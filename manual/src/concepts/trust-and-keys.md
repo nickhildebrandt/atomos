@@ -203,11 +203,20 @@ costs an attacker the same.
 ## Secure Boot and measured boot
 
 A machine starts one signed file, the unified kernel image, which holds the
-kernel, its command line and the initial file system. The firmware checks its
-signature against the machine's Secure Boot keys before it runs a byte of it;
-the command line carries the root hash that verity checks every block of the
-system against. A changed system, a changed command line or an unsigned kernel
-does not start.
+kernel, its command line and the initial file system; the command line
+carries the root hash that verity checks every block of the system against.
+Where the machine's firmware enforces Secure Boot and its `db` holds the
+project's db certificate, the firmware checks the file's signature before it
+runs a byte of it, and a changed system, a changed command line or an
+unsigned kernel does not start. A machine installed with Secure Boot off,
+which no installation refuses yet, starts whatever kernel and command line
+it is given. atomos's image on it says so at the highest priority at every
+start; once roadmap M4.139 is built, it stops on such a machine and says how
+to turn Secure Boot on. atomos enrols no Secure Boot key in a machine's
+firmware yet: the project's db certificate is enrolled by hand, in the
+firmware's own key management, as
+[UEFI Secure Boot](../foundations/boot/uefi-secure-boot.md#where-atomos-uses-it)
+explains.
 
 The TPM 2.0 adds memory to that check. Each step of the start measures the
 next into the TPM's platform configuration registers (PCRs), which can only be
@@ -427,13 +436,24 @@ next build on, with no transition. Either way, the summary tells you to run
 - **The TPM alone does not protect a machine stolen whole**: it starts, and
   opens its vault, wherever it is plugged in. Where a machine is not physically
   secured, a PIN at start closes that gap; it is planned.
-- **Sealed at installation, kept by the machine**: atomos Setup seals the
-  vault's passphrase to the image's signed policy and the Secure Boot state
-  (PCR 11 and PCR 7) when it installs the machine; the machine's first start
-  opens it and seals it again, bound to PCR 12 besides, and every later start
-  opens it before the system starts. The passphrase is never asked for on
-  the machine: a vault that no longer opens -- another Secure Boot state,
-  another TPM -- is recovered through atomos Setup.
+- **Sealed once, at installation**: a vault that the TPM opens at boot
+  opens with the device's own key, made at random as the machine is
+  installed. The installation puts the vault's master key, wrapped under
+  that key, on every ESP of the boot set, and beside it the key itself,
+  escrowed to the project's recovery key where the project has one; where
+  it has none, the key is escrowed to nobody, and the configuration warns
+  of it (`unlock-key-without-escrow`). Last it seals the key once: to the
+  image's signed policy for PCR 11, to the Secure Boot state in PCR 7 as
+  the next start holds it, and to an empty PCR 12. Nothing seals it again;
+  the first start writes nothing, and the keyring opens the seal at every
+  start before the system starts. No passphrase is asked for on the
+  machine. A vault that no longer opens -- another Secure Boot state,
+  another TPM -- is recovered through atomos Setup from the escrow; without
+  one, it stays shut until the machine is installed anew, and what its
+  encrypted pools hold is lost. Today only the stand-in for Setup that
+  `atomos test` lays in a test machine installs that way; atomos Setup seals
+  once roadmap M8.30 is built, and until then every installer refuses a
+  machine whose vault opens at boot.
 
 ## Related
 
