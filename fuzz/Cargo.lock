@@ -389,6 +389,7 @@ dependencies = [
  "atomos-hexadecimal",
  "atomos-image-names",
  "atomos-intake",
+ "atomos-journal-export",
  "atomos-json",
  "atomos-lexical-path",
  "atomos-output",
@@ -1328,6 +1329,7 @@ dependencies = [
  "atomos-jbig2",
  "atomos-jinja",
  "atomos-journal",
+ "atomos-journal-export",
  "atomos-jpeg",
  "atomos-jpeg2000",
  "atomos-json",
@@ -1854,6 +1856,13 @@ dependencies = [
  "atomos-error",
  "atomos-programs",
  "atomos-syscall",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-journal-export"
+version = "0.1.0"
+dependencies = [
  "thiserror",
 ]
 
@@ -3568,6 +3577,7 @@ dependencies = [
  "atomos-image-names",
  "atomos-intake",
  "atomos-journal",
+ "atomos-journal-export",
  "atomos-namespace",
  "atomos-netlink",
  "atomos-output",
