@@ -28,7 +28,7 @@ exit: 0
 │ upstream     asked over TLS on port 853, as   every resolver `dns.upstream` names, from line 12, │
 │              dns.quad9.net                    is one atomos knows, and all prove that name       │
 │ threats      refused as the feeds list them:  this machine resolves upstream, and the project    │
-│              abuse.ch Feodo Tracker (CC0      takes them (`threats`, line 29 of its file)        │
+│              abuse.ch Feodo Tracker (CC0      takes them (`threats`, line 35 of its file)        │
 │              1.0, for any use)                                                                   │
 │ exempt                                                                                           │
 │ api.beacondb.net, api.met.no, chromiumdash.appspot.com, deb.debian.org, digicert.com,            │

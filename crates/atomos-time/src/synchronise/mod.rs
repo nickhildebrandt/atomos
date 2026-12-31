@@ -8,8 +8,10 @@
 //! One thread waits on every server's socket at once (`poll(2)`) and on the
 //! earliest timer of the sources and the controller; each server's key
 //! exchange runs on a thread of its own, its name asked of the resolver
-//! with checking disabled first ([`crate::lookup`]), and comes back over a
-//! channel. A server whose key exchange fails is asked again after 4 s,
+//! with checking disabled first ([`crate::lookup`]) -- and where the name
+//! gives no address, or none that agrees keys, the addresses shipped
+//! beside it ([`exchanged`]) -- and comes back over a channel. A server
+//! whose key exchange fails is asked again after 4 s,
 //! then 8 s, doubling to 1024 s -- at once, and the waits started over,
 //! where the kernel announces a route made meanwhile ([`routes`]); one that
 //! refused this client with an authenticated answer is left for an hour.
@@ -222,6 +224,9 @@ struct Server {
     /// Whether it is the clock of a machine of the project's that runs a
     /// network this one is on, asked as atomos's machines ask each other.
     nearby: bool,
+    /// The addresses shipped beside its name, asked where its name gives
+    /// none that agrees keys.
+    hints: Vec<IpAddr>,
     /// Its operator, as written in the status record; none where it is
     /// not known.
     operator: Option<String>,
@@ -255,7 +260,66 @@ struct Guest {
 }
 
 /// What a key exchange's thread hands back.
-type Exchanged = (usize, Result<(Agreed, SocketAddr), Unexchanged>);
+type Exchanged = (usize, Result<Agreement, Unexchanged>);
+
+/// What a key exchange agreed, and where.
+#[derive(Debug)]
+pub struct Agreement {
+    /// The keys, the cookies and the server to ask.
+    pub agreed: Agreed,
+    /// Where the time is asked: the server the answer names, at the
+    /// address that agreed where that is the server itself.
+    pub at: SocketAddr,
+    /// Where the server was reached at an address shipped beside its name
+    /// rather than at one its name gave: which, and why.
+    pub hinted: Option<Hinted>,
+}
+
+/// A server reached at an address shipped beside its name (the brief
+/// clockhints): a locator, its certificate proving the name all the same.
+#[derive(Debug)]
+pub struct Hinted {
+    /// The address that agreed keys.
+    pub address: IpAddr,
+    /// Why the name did not serve.
+    pub why: Unnamed,
+    /// What asking by the name came to.
+    pub named: Unexchanged,
+}
+
+impl Hinted {
+    /// What the status record says of server `name` reached so: `asked
+    /// <name> by its hint <address>: <why>`.
+    #[must_use]
+    pub fn reason(&self, name: &str) -> String {
+        format!(
+            "asked {name} by its hint {}: {}",
+            self.address,
+            self.why.said()
+        )
+    }
+}
+
+/// Why a server's name did not serve its key exchange.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Unnamed {
+    /// It gave no address: the resolver answered with none, refused, or
+    /// did not answer in time.
+    Unresolved,
+    /// It gave addresses, and none of them agreed keys.
+    Unagreed,
+}
+
+impl Unnamed {
+    /// The words it is said in.
+    #[must_use]
+    pub const fn said(self) -> &'static str {
+        match self {
+            Self::Unresolved => "the name did not resolve",
+            Self::Unagreed => "no address the name gave agreed keys",
+        }
+    }
+}
 
 /// Why a key exchange's thread came back with nothing.
 #[derive(Debug, thiserror::Error)]
@@ -271,6 +335,22 @@ pub enum Unexchanged {
     /// No address of it agreed keys.
     #[error(transparent)]
     Exchange(#[from] key_exchange::Error),
+    /// Its name did not serve, and no address shipped beside it agreed
+    /// keys and named where the time is asked either: the last one's
+    /// reason -- its key exchange's failure, or the host its answer named
+    /// for the time giving no address.
+    #[error(
+        "{name}: {}, and no address shipped beside it agreed keys either",
+        .why.said()
+    )]
+    Unhinted {
+        /// The name.
+        name: String,
+        /// Why the name did not serve.
+        why: Unnamed,
+        /// Why the last address shipped beside it served none.
+        source: Box<Unexchanged>,
+    },
 }
 
 /// The synchronising process.
@@ -396,6 +476,7 @@ impl Synchroniser {
                 Server {
                     name: server.name.clone(),
                     nearby: server.nearby,
+                    hints: server.addresses.clone(),
                     operator: zone,
                     counted,
                     standing: Standing::Waiting(started),
@@ -479,7 +560,13 @@ impl Synchroniser {
         }
         while let Ok((index, result)) = self.finished.try_recv() {
             match result {
-                Ok((agreed, address)) => self.asking(index, agreed, address, journal),
+                Ok(agreement) => self.asking(
+                    index,
+                    agreement.agreed,
+                    agreement.at,
+                    agreement.hinted,
+                    journal,
+                ),
                 Err(error) => self.unexchanged(index, &error, journal),
             }
         }
@@ -622,24 +709,27 @@ impl Synchroniser {
     fn exchange(&self, index: usize) {
         let name = self.servers[index].name.clone();
         let nearby = self.servers[index].nearby;
+        let hints = self.servers[index].hints.clone();
         let client = Arc::clone(&self.client);
         let resolvers = self.resolvers.now();
         let port = self.key_exchange;
         let done = self.done.clone();
         let dates = self.dates();
         std::thread::spawn(move || {
-            let result = exchanged(&client, &name, nearby, &resolvers, port, dates);
+            let result = exchanged(&client, (&name, nearby, &hints), &resolvers, port, dates);
             let _ = done.send((index, result));
         });
     }
 
     /// Server `index` asked from now on, with what its key exchange agreed,
-    /// at `address`.
+    /// at `address` -- reached at an address shipped beside its name where
+    /// `hinted` says so, which its record and the journal say.
     fn asking(
         &mut self,
         index: usize,
         agreed: Agreed,
         address: SocketAddr,
+        hinted: Option<Hinted>,
         journal: &mut dyn Journal,
     ) {
         // An exchange begun before the clock was set, ended after it: its
@@ -673,12 +763,20 @@ impl Synchroniser {
         };
         let id = SourceId(u32::try_from(index).unwrap_or(u32::MAX));
         let server = &mut self.servers[index];
+        let by_hint = hinted.as_ref().map_or_else(String::new, |hinted| {
+            format!(
+                " at {}, an address shipped beside its name, as {}: {}",
+                hinted.address,
+                hinted.why.said(),
+                said(&hinted.named)
+            )
+        });
         said_of_server(
             journal,
             (Priority::Info, &NTS_KEYS_AGREED),
             &server.name,
             format_args!(
-                "keys agreed with {}, {} cookie(s); asking the time at {address}",
+                "keys agreed with {}{by_hint}, {} cookie(s); asking the time at {address}",
                 server.name,
                 agreed.cookies.len()
             ),
@@ -708,7 +806,9 @@ impl Synchroniser {
                 ),
             ),
         }
-        server.reason = None;
+        // Reached by a hint: what the record says of it, the name's
+        // failure, which a person is to see while the clock is kept by it.
+        server.reason = hinted.map(|hinted| hinted.reason(&server.name));
         let session = NtsSession::new(
             agreed.client_to_server,
             agreed.server_to_client,
@@ -1245,63 +1345,155 @@ fn connected(address: SocketAddr) -> Result<(UdpSocket, IpAddr), std::io::Error>
     Ok((socket, local))
 }
 
-/// The key exchange with `name` on `port` -- a `nearby` one asked as
-/// atomos's machines ask each other ([`key_exchange::exchange`]): its
-/// addresses asked of `resolvers`, each tried in turn, and the NTP server's
-/// address it agreed.
+/// The key exchange with `server` on `port` -- its name, whether it is a
+/// `nearby` one, asked as atomos's machines ask each other
+/// ([`key_exchange::exchange`]), and the addresses shipped beside its name
+/// -- and where the time is asked then: first at the addresses its name
+/// gives, asked of `resolvers`, each tried in turn; where it gives none,
+/// or none of them agrees keys, at those shipped beside it that it did not
+/// give, in their order (the brief clockhints). Every one is asked by the
+/// name -- as TLS's server name and as the name its certificate must carry
+/// --, so that an address shipped beside it is a locator and never a proof:
+/// one that answers with another name's certificate agrees nothing.
+///
+/// The time is asked of the server the key exchange's answer names, at the
+/// address that agreed where that is the server itself, else at the first
+/// address its own name gives.
 ///
 /// # Errors
 ///
 /// [`Unexchanged`]: no address, or none that agreed keys -- the last one's
-/// reason.
+/// reason, and where addresses shipped beside the name were asked too,
+/// why the name did not serve.
 pub fn exchanged(
     client: &NtsClient,
-    name: &str,
-    nearby: bool,
+    (name, nearby, hints): (&str, bool, &[IpAddr]),
     resolvers: &[SocketAddr],
     port: u16,
     dates: Dates,
-) -> Result<(Agreed, SocketAddr), Unexchanged> {
+) -> Result<Agreement, Unexchanged> {
     // Each query's identifier drawn at random (RFC 5452), or no query
     // asked: an identifier that could be foretold is never sent.
     let mut identifiers =
         || atomos_cryptography::random::public_array::<2>().map(u16::from_be_bytes);
-    let resolve = |name: &str,
-                   identifiers: &mut dyn FnMut() -> Result<
-        u16,
-        atomos_cryptography::random::Unavailable,
-    >| {
-        lookup::addresses(name, resolvers, RESOLVED_WITHIN, identifiers).map_err(|source| {
-            Unexchanged::Unresolved {
-                name: name.to_owned(),
-                source,
-            }
-        })
+    let at = |address: IpAddr| {
+        key_exchange::exchange(
+            client,
+            name,
+            nearby,
+            SocketAddr::new(address, port),
+            dates,
+            EXCHANGED_WITHIN,
+        )
     };
-    let mut last = Unexchanged::Unresolved {
+    let given = resolved(name, resolvers, &mut identifiers);
+    let mut named = Unexchanged::Unresolved {
         name: name.to_owned(),
         source: lookup::Error::Addressless {
             name: name.to_owned(),
         },
     };
-    for address in resolve(name, &mut identifiers)? {
-        let at = SocketAddr::new(address, port);
-        match key_exchange::exchange(client, name, nearby, at, dates, EXCHANGED_WITHIN) {
-            Ok(agreed) => {
-                // A name always has an address where it resolves at all.
-                let host: IpAddr = if agreed.server == name {
-                    address
-                } else {
-                    let found = resolve(&agreed.server, &mut identifiers)?;
-                    found.first().copied().unwrap_or(address)
-                };
-                let port = agreed.port;
-                return Ok((agreed, SocketAddr::new(host, port)));
+    let mut tried: Vec<IpAddr> = Vec::new();
+    match given {
+        Ok(addresses) => {
+            for address in addresses {
+                tried.push(address);
+                match at(address) {
+                    Ok(agreed) => {
+                        let asked =
+                            asked_at((name, &agreed), address, resolvers, &mut identifiers)?;
+                        return Ok(Agreement {
+                            agreed,
+                            at: asked,
+                            hinted: None,
+                        });
+                    }
+                    Err(error) => named = Unexchanged::Exchange(error),
+                }
             }
-            Err(error) => last = Unexchanged::Exchange(error),
+        }
+        Err(error) => named = error,
+    }
+    let why = if tried.is_empty() {
+        Unnamed::Unresolved
+    } else {
+        Unnamed::Unagreed
+    };
+    let mut last = None;
+    for &address in hints.iter().filter(|address| !tried.contains(address)) {
+        // An address whose answer names another host for the time, which
+        // gives no address -- DNS is what failed here -- served nothing:
+        // the next is asked.
+        let asked = at(address)
+            .map_err(Unexchanged::Exchange)
+            .and_then(|agreed| {
+                asked_at((name, &agreed), address, resolvers, &mut identifiers)
+                    .map(|asked| (agreed, asked))
+            });
+        match asked {
+            Ok((agreed, asked)) => {
+                return Ok(Agreement {
+                    agreed,
+                    at: asked,
+                    hinted: Some(Hinted {
+                        address,
+                        why,
+                        named,
+                    }),
+                });
+            }
+            Err(error) => last = Some(Box::new(error)),
         }
     }
-    Err(last)
+    Err(match last {
+        Some(source) => Unexchanged::Unhinted {
+            name: name.to_owned(),
+            why,
+            source,
+        },
+        None => named,
+    })
+}
+
+/// `name`'s addresses, asked of `resolvers` with checking disabled
+/// ([`lookup::addresses`]), each query's identifier drawn by
+/// `identifiers`.
+fn resolved(
+    name: &str,
+    resolvers: &[SocketAddr],
+    identifiers: &mut dyn FnMut() -> Result<u16, atomos_cryptography::random::Unavailable>,
+) -> Result<Vec<IpAddr>, Unexchanged> {
+    lookup::addresses(name, resolvers, RESOLVED_WITHIN, identifiers).map_err(|source| {
+        Unexchanged::Unresolved {
+            name: name.to_owned(),
+            source,
+        }
+    })
+}
+
+/// Where the time is asked of the server `name`, whose keys `agreed` at
+/// `address`: the server and port the answer names -- at `address` where
+/// that is the server asked, else at the first address its own name gives,
+/// asked of `resolvers`.
+///
+/// # Errors
+///
+/// [`Unexchanged::Unresolved`] where the server the answer names gives no
+/// address.
+fn asked_at(
+    (name, agreed): (&str, &Agreed),
+    address: IpAddr,
+    resolvers: &[SocketAddr],
+    identifiers: &mut dyn FnMut() -> Result<u16, atomos_cryptography::random::Unavailable>,
+) -> Result<SocketAddr, Unexchanged> {
+    let host = if agreed.server == name {
+        address
+    } else {
+        // A name always has an address where it resolves at all.
+        let found = resolved(&agreed.server, resolvers, identifiers)?;
+        found.first().copied().unwrap_or(address)
+    };
+    Ok(SocketAddr::new(host, agreed.port))
 }
 
 /// The kernel's frequency correction now, as a fraction.

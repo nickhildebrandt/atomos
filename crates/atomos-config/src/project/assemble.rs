@@ -539,6 +539,28 @@ fn secrets_of_the_project(config: &Config, take: &mut impl FnMut(Location, Secre
     }
 }
 
+/// The places of the project's time block among [`from_the_project`]'s:
+/// the block, each server's entry, its name and each address beside it,
+/// each `take`n with its field.
+fn from_the_time_block(
+    time: &Spanned<crate::schema::time::Time>,
+    take: &mut dyn FnMut(Location, &'static str, &'static str),
+) {
+    take(at(time), "time", "time");
+    for server in &time.value.servers {
+        take(at(server), "time.servers", "time.servers");
+        let name = "time.servers.name";
+        take(at(&server.value.name), name, name);
+        for address in &server.value.addresses {
+            take(
+                at(address),
+                "time.servers.addresses",
+                "time.servers.addresses",
+            );
+        }
+    }
+}
+
 /// Where the assembled configuration's values from the project file were
 /// written there, and the field each is: what a refusal of them is said of.
 fn from_the_project(config: &Config) -> Vec<FromTheProject> {
@@ -569,10 +591,7 @@ fn from_the_project(config: &Config) -> Vec<FromTheProject> {
         }
     }
     if let Some(time) = &config.time {
-        take(at(time), "time", "time");
-        for server in &time.value.servers {
-            take(at(server), "time.servers", "time.servers");
-        }
+        from_the_time_block(time, &mut take);
     }
     for exception in &config.cryptographic_exceptions {
         if let Some(server) = &exception.server {

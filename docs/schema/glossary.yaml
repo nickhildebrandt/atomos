@@ -69,6 +69,14 @@ keys:
     reason: No general word names the place a dynamic DNS client asks for its own public address; the clients each coin one (ddclient's `web`, inadyn's `checkip-server`), and the compound says what is asked and that it comes from there.
     not: [checkip, web, ip_url]
 
+  - word: addresses
+    sense: The IPv4 or IPv6 addresses a time server is asked at where its name gives none, beside that name -- a locator, never a proof, as its key exchange still proves the name.
+    form: plural
+    shape: values
+    source: standard
+    reference: RFC 791 and RFC 8200
+    not: [hints, ips, locators]
+
   - word: administrator_grants
     sense: The brake's limits, rates such as `2/h` or `10/d`, on administrators added, given another key or more days, or the recovery key replaced, by one administrator or under `project` by all together.
     form: plural
@@ -1123,12 +1131,12 @@ keys:
     not: [fstab, filesystems, volume_mounts]
 
   - word: name
-    sense: What a thing is called where an entry declares it (the project, a site, a room, a network, a machine, a WireGuard peer, a link, a test, an administrator, an account, a bond, a service, a pool, a dataset, a workload, a database cluster, a database, a key-value store, a bucket, a volume) by the grammar of names, and in a DNS allowance the domain name let through.
+    sense: What a thing is called where an entry declares it (the project, a site, a room, a network, a machine, a WireGuard peer, a link, a test, an administrator, an account, a bond, a service, a pool, a dataset, a workload, a database cluster, a database, a key-value store, a bucket, a volume) by the grammar of names, in a DNS allowance the domain name let through, and in a time server its host name or IPv4 address, which its key exchange proves.
     form: singular
     shape: value
     source: english
     not: [id, label]
-    departure: In a DNS allowance the word holds a domain name, a type of its own beside the grammar of names (S-NAME-1); roadmap M3.247 decides it.
+    departure: In a DNS allowance and a time server the word holds a domain name, a type of its own beside the grammar of names (S-NAME-1); roadmap M3.247 decides it.
 
   - word: network
     sense: A network the project declares, by its name, the one a machine's attachment or the settings file's wiring is to, or the one a test is asked at.
@@ -1674,9 +1682,9 @@ keys:
     not: [host, peer, endpoint]
 
   - word: servers
-    sense: The time servers the project's machines keep their clocks by, as names or IPv4 addresses, each asked over NTS (RFC 8915).
+    sense: The time servers the project's machines keep their clocks by, each an entry of its name or IPv4 address and where it stands beside it, each asked over NTS (RFC 8915).
     form: plural
-    shape: values
+    shape: entries
     source: standard
     reference: RFC 5905
     not: [ntp, pool, sources]

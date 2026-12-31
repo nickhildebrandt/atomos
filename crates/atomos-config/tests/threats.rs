@@ -209,7 +209,7 @@ fn the_names_never_refused_are_what_the_machine_needs_each_once() {
     );
     // A clock of the project's own: the recommended servers are not reached.
     let timed = of(&on(
-        &format!("{OFFICE}time:\n  servers: [ntp.example.net]\n"),
+        &format!("{OFFICE}time:\n  servers:\n    - name: ntp.example.net\n"),
         ROUTER,
     )
     .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))))

@@ -539,14 +539,15 @@ const FACTORS: &[Factor] = &[
         levels: &[
             ("recommended", |d| {
                 d.project.push(
-                    "time:\n  servers: [ptbtime1.ptb.de, ptbtime4.ptb.de, sth1.nts.netnod.se, \
-                     sth2.nts.netnod.se, ntppool3.time.nl, ntppool4.time.nl]\n"
+                    "time:\n  servers:\n    - name: ptbtime1.ptb.de\n    - name: ptbtime4.ptb.de\n    \
+                     - name: sth1.nts.netnod.se\n    - name: sth2.nts.netnod.se\n    - name: \
+                     ntppool3.time.nl\n    - name: ntppool4.time.nl\n"
                         .into(),
                 );
             }),
             ("servers", |d| {
                 d.project
-                    .push("time:\n  servers: [time.example.net]\n".into());
+                    .push("time:\n  servers:\n    - name: time.example.net\n".into());
             }),
         ],
     },

@@ -1,7 +1,7 @@
 error[value-refused]: threats.collection: its path is no API root's collection: `/<api root>/collections/<UUID>/`, the UUID in lower case, and nothing after it
-  --> ./atomos.project.yaml:54:17
+  --> ./atomos.project.yaml:60:17
    |
-54 |   - collection: **************************************************************************************************
+60 |   - collection: **************************************************************************************************
    |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
    = expected: a TAXII 2.1 collection's URL: https://<host>/<api root>/collections/<UUID>/
    = found:    https://cti.example.org/taxii2/collections/91a7b528-80eb-42ed-a74d-c6fbd5a26116/, with a query (not shown)

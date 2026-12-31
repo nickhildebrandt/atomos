@@ -67,10 +67,12 @@ fn a_written_configuration_is_checked_as_the_service_reads_it() {
             Server {
                 name: "ptbtime1.ptb.de".to_owned(),
                 nearby: false,
+                addresses: Vec::new(),
             },
             Server {
                 name: "ntppool3.time.nl".to_owned(),
                 nearby: false,
+                addresses: Vec::new(),
             },
         ],
         hypervisor: None,
