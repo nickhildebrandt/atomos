@@ -751,7 +751,7 @@ mod tests {
         // internet is not behind. Beside a way out the prober hands the
         // machine an address on, they answer on that one alone.
         use crate::probe::Wire;
-        use crate::probe::layout::{at_the_gateways, networks, plan};
+        use crate::probe::layout::{networks, plan};
 
         let fixed = "office\tconsumer\t192.168.43.10/24\t-\toutbound\t-\t52:54:00:00:43:01\t\
                      untagged\t-\t-\n";
@@ -767,11 +767,13 @@ mod tests {
                     tagged: false,
                 })
                 .collect();
-            let mut sides = plan(&networks(text).expect("read"), &wires, &[]).expect("planned");
-            at_the_gateways(
-                &mut sides,
+            let sides = plan(
+                &networks(text).expect("read"),
+                &wires,
+                &[],
                 &[("office".to_owned(), Ipv4Addr::new(192, 168, 43, 1))],
-            );
+            )
+            .expect("planned");
             crate::probe::tests::standing(sides)
         };
         let alone = stood(&format!("{fixed}{lab}"), &["office", "lab"]);

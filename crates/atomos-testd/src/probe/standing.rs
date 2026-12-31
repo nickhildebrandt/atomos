@@ -213,14 +213,13 @@ impl Prober {
                 prefix,
             } => self.serve(namespace, name, (own, target, prefix))?,
             Stand::Beyond { own, target } => self.beyond(namespace, name, own, target)?,
-            Stand::Client => {
+            // At the machine's fixed address on a network another machine
+            // runs, known before anything runs; at one that network hands
+            // it, found once the world is there ([`Self::found`]).
+            Stand::Client | Stand::Leased => {
                 self.lease(namespace, &name)?;
                 self.targets
                     .extend(side.target().map(|target| (name, target)));
-            }
-            // Found once the world is there ([`Self::found`]).
-            Stand::Leased => {
-                self.lease(namespace, &name)?;
             }
         }
         Ok(())
@@ -257,44 +256,76 @@ impl Prober {
             .and_then(|subnet| subnet.parse().ok())
     }
 
-    /// The machine under test on each network another machine of the
-    /// project runs and handed the prober an address on: by its name, as a
-    /// client of the network asks the network's resolver for it -- under
-    /// the domain the network named with the address -- or, for a class's
-    /// device, by its card; and another device of its class beside it.
+    /// The machine under test on each network it is looked for on
+    /// ([`Self::looked_for`]): by its name, as a client of the network asks
+    /// the network's resolver for it -- under the domain the network named
+    /// with the address -- or, for a class's device, by its card; and
+    /// another device of its class beside it ([`Self::found_by`]).
     fn found(&mut self) {
-        for side in self.sides.clone() {
-            let Stand::Leased = side.stand else {
-                continue;
-            };
-            let name = side.network.name;
-            let (Some(lease), Some(named)) = (self.leased.get(&name), &side.named) else {
-                continue;
-            };
-            let found = if a_card(named) {
-                found_by_card(&side.namespace, named)
-            } else {
-                looked_up(&side.namespace, &lease.qualified(named))
-            };
-            let Some(target) = found else {
-                continue;
-            };
-            if let Some(other) = side
-                .another
-                .as_deref()
-                .and_then(|another| found_by_card(&side.namespace, another))
-            {
-                self.others.insert(name.clone(), other);
-            }
+        self.found_by(
+            |side, name| looked_up(&side.namespace, name),
+            |side, card| found_by_card(&side.namespace, card),
+        );
+    }
+
+    /// The machine under test on each network it is looked for on, as
+    /// `named` finds a name there -- the network's resolver -- and `carded`
+    /// a card -- an ARP scan of the network --; and another device of its
+    /// class beside it, by its card.
+    fn found_by(
+        &mut self,
+        named: impl Fn(&Side, &str) -> Option<Ipv4Addr>,
+        carded: impl Fn(&Side, &str) -> Option<Ipv4Addr>,
+    ) {
+        let found: Vec<(String, Ipv4Addr, Option<Ipv4Addr>)> = self
+            .looked_for()
+            .into_iter()
+            .filter_map(|(side, lease, by)| {
+                let target = if a_card(by) {
+                    carded(side, by)
+                } else {
+                    named(side, &lease.qualified(by))
+                }?;
+                let other = side
+                    .another
+                    .as_deref()
+                    .and_then(|another| carded(side, another));
+                Some((side.network.name.clone(), target, other))
+            })
+            .collect();
+        for (name, target, other) in found {
+            self.others.extend(other.map(|other| (name.clone(), other)));
             self.targets.insert(name, target);
         }
+    }
+
+    /// Each network the machine under test is looked for on, with the lease
+    /// the prober took there and the name or card it is found by: one
+    /// another machine of the project runs and handed the prober an address
+    /// on, where the machine took its own from that machine too -- one at a
+    /// fixed address is where it is written, and is not looked for.
+    fn looked_for(&self) -> Vec<(&Side, &super::dhcp::Lease, &str)> {
+        self.sides
+            .iter()
+            .filter(|side| {
+                side.stand == Stand::Leased && !self.targets.contains_key(&side.network.name)
+            })
+            .filter_map(|side| {
+                Some((
+                    side,
+                    self.leased.get(&side.network.name)?,
+                    side.named.as_deref()?,
+                ))
+            })
+            .collect()
     }
 
     /// Wait until the machine is there on every network it is asked on --
     /// or until it has had long enough, and what is asked of it there fails
     /// saying it is not there ([`arrival`]): on a network the prober runs,
-    /// once it has taken the address it is handed; beside it, at its fixed
-    /// address, once it answers for that address on the wire.
+    /// once it has taken the address it is handed; beside it, or as a
+    /// client of the router another machine runs, at its fixed address, once
+    /// it answers for that address on the wire.
     ///
     /// Beyond a provider, the machine's session is up when anything arrives:
     /// the provider puts nothing on the world's wire until the session
@@ -490,18 +521,27 @@ mod tests {
             mac: "52:54:00:00:00:01".to_owned(),
             tagged: false,
         };
-        for handed in [
-            "uplink\trouter\n",
-            "uplink\t52:54:00:7a:10:02\t52:54:00:7a:10:03\n",
+        for (handed, by) in [
+            (
+                "uplink\trouter\t-\t10.9.0.1/24\t10.9.0.100-10.9.0.200\t-\n",
+                "router",
+            ),
+            (
+                "uplink\t52:54:00:7a:10:02\t52:54:00:7a:10:03\t10.9.0.1/24\t\
+                 10.9.0.100-10.9.0.200\t-\n",
+                "52:54:00:7a:10:02",
+            ),
         ] {
             let sides = plan(
                 &networks(ROUTER).expect("read"),
                 &[wire("uplink"), wire("private")],
                 &provided(handed).expect("read"),
+                &[],
             )
             .expect("planned");
             assert_eq!(sides[0].stand, Stand::Leased);
             let mut prober = standing(sides);
+            assert_eq!(prober.looked_for().len(), 0, "no lease taken: {handed}");
             prober.found();
             assert!(prober.targets.is_empty(), "{handed}");
             prober.leased.insert(
@@ -511,20 +551,118 @@ mod tests {
                     domain: Some("lan.example.org".to_owned()),
                 },
             );
+            let looked_for: Vec<(&str, &str)> = prober
+                .looked_for()
+                .into_iter()
+                .map(|(side, _, named)| (side.network.name.as_str(), named))
+                .collect();
+            assert_eq!(looked_for, [("uplink", by)], "{handed}");
             prober.found();
             assert!(
                 prober.targets.is_empty() && prober.others.is_empty(),
                 "{handed}"
             );
         }
+        // At a fixed address, the lease the prober's own: the machine is
+        // where its address is written, and is not looked for.
+        let sides = plan(
+            &networks(ROUTER).expect("read"),
+            &[wire("office")],
+            &provided("office\trouter\t-\t10.20.0.1/16\t10.20.1.0-10.20.1.255\t-\n").expect("read"),
+            &[],
+        )
+        .expect("planned");
+        assert_eq!(sides[0].stand, Stand::Leased);
+        let written = sides[0].target().expect("a fixed address");
+        let mut prober = standing(sides);
+        prober.leased.insert(
+            "office".to_owned(),
+            Lease {
+                server: None,
+                domain: Some("office.example.org".to_owned()),
+            },
+        );
+        assert_eq!(prober.looked_for().len(), 1, "its address not yet known");
+        prober.targets.insert("office".to_owned(), written);
+        assert_eq!(prober.looked_for().len(), 0, "its address known");
+        prober.found();
+        assert_eq!(
+            prober.targets.get("office"),
+            Some(&"10.20.0.5".parse().expect("an address"))
+        );
+    }
+
+    #[test]
+    fn the_machine_is_found_by_its_name_or_a_class_s_device_by_its_card() {
+        // As the network's resolver finds a name under the domain the
+        // lease named and an ARP scan a card: the machine where each was
+        // found, and another device of its class beside it by its card.
+        use super::super::Wire;
+        use super::super::dhcp::Lease;
+        use super::super::layout::{networks, plan, provided};
+        use super::super::tests::{ROUTER, standing};
+
+        let wire = |network: &str| Wire {
+            network: network.to_owned(),
+            mac: "52:54:00:00:00:01".to_owned(),
+            tagged: false,
+        };
+        // Found: by its name under the network's domain, or a class's device
+        // by its card with another of its class beside it.
+        let (router, other) = (
+            std::net::Ipv4Addr::new(10, 9, 0, 120),
+            std::net::Ipv4Addr::new(10, 9, 0, 121),
+        );
+        for (handed, asked) in [
+            (
+                "uplink\trouter\t-\t10.9.0.1/24\t10.9.0.100-10.9.0.200\t-\n",
+                ("router.lan.example.org", None),
+            ),
+            (
+                "uplink\t52:54:00:7a:10:02\t52:54:00:7a:10:03\t10.9.0.1/24\t\
+                 10.9.0.100-10.9.0.200\t-\n",
+                ("52:54:00:7a:10:02", Some(other)),
+            ),
+        ] {
+            let sides = plan(
+                &networks(ROUTER).expect("read"),
+                &[wire("uplink")],
+                &provided(handed).expect("read"),
+                &[],
+            )
+            .expect("planned");
+            let mut prober = standing(sides);
+            prober.leased.insert(
+                "uplink".to_owned(),
+                Lease {
+                    server: None,
+                    domain: Some("lan.example.org".to_owned()),
+                },
+            );
+            prober.found_by(
+                |_, name| (name == asked.0).then_some(router),
+                |_, card| {
+                    Some(if card == "52:54:00:7a:10:03" {
+                        other
+                    } else {
+                        router
+                    })
+                },
+            );
+            assert_eq!(prober.targets.get("uplink"), Some(&router), "{handed}");
+            assert_eq!(prober.others.get("uplink").copied(), asked.1, "{handed}");
+        }
     }
 
     #[test]
     fn a_machine_there_on_every_network_at_once_is_said_absent_only_where_it_handed_nothing() {
-        // Where another machine runs each network, the prober waits for
-        // nothing of its own: the machine is there on each at once -- but
-        // where it handed the prober no address, which the lease said
-        // already, it stays absent.
+        // Where another machine runs each network and hands the machine its
+        // address, the prober waits for nothing of its own: the machine is
+        // there on each at once -- found by its name, at the address it was
+        // found at, too -- but where it handed the prober no address, which
+        // the lease said already, it stays absent. (One at an address
+        // written there is waited for by ARP, as beside it: `arrival`'s
+        // table.)
         use super::super::layout::{networks, plan, provided};
         use super::super::tests::{ROUTER, standing};
         use super::super::{Stand, Wire};
@@ -537,7 +675,8 @@ mod tests {
         let mut sides = plan(
             &networks(ROUTER).expect("read"),
             &[wire("uplink"), wire("private")],
-            &provided("uplink\trouter\n").expect("read"),
+            &provided("uplink\trouter\t-\t10.9.0.1/24\t10.9.0.100-10.9.0.200\t-\n").expect("read"),
+            &[],
         )
         .expect("planned");
         for side in &mut sides {
@@ -575,6 +714,7 @@ mod tests {
             &networks(ROUTER).expect("read"),
             &[wire("uplink"), wire("private")],
             &provided("").expect("read"),
+            &[],
         )
         .expect("planned");
         sides[0].stand = Stand::Server {
@@ -906,6 +1046,7 @@ mod tests {
             &networks(ROUTER).expect("read"),
             &[wire("uplink"), wire("private")],
             &provided("").expect("read"),
+            &[],
         )
         .expect("planned");
         let address = |text: &str| text.parse().expect("an address");
@@ -967,6 +1108,7 @@ mod tests {
                 tagged: false,
             }],
             &provided("").expect("read"),
+            &[],
         )
         .expect("planned")
         .into_iter()
