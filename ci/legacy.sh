@@ -2484,11 +2484,8 @@ check_version_identity() {
         return
     fi
     for program in "${programs[@]}"; do
-        # Run as Cargo runs what it built: with the libraries a build script
-        # links from within the target directory -- atomos-pools', OpenZFS's
-        # of the project's sysroot -- where the loader finds them.
-        # The first line: a program may say its descent on a second (the
-        # atomos Shell, decision 0068 as amended 2026-12-29).
+        # Run as Cargo runs it, the loader finding a build script's libraries in target/;
+        # its first line, as the atomos Shell says its descent on a second (0068, amended).
         said="$(cargo run --quiet --package "${package_of[$program]}" --bin "$program" -- --version)"
         said="${said%%$'\n'*}"
         expected="$program $version ($ATOMOS_COMMIT $ATOMOS_COMMIT_DATE)"
