@@ -301,6 +301,7 @@ impl World {
         let serving = Server::presenting(&self.chain(server), &server.key_pem()).expect("a server");
         let client = Client::trusting_only(
             &self.root.pem(),
+            atomos_cryptography::tls::revocation::Authority::Project,
             Checked::By(Arc::clone(machine) as Arc<dyn Revocation>),
         )
         .expect("a client");

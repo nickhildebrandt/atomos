@@ -359,14 +359,19 @@ impl NtsClient {
 
     /// A client that trusts the roots `pem` holds, and only them: for a
     /// world a test stands up itself; every chain it verifies asked as
-    /// `checked` says.
+    /// `checked` says, for the authority `pem` is, `authority`.
     ///
     /// # Errors
     ///
     /// [`Error::Rootless`] where `pem` holds no certificate, and
     /// [`Error::Unmade`] where OpenSSL cannot read it, or would not make
     /// the client.
-    pub fn trusting_only(pem: &[u8], checked: Checked) -> Result<Self, Error> {
+    pub fn trusting_only(
+        pem: &[u8],
+        authority: super::revocation::Authority,
+        checked: Checked,
+    ) -> Result<Self, Error> {
+        let checked = checked.for_authority(authority);
         let made = |peer: Peer| -> Result<SslConnector, Error> {
             let mut builder = builder(peer)?;
             builder
@@ -919,6 +924,7 @@ pub(crate) mod tests {
     fn client(certificate: &X509) -> NtsClient {
         NtsClient::trusting_only(
             &certificate.to_pem().expect("its PEM"),
+            crate::tls::revocation::Authority::Project,
             crate::tls::revocation::tests::unchecked(),
         )
         .expect("a client")
@@ -1513,6 +1519,7 @@ pub(crate) mod tests {
     fn roots_that_do_not_read_are_refused_in_openssl_s_words() {
         let error = NtsClient::trusting_only(
             b"-----BEGIN CERTIFICATE-----\nAAAA\n",
+            crate::tls::revocation::Authority::Project,
             crate::tls::revocation::tests::unchecked(),
         )
         .map(|_| ())
@@ -1522,9 +1529,13 @@ pub(crate) mod tests {
             "{}",
             atomos_error::said(&error)
         );
-        let error = NtsClient::trusting_only(b"", crate::tls::revocation::tests::unchecked())
-            .map(|_| ())
-            .expect_err("refused");
+        let error = NtsClient::trusting_only(
+            b"",
+            crate::tls::revocation::Authority::Project,
+            crate::tls::revocation::tests::unchecked(),
+        )
+        .map(|_| ())
+        .expect_err("refused");
         assert!(matches!(error, Error::Rootless));
         // The machine's clock, read as the moment a chain is judged at.
         assert!(now() > 1_700_000_000);
@@ -1672,11 +1683,14 @@ pub(crate) mod tests {
         let server = NtsServer::presenting(&presented, &key).expect("a server");
         assert_eq!(format!("{server:?}"), "NtsServer { .. }");
         let (port, listening) = serving_nts(server);
-        let (stream, validity) =
-            NtsClient::trusting_only(&root, crate::tls::revocation::tests::unchecked())
-                .expect("a client")
-                .connect("time.test", connected(port), dates(0, false))
-                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let (stream, validity) = NtsClient::trusting_only(
+            &root,
+            crate::tls::revocation::Authority::Project,
+            crate::tls::revocation::tests::unchecked(),
+        )
+        .expect("a client")
+        .connect("time.test", connected(port), dates(0, false))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         // The chain was shown whole: the client trusts the root alone.
         assert_eq!(validity, Validity::Current);
         assert_eq!(stream.protocol(), Some(NTS_PROTOCOL));
@@ -1799,8 +1813,12 @@ pub(crate) mod tests {
     #[test]
     fn the_clock_of_a_machine_of_the_project_is_asked_in_the_highest_exchange_alone() {
         let (root, presented, key) = chain();
-        let client = NtsClient::trusting_only(&root, crate::tls::revocation::tests::unchecked())
-            .expect("a client");
+        let client = NtsClient::trusting_only(
+            &root,
+            crate::tls::revocation::Authority::Project,
+            crate::tls::revocation::tests::unchecked(),
+        )
+        .expect("a client");
         let (port, listening) =
             serving_nts(NtsServer::presenting(&presented, &key).expect("a server"));
         let (stream, _) = client
@@ -1849,8 +1867,12 @@ pub(crate) mod tests {
     #[test]
     fn a_public_time_server_is_asked_at_its_category_s_minimum_and_no_exception() {
         let (root, presented, key) = chain();
-        let client = NtsClient::trusting_only(&root, crate::tls::revocation::tests::unchecked())
-            .expect("a client");
+        let client = NtsClient::trusting_only(
+            &root,
+            crate::tls::revocation::Authority::Project,
+            crate::tls::revocation::tests::unchecked(),
+        )
+        .expect("a client");
         assert_eq!(
             FOREIGN,
             Peer::Foreign(Some(Allowance::ClassicalKeyAgreement))
@@ -2033,6 +2055,7 @@ pub(crate) mod tests {
         let (port, listening) = serving_nts(server);
         let (stream, _) = NtsClient::trusting_only(
             certificate.as_bytes(),
+            crate::tls::revocation::Authority::Project,
             crate::tls::revocation::tests::unchecked(),
         )
         .expect("a client")

@@ -44,6 +44,7 @@ fn trusting(simulated: &simulator::Scanner) -> Client {
     Client::trusting_only(
         policy::SCANNER,
         simulated.certificate(),
+        atomos_cryptography::tls::revocation::Authority::Project,
         Checked::Not(Unchecked::TestAuthority),
     )
     .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
@@ -216,6 +217,7 @@ fn a_pinned_scanner_is_read_over_tls_and_an_impostor_is_not() {
         Client::trusting_only(
             policy::SCANNER,
             &pinned,
+            atomos_cryptography::tls::revocation::Authority::Project,
             Checked::Not(Unchecked::TestAuthority),
         )
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))

@@ -109,7 +109,12 @@ pub(super) fn unchecked() -> Checked {
 /// modules' tests hand their synchroniser.
 pub(super) fn client() -> NtsClient {
     let server = TlsServer::self_certified("localhost").expect("a server");
-    NtsClient::trusting_only(server.certificate().as_bytes(), unchecked()).expect("a client")
+    NtsClient::trusting_only(
+        server.certificate().as_bytes(),
+        atomos_cryptography::tls::revocation::Authority::Project,
+        unchecked(),
+    )
+    .expect("a client")
 }
 
 /// A synchroniser of the time servers `names`, with the hypervisor's clock
