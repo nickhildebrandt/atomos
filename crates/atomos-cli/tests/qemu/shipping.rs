@@ -15,8 +15,8 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use atomos_config::schema::telemetry::BRAKE;
-use atomos_node::otlp::Value;
 use atomos_node::otlp::metrics::{self, Data, Number, Request};
+use atomos_node::otlp::{Record, Value};
 use atomos_node::sources::{NODE, SERVICE};
 use atomos_qemu::machine;
 use atomos_testkit::qemu::{Machine, booted_from, credential, described, plain, workspace};
@@ -31,8 +31,8 @@ use crate::acceptance::kept::with_ssh_forwarded;
 use crate::acceptance::login::logged_in_as;
 use crate::acceptance::shipped::{
     RESUMED, WAITED, another_project_s_root, as_the_journal_holds, away_and_back,
-    certified_by_the_world, every_request_names_the_machine, nanoseconds, refused_within,
-    shipped_card, shipper_said, shipping_built, taken_until,
+    certified_by_the_world, every_request_names_the_machine, refused_within, shipped_card,
+    shipper_said, shipping_built, taken_until,
 };
 
 #[test]
@@ -115,7 +115,6 @@ fn a_machine_ships_its_journal_and_metrics_and_loses_no_line_while_its_receiver_
         key.as_bytes(),
         built.roots.as_bytes(),
     );
-    let admitted_at = std::time::SystemTime::now();
 
     let said = machine
         .until(
@@ -151,13 +150,7 @@ fn a_machine_ships_its_journal_and_metrics_and_loses_no_line_while_its_receiver_
             !shipper_said(records, RESUMED).is_empty()
         }),
     );
-    let refused_said = shipper_said(&before, WAITED);
-    assert!(
-        refused_said
-            .iter()
-            .any(|record| record.observed_time_unix_nano < nanoseconds(admitted_at)),
-        "the shipper said nothing of the receiver that refused it: {refused_said:?}"
-    );
+    it_said_it_waited_before_it_was_taken(&before);
     every_request_names_the_machine(&received);
 
     let (away, caught_up) = away_and_back(&mut received, &machine, before.len());
@@ -175,6 +168,27 @@ fn a_machine_ships_its_journal_and_metrics_and_loses_no_line_while_its_receiver_
          {booted_after:?}; taken {taken_after:?} after its summary; away \
          {away:?}, caught up {caught_up:?} after it was back; {taken} entries taken, \
          {kept} kept on the machine"
+    );
+}
+
+/// The shipper warned that the receiver did not take the journal before its
+/// notice that the receiver takes it again, among the records `before` the
+/// receiver took. By the journal's own order, not by two clocks: the
+/// receiver took nothing until it admitted the project's clients, and
+/// refused the shipper before that, so the shipper waited from its first
+/// failure to the notice, one stretch its warning opens -- whatever failure
+/// began it, as the network not yet up at the boot may, the warning naming
+/// the first one's cause.
+fn it_said_it_waited_before_it_was_taken(before: &[Record]) {
+    let resumed = before
+        .iter()
+        .position(|record| !shipper_said(std::slice::from_ref(record), RESUMED).is_empty())
+        .expect("the notice the wait ended on");
+    assert!(
+        !shipper_said(before.get(..resumed).unwrap_or_default(), WAITED).is_empty(),
+        "the shipper said nothing of the receiver that refused it before it took the journal \
+         again: {:?}",
+        shipper_said(before, WAITED)
     );
 }
 
