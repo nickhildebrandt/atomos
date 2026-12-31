@@ -727,10 +727,18 @@ port. The link wears the
 port's hardware address (passthru), so the socket's address is still the
 network's, and every rule, service and claim names the network as before;
 what reads the card itself -- the ingress program, `networks:on_port` --
-reads the port. A socket that carries no tagged network is its untagged
-network, as before. A radio carries no VLAN: a tagged network on a WLAN's
-socket is refused. A PPPoE session untagged on such a socket runs over the
-port itself, as before (Q-112).
+reads the port. The untagged network may today be the machine's way out;
+nothing refuses it or warns of it. The provider's side of the line is then
+the trunk's native VLAN, from where a device reaches the tagged networks one
+way by double tagging, and both ways behind a switch that is not VLAN-aware
+([the manual's caveat](../../manual/src/foundations/networking/vlans.md#caveats)).
+What an administrator does about it in atomos, a socket of its own for the
+way out, the manual says [where atomos uses
+VLANs](../../manual/src/foundations/networking/vlans.md#where-atomos-uses-it).
+A socket that carries no tagged network is its untagged network, as before.
+A radio carries no VLAN: a tagged network on a WLAN's socket is refused. A
+PPPoE session untagged on such a socket runs over the port itself, as before
+(Q-112).
 
 **A network a machine runs needs a VLAN id, even when its socket is untagged.**
 The id is what a second machine on the network has to agree on; untagged is a
