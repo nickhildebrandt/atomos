@@ -27,7 +27,11 @@
 //!   `release::programs`) compiles them beside, where it finds them in the
 //!   tree, as the one program the bundle needs is GLib's compiler (§3);
 //! - its **D-Bus activation file**, `data/<id>.service`, where the session
-//!   bus reads it.
+//!   bus reads it;
+//!
+//! and the **message catalogues of the libraries** with a domain of their
+//! own ([`atomos_programs::CATALOGUE_LIBRARIES`]: the desktop's one writer
+//! of quantities), each language its `po/LINGUAS` ships, as a program's.
 //!
 //! An app's **AppStream metadata** (`data/<id>.metainfo.xml.in`) is not
 //! in it: it is what a software centre reads, an image has none, and no
@@ -120,6 +124,18 @@ pub(crate) enum Error {
         /// The workspace's directory of crates.
         crates: PathBuf,
     },
+    /// A library with a message domain of its own that is no crate of the
+    /// workspace's, where its catalogues are read from.
+    #[error(
+        "the library {library} is no crate under {}: its catalogues are read from its crate",
+        crates.display()
+    )]
+    Unlaid {
+        /// The library.
+        library: &'static str,
+        /// The workspace's directory of crates.
+        crates: PathBuf,
+    },
 }
 
 /// One file of the bundle: its mode and what it holds.
@@ -179,7 +195,38 @@ pub(crate) fn build(
 /// directory, and each one's data from its crate under `crates`, the
 /// workspace's directory of crates.
 pub(crate) fn tree(crates: &Path, target: &Path) -> Result<BTreeMap<PathBuf, Laid>, Error> {
-    tree_of(&atomos_programs::desktop(), crates, target)
+    let mut tree = tree_of(&atomos_programs::desktop(), crates, target)?;
+    tree.extend(libraries_catalogues(
+        atomos_programs::CATALOGUE_LIBRARIES,
+        crates,
+    )?);
+    Ok(tree)
+}
+
+/// The catalogues of `libraries`, each a crate under `crates` with a
+/// message domain of its own: the MO file of every language its
+/// `po/LINGUAS` ships, at its domain's place, as a program's are laid.
+fn libraries_catalogues(
+    libraries: &[&'static str],
+    crates: &Path,
+) -> Result<BTreeMap<PathBuf, Laid>, Error> {
+    let directories = crates_by_package(crates)?;
+    let mut tree = BTreeMap::new();
+    for library in libraries {
+        let crate_dir = directories.get(*library).ok_or_else(|| Error::Unlaid {
+            library,
+            crates: crates.to_owned(),
+        })?;
+        for (language, catalogue) in catalogues(&crate_dir.join("po"))? {
+            tree.insert(
+                relative(Path::new(&atomos_programs::catalogue_place(
+                    library, &language,
+                ))),
+                data_file(catalogue.mo()),
+            );
+        }
+    }
+    Ok(tree)
 }
 
 /// Every crate's directory under `crates`, the workspace's directory of
@@ -549,6 +596,21 @@ pub(crate) mod tests {
             )
             .expect("written");
         }
+        // Each library with a domain of its own, its catalogue as an
+        // app's.
+        for library in atomos_programs::CATALOGUE_LIBRARIES {
+            let po = crate_directory(workspace.path(), library).join("po");
+            std::fs::create_dir_all(&po).expect("made");
+            std::fs::write(po.join("LINGUAS"), "de\n").expect("written");
+            std::fs::write(
+                po.join("de.po"),
+                format!(
+                    "msgid \"\"\nmsgstr \"Content-Type: text/plain; charset=UTF-8\\n\"\n\n\
+                     msgid \"{library}\"\nmsgstr \"de {library}\"\n"
+                ),
+            )
+            .expect("written");
+        }
         for laid in desktop()
             .into_iter()
             .filter(|laid| laid.carries(Datum::Activation))
@@ -659,7 +721,8 @@ pub(crate) mod tests {
             assert_eq!(tree[&schemas.join(schema)].contents, b"<schemalist/>");
         }
         // Every program, four files more of each app, each other program's
-        // catalogue and schema, and each activation file: nothing else.
+        // catalogue and schema, each activation file, and each library's
+        // catalogue: nothing else.
         assert_eq!(
             tree.len(),
             desktop().len()
@@ -667,6 +730,37 @@ pub(crate) mod tests {
                 + catalogued.len()
                 + schemaed.len()
                 + activated.len()
+                + atomos_programs::CATALOGUE_LIBRARIES.len()
+        );
+    }
+
+    #[test]
+    fn each_library_s_catalogues_are_laid_under_its_own_domain() {
+        let workspace = small_workspace();
+        let programs = programs();
+        let tree = tree(&workspace.path().join("crates"), programs.path()).expect("gathered");
+        for library in atomos_programs::CATALOGUE_LIBRARIES {
+            let po = crate_directory(workspace.path(), library).join("po/de.po");
+            let place = atomos_programs::catalogue_place(library, "de");
+            assert_eq!(
+                tree[&PathBuf::from(&place[1..])].contents,
+                atomos_gettext::read(&std::fs::read(po).expect("read"))
+                    .expect("a catalogue")
+                    .mo()
+            );
+        }
+        let refused =
+            super::libraries_catalogues(&["atomos-nowhere"], &workspace.path().join("crates"))
+                .expect_err("refused");
+        assert!(
+            matches!(
+                refused,
+                Error::Unlaid {
+                    library: "atomos-nowhere",
+                    ..
+                }
+            ),
+            "{refused:?}"
         );
     }
 
@@ -737,6 +831,42 @@ pub(crate) mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn the_image_carries_the_writer_of_quantities_in_german() {
+        // Requirement: a session in German writes its quantities' words in
+        // German -- the units, the percent, an item's plural -- since the
+        // image with the atomos Desktop carries the catalogue of the
+        // desktop's one writer of quantities (CONTRIBUTING §5d rule 55).
+        // Technique: the bundle gathered from the workspace itself, as the
+        // release lays it into the image. Oracle: the crate's German PO
+        // file, an item's two forms read in the catalogue the image holds.
+        let library = "atomos-quantity-notation";
+        assert!(atomos_programs::CATALOGUE_LIBRARIES.contains(&library));
+        let crates = crates();
+        let programs = programs();
+        let tree = tree(&crates, programs.path()).expect("gathered");
+        let place = atomos_programs::catalogue_place(library, "de");
+        let carried = &tree[&PathBuf::from(&place[1..])].contents;
+        let directories = super::crates_by_package(&crates).expect("the crates found");
+        let german = atomos_gettext::read(
+            &std::fs::read(directories[library].join("po/de.po")).expect("its German"),
+        )
+        .expect("a catalogue");
+        let item = german
+            .entries
+            .iter()
+            .find(|entry| entry.identifier == "%s item")
+            .expect("an item's words");
+        assert_eq!(item.translations, ["%s Objekt", "%s Objekte"]);
+        assert!(
+            carried
+                .windows(b"%s Objekt\0%s Objekte".len())
+                .any(|said| said == b"%s Objekt\0%s Objekte"),
+            "{place} holds no German item"
+        );
+        assert_eq!(*carried, german.mo(), "{place}");
     }
 
     #[test]
