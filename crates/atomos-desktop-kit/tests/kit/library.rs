@@ -9,7 +9,8 @@
 //! child's journal is read back: an entry at `warning`, of GTK's domain,
 //! at GTK's own file, line and function, which name the one line of GTK's
 //! both warnings came from -- the line the limit holds to its share (0256
-//! §3) -- and the program's name, not GLib's.
+//! §3) -- and the program's name, not GLib's; GTK's text, which writes the
+//! markup it was handed, in no entry (REQ-SEC-250).
 
 use std::collections::BTreeMap;
 use std::os::unix::net::UnixDatagram;
@@ -63,8 +64,8 @@ fn datagrams_on(socket: &UnixDatagram) -> Vec<String> {
     datagrams
 }
 
-/// Verifies: decision 0256's amendment of 2026-12-25, with the real
-/// output of GTK's. Technique: scenario. Oracle: the datagrams journald
+/// Verifies: decision 0256's amendment of 2026-12-25 and REQ-SEC-250,
+/// with the real output of GTK's. Technique: scenario. Oracle: the datagrams journald
 /// takes, read back (`systemd.journal-fields(7)`), and GTK's source: the
 /// warning is `gtk_label_set_markup`'s, in `gtklabel.c`.
 pub(crate) fn gtk_s_own_warning_is_an_entry_at_gtk_s_place() {
@@ -84,14 +85,18 @@ pub(crate) fn gtk_s_own_warning_is_an_entry_at_gtk_s_place() {
         .unwrap_or_else(|error| panic!("the child: {}", atomos_error::said(&error)));
     assert!(ran.status.success(), "{ran:?}");
     let datagrams = datagrams_on(&socket);
+    // What GTK was handed is in no entry, though GTK's text wrote it.
+    for datagram in &datagrams {
+        assert!(!datagram.contains("unclosed"), "{datagram}");
+    }
     // What else GTK said as it started -- of a bus the harness's display
     // has none of -- is not this test's.
     let said: Vec<&String> = datagrams
         .iter()
         .filter(|datagram| {
             fields_of(datagram)
-                .get("MESSAGE")
-                .is_some_and(|message| message.contains("unclosed' from markup"))
+                .get("CODE_FUNC")
+                .is_some_and(|function| function.starts_with("gtk_label_"))
         })
         .collect();
     assert_eq!(said.len(), 2, "{datagrams:#?}");
@@ -123,9 +128,9 @@ pub(crate) fn gtk_s_own_warning_is_an_entry_at_gtk_s_place() {
             .is_some_and(|function| function.starts_with("gtk_label_")),
         "{first:?}"
     );
-    assert!(
-        first.get("MESSAGE").is_some_and(|message| message
-            .starts_with(&format!("Failed to set text '{}' from markup", UNCLOSED[0]))),
+    assert_eq!(
+        first.get("MESSAGE"),
+        Some(&"a message of Gtk's (its text withheld)"),
         "{first:?}"
     );
     // GLib's own priority field is not said beside the entry's.

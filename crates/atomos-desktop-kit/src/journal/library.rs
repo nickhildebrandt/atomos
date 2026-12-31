@@ -20,12 +20,26 @@
 //!   caller, which the program survives --, a message `notice`, an info
 //!   `info`, a debug message `debug`;
 //! - **its place** the library's own -- `CODE_FILE`, `CODE_LINE` and
-//!   `CODE_FUNC` as the library's build gave them --, so that each line of
-//!   the library's is held to its share ([`atomos_journal::limit`]), and the
-//!   program's line that hands it on is no line of its;
-//! - **its fields** every other field the library named -- its domain,
-//!   `GLIB_DOMAIN`, as GLib's own writer names it, among them -- where its
-//!   name is one a client may write and its value is text;
+//!   `CODE_FUNC` as the library's build gave them; for a message of GLib's
+//!   older interface, which names none, the function a failed check names
+//!   at the head of its text (`gtk_widget_get_parent: assertion ...
+//!   failed`), where the head is a library function's name and nothing
+//!   else; any other message that names no place shares its domain's one
+//!   line --,
+//!   so that each line of the library's is held to its share
+//!   ([`atomos_journal::limit`]), and the program's line that hands it on
+//!   is no line of its;
+//! - **its domain** the library's, or the part of it, that said it, as the
+//!   field GLib's own writer names it by, `GLIB_DOMAIN`, and in the entry's
+//!   text: "a message of Gtk's (its text withheld)";
+//! - **its text withheld**, at every level, and every other field the
+//!   library named with it: a library's message writes what it was handed,
+//!   and GTK's, GIO's and GStreamer's name a person's file, a window's
+//!   title or a document's ("Error opening file /home/...", GIO's
+//!   `g_file_*`), which no entry holds (CONTRIBUTING §12d, REQ-SEC-250). The
+//!   domain, the level and the library's place find the line that said it;
+//!   a developer reads its text in a test, whose harness keeps it
+//!   (`atomos-desktop-testkit`'s writer), or in the library's source;
 //! - **what GLib drops** dropped alike: a debug or info message of a domain
 //!   `G_MESSAGES_DEBUG` does not name ([`glib::log_writer_default_would_drop`]),
 //!   so that nothing debugs by default (decision 0256 §4);
@@ -38,7 +52,6 @@
 //!   A message of GLib's older interface (`g_log`) GLib ends the process
 //!   for itself.
 
-use std::borrow::Cow;
 use std::sync::{Mutex, PoisonError};
 
 use atomos_journal::entry::{Entry, FieldName, LibraryPlace};
@@ -52,17 +65,6 @@ pub const DOMAIN: &str = "GLIB_DOMAIN";
 /// The field GLib marks a message of its older interface with, `g_log`'s,
 /// whose fatality GLib judges itself.
 const OLDER_INTERFACE: &str = "GLIB_OLD_LOG_API";
-
-/// The fields an entry says itself: its message, its priority, its place
-/// and the program's name, never taken from the library's.
-const SAID_BY_THE_ENTRY: [&str; 6] = [
-    "MESSAGE",
-    "PRIORITY",
-    "CODE_FILE",
-    "CODE_LINE",
-    "CODE_FUNC",
-    "SYSLOG_IDENTIFIER",
-];
 
 /// Makes `journal` the writer of every message the process logs through
 /// GLib, from now on. Called first in a program's `main` with the process's
@@ -126,23 +128,55 @@ pub fn write(
     if !fatal && glib::log_writer_default_would_drop(level, text(DOMAIN)) {
         return LogWriterOutput::Handled;
     }
-    let place = LibraryPlace {
-        file: text("CODE_FILE"),
-        line: text("CODE_LINE").and_then(|line| line.parse().ok()),
-        function: text("CODE_FUNC"),
+    let file = text("CODE_FILE");
+    let named = text("CODE_FUNC");
+    let checked = || {
+        fields
+            .iter()
+            .find(|field| field.key() == "MESSAGE")
+            .and_then(LogField::value_bytes)
+            .and_then(checked_in)
     };
-    let own: Vec<(FieldName, &str)> = fields
-        .iter()
-        .filter(|field| !SAID_BY_THE_ENTRY.contains(&field.key()))
-        .filter_map(|field| Some((FieldName::checked(field.key())?, field.value_str()?)))
+    let place = LibraryPlace {
+        file,
+        line: text("CODE_LINE").and_then(|line| line.parse().ok()),
+        function: named.or_else(|| file.is_none().then(checked).flatten()),
+    };
+    let domain = text(DOMAIN);
+    let own: Vec<(FieldName, &str)> = domain
+        .and_then(|domain| Some((FieldName::checked(DOMAIN)?, domain)))
+        .into_iter()
         .collect();
-    let message = fields
-        .iter()
-        .find(|field| field.key() == "MESSAGE")
-        .and_then(LogField::value_bytes)
-        .map_or(Cow::Borrowed(""), String::from_utf8_lossy);
-    journal.record(&Entry::library(priority(level), &message, place).with(&own));
+    journal.record(&Entry::library(priority(level), &withheld(domain), place).with(&own));
     LogWriterOutput::Handled
+}
+
+/// The function a failed check of GLib's names at the head of `message`, its
+/// text before the first `:` (`gtk_widget_get_parent: assertion ...
+/// failed`, `g_return_if_fail_warning`'s form), where that head is a C
+/// identifier of a library's function, its words joined by `_`: a
+/// function's name, never a person's content, which a head of another form
+/// may be ("Error opening file /home/...", a name alone).
+fn checked_in(message: &[u8]) -> Option<&str> {
+    let end = message.iter().position(|byte| *byte == b':')?;
+    let head = &message[..end];
+    let identifier = head
+        .first()
+        .is_some_and(|first| first.is_ascii_alphabetic() || *first == b'_')
+        && head
+            .iter()
+            .all(|byte| byte.is_ascii_alphanumeric() || *byte == b'_')
+        && head.contains(&b'_');
+    identifier.then(|| std::str::from_utf8(head).ok()).flatten()
+}
+
+/// The text of an entry of a message of `domain`'s: whose it is, never what
+/// it said.
+fn withheld(domain: Option<&str>) -> String {
+    domain.map_or_else(
+        || "a library's message (its text withheld)".to_owned(),
+        |domain| format!("a message of {domain}'s (its text withheld)"),
+    )
 }
 
 /// The journal's priority of GLib's `level`, as GLib's own journald writer
@@ -165,7 +199,32 @@ mod tests {
     use atomos_journal::{Priority, System};
     use glib::{GStr, LogField, LogLevel, LogLevels, LogWriterOutput};
 
-    use super::{ends_the_process, priority, write};
+    use super::{checked_in, ends_the_process, priority, write};
+
+    /// Verifies: REQ-SEC-250. Technique: equivalence partitioning -- a
+    /// failed check's head, one that is a path, one with a space, one that
+    /// starts with a digit, a word alone (a name), an empty head, none at
+    /// all, and bytes that are no text. Oracle: GLib's `g_return_if_fail_warning` form, and C's
+    /// identifiers: only a function's name is a place.
+    #[test]
+    fn only_a_function_s_name_at_a_message_s_head_is_its_place() {
+        assert_eq!(
+            checked_in(b"gtk_widget_get_parent: assertion failed"),
+            Some("gtk_widget_get_parent")
+        );
+        assert_eq!(checked_in(b"_private2: x"), Some("_private2"));
+        for unplaced in [
+            &b"/home/ada/quillwort.txt: no such file"[..],
+            b"Error opening file /home/ada/x: gone",
+            b"2nd: x",
+            b"ada: x",
+            b": x",
+            b"no colon at all",
+            b"caf\xc3\xa9: x",
+        ] {
+            assert_eq!(checked_in(unplaced), None, "{unplaced:?}");
+        }
+    }
 
     /// A socket that takes datagrams, as journald's does, and a journal
     /// that sends to it.
@@ -205,12 +264,14 @@ mod tests {
         LogField::new(key, value)
     }
 
-    /// A warning of GTK's as GTK logs it, structured, said at GTK's place
-    /// with its domain and the program's name, once: GLib's own priority
-    /// field is not said beside the entry's (oracle: decision 0256's fields,
-    /// `systemd.journal-fields(7)`).
+    /// Verifies: REQ-SEC-250. A warning of GTK's as GTK logs it,
+    /// structured, said at GTK's place with its domain and the program's
+    /// name, once, its text withheld: GLib's own priority field is not said
+    /// beside the entry's (oracle: decision 0256's fields,
+    /// `systemd.journal-fields(7)`, and the journal's content rule: the
+    /// file the message names is in no entry).
     #[test]
-    fn a_warning_of_gtk_s_is_an_entry_at_gtk_s_place_with_its_domain() {
+    fn a_warning_of_gtk_s_is_an_entry_at_gtk_s_place_by_its_domain_its_text_withheld() {
         let directory = temporary();
         let (socket, mut journal) = journald(&directory);
         let fields = [
@@ -221,7 +282,7 @@ mod tests {
             field(key(b"CODE_FUNC\0"), b"gtk_widget_measure"),
             field(
                 key(b"MESSAGE\0"),
-                b"Trying to measure GtkBox for width of -1",
+                b"Error opening file /home/ada/quillwort.txt: No such file or directory",
             ),
         ];
         assert_eq!(
@@ -232,16 +293,17 @@ mod tests {
             received(&socket),
             ["SYSLOG_IDENTIFIER=atomos-test\nPRIORITY=4\n\
                  CODE_FILE=../gtk/gtkwidget.c\nCODE_LINE=4021\nCODE_FUNC=gtk_widget_measure\n\
-                 GLIB_DOMAIN=Gtk\nMESSAGE=Trying to measure GtkBox for width of -1\n"]
+                 GLIB_DOMAIN=Gtk\nMESSAGE=a message of Gtk's (its text withheld)\n"]
         );
     }
 
-    /// A message of GLib's older interface names no place and no domain
-    /// field of its own but the one GLib adds: said without a place
-    /// (partition: no `CODE_*` at all; a field the journal refuses by name,
-    /// one whose value is no text, and one a library named of its own).
+    /// Verifies: REQ-SEC-250. A message of GLib's older interface names no
+    /// place and no domain field of its own but the one GLib adds: said
+    /// without a place, by its domain alone (partition: no `CODE_*` at all;
+    /// a field the journal refuses by name, one whose value is no text, and
+    /// one a library named of its own, none of them said).
     #[test]
-    fn a_message_without_a_place_is_said_with_the_fields_the_journal_takes() {
+    fn a_message_without_a_place_is_said_by_its_domain_alone() {
         let directory = temporary();
         let (socket, mut journal) = journald(&directory);
         let fields = [
@@ -252,26 +314,47 @@ mod tests {
             field(key(b"MESSAGE\0"), b"not \xffall text"),
         ];
         let _ = write(&mut journal, LogLevel::Critical, &fields, false);
-        let said = received(&socket);
         assert_eq!(
-            said,
-            [format!(
+            received(&socket),
+            [
                 "SYSLOG_IDENTIFIER=atomos-test\nPRIORITY=4\nGLIB_DOMAIN=GLib-GIO\n\
-                 GLIB_OLD_LOG_API=1\nMESSAGE=not {}all text\n",
-                char::REPLACEMENT_CHARACTER
-            )]
+              MESSAGE=a message of GLib-GIO's (its text withheld)\n"
+            ]
         );
-        // A message with no text at all is said empty.
+        // A failed check names its function at the head of its text: its
+        // place, which the text withheld says no more.
+        let checked = [
+            field(key(b"GLIB_DOMAIN\0"), b"Gtk"),
+            field(key(b"GLIB_OLD_LOG_API\0"), b"1"),
+            field(
+                key(b"MESSAGE\0"),
+                b"gtk_widget_get_parent: assertion 'GTK_IS_WIDGET (widget)' failed",
+            ),
+        ];
+        let _ = write(&mut journal, LogLevel::Critical, &checked, false);
+        assert_eq!(
+            received(&socket),
+            [
+                "SYSLOG_IDENTIFIER=atomos-test\nPRIORITY=4\nCODE_FUNC=gtk_widget_get_parent\n\
+              GLIB_DOMAIN=Gtk\nMESSAGE=a message of Gtk's (its text withheld)\n"
+            ]
+        );
+        // A message of no domain is a library's.
         let _ = write(&mut journal, LogLevel::Message, &[], false);
         assert_eq!(
             received(&socket),
-            ["SYSLOG_IDENTIFIER=atomos-test\nPRIORITY=5\nMESSAGE=\n"]
+            [
+                "SYSLOG_IDENTIFIER=atomos-test\nPRIORITY=5\nMESSAGE=a library's message (its text \
+              withheld)\n"
+            ]
         );
     }
 
     /// A debug message GLib's own writer drops -- of a domain
     /// `G_MESSAGES_DEBUG` does not name, which a test's run does not set --
-    /// is dropped alike: nothing debugs by default (decision 0256 §4).
+    /// is dropped alike: nothing debugs by default (decision 0256 §4); one
+    /// that ends the process is said, its text withheld at the debug level
+    /// too (REQ-SEC-250).
     #[test]
     fn a_debug_message_glib_would_drop_is_not_said() {
         let directory = temporary();
@@ -295,7 +378,7 @@ mod tests {
             received(&socket),
             [
                 "SYSLOG_IDENTIFIER=atomos-test\nPRIORITY=7\nGLIB_DOMAIN=Gtk\n\
-              MESSAGE=a frame clock tick\n"
+              MESSAGE=a message of Gtk's (its text withheld)\n"
             ]
         );
     }

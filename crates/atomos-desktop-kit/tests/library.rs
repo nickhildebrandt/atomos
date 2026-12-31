@@ -6,8 +6,9 @@
 //! GTK's as GTK logs it, structured; one of GLib's older interface, which
 //! GLib makes structured before its writer sees it; and one line of GTK's
 //! said past its share. Each reaches a journal's socket as decision 0256's
-//! entry (oracle: the datagrams journald takes, read back; the share,
-//! 0256 §3). And a warning `G_DEBUG` makes fatal ends the process once it
+//! entry, by its domain, its text withheld (oracle: the datagrams journald
+//! takes, read back; the share, 0256 §3; REQ-SEC-250: the file a message
+//! names is in no entry). And a warning `G_DEBUG` makes fatal ends the process once it
 //! is said, as GLib's own writer ends it.
 
 use std::os::unix::net::UnixDatagram;
@@ -45,7 +46,7 @@ fn gtk_s_warning() {
             LogField::new(key(b"CODE_FUNC\0"), b"gtk_widget_measure"),
             LogField::new(
                 key(b"MESSAGE\0"),
-                b"Trying to measure GtkBox for width of -1",
+                b"Error opening file /home/ada/quillwort.txt: No such file or directory",
             ),
             LogField::new(key(b"GLIB_DOMAIN\0"), b"Gtk"),
         ],
@@ -72,12 +73,13 @@ fn what_a_library_says_through_glib_is_an_entry_of_the_program_s_journal() {
         received(&socket),
         ["SYSLOG_IDENTIFIER=atomos-test\nPRIORITY=4\n\
              CODE_FILE=../gtk/gtkwidget.c\nCODE_LINE=4021\nCODE_FUNC=gtk_widget_measure\n\
-             GLIB_DOMAIN=Gtk\nMESSAGE=Trying to measure GtkBox for width of -1\n"]
+             GLIB_DOMAIN=Gtk\nMESSAGE=a message of Gtk's (its text withheld)\n"]
     );
 
     // GLib's older interface, `g_log`, as its default handler hands a
     // message on: GLib names its domain and that it came that way, and no
-    // place.
+    // place; said by the domain alone, at the function its failed check
+    // names.
     glib::log_default_handler(
         Some("GLib-GIO"),
         LogLevel::Critical,
@@ -86,8 +88,8 @@ fn what_a_library_says_through_glib_is_an_entry_of_the_program_s_journal() {
     assert_eq!(
         received(&socket),
         [
-            "SYSLOG_IDENTIFIER=atomos-test\nPRIORITY=4\nGLIB_OLD_LOG_API=1\n\
-             GLIB_DOMAIN=GLib-GIO\nMESSAGE=check_unclosed: assertion failed\n"
+            "SYSLOG_IDENTIFIER=atomos-test\nPRIORITY=4\nCODE_FUNC=check_unclosed\n\
+             GLIB_DOMAIN=GLib-GIO\nMESSAGE=a message of GLib-GIO's (its text withheld)\n"
         ]
     );
 
@@ -135,7 +137,7 @@ fn a_warning_g_debug_makes_fatal_ends_the_process_once_it_is_said() {
     let errors = String::from_utf8_lossy(&ran.stderr);
     assert_eq!(ran.status.signal(), Some(6), "{ran:?}");
     assert!(
-        errors.starts_with("<4>Trying to measure GtkBox for width of -1\n"),
+        errors.starts_with("<4>a message of Gtk's (its text withheld)\n"),
         "{errors}"
     );
 }

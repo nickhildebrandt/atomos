@@ -838,10 +838,7 @@ fn damaged_and_unnamed_compressed_files_are_said() {
         &Limits::default(),
         &Control::new(),
     );
-    assert!(
-        matches!(result, Err(Error::Unsupported { .. })),
-        "{result:?}"
-    );
+    assert!(matches!(result, Err(Error::Unsupported)), "{result:?}");
 }
 
 #[test]

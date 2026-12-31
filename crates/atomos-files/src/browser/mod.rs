@@ -780,7 +780,7 @@ fn read_trash(trash: &Trash) -> Result<(Vec<Read>, bool), Unread> {
             &FILES_TRASH_NOT_LISTED,
             format_args!(
                 "a trash of another file system was not listed: {}",
-                atomos_error::said(error)
+                atomos_desktop_kit::journal::said(error)
             ),
         );
     }
