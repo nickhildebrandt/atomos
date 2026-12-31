@@ -94,7 +94,7 @@ const SERVED_TIME: &[&str] = &[
 /// which atomos's own client, atomos-unbound-reload, does (decision 0076):
 /// the claim held in what `atomos test` said, its breaker refused.
 fn names_held_across_the_reload(said: &str) {
-    let reloader = atomos_programs::UNBOUND_RELOAD.name;
+    let reloader = "atomos-unbound-reload";
     assert!(
         said.contains("\u{2713} networks:lease_names_reloaded/private ["),
         "the leases' names were not held across {reloader}'s reload:\n{said}"
