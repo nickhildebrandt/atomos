@@ -14055,8 +14055,10 @@ breach whose subject the base's list has not -- one added, one swapped for
 another, one written twice -- fails, unless it takes the place of a base row
 gone with every other column the same: a file renamed keeps its day, its
 row, its grant, its reason and its keyed columns -- but in
-`ci/doubles.tsv`, whose rows are never paired as renamed (`UNRENAMED`),
-so that no double stands in for another under a gone one's debt. A
+`ci/doubles.tsv` and `ci/hardening-unprofiled.tsv`, whose rows are never
+paired as renamed (`UNRENAMED`), so that no double stands in for another
+under a gone one's debt, nor a unit without a profile of its own for
+another. A
 debt's last day moved later, dropped or written as no day, a debt tied
 to another roadmap row, a breach made data, a list of exceptions
 declared data, a keyed column that holds a ceiling -- `ci/doubles.tsv`'s
@@ -14129,10 +14131,11 @@ is never stale. A row whose owners or whose day shrank passes. C-LISTS-2
 holds the set as every list of exceptions -- a row added, a day moved
 later or a row tied to another roadmap row stands only by the owner's
 question settled on the base that names `ci/doubles.tsv` -- and in two
-ways for it alone: an `owners:` only narrows, one name more widening its
-row as a later day does (`NARROWING`), and its rows are never paired as
-renamed (`UNRENAMED`), so that a key renamed is a row added, the owner's
-to grant, and no double stands in for another under a gone one's debt.
+ways more: for it alone, an `owners:` only narrows, one name more
+widening its row as a later day does (`NARROWING`); and, as
+`ci/hardening-unprofiled.tsv`'s, its rows are never paired as renamed
+(`UNRENAMED`), so that a key renamed is a row added, the owner's to
+grant, and no double stands in for another under a gone one's debt.
 The set only shrinks.
 
 One list is outside these rules while the owner decides it: the rows of
@@ -14146,14 +14149,20 @@ its reason: data, outside `ci/`.
 
 A register of the product's own Rust that admits breaches -- what the
 code does not yet do of the cryptography standard,
-`atomos_cryptography::policy::Status::Planned`, and what a configuration
-says that nothing builds, `atomos_config::unbuilt::PARTS` -- gives each
-row its debt, and the owner's grant where one widened it, as typed fields
-of the register's own type (`until`, `row`, `granted`), and its crate's
-test writes the register into a list of `ci/` --
-`ci/cryptography-planned.tsv`, `ci/configuration-unbuilt.tsv`,
+`atomos_cryptography::policy::Status::Planned`, what a configuration
+says that nothing builds, `atomos_config::unbuilt::PARTS`, and the units
+a server image runs whose processes no AppArmor profile confines yet,
+`atomos_config::expectations::UNPROFILED` -- gives each row its debt, and
+the owner's grant where one widened it, as typed fields of the register's
+own type (`until`, `row`, `granted`), and its crate's test writes the
+register into a list of `ci/` -- `ci/cryptography-planned.tsv`,
+`ci/configuration-unbuilt.tsv`, `ci/hardening-unprofiled.tsv`,
 `@generated` and written again by `cargo xtask bless` -- and fails where
-the two differ. These rules then hold the register as a list of
+the two differ. The unprofiled units' rows are the owner's
+(D-20261230-0038-3): their list only shrinks, and a new unit brings its
+own profile and stands in `ENFORCED`; the configuration's own services
+(`UNPROFILED_SERVICES`), one pattern over every service and no unit,
+stand outside it. These rules then hold the register as a list of
 exceptions kept by hand, not as data a program wrote, against the base
 read from Git's objects as every list is: the Rust is never read a second
 way, and a row added, dated later or tied to another roadmap row stands

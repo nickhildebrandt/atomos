@@ -300,10 +300,12 @@ container starts, that a bound home works, and that another person's
 container is refused it.
 
 **(d) A unit added before SELinux enforces** brings what AppArmor's lanes
-give it -- its profile, or its `UNPROFILED` row until apparmor1 and M4.9
-write one -- and its SELinux domain comes from the same
-description: nothing is described twice, and the profile goes with
-10-apparmorout.
+give it -- its profile; never a new `UNPROFILED` row (D-20261230-0038-3)
+-- and its SELinux domain comes from the same description: nothing is
+described twice, and the profile goes with 10-apparmorout. (Rewritten
+2026-12-31 by the coordinator's ruling D-20261231-0211-8; held by the
+lists' rule C-LISTS-2 over `ci/hardening-unprofiled.tsv`, which refuses
+a unit the list gains without the owner's grant.)
 
 ## Alternatives
 
