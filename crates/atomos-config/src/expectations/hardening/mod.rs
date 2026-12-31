@@ -992,6 +992,10 @@ pub struct Debt {
     pub row: &'static str,
     /// Its last day, `YYYY-MM-DD`.
     pub until: &'static str,
+    /// The owner's grant it cites, `Q-<n>`, where one admitted it: a row
+    /// [`UNPROFILED`]'s list (`ci/hardening-unprofiled.tsv`) gains against
+    /// the change's base stands by nothing else (C-LISTS-2).
+    pub granted: Option<&'static str>,
 }
 
 /// How a service unit's exposure is held on a machine ([`holding`]):
@@ -1266,6 +1270,7 @@ const fn unprofiled(unit: &'static str) -> Debt {
         decision: PROFILES_DECIDED,
         row: PROFILES_ROW,
         until: "2027-03-22",
+        granted: None,
     }
 }
 
@@ -1280,6 +1285,16 @@ const fn unprofiled(unit: &'static str) -> Debt {
 /// console's; the serial line's is `atomos-ask-password-serial.service`).
 /// A unit that is none of them fails the claim, named; this crate's tests hold every unit [`holding`] knows to
 /// a row here.
+///
+/// The rows are the owner's (D-20261230-0038-3), and they only go: this
+/// crate's test writes them into `ci/hardening-unprofiled.tsv`, which the
+/// lists' rule C-LISTS-2 holds against the change's base and never pairs as
+/// renamed -- a row added, or one exchanged for another, stands only by the
+/// owner's grant, which its row cites ([`Debt::granted`]). A new unit
+/// brings its own profile and stands in [`ENFORCED`]. A row names one
+/// unit, a template's instances (`@*`) or, until roadmap M0.779 expands
+/// it, a prefix of units: a new unit whose name a prefix matches enters
+/// without a row until then.
 pub const UNPROFILED: &[Debt] = &[
     unprofiled(KEYRING),
     unprofiled("atomos-feeds.service"),
@@ -1355,7 +1370,9 @@ pub const UNPROFILED: &[Debt] = &[
 ];
 
 /// The debt row of the configuration's own services, each by its name: the
-/// profiles M4.9 generates are generated for them as for every unit.
+/// profiles M4.9 generates are generated for them as for every unit. One
+/// pattern over every service a configuration declares, and no unit, it
+/// stands outside [`UNPROFILED`]'s list.
 pub const UNPROFILED_SERVICES: Debt = unprofiled("<name>.service");
 
 /// Every unit whose processes run without a profile on a machine of
