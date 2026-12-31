@@ -915,15 +915,7 @@ impl Answers {
                      index,
                      step,
                      ..
-                 }| Node {
-                    module: module.id(),
-                    index: *index,
-                    summary: &step.summary,
-                    reads: step.read_set(),
-                    writes: step.write_set(),
-                    takes_over: &step.takes_over,
-                    declared: step.declared.is_some(),
-                },
+                 }| Node::of(module.id(), *index, step),
             )
             .collect();
         let after = |module: ModuleId| registry.before(module);
