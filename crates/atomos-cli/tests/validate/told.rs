@@ -125,10 +125,11 @@ pub(super) fn a_machine_told_nothing_of_a_refused_file_validates_and_says_the_re
 
 /// Verifies: REQ-CONFIG-712, REQ-CONFIG-714. Technique: fault-injection. Oracle: specification.
 ///
-/// A variable of another machine's file that cannot be filled -- its
-/// command not there -- is that file's refusal (the coordinator's ruling of
-/// 2026-12-28 on R89-5): a machine told nothing of it validates and says it
-/// as a warning; the machine whose file it is is refused by it.
+/// A variable of another machine's file that cannot be filled -- the file
+/// it reads not there; its command, `validate` runs none (R139-7) -- is
+/// that file's refusal (the coordinator's ruling of 2026-12-28 on R89-5): a
+/// machine told nothing of it validates and says it as a warning; the
+/// machine whose file it is is refused by it.
 pub(super) fn a_variable_another_machine_cannot_fill_is_that_machine_s_refusal() {
     let at = own("atomos-validate-unfilled-");
     let project = at.path().join("atomos.project.yaml");
@@ -148,8 +149,8 @@ pub(super) fn a_variable_another_machine_cannot_fill_is_that_machine_s_refusal()
     std::fs::write(
         &b,
         format!(
-            "{text}variables:\n  - name: seat\n    command: [/usr/bin/atomos-no-such-program, \
-             seat]\ndescription: seat ${{seat}}\n"
+            "{text}variables:\n  - name: seat\n    file: atomos-no-such-seat\ndescription: seat \
+             ${{seat}}\n"
         ),
     )
     .expect("b's variable");
@@ -181,9 +182,9 @@ pub(super) fn a_variable_another_machine_cannot_fill_is_that_machine_s_refusal()
         "{said}"
     );
     assert!(said.contains("b.atomos.yaml:"), "{said}");
-    assert!(said.contains("atomos-no-such-program"), "{said}");
+    assert!(said.contains("atomos-no-such-seat"), "{said}");
     let (valid, said) = validated("b.atomos.yaml");
     assert!(!valid, "{said}");
-    assert!(said.contains("atomos-no-such-program"), "{said}");
+    assert!(said.contains("atomos-no-such-seat"), "{said}");
     assert!(!said.contains("another-machine-refused"), "{said}");
 }

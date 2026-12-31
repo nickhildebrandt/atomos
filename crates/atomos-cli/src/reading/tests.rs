@@ -11,9 +11,104 @@ use atomos_config::warnings::{self, Said, Warning};
 use proptest::strategy::Strategy as _;
 
 use super::{
-    Absent, Place, READ, Reading, Reads, backing_up, checked, hand_written, linking,
-    named_by_its_file, places, project_cache, project_read, restoring, warned,
+    Absent, Place, READ, Reading, Reads, Waiting, backing_up, checked, filled_of, hand_written,
+    linking, named_by_its_file, places, project_cache, project_read, restoring, waited, warned,
 };
+
+/// Verifies: REQ-CONFIG-724. Technique: equivalence partitioning over how
+/// many variables stand at one place -- one, two. Oracle: R139-7's note --
+/// each named, the value or the values said as a command's not run here,
+/// the refusal whole after it.
+#[test]
+fn a_waiting_refusal_names_each_variable_that_stands_at_its_place() {
+    let said = |names: &[&str]| {
+        Waiting {
+            names: names.iter().map(|name| (*name).to_owned()).collect(),
+            refusal: "gw.atomos.yaml:3:9: not a port".to_owned(),
+            place: None,
+        }
+        .said()
+    };
+    assert!(
+        said(&["port"]).starts_with("a value holds `${port}`, a command's value, not run here"),
+        "{}",
+        said(&["port"])
+    );
+    let two = said(&["host", "port"]);
+    assert!(
+        two.starts_with("values hold `${host}` and `${port}`, a command's value, not run here")
+            && two.ends_with("-- gw.atomos.yaml:3:9: not a port"),
+        "{two}"
+    );
+}
+
+/// Verifies: REQ-CONFIG-724. Technique: error guessing -- what is handed
+/// to the parting of waiting refusals that is no configuration's refusal,
+/// and the values of no machine's places. Oracle: `waited`'s and
+/// `filled_of`'s contracts -- an error of another kind is handed back as
+/// it is, never taken for one that waits; no place, no value.
+#[test]
+fn an_error_of_another_kind_never_waits_and_no_place_holds_a_value() {
+    let error = waited(anyhow::anyhow!("the cache is full"), &|_, _| {
+        Some(vec!["port".to_owned()])
+    });
+    assert_eq!(error.to_string(), "the cache is full");
+    assert!(!error.is::<super::Waits>());
+    assert_eq!(filled_of(&[]).expect("no place reads nothing"), Vec::new());
+}
+
+/// Verifies: REQ-CONFIG-724. Technique: partition over where a command's
+/// variable is -- nowhere, a machine's file, the project's file at a number
+/// its stand-in is not -- and a project's file that does not read. Oracle:
+/// the review of 2026-12-31, finding 1 -- a raise looks for a record only
+/// where a variable of the project is a command's, and runs none to tell.
+#[test]
+fn a_project_is_commanded_where_a_variable_of_any_of_its_files_is_a_command_s() {
+    let directory = tempfile::tempdir().expect("a directory");
+    let at = directory.path();
+    let project = at.join("atomos.project.yaml");
+    let ran = at.join("ran");
+    let command = format!("command: [/usr/bin/touch, {}]", ran.display());
+    std::fs::write(
+        &project,
+        "name: office\nsites:\n  - name: berlin\n    timezone: Europe/Berlin\n    people: 1\n\
+         machines:\n  - name: gw\n    instances: one\n",
+    )
+    .expect("a project");
+    std::fs::write(
+        at.join("gw.atomos.yaml"),
+        "users:\n  - name: admin\n    service: false\n",
+    )
+    .expect("a machine");
+    atomos_config::recommended::write(at).expect("its choices written");
+    let commanded = || super::commanded(&project);
+    assert!(!commanded().expect("it reads"), "literals alone");
+    let machine = std::fs::read_to_string(at.join("gw.atomos.yaml")).expect("the machine");
+    std::fs::write(
+        at.join("gw.atomos.yaml"),
+        format!("{machine}variables:\n  - name: seat\n    {command}\ndescription: ${{seat}}\n"),
+    )
+    .expect("its variable");
+    assert!(commanded().expect("it reads"), "a machine's command");
+    std::fs::write(at.join("gw.atomos.yaml"), &machine).expect("written back");
+    let written = std::fs::read_to_string(&project).expect("the project");
+    assert!(written.contains("people: 1"), "{written}");
+    std::fs::write(
+        &project,
+        format!(
+            "{}variables:\n  - name: people\n    {command}\n",
+            written.replacen("people: 1", "people: ${people}", 1)
+        ),
+    )
+    .expect("the project's variable");
+    assert!(
+        commanded().expect("it waits"),
+        "the project's command, at a number its stand-in is not"
+    );
+    std::fs::write(&project, "nonsense: [\n").expect("written");
+    assert!(commanded().is_err(), "a project's file that does not read");
+    assert!(!ran.exists(), "no command ran");
+}
 
 /// Verifies: REQ-BUILD-741. Technique: scenario. Oracle: specification.
 ///
@@ -353,7 +448,8 @@ fn recorded_as(
 fn the_record_names_every_file_s_variables_once() {
     let directory = tempfile::tempdir().expect("a directory");
     let (project, runs) = a_project_of_three_files(directory.path());
-    let recorded = super::resolution(&project)
+    // A record is a build's, read as the build reads it.
+    let recorded = super::resolution_with(&project, built())
         .and_then(|project| project.recorded())
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(error.as_ref())));
     let ran: Vec<String> = std::fs::read_dir(&runs)
@@ -454,6 +550,7 @@ fn a_build_from_a_record_hands_each_file_its_own_variables() {
     let taken = super::Taken {
         project: project.clone(),
         variables: vec![edition.clone(), version.clone()],
+        whole: true,
     };
     let spelled = at.join("machines/../atomos.project.yaml");
     assert_eq!(
@@ -485,6 +582,46 @@ fn a_build_from_a_record_hands_each_file_its_own_variables() {
         Vec::new()
     );
     assert_eq!(taken.of(None), Vec::new());
+}
+
+/// Verifies: REQ-BUILD-708, REQ-CONFIG-724. Technique: partition over the
+/// projects one process takes records for -- one, another, the first
+/// again, the same record and another. Oracle: Q-328 with the review of
+/// 2026-12-31 (finding 2's image read from its record) -- a record taken
+/// is its project's alone: a file of another project, or of none, takes
+/// nothing of it, as one process's tests read many projects; and a project
+/// takes one record, taken again as it is.
+#[test]
+fn a_record_is_taken_for_its_project_alone_and_once() {
+    let one = tempfile::tempdir().expect("a directory");
+    let another = tempfile::tempdir().expect("another directory");
+    let (one, another) = (
+        one.path().join("atomos.project.yaml"),
+        another.path().join("atomos.project.yaml"),
+    );
+    for project in [&one, &another] {
+        std::fs::write(project, "name: office\n").expect("a project");
+    }
+    let taken = |whole| super::Taken {
+        project: one.clone(),
+        variables: Vec::new(),
+        whole,
+    };
+    taken(true).kept().expect("the first record of the project");
+    taken(true).kept().expect("the same record again");
+    assert_eq!(
+        super::Taken::for_file(Some((&one, atomos_config::project::FILE))),
+        Some((Vec::new(), true))
+    );
+    assert_eq!(
+        super::Taken::for_file(Some((&another, atomos_config::project::FILE))),
+        None
+    );
+    assert_eq!(super::Taken::for_file(None), None);
+    let refused = taken(false)
+        .kept()
+        .expect_err("another record of the project");
+    assert_eq!(atomos_error::said(refused.as_ref()), super::ONE_RECORD);
 }
 
 #[test]
@@ -993,6 +1130,16 @@ fn ran(at: &Path, name: &str) -> usize {
     std::fs::read_dir(at.join("runs").join(name)).map_or(0, Iterator::count)
 }
 
+/// What a build's reading does with a variable's command: runs it, with
+/// the build's grant -- what the tests of a reading's runs read with.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the tests of a build's reading, which count the commands it runs (R139-7)"
+)]
+fn built() -> atomos_engine::variables::Commands {
+    crate::build::granted(crate::build::Building::Build)
+}
+
 /// `variables` declaring `name`, whose command makes a file of its own
 /// in `runs/<runs>` beside the file -- `mktemp`, which makes one each
 /// time it runs and says its name: a value that moves -- that
@@ -1054,7 +1201,7 @@ fn a_command_reads_its_project_once_whatever_it_asks_of_it() {
         let directory = tempfile::tempdir().expect("a directory");
         let at = directory.path();
         let file = counting(at, machines);
-        let located = super::located(Some(&file))
+        let located = super::located_with(Some(&file), built())
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(error.as_ref())));
         let project = located.project.as_ref().expect("every machine of it");
         // Nothing of a machine's is read before a machine is asked for.
@@ -1156,7 +1303,7 @@ fn a_router_pair_s_one_file_is_read_once_for_both_its_members() {
     text.push_str(&counted(at, "own", "gw"));
     text.push_str("description: \"${own}\"\n");
     std::fs::write(&pair, text).expect("its variable");
-    let project = super::resolution(&file)
+    let project = super::resolution_with(&file, built())
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(error.as_ref())));
     let members: Vec<(&str, Option<&str>)> = project
         .machines()
@@ -1478,7 +1625,10 @@ fn what_makes_a_vault_not_there_is_the_project_s_as_the_reading_read_it() {
     let reading = Reading::on(&route);
     let (_, read) = checked(&place, &route, &reading).expect("it reads");
     let ran = std::fs::read_dir(&runs).expect("its runs").count();
-    assert_eq!(ran, 1, "the project's command ran once, for the reading");
+    assert_eq!(
+        ran, 0,
+        "a reading that builds no image runs no command (R139-7)"
+    );
     let expected = format!(
         "{0} lists no administrator yet: `atomos admin init {0} <your name> --mail <address>` \
          admits you as its first and makes the vault",
