@@ -58,11 +58,6 @@ impl<'a> Daemon<'a> {
         }
     }
 
-    /// The certificates its image is handed, where it is.
-    pub(crate) fn signers(self) -> Option<&'a str> {
-        self.signers
-    }
-
     /// The same daemon, for another image whose tests place `fixtures`:
     /// a machine booted beside the one under test, which no coverage run
     /// measures.
@@ -99,12 +94,6 @@ impl<'a> Daemon<'a> {
             signers: self.signers,
             ..atomos_test_image::fitting::TestFitting::alone(self.program)
         }
-    }
-
-    /// Whether the image made with it is the run's own, and never kept: its
-    /// tests place files, or it measures services.
-    pub(crate) fn made_for_the_run(self) -> bool {
-        !self.fixtures.is_empty() || !self.measured.is_empty()
     }
 }
 
@@ -399,12 +388,15 @@ mod tests {
     }
 
     #[test]
-    fn a_daemon_says_whether_its_image_s_tests_place_files_and_is_laid_with_them() {
+    fn a_daemon_s_image_is_kept_only_where_its_tests_place_no_files_and_is_laid_with_them() {
         // Technique: equivalence partitions (no files, files); oracle:
         // roadmap M3.151 -- an image whose tests place files is never kept
-        // (the cache's name of one that is kept is the test fitting's,
-        // `atomos_test_image::kept_as`), and the layer takes the
-        // daemon's program and each file at its path and mode.
+        // (the test fitting says so, and names one that is kept:
+        // `atomos_test_image::kept_as`), and the layer takes the daemon's
+        // program and each file at its path and mode.
+        let kept = |daemon: Daemon<'_>| {
+            atomos_test_image::kept_as(b"the UKI that ships", &daemon.fitting()).is_some()
+        };
         let laid = [Laid {
             claim: "tests:own".to_owned(),
             to: "/srv/a".to_owned(),
@@ -414,20 +406,20 @@ mod tests {
             content: b"x".to_vec(),
         }];
         let alone = Daemon::of(b"the daemon", &[]);
-        assert!(!alone.made_for_the_run());
+        assert!(kept(alone));
         let placing = alone.with(&laid);
-        assert!(placing.made_for_the_run());
+        assert!(!kept(placing));
         // And one that measures services (decision 0277 §9): its layer
         // tells each where its runtime writes, and a machine booted beside
         // it measures none.
         let services = ["greeter".to_owned()];
         let measuring = alone.measuring(&services);
-        assert!(measuring.made_for_the_run());
+        assert!(!kept(measuring));
         assert_eq!(measuring.fitting().measured, ["greeter"]);
         assert_eq!(measuring.with(&[]).fitting().measured, Vec::<&str>::new());
-        assert!(!measuring.measuring(&[]).made_for_the_run());
+        assert!(kept(measuring.measuring(&[])));
         assert_eq!(measuring.booted(false).fitting().measured, ["greeter"]);
-        assert!(!measuring.booted(true).made_for_the_run());
+        assert!(kept(measuring.booted(true)));
         // As the test's layer takes it: the program, and each file's place,
         // mode and bytes.
         let fitting = placing.fitting();
