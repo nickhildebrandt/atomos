@@ -853,6 +853,21 @@ mod programs {
         runs: &'static [Runs],
         source: &str,
         handed: &[(&str, &[u8])],
+        rootfs: Rootfs,
+    ) -> Result<Rootfs, Error> {
+        laid_with(
+            runs,
+            source,
+            (handed, &crate::places::Trees::default()),
+            rootfs,
+        )
+    }
+
+    /// [`laid_by`], handed `trees` beside the programs.
+    fn laid_with(
+        runs: &'static [Runs],
+        source: &str,
+        (handed, trees): (&[(&str, &[u8])], &crate::places::Trees),
         mut rootfs: Rootfs,
     ) -> Result<Rootfs, Error> {
         let config =
@@ -865,7 +880,7 @@ mod programs {
             .iter()
             .map(|(name, bytes)| ((*name).to_owned(), bytes.to_vec()))
             .collect();
-        programs_laid(&config, &registry, &mut rootfs, &handed).map(|()| rootfs)
+        programs_laid(&config, &registry, &mut rootfs, (&handed, trees)).map(|()| rootfs)
     }
 
     #[test]
@@ -888,6 +903,56 @@ mod programs {
         assert_eq!(
             laid("", &[], Rootfs::new()).expect("laid").entries().len(),
             0
+        );
+    }
+
+    #[test]
+    fn a_program_a_module_runs_is_laid_with_its_trees_or_the_build_says_which_it_lacks() {
+        // Requirement: a program a module runs is laid with every tree it
+        // carries, from the trees handed, and a tree not handed stops the
+        // build naming the program and the place (roadmap M24.47).
+        // Technique: equivalence classes -- `atomos-pools` declared with its
+        // configuration, handed with it and without it. Oracle: the table's
+        // place of the tree (`/etc/<name>`) and the error.
+        const CONFIGURED: atomos_programs::Program = atomos_programs::Program {
+            data: &[atomos_programs::Datum::Configuration],
+            ..POOLS
+        };
+        const RUNS: &[Runs] = &[Runs {
+            program: &CONFIGURED,
+            mode: 0o700,
+        }];
+        let directory = tempfile::tempdir().expect("a directory");
+        let tree = directory.path().join("etc/atomos-pools");
+        std::fs::create_dir_all(&tree).expect("made");
+        std::fs::write(tree.join("pools.conf"), "pools\n").expect("written");
+        let trees = crate::places::Trees::read(directory.path(), &[&CONFIGURED]).expect("read");
+        let program = program();
+        let rootfs = laid_with(
+            RUNS,
+            POOLED,
+            (&[(POOLS.name, &program)], &trees),
+            Rootfs::new(),
+        )
+        .expect("laid");
+        assert_eq!(rootfs.read(POOLS.path), Some(&program[..]));
+        assert_eq!(
+            rootfs
+                .entries()
+                .get("etc/atomos-pools/pools.conf")
+                .map(|entry| (entry.mode, &entry.content)),
+            Some((
+                0o644,
+                &atomos_modulekit::rootfs::Content::File(b"pools\n".to_vec())
+            ))
+        );
+        let refused = laid_by(RUNS, POOLED, &[(POOLS.name, &program)], Rootfs::new())
+            .expect_err("no tree handed");
+        assert!(matches!(refused, Error::TreeLaid(_)), "{refused:?}");
+        assert_eq!(
+            refused.to_string(),
+            "the configuration runs atomos-pools, which carries /etc/atomos-pools, and the build \
+             was handed nothing of it"
         );
     }
 

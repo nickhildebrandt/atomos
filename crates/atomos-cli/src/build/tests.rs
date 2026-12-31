@@ -355,7 +355,10 @@ fn shipped(config: &atomos_config::schema::Config) -> Vec<(String, String, u32)>
         ..crate::program::Where::default()
     };
     let registry = atomos_modules::registry().expect("the modules");
-    let mut read = super::shipped_programs(config, &registry, &asked).expect("read");
+    let (mut read, trees) = super::shipped_programs(config, &registry, &asked).expect("read");
+    // No program a module runs carries a tree: nothing of the directory's
+    // trees is read.
+    assert_eq!(trees, atomos_engine::places::Trees::default());
     let bytes = std::fs::read(&program).expect("a program");
     assert!(
         read.values().all(|read| *read == bytes),

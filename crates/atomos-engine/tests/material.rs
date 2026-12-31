@@ -302,6 +302,7 @@ fn what_a_build_is_handed_prints_its_programs_by_size_and_no_key() {
     let delivery = atomos_engine::build::Delivery {
         init: &[0u8; 4096],
         programs: &programs,
+        trees: &atomos_engine::places::Trees::default(),
         manual: None,
         desktop: None,
         crates: &atomos_engine::sbom::crates::Lists::new(),
@@ -329,6 +330,11 @@ fn what_a_build_is_handed_prints_its_programs_by_size_and_no_key() {
         "{printed}"
     );
     assert!(printed.contains("vault: Some(\"20 bytes\")"), "{printed}");
+    // The trees by how much they are.
+    assert!(
+        printed.contains("trees: Trees(0 files, 0 bytes)"),
+        "{printed}"
+    );
     // And the PCR policy key by its name alone.
     assert!(printed.contains("policy: PolicyKey { .. }"), "{printed}");
 }

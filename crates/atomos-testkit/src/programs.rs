@@ -16,12 +16,16 @@ use std::path::{Path, PathBuf};
 /// `directory`, made where it is not, holding for each of `programs` a link
 /// under its name to the file it names: the directory a test hands
 /// `--programs`. Each file is linked to by its absolute path, so that the
-/// link leads to it from wherever the directory is read.
+/// link leads to it from wherever the directory is read. And for each of
+/// them the table says carries trees (`atomos_programs::Program::trees`),
+/// one file of a test's below each of their places in the directory's
+/// [`atomos_programs::DATA`], as the release gathers a tree there: a build
+/// handed the directory reads the trees of every program it lays.
 ///
 /// # Panics
 ///
-/// Where the directory or a link cannot be made -- a name already taken in
-/// it among them: a test lays a directory once.
+/// Where the directory, a link or a tree cannot be made -- a name already
+/// taken in it among them: a test lays a directory once.
 #[must_use]
 pub fn laid<'a>(
     directory: &Path,
@@ -35,6 +39,7 @@ pub fn laid<'a>(
         )
     });
     for (name, file) in programs {
+        trees_of(directory, name);
         let target = std::path::absolute(file)
             .unwrap_or_else(|error| panic!("{}: {}", file.display(), atomos_error::said(&error)));
         let link = directory.join(name);
@@ -48,6 +53,28 @@ pub fn laid<'a>(
         });
     }
     directory.to_path_buf()
+}
+
+/// One file of a test's below each place of the trees the program `name`
+/// carries, under `directory`'s [`atomos_programs::DATA`]: nothing for a
+/// program that carries none, or that the table does not hold.
+fn trees_of(directory: &Path, name: &str) {
+    let trees =
+        atomos_programs::program(name).map_or_else(Vec::new, atomos_programs::Program::trees);
+    for (_, place) in trees {
+        let tree = directory
+            .join(atomos_programs::DATA)
+            .join(place.trim_start_matches('/'));
+        std::fs::create_dir_all(&tree)
+            .and_then(|()| std::fs::write(tree.join("stand-in"), "a test's stand-in\n"))
+            .unwrap_or_else(|error| {
+                panic!(
+                    "{}, a tree of {name}'s: {}",
+                    tree.display(),
+                    atomos_error::said(&error)
+                )
+            });
+    }
 }
 
 #[cfg(test)]
@@ -86,6 +113,67 @@ mod tests {
         assert_eq!(
             std::fs::read(directory.join("atomos-time")).expect("read through it"),
             std::fs::read(relative).expect("the file itself")
+        );
+    }
+
+    #[test]
+    fn a_program_that_carries_trees_is_laid_with_a_file_below_each_place() {
+        // Technique: equivalence classes -- the atomos Shell, which carries
+        // its data and its configuration, and a program that carries none.
+        // Oracle: the table's places of the Shell's trees, `/usr/share/aosh`
+        // and `/etc/aosh`, under the directory's `data`.
+        let at = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = laid(
+            &at.path().join("programs"),
+            [
+                ("aosh", Path::new("/bin/true")),
+                ("atomos-time", Path::new("/bin/true")),
+            ],
+        );
+        for place in ["usr/share/aosh", "etc/aosh"] {
+            assert_eq!(
+                std::fs::read_to_string(directory.join("data").join(place).join("stand-in"))
+                    .expect("a file of the tree"),
+                "a test's stand-in\n"
+            );
+        }
+        let laid: Vec<String> = std::fs::read_dir(directory.join("data"))
+            .expect("the trees")
+            .map(|entry| {
+                entry
+                    .expect("an entry")
+                    .file_name()
+                    .to_string_lossy()
+                    .into_owned()
+            })
+            .collect::<std::collections::BTreeSet<_>>()
+            .into_iter()
+            .collect();
+        assert_eq!(laid, ["etc", "usr"]);
+    }
+
+    #[test]
+    fn a_tree_that_cannot_be_made_is_refused_naming_it_and_its_program() {
+        // Technique: error guessing -- the trees' directory a file. Oracle:
+        // the panic names the tree and the program.
+        let at = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = at.path().join("programs");
+        std::fs::create_dir_all(&directory).expect("made");
+        std::fs::write(directory.join("data"), b"").expect("a file in its place");
+        let refused = std::panic::catch_unwind(|| {
+            let _ = laid(&directory, [("aosh", Path::new("/bin/true"))]);
+        })
+        .expect_err("no tree");
+        let said = refused
+            .downcast_ref::<String>()
+            .cloned()
+            .unwrap_or_default();
+        assert!(
+            said.starts_with(&format!(
+                "{}, a tree of aosh's: ",
+                directory.join("data/usr/share/aosh").display()
+            )),
+            "{said}"
         );
     }
 

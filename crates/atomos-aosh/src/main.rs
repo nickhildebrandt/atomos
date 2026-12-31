@@ -5,6 +5,8 @@
 //! the library's [`atomos_aosh::program::main`], which holds the start, so
 //! that what the program decides is tested with the library.
 
+#![forbid(unsafe_code)]
+
 fn main() {
     atomos_aosh::program::main()
 }

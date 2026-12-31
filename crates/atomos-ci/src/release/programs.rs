@@ -99,7 +99,7 @@ use std::time::Duration;
 
 use atomos_output::Output;
 use atomos_programs::built_by::{self, Request};
-use atomos_programs::{DESKTOP, MANUAL};
+use atomos_programs::{DATA, DESKTOP, MANUAL};
 
 use super::set::{self, Kind};
 use crate::process::{self, Program};
@@ -769,6 +769,94 @@ pub fn manual_laid(
     })
 }
 
+/// The trees the programs of `set` a release ships beside the command line
+/// carry ([`atomos_programs::Program::trees`]), gathered at `into` -- the
+/// release's [`DATA`] of the cargo target directory `target`, beside the
+/// programs -- rooted as an image is: each its crate's directory of the
+/// checkout at `root` -- the atomos Shell's `share` and `etc` -- copied
+/// whole to its place below `into`, every directory and file in name
+/// order. Whatever an earlier run laid there goes first, and where a
+/// copy fails, what it laid goes with it; `into` is there, empty where no
+/// program carries a tree. A set of no program beside the command line --
+/// the programs a machine's test alone runs, built into the same target
+/// after the release's -- leaves `into` as it is.
+///
+/// # Errors
+///
+/// `into` could not be emptied ([`Error::Unremoved`]), or a tree read or
+/// laid ([`Error::Unread`], [`Error::Unlaid`]).
+pub fn trees_gathered(root: &Path, target: &Path, set: &[set::Program]) -> Result<(), Error> {
+    if !set.iter().any(|program| program.kind == Kind::Beside) {
+        return Ok(());
+    }
+    let into: &Path = &target.join(RELEASE).join(DATA);
+    anew_at(into, || {
+        fs::create_dir_all(into).map_err(unlaid(into))?;
+        for program in set.iter().filter(|program| program.kind == Kind::Beside) {
+            let Some(table) = atomos_programs::program(&program.program) else {
+                continue;
+            };
+            let directory = root
+                .join(&program.manifest)
+                .parent()
+                .map_or_else(|| root.to_path_buf(), Path::to_path_buf);
+            for (tree, place) in table.trees() {
+                let laid = into.join(place.trim_start_matches('/'));
+                copied(&directory.join(tree), &laid)?;
+                // The directories above the place, `usr/share` of
+                // `/usr/share/aosh`, as an image holds them too.
+                for above in laid.ancestors().skip(1).take_while(|above| *above != into) {
+                    fs::set_permissions(above, fs::Permissions::from_mode(0o755))
+                        .map_err(unlaid(above))?;
+                }
+            }
+        }
+        Ok(())
+    })
+}
+
+/// The directory `from` copied whole to `to`, made where it is not: each
+/// directory `0755` and each file `0644`, as an image holds them and the
+/// Debian package lays them, in name order; a link read where it leads, as
+/// the command line reads the gathered tree.
+///
+/// # Errors
+///
+/// What could not be read ([`Error::Unread`]) or laid ([`Error::Unlaid`]).
+fn copied(from: &Path, to: &Path) -> Result<(), Error> {
+    fs::create_dir_all(to).map_err(unlaid(to))?;
+    fs::set_permissions(to, fs::Permissions::from_mode(0o755)).map_err(unlaid(to))?;
+    let mut entries: Vec<(OsString, PathBuf)> = fs::read_dir(from)
+        .map_err(unread(from))?
+        .map(|entry| entry.map(|entry| (entry.file_name(), entry.path())))
+        .collect::<Result<_, _>>()
+        .map_err(unread(from))?;
+    entries.sort();
+    for (name, entry) in entries {
+        let target = to.join(name);
+        if fs::metadata(&entry).map_err(unread(&entry))?.is_dir() {
+            copied(&entry, &target)?;
+        } else {
+            fs::copy(&entry, &target).map_err(unlaid(&target))?;
+            fs::set_permissions(&target, fs::Permissions::from_mode(0o644))
+                .map_err(unlaid(&target))?;
+        }
+    }
+    Ok(())
+}
+
+/// [`Error::Unread`] of `path`, for what reading it said.
+fn unread(path: &Path) -> impl FnOnce(std::io::Error) -> Error {
+    let path = path.to_path_buf();
+    move |source| Error::Unread { path, source }
+}
+
+/// [`Error::Unlaid`] of `path`, for what laying it said.
+fn unlaid(path: &Path) -> impl FnOnce(std::io::Error) -> Error {
+    let path = path.to_path_buf();
+    move |source| Error::Unlaid { path, source }
+}
+
 /// `program` given none of what a caller's environment could have the
 /// compiler or cargo do, of the variables named `inherited`
 /// ([`uninheritable`]), as a release's build takes none, unless `measured`:
@@ -995,7 +1083,9 @@ pub fn chosen(root: &Path, request: &Request) -> Result<Chosen, Error> {
 }
 
 /// `release programs` run in the checkout at `root` for what is `chosen`,
-/// the revision stated by `stated`: its status. Where the caller noted the
+/// the revision stated by `stated` -- the programs built ([`build`]), and
+/// the trees those beside the command line carry gathered beside them
+/// ([`trees_gathered`]): its status. Where the caller noted the
 /// signals, one ends the build with its process group, and the status is
 /// `128 + n`, as `release build`'s.
 pub fn main(
@@ -1026,6 +1116,9 @@ pub fn main(
             },
             output,
         )?;
+        // The trees the programs beside the command line carry, laid anew
+        // as the Desktop's tree is, from the same checkout.
+        trees_gathered(root, &target, &chosen.set)?;
         Ok(target)
     })();
     match made {
@@ -1107,16 +1200,18 @@ fn toolchain(verbose: &str, preset: Option<&str>) -> Result<String, Error> {
 mod tests {
     use std::collections::BTreeSet;
     use std::fmt::Write as _;
+    use std::os::unix::fs::PermissionsExt as _;
     use std::path::{Path, PathBuf};
     use std::process::ExitCode;
 
     use atomos_output::Output;
-    use atomos_programs::{DESKTOP, MANUAL};
+    use atomos_programs::{DATA, DESKTOP, MANUAL};
 
     use super::{
         Asked, Chosen, Error, Misplaced, PLACES, PLATFORM, Places, RELEASE, RELEASE_TOOL, Remaps,
         Request, SCHEMA_SUFFIX, anew, build, chosen, compiler, configured, gathered, main,
         profiles, read, read_places, remaps, target_directory, target_of, toolchain,
+        trees_gathered,
     };
     use crate::process::{self, Program};
     use crate::release::set::{self, Kind};
@@ -1315,6 +1410,130 @@ mod tests {
             .map(|program| (program.program, "usr/lib/atomos/".to_owned()))
             .collect();
         assert_eq!(packaged, shipped);
+    }
+
+    /// Requirement: the trees the programs beside the command line carry
+    /// are gathered beside them, rooted as an image is, each its crate's
+    /// directory whole, every directory 0755 and file 0644, laid anew each
+    /// run; a program of no tree, or not of the table, gathers nothing
+    /// (roadmap M24.47). Technique: equivalence classes -- the Shell's two
+    /// trees, a stand-in, a stale file of an earlier run, a tree missing
+    /// from the checkout. Oracle: the table's places of the Shell's trees
+    /// and the files laid in the checkout.
+    #[test]
+    fn the_trees_beside_the_command_line_are_gathered_whole_and_anew() {
+        let scratch = tempfile::tempdir().expect("a directory of the test's own");
+        let root = scratch.path().join("checkout");
+        for (path, contents) in [
+            (
+                "crates/atomos-aosh/share/functions/fish_prompt.fish",
+                "function fish_prompt\nend\n",
+            ),
+            ("crates/atomos-aosh/share/config.fish", "# the language's\n"),
+            ("crates/atomos-aosh/etc/config.fish", "# the system's\n"),
+        ] {
+            let path = root.join(path);
+            std::fs::create_dir_all(path.parent().expect("a parent")).expect("made");
+            std::fs::write(&path, contents).expect("written");
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600))
+                .expect("its mode");
+        }
+        let target = scratch.path().join("target");
+        let into = target.join(RELEASE).join(DATA);
+        std::fs::create_dir_all(&into).expect("made");
+        std::fs::write(into.join("stale"), "an earlier run's").expect("written");
+        let set = [
+            member("atomos-aosh", RELEASE, Kind::Beside),
+            member("stand-in", RELEASE, Kind::Beside),
+        ];
+        let set = [
+            set::Program {
+                program: "aosh".to_owned(),
+                ..set[0].clone()
+            },
+            set[1].clone(),
+        ];
+        trees_gathered(&root, &target, &set).expect("gathered");
+        let mut laid = Vec::new();
+        for entry in walkdir(&into) {
+            let mode = std::fs::metadata(&entry)
+                .expect("its mode")
+                .permissions()
+                .mode()
+                & 0o777;
+            let relative = entry
+                .strip_prefix(&into)
+                .expect("below")
+                .display()
+                .to_string();
+            laid.push((relative, mode));
+        }
+        assert_eq!(
+            laid,
+            [
+                ("etc".to_owned(), 0o755),
+                ("etc/aosh".to_owned(), 0o755),
+                ("etc/aosh/config.fish".to_owned(), 0o644),
+                ("usr".to_owned(), 0o755),
+                ("usr/share".to_owned(), 0o755),
+                ("usr/share/aosh".to_owned(), 0o755),
+                ("usr/share/aosh/config.fish".to_owned(), 0o644),
+                ("usr/share/aosh/functions".to_owned(), 0o755),
+                (
+                    "usr/share/aosh/functions/fish_prompt.fish".to_owned(),
+                    0o644
+                ),
+            ]
+        );
+        assert_eq!(
+            std::fs::read_to_string(into.join("etc/aosh/config.fish")).expect("read"),
+            "# the system's\n"
+        );
+        // A tree missing from the checkout: said, and nothing left.
+        std::fs::remove_dir_all(root.join("crates/atomos-aosh/etc")).expect("removed");
+        let unread = trees_gathered(&root, &target, &set).expect_err("no etc");
+        assert!(
+            matches!(&unread, Error::Unread { path, .. } if path.ends_with("crates/atomos-aosh/etc")),
+            "{unread:?}"
+        );
+        assert!(!into.exists(), "nothing of a failed run is left");
+        // A set of nothing beside the command line leaves the directory
+        // as it is, whatever it holds.
+        std::fs::create_dir_all(&into).expect("made");
+        std::fs::write(into.join("kept"), "the release's").expect("written");
+        trees_gathered(&root, &target, &[]).expect("nothing to gather");
+        assert_eq!(
+            std::fs::read_to_string(into.join("kept")).expect("kept"),
+            "the release's"
+        );
+        std::fs::remove_dir_all(&into).expect("removed");
+        // A socket in a tree, which no file is copied from: said as the
+        // file it was to be laid as.
+        let etc = root.join("crates/atomos-aosh/etc");
+        std::fs::create_dir_all(&etc).expect("made");
+        let _listening = std::os::unix::net::UnixListener::bind(etc.join("socket")).expect("bound");
+        let unlaid = trees_gathered(&root, &target, &set).expect_err("a socket");
+        assert!(
+            matches!(&unlaid, Error::Unlaid { path, .. } if path.ends_with("etc/aosh/socket")),
+            "{unlaid:?}"
+        );
+    }
+
+    /// Every directory and file below `directory`, in path order.
+    fn walkdir(directory: &Path) -> Vec<PathBuf> {
+        let mut found = Vec::new();
+        let mut entries: Vec<PathBuf> = std::fs::read_dir(directory)
+            .expect("read")
+            .map(|entry| entry.expect("an entry").path())
+            .collect();
+        entries.sort();
+        for entry in entries {
+            found.push(entry.clone());
+            if entry.is_dir() {
+                found.extend(walkdir(&entry));
+            }
+        }
+        found
     }
 
     /// Verifies: REQ-CI-784. Technique: equivalence classes of a checkout

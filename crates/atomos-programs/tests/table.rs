@@ -578,6 +578,7 @@ fn written(derived: &Derived) -> String {
             Role::Service => "Service",
             Role::Helper => "Helper",
             Role::App => "App",
+            Role::Command => "Command",
         };
         // Built from the namespace, as every name of atomos's own is
         // (decision 0319): its parts after the reverse domain.
@@ -913,7 +914,7 @@ fn every_program_lives_in_its_role_s_directory_under_its_name() {
         let directory = match program.role {
             Role::Service => "/usr/lib/atomos",
             Role::Helper => "/usr/libexec/atomos",
-            Role::App => "/usr/bin",
+            Role::App | Role::Command => "/usr/bin",
         };
         assert_eq!(program.path, format!("{directory}/{}", program.name));
         assert_eq!(program.path, program.role.path(program.name));
@@ -921,7 +922,8 @@ fn every_program_lives_in_its_role_s_directory_under_its_name() {
 }
 
 /// Requirement: the facts of every row hold together -- an app has its
-/// identifier and its entry; data named by an identifier has one; a
+/// identifier and its entry, and a command none, nor a desktop's set; data
+/// named by an identifier has one; a
 /// service the Desktop root takes, and whatever a carried program needs, is
 /// carried; a
 /// carried helper is started by a carried program; a program only a test
@@ -936,6 +938,14 @@ fn the_facts_of_every_program_hold_together() {
         if program.role == Role::App {
             assert!(
                 program.identifier.is_some() && program.carries(Datum::Entry),
+                "{program:?}"
+            );
+        }
+        if program.role == Role::Command {
+            // A command line: no window, so no identifier, no entry and no
+            // set of the desktop's.
+            assert!(
+                program.identifier.is_none() && !program.desktop && program.set.is_none(),
                 "{program:?}"
             );
         }
@@ -1527,6 +1537,8 @@ fn every_kind_of_data_a_program_declares_is_in_its_crate() {
                 Datum::Schema => data.join(format!("{identifier}.gschema.xml")),
                 Datum::Catalogue => crate_directory.join("po/LINGUAS"),
                 Datum::Activation => data.join(format!("{identifier}.service")),
+                Datum::Share => crate_directory.join("share"),
+                Datum::Configuration => crate_directory.join("etc"),
             };
             assert!(
                 source.exists(),

@@ -337,6 +337,11 @@ pub enum Error {
     #[error("putting {0} into the image: {1}")]
     ProgramLaid(&'static str, Box<rootfs::Error>),
 
+    /// A tree a program of atomos's own carries could not be laid with it
+    /// ([`crate::places::Unlaid`]).
+    #[error(transparent)]
+    TreeLaid(#[from] crate::places::Unlaid),
+
     /// A module the configuration turns on runs a program of atomos's own
     /// ([`atomos_modulekit::module::Module::runs`]) and the build was handed
     /// none of that name, or the build was handed a program no module runs.
@@ -462,6 +467,10 @@ pub struct Delivery<'a> {
     /// ([`atomos_modulekit::registry::Registry::runs`]), by name: each laid
     /// where the table of programs places it, and none other.
     pub programs: &'a deliver::Programs,
+    /// The trees those programs carry ([`atomos_programs::Program::trees`]),
+    /// each laid with its program: the atomos Shell's data and
+    /// configuration (roadmap M24.47).
+    pub trees: &'a crate::places::Trees,
     /// The atomos Manual's HTML, for a machine with a desktop session, where
     /// every app's Help opens its page (M12.16, Q-465).
     pub manual: Option<&'a crate::manual::Manual>,
@@ -531,6 +540,7 @@ impl std::fmt::Debug for Delivery<'_> {
                     .map(|(name, bytes)| format!("{name}: {} bytes", bytes.len()))
                     .collect::<Vec<_>>(),
             )
+            .field("trees", self.trees)
             .field("manual", &self.manual)
             .field("desktop", &self.desktop)
             .field("crates", &self.crates.keys().collect::<Vec<_>>())
@@ -1336,6 +1346,7 @@ fn inventory(
         rootfs,
         delivery.init,
         (delivery.desktop, delivery.manual),
+        (delivery.programs, delivery.trees),
         delivery.crates,
     );
     let copied = copied::copied(config, rootfs, sources)?;
@@ -1504,7 +1515,14 @@ fn fit_out(
     delivery: &Delivery<'_>,
     at: &progress::At,
 ) -> Result<(), Error> {
-    let mut laid = || programs_laid(config, registry, rootfs, delivery.programs);
+    let mut laid = || {
+        programs_laid(
+            config,
+            registry,
+            rootfs,
+            (delivery.programs, delivery.trees),
+        )
+    };
     match at.programs {
         Some(stage) => progress::stage(delivery.progress, stage, laid)?,
         None => laid()?,
@@ -1526,14 +1544,15 @@ fn fit_out(
 /// the mode its module gives it -- less the bits an undumpable program's own
 /// mode withholds ([`atomos_programs::Program::mode`]) -- and linked against the image's own
 /// libraries (decision 0039) -- or the build stops here rather than the
-/// machine at its first start. A program a module runs and the build was
-/// not handed, or one handed that no module runs, is the caller's mistake,
-/// said.
+/// machine at its first start -- each with the trees it carries, of
+/// `trees` ([`crate::places::written`]). A program a module runs and the
+/// build was not handed, or one handed that no module runs, is the
+/// caller's mistake, said; so is a tree of one that was not handed.
 fn programs_laid(
     config: &Config,
     registry: &Registry,
     rootfs: &mut Rootfs,
-    handed: &deliver::Programs,
+    (handed, trees): (&deliver::Programs, &crate::places::Trees),
 ) -> Result<(), Error> {
     let runs = registry.runs(config);
     if let Some(name) = handed
@@ -1554,6 +1573,7 @@ fn programs_laid(
         rootfs
             .write(run.program.path, program, run.mode & run.program.mode())
             .map_err(|error| Error::ProgramLaid(name, Box::new(error)))?;
+        crate::places::written(rootfs, run.program, trees)?;
     }
     Ok(())
 }

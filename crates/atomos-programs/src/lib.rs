@@ -114,11 +114,18 @@ pub enum Role {
     Helper,
     /// Started by a person, by its name: `/usr/bin`.
     App,
+    /// Typed by its name at a person's prompt, or started as the shell a
+    /// person logs in with: a command line, with no window and no desktop
+    /// entry, which no desktop's set takes -- the atomos Shell, `aosh`
+    /// (D-20261223-0301). `/usr/bin`, where a person's `PATH` and the
+    /// login shells' list find it (the Filesystem Hierarchy Standard 3.0,
+    /// §4.4).
+    Command,
 }
 
 impl Role {
     /// Every role, in the order they are declared.
-    pub const ALL: [Self; 3] = [Self::Service, Self::Helper, Self::App];
+    pub const ALL: [Self; 4] = [Self::Service, Self::Helper, Self::App, Self::Command];
 
     /// The directory a program of this role lives in.
     #[must_use]
@@ -126,7 +133,7 @@ impl Role {
         match self {
             Self::Service => "/usr/lib/atomos",
             Self::Helper => "/usr/libexec/atomos",
-            Self::App => "/usr/bin",
+            Self::App | Self::Command => "/usr/bin",
         }
     }
 
@@ -136,13 +143,15 @@ impl Role {
         format!("{}/{name}", self.directory())
     }
 
-    /// The role as a manifest declares it: `service`, `helper`, `app`.
+    /// The role as a manifest declares it: `service`, `helper`, `app`,
+    /// `command`.
     #[must_use]
     pub const fn word(self) -> &'static str {
         match self {
             Self::Service => "service",
             Self::Helper => "helper",
             Self::App => "app",
+            Self::Command => "command",
         }
     }
 }
@@ -173,7 +182,9 @@ impl Set {
 }
 
 /// A kind of data a program carries beside its binary, each laid where the
-/// freedesktop.org specifications have a session read it.
+/// freedesktop.org specifications have a session read it, or where the
+/// Filesystem Hierarchy Standard 3.0 puts a program's own data and
+/// configuration.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Datum {
     /// Its desktop entry, `data/<identifier>.desktop.in` merged with every
@@ -192,16 +203,28 @@ pub enum Datum {
     /// [`Program::activation`] (the D-Bus Specification, "Message Bus
     /// Starting Services").
     Activation,
+    /// Its own data, which no other program reads and no architecture
+    /// changes -- the atomos Shell's functions, completions and themes:
+    /// its crate's `share/` as it is, at [`Program::share`] (the Filesystem
+    /// Hierarchy Standard 3.0, §4.11).
+    Share,
+    /// Its configuration of the whole system, which the system's
+    /// administrator reads: its crate's `etc/` as it is, at
+    /// [`Program::configuration`] (the Filesystem Hierarchy Standard 3.0,
+    /// §3.7).
+    Configuration,
 }
 
 impl Datum {
     /// Every kind, in the order a manifest's `data` lists them.
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 7] = [
         Self::Entry,
         Self::Icons,
         Self::Schema,
         Self::Catalogue,
         Self::Activation,
+        Self::Share,
+        Self::Configuration,
     ];
 
     /// The kind as a manifest's `data` names it.
@@ -213,14 +236,30 @@ impl Datum {
             Self::Schema => "schema",
             Self::Catalogue => "catalogue",
             Self::Activation => "activation",
+            Self::Share => "share",
+            Self::Configuration => "configuration",
         }
     }
 
     /// Whether the kind is named by the program's identifier: every kind but
-    /// the catalogues, whose domain is its name.
+    /// the catalogues, whose domain is its name, and a program's own data
+    /// and configuration, whose directories are named by its name.
     #[must_use]
     pub const fn named_by_identifier(self) -> bool {
-        !matches!(self, Self::Catalogue)
+        !matches!(self, Self::Catalogue | Self::Share | Self::Configuration)
+    }
+
+    /// The directory of its crate a kind laid whole as a tree is copied
+    /// from, as it is: `share` and `etc`, as the Filesystem Hierarchy
+    /// Standard names the places they go to; none for a kind laid file by
+    /// file.
+    #[must_use]
+    pub const fn tree(self) -> Option<&'static str> {
+        match self {
+            Self::Share => Some("share"),
+            Self::Configuration => Some("etc"),
+            Self::Entry | Self::Icons | Self::Schema | Self::Catalogue | Self::Activation => None,
+        }
     }
 }
 
@@ -334,6 +373,12 @@ pub const DESKTOP: &str = "desktop";
 /// into a desktop image: in the Debian package, a link to the directory it
 /// is installed in.
 pub const MANUAL: &str = "manual";
+
+/// And the one it gathers the trees of the programs it ships beside the
+/// command line into ([`Program::trees`], [`beside`]), rooted as an image
+/// is -- the atomos Shell's `usr/share/aosh` and `etc/aosh` --, which
+/// `atomos` lays with each program a machine's modules run.
+pub const DATA: &str = "data";
 
 /// A tool of the build host's that a machine's test runs: the binary target
 /// of a crate that declares `host = "tool"` and `tested_on_machines = true`.
@@ -623,6 +668,37 @@ impl Program {
             .then(|| format!("/usr/share/locale/{language}/LC_MESSAGES/{}.mo", self.name))
     }
 
+    /// Where its own data is laid, where it carries some
+    /// ([`Datum::Share`]): `/usr/share/<name>`.
+    #[must_use]
+    pub fn share(&self) -> Option<String> {
+        self.carries(Datum::Share)
+            .then(|| format!("/usr/share/{}", self.name))
+    }
+
+    /// Where its configuration of the whole system is laid, where it
+    /// carries one ([`Datum::Configuration`]): `/etc/<name>`.
+    #[must_use]
+    pub fn configuration(&self) -> Option<String> {
+        self.carries(Datum::Configuration)
+            .then(|| format!("/etc/{}", self.name))
+    }
+
+    /// The trees it carries, each laid whole, in [`Datum::ALL`]'s order:
+    /// the directory of its crate each is copied from as it is
+    /// ([`Datum::tree`]), and its place in the image -- its own data's and
+    /// its configuration's. None for most programs.
+    #[must_use]
+    pub fn trees(&self) -> Vec<(&'static str, String)> {
+        [
+            (Datum::Share, self.share()),
+            (Datum::Configuration, self.configuration()),
+        ]
+        .into_iter()
+        .filter_map(|(kind, place)| Some((kind.tree()?, place?)))
+        .collect()
+    }
+
     /// Whether `file`, a file name, is one of its icons: named by its
     /// identifier, then a `.` or a `-` (`<identifier>.svg`,
     /// `<identifier>-symbolic.svg`).
@@ -744,9 +820,10 @@ pub fn every_image() -> [&'static Program; 5] {
 #[cfg(test)]
 mod tests {
     use super::{
-        CLOCKS, COMPOSITOR_HOME_PLACES, Datum, HomeBase, POWER, Program, Reach, Role, SETTINGSD,
-        SHELL, SHELL_HOME_PLACES, SHELL_PARTS, SHELL_UNITS, SYSTEM_SETTINGS, TEXT_EDITOR, UNITS,
-        applications, beside, closure, desktop, desktop_of, every_image, joined, program,
+        AOSH, CLOCKS, COMPOSITOR_HOME_PLACES, Datum, HomeBase, POWER, Program, Reach, Role,
+        SETTINGSD, SHELL, SHELL_HOME_PLACES, SHELL_PARTS, SHELL_UNITS, SYSTEM_SETTINGS,
+        TEXT_EDITOR, UNITS, applications, beside, closure, desktop, desktop_of, every_image,
+        joined, program,
     };
 
     /// A program of the test's own: an internal service of the session with
@@ -791,6 +868,8 @@ mod tests {
             Some("/usr/share/locale/de/LC_MESSAGES/atomos-example.mo")
         );
         assert!(!SERVICE.names_icon("de.ts13.atomos.Test.Example.svg"));
+        assert_eq!((SERVICE.share(), SERVICE.configuration()), (None, None));
+        assert_eq!(SERVICE.trees(), Vec::<(&str, String)>::new());
         assert_eq!(
             CLOCKS.entry().as_deref(),
             Some("/usr/share/applications/de.ts13.atomos.Clocks.desktop")
@@ -800,6 +879,64 @@ mod tests {
         assert!(CLOCKS.names_icon("de.ts13.atomos.Clocks-symbolic.svg"));
         assert!(!CLOCKS.names_icon("de.ts13.atomos.ClocksOther.svg"));
         assert!(!CLOCKS.names_icon("de.ts13.atomos.Clock.svg"));
+    }
+
+    /// Requirement: a program's own data and its configuration of the whole
+    /// system are laid whole, each from its crate's directory of the name the
+    /// standard gives its place, below a directory of the program's name.
+    /// Technique: equivalence classes -- each kind carried alone, both, and
+    /// neither. Oracle: the Filesystem Hierarchy Standard 3.0, §4.11
+    /// (`/usr/share`) and §3.7 (`/etc`).
+    #[test]
+    fn a_program_s_trees_are_laid_below_its_name_where_the_standard_puts_them() {
+        const COMMAND: Program = Program {
+            name: "atomos-a",
+            role: Role::Command,
+            path: "/usr/bin/atomos-a",
+            identifier: None,
+            data: &[Datum::Share, Datum::Configuration],
+            desktop: false,
+            ..SERVICE
+        };
+        assert_eq!(
+            COMMAND.trees(),
+            [
+                ("share", "/usr/share/atomos-a".to_owned()),
+                ("etc", "/etc/atomos-a".to_owned())
+            ]
+        );
+        let shared = Program {
+            data: &[Datum::Share],
+            ..COMMAND
+        };
+        assert_eq!(shared.share().as_deref(), Some("/usr/share/atomos-a"));
+        assert_eq!(shared.configuration(), None);
+        let configured = Program {
+            data: &[Datum::Configuration],
+            ..COMMAND
+        };
+        assert_eq!(configured.trees(), [("etc", "/etc/atomos-a".to_owned())]);
+        for kind in Datum::ALL {
+            assert_eq!(
+                kind.tree().is_some(),
+                matches!(kind, Datum::Share | Datum::Configuration),
+                "{kind:?}"
+            );
+            assert_eq!(
+                kind.tree().is_some(),
+                !kind.named_by_identifier() && kind != Datum::Catalogue,
+                "{kind:?}"
+            );
+        }
+        assert_eq!(
+            AOSH.trees(),
+            COMMAND
+                .trees()
+                .into_iter()
+                .map(|(tree, place)| (tree, place.replace("atomos-a", "aosh")))
+                .collect::<Vec<_>>()
+        );
+        assert_eq!(AOSH.path, "/usr/bin/aosh");
     }
 
     /// Requirement: each place of a person's home the shell's parts see is
@@ -871,6 +1008,7 @@ mod tests {
                 ("service", "/usr/lib/atomos/atomos-a".to_owned()),
                 ("helper", "/usr/libexec/atomos/atomos-a".to_owned()),
                 ("app", "/usr/bin/atomos-a".to_owned()),
+                ("command", "/usr/bin/atomos-a".to_owned()),
             ]
         );
     }
