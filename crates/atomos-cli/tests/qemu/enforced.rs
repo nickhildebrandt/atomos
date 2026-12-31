@@ -279,7 +279,7 @@ fn refused_for_want_of_its_profile() -> atomos_test_world::refusal::Provoked {
 fn profiles_of(enforced: &[&str]) -> Vec<String> {
     let mut profiles: Vec<String> = enforced
         .iter()
-        .map(|unit| unit.trim_end_matches(".service").to_owned())
+        .map(|unit| atomos_config::expectations::enforced_profile(unit).to_owned())
         .collect();
     profiles.sort_unstable();
     profiles
@@ -437,7 +437,7 @@ fn a_profile_that_does_not_compile_is_refused_its_service_and_the_others_run_und
         "the pooled fixture runs one enforced unit"
     );
     for other in others {
-        let name = other.trim_end_matches(".service");
+        let name = atomos_config::expectations::enforced_profile(other);
         let listed = as_root(
             port,
             &root,
@@ -670,7 +670,7 @@ fn enforced_in(said: &str) -> Vec<&'static str> {
         .filter(|unit| {
             let claim = format!(
                 "hardening:apparmor/enforced/{} ",
-                unit.trim_end_matches(".service")
+                atomos_config::expectations::enforced_profile(unit)
             );
             said.contains(&format!("TESTD ok {claim}"))
                 || said.contains(&format!("TESTD failed {claim}"))
@@ -828,7 +828,7 @@ fn what_loading_the_enforced_profiles_costs_the_start_is_measured_in_pairs() {
             for unit in &enforced {
                 let held = format!(
                     "TESTD ok hardening:apparmor/enforced/{} ",
-                    unit.trim_end_matches(".service")
+                    atomos_config::expectations::enforced_profile(unit)
                 );
                 assert_eq!(said.contains(&held), way == "enforced", "{way}: {unit}");
             }

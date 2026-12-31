@@ -28,16 +28,23 @@
 //!   the image was built (roadmap M5.87). Run in k3s's own
 //!   unit, which reaches the network and holds no credential.
 //!
-//! What is left: a founder whose data was lost while every other member is
-//! down founds a cluster anew, beside the one the others still hold -- a
-//! double fault, said in the decision, which a member answering whether it
-//! holds data at all (the cluster-secrets design, §4.9) would close.
+//! A cluster is founded once (the owner's D-20261225-0413-3): its member's
+//! pool records etcd's data, planned with k3s's dataset and recorded made
+//! once k3s's etcd is up ([`founded`]), in the record the pools' program
+//! alone reads and writes
+//! ([`atomos_pools_model::datasets::things::founding`]), asked over its
+//! socket. A member without etcd's data founds the cluster only where its
+//! record holds them planned -- never founded, never joined -- and it is
+//! the founder; one whose data were made and are gone joins a member that
+//! answers, and where none does holds k3s, said with the ways back
+//! ([`Error::Lost`]), never founding a cluster anew on empty data.
 
 use std::io::Write as _;
 use std::os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use atomos_pools_model::datasets::things::founding::{self, Answer, Question};
 use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 use atomos_vault::authority::{Cluster, ClusterFile};
 
@@ -154,6 +161,38 @@ pub enum Error {
          founded by its founder alone: started again until one answers"
     )]
     NobodyAnswers,
+    /// etcd's data were made here and are gone, and no member answers.
+    #[error(
+        "etcd's data of this member were made before -- its pool's record holds them -- and \
+         are gone, and no other member's API server answers: the cluster is not founded anew \
+         on empty data, which would lose every object and every secret it keeps. k3s is held, \
+         and started again until a member answers; everything else on this machine runs. \
+         The ways back: start a member that has its data, which this one then joins, or \
+         restore the cluster's etcd from its backups: atomos site restore <SITE>, its site's \
+         name"
+    )]
+    Lost,
+    /// The record says nothing of etcd's data, and no member answers.
+    #[error(
+        "etcd holds no data here, no other member's API server answers, and the record of \
+         this member's pool says nothing of whether they were ever made ({why}): no cluster \
+         is founded on a word nobody gave. k3s is held, and started again until a member \
+         answers or the record is read"
+    )]
+    Unrecorded {
+        /// Why the record said nothing.
+        why: String,
+    },
+    /// The record of etcd's data could not be written once k3s was up.
+    #[error(
+        "k3s's etcd is up, and the record of this member's pool was not told it ({why}): until \
+         it is, a loss of etcd's data could not be told from a cluster never founded. k3s's \
+         start fails, and the next records it"
+    )]
+    NotRecorded {
+        /// Why not.
+        why: String,
+    },
     /// The token is not where the authorities' unit lays it.
     #[error(
         "the cluster's token, {path}, is not there: the authorities' unit lays it down before \
@@ -320,31 +359,65 @@ impl Joining {
 }
 
 /// How the member whose k3s keeps its data under `data` starts: from its
-/// etcd's data where it holds them; else by joining the first of `others`
-/// -- the other members' addresses, in the order the project names them --
-/// that `answers`; else, where it is the `founder`, by founding the
-/// cluster.
+/// etcd's data where it holds them; else -- its pool's record asked by
+/// `recorded` whether they were ever made, which says a loss in the journal
+/// -- by joining the first of `others` -- the other members' addresses, in
+/// the order the project names them -- that `answers`; else, where it is
+/// the `founder` and the record holds etcd's data planned, never made, by
+/// founding the cluster.
 ///
 /// # Errors
 ///
-/// [`Error::NobodyAnswers`] where it holds no data, nobody answers and it
-/// is not the founder.
+/// Where it holds no data and nobody answers: [`Error::Lost`] where the
+/// record holds them made, or has no entry of them, [`Error::Unrecorded`]
+/// where it said nothing for the founder, and [`Error::NobodyAnswers`]
+/// otherwise.
 pub fn joining(
     data: &Path,
-    founder: bool,
-    others: &[String],
+    (founder, others): (bool, &[String]),
     answers: impl Fn(&str) -> bool,
+    recorded: impl FnOnce() -> Result<Answer, String>,
 ) -> Result<Joining, Error> {
     if data.join(ETCD_MEMBER).is_dir() {
         return Ok(Joining::Restarts);
     }
+    let recorded = recorded();
     if let Some(address) = others.iter().find(|address| answers(address)) {
         return Ok(Joining::Joins(address.clone()));
     }
-    if founder {
-        return Ok(Joining::Founds);
+    match recorded {
+        Ok(Answer::Never) if founder => Ok(Joining::Founds),
+        Ok(Answer::Founded) => Err(Error::Lost),
+        Ok(Answer::Unknown(why)) | Err(why) if founder => Err(Error::Unrecorded { why }),
+        Ok(answer @ (Answer::Recorded | Answer::Kept | Answer::Unfounded)) if founder => {
+            Err(Error::Unrecorded {
+                why: format!(
+                    "it answered {:?}, which is no answer to found",
+                    answer.said()
+                ),
+            })
+        }
+        _ => Err(Error::NobodyAnswers),
     }
-    Err(Error::NobodyAnswers)
+}
+
+/// k3s's etcd up, told the pools' act at `socket`, which records etcd's
+/// data made where its pool's record holds them planned
+/// ([`atomos_pools_model::datasets::things::founding`]); what it answered.
+///
+/// # Errors
+///
+/// [`Error::NotRecorded`] where it was not reached, or did not record them:
+/// k3s's start fails, and the next, finding etcd's data there, tells it
+/// again.
+pub fn founded(socket: &Path) -> Result<Answer, Error> {
+    match founding::asked(socket, Question::Founded) {
+        Ok(answer @ (Answer::Recorded | Answer::Kept)) => Ok(answer),
+        Ok(answer) => Err(Error::NotRecorded { why: answer.said() }),
+        Err(why) => Err(Error::NotRecorded {
+            why: atomos_error::said(&why),
+        }),
+    }
 }
 
 /// Whether the API server at `address` answers within [`ANSWER_WITHIN`]:
@@ -435,6 +508,7 @@ pub fn join(
         policy,
         workloads,
         workload_objects,
+        founding: _,
     } = *places;
     if !token.is_file() {
         return Err(Error::NoToken {
@@ -446,9 +520,15 @@ pub fn join(
         path: authority.display().to_string(),
         why: atomos_error::said(&error),
     })?;
-    let joining = joining(data, told.founder, &told.others, |address| {
-        answers(&servers, address)
-    })?;
+    let joining = joining(
+        data,
+        (told.founder, &told.others),
+        |address| answers(&servers, address),
+        || {
+            founding::asked(places.founding, Question::Found)
+                .map_err(|why| atomos_error::said(&why))
+        },
+    )?;
     let kept = crate::kubelet::reserved(crate::kubelet::Machine::read(kernel, image)?);
     let shipped = std::fs::read(policy).map_err(failed("reading", policy))?;
     let objects = std::fs::read(workloads).map_err(failed("reading", workloads))?;
@@ -498,6 +578,9 @@ pub struct Places<'a> {
     /// The policy of a workload's objects the image ships
     /// ([`WORKLOAD_OBJECTS`]).
     pub workload_objects: &'a Path,
+    /// Where the pools' act answers what its pool's record holds of etcd's
+    /// data ([`founding::SOCKET`]).
+    pub founding: &'a Path,
 }
 
 impl Places<'static> {
@@ -515,6 +598,7 @@ impl Places<'static> {
             policy: Path::new(POLICY),
             workloads: Path::new(WORKLOADS),
             workload_objects: Path::new(WORKLOAD_OBJECTS),
+            founding: Path::new(founding::SOCKET),
         }
     }
 }
@@ -589,18 +673,45 @@ pub fn joined(
     }
 }
 
+/// `atomos-node cluster-founded`, run once k3s's start has ended -- its
+/// etcd up --: the pools' act at `socket` told ([`founded`]), and what it
+/// answered said to `journal`. Whether it recorded etcd's data, or held
+/// them recorded already.
+pub fn recorded(socket: &Path, journal: &mut dyn atomos_journal::Journal) -> bool {
+    use atomos_journal::Priority;
+    match founded(socket) {
+        Ok(answer) => {
+            crate::program::say(
+                journal,
+                Priority::Info,
+                format!(
+                    "etcd is up, and its pool's record holds its data made: {}",
+                    answer.said()
+                ),
+            );
+            true
+        }
+        Err(error) => {
+            crate::program::say(journal, Priority::Error, atomos_error::said(&error));
+            false
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::os::unix::fs::PermissionsExt as _;
     use std::path::Path;
     use std::time::SystemTime;
 
+    use atomos_journal::{Priority, Recording};
+    use atomos_pools_model::datasets::things::founding::{self, Answer, Question};
     use atomos_syscall_process::replacement::{Step, injected};
     use atomos_vault::authority::{Cluster, ClusterFile};
 
     use super::{
         Error, Joining, KERNEL, Laid, Places, Told, authorities, join, joined, joining, lay_down,
-        told,
+        recorded, told,
     };
 
     fn scratch() -> tempfile::TempDir {
@@ -725,6 +836,7 @@ mod tests {
             policy: &policy,
             workloads: &workloads,
             workload_objects: &workload_objects,
+            founding: &directory.path().join("founding"),
         };
         let founder = Told {
             founder: true,
@@ -740,8 +852,20 @@ mod tests {
         );
         let (_, entry) = entry();
         lay_down(&entry, &data, &token).expect("laid");
+        // Nobody answers, and the record says nothing: nothing founded.
+        said.clear();
+        assert!(!joined(&founder, &places, |_, _| false, &mut said));
+        assert!(
+            text(&said).contains("no cluster is founded on a word nobody gave"),
+            "{}",
+            text(&said)
+        );
+        assert!(!written.exists());
+        // The record holds etcd's data never made: the founder founds.
+        let served = answering(places.founding, "never\n");
         said.clear();
         assert!(joined(&founder, &places, |_, _| false, &mut said));
+        assert_eq!(served.join().expect("served"), Some(Question::Found));
         assert_eq!(text(&said), "<6>atomos-node: k3s starts: Founds\n");
         assert_eq!(
             std::fs::read_to_string(&written).expect("written"),
@@ -954,6 +1078,12 @@ mod tests {
         );
     }
 
+    /// Verifies: D-20261225-0413-3. Technique: decision table over etcd's
+    /// data (there or not), the record's word (never made, made, unknown,
+    /// no answer), the member's role and who answers. Oracle: the brief of
+    /// madeonce, item 1 -- the first founding of a never-founded cluster
+    /// unchanged; a member recorded founded whose data are gone joins one
+    /// that answers and never founds; where none answers, a typed error.
     #[test]
     fn a_member_with_data_restarts_and_one_without_joins_the_first_that_answers() {
         let directory = scratch();
@@ -961,27 +1091,152 @@ mod tests {
         let nobody = |_: &str| false;
         let third = |address: &str| address == "10.0.0.13";
         let both = |_: &str| true;
+        let never = || Ok(Answer::Never);
+        let made = || Ok(Answer::Founded);
         assert_eq!(
-            joining(directory.path(), false, &others, third).expect("joins"),
+            joining(directory.path(), (false, &others), third, never).expect("joins"),
             Joining::Joins("10.0.0.13".to_owned())
         );
         assert_eq!(
-            joining(directory.path(), true, &others, both).expect("joins"),
+            joining(directory.path(), (true, &others), both, never).expect("joins"),
             Joining::Joins("10.0.0.12".to_owned()),
             "the founder joins a cluster that answers"
         );
         assert_eq!(
-            joining(directory.path(), true, &others, nobody).expect("founds"),
+            joining(directory.path(), (true, &others), nobody, never).expect("founds"),
             Joining::Founds
         );
         assert!(matches!(
-            joining(directory.path(), false, &others, nobody),
+            joining(directory.path(), (false, &others), nobody, never),
             Err(Error::NobodyAnswers)
         ));
-        std::fs::create_dir_all(directory.path().join("server/db/etcd/member")).expect("made");
+        // Made before and gone: joins one that answers, as before -- its
+        // data come from the peers --, and founds nothing where none does.
         assert_eq!(
-            joining(directory.path(), false, &others, nobody).expect("restarts"),
+            joining(directory.path(), (true, &others), third, made).expect("joins"),
+            Joining::Joins("10.0.0.13".to_owned())
+        );
+        for founder in [true, false] {
+            assert!(matches!(
+                joining(directory.path(), (founder, &others), nobody, made),
+                Err(Error::Lost)
+            ));
+        }
+        // The record says nothing, or a word that is no answer to a
+        // founder -- the act's `unfounded` among them: it founds nothing on
+        // it, and says the word.
+        let unfounded = joining(directory.path(), (true, &others), nobody, || {
+            Ok(Answer::Unfounded)
+        });
+        assert!(
+            matches!(&unfounded, Err(Error::Unrecorded { why }) if why == "it answered \"unfounded\", which is no answer to found"),
+            "{unfounded:?}"
+        );
+        for recorded in [
+            Ok(Answer::Unknown("not read".to_owned())),
+            Err("not reached".to_owned()),
+            Ok(Answer::Kept),
+            Ok(Answer::Recorded),
+            Ok(Answer::Unfounded),
+        ] {
+            let refused = joining(directory.path(), (true, &others), nobody, || {
+                recorded.clone()
+            });
+            assert!(
+                matches!(refused, Err(Error::Unrecorded { .. })),
+                "{refused:?}"
+            );
+            assert!(matches!(
+                joining(directory.path(), (false, &others), nobody, || recorded
+                    .clone()),
+                Err(Error::NobodyAnswers)
+            ));
+        }
+        std::fs::create_dir_all(directory.path().join("server/db/etcd/member")).expect("made");
+        let unasked = || -> Result<Answer, String> { panic!("asked where etcd holds data") };
+        assert_eq!(
+            joining(directory.path(), (false, &others), nobody, unasked).expect("restarts"),
             Joining::Restarts
+        );
+        assert_eq!(
+            joining(directory.path(), (true, &others), nobody, unasked).expect("restarts"),
+            Joining::Restarts
+        );
+    }
+
+    /// Verifies: D-20261225-0413-3. Technique: error guessing over the
+    /// founding's error, the words a person reads. Oracle: the brief's
+    /// item 1 (as acts-r8 rewrote it): k3s held, the rest of the machine
+    /// running, and the ways back named -- a member with its data, or
+    /// `atomos site restore <SITE>`.
+    #[test]
+    fn a_member_that_lost_its_data_says_it_is_held_and_the_ways_back() {
+        let said = Error::Lost.to_string();
+        for needle in [
+            "were made before",
+            "the cluster is not founded anew on empty data",
+            "k3s is held",
+            "everything else on this machine runs",
+            "start a member that has its data",
+            "atomos site restore <SITE>",
+        ] {
+            assert!(said.contains(needle), "{needle}: {said}");
+        }
+    }
+
+    /// The pools' act at `socket` as one instance serves one connection:
+    /// the question read, `answer` written; what it was asked.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server, standing for the instance of the pools' act systemd \
+                  starts for each connection"
+    )]
+    fn answering(socket: &Path, answer: &'static str) -> std::thread::JoinHandle<Option<Question>> {
+        let listener = std::os::unix::net::UnixListener::bind(socket).expect("bound");
+        std::thread::spawn(move || {
+            let (mut connection, _) = listener.accept().expect("accepted");
+            let asked = founding::question(&mut connection).expect("read");
+            std::io::Write::write_all(&mut connection, answer.as_bytes()).expect("written");
+            asked
+        })
+    }
+
+    /// Verifies: D-20261225-0413-3. Technique: integration over a real
+    /// socket, the pools' act served by a thread. Oracle: the brief's item
+    /// 1 -- the founding recorded once etcd is up; where the act does not
+    /// record it, k3s's start fails and says why.
+    #[test]
+    fn etcd_up_is_told_the_record_and_a_record_not_written_fails_the_start() {
+        let directory = scratch();
+        let socket = directory.path().join("founding");
+        for (answer, done) in [
+            ("recorded\n", true),
+            ("kept\n", true),
+            ("unknown: why\n", false),
+        ] {
+            let served = answering(&socket, answer);
+            let mut journal = Recording::default();
+            assert_eq!(recorded(&socket, &mut journal), done, "{answer}");
+            assert_eq!(served.join().expect("served"), Some(Question::Founded));
+            std::fs::remove_file(&socket).expect("removed");
+            assert_eq!(journal.entries.len(), 1);
+            assert_eq!(
+                journal.entries[0].priority,
+                if done {
+                    Priority::Info
+                } else {
+                    Priority::Error
+                },
+                "{:?}",
+                journal.entries
+            );
+        }
+        let mut journal = Recording::default();
+        assert!(!recorded(&socket, &mut journal), "nobody at the socket");
+        assert!(
+            journal.entries[0].text.contains("was not told it"),
+            "{:?}",
+            journal.entries
         );
     }
 
@@ -1028,6 +1283,11 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server, standing for the instance of the pools' act systemd \
+                  starts for each connection"
+    )]
     fn what_joining_cannot_read_or_write_is_said() {
         let directory = scratch();
         let (data, token) = (directory.path().join("k3s"), directory.path().join("token"));
@@ -1057,7 +1317,17 @@ mod tests {
             policy: &policy,
             workloads: &workloads,
             workload_objects: &workload_objects,
+            founding: &directory.path().join("founding"),
         };
+        // The pool's record, never founded: asked once by each join that
+        // gets that far, the thread ending with the test.
+        let listener = std::os::unix::net::UnixListener::bind(places.founding).expect("bound");
+        std::thread::spawn(move || {
+            for mut connection in listener.incoming().map_while(Result::ok) {
+                let _ = founding::question(&mut connection);
+                let _ = std::io::Write::write_all(&mut connection, b"never\n");
+            }
+        });
         // Each refused, and said, before k3s starts.
         let blocked = directory.path().join("run-file");
         std::fs::write(&blocked, "").expect("written");
@@ -1167,6 +1437,7 @@ mod tests {
             policy: &policy,
             workloads: &workloads,
             workload_objects: &workload_objects,
+            founding: &directory.path().join("founding"),
         };
         // Before the authorities' unit laid the token down: k3s does not
         // start, and is started again until it has.

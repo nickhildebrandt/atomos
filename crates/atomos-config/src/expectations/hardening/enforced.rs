@@ -10,7 +10,7 @@
 
 use atomos_program_manifest::facts::{PARSER, PARSER_NAME, POLICY_REMOVE};
 
-use super::{enforced_on, parser_on, profiles_loader_unit};
+use super::{enforced_on, enforced_profile, parser_on, profiles_loader_unit};
 use crate::expectations::{AddedUnit, Breaker, Check, Expectation, Level, Origin, Section};
 use crate::schema::Config;
 use crate::schema::desktop::CONSOLES_HALTED_UNIT;
@@ -24,6 +24,10 @@ const CONTROL: &str = "/run/systemd/system.control";
 /// do happens once a boot and is not undone -- the barrier before the pools
 /// extends PCR 11 by its phase word.
 const ONCE_A_BOOT: [&str; 1] = [crate::schema::vault::BARRIER_UNIT];
+
+/// The instance of an enforced template its order is asked of: one systemd
+/// loads from the template for `systemctl show`, and never starts.
+const ASKED: &str = "asked";
 
 /// The claims of each unit whose profile is enforced on a machine of
 /// `config` ([`super::ENFORCED`], roadmap M4.9; the coordinator's ruling of
@@ -58,6 +62,14 @@ const ONCE_A_BOOT: [&str; 1] = [crate::schema::vault::BARRIER_UNIT];
 ///   what confines it is loaded), as systemd holds it; broken by a copy of
 ///   the unit without that order laid above the image's.
 ///
+/// A template's (`<name>@.service`) instances, each started by a connection
+/// its socket accepts and ending with it, run under the one profile of its
+/// name: the profile is taken away with no unit stopped, and mended by the
+/// one loader alone -- the next connection starts the next instance under
+/// it;
+/// the order is asked of an instance systemd loads for the question
+/// ([`ASKED`]), and broken by a copy of the template.
+///
 /// Verifies: STD-SEC-38, STD-SEC-77, M4.9. Class P.
 pub(super) fn enforced_profiles(config: &Config) -> Vec<Expectation> {
     let mut out = Vec::new();
@@ -66,13 +78,15 @@ pub(super) fn enforced_profiles(config: &Config) -> Vec<Expectation> {
     }
     let loader = profiles_loader_unit();
     for unit in enforced_on(config) {
-        let profile = unit.strip_suffix(".service").unwrap_or(&unit).to_owned();
+        let profile = enforced_profile(&unit).to_owned();
+        let template = unit.ends_with("@.service");
         // A unit whose run is not to be repeated keeps its state: the
         // barrier before the pools measures its phase word into PCR 11, and
         // a second measurement would move the PCR past every phase signed
         // after it (decision 0065 as amended 2026-12-29). Its profile is
-        // taken away and loaded again alone.
-        let (breaks, mends) = if ONCE_A_BOOT.contains(&unit.as_str()) {
+        // taken away and loaded again alone, as a template's is, whose
+        // instances a connection starts and nothing stops.
+        let (breaks, mends) = if template || ONCE_A_BOOT.contains(&unit.as_str()) {
             (
                 format!("printf %s {profile} > {POLICY_REMOVE}"),
                 format!("systemctl restart {loader}"),
@@ -85,6 +99,11 @@ pub(super) fn enforced_profiles(config: &Config) -> Vec<Expectation> {
                      restart {unit}"
                 ),
             )
+        };
+        let asked = if template {
+            format!("{profile}@{ASKED}.service")
+        } else {
+            unit.clone()
         };
         if unit != CONSOLES_HALTED_UNIT {
             out.push(Expectation {
@@ -113,7 +132,7 @@ pub(super) fn enforced_profiles(config: &Config) -> Vec<Expectation> {
                     "systemctl".to_owned(),
                     "show".to_owned(),
                     "--property=After".to_owned(),
-                    unit.clone(),
+                    asked,
                 ],
                 needle: loader.clone(),
             },

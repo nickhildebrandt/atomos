@@ -517,7 +517,7 @@ mod tests {
             ]);
             let stood_back = (MONDAY.0 + 3600, "20261214T020000Z");
             let said = taken_and_pulled(&machine, &hub, stood_back, stood_back.0);
-            assert!(said.contains("<4>files holds neither"), "{said}");
+            assert!(said.contains("<3>files holds neither"), "{said}");
             let tuesday = days_after(MONDAY, 1, "20261216T020000Z");
             let said = taken_and_pulled(&machine, &hub, tuesday, tuesday.0);
             assert!(!said.contains("holds neither"), "{said}");
@@ -530,12 +530,22 @@ mod tests {
                 hub.property(&format!("{current}@atomos-20261216T020000Z"), "userrefs"),
                 "1"
             );
-            // A hundred days on: the earlier generation thinned whole, the
-            // current one's newest kept.
+            // A hundred days on: the earlier generation kept whole while the
+            // break is undecided (D-20261225-0413-3); once a person released
+            // its hold, thinned whole, the current one's newest kept.
             hub.trusts(0, Some(days_after(MONDAY, 100, "").0));
+            let earlier = format!("{PARENT}/atomos-20261215T020000Z");
             let thinned = hub.run("thin-the-backups", &[], None);
             assert!(thinned.status.success(), "{}", told(&thinned));
-            assert!(!hub.holds(&format!("{PARENT}/atomos-20261215T020000Z")));
+            assert!(hub.holds(&format!("{earlier}@atomos-20261215T020000Z")));
+            hub.zfs(&[
+                "release",
+                "atomos-broken-chain",
+                &format!("{earlier}@atomos-20261215T020000Z"),
+            ]);
+            let thinned = hub.run("thin-the-backups", &[], None);
+            assert!(thinned.status.success(), "{}", told(&thinned));
+            assert!(!hub.holds(&earlier));
             assert!(hub.holds(&format!("{current}@atomos-20261216T020000Z")));
             assert!(!hub.holds(&format!("{current}@atomos-20261214T020000Z")));
         }
@@ -852,7 +862,7 @@ mod tests {
             // snapshot nor the bookmark it goes on from -- root destroyed it --
             // the newest whole.
             let whole = said.contains(
-                "<4>files holds neither the snapshot nor the bookmark the backups of data/srv",
+                "<3>files holds neither the snapshot nor the bookmark the backups of data/srv",
             );
             let Some(base) = before.last().filter(|_| !whole) else {
                 let newest = history

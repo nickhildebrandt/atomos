@@ -2266,6 +2266,7 @@ dependencies = [
  "atomos-metrics",
  "atomos-namespace",
  "atomos-netlink",
+ "atomos-pools-model",
  "atomos-power",
  "atomos-protobuf",
  "atomos-secret",

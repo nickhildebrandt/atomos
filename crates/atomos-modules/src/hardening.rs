@@ -116,8 +116,8 @@ use atomos_config::expectations::{
     CONSOLES_LOGIND, CONSOLES_LOGIND_SAYS, CREDENTIAL_IMPORTS, EMERGENCY_RUNS, GENERATORS,
     GRAPHICS_DEVICE_RULES, KERNEL_SETTINGS_FILE, MASKED_GENERATORS, MASKED_UNITS, MESSAGE_DROP_IN,
     PtraceScope, RESCUE_RUNS, UDISKS_MOUNT_OPTIONS, UNDRIVEN_GRAPHICS_RULES, VARLINK_FOR_ROOT,
-    enforced_on, graphics_device_rules, kernel_settings, parser_on, udisks_declared,
-    udisks_mount_options, undriven_graphics_rules,
+    enforced_on, enforced_profile, graphics_device_rules, kernel_settings, parser_on,
+    udisks_declared, udisks_mount_options, undriven_graphics_rules,
 };
 use atomos_config::schema::Config;
 use atomos_config::schema::desktop::RESCUE_UNITS;
@@ -140,11 +140,12 @@ pub const ID: ModuleId = ModuleId::new("hardening");
 const ENFORCED_PROFILES: &str = "enforced";
 
 /// The profiles a machine of `config` enforces ([`enforced_on`]), each
-/// named as its unit is without `.service`: what its one loader loads.
+/// named as its unit is without `.service`, a template's without its `@`
+/// ([`enforced_profile`]): what its one loader loads.
 fn profiles_loaded(config: &Config) -> Vec<String> {
     enforced_on(config)
         .iter()
-        .map(|unit| unit.strip_suffix(".service").unwrap_or(unit).to_owned())
+        .map(|unit| enforced_profile(unit).to_owned())
         .collect()
 }
 

@@ -250,10 +250,13 @@ pub const CEILING: &str = "X-AtomosExposure";
 /// (D-20261230-0038-3), the atomos Network Manager, which holds
 /// `CAP_NET_ADMIN` and reads what strangers send, where it owns the links
 /// (decision 0338; the coordinator's ruling of 2026-12-30 that it gets no
-/// debt row), and the unit that puts a desktop's consoles back on its
+/// debt row), the unit that puts a desktop's consoles back on its
 /// screen as a failure halts it (decision 0269 point 3), with which a
 /// shutdown waits for the loader (decision 0152 point 2 as amended
-/// 2026-12-30): each runs under its profile,
+/// 2026-12-30), and the template of the founding's answers on a cluster's
+/// member, which came after the same rule -- a template by its file
+/// (`<name>@.service`), its instances under the one profile of its name
+/// ([`enforced_profile`]): each runs under its profile,
 /// loaded into the kernel before it starts by the one loader of every
 /// enforced profile of the machine ([`profiles_loader_unit`]) and attached
 /// by `AppArmorProfile=` without `-`, so that it never runs unconfined. A
@@ -274,6 +277,7 @@ pub const ENFORCED: &[&str] = &[
     crate::schema::vault::BARRIER_UNIT,
     crate::machine::NETWORK_MANAGER_UNIT,
     CONSOLES_HALTED_UNIT,
+    crate::project::FOUNDING_UNIT,
 ];
 
 /// The units of [`ENFORCED`] a machine of `config` runs, in the order
@@ -282,6 +286,9 @@ pub const ENFORCED: &[&str] = &[
 /// owns the links, the consoles' unit of a halting desktop and the sizing
 /// units -- and not the whole list, which
 /// every machine's claims and its hardening module's packages ask this of.
+/// On a cluster's member, also the template of the founding's answers,
+/// whose instances, one a connection k3s's unit makes, no daemon's claim
+/// asks.
 #[must_use]
 pub fn enforced_on(config: &Config) -> Vec<String> {
     let mut units = device_vault(config);
@@ -289,7 +296,20 @@ pub fn enforced_on(config: &Config) -> Vec<String> {
     units.extend(links_owner(config));
     units.extend(consoles_halted(config));
     units.extend(sizing(config));
-    enforced_among(&units)
+    let mut enforced = enforced_among(&units);
+    if config.cluster.is_some() {
+        enforced.push(crate::project::FOUNDING_UNIT.to_owned());
+    }
+    enforced
+}
+
+/// The profile the enforced unit `unit` runs under: its name -- a
+/// template's, `<name>@.service`, without its `@`, the one profile of all
+/// its instances.
+#[must_use]
+pub fn enforced_profile(unit: &str) -> &str {
+    let name = unit.strip_suffix(".service").unwrap_or(unit);
+    name.strip_suffix('@').unwrap_or(name)
 }
 
 /// Whether `AppArmor`'s parser is in the image of `config`'s machine: where
@@ -1863,8 +1883,10 @@ fn ingress(config: &Config) -> Vec<String> {
 fn confined(config: &Config) -> Vec<String> {
     let mut daemons = confined_daemons(config);
     // And the one loader of the enforced profiles, which runs to its end
-    // before the services it loads for (roadmap M4.9).
-    if !enforced_among(&daemons).is_empty() {
+    // before the services it loads for (roadmap M4.9): where any runs,
+    // the founding's template on a cluster's member among them, which is
+    // no daemon of this list.
+    if !enforced_on(config).is_empty() {
         daemons.push(profiles_loader_unit());
     }
     daemons

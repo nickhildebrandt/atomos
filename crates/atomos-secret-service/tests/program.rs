@@ -38,7 +38,7 @@ use atomos_journal::message::secret_service::{
     SECRET_SERVICE_CONNECTION_NOT_AUTHENTICATED, SECRET_SERVICE_ENDED, SECRET_SERVICE_NOT_STARTED,
     SECRET_SERVICE_PORTAL_REFUSED, SECRET_SERVICE_PORTAL_SECRET_HANDED,
     SECRET_SERVICE_PORTAL_SECRET_MADE, SECRET_SERVICE_SECRET_GIVEN, SECRET_SERVICE_SECRET_KEPT,
-    SECRET_SERVICE_SERVING,
+    SECRET_SERVICE_SERVING, SECRET_STORE_LOST,
 };
 use atomos_journal::notify::Systemd;
 use atomos_journal::{Priority, Recorded, Recording, Sending};
@@ -975,6 +975,9 @@ fn a_peer_s_messages_are_answered_however_they_arrive_and_one_that_hears_no_more
     // A store that cannot be kept: the change is undone and answered
     // Failed, and said as an error -- before the answer is sent.
     let kept_at = directory.path().join("data").join(FILE);
+    // The first store, written with its key at the start, taken away and a
+    // directory put in its place.
+    std::fs::remove_file(&kept_at).expect("the first store");
     std::fs::create_dir(&kept_at).expect("a directory in its place");
     let mut direct = provider.direct();
     let opened = on_the_socket(
@@ -1132,6 +1135,91 @@ fn a_connection_is_refused_to_a_stranger_and_an_untold_user() {
     assert_eq!(refusal(Ok(&caller), uid), None);
 }
 
+/// Requirement: the owner's D-20261225-0413-3 -- what the person kept is
+/// never made again, empty: a store whose key is there and which is not is
+/// lost, said, and the provider serves nothing in its place. Technique: a
+/// provider's first start over the real file system and a real session bus
+/// makes key and store together; its store taken away, the next start,
+/// on a bus of its own, is watched. Oracle: the brief of madeonce, item 5
+/// ("key present, store absent: a loss, said to the person and in the
+/// journal at error, and the provider serves nothing rather than an empty
+/// store") -- `secret-store-lost` at the error level naming the store, no
+/// store written, no socket bound and `org.freedesktop.secrets` owned by
+/// nobody on the bus.
+/// Verifies: D-20261225-0413-3
+#[test]
+fn a_store_lost_beside_its_key_is_said_and_nothing_is_served_in_its_place() {
+    let directory = atomos_testkit::shallow::directory("secrets").expect("a directory");
+    let data = directory.path().join("data");
+    {
+        let mut bus = watched_bus();
+        let mut monitor = Monitor::of(&bus);
+        let provider = Provider::start(
+            places(directory.path(), &bus),
+            machine(),
+            &bus,
+            &mut monitor,
+        );
+        bus.stop();
+        assert_eq!(provider.ended(), 1);
+    }
+    assert!(data.join("key").is_file(), "the first start made the key");
+    std::fs::remove_file(data.join(FILE)).expect("the first start made the store");
+
+    let bus = watched_bus();
+    let mut journal = Recording::default();
+    // A runtime directory of this start's own: the first start's socket is
+    // left in its own.
+    let runtime = directory.path().join("run-again");
+    assert_eq!(
+        serve(
+            &Places {
+                runtime: runtime.clone(),
+                ..places(directory.path(), &bus)
+            },
+            &machine(),
+            &mut Systemd::default(),
+            &mut journal
+        ),
+        1
+    );
+    assert_eq!(journal.said(), [SECRET_STORE_LOST.name], "{journal:?}");
+    assert_eq!(journal.entries[0].priority, Priority::Error);
+    assert!(
+        journal.entries[0]
+            .text
+            .contains(&data.join(FILE).display().to_string()),
+        "{journal:?}"
+    );
+    // One way back, the person's backups: a new key and store made beside a
+    // store the backups hold would leave that store under no key (the
+    // review of madeonce, finding 8).
+    assert!(
+        journal.entries[0].text.ends_with(
+            "No store is made again, empty: the provider serves nothing until the store is put \
+             back from the person's backups"
+        ),
+        "{journal:?}"
+    );
+    assert_eq!(
+        SECRET_STORE_LOST.remedy,
+        "Put the store back from the person's backups, the file secrets beside its key in the \
+         provider's directory, and log in again."
+    );
+    // Nothing made in the store's place, nothing listening, no name taken.
+    assert!(!data.join(FILE).exists());
+    assert!(!runtime.join(SOCKET).exists());
+    let owned = on_the_bus(
+        &mut connected(&bus),
+        &Message::method_call(BUS_PATH, "NameHasOwner")
+            .and_then(|call| call.with_interface(BUS))
+            .and_then(|call| call.with_destination(BUS.word()))
+            .and_then(|call| call.with_body(vec![NAME.word().into()]))
+            .expect("a call"),
+    );
+    assert_eq!(owned[0].boolean(), Some(false), "{owned:?}");
+}
+
 #[test]
 fn a_start_that_cannot_be_says_why() {
     let directory = atomos_testkit::shallow::directory("secrets").expect("a directory");
@@ -1178,7 +1266,10 @@ fn a_start_that_cannot_be_says_why() {
     .expect("the person's alone");
     std::fs::write(base.join("data").join(FILE), "no store").expect("no store");
     assert!(names(started(&unbussed), &base.join("data").join(FILE)));
+    // Key and store taken away together: the next start's are the
+    // person's first, never a store lost (D-20261225-0413-3).
     std::fs::remove_file(base.join("data").join(FILE)).expect("removed");
+    std::fs::remove_file(base.join("data/key")).expect("removed");
 
     // Each on a bus of its own: the name an earlier start took is the
     // bus's to free, once it saw that start's connection go.

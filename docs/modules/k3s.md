@@ -23,7 +23,8 @@ member's root holds"](../decisions/0148-k3s-the-cluster-of-a-site.md#what-one-me
   the project's vault                 atomos-k3s-authorities.service     k3s.service
   entry k3s_<site>: five CAs,  --->   root, no network: lays the   --->  ExecStartPre: atomos-node cluster-join
   the service key, the token          files down under server/tls,       (restart / join a member that answers /
-  (keyring credential)                the token in /run/atomos-k3s        found) -> config.yaml.d/50-joined.yaml,
+  (keyring credential)                the token in /run/atomos-k3s        found where the pool's record says never)
+                                                                          -> config.yaml.d/50-joined.yaml,
                                                                           the kubelet's reservations -> 40-reserved.yaml
                                                                           then k3s server, etcd on the pool,
                                                                           in workload.slice below the base
@@ -262,7 +263,7 @@ Debian ships no k3s and no server-side Kubernetes.
 | Security | k3s and its pods in the workload's layer, below the base | A pod's leak or fork bomb never starves the machine's own services (decision 0152, Q-623) |
 | Security | No registry, no bundled component | Their images are pulled by tag; decision 0047 asks for digests, signed, in the SBOM |
 | Stability | etcd on every member, even one; one, or three to seven | The owner's decisions; a quorum that survives one loss from three on, two from five; seven the most etcd recommends until agents |
-| Stability | A member joins whichever member answers, the founder founds only where none does | Members boot in any order; one that lost its data is removed from the cluster first, then joins |
+| Stability | A member joins whichever member answers, the founder founds only where none does and its pool's record holds etcd's data never made | Members boot in any order; one that lost its data is removed from the cluster first, then joins; a cluster founded anew on empty data would lose every object and secret, unsaid (D-20261225-0413-3) |
 | Stability | k3s requires its authorities, laid once when the vault is open; k3s alone restarted, from 5 s to a minute, never given up -- a crash, or no member to join yet | A member waiting for a member that answers comes up as soon as one does; a fault that lasts is a failed start, said, never a slow one (D-20261226-1701) |
 | Stability | No start of the machine waits for k3s (none of systemd's default dependencies) | The machine's own services and its boot's mark of good never wait for the cluster's quorum (Q-623) |
 | Speed | Nothing pulled at the first start | A member is up within the time k3s takes to start, with no network beyond the site |
@@ -396,8 +397,33 @@ machines:
   member: remove it first (`k3s kubectl --kubeconfig=/run/k3s/k3s.yaml
   delete node <name>`), then start
   it; `atomos machine replace` will do it (M19.38).
-- **A founder that lost its data while every other member is down** founds
-  a second cluster: replace a server with the others up.
+- **A cluster is founded once** (the owner's D-20261225-0413-3): etcd's
+  data are recorded in the member's pool's record, `<pool>/atomos-k3s#etcd`,
+  planned with k3s's dataset and recorded made once k3s's start ended
+  (`atomos-node cluster-founded`), read and written by the pools' program
+  alone (`atomos-cluster-founding.socket`, an instance of
+  `atomos-pools founding` for each question k3s's unit asks, each under
+  the template's own `AppArmor` profile, enforced and loaded before the
+  first by the one loader of every enforced profile,
+  `atomos-apparmor-profiles.service`: D-20261230-0038-3,
+  D-20261230-1133). A member
+  without etcd's data asks it first: only where the record holds them
+  planned -- never founded, never joined -- does the founder found; one
+  whose data were made and are gone joins a member that answers, and where
+  none does k3s is held, said with the ways back -- start a member that
+  has its data, or `atomos site restore <SITE>` -- and everything else on
+  the machine runs. Where the record says nothing, nothing is founded. The
+  word `founded` records nothing by itself: the act records the founding
+  only where etcd's member directory is there, so a process that says it
+  before any founding makes no member take itself for one that lost its
+  data.
+- **No founder after the first founding** (acts-r8, corollary 3): the
+  record lives on the member's pool, so a founder whose disk was replaced
+  would found again. Once a member reported the cluster founded, the
+  operator's console writes `founded: true` into the site's `cluster`
+  block, and no version built from then names a founder: every member only
+  joins. Until then the build says that it does not know whether the
+  cluster was founded.
 
 ## Example
 

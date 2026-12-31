@@ -98,10 +98,10 @@ pub use hardening::{
     SERIAL_PASSWORD_AGENT, SERIAL_PASSWORD_AGENT_RUNS, SESSION_MANAGER_UNIT, SYSTEMD_READ_AT,
     SessionKind, UDF_SIGNATURES, UDISKS_BESIDE_POLKIT, UDISKS_MOUNT_OPTIONS, UDISKS_PACKAGE,
     UNDRIVEN_GRAPHICS_RULES, UNPROFILED, UNPROFILED_SERVICES, UnitHolding, VARLINK_DROP_IN,
-    VARLINK_FOR_ROOT, VarlinkSocket, claimed, console_session, enforced_on, graphics_device_rules,
-    holding, kernel_command_line, parser_on, pattern_matches, profiles_loader_unit, researched,
-    resolver_unit_file, udisks_declared, udisks_mount_options, under_its_ceiling,
-    undriven_graphics_rules, unprofiled_on,
+    VARLINK_FOR_ROOT, VarlinkSocket, claimed, console_session, enforced_on, enforced_profile,
+    graphics_device_rules, holding, kernel_command_line, parser_on, pattern_matches,
+    profiles_loader_unit, researched, resolver_unit_file, udisks_declared, udisks_mount_options,
+    under_its_ceiling, undriven_graphics_rules, unprofiled_on,
 };
 pub use health::{CRASH_STORE, SMARTD_WATCHES};
 pub use k3s::CLUSTER_COMMAND_LINE;

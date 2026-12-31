@@ -189,8 +189,15 @@ fn cluster(config: &Config) -> Vec<Decision> {
         return Vec::new();
     };
     let count = cluster.members.len();
-    let starts = if config.name.value == cluster.founder() {
-        "founding it where no other member answers"
+    let starts = if cluster
+        .founder()
+        .is_some_and(|founder| config.name.value == founder)
+    {
+        "founding it where no other member answers and its pool's record says it never did -- \
+         whether the cluster was founded is not known to the build, no member's report having \
+         reached it"
+    } else if cluster.founded {
+        "joining whichever member answers, the cluster reported founded"
     } else {
         "joining whichever member answers"
     };

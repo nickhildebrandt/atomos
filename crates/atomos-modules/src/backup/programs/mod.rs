@@ -8,11 +8,11 @@
 use atomos_backup_moment::SNAPSHOT_PREFIX;
 use atomos_backup_moment::keeping::{DATASETS, LOCAL_KEEP_DAYS, SETTINGS};
 use atomos_config::schema::backup::{
-    ALLOWED_SIGNERS, BOOKMARK_DAYS, CONFIRMED, DATASETS_SENT, ENDPOINT_ACCOUNT, MARKED_MOMENT,
-    MARKER_DIRECTORY, MOMENT, MOMENT_MARKER, NAME_UNJUDGED, NAMESPACE, NOTHING_TO_FETCH, ORDERED,
-    ORDERS, PORT, PULLED, READ_WHOLE, RECEIVED, RECEIVED_AT, RECEIVES, REPLACED, RESTORE_ACCOUNT,
-    RESTORED, RESTORES, SENDS, SIGNED, SNAPSHOT_ACCOUNT, SNAPSHOTS, SNAPSHOTTED, STAGING, TAKEN_AT,
-    THIN_ACCOUNT, THINS,
+    ALLOWED_SIGNERS, BOOKMARK_DAYS, BROKEN_CHAIN, CONFIRMED, DATASETS_SENT, ENDPOINT_ACCOUNT,
+    KEPT_WHOLE, MARKED_MOMENT, MARKER_DIRECTORY, MOMENT, MOMENT_MARKER, NAME_UNJUDGED, NAMESPACE,
+    NOTHING_TO_FETCH, ORDERED, ORDERS, PORT, PULLED, READ_WHOLE, RECEIVED, RECEIVED_AT, RECEIVES,
+    REPLACED, RESTORE_ACCOUNT, RESTORED, RESTORES, SENDS, SIGNED, SNAPSHOT_ACCOUNT, SNAPSHOTS,
+    SNAPSHOTTED, STAGING, TAKEN_AT, THIN_ACCOUNT, THINS,
 };
 use atomos_cryptography::policy::SSH;
 use atomos_time::program::{JUMPED, TRUSTED, UNTRUSTED};
@@ -417,7 +417,13 @@ esac
 /// what its endpoint lists, held to the grammar a list has; the datasets it
 /// lists kept as its word for what it sends ([`DATASETS_SENT`], on the
 /// hub's part of the machine), each one it listed before and lists no more
-/// said once, at the warning level; then, of each dataset, by the chain of its snapshots and never by a name: every
+/// said once, at the warning level; then, of each dataset -- none the
+/// project does not back up of the machine, and none whose place in the
+/// hub's tree is not there, which the import of the hub's pool makes once,
+/// apart, from the project, and nothing here makes anew, empty: said as an
+/// error, the pull ended failed (the owner's D-20261225-0413-3; the
+/// coordinator's decision 5 of 2026-12-30 on madeonce) --, by the chain of
+/// its snapshots and never by a name: every
 /// snapshot the machine took after the one the dataset's newest generation
 /// goes on from -- in the order it took them, the order of its bookmarks
 /// (`createtxg`), each snapshot placed by the bookmark of its GUID -- a step
@@ -428,12 +434,23 @@ esac
 /// received, said as an error, and the next goes on from the one before it:
 /// the chain never stops at it. The newest whole into a generation of its
 /// own -- named for it, and for its GUID besides where an earlier one has
-/// its name -- where the hub holds none, or where the machine holds neither
+/// its name -- where the hub holds none, said as a warning (the machine's
+/// first, or the earlier generations lost), or where the machine holds neither
 /// the snapshot nor the bookmark the newest generation goes on from: a pool
-/// made anew, a restore. Each received without `-F`, held to the GUID it
-/// was listed with and to being no clone, given the time the hub received
-/// it -- the time its time service trusts (`atomos-time trusted`), none
-/// where none is trusted -- and the signature it was listed with, its name
+/// made anew, a restore -- a break, said as an error, the earlier
+/// generation's newest held first under [`BROKEN_CHAIN`] so that nothing of
+/// it is thinned while no person decided the break (the owner's
+/// D-20261225-0413-3; built in the shell as the coordinator's ruling 8 of
+/// 2026-12-27 names it, which 02-backupport ports) -- the pull's own end
+/// says what it pulled, whatever breaks stand: given `undecided` after the
+/// machine, the program pulls nothing and says each break no person has
+/// decided below the machine, ending failed while one stands, as the
+/// machine's unit of its own does after each pull (the coordinator's
+/// decision 6 of 2026-12-30 on madeonce). Each received without
+/// `-F`, held to the GUID it was listed with and to being no clone, given
+/// the time the hub received it -- the time its time service trusts
+/// (`atomos-time trusted`), none where none is trusted -- and the signature
+/// it was listed with, its name
 /// judged against that time where it is trusted and the clock did not jump
 /// ([`JUDGED`]), else marked to be judged ([`NAME_UNJUDGED`]) by the first
 /// pull of the machine's that trusts one; and the newest held -- every
@@ -448,8 +465,20 @@ machine=$1
 . "@SOURCES@/$machine"
 @REACHED@
 @GRAMMAR@
+@BROKEN@
+@THERE@
 @JUDGED@
 below="$holding/@RECEIVED@/$machine"
+# Every break no person has decided yet, said: failed while one stands,
+# what the machine's health shows -- the pull's own end stays its own.
+if [ "${2:-}" = undecided ]; then
+    undecided=$(undecided "$below")
+    [ -n "$undecided" ] || { echo "no break of what $machine sent waits for a person"; exit 0; }
+    for snapshot in $undecided; do
+        echo "<3>${snapshot%@*}, an earlier generation of what $machine sent, @KEPT_WHOLE@ broke after ${snapshot#*@}: nothing of it is thinned until a person lets it age out, releasing the hold @BROKEN_CHAIN@ of $snapshot"
+    done
+    exit 1
+fi
 listed=$(reach "$address" list)
 grammar "$machine" "$listed"
 # A machine that has taken no snapshot yet has nothing to pull: said, and no
@@ -464,6 +493,9 @@ sent=${sent% }
 for dataset in $sent; do
     case " $pools " in *" ${dataset%/*} "*) ;; *) echo "<3>$machine listed $dataset, of no pool it has"; exit 1 ;; esac
 done
+# The machine's part of the tree, the import's to make, once: nothing of the
+# machine is pulled or kept where it is not there.
+there "$below" || exit 1
 was=$(zfs get -H -o value -s local @DATASETS_SENT@ "$below" 2>/dev/null || true)
 for dataset in $was; do
     case " $sent " in *" $dataset "*) ;; *) echo "<4>$machine no longer lists $dataset: what this hub holds of it is kept, and judged current no more" ;; esac
@@ -471,7 +503,11 @@ done
 [ "$sent" = "$was" ] || zfs set "@DATASETS_SENT@=$sent" "$below"
 for dataset in $sent; do
     parent="$below/$dataset"
-    zfs list -H -o name "$parent" >/dev/null 2>&1 || zfs create -u -p "$parent"
+    case " $tree " in *" $parent "*) ;; *) echo "<3>$machine listed $dataset, which the project does not back up of it: nothing of it is received"; exit 1 ;; esac
+    # Its place in the tree, the import's to make, once: where it is not
+    # there, nothing of the machine is pulled -- never a first pull into a
+    # tree made anew, empty.
+    there "$parent" || exit 1
     snapshots=$(printf '%s\n' "$listed" | sed -n "s|^$dataset@\([^ ]*\) \(.*\)$|\1 \2|p")
     marks=$(printf '%s\n' "$listed" | sed -n "s|^$dataset#\([^ ]*\) \([0-9]*\)$|\1 \2|p")
     # The newest generation, the one the hub received last, and the
@@ -524,9 +560,14 @@ for dataset in $sent; do
         step "$@"
     }
     if [ -z "$have" ]; then
+        echo "<4>$parent holds no generation of what $machine sent: one begins, whole -- the machine's first, or the earlier ones are lost"
         whole
     elif ! printf '%s\n%s\n' "$snapshots" "$marks" | grep -q "^[^ ]* $have\( \|$\)"; then
-        echo "<4>$machine holds neither the snapshot nor the bookmark the backups of $dataset go on from: a new generation begins, whole"
+        # Held before the new generation is received: a pull cut short in
+        # between leaves the earlier one held, never thinned unheld.
+        since=${newest%%	*}
+        broken "$since" || zfs hold @BROKEN_CHAIN@ "$since"
+        echo "<3>$machine holds neither the snapshot nor the bookmark the backups of $dataset go on from: a new generation begins, whole, beside $generation, which @KEPT_WHOLE@ broke"
         whole
     else
         # What the machine took after the snapshot the generation goes on
@@ -572,6 +613,19 @@ for dataset in $sent; do
 done
 "#;
 
+/// What tells whether a snapshot carries [`BROKEN_CHAIN`]
+/// (`broken <snapshot>`), and lists each snapshot below a dataset that
+/// does (`undecided <dataset>`): asked of the snapshots held at all alone,
+/// which a hub's are but the newest of each generation and those.
+const BROKEN: &str = r#"broken() {
+    zfs holds -H "$1" | while read -r _ tag _; do echo "$tag"; done | grep -qx @BROKEN_CHAIN@
+}
+undecided() {
+    zfs list -H -o name,userrefs -t snapshot -r "$1" | while read -r snapshot count; do
+        [ "$count" -gt 0 ] && broken "$snapshot" && echo "$snapshot" || true
+    done
+}"#;
+
 /// What thins what a hub received (Q-454): of each machine's each dataset,
 /// the snapshots the hub received longer ago than it keeps -- by the time
 /// its time service trusts alone, [`RECEIVED_AT`], never the machine's, and
@@ -581,12 +635,16 @@ done
 /// hold keeps besides and the next pull continues from; an earlier
 /// generation thinned whole, and destroyed once it holds nothing. A
 /// snapshot received while no time was trusted is dated now, and kept from
-/// now.
+/// now. Nothing of a generation whose newest carries [`BROKEN_CHAIN`] is
+/// thinned, said: the last copy of what a machine lost is not let go by
+/// keeping before a person decided the break (D-20261225-0413-3, built in
+/// the shell as the coordinator's ruling 8 of 2026-12-27 names it).
 const THIN: &str = r#"#!/bin/sh
 # Written by atomos: thins what this hub received, by its keeping (Q-454).
 # Changes here are replaced on the next build; change the configuration instead.
 set -euf
 . @SETTINGS@
+@BROKEN@
 trusted=0
 now=$(@TIME@ @TRUSTED@) || trusted=$?
 case $trusted in
@@ -602,6 +660,10 @@ for parent in $(zfs list -H -o name -t filesystem -d 3 "$holding/@RECEIVED@"); d
     current=$(printf '%s\n' "$generations" | tail -n 1)
     for generation in $generations; do
         newest=$(zfs list -H -o name -t snapshot -s createtxg -d 1 "$generation" | tail -n 1)
+        if [ -n "$newest" ] && broken "$newest"; then
+            echo "<4>$generation @KEPT_WHOLE@ broke after it, and no person has decided the break: nothing of it is thinned"
+            continue
+        fi
         for snapshot in $(zfs list -H -o name -t snapshot -s createtxg -d 1 "$generation"); do
             [ "$generation" != "$current" ] || [ "$snapshot" != "$newest" ] || continue
             received=$(zfs get -H -p -o value -s local @RECEIVED_AT@ "$snapshot")
@@ -1006,12 +1068,22 @@ zfs inherit @MOMENT@ "$staged"
 /// What grants the backup's accounts their powers over ZFS as the machine
 /// starts (Q-454): what any of them held taken back first, so that a power
 /// the image no longer grants is gone; a hold a send left -- a send cut
-/// short by a crash -- let go; then the datasets the backup needs made where
-/// they are not -- never mounted -- and each account given its powers where
-/// it needs them and nowhere else. On a hub, each machine's part bounded by
-/// a quota, its share of nine tenths of the room the pool's datasets have
-/// beside its headroom -- reckoned and set by `atomos-pools shared`
-/// through ZFS's library, the one reckoning of it
+/// short by a crash -- let go; then, on a machine backed up, its staging
+/// dataset made where it is not -- never mounted -- and each account given
+/// its powers where it needs them and nowhere else. On a hub, the tree its
+/// backups are received below is the import's of its pool to make, once
+/// ([`Holding::tree`](atomos_config::schema::backup::Holding::tree)): a
+/// part of it not there is said as an error, never made anew, empty (the
+/// owner's D-20261225-0413-3), and the machine it is of given no power to
+/// receive -- the rest of the hub's are, and the program ends well, as
+/// every pull and the thinning require it: that machine's pull says the
+/// loss again and ends failed. Where the tree's root is not there, nothing
+/// is granted and it ends failed. The import made the tree apart -- never
+/// mounted, written by a receive alone --, which is read here: a departure
+/// said as a warning, never set back (D-20261223-0423-2). Each machine's
+/// part bounded by a quota, its share of nine tenths of the room the pool's
+/// datasets have beside its headroom -- reckoned and set by `atomos-pools
+/// shared` through ZFS's library, the one reckoning of it
 /// (`atomos_zfs_model::state::Room::shared`) -- so that one machine that
 /// sends without end fills its own share and nobody else's. Its arguments
 /// are what the build wrote: `machine <pool>...` for a machine backed up,
@@ -1025,6 +1097,21 @@ set -euf
 made() {
     dataset=$1; shift
     zfs list -H -o name "$dataset" >/dev/null 2>&1 || zfs create -u "$@" "$dataset"
+}
+@THERE@
+# What the import made apart, read: a departure said, never set back.
+apart() {
+    for dataset; do
+        mountpoint=$(zfs get -H -o value mountpoint "$dataset")
+        readonly=$(zfs get -H -o value readonly "$dataset")
+        [ "$mountpoint $readonly" = "none on" ] ||
+            echo "<4>$dataset has mountpoint=$mountpoint and readonly=$readonly, where the import of its pool made it apart, none and on: a departure, said, and not set back"
+    done
+}
+whole() {
+    every=0
+    for dataset; do there "$dataset" || every=1; done
+    return "$every"
 }
 taken_back() {
     for account in @ACCOUNTS@; do zfs unallow -r -u "$account" "$1"; done
@@ -1064,39 +1151,59 @@ case $role in
         set -f
         for file in $sources; do (. "$file"; zfs unallow -r -u "$account" "$pool"); done
         taken_back "$pool"
-        made "$pool/@RECEIVED@" -o canmount=off -o mountpoint=none -o readonly=on
+        there "$pool/@RECEIVED@" || exit 1
+        apart "$pool/@RECEIVED@"
         sends_let_go "$pool/@RECEIVED@"
         received=
         for file in $sources; do
             machine=${file##*/}
-            made "$pool/@RECEIVED@/$machine" -o canmount=off
+            tree=$(. "$file"; echo "$tree")
+            # Said, and that machine given no power to receive: its pull
+            # holds itself, said again, while the rest of the hub runs --
+            # every pull and the thinning require this unit.
+            whole $tree || continue
+            apart $tree
             received="$received $pool/@RECEIVED@/$machine"
         done
         # Each machine's quota, its even share of nine tenths of the room
         # the pool's datasets have beside its headroom (Q-454, Q-509),
         # reckoned and set by the pools' program through ZFS's library.
         [ -z "$received" ] || @POOLS@ shared "$pool" $received
-        for file in $sources; do
-            machine=${file##*/}
+        for dataset in $received; do
+            machine=${dataset##*/}
             (
-                . "$file"
-                for held in $pools; do made "$pool/@RECEIVED@/$machine/$held" -o canmount=off; done
-                zfs allow -u "$account" @RECEIVES@ "$pool/@RECEIVED@/$machine"
+                . "@SOURCES@/$machine"
+                zfs allow -u "$account" @RECEIVES@ "$dataset"
                 echo "$machine is received as $account"
             )
         done
         zfs allow -u @THIN_ACCOUNT@ @THINS@ "$pool/@RECEIVED@"
         zfs allow -d -u @ENDPOINT_ACCOUNT@ @SENDS@ "$pool/@RECEIVED@"
-        echo "the hub's accounts hold their powers over $pool/@RECEIVED@" ;;
+        echo "the hub's accounts hold their powers over $pool/@RECEIVED@"
+        ;;
     *) echo "<3>$role is neither machine nor hub"; exit 2 ;;
 esac
 "#;
+
+/// What tells whether a dataset of a hub's tree is there (`there
+/// <dataset>`), and says it as an error where it is not: the import of the
+/// hub's pool makes each once
+/// ([`Holding::tree`](atomos_config::schema::backup::Holding::tree)), and
+/// nothing of the backup's makes one anew, empty (the owner's
+/// D-20261225-0413-3).
+const THERE: &str = r#"there() {
+    zfs list -H -o name "$1" >/dev/null 2>&1 && return 0
+    echo "<3>$1, which the import of its pool makes once, is not there: nothing is received below it, and it is not made anew, empty, as though nothing had ever been"
+    return 1
+}"#;
 
 /// A program of the backup's, its placeholders filled.
 #[must_use]
 pub fn program(text: &str) -> String {
     text.replace("@REACHED@", REACHED)
         .replace("@GRAMMAR@", GRAMMAR)
+        .replace("@BROKEN@", BROKEN)
+        .replace("@THERE@", THERE)
         .replace("@JUDGED@", JUDGED)
         .replace("@CHAINED@", CHAINED)
         .replace("@AHEAD@", &NAMED_AHEAD_AT_MOST.to_string())
@@ -1140,6 +1247,8 @@ pub fn program(text: &str) -> String {
         .replace("@PREFIX@", SNAPSHOT_PREFIX)
         .replace("@SNAPSHOTTED@", SNAPSHOTTED)
         .replace("@PULLED@", PULLED)
+        .replace("@BROKEN_CHAIN@", BROKEN_CHAIN)
+        .replace("@KEPT_WHOLE@", KEPT_WHOLE)
         .replace("@LOCAL_KEEP@", &LOCAL_KEEP_DAYS.to_string())
         .replace("@BOOKMARK_KEEP@", &BOOKMARK_DAYS.to_string())
         .replace("@PORT@", &PORT.to_string())

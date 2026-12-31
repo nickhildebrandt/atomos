@@ -2029,6 +2029,13 @@
           "x-atomos-value": "text",
           "x-atomos-kind": "choice",
           "x-atomos-absent": "choice-not-written: where the members share several networks at fixed addresses, the one they know each other by; nothing is recommended, as only the operator knows which carries the cluster's traffic; refused written where they share one, which is the cluster's"
+        },
+        "founded": {
+          "description": "`true` once a member reported the cluster founded, as the operator's console writes it from the report: no version names a founder from then on, and every member only joins.",
+          "type": "boolean",
+          "x-atomos-value": "boolean",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "not known whether the cluster was founded, which the build says: the first member named founds it only where its own pool's record says etcd's data were never made -- a member whose disk was replaced would found it anew, until a member's report of the founding is written here"
         }
       },
       "required": [

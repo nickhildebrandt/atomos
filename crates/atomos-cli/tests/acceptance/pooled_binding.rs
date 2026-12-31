@@ -223,7 +223,14 @@ pub(crate) fn changes_its_pool_whole_at_any_flush(at: &Path) {
         ),
     ];
     let own = vault_secret(at, "passphrase_pooled");
-    let (machine, port) = super::started_in(at, &again, &own, super::ORDINARY, (None, &[]), &disks);
+    let (machine, port) = super::started_in(
+        at,
+        (&again, "pooled"),
+        &own,
+        super::ORDINARY,
+        (None, &[]),
+        &disks,
+    );
     let said = machine
         .until(&["TESTD summary"], Timeout::Boot.duration())
         .plain();
