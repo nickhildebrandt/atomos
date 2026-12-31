@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! `service-manager run NAME SECONDS`: a unit started for a run of its
-//! own, begun after whatever the caller prepared, and that run named by its
-//! invocation -- the one step by which a claim that prepares something and
-//! then starts a unit is judged by the run it asked for.
+//! own, begun after whatever the caller prepared, and the journal's end
+//! named from which that run's lines, and no other run's, are read -- the
+//! one step by which a claim that prepares something and then starts a
+//! unit is judged by the run it asked for.
 //!
 //! A start is no promise of a run. systemd merges a start into a run under
 //! way, and into a start already queued (`systemd.unit(5)`, "Jobs"): a
@@ -12,35 +13,59 @@
 //! `tests:a-needed-address-is-taken-out-of-a-version`, 2026-12-27: a start
 //! of the fetcher queued as the claim before's run ended -- at the guest's
 //! 00:00:11, inside its timer's elapse and spread, though no line names its
-//! origin -- began a run the claim's `systemctl start --wait` joined). So
-//! the step:
+//! origin -- began a run the claim's `systemctl start --wait` joined). And
+//! a run is read by its unit after a cursor (decision 0256 §1, measurement
+//! 0523), which holds only the run's own lines where no other run of the
+//! unit wrote after it. So the step:
 //!
-//! 1. waits, within the one deadline the caller gives, until the unit has
+//! 1. holds the unit loaded from the start on (`Ref`,
+//!    [`unit::referenced`]), until it leaves the bus: a unit at rest that
+//!    nothing else holds -- the restore check's, say, which no timer
+//!    triggers -- systemd collects at its next turn, well within the
+//!    cursor's synchronisation, and the start loads it anew; its first
+//!    change is then said by `UnitNew`, not `PropertiesChanged`, and a run
+//!    the manager says no more of before its job's end would be taken for
+//!    none begun. Held, its course is said on its one object, as the
+//!    service manager's QEMU test holds with units nothing else holds;
+//! 2. waits, within the one deadline the caller gives, until the unit has
 //!    no run under way and no job queued -- `inactive` or `failed`, or
 //!    waiting to be started again (`auto-restart`), which a start hurries:
 //!    systemd begins the restart at the request (service.c's `service_start`
 //!    at v257), a run begun after it;
-//! 2. reads the unit's invocation then, the run it ended last, and starts
-//!    it;
-//! 3. holds the first invocation the manager says after that, other than
-//!    the one read, to be the run: begun after the unit came to rest, so
-//!    after the caller's preparation, whichever start began it; and waits
-//!    for the start's job to end and for that run to end -- judged ended by
-//!    the unit's state only once the job has: systemd 257 says a run's
-//!    invocation first while the unit still stands as it was, `inactive`
-//!    with the job queued (the system manager of the threat feed's guest,
-//!    2026-12-27), and says the unit as it stands just before the job's end
-//!    (`bus_job_send_removed_signal`) -- a oneshot's job ends with its run.
+//! 3. takes the journal's cursor then ([`crate::journal::cursor`]), once
+//!    journald has written what it was sent before (`journalctl --sync`):
+//!    the run waited out has ended, its processes gone, and what they wrote
+//!    on their streams lies in journald's sockets, which the
+//!    synchronisation empties -- the lines of a run waited out lie before
+//!    the cursor, however late journald read them, as the service manager's
+//!    QEMU test shows: journald held through the run's end and let go only
+//!    once the step's synchronisation waits for it; and asks
+//!    the unit's state once more, so that a run begun between the rest and
+//!    the cursor -- whose first lines would lie before it -- is waited out
+//!    as well, and the cursor taken again;
+//! 4. starts it, and holds the first invocation the manager says after
+//!    that, other than the one the unit ended last, to be the run: begun
+//!    after the cursor, so after the caller's preparation, whichever start
+//!    began it; and waits for the start's job to end and for that run to
+//!    end -- judged ended by the unit's state only once the job has:
+//!    systemd 257 says a run's invocation first while the unit still stands
+//!    as it was, `inactive` with the job queued (the system manager of the
+//!    threat feed's guest, 2026-12-27), and says the unit as it stands just
+//!    before the job's end (`bus_job_send_removed_signal`) -- a oneshot's
+//!    job ends with its run.
 //!
-//! It answers `InvocationID=` of that run, the journal's
-//! `_SYSTEMD_INVOCATION_ID`, after a `Waited=` line for each run it waited
-//! out first, once, as it begins to wait on it -- the invocation of the
-//! run under way, or, where only a job is queued, of the run the unit ended
-//! last, empty where it never ran; and fails, as
-//! `systemctl start` fails, where the start's job ended otherwise than
-//! `done` -- a oneshot's job ends with its run, as the run ended. Where it
-//! names no run, it says what it got instead: the run still under way at
-//! its deadline, or the start's end with no run begun.
+//! It answers a `Waited=` line for each run it waited out, once, as it
+//! begins to wait on it -- the invocation of the run under way, or, where
+//! only a job is queued, of the run the unit ended last, empty where it
+//! never ran -- then `Cursor=`, the journal's end it took, before the start,
+//! so that a caller whose start failed reads why after it as well; and
+//! fails, as `systemctl start` fails, where the start's job ended otherwise
+//! than `done` -- a oneshot's job ends with its run, as the run ended. Where
+//! it names no run, it says what it got instead: the run still under way
+//! at its deadline, or the start's end with no run begun. The run itself is
+//! read by its unit after that cursor
+//! (`atomos_config::expectations::reading::run_of`), never by its
+//! invocation (C-JOURNAL-1).
 //!
 //! Every word comes from the manager on the bus, as it happens -- its unit's
 //! `PropertiesChanged` and its jobs' `JobRemoved`, to which the step
@@ -275,60 +300,74 @@ impl Heard {
 }
 
 /// The unit `name` started on `bus` for a run of its own once it came to
-/// rest, within `within` in all: the run, after each line `said` is given
-/// as it comes -- `Waited=` and the invocation of each run it waited out,
-/// a line as it begins to wait.
+/// rest, within `within` in all, the journal's end taken by `journalctl`
+/// before the start: the run, after each line `said` is given as it comes
+/// -- `Waited=` and the invocation of each run it waited out, a line as it
+/// begins to wait, and `Cursor=` and the journal's end before the start.
 ///
 /// # Errors
 ///
 /// [`Failed::Unrested`] where the unit did not come to rest in time,
+/// [`Failed::Cursor`] where the journal's end could not be read,
 /// [`Failed::Unnamed`] where no run of the start was named in time, or the
 /// start's job ended with none begun, [`Failed::Uncounted`] where the
 /// deadline lies past what the clock counts; the manager's refusal, and
 /// what failed on the bus.
 pub(crate) fn fresh_run(
     bus: &mut Connection,
-    name: &str,
-    within: Duration,
+    (name, within): (&str, Duration),
+    journalctl: &str,
     said: &mut dyn FnMut(String),
 ) -> Result<Ran, Failed> {
     let deadline = Instant::now()
         .checked_add(within)
         .ok_or(Failed::Uncounted(within))?;
     let path = manager::load_unit(name)?.on(bus, left(deadline))?;
+    unit::referenced(&path)?.on(bus, left(deadline))?;
     bus.add_match(&unit::changes(&path)?, left(deadline))
         .map_err(Failed::Bus)?;
     bus.add_match(&manager::jobs_removed()?, left(deadline))
         .map_err(Failed::Bus)?;
     manager::subscribe()?.on(bus, left(deadline))?;
     let owner = manager::owner()?.on(bus, left(deadline))?.to_string();
-    let mut now = unit::activation(&path)?.on(bus, left(deadline))?;
-    // What the manager said while the calls waited came before its answer
-    // of the unit's state: older than it, passed over.
-    while bus.kept().is_some() {}
+    let unrested = |now: &Activation| {
+        Failed::Unrested(format!(
+            "{name} did not come to rest within {} s: {} -- its journal says what holds its run \
+             or its job",
+            within.as_secs(),
+            unit_said(now)
+        ))
+    };
     let mut waited: Option<Vec<u8>> = None;
-    while !at_rest(&now) {
-        if waited.as_ref() != Some(&now.invocation) {
-            said(format!("Waited={}", named(&now.invocation)));
-            waited = Some(now.invocation.clone());
-        }
-        now = loop {
-            match heard(bus, &owner, &path, deadline)? {
-                Some(Heard::Changed(changed)) => break changed,
-                Some(Heard::Removed(_)) => {}
-                None => {
-                    return Err(Failed::Unrested(format!(
-                        "{name} did not come to rest within {} s: {} -- its journal says what \
-                         holds its run or its job",
-                        within.as_secs(),
-                        unit_said(&now)
-                    )));
-                }
+    let mut now = state(bus, &path, deadline)?;
+    let rest = loop {
+        while !at_rest(&now) {
+            if waited.as_ref() != Some(&now.invocation) {
+                said(format!("Waited={}", named(&now.invocation)));
+                waited = Some(now.invocation.clone());
             }
-        };
-    }
+            now = loop {
+                match heard(bus, &owner, &path, deadline)? {
+                    Some(Heard::Changed(changed)) => break changed,
+                    Some(Heard::Removed(_)) => {}
+                    None => return Err(unrested(&now)),
+                }
+            };
+        }
+        let cursor = crate::journal::cursor(journalctl, left(deadline)).map_err(Failed::Cursor)?;
+        // The unit as it stands once the cursor was taken: still at rest
+        // after the same run, no run of it can have written after the
+        // cursor; else the run begun is waited out, and the cursor taken
+        // again after it.
+        let again = state(bus, &path, deadline)?;
+        if at_rest(&again) && again.invocation == now.invocation {
+            said(format!("Cursor={cursor}"));
+            break again;
+        }
+        now = again;
+    };
     let job = manager::start_unit(name, Mode::Replace)?.on(bus, left(deadline))?;
-    let mut course = Course::new(now, job);
+    let mut course = Course::new(rest, job);
     loop {
         match course.standing() {
             Standing::Named(ran) => return Ok(ran),
@@ -346,6 +385,15 @@ pub(crate) fn fresh_run(
             None => return Err(Failed::Unnamed(course.unfinished(name, within.as_secs()))),
         }
     }
+}
+
+/// The unit at `path` as the manager on `bus` answers it now, within
+/// `deadline`: what the manager said while the call waited came before its
+/// answer, older than it, and is passed over.
+fn state(bus: &mut Connection, path: &UnitPath, deadline: Instant) -> Result<Activation, Failed> {
+    let now = unit::activation(path)?.on(bus, left(deadline))?;
+    while bus.kept().is_some() {}
+    Ok(now)
 }
 
 #[cfg(test)]
