@@ -202,6 +202,10 @@ fn exercise(data: &[u8], lists: &[(&str, ComponentList)]) {
 
 /// The line's component lists every input is read with, or the end of the
 /// run.
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn lists() -> Vec<(&'static str, ComponentList)> {
     atomos_base_line::component_lists().unwrap_or_else(|error| {
         eprintln!("read_recipe: the line's component lists are refused: {error}");
