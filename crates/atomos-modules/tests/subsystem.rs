@@ -511,6 +511,8 @@ fn the_places_its_unit_lets_it_read_are_the_ones_the_program_reads() {
             format!("-{}", atomos_ruleset::FILE),
             format!("-{}", atomos_connection_table::HANDSHAKES),
             format!("-{}", atomos_feeds::floor::SETS),
+            // The pods' own addresses `ExplainPacket` reads on a member.
+            format!("-{}", atomos_node::pods::DIRECTORY),
         ]
     );
 }
@@ -555,6 +557,40 @@ fn each_directive_of_the_atomos_network_manager_s_unit_is_the_one_decided() {
     for ordered in ["network.target", "network-online.target"] {
         assert!(before.contains(&ordered), "{ordered} in:\n{unit}");
     }
+}
+
+/// Verifies: REQ-NET-703. Technique: partition (a path it cannot start
+/// without, one another service makes later). Oracle: specification
+/// (systemd.exec(5): `ReadOnlyPaths=`, a path prefixed `-` left out while
+/// it is not there).
+#[test]
+fn the_atomos_network_manager_reads_its_plan_its_traced_paths_and_a_member_s_pods_alone() {
+    // Its plan, which it does not start without; what its trace saw it
+    // read and the ruleset `ExplainPacket` evaluates against; and the pods'
+    // own addresses k3s's unit writes once it started, which `ExplainPacket`
+    // reads beside the ruleset that includes them -- read-only all.
+    let unit = unit_of(&subsystem::unit());
+    let read_only: Vec<&str> = unit
+        .lines()
+        .filter_map(|line| line.strip_prefix("ReadOnlyPaths="))
+        .flat_map(str::split_whitespace)
+        .collect();
+    assert_eq!(
+        read_only,
+        [
+            atomos_network_plan::PLACE.to_owned(),
+            format!("-{}", atomos_accounts::Database::Passwd.path()),
+            subsystem::KERNEL_LINKS.to_owned(),
+            subsystem::DEVICE_TREE.to_owned(),
+            format!("-{}", subsystem::PCI_DEVICES),
+            format!("-{}", subsystem::OPENSSL_CONFIGURATION),
+            format!("-{}", atomos_ruleset::FILE),
+            format!("-{}", atomos_connection_table::HANDSHAKES),
+            format!("-{}", atomos_feeds::floor::SETS),
+            format!("-{}", atomos_node::pods::DIRECTORY),
+        ],
+        "{unit}"
+    );
 }
 
 #[test]

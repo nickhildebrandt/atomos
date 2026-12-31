@@ -4,9 +4,11 @@
 //! atomos writes read to the data it means, and every departure from it
 //! refused at its line with what was found and what belongs there.
 
+use std::collections::{BTreeMap, BTreeSet};
+
 use atomos_ruleset::rules::{
     AddressKind, Base, ChainKind, Field, Hook, Include, Interval, Key, Match, Meter, Policy,
-    Statement, Term, Values, Verdict, read,
+    Statement, Term, Values, Verdict, elements, read,
 };
 
 /// The terms of `rule`, read as the one rule of a chain.
@@ -1319,5 +1321,157 @@ fn a_variable_names_a_limit_and_every_departure_is_refused_at_its_line() {
         ),
     ] {
         assert_eq!(unread(&text), expected, "{text}");
+    }
+}
+
+/// A ruleset that declares a set of IPv4 addresses, `pods_own`, one of
+/// IPv6 addresses, one of hardware addresses and one of interfaces' names,
+/// in the table `atomos`.
+const DECLARING: &str = "table inet atomos {\n\
+                         \tset pods_own {\n\t\ttype ipv4_addr\n\t\tflags interval\n\t}\n\
+                         \tset six {\n\t\ttype ipv6_addr\n\t}\n\
+                         \tset cards {\n\t\ttype ether_addr\n\t}\n\
+                         \tset joined {\n\t\ttype ifname\n\t}\n\
+                         }\n";
+
+/// Each set's elements by its table and name.
+type Held = BTreeMap<(String, String), Vec<Interval>>;
+
+/// What `text`, a file of run time's elements, leaves each set of
+/// [`DECLARING`] holding after `before`, and the sets it names; or why it
+/// is refused, as said.
+fn filled(
+    text: &str,
+    before: &[((&str, &str), Interval)],
+) -> Result<(Held, BTreeSet<(String, String)>), String> {
+    let ruleset = read(DECLARING).expect("the ruleset");
+    let mut held = Held::new();
+    for ((table, set), interval) in before {
+        held.entry(((*table).to_owned(), (*set).to_owned()))
+            .or_default()
+            .push(*interval);
+    }
+    elements(text, &ruleset, &mut held)
+        .map(|named| (held, named))
+        .map_err(|error| atomos_error::said(&error))
+}
+
+/// Verifies: REQ-NET-703. Technique: partition (a set emptied then filled,
+/// added to, emptied after; one element, several; IPv4 and IPv6; a prefix
+/// and an address). Oracle: specification (nft(8): `flush set` empties a
+/// set, `add element` adds to it, in the order the file says them; the file
+/// atomos-node writes for a member's pods).
+#[test]
+fn a_file_of_run_time_s_elements_fills_the_sets_it_names_in_its_order() {
+    let pods = ("atomos".to_owned(), "pods_own".to_owned());
+    let stale = (("atomos", "pods_own"), Interval::of(0x0a2a_0100));
+    // As atomos-node writes it: what an earlier start left emptied first.
+    let (held, named) = filled(
+        "# Written by atomos-node.\nflush set inet atomos pods_own\n\
+         add element inet atomos pods_own { 10.42.2.0/24 }\n",
+        &[stale],
+    )
+    .expect("read");
+    assert_eq!(
+        held[&pods],
+        [Interval {
+            first: 0x0a2a_0200,
+            last: 0x0a2a_02ff,
+        }]
+    );
+    assert_eq!(named, BTreeSet::from([pods.clone()]));
+    // Added to what it held, an address and a list; another family's set.
+    let (held, named) = filled(
+        "add element inet atomos pods_own { 10.42.3.7, 10.42.4.0/31 }\n\
+         add element inet atomos six { 2001:db8::1 }",
+        &[stale],
+    )
+    .expect("read");
+    assert_eq!(
+        held[&pods],
+        [
+            Interval::of(0x0a2a_0100),
+            Interval::of(0x0a2a_0307),
+            Interval {
+                first: 0x0a2a_0400,
+                last: 0x0a2a_0401,
+            }
+        ]
+    );
+    assert_eq!(
+        held[&("atomos".to_owned(), "six".to_owned())],
+        [Interval::of(0x2001_0db8_0000_0000_0000_0000_0000_0001)]
+    );
+    assert_eq!(named.len(), 2);
+    // Emptied last: it holds nothing, and is named all the same.
+    let (held, named) = filled(
+        "add element inet atomos pods_own { 10.42.3.7 }; flush set inet atomos pods_own",
+        &[],
+    )
+    .expect("read");
+    assert_eq!(held[&pods], []);
+    assert_eq!(named, BTreeSet::from([pods]));
+    // Nothing at all: nothing named.
+    let (held, named) = filled("# nothing yet\n", &[]).expect("read");
+    assert!(held.is_empty() && named.is_empty());
+}
+
+/// Verifies: REQ-NET-703. Technique: partition (each way a file departs
+/// from the two statements). Oracle: specification (a file the explanation
+/// cannot read wholly is refused at its line, never read in part).
+#[test]
+fn a_file_of_run_time_s_elements_that_says_anything_else_is_refused_at_its_line() {
+    for (text, expected) in [
+        (
+            "add rule inet atomos early accept",
+            "line 1: `rule` where `element` belongs",
+        ),
+        ("flush ruleset", "line 1: `ruleset` where `set` belongs"),
+        (
+            "\ndelete element inet atomos pods_own { 10.0.0.1 }",
+            "line 2: `delete`, which the proof does not model",
+        ),
+        (
+            "add element ip atomos pods_own { 10.0.0.1 }",
+            "line 1: a set of the family `ip`, which the proof does not model",
+        ),
+        (
+            "add element inet other pods_own { 10.0.0.1 }",
+            "line 1: the set pods_own of the table other where a set the ruleset declares \
+             belongs",
+        ),
+        (
+            "flush set inet atomos nowhere",
+            "line 1: the set nowhere of the table atomos where a set the ruleset declares \
+             belongs",
+        ),
+        (
+            "add element inet atomos cards { 02:00:00:00:00:01 }",
+            "line 1: the elements of a set of hardware addresses, which the proof does not \
+             model",
+        ),
+        (
+            "add element inet atomos joined { \"veth0\" }",
+            "line 1: the elements of a set of interfaces' names, which the proof does not \
+             model",
+        ),
+        (
+            "add element inet atomos pods_own { 10.42.2.0/33 }",
+            "line 1: \"10.42.2.0/33\" is no IPv4 address",
+        ),
+        (
+            "add element inet atomos pods_own { 10.42.2.0/24 } accept",
+            "line 1: `accept` where the end of the statement belongs",
+        ),
+        (
+            "add element inet atomos pods_own {",
+            "the text ends where a value belongs",
+        ),
+    ] {
+        assert_eq!(
+            filled(text, &[]).map(|_| ()),
+            Err(expected.to_owned()),
+            "{text}"
+        );
     }
 }

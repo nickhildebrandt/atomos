@@ -19,7 +19,7 @@ mod tokens;
 use std::collections::BTreeMap;
 
 pub(crate) use reading::declarations;
-pub use reading::{Error, icmpv6_type, read};
+pub use reading::{Error, elements, icmpv6_type, read};
 
 /// What one file loads: its tables, and the files it includes outside
 /// every table.

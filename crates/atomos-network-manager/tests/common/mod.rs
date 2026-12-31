@@ -38,8 +38,8 @@ use atomos_monotonic::{Moved, Now as _};
 use atomos_netlink::OperationalState;
 use atomos_netlink::ethtool::{Bit, Bitset, Card as EthtoolCard, Features};
 use atomos_netlink::route::{
-    BridgePort, InetConfiguration, InetSetting, KernelAddress, KernelKind, KernelLink, KernelRoute,
-    Observed, ObservedRule, PortVlans, UNICAST, VlanMembership,
+    BridgePort, Congestion, InetConfiguration, InetSetting, KernelAddress, KernelKind, KernelLink,
+    KernelRoute, Observed, ObservedRule, PortVlans, UNICAST, VlanMembership,
 };
 use atomos_network_manager::control::INTERFACE;
 use atomos_network_manager::engine::slot::Slot;
@@ -318,6 +318,10 @@ pub(crate) struct Fake {
     /// port that joins it VLAN 1 as its port VLAN, untagged, as the
     /// kernel's default does.
     pub(crate) unvlanned: BTreeSet<u32>,
+    /// The congestion controls it has not loaded and cannot load: a route
+    /// that names one it refuses with `EINVAL`, as the kernel does
+    /// (`ip_metrics_convert`: "Unknown tcp congestion algorithm").
+    pub(crate) unloadable: BTreeSet<Congestion>,
 }
 
 /// An atomos machine's IPv4 configuration of a link the kernel makes: the
@@ -952,6 +956,20 @@ impl Kernel for Fake {
         if self.refusing.contains(&action.to_string()) {
             return Err(refused(action, EIO));
         }
+        if let Action::AddRoute(route, _) | Action::ReplaceRoute(route, _) = action
+            && route
+                .congestion
+                .is_some_and(|control| self.unloadable.contains(&control))
+        {
+            return Err(Error::Refused {
+                what: action.to_string(),
+                source: io::Error::from_raw_os_error(EINVAL),
+                explanation: atomos_netlink::Explanation {
+                    message: Some("Unknown tcp congestion algorithm".to_owned()),
+                    ..atomos_netlink::Explanation::default()
+                },
+            });
+        }
         if self.forgetful {
             return Ok(());
         }
@@ -1320,11 +1338,15 @@ fn links() -> Vec<Link> {
 /// tunnel, and a rule.
 pub(crate) fn gateway() -> OrderedPlan {
     let mut uplink = network("uplink", Addressing::Learnt);
+    // Its default routes keep the kernel's default: a user namespace's
+    // root may name no congestion control the kernel has not loaded
+    // (measurement 0397), and the namespaces' tests name their own.
     uplink.way_out = Some(WayOut {
         place: Some(Place {
             metric: 100,
             table: 1001,
         }),
+        congestion: None,
     });
     let plan = Plan {
         machine: "gw01".to_owned(),

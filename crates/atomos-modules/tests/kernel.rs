@@ -244,7 +244,53 @@ fn kernel_with(mut modules: Vec<(&'static str, Vec<u8>)>) -> Result<Rootfs, Stri
     if !modules.iter().any(|(path, _)| *path == "modules.builtin") {
         modules.push(("modules.builtin", b"kernel/fs/ext4/ext4.ko\n".to_vec()));
     }
+    // And every image's kernel carries the congestion control a way out's
+    // routes name: a case that does not name it gets it, as Debian's
+    // kernel has it.
+    if !modules.iter().any(|(path, _)| path.contains("tcp_bbr")) {
+        modules.push((BBR, xz(&object(&["name=tcp_bbr", "depends="]))));
+    }
     kernel_exactly(modules)
+}
+
+/// Where Debian's kernel has BBR's module, `CONFIG_TCP_CONG_BBR=m`.
+const BBR: &str = "kernel/net/ipv4/tcp_bbr.ko.xz";
+
+/// Verifies: REQ-NET-811. Technique: partition (the module in the tree,
+/// built in, neither). Oracle: specification (the kernel loads a congestion
+/// control's module as a route names it, `request_module("tcp_%s")`, and
+/// refuses the route whole where it has none; measurement 0397).
+#[test]
+fn a_kernel_carries_the_congestion_control_a_way_out_names_or_refuses_the_image() {
+    // As a module: left as dpkg unpacked it.
+    let image = kernel_exactly(vec![
+        (BBR, xz(&object(&["name=tcp_bbr", "depends="]))),
+        ("modules.builtin", b"kernel/fs/ext4/ext4.ko\n".to_vec()),
+    ])
+    .expect("a kernel with BBR's module");
+    assert!(image.exists(&format!("/usr/lib/modules/{RELEASE}/{BBR}")));
+    // Built in, as modules.builtin lists it.
+    kernel_exactly(vec![
+        ("kernel/net/llc/llc.ko", object(&["name=llc", "depends="])),
+        (
+            "modules.builtin",
+            b"kernel/fs/ext4/ext4.ko\nkernel/net/ipv4/tcp_bbr.ko\n".to_vec(),
+        ),
+    ])
+    .expect("a kernel with BBR built in");
+    // Neither: refused, naming the module and the release.
+    let why = kernel_exactly(vec![
+        ("kernel/net/llc/llc.ko", object(&["name=llc", "depends="])),
+        ("modules.builtin", b"kernel/fs/ext4/ext4.ko\n".to_vec()),
+    ])
+    .expect_err("a kernel without BBR");
+    assert!(
+        why.contains(&format!(
+            "the kernel for {RELEASE} carries no tcp_bbr, the module of the TCP congestion \
+             control bbr a network plan names on a way out's default routes"
+        )),
+        "{why}"
+    );
 }
 
 /// The kernel step run over a tree that holds `modules` and nothing more.

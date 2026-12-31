@@ -20,15 +20,15 @@ use atomos_ip_address::{Family, Prefix};
 use atomos_netlink::route::{Congestion, InetSetting};
 use atomos_network_manager::intended::{
     Card, Facts, IntendedLink, IntendedOffload, IntendedRoute, IntendedRule, IntendedSetting,
-    LEARNT_TABLES, Lease, LeaseRoute, Offload, RULE_LEARNT, WAY_OUT_CONGESTION, intended, offloads,
-    settings,
+    LEARNT_TABLES, Lease, LeaseRoute, Offload, RULE_LEARNT, intended, offloads, settings,
 };
 use atomos_network_manager::kernel::MAIN;
 use atomos_network_manager::profile::layer::{Change, Key, Layer};
 use atomos_network_manager::profile::{Kind, Owner, Profile, Wired, Wlan};
 use atomos_network_manager::wifi::security::Proven;
 use atomos_network_plan::{
-    Addressing, InterfaceName, Link, LinkKind, OrderedPlan, Place, Plan, Route, Rule, WayOut,
+    Addressing, CongestionControl, InterfaceName, Link, LinkKind, OrderedPlan, Place, Plan, Route,
+    Rule, WayOut,
 };
 use proptest::prelude::{prop_assert, prop_assert_eq, proptest};
 use proptest::strategy::Strategy;
@@ -150,7 +150,12 @@ fn a_lease_without_a_router_or_place_or_on_a_fixed_network_is_read_as_it_is() {
     plan.networks
         .iter_mut()
         .filter(|network| network.name == name("uplink"))
-        .for_each(|network| network.way_out = Some(WayOut { place: None }));
+        .for_each(|network| {
+            network.way_out = Some(WayOut {
+                place: None,
+                congestion: None,
+            });
+        });
     facts.leases.insert(
         name("uplink"),
         Lease {
@@ -223,24 +228,24 @@ fn a_lease_without_a_router_or_place_or_on_a_fixed_network_is_read_as_it_is() {
     );
 }
 
-/// Verifies: REQ-NET-811. Technique: partition (a learnt and a fixed way
-/// out's default, the route to a router off the lease's network, a route a
-/// lease names, a way out's subnet, a default by a link of no way out; the
-/// kernel with BBR and without). Oracle: specification (roadmap M5.26: BBR
-/// on the ways out to the internet only, a way out's default routes; none
-/// the kernel would refuse).
-#[test]
-fn a_way_out_s_default_routes_name_bbr_where_the_kernel_has_it_and_no_other_route_does() {
+/// The gateway's plan with a fixed way out of its own place beside its
+/// learnt one, whose default the plan declares, a route by it that is no
+/// default, and a default by a link of no way out; each way out naming
+/// `congestion`.
+fn ways_out_naming(congestion: Option<CongestionControl>) -> OrderedPlan {
     let mut plan = gateway().into_plan();
     for network in &mut plan.networks {
-        // A fixed way out of its own place, whose default the plan declares.
         if network.name == name("iot") {
             network.way_out = Some(WayOut {
                 place: Some(Place {
                     metric: 200,
                     table: 1002,
                 }),
+                congestion,
             });
+        }
+        if let Some(way_out) = &mut network.way_out {
+            way_out.congestion = congestion;
         }
     }
     let router = |last| Some(IpAddr::V4(Ipv4Addr::new(192, 168, 20, last)));
@@ -268,10 +273,13 @@ fn a_way_out_s_default_routes_name_bbr_where_the_kernel_has_it_and_no_other_rout
             metric: 0,
         },
     ]);
-    let plan = plan.ordered().expect("an order");
+    plan.ordered().expect("an order")
+}
+
+/// The gateway's facts with the uplink's lease naming a router off the
+/// lease's network, reached by a route to it first, and a route.
+fn leased_off_network() -> Facts {
     let mut facts = leased();
-    // A router off the lease's network, reached by a route to it first,
-    // and a route the lease names.
     facts.leases.insert(
         name("uplink"),
         Lease {
@@ -283,11 +291,19 @@ fn a_way_out_s_default_routes_name_bbr_where_the_kernel_has_it_and_no_other_rout
             }],
         },
     );
-    facts.congestion_controls = ["reno", "cubic", "bbr"]
-        .into_iter()
-        .filter_map(Congestion::named)
-        .collect();
-    let wanted = intended(&plan, &Layer::default(), &facts);
+    facts
+}
+
+/// Verifies: REQ-NET-811. Technique: partition (a learnt and a fixed way
+/// out's default, the route to a router off the lease's network, a route a
+/// lease names, a way out's subnet, a default by a link of no way out).
+/// Oracle: specification (roadmap M5.26: BBR on the ways out to the
+/// internet only, a way out's default routes; the plan's word, never a
+/// list read of the kernel).
+#[test]
+fn a_way_out_s_default_routes_name_the_plan_s_congestion_control_and_no_other_route_does() {
+    let plan = ways_out_naming(Some(CongestionControl::Bbr));
+    let wanted = intended(&plan, &Layer::default(), &leased_off_network());
     let named: Vec<(&str, String)> = wanted
         .routes
         .iter()
@@ -303,7 +319,6 @@ fn a_way_out_s_default_routes_name_bbr_where_the_kernel_has_it_and_no_other_rout
         "{:?}",
         wanted.routes
     );
-    assert_eq!(WAY_OUT_CONGESTION, Congestion::BBR);
     // Every other route is there, naming none: the route to the router,
     // the lease's, the fixed way out's subnets, the default of no way out.
     for (link, destination) in [
@@ -319,9 +334,22 @@ fn a_way_out_s_default_routes_name_bbr_where_the_kernel_has_it_and_no_other_rout
             "{link} {destination}"
         );
     }
-    // A kernel without BBR: the same routes, none naming it.
-    facts.congestion_controls.remove(&Congestion::BBR);
-    let without = intended(&plan, &Layer::default(), &facts);
+}
+
+/// Verifies: REQ-NET-811. Technique: partition (the plan naming BBR on its
+/// ways out and naming none; a contained machine, whose kernel is its
+/// host's). Oracle: specification (roadmap M5.26: the plan's word, the
+/// image's kernel carrying the module; none where the plan names none).
+#[test]
+fn a_plan_that_names_none_or_a_contained_machine_keeps_the_kernel_s_default() {
+    let facts = leased_off_network();
+    let named = intended(
+        &ways_out_naming(Some(CongestionControl::Bbr)),
+        &Layer::default(),
+        &facts,
+    );
+    // A plan that names none: the same routes, none naming one.
+    let without = intended(&ways_out_naming(None), &Layer::default(), &facts);
     assert!(
         without
             .routes
@@ -337,7 +365,19 @@ fn a_way_out_s_default_routes_name_bbr_where_the_kernel_has_it_and_no_other_rout
             })
             .collect::<Vec<_>>()
     };
-    assert_eq!(unnamed(&without.routes), unnamed(&wanted.routes));
+    assert_ne!(named.routes, without.routes);
+    assert_eq!(unnamed(&without.routes), unnamed(&named.routes));
+    // A contained machine, of its host's kernel: the same routes, none
+    // naming one, though its plan names BBR.
+    let contained = intended(
+        &ways_out_naming(Some(CongestionControl::Bbr)),
+        &Layer::default(),
+        &Facts {
+            contained: true,
+            ..facts
+        },
+    );
+    assert_eq!(contained.routes, without.routes);
 }
 
 /// Verifies: REQ-NET-811. Technique: partition (a learnt way out of no
@@ -349,12 +389,14 @@ fn a_way_out_of_no_place_of_its_own_names_bbr_in_its_learnt_table() {
     let mut plan = gateway().into_plan();
     for network in &mut plan.networks {
         if network.way_out.is_some() {
-            network.way_out = Some(WayOut { place: None });
+            network.way_out = Some(WayOut {
+                place: None,
+                congestion: Some(CongestionControl::Bbr),
+            });
         }
     }
     let plan = plan.ordered().expect("an order");
-    let mut facts = leased();
-    facts.congestion_controls = [Congestion::BBR].into();
+    let facts = leased();
     let defaults: Vec<(u32, Option<Congestion>)> = intended(&plan, &Layer::default(), &facts)
         .routes
         .iter()
@@ -612,6 +654,7 @@ fn split_tunnel(asked: u32) -> OrderedPlan {
                     metric: 200,
                     table: 1002,
                 }),
+                congestion: None,
             });
         }
         if network.name == name("lab") {
@@ -1229,12 +1272,16 @@ fn shaped() -> impl Strategy<Value = (Plan, Vec<IntendedLink>)> {
             for (number, (network, way)) in plan.networks.iter_mut().zip(ways).enumerate() {
                 network.way_out = match way {
                     0 => None,
-                    1 => Some(WayOut { place: None }),
+                    1 => Some(WayOut {
+                        place: None,
+                        congestion: None,
+                    }),
                     _ => Some(WayOut {
                         place: Some(Place {
                             metric: 100,
                             table: 1000 + u32::try_from(number).expect("a few networks"),
                         }),
+                        congestion: None,
                     }),
                 };
             }

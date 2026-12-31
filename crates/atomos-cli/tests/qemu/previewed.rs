@@ -22,7 +22,7 @@ use crate::{
 
 #[test]
 fn a_router_the_atomos_network_manager_owns_holds_every_claim_and_takes_a_late_card() {
-    // Requirement: decision 0338 items 2 to 4 and 6 -- the preview image
+    // Requirement: decision 0338 items 2 to 4 and 6, REQ-NET-811 -- the preview image
     // carries the atomos Network Manager in place of NetworkManager; ready
     // (`READY=1`), the kernel holds the plan whole; a card whose driver
     // comes late and which udev renames is made on the kernel's
@@ -64,6 +64,9 @@ fn a_router_the_atomos_network_manager_owns_holds_every_claim_and_takes_a_late_c
         "networks:up/fibre",
         "networks:up/lan",
         "networks:way_out/fibre",
+        // Its default route names BBR as the kernel holds it, the module
+        // loaded as the service wrote it (REQ-NET-811).
+        "networks:congestion/fibre",
         "networks:served/lan",
         "firewall:before_the_network",
         "hardening:confined/atomos-network-manager.service",

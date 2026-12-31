@@ -183,8 +183,10 @@ pub fn unit() -> Service {
         // reads the accounts its callers' scopes are by (`/etc/passwd`),
         // what the kernel says of the cards -- the paths its trace saw it
         // read, said here, never in its profile alone (decision 0411) --
-        // OpenSSL's configuration, and the ruleset `ExplainPacket`
-        // evaluates a packet against.
+        // OpenSSL's configuration, the ruleset `ExplainPacket` evaluates a
+        // packet against, and on a member of a cluster the pods' own
+        // addresses as k3s's unit writes them, which it reads beside the
+        // ruleset that includes them -- there only once k3s started.
         readable: [
             atomos_network_plan::PLACE.to_owned(),
             // It starts without it, its callers then of no account's scope.
@@ -196,6 +198,7 @@ pub fn unit() -> Service {
         ]
         .into_iter()
         .chain(RULESET_READ.iter().map(|path| format!("-{path}")))
+        .chain([format!("-{}", atomos_node::pods::DIRECTORY)])
         .collect(),
         // No device: the kernel's links are reached over netlink.
         private_devices: true,

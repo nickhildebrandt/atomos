@@ -118,6 +118,17 @@ pub enum Error {
 }
 
 impl Error {
+    /// Whether the kernel refused the request as invalid (`EINVAL`): what
+    /// it answers a route naming a congestion control it has not loaded
+    /// and cannot load, among other things.
+    #[must_use]
+    pub fn invalid(&self) -> bool {
+        matches!(
+            self,
+            Self::Refused { source, .. } if source.raw_os_error() == Some(22)
+        )
+    }
+
     /// Whether the kernel refused because what was asked about is not
     /// there: no such route or process (`ESRCH`), entry (`ENOENT`), address
     /// (`EADDRNOTAVAIL`) or link (`ENODEV`).

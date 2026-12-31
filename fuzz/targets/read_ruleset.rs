@@ -9,9 +9,15 @@
 //! then evaluated over every packet where it has few rules -- what arrives
 //! and what the machine sends.
 //! Every rule read is a line of the text and its text is the text's own;
-//! every class the evaluation gives a fate holds a packet.
+//! every class the evaluation gives a fate holds a packet. What follows a
+//! NUL byte is a file of run time's elements the ruleset includes after
+//! its tables (`ExplainPacket` reads each as it stands): read into the sets
+//! the ruleset declares, or refused at a line of its own; every element an
+//! interval of its set's numbers, every set it fills one it names.
 //!
 //! Checksums: none.
+
+use std::collections::BTreeMap;
 
 use atomos_ruleset::evaluation::{Additions, Evaluation, Included, Load};
 use atomos_ruleset::rules::{self, Error, Key};
@@ -22,11 +28,13 @@ use atomos_ruleset::space::Boundaries;
 /// well under a second.
 const EVALUATED: usize = 8;
 
-/// One run: the bytes as a ruleset's text.
+/// One run: the bytes as a ruleset's text, and after a NUL byte a file of
+/// run time's elements.
 fn exercise(data: &[u8]) {
-    let Ok(text) = std::str::from_utf8(data) else {
+    let Ok(whole) = std::str::from_utf8(data) else {
         return;
     };
+    let (text, filling) = whole.split_once('\0').unwrap_or((whole, ""));
     let lines = text.lines().count().max(1);
     let ruleset = match rules::read(text) {
         Ok(ruleset) => ruleset,
@@ -57,6 +65,7 @@ fn exercise(data: &[u8]) {
             count += 1;
         }
     }
+    filled(&ruleset, filling);
     let bounded: Vec<(&str, Additions)> = ruleset
         .tables
         .iter()
@@ -87,6 +96,35 @@ fn exercise(data: &[u8]) {
         for outcome in arriving.into_iter().chain(sending) {
             assert!(!outcome.class.is_empty(), "a fate of no packet");
         }
+    }
+}
+
+/// `filling` read as a file of run time's elements into the sets `ruleset`
+/// declares: refused at one of its lines, or each set it names filled with
+/// intervals of numbers in their order.
+fn filled(ruleset: &rules::Ruleset, filling: &str) {
+    let lines = filling.lines().count().max(1);
+    let mut held = BTreeMap::new();
+    match rules::elements(filling, ruleset, &mut held) {
+        Ok(named) => {
+            for (set, elements) in &held {
+                assert!(named.contains(set), "{set:?} filled and not named");
+                for element in elements {
+                    assert!(element.first <= element.last, "{element:?} of {set:?}");
+                }
+            }
+        }
+        Err(
+            Error::Unterminated { line }
+            | Error::Unexpected { line, .. }
+            | Error::Unmodelled { line, .. }
+            | Error::Value { line, .. }
+            | Error::Twice { line, .. },
+        ) => assert!(
+            (1..=lines + 1).contains(&line),
+            "a refusal at line {line} of {lines}"
+        ),
+        Err(Error::Ended { .. }) => {}
     }
 }
 

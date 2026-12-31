@@ -8,10 +8,10 @@ use std::net::{IpAddr, Ipv4Addr};
 
 use atomos_ip_address::Family;
 use atomos_network_plan::{
-    Address, Addressing, Authentication, BondMode, Card, Country, Error, InterfaceName, Link,
-    LinkKind, MacvlanMode, Network, Peer, Place, Plan, Port, PortFlag, Renewal, Route, Rule,
-    SecretReference, Session, Span, Veto, VlanId, Vlans, VrrpGroup, WORLD, WayOut, Wlan, Work,
-    read,
+    Address, Addressing, Authentication, BondMode, Card, CongestionControl, Country, Error,
+    InterfaceName, Link, LinkKind, MacvlanMode, Network, Peer, Place, Plan, Port, PortFlag,
+    Renewal, Route, Rule, SecretReference, Session, Span, Veto, VlanId, Vlans, VrrpGroup,
+    WAY_OUT_CONGESTION, WORLD, WayOut, Wlan, Work, read,
 };
 use proptest::prelude::{any, proptest};
 
@@ -165,6 +165,7 @@ fn gateway() -> Plan {
             metric: 100,
             table: 1001,
         }),
+        congestion: Some(WAY_OUT_CONGESTION),
     });
     let mut cable = network("cable", "cable", Addressing::Learnt);
     cable.way_out = Some(WayOut {
@@ -172,6 +173,7 @@ fn gateway() -> Plan {
             metric: 200,
             table: 1002,
         }),
+        congestion: None,
     });
     let mut lan = network("lan", "lan", Addressing::Fixed);
     lan.resolvers = vec![IpAddr::V4(Ipv4Addr::new(192, 0, 2, 53))];
@@ -290,6 +292,10 @@ fn a_gateway_s_plan_is_read_as_it_was_written() {
     assert!(written.ends_with("}\n"), "{written}");
     assert!(written.contains("\"addressing\": \"session\""), "{written}");
     assert!(written.contains("\"192.168.10.1/24\""), "{written}");
+    // The first way out's congestion control by the kernel's name of it,
+    // the second keeping the kernel's default.
+    assert!(written.contains("\"congestion\": \"bbr\""), "{written}");
+    assert!(written.contains("\"congestion\": null"), "{written}");
     let back = read(written.as_bytes()).expect("the plan holds together");
     assert_eq!(back, plan);
     // Every way a session proves itself, every bond and macvlan mode and an
@@ -448,6 +454,42 @@ fn bytes_that_are_no_plan_are_refused_as_malformed() {
     ));
     let unnamed = gateway().json().replacen("\"loop\"", "\"lo:op\"", 1);
     assert!(matches!(read(unnamed.as_bytes()), Err(Error::Malformed(_))));
+    // A congestion control the plan has no word for: CUBIC is the kernel's
+    // default, which a way out keeps by naming none, and a name of no
+    // control is none.
+    for word in ["\"cubic\"", "\"BBR\"", "\"\""] {
+        let unknown = gateway().json().replacen(
+            "\"congestion\": \"bbr\"",
+            &format!("\"congestion\": {word}"),
+            1,
+        );
+        assert!(
+            matches!(read(unknown.as_bytes()), Err(Error::Malformed(_))),
+            "{word}"
+        );
+    }
+}
+
+/// Verifies: REQ-NET-811. Technique: partition. Oracle: specification.
+/// A way out's congestion control is the kernel's name of it and the
+/// module that registers it, which the kernel loads as a route names it
+/// (`request_module("tcp_%s")`), over every congestion control a plan may
+/// name: the kernel's names (`net/ipv4/tcp_bbr.c`, `.name = "bbr"`, its
+/// module `tcp_bbr`) and measurement 0397.
+#[test]
+fn a_congestion_control_is_the_kernel_s_name_and_the_module_that_registers_it() {
+    assert_eq!(CongestionControl::ALL, [CongestionControl::Bbr]);
+    for control in CongestionControl::ALL {
+        assert_eq!(control.module(), format!("tcp_{}", control.word()));
+        let json = atomos_json::to_string(&control).expect("a word");
+        assert_eq!(json, format!("\"{}\"", control.word()));
+        assert_eq!(
+            atomos_json::from_str::<CongestionControl>(&json).expect("a control"),
+            control
+        );
+    }
+    assert_eq!(WAY_OUT_CONGESTION.word(), "bbr");
+    assert_eq!(WAY_OUT_CONGESTION.module(), "tcp_bbr");
 }
 
 /// What a broken plan is refused with: the whole sentence.
@@ -963,6 +1005,7 @@ fn a_network_twice_or_on_no_link_of_its_own_is_refused() {
                 metric: 1,
                 table: 0,
             }),
+            congestion: None,
         })),
         "the network cable: table 0 is no table (RT_TABLE_UNSPEC)"
     );

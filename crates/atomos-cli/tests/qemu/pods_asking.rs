@@ -84,3 +84,67 @@ fn a_member_s_pods_are_told_of_its_own_resolver_alone_which_asks_nothing_in_the_
     }
     broken_and_mended(&said, &["k3s:pods_resolver", "dns:nothing_in_the_clear"]);
 }
+
+/// Verifies: REQ-NET-703, REQ-NET-811. Technique: scenario. Oracle:
+/// observation.
+///
+/// The same member with the atomos Network Manager in NetworkManager's
+/// place (decision 0338): asked what the firewall does with a packet a pod
+/// sends from an address that is no pod's of the member, it reads the
+/// pods' own addresses k3s's unit wrote, through the file the ruleset
+/// includes, and answers one fate that assumes nothing of their set --
+/// broken by the file's directory closed to it, mended by opening it; and
+/// its way out's default route names BBR as the kernel holds it.
+#[test]
+fn a_member_whose_links_the_atomos_network_manager_owns_explains_its_pods_packets() {
+    let at = workspace();
+    let project = with_its_vault(
+        RESOLVING_MEMBER,
+        &["atomos.project.yaml", "node1.atomos.yaml"],
+        &at.join("previewed-member"),
+    );
+    pinned_in_its_project(
+        (&project, &at.join("cache")),
+        &["node1"],
+        &[PinnedDownload {
+            name: atomos_modules::k3s::BINARY_NAME,
+            pin: atomos_modulekit::download::Pin {
+                url: atomos_modules::k3s::BINARY_URL.to_owned(),
+                sha256: atomos_modules::k3s::SHA256.to_owned(),
+                size: atomos_modules::k3s::SIZE,
+            },
+            bytes: None,
+        }],
+    );
+    let (said, passed) = atomos_test_told(
+        &project.join("node1.atomos.yaml"),
+        &at,
+        &[
+            "--yes",
+            "--network-manager-preview",
+            "--leave-out",
+            "disturbing",
+            "--leave-out",
+            THE_FLAGSHIP_ATTACKS,
+        ],
+        &[PASSPHRASE],
+    );
+    println!("{said}");
+    assert!(passed, "the claims did not all hold:\n{said}");
+    for claim in [
+        "k3s:ready",
+        "networks:backend",
+        "networks:plan_held",
+        "networks:congestion/office",
+        "networks:pods_explained",
+    ] {
+        assert!(
+            said.contains(&format!("\u{2713} {claim} [")),
+            "{claim} did not hold:\n{said}"
+        );
+    }
+    broken_and_mended(
+        &said,
+        &["networks:pods_explained", "networks:congestion/office"],
+    );
+}

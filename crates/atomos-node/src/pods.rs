@@ -24,7 +24,7 @@
 
 use std::io::Write as _;
 use std::net::Ipv4Addr;
-use std::os::unix::fs::DirBuilderExt as _;
+use std::os::unix::fs::PermissionsExt as _;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
@@ -43,6 +43,17 @@ pub const FILE: &str = "/run/atomos-k3s-pods/own.nft";
 /// The firewall's set of the addresses this member's pods send from, in
 /// atomos's table.
 pub const SET: &str = "pods_own";
+
+/// The mode of [`FILE`], and of [`DIRECTORY`] with the search bits: root's
+/// to write and every account's to read -- the atomos Network Manager's
+/// among them, which reads the set's element to explain a pod's packet
+/// (`ExplainPacket`, roadmap M21.23). Nothing secret: the member's subnet
+/// is the address of its pods' bridge, which `ip address` shows every
+/// account.
+const READABLE: u32 = 0o644;
+
+/// The bits that let every account into [`DIRECTORY`] to read [`FILE`].
+const SEARCHABLE: u32 = 0o111;
 
 /// How long k3s's unit has flannel waited for to write the subnet, in
 /// seconds: k3s writes it once its node has one, which on the first start
@@ -233,18 +244,26 @@ pub fn lay(
             source,
         }
     };
+    // Readable by every account, as [`READABLE`] says why: the Network
+    // Manager reads it to explain a pod's packet. Its mode set as it is
+    // stated, whatever the unit's umask left of it.
     if let Some(directory) = written.parent() {
         std::fs::DirBuilder::new()
             .recursive(true)
-            .mode(0o700)
             .create(directory)
+            .and_then(|()| {
+                std::fs::set_permissions(
+                    directory,
+                    std::fs::Permissions::from_mode(READABLE | SEARCHABLE),
+                )
+            })
             .map_err(failed("making", directory))?;
     }
     // Beside it first, then in its place: nftables.service, loading the
     // ruleset meanwhile, includes the whole file or none.
     replacement::replace(
         written,
-        replacement::Attributes::mode(0o600),
+        replacement::Attributes::mode(READABLE),
         replacement::Existing::Replaced,
         |mut out| out.write_all(file(own).as_bytes()),
     )
@@ -455,8 +474,10 @@ mod tests {
             use std::os::unix::fs::PermissionsExt as _;
             std::fs::metadata(path).expect("there").permissions().mode() & 0o777
         };
-        assert_eq!(mode(&written), 0o600);
-        assert_eq!(mode(written.parent().expect("a directory")), 0o700);
+        // Root's to write, every account's to read: the Network Manager's
+        // explanation reads it.
+        assert_eq!(mode(&written), 0o644);
+        assert_eq!(mode(written.parent().expect("a directory")), 0o755);
         // A subnet file that cannot be read, a directory: said as such.
         let unreadable = directory.path().join("pods");
         assert!(matches!(

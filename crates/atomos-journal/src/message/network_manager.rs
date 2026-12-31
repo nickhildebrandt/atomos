@@ -229,10 +229,11 @@ messages! {
         name: "network-manager-congestion",
         subject: "A way out keeps the kernel's congestion control",
         explanation: "The ways out's default routes are to name the congestion control the \
-                      plan's ways out use, and the kernel's list of congestion controls cannot \
-                      be read or does not hold it: the default routes keep the kernel's default.",
-        remedy: "Nothing to do on the machine; a kernel of the image that lacks the module is a \
-                 fault of the version.",
+                      network plan names, and the kernel refused it on a route -- it has not \
+                      loaded its module and could not load it --: every route that names it is \
+                      written with the kernel's default for the rest of the run. Said once.",
+        remedy: "Nothing to do on the machine; a kernel of the image that cannot load the module \
+                 is a fault of the version.",
         finding: None,
     };
 

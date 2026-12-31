@@ -33,12 +33,12 @@ use atomos_network_manager::intended::{
 };
 use atomos_network_manager::kernel::{Action, MAIN};
 use atomos_network_manager::profile::layer::Layer;
-use atomos_network_manager::reconciler::{Asked, Holding, Pass, Reconciler, compare};
+use atomos_network_manager::reconciler::{Asked, Finding, Holding, Pass, Reconciler, compare};
 use atomos_network_manager::wifi::rfkill::Kind;
 use atomos_status::{Deviation, Subject, SubjectKind, Timestamp, Value};
 use proptest::prelude::{prop_assert, prop_assert_eq, proptest};
 
-use common::{Fake, KERNEL, converged, gateway, leased, name, prefix, wanted};
+use common::{CARDS, Fake, KERNEL, converged, gateway, leased, name, prefix, wanted};
 
 /// The protocol number of what an administrator added (`RTPROT_STATIC`).
 const STATIC: u8 = 4;
@@ -1012,12 +1012,19 @@ fn every_object_of_the_plan_is_planned() {
     assert_eq!(rule.to_string(), "the IPv4 rule of priority 1001");
 }
 
-/// The gateway's intended state on a kernel that has BBR: its way out's
-/// default names it (roadmap M5.26).
+/// The gateway's intended state with its plan naming BBR on its way out:
+/// the way out's default names it (roadmap M5.26).
 fn with_bbr() -> Intended {
-    let mut facts = leased();
-    facts.congestion_controls = [Congestion::BBR].into();
-    intended(&gateway(), &Layer::default(), &facts)
+    let mut plan = gateway().into_plan();
+    for way_out in plan
+        .networks
+        .iter_mut()
+        .filter_map(|network| network.way_out.as_mut())
+    {
+        way_out.congestion = Some(atomos_network_plan::CongestionControl::Bbr);
+    }
+    let plan = plan.ordered().expect("an order");
+    intended(&plan, &Layer::default(), &leased())
 }
 
 /// The way out's default route as the fake holds it.
@@ -1037,7 +1044,7 @@ fn way_out_default(fake: &Fake) -> KernelRoute {
 #[test]
 fn a_way_out_s_congestion_control_is_written_until_held_and_a_change_by_hand_is_said() {
     // A kernel the plan was made on without a congestion control, and a
-    // reconciler started anew on it once the kernel has BBR: the default
+    // reconciler started anew on it once the plan names BBR: the default
     // is atomos's own under the key, replaced in one write -- the write's
     // words saying what it changes.
     let (mut fake, _) = converged();
@@ -1126,6 +1133,115 @@ fn a_way_out_s_congestion_control_is_written_until_held_and_a_change_by_hand_is_
         ]
     );
     assert_eq!(fake.asked.len(), asked);
+}
+
+/// Verifies: REQ-NET-811. Technique: state transition (a congestion
+/// control the kernel cannot load: refused with it and taken without, as
+/// a route added and as one replaced; refused both ways). Oracle: specification (the coordinator's ruling of
+/// 2026-12-30 on the review's finding 1: the default route written without
+/// `congctl`, the refusal told apart by its errno and by a second write
+/// that succeeds, said; refused both ways, a refused write as any other).
+#[test]
+fn a_congestion_control_the_kernel_cannot_load_leaves_a_way_out_its_default_route() {
+    let wanted_bbr = with_bbr();
+    let defaults = |asked: &[Action]| {
+        asked
+            .iter()
+            .map(ToString::to_string)
+            .filter(|words| words.contains("0.0.0.0/0 in table 1001"))
+            .collect::<Vec<_>>()
+    };
+    // Refused with it, taken without: the way out has its default, the
+    // finding says the control and the kernel's words, and the next pass
+    // writes nothing and asks the control no more.
+    let mut fake = Fake::with_cards(&CARDS);
+    fake.unloadable.insert(Congestion::BBR);
+    let mut reconciler = Reconciler::new();
+    let pass = looked(&mut fake, &mut reconciler, &wanted_bbr);
+    assert!(pass.converged && pass.failed.is_empty(), "{pass:?}");
+    assert_eq!(
+        defaults(&fake.asked),
+        [
+            "adding the route to 0.0.0.0/0 in table 1001 by uplink with the congestion control \
+             bbr",
+            "adding the route to 0.0.0.0/0 in table 1001 by uplink",
+        ]
+    );
+    assert_eq!(way_out_default(&fake).congestion, None);
+    let found: Vec<String> = pass
+        .findings
+        .iter()
+        .filter(|finding| matches!(finding, Finding::Congestion { .. }))
+        .map(ToString::to_string)
+        .collect();
+    assert_eq!(found.len(), 1, "{:?}", pass.findings);
+    assert!(
+        found[0].starts_with("the kernel refuses the congestion control bbr on a route (")
+            && found[0].contains("Unknown tcp congestion algorithm")
+            && found[0].ends_with(
+                "): the routes that name it are written with the kernel's default instead"
+            ),
+        "{found:?}"
+    );
+    let asked = fake.asked.len();
+    let pass = after_change_to(&mut fake, &mut reconciler, &wanted_bbr);
+    assert!(pass.findings.iter().any(|finding| matches!(
+        finding,
+        Finding::Congestion { control, .. } if *control == Congestion::BBR
+    )));
+    assert_eq!(fake.asked.len(), asked);
+    // A default the kernel holds already without it, of atomos's: the
+    // replacement that names it refused, the same replacement without it
+    // taken -- the route as it was.
+    let (mut fake, _) = converged();
+    fake.unloadable.insert(Congestion::BBR);
+    let before = way_out_default(&fake);
+    let asked = fake.asked.len();
+    let mut reconciler = Reconciler::new();
+    let pass = looked(&mut fake, &mut reconciler, &wanted_bbr);
+    assert!(pass.converged && pass.failed.is_empty(), "{pass:?}");
+    assert_eq!(
+        defaults(&fake.asked[asked..]),
+        [
+            "replacing the route to 0.0.0.0/0 in table 1001 by uplink with the congestion \
+             control bbr",
+            "replacing the route to 0.0.0.0/0 in table 1001 by uplink",
+        ]
+    );
+    assert_eq!(way_out_default(&fake), before);
+    // Refused both ways: a refused write as any other, the control's own
+    // refusal said, nothing found of the control, and no default.
+    let mut fake = Fake::with_cards(&CARDS);
+    fake.unloadable.insert(Congestion::BBR);
+    fake.refusing
+        .insert("adding the route to 0.0.0.0/0 in table 1001 by uplink".to_owned());
+    let mut reconciler = Reconciler::new();
+    let pass = looked(&mut fake, &mut reconciler, &wanted_bbr);
+    assert!(!pass.converged, "{pass:?}");
+    assert_eq!(
+        pass.failed
+            .iter()
+            .map(|(action, error)| (action.to_string(), error.invalid()))
+            .collect::<Vec<_>>(),
+        [(
+            "adding the route to 0.0.0.0/0 in table 1001 by uplink with the congestion control bbr"
+                .to_owned(),
+            true
+        )]
+    );
+    assert!(
+        !pass
+            .findings
+            .iter()
+            .any(|finding| matches!(finding, Finding::Congestion { .. }))
+    );
+    assert!(
+        !fake
+            .held
+            .routes
+            .iter()
+            .any(|route| route.table == 1001 && route.destination.length() == 0)
+    );
 }
 
 /// One pass after another's change, towards `wanted`: it writes nothing,
