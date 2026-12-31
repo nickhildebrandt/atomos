@@ -9,7 +9,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The one PDF writer (decision 0254): a revision overlay over an opened document, incremental updates that keep every byte of the original and never reuse an object number, every save proven by a fresh read, the clean copy, page operations, new documents of image pages, every object written checked against the Arlington PDF Model"
+description = "The one PDF writer (decision 0254): a revision overlay over an opened document, incremental updates that keep every byte of the original and never reuse an object number, every save proven by a fresh read, the clean copy, page operations, new documents of image pages and of text for paper, every object written checked against the Arlington PDF Model"
 
 [package.metadata.atomos]
 domain = "desktop/libraries"

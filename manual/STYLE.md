@@ -375,6 +375,21 @@ screen (`.ppm.gz`), never a screenshot taken by hand.
   every one whose pixels changed: look at it, mend its words where they
   no longer hold, and pin again, in the same commit as the golden.
 
+## Cards
+
+A card is a page that holds no secret and is kept on paper, where no
+machine answers to serve the manual: the cold-start card. Its text is one
+constant of `atomos_status::card`, and the page that explains it shows it
+with the line `{{#card <name>}}`, at the start of a line, outside a code
+block and under a heading of the second level; the build draws the card in
+there, its parts as headings of the third level. The paper is made from
+the same text, so a card is changed in the code and never on the page.
+What a card says that atomos does not do yet is marked on the card, with
+the roadmap's row where one carries it, as a page marks it. The build
+refuses a name that is no card and a row that no longer carries what the
+card marks, and Vale reads each card's text with the pages the build
+generates.
+
 ## Building and checking
 
 ```console,ignore

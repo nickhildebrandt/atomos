@@ -254,7 +254,8 @@ pub struct ImageDocument {
     pub information: Information,
 }
 
-/// Why a document of image pages was not written.
+/// Why a new document -- of image pages ([`write()`]) or of text
+/// ([`crate::text::write`]) -- was not written.
 #[derive(Debug, thiserror::Error)]
 pub enum Unwritten {
     /// It has no page.
@@ -288,6 +289,17 @@ pub enum Unwritten {
     /// The fresh read did not hold the file as it was written.
     #[error("the document does not read back as it was written")]
     Unproven(#[source] Uncopied),
+    /// A text holds `character`, which no standard face's encoding holds
+    /// (`crate::text`).
+    #[error("{character:?} is no character the standard faces' encoding holds")]
+    Character {
+        /// The first such character.
+        character: char,
+    },
+    /// The fresh read of a document of text does not show the lines that
+    /// were set.
+    #[error("the document's pages do not read back as the lines that were set")]
+    Unread,
 }
 
 /// `document` written to PDF/A-2b's rules, proven by `reopen`.
@@ -432,7 +444,7 @@ fn points(pixels: u32, resolution: u32) -> Option<Real> {
 /// `value` as the document information's entry `key` writes it, where the
 /// metadata's XML can hold each of its characters and the string is no
 /// longer than PDF/A-2's longest.
-fn text(value: &str, key: &'static str) -> Result<object::String, Unwritten> {
+pub(crate) fn text(value: &str, key: &'static str) -> Result<object::String, Unwritten> {
     let string = object::String::text(value);
     if value.chars().all(atomos_xml::holds) && string.as_bytes().len() <= LONGEST_STRING {
         Ok(string)
@@ -445,7 +457,7 @@ fn text(value: &str, key: &'static str) -> Result<object::String, Unwritten> {
 /// 7.9.4, `D:YYYYMMDDHHmmSS+HH'mm'`) and as XMP does (ISO 8601 with its
 /// offset), where the one reader of PDF reads the first back as `date`:
 /// every field in its range, the offset's hours and minutes of one sign.
-fn dates(date: DateTime) -> Result<(object::String, String), Unwritten> {
+pub(crate) fn dates(date: DateTime) -> Result<(object::String, String), Unwritten> {
     let sign = if date.utc_offset_hour < 0 || date.utc_offset_minute < 0 {
         '-'
     } else {
