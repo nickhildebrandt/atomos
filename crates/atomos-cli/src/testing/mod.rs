@@ -1192,7 +1192,10 @@ fn field_version_asked(
 /// `atomos test --field-version`: the machine `machine` tested at the version
 /// it runs in the field ([`at_its_version`]), alone, from the finished build
 /// its store keeps -- nothing built -- under its keys, as an image built
-/// already is tested.
+/// already is tested, on firmware that trusts its own project's db key, as
+/// a machine its configuration names is (`Built`): the project's keys
+/// beside its project's file, never the directory above `--keys`, which
+/// names a machine's keys and is an image's way to find its project's.
 ///
 /// # Errors
 ///
@@ -1234,10 +1237,12 @@ pub(crate) fn at_its_field_version(
     let beside = crate::vault::beside(place.home());
     let (vault, opened) = crate::vault::BuiltWith::after_a_build(own.as_ref(), &beside);
     let run = workspace(&cache_root(asked.building.cache)?, uki)?;
+    let project_keys = place.shared_keys();
     let asked = &Asked {
         vault: Some(vault),
         opened,
         root: Some(&at.root),
+        project_keys: Some(&project_keys),
         building: Where {
             keys: Some(&at.keys),
             ..asked.building
