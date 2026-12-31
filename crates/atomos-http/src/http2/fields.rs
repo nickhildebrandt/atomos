@@ -38,10 +38,19 @@ pub(crate) enum Expected {
     Trailers,
 }
 
-/// Why a field block is a malformed message (RFC 9113 section 8.1.1): a
-/// stream error of `PROTOCOL_ERROR` (API-1116), the connection kept.
+/// Why a field block is no message this endpoint takes: a malformed one
+/// (RFC 9113 section 8.1.1, API-1116), or one whose field list passed
+/// [`super::Limits::field_list`]; the connection kept. A server's caller
+/// answers such a request with its problem, a client's stream is reset.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Malformed {
+    /// The field list decodes past [`super::Limits::field_list`], each
+    /// field counted as its name, its value and 32 bytes: a request is
+    /// answered `431` (RFC 6585 section 5).
+    #[error(
+        "the field list decodes past the SETTINGS_MAX_HEADER_LIST_SIZE announced (RFC 9113 section 6.5.2)"
+    )]
+    Large,
     /// A pseudo-header field after a regular one, twice, of a name RFC 9113
     /// does not define, or in a message that does not take it.
     #[error(
@@ -207,6 +216,27 @@ pub(crate) struct Scratch {
     /// A request's `cookie` fields' values, joined into one field after
     /// the block is read.
     cookies: Vec<Range<usize>>,
+}
+
+impl Scratch {
+    /// The bytes it holds allocated, whether used or not.
+    pub(crate) fn held(&self) -> usize {
+        self.bytes.capacity()
+            + self.fields.capacity() * size_of::<(usize, usize, usize)>()
+            + self.cookies.capacity() * size_of::<Range<usize>>()
+    }
+
+    /// Each of its buffers held to `kept` bytes, after a block that needed
+    /// more.
+    pub(crate) fn release(&mut self, kept: usize) {
+        self.bytes.clear();
+        self.bytes.shrink_to(kept);
+        self.fields.clear();
+        self.fields
+            .shrink_to(kept / size_of::<(usize, usize, usize)>());
+        self.cookies.clear();
+        self.cookies.shrink_to(kept / size_of::<Range<usize>>());
+    }
 }
 
 /// Reads the field block `block` as `expected` on a connection of
@@ -514,27 +544,6 @@ pub(crate) fn write_response(
         out,
     );
     Ok(())
-}
-
-/// Writes a response of `status` alone, no field and no content, as a
-/// field block after `out`: how a server refuses a request it did not
-/// read whole.
-pub(crate) fn write_status(
-    encoder: &mut hpack::Encoder,
-    names: &mut Vec<u8>,
-    status: u16,
-    out: &mut Vec<u8>,
-) {
-    let status = crate::response::digits(status);
-    write(
-        encoder,
-        names,
-        &[(b":status", &status)],
-        &Fields::default(),
-        None,
-        Content::Empty,
-        out,
-    );
 }
 
 /// Writes the trailer section `trailers` as a field block after `out`.
