@@ -29,6 +29,7 @@ mod leaving;
 mod lending;
 pub(crate) mod measuring;
 mod needed;
+mod neighbouring;
 mod network_state;
 mod plan;
 mod pulling;
@@ -63,9 +64,9 @@ use atomos_output::{Outcome, Output};
 use atomos_qemu::machine::{Card, Network};
 use atomos_secret::SecretBox;
 
-use self::booting::run_beside;
 use self::building::workspace;
 use self::kept::Kept;
+use self::neighbouring::run_beside;
 use self::running::tested;
 use crate::assignment::{Assigned, Assignment};
 use crate::build::Afterwards;
@@ -699,13 +700,48 @@ pub(crate) fn test(machine: Assigned<'_>, asked: &Asked<'_>, output: &Output) ->
     built_already(path, asked)?;
     let carried = carried(path)?;
     let run = workspace(&cache_root(asked.building.cache)?, path)?;
-    tested(
-        (path, &path.display().to_string()),
-        &carried,
-        &run,
-        asked,
-        output,
-    )
+    let display = path.display().to_string();
+    let test = || tested((path, &display), &carried, &run, asked, output);
+    alone((&display, &carried, &[]), asked, output, test)
+}
+
+/// The test of the image that carries `carried`, called `name`, with
+/// `neighbours` booted beside it, by `test`, on what this machine has free
+/// now ([`alone_in`], [`concurrency::Room::here`]).
+///
+/// # Errors
+///
+/// As [`alone_in`].
+fn alone(
+    machines: (&str, &Carried, &[Neighbour]),
+    asked: &Asked<'_>,
+    output: &Output,
+    test: impl Fn() -> Result<(), Error> + Sync,
+) -> Result<(), Error> {
+    alone_in(machines, (asked, concurrency::Room::here), output, test)
+}
+
+/// The test of the image that carries `carried`, called `name`, with
+/// `neighbours` booted beside it, by `test`: what it needs of what `room`
+/// says the host has free said first, or why it is refused, as a project's
+/// tests are ([`concurrency::tested`]).
+///
+/// # Errors
+///
+/// A line of its networks file, or of a neighbour's, that is no network
+/// ([`needed`]); what kept this machine's free memory from being read; its
+/// refusal; and what `test` failed with.
+fn alone_in(
+    (name, carried, neighbours): (&str, &Carried, &[Neighbour]),
+    (asked, room): (
+        &Asked<'_>,
+        impl FnOnce() -> Result<concurrency::Room, Error>,
+    ),
+    output: &Output,
+    test: impl Fn() -> Result<(), Error> + Sync,
+) -> Result<(), Error> {
+    let need = needed(carried, neighbours, asked)?;
+    concurrency::tested(&[(name, (), need)], (None, room), output, |()| test())
 }
 
 /// Refused where `file` is one a build wrote beside its UKI and that UKI is
@@ -965,7 +1001,7 @@ impl Built {
             .map_err(|why| anyhow!("{}: its networks, {why}", self.made.uki.display()))?
             .into_iter()
             .map(|network| network.name)
-            .filter(|network| !theirs.contains(network))
+            .filter(|network| !theirs.contains_key(network))
             .collect();
         if unrun.is_empty() {
             let mut another = self.beside(&format!("{class}-another"))?;
@@ -1025,7 +1061,10 @@ fn built_then_tested(
     crate::cache::Commanding::holding(asked.building.cache, held, Some(output), |command| {
         let built = built_for_a_test(machine, (Building::of(asked), command), (output, None))?;
         let neighbours = built.sampled(Vec::new(), output)?;
-        built.tested(&built.run, (&neighbours, None), asked, output)
+        let name = built.place.file().display().to_string();
+        let carried = carried(&built.made.uki)?;
+        let test = || built.tested(&built.run, (&neighbours, None), asked, output);
+        alone((&name, &carried, &neighbours), asked, output, test)
     })
 }
 
@@ -1471,13 +1510,12 @@ pub(crate) fn after_a_build(
     // wherever the build runs.
     let carried = requests::carried(placed, beside)?;
     match testable(placed, &needed::missing()) {
-        Ok(path) => tested(
-            (path, &path.display().to_string()),
-            &carried,
-            &workspace(&cache_root(asked.building.cache)?, path)?,
-            asked,
-            output,
-        ),
+        Ok(path) => {
+            let run = workspace(&cache_root(asked.building.cache)?, path)?;
+            let display = path.display().to_string();
+            let test = || tested((path, &display), &carried, &run, asked, output);
+            alone((&display, &carried, &[]), asked, output, test)
+        }
         Err(untested) => {
             crate::reading::warn(output, &untested);
             Ok(())
@@ -1681,6 +1719,11 @@ struct Wiring<'a> {
 #[derive(Default)]
 struct Besides {
     switches: Vec<switch::Switch>,
+    /// The providers in front of a neighbour's dialled way out, which the
+    /// prober stands beyond as the world, each by the name its log is kept
+    /// under, `provider.<network>`: kept for as long as the machines beside
+    /// the image run.
+    providers: Vec<(String, atomos_provider_simulator::Concentrator)>,
     shared: Shared,
     cards: Vec<Vec<Card>>,
     provided: String,

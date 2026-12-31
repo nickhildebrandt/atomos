@@ -216,7 +216,7 @@ fn a_machine_that_never_arrived_on_a_network_is_asked_nothing_there() {
         mac: "52:54:00:00:00:01".to_owned(),
         tagged: false,
     };
-    let sides = plan(&networks(ROUTER).expect("read"), &[wire], &[]).expect("planned");
+    let sides = plan(&networks(ROUTER).expect("read"), &[wire], &[], &[]).expect("planned");
     let mut prober = standing(sides);
     let machine = Ipv4Addr::new(192, 168, 10, 1);
     prober.targets.insert("private".to_owned(), machine);
@@ -254,7 +254,7 @@ fn a_page_is_asked_by_curl_and_by_atomos_s_client_from_the_claim_s_network() {
         mac: "52:54:00:00:00:01".to_owned(),
         tagged: false,
     };
-    let sides = plan(&networks(ROUTER).expect("read"), &[wire], &[]).expect("planned");
+    let sides = plan(&networks(ROUTER).expect("read"), &[wire], &[], &[]).expect("planned");
     let mut prober = standing(sides);
     prober
         .targets
@@ -340,7 +340,7 @@ fn a_round_after_the_first_asks_dhcp_afresh() {
         mac: "52:54:00:00:00:01".to_owned(),
         tagged: false,
     };
-    let sides = plan(&networks(ROUTER).expect("read"), &[wire], &[]).expect("planned");
+    let sides = plan(&networks(ROUTER).expect("read"), &[wire], &[], &[]).expect("planned");
     let mut prober = standing(sides);
     let machine = Ipv4Addr::new(192, 168, 10, 1);
     prober.targets.insert("private".to_owned(), machine);
@@ -911,7 +911,7 @@ fn a_session_dialled_again_moves_the_machine_where_the_world_asks_it() {
         mac: "52:54:00:00:00:01".to_owned(),
         tagged: false,
     };
-    let mut sides = plan(&networks, &[wire("uplink"), wire("isp")], &[]).expect("planned");
+    let mut sides = plan(&networks, &[wire("uplink"), wire("isp")], &[], &[]).expect("planned");
     sides[1].network.internet = Internet::Exposed;
     let dialled = Ipv4Addr::new(203, 0, 113, 2);
     let mut prober = standing(sides);

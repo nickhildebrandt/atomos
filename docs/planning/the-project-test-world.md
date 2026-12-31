@@ -79,9 +79,20 @@ with what each machine says, until a segment can be told its ports' modes.
    do, reach the server with the router beside it, every byte it sends
    acknowledged
    (`a_client_kept_apart_on_a_wire_reaches_what_a_machine_opens_there_with_the_router_beside`).
+   Whatever address the machine under test has there, the prober is a
+   client of the provider and never stands at the provider's address, which
+   the provider could then not take: a lease where it hands addresses out,
+   else a free address of its own beside the machine -- on a way out at a
+   fixed address too, where a machine tested alone has the prober stand at
+   its gateway (Q-275). So the office of `examples/office` holds its file
+   server's claims with its router beside it (realuse-r2;
+   `the_office_s_file_server_holds_every_claim_with_its_router_booted_beside_it`).
    And the world behind a router: on a neighbour's way out the image is not on, the
    prober has a card of its own and stands as the world there, as it does
-   behind a machine tested alone, answering the neighbours' resolvers and
+   behind a machine tested alone -- beyond a provider the test stands in
+   front of a line the neighbour dials, which lets in the account its
+   configuration names with the password its vault holds, as in front of a
+   machine's own (Q-157) -- answering the neighbours' resolvers and
    clocks as well as the image's -- so a desk asks its names and its clock
    through the router it goes out by
    (`a_desk_keeps_its_clock_through_the_router_it_goes_out_by`). A neighbour
