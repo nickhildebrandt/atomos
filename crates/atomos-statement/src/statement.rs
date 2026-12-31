@@ -7,7 +7,7 @@ use std::fmt;
 use std::str::FromStr;
 
 use crate::digest::Digest;
-use crate::signed::Error;
+use crate::signed::{Error, LONGEST};
 
 /// A statement's first line: the form's name alone, no number (Q-535).
 pub const FIRST_LINE: &str = "atomos-statement";
@@ -258,13 +258,23 @@ impl Statement {
     /// The statement `bytes` write -- its lines alone, no signature after
     /// them -- in the one way [`Statement::bytes`] writes it: what a reader
     /// that checked the signatures over these bytes first reads them by
-    /// (REQ-SIGN-215), and [`crate::read`] after it held them apart.
+    /// (REQ-SIGN-215), and [`crate::read`] after it held them apart; and
+    /// what a ledger whose entries another key than an administrator's
+    /// signs reads of an entry before its signature -- a space's log of
+    /// the drive, which its device's drive key signs (40-drivecrypt).
     ///
     /// # Errors
     ///
-    /// [`Error::Text`] for what is not printable ASCII a line each, every
-    /// line ended, and [`Error::Line`] for a line that is not the form's.
+    /// [`Error::Long`] past a ledger's entry, [`Error::Text`] for what is
+    /// not printable ASCII a line each, every line ended, and
+    /// [`Error::Line`] for a line that is not the form's -- a signature's
+    /// among them.
     pub fn read(bytes: &[u8]) -> Result<Self, Error> {
+        if bytes.len() > LONGEST {
+            return Err(Error::Long {
+                length: bytes.len(),
+            });
+        }
         let text = std::str::from_utf8(bytes).map_err(|_| Error::Text)?;
         let printable = text
             .bytes()
@@ -302,6 +312,7 @@ mod tests {
     use proptest::prelude::{prop_assert, prop_assert_eq, proptest};
 
     use super::{Field, LONGEST_VALUE, Malformed, Namespace, Statement};
+    use crate::signed::{Error, LONGEST};
 
     #[test]
     fn a_namespace_is_a_ledger_and_a_kind_each_of_its_form() {
@@ -388,6 +399,40 @@ mod tests {
     }
 
     #[test]
+    fn a_statement_s_bytes_alone_read_back_and_anything_else_is_refused() {
+        // Technique: equivalence partitioning of what bytes are -- the
+        // canonical lines, too long, no text, an unended line, a line not
+        // the form's, a signature after the lines -- with the boundary of
+        // the length; oracle: the one way of writing of decision 0349.
+        let statement = Statement::new(
+            Namespace::new("atomos-drive", "move").expect("a namespace"),
+            vec![Field::new("node", "5 3").expect("a field")],
+        );
+        let bytes = statement.bytes();
+        assert!(Statement::read(&bytes).is_ok_and(|read| read == statement));
+        let mut signed = bytes.clone();
+        signed.extend_from_slice(b"signature ed25519\n");
+        for (refused, at) in [
+            (&signed[..], 4),
+            (b"atomos-statement\nday 2026-12-24\n", 2),
+            (b"statement\n", 1),
+        ] {
+            assert!(
+                matches!(Statement::read(refused), Err(Error::Line { line, .. }) if line == at),
+                "{at}"
+            );
+        }
+        for refused in [&bytes[..bytes.len() - 1], b"atomos-statement\n\x01\n"] {
+            assert!(matches!(Statement::read(refused), Err(Error::Text)));
+        }
+        let long = vec![b'a'; LONGEST + 1];
+        assert!(matches!(
+            Statement::read(&long),
+            Err(Error::Long { length }) if length == LONGEST + 1
+        ));
+    }
+
+    #[test]
     fn the_canonical_bytes_are_the_first_line_the_namespace_and_a_line_each_field() {
         // Technique: known answer; oracle: the form decision 0349 writes.
         let statement = Statement::new(
@@ -428,6 +473,7 @@ mod tests {
             let read = Statement::read(&bytes).expect("it reads");
             prop_assert_eq!(read.digest(), statement.digest());
             prop_assert!(read == statement);
+            prop_assert_eq!(read.bytes(), bytes);
         }
     }
 }
