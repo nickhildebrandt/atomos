@@ -41,18 +41,29 @@
 //! in `net/ipv4/ip_fragment.c` and `ip6_frag_queue` in
 //! `net/ipv6/reassembly.c`); whole, it discards one too long under its
 //! first fragment's header, or whose fragments' ECN marks mix
-//! "not ECN-capable" with another (`ip_frag_ecn_table`). A run is Linux's:
+//! "not ECN-capable" with another (`ip_frag_ecn_table`); and a fragment
+//! header -- atomic or not -- past one a packet crossed already, in its
+//! own chain or in the datagram joined from it, is refused with its
+//! datagram, never joined (`ipv6_frag_rcv`, its `IP6SKB_FRAGMENTED`;
+//! [`Defragmenter::refuse_as_linux`]).
+//! A run is Linux's:
 //! the fragments that came one after the other, each beginning where the
 //! one before it ended at the far end of the datagram; a fragment that comes
 //! inside the places held is a run of its own. An IPv4 fragment that is
 //! not the last is cut to a multiple of eight bytes, as Linux cuts it. Each
 //! datagram discarded is said by an event of its own,
 //! [`DecodeEvent::FragmentDiscarded`], at most
-//! [`DefragmentLimits::discards_said`] a second of one source -- the rest
-//! counted, never said, so that one source's flood is not the others'
-//! silence --, and every one counted; the overlap that discarded it is said
-//! as for every policy. A fragment of the same datagram that comes after
-//! begins it anew, as Linux begins a new queue.
+//! [`DefragmentLimits::discards_said`] a second of one source among at most
+//! [`DefragmentLimits::discarding_sources`] kept, so that one source's
+//! flood is not the others' silence, and every one counted; the overlap
+//! that discarded it is said as for every policy. Each network watched
+//! keeps an equal share of the sources in a room of its own: sources a
+//! sender on one network makes up fill that network's room alone. What
+//! goes unsaid on its own is never silent: once a second at most, each
+//! network where discards went unsaid is said with their count
+//! ([`UnsaidDiscards`], [`DecodeEvent::FragmentDiscardsUnsaid`]). A
+//! fragment of the same datagram that comes after begins it anew, as Linux
+//! begins a new queue.
 //!
 //! **Bounds.** Every byte a datagram holds -- its pieces' bytes and
 //! records, its runs, its header and a fixed cost of its own -- is reserved
@@ -91,12 +102,17 @@ pub struct DefragmentLimits {
     pub most_fragments: u16,
     /// The most datagrams discarded by Linux's rules that one source's
     /// events say in one second: past them each is counted
-    /// ([`DefragmentCounters::discards_unsaid`]), not said.
+    /// ([`DefragmentCounters::discards_unsaid`]) and said in its network's
+    /// [`UnsaidDiscards`], not on its own.
     pub discards_said: u32,
-    /// The most sources whose discards in the current second are kept,
-    /// so that the count of them is bounded too: a discard of a source
-    /// past them, while every one kept discarded in this second, is
-    /// counted, not said.
+    /// The most sources whose discards in the current second are kept, so
+    /// that the count of them is bounded too, shared equally among the
+    /// networks watched ([`Defragmenter::watching`]) -- each network's
+    /// share a room of its own, so that sources one network's sender makes
+    /// up never take another network's room --, the networks not watched
+    /// sharing one share more: a discard of a source past its network's
+    /// share, while every one it keeps discarded in this second, is counted
+    /// and said in its network's [`UnsaidDiscards`], not on its own.
     pub discarding_sources: u16,
 }
 
@@ -149,7 +165,10 @@ pub struct DefragmentCounters {
     /// Datagrams discarded whole by Linux's rules.
     pub discarded: u64,
     /// Of those, the ones past their source's discards said in a second
-    /// ([`DefragmentLimits::discards_said`]): counted, not said.
+    /// ([`DefragmentLimits::discards_said`]) or past their network's share
+    /// of sources ([`DefragmentLimits::discarding_sources`]): not said on
+    /// their own, each counted here and in its network's next
+    /// [`UnsaidDiscards`].
     pub discards_unsaid: u64,
     /// Fragments Linux's rules ignore: each within bytes a run holds.
     pub duplicates: u64,
@@ -157,6 +176,38 @@ pub struct DefragmentCounters {
     pub held_bytes: u64,
     /// The datagrams it holds now.
     pub datagrams: u64,
+}
+
+/// The discards of one network not said on their own since its last such
+/// record: said once a second at most for each network where any went
+/// unsaid ([`DecodeEvent::FragmentDiscardsUnsaid`]), so that a flood that
+/// silences the discards' events is itself said, with its count.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct UnsaidDiscards {
+    /// The network whose sources' discards went unsaid; for the networks
+    /// not watched, which share a room, the first number past the watched.
+    pub network: NetworkId,
+    /// How many, since its last record.
+    pub discards: u64,
+}
+
+/// One network's room for the sources whose discards are said.
+#[derive(Debug, Default)]
+struct Room {
+    /// The sources whose datagrams were discarded by Linux's rules, each
+    /// with its second and the discards said in it: at most the network's
+    /// share of [`DefragmentLimits::discarding_sources`], the room taken
+    /// at the network's first discard.
+    sources: HashMap<IpAddr, (u64, u32)>,
+    /// The discards not said on their own since the network's last
+    /// [`UnsaidDiscards`].
+    unsaid: u64,
+    /// The second its last [`UnsaidDiscards`] was said in.
+    said_in: Option<u64>,
+    /// The second in which every source kept had discarded already, so
+    /// that a source past them finds no room in it without the sources
+    /// being looked through again for each of its discards.
+    full_in: Option<u64>,
 }
 
 /// What a datagram is known by: its network, its version, its addresses,
@@ -407,10 +458,16 @@ pub struct Defragmenter {
     order: BTreeMap<(Moment, u64), Key>,
     next: u64,
     counters: DefragmentCounters,
-    /// The sources whose datagrams were discarded by Linux's rules, each
-    /// with its second and the discards said in it: at most
-    /// [`DefragmentLimits::discarding_sources`], its room taken at the start.
-    discards: HashMap<(NetworkId, IpAddr), (u64, u32)>,
+    /// Each network's room of the sources whose discards are said, by its
+    /// number, the networks not watched sharing the last: one more than
+    /// the networks watched ([`Defragmenter::watching`]).
+    rooms: Vec<Room>,
+    /// The sources one room keeps at most: an equal share of
+    /// [`DefragmentLimits::discarding_sources`] among the networks
+    /// watched, so that the rooms together hold no more than the one
+    /// room of every network did, and one share more for the networks
+    /// not watched.
+    share: usize,
 }
 
 impl Defragmenter {
@@ -428,8 +485,22 @@ impl Defragmenter {
             order: BTreeMap::new(),
             next: 0,
             counters: DefragmentCounters::default(),
-            discards: HashMap::with_capacity(usize::from(limits.discarding_sources)),
+            rooms: Vec::new(),
+            share: 0,
         }
+        .watching(1)
+    }
+
+    /// The defragmenter with a room of sources for each of `networks`
+    /// watched -- the numbers below it -- and one for every other network.
+    #[must_use]
+    pub fn watching(mut self, networks: usize) -> Self {
+        let watched = networks.clamp(1, usize::from(u16::MAX));
+        self.share = (usize::from(self.limits.discarding_sources) / watched).max(1);
+        self.rooms = std::iter::repeat_with(Room::default)
+            .take(watched + 1)
+            .collect();
+        self
     }
 
     /// What it did, and what it holds now.
@@ -536,6 +607,25 @@ impl Defragmenter {
         }
         self.datagrams.insert(key, datagram);
         None
+    }
+
+    /// The packet `ip` on `network` at `now`, which crossed a fragment
+    /// header past another -- inside a datagram this defragmenter joined,
+    /// or after an atomic fragment header in its own chain --, for a
+    /// destination that joins as Linux joins: refused as the kernel refuses
+    /// a fragment header in a packet that crossed one already
+    /// (`ipv6_frag_rcv`, a packet marked `IP6SKB_FRAGMENTED`, an atomic
+    /// fragment header marking it too), its datagram discarded, counted
+    /// and said as every discard of Linux's rules, and nothing laid.
+    pub fn refuse_as_linux(
+        &mut self,
+        network: NetworkId,
+        ip: &Ip<'_>,
+        now: Moment,
+        events: &mut Events,
+    ) {
+        self.counters.fragments += u64::from(ip.fragment.is_some());
+        self.discarded(network, ip.source, now, events);
     }
 
     /// [`Defragmenter::insert`] of `fragment` of `ip` for a destination
@@ -646,20 +736,37 @@ impl Defragmenter {
     }
 
     /// `datagram` of `key` discarded whole by Linux's rules at `now`:
-    /// forgotten, counted, and said where its source's discards said in
-    /// this second are fewer than the bound -- and where its source is kept
-    /// or finds room among those kept.
+    /// forgotten, and counted and said as [`Defragmenter::discarded`] says.
     fn discard(&mut self, key: &Key, datagram: &Datagram, now: Moment, events: &mut Events) {
         self.forget(datagram);
+        self.discarded(key.network, key.source, now, events);
+    }
+
+    /// A datagram of `source` on `network` discarded whole by Linux's
+    /// rules at `now`: counted, and said where its source's discards said
+    /// in this second are fewer than the bound -- and where its source is
+    /// kept or finds room among those its network keeps --, else counted
+    /// in its network's next [`UnsaidDiscards`].
+    fn discarded(&mut self, network: NetworkId, source: IpAddr, now: Moment, events: &mut Events) {
         self.counters.discarded += 1;
         let second = now.0 / SECOND;
-        let source = (key.network, key.source);
-        if !self.discards.contains_key(&source)
-            && self.discards.len() >= usize::from(self.limits.discarding_sources)
-        {
-            self.discards.retain(|_, (kept, _)| *kept == second);
+        let most = self.share;
+        let last = self.rooms.len() - 1;
+        // A room for every number up to the last, made by `watching`.
+        let room = &mut self.rooms[usize::from(network.0).min(last)];
+        if room.sources.capacity() == 0 {
+            room.sources.reserve(most);
         }
-        let said = if let Some((kept, said)) = self.discards.get_mut(&source) {
+        if !room.sources.contains_key(&source)
+            && room.sources.len() >= most
+            && room.full_in != Some(second)
+        {
+            room.sources.retain(|_, (kept, _)| *kept == second);
+            if room.sources.len() >= most {
+                room.full_in = Some(second);
+            }
+        }
+        let said = if let Some((kept, said)) = room.sources.get_mut(&source) {
             if *kept != second {
                 *kept = second;
                 *said = 0;
@@ -669,10 +776,8 @@ impl Defragmenter {
                 *said += 1;
             }
             within
-        } else if self.discards.len() < usize::from(self.limits.discarding_sources)
-            && self.limits.discards_said > 0
-        {
-            self.discards.insert(source, (second, 1));
+        } else if room.sources.len() < most && self.limits.discards_said > 0 {
+            room.sources.insert(source, (second, 1));
             true
         } else {
             false
@@ -680,8 +785,29 @@ impl Defragmenter {
         if said {
             events.insert(DecodeEvent::FragmentDiscarded);
         } else {
+            room.unsaid += 1;
             self.counters.discards_unsaid += 1;
         }
+    }
+
+    /// Each network's discards not said on their own since its last
+    /// record, said at `now` where any were and its last record is of an
+    /// earlier second: once a second at most for each network, so that
+    /// the record of a flood is itself no flood.
+    pub fn unsaid_discards(&mut self, now: Moment) -> Vec<UnsaidDiscards> {
+        let second = now.0 / SECOND;
+        let mut said = Vec::new();
+        for (network, room) in (0..=u16::MAX).zip(&mut self.rooms) {
+            if room.unsaid > 0 && room.said_in.is_none_or(|last| last < second) {
+                said.push(UnsaidDiscards {
+                    network: NetworkId(network),
+                    discards: room.unsaid,
+                });
+                room.unsaid = 0;
+                room.said_in = Some(second);
+            }
+        }
+        said
     }
 
     /// Gives up every datagram whose wait had passed by `now`: how many.

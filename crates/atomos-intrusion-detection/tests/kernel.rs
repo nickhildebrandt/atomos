@@ -10,10 +10,13 @@
 //! Each case is a list of fragments of one datagram -- in order, out of
 //! order, sent twice, other bytes within one run, an overlap, an overlap
 //! and the datagram again, two ends that disagree, a fragment past the
-//! end, and a tail that never comes --, in both versions. What Linux
-//! delivered is read up to a probe sent after the case's last fragment, an
-//! unfragmented datagram on the same wire: what the kernel joins comes
-//! before it, and nothing waits on a clock.
+//! end, and a tail that never comes --, in both versions; and, in IPv6, a
+//! fragment header past another: a datagram whose first fragment is itself
+//! cut into fragments, an atomic fragment header inside a joined datagram,
+//! and a fragment header after an atomic one, each of which Linux refuses.
+//! What Linux delivered is read up to a probe sent after the case's last
+//! fragment, an unfragmented datagram on the same wire: what the kernel
+//! joins comes before it, and nothing waits on a clock.
 //!
 //! The kernel is the build machine's. Its reassembly is the pinned
 //! release's (Linux 7.3.10) in each line these cases reach --
@@ -33,7 +36,7 @@ use atomos_budget::{Budget, Limits as BudgetLimits};
 use atomos_intrusion_detection::Moment;
 use atomos_intrusion_detection::decode::Transport;
 use atomos_intrusion_detection::engine::{Engine, Limits};
-use atomos_intrusion_detection::network::{Network, Networks};
+use atomos_intrusion_detection::network::{Network, NetworkId, Networks};
 use atomos_syscall::event::{PollFd, PollFlags, poll};
 use atomos_syscall::net::filter::{Filter, Instruction};
 use atomos_syscall::net::{self, SocketAddrLink, SocketType, Waiting, eth};
@@ -260,22 +263,44 @@ fn fragment(
             header[10..12].copy_from_slice(&checksum.to_be_bytes());
             [header, data.to_vec()].concat()
         }
-        (IpAddr::V6(source), IpAddr::V6(destination)) => {
-            let payload = u16::try_from(8 + data.len()).expect("short");
-            let mut header = vec![0x60, 0, 0, 0];
-            header.extend_from_slice(&payload.to_be_bytes());
-            header.extend_from_slice(&[44, 64]);
-            header.extend_from_slice(&source.octets());
-            header.extend_from_slice(&destination.octets());
-            let fragment = offset | u16::from(more);
-            header.extend_from_slice(&[17, 0]);
-            header.extend_from_slice(&fragment.to_be_bytes());
-            header.extend_from_slice(&u32::from(identification).to_be_bytes());
-            [header, data.to_vec()].concat()
+        (IpAddr::V6(_), IpAddr::V6(_)) => {
+            return ipv6_fragment(17, u32::from(identification), offset, more, data);
         }
         _ => unreachable!("one version"),
     };
     framed(version, &packet)
+}
+
+/// The frame of the IPv6 fragment of datagram `identification` at
+/// `offset`, more following where `more`, whose data `data` begins with
+/// the header `next` names.
+fn ipv6_fragment(next: u8, identification: u32, offset: u16, more: bool, data: &[u8]) -> Vec<u8> {
+    [
+        &ipv6_header(8 + data.len())[..],
+        &ipv6_fragment_header(next, identification, offset, more),
+        data,
+    ]
+    .concat()
+}
+
+/// The fixed IPv6 header from the sender to the receiver of a payload of
+/// `length` bytes that begins with a fragment header, behind the frame's.
+fn ipv6_header(length: usize) -> Vec<u8> {
+    let length = u16::try_from(length).expect("short");
+    let mut header = framed(Version::V6, &[0x60, 0, 0, 0]);
+    header.extend_from_slice(&length.to_be_bytes());
+    header.extend_from_slice(&[44, 64]);
+    header.extend_from_slice(&SENDER_V6.octets());
+    header.extend_from_slice(&RECEIVER_V6.octets());
+    header
+}
+
+/// The IPv6 fragment header of datagram `identification` at `offset`,
+/// more following where `more`, the header `next` after it.
+fn ipv6_fragment_header(next: u8, identification: u32, offset: u16, more: bool) -> [u8; 8] {
+    let [first, second] = (offset | u16::from(more)).to_be_bytes();
+    let [a, b, c, d] = identification.to_be_bytes();
+    [next, 0, first, second, a, b, c, d]
 }
 
 /// The frame of `version`'s unfragmented datagram to `port` carrying
@@ -333,7 +358,7 @@ fn read_until(socket: &UdpSocket, probe: &[u8], case: &str) -> Vec<Vec<u8>> {
     }
 }
 
-/// Verifies: REQ-IDS-17. Technique: scenario. Oracle: reference
+/// Verifies: REQ-IDS-17, REQ-IDS-22. Technique: scenario. Oracle: reference
 /// implementation (the build machine's Linux, its reassembly that of the
 /// pinned release's in every line the cases reach).
 /// Each case in both versions: Linux delivers the datagram or not as the
@@ -409,4 +434,105 @@ fn linux_and_the_engine_join_or_discard_the_same_fragments_alike() {
             );
         }
     }
+    nested_fragments_alike(&out, &mut engine, watched, identification);
+}
+
+/// A case of a fragment inside a joined datagram: its frames in the order
+/// sent -- [`nested_frames`]'s places --, and whether Linux delivers the datagram.
+const NESTED: [(&str, &[usize], bool); 5] = [
+    (
+        "a fragment inside a joined datagram, outer layer first",
+        &[0, 1, 2],
+        false,
+    ),
+    (
+        "a fragment inside a joined datagram, inner tail first",
+        &[2, 0, 1],
+        false,
+    ),
+    ("the same inner fragments, each on its own", &[3, 2], true),
+    (
+        "an atomic fragment header inside a joined datagram",
+        &[4, 5],
+        false,
+    ),
+    ("a fragment header after an atomic one", &[6, 2], false),
+];
+
+/// The cases of [`NESTED`], in IPv6 alone: Linux refuses a fragment
+/// header -- atomic or not -- past one it has crossed already, in the
+/// packet or in the datagram it joined (`ipv6_frag_rcv`, a packet marked
+/// `IP6SKB_FRAGMENTED`), and delivers nothing, an inner tail left
+/// waiting; the engine discards the datagram as Linux does, once for each. The same inner fragments, each on its own, are joined by
+/// both. IPv4 has no such case: its joined header has its fragment fields
+/// cleared.
+fn nested_fragments_alike(
+    out: &OwnedFd,
+    engine: &mut Engine,
+    watched: NetworkId,
+    mut identification: u16,
+) {
+    let receiver = UdpSocket::bind(SocketAddr::new(Version::V6.addresses().1, 0)).expect("bound");
+    receiver.set_nonblocking(true).expect("not waiting");
+    let port = receiver.local_addr().expect("its address").port();
+    let payload: Vec<u8> = (0..48).collect();
+    for (name, order, delivers) in NESTED {
+        identification += 2;
+        let before = engine.defragmenter().counters().discarded;
+        let mut joined = Vec::new();
+        for frame in nested_frames(port, u32::from(identification), &payload, order) {
+            assert_eq!(net::send(out, &frame), Ok(frame.len()));
+            engine.observe(watched, &frame, None, Moment(0), |observed| {
+                if let Transport::Udp(udp) = observed.packet.transport
+                    && udp.destination_port == port
+                {
+                    joined.push(udp.payload.to_vec());
+                }
+            });
+        }
+        let probe = format!("probe {identification}").into_bytes();
+        let frame = whole(Version::V6, port, 0, &probe);
+        assert_eq!(net::send(out, &frame), Ok(frame.len()));
+        let delivered = read_until(&receiver, &probe, name);
+        let wanted = if delivers {
+            vec![payload.clone()]
+        } else {
+            Vec::new()
+        };
+        assert_eq!(delivered, wanted, "Linux: {name}");
+        assert_eq!(joined, delivered, "the engine: {name}");
+        assert_eq!(
+            engine.defragmenter().counters().discarded - before,
+            u64::from(!delivers),
+            "the engine's discards: {name}"
+        );
+    }
+}
+
+/// The frames of the IPv6 datagram `identification` + 1 to `port` that
+/// carries `payload`, cut at its 24th byte, in the order `order` names
+/// them by their places: its first fragment cut in two again as datagram
+/// `identification` (0, 1), its tail (2), its first fragment on its own
+/// (3), the whole datagram behind an atomic fragment header cut in two
+/// as datagram `identification` (4, 5), and its first fragment behind an
+/// atomic fragment header (6).
+fn nested_frames(port: u16, identification: u32, payload: &[u8], order: &[usize]) -> Vec<Vec<u8>> {
+    let datagram = udp_datagram(Version::V6, port, payload);
+    let inner = identification + 1;
+    let first = [
+        &ipv6_fragment_header(17, inner, 0, true)[..],
+        &datagram[..24],
+    ]
+    .concat();
+    let atomic = [&ipv6_fragment_header(17, inner, 0, false)[..], &datagram].concat();
+    let frames = [
+        ipv6_fragment(44, identification, 0, true, &first[..16]),
+        ipv6_fragment(44, identification, 16, false, &first[16..]),
+        ipv6_fragment(17, inner, 24, false, &datagram[24..]),
+        ipv6_fragment(17, inner, 0, true, &datagram[..24]),
+        ipv6_fragment(44, identification, 0, true, &atomic[..32]),
+        ipv6_fragment(44, identification, 32, false, &atomic[32..]),
+        ipv6_fragment(44, inner, 0, false, &first),
+    ];
+    order.iter().map(|place| frames[*place].clone()).collect()
 }
