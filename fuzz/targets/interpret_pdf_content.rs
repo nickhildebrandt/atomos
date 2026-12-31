@@ -239,7 +239,10 @@ fn document(content: &[u8]) -> Vec<u8> {
           /Encoding << /Type /Encoding /Differences [97 /a] >> /FirstChar 97 /LastChar 97 \
           /Widths [1000] /Resources << /Font << /T 6 0 R >> >> >>"
             .to_vec(),
-        stream("", b"1000 0 0 0 1000 1000 d1 0 0 1000 1000 re f BT /T 1 Tf (a) Tj ET"),
+        stream(
+            "",
+            b"1000 0 0 0 1000 1000 d1 0 0 1000 1000 re f BT /T 1 Tf (a) Tj ET",
+        ),
         stream(
             "/Type /XObject /Subtype /Form /BBox [0 0 50 50] \
              /Group << /S /Transparency /CS /DeviceGray /K true >> \

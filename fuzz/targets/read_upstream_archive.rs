@@ -25,8 +25,8 @@
 //! length its form carries, so that the reader reaches the members past
 //! them. The input as it came is read too, unchanged, both ways.
 
-use atomos_watch::archive::{Packing, read};
 use atomos_fuzz::framing;
+use atomos_watch::archive::{Packing, read};
 
 /// The crate's packing the target reads a `.crate` in.
 const CRATE: Packing<'static> = Packing::Crate { top: "lib-1.0.0" };

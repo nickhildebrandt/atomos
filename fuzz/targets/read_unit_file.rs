@@ -64,7 +64,10 @@ fn exercise(data: &[u8]) {
                 let taken = command::prefixes(&first);
                 assert!(allowed(taken), "{taken:?} breaks systemd's rule");
                 if let Some(next) = first[taken.len()..].chars().next() {
-                    assert!(!allowed(&format!("{taken}{next}")), "{first:?}: stopped short");
+                    assert!(
+                        !allowed(&format!("{taken}{next}")),
+                        "{first:?}: stopped short"
+                    );
                 }
             }
             while let Ok(Some(_)) = command::word(&mut rest) {}
@@ -89,8 +92,12 @@ fn exercise(data: &[u8]) {
 /// each at most, `!` twice at most, and `+` and `!` never together.
 fn allowed(prefixes: &str) -> bool {
     let count = |character: char| prefixes.matches(character).count();
-    prefixes.chars().all(|character| "-@:|+!".contains(character))
-        && ['-', '@', ':', '|', '+'].iter().all(|once| count(*once) <= 1)
+    prefixes
+        .chars()
+        .all(|character| "-@:|+!".contains(character))
+        && ['-', '@', ':', '|', '+']
+            .iter()
+            .all(|once| count(*once) <= 1)
         && count('!') <= 2
         && !(count('+') > 0 && count('!') > 0)
 }

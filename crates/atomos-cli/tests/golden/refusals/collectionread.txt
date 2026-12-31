@@ -1,7 +1,7 @@
 error[value-refused]: threats.collection: it is no URI
-  --> ./atomos.project.yaml:55:17
+  --> ./atomos.project.yaml:54:17
    |
-55 |   - collection: ***********************************************************************************************
+54 |   - collection: ***********************************************************************************************
    |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
    = expected: a TAXII 2.1 collection's URL: https://<host>/<api root>/collections/<UUID>/
    = found:    the port is no number from 0 to 65535, at byte 13 (the address holds an `@` after it)

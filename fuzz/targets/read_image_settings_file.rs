@@ -30,7 +30,11 @@ const fn person(name: &'static str, private: bool, offer: Option<&'static str>) 
         decided_by: DecidedBy::Person(Person {
             initial: Constant::Text(""),
             source: Evidence::gnome("50"),
-            travels: if private { Travels::No(Stays::Private) } else { Travels::Yes },
+            travels: if private {
+                Travels::No(Stays::Private)
+            } else {
+                Travels::Yes
+            },
             private,
             executes: false,
             command_only: None,
@@ -63,7 +67,10 @@ static DEFINITIONS: [Definition; 7] = [
     machine("z", Bound::Tzdata),
     Definition {
         name: "v",
-        kind: Kind::Unsigned { minimum: 0, maximum: 9 },
+        kind: Kind::Unsigned {
+            minimum: 0,
+            maximum: 9,
+        },
         summary: Message::new("A project's value"),
         decided_by: DecidedBy::Project(Project { initial: None }),
         applies: Applies::Live,

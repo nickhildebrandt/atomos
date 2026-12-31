@@ -33,11 +33,20 @@ fn exercise(data: &[u8]) {
     };
     let mut smaller = 0;
     for build in list.builds() {
-        let carried = list.carried(build.as_str()).map_or(0, |carried| carried.len());
-        assert!(carried >= smaller, "a build carries what a smaller one does");
+        let carried = list
+            .carried(build.as_str())
+            .map_or(0, |carried| carried.len());
+        assert!(
+            carried >= smaller,
+            "a build carries what a smaller one does"
+        );
         smaller = carried;
         let said = list.effective(build.as_str()).unwrap_or_default();
-        let named = if said.is_empty() { 0 } else { said.split(", ").count() };
+        let named = if said.is_empty() {
+            0
+        } else {
+            said.split(", ").count()
+        };
         assert_eq!(named, carried, "each component said once");
     }
 }

@@ -57,7 +57,11 @@ fn records(bytes: &[u8]) {
         .iter()
         .flat_map(|record| framed(record.payload).expect("a payload read is framed again"))
         .collect();
-    assert_eq!(again.as_slice(), &bytes[..end], "records framed again differ");
+    assert_eq!(
+        again.as_slice(),
+        &bytes[..end],
+        "records framed again differ"
+    );
     if let Some(torn) = read.torn {
         // Torn is a last record's: its frame or its payload runs past the
         // bytes, or it ends them.

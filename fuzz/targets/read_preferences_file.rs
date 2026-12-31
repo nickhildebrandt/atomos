@@ -57,12 +57,46 @@ static FIELDS: [Field; 2] = [
 /// One setting of each kind, and one fixed by atomos.
 static DEFINITIONS: [Definition; 10] = [
     person("b", Kind::Boolean, Constant::Boolean(false)),
-    person("i", Kind::Integer { minimum: -8, maximum: 8 }, Constant::Integer(0)),
-    person("u", Kind::Unsigned { minimum: 0, maximum: 300 }, Constant::Unsigned(0)),
-    person("f", Kind::Float { minimum: -1.0, maximum: 1.0 }, Constant::Float(0.0)),
+    person(
+        "i",
+        Kind::Integer {
+            minimum: -8,
+            maximum: 8,
+        },
+        Constant::Integer(0),
+    ),
+    person(
+        "u",
+        Kind::Unsigned {
+            minimum: 0,
+            maximum: 300,
+        },
+        Constant::Unsigned(0),
+    ),
+    person(
+        "f",
+        Kind::Float {
+            minimum: -1.0,
+            maximum: 1.0,
+        },
+        Constant::Float(0.0),
+    ),
     person("t", Kind::Text { length: 8 }, Constant::Text("")),
-    person("c", Kind::Choice { choices: &["x", "y"] }, Constant::Choice("x")),
-    person("l", Kind::TextList { items: 3, length: 4 }, Constant::TextList(&[])),
+    person(
+        "c",
+        Kind::Choice {
+            choices: &["x", "y"],
+        },
+        Constant::Choice("x"),
+    ),
+    person(
+        "l",
+        Kind::TextList {
+            items: 3,
+            length: 4,
+        },
+        Constant::TextList(&[]),
+    ),
     person(
         "r",
         Kind::Record { fields: &FIELDS },
@@ -88,7 +122,12 @@ fn exercise(data: &[u8]) {
         return;
     };
     for (definition, value) in first.values.iter() {
-        assert_eq!(refusal(&definition.kind, value), None, "{}", definition.name);
+        assert_eq!(
+            refusal(&definition.kind, value),
+            None,
+            "{}",
+            definition.name
+        );
     }
     assert_eq!(first.dropped.len(), first.kept.len());
     let Ok(written) = write(&first.values, &first.kept) else {

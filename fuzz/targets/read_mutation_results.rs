@@ -46,7 +46,8 @@ fn exercise(data: &[u8]) {
             if let Ok(read) = mutate::read(&text) {
                 for part in &read {
                     assert_eq!(
-                        mutate::read(&part.line().expect("what reads is written")).expect("a line reads"),
+                        mutate::read(&part.line().expect("what reads is written"))
+                            .expect("a line reads"),
                         std::slice::from_ref(part)
                     );
                 }

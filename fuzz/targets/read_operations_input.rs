@@ -42,9 +42,8 @@ fn checksummed(rest: &[u8]) -> Vec<u8> {
     let mut bytes = rest.to_vec();
     let mut at = 0;
     while let Some(head) = bytes.get(at..at + 4) {
-        let Ok(length) = usize::try_from(u32::from_le_bytes(
-            head.try_into().expect("four bytes"),
-        )) else {
+        let Ok(length) = usize::try_from(u32::from_le_bytes(head.try_into().expect("four bytes")))
+        else {
             break;
         };
         let Some(payload) = bytes.get(at + 8..(at + 8).saturating_add(length)) else {

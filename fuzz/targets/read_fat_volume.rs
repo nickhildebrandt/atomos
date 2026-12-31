@@ -202,7 +202,8 @@ struct Counted<'s> {
 impl Source for Counted<'_> {
     fn load(&self, bytes: &mut [u8], at: u64) -> std::io::Result<()> {
         if at >= self.clusters_at {
-            self.read.set(self.read.get().saturating_add(bytes.len() as u64));
+            self.read
+                .set(self.read.get().saturating_add(bytes.len() as u64));
         }
         self.source.load(bytes, at)
     }

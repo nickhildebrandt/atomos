@@ -2416,10 +2416,10 @@ ATOMOS_PROPTEST_KEPT: the directory a property test keeps a case it finds in, at
   set for a person's run of the tests outside the driver, whose found cases are to stay out of the checkout
 ATOMOS_TEST_PROGRAMS_JOBS: how many test programs run at once (default: a quarter of the cores)
   set for a machine whose test programs contend with other runs
-ATOMOS_TEST_STEPS_COMPARED: the effect stage's tests keep each image step's result as their own and hold it to the first one the run kept under the same key, in the directory named, rather than share their steps in one the stage makes
-  set for the nightly guard of repeatable steps, which shares nothing (D-20261229-1656)
 ATOMOS_TEST_SHALLOW: the directory a test's shallow directory -- for a socket reached by its path -- is made in -- a run of the driver names one of each test job's own under /dev/shm over it, removed at the job's end (default: /dev/shm)
   set for a person's run of the tests outside the driver, whose sockets are to lie in a directory of its own
+ATOMOS_TEST_STEPS_COMPARED: the effect stage's tests keep each image step's result as their own and hold it to the first one the run kept under the same key, in the directory named, rather than share their steps in one the stage makes
+  set for the nightly guard of repeatable steps, which shares nothing (D-20261229-1656)
 ```
 
 ## Folding a batch

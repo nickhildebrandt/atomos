@@ -2262,12 +2262,6 @@ app: de.ts13.atomos.Calculator
 bus: {}
 confinement: {}
 network: {}
-== /usr/share/atomos/app-profiles/de.ts13.atomos.Camera.yaml  file, 0644, 0:0
-# atomos-app-profile
-app: de.ts13.atomos.Camera
-bus: {}
-confinement: {}
-network: {}
 == /usr/share/atomos/app-profiles/de.ts13.atomos.Clocks.yaml  file, 0644, 0:0
 # atomos-app-profile
 app: de.ts13.atomos.Clocks

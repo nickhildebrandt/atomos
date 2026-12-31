@@ -33,7 +33,11 @@ fn exercise(data: &[u8]) {
         "read, or refused, the same each time"
     );
     let plain = Format::Configure.read(&text);
-    assert_eq!(first.is_ok(), plain.is_ok(), "one grammar, components or not");
+    assert_eq!(
+        first.is_ok(),
+        plain.is_ok(),
+        "one grammar, components or not"
+    );
     let (Ok(effective), Ok(plain)) = (first, plain) else {
         return;
     };
