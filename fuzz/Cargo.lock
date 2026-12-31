@@ -2002,6 +2002,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-dns",
  "atomos-error",
+ "atomos-event-loop",
  "atomos-ingress-definition",
  "atomos-journal",
  "atomos-lease-names-definition",
