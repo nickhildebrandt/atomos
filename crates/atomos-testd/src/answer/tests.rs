@@ -2283,12 +2283,15 @@ fn a_machine_started_from(esp: Option<&str>) -> tempfile::TempDir {
     );
     put(atomos_hardware::esp::LOADER_DEVICE_PART_UUID, &variable);
     for (name, numbers) in [("sda1", here.as_str()), ("sda5", "8:5")] {
-        let kept = format!("devices/pci0000:00/usb4/host0/block/sda/{name}");
-        put(&format!("sys/{kept}/partition"), b"1\n");
-        link(&format!("sys/class/block/{name}"), &format!("../../{kept}"));
+        let kept = format!("pci0000:00/usb4/host0/block/sda/{name}");
+        put(&format!("sys/devices/{kept}/partition"), b"1\n");
+        link(
+            &format!("sys/class/block/{name}"),
+            &format!("../../devices/{kept}"),
+        );
         link(
             &format!("sys/dev/block/{numbers}"),
-            &format!("../../{kept}"),
+            &format!("../../devices/{kept}"),
         );
     }
     put(
