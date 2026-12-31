@@ -1063,9 +1063,12 @@ impl Running {
         mut enough: impl FnMut(&str) -> bool,
     ) -> Result<Watched, Error> {
         let deadline = Instant::now() + patience * self.clock.slower();
-        // Made at the first wait: where what is waited for was said
-        // already, nothing is waited on.
-        let mut woken: Option<Woken> = None;
+        // Watched before anything of them is read: what QEMU writes after
+        // a look and before the wait wakes the wait all the same.
+        let mut woken = self.woken()?;
+        // QEMU's pidfd, opened at the first wait, once QEMU was seen
+        // unreaped: so that it names QEMU whatever reuses its ID later.
+        let mut qemu: Option<OwnedFd> = None;
         loop {
             let console = self.console()?;
             let said = match of {
@@ -1120,30 +1123,31 @@ impl Running {
             if Instant::now() > deadline {
                 return Ok(Watched::Waited(said));
             }
-            if woken.is_none() {
-                woken = Some(self.woken()?);
+            if qemu.is_none() {
+                qemu = Some(self.pidfd()?);
             }
-            if let Some(Woken {
-                console: log,
-                transcript,
-                qemu,
-            }) = &mut woken
-            {
-                log.until(&mut [transcript], &*qemu, &[], self.typed_by(deadline))
+            if let Some(qemu) = &qemu {
+                woken
+                    .console
+                    .until(
+                        &mut [&mut woken.transcript],
+                        qemu,
+                        &[],
+                        self.typed_by(deadline),
+                    )
                     .with_context(|| format!("waiting on {}'s serial line and QEMU", self.name))?;
             }
         }
     }
 
-    /// What a wait on it is woken by ([`Self::watched`]): its console's
-    /// log and its daemon's transcript followed -- each made where QEMU
-    /// has not made it yet, as QEMU writes on in what is there -- and
-    /// QEMU's pidfd, opened while it is unreaped, so that it names QEMU
-    /// whatever reuses its ID later.
+    /// What a wait on it is woken by besides QEMU's end
+    /// ([`Self::watched`]): its console's log and its daemon's transcript
+    /// followed, each made where QEMU has not made it yet, as QEMU writes
+    /// on in what is there.
     ///
     /// # Errors
     ///
-    /// A log cannot be made or followed, or QEMU's pidfd opened.
+    /// A log cannot be made or followed.
     fn woken(&self) -> Result<Woken, Error> {
         for log in [&self.serial, &self.transcript.0] {
             std::fs::OpenOptions::new()
@@ -1157,15 +1161,23 @@ impl Running {
             .with_context(|| format!("following {}", self.serial.display()))?;
         let transcript = Log::followed(&self.transcript.0)
             .with_context(|| format!("following {}", self.transcript.0.display()))?;
-        let pid = Pid::from_child(self.guest.id())
-            .ok_or_else(|| anyhow!("{}: QEMU has no process ID", self.name))?;
-        let qemu = pidfd_open(pid, PidfdFlags::empty())
-            .with_context(|| format!("holding {}'s QEMU by its pidfd", self.name))?;
         Ok(Woken {
             console,
             transcript,
-            qemu,
         })
+    }
+
+    /// QEMU's pidfd, readable once it has ended: asked for while QEMU is
+    /// unreaped, so that it names QEMU.
+    ///
+    /// # Errors
+    ///
+    /// The kernel refused it.
+    fn pidfd(&self) -> Result<OwnedFd, Error> {
+        let pid = Pid::from_child(self.guest.id())
+            .ok_or_else(|| anyhow!("{}: QEMU has no process ID", self.name))?;
+        pidfd_open(pid, PidfdFlags::empty())
+            .with_context(|| format!("holding {}'s QEMU by its pidfd", self.name))
     }
 
     /// The moment a wait until `deadline` ends at the latest: sooner where
@@ -1179,16 +1191,14 @@ impl Running {
     }
 }
 
-/// What a wait on a running machine is woken by ([`Running::woken`]): what
-/// QEMU writes to its console's log or its daemon's transcript, and QEMU's
-/// end -- never a look again after a pause.
+/// What a wait on a running machine is woken by besides QEMU's end
+/// ([`Running::woken`]): what QEMU writes to its console's log or its
+/// daemon's transcript -- never a look again after a pause.
 struct Woken {
     /// Its console's log, followed.
     console: Log,
     /// Its daemon's transcript, followed.
     transcript: Log,
-    /// QEMU's pidfd: readable once it has ended.
-    qemu: OwnedFd,
 }
 
 /// Which of what a machine says a wait reads ([`Running::until`]).
