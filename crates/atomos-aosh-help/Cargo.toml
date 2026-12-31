@@ -10,6 +10,11 @@ description = "The atomos Shell's help converter: its reStructuredText pages wri
 
 [package.metadata.atomos]
 domain = "commands/shell"
+# What this crate's program is, declared for atomos's one table of
+# programs (crates/atomos-programs): a program of the build host, in no
+# image -- the workspace's own task that writes the Shell's pages as the
+# text the Shell compiles in.
+host = "tool"
 
 [package.metadata.atomos.origin]
 kind = "own"
