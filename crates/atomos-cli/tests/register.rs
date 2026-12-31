@@ -1506,7 +1506,9 @@ fn a_register_taken_away_refuses_every_act_until_it_is_put_back_as_it_left_its_m
 /// machine and makes nothing; the seed and no log, the register lost; a
 /// register the vault keeps no seed for -- a vault of before it -- read,
 /// and written by nobody until the vault that keeps its seed is back: each
-/// act refused before anything is asked, its rehearsal too.
+/// act, its rehearsal too, refused once the vault its key opens says the
+/// register was begun with another vault (brief registerbegunsealed item
+/// 2; review 2, finding 1) -- never only that the names cannot tell.
 #[test]
 fn a_register_is_told_lost_from_never_begun_by_the_vault_s_seed() {
     let at = administered_project("seeded", "");
@@ -1534,6 +1536,8 @@ fn a_register_is_told_lost_from_never_begun_by_the_vault_s_seed() {
     let others = key::Verifier::of(&other).expect("its verifier").write();
     std::fs::create_dir(&root).expect("made");
     std::fs::write(root.join("verifier"), format!("{others}\n")).expect("written");
+    // Read from the vault the key opens, whose seal holds: begun with
+    // another vault, said as such.
     let unseeded = |said: &str| {
         said.contains("holds a register the project's vault ")
             && said.contains("keeps no register_checkpoint for: it was begun with another vault")
@@ -1567,9 +1571,14 @@ fn a_register_is_told_lost_from_never_begun_by_the_vault_s_seed() {
     let sealed = put_back(&vault, &unseeded_vault);
     let (ok, said) = decided(&at, "lock", "laptop");
     assert!(!ok && unseeded(&said), "{said}");
-    // Its rehearsal too, before the passphrase is asked.
-    let (ok, said) = run(&at, &["device", "lock", "-n", "laptop"], &[]);
-    assert!(!ok && unseeded(&said), "{said}");
+    // Its rehearsal too, which asks for no key: refused as the names the
+    // vault keeps in the clear tell it, naming what tells.
+    let (ok, said) = run(&at, &["device", "lock", "-n", "laptop"], &[PHRASE]);
+    assert!(
+        !ok && said.contains("keep no register_checkpoint for it")
+            && said.contains("`atomos vault verify`, which opens the vault, tells which"),
+        "{said}"
+    );
     assert_eq!(standing_of(&at, "laptop"), Standing::Admitted);
 
     // The seed beside the seed of one being begun -- begun all the same,
@@ -1581,6 +1590,130 @@ fn a_register_is_told_lost_from_never_begun_by_the_vault_s_seed() {
     let (ok, said) = decided(&at, "lock", "laptop");
     assert!(ok, "{said}");
     assert_eq!(standing_of(&at, "laptop"), Standing::Locked);
+}
+
+/// Verifies: the brief registerbegunsealed, items 2 and 3 (review 2,
+/// finding 1). Technique: decision-table. Oracle: specification.
+///
+/// A register directory beside a vault whose names keep no seed, refused
+/// as what it is to each who asks: an owner, whose key opens the vault,
+/// hears it was begun with another vault -- the opened vault tells -- never
+/// that the names cannot tell; Carl, appointed to `lock`, whose key never
+/// opens the vault, hears that the names cannot tell the two apart and that
+/// `atomos vault verify` tells. Nothing is written either way.
+#[test]
+fn a_directory_the_vault_keeps_no_seed_for_is_refused_as_the_asker_s_key_can_tell() {
+    let at = administered_project("asker", "");
+    let carl = appointed(&at, "carl", "lock");
+    let root = at.join("atomos.project.register");
+    let other = key::Composite::new(
+        &atomos_register::checkpoint::origin("office"),
+        &atomos_secret::Key::new(Box::new([9; 32])),
+    )
+    .expect("a key");
+    drop(Kept::open(&root, other, "office").expect("a log"));
+    let before = files(&at);
+    let (ok, said) = decided(&at, "lock", "laptop");
+    assert!(
+        !ok && said.contains("holds a register the project's vault ")
+            && said.contains("keeps no register_checkpoint for: it was begun with another vault"),
+        "{said}"
+    );
+    let (ok, said) = common::run_as(&at, &carl, &["device", "lock", "laptop"], &[PHRASE]);
+    assert!(
+        !ok && said.contains("holds a register, and the names the project's vault ")
+            && said.contains(
+                "keeps in the clear keep no register_checkpoint for it: it was begun with another \
+                 vault, or the name was taken out of this one, which breaks its seal -- `atomos \
+                 vault verify`, which opens the vault, tells which"
+            ),
+        "{said}"
+    );
+    assert!(files(&at) == before, "a file was written");
+}
+
+/// Verifies: the brief registerbegunsealed, item 2 (interdiff review 1,
+/// finding 1). Technique: decision-table. Oracle: specification.
+///
+/// A register directory beside a vault whose names keep no seed, met by a
+/// rehearsal -- `atomos admin set --dry-run` and `atomos key create
+/// recovery --dry-run`, which never ask for the key, so never open the
+/// vault -- refused as what a command that cannot tell says: that the
+/// names cannot tell whether it was begun with another vault or the vault's
+/// seal is broken, and that `atomos vault verify` tells; nothing is written.
+/// With the directory taken away, each rehearses, and says that the names
+/// cannot tell whether a register was begun, naming `atomos vault verify`
+/// (interdiff review 2, finding 1); with the register begun, each says the
+/// summary of what it would do alone.
+#[test]
+fn a_rehearsal_beside_a_directory_the_vault_keeps_no_seed_for_names_the_command_that_tells() {
+    let at = administered_project("rehearsal-untold", "");
+    appointed(&at, "carl", "lock");
+    let root = at.join("atomos.project.register");
+    let other = key::Composite::new(
+        &atomos_register::checkpoint::origin("office"),
+        &atomos_secret::Key::new(Box::new([9; 32])),
+    )
+    .expect("a key");
+    drop(Kept::open(&root, other, "office").expect("a log"));
+    let before = files(&at);
+    let untold = |said: &str| {
+        said.contains("holds a register, and the names the project's vault ")
+            && said.contains(
+                "keeps in the clear keep no register_checkpoint for it: it was begun with another \
+                 vault, or the name was taken out of this one, which breaks its seal -- `atomos \
+                 vault verify`, which opens the vault, tells which",
+            )
+    };
+    let set = ["admin", "set", "carl", "--right=diagnostics", "--dry-run"];
+    let create = ["key", "create", "recovery", "--dry-run"];
+    let (ok, said) = run(&at, &set, &[]);
+    assert!(!ok && untold(&said), "{said}");
+    let (ok, said) = run(&at, &create, &[]);
+    assert!(!ok && untold(&said), "{said}");
+    assert!(files(&at) == before, "a file was written");
+
+    // No directory, and still names that cannot tell whether a register
+    // was begun: none begun, or its seed's name and directory taken away,
+    // which the act refuses as lost. Each rehearses, and says so.
+    std::fs::remove_dir_all(&root).expect("taken away");
+    let noted = |said: &str| {
+        said.contains("began an admission register cannot be told without the administrator's key")
+            && said.contains(
+                "keep no register_checkpoint -- none ever begun, or the name taken out of the \
+                 vault, which only the vault opened, its seal checked, tells apart. `atomos vault \
+                 verify` tells which, as the act does once the key opens the vault",
+            )
+    };
+    let (ok, said) = run(&at, &set, &[]);
+    assert!(
+        ok && said.contains("Administrator would be appointed anew") && noted(&said),
+        "{said}"
+    );
+    let (ok, said) = run(&at, &create, &[]);
+    assert!(
+        ok && said.contains("Recovery key would be made") && noted(&said),
+        "{said}"
+    );
+    assert!(files(&at) == before, "a file was written");
+
+    // A vault that keeps the seed's name: the rehearsal says what the act
+    // would do, every line of it the summary's.
+    let (ok, said) = admit_machine(&at, "laptop", "endpoint");
+    assert!(ok, "{said}");
+    let summary = |said: &str, title: &str| {
+        said.starts_with(&format!("\u{250c}\u{2500} {title} "))
+            && said
+                .lines()
+                .all(|line| line.starts_with(['\u{250c}', '\u{2502}', '\u{2514}']))
+    };
+    let (ok, said) = run(&at, &set, &[]);
+    assert!(
+        ok && summary(&said, "Administrator would be appointed anew"),
+        "{said}"
+    );
+    let (ok, said) = run(&at, &create, &[]);
+    assert!(ok && summary(&said, "Recovery key would be made"), "{said}");
 }
 
 /// The bytes of the project's file, its vault and the administrator's key
@@ -1608,14 +1741,15 @@ fn put_back(vault: &Path, before: &[u8]) -> Vec<u8> {
 /// Verifies: D-20261225-0413-3. Technique: state-transition. Oracle:
 /// specification.
 ///
-/// A renewal of the administrator's key where the register is lost, or
-/// where the vault keeps no seed for the register there -- one that lists
-/// the key it renews -- is refused before the passphrase is asked (none is
-/// typed) and before anything is written: the key, the vault and the
-/// project's file as they were, as the register could not log it; and at
-/// once, never waiting for the vault's lock the renewal holds -- within
-/// the run's own bound ([`run`]), below that wait. With the
-/// register and the vault put back, it renews the key and logs it.
+/// A renewal of the administrator's key where the register is lost --
+/// refused before the passphrase is asked (none is typed) -- or where the
+/// vault keeps no seed for the register there, one that lists the key it
+/// renews -- refused once the vault the key opens says it was begun with
+/// another vault -- is refused before anything is written: the key, the
+/// vault and the project's file as they were, as the register could not
+/// log it; and at once, never waiting for the vault's lock the renewal
+/// holds -- within the run's own bound ([`run`]), below that wait. With
+/// the register and the vault put back, it renews the key and logs it.
 #[test]
 fn a_renewal_is_refused_before_anything_is_asked_while_the_register_takes_no_act() {
     let at = administered_project("renewal-lost", "");
@@ -1636,7 +1770,7 @@ fn a_renewal_is_refused_before_anything_is_asked_while_the_register_takes_no_act
 
     let sealed = put_back(&vault, &unseeded_vault);
     let before = administered_files(&at);
-    let (ok, said) = run(&at, &["key", "rotate", "administrator"], &[]);
+    let (ok, said) = run(&at, &["key", "rotate", "administrator"], &[PHRASE]);
     assert!(
         !ok && said.contains("keeps no register_checkpoint for: it was begun with another vault"),
         "{said}"
@@ -1864,4 +1998,359 @@ fn the_vault_command_refuses_to_delete_rename_or_overwrite_the_register_s_seed()
         !names.iter().any(|name| name == "isp" || name == "uplink"),
         "{names:?}"
     );
+}
+
+/// Every file under `from` copied to `to`, a directory's whole: a copy of
+/// the register as it stands, which a person may put back.
+fn register_copied(from: &Path, to: &Path) {
+    std::fs::create_dir_all(to).expect("made");
+    for item in std::fs::read_dir(from).expect("listed") {
+        let item = item.expect("an item");
+        if item.file_type().expect("a type").is_dir() {
+            register_copied(&item.path(), &to.join(item.file_name()));
+        } else {
+            std::fs::copy(item.path(), to.join(item.file_name())).expect("copied");
+        }
+    }
+}
+
+/// The register's directory in `at` taken away, and `from` put in its
+/// place whole.
+fn register_put_back(at: &Path, from: &Path) {
+    let root = at.join("atomos.project.register");
+    std::fs::remove_dir_all(&root).expect("taken away");
+    register_copied(from, &root);
+}
+
+/// Verifies: the brief registerbegunsealed, the addendum of 2026-12-30
+/// 03:37 (the second fresh reader of 0r, finding 2). Technique:
+/// state-transition. Oracle: specification.
+///
+/// The register put back from before an administrator's removal -- Carl
+/// granted `full` by the recovery key, then Carl's own removal, the register
+/// copied between -- is refused by every command that signs, never read:
+/// the vault keeps the register's checkpoint after the removal, which the
+/// removal's own command kept there once it logged it. Brought back, the
+/// register is read and written again.
+#[test]
+fn a_register_put_back_from_before_a_removal_is_refused_never_read() {
+    let at = administered_project("putback", "");
+    let paper = at.join("paper.txt").display().to_string();
+    let (ok, said) = run(
+        &at,
+        &["key", "create", "recovery", "--recovery-key-file", &paper],
+        &[PHRASE],
+    );
+    assert!(ok, "{said}");
+    let (ok, said) = admit_machine(&at, "laptop", "endpoint");
+    assert!(ok, "{said}");
+    let carl = at.join(".carl/id_atomos");
+    common::asks(&at, &carl, "carl", PHRASE);
+    let fingerprint = opened(&carl).public().expect("public").fingerprint();
+    let (ok, said) = run(
+        &at,
+        &[
+            "admin",
+            "add",
+            "carl",
+            "--recovery",
+            "--recovery-key-file",
+            &paper,
+            "--right=full",
+            "--fingerprint",
+            &fingerprint,
+        ],
+        &[PHRASE],
+    );
+    assert!(ok && said.contains("logs the grant"), "{said}");
+    let root = at.join("atomos.project.register");
+    let before = at.join("register-before-the-removal");
+    register_copied(&root, &before);
+    let (ok, said) = common::run_as(&at, &carl, &["admin", "remove", "carl"], &[PHRASE]);
+    assert!(ok && said.contains("logs the removal"), "{said}");
+    assert_eq!(register(&at).entries.len(), 5);
+    let newest = at.join("register-newest");
+    register_copied(&root, &newest);
+
+    register_put_back(&at, &before);
+    assert_eq!(register(&at).entries.len(), 4);
+    let unchanged = files(&at);
+    for verb in ["lock", "unlock"] {
+        let (ok, said) = decided(&at, verb, "laptop");
+        assert!(
+            !ok && said.contains("the register of office is refused as it is held to the highest")
+                && said.contains(
+                    "the register shown holds 4 acts, and the highest checkpoint of it held 5: a \
+                     copy of it older than its newest acts was put back, which undoes them"
+                ),
+            "{said}"
+        );
+    }
+    assert_eq!(files(&at), unchanged);
+    assert_eq!(register(&at).entries.len(), 4);
+
+    register_put_back(&at, &newest);
+    let (ok, said) = decided(&at, "lock", "laptop");
+    assert!(ok, "{said}");
+    assert_eq!(standing_of(&at, "laptop"), Standing::Locked);
+}
+
+/// The bytes of the key files of `key`, an administrator's key in `at`, and
+/// whether the key before and one being put in place are kept beside it.
+fn key_files(key: &Path) -> (Vec<u8>, bool, bool) {
+    let beside = |suffix: &str| {
+        let mut name = key.as_os_str().to_owned();
+        name.push(suffix);
+        std::path::PathBuf::from(name).exists()
+    };
+    (
+        std::fs::read(key).expect("the key"),
+        beside(".previous"),
+        beside(".renewing"),
+    )
+}
+
+/// Verifies: the brief registerbegunsealed, item 2 (the coordinator's
+/// passphrase rule; the self-review's finding 1), and the coordinator's
+/// ruling of 2026-12-31 on its review, option (a). Technique:
+/// decision-table. Oracle: decision 0096, decision 0379 item 15.
+///
+/// An administrator without `full` the register lists -- Carl, granted
+/// `lock` by the recovery key -- removing that entry or renewing that key
+/// with Carl's own key is refused before anything is written: the key does
+/// not open the vault that keeps the register's seed, so the act could not
+/// be logged, and a key put away would stay listed. Each refusal names the
+/// key and says that nothing was changed, and ends there: no command logs
+/// such an act yet, and no roadmap row is a step a person can take
+/// (clarity-r72 N72-3). The register, the vault, the project's file and
+/// Carl's key stay as they were, and Carl is still listed.
+#[test]
+fn an_act_of_oneself_the_register_cannot_log_is_refused_before_anything_is_written() {
+    let at = administered_project("unlogged", "");
+    let paper = at.join("paper.txt").display().to_string();
+    let (ok, said) = run(
+        &at,
+        &["key", "create", "recovery", "--recovery-key-file", &paper],
+        &[PHRASE],
+    );
+    assert!(ok, "{said}");
+    let (ok, said) = admit_machine(&at, "laptop", "endpoint");
+    assert!(ok, "{said}");
+    let carl = at.join(".carl/id_atomos");
+    common::asks(&at, &carl, "carl", PHRASE);
+    let fingerprint = opened(&carl).public().expect("public").fingerprint();
+    let (ok, said) = run(
+        &at,
+        &[
+            "admin",
+            "add",
+            "carl",
+            "--recovery",
+            "--recovery-key-file",
+            &paper,
+            "--right=lock",
+            "--fingerprint",
+            &fingerprint,
+        ],
+        &[PHRASE],
+    );
+    assert!(ok && said.contains("logs the grant"), "{said}");
+    let entries = register(&at).entries.len();
+    let unchanged = (files(&at), key_files(&carl));
+    for (arguments, act) in [
+        (&["admin", "remove", "carl"][..], "your removal"),
+        (
+            &["key", "rotate", "administrator"][..],
+            "the renewal of your key",
+        ),
+    ] {
+        let (ok, said) = common::run_as(&at, &carl, arguments, &[PHRASE]);
+        // The refusal whole, to its end: the key, the act, that nothing was
+        // changed, and no word after.
+        let refusal = format!(
+            "the register of office lists your key {fingerprint}, and its acts are logged with \
+             the seed its vault keeps, which your key -- not `full`'s -- does not open: {act} \
+             could not be logged, so it is refused, and nothing was changed -- the key, the \
+             project's file, its vault and the register are as they were"
+        );
+        assert!(
+            !ok && said.lines().any(|line| line.trim_end().ends_with(&refusal)),
+            "{arguments:?}: {said}"
+        );
+        assert!(
+            (files(&at), key_files(&carl)) == unchanged,
+            "{arguments:?}: a file was written"
+        );
+        assert_eq!(register(&at).entries.len(), entries);
+    }
+    let (ok, said) = run(&at, &["admin", "list"], &[]);
+    assert!(ok && said.contains("carl"), "{said}");
+}
+
+/// Verifies: the brief registerbegunsealed, item 2 (the coordinator's
+/// passphrase rule: a read that cannot tell says exactly that and names
+/// the command that can). Technique: example. Oracle: specification.
+///
+/// An administrator without `full` -- Carl, appointed to `lock` where no
+/// device was admitted, so that the names the vault keeps in the clear keep
+/// no register's seed -- renewing that key, then removing that entry, with
+/// Carl's own key, which never opens the vault: whether a register was
+/// begun cannot be told without the vault, and each act says so, that it
+/// logged nothing in one, and that an owner's `atomos vault verify` tells
+/// -- a renewal finished after a run cut short with the new key in place
+/// among them.
+#[test]
+fn an_act_of_oneself_where_no_register_can_be_told_says_so_naming_what_tells() {
+    let at = administered_project("untold", "");
+    let carl = appointed(&at, "carl", "lock");
+    assert!(
+        !vault_names(&at).contains(&"register_checkpoint".to_owned()),
+        "{:?}",
+        vault_names(&at)
+    );
+    let renewing = at.join(".carl/id_atomos.renewing");
+    for (arguments, act, done) in [
+        (
+            &["key", "rotate", "administrator"][..],
+            "the renewal of your key",
+            "Key renewed",
+        ),
+        (
+            &["key", "rotate", "administrator"][..],
+            "the renewal of your key",
+            "Renewal finished, which a run cut short began",
+        ),
+        (&["admin", "remove", "carl"][..], "your removal", ""),
+    ] {
+        if done.starts_with("Renewal finished") {
+            // A run cut short after the new key was put in place, before
+            // the key being put in place was taken away.
+            std::fs::copy(&carl, &renewing).expect("left behind");
+        }
+        let (ok, said) = common::run_as(&at, &carl, arguments, &[PHRASE]);
+        assert!(
+            ok && said.contains(done)
+                && said.contains(
+                "began an admission register cannot be told without the administrator's key: \
+                 the names its vault keeps in the clear keep no register_checkpoint -- none \
+                 ever begun, or the name taken out of the vault"
+            ) && said.contains(&format!(
+                "a register's acts are logged with a key that opens the vault, and {act} logged \
+                 nothing in one -- an owner's `atomos vault verify`, which opens it, tells \
+                 whether its seal holds"
+            )),
+            "{arguments:?}: {said}"
+        );
+    }
+    let (ok, said) = run(&at, &["admin", "list"], &[]);
+    assert!(ok && !said.contains("carl"), "{said}");
+}
+
+/// Verifies: the coordinator's cut of 2026-12-29 (findings.tsv
+/// foldtrainp-0r-4; brief registerbegunsealed). Technique: error guessing.
+/// Oracle: specification.
+///
+/// The register's entries' names taken out of the vault's file by hand and
+/// the register's directory deleted -- whoever can write the project's
+/// directory can do both -- are never a project that keeps no register:
+/// every command that signs opens the vault, whose seal the names taken out
+/// broke, and refuses it, saying why -- `atomos device admit` begins no
+/// register in its place, `atomos device lock` and `atomos admin add`
+/// change nothing -- and nothing is written. With the directory still
+/// there, the names alone cannot tell it from a register begun with
+/// another vault; `atomos device admit` refuses it once the vault is open,
+/// for its broken seal (review 2, finding 1).
+#[test]
+fn names_edited_out_of_the_vault_and_the_register_deleted_begin_and_pass_nothing() {
+    let at = administered_project("editedout", "");
+    let (ok, said) = admit_machine(&at, "laptop", "endpoint");
+    assert!(ok, "{said}");
+    let vault = at.join("atomos.project.vault");
+    let text = std::fs::read_to_string(&vault).expect("the vault");
+    let edited: String = text
+        .lines()
+        .filter(|line| !line.starts_with("register_checkpoint"))
+        .flat_map(|line| [line, "\n"])
+        .collect();
+    assert_ne!(edited, text);
+    std::fs::write(&vault, edited).expect("edited");
+    let refused = |said: &str| {
+        said.contains(
+            "the project's vault is refused, and nothing of the admission register or the \
+             project ledger is read from it",
+        ) && said.contains("the vault does not match its own seal")
+    };
+    let files = administered_files(&at);
+    let (ok, said) = admit_machine(&at, "gw", "infrastructure");
+    assert!(!ok && refused(&said), "{said}");
+    assert_eq!(administered_files(&at), files);
+    std::fs::remove_dir_all(at.join("atomos.project.register")).expect("deleted");
+    let (ok, said) = admit_machine(&at, "gw", "infrastructure");
+    assert!(!ok && refused(&said), "{said}");
+    let (ok, said) = decided(&at, "lock", "laptop");
+    assert!(!ok && refused(&said), "{said}");
+    // Its rehearsal asks for no key, so opens no vault: the names alone
+    // cannot tell, and it says so, naming what tells.
+    let (ok, said) = run(&at, &["device", "lock", "-n", "laptop"], &[PHRASE]);
+    assert!(
+        !ok && said
+            .contains("began an admission register cannot be told without the administrator's key")
+            && said.contains("`atomos vault verify` tells which"),
+        "{said}"
+    );
+    assert!(!at.join("atomos.project.register").exists());
+    assert_eq!(administered_files(&at), files);
+}
+
+/// Verifies: the brief registerbegunsealed, its addendum realuse-r15-7.
+/// Technique: partition. Oracle: specification.
+///
+/// `atomos validate` after the register's first act calls none of the
+/// entries the command line keeps in the vault for itself an entry kept for
+/// nothing -- the register's seed and the checkpoint of it held, which the
+/// vault's commands refuse to delete -- and still names, by its name, an
+/// entry nobody refers to: each answer held whole to its golden (review 2,
+/// finding 3), so that any warning added or reworded shows.
+#[test]
+fn validate_calls_no_entry_the_command_line_keeps_one_kept_for_nothing() {
+    let at = administered_project("validated", "");
+    let (ok, said) = admit_machine(&at, "laptop", "endpoint");
+    assert!(ok, "{said}");
+    let names = vault_names(&at);
+    for kept in ["register_checkpoint", "register_checkpoint_held"] {
+        assert!(names.contains(&kept.to_owned()), "{names:?}");
+    }
+    let golden = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden/register");
+    let (ok, said) = run(&at, &["validate", "."], &[]);
+    assert!(ok, "{said}");
+    atomos_testkit::golden::held(
+        golden.join("validate-after-admit.txt"),
+        as_shown(&at, &said),
+    );
+    let (ok, said) = common::stored(
+        &at,
+        &["--yes", "vault", "set", "stale"],
+        (PHRASE, "a secret"),
+    );
+    assert!(ok, "{said}");
+    let (ok, said) = run(&at, &["validate", "."], &[]);
+    assert!(ok, "{said}");
+    atomos_testkit::golden::held(
+        golden.join("validate-with-an-entry-nobody-reads.txt"),
+        as_shown(&at, &said),
+    );
+}
+
+/// `said` in the project at `at` as its golden keeps it: the project's
+/// directory, which differs from run to run, as `<project>`, and each
+/// step's time, with the gap before it, as one `[..]`
+/// ([`atomos_terminal_text::transcript::time_as_field`]).
+fn as_shown(at: &Path, said: &str) -> String {
+    let directory = at.display().to_string();
+    said.lines()
+        .map(|line| {
+            atomos_terminal_text::transcript::time_as_field(&line.replace(&directory, "<project>"))
+                + "\n"
+        })
+        .collect()
 }
