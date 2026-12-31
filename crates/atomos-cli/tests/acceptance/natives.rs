@@ -55,7 +55,8 @@ const PROBES: [&str; 8] = [
 /// the device policy alone stands between a service and the TPM. Then
 /// each probe started again, once its file is there, and
 /// what it said read from the journal written after it, its exit and its
-/// reason, a line each.
+/// reason, a line each; and how often its manager started it again by
+/// itself since, which a start by hand counts from nought.
 const PROBED: &str = "set -e
 modprobe snd-aloop
 udevadm settle
@@ -81,6 +82,7 @@ for probe in chip-owned chip-unowned chip-unallowed listener player player-out t
   done
   said=$(journalctl -q -u $unit --after-cursor=\"$cursor\" -o cat | grep -m 1 'failed to open' || true)
   echo \"probe $probe $(systemctl show -p ExecMainStatus --value $unit) ${said:-opened}\"
+  echo \"restarted $probe $(systemctl show -p NRestarts --value $unit)\"
 done";
 
 /// What root asks as `keeper`, in its unit's own view of the files -- its
@@ -219,6 +221,17 @@ pub(crate) fn opens_its_devices_alone_and_writes_its_own_places_alone(at: &Path)
     refused("tpm-unallowed", "Operation not permitted");
     // And atomos's own unit opened it on the same start.
     held(&said, &["updates:anchor_indices"]);
+    // Steady, once its file is there: a probe that opens it ends well and
+    // is never started again by its manager; one a lock refuses is, by its
+    // unit's restart rule, as it fails.
+    for probe in ["listener", "player-out"] {
+        assert!(
+            probes
+                .lines()
+                .any(|line| line == format!("restarted {probe} 0")),
+            "{probe} was started again by its manager:\n{probes}"
+        );
+    }
 
     // Requirement M3.22: a service writes nothing but its runtime
     // directory and what it keeps -- and the memory its sandbox gives it
