@@ -2,9 +2,9 @@
 
 //! A machine's hypervisor, asked over its machine protocol, QMP, on a socket
 //! of the machine's own: the environment a test does things to (round 14,
-//! W3) -- its power button and its reset button, the cables of its cards --
-//! and, on the virtual clock, how far its clock is behind the host's
-//! (decision 0132).
+//! W3) -- its power button and its reset button, the cables of its cards, a
+//! disk whose writes fail (Q-499) -- and, on the virtual clock, how far its
+//! clock is behind the host's (decision 0132).
 //!
 //! Not a QMP library: the few commands this needs, each written out, and an
 //! answer read as a line that says `return` or `error`. Nothing here asserts.
@@ -18,6 +18,8 @@ use std::io::{BufRead as _, BufReader, Write as _};
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
+
+use crate::machine::Node;
 
 /// Why QEMU could not be asked, or did not do what it was asked.
 #[derive(Debug, thiserror::Error)]
@@ -86,6 +88,244 @@ pub enum Error {
         /// What was given.
         netdev: String,
     },
+    /// A share of failing writes that is none the failing disk makes:
+    /// one in fewer than two, which is every write ([`Failing::Every`]) or
+    /// none, or one in more than [`SHARE_LEAST`] allows.
+    #[error(
+        "one write in {one_in} is no share of a disk's writes; one in 2 to {} is",
+        SHARE_LEAST
+    )]
+    Share {
+        /// What was given.
+        one_in: u16,
+    },
+    /// Failing places that are none the failing disk makes: no sector, more
+    /// than [`SECTORS_MOST`], sectors no distance apart, or a last sector
+    /// past [`SECTOR_LAST`].
+    #[error(
+        "{count} sectors {apart} apart from sector {first} are no failing places of a disk; \
+         1 to {} sectors, 1 or more apart, the last at most sector {} are",
+        SECTORS_MOST,
+        SECTOR_LAST
+    )]
+    Sectors {
+        /// The first sector given.
+        first: u64,
+        /// The distance given.
+        apart: u64,
+        /// How many were given.
+        count: u16,
+    },
+}
+
+/// Which writes of a disk fail, as a disk failing in its hardware fails
+/// them: answered with an I/O error (`EIO`), what is read from it read as
+/// it is. The failing disk is QEMU's `blkdebug`, put beneath the disk's
+/// format, outside the machine: nothing in the machine injects anything
+/// (the projectfailures study's report §4.2; Q-499).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Failing {
+    /// Every write.
+    Every,
+    /// About one write in every `n`, the others written: a disk whose
+    /// medium takes some writes and not others. Spread over a cycle of
+    /// [`SHARE_CYCLE`] writes by a fixed hash of each write's place in it,
+    /// the same in every run: a write sent again after a
+    /// fixed number of others meets a failing place a few times running at
+    /// most, where a cycle of `n` would fail it every time it comes round
+    /// (writefaultbound's first run: one in three by a cycle of three
+    /// failed the same blocks a thousand times over).
+    OneIn(u16),
+    /// Every write that touches one of `count` sectors of 512 bytes,
+    /// `apart` sectors from one another from `first` on; every other write
+    /// taken: a disk whose medium has gone bad at fixed places. A block
+    /// placed on such a place fails each time it is written there, and a
+    /// disk whose bad places are not its labels' answers OpenZFS's probe
+    /// of it, which writes only there (writefaultbound's fix round).
+    Sectors {
+        /// The first failing sector.
+        first: u64,
+        /// The sectors from one failing sector to the next, 1 or more.
+        apart: u64,
+        /// How many sectors fail, 1 to [`SECTORS_MOST`].
+        count: u16,
+    },
+}
+
+/// The most sectors [`Failing::Sectors`] fails: each is a rule of its own
+/// that `blkdebug` holds against every write.
+pub const SECTORS_MOST: u16 = 256;
+
+/// The last sector [`Failing::Sectors`] fails: `blkdebug` takes a sector's
+/// place in bytes as a signed 64-bit number.
+pub const SECTOR_LAST: u64 = i64::MAX.unsigned_abs() / 512;
+
+/// The writes [`Failing::OneIn`]'s places come round in: 251, a prime, so
+/// that no number of writes between two of one block's but a multiple of
+/// it brings the block back to its place.
+pub const SHARE_CYCLE: u16 = 251;
+
+/// The least share [`Failing::OneIn`] makes, one write in 16: 13 of
+/// [`SHARE_CYCLE`]'s places fail, and every share up to it fails between
+/// half and twice its places.
+pub const SHARE_LEAST: u16 = 16;
+
+/// Whether the write at `place` of [`SHARE_CYCLE`]'s -- 1 to 251 -- fails
+/// where one in `one_in` does: where a 32-bit integer hash of the place
+/// (Chris Wellons's `lowbias32`, two multiplications between three
+/// shifts, which spread neighbouring places apart) is a multiple of
+/// `one_in`.
+fn fails_at(place: u16, one_in: u16) -> bool {
+    let mut mixed = u32::from(place);
+    mixed ^= mixed >> 16;
+    mixed = mixed.wrapping_mul(0x7feb_352d);
+    mixed ^= mixed >> 15;
+    mixed = mixed.wrapping_mul(0x846c_a68b);
+    mixed ^= mixed >> 16;
+    one_in != 0 && mixed % u32::from(one_in) == 0
+}
+
+impl Failing {
+    /// Its rules, as `blkdebug`'s options say them: every write's event
+    /// (`pwritev`) arms the rule of the state the disk is in -- each of
+    /// [`SHARE_CYCLE`]'s places a state, moved on by every write in turn.
+    /// A rule armed stays armed until another is, so at a place that
+    /// takes its write a rule that injects nothing is armed (an `errno` of
+    /// 0, which `blkdebug` passes over), and at a failing one the error.
+    /// Failing sectors are rules of no state, each armed by every write
+    /// and failing those that touch its sector.
+    fn rules(self) -> Result<String, Error> {
+        const EIO: u8 = 5;
+        let one_in = match self {
+            Self::Every => {
+                return Ok(format!(
+                    r#""inject-error":[{{"event":"pwritev","iotype":"write","errno":{EIO}}}]"#
+                ));
+            }
+            Self::OneIn(one_in) if !(2..=SHARE_LEAST).contains(&one_in) => {
+                return Err(Error::Share { one_in });
+            }
+            Self::OneIn(one_in) => one_in,
+            Self::Sectors {
+                first,
+                apart,
+                count,
+            } => {
+                let last = u64::from(count.saturating_sub(1))
+                    .checked_mul(apart)
+                    .and_then(|span| first.checked_add(span));
+                if apart == 0
+                    || !(1..=SECTORS_MOST).contains(&count)
+                    || last.is_none_or(|last| last > SECTOR_LAST)
+                {
+                    return Err(Error::Sectors {
+                        first,
+                        apart,
+                        count,
+                    });
+                }
+                let sectors: Vec<String> = (0..u64::from(count))
+                    .map(|nth| {
+                        format!(
+                            r#"{{"event":"pwritev","iotype":"write","errno":{EIO},"sector":{}}}"#,
+                            first + nth * apart
+                        )
+                    })
+                    .collect();
+                return Ok(format!(r#""inject-error":[{}]"#, sectors.join(",")));
+            }
+        };
+        let places = 1..=SHARE_CYCLE;
+        let moved: Vec<String> = places
+            .clone()
+            .map(|place| {
+                format!(
+                    r#"{{"event":"pwritev","state":{place},"new_state":{}}}"#,
+                    place % SHARE_CYCLE + 1
+                )
+            })
+            .collect();
+        let armed: Vec<String> = places
+            .map(|place| {
+                format!(
+                    r#"{{"event":"pwritev","state":{place},"iotype":"write","errno":{}}}"#,
+                    if fails_at(place, one_in) { EIO } else { 0 }
+                )
+            })
+            .collect();
+        Ok(format!(
+            r#""set-state":[{}],"inject-error":[{}]"#,
+            moved.join(","),
+            armed.join(",")
+        ))
+    }
+}
+
+/// What QMP is told to delete the `disk`th disk's failing disk.
+fn deleted(disk: usize) -> String {
+    format!(
+        r#"{{"execute":"blockdev-del","arguments":{{"node-name":"{}"}}}}"#,
+        Node::Failing.of(disk)
+    )
+}
+
+/// What QMP is told to make the `disk`th disk's writes fail as `failing`
+/// says, or, for none, to give the disk back as it was: the failing disk
+/// added over the disk's file and put beneath its format in the file's
+/// place -- the format's node opened again on it, which the block layer
+/// does atomically --; and the file put back beneath the format, and the
+/// failing disk deleted.
+fn failing_told(disk: usize, failing: Option<Failing>) -> Result<Vec<String>, Error> {
+    let format = Node::Format.of(disk);
+    let file = Node::File.of(disk);
+    let failed = Node::Failing.of(disk);
+    let beneath = |child: &str| {
+        format!(
+            r#"{{"execute":"blockdev-reopen","arguments":{{"options":[{{"driver":"raw","node-name":"{format}","file":"{child}"}}]}}}}"#
+        )
+    };
+    Ok(match failing {
+        Some(failing) => vec![
+            format!(
+                r#"{{"execute":"blockdev-add","arguments":{{"driver":"blkdebug","node-name":"{failed}","image":"{file}",{}}}}}"#,
+                failing.rules()?
+            ),
+            beneath(&failed),
+        ],
+        None => vec![beneath(&file), deleted(disk)],
+    })
+}
+
+/// Make the writes of the machine's `disk`th disk -- in the order its
+/// disks were given -- fail as `failing` says, at once, or, for none, end
+/// them: the disk given back whole. Each write that failed stays unwritten.
+/// A disk of the raw format whose writes are kept, as every member of a
+/// pool is: QEMU refuses a qcow2 image, whose backing file the act would
+/// have to name, and a disk whose writes are thrown away, whose nodes
+/// nothing names. Where QEMU refuses to put the failing disk in place, it
+/// is deleted again, so that the act can be asked anew.
+///
+/// # Errors
+///
+/// When QEMU cannot be asked, or refuses: a disk that is not there, or of
+/// another kind; failing writes asked of a disk whose writes already fail,
+/// or ended where none do -- the refusal said, or, where the failing disk
+/// added could not be deleted again either, that. [`Error::Share`] for a
+/// share that is none, and [`Error::Sectors`] for failing sectors that are
+/// none, before QEMU is asked.
+pub fn writes_failing(socket: &Path, disk: usize, failing: Option<Failing>) -> Result<(), Error> {
+    let told = failing_told(disk, failing)?;
+    let mut qmp = Qmp::connect(socket)?;
+    for (step, command) in told.iter().enumerate() {
+        if let Err(refused) = qmp.execute(command) {
+            // The failing disk added (the first step) but not put in place.
+            if failing.is_some() && step > 0 {
+                qmp.execute(&deleted(disk))?;
+            }
+            return Err(refused);
+        }
+    }
+    Ok(())
 }
 
 /// A connection to a machine's QMP socket, ready for commands: for those the
@@ -409,7 +649,10 @@ mod tests {
     use std::os::unix::net::UnixListener;
     use std::time::Duration;
 
-    use super::{Error, Qmp, behind, behind_in, cable, named, paused, reset};
+    use super::{
+        Error, Failing, Qmp, SECTOR_LAST, SECTORS_MOST, SHARE_CYCLE, SHARE_LEAST, behind,
+        behind_in, cable, failing_told, fails_at, named, paused, reset, writes_failing,
+    };
 
     #[test]
     #[expect(
@@ -800,6 +1043,274 @@ mod tests {
         let nowhere = std::path::Path::new("/nonexistent/qmp.sock");
         let why = reset(nowhere).expect_err("no QEMU there").to_string();
         assert!(why.starts_with("QMP at /nonexistent/qmp.sock: "), "{why}");
+    }
+
+    /// Verifies: Q-499 -- a disk's writes fail from outside the machine,
+    /// every one or about one in `n`, and the disk is given back whole.
+    /// Technique: partition (every write, a share, the end; a share that
+    /// is none). Oracle: specification: QEMU 10.0's `blkdebug` and
+    /// `blockdev-reopen`, whose rules were measured to fail exactly these
+    /// writes (writefaultbound's report: every write failed, reads
+    /// answered; the writes of failing places failed, in turn, with a rule
+    /// of `errno` 0 armed between; writes answered once given back).
+    #[test]
+    fn a_disk_s_writes_fail_every_one_or_one_in_n_and_end_with_the_disk_whole() {
+        let reopened = |child: &str| {
+            format!(
+                r#"{{"execute":"blockdev-reopen","arguments":{{"options":[{{"driver":"raw","node-name":"disk2-format","file":"{child}"}}]}}}}"#
+            )
+        };
+        assert_eq!(
+            failing_told(2, Some(Failing::Every)).expect("told"),
+            [
+                r#"{"execute":"blockdev-add","arguments":{"driver":"blkdebug","node-name":"disk2-failing","image":"disk2-file","inject-error":[{"event":"pwritev","iotype":"write","errno":5}]}}"#.to_owned(),
+                reopened("disk2-failing"),
+            ]
+        );
+        // A share: each place moved on to the next, the last to the first,
+        // and each place's rule its own, an error where it fails.
+        let told = failing_told(2, Some(Failing::OneIn(3))).expect("told");
+        let added = told.first().expect("the failing disk added");
+        assert!(
+            added.starts_with(
+                r#"{"execute":"blockdev-add","arguments":{"driver":"blkdebug","node-name":"disk2-failing","image":"disk2-file","set-state":[{"event":"pwritev","state":1,"new_state":2},"#
+            ),
+            "{added}"
+        );
+        for place in 1..=SHARE_CYCLE {
+            let moved = format!(
+                r#"{{"event":"pwritev","state":{place},"new_state":{}}}"#,
+                if place == SHARE_CYCLE { 1 } else { place + 1 }
+            );
+            let armed = format!(
+                r#"{{"event":"pwritev","state":{place},"iotype":"write","errno":{}}}"#,
+                if fails_at(place, 3) { 5 } else { 0 }
+            );
+            assert!(added.contains(&moved) && added.contains(&armed), "{place}");
+        }
+        assert_eq!(told.get(1), Some(&reopened("disk2-failing")));
+        assert_eq!(
+            failing_told(2, None).expect("told"),
+            [
+                reopened("disk2-file"),
+                r#"{"execute":"blockdev-del","arguments":{"node-name":"disk2-failing"}}"#
+                    .to_owned(),
+            ]
+        );
+        // One in two to one in 16 are shares; one in one or none, and one
+        // in 17, are none the cycle makes, refused before QEMU is asked.
+        assert!(failing_told(0, Some(Failing::OneIn(2))).is_ok());
+        assert!(failing_told(0, Some(Failing::OneIn(SHARE_LEAST))).is_ok());
+        let nowhere = std::path::Path::new("/nonexistent/qmp.sock");
+        for one_in in [0, 1, SHARE_LEAST + 1] {
+            assert_eq!(
+                writes_failing(nowhere, 0, Some(Failing::OneIn(one_in)))
+                    .map_err(|error| error.to_string()),
+                Err(format!(
+                    "one write in {one_in} is no share of a disk's writes; one in 2 to 16 is"
+                ))
+            );
+        }
+    }
+
+    /// Verifies: Q-499 -- a disk's writes fail where they touch its bad
+    /// sectors, each a rule of its own, and failing places that are none
+    /// are refused before QEMU is asked. Technique: boundary (one sector,
+    /// the most, the last sector there is; none, one more than the most,
+    /// no distance, a span past the last sector or past 64 bits). Oracle:
+    /// specification: QEMU 10.0's `blkdebug` rule options `sector` (in
+    /// sectors of 512 bytes) and its signed 64-bit offset.
+    #[test]
+    fn a_disk_s_writes_fail_at_its_bad_sectors_and_places_that_are_none_are_refused() {
+        let added = |rules: &str| {
+            format!(
+                r#"{{"execute":"blockdev-add","arguments":{{"driver":"blkdebug","node-name":"disk1-failing","image":"disk1-file","inject-error":[{rules}]}}}}"#
+            )
+        };
+        let rule = |sector: u64| {
+            format!(r#"{{"event":"pwritev","iotype":"write","errno":5,"sector":{sector}}}"#)
+        };
+        let failing = |first, apart, count| {
+            failing_told(
+                1,
+                Some(Failing::Sectors {
+                    first,
+                    apart,
+                    count,
+                }),
+            )
+        };
+        let three = failing(4096, 2048, 3).expect("told");
+        assert_eq!(
+            three.first(),
+            Some(&added(&[rule(4096), rule(6144), rule(8192)].join(",")))
+        );
+        assert_eq!(three.len(), 2);
+        assert_eq!(
+            failing(0, 1, 1).expect("told").first(),
+            Some(&added(&rule(0)))
+        );
+        let most = failing(SECTOR_LAST - u64::from(SECTORS_MOST - 1), 1, SECTORS_MOST);
+        let most = most.expect("told");
+        let told = most.first().expect("added");
+        assert!(
+            told.ends_with(&format!("{}]}}}}", rule(SECTOR_LAST))),
+            "{told}"
+        );
+        assert_eq!(
+            told.matches(r#""sector":"#).count(),
+            usize::from(SECTORS_MOST)
+        );
+        // None: no sector, one more than the most, no distance, a last
+        // sector past the last there is, a span past 64 bits.
+        let nowhere = std::path::Path::new("/nonexistent/qmp.sock");
+        for (first, apart, count) in [
+            (4096, 2048, 0),
+            (0, 1, SECTORS_MOST + 1),
+            (4096, 0, 2),
+            (SECTOR_LAST, 1, 2),
+            (0, u64::MAX, 3),
+            (u64::MAX, 1, 2),
+        ] {
+            assert_eq!(
+                writes_failing(
+                    nowhere,
+                    1,
+                    Some(Failing::Sectors {
+                        first,
+                        apart,
+                        count,
+                    })
+                )
+                .map_err(|error| error.to_string()),
+                Err(format!(
+                    "{count} sectors {apart} apart from sector {first} are no failing places \
+                     of a disk; 1 to 256 sectors, 1 or more apart, the last at most sector \
+                     18014398509481983 are"
+                ))
+            );
+        }
+    }
+
+    /// Verifies: Q-499 -- a share of failing writes is about the share
+    /// asked, and a write sent again after a fixed number of others, as
+    /// OpenZFS sends a failed block again, meets a failing place a few
+    /// times running at most. Technique: exhaustive (every share, every
+    /// place of the cycle, every distance up to 64 writes). Oracle:
+    /// specification: between half and twice the share asked, at least
+    /// one place failing and one taking its write; and no run of failing
+    /// places longer than 13 along any such distance -- what a fair coin
+    /// of one in two meets in 251 times 64 tries (writefaultbound's first
+    /// run: a cycle of three failed one block 1,124 times running).
+    #[test]
+    fn a_share_of_failing_writes_is_the_share_asked_and_meets_no_write_sent_again_every_time() {
+        let cycle = u32::from(SHARE_CYCLE);
+        for one_in in 2..=SHARE_LEAST {
+            let failing = u32::try_from(
+                (1..=SHARE_CYCLE)
+                    .filter(|place| fails_at(*place, one_in))
+                    .count(),
+            )
+            .expect("a count of places");
+            let share = u32::from(one_in);
+            assert!(
+                failing >= 1 && failing < cycle,
+                "one in {one_in}: {failing} of {cycle}"
+            );
+            assert!(
+                failing * share * 2 >= cycle && failing * share <= cycle * 2,
+                "one in {one_in}: {failing} of {cycle}"
+            );
+            for distance in 1..=64 {
+                for start in 1..=SHARE_CYCLE {
+                    let mut place = start;
+                    let mut running = 0;
+                    while fails_at(place, one_in) && running < SHARE_CYCLE {
+                        running += 1;
+                        place = (place - 1 + distance) % SHARE_CYCLE + 1;
+                    }
+                    assert!(
+                        running <= 13,
+                        "one in {one_in}, every {distance} writes from {start}: {running}"
+                    );
+                }
+            }
+        }
+    }
+
+    /// Verifies: Q-499 -- the failing disk is put in place and taken out by
+    /// QMP's commands in their order on one connection, a refusal ends the
+    /// act where QEMU refused, and a failing disk added but refused its
+    /// place is deleted again -- its own refusal said where that is refused
+    /// too. Technique: scenario, fault-injection. Oracle: specification.
+    #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
+    fn a_disk_s_failing_writes_are_told_in_order_and_a_refusal_ends_the_act() {
+        // QEMU's side, played: four connections, each command answered as
+        // its list says, in turn.
+        let answered = "{\"return\": {}}\n";
+        let refused = "{\"error\": {\"class\": \"GenericError\", \"desc\": \"refused\"}}\n";
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let socket = directory.path().join("qmp.sock");
+        let listener = UnixListener::bind(&socket).expect("bound");
+        let qemu = std::thread::spawn(move || {
+            let mut heard = Vec::new();
+            for answers in [
+                &[answered, answered, answered][..],
+                &[answered, refused][..],
+                &[answered, answered, refused, answered][..],
+                &[answered, answered, refused, refused][..],
+            ] {
+                let (stream, _) = listener.accept().expect("connected");
+                let mut writer = stream.try_clone().expect("cloned");
+                let mut reader = BufReader::new(stream);
+                writer
+                    .write_all(b"{\"QMP\": {\"version\": {}}}\n")
+                    .expect("greeted");
+                let mut told = Vec::new();
+                for answer in answers {
+                    let mut line = String::new();
+                    reader.read_line(&mut line).expect("heard");
+                    told.push(line.trim_end().to_owned());
+                    writer.write_all(answer.as_bytes()).expect("said");
+                }
+                heard.push(told);
+            }
+            heard
+        });
+        let every = failing_told(1, Some(Failing::Every)).expect("told");
+        let back = failing_told(1, None).expect("told");
+        writes_failing(&socket, 1, Some(Failing::Every)).expect("failing");
+        let not_back = writes_failing(&socket, 1, None).expect_err("refused");
+        let not_placed = writes_failing(&socket, 1, Some(Failing::Every)).expect_err("refused");
+        let not_deleted = writes_failing(&socket, 1, Some(Failing::Every)).expect_err("refused");
+        // Each refused where QEMU refused it, said as QEMU said it.
+        for (refusal, at) in [
+            (&not_back, "blockdev-reopen"),
+            (&not_placed, "blockdev-reopen"),
+            (&not_deleted, "blockdev-del"),
+        ] {
+            let said = refusal.to_string();
+            assert!(
+                said.starts_with(&format!("QMP refused {{\"execute\":\"{at}\""))
+                    && said.ends_with("\"desc\": \"refused\"}}"),
+                "{said}"
+            );
+        }
+        let capabilities = "{\"execute\":\"qmp_capabilities\"}".to_owned();
+        let mut placed = vec![capabilities.clone()];
+        placed.extend(every);
+        let mut deleted_again = placed.clone();
+        deleted_again.extend(back.last().cloned());
+        let mut not_given_back = vec![capabilities];
+        not_given_back.extend(back.first().cloned());
+        assert_eq!(
+            qemu.join().expect("QEMU's side"),
+            [placed, not_given_back, deleted_again.clone(), deleted_again]
+        );
     }
 
     #[test]
