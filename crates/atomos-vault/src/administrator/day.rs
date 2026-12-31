@@ -6,16 +6,18 @@
 
 use std::time::SystemTime;
 
-use jiff::Span;
-use jiff::civil::{Date, date};
+use jiff::civil::{Date, DateTime, date};
+use jiff::{SignedDuration, Span};
 
 use super::Error;
 
-/// The seconds a day has, as Unix time counts them.
-const SECONDS: i64 = 24 * 60 * 60;
-
 /// The first day the count of days starts from.
 const EPOCH: Date = date(1970, 1, 1);
+
+/// Its first moment, 1970-01-01T00:00:00 in UTC, which a moment's seconds
+/// count from: civil, jiff's `civil::DateTime`, whose calendar holds
+/// 9999's last day whole, where jiff's instants end a day short of it.
+const MIDNIGHT: DateTime = EPOCH.at(0, 0, 0, 0);
 
 /// A day: what an administrator's entry says it was made and expires on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -39,10 +41,19 @@ impl Day {
         Self::of(SystemTime::now())
     }
 
-    /// The day the moment `seconds` after 1970 falls on, at UTC.
+    /// The day the moment `seconds` after 1970 falls on, at UTC. jiff's
+    /// calendar says it (decision 0107); a moment beyond the calendar's
+    /// years, -9999 to 9999, falls on a day before every day of it, or
+    /// after every one, as the count of days it falls on was: a moment of
+    /// the year 50000 falls after any day an entry can expire on.
     #[must_use]
     pub fn at(seconds: i64) -> Self {
-        Self(seconds.div_euclid(SECONDS))
+        MIDNIGHT
+            .checked_add(SignedDuration::from_secs(seconds))
+            .map_or(
+                Self(if seconds < 0 { i64::MIN } else { i64::MAX }),
+                |moment| Self(number(moment.date())),
+            )
     }
 
     /// The same date `years` later: the 29th of February, in a year without
@@ -137,7 +148,11 @@ fn civil(number: i64) -> Date {
 mod tests {
     use std::time::{Duration, SystemTime};
 
-    use super::{Day, SECONDS};
+    use super::Day;
+
+    /// The seconds a day has, as Unix time counts them: what the tests count
+    /// a moment's day by.
+    const SECONDS: i64 = 24 * 60 * 60;
 
     fn day(written: &str) -> Day {
         written.parse().expect("a date")
@@ -253,6 +268,26 @@ mod tests {
         assert_eq!(Day::of(before), day("1969-12-31"));
         assert_eq!(Day::at(SECONDS - 1), day("1970-01-01"));
         assert_eq!(Day::at(SECONDS), day("1970-01-02"));
+    }
+
+    /// Verifies: REQ-VAULT-200, M3.376. Technique: boundary. Oracle:
+    /// specification, jiff's calendar of years -9999 to 9999. The last
+    /// second of 9999 falls on its last day; the next, and a moment
+    /// 10^12 seconds on, fall after every day an entry can expire on, and
+    /// one 10^12 seconds before 1970 before every one, as a count of days
+    /// orders them.
+    #[test]
+    fn a_moment_beyond_the_calendar_falls_after_or_before_every_day_of_it() {
+        let last = 253_402_300_799;
+        assert_eq!(Day::at(last), day("9999-12-31"));
+        for later in [last + 1, 1_000_000_000_000, i64::MAX] {
+            assert_eq!(Day::at(later), Day(i64::MAX), "{later}");
+            assert!(Day::at(later) > day("9999-12-31"), "{later}");
+        }
+        for earlier in [-1_000_000_000_000, i64::MIN] {
+            assert_eq!(Day::at(earlier), Day(i64::MIN), "{earlier}");
+            assert!(Day::at(earlier) < day("0000-01-01"), "{earlier}");
+        }
     }
 
     /// Verifies: decision 0060. Technique: example. Oracle: specification.

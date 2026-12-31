@@ -179,10 +179,13 @@ fn entered(root: &Path) -> Result<BTreeMap<String, Day>, Error> {
         .lines()
         .filter_map(|line| {
             let (commit, seconds) = line.split_once(' ')?;
-            let seconds: i64 = seconds.parse().ok()?;
+            // The day the commit was written on, in UTC, by jiff's
+            // calendar (decision 0107); a time jiff holds no instant of is
+            // no time git wrote.
+            let moment = jiff::Timestamp::from_second(seconds.parse().ok()?).ok()?;
             Some((
                 commit.to_owned(),
-                Day::from_unix_days(seconds.div_euclid(86_400)),
+                Day::from(jiff::tz::Offset::UTC.to_datetime(moment).date()),
             ))
         })
         .collect();
@@ -217,7 +220,7 @@ fn names(text: &str) -> Vec<String> {
 /// written to `log`; how the job comes out.
 #[must_use]
 pub fn run(root: &Path, log: File, named: Option<&str>) -> Outcome {
-    let (lines, outcome) = said(root, named, crate::rules::today());
+    let (lines, outcome) = said(root, named, crate::verdict::today());
     crate::run::written(log, &lines);
     outcome
 }
@@ -303,7 +306,7 @@ pub fn for_run(root: &Path, plan: &Plan, named: Option<&str>) -> Result<Vec<Left
     if leaving(plan).is_empty() {
         return Ok(Vec::new());
     }
-    left_out(root, named, crate::rules::today())
+    left_out(root, named, crate::verdict::today())
 }
 
 /// The value of [`VARIABLE`] for `left`: libtest's words, one a line.

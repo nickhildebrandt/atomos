@@ -9,10 +9,10 @@
 //!
 //! Only the encoding and its decoder are here: the writer and the editor
 //! date every entry FAT's epoch ([`crate::entry::DATE`]), as firmware takes
-//! a date and the same on every volume. Turning a moment of the clock into
-//! a stamp comes with the first part that writes real dates, over
-//! `atomos-calendar`, which the trusted list's port brings, not a count of
-//! days of its own.
+//! a date and the same on every volume. Which dates a month has is jiff's
+//! calendar's to say, the one calendar (decision 0107), not a month table
+//! of this crate's; turning a moment of the clock into a stamp comes with
+//! the first part that writes real dates, over the same calendar.
 
 /// A moment FAT holds, in the local time it is written in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -58,11 +58,15 @@ impl Stamp {
         let hour = u8::try_from(time >> 11).ok()?;
         let minute = u8::try_from((time >> 5) & 0x3F).ok()?;
         let second = u8::try_from((time & 0x1F) * 2).ok()?;
-        let valid = (1..=12).contains(&month)
-            && (1..=days_in(year, month)).contains(&day)
-            && hour <= 23
-            && minute <= 59
-            && second <= 58;
+        // A date jiff's calendar has: none for a month nought or past 12,
+        // a day nought, or a day its month lacks.
+        let dated = jiff::civil::Date::new(
+            i16::try_from(year).ok()?,
+            i8::try_from(month).ok()?,
+            i8::try_from(day).ok()?,
+        )
+        .is_ok();
+        let valid = dated && hour <= 23 && minute <= 59 && second <= 58;
         valid.then_some(Self {
             year,
             month,
@@ -71,18 +75,6 @@ impl Stamp {
             minute,
             second,
         })
-    }
-}
-
-/// How many days the month has.
-fn days_in(year: u16, month: u8) -> u8 {
-    match month {
-        2 if year.is_multiple_of(4) && (!year.is_multiple_of(100) || year.is_multiple_of(400)) => {
-            29
-        }
-        2 => 28,
-        4 | 6 | 9 | 11 => 30,
-        _ => 31,
     }
 }
 

@@ -2175,6 +2175,7 @@ dependencies = [
  "atomos-error",
  "atomos-syscall-process",
  "atomos-testkit",
+ "jiff",
  "proptest",
  "tempfile",
  "thiserror",
