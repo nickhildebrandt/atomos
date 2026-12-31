@@ -1052,6 +1052,7 @@ dependencies = [
  "atomos-tsv",
  "atomos-unit-file",
  "atomos-uri",
+ "atomos-vault",
  "atomos-yaml",
  "jiff",
  "serde",

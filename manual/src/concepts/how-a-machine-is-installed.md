@@ -307,12 +307,12 @@ each machine's file by name, `--settings gw01=gw01.yaml --settings
 files=files.yaml`, and writes a disk or an image file.
 
 The firmware starts one systemd-boot from the medium, so every machine's
-firmware has to trust it. Each machine trusts what the project's Secure
-Boot db key signed: `atomos init` makes that key pair once, in the
-project's keys directory, `atomos.project.keys/`, and every machine of the
-project is signed with it there. A machine whose image that key did not sign
-is refused before anything is written, and the message names its image and
-the certificate.
+firmware has to trust it. Each machine trusts what the db key of the
+project's Secure Boot key set signed: `atomos init` makes that set once,
+in the project's keys directory, `atomos.project.keys/`, and every machine
+of the project is signed with it there. A machine whose image that key did
+not sign is refused before anything is written, and the message names its
+image and the certificate.
 
 The medium holds:
 

@@ -405,14 +405,23 @@ fn steps_its_test_takes(example: Example, source: &Path, answers: &[Answer]) -> 
 }
 
 /// The steps that give the build of `example`, whose files are at
-/// `source`, its keys -- as a checkout holds none: the project's one Secure
-/// Boot db key, made once in its keys (REQ-SIGN-62), and the two PCR policy
-/// keys of each machine it builds.
+/// `source`, its keys -- as a checkout holds none: the project's first
+/// Secure Boot key set, made once in its keys (REQ-SIGN-62, crypto-policy
+/// section 3.6), its PK and KEK into the vault its first administrator's
+/// admission makes, and the two PCR policy keys of each machine it builds.
 fn keys_made(example: Example, source: &Path) -> Vec<CheckoutStep> {
-    let mut steps = vec![CheckoutStep::atomos(
-        &["key", "create", "secure-boot-db"],
-        false,
-    )];
+    // The vault the key set's PK and KEK are kept in (crypto-policy
+    // section 3.6): an operated example's is made before, by its operation.
+    let mut steps: Vec<CheckoutStep> = example
+        .operation()
+        .is_none()
+        .then_some(CheckoutStep::Admitted)
+        .into_iter()
+        .collect();
+    steps.push(CheckoutStep::atomos(
+        &["key", "create", "secure-boot"],
+        true,
+    ));
     for (machine, _) in built_machines(example, source) {
         steps.push(CheckoutStep::atomos(
             &["key", "create", "pcr-policy", "--machine", &machine],

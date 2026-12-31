@@ -12,7 +12,7 @@ use atomos_qemu::machine;
 use atomos_testkit::qemu::{self, Machine, booted_from, card, described};
 use atomos_testkit::timeout::Timeout;
 
-use super::building::{db_certificate, enrolled_firmware, signing_keys};
+use super::building::{enrolled_certificates, enrolled_firmware};
 use super::slots::{
     AFTER, AFTER_THAT, Publishing, Started, its_own, laid, on_the_esp, one_project, publishable,
     spoiled_past_its_parity, version_built, versions, with_the_receiver_forwarded,
@@ -192,8 +192,8 @@ impl Sealed {
     }
 }
 
-/// The firmware the machine of `at` starts in -- the project's db
-/// certificate in PK, KEK and db ([`enrolled_firmware`]) -- or, where
+/// The firmware the machine of `at` starts in -- the project's key set's
+/// certificates in PK, KEK and db ([`enrolled_firmware`]) -- or, where
 /// `another` says so, with a db certificate of another key beside it in
 /// db: Secure Boot still starts the project's images, and PCR 7, which
 /// measures db, holds another value.
@@ -203,12 +203,25 @@ pub(crate) fn the_firmware(at: &Path, another: bool) -> qemu::Firmware {
     if !another {
         return firmware;
     }
-    let other = at.join("other-keys");
-    signing_keys(&other);
-    let (own, beside) = (db_certificate(&keys), db_certificate(&other));
+    // Another project's set: every set of `signing_keys` is the test
+    // program's one, whose db certificate is the project's own.
+    let other = atomos_engine::secure_boot::set::made(
+        "another",
+        atomos_cryptography::policy::SecureBootSet::Rsa2048,
+    )
+    .expect("another set");
+    let beside =
+        atomos_cryptography::certificate::Certificate::read_pem(other.certificates.db.as_bytes())
+            .and_then(|certificate| certificate.der())
+            .expect("its db certificate");
+    let [platform, key_exchange, own] = enrolled_certificates(&keys);
     firmware.changed(at, "another-db.vars.fd", |store| {
         store
-            .enrol(&own, &[&beside])
+            .enrol(&atomos_qemu::variables::Enrolment {
+                pk: &platform,
+                kek: &key_exchange,
+                db: &[&own, &beside],
+            })
             .expect("the store has room for a second certificate in db");
     })
 }

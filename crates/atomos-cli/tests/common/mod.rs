@@ -76,8 +76,9 @@ impl std::ops::Deref for Workspace {
 
 /// The keys a build of the machine whose keys directory is `keys` signs
 /// with, of the test's own, as `atomos init` makes a project's first
-/// machine's: the project's db key and its certificate (Q-405) in the
-/// project's keys directory, the one `keys` lies in --
+/// machine's: the project's first Secure Boot key set (Q-405, crypto-policy
+/// section 3.6) -- its db key and three certificates, its PK and KEK kept
+/// nowhere -- in the project's keys directory, the one `keys` lies in --
 /// `atomos.project.keys/` of `atomos.project.keys/<machine>/` -- and the
 /// machine's two PCR policy keys (decision 0065) in `keys`; each unless one
 /// is there already: every build signs with them, and none builds without
@@ -85,6 +86,9 @@ impl std::ops::Deref for Workspace {
 pub(crate) fn signing_keys(keys: &Path) {
     use std::os::unix::fs::{DirBuilderExt as _, PermissionsExt as _};
 
+    // The tests' own `rsa-4096` set, made once for the test program and
+    // laid in each project's keys.
+    static SET: std::sync::OnceLock<(String, [String; 3])> = std::sync::OnceLock::new();
     let directory = |path: &Path| {
         std::fs::DirBuilder::new()
             .recursive(true)
@@ -116,21 +120,70 @@ pub(crate) fn signing_keys(keys: &Path) {
     if project.join("secure-boot-db.key").exists() {
         return;
     }
-    let (private, certificate) =
-        atomos_engine::secure_boot::made_for_a_project("test").expect("a key of the test's own");
-    db_pair_laid(project, (private.expose_secret(), &certificate));
+    let (private, [db, platform, key_exchange]) = SET.get_or_init(|| {
+        let made = atomos_engine::secure_boot::set::made(
+            "test",
+            atomos_cryptography::policy::SecureBootSet::Rsa4096,
+        )
+        .expect("a set of the test's own");
+        (
+            made.db.expose_secret().to_owned(),
+            [
+                made.certificates.db,
+                made.certificates.platform,
+                made.certificates.key_exchange,
+            ],
+        )
+    });
+    set_laid(
+        project,
+        &[
+            ("secure-boot-db.key", private.as_str()),
+            ("secure-boot-db.crt", db.as_str()),
+            ("secure-boot-pk.crt", platform.as_str()),
+            ("secure-boot-kek.crt", key_exchange.as_str()),
+        ],
+    );
+}
+
+/// A db key pair of the test's own, as an atomos before the key sets made a
+/// project's one pair: the db key of an `rsa-2048` set, the quickest to
+/// make, and its certificate, both in PEM, its PK and KEK left out.
+pub(crate) fn a_db_pair() -> (String, String) {
+    let made = atomos_engine::secure_boot::set::made(
+        "test",
+        atomos_cryptography::policy::SecureBootSet::Rsa2048,
+    )
+    .expect("a set of the test's own");
+    (made.db.expose_secret().to_owned(), made.certificates.db)
 }
 
 /// The db key `key` and its certificate `certificate` laid in the keys
 /// directory `keys` -- a project's, or a test's own -- where no pair is
-/// there: the one way a test lays a db key pair, as `atomos init` does
-/// (`crate::material::secure_boot_made`): under the lock every command
-/// that makes the pair holds, `secure-boot-db.lock`, each half a file made
-/// new and never over one, so that builds at once of one project's
-/// machines lay one pair and each reads that one. The pair that lies there
-/// after, the key and its certificate: the one laid, or the one found.
-/// Half a pair there is a test's fault, and stops it.
+/// there, as an atomos before the key sets laid a project's one pair
+/// ([`set_laid`]). The pair that lies there after, the key and its
+/// certificate: the one laid, or the one found.
 pub(crate) fn db_pair_laid(keys: &Path, (key, certificate): (&str, &str)) -> (String, String) {
+    set_laid(
+        keys,
+        &[
+            ("secure-boot-db.key", key),
+            ("secure-boot-db.crt", certificate),
+        ],
+    );
+    let read = |name: &str| std::fs::read_to_string(keys.join(name)).expect("the pair laid");
+    (read("secure-boot-db.key"), read("secure-boot-db.crt"))
+}
+
+/// The files `files` of a Secure Boot key set, each by its name, laid in the
+/// keys directory `keys` where none of them is there: the one way a test
+/// lays a set, as `atomos init` does (`crate::material::secure_boot_made`):
+/// under the lock every command that makes a set holds,
+/// `secure-boot-db.lock`, each file made new and never over one, so that
+/// builds at once of one project's machines lay one set and each reads that
+/// one. The key the builder's alone, the certificates public. A part of a
+/// set there is a test's fault, and stops it.
+pub(crate) fn set_laid(keys: &Path, files: &[(&str, &str)]) {
     use std::io::Write as _;
     use std::os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _};
 
@@ -144,30 +197,33 @@ pub(crate) fn db_pair_laid(keys: &Path, (key, certificate): (&str, &str)) -> (St
         .truncate(false)
         .write(true)
         .open(keys.join("secure-boot-db.lock"))
-        .expect("the pair's lock");
-    let _held = atomos_syscall_process::locked::Locked::exclusive(lock).expect("the pair's lock");
-    let halves = [
-        ("secure-boot-db.key", key, 0o600),
-        ("secure-boot-db.crt", certificate, 0o644),
-    ];
-    let there = halves.map(|(name, _, _)| keys.join(name).exists());
-    match there {
-        [true, true] => {}
-        [false, false] => {
-            for (name, contents, mode) in halves {
-                std::fs::OpenOptions::new()
-                    .write(true)
-                    .create_new(true)
-                    .mode(mode)
-                    .open(keys.join(name))
-                    .and_then(|mut file| file.write_all(contents.as_bytes()))
-                    .unwrap_or_else(|why| panic!("{name} laid in {}: {why}", keys.display()));
-            }
-        }
-        _ => panic!("half a db key pair in {}: {there:?}", keys.display()),
+        .expect("the set's lock");
+    let _held = atomos_syscall_process::locked::Locked::exclusive(lock).expect("the set's lock");
+    let there: Vec<bool> = files
+        .iter()
+        .map(|(name, _)| keys.join(name).exists())
+        .collect();
+    if there.iter().all(|there| *there) {
+        return;
     }
-    let read = |name: &str| std::fs::read_to_string(keys.join(name)).expect("the pair laid");
-    (read("secure-boot-db.key"), read("secure-boot-db.crt"))
+    assert!(
+        !there.iter().any(|there| *there),
+        "a part of a Secure Boot key set in {}: {there:?}",
+        keys.display()
+    );
+    for (name, contents) in files {
+        let private = Path::new(name)
+            .extension()
+            .is_some_and(|extension| extension == "key");
+        let mode = if private { 0o600 } else { 0o644 };
+        std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(mode)
+            .open(keys.join(name))
+            .and_then(|mut file| file.write_all(contents.as_bytes()))
+            .unwrap_or_else(|why| panic!("{name} laid in {}: {why}", keys.display()));
+    }
 }
 
 /// The state directory every `atomos` the tests start keeps its state in

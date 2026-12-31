@@ -153,10 +153,10 @@ const REHEARSALS: &[Rehearsal] = &[
     },
     Rehearsal {
         command: "atomos key create",
-        arguments: &["key", "create", "secure-boot-db", "-n"],
+        arguments: &["key", "create", "secure-boot", "-n"],
         ready: Ready::Registered,
         acting: None,
-        says: &["Secure Boot db key would be made"],
+        says: &["Secure Boot key set would be made"],
         asks: false,
     },
     Rehearsal {

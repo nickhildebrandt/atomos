@@ -98,7 +98,8 @@ fn a_path_wider_than_the_summary_s_column_is_said_whole_and_read_back_whole() {
     );
     assert_eq!(
         common::summary::report_line(&said, "Secure Boot"),
-        "db key and certificate made in ./atomos.project.keys",
+        "key set rsa-4096 made: PK and KEK in the vault, the db key and the certificates in \
+         ./atomos.project.keys",
         "{said}"
     );
     let framed: Vec<&str> = said
@@ -132,20 +133,46 @@ fn a_project_made_by_init_validates_and_its_secrets_stay_out_of_git() {
     let mode = |path: &Path| std::fs::metadata(path).expect("there").permissions().mode() & 0o777;
     assert_eq!(mode(&at.join("atomos.project.vault")), 0o600);
     assert_eq!(mode(&at.join("atomos.project.keys")), 0o700);
-    // The project's Secure Boot db key, the builder's alone, and its
-    // certificate (Q-405), in the project's keys: what every build of every
-    // machine of it signs with.
+    // The project's first Secure Boot key set, `rsa-4096` (Q-405,
+    // crypto-policy section 3.6), in the project's keys: its db key, what
+    // every build of every machine of it signs with, the builder's alone;
+    // the certificates of PK, KEK and db public beside it; PK's and KEK's
+    // private halves in the vault, and no other private key there.
     let project_keys = at.join("atomos.project.keys");
     assert_eq!(mode(&project_keys.join("secure-boot-db.key")), 0o600);
-    assert_eq!(mode(&project_keys.join("secure-boot-db.crt")), 0o644);
+    for public in [
+        "secure-boot-db.crt",
+        "secure-boot-pk.crt",
+        "secure-boot-kek.crt",
+    ] {
+        assert_eq!(mode(&project_keys.join(public)), 0o644, "{public}");
+    }
+    let mut private: Vec<String> = std::fs::read_dir(&project_keys)
+        .expect("there")
+        .map(|entry| {
+            entry
+                .expect("an entry")
+                .file_name()
+                .to_string_lossy()
+                .into_owned()
+        })
+        .filter(|name| {
+            std::path::Path::new(name)
+                .extension()
+                .is_some_and(|extension| extension == "key")
+        })
+        .collect();
+    private.sort();
+    assert_eq!(private, ["secure-boot-db.key"], "{said}");
     assert!(
-        said.contains("db key and certificate made in ./atomos.project.keys"),
+        said.contains("key set rsa-4096 made: PK and KEK in the vault"),
         "{said}"
     );
     // The machine's own directory holds its own two PCR policy keys
-    // (decision 0065) and nothing else: what its images sign the policy
-    // with, the first for the vault's moment and the `ready` phase's for a
-    // person's wraps, made here so that no build makes one unasked.
+    // (decision 0065) and nothing else -- its enrolment record its first
+    // build writes: what its images sign the policy with, the first for the
+    // vault's moment and the `ready` phase's for a person's wraps, made here
+    // so that no build makes one unasked.
     let machine_keys = project_keys.join("office-gw");
     assert_eq!(mode(&machine_keys), 0o700);
     assert_eq!(mode(&machine_keys.join("pcr-policy.key")), 0o600);

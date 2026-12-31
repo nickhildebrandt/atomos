@@ -14,6 +14,7 @@ use atomos_cryptography::certificate::{self, Certificate, Issuer};
 use atomos_cryptography::key::{Kind, PrivateKey, RsaBits};
 use atomos_cryptography::policy::keys::KeyKind;
 use atomos_engine::secure_boot::{Error, Signer};
+use atomos_image::signed_data::Vouching;
 
 /// A small PE32+ image, as a linker lays one out: headers, then two sections
 /// of code and data, each its own bytes.
@@ -146,42 +147,182 @@ fn self_signed(key: &PrivateKey, name: &str) -> String {
     .expect("signed")
 }
 
+/// Verifies: REQ-SIGN-59 (crypto-policy section 3.6; D-20261225-0925).
+/// Technique: partition over the three sets, crossed with the three roles,
+/// and the property "three keys apart, of the set's size". Oracle: the
+/// section -- PK, KEK and db separate keys of one set's size, certificates
+/// that name the project, the set and the role and never expire, the db
+/// key the one a build signs with, and an image vouched for by its own
+/// set's db certificate alone.
 #[test]
-fn a_project_s_db_key_is_rsa_2048_named_for_it_never_expires_and_signs() {
-    // Q-405, Q-202: what `atomos init` keeps for a project -- PKCS #8 and
-    // X.509 in PEM, which the build reads back as its signer.
-    let (key, certificate) =
-        atomos_engine::secure_boot::made_for_a_project("lobby").expect("a project's key");
-    assert!(
-        key.expose_secret()
-            .starts_with("-----BEGIN PRIVATE KEY-----\n"),
-        "PKCS #8"
+fn a_key_set_is_three_keys_apart_of_its_size_named_for_it_never_expiring() {
+    use atomos_cryptography::policy::SecureBootSet as Set;
+    use atomos_engine::secure_boot::set::{self, Role};
+    let mut images = Vec::new();
+    for size in Set::ALL {
+        let made = set::made("lobby", size).expect("a project's set");
+        assert_eq!(made.set, size);
+        assert!(
+            made.db
+                .expose_secret()
+                .starts_with("-----BEGIN PRIVATE KEY-----\n"),
+            "PKCS #8"
+        );
+        assert!(
+            !format!("{:?}", made.vaulted).contains("PRIVATE"),
+            "never shown"
+        );
+        let mut keys = Vec::new();
+        for role in Role::ALL {
+            let read =
+                Certificate::read_pem(made.certificates.of(role).as_bytes()).expect("X.509 in PEM");
+            let name = format!("atomos lobby {} {}", size.word(), role.variable());
+            assert_eq!(read.subject_common_name().as_deref(), Some(name.as_str()));
+            assert_eq!(read.issuer_common_name().as_deref(), Some(name.as_str()));
+            let key = read.public_key().expect("its key");
+            assert_eq!(key.kind(), Some(Kind::Rsa(size.bits())), "{name}");
+            assert_eq!(
+                certificate::written(read.not_after().expect("its end")).expect("written"),
+                "Dec 31 23:59:59 9999 GMT",
+                "{name}"
+            );
+            keys.push(read.der().expect("DER"));
+        }
+        // Three keys apart: three certificates of three keys.
+        assert!(keys[0] != keys[1] && keys[1] != keys[2] && keys[0] != keys[2]);
+        // The db key signs, and its signer says its set.
+        let signer = Signer::new(made.db.expose_secret(), &made.certificates.db)
+            .expect("the build's signer");
+        assert_eq!(signer.set(), size);
+        // What every image it signs names as its project's (roadmap
+        // M8.51): the same certificate, in PEM.
+        assert_eq!(signer.certificate_pem(), made.certificates.db);
+        let image = signer.sign(pe32_plus()).expect("signed");
+        // One Authenticode signature, of one signer: never two sizes in one
+        // PE (an Insyde firmware reads the first signature alone).
+        let (_, signature) = atomos_image::authenticode::signed(&image).expect("one table");
+        assert_eq!(
+            atomos_cryptography::cms::read(signature)
+                .expect("a SignedData")
+                .signers()
+                .len(),
+            1
+        );
+        Vouching::read_pem(&made.certificates.db)
+            .expect("its db certificate")
+            .vouched(&image)
+            .expect("vouched for by its own set");
+        images.push((made.certificates.db, image));
+    }
+    // Breaker: an image signed by one set's db key is refused by another
+    // set's db certificate.
+    for (at, (certificate, _)) in images.iter().enumerate() {
+        for (other, (_, image)) in images.iter().enumerate() {
+            let vouching = Vouching::read_pem(certificate).expect("a certificate");
+            assert_eq!(vouching.vouched(image).is_ok(), at == other, "{at} {other}");
+        }
+    }
+    // Every set made anew is another's: a project's own.
+    let again = set::made("lobby", Set::Rsa2048).expect("again");
+    assert_ne!(
+        again.certificates.db, images[2].0,
+        "every project's its own"
     );
-    let read = Certificate::read_pem(certificate.as_bytes()).expect("X.509 in PEM");
-    assert_eq!(
-        read.subject_common_name().as_deref(),
-        Some("atomos lobby db")
-    );
-    assert_eq!(
-        read.issuer_common_name().as_deref(),
-        Some("atomos lobby db")
-    );
-    assert_eq!(
-        read.public_key().expect("its key").kind(),
-        Some(Kind::Rsa(RsaBits::B2048))
-    );
-    assert_eq!(
-        certificate::written(read.not_after().expect("its end")).expect("written"),
-        "Dec 31 23:59:59 9999 GMT"
-    );
-    let signer = Signer::new(key.expose_secret(), &certificate).expect("the build's signer");
-    assert_eq!(signer.certificate(), read.der().expect("DER"));
-    // What every image it signs names as its project's (roadmap M8.51):
-    // the same certificate, in PEM.
-    assert_eq!(signer.certificate_pem(), certificate);
-    assert!(signer.sign(pe32_plus()).is_ok());
-    let (_, another) = atomos_engine::secure_boot::made_for_a_project("lobby").expect("again");
-    assert_ne!(another, certificate, "every project's its own");
+}
+
+/// Verifies: REQ-SIGN-62, REQ-VAULT-187. Technique: state transition over
+/// every set -- its PK and KEK kept, then a second set of its size kept
+/// over them. Oracle: crypto-policy section 3.6 and decision 0063 -- each
+/// private half in the project's vault alone, in its set's `signing/`
+/// compartment of its role, the public half of its certificate; a set is
+/// made once and never made over.
+#[test]
+fn a_key_set_s_pk_and_kek_are_kept_in_the_project_s_vault_alone_and_once() {
+    use atomos_cryptography::policy::SecureBootSet as Set;
+    use atomos_engine::secure_boot::set::{self, Role};
+    use atomos_vault::compartment::{Compartment, Signing};
+    let administrator = atomos_vault::administrator::PrivateKey::generate()
+        .and_then(|key| key.public())
+        .expect("an administrator");
+    for size in Set::ALL {
+        let made = set::made("lobby", size).expect("a project's set");
+        // PK's and KEK's private halves, kept in the project's vault
+        // alone, each in its set's compartment of its role and each its
+        // certificate's; a second set of the size is refused there, the
+        // vault as it was.
+        let mut vault = atomos_vault::project::Vault::create(std::slice::from_ref(&administrator))
+            .expect("a project's vault");
+        let compartments = made.vaulted.into_compartment(&mut vault).expect("kept");
+        assert_eq!(
+            compartments,
+            [
+                Compartment::signing(Signing::SecureBootPlatform(size)),
+                Compartment::signing(Signing::SecureBootKeyExchange(size)),
+            ]
+        );
+        assert_eq!(
+            vault.compartments().collect::<Vec<_>>(),
+            compartments.iter().collect::<Vec<_>>()
+        );
+        for (compartment, role) in compartments.iter().zip([Role::Platform, Role::KeyExchange]) {
+            let body = vault.compartment(compartment).expect("it opens");
+            let key =
+                PrivateKey::read_pem(body.get(Signing::ENTRY).expect("its key").expose_secret())
+                    .expect("PKCS #8 in PEM");
+            let certificate =
+                Certificate::read_pem(made.certificates.of(role).as_bytes()).expect("its own");
+            assert!(
+                certificate
+                    .public_key()
+                    .expect("its key")
+                    .is_public_half_of(&key),
+                "{role:?}"
+            );
+            assert_eq!(key.kind(), Some(Kind::Rsa(size.bits())), "{role:?}");
+        }
+        let second = set::made("lobby", size).expect("a second set");
+        let before: Vec<_> = compartments
+            .iter()
+            .map(|compartment| {
+                let body = vault.compartment(compartment).expect("it opens");
+                body.get(Signing::ENTRY)
+                    .expect("its key")
+                    .expose_secret()
+                    .to_vec()
+            })
+            .collect();
+        match second.vaulted.into_compartment(&mut vault) {
+            Err(Error::KeptAlready(there)) => assert_eq!(there, compartments[0]),
+            other => panic!("a second set kept over the first: {other:?}"),
+        }
+        let after: Vec<_> = compartments
+            .iter()
+            .map(|compartment| {
+                let body = vault.compartment(compartment).expect("it opens");
+                body.get(Signing::ENTRY)
+                    .expect("its key")
+                    .expose_secret()
+                    .to_vec()
+            })
+            .collect();
+        assert_eq!(after, before, "the vault as it was");
+    }
+}
+
+/// Verifies: REQ-SIGN-59 (crypto-policy section 3.6). Technique: boundary
+/// of the db key's size against its set. Oracle: the section -- a db key's
+/// set is its size's, so a build that holds a signer to its machine's
+/// record sees a key of another size as another set.
+#[test]
+fn a_db_key_s_set_is_its_size_s() {
+    use atomos_cryptography::policy::SecureBootSet as Set;
+    for set in Set::ALL {
+        let (key, certificate) = a_key_and_its_certificate(set.bits());
+        assert_eq!(
+            Signer::new(&key, &certificate).expect("a signer").set(),
+            set
+        );
+    }
 }
 
 /// Verifies: REQ-SIGN-198. Technique: golden comparison. Oracle: reference.
@@ -314,8 +455,12 @@ fn sbverify_believes_what_a_project_s_own_db_key_signs() {
     // The certificate `atomos init` makes (a leaf of its key's own, its
     // key's use a digital signature), as firmware's verifier takes it.
     let scratch = Scratch::new("project");
-    let (key, certificate) =
-        atomos_engine::secure_boot::made_for_a_project("lobby").expect("a project's key");
+    let made = atomos_engine::secure_boot::set::made(
+        "lobby",
+        atomos_cryptography::policy::SecureBootSet::Rsa4096,
+    )
+    .expect("a project's set");
+    let (key, certificate) = (made.db, made.certificates.db);
     std::fs::write(scratch.at("db.crt"), &certificate).expect("written");
     let signed = Signer::new(key.expose_secret(), &certificate)
         .expect("the build's signer")

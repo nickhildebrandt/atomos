@@ -291,6 +291,7 @@ pub const WORDS: &[&str] = &[
     "field",
     "file",
     "fingerprint",
+    "firmware",
     "following",
     "for",
     "fresh",
