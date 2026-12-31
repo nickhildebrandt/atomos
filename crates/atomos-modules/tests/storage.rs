@@ -706,6 +706,62 @@ fn zfs_is_loaded_at_boot_with_its_arc_held_to_the_share_derived() {
     assert_eq!(atomos_modules::storage::DIRECT_IO_OFF, "zfs_dio_enabled=0");
 }
 
+/// Verifies: REQ-BOOT-205. Technique: partition. Oracle: decision 0054 and
+/// D-20261230-0038-3.
+#[test]
+fn the_host_id_is_written_before_any_pool_by_root_holding_no_capability() {
+    // Decision 0054: the machine's host ID, of its machine ID, written at
+    // every start before any pool is created or imported -- by root holding
+    // no capability, who may write the host ID's file and nothing else,
+    // under a profile of its own enforced; the file laid empty by the build,
+    // as the one path granted has to be there, and empty is no host ID to
+    // OpenZFS, which reads four bytes or none.
+    let image = build(INSTALLED, &Recording::default());
+    let hostid = atomos_config::schema::storage::HOSTID_UNIT;
+    let unit = text(&image, &format!("/etc/systemd/system/{hostid}"));
+    for line in [
+        format!(
+            "ExecStart={} hostid\n",
+            atomos_config::schema::storage::CHECKER
+        ),
+        "User=root\n".to_owned(),
+        "Type=oneshot\n".to_owned(),
+        "DefaultDependencies=no\n".to_owned(),
+        format!("ReadWritePaths={}\n", atomos_pools_model::hostid::FILE),
+        "Conflicts=shutdown.target\n".to_owned(),
+        "Before=atomos-pool-create-system.service atomos-pool-import-system.service \
+         shutdown.target\n"
+            .to_owned(),
+        "CapabilityBoundingSet=\n".to_owned(),
+        "ProtectSystem=strict\n".to_owned(),
+        "AppArmorProfile=atomos-zfs-hostid\n".to_owned(),
+        "Requires=atomos-profile@atomos-zfs-hostid.service\n".to_owned(),
+    ] {
+        assert!(unit.contains(&line), "{line:?} not in\n{unit}");
+    }
+    // The one path it may write.
+    assert_eq!(
+        unit.lines()
+            .filter(|line| line.starts_with("ReadWritePaths="))
+            .count(),
+        1,
+        "{unit}"
+    );
+    assert!(image.exists(&format!(
+        "/etc/systemd/system/local-fs.target.wants/{hostid}"
+    )));
+    assert!(atomos_config::expectations::ENFORCED.contains(&hostid));
+    assert_eq!(
+        atomos_pools_model::hostid::FILE,
+        atomos_modules::storage::HOSTID_FILE
+    );
+    let file = image
+        .entry(atomos_pools_model::hostid::FILE)
+        .expect("the host ID's file");
+    assert_eq!((file.mode, file.owner.uid, file.owner.gid), (0o644, 0, 0));
+    assert_eq!(text(&image, atomos_pools_model::hostid::FILE), "");
+}
+
 /// Verifies: REQ-RESOURCE-51. Technique: fault-injection -- a directory
 /// where each of kmod's two ZFS files goes. Oracle: §11c (a write that
 /// cannot be made stops the build, said): the file and the storage module

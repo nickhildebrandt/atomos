@@ -203,6 +203,7 @@ fn a_disk_is_listed_as_carried_as_the_machine_finds_it_carried() {
         block: directory.path().join("sys"),
         dev: directory.path().join("dev"),
         hostid: directory.path().join("hostid"),
+        machine_id: directory.path().join("machine-id"),
         record: directory.path().join("pools.id"),
         members: directory.path().join("members.id"),
         arc_share: directory.path().join("zfs-arc-share"),

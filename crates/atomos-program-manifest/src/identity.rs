@@ -199,15 +199,16 @@ pub enum Root {
     /// other process but its own: `SIGTERM`, read from a descriptor of its
     /// own, ends it.
     Power,
-    /// What sizes one of the kernel's tables by the machine's memory at
-    /// every start -- the ARC's most (decision 0054), the connection table
-    /// and the SYN proxy's thresholds of it (measurement 0097): OpenZFS's
-    /// parameter is a file of root's, as are the files `systemd-sysctl` and
-    /// the ruleset read, written under `/run` in directories of root's that
-    /// systemd makes it. None asks a capability of root -- the parameter's
-    /// file is the kernel's grant, root's to write -- so the unit holds
-    /// none, and may write those files and nothing else.
-    Sizing,
+    /// What gives the kernel at every start a parameter only the running
+    /// machine knows -- the ARC's most, a share of its memory, and its host
+    /// ID, of its machine ID (decision 0054); the connection table and the
+    /// SYN proxy's thresholds, of its memory (measurement 0097): OpenZFS's
+    /// parameter is a file of root's, as are the host ID's file OpenZFS reads
+    /// and the files `systemd-sysctl` and the ruleset read, written under
+    /// `/run` in directories of root's that systemd makes it. None asks a
+    /// capability of root -- the file is the kernel's grant, root's to write
+    /// -- so the unit holds none, and may write those files and nothing else.
+    KernelParameters,
     /// What lays a site's cluster's authorities down where k3s finds them
     /// (decision 0148): k3s, which is root, reads them beside the data it
     /// keeps, and nobody else may -- made by a user of the moment they
@@ -304,7 +305,7 @@ impl Root {
             | Self::HostKey
             | Self::Update
             | Self::Consoles
-            | Self::Sizing
+            | Self::KernelParameters
             | Self::ClusterAuthorities
             | Self::Power
             | Self::Install
@@ -368,7 +369,7 @@ impl Root {
             | Self::Update
             | Self::Consoles
             | Self::ConsoleHolder
-            | Self::Sizing
+            | Self::KernelParameters
             | Self::ClusterAuthorities
             | Self::ContainerHost
             | Self::Install
@@ -436,7 +437,7 @@ impl Root {
             | Self::Update
             | Self::Consoles
             | Self::ConsoleHolder
-            | Self::Sizing
+            | Self::KernelParameters
             | Self::ClusterAuthorities
             | Self::ContainerHost
             | Self::NetworkManager
@@ -477,7 +478,7 @@ impl Root {
             | Self::Update
             | Self::Consoles
             | Self::ConsoleHolder
-            | Self::Sizing
+            | Self::KernelParameters
             | Self::ClusterAuthorities
             | Self::ContainerHost
             | Self::Install
@@ -564,10 +565,10 @@ impl Root {
                  compositor is, would let the console go to the person's processes as it ended \
                  (decision 0293)"
             }
-            Self::Sizing => {
-                "sizes what the kernel holds by the machine's memory: what it writes -- a \
-                 module's parameter, or files systemd-sysctl and the ruleset read -- is root's, \
-                 and none asks a capability"
+            Self::KernelParameters => {
+                "gives the kernel a parameter only the running machine knows: what it writes -- \
+                 a module's parameter, or files OpenZFS, systemd-sysctl and the ruleset read -- \
+                 is root's, and none asks a capability"
             }
             Self::Power => {
                 "writes the power profiles to the processors' and the firmware's settings, root's \

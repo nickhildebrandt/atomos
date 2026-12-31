@@ -1978,7 +1978,10 @@ fn an_enforced_profile_is_claimed_loaded_and_its_unit_after_its_loader() {
     }
     let config =
         alone(pooled).unwrap_or_else(|error| panic!("accepted:\n{}", atomos_error::said(&error)));
-    assert_eq!(enforced_on(&config), ["atomos-zfs-arc.service"]);
+    assert_eq!(
+        enforced_on(&config),
+        ["atomos-zfs-arc.service", "atomos-zfs-hostid.service"]
+    );
     assert_eq!(
         holding(&config, "atomos-profile@atomos-zfs-arc.service"),
         UnitHolding::Claimed
@@ -2030,6 +2033,7 @@ fn the_device_vault_s_two_units_are_enforced_each_claimed_with_its_loader() {
             "atomos-device-vault-kept.service",
             "atomos-device-vault-record.service",
             "atomos-zfs-arc.service",
+            "atomos-zfs-hostid.service",
         ]
     );
     let expectations = claims(&kept);
@@ -2197,7 +2201,10 @@ fn the_parser_is_on_every_member_of_a_cluster_and_beside_every_enforced_unit() {
             "{name}"
         );
     }
-    assert_eq!(enforced_on(&pooled), ["atomos-zfs-arc.service"]);
+    assert_eq!(
+        enforced_on(&pooled),
+        ["atomos-zfs-arc.service", "atomos-zfs-hostid.service"]
+    );
     assert_eq!(enforced_on(&neither), Vec::<String>::new());
 }
 

@@ -345,6 +345,8 @@ atomos-time	read	/etc/ssl/certs/
 atomos-time	read	/etc/ssl/certs/ca-certificates.crt
 atomos-time	read	/etc/ssl/openssl.cnf
 atomos-time	read	/usr/share/ca-certificates/%R
+atomos-time-retain-journal	read	/etc/machine-id
+atomos-time-retain-journal	read	/etc/passwd
 atomos-time-serve	read	/etc/ssl/openssl.cnf
 atomos-time-serve	read	/run/atomos-time/status
 atomos-time-steer	read	/etc/ssl/openssl.cnf
@@ -628,6 +630,7 @@ atomos-update-raise	read	/usr/lib/locale/C.utf8/LC_TELEPHONE
 atomos-update-raise	read	/usr/lib/locale/C.utf8/LC_TIME
 atomos-update-raise	read	/usr/lib/os-release
 atomos-zfs-arc	read	/etc/atomos/zfs-arc-share
+atomos-zfs-hostid	read	/etc/machine-id
 unbound	read	/etc/ssl/openssl.cnf
 unbound	read	/etc/unbound/atomos.d/
 unbound	read	/etc/unbound/atomos.d/10-private.conf

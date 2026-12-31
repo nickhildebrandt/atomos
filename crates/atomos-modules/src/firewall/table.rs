@@ -115,7 +115,7 @@ fn least_table() -> Result<[Resource; 2], Error> {
 /// hold, and the SYN proxy's thresholds of the table in force to the file
 /// the ruleset includes ([`atomos_connection_table::HANDSHAKES`]) before the
 /// ruleset loads -- each under `/run`, in a directory systemd makes it
-/// ([`atomos_program_manifest::Root::Sizing`]): nothing of the image's, and
+/// ([`atomos_program_manifest::Root::KernelParameters`]): nothing of the image's, and
 /// nothing else. It asks no capability and no network. The kernel's tables
 /// are `systemd-sysctl`'s to set, as every other of the image's settings
 /// are, and never a program's that sees
@@ -128,7 +128,7 @@ fn table_sized(build: &mut Build<'_>) -> Result<(), Error> {
     .running(&[TABLE_PROGRAM]);
     program.kind = Kind::Standing;
     program.restart = Restart::Never;
-    program.user = User::Root(Root::Sizing);
+    program.user = User::Root(Root::KernelParameters);
     // The directories under `/run` it writes its two files in, which
     // systemd makes as it starts it and keeps once it has ended: the one
     // `systemd-sysctl` reads, and its own, which the ruleset includes from.

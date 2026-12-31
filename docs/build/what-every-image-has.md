@@ -159,9 +159,9 @@ directories of units, among others ([the tree](../../crates/atomos-modulekit/src
   program but `atomos-init` and the loader and libraries it names
   (D-20261224-1352, [the initramfs](../output/initramfs.md)).
 - **The machine ID** on the ESP the machine booted from, `EFI/ATOMOS/MACHINE.ID`,
-  made at the first boot and kept ([`atomos-init`](../boot/atomos-init.md#the-machines-id)),
-  and the **host ID**, `/etc/hostid`, made of it at every boot
-  ([its host ID](../boot/atomos-init.md#the-machines-host-id)).
+  made at the first boot and kept ([`atomos-init`](../boot/atomos-init.md#the-machines-id));
+  on a machine with a pool, the **host ID**, `/etc/hostid`, is made of it at
+  every boot ([its host ID](../boot/atomos-pools.md#the-machines-host-id)).
 - **`atomos-time`**, as `/usr/lib/atomos/atomos-time`, on every machine:
   the time service, whose units keep the clock on every machine and serve
   it where the machine runs a network, and whose `wait` is how a unit that judges by the clock waits

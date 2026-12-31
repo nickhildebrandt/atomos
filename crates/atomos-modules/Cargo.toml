@@ -215,8 +215,8 @@ atomos-objects = { workspace = true }
 # tells an app by its unit reads it back with (decisions 0227 and 0239).
 atomos-peer = { workspace = true }
 # Where the program that writes the ARC's most reads the share the storage
-# module writes: the place its model names, one name (decision 0367); and
-# how the machine finds a pool's member by its partition's name, held to the
+# module writes: the place its model names, one name (decision 0367); the
+# word the host ID's unit asks it by; and how the machine finds a pool's member by its partition's name, held to the
 # image crate's and the configuration's names for it.
 atomos-pools-model = { workspace = true }
 # One manifest per program (decision 0323): the vocabulary a unit is

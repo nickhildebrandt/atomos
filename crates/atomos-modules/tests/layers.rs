@@ -94,6 +94,12 @@ const ASSIGNED: &[(&str, bool, Layer)] = &[
         true,
         Layer::Storage,
     ),
+    ("atomos-zfs-hostid.service", true, Layer::Storage),
+    (
+        "atomos-profile@atomos-zfs-hostid.service",
+        true,
+        Layer::Storage,
+    ),
     // The network: the firewall, the size of its connection table and its
     // sets, links, the ingress program, DHCP, the resolver and the clock
     // taken from the network.

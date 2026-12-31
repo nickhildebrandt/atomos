@@ -9,7 +9,11 @@
 //! as it is said; it exits 1 where the act failed. `atomos-pools recorded <pool>
 //! <internal|external>`: the GUID kept and the members' devices, as a
 //! claim asks it, on its standard output ([`atomos_pools_model::answered`]),
-//! or why not at the journal's error level, and 1.
+//! or why not at the journal's error level, and 1. And before any pool, each
+//! by a unit of its own: `atomos-pools arc`, the ARC's most written to
+//! OpenZFS ([`atomos_pools_model::arc`]), and `atomos-pools hostid`, the
+//! machine's host ID written to `/etc/hostid`
+//! ([`atomos_pools_model::hostid`](mod@atomos_pools_model::hostid)).
 //!
 //! What the program decides is `atomos-pools-model`'s, which links no ZFS,
 //! so that the build and the installer, which link it, link none either;

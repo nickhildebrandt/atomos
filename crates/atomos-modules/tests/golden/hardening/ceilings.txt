@@ -418,6 +418,10 @@ atomos-profile@atomos-zfs-arc.service 1.3
     UserOrDynamicUser
     CapabilityBoundingSet_CAP_MAC
     AmbientCapabilities
+atomos-profile@atomos-zfs-hostid.service 1.3
+    UserOrDynamicUser
+    CapabilityBoundingSet_CAP_MAC
+    AmbientCapabilities
 atomos-realtime.service 1.2
     CapabilityBoundingSet_CAP_SYS_NICE_RESOURCE
     ProtectProc
@@ -568,6 +572,8 @@ atomos-wake.service 0.9
     RestrictAddressFamilies_AF_UNIX
     AmbientCapabilities
 atomos-zfs-arc.service 1.1
+    UserOrDynamicUser
+atomos-zfs-hostid.service 1.1
     UserOrDynamicUser
 intranet.service 1.6
     PrivateNetwork

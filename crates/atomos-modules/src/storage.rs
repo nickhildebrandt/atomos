@@ -41,8 +41,8 @@
 //!   comes up without a disk says so in the journal at its error level. A
 //!   pool that is not there, or not this machine's, fails the unit, within
 //!   the limit and visibly, and nothing that needs it starts (Q-061). The
-//!   machine's host ID, which the pool is held to, is `atomos-init`'s, of
-//!   its machine ID.
+//!   machine's host ID, which the pool is held to, is of its machine ID
+//!   (below).
 //! - **Imported, nothing is mounted by ZFS**: every dataset is
 //!   `mountpoint=legacy`, mounted by a unit of atomos's once its pool is
 //!   imported -- `nodev` and `nosuid`, through [`systemd::dataset`] -- and no
@@ -68,6 +68,10 @@
 //!   the machine has by [`ARC_UNIT`] at every start, which writes it to
 //!   OpenZFS's parameter once the module is loaded and before any pool is
 //!   created or imported.
+//! - **The machine's host ID is its machine ID's** (decision 0054): written
+//!   to [`HOSTID_FILE`] by [`HOSTID_UNIT`] at every start, before any pool is
+//!   created or imported, the same at every boot, as the machine ID is kept
+//!   on the ESP.
 //! - **Block cloning is off** ([`BLOCK_CLONING_OFF`]; the owner, 2026-12-24,
 //!   amending Q-510): a module option in the image
 //!   (`/etc/modprobe.d/atomos-zfs.conf`), which
@@ -137,9 +141,10 @@ use atomos_config::schema::desktop::places_unit;
 use atomos_config::schema::mounts::escaped_path;
 use atomos_config::schema::storage::role::Role;
 use atomos_config::schema::storage::{
-    ARC_UNIT, CHECKER, EARLY_KEY_UNIT, ENCRYPTION, HOMES_MADE, Key, Owner, POOL_PROPERTIES, Pool,
-    RECORD, ROOT_PROPERTIES, ZED, ZED_RUNTIME, ZFS_DEVICE_RULE, ZFS_DEVICE_RULE_TEXT, ZfsDevice,
-    create_unit, dataset, import_unit, key_unit, lost_unit, reserve_unit,
+    ARC_UNIT, CHECKER, EARLY_KEY_UNIT, ENCRYPTION, HOMES_MADE, HOSTID_UNIT, Key, Owner,
+    POOL_PROPERTIES, Pool, RECORD, ROOT_PROPERTIES, ZED, ZED_RUNTIME, ZFS_DEVICE_RULE,
+    ZFS_DEVICE_RULE_TEXT, ZfsDevice, create_unit, dataset, import_unit, key_unit, lost_unit,
+    reserve_unit,
 };
 use atomos_config::schema::vault::{
     DEVICE_VAULT_DATASET, DEVICE_VAULT_MOUNT, EARLY_GIVE, EARLY_UNIT, GIVE, KEYRING_DIRECTORY,
@@ -394,6 +399,15 @@ const ARC_PARAMETER: &str = "/sys/module/zfs/parameters/zfs_arc_max";
 /// kernel.
 const ARC_LIMIT: &str = "30s";
 
+/// The host ID's file, which OpenZFS's module and programs read and the
+/// host ID's unit alone may write, as `atomos_pools_model::hostid::FILE`
+/// names it: laid empty by the build, which is no host ID.
+pub const HOSTID_FILE: &str = "/etc/hostid";
+
+/// How long writing the host ID may take: one file read, four bytes
+/// written.
+const HOSTID_LIMIT: &str = "30s";
+
 /// How long a pool's import may take: its disks waited for, and the import
 /// itself, which replays what the pool had not yet written when it was last
 /// let go -- seconds, on any pool measured; three minutes leave a large
@@ -512,12 +526,14 @@ impl Legacy for Storage {
 /// `<device>\n<subvolume, or nothing>`.
 const FOUND: &str = "found:";
 
-/// `step` writing the units of the ARC's share and of ZED, and the image's
-/// preset, and reading what the preset enables them by.
+/// `step` writing the units of the ARC's share, of the host ID and of ZED,
+/// and the image's preset, and reading what the preset enables them by.
 fn with_the_daemons(mut step: Step) -> Step {
     for written in [
         ARC_UNIT.to_owned(),
         format!("local-fs.target.wants/{ARC_UNIT}"),
+        HOSTID_UNIT.to_owned(),
+        format!("local-fs.target.wants/{HOSTID_UNIT}"),
         format!("{ZED}.d/20-atomos.conf"),
         format!("{ZED}.d/{HARDENING_DROP_IN}"),
         format!("{ZFS_TARGET}.wants/{ZED}"),
@@ -529,6 +545,9 @@ fn with_the_daemons(mut step: Step) -> Step {
     step = step
         .writes(systemd::profile_beside(ARC_UNIT))
         .writes(systemd::profile_loader_beside(ARC_UNIT))
+        .writes(systemd::profile_beside(HOSTID_UNIT))
+        .writes(systemd::profile_loader_beside(HOSTID_UNIT))
+        .writes(Place::path(HOSTID_FILE))
         .writes(Place::path(systemd::presets::PRESET));
     for read in [ZED, ZFS_TARGET]
         .iter()
@@ -1201,6 +1220,7 @@ fn set_up_the_pools(step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
     let datasets = mounted(step)?;
     loaded(build.image, share)?;
     arc_limited(build.image, &pools)?;
+    hostid_given(build.image, &pools)?;
     if step.inputs.contains_key(ZFS_DEVICE_INPUT) {
         root_s_alone(build.image)?;
     }
@@ -1420,7 +1440,7 @@ fn loaded(image: &mut Rootfs, share: u8) -> Result<(), Error> {
 /// image carries and the memory the kernel counts, and writes it to
 /// OpenZFS's parameter -- once systemd loaded the module, and before any of
 /// `pools` is created or imported, so that no pool is ever read with
-/// OpenZFS's own most. Root's ([`Root::Sizing`]): the parameter is a file
+/// OpenZFS's own most. Root's ([`Root::KernelParameters`]): the parameter is a file
 /// of root's, which asks no capability, and the one path it may write. Its
 /// failure fails no import: the ARC keeps OpenZFS's own most, said, and the
 /// claim `storage:arc` finds it.
@@ -1432,7 +1452,7 @@ fn arc_limited(image: &mut Rootfs, pools: &[Declared<'_>]) -> Result<(), Error> 
     .running(&[CHECKER, "arc"]);
     program.kind = Kind::Standing;
     program.restart = Restart::Never;
-    program.user = User::Root(Root::Sizing);
+    program.user = User::Root(Root::KernelParameters);
     // `-`: where ZFS did not load, the program runs and says so, rather
     // than the unit failing before it as it sets up what it may write.
     program.writable = vec![format!("-{ARC_PARAMETER}")];
@@ -1446,6 +1466,50 @@ fn arc_limited(image: &mut Rootfs, pools: &[Declared<'_>]) -> Result<(), Error> 
     );
     service.ordering = systemd::Ordering::Early;
     service.after = vec!["systemd-modules-load.service".to_owned()];
+    service.before = pools
+        .iter()
+        .flat_map(|declared| [create_unit(declared.name), import_unit(declared.name)])
+        .collect();
+    systemd::install(image, ID, &service)
+}
+
+/// The machine's host ID written at every start by a unit of its own,
+/// [`HOSTID_UNIT`]: `atomos-pools hostid`, which makes it of the machine ID
+/// in `/etc/machine-id` and writes it to [`HOSTID_FILE`], which OpenZFS's
+/// module and its programs read -- before any of `pools` is created or
+/// imported, so that each is created or imported under it (decision 0054).
+/// The image lays the file empty, no host ID, so that the unit may write
+/// that file alone of `/etc`: a path it is granted has to be there. Root's
+/// ([`Root::KernelParameters`]): the file is root's, which asks no
+/// capability. Its failure needs no import ordered to fail with it: without
+/// a host ID, OpenZFS imports no pool another host ID had last, and
+/// `atomos-pools` creates none, each said. A unit that came after the rule
+/// that a new unit brings its own profile (D-20261230-0038-3): enforced,
+/// its trace the machine ID it reads.
+fn hostid_given(image: &mut Rootfs, pools: &[Declared<'_>]) -> Result<(), Error> {
+    // Not through `systemfile`, as `identity`'s empty machine ID is not: its
+    // files end in a newline, and one byte is a host ID of 0x0a to OpenZFS's
+    // programs, which read what there is of four. This is no file that
+    // describes the system; it is the absence of a host ID.
+    image
+        .write(HOSTID_FILE, b"", 0o644)
+        .map_err(|error| Error::tree(ID, "the host ID's empty file", error))?;
+    let mut program = ProgramManifest::new(
+        HOSTID_UNIT.trim_end_matches(".service"),
+        "Write the machine's host ID for ZFS",
+    )
+    .running(&[CHECKER, atomos_pools_model::HOSTID]);
+    program.kind = Kind::Standing;
+    program.restart = Restart::Never;
+    program.user = User::Root(Root::KernelParameters);
+    program.writable = vec![HOSTID_FILE.to_owned()];
+    program.limits.time = Some(HOSTID_LIMIT.to_owned());
+    program.apparmor = Enforcement::Enforced;
+    let mut service = Service::declared(program).in_layer(Layer::Storage).at_boot(
+        Stage::LocalFileSystems,
+        "the host ID is written before any pool is created or imported",
+    );
+    service.ordering = systemd::Ordering::Early;
     service.before = pools
         .iter()
         .flat_map(|declared| [create_unit(declared.name), import_unit(declared.name)])

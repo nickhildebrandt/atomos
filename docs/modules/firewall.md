@@ -415,7 +415,7 @@ And what the rest of the ruleset holds to:
   STD-STRUCT-27) -- each whole or not at all, by the one replacement
   (`atomos_syscall_process::replacement`), in directories of root's that
   systemd makes it (`RuntimeDirectory=`; the unit module's
-  `Root::Sizing`): the share over 384 bytes an entry,
+  `Root::KernelParameters`): the share over 384 bytes an entry,
   between 131,072 and 4,194,304 -- 671,088 on a router of 4 GiB; any size
   will do, as the kernel spreads entries over its buckets by
   `reciprocal_scale`, so none is rounded -- written as `nf_conntrack_max`
@@ -444,7 +444,8 @@ And what the rest of the ruleset holds to:
   the replacement's own that no `*.nft` matches until it is whole
   (measured with Debian's nft 1.1.3, block startwritesinrun: no file, a
   sized file, and a staging name beside it load; a file cut short under the
-  matched name would not). It is held under the sizing units' ceiling,
+  matched name would not). It is held under the ceiling of the units that
+  give the kernel a parameter only the running machine knows,
   `hardening:confined/atomos-connection-table.service`, and stays active
   once it wrote its files, `hardening:running/atomos-connection-table.service`.
   Nothing of it is PID 1's

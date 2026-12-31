@@ -822,7 +822,8 @@ pub struct Written {
 /// What a start writes outside [`WRITTEN`]: the machine's identity, which
 /// the programs that read it read from `/etc` alone, laid there by
 /// `atomos-init` before systemd starts, from where the machine keeps it --
-/// its ESP; the account databases' lock, whose place the C library and
+/// its ESP -- and its host ID, by a unit of its own before any pool; the
+/// account databases' lock, whose place the C library and
 /// systemd fix; and a cluster member's link to its kubeconfig, which k3s
 /// makes at its default place. Nothing else: what a start's programs make --
 /// the SSH host key, the connection table's size and thresholds, a cluster
@@ -837,9 +838,9 @@ pub const BESIDE_VAR: [Written; 6] = [
     },
     Written {
         path: "/etc/hostid",
-        by: "atomos-init",
+        by: "atomos-zfs-hostid.service",
         because: "the host identifier ZFS marks its pools with, derived from the machine's \
-                  identifier before a pool is imported (decision 0054)",
+                  identifier before a pool is created or imported (decision 0054)",
     },
     Written {
         path: "/etc/hostname",

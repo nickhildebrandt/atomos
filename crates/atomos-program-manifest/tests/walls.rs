@@ -1007,7 +1007,7 @@ fn a_package_s_daemon_runs_as_root_for_one_of_four_cases_that_argue_their_socket
         Root::Consoles,
         Root::ConsoleHolder,
         Root::Power,
-        Root::Sizing,
+        Root::KernelParameters,
         Root::ClusterAuthorities,
         Root::ContainerHost,
         Root::Install,

@@ -1208,8 +1208,7 @@ fn id_kept() -> Answer {
 }
 
 /// How each of the lines `atomos-init` says of the machine ID begins -- the
-/// ID kept, made now, or made for this boot -- and no other line of its: the
-/// host ID's line names the machine ID too, as what it is taken from.
+/// ID kept, made now, or made for this boot -- and no other line of its.
 const OF_THE_MACHINE_ID: [&str; 2] = ["the machine ID is ", "booted from no disk, "];
 
 /// [`id_kept`]'s answer, from what the kernel's log holds and the ID the

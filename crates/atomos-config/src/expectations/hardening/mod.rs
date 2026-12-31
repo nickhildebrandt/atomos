@@ -243,8 +243,9 @@ pub const SESSION_MANAGER_UNIT: &str = "atomos-session-manager.service";
 pub const CEILING: &str = "X-AtomosExposure";
 
 /// The system services whose `AppArmor` profile is enforced (roadmap M4.9;
-/// decision 0323 as amended 2026-12-29) -- the ARC's sizing, the device
-/// vault's two units (D-20261225-0413-3), the observer of overlaps, a
+/// decision 0323 as amended 2026-12-29) -- the ARC's sizing and the host
+/// ID's writer, a unit that came after the rule that a new unit brings its
+/// own profile (D-20261230-0038-3), the device vault's two units (D-20261225-0413-3), the observer of overlaps, a
 /// unit that came after the rule that a new unit brings its own profile
 /// (D-20261230-0038-3), and the atomos Network Manager, which holds
 /// `CAP_NET_ADMIN` and reads what strangers send, where it owns the links
@@ -259,6 +260,7 @@ pub const CEILING: &str = "X-AtomosExposure";
 /// `hardening:apparmor/every_process_profiled` finds them enforced.
 pub const ENFORCED: &[&str] = &[
     crate::schema::storage::ARC_UNIT,
+    crate::schema::storage::HOSTID_UNIT,
     crate::schema::vault::RECORD_UNIT,
     crate::schema::vault::KEPT_UNIT,
     crate::schema::networks::OVERLAP_UNIT,
@@ -268,14 +270,14 @@ pub const ENFORCED: &[&str] = &[
 /// The units of [`ENFORCED`] a machine of `config` runs, in the order
 /// `confined_daemons` lists them: of the parts of that list an enforced
 /// unit comes from -- the device vault's, the observer of overlaps, what
-/// owns the links and the sizing units -- and not the whole list, which
+/// owns the links and the units that give the kernel a parameter -- and not the whole list, which
 /// every machine's claims and its hardening module's packages ask this of.
 #[must_use]
 pub fn enforced_on(config: &Config) -> Vec<String> {
     let mut units = device_vault(config);
     units.extend(overlap_observer(config));
     units.extend(links_owner(config));
-    units.extend(sizing(config));
+    units.extend(kernel_parameters(config));
     enforced_among(&units)
 }
 
@@ -1954,7 +1956,7 @@ fn confined_daemons(config: &Config) -> Vec<String> {
     if config.is_persistent() {
         daemons.push(crate::schema::storage::ZED.to_owned());
     }
-    daemons.extend(sizing(config));
+    daemons.extend(kernel_parameters(config));
     // And the scan service, where the machine runs it (decision 0224).
     daemons.extend(scan_service(crate::schema::desktop::scans(config)));
     // And the sound stack of each person it runs for (decision 0220), a
@@ -2048,14 +2050,15 @@ fn shipping(config: &Config) -> Vec<String> {
     daemons
 }
 
-/// The units that size what the kernel holds by the machine's memory at
-/// every start, each with its ceiling: the ARC's most where there is a pool
-/// (decision 0054), the connection table where the machine carries other
-/// machines' connections (measurement 0097).
-fn sizing(config: &Config) -> Vec<String> {
+/// The units that give the kernel at every start a parameter only the
+/// running machine knows: the ARC's most and the host ID where there is a
+/// pool (decision 0054), the connection table where the machine carries
+/// other machines' connections (measurement 0097).
+fn kernel_parameters(config: &Config) -> Vec<String> {
     let mut units = Vec::new();
     if config.is_persistent() {
         units.push(crate::schema::storage::ARC_UNIT.to_owned());
+        units.push(crate::schema::storage::HOSTID_UNIT.to_owned());
     }
     if crate::filtering::connection_share(config).is_some() {
         units.push(crate::schema::firewall::TABLE_UNIT.to_owned());

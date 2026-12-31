@@ -901,7 +901,7 @@ mod tests {
         let mut narrowed = loader(&enforced()).expect("a loader");
         narrowed.program.0.capabilities.clear();
         let holding = Service::declared(ProgramManifest {
-            user: User::Root(Root::Sizing),
+            user: User::Root(Root::KernelParameters),
             capabilities: vec![Capability::LoadConfinement],
             ..ProgramManifest::new("x", "y").running(&["/usr/bin/true"])
         });

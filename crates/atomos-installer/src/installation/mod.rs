@@ -498,6 +498,7 @@ fn under(root: &Path) -> atomos_pools_model::Machine {
         block: at(&this.block),
         dev: at(&this.dev),
         hostid: at(&this.hostid),
+        machine_id: at(&this.machine_id),
         record: at(&this.record),
         members: at(&this.members),
         arc_share: at(&this.arc_share),

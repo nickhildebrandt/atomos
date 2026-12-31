@@ -14,7 +14,7 @@
 //! profile refuses its own service, or does not load, falls back to the
 //! version before. On a member of a cluster, a pod that asks for
 //! `RuntimeDefault` runs under k3s's containerd's profile, and the kernel
-//! holds no profile but that and the image's enforced one (the review's
+//! holds no profile but that and the image's enforced ones (the review's
 //! decision 1, 2026-12-30; measurement 0400). And the observer of overlaps,
 //! a named exception of D-20261230-1133, measured in a pair of starts of
 //! the linked example's Berlin gateway, enforced and not.
@@ -46,8 +46,8 @@ use crate::acceptance::slotted::KEEPING;
 use crate::acceptance::vaulted::PASSPHRASE;
 use crate::acceptance::vm::root_logs_in;
 
-/// The unit whose profile is enforced: the ARC's sizing, on every machine
-/// with a pool.
+/// The unit whose profile is enforced here: the ARC's, on every machine
+/// with a pool, beside the host ID's.
 const UNIT: &str = atomos_config::schema::storage::ARC_UNIT;
 
 /// The profile of [`UNIT`], named as the unit is.
@@ -819,8 +819,15 @@ const CONFINED: &str = "tests/programs/confined.rs";
 /// The test of the operator's own the member is given: [`CONFINED`]'s
 /// program run as root with the image's archive, k3s's program, the
 /// directory of its settings' drop-ins, the kernel's list of its profiles
-/// and the profiles the image enforces.
+/// and the profiles the image enforces -- a pooled machine's two, the ARC's
+/// and the host ID's units'.
 fn confined_test() -> String {
+    let enforced = [
+        atomos_config::schema::storage::ARC_UNIT,
+        atomos_config::schema::storage::HOSTID_UNIT,
+    ]
+    .map(|unit| unit.trim_end_matches(".service"))
+    .join(", ");
     format!(
         "tests:\n  - name: pods-confined\n    command: [/run/confined, confined, {k3s}, \
          /run/confined.tar, {drop_ins}, {POLICY_PROFILES}, {enforced}]\n    timeout: 10min\n    \
@@ -828,7 +835,6 @@ fn confined_test() -> String {
          - from: ./confined.tar\n        to: /run/confined.tar\n        mode: \"0644\"\n",
         k3s = atomos_config::project::K3S_PROGRAM,
         drop_ins = atomos_config::project::K3S_SETTINGS_DROP_INS,
-        enforced = profile(),
     )
 }
 
@@ -841,7 +847,7 @@ fn confined_test() -> String {
 /// that no registry is asked. A pod of it that asks for `RuntimeDefault`
 /// starts, its process runs under containerd's profile in enforce mode, as
 /// the kernel says it in the process's `/proc/<pid>/attr/current`, and the
-/// kernel holds no profile but containerd's and the image's enforced one,
+/// kernel holds no profile but containerd's and the image's enforced ones,
 /// each enforcing: the parser, on the member for containerd as for the
 /// enforced profile's loader, was run by those two alone; and every claim
 /// holds, the parser's among them.

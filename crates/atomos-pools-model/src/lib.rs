@@ -147,6 +147,7 @@ pub mod configuration;
 mod creating;
 pub mod datasets;
 pub mod headroom;
+pub mod hostid;
 mod labels;
 pub mod members;
 pub mod record;
@@ -253,8 +254,8 @@ fn carried(word: &str) -> Option<bool> {
 /// The arguments a unit gives, not as the program takes them.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error(
-    "asked {0:?}; the ARC's most is written by `arc`, and an act is asked for, as the crate's \
-     page names each -- the pool created at the first start as `create <name> <disks> \
+    "asked {0:?}; the ARC's most is written by `arc`, the host ID by `hostid`, and an act is \
+     asked for, as the crate's page names each -- the pool created at the first start as `create <name> <disks> \
      <survives> <internal|external>`, the name at most 32 characters, between 1 and 64 disks \
      and surviving from none to one less than its disks, three at most -- or the GUID kept, \
      as `recorded <name> <internal|external>`"
@@ -278,6 +279,10 @@ pub const RECORDED: &str = "recorded";
 
 /// The word of the ARC's unit: the most the ARC holds written ([`arc`]).
 pub const ARC: &str = "arc";
+
+/// The word of the host ID's unit: the machine's host ID written
+/// ([`mod@hostid`]).
+pub const HOSTID: &str = "hostid";
 
 /// Whether `name` is a pool's that a member's name can hold.
 fn named(name: &str) -> bool {
@@ -539,18 +544,20 @@ pub fn verdict(pool: &Pool, hostid: u32, seen: &[Seen]) -> Verdict {
 }
 
 /// Where the machine shows its disks -- the kernel's block devices, and the
-/// devices' own files -- its host ID, and where it keeps the GUID of each
-/// pool it created.
+/// devices' own files -- its machine ID and host ID, the ARC's share and
+/// parameter, and where it keeps the GUID of each pool it created.
 #[derive(Debug, Clone)]
 pub struct Machine {
     /// `/sys/class/block`.
     pub block: PathBuf,
     /// `/dev`.
     pub dev: PathBuf,
-    /// `/etc/hostid`, which `atomos-init` writes at every start, of the
-    /// machine's ID, and which ZFS writes into every label of a pool the
-    /// machine creates or imports.
+    /// [`hostid::FILE`], which the host ID's unit writes at every start, of
+    /// the machine's ID, and which OpenZFS writes into every label of a pool
+    /// the machine creates or imports.
     pub hostid: PathBuf,
+    /// [`hostid::MACHINE_ID`].
+    pub machine_id: PathBuf,
     /// [`record::FILE`].
     pub record: PathBuf,
     /// [`members::FILE`].
@@ -568,7 +575,8 @@ impl Machine {
         Self {
             block: PathBuf::from("/sys/class/block"),
             dev: PathBuf::from("/dev"),
-            hostid: PathBuf::from("/etc/hostid"),
+            hostid: PathBuf::from(hostid::FILE),
+            machine_id: PathBuf::from(hostid::MACHINE_ID),
             record: PathBuf::from(record::FILE),
             members: PathBuf::from(members::FILE),
             arc_share: PathBuf::from(arc::SHARE),
@@ -584,17 +592,9 @@ impl Machine {
 ///
 /// [`Unanswered::NoHostId`].
 pub fn hostid(machine: &Machine) -> Result<u32, Unanswered> {
-    hostid_in(&machine.hostid).ok_or_else(|| Unanswered::NoHostId {
+    hostid::held(&machine.hostid).ok_or_else(|| Unanswered::NoHostId {
         path: machine.hostid.clone(),
     })
-}
-
-/// The host ID in the file at `path`, as `gethostid(3)` reads it: four
-/// bytes in the machine's own order. Nothing for a file that is not there,
-/// not four bytes, or nought.
-fn hostid_in(path: &Path) -> Option<u32> {
-    let bytes: [u8; 4] = std::fs::read(path).ok()?.try_into().ok()?;
-    Some(u32::from_ne_bytes(bytes)).filter(|hostid| *hostid != 0)
 }
 
 /// Why the disks could not be looked at.
@@ -1004,6 +1004,9 @@ pub enum Unanswered {
     /// The ARC's most was not written: it keeps OpenZFS's own.
     #[error("the ARC's most is OpenZFS's own")]
     Arc(#[from] arc::Unlimited),
+    /// No host ID was written.
+    #[error("no host ID is written, so OpenZFS imports no pool another host ID had last")]
+    Hostid(#[from] hostid::Unhosted),
 }
 
 /// What the program says, asked `arguments` -- the claim's question
@@ -1013,11 +1016,17 @@ pub enum Unanswered {
 /// # Errors
 ///
 /// [`Unanswered`], for the journal's error level: the arguments ask nothing
-/// of it, the ARC's most could not be written ([`arc`]), or [`importable`]'s.
+/// of it, the ARC's most could not be written ([`arc`]), no host ID was
+/// written ([`mod@hostid`]), or [`importable`]'s.
 pub fn answered(arguments: &[String], machine: &Machine) -> Result<String, Unanswered> {
     if arguments == [ARC] {
         return arc::here(&machine.arc_share, &machine.arc_parameter)
             .map(|arc| arc.to_string())
+            .map_err(Unanswered::from);
+    }
+    if arguments == [HOSTID] {
+        return hostid::given(&machine.machine_id, &machine.hostid)
+            .map(|given| given.to_string())
             .map_err(Unanswered::from);
     }
     let asked = Asked::of(arguments)?;

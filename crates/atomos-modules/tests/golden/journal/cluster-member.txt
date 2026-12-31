@@ -38,6 +38,9 @@ profile "atomos-time-retain-journal" {
   signal (send, receive) peer="atomos-time-retain-journal",
   # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
   ptrace (readby),
+  # What its trace recorded it reading, executing and connecting to.
+  /etc/machine-id r,
+  /etc/passwd r,
 }
 == /etc/systemd/journald.conf.d/atomos.conf  file, 0644, 0:0
 # Written by atomos: where the journal is kept, that journald removes nothing by age, and how long a file is written for the security evidence's period (retention.security_evidence).
@@ -8084,6 +8087,7 @@ enable atomos-pool-room-data.timer
 enable atomos-scrub-data.timer
 enable atomos-trim-data.timer
 enable atomos-zfs-arc.service
+enable atomos-zfs-hostid.service
 enable var-lib-atomos\x2dkeyring-vault.mount
 enable var-lib-rancher-k3s.mount
 enable var-lib-systemd-timers.mount

@@ -416,14 +416,16 @@ fn handed_tests(at: &Path, package: &str, target: &[&str], name: &str) -> Handed
     }
 }
 
-/// The host ID `atomos-init` says the machine has, of its machine ID, as
-/// it said it in `said`.
+/// The host ID the host ID's unit says it wrote, of the machine ID --
+/// `atomos-pools hostid`'s line, which the test image's journal hands the
+/// console -- as it said it in `said`.
 fn host_id(said: &str) -> String {
+    const WRITTEN: &str = "the host ID is ";
     said.lines()
         .find_map(|line| {
-            let after = &line[line.find("atomos-init: the host ID is ")?..];
+            let after = &line[line.find(WRITTEN)?..];
             after
-                .strip_prefix("atomos-init: the host ID is ")?
+                .strip_prefix(WRITTEN)?
                 .split(',')
                 .next()
                 .map(str::to_owned)
@@ -1256,7 +1258,8 @@ fn given(port: u16, root: &Path, pool: &str) -> Vec<String> {
 /// The pooled machine built in `at` and booted under Secure Boot: every claim
 /// it makes about itself holds, OpenZFS loads signed by the db key and of
 /// one build with its programs, nothing is tainted as unsigned, and the pool
-/// its first start created is mounted, every claim about it holding.
+/// its first start created is mounted, every claim about it holding, its
+/// label carrying the host ID of the machine ID.
 ///
 /// # Panics
 ///
@@ -1324,6 +1327,7 @@ pub(crate) fn loads_the_openzfs_its_build_signed(at: &Path) {
         "not mounted:\n{answered}"
     );
     every_pool_claim_holds(said.transcript());
+    the_pool_s_label_carries_the_host_id_of_the_machine_id(port, &root);
     holds_its_series_feature_set(port, &root);
     // What each part of it held at most, once every claim was answered,
     // within what the requirements count it by (measurement 0240).
@@ -1342,6 +1346,50 @@ pub(crate) fn loads_the_openzfs_its_build_signed(at: &Path) {
         "the ARC's floor: {arc:?}"
     );
     drop(machine);
+}
+
+/// Decision 0054 on a running machine: the label OpenZFS wrote on the
+/// member of `data` carries the host ID `atomos-pools hostid` wrote, the
+/// last group of eight digits of the machine ID that is not all noughts --
+/// read off the member by OpenZFS's own `zdb`, an oracle apart from the file
+/// and the module's answer the claim `storage:hostid` reads -- and `zpool`,
+/// run as root's login runs it, finds the pool its own.
+fn the_pool_s_label_carries_the_host_id_of_the_machine_id(port: u16, root: &Path) {
+    let (read, answered) = logged_in_as(
+        "root",
+        port,
+        root,
+        "set -e; member=$(zpool status -P data | sed -n \
+         's|^[[:space:]]*\\(/dev/[^[:space:]]*\\).*|\\1|p' | head -n 1); \
+         echo \"id $(cat /etc/machine-id)\"; \
+         echo \"label $(zdb -l \"$member\" | sed -n 's/^[[:space:]]*hostid: //p' | head -n 1)\"; \
+         echo \"file $(hostid)\"; echo \"status $(zpool status -x data)\"",
+    );
+    assert!(read, "the label was not read:\n{answered}");
+    let line = |name: &str| {
+        answered
+            .lines()
+            .find_map(|line| line.strip_prefix(&format!("{name} ")))
+            .unwrap_or_else(|| panic!("no {name}:\n{answered}"))
+            .trim()
+            .to_owned()
+    };
+    let id = line("id");
+    let group = (0..4)
+        .rev()
+        .filter_map(|at| id.get(at * 8..at * 8 + 8))
+        .find(|group| *group != "00000000")
+        .unwrap_or_else(|| panic!("no machine ID:\n{answered}"));
+    let hostid = u32::from_str_radix(group, 16)
+        .unwrap_or_else(|why| panic!("{group}: {why}\n{answered}"))
+        .to_string();
+    assert_eq!(line("label"), hostid, "the label's host ID\n{answered}");
+    assert_eq!(line("file"), group, "the host ID's file\n{answered}");
+    assert_eq!(
+        line("status"),
+        "pool 'data' is healthy",
+        "zpool's word of the pool\n{answered}"
+    );
 }
 
 /// The feature set of OpenZFS's series that every pool is created with

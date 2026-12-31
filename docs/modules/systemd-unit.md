@@ -392,6 +392,7 @@ which a module runs through the image's preset (`presets::enable`) as their
 | `atomos-profile@atomos-device-vault-kept.service` | the machine's | keyring | when another unit or a program asks for it |  |
 | `atomos-profile@atomos-device-vault-record.service` | the machine's | keyring | when another unit or a program asks for it |  |
 | `atomos-profile@atomos-zfs-arc.service` | the machine's | storage | when another unit or a program asks for it |  |
+| `atomos-profile@atomos-zfs-hostid.service` | the machine's | storage | when another unit or a program asks for it |  |
 | `atomos-realtime.service` | the machine's | desktop | when another unit or a program asks for it |  |
 | `atomos-reflect@mdns.service` | the machine's | reflect | at every boot, `multi-user.target` | what it reflects between the networks comes at any time, which nothing asks for |
 | `atomos-reflect@ssdp.service` | the machine's | reflect | at every boot, `multi-user.target` | what it reflects between the networks comes at any time, which nothing asks for |
@@ -431,6 +432,7 @@ which a module runs through the image's preset (`presets::enable`) as their
 | `atomos-vault-opened.service` | the machine's | keyring | at every boot, `multi-user.target` | what needs a secret of the vault is held back at every start until the vault is open |
 | `atomos-wake.service` | the machine's | desktop | by its socket |  |
 | `atomos-zfs-arc.service` | the machine's | storage | at every boot, `local-fs.target` | the ARC is held to its share before any pool is read |
+| `atomos-zfs-hostid.service` | the machine's | storage | at every boot, `local-fs.target` | the host ID is written before any pool is created or imported |
 | `console-setup.service` | the machine's | keyboard | as its package's `[Install]` says, enabled by the image's preset | every console shows the machine's font and takes its keyboard's layout once the system is up |
 | `echo.service` | the machine's | services | at every boot, `multi-user.target` | a service the configuration declares runs from the start, as it declares |
 | `fstrim.timer` | the machine's | apt | as its package's `[Install]` says, enabled by the image's preset | the blocks freed on the data partition are told to its disk once a week |
@@ -797,14 +799,15 @@ What is **deliberately absent** ([§12](../../CONTRIBUTING.md#two-directives-dec
     decisions 0067, 0078, 0097, 0098): the slots' partitions, the ESP, the
     TPM and the firmware's variables are root's. Each runs to its end in a
     namespace of its own, with no socket of any family.
-  - `Root::Sizing` -- what sizes one of the kernel's tables by the
-    machine's memory at every start: the ARC's most ([storage](storage.md#the-arc),
-    decision 0054) and the connection table with the SYN proxy's thresholds
-    of it ([firewall](firewall.md), measurement 0097). OpenZFS's parameter
-    and the files of the image's that `systemd-sysctl` and the ruleset read
-    are root's, and none asks a capability of root, so the unit holds none
-    and may write those paths alone (`ReadWritePaths=`, beneath
-    `ProtectKernelTunables=yes`).
+  - `Root::KernelParameters` -- what gives the kernel at every start a
+    parameter only the running machine knows: the ARC's most, of its memory,
+    and the host ID, of its machine ID ([storage](storage.md#the-arc),
+    decision 0054), and the connection table with the SYN proxy's thresholds,
+    of its memory ([firewall](firewall.md), measurement 0097). OpenZFS's
+    module parameter, `/etc/hostid` and the files of the image's that
+    `systemd-sysctl` and the ruleset read are root's, and none asks a
+    capability of root, so the unit holds none and may write those paths
+    alone (`ReadWritePaths=`, beneath `ProtectKernelTunables=yes`).
   - `Root::ConsoleHolder` -- the holder of a compositor's session's console
     (decision 0293, rule 2): the leader of a session of its own whose
     controlling terminal the console is, in root's name, which no process of
