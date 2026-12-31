@@ -434,15 +434,16 @@ fn targets(
     let mut found: Vec<(String, &'static str)> = Vec::new();
     for statement in &arguments.statements {
         // atomos writes the statement (`brake`, the updater's `Blocked` and
-        // `held back` lines), so it is read as atomos writes it, in lower
-        // case alone (decision 0053), as `register --key-sha256` reads its
-        // digest.
-        let digest = atomos_hexadecimal::decode::<[u8; 32]>(statement)
+        // `held back` lines) in lower case, but a person carries it here,
+        // copied or typed again: it is read in either case, as `hex` read it
+        // before the one codec (decision 0053), so that what was approved
+        // yesterday is approved the same way tomorrow.
+        let digest = atomos_hexadecimal::decode_either_case::<[u8; 32]>(statement)
             .ok()
             .with_context(|| {
                 format!(
-                    "{statement:?} is no statement: the SHA-256 of a manifest, 64 lower-case \
-                     hexadecimal digits, as a machine says it"
+                    "{statement:?} is no statement: the SHA-256 of a manifest, 64 hexadecimal \
+                     digits, as a machine says it"
                 )
             })?;
         let held = holding(&stores, digest)?.with_context(|| {
