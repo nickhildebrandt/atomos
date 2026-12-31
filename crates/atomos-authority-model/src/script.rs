@@ -26,7 +26,7 @@
 //! `local` and `active` may be compared `== true`), its body one `return
 //! polkit.Result.<RESULT>;`, braced or not. Comments of both kinds are
 //! passed over. Anything else -- `addAdminRule`, which would name
-//! administrators the signed list does not, a negation, a variable, a
+//! administrators to the authority, a negation, a variable, a
 //! call of any other function, a string with an escape -- refuses the
 //! file, so that the build fails rather than drop a rule's meaning.
 //!
