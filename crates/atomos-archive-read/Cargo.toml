@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The archive formats atomos reads itself: tar -- ustar, pax and GNU's, sparse files among them -- read as a stream, ZIP with ZIP64 read from its central directory, and RAR 4 and RAR 5, each under one set of bounds against hostile input; and the common `ar` format a Debian package is, read alone"
+description = "The archive formats atomos reads itself: tar -- ustar, pax and GNU's, sparse files among them -- read as a stream, ZIP with ZIP64 read from its central directory, RAR 4 and RAR 5, and 7z, each solid folder decoded once, each under one set of bounds against hostile input; and the common `ar` format a Debian package is, read alone"
 
 [package.metadata.atomos]
 domain = "foundation"
@@ -42,13 +42,14 @@ version = "v3.8.11"
 # a writer share (decision 0135).
 atomos-archive = { workspace = true }
 # Deflate, ZIP's method 8, read by the one bounded decoder (roadmap M4.80),
-# held to the size the directory names.
-atomos-archive-decoder = { features = ["deflate"], workspace = true }
+# held to the size the directory names; and 7z's coders: LZMA, LZMA2 and
+# their filters, deflate, Zstandard and, with the feature `bzip2`, bzip2.
+atomos-archive-decoder = { features = ["deflate", "xz", "zstd"], workspace = true }
 # The compression methods' names, the one type of each, which the encoder
 # and the decoder select by (the coordinator's ruling R1 of 2026-12-27).
 atomos-archive-methods = { workspace = true }
-# The one CRC-32 (decision 0234), which every ZIP and RAR entry and every
-# RAR header is held to.
+# The one CRC-32 (decision 0234), which every ZIP and RAR entry, every RAR
+# header, and every 7z header and entry is held to.
 atomos-checksum = { workspace = true }
 # A self-extractor's ELF stub told by its first bytes, as the one reader of
 # ELF tells one (CONTRIBUTING §5).
@@ -60,6 +61,9 @@ jiff = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# The crate's own tests, 7z's BZip2 coder among them: a test run of this
+# crate alone decodes every coder.
+atomos-archive-read = { features = ["bzip2"], workspace = true }
 # An error a test reports, said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
 # The workspace's one seeded stream, which the PPMd tests' text and hostile
@@ -75,9 +79,14 @@ proptest = { workspace = true }
 tempfile = { workspace = true }
 
 [features]
-# The RAR decoders' ways in for the fuzz targets (`rar::harness`), past the
-# headers' CRCs that a whole archive puts before them: `fuzzing-only` above
-# (C-CRYPTO-3).
+# 7z's BZip2 coder, by libbz2: the Archive Manager's reader alone reads it,
+# so that every other program links no libbz2, as the decoder's own
+# feature of the name keeps it.
+bzip2 = ["atomos-archive-decoder/bzip2"]
+# The ways in for the fuzz targets to RAR's decoders (`rar::harness`) and
+# to 7z's coders of the crate's own, BCJ2 and PPMd (`sevenz::harness`), past
+# the headers' CRCs that a whole archive puts before them: `fuzzing-only`
+# above (C-CRYPTO-3).
 harness = []
 
 [lints]

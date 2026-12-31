@@ -209,7 +209,7 @@ pub(crate) trait ByteIn {
 /// Subbotin's coder without carries, whose range is cut back to end at a
 /// multiple of `BOTTOM` where it is too small and still straddles a byte.
 #[derive(Default)]
-pub(crate) struct RangeDecoder {
+pub(crate) struct RarRangeDecoder {
     /// `Range`: the width of the interval the code lies in.
     range: u32,
     /// `Code`: the stream's bits at the interval.
@@ -223,7 +223,7 @@ pub(crate) struct RangeDecoder {
     broken: bool,
 }
 
-impl RangeDecoder {
+impl RarRangeDecoder {
     /// A decoder before its stream.
     pub(crate) fn new() -> Self {
         Self::default()
@@ -279,10 +279,28 @@ impl RangeDecoder {
     }
 }
 
-/// What the model asks of a range decoder (libarchive's `IPpmd7_RangeDec`):
-/// RAR's alone, so far; 7z's decoder, which differs in how it takes a
-/// symbol out of its range, brings its own with the 7z reader.
-impl RangeDecoder {
+/// What the model asks of a range decoder (libarchive's
+/// `IPpmd7_RangeDec`): RAR's ([`RarRangeDecoder`]) and 7z's
+/// ([`SevenZipRangeDecoder`]), which differ in how they take a symbol out
+/// of their range.
+pub(crate) trait RangeDecoding {
+    /// `Range_GetThreshold`: the range is divided into `total` parts, and
+    /// the code's place counted in them.
+    fn threshold(&mut self, total: u32) -> u32;
+
+    /// `Range_Decode`: the interval moves up by `start` parts and keeps
+    /// `size` of them.
+    fn decode(&mut self, start: u32, size: u32, input: &mut dyn ByteIn);
+
+    /// `Range_DecodeBit`: a symbol of two, the first `zero` parts of
+    /// `BIN_SCALE` wide.
+    fn decode_bit(&mut self, zero: u32, input: &mut dyn ByteIn) -> u32;
+
+    /// Whether the decoder met a state no sound stream leads to.
+    fn is_broken(&self) -> bool;
+}
+
+impl RangeDecoding for RarRangeDecoder {
     /// `Range_GetThreshold`: the range is divided into `total` parts, and
     /// the code's distance from `low` counted in them.
     fn threshold(&mut self, total: u32) -> u32 {
@@ -323,6 +341,100 @@ impl RangeDecoder {
     }
 
     /// Whether the decoder met a state no sound stream leads to.
+    fn is_broken(&self) -> bool {
+        self.broken
+    }
+}
+
+/// 7z's range decoder, `Ppmd7z_RangeDec` in 7-Zip's `Ppmd7Dec.c` (the
+/// LZMA SDK 9.20, public domain) and libarchive's `Ppmd7z_RangeDec_*`:
+/// the coder of LZMA's kind, whose code is kept relative to the interval's
+/// start and whose range is renormalised by at most two bytes at a time.
+#[derive(Default)]
+pub(crate) struct SevenZipRangeDecoder {
+    /// `Range`: the width of the interval the code lies in.
+    range: u32,
+    /// `Code`: the stream's bits, less the interval's start.
+    code: u32,
+    /// Set when the decoder met a state no sound stream leads to.
+    broken: bool,
+}
+
+impl SevenZipRangeDecoder {
+    /// A decoder before its stream.
+    pub(crate) fn new() -> Self {
+        Self::default()
+    }
+
+    /// `Ppmd7z_RangeDec_Init`: begins a stream, reading its first five
+    /// bytes; `false` where the first is not 0 or the code is all ones,
+    /// which no encoder writes.
+    pub(crate) fn init(&mut self, input: &mut dyn ByteIn) -> bool {
+        self.code = 0;
+        self.range = u32::MAX;
+        self.broken = false;
+        if input.read_byte() != 0 {
+            return false;
+        }
+        for _ in 0..4 {
+            self.code = (self.code << 8) | u32::from(input.read_byte());
+        }
+        self.code != u32::MAX
+    }
+
+    /// `Range_Normalize`: one byte, or two, while the range is below 2^24.
+    fn normalise(&mut self, input: &mut dyn ByteIn) {
+        for _ in 0..2 {
+            if self.range >= TOP {
+                return;
+            }
+            self.code = (self.code << 8) | u32::from(input.read_byte());
+            self.range <<= 8;
+        }
+    }
+}
+
+impl RangeDecoding for SevenZipRangeDecoder {
+    /// `Range_GetThreshold`: `Code / (Range /= total)`; a total above the
+    /// range, which no sound stream reaches, would divide by zero in 7-Zip
+    /// and breaks the decoder here.
+    fn threshold(&mut self, total: u32) -> u32 {
+        match self.range.checked_div(total) {
+            Some(unit) if unit != 0 => {
+                self.range = unit;
+                self.code / unit
+            }
+            _ => {
+                self.broken = true;
+                self.range = 1;
+                0
+            }
+        }
+    }
+
+    /// `Range_Decode`: in 32 bits, wrapping, as 7-Zip computes.
+    fn decode(&mut self, start: u32, size: u32, input: &mut dyn ByteIn) {
+        self.code = self.code.wrapping_sub(start.wrapping_mul(self.range));
+        self.range = self.range.wrapping_mul(size);
+        self.normalise(input);
+    }
+
+    /// `Range_DecodeBit`: the first `zero` parts of `BIN_SCALE`, its bound
+    /// `(Range / BIN_SCALE) * zero`.
+    fn decode_bit(&mut self, zero: u32, input: &mut dyn ByteIn) -> u32 {
+        let bound = (self.range / u32::from(BIN_SCALE)).wrapping_mul(zero);
+        let symbol = if self.code < bound {
+            self.range = bound;
+            0
+        } else {
+            self.code = self.code.wrapping_sub(bound);
+            self.range = self.range.wrapping_sub(bound);
+            1
+        };
+        self.normalise(input);
+        symbol
+    }
+
     fn is_broken(&self) -> bool {
         self.broken
     }
@@ -492,9 +604,14 @@ impl Ppmd7 {
         };
     }
 
-    /// `Ppmd7_DecodeSymbol` with RAR's range decoder: the next byte, -1 at
-    /// the end of the model's data, -2 for data no encoder writes.
-    pub(crate) fn decode_symbol(&mut self, rc: &mut RangeDecoder, input: &mut dyn ByteIn) -> i32 {
+    /// `Ppmd7_DecodeSymbol` with RAR's range decoder or 7z's: the next
+    /// byte, -1 at the end of the model's data, -2 for data no encoder
+    /// writes.
+    pub(crate) fn decode_symbol(
+        &mut self,
+        rc: &mut impl RangeDecoding,
+        input: &mut dyn ByteIn,
+    ) -> i32 {
         let symbol = self.decode_with(rc, input);
         if self.broken.get() || rc.is_broken() {
             -2
@@ -1456,7 +1573,7 @@ impl Ppmd7 {
 
     /// `Ppmd7_DecodeSymbol` with any range decoder: the next byte, -1 at
     /// the end, -2 for a code past the symbols' total.
-    fn decode_with(&mut self, rc: &mut RangeDecoder, input: &mut dyn ByteIn) -> i32 {
+    fn decode_with(&mut self, rc: &mut impl RangeDecoding, input: &mut dyn ByteIn) -> i32 {
         // `charMask`: the symbols an escape has ruled out.
         let mut masked = [false; 256];
         let first_step = if self.num_stats(self.min_context) == 1 {
@@ -1471,7 +1588,7 @@ impl Ppmd7 {
     /// or `None` for an escape, every state of the context masked.
     fn decode_in_context(
         &mut self,
-        rc: &mut RangeDecoder,
+        rc: &mut impl RangeDecoding,
         input: &mut dyn ByteIn,
         masked: &mut [bool; 256],
     ) -> Option<i32> {
@@ -1566,7 +1683,7 @@ impl Ppmd7 {
     /// escape, the symbol masked.
     fn decode_binary(
         &mut self,
-        rc: &mut RangeDecoder,
+        rc: &mut impl RangeDecoding,
         input: &mut dyn ByteIn,
         masked: &mut [bool; 256],
     ) -> Option<i32> {
@@ -1594,7 +1711,7 @@ impl Ppmd7 {
     /// further escape; -1 past the root, -2 for a code past the total.
     fn decode_after_escape(
         &mut self,
-        rc: &mut RangeDecoder,
+        rc: &mut impl RangeDecoding,
         input: &mut dyn ByteIn,
         masked: &mut [bool; 256],
     ) -> i32 {
@@ -1675,7 +1792,7 @@ impl Ppmd7 {
     /// its symbol.
     fn decode_candidate(
         &mut self,
-        rc: &mut RangeDecoder,
+        rc: &mut impl RangeDecoding,
         input: &mut dyn ByteIn,
         candidates: &[u32],
         threshold: u32,
@@ -1708,8 +1825,8 @@ mod tests {
 
     use super::{
         BIN_SCALE, BOTTOM, ByteIn, ESCAPE_OF_PROBABILITY, INDEXES, MAX_MEMORY, MIN_MEMORY, Ppmd7,
-        RangeDecoder, STATE_SIZE, TOP, UNIT_SIZE, low_half, lowered, one_state, raised,
-        state_bytes,
+        RangeDecoding, RarRangeDecoder, STATE_SIZE, SevenZipRangeDecoder, TOP, UNIT_SIZE, low_half,
+        lowered, one_state, raised, state_bytes,
     };
 
     /// A byte string read as a range decoder's input, 0 past its end.
@@ -1746,8 +1863,8 @@ mod tests {
 
     /// A decoder in the middle of a stream: its interval all of 32 bits,
     /// its code `code`.
-    fn decoder_at(code: u32) -> RangeDecoder {
-        RangeDecoder {
+    fn decoder_at(code: u32) -> RarRangeDecoder {
+        RarRangeDecoder {
             range: u32::MAX,
             code,
             low: 0,
@@ -1968,7 +2085,7 @@ mod tests {
     /// `stream` decoded by `model` up to its end, or one symbol past
     /// `most`: the symbols, the end's -1 among them, and the bytes read.
     fn decoded(model: &mut Ppmd7, stream: &[u8], most: usize) -> (Vec<i32>, usize) {
-        let mut decoder = RangeDecoder::new();
+        let mut decoder = RarRangeDecoder::new();
         let mut input = Bytes::new(stream);
         assert!(decoder.init(&mut input), "an encoder's stream starts");
         let mut results = Vec::new();
@@ -2072,7 +2189,7 @@ mod tests {
 
     #[test]
     fn a_stream_of_four_0xff_bytes_does_not_start() {
-        let mut decoder = RangeDecoder::new();
+        let mut decoder = RarRangeDecoder::new();
         assert!(!decoder.init(&mut Bytes::new(&[0xFF; 4])));
         assert!(decoder.init(&mut Bytes::new(&[0xFF, 0xFF, 0xFF, 0xFE])));
         assert_eq!(
@@ -2085,7 +2202,7 @@ mod tests {
     fn a_code_within_a_symbols_share_of_the_root_decodes_that_symbol() {
         // The root's 257 parts are 16,711,935 wide: 'A' is the 65th.
         let (mut model, root) = started(1 << 16, 6);
-        let mut decoder = RangeDecoder::new();
+        let mut decoder = RarRangeDecoder::new();
         let mut input = Bytes::new(&[0x40, 0xBF, 0x40, 0xBF]);
         assert!(decoder.init(&mut input));
         assert_eq!(model.decode_symbol(&mut decoder, &mut input), 0x41);
@@ -2106,7 +2223,7 @@ mod tests {
         // The 257th part of the root is its escape, and the root has no
         // suffix to escape to.
         let (mut model, _) = started(1 << 16, 6);
-        let mut decoder = RangeDecoder::new();
+        let mut decoder = RarRangeDecoder::new();
         let mut input = Bytes::new(&[0xFF, 0x00, 0xFF, 0x00]);
         assert!(decoder.init(&mut input));
         assert_eq!(model.decode_symbol(&mut decoder, &mut input), -1);
@@ -2661,7 +2778,7 @@ mod tests {
 
         #[test]
         fn renormalisation_ends_within_seven_bytes(low in any::<u32>(), range in 1u32.., code in any::<u32>()) {
-            let mut decoder = RangeDecoder { range, code, low, bottom: BOTTOM, broken: false };
+            let mut decoder = RarRangeDecoder { range, code, low, bottom: BOTTOM, broken: false };
             let mut input = Bytes::new(&[0x5A; 16]);
             decoder.normalise(&mut input);
             prop_assert!(input.read <= 7);
@@ -2696,7 +2813,7 @@ mod tests {
             kibibytes in 2u32..=8,
         ) {
             let (mut model, _) = started(kibibytes << 10, order);
-            let mut decoder = RangeDecoder::new();
+            let mut decoder = RarRangeDecoder::new();
             let mut input = Bytes::new(&stream);
             if decoder.init(&mut input) {
                 for _ in 0..1000 {
@@ -2729,5 +2846,28 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// Verifies: REQ-SEC-12. Technique: boundary (a total above the
+    /// range, and none). Oracle: specification (7-Zip's
+    /// `Range_GetThreshold` divides by it; no sound stream asks so).
+    #[test]
+    fn a_threshold_beyond_7z_s_range_breaks_its_decoder_rather_than_divide() {
+        for total in [0, 6] {
+            let mut range = SevenZipRangeDecoder {
+                range: 5,
+                code: 3,
+                broken: false,
+            };
+            assert_eq!(range.threshold(total), 0);
+            assert!(range.is_broken());
+        }
+        let mut sound = SevenZipRangeDecoder {
+            range: 600,
+            code: 30,
+            broken: false,
+        };
+        assert_eq!(sound.threshold(6), 0);
+        assert!(!sound.is_broken());
     }
 }

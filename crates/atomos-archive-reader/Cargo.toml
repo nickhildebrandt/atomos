@@ -54,8 +54,9 @@ atomos-archive-manager-model = { workspace = true }
 # The compression methods' names, the one type of each, which the encoder
 # and the decoder select by (the coordinator's ruling R1 of 2026-12-27).
 atomos-archive-methods = { workspace = true }
-# tar and ZIP read by atomos's own readers (decision 0135).
-atomos-archive-read = { workspace = true }
+# tar, ZIP and 7z read by atomos's own readers (decision 0135), 7z's BZip2
+# coder by libbz2, which the reader links already.
+atomos-archive-read = { features = ["bzip2"], workspace = true }
 # Its command line's tree, by which it reads its words and answers `--help`
 # and `--version` (D-20261223-0659-4).
 atomos-arguments = { workspace = true }
@@ -81,8 +82,9 @@ atomos-version = { workspace = true }
 # Archives and entries compressed as their programs compress them, by the
 # one encoder (C-TECHNOLOGIES-1).
 atomos-archive-encoder = { features = ["bzip2", "deflate", "zstd"], workspace = true }
-# The CRC-32 a test's packed ZIP entry is said to sum to: the one of
-# atomos's own code (decision 0234).
+# The CRC-32 a test's packed ZIP entry is said to sum to, and the CRC-32s
+# of the 7z archive the speed budgets lay out: the one of atomos's own code
+# (decision 0234).
 atomos-checksum = { workspace = true }
 # Rule 45's judgement of a median, the confidence sequence of runs held
 # to a bound, that the speed budgets' verdict takes, and the one

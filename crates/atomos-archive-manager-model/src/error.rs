@@ -61,6 +61,13 @@ pub enum Error {
         /// The entry's name.
         entry: String,
     },
+    /// The archive's names are encrypted -- a 7z archive's header --, so
+    /// it cannot be listed.
+    #[error("the archive's names are encrypted")]
+    NamesEncrypted {
+        /// The archive.
+        path: PathBuf,
+    },
     /// The archive has more entries than the limit.
     #[error("the archive has more than {limit} entries")]
     TooManyEntries {
@@ -217,6 +224,10 @@ mod tests {
                     entry: "letters/to Lovelace.txt".to_owned(),
                 },
                 "an entry is encrypted",
+            ),
+            (
+                Error::NamesEncrypted { path: path() },
+                "the archive's names are encrypted",
             ),
             (
                 Error::Write {
