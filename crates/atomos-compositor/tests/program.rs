@@ -305,7 +305,8 @@ fn warned_before(said: &str, card: &str, ended: &str) {
 /// and a number): one that settles on no machine, so that a test of it
 /// does not read the machine's own card -- `/dev/dri/card0` settled on a
 /// build machine with a GPU's card, and no warning was said (build8 and
-/// build18, 2026-12-30); `/dev/dri/card9` is a card of a machine with ten.
+/// build18, 2026-12-30); `/dev/dri/card9` is a card of a machine with ten. No numbered name is used: any `/dev/dri/cardN` is
+/// a card some machine has.
 const NO_CARD: &str = "/dev/dri/card-of-no-device";
 
 #[test]
