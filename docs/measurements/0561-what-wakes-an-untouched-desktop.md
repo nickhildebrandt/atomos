@@ -19,12 +19,21 @@ armed for the dispatch's first look and disarmed with it, and with the ten
 apps open the compositor's wakeups went from 487 to 242 in 120 s. The
 Secret Service's minute poll is gone. The bar still wakes three times at
 each turn of its clock's minute: by its clock's timer, by the compositor's
-answer to Mesa's `wl_display.sync`, and by GTK's frame callback. That
-breaks R22.5's one wakeup a minute, which is kept literally as a
-requirement on the own interface library (D-20261230-0006-3, roadmap
-M22.465); the QEMU test holds the three as a bound against going back,
-not as the rule met. On train C's pin the session manager's watchdog beat
-adds one a minute: 359 an hour (M22.626).
+answer to Mesa's `wl_display.sync`, and by GTK's frame callback. R22.5's
+one wakeup a minute is met per process for the bar, and its three
+wakeups a turn become one when the bar is ported to the own interface
+library (the coordinator's ruling r144-5; D-20261230-0006-3, roadmap
+M22.465); the QEMU test holds the three as a bound against going back.
+On train C's pin the session manager's watchdog beat adds one a minute:
+359 an hour (M22.626).
+
+These figures were measured before the compositor's watchdog of 10 s
+(199e0005ee6, 2026-12-27), which this record does not count. With it, an
+untouched desktop wakes about 1,079 times an hour, 720 of them that
+watchdog (archreview-r144's count, R144-5); with block watchdogatrest,
+whose watched units rest and are not woken by their watchdog, the
+session's own QEMU runs counted 389 an hour (fix1qemu3) and 329 an hour
+(fix1qemu4) for the whole session (watchdogatrest-fix1's report).
 
 ---
 
