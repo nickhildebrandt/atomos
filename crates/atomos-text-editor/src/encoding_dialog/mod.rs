@@ -1,54 +1,149 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The encoding dialog: the character set the document is read in, chosen
-//! from GtkSourceView's encodings, found by a search (GNOME Text Editor
-//! 51.0's `EditorEncodingDialog` and `EditorEncodingModel`,
-//! `src/editor-encoding-dialog.c`, `src/editor-encoding-model.c`).
+//! The encoding dialog: the document's file read again in an encoding the
+//! person chooses, found by a search (GNOME Text Editor 51.0's
+//! `EditorEncodingDialog` and `EditorEncodingModel`,
+//! `src/editor-encoding-dialog.c`, `src/editor-encoding-model.c`), titled
+//! for its one act, "Reopen With Encoding": the encoding a document is
+//! saved in is chosen in Save As alone.
 //!
-//! Choosing an encoding reads the document's file again in it, at once, as
-//! upstream does; a document without a file keeps its text and is saved in
-//! the encoding chosen. The mark follows the document's character set, which
-//! the document tells when it changes (upstream adopted a detected encoding
-//! without telling, so that the dialog showed a stale one, #873).
+//! The encodings are the model's ([`encoding::OFFERED`]), each named as a
+//! person knows it, its region and then its registered name ("Western
+//! European (Windows-1252)"), ordered by those names as the person's
+//! language sorts them ([`encodings`]; upstream compared their bytes, and
+//! its properties panel listed GtkSourceView's in another order). The mark
+//! follows the document's character set, which the document tells when it
+//! changes (upstream adopted a detected encoding without telling, so that
+//! the dialog showed a stale one, #873).
 //!
-//! The encodings are ordered by their names as the person's language sorts
-//! them (upstream compared their bytes).
+//! Choosing an encoding reads the file again in it, once the person has
+//! agreed to set the document's changes aside where it has any
+//! ([`crate::consent::ask`]; upstream read at once and lost them, which its
+//! later 9383f5c mends); a document without a file has nothing to read,
+//! and the dialog is not offered for it.
 
 mod imp;
 pub mod row;
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
+use atomos_gettext::Message;
 use atomos_journal::message::text_editor::TEXT_EDITOR_DOCUMENT_NOT_READ;
+use atomos_text_editor_model::encoding::{self, Encoding, Region};
 
 use crate::document::Document;
 use crate::language_dialog::Query;
+use crate::messages::{filled, translated};
 use row::Row;
 
 /// The action a row activates, with the character set it chooses.
 const ACTION: &str = "document.encoding";
+
+/// An encoding's name as the person reads it: `%s` its region, then its
+/// registered name.
+pub const NAMED: Message = Message::new("%s (%s)");
+
+/// The name of `region`'s encodings, untranslated.
+const fn region_name(region: Region) -> Message {
+    Message::new(match region {
+        Region::Unicode => "Unicode",
+        Region::WesternEuropean => "Western European",
+        Region::CentralEuropean => "Central European",
+        Region::MalteseAndEsperanto => "Maltese and Esperanto",
+        Region::Baltic => "Baltic",
+        Region::Nordic => "Nordic",
+        Region::CelticLanguages => "Celtic Languages",
+        Region::SouthEasternEuropean => "South-Eastern European",
+        Region::Cyrillic => "Cyrillic",
+        Region::Russian => "Russian",
+        Region::Ukrainian => "Ukrainian",
+        Region::Greek => "Greek",
+        Region::Turkish => "Turkish",
+        Region::Hebrew => "Hebrew",
+        Region::HebrewVisual => "Hebrew, Visual Order",
+        Region::Arabic => "Arabic",
+        Region::Armenian => "Armenian",
+        Region::Georgian => "Georgian",
+        Region::Thai => "Thai",
+        Region::Vietnamese => "Vietnamese",
+        Region::Japanese => "Japanese",
+        Region::ChineseSimplified => "Chinese Simplified",
+        Region::ChineseTraditional => "Chinese Traditional",
+        Region::Korean => "Korean",
+    })
+}
+
+/// `encoding`'s name as the person reads it: its region in their language,
+/// then its registered name ("Western European (Windows-1252)").
+#[must_use]
+pub fn name(encoding: &Encoding) -> String {
+    filled(
+        NAMED,
+        &[
+            &translated(region_name(encoding.region)),
+            encoding.registered,
+        ],
+    )
+}
+
+/// The name of the encoding of the character set `charset`, as [`name`]
+/// says it; a character set not offered by its own name.
+#[must_use]
+pub fn name_of(charset: &str) -> String {
+    encoding::find(charset).map_or_else(|| charset.to_owned(), |encoding| name(&encoding))
+}
+
+/// The offered encodings, each with its name, ordered by their names as the
+/// person's language sorts them, a number by its value as Files sorts
+/// names ("ISO-8859-4" before "ISO-8859-13"): the one order of the
+/// encodings wherever they are listed.
+#[must_use]
+pub fn encodings() -> Vec<(Encoding, String)> {
+    let mut encodings: Vec<(glib::FilenameCollationKey, Encoding, String)> = encoding::OFFERED
+        .iter()
+        .map(|encoding| {
+            let shown = name(encoding);
+            (
+                glib::FilenameCollationKey::from(shown.as_str()),
+                *encoding,
+                shown,
+            )
+        })
+        .collect();
+    encodings.sort_by(|(left, ..), (right, ..)| left.cmp(right));
+    encodings
+        .into_iter()
+        .map(|(_, encoding, shown)| (encoding, shown))
+        .collect()
+}
+
+/// The messages of the encodings' names, for the translation template.
+#[must_use]
+pub fn messages() -> Vec<Message> {
+    let mut messages = vec![NAMED];
+    for encoding in encoding::OFFERED {
+        let name = region_name(encoding.region);
+        if !messages.contains(&name) {
+            messages.push(name);
+        }
+    }
+    messages
+}
+
+/// What a message of the dialog's placeholders stand for, said to its
+/// translator.
+#[must_use]
+pub fn note(message: Message) -> Option<&'static str> {
+    (message == NAMED).then_some(
+        "translators: the first %s is replaced with the languages an encoding is made for, such as \u{201c}Western European\u{201d}, the second %s with its registered name, such as \u{201c}Windows-1252\u{201d}",
+    )
+}
 
 glib::wrapper! {
     /// The encoding dialog.
     pub struct EncodingDialog(ObjectSubclass<imp::EncodingDialog>)
         @extends adw::Dialog, gtk::Widget,
         @implements gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget, gtk::ShortcutManager;
-}
-
-/// GtkSourceView's encodings, ordered by their names as the person's
-/// language sorts them.
-#[must_use]
-pub fn encodings() -> Vec<sourceview5::Encoding> {
-    let mut encodings: Vec<(glib::CollationKey, sourceview5::Encoding)> =
-        sourceview5::Encoding::all()
-            .into_iter()
-            .map(|encoding| (glib::CollationKey::from(encoding.name()), encoding))
-            .collect();
-    encodings.sort_by(|(left, _), (right, _)| left.cmp(right));
-    encodings
-        .into_iter()
-        .map(|(_, encoding)| encoding)
-        .collect()
 }
 
 #[gtk::template_callbacks]
@@ -66,7 +161,7 @@ impl EncodingDialog {
         let imp = self.imp();
         let rows: Vec<Row> = encodings()
             .iter()
-            .map(|encoding| Row::new(encoding, ACTION))
+            .map(|(encoding, shown)| Row::new(encoding.charset, shown, ACTION))
             .collect();
         for row in &rows {
             imp.list_box.append(row);
@@ -89,22 +184,25 @@ impl EncodingDialog {
         }
     }
 
-    /// Reads the document again in `charset`, once a read or save that
-    /// runs -- one begun by a key while the dialog is open -- has ended;
-    /// a document without a file is saved in it.
+    /// Reads the document again in `charset`, once the person has agreed
+    /// to set its changes aside where it has any, and once a read or save
+    /// that runs -- one begun by a key while the dialog is open -- has
+    /// ended.
     fn choose(&self, charset: &str) {
-        let document = self.document();
-        if document.file().is_none() {
-            document.set_charset(charset.to_owned());
-            return;
-        }
+        let dialog = self.clone();
         let charset = charset.to_owned();
         glib::spawn_future_local(async move {
+            let document = dialog.document();
+            let Some(consent) =
+                crate::consent::ask(&dialog, &document, crate::consent::REOPEN).await
+            else {
+                return;
+            };
             // Begun at once once the document is idle, the read is not
             // refused: a failure is the read's, which the document keeps and
             // its page shows (`Document::failure`), said to the journal here.
             document.until_idle().await;
-            if let Err(error) = document.reload(Some(charset.as_str())).await {
+            if let Err(error) = document.reload(consent, Some(charset.as_str())).await {
                 atomos_journal::say(
                     atomos_journal::Priority::Warning,
                     &TEXT_EDITOR_DOCUMENT_NOT_READ,

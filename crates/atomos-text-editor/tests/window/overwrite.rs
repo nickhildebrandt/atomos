@@ -73,8 +73,8 @@ pub(super) fn overwrite_tests() -> Vec<Test> {
             watched,
         ),
         Test::new(
-            "a_file_read_with_escapes_is_saved_and_refused_over_a_change",
-            escapes_saved_then_refused,
+            "a_file_read_in_an_encoding_found_is_saved_and_refused_over_a_change",
+            found_saved_then_refused,
         ),
         Test::new(
             "a_file_named_that_is_not_there_yet_saves_itself",
@@ -465,14 +465,16 @@ fn watched() {
     window.destroy();
 }
 
-/// Verifies: M22.737. Technique: partition, a file GtkSourceView reads
-/// with escapes for bytes of no encoding. Oracle: specification (the file's
-/// bytes; the info bar's state).
+/// Verifies: M22.737. Technique: partition, a file not UTF-8 past the head
+/// the loader would look at, read in the legacy encoding found for it.
+/// Oracle: specification (the file's bytes; the info bar's state).
 ///
-/// A file read with escapes keeps the file's entity tag as any read does:
-/// Save writes it, and is refused once another program changed it, the
-/// refusal said before the bar's state of the escapes.
-fn escapes_saved_then_refused() {
+/// A file read in an encoding found for it keeps the file's entity tag as
+/// any read does: Save writes it, and is refused once another program
+/// changed it. Before block texteditorencodings such a file was read by
+/// GtkSourceView's loader with escapes for the bytes of no encoding; it is
+/// read whole in the encoding found now, so no escape is left to save.
+fn found_saved_then_refused() {
     let scratch = scratch();
     let window = window();
     let mut contents = b"ascii ".repeat(4000);
@@ -480,15 +482,18 @@ fn escapes_saved_then_refused() {
     let path = scratch.path().join("mixed.txt");
     std::fs::write(&path, &contents).unwrap_or_else(|error| panic!("{}", said(&error)));
     windows().open(&window, &gio::File::for_path(&path), None);
-    until("the fallback", || {
+    until("the reading", || {
         window.visible_page().is_some_and(|page| {
             let document = page.document();
-            document.had_error() && !document.busy()
+            !document.busy() && document.char_count() > 0
         })
     });
     let page = page(&window);
     let document = page.document();
-    assert_eq!(info_shown(&page).as_deref(), Some("encoding"));
+    assert!(
+        !document.shows_codes(),
+        "a text of one encoding shown as codes"
+    );
     document.place_cursor(&document.start_iter());
     document.insert_at_cursor("typed ");
     assert!(saved_by_hand(&page), "the save was refused");
