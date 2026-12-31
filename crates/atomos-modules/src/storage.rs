@@ -138,8 +138,9 @@ use atomos_config::schema::mounts::escaped_path;
 use atomos_config::schema::storage::role::Role;
 use atomos_config::schema::storage::{
     ARC_UNIT, CHECKER, EARLY_KEY_UNIT, ENCRYPTION, HOMES_MADE, Key, Owner, POOL_PROPERTIES, Pool,
-    RECORD, ROOT_PROPERTIES, ZED, ZED_RUNTIME, ZFS_DEVICE_RULE, ZFS_DEVICE_RULE_TEXT, ZfsDevice,
-    create_unit, dataset, import_unit, key_unit, lost_unit, reserve_unit,
+    RECORD, ROOT_PROPERTIES, ZED, ZED_MEMORY_MIB, ZED_RUNTIME, ZFS_DEVICE_RULE,
+    ZFS_DEVICE_RULE_TEXT, ZfsDevice, create_unit, dataset, import_unit, key_unit, lost_unit,
+    reserve_unit,
 };
 use atomos_config::schema::vault::{
     DEVICE_VAULT_DATASET, DEVICE_VAULT_MOUNT, EARLY_GIVE, EARLY_UNIT, GIVE, KEYRING_DIRECTORY,
@@ -155,12 +156,12 @@ use atomos_objects::KernelDirectory;
 use atomos_pools_model::datasets::things;
 use atomos_pools_model::headroom::Share;
 use atomos_program_manifest::{
-    AddressFamily, Capability, Device, Enforcement, Exception, Failing, Kind, Network, Output,
-    ProgramManifest, Restart, Root, Stopped, User,
+    Capability, Device, Enforcement, Exception, Failing, Kind, Network, Output, Preserved,
+    ProgramManifest, Restart, Root, Stopped, SystemCalls, User,
 };
 use atomos_vault::CREDENTIAL_TABLES;
 
-use crate::systemd::{self, Changed, Daemon, DaemonUser, First, Mount, Service, Stage, Timer};
+use crate::systemd::{self, Changed, First, Mount, Packaged, Service, Stage, Timer};
 use crate::systemfile::{self, SystemFile};
 
 /// The name the configuration and the build log use.
@@ -2075,6 +2076,27 @@ fn looked_after(image: &mut Rootfs, pool: &str) -> Result<(), Error> {
     Ok(())
 }
 
+/// `zed`'s manifest (decision 0323): root for its case ([`Root::PoolEvents`]),
+/// `CAP_SYS_ADMIN`, `/dev/zfs` and the disks, the kernel's announcements and
+/// local sockets in the machine's network namespace and no address
+/// ([`Network::KernelAndUnix`]), the runtime directory the build of OpenZFS
+/// places its process ID and state in, kept across a restart, no change of
+/// a limit or a priority -- the mounts the baseline's call set leaves out
+/// are refused already --, and [`ZED_MEMORY_MIB`] of memory.
+fn zed_program() -> ProgramManifest {
+    let mut program =
+        ProgramManifest::new(ZED.trim_end_matches(".service"), "ZFS Event Daemon (zed)");
+    program.user = User::Root(Root::PoolEvents);
+    program.network = Network::KernelAndUnix;
+    program.capabilities = vec![Capability::Administer];
+    program.devices = vec![Device::Zfs, Device::Disks];
+    program.directories.runtime = vec![ZED_RUNTIME.to_owned()];
+    program.directories.runtime_preserved = Preserved::Yes;
+    program.refused_calls = vec![SystemCalls::Resources];
+    program.limits.memory = Some(format!("{ZED_MEMORY_MIB}M"));
+    program
+}
+
 /// `zed`, ZFS's event daemon, started with the machine and confined: what
 /// the pools go through -- a disk lost, a scrub's end, a checksum error --
 /// said in the journal, under its own name, by the scripts OpenZFS ships.
@@ -2110,38 +2132,20 @@ fn zed(image: &mut Rootfs) -> Result<(), Error> {
             reload_cleared: false,
         },
     )?;
-    systemd::harden(
+    systemd::packaged(
         image,
-        &Daemon {
-            unit: ZED,
+        &Packaged {
             layer: Layer::Storage,
-            tasks: None,
             because: &[
                 "zed reads the events of the pools from ZFS and runs a script for each, which",
                 "says it in the journal. It keeps CAP_SYS_ADMIN, which reading the events takes;",
                 "it opens /dev/zfs and the disks, which a script that replaces one acts on,",
-                "and listens on netlink to udev for a disk that comes or goes.",
+                "and listens on netlink to udev for a disk that comes or goes -- no socket a",
+                "packet leaves by. It changes no limit or priority of a process's: those calls",
+                "are refused, as a mount is by every unit's call set. Its memory is bounded",
+                "with room for the script and the ZFS command each event runs beside it.",
             ],
-            families: &[AddressFamily::Unix, AddressFamily::Netlink],
-            capabilities: &[Capability::Administer],
-            user: DaemonUser::Root(Root::PoolEvents),
-            writes: &[],
-            runtime: Some(ZED_RUNTIME),
-            alone: atomos_program_manifest::Alone {
-                runtime: false,
-                state: false,
-            },
-            state: None,
-            configuration_mode: None,
-            devices: &[
-                "/dev/zfs rw",
-                "block-sd rw",
-                "block-virtblk rw",
-                "block-blkext rw",
-                "block-mmc rw",
-            ],
-            system_calls: &[],
-            lifted: &[],
+            program: zed_program(),
         },
     )?;
     // As OpenZFS's units say: zed wanted by `zfs.target`, and the target by
