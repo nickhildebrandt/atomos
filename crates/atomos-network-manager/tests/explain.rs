@@ -992,3 +992,277 @@ proptest::proptest! {
         proptest::prop_assert_eq!(compared(by_the_model), compared(by_the_ruleset));
     }
 }
+
+/// A member of a cluster's ruleset, as the `firewall` module writes its
+/// kind: its own pods' addresses in a set k3s's unit fills by a file the
+/// ruleset includes after its table by a pattern, a pod's interface held
+/// to them, and the pods' way to the internet.
+const MEMBER: &str = "flush ruleset
+
+table inet atomos {
+\tset pods_own {
+\t\ttype ipv4_addr
+\t\tflags interval
+\t}
+\tchain early {
+\t\ttype filter hook prerouting priority raw; policy accept;
+\t\tiifname \"veth*\" ip saddr != @pods_own counter drop\t# a pod sending as another's
+\t}
+\tchain forward {
+\t\ttype filter hook forward priority filter; policy drop;
+\t\tiifname \"veth*\" oifname \"wan\" accept\t# the pods to the internet
+\t}
+}
+
+include \"/run/atomos-k3s-pods/*.nft\"
+";
+
+/// Where k3s's unit writes the member's pods' own addresses
+/// (`atomos_node::pods::DIRECTORY`), which [`MEMBER`] includes.
+const PODS: &str = "run/atomos-k3s-pods";
+
+/// The file of the member's pods' own `subnet` as atomos-node writes it
+/// (`atomos_node::pods::file`, whose tests hold its text).
+fn pods_file(subnet: &str) -> String {
+    format!(
+        "# Written by atomos-node: the addresses this member's own pods send\n\
+         # from (decision 0148), as flannel says them.\n\
+         flush set inet atomos pods_own\n\
+         add element inet atomos pods_own {{ {subnet} }}\n"
+    )
+}
+
+/// A member's root holding [`MEMBER`] and, in the pods' directory, each of
+/// `files` by its name and text.
+fn member(files: &[(&str, &str)]) -> tempfile::TempDir {
+    let root = root(MEMBER);
+    let directory = root.path().join(PODS);
+    for (name, text) in files {
+        std::fs::create_dir_all(&directory).expect("made");
+        std::fs::write(directory.join(name), text).expect("written");
+    }
+    root
+}
+
+/// A new connection from a pod of `source`, arriving on its interface and
+/// leaving by the wan for the internet.
+fn from_a_pod(source: &str) -> Packet {
+    Packet {
+        output: Some(name("wan")),
+        ..tcp(Some("veth1"), (source, "198.51.100.7"), 443)
+    }
+}
+
+/// Verifies: REQ-NET-703. Technique: state transition (before k3s's first
+/// start, once it wrote the member's subnet, written again), partition (a
+/// pod of the member's, another member's). Oracle: specification (nft(8):
+/// a pattern included is every file it matches, in their sorted order; the
+/// file atomos-node writes and loads).
+///
+/// A pod's packet on a member of a cluster: before k3s wrote the member's
+/// own pods' addresses, both ways, each saying what it assumes of the set;
+/// once written, the file the ruleset includes decides -- the member's own
+/// pod reaches the internet, another member's address is dropped where a
+/// pod is held to its own, neither assuming anything of the set.
+#[test]
+fn a_pod_s_packet_is_explained_by_the_pods_file_the_ruleset_includes() {
+    let model = gateway(&[]);
+    let held = rule(
+        "early",
+        10,
+        "iifname \"veth*\" ip saddr != @pods_own counter drop",
+        "a pod sending as another's",
+    );
+    let out = rule(
+        "forward",
+        14,
+        "iifname \"veth*\" oifname \"wan\" accept",
+        "the pods to the internet",
+    );
+    let dropped = Fate {
+        verdict: Verdict::Dropped,
+        decided_by: Some(held),
+        accepted_by: Vec::new(),
+        assuming: Vec::new(),
+    };
+    let accepted = Fate {
+        verdict: Verdict::Accepted,
+        decided_by: None,
+        accepted_by: vec![out],
+        assuming: Vec::new(),
+    };
+    // No file yet: the set is run time's, followed both ways.
+    let unwritten = member(&[]);
+    let taken = "the set pods_own, filled at run time and taken as able to hold any value,";
+    assert_eq!(
+        fates_of(unwritten.path(), &from_a_pod("10.42.2.7"), &model).expect("explained"),
+        [
+            Fate {
+                assuming: vec![format!("{taken} does not hold its ip saddr")],
+                ..dropped.clone()
+            },
+            Fate {
+                assuming: vec![format!("{taken} holds its ip saddr")],
+                ..accepted.clone()
+            },
+        ]
+    );
+    // Written: the member's own pod goes out, another member's is dropped.
+    let written = member(&[("own.nft", &pods_file("10.42.2.0/24"))]);
+    assert_eq!(
+        fates_of(written.path(), &from_a_pod("10.42.2.7"), &model).expect("explained"),
+        std::slice::from_ref(&accepted)
+    );
+    let other_member_s = fates_of(written.path(), &from_a_pod("10.42.9.7"), &model);
+    assert_eq!(
+        other_member_s.as_ref().expect("explained"),
+        std::slice::from_ref(&dropped)
+    );
+    // As the service answers it, its keys sorted: how the claim
+    // networks:pods_explained finds a first fate that assumes nothing and
+    // the rule that decides it.
+    let answer = atomos_json::json!({ "fates": other_member_s.expect("explained") }).to_string();
+    assert!(
+        answer.starts_with(
+            "{\"fates\":[{\"acceptedBy\":[],\"assuming\":[],\"decidedBy\":{\"chain\":"
+        ),
+        "{answer}"
+    );
+    // Every file of the pattern in its sorted order, the last flush
+    // standing; none that begins with a dot, none of another ending.
+    let several = member(&[
+        (
+            "a.nft",
+            "add element inet atomos pods_own { 10.42.9.0/24 }\n",
+        ),
+        ("own.nft", &pods_file("10.42.2.0/24")),
+        (
+            ".own.nft",
+            "add element inet atomos pods_own { 10.42.9.0/24 }\n",
+        ),
+        (
+            "own.nft.new",
+            "add element inet atomos pods_own { 10.42.9.0/24 }\n",
+        ),
+    ]);
+    // A directory its name matches, passed over.
+    std::fs::create_dir(several.path().join(PODS).join("b.nft")).expect("made");
+    assert_eq!(
+        fates_of(several.path(), &from_a_pod("10.42.9.7"), &model).expect("explained"),
+        [dropped]
+    );
+    let after = member(&[
+        ("own.nft", &pods_file("10.42.2.0/24")),
+        (
+            "z.nft",
+            "add element inet atomos pods_own { 10.42.9.0/24 }\n",
+        ),
+    ]);
+    assert_eq!(
+        fates_of(after.path(), &from_a_pod("10.42.9.7"), &model).expect("explained"),
+        [accepted]
+    );
+}
+
+/// Verifies: REQ-NET-703. Technique: partition. Oracle: specification.
+///
+/// What the pods' files cannot tell, said: a file that does not read, by
+/// its path; a directory that cannot be listed and a file that cannot be
+/// read, by theirs; a pattern of another form than atomos writes.
+#[test]
+fn a_pods_file_that_does_not_read_or_a_pattern_of_another_form_says_why() {
+    let broken = member(&[(
+        "own.nft",
+        "add element inet atomos nowhere { 10.42.2.0/24 }\n",
+    )]);
+    let said = atomos_error::said(&packet::load(broken.path()).expect_err("refused"));
+    assert!(
+        said.starts_with(&format!(
+            "{}, which the ruleset includes after its tables, does not read: line 1: the set \
+             nowhere of the table atomos where a set the ruleset declares belongs",
+            broken.path().join("run/atomos-k3s-pods/own.nft").display()
+        )),
+        "{said}"
+    );
+    // A directory that is none, and a file of the pattern that is not
+    // there to read: each said by its path.
+    let flat = member(&[]);
+    std::fs::create_dir_all(flat.path().join("run")).expect("made");
+    std::fs::write(flat.path().join(PODS), "").expect("written");
+    let gone = member(&[]);
+    std::fs::create_dir_all(gone.path().join(PODS)).expect("made");
+    std::os::unix::fs::symlink("nowhere", gone.path().join(PODS).join("own.nft")).expect("linked");
+    for (unread, path) in [(&flat, PODS.to_owned()), (&gone, format!("{PODS}/own.nft"))] {
+        let said = atomos_error::said(&packet::load(unread.path()).expect_err("refused"));
+        assert!(
+            said.starts_with(&format!(
+                "{} cannot be read: ",
+                unread.path().join(&path).display()
+            )),
+            "{said}"
+        );
+    }
+    for pattern in [
+        "/run/atomos-k3s-pods/[ab].nft",
+        "/run/*/own.nft",
+        "/run/x/own*",
+    ] {
+        let other = root(&MEMBER.replacen("/run/atomos-k3s-pods/*.nft", pattern, 1));
+        assert_eq!(
+            atomos_error::said(&packet::load(other.path()).expect_err("refused")),
+            format!("the ruleset includes {pattern}, a pattern the explanation does not expand"),
+            "{pattern}"
+        );
+    }
+}
+
+/// The member's ruleset with its pods' set fixed to `subnet`, as a ruleset
+/// that is the whole of it declares one: constant, filled by its own text.
+fn member_fixed(subnet: &str) -> String {
+    MEMBER.replacen(
+        "\t\ttype ipv4_addr\n\t\tflags interval\n",
+        &format!(
+            "\t\ttype ipv4_addr\n\t\tflags constant, interval\n\t\telements = {{ {subnet} }}\n"
+        ),
+        1,
+    )
+}
+
+proptest::proptest! {
+    // Each case writes a member's root and evaluates the ruleset twice: a
+    // hundred and twenty-eight keep the run short while the subnet's 256
+    // own octets, 13 lengths and every pod's source meet the set's edges,
+    // within it and outside it, many times over.
+    #![proptest_config(atomos_testkit::properties::with_cases(128))]
+
+    /// Verifies: REQ-NET-703. Technique: differential. Oracle: the
+    /// evaluation of the same ruleset with the set fixed in its text.
+    ///
+    /// For any subnet a member's pods are given and any pod's source, the
+    /// fates the pods' file decides are those of the ruleset that holds
+    /// the subnet itself.
+    #[test]
+    fn the_pods_file_decides_as_the_ruleset_s_own_set_would(
+        own in 0..=255_u8,
+        length in 16..=28_u8,
+        third in 0..=255_u8,
+        fourth in 1..=254_u8,
+    ) {
+        let subnet: atomos_ip_address::Prefix =
+            format!("10.42.{own}.0/{length}").parse().expect("a subnet");
+        let subnet = subnet.network().to_string();
+        let model = gateway(&[]);
+        let packet = from_a_pod(&format!("10.42.{third}.{fourth}"));
+        let by_the_file = fates_of(
+            member(&[("own.nft", &pods_file(&subnet))]).path(),
+            &packet,
+            &model,
+        )
+        .expect("explained");
+        let own = root(&member_fixed(&subnet));
+        let loaded = packet::load(own.path()).expect("loaded");
+        let by_the_ruleset = packet::fates(&loaded, &packet, &model, &BTreeSet::new())
+            .expect("explained");
+        proptest::prop_assert_eq!(compared(by_the_file), compared(by_the_ruleset));
+    }
+}

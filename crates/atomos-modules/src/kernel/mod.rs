@@ -63,6 +63,20 @@
 //! blocklist's page) nor a missing file keeps one out. The step refuses a
 //! kernel whose `modules.builtin` names a blocked module, as it refuses one
 //! that ships its file.
+//!
+//! ## The congestion control a way out's routes name
+//!
+//! A network plan names a TCP congestion control on each way out's
+//! default routes (`atomos_network_plan::WAY_OUT_CONGESTION`, BBR) as a
+//! fact of the image, and the kernel loads its module as the route is
+//! written: never a list the Network Manager reads of the running kernel,
+//! which names only what is loaded. The step proves the fact: a kernel
+//! whose tree has modules and carries none of every congestion control a
+//! plan may name, as a module or built in, refuses the image, whatever the
+//! image's plan names: carrying them is a rule of atomos's kernels (roadmap
+//! M5.26), and the refusal names the module and the control that asks for
+//! it. On a machine whose kernel lacks it anyway, the manager writes the
+//! way out's default without it and says so.
 
 use std::collections::BTreeSet;
 
@@ -77,6 +91,7 @@ use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Legacy, Module, ModuleId};
 use atomos_modulekit::rootfs::{Content, Rootfs};
 use atomos_modulekit::step::Step;
+use atomos_network_plan::CongestionControl;
 
 use crate::apt::{self, MODULE_TREE, Request};
 
@@ -280,6 +295,35 @@ fn modules_whole(image: &Rootfs) -> Result<(), Error> {
                  that needs a blocked one is blocked too -- named in \
                  atomos_config::expectations::blocklist beside it",
                 wanting.join(", ")
+            )));
+        }
+        congestion_carried(release, &present, &builtin)?;
+    }
+    Ok(())
+}
+
+/// That the kernel for `release` carries the module of every TCP
+/// congestion control a network plan may name on a way out's default
+/// routes ([`CongestionControl::ALL`]), among the modules `present` or
+/// `builtin`: the plan names it as a fact of the image, and the kernel
+/// loads it as the route is written -- a kernel without it would refuse
+/// the route whole, and the way out would have no default.
+///
+/// Verifies: REQ-NET-811, every image whose kernel has a module tree.
+fn congestion_carried(
+    release: &str,
+    present: &BTreeSet<&Name>,
+    builtin: &builtin::Builtin,
+) -> Result<(), Error> {
+    for control in CongestionControl::ALL {
+        let module = Name::new(control.module());
+        if !present.contains(&module) && !builtin.contains(&module) {
+            return Err(unsupported(format!(
+                "the kernel for {release} carries no {module}, the module of the TCP congestion \
+                 control {} a network plan names on a way out's default routes: every kernel of \
+                 atomos carries it, as a module or built in (roadmap M5.26; \
+                 atomos_network_plan::CongestionControl)",
+                control.word()
             )));
         }
     }

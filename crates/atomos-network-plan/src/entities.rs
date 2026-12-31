@@ -115,7 +115,60 @@ pub struct WayOut {
     /// Its place among several ways out (Q-272); none for a machine's one
     /// way out, whose default route is the main table's.
     pub place: Option<Place>,
+    /// The TCP congestion control its default routes name -- the plan's
+    /// and the one its lease makes --, which the kernel loads as the route
+    /// is written ([`CongestionControl`]); none where they keep the
+    /// kernel's default.
+    pub congestion: Option<CongestionControl>,
 }
+
+/// A TCP congestion control a way out's default routes name
+/// (`RTAX_CC_ALGO`), by the name the kernel registers it under: a fact of
+/// the image the build writes into the plan, never a list the service
+/// reads of the kernel -- which names only what is loaded, and the module
+/// of one built as a module is loaded by the route that names it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CongestionControl {
+    /// BBR (Cardwell et al., "BBR: Congestion-Based Congestion Control",
+    /// ACM Queue 14(5), 2016; `tcp_bbr` since Linux 4.9): it models the
+    /// path's bottleneck rate and round trip rather than reading a lost
+    /// packet as congestion.
+    Bbr,
+}
+
+impl CongestionControl {
+    /// Every congestion control a plan may name.
+    pub const ALL: [Self; 1] = [Self::Bbr];
+
+    /// Its word: the name the kernel registers it under, which a route
+    /// names.
+    #[must_use]
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Bbr => "bbr",
+        }
+    }
+
+    /// The kernel's module that registers it: the one the kernel loads
+    /// itself for a writer of a route that names it and holds
+    /// `CAP_NET_ADMIN` in the first user namespace
+    /// (`tcp_ca_find_autoload`, `request_module("tcp_%s")`; measurement
+    /// 0397), and which every image's kernel carries.
+    #[must_use]
+    pub fn module(self) -> &'static str {
+        match self {
+            Self::Bbr => "tcp_bbr",
+        }
+    }
+}
+
+/// The congestion control the build names on every way out's default
+/// routes (roadmap M5.26, D-20261224-0545-5, measurement 0397): what the
+/// machine itself sends and serves over a long path that loses a packet
+/// now and then keeps its rate, where CUBIC, the kernel's default, reads
+/// each loss as congestion. Every other route keeps the kernel's default.
+pub const WAY_OUT_CONGESTION: CongestionControl = CongestionControl::Bbr;
 
 /// The place of one of several ways out (Q-272): its routes in a table of
 /// its own, and the three rules that ask that table.

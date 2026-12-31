@@ -243,6 +243,26 @@ impl Action {
         )
     }
 
+    /// The route `self` writes, written with the kernel's default
+    /// congestion control instead of the one it names, and that one; none
+    /// for a write of anything else, or of a route that names none.
+    #[must_use]
+    pub fn uncontrolled(&self) -> Option<(Congestion, Self)> {
+        let without = |route: &KernelRoute| KernelRoute {
+            congestion: None,
+            ..*route
+        };
+        match self {
+            Self::AddRoute(route, link) => route
+                .congestion
+                .map(|control| (control, Self::AddRoute(without(route), link.clone()))),
+            Self::ReplaceRoute(route, link) => route
+                .congestion
+                .map(|control| (control, Self::ReplaceRoute(without(route), link.clone()))),
+            _ => None,
+        }
+    }
+
     /// The link the write is about, by name: what a failure of it blocks.
     #[must_use]
     pub fn subject(&self) -> Option<&str> {

@@ -4,7 +4,7 @@
 //! the `firewall` module writes, and a refusal at its line for anything
 //! else.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::net::{Ipv4Addr, Ipv6Addr};
 
 use super::tokens::{Kind, Token, Untokenised, cut};
@@ -108,6 +108,84 @@ pub fn read(input: &str) -> Result<Ruleset, Error> {
         }
     }
     Ok(ruleset)
+}
+
+/// Read `input` as a file of run time's elements -- what a program writes
+/// for a ruleset to include after its tables, and loads by `nft -f` -- into
+/// `filled`, the elements each set of `ruleset` holds by its table's and
+/// its own name: `flush set inet <table> <set>` empties the set, `add
+/// element inet <table> <set> { ... }` adds its elements, each in the
+/// order the file says it, as the kernel applies them. Every set named is
+/// one a table of `ruleset` declares, of IP addresses: its elements read as
+/// its key's. The sets it names, by their table's name and their own.
+///
+/// # Errors
+///
+/// [`Error`], naming the line: another statement, a family but `inet`, a
+/// set no table declares, a value its key cannot hold.
+pub fn elements(
+    input: &str,
+    ruleset: &Ruleset,
+    filled: &mut BTreeMap<(String, String), Vec<Interval>>,
+) -> Result<BTreeSet<(String, String)>, Error> {
+    let mut reader = Reader::new(input)?;
+    let mut named = BTreeSet::new();
+    while let Some(token) = reader.next_significant() {
+        let line = token.line;
+        let adds = match reader.word_of(&token)?.as_str() {
+            "flush" => false,
+            "add" => true,
+            other => return Err(unmodelled(line, other)),
+        };
+        reader.keyword(if adds { "element" } else { "set" })?;
+        let (family, at) = reader.word("the set's family")?;
+        if family != "inet" {
+            return Err(Error::Unmodelled {
+                line: at,
+                what: format!("a set of the family `{family}`"),
+            });
+        }
+        let (table, _) = reader.word("the set's table")?;
+        let (name, at) = reader.word("the set's name")?;
+        let key = ruleset
+            .tables
+            .iter()
+            .filter(|declared| declared.name == table)
+            .flat_map(|declared| &declared.sets)
+            .find(|set| set.name == name)
+            .map(|set| set.key)
+            .ok_or_else(|| Error::Unexpected {
+                line: at,
+                found: format!("the set {name} of the table {table}"),
+                expected: "a set the ruleset declares".to_owned(),
+            })?;
+        let field = match key {
+            Key::Ipv4 => Field::Ipv4Source,
+            Key::Ipv6 => Field::Ipv6Source,
+            Key::Ether => {
+                return Err(Error::Unmodelled {
+                    line: at,
+                    what: "the elements of a set of hardware addresses".to_owned(),
+                });
+            }
+            Key::Interface => {
+                return Err(Error::Unmodelled {
+                    line: at,
+                    what: "the elements of a set of interfaces' names".to_owned(),
+                });
+            }
+        };
+        let set = (table, name);
+        named.insert(set.clone());
+        let held = filled.entry(set).or_default();
+        if adds {
+            held.extend(reader.several(|reader| reader.interval(field))?);
+        } else {
+            held.clear();
+        }
+        reader.end_of_statement()?;
+    }
+    Ok(named)
 }
 
 /// Read `input` as the declarations a file included in a table's body

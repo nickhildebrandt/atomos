@@ -710,7 +710,6 @@ fn a_packet_is_explained_by_the_image_s_ruleset() {
     let places = Places {
         plan: &elsewhere,
         container: &elsewhere,
-        congestion_controls: &elsewhere,
         socket: &path,
         passwd: &elsewhere,
         devices: &elsewhere,

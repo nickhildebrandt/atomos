@@ -10,6 +10,11 @@ QA) · **Paragraphs:** §3, §5, §7, §14 · atomos-coordination
 2026-12-30 (block uidbusasync): the one server form and a client on the
 event loop
 
+**Amended 2026-12-30** (block networkfacts): `ExplainPacket` reads the
+files a pattern the ruleset includes after its tables matches -- a
+member's pods -- and says where its answer may differ from the kernel's
+set (the amendment at the end).
+
 **Amended 2026-12-28** (lane netreconciler1): the model's kind `radio`,
 of the desktop, read by netvarlink2 (the amendment at the end).
 
@@ -567,3 +572,32 @@ held strictly, no socket timeout --; who drives it is now one of two:
   (REQ-SYSCALL-117), whose stream carries no timeout once connected;
   `Client::call` gives its send and its answer one deadline together,
   where each had its own.
+
+## Amendment (2026-12-30, block networkfacts): the files a ruleset includes by a pattern
+
+Roadmap M21.23 (amended 2026-12-30), the review of block networkfacts:
+
+- **`ExplainPacket` reads a fourth input.** Beside the ruleset file, the
+  declarations its tables include and the model's enforcement, it reads
+  every file a *pattern* the ruleset includes after its tables matches,
+  under the machine's root, as it stands when asked: on a member of a
+  cluster, `/run/atomos-k3s-pods/*.nft`, the pods' own addresses k3s's
+  unit writes and loads. It reads them in nftables' order (the pattern's
+  files sorted by their bytes, none beginning with a dot, no directory)
+  by `atomos-ruleset`'s one reader of `flush set` and `add element`, and
+  decides the sets they fill by their elements, as it decides a set the
+  model fills. Only the form atomos writes, `<directory>/*<ending>`, is
+  expanded; another is refused with its reason. A file included by its
+  name -- the countries' floor, which the feeds' loader replaces -- stays
+  run time's, followed every way.
+- **Where the answer may differ from the kernel's set**, stated as item 7's
+  lineage break is: the answer follows the files, not the kernel. A file
+  whose `nft -f` failed -- written, never loaded -- is explained as if the
+  kernel held its elements; a file changed after its load, as it stands
+  now. Reading the set over netlink would be the kernel's own answer; it
+  comes with the firewall's reader of the running ruleset (M21.19).
+- **What the service may read:** its unit names the pods' directory
+  read-only (`ReadOnlyPaths=-/run/atomos-k3s-pods`, and its `AppArmor`
+  profile's read grant from the same entry); the file is root's to write
+  and every account's to read (mode 0644, its directory 0755), the
+  member's subnet being what `ip address` shows every account.

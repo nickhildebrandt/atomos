@@ -327,7 +327,9 @@ fn planned(plan: &mut Plan, network: &Declared, binding: Bound<'_>) -> Result<()
 
 /// A way out: its place, its place's three rules, and -- with an address of
 /// its own and a router beside it -- its default route, through the router
-/// on `link`.
+/// on `link`; its default routes naming the ways out's congestion control
+/// ([`atomos_network_plan::WAY_OUT_CONGESTION`]), which every image's
+/// kernel carries -- the build's kernel step proves its module there.
 fn way_out(
     plan: &mut Plan,
     network: &Declared,
@@ -381,7 +383,10 @@ fn way_out(
             metric: place.map_or(0, |place| place.metric),
         });
     }
-    Ok(WayOut { place })
+    Ok(WayOut {
+        place,
+        congestion: Some(atomos_network_plan::WAY_OUT_CONGESTION),
+    })
 }
 
 /// A `WireGuard` link (Q-132), with the machine's address on it: a network

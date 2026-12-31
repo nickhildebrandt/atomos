@@ -16,7 +16,8 @@
         "place": {
           "metric": 400,
           "table": 1004
-        }
+        },
+        "congestion": "bbr"
       },
       "resolvers": []
     },
@@ -28,7 +29,8 @@
         "place": {
           "metric": 300,
           "table": 1003
-        }
+        },
+        "congestion": "bbr"
       },
       "resolvers": []
     },
@@ -40,7 +42,8 @@
         "place": {
           "metric": 200,
           "table": 1002
-        }
+        },
+        "congestion": "bbr"
       },
       "resolvers": []
     },
@@ -66,7 +69,8 @@
         "place": {
           "metric": 100,
           "table": 1001
-        }
+        },
+        "congestion": "bbr"
       },
       "resolvers": [
         "9.9.9.9"
@@ -87,7 +91,8 @@
         "place": {
           "metric": 500,
           "table": 1005
-        }
+        },
+        "congestion": "bbr"
       },
       "resolvers": []
     },

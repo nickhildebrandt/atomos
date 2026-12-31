@@ -16,7 +16,8 @@
         "place": {
           "metric": 200,
           "table": 1002
-        }
+        },
+        "congestion": "bbr"
       },
       "resolvers": [
         "9.9.9.9",

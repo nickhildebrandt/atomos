@@ -17,8 +17,8 @@ use std::path::Path;
 use atomos_ip_address::Family;
 use atomos_network_plan::Authentication;
 use atomos_network_plan::{
-    Addressing, BondMode, Country, InterfaceName, LinkKind, MacvlanMode, Plan, Renewal, Rule, Span,
-    Veto, WORLD, WayOut, Work, read,
+    Addressing, BondMode, CongestionControl, Country, InterfaceName, LinkKind, MacvlanMode, Plan,
+    Renewal, Rule, Span, Veto, WORLD, WayOut, Work, read,
 };
 use atomos_settings::{Address, Declared, Mode, Settings, plan, profiles};
 use proptest::prelude::{Just, Strategy, prop_assert_eq, proptest};
@@ -299,7 +299,10 @@ fn a_socket_is_its_network_s_card_and_a_tagged_network_a_vlan_on_it() {
                 "office",
                 "office",
                 Addressing::Learnt,
-                Some(WayOut { place: None })
+                Some(WayOut {
+                    place: None,
+                    congestion: Some(CongestionControl::Bbr),
+                })
             ),
             ("private", "private", Addressing::Fixed, None),
         ]
@@ -492,7 +495,14 @@ fn a_pppoe_session_is_dialled_over_its_port_its_vlan_device_or_its_bond() {
             .expect("the network");
         assert_eq!(external.link.word(), "external", "{how}");
         assert_eq!(external.addressing, Addressing::Session, "{how}");
-        assert_eq!(external.way_out, Some(WayOut { place: None }), "{how}");
+        assert_eq!(
+            external.way_out,
+            Some(WayOut {
+                place: None,
+                congestion: Some(CongestionControl::Bbr),
+            }),
+            "{how}"
+        );
         assert!(
             made.links.iter().all(|link| link.name.word() != "external"),
             "{how}: {:?}",
@@ -550,7 +560,13 @@ fn a_fixed_way_out_leaves_through_its_router_in_the_main_table() {
     let office = &made.networks[1];
     assert_eq!(office.name.word(), "office");
     assert_eq!(office.addressing, Addressing::Fixed);
-    assert_eq!(office.way_out, Some(WayOut { place: None }));
+    assert_eq!(
+        office.way_out,
+        Some(WayOut {
+            place: None,
+            congestion: Some(CongestionControl::Bbr),
+        })
+    );
     let resolvers: Vec<String> = office.resolvers.iter().map(ToString::to_string).collect();
     assert_eq!(resolvers, ["9.9.9.9", "149.112.112.112"]);
     assert_eq!(made.routes.len(), 1, "{:?}", made.routes);
@@ -596,7 +612,8 @@ fn one_of_several_ways_out_has_its_table_its_metric_and_its_three_rules() {
             place: Some(atomos_network_plan::Place {
                 metric: 200,
                 table: 1002
-            })
+            }),
+            congestion: Some(CongestionControl::Bbr),
         })
     );
     assert_eq!(made.networks[2].way_out, None);
