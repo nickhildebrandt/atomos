@@ -1,0 +1,190 @@
+┌─ Configuration valid ────────────────────────────────────────────────────────────────────────────┐
+│ File          ./gw.atomos.yaml                                                                   │
+│ Name          gw                                                                                 │
+│ Packages      0                                                                                  │
+│ Users         0                                                                                  │
+│ Expectations  271                                                                                │
+│ Build steps   27                                                                                 │
+├─ Decisions ──────────────────────────────────────────────────────────────────────────────────────┤
+│ Decision        Decided                          Why                                             │
+│ host name       gw                               its name in the project, line 7                 │
+│ timezone        Europe/Berlin                    its site's `timezone`, line 4 of the project    │
+│                                                  file                                            │
+│ plane           none: an image project           no machine of the project offers a service of   │
+│                                                  its own or holds its site's backups, no site    │
+│                                                  link joins two of its machines, no site of it   │
+│                                                  runs a cluster, and no `plane` is written       │
+│                                                  (Q-511, Q-621); any one of these makes the      │
+│                                                  project managed, and `atomos validate` then     │
+│                                                  asks where its plane runs                       │
+│ resolver        none: it asks nothing beyond     it is on no network of its own making           │
+│                 itself                                                                           │
+│ forwarding      off                              it is on no network of its own making           │
+│ persistence     none: a stateless image          `target: installation` declares no pool, so     │
+│                                                  nothing written while it runs outlives a boot,  │
+│                                                  no installer is needed, and the checks an       │
+│                                                  installer makes of the hardware do not run      │
+│ state           in memory, lost at every boot:   no pool is declared to keep it on, so the       │
+│                 the last time the clock was      machine loses the last time the clock was known │
+│                 known synchronised, the timers'  synchronised, so that a machine whose real-time │
+│                 records                          clock lost the time starts at its image's date  │
+│                                                  until a time server answers, rather than at the │
+│                                                  time it last knew -- which leaves nobody        │
+│                                                  unprotected: the time service sets the clock    │
+│                                                  from servers that prove who they are either     │
+│                                                  way; the machine loses when each timer last     │
+│                                                  fired, so that a run missed while the machine   │
+│                                                  was off or restarting is not made up -- a       │
+│                                                  machine off at a timer's moment, or started     │
+│                                                  again more often than its period, never runs it │
+│ state           the last version marked good     the machine takes updates, and what holds a     │
+│                 kept in the TPM                  version while the TPM's minimum is ahead of the │
+│                                                  clock outlives every boot, with a pool or       │
+│                                                  without (decision 0078)                         │
+│ journal         in memory, at most 64 MiB, 90    no pool is declared, so it is lost at every     │
+│                 days                             boot; the journal is security evidence, and the │
+│                                                  project's `retention.security_evidence` says 90 │
+│                                                  days, line 15 of its file                       │
+│ detail          normal: every program says what  nothing debugs by default, the standard         │
+│                 somebody needs the morning       (CONTRIBUTING §12d): debug detail is personal   │
+│                 after, and none debugs           detail, written for a search in the image       │
+│                                                  file's `diagnostics`                            │
+│ proprietary     both vendors' processor          every image carries the proprietary parts its   │
+│                 microcode, loaded early; the     hardware needs, and building it agrees to their │
+│                 general firmware                 terms (manual/src/concepts/what-is-not-free.md) │
+│ velocity brake  each update counted per          the machine takes updates, and the project's    │
+│                 administrator and for the        file writes no brake limits: atomos's defaults  │
+│                 project by what it does to what  (decision 0097)                                 │
+│                 this machine trusts --                                                           │
+│                 administrator grants at most                                                     │
+│                 3/h and 5/d by one                                                               │
+│                 administrator, 6/h and 10/d by                                                   │
+│                 all, administrator removals at                                                   │
+│                 most 5/h and 10/d by one                                                         │
+│                 administrator, 10/h and 20/d by                                                  │
+│                 all, publications at most 5/h                                                    │
+│                 and 20/d by one administrator,                                                   │
+│                 10/h and 40/d by all, deletions                                                  │
+│                 at most 10/h and 20/d by one                                                     │
+│                 administrator, 20/h and 40/d by                                                  │
+│                 all, weakenings at most 5/h and                                                  │
+│                 10/d by one administrator, 10/h                                                  │
+│                 and 20/d by all -- and one past                                                  │
+│                 a limit, or wanting four eyes                                                    │
+│                 or the recovery key, not                                                         │
+│                 written until an approval names                                                  │
+│                 every act                                                                        │
+│ built           uki                              `target: installation`, line 2: an installation │
+│                                                  boots its UKI, which the installer lays onto    │
+│                                                  the machine's disks                             │
+├─ Risk ───────────────────────────────────────────────────────────────────────────────────────────┤
+│ level    low                                                                                     │
+│ reach    no network the internet reaches into                                                    │
+│ traffic  it carries no other machine's traffic                                                   │
+│ data     it keeps no data an image does not make again                                           │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+┌─ Configuration valid ────────────────────────────────────────────────────────────────────────────┐
+│ File          ./laptop.atomos.yaml                                                               │
+│ Name          laptop                                                                             │
+│ Packages      0                                                                                  │
+│ Users         0                                                                                  │
+│ Expectations  271                                                                                │
+│ Build steps   27                                                                                 │
+├─ Decisions ──────────────────────────────────────────────────────────────────────────────────────┤
+│ Decision        Decided                          Why                                             │
+│ host name       laptop                           its name in the project, line 9                 │
+│ timezone        Europe/Berlin                    its site's `timezone`, line 4 of the project    │
+│                                                  file                                            │
+│ plane           none: an image project           no machine of the project offers a service of   │
+│                                                  its own or holds its site's backups, no site    │
+│                                                  link joins two of its machines, no site of it   │
+│                                                  runs a cluster, and no `plane` is written       │
+│                                                  (Q-511, Q-621); any one of these makes the      │
+│                                                  project managed, and `atomos validate` then     │
+│                                                  asks where its plane runs                       │
+│ resolver        none: it asks nothing beyond     it is on no network of its own making           │
+│                 itself                                                                           │
+│ forwarding      off                              it is on no network of its own making           │
+│ persistence     none: a stateless image          `target: installation` declares no pool, so     │
+│                                                  nothing written while it runs outlives a boot,  │
+│                                                  no installer is needed, and the checks an       │
+│                                                  installer makes of the hardware do not run      │
+│ state           in memory, lost at every boot:   no pool is declared to keep it on, so the       │
+│                 the last time the clock was      machine loses the last time the clock was known │
+│                 known synchronised, the timers'  synchronised, so that a machine whose real-time │
+│                 records                          clock lost the time starts at its image's date  │
+│                                                  until a time server answers, rather than at the │
+│                                                  time it last knew -- which leaves nobody        │
+│                                                  unprotected: the time service sets the clock    │
+│                                                  from servers that prove who they are either     │
+│                                                  way; the machine loses when each timer last     │
+│                                                  fired, so that a run missed while the machine   │
+│                                                  was off or restarting is not made up -- a       │
+│                                                  machine off at a timer's moment, or started     │
+│                                                  again more often than its period, never runs it │
+│ state           the last version marked good     the machine takes updates, and what holds a     │
+│                 kept in the TPM                  version while the TPM's minimum is ahead of the │
+│                                                  clock outlives every boot, with a pool or       │
+│                                                  without (decision 0078)                         │
+│ journal         in memory, at most 64 MiB, 90    no pool is declared, so it is lost at every     │
+│                 days                             boot; the journal is security evidence, and the │
+│                                                  project's `retention.security_evidence` says 90 │
+│                                                  days, line 15 of its file                       │
+│ detail          normal: every program says what  nothing debugs by default, the standard         │
+│                 somebody needs the morning       (CONTRIBUTING §12d): debug detail is personal   │
+│                 after, and none debugs           detail, written for a search in the image       │
+│                                                  file's `diagnostics`                            │
+│ proprietary     both vendors' processor          every image carries the proprietary parts its   │
+│                 microcode, loaded early; the     hardware needs, and building it agrees to their │
+│                 general firmware                 terms (manual/src/concepts/what-is-not-free.md) │
+│ velocity brake  each update counted per          the machine takes updates, and the project's    │
+│                 administrator and for the        file writes no brake limits: atomos's defaults  │
+│                 project by what it does to what  (decision 0097)                                 │
+│                 this machine trusts --                                                           │
+│                 administrator grants at most                                                     │
+│                 3/h and 5/d by one                                                               │
+│                 administrator, 6/h and 10/d by                                                   │
+│                 all, administrator removals at                                                   │
+│                 most 5/h and 10/d by one                                                         │
+│                 administrator, 10/h and 20/d by                                                  │
+│                 all, publications at most 5/h                                                    │
+│                 and 20/d by one administrator,                                                   │
+│                 10/h and 40/d by all, deletions                                                  │
+│                 at most 10/h and 20/d by one                                                     │
+│                 administrator, 20/h and 40/d by                                                  │
+│                 all, weakenings at most 5/h and                                                  │
+│                 10/d by one administrator, 10/h                                                  │
+│                 and 20/d by all -- and one past                                                  │
+│                 a limit, or wanting four eyes                                                    │
+│                 or the recovery key, not                                                         │
+│                 written until an approval names                                                  │
+│                 every act                                                                        │
+│ built           uki                              `target: installation`, line 2: an installation │
+│                                                  boots its UKI, which the installer lays onto    │
+│                                                  the machine's disks                             │
+├─ Risk ───────────────────────────────────────────────────────────────────────────────────────────┤
+│ level    low                                                                                     │
+│ reach    no network the internet reaches into                                                    │
+│ traffic  it carries no other machine's traffic                                                   │
+│ data     it keeps no data an image does not make again                                           │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+┌─ What the internet reaches, across the project ──────────────────────────────────────────────────┐
+│ Nothing  no machine has a network the internet reaches into                                      │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+Validate ./gw.atomos.yaml · 6 steps
+ ✓ [1/6] Read configuration and resolve variables [..] s
+ ✓ [2/6] Check schema and coherence [..] s
+ ✓ [3/6] Check build inputs on this machine [..] s
+ ✓ [4/6] Check secret references against the vault [..] s
+ ✓ [5/6] Gather the files and values the build reads [..] s
+ ✓ [6/6] Derive build plan [..] s
+warning[vault-entry-unused]: the project's vault holds stale that no machine of the project refers to: a secret kept for nothing is one more to lose, and the next to refer to one by that name gets whatever it is
+Validate ./laptop.atomos.yaml · 6 steps
+ ✓ [1/6] Read configuration and resolve variables [..] s
+ ✓ [2/6] Check schema and coherence [..] s
+ ✓ [3/6] Check build inputs on this machine [..] s
+ ✓ [4/6] Check secret references against the vault [..] s
+ ✓ [5/6] Gather the files and values the build reads [..] s
+ ✓ [6/6] Derive build plan [..] s
+warning[vault-entry-unused]: the project's vault holds stale that no machine of the project refers to: a secret kept for nothing is one more to lose, and the next to refer to one by that name gets whatever it is
+note[project-file-unreferenced]: nothing the build reads is .administrator/id_atomos, .administrator/id_atomos.pub, .administrator/id_atomos.seed, laptop.ek.pub: a version of the project holds what the build reads alone, and leaves them out
