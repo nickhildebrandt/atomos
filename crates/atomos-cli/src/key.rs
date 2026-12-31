@@ -171,16 +171,16 @@ pub(crate) fn word(kind: impl clap::ValueEnum + Copy) -> String {
         .map_or_else(String::new, |value| value.get_name().to_owned())
 }
 
-/// `atomos key create pcr-policy --machine <machine>`: the PCR policy key of
-/// the project's machine `machine` made in its keys directory -- `keys`, or
-/// the project's directory of its keys -- where there is none, never over
-/// one that is there (decision 0065). Rehearsed, every check made and
-/// nothing written.
+/// `atomos key create pcr-policy --machine <machine>`: the PCR policy keys
+/// of the project's machine `machine` -- the first and the `ready` phase's
+/// -- made in its keys directory, `keys` or the project's directory of its
+/// keys, each where it is not there, never over one that is (decision
+/// 0065). Rehearsed, every check made and nothing written.
 ///
 /// # Errors
 ///
-/// No such machine, a directory that cannot be trusted, a key there, or one
-/// that cannot be made or kept.
+/// No such machine, a directory that cannot be trusted, both keys there,
+/// or one that cannot be made or kept.
 fn pcr_policy(
     project: &Path,
     (machine, keys): (&str, Option<&Path>),
@@ -189,28 +189,64 @@ fn pcr_policy(
 ) -> Result<(), Error> {
     let reading::Located { places, .. } = reading::located(Some(project))?;
     let directory = keys_of(places, (machine, keys))?;
-    let file = directory.join(material::PCR_POLICY_KEY);
-    material::no_pcr_policy_key(&directory)?;
-    let title = if rehearsal.dry_run {
-        "PCR policy key would be made"
+    let missing = material::missing_pcr_policy_keys(&directory)?;
+    let (noun, images) = pcr_policy_made(&missing);
+    let kept: Vec<&str> = material::PCR_POLICY_KEYS
+        .into_iter()
+        .filter(|file| !missing.contains(file))
+        .collect();
+    let (title, files) = if rehearsal.dry_run {
+        (format!("{noun} would be made"), missing)
     } else {
-        let route = output.route(format!("Make {machine}'s PCR policy key"));
-        let making = route.add(format!("Make a PCR policy key in {}", directory.display()));
+        let route = output.route(format!("Make {machine}'s {noun}"));
+        let making = route.add(format!(
+            "Make the {noun} missing in {}",
+            directory.display()
+        ));
         route.plan();
-        route.run(making, || material::new_pcr_policy_key(&directory))?;
-        "PCR policy key made"
+        let made = route.run(making, || material::new_pcr_policy_keys(&directory))?;
+        (format!("{noun} made"), made)
     };
     let mut summary = Summary::new(title);
     summary.row(["Machine", machine]);
-    summary.row(["File", &file.display().to_string()]);
-    summary.row([
-        "Images",
-        "every image of the machine signs its PCR policy with it from its next build on: a \
-         machine sealed to another key opens its sealed secrets by its recovery path once, \
-         and seals them again",
-    ]);
+    for file in files {
+        summary.row(["File", &directory.join(file).display().to_string()]);
+    }
+    for file in kept {
+        summary.row([
+            "Kept",
+            &format!("{}, as it was", directory.join(file).display()),
+        ]);
+    }
+    summary.row(["Images", images]);
     output.summary(&summary);
     Ok(())
+}
+
+/// What `atomos key create pcr-policy` says it makes of the machine's PCR
+/// policy keys, `missing` -- both, or one alone beside the other kept as it
+/// was (decision 0065): the words for them, singular where one is made, and
+/// what every image of the machine then signs with it or them.
+fn pcr_policy_made(missing: &[&str]) -> (&'static str, &'static str) {
+    if let [file] = missing {
+        let images = if *file == material::PCR_POLICY_READY_KEY {
+            "every image of the machine signs its `ready` phase's PCR policy, a person's, with \
+             it from its next build on, and the vault's moment with the first key as before"
+        } else {
+            "every image of the machine signs the vault's moment's PCR policy with it from its \
+             next build on: a machine sealed to another key opens what it sealed by its \
+             recovery path once, and seals it again"
+        };
+        ("PCR policy key", images)
+    } else {
+        (
+            "PCR policy keys",
+            "every image of the machine signs its PCR policy with them from its next build on, \
+             the first key for the vault's moment and the `ready` phase's for a person's: a \
+             machine sealed to another key opens what it sealed by its recovery path once, and \
+             seals it again",
+        )
+    }
 }
 
 /// The keys directory of the machine `machine` among the project's
@@ -479,7 +515,35 @@ fn rotated(
 mod tests {
     use std::path::Path;
 
-    use super::secure_boot_db_command;
+    use super::{pcr_policy_made, secure_boot_db_command};
+    use crate::material::{PCR_POLICY_KEY, PCR_POLICY_KEYS, PCR_POLICY_READY_KEY};
+
+    /// Verifies: REQ-SIGN-81. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_pcr_policy_key_made_alone_is_said_as_one_and_as_the_one_it_is() {
+        // Decision 0065: both made are keys; one made alone is a key, and
+        // which one it is -- the `ready` phase's never said as the vault's,
+        // nor the vault's as a person's.
+        let (noun, images) = pcr_policy_made(&PCR_POLICY_KEYS);
+        assert_eq!(noun, "PCR policy keys");
+        assert!(
+            images.contains("signs its PCR policy with them"),
+            "{images}"
+        );
+        let (noun, images) = pcr_policy_made(&[PCR_POLICY_READY_KEY]);
+        assert_eq!(noun, "PCR policy key");
+        assert!(
+            images.contains("`ready` phase's PCR policy")
+                && images.contains("with the first key as before"),
+            "{images}"
+        );
+        let (noun, images) = pcr_policy_made(&[PCR_POLICY_KEY]);
+        assert_eq!(noun, "PCR policy key");
+        assert!(
+            images.contains("vault's moment's PCR policy with it") && !images.contains("`ready`"),
+            "{images}"
+        );
+    }
 
     #[test]
     fn the_db_key_s_command_names_the_project_only_where_it_is_elsewhere() {

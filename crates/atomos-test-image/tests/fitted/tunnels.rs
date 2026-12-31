@@ -6,7 +6,7 @@
 use atomos_image::uki::{Section, carried};
 use atomos_test_image::fitting::TestFitting;
 
-use super::{CAPABLE, bootable, moded_entries_of, uki_of};
+use super::{CAPABLE, bootable, moded_entries_of, uki_of, unlaid};
 
 /// Verifies: REQ-TESTIMAGE-5. Technique: partition. Oracle: specification.
 #[test]
@@ -25,7 +25,7 @@ fn a_network_of_its_own_gets_the_test_s_own_device_in_its_profile_in_a_test_alon
         let shipped = uki_of(&image, b"the root", true, world).expect("an image");
         let tested = atomos_test_image::tested(&shipped, &TestFitting::alone(b"a daemon"))
             .expect("a test image");
-        let alone = carried(&shipped, Section::Initrd).expect("an initrd").len();
+        let alone = unlaid(carried(&shipped, Section::Initrd).expect("an initrd")).len();
         moded_entries_of(&carried(&tested, Section::Initrd).expect("an initrd")[alone..])
             .into_iter()
             // The files alone: the archive names the directories above

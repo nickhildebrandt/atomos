@@ -32,6 +32,13 @@
 /// (decision 0102); a test image's layer lays the test's line over it.
 pub const COMMAND_LINE: &str = "/atomos/cmdline";
 
+/// Where the initramfs carries the public half of the image's `ready`
+/// phase's PCR policy key, in PEM (decision 0065): an archive of its own
+/// after the image's, laid by the build wherever it signs the policy, as
+/// systemd's stub lays `.pcrpkey`'s key into one of its own; `atomos-init`
+/// hands it on beside the stub's two files.
+pub const READY_POLICY_KEY: &str = "/atomos/tpm2-pcr-ready-public-key.pem";
+
 /// Where an image fitted for a test carries the test's parts: an archive of
 /// their own after the image's, the root's paths below it, which
 /// `atomos-init` lays over the root before it enters it, so that the root

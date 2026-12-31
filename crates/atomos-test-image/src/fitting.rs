@@ -156,8 +156,10 @@ pub enum Fitting {
     CommandLine,
     /// No signed PCR policy (decision 0065): the signature of the image it
     /// is made from covers bytes a test image no longer has, so `.pcrpkey`
-    /// and `.pcrsig` are left out, until a test that boots the TPM path
-    /// gives it a policy of a key of the run's own
+    /// and `.pcrsig` are left out, and the archive of the `ready` phase's
+    /// key taken from the end of its initramfs
+    /// (`atomos_engine::pcr_policy::unlaid`), until a test that boots the TPM
+    /// path gives it a policy of keys of the run's own
     /// (`atomos_engine::deliver::with_policy`).
     Policy,
 }

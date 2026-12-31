@@ -39,7 +39,12 @@ fn exercise(data: &[u8]) {
         ("loader/loader.conf", data),
     ]);
     menu(data);
-    let _ = atomos_image::pcr::policy_of(data);
+    for phase in [
+        atomos_image::pcr::Phase::Moment,
+        atomos_image::pcr::Phase::Ready,
+    ] {
+        let _ = atomos_image::pcr::policy_of(data, phase);
+    }
     let _ = atomos_image::pcr::stub_release(data);
     if let Ok(profiles) = atomos_image::uki::profiles(data) {
         // Every profile the table says it carries, and the one past them.

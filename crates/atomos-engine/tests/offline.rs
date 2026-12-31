@@ -627,7 +627,7 @@ fn built_beside(
             version: asked.version,
             progress: &watching,
             signer: common::db_signer(),
-            policy: common::policy_key(),
+            policy: common::policy_keys(),
             ends: None,
             accounting: &accounting,
             beside,

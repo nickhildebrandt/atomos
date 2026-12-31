@@ -6,6 +6,69 @@ but for the vault sealed to it, which waits for M8.4 · **Paragraphs:** §4,
 §12 ("Secure Boot and TPM in the first release"), §13 · **Amended by:**
 [0080](0080-physical-access-and-the-pin.md); [0260](0260-atomos-setup-the-uki-s-second-profile.md)
 
+> **Amended 2026-12-30** (block readykey, roadmap M6.27's leader; the
+> coordinator's cut of 2026-12-30 05:16, rulings-1230-0522 item 8, which
+> the amendment of 2026-12-20 below names as research's "second PCR-policy
+> key for the `ready` phase"): **a second PCR-policy key signs PCR 11 for
+> the `ready` phase alone**, beside the first, which signs it for the
+> moment the stub leaves it at alone.
+> - **Why two keys.** A person's wrap is to open on the running system a
+>   person signs in to, and never in the initramfs or the early units,
+>   where the vault opens; the vault is never to open there. A key's
+>   approval opens whatever is sealed to it wherever PCR 11 holds a value
+>   it signed, so one key signing both phases would open the vault at
+>   `ready` and a person's wrap in the early boot. With two keys, the
+>   vault's seal names the first key's `PolicyAuthorize`, a person's wrap
+>   the second's (M6.27, 39-personwraps), and neither key's signature
+>   satisfies the other's: the TPM takes an approval only by
+>   `VerifySignature` under the key the policy names.
+> - **What each key signs**, in `systemd-measure`'s phase words: the first
+>   key PCR 11 as the stub leaves it, before any word (`--phase=:`, as
+>   until now); the second PCR 11 once `systemd-pcrphase` has measured
+>   `sysinit` and then `ready` (`--phase=sysinit:ready`;
+>   `atomos_image::pcr::Phase`, `READY_PATH`). `atomos-init` measures no
+>   word, so neither `enter-initrd` nor `leave-initrd` is on the path. On
+>   a machine whose barrier measures `atomos-pools` before `sysinit`
+>   (03-earlywindow), that word heads the path the second key signs, added
+>   by whichever of the two blocks lands second.
+> - **`.pcrsig` carries both**: one list of the SHA-256 bank, the first
+>   key's policy and then the second's, each by its key's fingerprint
+>   (`pkfp`) -- what `ukify` makes of `systemd-measure` run once per key
+>   (its `combine_signatures`), written short. Every reader picks a
+>   policy by its key's fingerprint (`atomos_tpm::policy::SignedPolicy`,
+>   systemd's `tpm2_find_signature`), so the second entry changes nothing
+>   for what is sealed to the first. Held byte for byte to
+>   `systemd-measure sign` per key, and on a software TPM: what is sealed
+>   to the second key opens at `ready` alone -- not as the stub leaves
+>   PCR 11, not at `sysinit`, not past `ready` -- and what is sealed to the
+>   first stays closed at `ready` (`crates/atomos-engine/tests/deliver.rs`).
+> - **Its public half in the image.** `.pcrpkey` holds one key, the first,
+>   as the stub hands one on. The second's ends the initramfs, in an
+>   archive of its own at `/atomos/tpm2-pcr-ready-public-key.pem`
+>   (`atomos_image_names::READY_POLICY_KEY`), as the stub appends the
+>   archive of `.pcrpkey`'s key: measured into PCR 11 with `.initrd`, so
+>   that the image names both keys, and a signature is made only over an
+>   image that does (`atomos_engine::pcr_policy::PolicyKeys`).
+>   `atomos-init` hands it on beside the stub's two files, as
+>   `/run/systemd/tpm2-pcr-ready-public-key.pem`, at the system's start
+>   alone -- never in atomos Setup, where nothing sealed to either policy
+>   opens -- and hands nothing on, with a warning, where the signature is
+>   there and it is not (`atomos_init::policy`).
+> - **Made, kept and used as the first.** `pcr-policy-ready.key` beside
+>   `pcr-policy.key` in the machine's directory of keys, RSA-2048 with the
+>   exponent 65537 as PKCS #8, the builder's alone, under this record's
+>   exception and form; one key in both files is refused. `atomos init`
+>   makes both; no build makes either, and a build without either is
+>   refused naming it and the command; `atomos key create pcr-policy
+>   --machine <name>` makes each that is not there and is refused where
+>   both are. Losing the second stops the next build, never the machine's
+>   start; made anew, nothing sealed to the old one opens under images
+>   signed with the new one, and how a person's wraps are made again then
+>   is the wraps' (M6.27). A test signs with a pair of its run's own.
+> - **Not changed here:** both keys stay RSA-2048 until 04-pcrkeyecdsa
+>   moves the pair; both sign the SHA-256 bank alone until 00-pcrbanks
+>   (D-20261230-1444) signs both banks, for each key.
+
 > **Amended 2026-12-23** (roadmap M18.4 and M4.69, their identity-free
 > core): **the moment governs atomos's own TPM objects too**, not only
 > what `systemd-creds` seals.

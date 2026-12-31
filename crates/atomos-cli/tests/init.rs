@@ -142,12 +142,14 @@ fn a_project_made_by_init_validates_and_its_secrets_stay_out_of_git() {
         said.contains("db key and certificate made in ./atomos.project.keys"),
         "{said}"
     );
-    // The machine's own directory holds its own PCR policy key (decision
-    // 0065) and nothing else: what its images sign the policy with, made
-    // here so that no build makes one unasked.
+    // The machine's own directory holds its own two PCR policy keys
+    // (decision 0065) and nothing else: what its images sign the policy
+    // with, the first for the vault's moment and the `ready` phase's for a
+    // person's wraps, made here so that no build makes one unasked.
     let machine_keys = project_keys.join("office-gw");
     assert_eq!(mode(&machine_keys), 0o700);
     assert_eq!(mode(&machine_keys.join("pcr-policy.key")), 0o600);
+    assert_eq!(mode(&machine_keys.join("pcr-policy-ready.key")), 0o600);
     let mut held: Vec<String> = std::fs::read_dir(&machine_keys)
         .expect("the machine's keys")
         .map(|entry| {
@@ -159,8 +161,15 @@ fn a_project_made_by_init_validates_and_its_secrets_stay_out_of_git() {
         })
         .collect();
     held.sort();
-    assert_eq!(held, ["pcr-policy.key"], "the machine's own key alone");
-    assert!(said.contains("pcr-policy.key made in"), "{said}");
+    assert_eq!(
+        held,
+        ["pcr-policy-ready.key", "pcr-policy.key"],
+        "the machine's own keys alone"
+    );
+    assert!(
+        said.contains("pcr-policy.key and pcr-policy-ready.key made in"),
+        "{said}"
+    );
     assert_eq!(
         std::fs::read_to_string(at.join(".gitignore")).expect("there"),
         "target/\n# The private halves of the keys atomos makes.\n/atomos.project.keys/\n",

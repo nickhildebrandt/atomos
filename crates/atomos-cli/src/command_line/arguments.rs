@@ -537,7 +537,7 @@ pub enum Command {
     /// Key material of the project and of its administrators.
     ///
     /// Each key by its kind: the project's recovery key, your key as an
-    /// administrator, a machine's PCR policy key, and what the project
+    /// administrator, a machine's PCR policy keys, and what the project
     /// derives into its vault -- the project's CA root, `WireGuard` keys,
     /// a router pair's authority, a receiver's key, the backup's SSH keys
     /// and the SSH host authority. A key is made (`create`), replaced by a
@@ -1397,13 +1397,13 @@ pub enum Keys {
     ///
     /// The project's recovery key: its words shown once, written down on
     /// paper and typed back from it, then vouched for by you, and the vault
-    /// encrypted to it as well. A machine's PCR policy key: for a machine
-    /// never installed, or one whose sealed secrets are to be opened by its
-    /// recovery path once and sealed again. The project's Secure Boot db
-    /// key and its certificate, which the images of all its machines are
-    /// signed with: for a project that has none, in its keys directory
-    /// `atomos.project.keys/`, as `atomos init` makes them. Never over one
-    /// that is there.
+    /// encrypted to it as well. A machine's two PCR policy keys, each that
+    /// is not there: for a machine never installed, or one whose sealed
+    /// secrets are to be opened by its recovery path once and sealed again.
+    /// The project's Secure Boot db key and its certificate, which the
+    /// images of all its machines are signed with: for a project that has
+    /// none, in its keys directory `atomos.project.keys/`, as `atomos init`
+    /// makes them. Never over one that is there.
     Create {
         /// The key, by its kind.
         #[arg(value_name = "KEY")]
@@ -1495,7 +1495,7 @@ pub struct RecoveryWriting {
 pub enum Created {
     /// The project's recovery key.
     Recovery,
-    /// A machine's PCR policy key, named with `--machine`.
+    /// A machine's two PCR policy keys, named with `--machine`.
     PcrPolicy,
     /// The project's Secure Boot db key and its certificate.
     SecureBootDb,

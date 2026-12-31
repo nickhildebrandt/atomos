@@ -1260,6 +1260,7 @@ fn stub_with(sbat: &[u8], loaded: u32) -> Vec<u8> {
     stub_holding(&[(".sdmagic", DEBIAN_MAGIC, 51), (".sbat", sbat, loaded)])
 }
 
+/// Verifies: REQ-BOOT-117, REQ-BOOT-262. Technique: partition. Oracle: specification.
 #[test]
 fn pcr_11_is_every_section_the_stub_knows_in_its_order_the_stub_s_own_among_them() {
     // The stub's `.sbat` is measured, its `.sdmagic` is not; the UKI's own
@@ -1343,10 +1344,15 @@ fn pcr_11_is_every_section_the_stub_knows_in_its_order_the_stub_s_own_among_them
         pcr::measured(&unsigned, pcr::SYSTEM_PROFILE).expect("measured"),
         expected
     );
-    // And the policy signed is the policy of PCR 11 then.
+    // And the policy signed is the policy of PCR 11 then, and in the
+    // `ready` phase the policy of it with `sysinit` and `ready` measured.
     assert_eq!(
-        pcr::policy_of(&image).expect("measured"),
+        pcr::policy_of(&image, pcr::Phase::Moment).expect("measured"),
         pcr::policy(&expected)
+    );
+    assert_eq!(
+        pcr::policy_of(&image, pcr::Phase::Ready).expect("measured"),
+        pcr::policy(&pcr::after(&expected, &pcr::READY_PATH))
     );
 }
 
@@ -1509,7 +1515,8 @@ fn what_is_no_image_is_not_measured() {
             pcr::measured(bytes, pcr::SYSTEM_PROFILE),
             Err(pcr::Error::Uki(Error::Unreadable(_)))
         ));
-        assert!(pcr::policy_of(bytes).is_err());
+        assert!(pcr::policy_of(bytes, pcr::Phase::Moment).is_err());
+        assert!(pcr::policy_of(bytes, pcr::Phase::Ready).is_err());
     }
 }
 
@@ -1519,7 +1526,7 @@ proptest::proptest! {
     /// out or refused, never a panic: the section table is read as anyone's.
     #[test]
     fn any_bytes_are_measured_or_refused(bytes in proptest::collection::vec(proptest::num::u8::ANY, 0..2048)) {
-        let _ = pcr::policy_of(&bytes);
+        let _ = pcr::policy_of(&bytes, pcr::Phase::Moment);
     }
 
     /// A UKI's section table cut short anywhere is measured or refused.
@@ -1890,7 +1897,7 @@ fn each_profile_measures_its_own_pcr_11_the_base_s_others_with_it() {
     assert_ne!(system, setup);
     // The policy is the system's, whatever profiles the image carries.
     assert_eq!(
-        pcr::policy_of(&image).expect("measured"),
+        pcr::policy_of(&image, pcr::Phase::Moment).expect("measured"),
         pcr::policy(&system)
     );
     // A profile the image does not carry is measured by nobody.
