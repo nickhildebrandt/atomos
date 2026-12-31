@@ -439,6 +439,7 @@ mod tests {
     use super::{binds, classification, escaped, faulted, names_escape};
     use crate::Day;
     use crate::commits::{TRAILERS, Verdict};
+    use crate::escapes;
     use crate::faults::{Kind, Word};
 
     /// The closing block of a fix: its fault's trailers as git reads
@@ -462,11 +463,12 @@ mod tests {
     /// [`block`] says with `found_by` and `should_find`.
     fn ledger(id: &str, found_by: &str, should_find: &str) -> String {
         format!(
-            "## The entries\n\n| ID | Found | Symptom | Root cause | Type | Trigger | Impact \
-             | Class | Found by | Should find | Escape class | Would have caught it | Added \
-             |\n|{}\n| {id} | a | b | c | timing, incorrect | workload | reliability | race | \
-             {found_by} | {should_find} | flaky | d | added: flakes by M0.1 |\n",
-            " --- |".repeat(13)
+            "## The entries\n\n| {} |\n|{}\n| {id} | a | b | c | timing, incorrect | workload | \
+             reliability | race | {found_by} | {should_find} | major: REQ-CI-1 | seen in \
+             0123456789ab; mended by M0.1 | flaky | d | added: flakes by M0.1; red: `t` on \
+             0123456789ab |\n",
+            escapes::ENTRIES.join(" | "),
+            " --- |".repeat(escapes::ENTRIES.len())
         )
     }
 
