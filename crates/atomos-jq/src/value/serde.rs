@@ -5,17 +5,19 @@
 // changed for atomos as roadmap M24.46 records.
 
 //! Follows `jaq-json`: `src/serde.rs`; NaN and the infinities written as jq
-//! writes them.
+//! writes them, a number as written by atomos-json's numbers as written.
 //!
 //! A value read from JSON and written to it through serde, by atomos-json,
 //! atomos's one reader and writer of JSON: no reader or writer of jq's own.
 //!
 //! A value is read as serde hands its parts over, an object's members in
 //! the order the text writes them, a name written twice taking the later
-//! value in the earlier place. It is written as jq writes one: a NaN as
-//! `null` and an infinity as the largest double of its sign, so that what
-//! jq writes is always JSON; an object's members in their order, or sorted
-//! by their names where asked (`--sort-keys`).
+//! value in the earlier place, and a number that no integer of 64 bits and
+//! no double holds as it was written. It is written as jq writes one: a NaN
+//! as `null` and an infinity as the largest double of its sign, so that
+//! what jq writes is always JSON; a number as written in jq's form of it;
+//! an object's members in their order, or sorted by their names where
+//! asked (`--sort-keys`).
 
 use std::fmt;
 use std::rc::Rc;
@@ -39,16 +41,31 @@ impl<'de> Visitor<'de> for Making {
         Ok(Value::Bool(value))
     }
 
+    // An integer beyond the machine's width is a number as written, its
+    // digits as they are.
     fn visit_i64<E>(self, value: i64) -> Result<Value, E> {
-        Ok(Value::Number(Number::of_integer(i128::from(value))))
+        Ok(Value::Number(isize::try_from(value).map_or_else(
+            |_| Number::written(&value.to_string()),
+            Number::Integer,
+        )))
     }
 
     fn visit_u64<E>(self, value: u64) -> Result<Value, E> {
-        Ok(Value::Number(Number::of_integer(i128::from(value))))
+        Ok(Value::Number(isize::try_from(value).map_or_else(
+            |_| Number::written(&value.to_string()),
+            Number::Integer,
+        )))
     }
 
     fn visit_f64<E>(self, value: f64) -> Result<Value, E> {
         Ok(Value::Number(Number::Double(value)))
+    }
+
+    // A number that no integer of 64 bits and no double holds, which
+    // atomos-json hands over as its text where asked
+    // (`Deserializer::numbers_as_written`, every reader of jq's asks).
+    fn visit_newtype_struct<D: Deserializer<'de>>(self, number: D) -> Result<Value, D::Error> {
+        String::deserialize(number).map(|text| Value::Number(Number::written(&text)))
     }
 
     // An owned string, which atomos-json never hands over, takes serde's
@@ -103,6 +120,9 @@ impl Serialize for Written<'_> {
                 serializer.serialize_f64(f64::MAX.copysign(*double))
             }
             Value::Number(Number::Double(double)) => serializer.serialize_f64(*double),
+            Value::Number(Number::Literal(literal)) => {
+                serializer.serialize_newtype_struct(atomos_json::NUMBER_AS_WRITTEN, literal.text())
+            }
             Value::String(text) => serializer.serialize_str(text),
             Value::Array(array) => {
                 let mut sequence = serializer.serialize_seq(Some(array.len()))?;
@@ -142,6 +162,7 @@ pub(crate) fn compact(value: &Value) -> String {
 mod tests {
     mod reading {
         use atomos_json::from_str;
+        use serde::Deserialize as _;
         use serde::de::Expected;
 
         use crate::value::Value;
@@ -167,17 +188,68 @@ mod tests {
             assert_eq!(value.to_json(), r#"{"a":3,"b":2}"#);
         }
 
-        /// Verifies: REQ-JQ-5. Technique: boundary, the largest 64-bit
-        /// unsigned integer beyond `i64`, and a negative integer within it.
-        /// Oracle: specification, IEEE 754 (2^64 - 1 rounds to the double
-        /// 2^64, 1.8446744073709552e19 in its shortest digits), and an
-        /// integer within `i64` kept exactly (REQ-JQ-5).
+        /// The value of `text` read as jq reads its input, numbers as
+        /// written.
+        fn read(text: &str) -> Value {
+            let mut deserializer =
+                atomos_json::Deserializer::from_slice(text.as_bytes()).numbers_as_written();
+            Value::deserialize(&mut deserializer).expect("JSON")
+        }
+
+        /// Verifies: REQ-JQ-5. Technique: boundary, the integers about
+        /// 64 bits, a number past the largest double, one with more digits
+        /// than a double keeps, one past the least. Oracle: jq 1.7.1 as a
+        /// black box (each written back as jq writes it, measured on the
+        /// workstation, 2026-12-31: `1e400` as `1E+400`, `1.10e400` as
+        /// `1.10E+400`, `1e-400` as `1E-400`), and an integer within
+        /// `i64` kept exactly (REQ-JQ-5).
         #[test]
-        fn an_integer_beyond_the_machine_s_width_is_read_as_the_double_nearest_it() {
-            let value: Value = from_str("18446744073709551615").expect("JSON");
-            assert_eq!(value.to_json(), "1.8446744073709552e+19");
-            let value: Value = from_str("-5").expect("JSON");
-            assert_eq!(value.to_json(), "-5");
+        fn a_number_no_integer_or_double_holds_is_written_back_as_jq_writes_it() {
+            let cases = [
+                ("18446744073709551615", "18446744073709551615"),
+                ("18446744073709551616", "18446744073709551616"),
+                ("-9223372036854775809", "-9223372036854775809"),
+                ("-9223372036854775808", "-9223372036854775808"),
+                (
+                    "1234567890123456789012345678901234567890",
+                    "1234567890123456789012345678901234567890",
+                ),
+                ("1e400", "1E+400"),
+                ("-1E400", "-1E+400"),
+                ("1.10e400", "1.10E+400"),
+                ("1e-400", "1E-400"),
+                ("1.000000000000000000001", "1.000000000000000000001"),
+                (
+                    "123456789012345678901234567890.5",
+                    "123456789012345678901234567890.5",
+                ),
+                (
+                    "0.00000000000000000000000000001234567890123456789",
+                    "1.234567890123456789E-29",
+                ),
+                ("1e999999999", "1E+999999999"),
+                ("1e1000000000", "1.7976931348623157e+308"),
+                ("-5", "-5"),
+                ("0.1", "0.1"),
+            ];
+            for (text, written) in cases {
+                assert_eq!(read(text).to_json(), written, "{text}");
+            }
+            let read_unasked: Value = from_str("18446744073709551615").expect("JSON");
+            assert_eq!(read_unasked.to_json(), "18446744073709551615");
+        }
+
+        /// Verifies: REQ-JQ-5, REQ-JQ-6. Technique: boundary, a number
+        /// 4,096 bytes long and one a byte longer. Oracle: specification,
+        /// atomos-json's bound of a number kept as written (a longer one is
+        /// read as the double nearest it, so that what a value keeps of one
+        /// number is bounded).
+        #[test]
+        fn a_number_is_kept_as_written_up_to_4096_bytes() {
+            let at_the_bound = format!("0.{}", "3".repeat(4094));
+            assert_eq!(read(&at_the_bound).to_json(), at_the_bound);
+            let past = format!("0.{}", "3".repeat(4095));
+            assert_eq!(read(&past).to_json(), "0.3333333333333333");
         }
 
         /// Verifies: REQ-JQ-6. Technique: partition, an array not closed
