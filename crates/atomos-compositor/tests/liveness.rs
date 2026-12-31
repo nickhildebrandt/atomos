@@ -310,6 +310,82 @@ fn an_application_that_does_not_answer_is_darkened_and_named_to_the_close_dialog
     );
 }
 
+/// Verifies: REQ-COMPOSITOR-4. Technique: state-transition (an
+/// application's menu holding the keyboard as the application stops
+/// answering and the close dialog shows). Oracle: specification (the
+/// close dialog takes the keys the unanswered window would have had).
+///
+/// The menu is dismissed as the dialog shows -- `popup_done`, the
+/// keyboard's `leave` -- and the keys are the dialog's: a client that does
+/// not answer reads none, and Wait and Force Quit are the person's way out.
+#[test]
+fn the_close_dialog_shown_dismisses_the_unanswered_client_s_menu_and_takes_the_keys() {
+    let mut world = World::new(60_000);
+    let (seat, _keyboard, _pointer) = world.seat();
+    let window = world.shown(100, 80, WHITE);
+    let (mut dialog, _shell) = close_dialog_bound(&mut world);
+    world.told.silent = true;
+    world.told.pressed = None;
+    world.tap(KEY_A);
+    world.until(|told| told.pressed.is_some(), "the press told");
+    let serial = world.told.pressed.expect("the press told");
+    let menu = common::menu::menu_grabbing(
+        &mut world,
+        &window.xdg_surface,
+        &seat,
+        serial,
+        (20, 10),
+        GREEN,
+    );
+    assert!(
+        world
+            .session
+            .desktop()
+            .popups()
+            .iter()
+            .any(|popup| popup.grab.is_some())
+    );
+    world.until_session(
+        |session| session.desktop().close_dialog_window().is_some(),
+        "the application marked",
+    );
+    world.told.popups_done = 0;
+    world.told.take_heard();
+    let dialog_window = dialog_shown(&mut world, &mut dialog);
+    world.pump();
+    assert_eq!(world.told.popups_done, 1);
+    assert!(
+        world
+            .session
+            .desktop()
+            .popups()
+            .iter()
+            .all(|popup| popup.grab.is_none())
+    );
+    let heard = world.told.take_heard();
+    assert!(
+        heard.contains(&format!(
+            "keyboard leave {}",
+            common::world::id(&menu.surface)
+        )),
+        "{heard:?}"
+    );
+    heard_by(&mut world, &mut dialog);
+    world.tap(KEY_A);
+    let heard = heard_by(&mut world, &mut dialog);
+    assert!(
+        heard.contains(&"key 30 pressed".to_owned()),
+        "{heard:?} of {}",
+        common::world::id(&dialog_window.surface)
+    );
+    world.pump();
+    let heard = world.told.take_heard();
+    assert!(
+        heard.iter().all(|line| !line.starts_with("key ")),
+        "{heard:?}"
+    );
+}
+
 /// An application's window, its ping out at a press and unanswered past
 /// the bound: the warning said of it, the serial it is to answer, and the
 /// world's `xdg_wm_base` it answers on.
