@@ -892,18 +892,14 @@ pub(crate) fn judged(reading: &Reading, excused: &BTreeSet<Refusal>, read: &mut 
 /// breakers provoked as they declared, `forgiven`, and those the programs
 /// bear by design, `borne` ([`borne`]) -- nothing of either where none.
 fn passed_over(forgiven: usize, borne: usize) -> String {
-    let mut said = String::new();
-    if forgiven > 0 {
-        said.push_str(&format!(
-            ", {forgiven} provoked by breakers as they declared"
-        ));
-    }
-    if borne > 0 {
-        said.push_str(&format!(
-            ", {borne} borne by their programs as their walls declare"
-        ));
-    }
-    said
+    [
+        (forgiven, "provoked by breakers as they declared"),
+        (borne, "borne by their programs as their walls declare"),
+    ]
+    .iter()
+    .filter(|(count, _)| *count > 0)
+    .map(|(count, what)| format!(", {count} {what}"))
+    .collect()
 }
 
 /// Each way a record of this boot could have been lost unseen, pushed to
