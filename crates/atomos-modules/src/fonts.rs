@@ -795,7 +795,7 @@ pub const EMOJI: Packaged = Packaged {
 };
 
 /// The licence's text, SIL's Open Font License 1.1, as noto-cjk publishes it
-/// in its release's archive, beside the collection ([`CJK`]'s download): no
+/// in its release's archive, beside the collection (`CJK`'s download): no
 /// download of its own.
 pub const LICENCE_TEXT: Entry = Entry {
     name: "LICENSE",
