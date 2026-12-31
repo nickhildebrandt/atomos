@@ -247,10 +247,7 @@ fn shown_cell(cell: &atomos_json::Value) -> String {
                 json_text(&gap["finding"]),
                 json_text(subject)
             ),
-            _ => format!(
-                "a gap, said by finding `{}`",
-                json_text(&gap["finding"])
-            ),
+            _ => format!("a gap, said by finding `{}`", json_text(&gap["finding"])),
         },
         (other, _) => panic!("no kind of cell: {other}"),
     };
