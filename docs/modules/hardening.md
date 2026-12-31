@@ -822,9 +822,10 @@ both laid in one image, and a claim on every image says every profile a
 unit names is loaded; a machine on trial after an update whose service does
 not start falls back to the version before, shown once in QEMU; and a
 breaker unloads a profile, its unit stops, and the message names the
-profile. Each unit is ordered after its own profile's loader, a claim with
-its breaker holding that order (STD-SEC-77); Debian's `apparmor.service`,
-which loads every file of the directory, is not unpacked.
+profile. Each unit is ordered after the one loader of the enforced
+profiles, a claim with its breaker holding that order (STD-SEC-77);
+Debian's `apparmor.service`, which loads every file of the directory, is
+not unpacked.
 
 The unit builder lays every system service's profile beside its unit, under
 `/etc/apparmor.d`, named as the unit is; the files Debian's packages ship
@@ -882,26 +883,56 @@ operator's test of the preview's router asks. For such a unit the unit
 builder writes:
 
 - `AppArmorProfile=<name>`, without `-`, in its `[Service]`, and
-  `Requires=` and `After=` its loader;
-- its loader, `atomos-profile@<name>.service`, a unit of its own beside it:
-  one command, `apparmor_parser --replace --skip-cache -- /etc/apparmor.d/<name>`,
-  run once as root with `CAP_MAC_ADMIN` alone and the baseline's walls,
-  reading the profile and the ABI it names and writing the kernel's policy
-  alone (`Root::Policy`, `Capability::LoadConfinement`), early, in the
-  service's layer, ordered before the service by the service's own
-  `After=` alone, within 30 s. The profile is
-  compiled at boot by the image's own parser for the image's own kernel --
-  never on a host, nor at build (the ruling of 09:55). A profile the parser
-  refuses fails the loader, and the unit it confines is never started; a
-  version on trial whose unit fails so falls back to the version before.
+  `Wants=` and `After=` the one loader of the enforced profiles.
+
+The hardening module lays that loader, `atomos-apparmor-profiles.service`,
+by a step of its own, on every machine where a unit is enforced
+(`atomos_config::expectations::enforced_on`) and on no other: one unit and
+one run of the parser for every enforced profile of the machine, whatever
+their number (the coordinator's ruling of 2026-12-30 on simpler-r31 E2;
+[measurement 0558](../measurements/0558-one-loader-for-every-enforced-apparmor-profile.md)),
+where a loader for each profile, `atomos-profile@<name>.service` until
+then, cost a parser's start and a unit's set-up apiece
+([measurement 0543](../measurements/0543-loading-an-enforced-profile-at-boot-in-pairs.md)).
+Its one command is `apparmor_parser --replace --skip-cache --` and every
+enforced profile's file, in the order of their names; it runs once as root
+with `CAP_MAC_ADMIN` alone and the baseline's walls, reading the profiles
+and the ABI they name and writing the kernel's policy alone
+(`Root::Policy`, `Capability::LoadConfinement`), early, in the base's own
+slice -- the kernel's confinement is the boot's trust, below storage and
+below every service it loads for (decision 0152 point 1) -- ordered before
+each service by the service's own `After=` alone, within 30 s. The
+profiles are compiled at boot by the image's own parser for the image's
+own kernel -- never on a host, nor at build (the ruling of 09:55). A
+profile the parser refuses is not loaded and fails the loader; the parser
+loads the others all the same, and systemd refuses the start of the unit
+whose profile is missing (`status=231/APPARMOR`), naming the profile --
+never unconfined -- while every other enforced unit starts under its own.
+A version on trial whose unit fails so falls back to the version before.
+Each unit wants the loader rather than requiring it: a restart of the
+loader, which a claim's mending asks, restarts none of them, the device
+vault's two, started once a boot, among them.
 
 The build refuses an enforced manifest whose program has no profile of its
 own (not a system service) or whose unit the claims do not hold enforced
 (`atomos_config::expectations::ENFORCED`, the one list the claims and the
-package's install read), any unit but a loader that names the parser in a
-command -- by its path, or by its name to a shell --, a loader that runs
-anything else, and `CAP_MAC_ADMIN` held by any program but a loader or a
-loader holding anything beside it. The image carries the parser where a
+package's install read), any unit but the loader that names the parser in
+a command -- by its path, or by its name to a shell --, a second loader (any
+by another name than `atomos-apparmor-profiles`, the one file a machine
+can hold it in), a loader that runs anything else, and `CAP_MAC_ADMIN` held
+by any program but the loader or the loader holding anything beside it.
+A unit that joins `ENFORCED` is loaded by the one loader by that alone and
+brings no loader of its own, which the build would refuse as a second one.
+D-20261230-1133, as amended on 2026-12-30, let three named units join
+ahead of the one loader with a loader each: routeleak's
+`atomos-node-overlap`, folded into the one loader by this block, which
+landed after it; and podtasks' `atomos-pod-tasks` and netimage's
+`atomos-network-manager`, each of which, landing after this block, folds
+into it in the same way. A test holds that every name of the list an
+image lays is one the image's configuration enforces, so that its profile
+is loaded: `enforced_on` is written by hand, unit by unit, and the
+observer was once missed by it.
+The image carries the parser where a
 unit is enforced and on every member of a cluster
 (`atomos_config::expectations::parser_on`): the hardening module installs
 `AppArmor`'s package there, and dpkg unpacks exactly the parser, the ABI and the functions its
@@ -1034,9 +1065,9 @@ Not taken, each with its reason:
 | `hardening:exposure/every_unit_held` | L3 | Every service `systemctl` lists as running, and every unit atomos wrote under `/etc/systemd/system` (a file, no template) running or not, is held: under its exposure ceiling, which its own claim (`hardening:confined/<unit>`, `services:confined/<name>`) holds it to; run as its package ships it, named in `AS_SHIPPED` with its reason (Q-091); or under the ceiling its unit says (`X-AtomosExposure=`), scored by `systemd-analyze security` against it. A unit that says none and is named nowhere is named; one scored above what it says is named with its score and its ceiling; a machine whose units systemd cannot list fails it. A unit of the test's own, in its slice, is not asked. Broken by a transient unit of nobody's | No unit is left without a ceiling unnoticed: a daemon a new package starts, or a unit of atomos's own written without one, fails the boot until its unit says its ceiling or somebody writes down why not ([below](#what-the-exposure-score-counts)) |
 | `hardening:apparmor/nothing_denied` | L3 | AppArmor refused nothing in this boot, read by the test daemon itself (`nothing-denied`, roadmap M4.97) from the kernel's own audit records in the journal -- a line a process wrote that only looks like one is named as forged and counts for nothing -- each refusal named by its profile, operation and object, grouped by profile; and none of the kernel's records was lost unseen: records of the boot read at all and every serial of them, the audit status's count of records lost nought, the printk rate limit off (a test image's command line sets `sysctl.kernel.printk_ratelimit=0`), AppArmor's audit mode one that records refusals. A journal, a status or a mode that cannot be read fails it. A refusal a profile quiets itself (a `deny` rule) is the profile's decision and recorded only under the audit mode `noquiet` or `all`. `atomos test` asks it once more at the end of every run, on the image's line to its daemon, after every claim, disturbance and breaker and all of the prober's traffic, and that answer is the claim's; a refusal while the claims were broken fails the breaking run, but the one a breaker declares it provokes, while that breaker is broken. Not broken on a running machine yet: a refusal stays in the journal until the next boot, and the first profiles, whose breaker makes a confined service refuse, are M4.9's | AppArmor refused nothing any test did: a profile that blocks what its program needs, or an attack it stopped, fails the test that saw it, on every image |
 | `hardening:apparmor/every_process_profiled` | L3 | On a server image -- no desktop, no kiosk -- every process of every running service, found by the unit's control group, has an AppArmor label ending ` (enforce)` (`/proc/<pid>/attr/apparmor/current`; a kernel without AppArmor reports none, which is as unconfined); a process of a unit that is a debt row of its own in `UNPROFILED` -- every unit seen running on the flagship, every daemon a claim of its own holds under its ceiling, atomos's units of a server image's storage, backup, SSH, time, health, vault, updates and Setup, systemd's that the claims start over the bus, each ended by roadmap M4.9 and due 2027-03-22 -- or of one of the configuration's own services passes, and is said with its program; a unit that is none of them fails, named, and the crate's tests hold every unit the exposure claim knows to a row. A running unit without a control group, a process whose program cannot be read, and a machine whose units cannot be listed fail it. Services are asked, not a login's session or PID 1's own; a kiosk runs a person's session, so its image waits with the desktop's half. Broken by a transient unit of nobody's | Every service of a server is confined by an enforcing profile, once M4.9 writes them; until then the debt is said on every boot and ends on its day |
-| `hardening:apparmor/enforced/<profile>` | L2 | On a machine with a unit whose profile is enforced, one per such profile: the kernel's policy lists it in enforce mode (`/sys/kernel/security/apparmor/profiles`, read by the test daemon itself, `profile-enforced`); listed in another mode, or not at all, fails it, naming the profile. Broken by taking the profile away (`.remove`) and stopping the unit, the claim's answer naming the profile; mended by its loader and the unit started again. A start while the profile is gone systemd refuses (`status=231/APPARMOR`) -- the unit is never run unconfined, as the QEMU test shows --; the breaker does not start it, as the kernel's record of that refusal comes only at times and no breaker could declare it | A confined service runs under its profile, enforced, or not at all |
-| `hardening:apparmor/loaded_before/<unit>` | L2 | Each enforced unit is ordered after its profile's loader, as systemd holds it (`systemctl show --property=After`). Broken by a copy of the unit without that order laid above the image's (`/run/systemd/system.control`) | A service starts only once what confines it is loaded (STD-SEC-77) |
-| `hardening:apparmor/parser_run_by_loaders_alone` | L2 | On a machine with the parser (an enforced unit, or a cluster's member): no file under any directory of systemd's unit search path names `AppArmor`'s parser, by its path or by its name, but a profile's loader under `/etc/systemd/system`; every other file that does is named, and a directory that cannot be read fails it. The build refuses the same of every unit it writes, and `CAP_MAC_ADMIN` on any program but a loader. Broken by a unit of root's that runs it | The parser is no way into the kernel's policy: a profile's loader runs it, root's, with `CAP_MAC_ADMIN` alone, and on a cluster's member k3s's containerd, for the profile of its containers, from inside k3s, in no unit of its own -- nothing else |
+| `hardening:apparmor/enforced/<profile>` | L2 | On a machine with a unit whose profile is enforced, one per such profile: the kernel's policy lists it in enforce mode (`/sys/kernel/security/apparmor/profiles`, read by the test daemon itself, `profile-enforced`); listed in another mode, or not at all, fails it, naming the profile. Broken by taking the profile away (`.remove`) and stopping the unit, the claim's answer naming the profile; mended by the one loader, which loads every enforced profile again and restarts none of their units, and the unit started again. A start while the profile is gone systemd refuses (`status=231/APPARMOR`) -- the unit is never run unconfined, as the QEMU test shows --; the breaker does not start it, as the kernel's record of that refusal comes only at times and no breaker could declare it | A confined service runs under its profile, enforced, or not at all |
+| `hardening:apparmor/loaded_before/<unit>` | L2 | Each enforced unit is ordered after the one loader of the enforced profiles, `atomos-apparmor-profiles.service`, as systemd holds it (`systemctl show --property=After`). Broken by a copy of the unit without that order laid above the image's (`/run/systemd/system.control`) | A service starts only once what confines it is loaded (STD-SEC-77) |
+| `hardening:apparmor/parser_run_by_the_loader_alone` | L2 | On a machine with the parser (an enforced unit, or a cluster's member): no file under any directory of systemd's unit search path names `AppArmor`'s parser, by its path or by its name, but the one loader's own file, `/etc/systemd/system/atomos-apparmor-profiles.service`; every other file that does is named, and a directory that cannot be read fails it. The build refuses the same of every unit it writes, a second loader, and `CAP_MAC_ADMIN` on any program but the loader. Broken by a unit of root's that runs it | The parser is no way into the kernel's policy: the profiles' one loader runs it, root's, with `CAP_MAC_ADMIN` alone, and on a cluster's member k3s's containerd, for the profile of its containers, from inside k3s, in no unit of its own -- nothing else |
 | `hardening:no_private_keys` | L2 | No file under `/` begins like a private key — none excepted: the host key the machine made for itself lies under `/run`, the kernel's and no part of the image | Whoever put one there, it is not on every machine built from this configuration |
 | `hardening:no_snakeoil` | L2 | On every image, ssl-cert or not: neither `/etc/ssl/private/ssl-cert-snakeoil.key` nor `/etc/ssl/certs/ssl-cert-snakeoil.pem` is there -- as a file, a link or a dangling one -- and no link under `/etc/ssl/certs` names the certificate, by its name or its whole path. A directory it cannot search fails the claim. Broken by a certificate placed where ssl-cert's would be, and taken away | The snakeoil pair is not made, in the image or on the machine (the cryptography standard of 2026-12-13): a self-signed RSA-2048 certificate nothing atomos configures reads ([what a package makes for one machine](apt.md#what-a-package-makes-for-one-machine)) |
 | `hardening:confinement/landlock`, `confinement/seccomp` | L3 | `atomos-testd confinement landlock` and `confinement seccomp`, each run by `systemd-run --wait --pipe --collect` in a transient unit of a name of its own for each run (`atomos-confinement-<layer>-<shell's PID>.service`) under `DynamicUser=yes` -- a user of its own, no capability, `no_new_privs`: the kernel answers `landlock_create_ruleset(LANDLOCK_CREATE_RULESET_VERSION)` with ABI 6 or later, and the process installs a seccomp filter. A process that holds a capability is refused, as one whose install would say nothing of a helper's. Broken by a drop-in over the units by their prefix (`atomos-confinement-<layer>-.service.d`), `SystemCallFilter=~landlock_create_ruleset` or `~seccomp` with `SystemCallErrorNumber=EPERM`, and taken away | The kernel lays the two layers of a helper's confinement that only it can ([decision 0139](../decisions/0139-the-desktop-s-helpers-confine-themselves.md)), for a process as unprivileged as a helper, on every image: a kernel built or started without Landlock, or one older than Linux 6.12, fails it. Neither layer can be taken from a running kernel, so the breaker takes the call from the claim's process -- what a kernel without the layer would leave a helper |
@@ -1054,7 +1085,7 @@ carry](../build/modules.md#what-the-finished-image-may-not-carry)). The firewall
 `firewall:before_the_network`: nothing is reached before the networks are up,
 and they come up only after the ruleset. AppArmor's half is
 `hardening:apparmor/loaded_before/<unit>`: each enforced unit starts after
-its profile's loader.
+the one loader of the enforced profiles.
 
 The module's own tests (`crates/atomos-modules/tests/hardening.rs`) are L1 and
 tie the two halves together: every sysctl claim is a line the module writes, for
