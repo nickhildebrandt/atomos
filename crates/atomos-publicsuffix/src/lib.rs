@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The Public Suffix List (publicsuffix.org), as Debian's `publicsuffix`
-//! package installs it ([`DEBIAN`]): which names are namespaces of
-//! somebody else's, and in which registrable domain a name lies. One
-//! reader, for the two that ask it, each of a job of its own:
+//! The Public Suffix List (publicsuffix.org), as every image carries it
+//! ([`LIST`]): which names are namespaces of somebody else's, and in which
+//! registrable domain a name lies. One reader, for the two that ask it,
+//! each of a job of its own:
 //!
 //! - **the DHCP client** (`atomos-dhcp`, roadmap M21.8) refuses a public
 //!   suffix as a search domain. A search domain is appended to a name of
@@ -39,8 +39,11 @@
 
 use std::collections::HashSet;
 
-/// Where Debian's `publicsuffix` package installs the list.
-pub const DEBIAN: &str = "/usr/share/publicsuffix/public_suffix_list.dat";
+/// Where every image carries the list: laid by the base line's libpsl
+/// recipe from its signed release, the list the library compiles in, on an
+/// image laid from the recipes; by Debian's `publicsuffix` package, at the
+/// same path, on one still laid from Debian's packages (D-20261229-0227).
+pub const LIST: &str = "/usr/share/publicsuffix/public_suffix_list.dat";
 
 /// The rules of the Public Suffix List.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]

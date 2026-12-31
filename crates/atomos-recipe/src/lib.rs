@@ -351,12 +351,28 @@ pub enum Contradiction {
          installed whole: each file is declared with where the build leaves it"
     )]
     UninstalledDirectory(String),
-    /// A file's `from` outside a cargo or Go build, or missing in one.
+    /// A file of a build that installs nothing itself -- cargo's, Go's or
+    /// GN's -- without its `from`.
     #[error(
-        "{0}: a file says where the build leaves it (from) where cargo or go builds, which \
-         install nothing themselves -- and only there"
+        "{0}: a file says where the build leaves it (from) where cargo, go or gn builds, which \
+         install nothing themselves"
     )]
-    MisplacedFrom(String),
+    Unplaced(String),
+    /// A file of the release that a build which installs itself does not
+    /// install, laid without its reason.
+    #[error(
+        "{0}: a file of the release the build does not install says why it is laid (reason), \
+         as a switch says why it is set"
+    )]
+    UnreasonedFrom(String),
+    /// A reason on a file a build that installs nothing itself leaves,
+    /// which is what the build makes, not an addition to it.
+    #[error(
+        "{0}: a file cargo, go or gn leaves is what the build makes and says no reason: only a \
+         file of the release that a build which installs itself does not install says why it \
+         is laid"
+    )]
+    ReasonedBuilt(String),
     /// A file's `from` that leaves the release's directory.
     #[error(
         "{0}: a file is taken from within the release's directory: its from is relative and \
@@ -517,9 +533,10 @@ impl TryFrom<RawRecipe> for Recipe {
 
 /// Whether `outputs` fit `build`: a build that installs nothing itself --
 /// cargo's, Go's or GN's -- lays no directory whole and names where it leaves
-/// each file, one that installs names no such place, a file's `from`
-/// climbs no higher than the release's directory, and something is made.
-/// Returns the first contradiction found.
+/// each file, with no reason; one that installs names a `from` only for a
+/// file of its release it does not install, and says why that is laid; a
+/// file's `from` climbs no higher than the release's directory; and
+/// something is made. Returns the first contradiction found.
 fn outputs_fit(build: &Build, outputs: &Outputs) -> Result<(), Contradiction> {
     let installs_nothing = matches!(build, Build::Cargo(_) | Build::Go(_) | Build::Gn(_));
     // How deep in the release's directory a build that installs nothing
@@ -541,10 +558,19 @@ fn outputs_fit(build: &Build, outputs: &Outputs) -> Result<(), Contradiction> {
         if installs_nothing && matches!(output.kind, Kind::Directory) {
             return Err(Contradiction::UninstalledDirectory(output.path.to_string()));
         }
-        if let Kind::File { from, .. } = &output.kind
-            && from.is_some() != installs_nothing
-        {
-            return Err(Contradiction::MisplacedFrom(output.path.to_string()));
+        if let Kind::File { from, .. } = &output.kind {
+            match (installs_nothing, from.is_some(), output.reason.is_some()) {
+                (true, false, _) => {
+                    return Err(Contradiction::Unplaced(output.path.to_string()));
+                }
+                (true, true, true) => {
+                    return Err(Contradiction::ReasonedBuilt(output.path.to_string()));
+                }
+                (false, true, false) => {
+                    return Err(Contradiction::UnreasonedFrom(output.path.to_string()));
+                }
+                _ => {}
+            }
         }
         if let Kind::File {
             from: Some(from), ..
