@@ -140,16 +140,20 @@ fn a_project_s_test_asked_from_a_machine_is_that_machine_s_claim() {
         asked("tests:files-named"),
         ["files.office.example.com", "192.168.10.5", "10", "0"]
     );
+    // A certificate, asked by the test daemon as the prober judges one,
+    // rather than a script.
+    let Check::CommandSucceeds { argv } = &claim("tests:wiki-trusted").check else {
+        panic!("a command: {:?}", claim("tests:wiki-trusted").check);
+    };
     assert_eq!(
-        asked("tests:wiki-trusted"),
-        [
+        argv,
+        &[
+            atomos_config::expectations::reading::TESTD,
+            "ask-certificate",
             "wiki.office.example.com",
             "443",
             "10",
-            "0",
             "/etc/ssl/certs/ca-certificates.crt",
-            "",
-            atomos_config::expectations::reading::TESTD,
         ]
     );
     // A page, asked by the test daemon's own client rather than a script.
@@ -257,9 +261,9 @@ fn a_project_s_test_turned_round_is_asked_so_and_broken_as_it_can_be() {
 }
 
 /// Requirement M3.150 (`tls` with `valid_for`, asked by a machine): the
-/// horizon in seconds and the test daemon that reads the certificate's end
-/// are handed to the script after the roots, which OpenSSL's client judges
-/// trusted first; the oracle the script's own words, `$5` and `$6`.
+/// horizon in seconds is handed to the test daemon that asks the
+/// certificate, which holds one it judged trusted first to it; the oracle
+/// the daemon's words, `ask-certificate --valid-for=SECONDS`.
 #[test]
 fn a_certificate_a_machine_asks_is_held_to_its_horizon_by_the_test_daemon() {
     use atomos_config::expectations::Check;
@@ -284,21 +288,17 @@ fn a_certificate_a_machine_asks_is_held_to_its_horizon_by_the_test_daemon() {
         panic!("{claims:?}");
     };
     assert_eq!(
-        argv[3..],
-        [
+        argv,
+        &[
+            atomos_config::expectations::reading::TESTD,
+            "ask-certificate",
+            "--valid-for",
+            "2592000",
             "wiki.office.example.com",
             "8443",
             "10",
-            "0",
             "/etc/ssl/certs/ca-certificates.crt",
-            "2592000",
-            atomos_config::expectations::reading::TESTD,
         ]
-    );
-    assert!(
-        argv[2].contains("exec \"$6\" horizon \"$0\" \"$1\" \"$0\" \"$4\" \"$5\""),
-        "{}",
-        argv[2]
     );
 }
 
