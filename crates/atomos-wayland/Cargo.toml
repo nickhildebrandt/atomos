@@ -13,7 +13,16 @@ description = "The Wayland protocol as the atomos compositor serves it: Smithay'
 # part and carries the component's name (the coordinator's 12.7,
 # 2026-12-22).
 domain = "desktop/session/compositor"
+# The features only the fuzz targets may turn on: no build root of the
+# main workspace turns one on, which the `deps` stage's rule C-CRYPTO-3
+# holds over what cargo resolves.
+fuzzing-only = ["harness"]
 renamed = "atomos-compositor-wayland"
+# The features only a test's build turns on, never a program's: the
+# reference compositor, which a test of another crate drives its client
+# against; the `deps` stage's rule C-CRYPTO-3 holds every other build root
+# to leave it off.
+testing-only = ["reference"]
 
 [package.metadata.atomos.origin]
 kind = "adopted"
@@ -93,11 +102,15 @@ wayland-client = { workspace = true }
 xkbcommon = { workspace = true }
 
 [features]
-# The reference server and the wire driver the fuzz targets drive the
-# protocols with, and the compositor another crate's pair test runs its
-# clients against -- atomos-notifications' activation token (`harness`):
-# off in every program.
-harness = []
+# The wire driver the fuzz targets drive the protocols with, beside the
+# reference compositor it speaks to (`harness`): `fuzzing-only` above
+# (C-CRYPTO-3).
+harness = ["reference"]
+# The reference compositor alone, which a test serves its client by --
+# atomos-notifications' pair test, which it grants an activation token,
+# and atomos-clipboard-history's holder test (`reference`): `testing-only`
+# above.
+reference = []
 
 [lints]
 workspace = true

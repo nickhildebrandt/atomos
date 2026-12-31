@@ -1127,6 +1127,23 @@ const EXPECTED: &[(&str, &str, &str)] = &[
     ),
     (
         "C-CRYPTO-3",
+        "a program's build that turns on the ACME harness",
+        "the build root atomos-node turns on atomos-acme's feature `harness`, sanctioned to \
+         the fuzz targets' workspace alone by `fuzzing-only` in crates/atomos-acme/Cargo.toml",
+    ),
+    (
+        "C-CRYPTO-3",
+        "a test's build that turns on the ACME harness",
+        "the build root workspace-tests turns on atomos-acme's feature `harness`",
+    ),
+    (
+        "C-CRYPTO-3",
+        "the workspace's build that turns on a test's helper",
+        "the build root workspace turns on atomos-config's feature `recommended`, sanctioned \
+         to a dev-dependency alone by `testing-only` in crates/atomos-config/Cargo.toml",
+    ),
+    (
+        "C-CRYPTO-3",
         "a testing-only fence that is no list",
         "`testing-only` is no list of the names of its features",
     ),

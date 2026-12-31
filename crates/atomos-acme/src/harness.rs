@@ -9,7 +9,8 @@
 //! admitted -- and a software account key that signs as a client's would;
 //! and a request's head read as the CA's HTTP server reads it, so that what
 //! the server half is handed is what a connection carried. Compiled for the
-//! tests and under the feature `harness`, which no program enables.
+//! tests and under the feature `harness`, which no build root of the main
+//! workspace turns on (`fuzzing-only`, C-CRYPTO-3).
 
 use std::collections::BTreeMap;
 use std::error::Error;

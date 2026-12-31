@@ -13,7 +13,10 @@
 //!
 //! - **The fuzz targets' workspace** turns on every feature a crate's own
 //!   manifest names `fuzzing-only`, `atomos-cryptography`'s `harness` the
-//!   first:
+//!   first, and every other crate's `harness`, a way past a check or to a
+//!   reference peer -- `atomos-acme`'s, `atomos-archive-read`'s,
+//!   `atomos-dbus`'s, `atomos-http`'s, `atomos-ntp`'s, `atomos-pipewire`'s,
+//!   `atomos-recovery`'s and `atomos-wayland`'s wire driver:
 //!
 //!   ```toml
 //!   [package.metadata.atomos]
@@ -26,8 +29,10 @@
 //!   replacement's crashes, `atomos-syscall-process`'s `fault-injection`
 //!   (CONTRIBUTING.md §5d rule 52), and `atomos-compositor`'s `harness`,
 //!   which grants a test's session the lock role no unit of its image has
-//!   (`Session::grant_lock_role`, roadmap M22.109) -- and
-//!   `atomos-cryptography`'s `probe`,
+//!   (`Session::grant_lock_role`, roadmap M22.109), a test's helper --
+//!   `atomos-config`'s `recommended`, `atomos-wayland`'s `reference` -- and
+//!   a gate of tests on what is outside the machine (`network`, `qemu`,
+//!   `real-world`, `kms`) -- and `atomos-cryptography`'s `probe`,
 //!   which compiles `KeyKind::probe`: the root of the workspace with its
 //!   tests' dependencies alone may, where the tests that use them are
 //!   built, no root a program is built in.
@@ -361,11 +366,25 @@ const THE_LOCK: (&str, &str) = (
     "[package]\nname = \"atomos-compositor\"\n\n[package.metadata.atomos]\ntesting-only = [\"harness\"]\n\n[features]\nharness = []\n",
 );
 
+/// The ACME crate, naming its feature `harness`, the fuzz targets' reference
+/// store and authority, which only they may turn on.
+const THE_ACME_HARNESS: (&str, &str) = (
+    "crates/atomos-acme/Cargo.toml",
+    "[package]\nname = \"atomos-acme\"\n\n[package.metadata.atomos]\nfuzzing-only = [\"harness\"]\n\n[features]\nharness = []\n",
+);
+
+/// The configuration crate, naming its feature `recommended`, the tests' one
+/// helper, which only the tests may turn on.
+const THE_HELPER: (&str, &str) = (
+    "crates/atomos-config/Cargo.toml",
+    "[package]\nname = \"atomos-config\"\n\n[package.metadata.atomos]\ntesting-only = [\"recommended\"]\n\n[features]\nrecommended = []\n",
+);
+
 /// The rule.
 pub(crate) const WEAKENING: Rule = Rule {
     id: ID,
     paragraph: ID,
-    holds: "a crate's weakening feature is turned on only by its sanctioned builder, as the resolved features cargo unifies for every build root of the main workspace say: a feature a crate's manifest names fuzzing-only in [package.metadata.atomos] -- atomos-cryptography's harness, which opens the link's binder for the fuzz targets -- by the fuzz targets' workspace, no root of the main workspace; a feature it names testing-only -- atomos-syscall-process's fault-injection, and atomos-compositor's harness, the lock role granted a test's session -- and atomos-cryptography's probe, a test's key of an algorithm it names, by a dev-dependency, the root of the workspace with its tests' dependencies alone",
+    holds: "a crate's weakening feature is turned on only by its sanctioned builder, as the resolved features cargo unifies for every build root of the main workspace say: a feature a crate's manifest names fuzzing-only in [package.metadata.atomos] -- atomos-cryptography's harness, which opens the link's binder for the fuzz targets, and every other crate's harness -- by the fuzz targets' workspace, no root of the main workspace; a feature it names testing-only -- atomos-syscall-process's fault-injection, atomos-compositor's harness, the lock role granted a test's session, a test's helper such as atomos-config's recommended and atomos-wayland's reference compositor, and a gate of tests on what is outside the machine -- and atomos-cryptography's probe, a test's key of an algorithm it names, by a dev-dependency, the root of the workspace with its tests' dependencies alone",
     // The absence is the security property itself: a build of a product
     // that holds what the crate exists to keep, or makes a key the
     // register does not hold (decision 0279, class S).
@@ -503,6 +522,39 @@ pub(crate) const WEAKENING: Rule = Rule {
             links: &[],
         },
         Case {
+            name: "a program's build that turns on the ACME harness",
+            files: &[
+                THE_ACME_HARNESS,
+                (
+                    "crates/atomos-epoch/data/resolved-features.tsv",
+                    "inputs\t0123456789abcdef\nworkspace\tatomos-acme 0.1.0\t-\natomos-node\tatomos-acme 0.1.0\tharness\n",
+                ),
+            ],
+            links: &[],
+        },
+        Case {
+            name: "a test's build that turns on the ACME harness",
+            files: &[
+                THE_ACME_HARNESS,
+                (
+                    "crates/atomos-epoch/data/resolved-features.tsv",
+                    "inputs\t0123456789abcdef\nworkspace\tatomos-acme 0.1.0\t-\nworkspace-tests\tatomos-acme 0.1.0\tharness\n",
+                ),
+            ],
+            links: &[],
+        },
+        Case {
+            name: "the workspace's build that turns on a test's helper",
+            files: &[
+                THE_HELPER,
+                (
+                    "crates/atomos-epoch/data/resolved-features.tsv",
+                    "inputs\t0123456789abcdef\nworkspace\tatomos-config 0.1.0\trecommended\nworkspace-tests\tatomos-config 0.1.0\trecommended\n",
+                ),
+            ],
+            links: &[],
+        },
+        Case {
             name: "a testing-only fence that is no list",
             files: &[
                 (
@@ -563,6 +615,18 @@ pub(crate) const WEAKENING: Rule = Rule {
             links: &[],
         },
         Case {
+            name: "the fuzz targets alone turn the ACME harness on, the tests' build alone a test's helper",
+            files: &[
+                THE_ACME_HARNESS,
+                THE_HELPER,
+                (
+                    "crates/atomos-epoch/data/resolved-features.tsv",
+                    "inputs\t0123456789abcdef\nworkspace\tatomos-acme 0.1.0\t-\nworkspace\tatomos-config 0.1.0\t-\nworkspace-tests\tatomos-acme 0.1.0\t-\nworkspace-tests\tatomos-config 0.1.0\trecommended\natomos-node\tatomos-acme 0.1.0\t-\n",
+                ),
+            ],
+            links: &[],
+        },
+        Case {
             name: "a workspace without a weakening feature, without the resolution",
             files: &[(
                 "crates/atomos-vault/Cargo.toml",
@@ -592,7 +656,10 @@ mod tests {
     /// its `harness`, reachable from no build of the workspace; and the
     /// coordinator's order of harnessfences, 2026-12-31 --
     /// `atomos-compositor` fences `harness`, `Session::grant_lock_role`,
-    /// which only the tests' build turns on.
+    /// which only the tests' build turns on; and of harnessfences2 -- every
+    /// other crate's `harness` the fuzz targets', `atomos-wayland`'s
+    /// reference compositor, `atomos-config`'s helper and the gates of tests
+    /// on what is outside the machine the tests' build's alone.
     #[test]
     fn atomos_s_own_workspace_holds_its_weakening_features_to_their_builders() {
         // The resolution, named beneath the repository as it is read.
@@ -620,10 +687,27 @@ mod tests {
             .iter()
             .filter(|((name, _), _)| {
                 [
+                    "atomos-acme",
+                    "atomos-archive-read",
+                    "atomos-cli",
                     "atomos-compositor",
+                    "atomos-config",
                     "atomos-cryptography",
+                    "atomos-dbus",
+                    "atomos-http",
+                    "atomos-manual-build",
+                    "atomos-modules",
                     "atomos-ntp",
+                    "atomos-oci",
+                    "atomos-pdf-interpret",
+                    "atomos-pdf-syntax",
+                    "atomos-pipewire",
+                    "atomos-recovery",
+                    "atomos-scan",
+                    "atomos-syscall",
                     "atomos-syscall-process",
+                    "atomos-testkit",
+                    "atomos-wayland",
                 ]
                 .contains(&name.as_str())
             })
@@ -634,15 +718,36 @@ mod tests {
         assert_eq!(
             builders,
             [
+                ("atomos-acme", "harness", super::Builder::Fuzzing),
+                ("atomos-archive-read", "harness", super::Builder::Fuzzing),
+                ("atomos-cli", "qemu", super::Builder::Testing),
+                ("atomos-cli", "real-world", super::Builder::Testing),
                 ("atomos-compositor", "harness", super::Builder::Testing),
+                ("atomos-config", "recommended", super::Builder::Testing),
                 ("atomos-cryptography", "harness", super::Builder::Fuzzing),
+                ("atomos-cryptography", "network", super::Builder::Testing),
                 ("atomos-cryptography", "probe", super::Builder::Testing),
+                ("atomos-dbus", "harness", super::Builder::Fuzzing),
+                ("atomos-http", "harness", super::Builder::Fuzzing),
+                ("atomos-manual-build", "network", super::Builder::Testing),
+                ("atomos-modules", "network", super::Builder::Testing),
                 ("atomos-ntp", "harness", super::Builder::Fuzzing),
+                ("atomos-oci", "network", super::Builder::Testing),
+                ("atomos-pdf-interpret", "network", super::Builder::Testing),
+                ("atomos-pdf-syntax", "network", super::Builder::Testing),
+                ("atomos-pipewire", "harness", super::Builder::Fuzzing),
+                ("atomos-recovery", "harness", super::Builder::Fuzzing),
+                ("atomos-scan", "network", super::Builder::Testing),
+                ("atomos-syscall", "kms", super::Builder::Testing),
                 (
                     "atomos-syscall-process",
                     "fault-injection",
                     super::Builder::Testing
                 ),
+                ("atomos-testkit", "network", super::Builder::Testing),
+                ("atomos-testkit", "qemu", super::Builder::Testing),
+                ("atomos-wayland", "harness", super::Builder::Fuzzing),
+                ("atomos-wayland", "reference", super::Builder::Testing),
             ]
         );
         let judged = super::held(&tree);

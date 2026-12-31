@@ -1732,12 +1732,20 @@ holds, each with its breakers:
   first, which binds a `ClientHello` under the link's pre-shared key, and
   `atomos-ntp`'s `harness`, a key set of a fixed master key and cookie
   nonce, which no server may hold: `fuzz/` alone turns it on, no build root
-  of the main workspace. A seam a crate opens for its tests alone, which
-  its manifest names `testing-only = [...]` -- `atomos-syscall-process`'s
-  `fault-injection`, the replacement's crashes (§5d rule 52), and
-  `atomos-compositor`'s `harness`, which grants a test's session the lock
-  role no unit of its image has (`Session::grant_lock_role`, roadmap
-  M22.109) -- and
+  of the main workspace. So does every other crate's `harness`, the fuzz
+  targets' way past a check or to a reference peer: `atomos-acme`'s,
+  `atomos-archive-read`'s, `atomos-dbus`'s, `atomos-http`'s,
+  `atomos-pipewire`'s, `atomos-recovery`'s and `atomos-wayland`'s wire
+  driver; a feature that gates nothing is deleted. A seam a crate opens
+  for its tests alone, which its manifest names `testing-only = [...]` --
+  `atomos-syscall-process`'s `fault-injection`, the replacement's crashes
+  (§5d rule 52); `atomos-compositor`'s `harness`, which grants a test's
+  session the lock role no unit of its image has
+  (`Session::grant_lock_role`, roadmap M22.109); a test's helper,
+  `atomos-config`'s `recommended` and `atomos-wayland`'s `reference`, the
+  reference compositor another crate's test serves its client by; and a
+  gate of tests on what is outside the machine (§5d rule 33), `network`,
+  `qemu`, `real-world` and `kms` -- and
   `atomos-cryptography`'s `probe`, which compiles `KeyKind::probe` -- a
   test's key of an algorithm it names, of no row of the register of keys
   (roadmap M4.62) -- are a dev-dependency's: the root of the workspace with

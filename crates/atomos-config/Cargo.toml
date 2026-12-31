@@ -11,6 +11,10 @@ description = "Configuration schema, parsing and validation: a project's files r
 
 [package.metadata.atomos]
 domain = "config"
+# The features only a test's build may turn on, never a program's: the
+# `deps` stage's rule C-CRYPTO-3 holds every other build root to leave
+# them off, over what cargo resolves.
+testing-only = ["recommended"]
 
 [package.metadata.atomos.origin]
 kind = "own"
@@ -293,7 +297,7 @@ tempfile = { workspace = true }
 # Every choice a test's project leaves out written as recommended
 # (`atomos_config::recommended`): the tests' one helper, which no program
 # is built with -- nothing outside a test fills a choice in (Q-518,
-# decision 0100).
+# decision 0100): `testing-only` above (C-CRYPTO-3).
 recommended = []
 
 [lints]

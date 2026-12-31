@@ -14,6 +14,10 @@ domain = "foundation"
 # for them: no build of the workspace turns one on, which the `deps`
 # stage's rule C-CRYPTO-3 holds over what cargo resolves.
 fuzzing-only = ["harness"]
+# The features only a test's build turns on, never a program's: gates of
+# tests on what is outside the machine (§5d rule 33), which the `deps`
+# stage's rule C-CRYPTO-3 holds every other build root to leave off.
+testing-only = ["network"]
 
 [package.metadata.atomos.origin]
 kind = "own"
@@ -95,7 +99,8 @@ audit = []
 # turns on (C-CRYPTO-3).
 harness = []
 # The tests that ask servers of the world's (`tests/public_time.rs`): off by
-# default, so that an ordinary test run needs no network.
+# default, so that an ordinary test run needs no network: `testing-only`
+# above (C-CRYPTO-3).
 network = []
 # A test's key of an algorithm it names (`KeyKind::probe`), kept nowhere
 # and trusted by nothing: a dev-dependency's alone, which the `deps`

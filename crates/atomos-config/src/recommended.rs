@@ -6,9 +6,10 @@
 //!
 //! Compiled for the tests alone -- this crate's own, and every crate's that
 //! enables the feature `recommended` as a development dependency -- and
-//! never into a program: nothing outside a test fills a choice in. A test
-//! of a choice's own refusal reads its files as `atomos validate` does,
-//! through [`crate::project`], and never through this.
+//! never into a program: nothing outside a test fills a choice in, and no
+//! build but the tests' turns the feature on (`testing-only`, C-CRYPTO-3).
+//! A test of a choice's own refusal reads its files as `atomos validate`
+//! does, through [`crate::project`], and never through this.
 //!
 //! What is filled is what a refusal of the same files proposes
 //! ([`crate::choices::Missing::fill`]), each value placed at no line of the
