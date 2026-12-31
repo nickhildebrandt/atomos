@@ -357,9 +357,8 @@ mod tests {
     use std::io::Write;
     use std::os::fd::{AsFd as _, BorrowedFd};
 
-    use atomos_syscall_process::termios::{LocalModes, tcgetattr};
-
     use atomos_secret::SecretBox;
+    use atomos_syscall_process::termios::{LocalModes, tcgetattr};
 
     use super::{
         Error, answered_within, confirm_beside_a_log_on, confirm_from, flushed, one_line,
