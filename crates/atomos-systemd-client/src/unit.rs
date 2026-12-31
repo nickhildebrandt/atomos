@@ -19,7 +19,7 @@ use atomos_dbus::value::{Array, Value};
 use atomos_peer::unit::Claim;
 
 use crate::call::{Call, Error, Property};
-use crate::interface::{NAME, UNIT, UNITS};
+use crate::interface::{NAME, UNIT, UNIT_INTERFACE, UNITS};
 
 /// The object of a unit at its manager:
 /// `/org/freedesktop/systemd1/unit/<its name escaped>`.
@@ -750,6 +750,26 @@ pub fn activation(unit: &UnitPath) -> Result<Call<Activation>, Error> {
     Ok(Call::new(message, "GetAll", |body| match body {
         [properties] => properties.array().and_then(Activation::of),
         _ => None,
+    }))
+}
+
+/// The call that holds the unit at `unit` loaded for the caller (`Ref` of
+/// its unit interface): systemd collects no unit a client on the bus holds,
+/// until the client lets it go (`Unref`) or leaves the bus, which lets go
+/// of all it held (`org.freedesktop.systemd1(5)`). A unit at rest that
+/// nothing else holds is collected at the manager's next turn, and a start
+/// then loads it anew, its first change said by `UnitNew` and its course
+/// of runs forgotten. Answers nothing.
+///
+/// # Errors
+///
+/// [`Error::Message`] where the message cannot be made.
+pub fn referenced(unit: &UnitPath) -> Result<Call<()>, Error> {
+    let message = Message::method_call(unit.as_ref(), "Ref")?
+        .with_interface(UNIT_INTERFACE)?
+        .with_destination(NAME)?;
+    Ok(Call::new(message, "Ref", |body| {
+        body.is_empty().then_some(())
     }))
 }
 
