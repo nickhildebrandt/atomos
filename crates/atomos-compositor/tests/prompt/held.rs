@@ -6,20 +6,19 @@
 //! the lock, the session leaving the front, the compositor holding the
 //! keyboard and the overview left each drop what was held; none of it
 //! reaches another surface, what is typed into a question is the
-//! question's, and no key or modifier is left held anywhere.
+//! question's, an application's menu holding the keyboard is dismissed as
+//! the overview opens, and no key or modifier is left held anywhere.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use atomos_compositor::desktop::OVERVIEW_AWAITED_US;
 use atomos_wayland_protocols::role::ShellRole;
-use atomos_wayland_protocols::xdg_shell::client::{
-    xdg_popup, xdg_positioner, xdg_surface, xdg_wm_base,
-};
 use proptest::prelude::*;
-use wayland_client::protocol::{wl_seat, wl_surface};
+use wayland_client::protocol::wl_seat;
 
 use super::common::lock::{Locker, lock_client, lock_screen, unlock};
-use super::common::world::{Guest, Window, World, heard_by, id};
+use super::common::menu::{Menu, menu_grabbing};
+use super::common::world::{Guest, Window, World, heard_by, id, key_lines};
 use super::{Daemon, KEY_A, KEY_D, KEY_LEFTMETA, KEY_S, RED, question};
 
 /// Linux's code of the left Shift key.
@@ -31,15 +30,28 @@ const KEY_ENTER: u32 = 28;
 /// Linux's code of the pointer's left button.
 const LEFT_BUTTON: u32 = 0x110;
 
+/// The size of an application's menu: what tells it from the overview's
+/// component's, of [`COMPONENT_MENU`], among the desktop's popups.
+const APPLICATION_MENU: (i32, i32) = (20, 10);
+
+/// The size of a menu of the overview's component.
+const COMPONENT_MENU: (i32, i32) = (30, 10);
+
 /// The overview's component connected, its seat bound and its window
-/// configured but not drawn: as GTK's is between its start and its first
-/// frame.
-fn component_undrawn(world: &mut World) -> (Guest, Window) {
+/// configured but not drawn -- as GTK's is between its start and its first
+/// frame --, and its seat.
+fn component_seated(world: &mut World) -> (Guest, Window, wl_seat::WlSeat) {
     let mut guest = world.shell(ShellRole::Overview);
-    let window = world.as_guest(&mut guest, |world| {
-        let _seat = world.seat();
-        world.window()
+    let (window, seat) = world.as_guest(&mut guest, |world| {
+        let (seat, _keyboard, _pointer) = world.seat();
+        (world.window(), seat)
     });
+    (guest, window, seat)
+}
+
+/// The overview's component connected and undrawn ([`component_seated`]).
+fn component_undrawn(world: &mut World) -> (Guest, Window) {
+    let (guest, window, _seat) = component_seated(world);
     (guest, window)
 }
 
@@ -55,35 +67,17 @@ fn overview_awaited(world: &mut World) -> (Guest, Window) {
 
 /// A menu of the application's `window`, its client's `seat` bound, that
 /// takes the keyboard by a grab asked with the serial of the last key the
-/// client was told went down: its surface and what it is made of.
-fn menu_grabbing(
-    world: &mut World,
-    window: &Window,
-    seat: &wl_seat::WlSeat,
-) -> (
-    wl_surface::WlSurface,
-    xdg_surface::XdgSurface,
-    xdg_popup::XdgPopup,
-    xdg_positioner::XdgPositioner,
-) {
+/// client was told went down.
+fn application_menu(world: &mut World, window: &Window, seat: &wl_seat::WlSeat) -> Menu {
     let serial = world.told.pressed.expect("a key told to the application");
-    let wm_base: xdg_wm_base::XdgWmBase = world.bind("xdg_wm_base", 6);
-    let handle = world.handle();
-    let positioner = wm_base.create_positioner(&handle, ());
-    positioner.set_size(20, 10);
-    positioner.set_anchor_rect(5, 5, 1, 1);
-    positioner.set_anchor(xdg_positioner::Anchor::TopLeft);
-    positioner.set_gravity(xdg_positioner::Gravity::BottomRight);
-    let surface = world.bare();
-    let xdg_surface = wm_base.get_xdg_surface(&surface, &handle, ());
-    let popup = xdg_surface.get_popup(Some(&window.xdg_surface), &positioner, &handle, ());
-    popup.grab(seat, serial);
-    world.told.configure = None;
-    surface.commit();
-    world.until(|told| told.configure.is_some(), "the menu's configure");
-    let configure = world.told.configure.take().expect("a serial");
-    xdg_surface.ack_configure(configure);
-    world.show(&surface, 20, 10, 0xff00_ff00);
+    let menu = menu_grabbing(
+        world,
+        &window.xdg_surface,
+        seat,
+        serial,
+        APPLICATION_MENU,
+        0xff00_ff00,
+    );
     assert!(
         world
             .session
@@ -92,7 +86,7 @@ fn menu_grabbing(
             .iter()
             .any(|popup| popup.grab.is_some())
     );
-    (surface, xdg_surface, popup, positioner)
+    menu
 }
 
 /// The component of `guest` draws its `window`: its first picture.
@@ -357,54 +351,64 @@ fn typing_past_what_is_held_for_the_overview_s_component_drops_all_of_it() {
     );
 }
 
-/// The key lines of `heard`, a key's code and whether it went down or up.
-fn key_lines(heard: &[String]) -> Vec<&str> {
-    heard
-        .iter()
-        .filter(|line| line.starts_with("key "))
-        .map(String::as_str)
-        .collect()
-}
-
-/// Verifies: R21.7, M22.738. Technique: state-transition (an opening
-/// awaiting its component while a menu's grab keeps the keyboard). Oracle:
-/// specification (what the menu's client hears).
+/// Verifies: R21.7, M22.738. Technique: state-transition (an application's
+/// menu holding the keyboard by a grab as Super opens the overview, which
+/// awaits its component). Oracle: specification (the rulebook: every letter
+/// typed after Super is the search's alone; an application's menu is
+/// dismissed as the overview opens).
 ///
 /// A key the menu was told went down before Super, held while the overview
-/// opens and awaits its component -- the menu keeping the keyboard, as a
-/// grab does --, goes up in the menu: nothing held is dropped onto it, and
-/// no key it holds is taken from it.
+/// opens and awaits its component: the menu is dismissed and told it left
+/// the keyboard, the key's release does not reach it, and what is typed
+/// then is held for the component, which hears it as it shows -- and the
+/// application nothing more.
 #[test]
-fn a_key_held_in_a_menu_as_an_opening_awaits_the_component_goes_up_in_the_menu() {
+fn an_application_s_menu_holding_a_key_as_an_opening_awaits_the_component_is_dismissed() {
     let mut world = World::new(60_000);
     let (seat, _keyboard, _pointer) = world.seat();
     let app = world.shown(60, 40, RED);
-    let (_component, _overview) = component_undrawn(&mut world);
+    let (mut component, overview) = component_undrawn(&mut world);
     world.tap(KEY_D);
-    let _menu = menu_grabbing(&mut world, &app, &seat);
+    let menu = application_menu(&mut world, &app, &seat);
     world.pump();
     world.told.take_heard();
+    world.told.popups_done = 0;
     world.key(KEY_A, true);
     world.tap(KEY_LEFTMETA);
     let desktop = world.session.desktop();
     assert!(desktop.is_overview_shown() && desktop.has_overview_component());
+    assert!(
+        desktop.popups().iter().all(|popup| popup.grab.is_none()),
+        "a grab outlived the opening"
+    );
     world.key(KEY_A, false);
+    world.tap(KEY_S);
     world.pump();
+    assert_eq!(world.told.popups_done, 1);
     let heard = world.told.take_heard();
     assert_eq!(
-        key_lines(&heard),
-        [
-            "key 30 pressed",
-            "key 125 pressed",
-            "key 125 released",
-            "key 30 released"
-        ],
+        keyboard_lines(&heard),
+        ["key 30 pressed", "key 125 pressed", "key 125 released"],
         "{heard:?}"
     );
     assert!(
-        heard.iter().all(|line| !line.starts_with("keyboard ")),
+        heard.contains(&format!("keyboard leave {}", id(&menu.surface))),
         "{heard:?}"
     );
+    reveal_component(&mut world, &mut component, &overview);
+    let heard = heard_by(&mut world, &mut component);
+    assert_eq!(
+        keyboard_lines(&heard),
+        [
+            format!("keyboard enter {} []", id(&overview.surface)).as_str(),
+            "key 31 pressed",
+            "key 31 released"
+        ],
+        "{heard:?}"
+    );
+    world.pump();
+    let heard = world.told.take_heard();
+    assert!(keyboard_lines(&heard).is_empty(), "{heard:?}");
 }
 
 /// Verifies: R18.6, R21.7, M22.738. Technique: state-transition (the shell
@@ -476,6 +480,9 @@ enum Turn {
     /// The application, with the keyboard, opens a menu that takes it by a
     /// grab, asked with a key it was just told of.
     Menu,
+    /// The overview's component, with the keyboard, opens a menu of its own
+    /// that takes it by a grab, asked with a key it was just told of.
+    ComponentMenu,
 }
 
 /// The turns drawn: a key more often than anything else.
@@ -502,6 +509,7 @@ fn wait_turn() -> impl Strategy<Value = Turn> {
         1 => Just(Turn::Hold),
         1 => Just(Turn::LetGo),
         2 => Just(Turn::Menu),
+        2 => Just(Turn::ComponentMenu),
     ]
 }
 
@@ -547,13 +555,19 @@ struct KeyboardView {
 /// public interface: what decides who has the keyboard, beside what the
 /// turns themselves did.
 #[derive(Debug, Clone, Copy, Default)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "the facts the compositor shows of who may have the keyboard, each one so or not"
+)]
 struct KeyboardFacts {
     /// Whether the overview is shown.
     overview: bool,
     /// Whether the session is locked.
     locked: bool,
-    /// Whether a menu holds a grab.
+    /// Whether a menu of the application's holds a grab, shown.
     menu: bool,
+    /// Whether a menu of the overview's component holds a grab, shown.
+    component_menu: bool,
 }
 
 /// A session with the overview's component connected but undrawn, played
@@ -570,16 +584,15 @@ struct Waited {
     /// The application's window.
     app: Window,
     /// The application's menus, kept.
-    menus: Vec<(
-        wl_surface::WlSurface,
-        xdg_surface::XdgSurface,
-        xdg_popup::XdgPopup,
-        xdg_positioner::XdgPositioner,
-    )>,
+    menus: Vec<Menu>,
     /// The login daemon's end of the questions' connection.
     daemon: Daemon,
     /// The overview's component, and its window.
     component: (Guest, Window),
+    /// The component's seat.
+    component_seat: wl_seat::WlSeat,
+    /// The component's menus, kept.
+    component_menus: Vec<Menu>,
     /// Every question asked, by its place, with its window.
     questions: Vec<(Guest, Window)>,
     /// Every lock client, by its place.
@@ -625,7 +638,7 @@ impl Waited {
         let (seat, _keyboard, _pointer) = world.seat();
         let app = world.shown(60, 40, RED);
         let daemon = Daemon::attended(&mut world);
-        let component = component_undrawn(&mut world);
+        let (guest, window, component_seat) = component_seated(&mut world);
         world.pump();
         world.told.take_heard();
         let mut views = BTreeMap::new();
@@ -642,7 +655,9 @@ impl Waited {
             app,
             menus: Vec::new(),
             daemon,
-            component,
+            component: (guest, window),
+            component_seat,
+            component_menus: Vec::new(),
             questions: Vec::new(),
             lockers: Vec::new(),
             turn: 0,
@@ -665,20 +680,21 @@ impl Waited {
 
     /// Whether the keyboard is the overview's, as the compositor decides
     /// it: no question shown, the session in front, the compositor not
-    /// holding it, unlocked, no menu's grab, and the overview shown.
+    /// holding it, unlocked, and the overview shown -- whatever menu of the
+    /// application's holds a grab.
     const fn overview_s(&self) -> bool {
         self.question.is_none()
             && !self.held_by_compositor
             && !self.away
             && !self.seen.locked
-            && !self.seen.menu
             && self.seen.overview
     }
 
     /// Who has the keyboard, as the compositor decides it: a question
     /// first, nobody while away or held by the compositor, the lock screen,
-    /// the application's menu, the component while the overview shows and
-    /// it showed, the application once the overview is left.
+    /// the component while the overview shows and it showed -- never the
+    /// application's menu --, the application, by its menu or its window,
+    /// once the overview is left.
     fn owner(&self) -> Option<Hearer> {
         if !self.away
             && let Some(question) = self.question
@@ -688,8 +704,6 @@ impl Waited {
             None
         } else if self.seen.locked {
             self.lock.map(Hearer::Lock)
-        } else if self.seen.menu {
-            Some(Hearer::Application)
         } else if self.seen.overview {
             self.revealed.then_some(Hearer::Component)
         } else {
@@ -697,16 +711,21 @@ impl Waited {
         }
     }
 
-    /// What the compositor shows now.
+    /// What the compositor shows now, the menus told apart by their sizes.
     fn see(&self) -> KeyboardFacts {
         let desktop = self.world.session.desktop();
+        let grabbing = |size: (i32, i32)| {
+            desktop.popups().iter().any(|popup| {
+                popup.grab.is_some()
+                    && popup.location.is_some()
+                    && (popup.size.width, popup.size.height) == size
+            })
+        };
         KeyboardFacts {
             overview: desktop.is_overview_shown(),
             locked: desktop.is_locked(),
-            menu: desktop
-                .popups()
-                .iter()
-                .any(|popup| popup.grab.is_some() && popup.location.is_some()),
+            menu: grabbing(APPLICATION_MENU),
+            component_menu: grabbing(COMPONENT_MENU),
         }
     }
 
@@ -725,6 +744,13 @@ impl Waited {
             other => self.change(other),
         }
         let seen = self.see();
+        // The opening dismissed every menu of the application's, and none
+        // is granted while the overview shows.
+        assert!(
+            !(seen.overview && seen.menu),
+            "a menu of the application's holds a grab while the overview shows"
+        );
+        let shown_throughout = self.seen.overview && seen.overview;
         if !self.seen.overview && seen.overview && !self.revealed {
             // An opening that awaits the component: what is typed is held
             // for it where the keyboard is the overview's.
@@ -749,6 +775,18 @@ impl Waited {
             }
         }
         let heard = self.listen(awaiting || self.awaiting);
+        if shown_throughout {
+            // What is typed while the overview shows is never the
+            // application's, by a menu or otherwise.
+            let application = heard
+                .iter()
+                .find(|(hearer, _)| *hearer == Hearer::Application)
+                .map_or_default(|(_, lines)| key_lines(lines));
+            assert!(
+                application.is_empty(),
+                "the application heard {application:?} while the overview showed"
+            );
+        }
         if handing {
             self.handed_in_order(&heard);
         }
@@ -827,8 +865,33 @@ impl Waited {
             Turn::Menu if self.owner() == Some(Hearer::Application) && !self.seen.menu => {
                 self.key(KEY_D);
                 self.key(KEY_D);
-                let menu = menu_grabbing(&mut self.world, &self.app, &self.seat);
+                let menu = application_menu(&mut self.world, &self.app, &self.seat);
                 self.menus.push(menu);
+            }
+            Turn::ComponentMenu
+                if self.owner() == Some(Hearer::Component)
+                    && !self.holding
+                    && !self.seen.component_menu =>
+            {
+                self.world
+                    .as_guest(&mut self.component.0, |world| world.told.pressed = None);
+                self.key(KEY_D);
+                self.key(KEY_D);
+                let (guest, window) = &mut self.component;
+                let seat = &self.component_seat;
+                let menu = self.world.as_guest(guest, |world| {
+                    world.until(|told| told.pressed.is_some(), "a key told to the component");
+                    let serial = world.told.pressed.expect("a key told to the component");
+                    menu_grabbing(
+                        world,
+                        &window.xdg_surface,
+                        seat,
+                        serial,
+                        COMPONENT_MENU,
+                        0xff00_ff00,
+                    )
+                });
+                self.component_menus.push(menu);
             }
             _ => {}
         }
@@ -1059,7 +1122,11 @@ proptest! {
     /// and leaving the overview, the component's first picture, the wait's
     /// end, questions shown and ended, the lock and its end, the session
     /// leaving the front and coming back, the compositor holding the
-    /// keyboard and letting it go, and a menu holding it by a grab: no
+    /// keyboard and letting it go, an application's menu holding it by a
+    /// grab, and the overview's component's own: no menu of the
+    /// application's holds a grab while the overview shows, and the
+    /// application hears no key typed then, its component's menu hearing
+    /// what the component would; no
     /// surface ever gets a key that was pressed before it held the keyboard
     /// -- held for the overview's component, or in the wait, where no entry
     /// names a key --, but the component the keys held for it, which it
