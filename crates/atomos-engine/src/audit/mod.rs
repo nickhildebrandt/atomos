@@ -1657,7 +1657,7 @@ const GIVERS: [(&str, &str); 2] = [(GIVE, OPENED_UNIT), (EARLY_GIVE, EARLY_UNIT)
 /// names.
 pub fn every_credential_after_its_giver(image: &Rootfs) -> Result<(), Carries> {
     for unit in &services(image) {
-        let after = unit.unit.listed("After");
+        let after = unit.unit.dependencies("After");
         let unordered = ["LoadCredential", "LoadCredentialEncrypted"]
             .into_iter()
             .flat_map(|key| unit.service.assigned(key))

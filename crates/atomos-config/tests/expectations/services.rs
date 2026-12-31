@@ -116,7 +116,8 @@ fn every_daemon_is_measured_where_it_runs() {
             "networks:\n  - network: lan\n"
         ),
         // No wait for a clock nothing can set (decision 0207): no server
-        // it reaches, no hypervisor's clock.
+        // it reaches, no hypervisor's clock. A client of the network that
+        // provides nothing may sleep, and holds its way (decision 0400).
         [
             "atomos-time-steer.service",
             "atomos-time.service",
@@ -125,7 +126,9 @@ fn every_daemon_is_measured_where_it_runs() {
             "atomos-power.service",
             "atomos-ingress.service",
             "atomos-ingress@lan.service",
-            "NetworkManager.service"
+            "atomos-resident.service",
+            "NetworkManager.service",
+            "atomos-apparmor-profiles.service"
         ]
     );
     assert!(
@@ -178,8 +181,25 @@ fn the_time_service_s_units_are_measured_and_its_steerer_not_stopped() {
             })
             .collect()
     };
+    // Hardware that may sleep -- what is recommended where the file says
+    // nothing -- holds the way to sleep and back in memory (decision 0400),
+    // under its own profile, loaded before it by the one loader; hardware that never sleeps
+    // holds none, nor does a virtual machine: it has no lid, and its disk is
+    // its hypervisor's (decision 0400, item 12).
     assert_eq!(
         confined("", ""),
+        [
+            "atomos-time-steer.service",
+            "atomos-time.service",
+            "atomos-time-retain-journal.service",
+            "smartmontools.service",
+            "atomos-power.service",
+            "atomos-resident.service",
+            "atomos-apparmor-profiles.service"
+        ]
+    );
+    assert_eq!(
+        confined("", "sleep: never\n"),
         [
             "atomos-time-steer.service",
             "atomos-time.service",
@@ -189,7 +209,7 @@ fn the_time_service_s_units_are_measured_and_its_steerer_not_stopped() {
         ]
     );
     assert_eq!(
-        confined("", "target: vm\n"),
+        confined("", "sleep: allowed\ntarget: vm\n"),
         [
             "atomos-time-steer.service",
             "atomos-time.service",

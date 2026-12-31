@@ -59,6 +59,14 @@
 //! directory ([`crate::machine::DIRECTORY`]), which only root reads and the
 //! machine's next boot empties, for a person to read it whole.
 //!
+//! **What the system disk read is measured around every lid** ([`disk`],
+//! decision 0400): its reads and their time from just before the lid
+//! closes until the resume is recorded (`system-disk-reads`,
+//! `system-disk-read-time`), so that a slow closing says whether the disk
+//! was its cause -- a disk that sleeps inside itself answers its first read
+//! late where the kernel cannot see it, and the way to sleep held in memory
+//! reads nothing.
+//!
 //! **No bound judges a closing yet.** Its own part, from the lid to the
 //! person's slice frozen (`closed-to-frozen`), is measured and said: its
 //! bound comes with a measurement record of QA's rounds on the laptop, as
@@ -78,6 +86,7 @@ use atomos_syscall::uinput::Emitter;
 
 use crate::closing;
 use crate::command::Settings;
+use crate::disk;
 use crate::injection;
 use crate::machine::{self, DIRECTORY, Machine};
 use crate::pace::{Pace, Wall, microseconds};
@@ -195,6 +204,8 @@ pub fn measured<M: Maker, R: Recorder>(
         .evidence
         .push(format!("logind holds the lid's {node}"));
     let sessions = session::compositors(machine);
+    let disk_before = disk::system(machine)
+        .and_then(|disk| disk::reads(machine, &disk).map(|reads| (disk, reads)));
     let began = recorder
         .as_deref_mut()
         .map(|recorder| recorder.begin(&mut || pace.now()));
@@ -217,25 +228,26 @@ pub fn measured<M: Maker, R: Recorder>(
             microseconds(slept.sleep.resume),
             Unit::Microseconds,
         ),
-        Measure::new(
-            "deepest-state",
-            slept.sleep.hardware_share(),
-            Unit::PerMille,
-        ),
     ]);
+    if let Some(share) = slept.sleep.hardware_share() {
+        record
+            .measures
+            .push(Measure::new("deepest-state", share, Unit::PerMille));
+    }
     record.evidence.push(format!(
-        "logind slept the machine {} ms after the lid closed (to within {} ms); asleep {} ms, resumed {} ms after the alarm (to within {} ms), the deepest state {} per mille",
+        "logind slept the machine {} ms after the lid closed (to within {} ms); asleep {} ms, resumed {} ms after the alarm (to within {} ms), the deepest state {}",
         slept.to_sleep / 1_000_000,
         LOOK.as_millis(),
         slept.sleep.asleep / 1_000_000,
         slept.sleep.resume / 1_000_000,
         (slept.sleep.uncertainty + 999_999) / 1_000_000,
-        slept.sleep.hardware_share()
+        slept.sleep.said_share()
     ));
     let mut faults = slept.sleep.faults();
     if let Some((recorder, began)) = recorder.zip(began) {
         faults.extend(split(&mut record, machine, pace, recorder, began, &slept));
     }
+    read_from_disk(&mut record, machine, disk_before);
     let woke = session::compositors(machine);
     if woke != sessions {
         faults.push(format!(
@@ -275,6 +287,45 @@ fn unwritten(record: &mut Record, machine: &Machine) {
         }
         Err(error) => record.evidence.push(format!(
             "what the kernel had not yet written before the lid closed was not read: {}",
+            atomos_error::said(&error)
+        )),
+    }
+}
+
+/// What the system disk read from just before the lid closed, `before`,
+/// to now -- the closing, the sleep and the resume recorded -- measured and
+/// said in `record` (decision 0400): a slow closing with no read is not the
+/// disk's, and one with a read that took long is.
+fn read_from_disk(
+    record: &mut Record,
+    machine: &Machine,
+    before: Result<(String, disk::Reads), disk::Unread>,
+) {
+    let read = before.and_then(|(disk, before)| {
+        disk::reads(machine, &disk).map(|after| (disk, before.since(after)))
+    });
+    match read {
+        Ok((disk, read)) => {
+            record.measures.extend([
+                Measure::new(
+                    "system-disk-reads",
+                    i64::try_from(read.count).unwrap_or(i64::MAX),
+                    Unit::Count,
+                ),
+                Measure::new(
+                    "system-disk-read-time",
+                    i64::try_from(read.milliseconds).unwrap_or(i64::MAX),
+                    Unit::Milliseconds,
+                ),
+            ]);
+            record.evidence.push(format!(
+                "the system disk {disk} was read {} times, for {} ms together, from just before \
+                 the lid closed until the resume was recorded",
+                read.count, read.milliseconds
+            ));
+        }
+        Err(error) => record.evidence.push(format!(
+            "what the system disk read around the lid was not read: {}",
             atomos_error::said(&error)
         )),
     }
@@ -503,6 +554,9 @@ mod tests {
         slept: bool,
         /// The compositor ends in the sleep.
         losing: bool,
+        /// The platform reports no deepest state: its firmware does not
+        /// idle in low power.
+        unreported: bool,
         /// How far the clock jumps at its first reading after the alarm is
         /// armed: a harness held up before it closes the lid.
         stall: i64,
@@ -538,6 +592,7 @@ mod tests {
                 closed_at: None,
                 slept: false,
                 losing: false,
+                unreported: false,
                 stall: 0,
                 count: Count::AtOnce,
                 sleeps: Rc::new(RefCell::new(Vec::new())),
@@ -576,12 +631,14 @@ mod tests {
             self.ticking.now = alarm + resume_ms * 1_000_000;
             self.sleeps.borrow_mut().push((alarm, self.ticking.now));
             let hardware = (alarm - start) / 1_000 * 95 / 100;
-            machine
-                .write(
-                    "/sys/power/suspend_stats/last_hw_sleep",
-                    &hardware.to_string(),
-                )
-                .expect("written");
+            if !self.unreported {
+                machine
+                    .write(
+                        "/sys/power/suspend_stats/last_hw_sleep",
+                        &hardware.to_string(),
+                    )
+                    .expect("written");
+            }
             if self.count == Count::Late {
                 self.count = Count::Pending;
             } else {
@@ -1398,6 +1455,46 @@ mod tests {
         assert_eq!(
             record.evidence.last().map(String::as_str),
             Some("the compositor's processes were [2999] and are []")
+        );
+    }
+
+    #[test]
+    fn the_system_disk_s_reads_around_the_lid_are_measured_and_a_share_unreported_is_none() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let machine = holding(directory.path(), "/dev/input/event23");
+        crate::disk::tests::lay(
+            directory.path(),
+            "sda",
+            Some("sda2"),
+            crate::disk::tests::STAT,
+        );
+        std::fs::remove_file(machine.path("/sys/power/suspend_stats/last_hw_sleep"))
+            .expect("removed");
+        let mut world = World::new(
+            &machine,
+            Logind::Sleeps {
+                after_s: 0,
+                resume_ms: 300,
+            },
+        );
+        world.unreported = true;
+        let record = asked_in(&machine, world, (false, false), Some("input42"));
+        assert_eq!(record.verdict, Verdict::Held, "{record:?}");
+        assert_eq!(value(&record, "deepest-state"), None);
+        // The test's disk read nothing while the lid was closed.
+        assert_eq!(value(&record, "system-disk-reads"), Some((0, Unit::Count)));
+        assert_eq!(
+            value(&record, "system-disk-read-time"),
+            Some((0, Unit::Milliseconds))
+        );
+        assert!(
+            record.evidence.contains(
+                &"the system disk sda was read 0 times, for 0 ms together, from just before the \
+                  lid closed until the resume was recorded"
+                    .to_owned()
+            ),
+            "{:?}",
+            record.evidence
         );
     }
 }

@@ -134,7 +134,8 @@ pub use ssh::{
     SshDirective, authorised_keys,
 };
 pub use system::{
-    CONSOLE_STOPPED_WITH_THE_MACHINE, SLEEP_CONFIGURATION, SLEEP_LOGIND, UPDATED_IN_THE_BUILD,
+    CONSOLE_STOPPED_WITH_THE_MACHINE, SLEEP_CONFIGURATION, SLEEP_LOGIND, SLEEP_RESIDENT_UNIT,
+    UPDATED_IN_THE_BUILD,
 };
 pub use unit_baseline::baseline_as_systemd_shows;
 

@@ -74,6 +74,7 @@ enable atomos-setup.service
 # The units the sleep module runs:
 enable atomos-power.service
 enable atomos-power.socket
+enable atomos-resident.service
 
 # The units the systemd-unit module runs:
 # remote-fs.target starts because what waits for the network's file systems waits for it, at every start

@@ -737,7 +737,8 @@ atomos-compositor-interface = { path = "../crates/atomos-compositor-interface" }
 # (`read_sound_cards`), a process's files as its accounting reads them
 # (`account_processes`), the sockets' tables and the DRM core's atomic
 # state (`survey_kernel_tables`), a process's and a control group's memory
-# and time and the memory's pressure (`read_app_memory`); and what its
+# and time and the memory's pressure (`read_app_memory`), the system disk's
+# reads around a lid (`read_resident_list`, decision 0400); and what its
 # captures read: a TPM's public area's unique part (`read_tpm_public`); what a TPM
 # answers the commands its claims of the TPM ask (`hold_tpm_answers`); and
 # a capture's archive held to its privacy check (`check_capture`).
@@ -1018,6 +1019,9 @@ atomos-project-store = { path = "../crates/atomos-project-store" }
 # A record on the wake broker's socket (`read_wake_request`, decision
 # 0138).
 atomos-wake-interface = { path = "../crates/atomos-wake-interface" }
+# The list of what the way to sleep reads, as the service that holds it
+# reads it (`read_resident_list`, decision 0400).
+atomos-resident-interface = { path = "../crates/atomos-resident-interface" }
 # A process's limits as the grant of realtime scheduling reads them
 # (`read_realtime_files`, decision 0253).
 atomos-realtime = { path = "../crates/atomos-realtime" }
@@ -2068,6 +2072,10 @@ path = "targets/read_wake_request.rs"
 [[bin]]
 name = "read_operations_input"
 path = "targets/read_operations_input.rs"
+
+[[bin]]
+name = "read_resident_list"
+path = "targets/read_resident_list.rs"
 
 [[bin]]
 name = "read_signer_request"

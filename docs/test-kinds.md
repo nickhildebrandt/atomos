@@ -326,6 +326,8 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-event-loop | yes | yes | yes | yes |
 | atomos-serving | yes | yes | yes | no -- it reads no format: a connection's bytes are its service's protocol's, fuzzed by that protocol's own targets, and what the module decides -- caps, pauses, the order of a dispatch -- is held by its property tests and by `drive_event_loop` beneath it |
 | atomos-wake | yes | yes | yes | no -- what a peer sends it is read by atomos-wake-interface's reader, and the files a peer is judged by by atomos-peer's, both fuzzed by read_wake_request |
+| atomos-resident | yes | yes | no -- its one input is the list, read by atomos-resident-interface, whose property test holds the reader to any list the writer writes | no -- its one input is the list, read by atomos-resident-interface's reader, which the target read_resident_list fuzzes |
+| atomos-resident-interface | yes | yes | yes | yes |
 | atomos-wake-interface | yes | no -- eight bytes and one, held by its unit tests; the broker's tests and the alarm service's hold them as each writes and reads them over a socket | yes | yes |
 | atomos-mdns | yes | yes | yes | yes |
 | atomos-escl | yes | yes | yes | yes |

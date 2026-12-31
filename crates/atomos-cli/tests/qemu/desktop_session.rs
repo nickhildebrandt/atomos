@@ -235,6 +235,15 @@ fn a_desktop_session_s_timer_wakes_the_suspended_machine_at_its_end() {
 }
 
 #[test]
+fn the_way_to_sleep_and_back_reads_no_disk() {
+    // Decision 0400, measurement 0451: the desktop built for hardware holds
+    // its way into sleep in memory; acceptance::sleeping says how it is judged.
+    let at = workspace();
+    let desktop = crate::acceptance::alarms::a_desktop_installed_to_log_in_to(&at);
+    crate::acceptance::sleeping::the_way_to_sleep_and_back_reads_no_disk(&desktop);
+}
+
+#[test]
 fn a_desktop_session_plays_and_records_sound_through_its_card() {
     // Decision 0220, measurement 0157: `ada`, whose session the desktop
     // logs in on the first console, has the card by her seat -- in no group
