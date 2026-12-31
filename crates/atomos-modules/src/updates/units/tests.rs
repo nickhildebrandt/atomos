@@ -1737,7 +1737,7 @@ fn the_velocity_brake_s_ledger_is_kept_every_hour_for_the_security_evidence_s_pe
     );
     assert!(has(&keep, "TimeoutStartSec=10min"), "{keep}");
     // It reads no minimum: it keeps the ledger by its own clocks.
-    assert!(!keep.contains(atomos_image::floor::DIRECTORY), "{keep}");
+    assert!(!keep.contains(atomos_version_floor::DIRECTORY), "{keep}");
     // Where nothing can set the clock, it is told so.
     let unsettable = unit(&written(false, true), BRAKE_KEEP);
     assert_eq!(
@@ -1906,9 +1906,9 @@ fn a_raise_the_clock_held_back_is_judged_after_each_pass_and_started_as_the_cloc
         // to raise, or a time source's it lacks (the coordinator's
         // ruling of 2026-12-26 on the review, 3 b).
         let clock = if settable {
-            atomos_image::floor::SETTABLE
+            atomos_version_floor::SETTABLE
         } else {
-            atomos_image::floor::UNSETTABLE
+            atomos_version_floor::UNSETTABLE
         };
         assert_eq!(
             commands(&raise, "ExecStopPost"),
@@ -2156,11 +2156,11 @@ fn a_machine_updated_by_stick_alone_keeps_the_minimum_and_listens_for_no_push() 
 /// Requirement: decision 0078 -- the claims of the configuration, which
 /// cannot reach `atomos-image`, read the epoch the units count by, and the files the minimum's read leaves where it leaves them.
 /// Technique: equality of each claimed constant to the counter's. Oracle:
-/// `atomos_image::floor`, the counter's own definition.
+/// `atomos_version_floor`, the counter's own definition.
 #[test]
 fn the_claim_reads_the_counter_the_units_keep() {
     use atomos_config::schema::update as claimed;
-    use atomos_image::floor as kept;
+    use atomos_version_floor as kept;
     assert_eq!(claimed::FLOOR_EPOCH_DAY, kept::EPOCH_DAY);
     for (claim, file) in [
         (claimed::FLOOR_READ_COUNT, kept::COUNT),

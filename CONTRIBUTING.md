@@ -2562,6 +2562,7 @@ can test.
 | `atomos-cache` | The store a build keeps its results in, and what keeps it in bounds |
 | `atomos-oci` | Fetching container images by digest from their registries (Q-377), and the one fetch scheduler every file a build takes from the network goes through (PF-3): the one place with network load (§14); and writing atomos's own service images, an ordered list of layers on atomos's own base layer (Q-401, D-20261225-0911). No system image starts from a base image (Q-375, Q-400) |
 | `atomos-image` | squashfs, initramfs and UKI encoders |
+| `atomos-version-floor` | The minimum version a machine's TPM holds (decision 0078): a day counted in its NV counter, the last version marked good beside it, and where the unit that reads them at a start leaves what it read -- what the build writes into the units and atomos-update reads back |
 | `atomos-testkit` | Test harness, QEMU driver, the level hierarchy and the configuration's pairwise variants |
 | `atomos-init` | PID 1 inside the built image, and the ESP's machine ID, boot counts and sealed keys read and written in place through atomos-fat; and which interface of a USB device gets its driver, decided for PID 1 and atomos-hotplug alike (decision 0310) |
 | `atomos-init-interface` | What the first program of a machine, atomos-init, shares with the programs after it: where it hands systemd the image's signed PCR policy (decision 0065), the form of a credential sealed to the TPM that it holds the ESP's to before anything opens it, and the places of the layers' memory, what an image's slices keep of it and the bounds of decision 0152 filled into the slices' drop-ins |
@@ -3109,10 +3110,16 @@ inherited from the workspace, each by the crate it is:
   systemd-boot's `default` is matched by once read as systemd-boot reads
   it (roadmap M0.560).
   `atomos-modules` reads the commands the updater's units keep the
-  minimum version and the ledger's anchor in the TPM with, and the partition
-  types its udev rules link the slots by (decisions 0078, 0097) -- pure
-  functions and data -- so that the units the `updates` module writes and
-  the program they run are one description.
+  minimum version and the ledger's anchor in the TPM with
+  (`atomos-version-floor`), and the partition types its udev rules link the
+  slots by (decisions 0078, 0097) -- pure functions and data -- so that the
+  units the `updates` module writes and the program they run are one
+  description.
+- `atomos-version-floor` depends on nothing of this project: the minimum
+  version's day as its TPM counter counts it, and where the unit that reads
+  it at a start leaves what it read (decision 0078) -- which the build
+  writes into the units, and the updater on the machine and the
+  configuration's claims read back, without either side's crate.
 - `atomos-config` and `atomos-init` depend on `atomos-layer-memory`, the
   memory of the layers on a machine of a given size (decision 0152): PID 1
   lays it over the slices at every start, the requirements reckon the least
@@ -3162,6 +3169,7 @@ inherited from the workspace, each by the crate it is:
   Setup admits by too, pure functions with no process and no file system but
   the running image's certificates read -- on `atomos-vault`, whose reader
   of keys and signatures checks an update's manifest, on
+  `atomos-version-floor`, whose counter holds the minimum version, on
   `atomos-cryptography`, whose SHA-256 checks its parts, on
   `atomos-uefi-variables`, the one place of the firmware's variables PID 1
   reads the entry it started by too, on `atomos-init`, whose one reader of

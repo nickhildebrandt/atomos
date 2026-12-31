@@ -388,7 +388,7 @@ pub(super) fn kept_and_raised(
         said,
         [
             "clean".to_owned(),
-            atomos_image::floor::count(built.number()).to_string(),
+            atomos_version_floor::count(built.number()).to_string(),
             format!("atomos_{before}+1.conf"),
             format!("atomos_{version}-setup.conf"),
             format!("atomos_{version}.conf")
