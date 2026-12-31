@@ -3395,6 +3395,10 @@ name = "read_cms"
 path = "targets/read_cms.rs"
 
 [[bin]]
+name = "decode_signing_request"
+path = "targets/decode_signing_request.rs"
+
+[[bin]]
 name = "read_host_name"
 path = "targets/read_host_name.rs"
 

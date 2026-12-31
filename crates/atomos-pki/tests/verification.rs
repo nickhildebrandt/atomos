@@ -592,3 +592,196 @@ fn the_matcher_and_openssl_s_constraint_agree_on_every_name_tried() {
         assert_eq!(chain.domain.permits(name), openssl, "{name}");
     }
 }
+
+/// The validity of every certificate [`Forger`] makes: a year around
+/// [`NOW`].
+const WINDOW: [&str; 4] = [
+    "-not_before",
+    "20261221000000Z",
+    "-not_after",
+    "20271221000000Z",
+];
+
+/// A root and a leaf's key the `openssl` command made in a directory of
+/// their own, and the leaves it makes under them: what atomos writes
+/// never, a name no `IA5String` holds among them.
+struct Forger {
+    directory: tempfile::TempDir,
+    root: Certificate,
+}
+
+impl Forger {
+    fn new() -> Self {
+        let directory = tempfile::tempdir().expect("a directory");
+        let at = |name: &str| directory.path().join(name).display().to_string();
+        run(&[
+            &[
+                "req",
+                "-x509",
+                "-nodes",
+                "-newkey",
+                "ec",
+                "-pkeyopt",
+                "ec_paramgen_curve:P-384",
+                "-sha384",
+                "-subj",
+                "/CN=root",
+                "-keyout",
+                &at("root.key"),
+                "-out",
+                &at("root.pem"),
+                "-addext",
+                "basicConstraints=critical,CA:TRUE",
+                "-addext",
+                "keyUsage=critical,keyCertSign",
+            ][..],
+            &WINDOW,
+        ]
+        .concat());
+        run(&[
+            "genpkey",
+            "-algorithm",
+            "EC",
+            "-pkeyopt",
+            "ec_paramgen_curve:P-384",
+            "-out",
+            &at("leaf.key"),
+        ]);
+        run(&[
+            "pkey",
+            "-in",
+            &at("leaf.key"),
+            "-pubout",
+            "-out",
+            &at("leaf.pub"),
+        ]);
+        let root =
+            Certificate::read_pem(&std::fs::read(at("root.pem")).expect("read")).expect("a root");
+        Self { directory, root }
+    }
+
+    /// The path of `name` in its directory.
+    fn at(&self, name: &str) -> String {
+        self.directory.path().join(name).display().to_string()
+    }
+
+    /// A leaf under the root, for a handshake of either side, whose
+    /// `subjectAltName` is `names`: its DER in hexadecimal, as the
+    /// `openssl` command's `DER:` takes it.
+    fn leaf(&self, names: &str) -> Certificate {
+        let configuration = self.at("leaf.cnf");
+        std::fs::write(
+            &configuration,
+            format!(
+                "basicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature\n\
+                 extendedKeyUsage=serverAuth,clientAuth\nsubjectAltName=DER:{names}\n"
+            ),
+        )
+        .expect("written");
+        run(&[
+            &[
+                "x509",
+                "-new",
+                "-force_pubkey",
+                &self.at("leaf.pub"),
+                "-subj",
+                "/CN=leaf",
+                "-CA",
+                &self.at("root.pem"),
+                "-CAkey",
+                &self.at("root.key"),
+                "-set_serial",
+                "3",
+                "-extfile",
+                &configuration,
+                "-sha384",
+                "-out",
+                &self.at("leaf.pem"),
+            ][..],
+            &WINDOW,
+        ]
+        .concat());
+        Certificate::read_pem(&std::fs::read(self.at("leaf.pem")).expect("read")).expect("a leaf")
+    }
+}
+
+/// The `openssl` command, told `arguments`, which succeeds.
+fn run(arguments: &[&str]) {
+    let done = atomos_testkit::run::command("openssl")
+        .args(arguments)
+        .output()
+        .expect("openssl runs");
+    assert!(done.status.success(), "{done:?}");
+}
+
+/// Verifies: REQ-CRYPTO-291. Technique: fault injection of a leaf's DNS
+/// name holding a NUL, one holding a byte past 0x7F, and a workload's URI
+/// holding a NUL, each in a chain that holds otherwise -- made by the
+/// `openssl` command, as atomos writes no such name. Oracle: specification
+/// (RFC 5280, 4.2.1.6: a `dNSName` and a `uniformResourceIdentifier` are
+/// each an `IA5String`) -- each is refused by that name's words, where
+/// the same chain of a name that is text verifies.
+#[test]
+fn a_leaf_whose_dns_name_or_uri_no_ia5_string_holds_is_refused_by_it() {
+    let forger = Forger::new();
+    let domain = ProjectDomain::read("office.example.com").expect("a domain");
+    let id = SpiffeId::in_domain(&domain, "workload/web").expect("an ID");
+    let verified = |names: &str, usage: Usage, subject: Subject<'_>| {
+        verify(
+            &forger.leaf(names),
+            &[],
+            std::slice::from_ref(&forger.root),
+            &Expected {
+                domain: &domain,
+                usage,
+                subject,
+                at: Some(NOW + 60),
+            },
+        )
+    };
+    // Each `subjectAltName` in DER, its one name: `gw\0x.office.example.com`
+    // and `caf\xc3\xa9.office.example.com` as DNS names, and
+    // `spiffe://office.example.com/workload/web\0x` as a URI.
+    for (names, usage, subject, words) in [
+        (
+            "30198217677700782E6F66666963652E6578616D706C652E636F6D",
+            Usage::Serving,
+            Subject::Any,
+            "a DNS name holding a NUL or a byte past 0x7F",
+        ),
+        (
+            "301A8218636166C3A92E6F66666963652E6578616D706C652E636F6D",
+            Usage::Serving,
+            Subject::Any,
+            "a DNS name holding a NUL or a byte past 0x7F",
+        ),
+        (
+            "302C862A7370696666653A2F2F6F66666963652E6578616D706C652E636F6D2F776F726B6C6F61642F\
+             7765620078",
+            Usage::Peering,
+            Subject::Workload(&id),
+            "a URI holding a NUL or a byte past 0x7F",
+        ),
+    ] {
+        let refused = verified(names, usage, subject).expect_err("refused");
+        let said = atomos_error::said(&refused);
+        assert!(
+            matches!(refused, Unverified::Chain(_)) && said.contains(words),
+            "{said}"
+        );
+    }
+    // The same, each name text: `gw.office.example.com`, and the ID.
+    verified(
+        "3017821567772E6F66666963652E6578616D706C652E636F6D",
+        Usage::Serving,
+        Subject::Any,
+    )
+    .expect("verified");
+    verified(
+        "302A86287370696666653A2F2F6F66666963652E6578616D706C652E636F6D2F776F726B6C6F61642F\
+         776562",
+        Usage::Peering,
+        Subject::Workload(&id),
+    )
+    .expect("verified");
+}

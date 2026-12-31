@@ -134,7 +134,8 @@ pub enum Refusal {
     /// The client showed none.
     #[error("the client showed no certificate")]
     Shown,
-    /// It is no certificate OpenSSL reads.
+    /// It is no certificate OpenSSL reads, or its principal is a URI
+    /// holding a NUL or a byte past 0x7F, which no `IA5String` holds.
     #[error("the client's certificate does not read: {why}")]
     Unread {
         /// What OpenSSL said.
@@ -228,17 +229,23 @@ pub(super) fn judged_certificate(
                 .unwrap_or(false)
         })
         .ok_or(Refusal::Unadmitted)?;
+    let unread = |why: atomos_openssl::error::ErrorStack| Refusal::Unread {
+        why: why.to_string(),
+    };
     let names = certificate.subject_alt_names().ok_or(Refusal::Unnamed)?;
+    // A URI no `IA5String` holds is refused by the binding's words, not as
+    // a name absent.
     let principal = match (names.iter().next(), names.len()) {
-        (Some(name), 1) => name.uri().ok_or(Refusal::Unnamed)?.to_owned(),
+        (Some(name), 1) => name
+            .uri()
+            .map_err(unread)?
+            .ok_or(Refusal::Unnamed)?
+            .to_owned(),
         _ => return Err(Refusal::Unnamed),
     };
     if !principals.contains(&principal) {
         return Err(Refusal::Elsewhere { named: principal });
     }
-    let unread = |why: atomos_openssl::error::ErrorStack| Refusal::Unread {
-        why: why.to_string(),
-    };
     let at = Asn1Time::from_unix(now).map_err(unread)?;
     let (from, until) = (certificate.not_before(), certificate.not_after());
     if after(from, &at).map_err(unread)? {
@@ -486,6 +493,19 @@ pub(crate) mod tests {
     /// A certificate that names no principal: no name at all, or the hosts
     /// `hosts`.
     fn nameless(hosts: &[&str]) -> Vec<u8> {
+        let named = (!hosts.is_empty()).then(|| {
+            let mut named = atomos_openssl::x509::extension::SubjectAlternativeName::new();
+            for host in hosts {
+                named.dns(host);
+            }
+            named.build().expect("a name")
+        });
+        admitted_certificate(named)
+    }
+
+    /// A certificate the key `1`'s administrator admits signs, valid for no
+    /// time at all from now, its alternative names `named` where given.
+    fn admitted_certificate(named: Option<atomos_openssl::x509::X509Extension>) -> Vec<u8> {
         let key = atomos_openssl::pkey::PKey::private_key_from_raw_bytes(
             &[1; 32],
             atomos_openssl::pkey::Id::ED25519,
@@ -493,12 +513,7 @@ pub(crate) mod tests {
         .expect("a key");
         let mut builder = atomos_openssl::x509::X509::builder().expect("a builder");
         builder.set_pubkey(&key).expect("its key");
-        if !hosts.is_empty() {
-            let mut named = atomos_openssl::x509::extension::SubjectAlternativeName::new();
-            for host in hosts {
-                named.dns(host);
-            }
-            let named = named.build().expect("a name");
+        if let Some(named) = named {
             builder.append_extension(named).expect("named");
         }
         let now = atomos_openssl::asn1::Asn1Time::days_from_now(0).expect("now");
@@ -508,6 +523,39 @@ pub(crate) mod tests {
             .sign(&key, atomos_openssl::hash::MessageDigest::null())
             .expect("signed");
         builder.build().to_der().expect("encoded")
+    }
+
+    /// Verifies: REQ-CRYPTO-291. Technique: fault injection of a principal
+    /// holding a NUL, and one holding a byte past 0x7F, in a certificate an
+    /// admitted key signed. Oracle: specification (RFC 5280, 4.2.1.6: a
+    /// `uniformResourceIdentifier` is an `IA5String`) -- it is refused as
+    /// a certificate that does not read, by the URI's words, not as one
+    /// that names no principal.
+    #[test]
+    fn a_principal_no_ia5_string_holds_is_refused_by_its_words() {
+        let now = now();
+        let admitted = admitting(1, now + 86_400);
+        for principal in [&b"update:gw\0x"[..], b"update:gw\xc3"] {
+            let names = crate::der::sequence(&[&crate::der::tagged(0x86, principal)]);
+            let extension = atomos_openssl::x509::X509Extension::new_from_der(
+                &atomos_openssl::asn1::Asn1Object::from_str("2.5.29.17").expect("an identifier"),
+                false,
+                &atomos_openssl::asn1::Asn1OctetString::new_from_bytes(&names).expect("a value"),
+            )
+            .expect("an extension");
+            let refused = judged(
+                &admitted_certificate(Some(extension)),
+                &admitted,
+                &principals(),
+                now,
+            )
+            .expect_err("refused");
+            assert!(
+                matches!(&refused, Refusal::Unread { why }
+                    if why.contains("a URI holding a NUL or a byte past 0x7F")),
+                "{refused:?}"
+            );
+        }
     }
 
     #[test]

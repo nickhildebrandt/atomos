@@ -38,6 +38,7 @@ atomos_cryptography::tls::nonblocking::Session::handshake	accept_tls	-	a client 
 atomos_cryptography::quic::Handshake::read	read_quic_handshake	-	a QUIC peer's handshake, its CRYPTO frames' TLS messages, before the link's pre-shared key is proven
 atomos_cryptography::quic::HeaderKey::unprotect	open_quic_packet	-	a QUIC packet off the network: its header's protection taken off, then its payload opened
 atomos_cryptography::cms::read	read_cms	-	a CMS SignedData from outside: a PDF's signature, once the PDF verifier reads it through this reader; no program hands it bytes yet
+atomos_cryptography::certificate::SigningRequest::read_der	decode_signing_request	-	a certification request from outside: an ACME client's at an order's finalisation, once an authority's ACME server reads it through this reader; no program hands it bytes yet
 atomos_http_agent::Client::connecting	frame_stream_response	-	a server's answers over TCP or TLS, read by the one client's driver for every program that asks over HTTP (archreview-r80 R80-2's class)
 atomos_http_agent::tunnelled	frame_stream_response	-	a forward proxy's answer to CONNECT, read a byte at a time before the tunnel carries TLS
 atomos_http_agent::Client::over	frame_link_response	-	a scanner's answers over IPP over USB, read off a device's interfaces
