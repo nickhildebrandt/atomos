@@ -605,7 +605,7 @@ recipe names:
   every read, so that the next build fetches nothing -- checked by `atomos_engine::content` before
   anything else reads the archive: the git tree its files make, as `git
   write-tree` names it, and the SHA-256 of a canonical form of them -- a
-  framed digest under the domain `atomos release content` of each file in
+  framed digest under the domain `"atomos release content"` of each file in
   the order of its path's bytes, each its kind (`file`, `executable` or
   `link`), its path below the archive's one top directory, and the
   SHA-256 of its bytes or its link's target -- executable as git takes a
@@ -770,7 +770,7 @@ recipe's tag's tree says:
 | `tree` | The commit's tree: the directory the tag names, whose Software Heritage identifier the record prints. |
 | `export_tree` | git's tree of the tag's export: what the forge's archive of the tag holds, `git archive <tag>` -- the commit's tree without what `.gitattributes` marks `export-ignore` and without submodules, which the export is held to. |
 | `url` | Where the export is fetched: the forge's archive of the tag, or a mirror's where the project's own forge serves none (gcc, libgcrypt) -- the pin, never the address, holds it. |
-| `content` | atomos's SHA-256 of the export's content in canonical form (`atomos release content`, as a branch's commit is pinned): what atomos trusts the tree by. `tree`, SHA-1, is a name, never a protection. |
+| `content` | atomos's SHA-256 of the export's content in canonical form (the framed digest under `"atomos release content"`, as a branch's commit is pinned): what atomos trusts the tree by. `tree`, SHA-1, is a name, never a protection. |
 | `directory` | The directory of the tree the release is made of, where it is not the whole tree (expat's tarball is its repository's `expat/`). |
 | `regenerated` | Files the build makes itself, from the tag's sources, before it builds: the plan removes each from the release before the bootstrap's `autoreconf`, so nothing of the tarball's copy reaches the build. Only an autotools build with a `bootstrap` may name one. |
 | `trusted` | Generated files the build reads and atomos takes on trust until it makes them itself: each group with `why` they are generated and the roadmap `row` that is to regenerate them, each file with its `path` and the `sha256` of its bytes in the release. A release whose file there holds other bytes is refused. |
@@ -2297,7 +2297,7 @@ tests.
 ## Mesa and what it is built from
 
 Roadmap M24.17 builds Mesa 26.3.3, the newest release of its series,
-signed by Dylan Baker (the key's copy in the release's
+signed by Dylan Baker (the key's copy in Mesa's
 `docs/release-maintainers-keys.asc` expired in 2020; the recipe pins the
 renewed key, which holds to 2030). Its drivers are those of the hardware
 atomos supports (D-20261223-0556, D-20261227-1051): iris, radeonsi and

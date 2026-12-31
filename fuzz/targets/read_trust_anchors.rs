@@ -6,7 +6,8 @@
 //! certificates, periods and qualifications, the territories missing, and
 //! the organisation's certificates. Reading
 //! ends in anchors or a refusal, never in a panic, and anchors read are
-//! written as a file that reads as the same anchors.
+//! written as a file that reads as the same anchors. The input is the
+//! image's file, as a disk holds it.
 //!
 //! Checksums: none.
 

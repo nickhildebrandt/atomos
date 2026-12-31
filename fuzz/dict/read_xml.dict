@@ -1,5 +1,5 @@
 # The words of XML 1.0's productions and of Namespaces in XML 1.0, for a
-# campaign on read_xml (fuzz/README.md): AFL finds a construct's opening,
+# campaign on read_xml (fuzz/targets/): AFL finds a construct's opening,
 # a reserved name or a reference slowly byte by byte.
 declaration="<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>"
 declaration_short="<?xml"

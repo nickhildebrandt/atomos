@@ -7021,7 +7021,7 @@ The keyring could not issue the internal CA's intermediate for servers, or a ser
 
 ### What to do
 
-Mend what the entry names -- a root the vault does not hold is made by `atomos vault rotate ca_root` where the configuration is -- and build the image again.
+Mend what the entry names -- a root the vault does not hold is made by `atomos key rotate ca-root` where the configuration is -- and build the image again.
 
 ## keyring-pair-certificate-not-kept
 

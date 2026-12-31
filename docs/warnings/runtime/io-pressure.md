@@ -6,7 +6,7 @@
 | --- | --- |
 | Identifier | `io-pressure` |
 | Kind | operational, raised by a running machine; never acknowledged |
-| Item of `atomos status` | `health.pressure` |
+| Item of the machine's status | `health.pressure` |
 | Category | reliability |
 | Evaluator | `atomos_catalogue::runtime::evaluate::io_pressure`, on the machine |
 | Inputs | node_pressure_io_stalled_seconds_total |

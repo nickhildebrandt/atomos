@@ -7,6 +7,9 @@
 //! and its contents between NULs, zipped here as a proxy zips a module.
 //! Whatever is hashed is held to its own hash, and nothing else is.
 //!
+//! Its seeds are two real modules' zips as Go's proxy serves them, and two
+//! files zipped here.
+//!
 //! Verifies: REQ-ECOSYSTEM-13. Technique: fuzz. Oracle: invariant.
 //!
 //! Checksums: the CRC32 and the size of every entry's data, recomputed by

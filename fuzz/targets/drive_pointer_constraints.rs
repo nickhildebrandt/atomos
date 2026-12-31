@@ -12,6 +12,11 @@
 //! error of an interface it holds, never a panic, and a second client of
 //! the display is still served.
 //!
+//! Its seeds are a lock held, ended, held again and let go of, the pointer
+//! put at its committed hint, with relative motion told; a confinement held
+//! to the region its commit applied; and a second constraint of a surface.
+//! Its input comes from: a Wayland client.
+//!
 //! Checksums: none.
 
 use atomos_wayland::access::Access;

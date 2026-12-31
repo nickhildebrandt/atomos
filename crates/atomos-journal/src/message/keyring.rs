@@ -711,7 +711,7 @@ messages! {
                       are given none, and fail where they need it; later, the one issued \
                       before is given until it ends, which the entry names.",
         remedy: "Mend what the entry names -- a root the vault does not hold is made \
-                 by `atomos vault rotate ca_root` where the configuration is -- and \
+                 by `atomos key rotate ca-root` where the configuration is -- and \
                  build the image again.",
         finding: None,
     };

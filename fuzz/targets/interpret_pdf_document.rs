@@ -8,7 +8,8 @@
 //! small budget, and interpreted again from the document's store; each
 //! interpretation ends, never a panic, each item and finding names a
 //! source of its interpretation, and each image its list holds is decoded
-//! small, ending in pixels, none, or the budget's stop.
+//! small, ending in pixels, none, or the budget's stop. The file is any
+//! PDF a person opens or prints.
 //!
 //! Dictionary: `fuzz/dict/pdf.dict`, PDF's keywords, keys and operators,
 //! given to AFL with `-x`.

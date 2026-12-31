@@ -1161,6 +1161,7 @@ entered by the block that adds it.
 | M0.547 | - | in force | REQ-TEST-897 |
 | M0.553 | - | in force | REQ-DOCS-273, REQ-OBSERVE-88, REQ-OBSERVE-380 |
 | M0.604 | - | in force | REQ-SEC-256 |
+| M0.628 | - | in force | REQ-DOCS-129, REQ-DOCS-274, REQ-DOCS-275, REQ-RELEASE-118 |
 | M0.630 | - | in force | REQ-CI-6186, REQ-CI-6192 |
 | M0.635 | - | in force | REQ-CI-6189, REQ-TIME-263 |
 | M0.637 | - | in force | REQ-CI-6193, REQ-SIMULATION-9 |

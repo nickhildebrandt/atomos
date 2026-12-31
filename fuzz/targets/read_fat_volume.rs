@@ -11,7 +11,8 @@
 //! asked for. Reading every file reads no more of the volume's clusters
 //! than its bound, counted: each cluster once at most for its directories,
 //! and at most the bytes its clusters hold for its files, however its
-//! directories' chains run into one another.
+//! directories' chains run into one another; files whose paths together
+//! outgrow those bytes are refused.
 //!
 //! The input is the front of a volume of [`VOLUME`] bytes, noughts past it.
 //! One that begins with `D` is laid instead, past the `D`, over a volume
@@ -19,6 +20,14 @@
 //! any input of AFL's mebibyte could make one, a cluster a directory -- so
 //! that the walk's depth past what a recursion of this stack survives is
 //! fuzzed.
+//!
+//! Its seeds are written volumes of each kind -- a FAT32 laid out in a
+//! mebibyte, `repair_esp`'s -- and of FAT16 a loop, a cross-link, a
+//! directory holding its own parent, two directories run into one tail and
+//! sixty-four into one tail of 200 clusters (which a walk reading each
+//! whole would read past the bound), a lost chain and boot sectors of
+//! numbers no volume has, which `atomos-fat`'s check tests write
+//! (`ATOMOS_BLESS=1`).
 //!
 //! Each run is made twice: on the bytes as they are, which fuzzes the check
 //! of a long name's checksum itself, and on the bytes with every long name's

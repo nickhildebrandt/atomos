@@ -1,6 +1,6 @@
 # The words of a Type 1 font program (Adobe Type 1 Font Format, version
 # 1.1; Technical Note #5040 for PFB) for a campaign on read_type1
-# (fuzz/README.md): its header, the dictionary entries and procedures a
+# (fuzz/targets/): its header, the dictionary entries and procedures a
 # reader looks for, the `eexec` that starts the cipher and the trailer
 # that ends it, and PFB's segment markers. AFL finds a keyword or a
 # marker slowly byte by byte. The private dictionary's words help only

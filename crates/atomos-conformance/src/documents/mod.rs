@@ -21,6 +21,7 @@ mod catalogue;
 mod comments;
 mod cut;
 mod links;
+mod paths;
 mod runtime;
 mod sections;
 pub(crate) mod standards;
@@ -38,6 +39,10 @@ pub use cut::{Checked, PLACES as CUT_PLACES, RECHECK_DAYS, checked};
 /// §8: every internal link, anchor, reference and reference definition of
 /// every page resolves.
 pub(crate) const LINKS: Rule = links::RULE;
+
+/// §8: every path of the repository a hand-written page names in its code
+/// is one the tree holds.
+pub(crate) const PATHS: Rule = paths::RULE;
 
 /// §8: every link of every documentation comment to a path of the
 /// repository resolves from its file.
