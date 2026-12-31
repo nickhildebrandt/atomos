@@ -95,7 +95,10 @@ pub async fn ended(store: Store, id: String, ending: Ending) {
         atomos_journal::say(
             Priority::Warning,
             &TEXT_EDITOR_DRAFT_NOT_DELETED,
-            format_args!("a draft could not be ended: {}", atomos_error::said(&error)),
+            format_args!(
+                "a draft could not be ended: {}",
+                atomos_desktop_kit::journal::said(&error)
+            ),
         );
     }
 }
@@ -121,7 +124,7 @@ pub async fn swept(store: Store) -> Vec<(String, SystemTime)> {
                     &TEXT_EDITOR_DRAFTS_NOT_SWEPT,
                     format_args!(
                         "the drafts could not be swept: {}",
-                        atomos_error::said(error)
+                        atomos_desktop_kit::journal::said(error)
                     ),
                 );
             }
@@ -131,7 +134,7 @@ pub async fn swept(store: Store) -> Vec<(String, SystemTime)> {
             &TEXT_EDITOR_DRAFTS_NOT_SWEPT,
             format_args!(
                 "the drafts could not be swept: {}",
-                atomos_error::said(&error)
+                atomos_desktop_kit::journal::said(&error)
             ),
         ),
     }
@@ -153,7 +156,7 @@ pub async fn swept(store: Store) -> Vec<(String, SystemTime)> {
             &TEXT_EDITOR_DRAFTS_NOT_SWEPT,
             format_args!(
                 "the drafts could not be listed: {}",
-                atomos_error::said(&error)
+                atomos_desktop_kit::journal::said(&error)
             ),
         );
         Vec::new()

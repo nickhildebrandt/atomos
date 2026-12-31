@@ -650,7 +650,7 @@ impl Window {
                         &ARCHIVE_MANAGER_OPENING_FOLDER_NOT_MADE,
                         format_args!(
                             "the folder members are opened from could not be made: {}",
-                            atomos_error::said(&error)
+                            atomos_desktop_kit::journal::said(&error)
                         ),
                     );
                     self.toast(&translated(messages::UNLAUNCHED));
@@ -681,7 +681,7 @@ impl Window {
                 &ARCHIVE_MANAGER_OPENING_FOLDER_NOT_MADE,
                 format_args!(
                     "the folder a member is opened from could not be made: {}",
-                    atomos_error::said(error)
+                    atomos_desktop_kit::journal::said(error)
                 ),
             );
             self.toast(&translated(messages::UNLAUNCHED));

@@ -257,7 +257,7 @@ impl Window {
                                     format_args!(
                                         "logind did not {}: {}",
                                         act.action(),
-                                        atomos_error::said(&error)
+                                        atomos_desktop_kit::journal::said(&error)
                                     ),
                                 );
                             }

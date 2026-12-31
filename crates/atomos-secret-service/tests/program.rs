@@ -34,7 +34,7 @@ use atomos_dbus::value::{Array, Value};
 use atomos_journal::entry::FieldName;
 use atomos_journal::message::journal::CONNECTION_CLOSED_AS_IT_CAME;
 use atomos_journal::message::secret_service::{
-    APP, COLLECTION as COLLECTION_FIELD, CONNECTION, LABEL, PROGRAM, SECRET_SERVICE_CHANGE_UNDONE,
+    APP, COLLECTION as COLLECTION_FIELD, CONNECTION, ITEM, PROGRAM, SECRET_SERVICE_CHANGE_UNDONE,
     SECRET_SERVICE_CONNECTION_NOT_AUTHENTICATED, SECRET_SERVICE_ENDED, SECRET_SERVICE_NOT_STARTED,
     SECRET_SERVICE_PORTAL_REFUSED, SECRET_SERVICE_PORTAL_SECRET_HANDED,
     SECRET_SERVICE_PORTAL_SECRET_MADE, SECRET_SERVICE_SECRET_GIVEN, SECRET_SERVICE_SECRET_KEPT,
@@ -74,16 +74,16 @@ fn field<'a>(entry: &'a Recorded, name: &FieldName) -> Option<&'a str> {
         .map(|(_, value)| value.as_str())
 }
 
-/// Whether `entry` is an audit record of the item `label` in `login` --
-/// said at info, as an audit record -- for the program `program` on the
-/// connection `connection`.
-fn of_the_item(entry: &Recorded, label: &str, program: &str, connection: &str) -> bool {
+/// Whether `entry` is an audit record of the item numbered `number` in
+/// `login` -- said at info, as an audit record -- for the program `program`
+/// on the connection `connection`.
+fn of_the_item(entry: &Recorded, number: &str, program: &str, connection: &str) -> bool {
     entry.audit
         && entry.priority == Priority::Info
         && field(entry, &PROGRAM) == Some(program)
         && field(entry, &CONNECTION) == Some(connection)
         && field(entry, &COLLECTION_FIELD) == Some("login")
-        && field(entry, &LABEL) == Some(label)
+        && field(entry, &ITEM) == Some(number)
 }
 
 /// A monitor of a bus: everything it carries, copied.
@@ -349,6 +349,35 @@ const SECRET: &[u8] = b"the breaker's secret, 7d1e0c52a9f4b3e8";
 /// the bus: the breaker's control.
 const PURPOSE: &str = "the breaker's control, 52a9f4b3e87d1e0c";
 
+/// Holds `provider`'s records of the item at `item`, handed out on the
+/// connection `unique` and kept on the socket's: each caller named by the
+/// unit its process runs in, and the item by its collection and its number
+/// there -- never by its label, the person's words (CONTRIBUTING §12d,
+/// REQ-SEC-250).
+fn said_by_its_number(provider: &Provider, item: &str, unique: &str) {
+    let breaker = "app.slice/app-org.example.Breaker.service";
+    let number = item.rsplit('/').next().expect("the item's number");
+    let recording = provider.said.recording();
+    for (message, connection) in [
+        (&SECRET_SERVICE_SECRET_GIVEN, unique.to_owned()),
+        (&SECRET_SERVICE_SECRET_KEPT, "1".to_owned()),
+    ] {
+        let said = recording.of(message);
+        assert!(
+            said.iter()
+                .any(|entry| of_the_item(entry, number, breaker, &connection)),
+            "{said:?}"
+        );
+    }
+    assert!(
+        recording.entries.iter().all(|entry| {
+            !entry.text.contains("\"Breaker\"")
+                && entry.fields.iter().all(|(_, value)| value != "Breaker")
+        }),
+        "{recording:?}"
+    );
+}
+
 #[test]
 fn a_secret_stored_on_the_socket_and_read_on_the_bus_never_crosses_the_bus_unencrypted() {
     let bus = watched_bus();
@@ -437,21 +466,7 @@ fn a_secret_stored_on_the_socket_and_read_on_the_bus_never_crosses_the_bus_unenc
     );
     assert!(!carries(SECRET), "the secret crossed the bus unencrypted");
 
-    // Each caller named by the unit its process runs in, and each item by
-    // its collection and its label.
-    let breaker = "app.slice/app-org.example.Breaker.service";
-    for (message, connection) in [
-        (&SECRET_SERVICE_SECRET_GIVEN, unique.clone()),
-        (&SECRET_SERVICE_SECRET_KEPT, "1".to_owned()),
-    ] {
-        let recording = provider.said.recording();
-        let said = recording.of(message);
-        assert!(
-            said.iter()
-                .any(|entry| of_the_item(entry, "Breaker", breaker, &connection)),
-            "{said:?}"
-        );
-    }
+    said_by_its_number(&provider, &item, &unique);
 }
 
 #[test]
@@ -681,11 +696,24 @@ fn the_secrets_are_kept_sealed_across_a_restart_and_one_provider_serves_at_a_tim
     );
     let fields = read[0].fields().expect("a secret");
     assert_eq!(byte_array(&fields[2]).expect("its value"), SECRET);
+    serving_said_by_its_place(&provider);
+}
+
+/// Holds `provider`'s one line that it serves, said at info, with its
+/// socket said by its place in the runtime directory, never by a path that
+/// names the person (CONTRIBUTING §12d, REQ-SEC-250).
+fn serving_said_by_its_place(provider: &Provider) {
     let recording = provider.said.recording();
     let serving = recording.of(&SECRET_SERVICE_SERVING);
     assert!(
         serving.len() == 1 && serving[0].priority == Priority::Info,
         "{serving:?}"
+    );
+    assert_eq!(
+        serving[0].text,
+        "serves the person's 1 secrets in 1 collections, as org.freedesktop.secrets on the \
+         session bus and on its socket, atomos-secret-service/socket in the person's runtime \
+         directory"
     );
 }
 
@@ -1173,6 +1201,12 @@ fn a_connection_is_refused_to_a_stranger_and_an_untold_user() {
     assert_eq!(refusal(Ok(&caller), uid), None);
 }
 
+/// Verifies: REQ-SEC-250. Technique: partition -- a data directory below a
+/// file, a bus not there, a short key, a foreign store, a runtime directory
+/// below a file and the sockets in the way. Oracle: the journal's content
+/// rule (CONTRIBUTING §12d): each is said, the provider's own files by
+/// their roles -- its data or runtime directory, the store's key, the
+/// secrets' store --, never by a path below the person's home.
 #[test]
 fn a_start_that_cannot_be_says_why() {
     let directory = atomos_testkit::shallow::directory("secrets").expect("a directory");
@@ -1199,7 +1233,12 @@ fn a_start_that_cannot_be_says_why() {
         runtime: base.join("run"),
         bus: "unix:path=/nonexistent".to_owned(),
     };
-    assert!(names(started(&nowhere), &base.join("file/data")));
+    let data = started(&nowhere);
+    assert!(
+        data.starts_with("the provider's data directory could not be made: ")
+            && !names(data.clone(), base),
+        "{data}"
+    );
 
     let unbussed = Places {
         data: base.join("data"),
@@ -1208,7 +1247,10 @@ fn a_start_that_cannot_be_says_why() {
     assert!(started(&unbussed).contains("unix:path=/nonexistent"));
 
     std::fs::write(base.join("data/key"), "short").expect("a short key");
-    assert!(names(started(&unbussed), &base.join("data/key")));
+    assert_eq!(
+        started(&unbussed),
+        "the store's key could not be had: the store's key is 5 bytes long, not a key's 32"
+    );
     std::fs::remove_file(base.join("data/key")).expect("removed");
 
     std::fs::write(base.join("data/key"), [7_u8; 32]).expect("a key");
@@ -1218,7 +1260,11 @@ fn a_start_that_cannot_be_says_why() {
     )
     .expect("the person's alone");
     std::fs::write(base.join("data").join(FILE), "no store").expect("no store");
-    assert!(names(started(&unbussed), &base.join("data").join(FILE)));
+    assert_eq!(
+        started(&unbussed),
+        "the secrets' store could not be opened: the secrets' store is not of the provider's \
+         format"
+    );
     std::fs::remove_file(base.join("data").join(FILE)).expect("removed");
 
     // Each on a bus of its own: the name an earlier start took is the
@@ -1229,7 +1275,12 @@ fn a_start_that_cannot_be_says_why() {
         bus: bus.address().to_owned(),
         ..unbussed.clone()
     };
-    assert!(names(started(&unrun), &base.join("file/run")));
+    let runtime = started(&unrun);
+    assert!(
+        runtime.starts_with("the provider's runtime directory could not be made: ")
+            && !names(runtime.clone(), base),
+        "{runtime}"
+    );
     std::fs::create_dir_all(base.join("run").join(SOCKET).join("full")).expect("a directory");
     // The runtime directory the person's alone, as the provider takes it.
     std::fs::set_permissions(
@@ -1262,8 +1313,9 @@ fn a_start_that_cannot_be_says_why() {
 /// specification.
 ///
 /// A directory of the provider's opened to its group since it was made, then
-/// closed again by the person: the start's one line names the directory and
-/// both modes, the mode after the start is the one found ("detect and warn,
+/// closed again by the person: the start's one line names the directory by
+/// its role, never its path below the home (CONTRIBUTING §12d), and both
+/// modes, the mode after the start is the one found ("detect and warn,
 /// never self-repair"); closed again, the start goes on past it.
 #[test]
 fn a_directory_of_the_provider_s_opened_to_others_is_refused_as_it_is_found() {
@@ -1295,12 +1347,9 @@ fn a_directory_of_the_provider_s_opened_to_others_is_refused_as_it_is_found() {
     mode(0o750);
     assert_eq!(
         started(&found),
-        format!(
-            "the provider's directory {} could not be taken as the person's alone: its mode is \
-             0750, not 0700 (its owner's alone), and is left as it is: its owner sets it back with \
-             `chmod 700`",
-            opened.display()
-        )
+        "the provider's data directory could not be taken as the person's alone: its mode is \
+         0750, not 0700 (its owner's alone), and is left as it is: its owner sets it back with \
+         `chmod 700`"
     );
     let left = std::fs::metadata(&opened).expect("there");
     assert_eq!(

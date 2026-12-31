@@ -52,9 +52,10 @@ fn served() -> Machine {
         ),
     )
     .expect("the process's control group");
-    machine
-        .journal
-        .awaited(&SETTINGSD_BLUETOOTH_SERVED, "de.ts13.atomos.Bluetooth at ");
+    machine.journal.awaited(
+        &SETTINGSD_BLUETOOTH_SERVED,
+        "de.ts13.atomos.Bluetooth on its socket",
+    );
     machine
 }
 

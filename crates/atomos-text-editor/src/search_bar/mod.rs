@@ -249,7 +249,7 @@ impl SearchBar {
                 &TEXT_EDITOR_REPLACEMENT_REFUSED,
                 format_args!(
                     "a match could not be replaced: {}",
-                    atomos_error::said(&error)
+                    atomos_desktop_kit::journal::said(&error)
                 ),
             );
             return;
@@ -270,7 +270,7 @@ impl SearchBar {
                 &TEXT_EDITOR_REPLACEMENT_REFUSED,
                 format_args!(
                     "the matches could not be replaced: {}",
-                    atomos_error::said(&error)
+                    atomos_desktop_kit::journal::said(&error)
                 ),
             );
         }

@@ -46,7 +46,7 @@ pub fn registered(result: Result<(), glib::Error>, journal: &mut dyn atomos_jour
             &APP_RESOURCES_NOT_REGISTERED,
             format_args!(
                 "the icons could not be registered: {}",
-                atomos_error::said(&error)
+                atomos_desktop_kit::journal::said(&error)
             ),
         );
     }
@@ -115,10 +115,9 @@ mod tests {
         let said = journal.of(&APP_RESOURCES_NOT_REGISTERED);
         assert_eq!(journal.entries.len(), 1, "{journal:?}");
         assert_eq!(said[0].priority, Priority::Warning);
-        assert!(
-            said[0].text.ends_with("the bundle is no resource"),
-            "{}",
-            said[0].text
+        assert_eq!(
+            said[0].text,
+            "the icons could not be registered: G_RESOURCE_ERROR_INTERNAL (its text withheld)"
         );
     }
 }
