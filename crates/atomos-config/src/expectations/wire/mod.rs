@@ -517,6 +517,23 @@ fn check(check: &Check) -> Vec<String> {
             kind,
             option,
         } => three("mount-option", point, kind, option),
+        // Four fields a row: its place, its reach, its type or `-` for
+        // any, and its options apart by commas or `-` for none.
+        Check::MountsHeld { rows } => std::iter::once("mounts-held".to_owned())
+            .chain(rows.iter().flat_map(|row| {
+                [
+                    row.place.to_owned(),
+                    row.reach.word().to_owned(),
+                    row.kind.unwrap_or("-").to_owned(),
+                    if row.options.is_empty() {
+                        "-".to_owned()
+                    } else {
+                        row.options.join(",")
+                    },
+                ]
+            }))
+            .collect(),
+        Check::NothingRaised { place } => vec!["nothing-raised".to_owned(), place.clone()],
         Check::MemoryAvailable { bytes, at_least } => {
             two("memory-available", &bytes.to_string(), bound(*at_least))
         }

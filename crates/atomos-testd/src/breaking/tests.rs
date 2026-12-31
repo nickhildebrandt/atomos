@@ -1920,6 +1920,38 @@ fn why_a_claim_failed_while_broken_is_what_its_answer_said() {
     );
 }
 
+/// Verifies: REQ-STORAGE-350. Technique: partition. Oracle: specification.
+/// The table's claim is broken at `/home`'s own mount and a place's at
+/// the mount it is on, each given set-ID files and device nodes again, and put
+/// back -- here where nothing can be remounted: a place that is not
+/// there, and a directory that is no mount's top.
+#[test]
+fn a_mount_claim_is_broken_by_its_mount_given_set_id_files_and_devices() {
+    assert_eq!(
+        by_its_kind(
+            crate::mount_table::HELD,
+            &["/home", "beneath", "-", "nosuid"]
+        ),
+        Ok(ByItsKind::Unconfined(PathBuf::from("/home")))
+    );
+    assert_eq!(
+        by_its_kind(crate::mount_table::RAISED, &["/run"]),
+        Ok(ByItsKind::Unconfined(PathBuf::from("/run")))
+    );
+    let temporary = scratch("unconfined");
+    let why = applied(
+        ByItsKind::Unconfined(temporary.path().join("absent")),
+        held::MACHINE,
+    )
+    .expect_err("a place not there");
+    assert!(why.contains("is not there"), "{why}");
+    let back = Undo::Remount(crate::mount_table::Remounted::of(
+        temporary.path().to_path_buf(),
+        atomos_syscall::mount::MountFlags::NOSUID,
+    ));
+    assert!(back.apply(held::MACHINE).is_err());
+}
+
 #[test]
 fn a_claim_about_what_is_not_built_is_broken_as_the_claim_inside_it() {
     assert_eq!(
