@@ -10,13 +10,15 @@ use std::collections::BTreeMap;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use atomos_cryptography::digest::Pinned;
-use atomos_ledger::key::{Composite, Verifier};
+use atomos_cryptography::signature::SigningKey;
+use atomos_ledger::key::{Composite, Distrusted, Verifier};
 use atomos_release_index::Word;
 use atomos_release_index::index::Entry;
 use atomos_release_index::sign::{
     Declined, INDEX_LIFETIME, Kept, SignIndex, SignTimestamp, TIMESTAMP_LIFETIME,
 };
 use atomos_release_index::timestamp;
+use atomos_release_index::trust;
 use atomos_release_index::verify::{self, Seen, TIMESTAMP_LARGEST, Unverified};
 use atomos_secret::Key;
 use proptest::prelude::{prop_assert, prop_assert_eq, proptest};
@@ -28,8 +30,9 @@ fn at(seconds: u64) -> SystemTime {
     UNIX_EPOCH + Duration::from_secs(seconds)
 }
 
+/// The release key `seed` makes, named as a tree trusts it ([`trust::KEY`]).
 fn signer(seed: u8) -> Composite {
-    Composite::new("release.atomos", &Key::new(Box::new([seed; 32]))).expect("a key")
+    Composite::new(trust::KEY, &Key::new(Box::new([seed; 32]))).expect("a key")
 }
 
 fn trusting(signer: &Composite) -> Vec<Verifier> {
@@ -120,6 +123,52 @@ fn a_signed_index_is_taken_through_its_timestamp() {
     assert_eq!(timestamp.expires, NOW + TIMESTAMP_LIFETIME);
     assert!(timestamp.index.names(&index));
     assert!(verify::pinned(&index, &trusted, &timestamp::pin(&index)).is_ok());
+}
+
+/// Verifies: REQ-RELEASE-122. Technique: partition. Oracle: specification.
+///
+/// An own atomos is the same tree with its maker's release key file, and
+/// its programs trust that key alone (decision 0429, the owner's
+/// D-20261225-0931-2): two trees -- atomos's and a maker's, each with its
+/// key file -- each take the index their own key signed and refuse the
+/// other's as signed by no key they trust.
+#[test]
+fn a_tree_takes_the_index_its_own_key_file_names_and_refuses_another_tree_s() {
+    let file = |seed: u8| {
+        let public = SigningKey::from_seed(&Key::new(Box::new([seed; 32])))
+            .expect("a key")
+            .public();
+        format!(
+            "The release key's public half.\n{}",
+            public.to_pem().expect("written")
+        )
+    };
+    let trusting_file = |seed: u8| -> Vec<Verifier> {
+        trust::read(&file(seed))
+            .expect("a key file")
+            .into_iter()
+            .collect()
+    };
+    let (atomos, own) = (trusting_file(1), trusting_file(2));
+    let index = |seed: u8| {
+        request(&[1_796_135_136])
+            .signed(&mut kept(), &mut signer(seed), at(NOW))
+            .expect("signed")
+    };
+    let (of_atomos, of_own) = (index(1), index(2));
+    for (trusted, taken, refused) in [(&atomos, &of_atomos, &of_own), (&own, &of_own, &of_atomos)] {
+        assert_eq!(
+            verify::index(taken, trusted).expect("taken").line(),
+            &base()
+        );
+        assert!(matches!(
+            verify::index(refused, trusted),
+            Err(Unverified::Distrusted {
+                what: "index",
+                cause: Distrusted::Untrusted
+            })
+        ));
+    }
 }
 
 proptest! {

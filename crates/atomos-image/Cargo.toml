@@ -50,6 +50,9 @@ atomos-hexadecimal = { workspace = true }
 # set up with: atomos-init's (§5, as atomos-pools reads a partition table by
 # PID 1's reader).
 atomos-init = { workspace = true }
+# The name the system goes by, which atomos's entry in the firmware's boot
+# menu is called (decision 0429).
+atomos-namespace = { workspace = true }
 # What a version is written as (`20261209t0130z`): an image admitted says
 # one in its signed os-release (roadmap M8.51).
 atomos-update-interface = { workspace = true }

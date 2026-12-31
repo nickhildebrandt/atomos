@@ -195,3 +195,55 @@ release is the owner's, not decided.
 Only then is it moved onto the page, in one step; the page is written again,
 with what was checked beside each release, and releases past their time are
 cleared.
+
+## Building your own atomos
+
+You may build an atomos of your own -- with a changed kernel, another base
+part or a changed program -- on your own machine. It is this repository
+with two files of yours, built with the commands the project uses
+([decision 0429](decisions/0429-an-own-atomos-is-the-same-tree-with-its-maker-s-two-files.md)):
+
+- [release-key.pem](release-key.pem): the public half of your release
+  key, one PEM block `PUBLIC KEY` of the composite key
+  ([decision 0353](decisions/0353-the-composite-signature-s-forms.md)).
+  Your programs trust this key and no other: they take the releases you
+  sign and none of atomos's, and atomos's programs take none of yours.
+- [system-name](system-name): the name your system goes by, on one line,
+  of the characters `os-release(5)` allows in `ID=` -- `a` to `z`, `0` to
+  `9`, `.`, `_` and `-`. A name with any other character stops the build,
+  which names the file and the character. Your system says its name in
+  `os-release`, at its console and in the firmware's boot menu, and its
+  pretty name is atomos's name with yours beside it: `atomos (kestrel)
+  0.1.0`.
+
+Until the Debian package of a release is checked against the composite
+key in `release-key.pem` (the block 03-releasebom2 moves it there), it is
+signed with another pair, [release-key-ed25519.pem](release-key-ed25519.pem)
+and [release-key-mldsa87.pem](release-key-mldsa87.pem), which the release
+page, each release's `INSTALL.txt` and the installation check name. If
+you publish packages, replace those two files with your own pair too;
+otherwise your release page names atomos's keys.
+
+Nothing atomos brings is compiled on a machine that runs it: your
+release run compiles everything your release holds, and the machine that
+runs it is your release machine. A changed kernel trusts your module
+certificate, which your signer makes for each kernel release before the
+build; a build never gets a key, and your signer signs its modules
+(decision 0300 point 7). Files the tests compare against that write
+atomos's name are blessed anew with `ATOMOS_BLESS=1`.
+
+When you release your own atomos, it carries a name of its own, and the
+name atomos only beside it: only the project's own releases are called
+atomos alone. The licence grants no right to the name (Apache-2.0,
+section 6).
+
+**The project gives no support for an own atomos.** Its defects are its
+maker's; the project's address is for atomos's own, and an own atomos's
+`os-release` names no address of the project's (`HOME_URL`,
+`BUG_REPORT_URL`).
+
+A management plane takes only images of its own atomos version. A
+managed project's images are built in its plane; where the plane cannot
+build, an administrator builds the project's signed version with the
+plane's own atomos version and hands it to the plane, which checks its
+signature and rolls it out in its own order.

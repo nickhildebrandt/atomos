@@ -61,8 +61,9 @@ pub const ACTIVE: u32 = 0x0000_0001;
 /// operating system to read.
 pub const ATTRIBUTES: u32 = 0x0000_0007;
 
-/// What atomos's entry is called in the firmware's boot menu.
-pub const DESCRIPTION: &str = "atomos";
+/// What atomos's entry is called in the firmware's boot menu: the name the
+/// system goes by (decision 0429).
+pub const DESCRIPTION: &str = atomos_namespace::system::NAME;
 
 /// The GUID EDK2's boot manager (`UefiBootManagerLib`,
 /// `mBmAutoCreateBootOptionGuid`) puts first in the optional data of every
@@ -658,7 +659,7 @@ fn hard_drive(data: &[u8]) -> Option<HardDrive> {
 mod tests {
     use proptest::prelude::*;
 
-    use super::{ACTIVE, Error, HardDrive, LOADER, LoadOption, Node, read};
+    use super::{ACTIVE, DESCRIPTION, Error, HardDrive, LOADER, LoadOption, Node, read};
     use crate::gpt::Guid;
 
     /// The test laptop's boot entries and boot order, as `capture
@@ -748,11 +749,12 @@ mod tests {
     fn atomos_s_entry_is_laid_out_as_efibootmgr_lays_out_its_own() {
         // The same layout as the entry above, field for field: attributes
         // active, the paths' 96 bytes -- 42 of the partition, 50 of the
-        // file's path, 4 of the end -- "atomos", and no optional data.
+        // file's path, 4 of the end -- the system's name, and no optional
+        // data.
         let drive = HardDrive::of_a_gpt(1, Guid::stored(SIGNATURE), 0x800, 0x20_0000);
         let option = LoadOption::atomos(&[], drive, LOADER);
         let mut expected = vec![0x01, 0, 0, 0, 0x60, 0];
-        expected.extend(ucs2("atomos"));
+        expected.extend(ucs2(DESCRIPTION));
         expected.extend([0x04, 0x01, 0x2a, 0x00, 0x01, 0, 0, 0]);
         expected.extend([0x00, 0x08, 0, 0, 0, 0, 0, 0]);
         expected.extend([0x00, 0x00, 0x20, 0, 0, 0, 0, 0]);
@@ -765,7 +767,9 @@ mod tests {
         assert!(option.names(Guid::stored(SIGNATURE), LOADER));
         assert_eq!(
             option.to_string(),
-            r#""atomos" HD(1,GPT,736c0f49-8adb-480f-b014-2b56550c5219,0x800,0x200000)/File(\EFI\atomos\atomos.efi)"#
+            format!(
+                r#""{DESCRIPTION}" HD(1,GPT,736c0f49-8adb-480f-b014-2b56550c5219,0x800,0x200000)/File(\EFI\atomos\atomos.efi)"#
+            )
         );
     }
 

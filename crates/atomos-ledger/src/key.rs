@@ -354,6 +354,17 @@ impl Verifier {
         made(signer.name(), &signer.key(), None)
     }
 
+    /// The verifier of RFC 10073's composite key `public`, named `name`:
+    /// a key of which a reader holds the public half alone, as a tree
+    /// holds its release key's (`atomos-release-index`, decision 0429).
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Name`] where `name` cannot name a key.
+    pub fn composite(name: &str, public: &PublicKey) -> Result<Self, Error> {
+        made(name, &typed(public), None)
+    }
+
     /// The key's name.
     #[must_use]
     pub fn name(&self) -> &str {
@@ -508,6 +519,34 @@ mod tests {
         // Its type: 0xff and the composite's object identifier, as DER.
         assert_eq!(&signer.key()[..TYPE.len()], &TYPE);
         assert_eq!(signer.key().len(), TYPE.len() + 2689);
+    }
+
+    /// Verifies: REQ-RELEASE-122. Technique: partition. Oracle:
+    /// specification.
+    ///
+    /// A tree's release key, its public half alone, verifies what its
+    /// signer signs: the verifier key [`Verifier::of`] makes of the signer,
+    /// and a signature checked; a name signed-note refuses is refused.
+    #[test]
+    fn a_composite_public_half_makes_the_verifier_its_signer_makes() {
+        let mut signer = signer("release-key", 3);
+        let seed = Key::new(Box::new([3; 32]));
+        let public = atomos_cryptography::signature::SigningKey::from_seed(&seed)
+            .expect("a key")
+            .public();
+        let verifier = Verifier::composite("release-key", &public).expect("a verifier");
+        assert_eq!(
+            verifier.write(),
+            Verifier::of(&signer).expect("a verifier").write()
+        );
+        let signature = signer
+            .sign(Namespace::ReleaseIndex, b"index\n")
+            .expect("signed");
+        assert!(verifier.verify(Namespace::ReleaseIndex, b"index\n", &signature));
+        assert!(matches!(
+            Verifier::composite("release key", &public),
+            Err(Error::Name { .. })
+        ));
     }
 
     #[test]

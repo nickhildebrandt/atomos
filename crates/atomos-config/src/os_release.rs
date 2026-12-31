@@ -15,8 +15,15 @@
 //! linked it would be compiled anew with each.
 
 /// The name the system goes by, in the form `os-release(5)` asks of `NAME=`
-/// and `ID=` alike: lower case, no space.
-pub const NAME: &str = "atomos";
+/// and `ID=` alike: lower case, no space. The tree's one name file, read as
+/// the program is compiled (`atomos_namespace::system`, decision 0429):
+/// `atomos` in atomos's own tree, its maker's in an own atomos.
+pub const NAME: &str = atomos_namespace::system::NAME;
+
+/// The project an own atomos is made from, whose name its pretty name
+/// keeps beside its own (decision 0429; the owner's ob-3 of 2026-12-30:
+/// the name atomos only beside an own name).
+pub const PROJECT: &str = "atomos";
 
 /// The release of atomos, the workspace's version: what `VERSION_ID=` says.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -36,12 +43,52 @@ pub fn bug_report_url() -> String {
     format!("mailto:{}", atomos_namespace::ADDRESS)
 }
 
+/// The fields of `os-release` that say where the project that made the
+/// system is reached, each with its value: `HOME_URL=` ([`HOMEPAGE`]) and
+/// `BUG_REPORT_URL=` ([`bug_report_url`]) where the system is atomos's
+/// own; none for an own atomos, which the project does not support and
+/// whose defects are its maker's (decision 0429; the owner's
+/// D-20261230-0055-2).
+#[must_use]
+pub fn addresses() -> Vec<(&'static str, String)> {
+    addresses_of(NAME)
+}
+
+/// The address fields the system named `name` says: atomos's for
+/// [`PROJECT`], none for any other name. [`addresses`] is this of
+/// [`NAME`]; a writer of `os-release` takes the name so that a test holds
+/// both forms.
+#[must_use]
+pub fn addresses_of(name: &str) -> Vec<(&'static str, String)> {
+    if name == PROJECT {
+        vec![
+            ("HOME_URL", HOMEPAGE.to_owned()),
+            ("BUG_REPORT_URL", bug_report_url()),
+        ]
+    } else {
+        Vec::new()
+    }
+}
+
 /// The system's name for a person, `PRETTY_NAME=`: [`NAME`] and the
-/// release, `version` (`atomos 0.1.0`). What `hostnamectl` and a boot menu
-/// show.
+/// release, `version` (`atomos 0.1.0`); for an own atomos, [`PROJECT`]'s
+/// name first and the own name in brackets after it (`atomos (kestrel)
+/// 0.1.0`; decision 0429, the owner's ob-3 as recommended). What
+/// `hostnamectl` and a boot menu show.
 #[must_use]
 pub fn pretty_name(version: &str) -> String {
-    format!("{NAME} {version}")
+    pretty_name_of(NAME, version)
+}
+
+/// The pretty name of the system named `name` at the release `version`, as
+/// [`pretty_name`] says it of [`NAME`].
+#[must_use]
+pub fn pretty_name_of(name: &str, version: &str) -> String {
+    if name == PROJECT {
+        format!("{name} {version}")
+    } else {
+        format!("{PROJECT} ({name}) {version}")
+    }
 }
 
 /// The label of the greeting's line that says the system ([`system_line`]).
@@ -78,7 +125,9 @@ pub fn greeting(machine: &str, description: Option<&str>) -> String {
 }
 
 /// The last line of the greeting `greeting` ([`greeting`]): the system,
-/// [`NAME`] and the image's version, `image_version` -- `IMAGE_VERSION` of
+/// [`NAME`] and the image's version, `image_version`, as [`pretty_name`]
+/// says a system and its release (`atomos (kestrel) <version>` for an own
+/// atomos, decision 0429) -- `IMAGE_VERSION` of
 /// `os-release`, the version the management names an image by (decision
 /// 0078), and not the release, which stays the same under the rolling
 /// release -- its label aligned on the colon of the lines above it. The
@@ -94,12 +143,18 @@ pub fn system_line(greeting: &str, image_version: &str) -> String {
         .and_then(|line| line.find(':'))
         .unwrap_or_default()
         .max(SYSTEM.len());
-    format!("{SYSTEM:>width$}: {NAME} {image_version}\n")
+    format!(
+        "{SYSTEM:>width$}: {}\n",
+        pretty_name_of(NAME, image_version)
+    )
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{HOMEPAGE, NAME, VERSION, bug_report_url, greeting, pretty_name, system_line};
+    use super::{
+        HOMEPAGE, NAME, PROJECT, VERSION, addresses, addresses_of, bug_report_url, greeting,
+        pretty_name, pretty_name_of, system_line,
+    };
 
     /// Whether `text` is of os-release(5)'s `ID`/`VERSION_ID` characters.
     fn of_an_id(text: &str) -> bool {
@@ -123,7 +178,45 @@ mod tests {
     #[test]
     fn the_version_is_one_os_release_may_carry_and_the_name_says_it() {
         assert!(of_an_id(VERSION), "{VERSION}");
-        assert_eq!(pretty_name(VERSION), format!("atomos {VERSION}"));
+        let said = pretty_name(VERSION);
+        assert_eq!(said, pretty_name_of(NAME, VERSION));
+        assert!(said.ends_with(&format!(" {VERSION}")), "{said}");
+    }
+
+    /// Verifies: REQ-RELEASE-120. Technique: partition. Oracle:
+    /// specification.
+    ///
+    /// The project's name and an own one: decision 0429's sentence, "the
+    /// pretty name is `atomos (<name>) <version>`" for an own name, and
+    /// `atomos <version>` for atomos's (the owner's ob-3 as recommended,
+    /// whose example puts atomos first).
+    #[test]
+    fn an_own_atomos_says_atomos_beside_its_own_name() {
+        assert_eq!(PROJECT, "atomos");
+        assert_eq!(pretty_name_of("atomos", "0.1.0"), "atomos 0.1.0");
+        assert_eq!(pretty_name_of("kestrel", "0.1.0"), "atomos (kestrel) 0.1.0");
+        assert_eq!(
+            pretty_name_of("atomos-lab", "0.2.0-nightly.20261230"),
+            "atomos (atomos-lab) 0.2.0-nightly.20261230"
+        );
+    }
+
+    /// Verifies: REQ-RELEASE-121, REQ-NAMESPACE-14. Technique: partition.
+    /// Oracle: specification.
+    ///
+    /// atomos's own system names the project's addresses, and an own
+    /// atomos none (decision 0429: no support).
+    #[test]
+    fn only_atomos_s_own_system_names_the_project_s_addresses() {
+        assert_eq!(addresses(), addresses_of(NAME));
+        assert_eq!(
+            addresses_of("atomos"),
+            [
+                ("HOME_URL", HOMEPAGE.to_owned()),
+                ("BUG_REPORT_URL", "mailto:info@ts13.de".to_owned()),
+            ]
+        );
+        assert_eq!(addresses_of("kestrel"), Vec::<(&str, String)>::new());
     }
 
     /// Verifies: REQ-NAMESPACE-14. Technique: partition. Oracle: specification.

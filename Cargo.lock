@@ -2480,6 +2480,7 @@ dependencies = [
  "atomos-hexadecimal",
  "atomos-init",
  "atomos-init-interface",
+ "atomos-namespace",
  "atomos-pools-model",
  "atomos-syscall",
  "atomos-syscall-process",

@@ -182,6 +182,13 @@ it the bill says each program's crates are not known. [Building
 atomos](docs/building.md) explains the toolchain, the host setup,
 reproducible release builds and the checks.
 
+An atomos of your own is this repository with two files of yours -- your
+release key and your system's name -- built with the same commands; until
+a release's package is signed with that key, a maker who publishes
+packages also replaces the two `release-key-*.pem` files. The project
+gives it no support ([Building your own
+atomos](docs/releases.md#building-your-own-atomos)).
+
 ## Build the Debian package
 
 The package is built from the same checkout with the release's build flags,

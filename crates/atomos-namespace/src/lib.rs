@@ -31,6 +31,10 @@
 //! a reverse-domain name, which every reader of a bus name asks (the
 //! D-Bus client's and the owned objects'; CONTRIBUTING.md §5d rule 28).
 //!
+//! Beside them, the name the system goes by -- `atomos` in atomos's own
+//! tree, a maker's own in an own atomos -- is one file of the tree, read
+//! as the program is compiled ([`system`]).
+//!
 //! ```
 //! use atomos_namespace::{REVERSE_DOMAIN, ReverseDomainName, Standard};
 //!
@@ -61,6 +65,8 @@
 #![forbid(unsafe_code)]
 
 pub mod bus;
+
+pub mod system;
 
 use std::fmt;
 
