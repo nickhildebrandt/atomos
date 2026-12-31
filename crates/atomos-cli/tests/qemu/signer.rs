@@ -23,11 +23,13 @@
 //! What the test lays of its own: the signer's program, built in the release
 //! profile; its five callers' units, each `atomos-testd ask-signer` -- the
 //! first laid as Setup's installation unit, over the image's own, which
-//! starts in Setup alone; and a unit that lists the services given the
-//! TPM's device. The libraries the signer is linked against the image
-//! installs as the module's step would: by its configuration's `packages`;
-//! and beside them `tpm2-tools`, which make the keys the signer is to
-//! refuse, outside it.
+//! starts in Setup alone; a unit that lists the services given the TPM's
+//! device; and a unit that says PID 1's stamps of the installation's
+//! stand-in and the late caller and of `sysinit`'s measurement, by which
+//! the moment's tests order them ([`moment_stamps`]). The libraries the
+//! signer is linked against the image installs as the module's step would:
+//! by its configuration's `packages`; and beside them `tpm2-tools`, which
+//! make the keys the signer is to refuse, outside it.
 //!
 //! One boot answers every claim here: each test reads what it said.
 
@@ -36,6 +38,7 @@
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
 )]
 
+use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::OnceLock;
 
@@ -47,6 +50,7 @@ use atomos_signer::protocol::Operation;
 use atomos_test_image::fitting::{Laid, TestFitting};
 use atomos_testkit::qemu::workspace;
 
+use crate::acceptance::boot_phases::{Unit, blocks, units_of};
 use crate::{
     Machine, Starting, Timeout, acceptance, around, booted_from, build_from, card,
     changed_in_its_project, described, enrolled_firmware, listed_on, machine, output, plain,
@@ -81,8 +85,18 @@ const ROLES: &str = "atomos-test-signer-roles.service";
 /// at the TCG's storage root key handle (`atomos_tpm::parent::HANDLE`).
 const STORAGE_PARENT: u32 = 0x8100_0001;
 
-/// What it says before the list.
-const LISTED: &str = "SIGNER roles: every service and the devices it is allowed";
+/// The name each of its lines is said under on the console.
+const ROLED: &str = "signer-roles";
+
+/// A unit of the test's that says PID 1's stamps of the installation's
+/// stand-in and the late caller and of `sysinit`'s measurement.
+const STAMPS: &str = "atomos-test-signer-stamps.service";
+
+/// The name each of its lines is said under on the console.
+const STAMPED: &str = "signer-stamps";
+
+/// The unit that measures `sysinit` into PCR 11: the moment's end.
+const MEASURED: &str = "systemd-pcrphase-sysinit.service";
 
 /// Where the installation's stand-in keeps the anchor key it was handed,
 /// for the late caller.
@@ -178,24 +192,33 @@ fn a_key_is_made_for_the_installation_alone_and_another_unit_s_asking_refused() 
 /// Verifies: REQ-TPM-15. Technique: scenario. Oracle: specification.
 ///
 /// The anchor key made in the moment and this boot's start signed by it,
-/// the signature the key's, before `sysinit` is measured into PCR 11.
+/// the signature the key's, before `sysinit` is measured into PCR 11: the
+/// installation's stand-in had ended, by PID 1's stamps, before the
+/// measurement began ([`moment_stamps`]).
 #[test]
 fn the_anchor_key_signs_the_boot_s_start_in_the_moment() {
     let said = console();
     let signed = "SIGNER early signed in the moment: the signature is the key's";
-    let at = said
-        .find(signed)
-        .unwrap_or_else(|| panic!("{}\n{}", signer_line(said, "SIGNER early "), tail(said)));
-    let measured = said
-        .find("Finished systemd-pcrphase-sysinit.service")
-        .unwrap_or_else(|| panic!("sysinit measured:\n{}", tail(said)));
-    assert!(at < measured, "signed after the moment:\n{}", tail(said));
+    assert!(
+        said.contains(signed),
+        "{}\n{}",
+        signer_line(said, "SIGNER early "),
+        tail(said)
+    );
+    assert_eq!(
+        active_before_start(&moment_stamps(said), INSTALLATION, MEASURED),
+        Ok(true),
+        "signed after the moment:\n{}",
+        tail(said)
+    );
 }
 
 /// Verifies: REQ-TPM-16. Technique: scenario. Oracle: specification.
 ///
 /// Once the moment has ended, the same key checked, and a boot's start
-/// refused for the moment's sake -- not for the caller's or the boot's.
+/// refused for the moment's sake -- not for the caller's or the boot's --:
+/// the late caller began, by PID 1's stamps, after `sysinit` was measured
+/// ([`moment_stamps`]).
 #[test]
 fn the_anchor_key_is_refused_once_the_moment_has_ended() {
     let said = console();
@@ -203,11 +226,145 @@ fn the_anchor_key_is_refused_once_the_moment_has_ended() {
     for other in ["admit", "boot asked for", "which boot"] {
         assert!(!refused.contains(other), "{refused}\n{}", tail(said));
     }
-    let at = said.find(&refused).unwrap_or_default();
+    assert_eq!(
+        active_before_start(&moment_stamps(said), MEASURED, LATE),
+        Ok(true),
+        "refused in the moment:\n{}",
+        tail(said)
+    );
+}
+
+/// Technique: partition. Oracle: specification.
+#[test]
+fn the_moment_s_order_is_read_from_pid_1_s_stamps_not_from_the_console_s_places() {
+    // journald forwards a line to the console when it reads it, stamped then,
+    // and reads PID 1's messages and a unit's stream apart: on a cold build
+    // VM the late caller's refusal stood on the console before PID 1's
+    // forwarded line that `sysinit` was measured (develop a75bfb80b52, 2 of 6
+    // runs), though PID 1's own status lines, which it writes to the console
+    // itself as each job ends or starts, said `Finished` of the measurement
+    // before `Starting` of the late caller. PID 1's stamps order the two by
+    // one clock, each taken where the unit's state changed; a line of
+    // another's written into a stamp's line on the console is cut off, and a
+    // unit not stamped, or stamped active before it began to start, is named.
+    // The inputs: example, that run's two lines in their places, the three
+    // units' stamps with a kernel's line and PID 1's status line written into
+    // two of them, and a stamp cut short. Decided by: the stamps by hand.
+    let said = "[   10.816583] atomos-testd[444]: SIGNER late refused after the moment: \
+                the TPM refused the policy\n\
+                [   11.255777] systemd[1]: Finished systemd-pcrphase-sysinit.service - TPM PCR \
+                Barrier (Initialization).\n\
+                [   15.101000] signer-stamps[520]: Id=atomos-setup.service\n\
+                [   15.101001] signer-stamps[520]: InactiveExitTimestampMonotonic=5871903\n\
+                [   15.101002] signer-stamps[520]: ActiveEnterTimestampMonotonic=8001000\
+                [   15.101003] virtio_net virtio1 lan: XDP request 2 queues but max is 1.\n\
+                [   15.101004] signer-stamps[520]: Id=systemd-pcrphase-sysinit.service\n\
+                [   15.101005] signer-stamps[520]: InactiveExitTimestampMonotonic=8002000\n\
+                [   15.101006] signer-stamps[520]: ActiveEnterTimestampMonotonic=8300000\n\
+                [   15.101007] signer-stamps[520]: Id=atomos-test-signer-late.service         \
+                Starting atomos-test-signer-roles.service...\n\
+                [   15.101008] signer-stamps[520]: InactiveExitTimestampMonotonic=8310000\n\
+                [   15.101009] signer-stamps[520]: ActiveEnterTimestampMonotonic=10900000\n";
+    let refused = said.find("SIGNER late refused").expect("the refusal");
     let measured = said
         .find("Finished systemd-pcrphase-sysinit.service")
-        .unwrap_or_else(|| panic!("sysinit measured:\n{}", tail(said)));
-    assert!(measured < at, "refused in the moment:\n{}", tail(said));
+        .expect("the measurement");
+    assert!(refused < measured);
+    let units = moment_stamps(said);
+    assert_eq!(units.len(), 3, "{units:?}");
+    assert_eq!(
+        active_before_start(&units, INSTALLATION, MEASURED),
+        Ok(true)
+    );
+    assert_eq!(active_before_start(&units, MEASURED, LATE), Ok(true));
+    assert_eq!(active_before_start(&units, LATE, INSTALLATION), Ok(false));
+    assert_eq!(
+        active_before_start(&units, STRANGER, LATE),
+        Err(format!("no stamp of {STRANGER} beginning to start"))
+    );
+    let unfinished = said.replace(
+        "ActiveEnterTimestampMonotonic=10900000",
+        "ActiveEnterTimestampMonotonic=0",
+    );
+    assert_eq!(
+        active_before_start(&moment_stamps(&unfinished), MEASURED, LATE),
+        Err(format!("no stamp of {LATE} becoming active"))
+    );
+    assert_eq!(
+        active_before_start(&units, INSTALLATION, STRANGER),
+        Err(format!("no stamp of {STRANGER} beginning to start"))
+    );
+    let cut = said.replace(
+        "ActiveEnterTimestampMonotonic=8300000",
+        "ActiveEnterTimestampMonotonic=83",
+    );
+    assert_eq!(
+        active_before_start(&moment_stamps(&cut), MEASURED, LATE),
+        Err(format!(
+            "{MEASURED} is stamped active at 83, before it began to start at 8002000"
+        ))
+    );
+}
+
+/// What the unit whose lines are said under `writer` -- its
+/// `SyslogIdentifier=` -- said in `said`, the console: each line's text
+/// after `writer[pid]: `, as journald forwards it, in the order the console
+/// holds them.
+fn said_under<'a>(said: &'a str, writer: &str) -> Vec<&'a str> {
+    let marker = format!("{writer}[");
+    said.lines()
+        .filter_map(|line| line.split_once(marker.as_str()))
+        .filter_map(|(_, rest)| rest.split_once("]: "))
+        .map(|(_, text)| text)
+        .collect()
+}
+
+/// What PID 1 stamped of the units [`STAMPS`] asks of, as it said them in
+/// `said` -- the console -- under [`STAMPED`]: by each unit's name, when it
+/// began to start and when it became active, by the kernel's monotonic
+/// clock. The console interleaves its writers: each line is read up to the
+/// first `[` -- where a kernel's line or one journald forwards begins -- or
+/// blank -- where PID 1's status begins --, which no unit's name or stamp
+/// holds. A write of another's in the middle of a stamp would leave it
+/// shorter: [`active_before_start`] holds each unit's two stamps in order.
+fn moment_stamps(said: &str) -> BTreeMap<String, Unit> {
+    let lines: Vec<&str> = said_under(said, STAMPED)
+        .into_iter()
+        .filter_map(|text| text.split(|c: char| c == '[' || c.is_whitespace()).next())
+        .collect();
+    units_of(&blocks(&lines))
+}
+
+/// Whether `first` became active no later than `then` began to start, by
+/// PID 1's stamps `units`, in microseconds of the kernel's monotonic clock;
+/// which stamp is not there, where one is not, and which unit is stamped
+/// active before it began to start -- a stamp cut short on the console,
+/// read as a smaller number.
+fn active_before_start(
+    units: &BTreeMap<String, Unit>,
+    first: &str,
+    then: &str,
+) -> Result<bool, String> {
+    let stamps = |name: &str| {
+        let unit = units.get(name);
+        let starting = unit
+            .and_then(|unit| unit.starting)
+            .ok_or_else(|| format!("no stamp of {name} beginning to start"))?;
+        let active = unit
+            .and_then(|unit| unit.active)
+            .ok_or_else(|| format!("no stamp of {name} becoming active"))?;
+        if active < starting {
+            return Err(format!(
+                "{name} is stamped active at {}, before it began to start at {}",
+                active.as_micros(),
+                starting.as_micros()
+            ));
+        }
+        Ok((starting, active))
+    };
+    let (_, active) = stamps(first)?;
+    let (starting, _) = stamps(then)?;
+    Ok(active <= starting)
 }
 
 /// Verifies: REQ-TPM-13. Technique: partition. Oracle: specification.
@@ -223,30 +380,34 @@ fn the_anchor_key_is_refused_once_the_moment_has_ended() {
 #[test]
 fn the_tpm_s_device_is_given_to_the_signer_through_its_role() {
     let said = console();
-    let listed = &said[said
-        .find(LISTED)
-        .unwrap_or_else(|| panic!("no list:\n{}", tail(said)))..];
-    // Each line as the journal puts it on the console, after the program's
-    // name; of each unit, `systemctl show` says the service's properties --
-    // `DeviceAllow` among them -- before the unit's, `Id` among them.
+    let listed = said_under(said, ROLED);
+    // Of each unit, `systemctl show` says the service's properties --
+    // `DeviceAllow` among them -- before the unit's, `Id` among them; the
+    // list's own lines alone, by the name it says them under, so that no
+    // other unit's `Id=` is read into it.
     let mut allowed: Vec<String> = Vec::new();
     let mut given = Vec::new();
     let mut loaded = Vec::new();
-    for line in listed.lines() {
-        if let Some((_, id)) = line.split_once(": Id=") {
+    for text in &listed {
+        if let Some(id) = text.strip_prefix("Id=") {
             loaded.push(id.trim().to_owned());
             for device in allowed.drain(..) {
                 given.push((id.trim().to_owned(), device));
             }
-        } else if let Some((_, device)) = line.split_once(": DeviceAllow=")
+        } else if let Some(device) = text.strip_prefix("DeviceAllow=")
             && device.contains("/dev/tpmrm0")
         {
             allowed.push(device.trim().to_owned());
         }
     }
     eprintln!("signer: the services given /dev/tpmrm0: {given:?}");
-    let head: String = listed.lines().take(12).collect::<Vec<_>>().join("\n");
-    assert!(!given.is_empty(), "nothing listed:\n{head}");
+    let head = listed
+        .iter()
+        .take(12)
+        .copied()
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(!given.is_empty(), "nothing listed:\n{head}\n{}", tail(said));
     assert!(
         given.contains(&(
             "atomos-device-signer.service".to_owned(),
@@ -594,6 +755,7 @@ fn booted_with_the_signer() -> String {
             "atomos-setup",
             "tpm2_create",
             "pcrphase",
+            STAMPED,
         ]
         .iter()
         .any(|word| line.contains(word))
@@ -701,10 +863,12 @@ fn admissions() -> Admissions {
 /// installation's stand-in before `sysinit.target`, after the signer's
 /// socket and systemd's early TPM units, so in the moment; the late one,
 /// the stranger, the attester and the exporter once `sysinit` is measured;
-/// and the unit that lists the services given the TPM's device, after them.
-/// Root's, each caller in a PID namespace of its own; on the console; each
-/// caller handed the boot as the signer is.
-fn callers() -> [(&'static str, String, &'static str); 6] {
+/// the unit that lists the services given the TPM's device, after them; and
+/// the unit that says PID 1's stamps of the installation's stand-in, the
+/// late caller and the measurement, after the late one. Root's, each caller
+/// in a PID namespace of its own; on the console; each caller handed the
+/// boot as the signer is.
+fn callers() -> [(&'static str, String, &'static str); 7] {
     let testd = atomos_config::expectations::reading::TESTD;
     let asked = |mode: &str| format!("{testd} ask-signer {mode}");
     let early_after = std::iter::once("atomos-device-signer.socket")
@@ -791,6 +955,7 @@ fn callers() -> [(&'static str, String, &'static str); 6] {
             "multi-user.target",
         ),
         (ROLES, roles(), "multi-user.target"),
+        (STAMPS, stamps_unit(), "multi-user.target"),
     ]
 }
 
@@ -809,10 +974,35 @@ fn roles() -> String {
          RemainAfterExit=yes\n\
          {MACHINE_PIDS}=it asks systemd, the first process of the machine's namespace, of its \
          units\n\
+         SyslogIdentifier={ROLED}\n\
          StandardOutput=journal+console\n\
          StandardError=journal+console\n\
-         ExecStart=/bin/echo '{LISTED}'\n\
          ExecStart=/usr/bin/systemctl show --property=Id --property=DeviceAllow '*.service'\n"
+    )
+}
+
+/// The unit that says PID 1's stamps of the installation's stand-in and the
+/// late caller and of `sysinit`'s measurement, after the late caller, under
+/// [`STAMPED`]: not in a PID namespace of its own, as the list's; one
+/// process, so its lines come in the order it said them.
+fn stamps_unit() -> String {
+    format!(
+        "[Unit]\n\
+         Description=Say when systemd started the signer's installation and late caller \
+         and measured sysinit, for the test\n\
+         After={LATE}\n\
+         \n\
+         [Service]\n\
+         Type=oneshot\n\
+         RemainAfterExit=yes\n\
+         {MACHINE_PIDS}=it asks systemd, the first process of the machine's namespace, of \
+         its units\n\
+         SyslogIdentifier={STAMPED}\n\
+         StandardOutput=journal+console\n\
+         StandardError=journal+console\n\
+         ExecStart=/usr/bin/systemctl show --property=Id \
+         --property=InactiveExitTimestampMonotonic \
+         --property=ActiveEnterTimestampMonotonic {INSTALLATION} {MEASURED} {LATE}\n"
     )
 }
 
