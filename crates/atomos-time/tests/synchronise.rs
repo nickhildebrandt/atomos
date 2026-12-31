@@ -129,6 +129,7 @@ fn a_server_named_by_the_resolver_is_exchanged_with_asked_and_recorded() {
         Server::self_certified_speaking("localhost", Some(NTS_PROTOCOL)).expect("a server");
     let client = NtsClient::trusting_only(
         server.certificate().as_bytes(),
+        atomos_cryptography::tls::revocation::Authority::Project,
         Checked::Not(Unchecked::TestAuthority),
     )
     .expect("a client");
@@ -325,6 +326,7 @@ fn a_server_is_asked_only_over_the_keys_an_nts_exchange_agreed() {
             Server::self_certified_speaking("localhost", Some(NTS_PROTOCOL)).expect("a server");
         let client = NtsClient::trusting_only(
             server.certificate().as_bytes(),
+            atomos_cryptography::tls::revocation::Authority::Project,
             Checked::Not(Unchecked::TestAuthority),
         )
         .expect("a client");
@@ -403,6 +405,7 @@ fn an_answer_that_names_no_server_is_asked_at_the_exchange_s_own_address() {
         Server::self_certified_speaking("localhost", Some(NTS_PROTOCOL)).expect("a server");
     let client = NtsClient::trusting_only(
         server.certificate().as_bytes(),
+        atomos_cryptography::tls::revocation::Authority::Project,
         Checked::Not(Unchecked::TestAuthority),
     )
     .expect("a client");

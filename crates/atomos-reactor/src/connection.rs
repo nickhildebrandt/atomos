@@ -607,6 +607,7 @@ mod tests {
         let acceptor = Acceptor::self_certified("pair.test", &[]).expect("an acceptor");
         let client = Client::trusting_only(
             acceptor.certificate().as_bytes(),
+            atomos_cryptography::tls::revocation::Authority::Project,
             Checked::Not(Unchecked::TestAuthority),
         )
         .expect("a client");
