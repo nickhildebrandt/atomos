@@ -1,6 +1,6 @@
 # 0401 -- The service division: what atomos offers, what belongs together, and what needs what
 
-**Date:** 2026-12-27 · **Status:** accepted (the owner, by voice,
+**Date:** 2026-12-27 · **Status:** amended; accepted (the owner, by voice,
 2026-12-25 08:33 to 08:56, on the page of services he was shown:
 D-20261225-0844, -0844-2, -0844-3, -0844-4, -0851, -0851-2, -0851-3,
 -0851-4, -0852, -0856 and -0856-2; with his later decisions on the parts
@@ -8,7 +8,9 @@ it names, each cited where it is used; the coordinator's ruling on native
 services of the same morning; §2's writer across sites the coordinator's
 decision D-20261230-1133-7 of 2026-12-30, the study storewriters' form
 (a), marked there as the coordinator's; written by the block
-servicedivision) ·
+servicedivision) · **Amended by:** D-20261229-2348-3 (the coordinator,
+2026-12-29 23:48, on the owner's words of 21:52: a router alone is a
+project without a plane), 2026-12-31 ·
 **Paragraphs:** §6a, §11b, §11c, §11d, §12
 
 ## Context
@@ -77,8 +79,9 @@ sense.
    owner's rule of 2026-12-12 that kept them off an internet router).
    Each part can be switched off or replaced, with a warning
    that fits it. VPN, site links and DynDNS are chosen in addition. The
-   router **presupposes the plane, and uses its own site's**
-   (D-20261225-0844, -0851-2); its routing goes on without it (Q-622,
+   router, **where the project has a plane, uses its own site's**
+   (D-20261225-0844, -0851-2); a router alone is a project without one
+   (D-20261229-2348-3, amended 2026-12-31); its routing goes on without it (Q-622,
    Q-623: the lower layer never depends on the upper). At a site whose
    only machines that serve others are a router pair, the plane runs on
    one member of the pair, named in the project and pinned there; after
@@ -178,9 +181,9 @@ below with the roadmap row that carries it.
 
 | What the division says | What the schema and `validate` say today | Carried by |
 | --- | --- | --- |
-| The plane at every site, a router on its own site's; at a site of a router pair alone, on one named member of the pair (§1, §2, §4) | One `plane` for the project, naming one single machine; a second refused, and a router pair refused as the plane's machine (`atomos-config`'s `project/plane.rs`); nothing ties a router to a plane at its site | roadmap M9.97 (new); M9.56 amended |
+| The plane at every site of a project that has one, a router there on its own site's (a router alone has none, D-20261229-2348-3); at a site of a router pair alone, on one named member of the pair (§1, §2, §4) | One `plane` for the project, naming one single machine; a second refused, and a router pair refused as the plane's machine (`atomos-config`'s `project/plane.rs`); nothing ties a router to a plane at its site | roadmap M9.97 (new); M9.56 amended |
 | A service offered to others needs the plane, native programs included (§3) | Holds: an offered service makes the project managed (`project/plane.rs`, its triggers) | M9.56, built in part |
-| Several administrators only with the plane and Identity; one without (§3) | Two administrators or more make the project managed, or the shared project key is offered (Q-515) | D-20261225-0852's own block, adminidentity (M9.56, Q-515) |
+| Several administrators only with the plane and Identity; one without (§3) | Any number of administrators stands without a plane: who is one follows the project's groups, from Identity where the plane runs it and from the project's file without it (`project/plane.rs`, since adminidentity, D-20261227-1526-31; amended 2026-12-31) | 03-planelessone (queued), which restores D-20261225-0852 and D-20261229-2152-16 |
 | The plane's parts: Identity, certificates, build, fleet, project store and ledger, monitoring and alarms, mail (§1) | None runs; the manual names the Management Server, telemetry and Grafana, Identity, the CA with RADIUS and notification; `telemetry` names a receiver outside the project | M9.23 and the rows after it; mail: M5.109 to M5.113 and M9.29; monitoring: M7.6, M9.30; the store and ledger: M9.38, M9.33; fleet: M17's rows |
 | A router's parts switched off or replaced with a warning (§4) | DHCP is left out by not writing `networks.dhcp`, with no warning; atomos's own resolver cannot be replaced by a server the site has | roadmap M3.303 (new) |
 | What a choice brings along shown with its reason (§10) | `validate`'s *Decisions* say the plane's place, the cluster's membership and the services, nothing of k3s, PostgreSQL or the web entry | roadmap M3.304 (new) |
@@ -209,8 +212,9 @@ below with the roadmap row that carries it.
   for the CA: never the machine with the internet uplink where another
   suitable host exists. The owner replaced that rule for the site
   authority and the admission (D-20261225-0427, -0429: they run on every
-  router), and this division places the router beside the plane, which it
-  presupposes; no decision of his says whether the plane itself should
+  router), and this division places a router beside its site's plane
+  where the project has one (a router alone is a project without one,
+  D-20261229-2348-3); no decision of his says whether the plane itself should
   stand off the perimeter where another machine of its site could carry
   it. The options: (a) keep them, based on this record -- a
   recommendation within each site, acknowledged where the router is the
