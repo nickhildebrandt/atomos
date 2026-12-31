@@ -2362,7 +2362,7 @@ mod tests {
         );
         assert_eq!(
             line("clippy/refusals"),
-            "1 core, 8 GiB, builds in target/clippy-refusals; named",
+            "1 core, 8\u{a0}GiB, builds in target/clippy-refusals; named",
             "{planned}"
         );
     }
