@@ -843,10 +843,10 @@ fn mounted(path: &str, not: bool) -> Breaker {
             outcome: Outcome::Otherwise,
         };
     }
-    super::stopped(
-        format!("{}.mount", crate::schema::mounts::escaped_path(path)),
+    Breaker::Stopped(super::Stopped::units(
+        crate::schema::storage::mount_point::mount_unit(path),
         Outcome::Otherwise,
-    )
+    ))
 }
 
 /// How a file's test is broken: as its kind is, where the daemon breaks a

@@ -44,9 +44,9 @@ use super::{
 /// The machine `name` of the project, which `carried` describes, as its
 /// own test boots it beside the image: in `firmware`, from its disk `disk`
 /// laid out in `sector`, on `cards`, its vault opened as `vault` says and
-/// the blank disks beside its own, `beside` -- those its mounts and pools
-/// look for, and the `NVMe` disk its floor asks for; with the memory its
-/// image carries and a machine's screen
+/// the blank disks beside its own, `beside` -- those its pools look for,
+/// and the `NVMe` disk its floor asks for; with the memory its image
+/// carries and a machine's screen
 /// ([`atomos_qemu::machine::Display::OF_A_MACHINE`]), on the clock under
 /// test, nothing handed to it and no line to the harness.
 fn beside_it<'a>(
@@ -667,10 +667,10 @@ impl Boot<'_> {
                 ),
                 (None, _) => None,
             };
-            // The disks its mounts and pools look for, as the image under
-            // test is given them -- its pools wait a minute at boot for the
-            // members its ESP lists, where none come -- and the NVMe disk its
-            // floor asks for (Q-513).
+            // The disks its pools look for, as the image under test is given
+            // them -- its pools wait a minute at boot for the members its ESP
+            // lists, where none come -- and the NVMe disk its floor asks for
+            // (Q-513).
             let beside = carried.disks(at, &neighbour.name, &neighbour.name)?;
             let mut machine = beside_it(
                 (&neighbour.name, carried),
