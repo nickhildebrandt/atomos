@@ -172,6 +172,17 @@ pub(crate) mod tests {
 
     use super::{ADDRESS_LENGTH, Directory, Unaddressed, name_in};
 
+    /// The next connection a test's own `listener` takes, made to it at its
+    /// address here: the one place a test of this crate accepts one
+    /// (decision 0381).
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
+    pub(crate) fn accepted(listener: &UnixListener) -> UnixStream {
+        listener.accept().expect("connected").0
+    }
+
     /// A directory of the test's own whose path alone is longer than a
     /// socket's address holds -- the run's directory under a deep cache.
     pub(crate) fn deep() -> (tempfile::TempDir, PathBuf) {
