@@ -8,7 +8,7 @@
 # its tests' dependencies, the release -- every program of release-set.tsv
 # beside this file, built in one cargo invocation -- and each program whose
 # build works out a cache epoch.
-inputs	b28507f124d4f5ae
+inputs	6ecfdf56cd9abbcc
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -39,6 +39,7 @@ workspace	atomos-backup 0.1.0	-
 workspace	atomos-backup-moment 0.1.0	-
 workspace	atomos-base-line 0.1.0	-
 workspace	atomos-bluetooth 0.1.0	-
+workspace	atomos-boot-disk 0.1.0	-
 workspace	atomos-brake 0.1.0	-
 workspace	atomos-budget 0.1.0	-
 workspace	atomos-build-signer 0.1.0	-
@@ -391,6 +392,7 @@ workspace	atomos-uuid 0.1.0	-
 workspace	atomos-varlink 0.1.0	event-loop,serving
 workspace	atomos-vault 0.1.0	-
 workspace	atomos-version 0.1.0	-
+workspace	atomos-version-floor 0.1.0	-
 workspace	atomos-view 0.1.0	-
 workspace	atomos-vrrp 0.1.0	-
 workspace	atomos-wake 0.1.0	-
@@ -761,6 +763,7 @@ workspace-tests	atomos-backup 0.1.0	-
 workspace-tests	atomos-backup-moment 0.1.0	-
 workspace-tests	atomos-base-line 0.1.0	-
 workspace-tests	atomos-bluetooth 0.1.0	-
+workspace-tests	atomos-boot-disk 0.1.0	-
 workspace-tests	atomos-brake 0.1.0	-
 workspace-tests	atomos-budget 0.1.0	-
 workspace-tests	atomos-build-signer 0.1.0	-
@@ -1113,6 +1116,7 @@ workspace-tests	atomos-uuid 0.1.0	-
 workspace-tests	atomos-varlink 0.1.0	event-loop,serving
 workspace-tests	atomos-vault 0.1.0	-
 workspace-tests	atomos-version 0.1.0	-
+workspace-tests	atomos-version-floor 0.1.0	-
 workspace-tests	atomos-view 0.1.0	-
 workspace-tests	atomos-vrrp 0.1.0	-
 workspace-tests	atomos-wake 0.1.0	-
@@ -1485,6 +1489,7 @@ release	atomos-attestation 0.1.0	-
 release	atomos-backup 0.1.0	-
 release	atomos-backup-moment 0.1.0	-
 release	atomos-base-line 0.1.0	-
+release	atomos-boot-disk 0.1.0	-
 release	atomos-brake 0.1.0	-
 release	atomos-budget 0.1.0	-
 release	atomos-build-signer 0.1.0	-
@@ -1743,6 +1748,7 @@ release	atomos-uuid 0.1.0	-
 release	atomos-varlink 0.1.0	event-loop,serving
 release	atomos-vault 0.1.0	-
 release	atomos-version 0.1.0	-
+release	atomos-version-floor 0.1.0	-
 release	atomos-wake 0.1.0	-
 release	atomos-wake-interface 0.1.0	-
 release	atomos-watchdog 0.1.0	-
@@ -2030,6 +2036,7 @@ atomos-cli	atomos-arguments 0.1.0	-
 atomos-cli	atomos-attestation 0.1.0	-
 atomos-cli	atomos-backup-moment 0.1.0	-
 atomos-cli	atomos-base-line 0.1.0	-
+atomos-cli	atomos-boot-disk 0.1.0	-
 atomos-cli	atomos-brake 0.1.0	-
 atomos-cli	atomos-budget 0.1.0	-
 atomos-cli	atomos-build-signer 0.1.0	-
@@ -2198,6 +2205,7 @@ atomos-cli	atomos-uuid 0.1.0	-
 atomos-cli	atomos-varlink 0.1.0	event-loop,serving
 atomos-cli	atomos-vault 0.1.0	-
 atomos-cli	atomos-version 0.1.0	-
+atomos-cli	atomos-version-floor 0.1.0	-
 atomos-cli	atomos-wake-interface 0.1.0	-
 atomos-cli	atomos-wayland 0.1.0	-
 atomos-cli	atomos-wayland-protocols 0.1.0	server
@@ -2312,6 +2320,7 @@ atomos-manual-build	atomos-arguments 0.1.0	-
 atomos-manual-build	atomos-attestation 0.1.0	-
 atomos-manual-build	atomos-backup-moment 0.1.0	-
 atomos-manual-build	atomos-base-line 0.1.0	-
+atomos-manual-build	atomos-boot-disk 0.1.0	-
 atomos-manual-build	atomos-brake 0.1.0	-
 atomos-manual-build	atomos-budget 0.1.0	-
 atomos-manual-build	atomos-build-signer 0.1.0	-
@@ -2501,6 +2510,7 @@ atomos-manual-build	atomos-uuid 0.1.0	-
 atomos-manual-build	atomos-varlink 0.1.0	event-loop,serving
 atomos-manual-build	atomos-vault 0.1.0	-
 atomos-manual-build	atomos-version 0.1.0	-
+atomos-manual-build	atomos-version-floor 0.1.0	-
 atomos-manual-build	atomos-wake-interface 0.1.0	-
 atomos-manual-build	atomos-wayland 0.1.0	-
 atomos-manual-build	atomos-wayland-protocols 0.1.0	server

@@ -40,11 +40,11 @@
     reason = "a private key made, read or held outside the build engine's signing, which asks the signer beside the build for what a key makes (decision 0056 as amended 2026-12-30, roadmap M15.155)"
 )]
 
+use atomos_boot_disk::uki::{self, Section};
 use atomos_cryptography::Refused;
 use atomos_cryptography::key::PrivateKey;
 use atomos_cryptography::policy::keys::KeyKind;
 use atomos_image::pcr::{self, Phase};
-use atomos_image::uki::{self, Section};
 
 /// What could not be signed, or signed with.
 #[derive(Debug, thiserror::Error)]
@@ -554,11 +554,11 @@ mod tests {
         let public = key.public_pem().expect("public");
         let elsewhere = atomos_testkit::uki::sectioned(
             &atomos_testkit::uki::release_of("1"),
-            &[atomos_image::uki::Payload {
-                section: atomos_image::uki::Section::PcrPublicKey,
+            &[atomos_boot_disk::uki::Payload {
+                section: atomos_boot_disk::uki::Section::PcrPublicKey,
                 data: &public,
             }],
-            (atomos_image::uki::Section::Cmdline, b"an image"),
+            (atomos_boot_disk::uki::Section::Cmdline, b"an image"),
         );
         let refused = key.sign_policy(&elsewhere).expect_err("refused");
         assert!(

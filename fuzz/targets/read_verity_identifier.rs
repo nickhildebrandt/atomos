@@ -19,10 +19,10 @@
 //!
 //! Checksums: none.
 
-use atomos_init::verity::{Root, identifier};
+use atomos_boot_disk::verity::{Root, identifier};
 
 /// The root a command line names with `root_hash`, as `atomos-init` reads
-/// the line a build writes (`atomos_init::verity::read`).
+/// the line a build writes (`atomos_boot_disk::verity::read`).
 fn root_of(root_hash: &[u8; 32]) -> Root {
     let line = format!(
         "roothash={} systemd.verity_root_options=superblock=false,format=1,hash=sha256,\
@@ -31,7 +31,7 @@ fn root_of(root_hash: &[u8; 32]) -> Root {
         atomos_hexadecimal::encode(root_hash),
         atomos_hexadecimal::encode([9u8; 32]),
     );
-    match atomos_init::verity::system(&line) {
+    match atomos_boot_disk::verity::system(&line) {
         Ok(root) => root,
         Err(error) => panic!("the line a build writes, refused: {error}"),
     }

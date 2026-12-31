@@ -51,11 +51,11 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use anyhow::{Context as _, Error, anyhow, bail};
+use atomos_boot_disk::uki::{self, Section};
 use atomos_config::expectations::wire::Provider;
 use atomos_config::schema::vault::Unlock;
 use atomos_config::warnings::{self, Warning};
 use atomos_image::read::{self, Format};
-use atomos_image::uki::{self, Section};
 use atomos_output::timeline::Timed;
 use atomos_output::{Outcome, Output};
 use atomos_qemu::machine::{Card, Network};
@@ -507,7 +507,7 @@ impl Carried {
         run: &Path,
         machine: &str,
         (image, uki): (&Path, &[u8]),
-    ) -> Result<(PathBuf, atomos_image::sector::Size), Error> {
+    ) -> Result<(PathBuf, atomos_boot_disk::sector::Size), Error> {
         let mut members = self.image.members.clone().unwrap_or_default();
         members.extend(stand_in::listed(&self.members).into_bytes());
         members.extend(

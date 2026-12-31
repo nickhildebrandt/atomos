@@ -18,10 +18,10 @@
 
 mod common;
 
-use atomos_image::pcr;
-use atomos_image::uki::{
+use atomos_boot_disk::uki::{
     Error, MAX_IMAGE_SIZE, Payload, Profile, Section, carried, carried_in, open, profiles, stub_of,
 };
+use atomos_image::pcr;
 
 use common::{put16, put32};
 
@@ -1566,7 +1566,7 @@ fn a_stub_s_release_is_the_number_its_own_magic_names() {
     assert_eq!(pcr::stub_release(&image).expect("a UKI"), Some(257));
     assert!(matches!(
         pcr::stub_release(b"no PE image"),
-        Err(atomos_image::uki::Error::Unreadable(_))
+        Err(atomos_boot_disk::uki::Error::Unreadable(_))
     ));
 }
 
@@ -2041,12 +2041,12 @@ proptest::proptest! {
     }
 }
 
-/// `image` as [`atomos_image::uki::menu_part`] reads it, a part at a time:
+/// `image` as [`atomos_boot_disk::uki::menu_part`] reads it, a part at a time:
 /// the part, and how many bytes were asked for.
 fn read_for_the_menu(image: &[u8]) -> (Vec<u8>, usize) {
     let mut asked = 0;
     let length = u64::try_from(image.len()).expect("a length");
-    let part = atomos_image::uki::menu_part(length, |at, into: &mut [u8]| {
+    let part = atomos_boot_disk::uki::menu_part(length, |at, into: &mut [u8]| {
         let at = usize::try_from(at).expect("an offset");
         asked += into.len();
         into.copy_from_slice(&image[at..at + into.len()]);
@@ -2080,8 +2080,8 @@ fn a_uki_headed_at(pe: usize, release: &str, kernel: &[u8]) -> Vec<u8> {
             data: kernel,
         },
     ];
-    let (image, open) =
-        atomos_image::uki::open(&stub, &payloads, Section::Cmdline, &[]).expect("a stub with room");
+    let (image, open) = atomos_boot_disk::uki::open(&stub, &payloads, Section::Cmdline, &[])
+        .expect("a stub with room");
     open.close(image).expect("closed")
 }
 
@@ -2228,7 +2228,7 @@ fn debian_s_stub_row() -> [&'static str; 7] {
 /// is after the table, so a cut further in is the first section's past the
 /// file. Each refused by the PE reader where it was cut.
 fn cut_at_each_section_s_bound(uki: &[u8]) -> Vec<(String, Vec<u8>)> {
-    use atomos_image::pe::{self, Part};
+    use atomos_boot_disk::pe::{self, Part};
     let headers = pe::read(uki).expect("a PE image");
     let first = headers.section_table();
     let cut = &uki[..first + 20];
@@ -2263,7 +2263,7 @@ fn cut_at_each_section_s_bound(uki: &[u8]) -> Vec<(String, Vec<u8>)> {
 /// `uki` with one field of its headers past what the file or the format
 /// holds, each a seed named for it and read as the readers read it.
 fn past_its_bounds(uki: &[u8]) -> Vec<(&'static str, Vec<u8>)> {
-    use atomos_image::pe;
+    use atomos_boot_disk::pe;
     let headers = pe::read(uki).expect("a PE image");
     let entry = |word: &str| {
         headers
@@ -2352,7 +2352,7 @@ fn read_uki_s_seeds_are_the_writer_s_uki_on_the_tests_stub_and_on_debian_s() {
     // every section added after the stub's headers and its sections, in
     // the file and loaded. Held to the seed, or with `ATOMOS_BLESS=1`
     // written as it.
-    use atomos_image::pe;
+    use atomos_boot_disk::pe;
     let debian_s = stub_of(ON_DEBIAN_S_STUB).expect("a UKI's stub");
     let tests = stub_with(b"sbat,1,SBAT\n", 12);
     for (file, stub, uki) in [
@@ -2380,7 +2380,7 @@ fn the_seeds_that_carry_debian_s_stub_are_the_ones_its_provenance_names() {
     // The stub the seed gives back is the package's file, by its size and
     // SHA-256; its licence's text is the repository's; and the seeds that
     // hold any of its code or read-only data are the row's, every one.
-    use atomos_image::pe;
+    use atomos_boot_disk::pe;
     let [seeds, _, sha256, size, licence, _, source] = debian_s_stub_row();
     let stub = stub_of(ON_DEBIAN_S_STUB).expect("a UKI's stub");
     assert_eq!(stub.len().to_string(), size);
@@ -2455,7 +2455,7 @@ fn read_uki_s_seed_holds_a_profile_s_own_section_where_the_base_s_of_its_name_li
     // each profile sees it, the base's and Setup's one place, and a reader
     // that told a profile's own section from the base's by where it lies
     // took the one for the other.
-    use atomos_image::pe;
+    use atomos_boot_disk::pe;
     let mut uki = writer_s_uki();
     let headers = pe::read(&uki).expect("a PE image");
     let of_setup = headers.sections.last().expect("Setup's command line");
@@ -2485,7 +2485,7 @@ fn read_uki_s_seeds_are_its_uki_whose_stub_given_back_is_refused_or_bare() {
     // What the first campaign's inputs reached and the seeds above did not:
     // the stub given back refused, or laid out again and refused, and a
     // stub with no certificate table to clear.
-    use atomos_image::pe;
+    use atomos_boot_disk::pe;
     let uki = writer_s_uki();
     let headers = pe::read(&uki).expect("a PE image");
     let optional = headers.optional_header.at;

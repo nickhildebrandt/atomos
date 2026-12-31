@@ -424,7 +424,7 @@ impl std::fmt::Display for Erased {
 
 #[cfg(test)]
 mod tests {
-    use atomos_image::gpt::Guid;
+    use atomos_boot_disk::gpt::Guid;
     use proptest::prelude::*;
 
     use super::{Erased, Found, Word};
@@ -440,7 +440,7 @@ mod tests {
             identification: crate::serial::Identification::BySerial,
             path: format!("/dev/{}", serial.to_ascii_lowercase()).into(),
             bytes: 24 << 30,
-            sector: atomos_image::sector::Size::Bytes512,
+            sector: atomos_boot_disk::sector::Size::Bytes512,
             device: true,
             numbers: (8, 0),
             said: format!("{serial}: QEMU HARDDISK, 24.0 GiB"),
