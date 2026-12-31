@@ -21,12 +21,20 @@
 //!   TPM does not load the key opens nothing. Q-202's exception, with this
 //!   reason. The scheme is deterministic too, so the same image is signed
 //!   into the same bytes (§13).
-//! - **The image names the key it was signed with** (`.pcrpkey`), and a
-//!   signature is made only over an image that names this key.
+//! - **The image names the keys it was signed with**: the first in
+//!   `.pcrpkey`, the `ready` phase's in an archive of its own at the end of
+//!   its initramfs ([`PolicyKeys::laid`]); a signature is made only over an
+//!   image that names both.
+//! - **Two keys, one phase each**: the first signs PCR 11 as the stub leaves
+//!   it, where the vault's seal opens; the second signs it in the `ready`
+//!   phase alone ([`pcr::Phase`]), where a person's wraps open. Neither
+//!   key's policy holds in the other's phase, and one key is never both
+//!   ([`Error::Shared`]).
 
 use atomos_cryptography::Refused;
 use atomos_cryptography::key::{Kind, PrivateKey, RsaBits};
-use atomos_image::pcr;
+use atomos_image::initramfs::{self, Content, Initramfs};
+use atomos_image::pcr::{self, Phase};
 use atomos_image::uki::{self, Section};
 
 /// How large the key is, in bits.
@@ -52,6 +60,26 @@ pub enum Error {
          policy no machine would check"
     )]
     Mismatched,
+
+    /// The image's initramfs does not end with the archive that carries the
+    /// `ready` phase's key ([`PolicyKeys::laid`]).
+    #[error(
+        "the image's initramfs does not end with the public half of the `ready` phase's PCR \
+         policy key it is signed with: a policy nothing on the machine would be sealed to"
+    )]
+    Unlaid,
+
+    /// One key given as both: its policy would hold in either phase.
+    #[error(
+        "the `ready` phase's PCR policy key is the first PCR policy key: a key of its own signs \
+         the `ready` phase, or what is sealed to the one phase opens in the other"
+    )]
+    Shared,
+
+    /// The archive that carries the `ready` phase's key could not be
+    /// written.
+    #[error("the archive of the `ready` phase's PCR policy key")]
+    Laid(#[from] initramfs::Error),
 
     /// The image could not be read, or measured.
     #[error(transparent)]
@@ -171,35 +199,357 @@ impl PolicyKey {
         Ok(self.fingerprint)
     }
 
-    /// What `.pcrsig` carries for `image`, a whole UKI whose `.pcrpkey` is
-    /// this key's: its policy, signed.
+    /// The policy of PCR 11 in `phase`, `measured` being its value as the
+    /// stub leaves it, signed with this key.
+    fn approved(&self, measured: &[u8; 32], phase: Phase) -> Result<pcr::Signed, Error> {
+        let policy = pcr::policy(&pcr::after(measured, phase.path()));
+        // RSA PKCS #1 v1.5 over SHA-256, the scheme of the key's kind.
+        let signature = self.key.sign(&policy)?;
+        Ok(pcr::Signed {
+            fingerprint: self.fingerprint()?,
+            policy,
+            signature,
+        })
+    }
+}
+
+/// The two keys a machine's images sign their PCR policy with, one for each
+/// [`Phase`]: the first, whose public half `.pcrpkey` carries and the
+/// vault's seal is sealed to, for PCR 11 as the stub leaves it; and the
+/// `ready` phase's, which a person's wraps are sealed to, for PCR 11 once
+/// `sysinit` and `ready` are measured. Two keys, never one twice.
+#[derive(Debug)]
+pub struct PolicyKeys {
+    /// The first key: [`Phase::Moment`]'s.
+    moment: PolicyKey,
+    /// The `ready` phase's key: [`Phase::Ready`]'s.
+    ready: PolicyKey,
+}
+
+impl PolicyKeys {
+    /// `moment`, the first key, and `ready`, the `ready` phase's.
     ///
     /// # Errors
     ///
-    /// [`Error::Mismatched`] for an image that names another key, or none;
-    /// [`Error::Measured`] for one that cannot be measured.
+    /// [`Error::Shared`] where they are one key: its policy would hold in
+    /// both phases.
+    pub fn new(moment: PolicyKey, ready: PolicyKey) -> Result<Self, Error> {
+        if moment.fingerprint == ready.fingerprint {
+            return Err(Error::Shared);
+        }
+        Ok(Self { moment, ready })
+    }
+
+    /// Two keys nobody has seen: what a test signs with, a run's own.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unmade`] where OpenSSL cannot make one.
+    pub fn generate() -> Result<Self, Error> {
+        Self::new(PolicyKey::generate()?, PolicyKey::generate()?)
+    }
+
+    /// The key that signs `phase`.
+    #[must_use]
+    pub fn key(&self, phase: Phase) -> &PolicyKey {
+        match phase {
+            Phase::Moment => &self.moment,
+            Phase::Ready => &self.ready,
+        }
+    }
+
+    /// The archive that carries the `ready` phase's public half into the
+    /// initramfs, at [`atomos_image_names::READY_POLICY_KEY`], read-only:
+    /// what an image signed with these keys ends its `.initrd` with, as
+    /// systemd's stub appends the archive of `.pcrpkey`'s key to the
+    /// initramfs it hands the kernel.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unmade`] where OpenSSL cannot write the public half.
+    pub fn laid(&self) -> Result<Vec<u8>, Error> {
+        Ok(laid_for(self.ready.public_pem()?)?)
+    }
+
+    /// What `.pcrsig` carries for `image`, a whole UKI that names both keys
+    /// -- the first in `.pcrpkey`, the `ready` phase's at the end of its
+    /// initramfs ([`Self::laid`]): each key's policy for its own phase alone,
+    /// the first key's first.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Mismatched`] for an image whose `.pcrpkey` names another key,
+    /// or none; [`Error::Unlaid`] for one whose initramfs does not end with
+    /// the `ready` phase's key; [`Error::Measured`] for one that cannot be
+    /// measured.
     pub fn signed(&self, image: &[u8]) -> Result<Vec<u8>, Error> {
         let named = match uki::carried(image, Section::PcrPublicKey) {
             Ok(named) => named,
             Err(uki::Error::Missing(_)) => return Err(Error::Mismatched),
             Err(error) => return Err(error.into()),
         };
-        if named != self.public_pem()?.as_slice() {
+        if named != self.moment.public_pem()?.as_slice() {
             return Err(Error::Mismatched);
         }
-        let policy = pcr::policy_of(image)?;
-        // RSA PKCS #1 v1.5 over SHA-256, the scheme of the key's kind.
-        let signature = self.key.sign(&policy)?;
-        let signed = pcr::Signed { policy, signature };
-        Ok(pcr::written(&self.fingerprint()?, &signed))
+        if !uki::carried(image, Section::Initrd)?.ends_with(&self.laid()?) {
+            return Err(Error::Unlaid);
+        }
+        let measured = pcr::measured(image, pcr::SYSTEM_PROFILE)?;
+        Ok(pcr::written(&self.approvals(&measured)?))
     }
+
+    /// Each key's approval of PCR 11 in its own phase -- the first key's,
+    /// then the `ready` phase's -- `measured` being PCR 11 as the stub
+    /// leaves it: what [`Self::signed`] writes.
+    fn approvals(&self, measured: &[u8; 32]) -> Result<Vec<pcr::Signed>, Error> {
+        [Phase::Moment, Phase::Ready]
+            .into_iter()
+            .map(|phase| self.key(phase).approved(measured, phase))
+            .collect()
+    }
+}
+
+/// The archive that carries `public`, a `ready` phase's public half, at
+/// [`atomos_image_names::READY_POLICY_KEY`], read-only: the directory
+/// above it, the file, the trailer.
+fn laid_for(public: Vec<u8>) -> Result<Vec<u8>, initramfs::Error> {
+    let mut archive = Initramfs::new();
+    archive.add(
+        atomos_image_names::READY_POLICY_KEY,
+        0o444,
+        Content::File(public),
+    )?;
+    let mut laid = Vec::new();
+    archive.write(&mut laid)?;
+    Ok(laid)
+}
+
+/// Where [`laid_for`]'s archive holds the file's header: after the
+/// directory `atomos`, a header of 110 bytes and the name with its nought,
+/// padded to a boundary of four.
+const LAID_FILE: usize = 120;
+
+/// Where the file's header holds its size: its seventh field, after the
+/// six bytes of `070701` and six fields of eight hexadecimal digits.
+const LAID_SIZE: usize = LAID_FILE + 6 + 6 * 8;
+
+/// `initrd`, an image's initramfs, without the archive of a `ready` phase's
+/// key that ends it -- whichever pair's, as [`PolicyKeys::laid`] wrote it:
+/// what the image was laid out with before it was given a policy. Where it
+/// ends with no such archive, `initrd` whole. Taken away only where the
+/// archive found is byte for byte the one its key's public half is laid
+/// in, so nothing else of an initramfs ever is.
+#[must_use]
+pub fn unlaid(initrd: &[u8]) -> &[u8] {
+    let opening = laid_for(Vec::new())
+        .ok()
+        .and_then(|empty| empty.get(..LAID_FILE).map(<[u8]>::to_vec))
+        .unwrap_or_default();
+    // The file's name with its nought, as the archive names it.
+    let named = atomos_image_names::READY_POLICY_KEY
+        .trim_start_matches('/')
+        .len()
+        + 1;
+    initrd
+        .windows(LAID_FILE)
+        .rposition(|window| window == opening)
+        .and_then(|start| {
+            let (kept, laid) = initrd.split_at_checked(start)?;
+            let size = std::str::from_utf8(laid.get(LAID_SIZE..LAID_SIZE + 8)?).ok()?;
+            let size = usize::from_str_radix(size, 16).ok()?;
+            let from = (LAID_FILE + 110 + named).next_multiple_of(4);
+            let public = laid.get(from..from.checked_add(size)?)?.to_vec();
+            (laid_for(public).ok()? == laid).then_some(kept)
+        })
+        .unwrap_or(initrd)
 }
 
 #[cfg(test)]
 mod tests {
     use atomos_cryptography::key::{Kind, PrivateKey, PublicKey, RsaBits};
+    use atomos_image::pcr::{self, Phase};
+    use proptest::prelude::*;
 
-    use super::{EXPONENT, Error, KEY_BITS, PolicyKey};
+    use super::{EXPONENT, Error, KEY_BITS, PolicyKey, PolicyKeys};
+
+    /// One pair of keys for the module's tests: RSA keys are slow to make.
+    fn keys() -> &'static PolicyKeys {
+        static KEYS: std::sync::OnceLock<PolicyKeys> = std::sync::OnceLock::new();
+        KEYS.get_or_init(|| PolicyKeys::generate().expect("two keys"))
+    }
+
+    /// The public half of `phase`'s key, as OpenSSL reads it.
+    fn public(phase: Phase) -> PublicKey {
+        PublicKey::read_pem(&keys().key(phase).public_pem().expect("public")).expect("SPKI")
+    }
+
+    /// Verifies: REQ-BOOT-262. Technique: partition. Oracle: specification.
+    #[test]
+    fn one_key_is_never_both_phases_keys() {
+        // Breaker of the property below: one key given for both phases
+        // would sign a policy each phase's PolicyAuthorize takes. Refused
+        // where the pair is made, by its fingerprint, whatever else differs.
+        let key = PolicyKey::generate().expect("a key");
+        let again = PolicyKey::new(key.private_pem().expect("kept").expose_secret()).expect("read");
+        let error = PolicyKeys::new(key, again).expect_err("one key twice");
+        assert!(matches!(error, Error::Shared));
+        assert_eq!(
+            atomos_error::said(&error),
+            "the `ready` phase's PCR policy key is the first PCR policy key: a key of its own signs \
+             the `ready` phase, or what is sealed to the one phase opens in the other"
+        );
+        // Two keys made are a pair, each phase its own.
+        let pair = PolicyKeys::generate().expect("two keys");
+        assert_ne!(
+            pair.key(Phase::Moment).fingerprint().expect("a print"),
+            pair.key(Phase::Ready).fingerprint().expect("a print")
+        );
+        // Printed, nothing of either key.
+        assert_eq!(
+            format!("{pair:?}"),
+            "PolicyKeys { moment: PolicyKey { .. }, ready: PolicyKey { .. } }"
+        );
+    }
+
+    proptest! {
+        // Fewer than the tier's count: each case signs twice and verifies
+        // four times with RSA-2048 keys, and a value of PCR 11 differs from
+        // another in nothing the signing reads but its bytes.
+        #![proptest_config(atomos_testkit::properties::with_cases(64))]
+
+        /// Verifies: REQ-BOOT-262. Technique: property. Oracle: reference.
+        ///
+        /// Decision 0065: whatever PCR 11 the stub leaves, the build's two
+        /// approvals are each its own phase's policy, by its own key -- the
+        /// first for the value itself, the `ready` phase's for it with
+        /// `sysinit` and `ready` measured -- two policies, and neither
+        /// key's signature satisfies a `PolicyAuthorize` naming the other:
+        /// the TPM takes an approval only by `VerifySignature` under the key
+        /// the policy names (TPM 2.0 Part 3, 23.16; oracle: OpenSSL's
+        /// verification of RSASSA PKCS #1 v1.5 over SHA-256, the TPM's scheme
+        /// for it). Breaker: one key for both phases, which
+        /// [`one_key_is_never_both_phases_keys`] holds unmakeable.
+        #[test]
+        fn each_approval_is_its_phase_s_by_its_key_alone(measured in any::<[u8; 32]>()) {
+            let approvals = keys().approvals(&measured).expect("signed");
+            prop_assert_eq!(approvals.len(), 2);
+            prop_assert_ne!(approvals[0].policy, approvals[1].policy);
+            for (approval, (phase, other)) in approvals
+                .iter()
+                .zip([(Phase::Moment, Phase::Ready), (Phase::Ready, Phase::Moment)])
+            {
+                prop_assert_eq!(
+                    approval.fingerprint,
+                    keys().key(phase).fingerprint().expect("a print")
+                );
+                prop_assert_eq!(
+                    approval.policy,
+                    pcr::policy(&pcr::after(&measured, phase.path()))
+                );
+                prop_assert!(public(phase).verify(&approval.policy, &approval.signature));
+                prop_assert!(!public(other).verify(&approval.policy, &approval.signature));
+            }
+        }
+    }
+
+    /// Verifies: REQ-BOOT-265. Technique: partition. Oracle: specification.
+    #[test]
+    fn the_ready_key_s_archive_carries_its_public_half_read_only_and_the_same_every_time() {
+        // Oracle: the newc format the kernel unpacks (its
+        // `Documentation/driver-api/early-userspace/buffer-format.rst`):
+        // `070701`, the mode in the header's second field, the name, and the
+        // file, then the trailer -- the directory above it, the file, and
+        // nothing else.
+        let laid = keys().laid().expect("laid");
+        assert_eq!(laid, keys().laid().expect("laid again"));
+        let mode = |header: &[u8]| {
+            assert!(header.starts_with(b"070701"));
+            std::str::from_utf8(&header[14..22])
+                .expect("ASCII")
+                .to_owned()
+        };
+        assert_eq!(&laid[110..117], b"atomos\0");
+        assert_eq!(mode(&laid[..110]), "000041ED", "the directory, 0755");
+        let name = b"atomos/tpm2-pcr-ready-public-key.pem\0";
+        let at = laid
+            .windows(name.len())
+            .position(|window| window == name)
+            .expect("the file");
+        assert_eq!(
+            mode(&laid[at - 110..at]),
+            "00008124",
+            "a regular file, 0444"
+        );
+        let public = keys().key(Phase::Ready).public_pem().expect("public");
+        let at = (at + name.len()).next_multiple_of(4);
+        assert_eq!(&laid[at..at + public.len()], public.as_slice());
+        assert!(
+            laid.windows(10).any(|window| window == b"TRAILER!!!"),
+            "the trailer"
+        );
+        // The other key is not in it.
+        let first = keys().key(Phase::Moment).public_pem().expect("public");
+        assert!(!laid.windows(first.len()).any(|window| window == first));
+    }
+
+    /// Verifies: REQ-BOOT-123, REQ-BOOT-265. Technique: partition. Oracle: specification.
+    #[test]
+    fn an_initramfs_loses_a_ready_key_s_archive_at_its_end_and_nothing_else() {
+        // What a test image is made of, and what a policy is given over:
+        // the archive of any pair's `ready` key taken from the end, byte for
+        // byte as it was laid; an initramfs that does not end with one --
+        // none, one followed by more, one changed -- whole.
+        use atomos_image::initramfs::{Content, Initramfs};
+        let mut archive = Initramfs::new();
+        archive
+            .add("init", 0o755, Content::File(b"the init".to_vec()))
+            .expect("added");
+        let mut base = Vec::new();
+        archive.write(&mut base).expect("written");
+        assert_eq!(super::unlaid(&base), base.as_slice());
+        assert_eq!(super::unlaid(b""), b"");
+        let another = PolicyKeys::generate().expect("two keys");
+        for keys in [keys(), &another] {
+            let laid = [base.clone(), keys.laid().expect("laid")].concat();
+            assert_eq!(super::unlaid(&laid), base.as_slice());
+            // Laid again by other keys: the last archive alone.
+            let again = [laid.clone(), another.laid().expect("laid")].concat();
+            assert_eq!(super::unlaid(&again), laid.as_slice());
+        }
+        let laid = [base.clone(), keys().laid().expect("laid")].concat();
+        let after = [laid.clone(), base.clone()].concat();
+        assert_eq!(super::unlaid(&after), after.as_slice());
+        // Its size no hexadecimal, or past the end; its trailer's padding
+        // changed: no archive the key is laid in.
+        let at = base.len() + super::LAID_SIZE;
+        for (place, bytes) in [
+            (at, b"Z".as_slice()),
+            (at, b"FFFFFFFF"),
+            (laid.len() - 1, &[1]),
+        ] {
+            let mut changed = laid.clone();
+            changed[place..place + bytes.len()].copy_from_slice(bytes);
+            assert_eq!(super::unlaid(&changed), changed.as_slice(), "{place}");
+        }
+    }
+
+    /// Verifies: REQ-BOOT-265. Technique: fault-injection. Oracle: specification.
+    #[test]
+    fn an_archive_that_cannot_be_written_is_said_as_the_archive_s() {
+        let refused = atomos_image::initramfs::Initramfs::new()
+            .add("", 0o444, atomos_image::initramfs::Content::Directory)
+            .expect_err("no path");
+        let words = atomos_error::said(&refused);
+        assert_eq!(
+            atomos_error::said(&Error::from(refused)),
+            format!("the archive of the `ready` phase's PCR policy key: {words}")
+        );
+        assert_eq!(
+            Error::Unlaid.to_string(),
+            "the image's initramfs does not end with the public half of the `ready` phase's PCR \
+             policy key it is signed with: a policy nothing on the machine would be sealed to"
+        );
+    }
 
     /// Decision 0074: an OpenSSL refusal leaves the error as OpenSSL's
     /// words, held as `atomos_cryptography::Refused`, beneath what failed

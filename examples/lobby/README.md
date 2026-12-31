@@ -22,8 +22,8 @@ hostname: kiosk01
 ```
 
 Then the project is given its keys, which a checkout does not hold -- its
-Secure Boot db key, in its keys, and the machine's PCR policy key -- and the
-project is checked, and the kiosk built with its settings.
+Secure Boot db key, in its keys, and the machine's two PCR policy keys -- and
+the project is checked, and the kiosk built with its settings.
 
 ```console
 $ atomos key create secure-boot-db

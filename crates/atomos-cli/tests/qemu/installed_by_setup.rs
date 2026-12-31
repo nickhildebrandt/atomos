@@ -1276,10 +1276,14 @@ const OLDER: &str = "20200101t0000z";
 /// machine's keys in `keys` -- its PCR policy theirs -- but with another
 /// project's db key ([`ANOTHER`]).
 fn signed_by_another(keys: &Path, tested: &[u8]) -> Vec<u8> {
-    let policy = atomos_engine::pcr_policy::PolicyKey::new(
-        &std::fs::read_to_string(keys.join("pcr-policy.key")).expect("the PCR policy key"),
-    )
-    .unwrap_or_else(|why| panic!("the test's PCR policy key: {why}"));
+    let [moment, ready] = ["pcr-policy.key", "pcr-policy-ready.key"].map(|file| {
+        atomos_engine::pcr_policy::PolicyKey::new(
+            &std::fs::read_to_string(keys.join(file)).expect("a PCR policy key"),
+        )
+        .unwrap_or_else(|why| panic!("the test's PCR policy key {file}: {why}"))
+    });
+    let policy = atomos_engine::pcr_policy::PolicyKeys::new(moment, ready)
+        .unwrap_or_else(|why| panic!("the test's PCR policy keys: {why}"));
     let fitted = atomos_engine::deliver::with_policy(tested, &policy)
         .unwrap_or_else(|why| panic!("the test image, given its policy: {why}"));
     atomos_image::signed_data::Signatory::of(&ANOTHER.certificate)

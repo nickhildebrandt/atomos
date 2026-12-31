@@ -118,13 +118,13 @@ pub(crate) const AIRED: [atomos_test_image::fitting::Aired<'static>; 2] = [
     },
 ];
 
-/// A PCR policy key of the test binary's own (decision 0065), made once:
+/// The PCR policy keys of the test binary's own (decision 0065), made once:
 /// RSA-2048 takes a moment, and every image a test makes signs its policy.
-pub(crate) fn policy_key() -> &'static atomos_engine::pcr_policy::PolicyKey {
-    static KEY: std::sync::OnceLock<atomos_engine::pcr_policy::PolicyKey> =
+pub(crate) fn policy_keys() -> &'static atomos_engine::pcr_policy::PolicyKeys {
+    static KEY: std::sync::OnceLock<atomos_engine::pcr_policy::PolicyKeys> =
         std::sync::OnceLock::new();
     KEY.get_or_init(|| {
-        atomos_engine::pcr_policy::PolicyKey::generate().expect("a key of the run's own")
+        atomos_engine::pcr_policy::PolicyKeys::generate().expect("keys of the run's own")
     })
 }
 
@@ -285,7 +285,7 @@ pub(crate) fn uki_of(
             world,
             breakers: "the breakers\n",
         },
-        policy_key(),
+        policy_keys(),
     )
 }
 
@@ -341,9 +341,12 @@ pub(crate) fn entries_of(archive: &[u8]) -> Vec<(String, Vec<u8>)> {
 }
 
 /// The archive a test image `tested` holds after the initrd of the image it
-/// was made from, `shipped`: the test's layer.
+/// was made from, `shipped`, without the `ready` phase's key the build laid
+/// at its end (decision 0065): the test's layer.
 pub(crate) fn layer_of(shipped: &[u8], tested: &[u8]) -> Vec<u8> {
     use atomos_image::uki::{Section, carried};
-    let alone = carried(shipped, Section::Initrd).expect("an initrd").len();
+    let alone =
+        atomos_engine::pcr_policy::unlaid(carried(shipped, Section::Initrd).expect("an initrd"))
+            .len();
     carried(tested, Section::Initrd).expect("an initrd")[alone..].to_vec()
 }

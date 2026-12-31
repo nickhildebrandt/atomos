@@ -371,7 +371,7 @@ fn setup_started_while_a_version_is_on_trial_gives_back_its_try_and_the_version_
     // and says the try stays counted.
     let at = workspace();
     let parts = Parts::fetched();
-    let policy = atomos_engine::pcr_policy::PolicyKey::generate().expect("a key of the run's own");
+    let policy = atomos_engine::pcr_policy::PolicyKeys::generate().expect("keys of the run's own");
     let (archive, line, system, written) =
         the_shipped_init_starting(&parts, &root_probing_the_count(&parts));
     let image = every_image_s_uki(&parts, &archive, &line, &policy);

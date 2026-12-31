@@ -348,6 +348,7 @@ fn laid_out_and_seeded_once(root: &Path, measured: usize) {
         "secure-boot-db.key",
         "secure-boot-db.crt",
         "kiosk01/pcr-policy.key",
+        "kiosk01/pcr-policy-ready.key",
     ] {
         assert!(
             project.join("atomos.project.keys").join(key).is_file(),

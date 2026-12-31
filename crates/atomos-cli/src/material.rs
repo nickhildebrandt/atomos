@@ -500,34 +500,76 @@ fn moved_up(left: &[PathBuf], directory: &Path) -> String {
     )
 }
 
-/// What a machine's PCR policy key is kept as, in its directory of its
-/// project's keys (decision 0065).
+/// What a machine's first PCR policy key is kept as, in its directory of
+/// its project's keys (decision 0065): the key the vault's seal is sealed
+/// to, its public half in every image's `.pcrpkey`.
 pub(crate) const PCR_POLICY_KEY: &str = "pcr-policy.key";
 
-/// The key a machine's images sign their PCR policy with (decision 0065):
-/// [`PCR_POLICY_KEY`] in `directory`, RSA-2048 as PKCS #8 in PEM, read as
-/// every private key here is. Never made here: a key made where the
-/// machine's was lost would ship an update no installed machine opens its
-/// sealed secrets under, and nobody would be told until it stopped at its
-/// next start. [`pcr_policy_key_made`] makes one, asked.
+/// What a machine's `ready` phase's PCR policy key is kept as, beside the
+/// first (decision 0065): the key a person's wraps are sealed to, which
+/// signs PCR 11 in the `ready` phase alone.
+pub(crate) const PCR_POLICY_READY_KEY: &str = "pcr-policy-ready.key";
+
+/// A machine's two PCR policy keys, by the files they are kept as: the
+/// first's, then the `ready` phase's.
+pub(crate) const PCR_POLICY_KEYS: [&str; 2] = [PCR_POLICY_KEY, PCR_POLICY_READY_KEY];
+
+/// The keys a machine's images sign their PCR policy with (decision 0065):
+/// [`PCR_POLICY_KEY`] and [`PCR_POLICY_READY_KEY`] in `directory`, each
+/// RSA-2048 as PKCS #8 in PEM, read as every private key here is. Never made
+/// here: a key made where the machine's was lost would ship an update no
+/// installed machine opens what it sealed under, and nobody would be told
+/// until it stopped at its next start, or a person could not sign in.
+/// [`pcr_policy_keys_made`] makes them, asked.
 ///
 /// # Errors
 ///
-/// If it is not there, if the directory or the file cannot be trusted or
-/// read, or if the file is no such key.
-pub(crate) fn pcr_policy_key(
+/// If either is not there, if the directory or a file cannot be trusted or
+/// read, if a file is no such key, or if both files hold one key.
+pub(crate) fn pcr_policy_keys(
     directory: &Path,
-) -> Result<atomos_engine::pcr_policy::PolicyKey, Error> {
+) -> Result<atomos_engine::pcr_policy::PolicyKeys, Error> {
     given(directory, &[])?;
-    let path = directory.join(PCR_POLICY_KEY);
+    let moment = pcr_policy_key(directory, PCR_POLICY_KEY)?;
+    let ready = pcr_policy_key(directory, PCR_POLICY_READY_KEY)?;
+    atomos_engine::pcr_policy::PolicyKeys::new(moment, ready).with_context(|| {
+        format!(
+            "{} and {} in {}",
+            PCR_POLICY_KEY,
+            PCR_POLICY_READY_KEY,
+            directory.display()
+        )
+    })
+}
+
+/// The PCR policy key kept as `file` in `directory`, one of
+/// [`PCR_POLICY_KEYS`].
+///
+/// # Errors
+///
+/// As [`pcr_policy_keys`] for one key.
+fn pcr_policy_key(
+    directory: &Path,
+    file: &str,
+) -> Result<atomos_engine::pcr_policy::PolicyKey, Error> {
+    let path = directory.join(file);
     let Some(contents) = private(&path)? else {
+        if file == PCR_POLICY_KEY {
+            bail!(
+                "no PCR policy key `{file}` in {}: every image of the machine signs its PCR \
+                 policy with it, and an installed machine opens its vault only under the key it \
+                 sealed it to (decision 0065). Put the machine's key back. `atomos init` makes the \
+                 first machine's; for a machine never installed, or one whose sealed secrets are \
+                 to be opened by its recovery path once and sealed again, `atomos key create \
+                 pcr-policy --machine <name>` makes the keys that are not there",
+                directory.display()
+            );
+        }
         bail!(
-            "no PCR policy key in {}: every image of the machine signs its PCR policy with \
-             `{PCR_POLICY_KEY}`, and an installed machine opens what it sealed only under the key \
-             it sealed to (decision 0065). Put the machine's key back. `atomos init` makes the \
-             first machine's; for a machine never installed, or one whose sealed secrets are to \
-             be opened by its recovery path once and sealed again, `atomos key create \
-             pcr-policy --machine <name>` makes one",
+            "no PCR policy key `{file}` in {}: every image of the machine signs its `ready` \
+             phase's PCR policy with it, the key a person's data is to be sealed to (decision \
+             0065). `atomos key create pcr-policy --machine <name>` makes it for a machine that \
+             has none; one that was lost is put back, as nothing sealed to it opens under another",
             directory.display()
         );
     };
@@ -535,58 +577,68 @@ pub(crate) fn pcr_policy_key(
         .with_context(|| format!("{} is no PCR policy key", path.display()))
 }
 
-/// A PCR policy key made and kept as [`PCR_POLICY_KEY`] in `directory`,
-/// never over one that is there: whether it was made -- or one was there,
-/// or another build kept one meanwhile, which is then the key.
+/// The PCR policy keys of [`PCR_POLICY_KEYS`] made and kept in `directory`,
+/// each where it is not there and never over one that is: the files made,
+/// in their order -- none where both were there, or another build kept
+/// one meanwhile, which is then the key.
 ///
 /// # Errors
 ///
-/// If the directory is there and cannot be trusted, or the key cannot be
+/// If the directory is there and cannot be trusted, or a key cannot be
 /// made or kept.
-pub(crate) fn pcr_policy_key_made(directory: &Path) -> Result<bool, Error> {
+pub(crate) fn pcr_policy_keys_made(directory: &Path) -> Result<Vec<&'static str>, Error> {
     given(directory, &[])?;
-    if unlinked(&directory.join(PCR_POLICY_KEY))?.is_some() {
-        return Ok(false);
+    let mut made = Vec::new();
+    for file in PCR_POLICY_KEYS {
+        if unlinked(&directory.join(file))?.is_some() {
+            continue;
+        }
+        let key =
+            atomos_engine::pcr_policy::PolicyKey::generate().context("making a PCR policy key")?;
+        let kept = keep_file(directory, file, key.private_pem()?.expose_secret(), 0o600)?;
+        made.extend(kept.then_some(file));
     }
-    let made =
-        atomos_engine::pcr_policy::PolicyKey::generate().context("making the PCR policy key")?;
-    keep_file(
-        directory,
-        PCR_POLICY_KEY,
-        made.private_pem()?.expose_secret(),
-        0o600,
-    )
+    Ok(made)
 }
 
-/// Refused where `directory` cannot hold a new PCR policy key: one that
-/// cannot be trusted, or one that holds a key, which is never replaced
-/// (decision 0065).
+/// The PCR policy keys of [`PCR_POLICY_KEYS`] `directory` does not hold, in
+/// their order: refused where it cannot be trusted, or where it holds both,
+/// which are never replaced (decision 0065).
 ///
 /// # Errors
 ///
 /// As said.
-pub(crate) fn no_pcr_policy_key(directory: &Path) -> Result<(), Error> {
+pub(crate) fn missing_pcr_policy_keys(directory: &Path) -> Result<Vec<&'static str>, Error> {
     given(directory, &[])?;
-    if unlinked(&directory.join(PCR_POLICY_KEY))?.is_some() {
+    let mut missing = Vec::new();
+    for file in PCR_POLICY_KEYS {
+        if unlinked(&directory.join(file))?.is_none() {
+            missing.push(file);
+        }
+    }
+    if missing.is_empty() {
         bail!(
-            "{} is there, and a machine's PCR policy key is never replaced: an installed machine \
-             opens what it sealed only under the key it sealed to (decision 0065). Build with it",
-            directory.join(PCR_POLICY_KEY).display()
+            "{} and {} are there, and a machine's PCR policy keys are never replaced: an \
+             installed machine opens what it sealed only under the key it sealed it to \
+             (decision 0065). Build with them",
+            directory.join(PCR_POLICY_KEY).display(),
+            directory.join(PCR_POLICY_READY_KEY).display()
         );
     }
-    Ok(())
+    Ok(missing)
 }
 
-/// A new PCR policy key in `directory`, for `atomos key create pcr-policy`:
-/// refused where one is there, which is never replaced -- and where another
-/// command kept one meanwhile, that is the key.
+/// The PCR policy keys `directory` does not hold made in it, for `atomos key
+/// create pcr-policy`: refused where it holds both, which are never
+/// replaced -- and where another command kept one meanwhile, that is the
+/// key. The files made.
 ///
 /// # Errors
 ///
-/// If a key is there, or none could be made or kept.
-pub(crate) fn new_pcr_policy_key(directory: &Path) -> Result<(), Error> {
-    no_pcr_policy_key(directory)?;
-    pcr_policy_key_made(directory).map(drop)
+/// If both are there, or one could not be made or kept.
+pub(crate) fn new_pcr_policy_keys(directory: &Path) -> Result<Vec<&'static str>, Error> {
+    missing_pcr_policy_keys(directory)?;
+    pcr_policy_keys_made(directory)
 }
 
 /// The private key at `path`, read as every one here is: a file of its own,
@@ -1009,6 +1061,7 @@ pub(crate) mod tests {
     use std::time::{Duration, Instant};
 
     use atomos_engine::material::{Material, Want};
+    use atomos_image::pcr::Phase;
     use atomos_monotonic::{Clock, Moved, Now};
     use atomos_syscall_process::Errno;
 
@@ -1199,64 +1252,156 @@ pub(crate) mod tests {
         );
     }
 
+    /// Verifies: REQ-SIGN-81. Technique: state-transition. Oracle: specification.
     #[test]
-    fn the_pcr_policy_key_is_made_only_where_asked_and_never_over_one() {
-        // Decision 0065: a machine's own RSA-2048 key, the builder's alone,
-        // and the same key at every build after. A build never makes one
-        // where it is missing -- an update signed with another key strands
-        // every installed machine at its next start -- but says how one is
-        // made; asked for one where one is, it is refused.
-        use std::os::unix::fs::PermissionsExt as _;
+    fn the_pcr_policy_keys_are_made_only_where_asked_and_never_over_one() {
+        // Decision 0065: a machine's own two RSA-2048 keys, the first and the
+        // `ready` phase's, each the builder's alone, and the same keys at
+        // every build after. A build never makes one where it is missing --
+        // an update signed with another key strands every installed machine
+        // at its next start, or every person at the next sign-in -- but says
+        // how one is made, naming the file; asked for them where both are,
+        // it is refused.
         let directory = Directory::new("pcr-policy");
         let said = format!(
             "{:#}",
-            super::pcr_policy_key(&directory.path).expect_err("none there")
+            super::pcr_policy_keys(&directory.path).expect_err("none there")
         );
-        assert!(said.starts_with("no PCR policy key in "), "{said}");
+        assert!(
+            said.starts_with("no PCR policy key `pcr-policy.key` in "),
+            "{said}"
+        );
+        assert!(
+            said.contains("opens its vault only under the key"),
+            "{said}"
+        );
         assert!(said.contains("Put the machine's key back"), "{said}");
         assert!(
-            said.contains("`atomos key create pcr-policy --machine <name>`"),
+            said.contains("`atomos key create pcr-policy --machine <name>` makes the keys"),
             "{said}"
         );
         assert!(said.contains("`atomos init`"), "{said}");
-        assert!(
-            !directory.path.join(super::PCR_POLICY_KEY).exists(),
-            "nothing made"
-        );
+        for file in super::PCR_POLICY_KEYS {
+            assert!(!directory.path.join(file).exists(), "{file} made");
+        }
 
-        super::new_pcr_policy_key(&directory.path).expect("made");
-        let path = directory.path.join(super::PCR_POLICY_KEY);
-        assert_eq!(mode(&path), 0o600);
-        assert_eq!(mode(&directory.path), 0o700);
-        let kept = std::fs::read_to_string(&path).expect("kept");
-        assert!(kept.starts_with("-----BEGIN PRIVATE KEY-----"));
-        let print =
-            |key: &atomos_engine::pcr_policy::PolicyKey| key.fingerprint().expect("a print");
-        let made = super::pcr_policy_key(&directory.path).expect("read");
         assert_eq!(
-            print(&super::pcr_policy_key(&directory.path).expect("read")),
-            print(&made)
+            super::new_pcr_policy_keys(&directory.path).expect("made"),
+            super::PCR_POLICY_KEYS
         );
-        // Made again where it is: refused, the key as it was.
+        assert_eq!(
+            super::PCR_POLICY_KEYS,
+            ["pcr-policy.key", "pcr-policy-ready.key"]
+        );
+        assert_eq!(mode(&directory.path), 0o700);
+        let kept = super::PCR_POLICY_KEYS.map(|file| {
+            let path = directory.path.join(file);
+            assert_eq!(mode(&path), 0o600, "{file}");
+            let kept = std::fs::read_to_string(&path).expect("kept");
+            assert!(kept.starts_with("-----BEGIN PRIVATE KEY-----"), "{file}");
+            kept
+        });
+        let made = prints(&directory.path);
+        assert_eq!(prints(&directory.path), made);
+        assert_ne!(made[0], made[1], "two keys");
+        // Made again where both are: refused naming both, the keys as they
+        // were.
         let said = format!(
             "{:#}",
-            super::new_pcr_policy_key(&directory.path).expect_err("one is there")
+            super::new_pcr_policy_keys(&directory.path).expect_err("both are there")
         );
-        assert!(said.contains("is never replaced"), "{said}");
-        assert!(!super::pcr_policy_key_made(&directory.path).expect("kept"));
-        assert_eq!(std::fs::read_to_string(&path).expect("kept"), kept);
-        // Another machine's is another key.
+        assert!(
+            said.contains("pcr-policy.key and ")
+                && said.contains("pcr-policy-ready.key are there")
+                && said.contains("are never replaced"),
+            "{said}"
+        );
+        assert_eq!(
+            super::pcr_policy_keys_made(&directory.path).expect("kept"),
+            Vec::<&str>::new()
+        );
+        for (file, kept) in super::PCR_POLICY_KEYS.iter().zip(&kept) {
+            assert_eq!(
+                &std::fs::read_to_string(directory.path.join(file)).expect("kept"),
+                kept
+            );
+        }
+    }
+
+    /// The fingerprints of the two PCR policy keys in `directory`, the
+    /// first's and the `ready` phase's.
+    fn prints(directory: &std::path::Path) -> [[u8; 32]; 2] {
+        let keys = super::pcr_policy_keys(directory).expect("read");
+        [Phase::Moment, Phase::Ready].map(|phase| keys.key(phase).fingerprint().expect("a print"))
+    }
+
+    /// Verifies: REQ-SIGN-81. Technique: state-transition. Oracle: specification.
+    #[test]
+    fn a_lost_pcr_policy_key_is_made_alone_and_one_unfit_is_refused() {
+        // Decision 0065: of a machine's two PCR policy keys, one lost is made
+        // again alone, beside the other as it was; one key kept as both, one
+        // others may read, one that is no key and a link are each refused.
+        use std::os::unix::fs::PermissionsExt as _;
+        let directory = Directory::new("pcr-policy-lost");
+        super::new_pcr_policy_keys(&directory.path).expect("made");
+        let made = prints(&directory.path);
+        let first =
+            std::fs::read_to_string(directory.path.join(super::PCR_POLICY_KEY)).expect("kept");
+        // The `ready` phase's key lost: a build is refused naming it, and the
+        // one made is that one alone, beside the first as it was.
+        let ready = directory.path.join(super::PCR_POLICY_READY_KEY);
+        std::fs::remove_file(&ready).expect("lost");
+        let said = format!(
+            "{:#}",
+            super::pcr_policy_keys(&directory.path).expect_err("no ready key")
+        );
+        assert!(
+            said.starts_with("no PCR policy key `pcr-policy-ready.key` in ")
+                && said.contains("the key a person's data is to be sealed to")
+                && said.contains(
+                    "`atomos key create pcr-policy --machine <name>` makes it for a machine that \
+                     has none"
+                ),
+            "{said}"
+        );
+        assert_eq!(
+            super::missing_pcr_policy_keys(&directory.path).expect("one missing"),
+            [super::PCR_POLICY_READY_KEY]
+        );
+        assert_eq!(
+            super::new_pcr_policy_keys(&directory.path).expect("made"),
+            [super::PCR_POLICY_READY_KEY]
+        );
+        let again = prints(&directory.path);
+        assert_eq!(again[0], made[0], "the first key as it was");
+        assert_ne!(again[1], made[1], "a new `ready` key");
+        // One key kept as both: refused, naming both files.
+        std::fs::remove_file(&ready).expect("removed");
+        super::keep_file(&directory.path, super::PCR_POLICY_READY_KEY, &first, 0o600)
+            .expect("kept");
+        let said = format!(
+            "{:#}",
+            super::pcr_policy_keys(&directory.path).expect_err("one key twice")
+        );
+        assert!(
+            said.starts_with("pcr-policy.key and pcr-policy-ready.key in ")
+                && said.contains("a key of its own signs the `ready` phase"),
+            "{said}"
+        );
+        // Another machine's are other keys.
         let other = Directory::new("pcr-policy-other");
-        assert!(super::pcr_policy_key_made(&other.path).expect("made"));
-        assert_ne!(
-            print(&super::pcr_policy_key(&other.path).expect("read")),
-            print(&made)
+        assert_eq!(
+            super::pcr_policy_keys_made(&other.path).expect("made"),
+            super::PCR_POLICY_KEYS
         );
+        let others = prints(&other.path);
+        assert!(others.iter().all(|print| !made.contains(print)));
         // One others may read is not trusted; one that is no key is said.
+        let path = directory.path.join(super::PCR_POLICY_KEY);
         std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).expect("chmod");
         let said = format!(
             "{:#}",
-            super::pcr_policy_key(&directory.path).expect_err("read by others")
+            super::pcr_policy_keys(&directory.path).expect_err("read by others")
         );
         assert!(said.contains("can be read by others"), "{said}");
         std::fs::remove_file(&path).expect("removed");
@@ -1264,18 +1409,26 @@ pub(crate) mod tests {
             .expect("kept");
         let said = format!(
             "{:#}",
-            super::pcr_policy_key(&directory.path).expect_err("no key")
+            super::pcr_policy_keys(&directory.path).expect_err("no key")
         );
         assert!(said.contains("is no PCR policy key"), "{said}");
         assert!(said.contains("not a private key"), "{said}");
-        // A link where it belongs is not followed, nor made over.
+        // A link where it belongs is not followed, nor made over, nor
+        // counted as missing.
         std::fs::remove_file(&path).expect("removed");
         std::os::unix::fs::symlink("elsewhere", &path).expect("a link");
-        let said = format!(
-            "{:#}",
-            super::pcr_policy_key_made(&directory.path).expect_err("a link")
-        );
-        assert!(said.contains("is a link"), "{said}");
+        for said in [
+            format!(
+                "{:#}",
+                super::pcr_policy_keys_made(&directory.path).expect_err("a link")
+            ),
+            format!(
+                "{:#}",
+                super::missing_pcr_policy_keys(&directory.path).expect_err("a link")
+            ),
+        ] {
+            assert!(said.contains("is a link"), "{said}");
+        }
     }
 
     #[test]

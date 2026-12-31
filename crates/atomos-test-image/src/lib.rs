@@ -91,8 +91,10 @@ pub enum Error {
 /// image is not made of where the build's record says it does not
 /// ([`lacking`]).
 ///
-/// Unsigned, and without a PCR policy: a test image is no machine's, and
-/// the signature of the one it was made from covers bytes it no longer has.
+/// Unsigned, and without a PCR policy -- the `ready` phase's key that ended
+/// the image's initramfs taken away with it: a test image is no machine's,
+/// and the signature of the one it was made from covers bytes it no longer
+/// has.
 /// A test that boots the TPM path gives it one of its own
 /// ([`deliver::with_policy`], decision 0065).
 ///
@@ -123,7 +125,10 @@ pub fn tested(shipped: &[u8], fitting: &TestFitting<'_>) -> Result<Vec<u8>, Erro
     for entry in layer::entries(fitting, said, &line)? {
         layer.add(&entry.path, entry.mode, entry.content)?;
     }
-    let mut initrd = deliver::section_of(shipped, Section::Initrd)?.to_vec();
+    // The image's initramfs without its `ready` phase's key: a test image
+    // names no key of the machine's (decision 0065).
+    let mut initrd =
+        atomos_engine::pcr_policy::unlaid(deliver::section_of(shipped, Section::Initrd)?).to_vec();
     layer.write(&mut initrd)?;
     // Every measured section as the image it is made from carries it, in
     // the order a build lays them out in, but for the command line, which

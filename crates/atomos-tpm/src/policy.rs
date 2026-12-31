@@ -615,13 +615,39 @@ mod tests {
     /// (`atomos_image::pcr::written`, the build's writer of `.pcrsig`): `key`'s
     /// approval of the policy of bytes 0xab, its signature the bytes 0, 1, 2.
     fn written(key: &PolicyKey) -> Vec<u8> {
-        atomos_image::pcr::written(
-            &key.fingerprint(),
-            &atomos_image::pcr::Signed {
-                policy: [0xab; 32],
-                signature: vec![0, 1, 2],
-            },
-        )
+        atomos_image::pcr::written(&[atomos_image::pcr::Signed {
+            fingerprint: key.fingerprint(),
+            policy: [0xab; 32],
+            signature: vec![0, 1, 2],
+        }])
+    }
+
+    /// Verifies: REQ-TPM-3, REQ-BOOT-262. Technique: partition. Oracle: relation.
+    /// The build's file of two keys (decision 0065 as amended 2026-12-30):
+    /// whichever key's entry comes first, each key reads its own -- by its
+    /// fingerprint, the same policy signed by the other key passed over.
+    #[test]
+    fn of_the_two_keys_build_writes_each_reads_its_own_entry() {
+        let (key, other) = (key(), another());
+        let entry = |key: &PolicyKey, signature: Vec<u8>| atomos_image::pcr::Signed {
+            fingerprint: key.fingerprint(),
+            policy: [0xab; 32],
+            signature,
+        };
+        for file in [
+            atomos_image::pcr::written(&[entry(&key, vec![1]), entry(&other, vec![2])]),
+            atomos_image::pcr::written(&[entry(&other, vec![2]), entry(&key, vec![1])]),
+        ] {
+            for (reader, signature) in [(&key, vec![1]), (&other, vec![2])] {
+                assert_eq!(
+                    SignedPolicy::read(&file, reader, None).expect("read"),
+                    SignedPolicy {
+                        approved: [0xab; 32],
+                        signature,
+                    }
+                );
+            }
+        }
     }
 
     /// Verifies: REQ-TPM-3. Technique: partition. Oracle: relation.

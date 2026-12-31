@@ -23,7 +23,7 @@ sections by name, sets up the command line and hands control to the kernel.
 | `.osrel` | `os-release` contents, so a boot menu can name the entry |
 | `.uname` | The kernel version string, as `uname -r` would print it |
 | `.claims`, `.nets`, `.world` | What the image says of itself to whoever tests it — its claims, its networks and their sockets, the world it expects — which the stub does not read and [`atomos test`](../planning/atomos-test.md) does, without booting it |
-| `.pcrpkey`, `.pcrsig` | The machine's PCR policy key's public half, and PCR 11 as the stub will leave it once it has measured this image, signed: the one moment of the boot a secret sealed to the key opens at ([below](#the-signed-pcr-policy)) |
+| `.pcrpkey`, `.pcrsig` | The machine's first PCR policy key's public half, and PCR 11 signed by each of its two keys for its own phase: as the stub will leave it once it has measured this image, the moment the vault's seal opens at, by the first, and in the `ready` phase, where a person's wraps open, by the second, whose public half ends the initramfs ([below](#the-signed-pcr-policy)) |
 | `.profile` | What a profile of the image says of itself; it begins the profile, and the sections after it, up to the next, are the profile's own ([below](#two-profiles-the-system-and-atomos-setup)) |
 
 The list is closed, and it is closed in the type rather than in a comment. The
@@ -236,25 +236,35 @@ Every build signs what its own image will measure:
   `TITLE=` -- from release 263 the stub trusts unsigned add-ons on first use
   for a profile that names a `TOFU=` token (src/boot/tofu.c@v263), which
   none of atomos's names (REQ-BOOT-256).
-- **The one moment it is signed for**: PCR 11 as the stub leaves it, which
+- **The moment the first key signs**: PCR 11 as the stub leaves it, which
   is where the initramfs and the system's early units run -- `atomos-init`
   is the initramfs and measures no phase. `systemd-pcrphase-sysinit.service`
   extends `sysinit` before `basic.target`, before anything with systemd's
   default dependencies starts, every daemon on a network among them: what is
-  sealed opens in the early boot, and never once anything reachable from
-  outside runs.
+  sealed to the first key opens in the early boot, and never once anything
+  reachable from outside runs.
+- **The `ready` phase, by a second key**: PCR 11 once `sysinit` and `ready`
+  are measured after the stub (`systemd-measure`'s `--phase=sysinit:ready`),
+  signed by the machine's second key, `pcr-policy-ready.key`, which a
+  person's wraps are sealed to and nothing else (M6.27). Neither key's
+  signature covers the other's phase, so the vault never opens on the
+  running system and a person's data never in the early boot. Its public
+  half ends the initramfs, in an archive of its own at
+  `/atomos/tpm2-pcr-ready-public-key.pem`, measured with `.initrd`.
 - **The policy and the signature**: TPM2's `PolicyPCR` digest of PCR 11 in
-  the SHA-256 bank, signed with RSA PKCS #1 v1.5 over SHA-256 by the
-  machine's own RSA-2048 key (`atomos_engine::pcr_policy`), in
+  the SHA-256 bank, signed with RSA PKCS #1 v1.5 over SHA-256 by each of the
+  machine's own RSA-2048 keys (`atomos_engine::pcr_policy`), in
   systemd-measure's short JSON -- the PCR, the key's fingerprint, the policy,
-  the signature.
+  the signature -- the first key's entry and then the second's in the one
+  list of the bank, as `ukify` joins what `systemd-measure` signs per key.
 - **Handed to systemd**: the stub lays both into the initramfs under
   `/.extra/`, and [`atomos-init`](../boot/atomos-init.md) copies them to the
-  new root's `/run/systemd/`, where `systemd-creds` and the service manager
-  look for them once the system runs, and where the keyring reads them to
+  new root's `/run/systemd/`, the second key's public half beside them as
+  `tpm2-pcr-ready-public-key.pem`, where `systemd-creds` and the service
+  manager look for them once the system runs, and where the keyring reads them to
   open the vault's seal ([decision 0258](../decisions/0258-the-vault-sealed-to-the-tpm-at-installation.md)
   as amended 2026-12-23). Started as atomos Setup, the stub
-  lays the key alone, and `atomos-init` hands the key alone
+  lays the first key alone, and `atomos-init` hands that key alone
   ([below](#two-profiles-the-system-and-atomos-setup)).
 
 The image is laid out twice: without `.pcrsig`, measured and signed, and
@@ -264,7 +274,10 @@ it has an option for, writes the same bytes for the same image on Debian's
 own stub; and a software TPM, its PCR 11 extended as the stub measures and
 held to `systemd-measure calculate`, opens what `systemd-creds` sealed to
 the image's key and to PCR 7 and 12, and refuses it once `sysinit` is
-extended, once PCR 12 is extended once, or once PCR 7 changes
+extended, once PCR 12 is extended once, or once PCR 7 changes; what is
+sealed to the second key it opens once `sysinit` and `ready` are extended
+and at no other phase, and `systemd-measure sign` per key, with its phase,
+gives each of the two entries byte for byte
 (`crates/atomos-engine/tests/deliver.rs`, the oracles).
 
 ## Two profiles: the system and atomos Setup

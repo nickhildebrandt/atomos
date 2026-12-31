@@ -45,17 +45,24 @@ fn project_without_gw_s_policy_key(name: &str) -> Workspace {
     atomos_config::recommended::write(&at).expect("its choices written");
     let keys = at.join("atomos.project.keys/gw");
     common::signing_keys(&keys);
-    std::fs::remove_file(keys.join("pcr-policy.key")).expect("lost");
+    for file in ["pcr-policy.key", "pcr-policy-ready.key"] {
+        std::fs::remove_file(keys.join(file)).expect("lost");
+    }
     at
 }
 
-/// The key's life in three runs (class S, a state's transitions, its oracle
-/// the file itself): rehearsed, the checks made and nothing written; made,
-/// the builder's alone; asked for again, refused, the key as it was.
+/// Verifies: REQ-SIGN-81. Technique: state-transition. Oracle: specification.
+///
+/// The keys' life in four runs (class S, a state's transitions, its oracle
+/// the files themselves): rehearsed, the checks made and nothing written;
+/// made, both, each the builder's alone; asked for again, refused, the keys
+/// as they were; the `ready` phase's lost, it alone made again beside the
+/// first as it was.
 #[test]
-fn a_machine_s_pcr_policy_key_is_rehearsed_made_and_never_made_again() {
+fn a_machine_s_pcr_policy_keys_are_rehearsed_made_and_never_made_again() {
     let at = project_without_gw_s_policy_key("pcr-policy");
-    let policy = at.join("atomos.project.keys/gw/pcr-policy.key");
+    let directory = at.join("atomos.project.keys/gw");
+    let files = ["pcr-policy.key", "pcr-policy-ready.key"].map(|file| directory.join(file));
 
     let (ok, said) = run(
         &at,
@@ -71,10 +78,14 @@ fn a_machine_s_pcr_policy_key_is_rehearsed_made_and_never_made_again() {
     );
     assert!(ok, "{said}");
     assert!(
-        said.contains("PCR policy key would be made") && said.contains("Machine  gw"),
+        said.contains("PCR policy keys would be made") && said.contains("Machine  gw"),
         "{said}"
     );
-    assert!(!policy.exists(), "a rehearsal made the key: {said}");
+    for file in &files {
+        let name = file.file_name().expect("named").to_string_lossy();
+        assert!(said.contains(name.as_ref()), "{said}");
+        assert!(!file.exists(), "a rehearsal made a key: {said}");
+    }
 
     let (ok, said) = run(
         &at,
@@ -82,13 +93,13 @@ fn a_machine_s_pcr_policy_key_is_rehearsed_made_and_never_made_again() {
         &[],
     );
     assert!(ok, "{said}");
-    assert!(said.contains("PCR policy key made"), "{said}");
-    let permissions = std::fs::metadata(&policy)
-        .expect("made")
-        .permissions()
-        .mode();
-    assert_eq!(permissions & 0o777, 0o600, "{said}");
-    let made = std::fs::read(&policy).expect("made");
+    assert!(said.contains("PCR policy keys made"), "{said}");
+    let made = files.clone().map(|file| {
+        let permissions = std::fs::metadata(&file).expect("made").permissions().mode();
+        assert_eq!(permissions & 0o777, 0o600, "{said}");
+        std::fs::read(&file).expect("made")
+    });
+    assert_ne!(made[0], made[1], "two keys");
 
     for rehearsed in [false, true] {
         let mut arguments = vec!["key", "create", "pcr-policy", "--machine", "gw"];
@@ -97,9 +108,51 @@ fn a_machine_s_pcr_policy_key_is_rehearsed_made_and_never_made_again() {
         }
         let (ok, said) = run(&at, &arguments, &[]);
         assert!(!ok, "{said}");
-        assert!(said.contains("is never replaced"), "{said}");
-        assert_eq!(std::fs::read(&policy).expect("kept"), made, "{said}");
+        assert!(said.contains("are never replaced"), "{said}");
+        assert_eq!(
+            files.clone().map(|file| std::fs::read(file).expect("kept")),
+            made,
+            "{said}"
+        );
     }
+
+    // One key made alone is said as one, beside the other kept: never as
+    // keys, which would read as the vault's key replaced too.
+    std::fs::remove_file(&files[1]).expect("lost");
+    for rehearsed in [true, false] {
+        let mut arguments = vec!["key", "create", "pcr-policy", "--machine", "gw"];
+        if rehearsed {
+            arguments.push("-n");
+        }
+        let (ok, said) = run(&at, &arguments, &[]);
+        assert!(ok, "{said}");
+        let title = if rehearsed {
+            "PCR policy key would be made"
+        } else {
+            "PCR policy key made"
+        };
+        assert!(
+            said.contains(title) && !said.contains("PCR policy keys"),
+            "{said}"
+        );
+        assert!(
+            said.lines()
+                .any(|line| line.contains("File") && line.contains("pcr-policy-ready.key"))
+                && said
+                    .lines()
+                    .any(|line| line.contains("Kept") && line.contains("pcr-policy.key")),
+            "the `ready` phase's key alone: {said}"
+        );
+        assert!(
+            said.lines()
+                .filter(|line| line.contains("pcr-policy.key"))
+                .all(|line| line.contains("Kept")),
+            "the first key never said as made: {said}"
+        );
+        assert_eq!(files[1].exists(), !rehearsed, "{said}");
+    }
+    assert_eq!(std::fs::read(&files[0]).expect("kept"), made[0]);
+    assert_ne!(std::fs::read(&files[1]).expect("made"), made[1]);
 }
 
 /// Partition of `--machine` (class P): left out, and naming a machine the
@@ -122,6 +175,10 @@ fn a_pcr_policy_key_is_made_for_one_machine_the_project_has() {
         "{said}"
     );
     assert!(!at.join("atomos.project.keys/gw/pcr-policy.key").exists());
+    assert!(
+        !at.join("atomos.project.keys/gw/pcr-policy-ready.key")
+            .exists()
+    );
     assert!(!at.join("atomos.project.keys/router").exists());
 }
 
