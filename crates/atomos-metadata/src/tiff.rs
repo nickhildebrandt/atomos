@@ -367,6 +367,66 @@ pub fn order(input: &[u8]) -> Option<Order> {
     }
 }
 
+/// What IFD0's table alone tells of the orientation (CIPA DC-008, tag
+/// 0x0112) in a structure that need not read whole ([`orientation_alone`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Alone {
+    /// The table's first orientation entry that is one SHORT of 1 to 8.
+    Told(u16),
+    /// None: the table, read to its end, holds no such entry, or there is
+    /// no table a reader finds -- no TIFF header, an IFD0 past the end.
+    Untold,
+    /// The table is cut short before such an entry: the orientation may lie
+    /// in what is cut, and cannot be told.
+    Cut,
+}
+
+/// What IFD0's table alone tells of the orientation in `input`, a
+/// structure that need not read whole: nothing else is read -- no value
+/// laid outside an entry, no pointer, no next directory -- so that a broken
+/// entry beside the orientation, a loop or a piece past the end does not
+/// hide it, as it does not from the readers that show the picture
+/// (norms-r25-1).
+pub(crate) fn orientation_alone(input: &[u8]) -> Alone {
+    const ORIENTATION: u16 = 0x0112;
+    let Some(order) = order(input) else {
+        return Alone::Untold;
+    };
+    let two = |at: usize| -> Option<u16> {
+        let bytes = input.get(at..at.checked_add(2)?)?.try_into().ok()?;
+        Some(order.short(bytes))
+    };
+    let four = |at: usize| -> Option<u32> {
+        let bytes = input.get(at..at.checked_add(4)?)?.try_into().ok()?;
+        Some(order.long(bytes))
+    };
+    let Some(at) = four(4).and_then(|offset| usize::try_from(offset).ok()) else {
+        return Alone::Untold;
+    };
+    let Some(count) = two(at) else {
+        return Alone::Untold;
+    };
+    for place in 0..usize::from(count) {
+        let Some(start) = place
+            .checked_mul(12)
+            .and_then(|offset| offset.checked_add(2))
+            .and_then(|offset| at.checked_add(offset))
+            .filter(|start| start.checked_add(12).is_some_and(|end| end <= input.len()))
+        else {
+            return Alone::Cut;
+        };
+        let (Some(tag), Some(kind), Some(number), Some(value)) =
+            (two(start), two(start + 2), four(start + 4), two(start + 8))
+        else {
+            return Alone::Cut;
+        };
+        if tag == ORIENTATION && kind == 3 && number == 1 && (1..=8).contains(&value) {
+            return Alone::Told(value);
+        }
+    }
+    Alone::Untold
+}
+
 /// A structure being read, and what has been read of it.
 struct Reading<'a> {
     input: &'a [u8],
