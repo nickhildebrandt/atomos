@@ -307,6 +307,7 @@ entered by the block that adds it.
 | [0449](../decisions/0449-the-update-path-machines-fetch-and-the-device-judges.md) | - | in force | REQ-CONFIG-494, REQ-CONFIG-495, REQ-FLEET-155, REQ-FLEET-269, REQ-MIGRATIONS-69, REQ-UPDATE-53, REQ-UPDATE-55, REQ-UPDATE-62, REQ-UPDATE-78, REQ-UPDATE-81, REQ-UPDATE-115, REQ-UPDATE-140, REQ-UPDATE-141, REQ-UPDATE-145, REQ-UPDATE-154, REQ-UPDATE-168, REQ-UPDATE-179, REQ-UPDATE-205, REQ-UPDATE-210, REQ-UPDATE-215, REQ-UPDATE-225, REQ-UPDATE-251, REQ-UPDATE-252, REQ-UPDATE-253, REQ-UPDATE-254, REQ-UPDATE-255, REQ-UPDATE-256, REQ-UPDATE-257, REQ-UPDATE-258, REQ-UPDATE-259, REQ-UPDATE-260, REQ-UPDATE-261, REQ-UPDATE-262, REQ-UPDATE-263, REQ-UPDATE-268, REQ-UPDATE-269, REQ-UPDATE-270, REQ-UPDATE-271, REQ-UPDATE-272, REQ-UPDATE-273, REQ-UPDATE-274, REQ-UPDATE-275, REQ-UPDATE-276, REQ-UPDATE-277 |
 | [0450](../decisions/0450-atomos-firewall-the-kernel-owner-of-the-packet-filter.md) | - | in force | REQ-FIREWALL-228, REQ-FIREWALL-229, REQ-FIREWALL-230, REQ-FIREWALL-231, REQ-NETLINK-44 |
 | [0451](../decisions/0451-selinux-is-atomos-s-mandatory-access-control.md) | - | in force | R18.5, REQ-SEC-261, REQ-SEC-262, REQ-SEC-263, REQ-SEC-264, REQ-SEC-265, REQ-SEC-266, REQ-SEC-267, REQ-SEC-268, REQ-SEC-269, REQ-SEC-270, REQ-SEC-271, REQ-SEC-272, REQ-SEC-273, REQ-SEC-274, REQ-SEC-275, REQ-SEC-276, REQ-SEC-277, REQ-SEC-278, REQ-SEC-279, REQ-SEC-280 |
+| [0453](../decisions/0453-find-in-a-text-held-in-chunks-by-regex-automata-s-lazy-dfa.md) | - | in force | R23.19 |
 
 ## Settled questions
 
@@ -2604,6 +2605,7 @@ entered by the block that adds it.
 | M22.762 | - | in force | REQ-OBSERVE-392 |
 | M22.774 | - | in force | REQ-PERM-292 |
 | M24.52 | amended 2026-12-29 | in force | REQ-BOOT-241, REQ-BOOT-242, REQ-BOOT-243 |
+| M22.770 | - | in force | R23.19 |
 | M24.99 | - | in force | REQ-BUILD-773 |
 | M24.103 | - | in force | REQ-TESTIMAGE-15 |
 
