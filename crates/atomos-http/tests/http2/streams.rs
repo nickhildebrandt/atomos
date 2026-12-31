@@ -10,7 +10,7 @@ use atomos_http::Scheme;
 use atomos_http::http2::{Client, Content, ErrorCode, Limits, Server, StreamId, Unsendable};
 
 use crate::support::{
-    ACK, DATA, GOAWAY, HEADERS, PADDED, PING, Pair, RST_STREAM, SETTINGS, Seen, assert_none,
+    ACK, DATA, Frame, GOAWAY, HEADERS, PADDED, PING, Pair, RST_STREAM, SETTINGS, Seen, assert_none,
     client, client_streams, data, ended, events_of, feed_client, feed_client_unconsumed,
     feed_server, frame, get, go_away, headers, last_stream, of, opening, ping, priority, request,
     request_fields, request_seen, reset, resets_in, response_of, response_seen, server_fed,
@@ -117,7 +117,6 @@ fn a_peer_opens_only_its_own_side_s_streams() {
 
 // Ports h2 0.4.21: tests/h2-tests/tests/stream_states.rs send_rst_stream_allows_recv_data
 // Ports h2 0.4.21: tests/h2-tests/tests/stream_states.rs send_rst_stream_allows_recv_trailers
-// Ports h2 0.4.21: tests/h2-tests/tests/stream_states.rs discarded_small_data_frame_does_not_use_budget
 #[test]
 fn frames_the_peer_sent_before_it_learned_of_a_reset_are_passed_over() {
     let mut pair = Pair::new(Limits::STANDARD);
@@ -143,6 +142,63 @@ fn frames_the_peer_sent_before_it_learned_of_a_reset_are_passed_over() {
     assert_eq!(events, Vec::<Seen>::new());
     assert_none(&written, RST_STREAM);
     assert_none(&written, GOAWAY);
+}
+
+// Ports h2 8d9fbb8: tests/h2-tests/tests/stream_states.rs discarded_small_data_frame_does_not_use_budget
+#[test]
+fn small_data_frames_on_a_stream_reset_cost_no_budget() {
+    // h2 pull request 1016: h2 0.4.21 charged its budget of small DATA
+    // frames for the frames it discarded on a stream it had reset, though
+    // it held nothing of them, and ended the connection past it. Here a
+    // frame on a stream this endpoint reset is passed over before any
+    // budget is asked: its window is given back at once and nothing of it
+    // is held; an empty one alone counts, among the frames that carry
+    // nothing. Boundary: with a connection window of 64 KiB the budget is
+    // 128 frames of one byte; a thousand on the stream the client reset
+    // pass and a PING after them is answered, while on a stream it holds
+    // 128 pass and the 129th ends the connection (the breaker). Oracle:
+    // the GOAWAY and PING frames the client writes.
+    let windowed = Limits {
+        connection_window: 64 << 10,
+        ..Limits::STANDARD
+    };
+    let small = |count: usize| {
+        let mut bytes = Vec::new();
+        for _ in 0..count {
+            bytes.extend(data(1, b"a", false));
+        }
+        bytes
+    };
+    let answered = || {
+        let mut asking = client(windowed, &[]);
+        let stream = asking.request(&get("/"), Content::Empty).expect("a stream");
+        written_by(&mut asking);
+        let (events, _) = feed_client(&mut asking, &headers(1, &[(":status", "200")], false));
+        assert_eq!(events, [response_seen(1, 200, false)]);
+        (asking, stream)
+    };
+    let (mut asking, stream) = answered();
+    asking.reset(stream, ErrorCode::CANCEL);
+    assert_eq!(resets_in(&written_by(&mut asking)), [(1, 8)]);
+    let flood = [small(1_000), ping(0, [1; 8])].concat();
+    let (events, written) = feed_client(&mut asking, &flood);
+    assert_eq!(events, Vec::<Seen>::new());
+    assert_none(&written, GOAWAY);
+    let pongs = of(&written, PING);
+    assert_eq!(pongs.len(), 1);
+    assert!(pongs[0].has(ACK));
+    for (count, ends) in [(128, false), (129, true)] {
+        let (mut asking, _) = answered();
+        let (_, written) = feed_client_unconsumed(&mut asking, &small(count));
+        assert_eq!(
+            of(&written, GOAWAY)
+                .iter()
+                .map(Frame::code)
+                .collect::<Vec<_>>(),
+            if ends { vec![11] } else { Vec::new() },
+            "{count}"
+        );
+    }
 }
 
 // Ports h2 0.4.21: tests/h2-tests/tests/stream_states.rs send_data_after_headers_eos
