@@ -78,6 +78,7 @@ mod enforced;
 mod evidence;
 mod fill;
 mod fixtures;
+mod fresh_run;
 mod full;
 mod hardware;
 mod held;
@@ -717,7 +718,7 @@ fn manager_verb(verb: &str, rest: &[String]) -> Option<ExitCode> {
     Some(match verb {
         "service-manager" => exited(
             verb,
-            service_manager::asked(atomos_dbus::address::SYSTEM_BUS, rest),
+            service_manager::asked(atomos_dbus::address::SYSTEM_BUS, JOURNAL, rest),
         ),
         manager::OUT_OF_REACH => exited(verb, manager::out_of_reach(rest)),
         manager::REACHED => exited(verb, manager::reached(rest)),

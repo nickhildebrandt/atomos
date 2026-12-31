@@ -57,7 +57,7 @@
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use atomos_config::expectations::{derive, reading, wire as wired};
+use atomos_config::expectations::{derive, fresh_run, reading, wire as wired};
 use atomos_config::schema::journal::RETENTION;
 use atomos_journal::identity::{self, Read};
 use atomos_journal::message::time::{
@@ -352,6 +352,13 @@ const SET_FILE: &str = "/var/log/journal/$(cat /etc/machine-id)/system@\
 /// Microseconds in a day.
 const DAY: u64 = 86_400_000_000;
 
+/// The seconds within which the retention's unit comes to rest and runs
+/// once to its end, the one deadline of `service-manager run`: a run
+/// under way waited out, and the test's own -- each a reading of a
+/// journal of some megabytes, in under a second -- with a loaded host's
+/// minute, as testd gives a claim's script.
+const RUN_WITHIN: u32 = 60;
+
 /// The drop-in, in `/run` as `systemctl edit --runtime` writes one, that
 /// has the retention's unit keep the journal for other days.
 fn kept_for_by_its_unit() -> String {
@@ -363,8 +370,9 @@ fn kept_for_by_its_unit() -> String {
 /// its whole sandbox, as written -- or as written, where none: its result
 /// and its run's journal lines.
 ///
-/// The run's lines are its unit's after a cursor taken before the start
-/// ([`reading::run_of`]), its timer stopped so that no other run is among
+/// The run's lines are its unit's after the cursor `service-manager run`
+/// took once a run before had ended, just before its start ([`fresh_run`],
+/// [`reading::run_of`]), its timer stopped so that no other run is among
 /// them, read once journald has read the run's stream -- never by the
 /// run's invocation: the program writes its last lines as it ends, and a
 /// stream journald takes up only once the run has ended carries its unit
@@ -392,15 +400,28 @@ fn retained_by_its_unit(port: u16, root: &Path, days: Option<u64>) -> (String, S
              \"$*\" > {dropped} && systemctl daemon-reload"
         )
     });
+    // Started for a run of its own, begun after the drop-in -- a run its
+    // timer began before the timer was stopped is waited out, never
+    // joined (`service-manager run`, [`fresh_run`]) -- and the cursor its
+    // lines are read after said on a line of its own among the script's
+    // errors, whether or not the run ended well: a run that failed is read
+    // as well.
+    let started = fresh_run::started(&unit, RUN_WITHIN);
     let lines = as_root(
         port,
         root,
         &format!(
             "rm -f {dropped} && systemctl daemon-reload{changed} && systemctl cat {unit} | grep \
-             '^ExecStart=' >&2; cursor=$({}) || exit 1; systemctl start {unit}; {}",
-            reading::cursor(),
+             '^ExecStart=' >&2; {started}; printf 'cursor=%s\\n' \"$cursor\" >&2; {}",
             reading::read(&entries::arguments(&reading::run_of(&unit), &["_PID"])),
         ),
+    );
+    assert!(
+        lines
+            .lines()
+            .filter_map(|line| line.strip_prefix("cursor="))
+            .any(|cursor| !cursor.is_empty()),
+        "the retention's unit was not started for a run of its own:\n{lines}"
     );
     let result = as_root(port, root, &format!("systemctl show -P Result {unit}"));
     (result.trim().to_owned(), lines)
