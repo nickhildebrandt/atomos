@@ -55,7 +55,7 @@ use atomos_testkit::timeout::Timeout;
 use crate::acceptance::atomos_test::{its_steps_are_its_own, shared_with_every_test};
 use crate::acceptance::building::its_vault_opens;
 use crate::acceptance::record::every_file_beside_the_record_is_the_one_it_names;
-use crate::acceptance::vaulted::{ADMINISTRATOR_KEY, PASSPHRASE};
+use crate::acceptance::vaulted::{PASSPHRASE, administrator_key_file};
 use crate::common::administrator::admitted_at;
 use crate::common::summary::report_line;
 
@@ -289,16 +289,16 @@ impl CheckoutStep {
     }
 
     /// The step taken in the directory `at`, as the test's administrator
-    /// ([`ADMINISTRATOR_KEY`]), who confirms every question with `--yes`
+    /// ([`administrator_key_file`]), who confirms every question with `--yes`
     /// and types the passphrase of their key where the step asks it.
     fn taken(&self, at: &Path) {
         match self {
             Self::Admitted => {
-                admitted_at(Path::new(ADMINISTRATOR_KEY), at.as_os_str(), PASSPHRASE);
+                admitted_at(&administrator_key_file(), at.as_os_str(), PASSPHRASE);
             }
             Self::Atomos { words, typed } => {
                 let out = crate::common::atomos()
-                    .env("ATOMOS_ADMIN_KEY", ADMINISTRATOR_KEY)
+                    .env("ATOMOS_ADMIN_KEY", administrator_key_file())
                     .current_dir(at)
                     .args(["--yes"])
                     .args(words)
@@ -739,7 +739,7 @@ fn operated(
 }
 
 /// `atomos` asked in the project at its path as the test's administrator
-/// ([`ADMINISTRATOR_KEY`]), who confirms every question with `--yes` and
+/// ([`administrator_key_file`]), who confirms every question with `--yes` and
 /// types the passphrase of their key: how the test asks the one loop's
 /// questions ([`operated`]).
 struct AsAdministrator<'a>(&'a Path);
@@ -748,7 +748,7 @@ impl AsAdministrator<'_> {
     /// `atomos` with `words`, as the administrator, in the project.
     fn atomos(&self, words: &[&str]) -> atomos_testkit::run::Run {
         crate::common::atomos()
-            .env("ATOMOS_ADMIN_KEY", ADMINISTRATOR_KEY)
+            .env("ATOMOS_ADMIN_KEY", administrator_key_file())
             .current_dir(self.0)
             .args(["--yes"])
             .args(words)
@@ -876,7 +876,7 @@ fn checkout_built(
     };
     // The cap `capped` says, never that of whoever runs the tests.
     let run = crate::common::atomos()
-        .env("ATOMOS_ADMIN_KEY", ADMINISTRATOR_KEY)
+        .env("ATOMOS_ADMIN_KEY", administrator_key_file())
         .env_remove("ATOMOS_CACHE_SIZE")
         .current_dir(project)
         .args(["--yes"])

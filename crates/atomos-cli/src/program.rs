@@ -896,6 +896,29 @@ pub(crate) fn beside(configuration: &Path, ending: &str) -> PathBuf {
     configuration.with_extension(ending)
 }
 
+/// The directory a cache of made keys or seeds is kept in, `place` named
+/// for what it holds: the files of its set, in the order their maker makes
+/// them, and the revision of their form, digested into the name. A cache an
+/// older tree made of another set, or of another form, lies under another
+/// name and is never met: what one tree makes there, another never reads
+/// as a set it lacks a part of (the prober's keys once they were four, the
+/// acceptance tests' administrator key once it had a seed).
+#[must_use]
+pub fn named_for(place: &Path, holds: &[&str], revision: u32) -> PathBuf {
+    let mut what = format!("form {revision}\n");
+    for file in holds {
+        what.push_str(file);
+        what.push('\n');
+    }
+    let digest = atomos_cryptography::digest::content(what.as_bytes());
+    let mut name = place.as_os_str().to_owned();
+    name.push("-");
+    name.push(atomos_hexadecimal::encode(
+        digest.get(..8).unwrap_or(&digest),
+    ));
+    PathBuf::from(name)
+}
+
 /// `atomos init`, with what it is told.
 fn founded(arguments: &InitArguments, yes: bool, output: &Output) -> Result<(), Error> {
     init::init(
@@ -1146,10 +1169,63 @@ mod tests {
     use atomos_directories::{Base, Directories, Variable};
 
     use super::{
-        built, cache_root, cache_under, each_tested, findings_asked, one_machine_where_asked,
-        said_refused,
+        built, cache_root, cache_under, each_tested, findings_asked, named_for,
+        one_machine_where_asked, said_refused,
     };
     use crate::command_line::arguments::{Report, ReportFormat, a_cache_size};
+
+    /// A cache of made keys is named for its set and its form's revision:
+    /// the same set the same name, beside the place it names; another set
+    /// -- one key more, as the prober's when its second PCR policy key
+    /// came -- or another revision, another name, so a cache of the older
+    /// set is never taken for the newer. Technique: equivalence classes --
+    /// the same set, a set with one more file, the same set reordered, and
+    /// another revision. Oracle: specification (the name is the digest of
+    /// the set and the revision, in the order the maker makes them).
+    #[test]
+    fn a_cache_of_made_keys_is_named_for_its_set_and_its_form() {
+        let place = std::path::Path::new("/cache/prober/prober.atomos.keys");
+        let three = ["secure-boot-db.key", "secure-boot-db.crt", "pcr-policy.key"];
+        let four = [
+            "secure-boot-db.key",
+            "secure-boot-db.crt",
+            "pcr-policy.key",
+            "pcr-policy-ready.key",
+        ];
+        let named = named_for(place, &four, 1);
+        assert_eq!(
+            named,
+            named_for(place, &four, 1),
+            "the same set, the same name"
+        );
+        assert_eq!(named.parent(), place.parent(), "beside the place it names");
+        let name = named
+            .file_name()
+            .and_then(|name| name.to_str())
+            .expect("a name");
+        let digest = name
+            .strip_prefix("prober.atomos.keys-")
+            .expect("the place's name, then the digest");
+        assert_eq!(digest.len(), 16);
+        assert!(
+            digest.bytes().all(|byte| byte.is_ascii_hexdigit()),
+            "{name}"
+        );
+        assert_ne!(named, named_for(place, &three, 1), "a key more");
+        assert_ne!(named, named_for(place, &four, 2), "another form");
+        let reordered = [
+            "secure-boot-db.crt",
+            "secure-boot-db.key",
+            "pcr-policy.key",
+            "pcr-policy-ready.key",
+        ];
+        assert_ne!(
+            named,
+            named_for(place, &reordered, 1),
+            "another maker's order"
+        );
+        assert_ne!(named, place, "never the older name itself");
+    }
 
     /// What names one machine's -- `--output` its files, `--from-record` its
     /// record -- is refused where more than one machine is built, and taken

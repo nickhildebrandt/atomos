@@ -1468,7 +1468,7 @@ pub(crate) fn atomos_build(at: &Path, configuration: &str, settings: Option<&Pat
     signing_keys(&at.join("keys"));
     let source = keyed_in_its_project(at, configuration);
     let build = crate::common::atomos()
-        .env("ATOMOS_ADMIN_KEY", super::vaulted::ADMINISTRATOR_KEY)
+        .env("ATOMOS_ADMIN_KEY", super::vaulted::administrator_key_file())
         .args(["build".as_ref(), source.as_os_str()])
         .args(released::programs());
     let build = match settings {

@@ -389,7 +389,7 @@ pub(crate) fn atomos_test_command(
     let mut command = atomos_testkit::run::command(crate::common::released::alone());
     command
         .env(atomos_testkit::run::STATE_HOME, crate::common::state())
-        .env("ATOMOS_ADMIN_KEY", super::vaulted::ADMINISTRATOR_KEY)
+        .env("ATOMOS_ADMIN_KEY", super::vaulted::administrator_key_file())
         .env("ATOMOS_TEST_CLOCK", "real")
         .args(["test".as_ref(), image.as_os_str()])
         .args(["--cache".as_ref(), at.join("cache").as_os_str()])
@@ -415,7 +415,7 @@ pub(crate) fn atomos_test_run(
     // A command that needed nothing has stopped listening, which is no
     // failure of its: a run takes no unread input for one.
     let out = crate::common::atomos()
-        .env("ATOMOS_ADMIN_KEY", super::vaulted::ADMINISTRATOR_KEY)
+        .env("ATOMOS_ADMIN_KEY", super::vaulted::administrator_key_file())
         .env("ATOMOS_TEST_CLOCK", clock)
         .args(["test".as_ref(), image.as_os_str()])
         .args(["--cache".as_ref(), at.join("cache").as_os_str()])

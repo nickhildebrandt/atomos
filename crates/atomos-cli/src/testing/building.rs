@@ -346,10 +346,10 @@ fn own_cache(root: &Path, at: &Path) -> Result<PathBuf, Error> {
     Ok(cache)
 }
 
-/// The keys the prober `config` is built with, beside it in the cache:
-/// every build signs with a db key and two PCR policy keys (Q-405,
-/// decisions 0063 and 0065), and these are the prober's own, made the first time and
-/// kept with its build -- never the project's. The prober is no machine of
+/// The keys the prober `config` is built with, beside it in the cache
+/// ([`keys_beside`]): every build signs with a db key and two PCR policy
+/// keys (Q-405, decisions 0063 and 0065), and these are the prober's own,
+/// made the first time and kept with its build -- never the project's. The prober is no machine of
 /// the project: what the test boots of it is signed again with the run's
 /// own key ([`super::enrolling`]), and a test instrument signed with the
 /// project's db key would start on every machine that trusts it. Made
@@ -363,25 +363,16 @@ fn own_cache(root: &Path, at: &Path) -> Result<PathBuf, Error> {
 /// whole -- named, with the directory to remove, as nothing else holds
 /// these keys -- or one that cannot be made.
 fn own_keys(config: &Path) -> Result<PathBuf, Error> {
-    use crate::material::{
-        PCR_POLICY_KEY, PCR_POLICY_READY_KEY, SECURE_BOOT_CERTIFICATE, SECURE_BOOT_KEY,
-    };
-
-    let keys = crate::material::beside(config);
+    let keys = keys_beside(config);
     if std::fs::symlink_metadata(&keys).is_err() {
         made_whole(&keys)?;
     }
     crate::material::given(&keys, &[])
         .with_context(|| format!("reading the prober's keys in {}", keys.display()))?;
-    let missing: Vec<&str> = [
-        SECURE_BOOT_KEY,
-        SECURE_BOOT_CERTIFICATE,
-        PCR_POLICY_KEY,
-        PCR_POLICY_READY_KEY,
-    ]
-    .into_iter()
-    .filter(|file| std::fs::symlink_metadata(keys.join(file)).is_err())
-    .collect();
+    let missing: Vec<&str> = prober_keys()
+        .into_iter()
+        .filter(|file| std::fs::symlink_metadata(keys.join(file)).is_err())
+        .collect();
     if !missing.is_empty() {
         bail!(
             "{} holds no {}: not the set of keys the prober is built with. They are its own \
@@ -392,6 +383,38 @@ fn own_keys(config: &Path) -> Result<PathBuf, Error> {
         );
     }
     Ok(keys)
+}
+
+/// The files of the prober's set of keys, in the order [`made_whole`]
+/// makes them: the db key and its certificate
+/// ([`crate::material::secure_boot_made`]), then every PCR policy key of
+/// [`crate::material::PCR_POLICY_KEYS`], the list
+/// [`crate::material::pcr_policy_keys_made`] walks.
+fn prober_keys() -> Vec<&'static str> {
+    [
+        crate::material::SECURE_BOOT_KEY,
+        crate::material::SECURE_BOOT_CERTIFICATE,
+    ]
+    .into_iter()
+    .chain(crate::material::PCR_POLICY_KEYS)
+    .collect()
+}
+
+/// The revision of the form the prober's keys are made in: raised where a
+/// key of the set is made in another form under the same name, as a set
+/// of another file is named apart already.
+const PROBER_KEYS_FORM: u32 = 1;
+
+/// Where the prober `config`'s keys are kept: beside it, named for their
+/// set and its form ([`crate::program::named_for`]), so a cache an older
+/// tree made of another set -- three keys before the `ready` phase's PCR
+/// policy key came -- lies under another name and is never met.
+fn keys_beside(config: &Path) -> PathBuf {
+    crate::program::named_for(
+        &crate::material::beside(config),
+        &prober_keys(),
+        PROBER_KEYS_FORM,
+    )
 }
 
 /// The prober's keys made into a directory beside `keys` and renamed to
@@ -1553,7 +1576,11 @@ pub(super) mod tests {
             .expect("a directory of the test's own");
         let config = temporary.path().join("prober").join("prober.atomos.yaml");
         let keys = super::own_keys(&config).expect("made");
-        assert_eq!(keys, temporary.path().join("prober/prober.atomos.keys"));
+        assert_eq!(keys, super::keys_beside(&config));
+        assert_eq!(
+            keys.parent(),
+            Some(temporary.path().join("prober").as_path())
+        );
         let mode = |at: &std::path::Path| {
             std::fs::metadata(at).expect("there").permissions().mode() & 0o777
         };
@@ -1594,14 +1621,14 @@ pub(super) mod tests {
         );
         assert!(
             refused.starts_with(&format!(
-                "making the prober's keys in {}",
-                blocked.join("prober.atomos.keys.partial").display()
+                "making the prober's keys in {}.partial",
+                super::keys_beside(&blocked.join("prober.atomos.yaml")).display()
             )),
             "{refused}"
         );
         // Nor where anybody could have put a key: not one is written there.
         let open = temporary.path().join("open");
-        let keys = open.join("prober.atomos.keys");
+        let keys = super::keys_beside(&open.join("prober.atomos.yaml"));
         std::fs::create_dir_all(&keys).expect("made");
         std::fs::set_permissions(&keys, std::fs::Permissions::from_mode(0o777)).expect("open");
         let refused = format!(
@@ -1691,6 +1718,57 @@ pub(super) mod tests {
     }
 
     #[test]
+    fn a_cache_of_another_set_of_the_prober_s_keys_is_not_taken() {
+        // QA on cut 6 (cd96701f4ba, build22, 2026-12-31): the prober's keys
+        // a tree made before the `ready` phase's PCR policy key came -- three
+        // -- kept the name the next tree read four under, and every test of
+        // that cache stopped saying "holds no pcr-policy-ready.key". Technique:
+        // state transition -- a cache of the older set under the older name,
+        // and one of a set of three under the name such a set takes now, then
+        // the prober's keys asked. Oracle: specification (a cache is named
+        // for what it holds, `crate::program::named_for`): neither is taken
+        // nor touched, and the prober's four are made apart.
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-prober-older-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let config = temporary.path().join("prober.atomos.yaml");
+        let three = [
+            crate::material::SECURE_BOOT_KEY,
+            crate::material::SECURE_BOOT_CERTIFICATE,
+            crate::material::PCR_POLICY_KEY,
+        ];
+        let older = crate::material::beside(&config);
+        let of_three = crate::program::named_for(&older, &three, super::PROBER_KEYS_FORM);
+        for cache in [&older, &of_three] {
+            std::fs::create_dir(cache).expect("made");
+            for file in three {
+                std::fs::write(cache.join(file), b"an older tree's").expect("written");
+            }
+        }
+        let keys = super::own_keys(&config).expect("made apart");
+        assert!(keys != older && keys != of_three, "{}", keys.display());
+        crate::material::secure_boot(&keys, String::new).expect("the db key and its certificate");
+        crate::material::pcr_policy_keys(&keys).expect("both PCR policy keys");
+        for cache in [&older, &of_three] {
+            let mut held: Vec<String> = std::fs::read_dir(cache)
+                .expect("still there")
+                .map(|entry| {
+                    entry
+                        .expect("read")
+                        .file_name()
+                        .to_string_lossy()
+                        .into_owned()
+                })
+                .collect();
+            held.sort();
+            let mut was = three.map(str::to_owned).to_vec();
+            was.sort();
+            assert_eq!(held, was, "{}: untouched", cache.display());
+        }
+    }
+
+    #[test]
     fn the_prober_s_keys_are_a_whole_set_or_a_refusal_naming_what_to_remove() {
         // Review of f5fd66de, m2: a test stopped between two keys left half
         // a set, and every later build of the prober failed with advice
@@ -1701,8 +1779,8 @@ pub(super) mod tests {
             .tempdir()
             .expect("a directory of the test's own");
         let config = temporary.path().join("prober.atomos.yaml");
-        let keys = temporary.path().join("prober.atomos.keys");
-        let partial = temporary.path().join("prober.atomos.keys.partial");
+        let keys = super::keys_beside(&config);
+        let partial = std::path::PathBuf::from(format!("{}.partial", keys.display()));
         // A set a stopped test was making beside them is not used: taken
         // away, and the set made whole and put in place.
         std::fs::create_dir(&partial).expect("made");

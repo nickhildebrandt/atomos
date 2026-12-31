@@ -56,7 +56,7 @@ use super::building::{
 };
 use super::kept::machine_own;
 use super::slotted::{FLIPPED, Fitted, Slotted};
-use super::vaulted::{ADMINISTRATOR_KEY, PASSPHRASE, admitted, atomos_typed};
+use super::vaulted::{PASSPHRASE, administrator_key_file, admitted, atomos_typed};
 use super::vm::changed_in_its_project;
 use crate::common::administrator::atomos_typed_as;
 use crate::common::copied;
@@ -506,7 +506,7 @@ impl Publishing {
         let out = std::fs::File::create(&said).expect("where it says what it does");
         let mut child = atomos_testkit::run::command(crate::common::released::alone())
             .env("XDG_STATE_HOME", crate::common::state())
-            .env("ATOMOS_ADMIN_KEY", ADMINISTRATOR_KEY)
+            .env("ATOMOS_ADMIN_KEY", administrator_key_file())
             .arg("publish")
             .arg(machine)
             .args(crate::common::released::programs())
@@ -1063,7 +1063,7 @@ fn kept_as_published(keys: &Path, image: &Path, version: &str) {
 /// The acceptance tests' administrator's key, opened.
 fn administrator_key() -> atomos_vault::administrator::PrivateKey {
     atomos_vault::administrator::PrivateKey::read(
-        &std::fs::read_to_string(ADMINISTRATOR_KEY).expect("the administrator's key"),
+        &std::fs::read_to_string(administrator_key_file()).expect("the administrator's key"),
         &atomos_secret::SecretBox::new(Box::from(PASSPHRASE)),
     )
     .expect("opened")
