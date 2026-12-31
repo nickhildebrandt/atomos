@@ -39,6 +39,9 @@ enum Ready {
     /// A project with a plane whose recovery key admitted bert, beside
     /// anna and dora, whom ada admitted ([`with_a_recovery_use`]).
     Administered,
+    /// A project whose vault was put back from before its last write, as
+    /// `git checkout -- .` puts a folder back ([`with_a_vault_put_back`]).
+    PutBack,
 }
 
 /// A rehearsal: the command the surface names, the arguments after
@@ -185,6 +188,25 @@ const REHEARSALS: &[Rehearsal] = &[
         asks: true,
     },
     Rehearsal {
+        command: "atomos vault restore",
+        arguments: &["vault", "restore", "-n"],
+        ready: Ready::PutBack,
+        acting: None,
+        says: &["Vault would be restored", "Comes back pppoe-isp"],
+        asks: true,
+    },
+    Rehearsal {
+        command: "atomos vault accept",
+        arguments: &["vault", "accept", "-n"],
+        ready: Ready::PutBack,
+        acting: None,
+        says: &[
+            "Vault would be accepted",
+            "Kept as the last written the vault as it is",
+        ],
+        asks: false,
+    },
+    Rehearsal {
         command: "atomos ssh add",
         arguments: &["ssh", "add", "-n"],
         ready: Ready::Registered,
@@ -270,10 +292,12 @@ fn every_command_that_takes_dry_run_has_its_rehearsal_in_the_table() {
 fn every_rehearsal_asks_nothing_and_leaves_every_file_as_it_was() {
     let registered = with_a_register();
     let administered = with_a_recovery_use();
+    let put_back = with_a_vault_put_back();
     for rehearsal in REHEARSALS {
         let at: &Path = match rehearsal.ready {
             Ready::Registered => &registered,
             Ready::Administered => &administered,
+            Ready::PutBack => &put_back,
         };
         let key = rehearsal.acting.map_or_else(
             || common::administrator_key(at),
@@ -319,10 +343,12 @@ fn every_rehearsal_asks_nothing_and_leaves_every_file_as_it_was() {
 fn every_rehearsal_under_yes_at_a_terminal_refuses_where_its_run_would() {
     let registered = with_a_register();
     let administered = with_a_recovery_use();
+    let put_back = with_a_vault_put_back();
     for rehearsal in REHEARSALS {
         let at: &Path = match rehearsal.ready {
             Ready::Registered => &registered,
             Ready::Administered => &administered,
+            Ready::PutBack => &put_back,
         };
         let key = rehearsal.acting.map_or_else(
             || common::administrator_key(at),
@@ -508,6 +534,38 @@ fn with_a_recovery_use() -> Workspace {
         &[&words],
     );
     assert!(ok, "{said}");
+    at
+}
+
+/// The project of [`Ready::PutBack`]: `gw`, whose PPPoE password is the
+/// vault's `pppoe-isp`; ada, its one administrator, made the vault; the
+/// entry put in after; and the vault then put
+/// back as it was before that write, which this computer keeps a copy of
+/// (`atomos vault restore` puts the entry back, `atomos vault accept`
+/// keeps the vault as it is).
+fn with_a_vault_put_back() -> Workspace {
+    let at = common::vault::project_of_gw("rehearsed-put-back");
+    let (ok, said) = run(
+        &at,
+        &[
+            "admin",
+            "init",
+            "gw.atomos.yaml",
+            "ada",
+            "--mail=ada@example.org",
+        ],
+        &[PHRASE, PHRASE],
+    );
+    assert!(ok, "{said}");
+    let vault = at.join("atomos.project.vault");
+    let before = std::fs::read(&vault).expect("the vault ada made");
+    let (ok, said) = common::stored(
+        &at,
+        &["vault", "set", "gw.atomos.yaml", "pppoe-isp"],
+        (PHRASE, "hunter2"),
+    );
+    assert!(ok, "{said}");
+    std::fs::write(&vault, before).expect("put back");
     at
 }
 

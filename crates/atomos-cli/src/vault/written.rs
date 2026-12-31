@@ -544,8 +544,15 @@ pub(crate) fn restore(
     let vault = super::beside(project);
     let (written, text) = as_found(&vault)?;
     let standing = written.standing(project, text.as_deref())?;
-    if standing == Standing::InStep || rehearsal.dry_run {
+    if standing == Standing::InStep {
         said(output, &vault, &standing, rehearsal.dry_run);
+        return Ok(());
+    }
+    if rehearsal.dry_run {
+        // Refused where the run would be: the run asks for the passphrase
+        // of the administrator's key (CLI-055); the rehearsal asks nothing.
+        asking.ready(&super::opening_asks(project))?;
+        said(output, &vault, &standing, true);
         return Ok(());
     }
     super::asked_for_opening(project, asking)?;
