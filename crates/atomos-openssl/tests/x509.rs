@@ -250,7 +250,7 @@ proptest! {
         let read_names: Vec<String> = read
             .subject_alt_names()
             .map_or_else(Vec::new, |all| {
-                all.iter().filter_map(|name| name.dnsname().map(ToOwned::to_owned)).collect()
+                all.iter().filter_map(|name| name.dnsname().ok().flatten().map(ToOwned::to_owned)).collect()
             });
         prop_assert_eq!(read_names, names);
     }
@@ -296,6 +296,7 @@ fn every_object_type_is_shared() {
     };
     use atomos_openssl::stack::{Stack, StackRef};
     use atomos_openssl::string::{OpensslString, OpensslStringRef};
+    use atomos_openssl::x509::request::{X509AttributeRef, X509Req, X509ReqRef};
     use atomos_openssl::x509::store::{
         X509Store, X509StoreBuilder, X509StoreBuilderRef, X509StoreRef,
     };
@@ -366,6 +367,9 @@ fn every_object_type_is_shared() {
     shared::<GeneralName>();
     shared::<GeneralNameRef>();
     shared::<X509AlgorithmRef>();
+    shared::<X509Req>();
+    shared::<X509ReqRef>();
+    shared::<X509AttributeRef>();
     shared::<atomos_openssl::symm::Cipher>();
 }
 

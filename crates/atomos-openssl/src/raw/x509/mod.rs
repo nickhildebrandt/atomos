@@ -57,6 +57,7 @@ bitflags! {
 }
 
 pub mod extension;
+pub mod request;
 pub mod store;
 pub mod verify;
 
@@ -71,6 +72,22 @@ const NUL_INSIDE: &str = "a text with a NUL inside";
 /// more (RFC 5280, 4.2), which OpenSSL reads as no extension of its own.
 const EXTENSION_TWICE: Refusal =
     Refusal::Malformed("a certificate holding an extension twice or more");
+
+/// The refusal of a `dNSName` that holds a NUL or a byte past 0x7F, which
+/// no `IA5String` of RFC 5280 (4.2.1.6) does.
+const DNS_NOT_IA5: Refusal =
+    Refusal::Malformed("a DNS name holding a NUL or a byte past 0x7F, which no IA5String holds");
+
+/// The refusal of a `uniformResourceIdentifier` that holds a NUL or a byte
+/// past 0x7F, which no `IA5String` of RFC 5280 (4.2.1.6) does.
+const URI_NOT_IA5: Refusal =
+    Refusal::Malformed("a URI holding a NUL or a byte past 0x7F, which no IA5String holds");
+
+/// The refusal of an `rfc822Name` that holds a NUL or a byte past 0x7F,
+/// which no `IA5String` of RFC 5280 (4.2.1.6) does.
+const EMAIL_NOT_IA5: Refusal = Refusal::Malformed(
+    "an e-mail address holding a NUL or a byte past 0x7F, which no IA5String holds",
+);
 
 foreign_type_and_impl_send_sync! {
     type CType = ffi::X509_STORE_CTX;
@@ -1237,6 +1254,35 @@ impl X509ExtensionRef {
         // (`&ex->value`), not null, which lives with the extension.
         unsafe { Asn1OctetStringRef::from_ptr(data) }
     }
+
+    /// `X509_EXTENSION_get_object()` (`openssl/x509.h`): the extension's
+    /// object identifier.
+    #[doc(alias = "X509_EXTENSION_get_object")]
+    #[must_use]
+    pub fn object(&self) -> &Asn1ObjectRef {
+        // SAFETY: OS-3, OS-10: the extension is live for the borrow; its
+        // identifier, a required field, is not null and lives with it.
+        let object = unsafe { ffi::X509_EXTENSION_get_object(self.as_ptr()) };
+        // SAFETY: OS-10: a required field, not null as above, borrowed with what holds it.
+        unsafe { Asn1ObjectRef::from_ptr(object) }
+    }
+
+    to_der! {
+        /// `i2d_X509_EXTENSION()` (`openssl/x509.h`): the extension in DER,
+        /// an `Extension` of RFC 5280 (4.1): its identifier, whether it is
+        /// critical where it is, and its value.
+        ///
+        /// # Errors
+        ///
+        /// OpenSSL's error where it cannot encode the extension.
+        #[doc(alias = "i2d_X509_EXTENSION")]
+        to_der,
+        ffi::i2d_X509_EXTENSION
+    }
+}
+
+impl Stackable for X509Extension {
+    type StackType = ffi::stack_st_X509_EXTENSION;
 }
 
 impl fmt::Debug for X509ExtensionRef {
@@ -1614,14 +1660,18 @@ impl GeneralName {
         Ok(name)
     }
 
-    /// A DNS name.
+    /// A DNS name: refused where it holds a NUL or a byte past 0x7F, which
+    /// no `dNSName` does ([`ia5`]).
     fn new_dns(dns: &[u8]) -> Result<GeneralName, ErrorStack> {
+        let dns = ia5(dns, DNS_NOT_IA5)?;
         // SAFETY: OS-5: a DNS name is an IA5String (RFC 5280, 4.2.1.6).
         unsafe { GeneralName::new(ffi::GEN_DNS, ffi::V_ASN1_IA5STRING, dns) }
     }
 
-    /// A uniform resource identifier.
+    /// A uniform resource identifier: refused where it holds a NUL or a
+    /// byte past 0x7F, which no `uniformResourceIdentifier` does ([`ia5`]).
     fn new_uri(uri: &[u8]) -> Result<GeneralName, ErrorStack> {
+        let uri = ia5(uri, URI_NOT_IA5)?;
         // SAFETY: OS-5: a URI is an IA5String (RFC 5280, 4.2.1.6).
         unsafe { GeneralName::new(ffi::GEN_URI, ffi::V_ASN1_IA5STRING, uri) }
     }
@@ -1662,40 +1712,66 @@ impl GeneralNameRef {
         Some(unsafe { Asn1StringRef::from_ptr(string) }.as_slice())
     }
 
-    /// The text of an `IA5String` of the form `form`: ASCII, read as UTF-8
-    /// where it is; `None` where it is not.
-    fn ia5_string(&self, form: c_int) -> Option<&str> {
-        std::str::from_utf8(self.string(form)?).ok()
+    /// The text of an `IA5String` of the form `form`, where the name is of
+    /// that form: ASCII without a NUL, as RFC 5280 (4.2.1.6) writes each of
+    /// the three; `refused` where it holds a NUL or a byte past 0x7F, which
+    /// a reader would otherwise take for the name's end or a letter it is
+    /// not -- a certificate's or a request's name alike.
+    fn ia5_string(&self, form: c_int, refused: Refusal) -> Result<Option<&str>, ErrorStack> {
+        let Some(bytes) = self.string(form) else {
+            return Ok(None);
+        };
+        let text = ia5(bytes, refused)?;
+        // ASCII is UTF-8.
+        Ok(std::str::from_utf8(text).ok())
     }
 
-    /// The name's e-mail address, where it is an `rfc822Name`.
-    #[must_use]
-    pub(crate) fn email(&self) -> Option<&str> {
-        self.ia5_string(ffi::GEN_EMAIL)
+    /// `ASN1_STRING_get0_data()` and `ASN1_STRING_length()`
+    /// (`openssl/asn1.h`): the name's e-mail address, where it is an
+    /// `rfc822Name`.
+    ///
+    /// # Errors
+    ///
+    /// [`Refusal::Malformed`] where it holds a NUL or a byte past 0x7F.
+    #[doc(alias = "ASN1_STRING_get0_data")]
+    #[doc(alias = "ASN1_STRING_length")]
+    pub(crate) fn email(&self) -> Result<Option<&str>, ErrorStack> {
+        self.ia5_string(ffi::GEN_EMAIL, EMAIL_NOT_IA5)
     }
 
     /// `ASN1_STRING_get0_data()` and `ASN1_STRING_length()`
     /// (`openssl/asn1.h`): the name's DNS name, where it is a `dNSName`.
+    ///
+    /// # Errors
+    ///
+    /// [`Refusal::Malformed`] where it holds a NUL or a byte past 0x7F.
     #[doc(alias = "ASN1_STRING_get0_data")]
     #[doc(alias = "ASN1_STRING_length")]
-    #[must_use]
-    pub fn dnsname(&self) -> Option<&str> {
-        self.ia5_string(ffi::GEN_DNS)
+    pub fn dnsname(&self) -> Result<Option<&str>, ErrorStack> {
+        self.ia5_string(ffi::GEN_DNS, DNS_NOT_IA5)
     }
 
     /// `ASN1_STRING_get0_data()` and `ASN1_STRING_length()`
     /// (`openssl/asn1.h`): the name's URI, where it is a
     /// `uniformResourceIdentifier`.
+    ///
+    /// # Errors
+    ///
+    /// [`Refusal::Malformed`] where it holds a NUL or a byte past 0x7F.
+    #[doc(alias = "ASN1_STRING_get0_data")]
+    #[doc(alias = "ASN1_STRING_length")]
+    pub fn uri(&self) -> Result<Option<&str>, ErrorStack> {
+        self.ia5_string(ffi::GEN_URI, URI_NOT_IA5)
+    }
+
+    /// `ASN1_STRING_get0_data()` and `ASN1_STRING_length()`
+    /// (`openssl/asn1.h`): the name's address, where it is an
+    /// `iPAddress`: its bytes as written, four or sixteen in a
+    /// certificate's name (RFC 5280, 4.2.1.6).
     #[doc(alias = "ASN1_STRING_get0_data")]
     #[doc(alias = "ASN1_STRING_length")]
     #[must_use]
-    pub fn uri(&self) -> Option<&str> {
-        self.ia5_string(ffi::GEN_URI)
-    }
-
-    /// The name's address, 4 or 16 bytes, where it is an `iPAddress`.
-    #[must_use]
-    pub(crate) fn ipaddress(&self) -> Option<&[u8]> {
+    pub fn ipaddress(&self) -> Option<&[u8]> {
         self.string(ffi::GEN_IPADD)
     }
 
@@ -1719,14 +1795,37 @@ impl GeneralNameRef {
     }
 }
 
+/// `bytes`, where they are an `IA5String`'s as RFC 5280 (4.2.1.6) writes
+/// an alternative name's text: ASCII without a NUL; `refused` otherwise.
+fn ia5(bytes: &[u8], refused: Refusal) -> Result<&[u8], ErrorStack> {
+    if bytes.iter().all(|byte| (1..0x80).contains(byte)) {
+        Ok(bytes)
+    } else {
+        Err(ErrorStack::refused(refused))
+    }
+}
+
+/// A reader of a name's text in one of the three forms an `IA5String`
+/// holds.
+type Ia5Reader = fn(&GeneralNameRef) -> Result<Option<&str>, ErrorStack>;
+
 impl fmt::Debug for GeneralNameRef {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        if let Some(text) = self
-            .email()
-            .or_else(|| self.dnsname())
-            .or_else(|| self.uri())
-        {
-            return f.write_str(text);
+        let readers: [Ia5Reader; 3] = [
+            GeneralNameRef::email,
+            GeneralNameRef::dnsname,
+            GeneralNameRef::uri,
+        ];
+        for read in readers {
+            match read(self) {
+                Ok(Some(text)) => return f.write_str(text),
+                Ok(None) => {}
+                // A text no reader takes is shown escaped, never as it is.
+                Err(_) => {
+                    let bytes = self.string(self.form()).unwrap_or_default();
+                    return write!(f, "{}", bytes.escape_ascii());
+                }
+            }
         }
         let Some(address) = self.ipaddress() else {
             return f.write_str("(a name of another form)");
@@ -2040,10 +2139,12 @@ mod tests {
         assert!(root.subject_alt_names().is_none());
         let names = leaf.subject_alt_names().expect("alternative names");
         let names: Vec<_> = names.iter().collect();
-        assert_eq!(names[0].dnsname(), Some("example.org"));
-        assert_eq!(names[0].email(), None);
+        assert_eq!(names[0].dnsname().expect("IA5"), Some("example.org"));
+        assert_eq!(names[0].email().expect("IA5"), None);
+        assert_eq!(names[0].uri().expect("IA5"), None);
         assert_eq!(names[0].ipaddress(), None);
-        assert_eq!(names[1].uri(), Some("https://example.org/"));
+        assert_eq!(names[1].uri().expect("IA5"), Some("https://example.org/"));
+        assert_eq!(names[1].dnsname().expect("IA5"), None);
         assert_eq!(names[2].ipaddress(), Some(&[192, 0, 2, 1][..]));
         assert_eq!(
             format!("{names:?}"),
@@ -2058,7 +2159,8 @@ mod tests {
             let certificate = with_extension("2.5.29.17", value);
             let names = certificate.subject_alt_names().expect("alternative names");
             let name = names.iter().next().expect("a name");
-            (format!("{name:?}"), name.email().map(ToOwned::to_owned))
+            let email = name.email().expect("IA5").map(ToOwned::to_owned);
+            (format!("{name:?}"), email)
         };
         assert_eq!(
             shown(b"\x30\x05\x81\x03a@b"),
@@ -2072,7 +2174,71 @@ mod tests {
             shown(b"\x30\x04\x88\x02\x2a\x03").0,
             "(a name of another form)"
         );
-        assert_eq!(shown(b"\x30\x03\x82\x01\xff").0, "(a name of another form)");
+        // A text no IA5String holds is shown escaped, never as it is.
+        assert_eq!(shown(b"\x30\x03\x82\x01\xff").0, "\\xff");
+    }
+
+    /// Verifies: REQ-CRYPTO-291. Technique: boundary, partition. Oracle:
+    /// specification (RFC 5280, 4.2.1.6: a `dNSName`, a
+    /// `uniformResourceIdentifier` and an `rfc822Name` are each an
+    /// `IA5String`).
+    ///
+    /// A name of each IA5 form holding a NUL, or a byte past 0x7F -- the
+    /// first of a two-byte UTF-8 letter, 0xC3, and that letter whole -- is
+    /// refused by its form's words, never handed out; the last byte of
+    /// ASCII, 0x7F, and the first after the NUL are read. The same names
+    /// are refused where they are made.
+    #[test]
+    fn a_name_of_an_ia5_form_holding_a_nul_or_a_byte_past_ascii_is_refused() {
+        let certified = |tag: u8, text: &[u8]| {
+            let mut value = vec![0x30, u8::try_from(text.len() + 2).expect("short")];
+            value.extend_from_slice(&[tag, u8::try_from(text.len()).expect("short")]);
+            value.extend_from_slice(text);
+            with_extension("2.5.29.17", &value)
+        };
+        for text in [&b"a\x00b.test"[..], b"\xc3", b"caf\xc3\xa9.test", b"\x80"] {
+            for (tag, words) in [
+                (0x82, "a DNS name holding a NUL or a byte past 0x7F"),
+                (0x86, "a URI holding a NUL or a byte past 0x7F"),
+                (0x81, "an e-mail address holding a NUL or a byte past 0x7F"),
+            ] {
+                let certificate = certified(tag, text);
+                let names = certificate.subject_alt_names().expect("alternative names");
+                let name = names.iter().next().expect("a name");
+                let read = match tag {
+                    0x82 => name.dnsname().map(|_| ()),
+                    0x86 => name.uri().map(|_| ()),
+                    _ => name.email().map(|_| ()),
+                };
+                let refused = read.expect_err("refused");
+                assert!(
+                    matches!(refused.refusal(), Some(Refusal::Malformed(said)) if said.starts_with(words)),
+                    "{text:?}: {}",
+                    atomos_error::said(&refused)
+                );
+                assert!(!format!("{name:?}").contains('\0'), "{name:?}");
+            }
+        }
+        for text in [&b"\x01"[..], b"\x7f", b"a.test"] {
+            let certificate = certified(0x82, text);
+            let names = certificate.subject_alt_names().expect("alternative names");
+            let name = names.iter().next().expect("a name");
+            assert_eq!(name.dnsname().expect("IA5").map(str::as_bytes), Some(text));
+        }
+        for made in [
+            GeneralName::new_dns(b"a\x00b.test"),
+            GeneralName::new_dns("caf\u{e9}.test".as_bytes()),
+            GeneralName::new_uri(b"spiffe://a\x00b"),
+            GeneralName::new_uri(b"\xc3"),
+        ] {
+            let refused = made.expect_err("refused");
+            assert!(
+                matches!(refused.refusal(), Some(Refusal::Malformed(_))),
+                "{}",
+                atomos_error::said(&refused)
+            );
+        }
+        assert!(crate::error::ErrorStack::get().errors().is_empty());
     }
 
     /// A root without the extension says none; a leaf of both handshakes
@@ -2160,8 +2326,8 @@ mod tests {
         let manufacturer = Asn1Object::from_str("2.23.133.2.1").expect("an identifier");
         assert_eq!(*entries[0].object(), *manufacturer);
         assert_eq!(entries[0].data().to_string().expect("text"), "AB");
-        assert_eq!(names[0].dnsname(), None);
-        assert_eq!(names[1].dnsname(), Some("a"));
+        assert_eq!(names[0].dnsname().expect("an IA5 name or none"), None);
+        assert_eq!(names[1].dnsname().expect("an IA5 name"), Some("a"));
         assert!(names[1].directory_name().is_none());
     }
 
