@@ -20,14 +20,16 @@ use atomos_error::said;
 use crate::claim::Claim;
 use running::{dated, output_of};
 
-pub(crate) use atomos_test_world::answer::Said;
+pub(crate) use atomos_test_world::answer::{Outcome, Said};
 pub(crate) use atomos_test_world::patience::PATIENCE;
+pub(crate) use failing::Failing;
 pub(crate) use running::{
-    Ran, Running, WEIGHED, output_within, ran_once, start, talk_to, weighed_run, weighing,
+    Ran, Running, Unran, WEIGHED, output_within, ran_once, start, talk_to, weighed_run, weighing,
 };
 
 mod attack;
 mod command;
+mod failing;
 mod password;
 mod running;
 
@@ -42,8 +44,24 @@ pub(crate) enum Answer {
     /// It agrees, and this is what was measured while it was asked: said
     /// beside the answer, which is `ok`.
     Measured(String),
-    /// It does not, and this is what it said instead.
+    /// It does not: what was asked answered, and this is what it said
+    /// instead -- another answer ([`Outcome::Otherwise`]).
     Failed(String),
+    /// It does not: what was asked turned the asker away -- a connection
+    /// reset or refused, an error in place of an answer -- and this is what
+    /// came ([`Outcome::Refused`]).
+    Refused(String),
+    /// It does not: nothing came back within the asker's patience, and this
+    /// is what was waited for ([`Outcome::Silent`]).
+    Silent(String),
+    /// It does not: the service it is about is not running, and this is
+    /// what was found of it ([`Outcome::Stopped`]).
+    Stopped(String),
+    /// It was not asked -- the one asking could not: no wire on the
+    /// network, a line it could not read -- and this is why: failed, as
+    /// whatever nobody asked is, with no outcome of the claim's, which a
+    /// breaking run takes for no sign of a fault (M3.226).
+    Unasked(String),
     /// A value the claim expects held to the one the machine holds: the
     /// answer `ok` or `failed` as they agree, said with both values apart
     /// from why (`docs/boot/testd.md`, "What it says").
@@ -90,7 +108,12 @@ impl Answer {
         match self {
             Self::Ok(_) | Self::Measured(_) => "ok",
             Self::Compared(compared) if compared.holds => "ok",
-            Self::Failed(_) | Self::Compared(_) => "failed",
+            Self::Failed(_)
+            | Self::Refused(_)
+            | Self::Silent(_)
+            | Self::Stopped(_)
+            | Self::Unasked(_)
+            | Self::Compared(_) => "failed",
             Self::Elsewhere(_) => "elsewhere",
             Self::Unbuilt(_) => "unbuilt",
             Self::Unjudged(_) => "unjudged",
@@ -102,7 +125,34 @@ impl Answer {
         match self {
             Self::Ok(_) | Self::Measured(_) => true,
             Self::Compared(compared) => compared.holds,
-            Self::Failed(_) | Self::Elsewhere(_) | Self::Unbuilt(_) | Self::Unjudged(_) => false,
+            Self::Failed(_)
+            | Self::Refused(_)
+            | Self::Silent(_)
+            | Self::Stopped(_)
+            | Self::Unasked(_)
+            | Self::Elsewhere(_)
+            | Self::Unbuilt(_)
+            | Self::Unjudged(_) => false,
+        }
+    }
+
+    /// How it failed, where it failed: the outcome a breaking run holds to
+    /// the one its breaker plants (M3.226). None where it holds, was
+    /// not asked, is asked elsewhere or is about what is not built.
+    pub(crate) fn outcome(&self) -> Option<Outcome> {
+        match self {
+            Self::Failed(_) => Some(Outcome::Otherwise),
+            Self::Compared(compared) if !compared.holds => Some(Outcome::Otherwise),
+            Self::Refused(_) => Some(Outcome::Refused),
+            Self::Silent(_) => Some(Outcome::Silent),
+            Self::Stopped(_) => Some(Outcome::Stopped),
+            Self::Ok(_)
+            | Self::Measured(_)
+            | Self::Compared(_)
+            | Self::Unasked(_)
+            | Self::Elsewhere(_)
+            | Self::Unbuilt(_)
+            | Self::Unjudged(_) => None,
         }
     }
 
@@ -115,9 +165,14 @@ impl Answer {
     pub(crate) fn detail(&self) -> &str {
         match self {
             Self::Ok(_) => "",
-            Self::Failed(why) | Self::Unbuilt(why) | Self::Unjudged(why) | Self::Measured(why) => {
-                why
-            }
+            Self::Failed(why)
+            | Self::Refused(why)
+            | Self::Silent(why)
+            | Self::Stopped(why)
+            | Self::Unasked(why)
+            | Self::Unbuilt(why)
+            | Self::Unjudged(why)
+            | Self::Measured(why) => why,
             Self::Compared(compared) => &compared.why,
             Self::Elsewhere(why) => why,
         }
@@ -130,6 +185,10 @@ impl Answer {
             Self::Ok(_)
             | Self::Measured(_)
             | Self::Failed(_)
+            | Self::Refused(_)
+            | Self::Silent(_)
+            | Self::Stopped(_)
+            | Self::Unasked(_)
             | Self::Elsewhere(_)
             | Self::Unbuilt(_)
             | Self::Unjudged(_) => None,
@@ -146,6 +205,10 @@ impl Answer {
             Self::Compared(compared) if compared.holds => Some(value(&compared.found)),
             Self::Compared(_)
             | Self::Failed(_)
+            | Self::Refused(_)
+            | Self::Silent(_)
+            | Self::Stopped(_)
+            | Self::Unasked(_)
             | Self::Elsewhere(_)
             | Self::Unbuilt(_)
             | Self::Unjudged(_) => None,
@@ -200,6 +263,7 @@ impl Answer {
             )),
             raw: self.raw(),
             at: Some(at),
+            outcome: self.outcome(),
             ..answer::Answer::new(speaker, verdict, &claim.id, &claim.origin)
         }
         .written()
@@ -237,6 +301,55 @@ pub(crate) fn now() -> u64 {
         .map_or(0, |since| {
             u64::try_from(since.as_millis()).unwrap_or(u64::MAX)
         })
+}
+
+impl Answer {
+    /// The failure an error of the system, of `kind`, makes of a claim,
+    /// `why` what it says (M3.226): a refusal where the system or the
+    /// one asked turned the asker away -- permission denied, a connection
+    /// refused, reset or aborted, a host or network said unreachable --, no
+    /// answer where nothing came within the asker's patience -- a read or
+    /// a connection that timed out --, and another answer otherwise: a file
+    /// that is not there among them.
+    pub(crate) fn failed_by(kind: std::io::ErrorKind, why: String) -> Self {
+        Failing::of(Some(kind), why).answer()
+    }
+
+    /// The same answer, what it says said again by `say`: a failure keeps
+    /// how it failed where the one who asked says what it was asking.
+    pub(crate) fn reworded(self, say: impl FnOnce(&str) -> String) -> Self {
+        match self {
+            Self::Measured(why) => Self::Measured(say(&why)),
+            Self::Failed(why) => Self::Failed(say(&why)),
+            Self::Refused(why) => Self::Refused(say(&why)),
+            Self::Silent(why) => Self::Silent(say(&why)),
+            Self::Stopped(why) => Self::Stopped(say(&why)),
+            Self::Unasked(why) => Self::Unasked(say(&why)),
+            Self::Unbuilt(why) => Self::Unbuilt(say(&why)),
+            Self::Unjudged(why) => Self::Unjudged(say(&why)),
+            Self::Compared(mut compared) => {
+                compared.why = say(&compared.why);
+                Self::Compared(compared)
+            }
+            unsaid @ (Self::Ok(_) | Self::Elsewhere(_)) => unsaid,
+        }
+    }
+}
+
+/// A claim about something not built yet, `claim`: why it is not, and the
+/// claim inside it -- none where it is no such claim, or holds none.
+pub(crate) fn unbuilt(claim: &Claim) -> Option<(&str, Claim)> {
+    match &claim.fields[..] {
+        [why, inner, rest @ ..] if claim.kind == "unbuilt" => Some((
+            why.as_str(),
+            Claim {
+                kind: inner.clone(),
+                fields: rest.to_vec(),
+                ..claim.clone()
+            },
+        )),
+        _ => None,
+    }
 }
 
 /// Ask the machine about one claim.
@@ -325,19 +438,14 @@ pub(crate) fn asked(claim: &Claim, asking: &Asking) -> Answer {
     // A claim about something not built yet is asked all the same: where it
     // holds it holds, and where it does not it is not built, not failed.
     if kind == "unbuilt" {
-        let [why, inner, rest @ ..] = &claim.fields[..] else {
+        let Some((why, inside)) = unbuilt(claim) else {
             return Answer::Failed("an unbuilt claim with no claim inside it".to_owned());
-        };
-        let inside = Claim {
-            kind: inner.clone(),
-            fields: rest.to_vec(),
-            ..claim.clone()
         };
         let answer = asked(&inside, asking);
         return if answer.holds() {
             answer
         } else {
-            Answer::Unbuilt(why.clone())
+            Answer::Unbuilt(why.to_owned())
         };
     }
 
@@ -448,8 +556,9 @@ fn type_of(found: &std::fs::Metadata) -> &'static str {
 /// Whether the file at `path` holds `expected`, its contents trimmed: the
 /// value found its raw answer, or compared with the one expected.
 fn equals(path: &str, expected: &str) -> Answer {
-    let Some(found) = read(path) else {
-        return missing(path);
+    let found = match read(path) {
+        Ok(found) => found,
+        Err(error) => return unread(path, &error),
     };
     let found = found.trim();
     if found == expected {
@@ -468,8 +577,9 @@ fn equals(path: &str, expected: &str) -> Answer {
 /// and digest, its raw answer -- never its text, which may hold a secret
 /// beside the needle.
 fn contains(path: &str, needle: &str) -> Answer {
-    let Some(found) = read(path) else {
-        return missing(path);
+    let found = match read(path) {
+        Ok(found) => found,
+        Err(error) => return unread(path, &error),
     };
     if found.contains(needle) {
         Answer::Ok(content(&found))
@@ -488,7 +598,7 @@ fn about_a_file(kind: &str, fields: &[&str]) -> Option<Answer> {
         // Asked of the filesystem itself: a link is what it is, not what it
         // points at.
         ("path-is", [path, kind]) => match std::fs::symlink_metadata(path) {
-            Err(_) => missing(path),
+            Err(error) => unread(path, &error),
             Ok(found) => {
                 let is = match *kind {
                     "anything" => true,
@@ -514,20 +624,21 @@ fn about_a_file(kind: &str, fields: &[&str]) -> Option<Answer> {
                     Answer::Failed(format!("{path} points at {target:?}"))
                 }
             }
-            Err(error) => {
-                Answer::Failed(format!("{path} is not a symbolic link: {}", said(&error)))
-            }
+            Err(error) => Answer::failed_by(
+                error.kind(),
+                format!("{path} is not a symbolic link: {}", said(&error)),
+            ),
         },
 
         ("file-mode", [path, bits]) => match mode(path) {
-            None => missing(path),
-            Some(found) if format!("{found:o}") == *bits => Answer::Ok(value(format!("{found:o}"))),
-            Some(found) => Answer::Failed(format!("{path} is {found:o}, not {bits}")),
+            Err(error) => unread(path, &error),
+            Ok(found) if format!("{found:o}") == *bits => Answer::Ok(value(format!("{found:o}"))),
+            Ok(found) => Answer::Failed(format!("{path} is {found:o}, not {bits}")),
         },
 
         ("file-owner", [path, owner]) => match owner_of(path) {
-            None => missing(path),
-            Some((uid, _)) => named(uid, Database::Passwd, owner, path, "owned by"),
+            Err(error) => unread(path, &error),
+            Ok((uid, _)) => named(uid, Database::Passwd, owner, path, "owned by"),
         },
 
         ("file-acl", [path, entry]) => acl_holds(path, entry),
@@ -535,8 +646,8 @@ fn about_a_file(kind: &str, fields: &[&str]) -> Option<Answer> {
         ("password-locked", [account]) => password::locked(Path::new(password::SHADOW), account),
 
         ("file-group", [path, group]) => match owner_of(path) {
-            None => missing(path),
-            Some((_, gid)) => named(gid, Database::Group, group, path, "in group"),
+            Err(error) => unread(path, &error),
+            Ok((_, gid)) => named(gid, Database::Group, group, path, "in group"),
         },
 
         ("no-private-keys", [root, own @ ..]) => match private_key_under(Path::new(root), own) {
@@ -549,7 +660,7 @@ fn about_a_file(kind: &str, fields: &[&str]) -> Option<Answer> {
             ))),
             // What could not be looked at is not something that was seen to
             // hold no key.
-            Err(why) => Answer::Failed(why),
+            Err(unseen) => unseen,
         },
 
         ("no-log-files", [root, excused @ ..]) => match logs_under(Path::new(root), excused) {
@@ -569,7 +680,7 @@ fn about_a_file(kind: &str, fields: &[&str]) -> Option<Answer> {
                 ))
             }
             // What could not be looked at was not seen to hold no log.
-            Err(why) => Answer::Failed(why),
+            Err(unseen) => unseen,
         },
 
         ("timezone", [zone]) => in_this_zone(zone),
@@ -601,7 +712,7 @@ fn about_a_command(kind: &str, fields: &[&str]) -> Option<Answer> {
 
     let ran = match output_of(argv) {
         Ok(ran) => ran,
-        Err(why) => return Some(Answer::Failed(why)),
+        Err(why) => return Some(why.into()),
     };
     // Nor is what a journal read that left a file out did not print, read
     // every time: the line may be in the file it skipped.
@@ -654,7 +765,7 @@ fn about_the_room(kind: &str, fields: &[&str]) -> Option<Answer> {
             "the memory available".to_owned(),
             bytes,
             bound,
-            available_memory(Path::new("/proc/meminfo")),
+            available_memory(Path::new("/proc/meminfo")).map_err(Answer::Failed),
         ),
         ("space-available", [path, bytes, bound]) => (
             format!("the space free at {path}"),
@@ -662,7 +773,9 @@ fn about_the_room(kind: &str, fields: &[&str]) -> Option<Answer> {
             bound,
             atomos_syscall::fs::statvfs(*path)
                 .map(|room| room.f_bavail.saturating_mul(room.f_frsize))
-                .map_err(|error| format!("{path}: {}", said(&error))),
+                .map_err(|error| {
+                    Answer::failed_by(error.kind(), format!("{path}: {}", said(&error)))
+                }),
         ),
         _ => return None,
     };
@@ -672,7 +785,7 @@ fn about_the_room(kind: &str, fields: &[&str]) -> Option<Answer> {
         )));
     };
     Some(match found {
-        Err(why) => Answer::Failed(why),
+        Err(failed) => failed,
         Ok(found) if (found >= bytes) == at_least.at_least() => {
             Answer::Ok(value(found.to_string()))
         }
@@ -752,7 +865,7 @@ fn refused(needle: &str, argv: &[&str]) -> Answer {
             heard(&ran.said),
             command(argv)
         )),
-        Err(why) => Answer::Failed(why),
+        Err(why) => why.into(),
     }
 }
 
@@ -768,8 +881,10 @@ fn about_the_clock(kind: &str, fields: &[&str]) -> Option<Answer> {
         )));
     };
     Some(
-        asked_for_the_time(std::net::SocketAddrV4::new(address, NTP))
-            .map_or_else(Answer::Failed, Answer::Ok),
+        match asked_for_the_time(std::net::SocketAddrV4::new(address, NTP)) {
+            Ok(raw) => Answer::Ok(raw),
+            Err(unanswered) => unanswered.answer(),
+        },
     )
 }
 
@@ -786,10 +901,15 @@ const ANSWER_WITHIN: std::time::Duration = std::time::Duration::from_secs(2);
 /// tells its answer from any other packet (RFC 5905, 8). Whether the clock is
 /// synchronised is not asked -- one with nobody to ask yet answers all the
 /// same, and says so in its answer, whose leap indicator, stratum and length
-/// are its raw answer.
-pub(crate) fn asked_for_the_time(server: std::net::SocketAddrV4) -> Result<Said, String> {
+/// are its raw answer. Where it does not answer so, the failed answer says
+/// how: no answer within [`ANSWER_WITHIN`], a refusal -- the port said
+/// unreachable --, or another answer than a server's to this request.
+pub(crate) fn asked_for_the_time(server: std::net::SocketAddrV4) -> Result<Said, Failing> {
     let asking = |what: &str, error: std::io::Error| {
-        format!("asking {server} for the time: {what}: {}", said(&error))
+        Failing::of(
+            Some(error.kind()),
+            format!("asking {server} for the time: {what}: {}", said(&error)),
+        )
     };
     let socket = std::net::UdpSocket::bind((std::net::Ipv4Addr::UNSPECIFIED, 0))
         .map_err(|error| asking("a socket to ask from", error))?;
@@ -822,22 +942,30 @@ pub(crate) fn asked_for_the_time(server: std::net::SocketAddrV4) -> Result<Said,
     let mut answer = [0_u8; 512];
     let length = atomos_cryptography::tls::Uninterrupted::new(&socket, ANSWER_WITHIN)
         .received(|socket| socket.recv(&mut answer))
-        .map_err(|error| asking("no answer", error))?;
+        .map_err(|error| asking("its answer", error))?;
     let answer = &answer[..length];
     if answer.len() < request.len() {
-        return Err(format!(
-            "{server} answered with {length} bytes, which is not a time"
+        return Err(Failing::new(
+            Outcome::Otherwise,
+            format!("{server} answered with {length} bytes, which is not a time"),
         ));
     }
     if answer[0] & 0b111 != 4 {
-        return Err(format!(
-            "{server} answered in mode {}, which is not a server's",
-            answer[0] & 0b111
+        return Err(Failing::new(
+            Outcome::Otherwise,
+            format!(
+                "{server} answered in mode {}, which is not a server's",
+                answer[0] & 0b111
+            ),
         ));
     }
     if answer[24..32] != origin {
-        return Err(format!(
-            "{server} answered, and not this request: its origin is not the time it was asked at"
+        return Err(Failing::new(
+            Outcome::Otherwise,
+            format!(
+                "{server} answered, and not this request: its origin is not the time it was \
+                 asked at"
+            ),
         ));
     }
     Ok(value(format!(
@@ -992,17 +1120,26 @@ fn missing(path: &str) -> Answer {
     Answer::Failed(format!("{path} is not there"))
 }
 
-/// A file's contents, as text, or nothing if it cannot be read.
-fn read(path: &str) -> Option<String> {
-    std::fs::read(path)
-        .ok()
-        .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
+/// What a claim of a path says where the path could not be read, as
+/// `error` says: not there, where it is not -- nor is a path beneath a
+/// file --; otherwise that it could not be read, refused where the system
+/// denied it ([`Answer::failed_by`]).
+fn unread(path: &str, error: &std::io::Error) -> Answer {
+    match error.kind() {
+        std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory => missing(path),
+        kind => Answer::failed_by(kind, format!("{path} could not be read: {}", said(error))),
+    }
+}
+
+/// A file's contents, as text, or why it cannot be read.
+fn read(path: &str) -> Result<String, std::io::Error> {
+    std::fs::read(path).map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
 }
 
 /// The permission bits of a path, without its file type.
-fn mode(path: &str) -> Option<u32> {
+fn mode(path: &str) -> Result<u32, std::io::Error> {
     use std::os::unix::fs::PermissionsExt as _;
-    Some(std::fs::metadata(path).ok()?.permissions().mode() & 0o7777)
+    Ok(std::fs::metadata(path)?.permissions().mode() & 0o7777)
 }
 
 /// Where the kernel keeps a path's access control list.
@@ -1011,7 +1148,7 @@ pub(crate) const ACL: &str = "system.posix_acl_access";
 /// Whether a path's access control list holds this entry.
 fn acl_holds(path: &str, entry: &str) -> Answer {
     match acl_of(path) {
-        Err(why) => Answer::Failed(why),
+        Err(failed) => failed,
         Ok(entries) if entries.iter().any(|held| held == entry) => {
             Answer::Ok(value(entries.join(",")))
         }
@@ -1026,16 +1163,23 @@ fn acl_holds(path: &str, entry: &str) -> Answer {
 }
 
 /// A path's access control list, an entry each as `getfacl` writes it --
-/// none where it has none.
-fn acl_of(path: &str) -> Result<Vec<String>, String> {
+/// none where it has none --, or the failed answer of why it cannot be
+/// read: refused where the system denied it ([`Answer::failed_by`]).
+fn acl_of(path: &str) -> Result<Vec<String>, Answer> {
     match atomos_syscall::fs::getxattr(path, ACL) {
-        Ok(value) => entries(&value)
-            .ok_or_else(|| format!("{path}'s access control list is not one the kernel writes")),
+        Ok(value) => entries(&value).ok_or_else(|| {
+            Answer::Failed(format!(
+                "{path}'s access control list is not one the kernel writes"
+            ))
+        }),
         Err(atomos_syscall_process::Errno::NODATA) => Ok(Vec::new()),
-        Err(atomos_syscall_process::Errno::NOENT) => Err(format!("{path} is not there")),
-        Err(error) => Err(format!(
-            "{path}'s access control list cannot be read: {}",
-            said(&error)
+        Err(atomos_syscall_process::Errno::NOENT) => Err(missing(path)),
+        Err(error) => Err(Answer::failed_by(
+            error.kind(),
+            format!(
+                "{path}'s access control list cannot be read: {}",
+                said(&error)
+            ),
         )),
     }
 }
@@ -1077,7 +1221,7 @@ fn entries(value: &[u8]) -> Option<Vec<String>> {
 
 /// The name an account database gives an id, if it gives one.
 pub(crate) fn name_in(database: Database, id: u32) -> Option<String> {
-    name_among(database, &read(database.path())?, id)
+    name_among(database, &read(database.path()).ok()?, id)
 }
 
 /// The name the database's text `contents` gives an id: that of its first
@@ -1089,11 +1233,11 @@ fn name_among(database: Database, contents: &str, id: u32) -> Option<String> {
         .map(|identity| identity.name.to_owned())
 }
 
-/// The numeric owner and group of a path.
-fn owner_of(path: &str) -> Option<(u32, u32)> {
+/// The numeric owner and group of a path, or why they cannot be read.
+fn owner_of(path: &str) -> Result<(u32, u32), std::io::Error> {
     use std::os::unix::fs::MetadataExt as _;
-    let metadata = std::fs::metadata(path).ok()?;
-    Some((metadata.uid(), metadata.gid()))
+    let metadata = std::fs::metadata(path)?;
+    Ok((metadata.uid(), metadata.gid()))
 }
 
 /// Whether a numeric id is the one the named account or group has.
@@ -1105,7 +1249,7 @@ fn owner_of(path: &str) -> Option<(u32, u32)> {
 /// took it as it was, whether or not anything names it.
 fn named(id: u32, database: Database, wanted: &str, path: &str, relation: &str) -> Answer {
     let owner = Owner { id, path, relation };
-    owner.judged(database, read(database.path()).as_deref(), wanted)
+    owner.judged(database, read(database.path()).ok().as_deref(), wanted)
 }
 
 /// A path's owner or group as the file system gives it: its id, the path
@@ -1198,12 +1342,12 @@ fn id_kept() -> Answer {
         Ok(printed) => printed,
         Err(why) => return Answer::Failed(why),
     };
-    match std::fs::read_to_string("/etc/machine-id") {
+    match read("/etc/machine-id") {
         Ok(id) => kept_as_said(&journal, id.trim()),
-        Err(error) => Answer::Failed(format!(
-            "/etc/machine-id could not be read: {}",
-            said(&error)
-        )),
+        Err(error) => Answer::failed_by(
+            error.kind(),
+            format!("/etc/machine-id could not be read: {}", said(&error)),
+        ),
     }
 }
 
@@ -1339,7 +1483,9 @@ fn printed(argv: &[&str], what: &dyn std::fmt::Display) -> Result<String, Answer
             "{what} could not be read: {}",
             ran.status
         ))),
-        Err(why) => Err(Answer::Failed(format!("{what} could not be read: {why}"))),
+        Err(why) => {
+            Err(Answer::from(why).reworded(|why| format!("{what} could not be read: {why}")))
+        }
     }
 }
 
@@ -1433,14 +1579,8 @@ const NOT_THE_IMAGE: &[&str] = &["/proc", "/sys", "/dev", "/run"];
 /// [`holds_a_private_key`]). A directory or a file that cannot be read is an
 /// answer of its own: what could not be looked at was not seen to hold no
 /// key, and a claim about it is not a pass.
-fn private_key_under(root: &Path, own: &[&str]) -> Result<Looked, String> {
-    let unreadable = |path: &Path, error: std::io::Error| {
-        format!(
-            "{} could not be looked at: {}",
-            path.display(),
-            said(&error)
-        )
-    };
+fn private_key_under(root: &Path, own: &[&str]) -> Result<Looked, Answer> {
+    let unreadable = |path: &Path, error: std::io::Error| unlooked(path, &error);
     let mut files_seen = 0_usize;
     let mut left = vec![root.to_path_buf()];
     while let Some(directory) = left.pop() {
@@ -1547,14 +1687,8 @@ fn in_walking_order(
 /// and neither is a link -- `README`, which points at systemd's documentation,
 /// or a log that is a link to `/dev/null` -- and links are not followed.
 /// Beside them, how many directories were walked.
-fn logs_under(root: &Path, excused: &[&str]) -> Result<(Vec<String>, usize), String> {
-    let unreadable = |path: &Path, error: std::io::Error| {
-        format!(
-            "{} could not be looked at: {}",
-            path.display(),
-            said(&error)
-        )
-    };
+fn logs_under(root: &Path, excused: &[&str]) -> Result<(Vec<String>, usize), Answer> {
+    let unreadable = |path: &Path, error: std::io::Error| unlooked(path, &error);
     let excused = |path: &Path| {
         excused
             .iter()
@@ -1604,6 +1738,16 @@ fn holds_a_private_key(path: &Path) -> Result<bool, std::io::Error> {
         file.take(TEXT_LIMIT).read_to_end(&mut contents)?;
     }
     Ok(atomos_secret_patterns::private_key_in_file(&contents).is_some())
+}
+
+/// What a walk of a tree answers where `path` in it could not be looked at,
+/// as `error` says: what could not be looked at was seen to hold nothing by
+/// nobody -- refused where the system denied it ([`Answer::failed_by`]).
+fn unlooked(path: &Path, error: &std::io::Error) -> Answer {
+    Answer::failed_by(
+        error.kind(),
+        format!("{} could not be looked at: {}", path.display(), said(error)),
+    )
 }
 
 /// What a command said, as a failure quotes it: the answer it did give is

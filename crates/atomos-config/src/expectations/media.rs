@@ -34,7 +34,7 @@
 
 use atomos_peer::unit::PIPEWIRE;
 
-use super::{Breaker, Check, Expectation, Level, Origin, PathKind};
+use super::{Breaker, Check, Expectation, Level, Origin, Outcome, PathKind};
 use crate::media::{
     Brought, CLOCK_DROP_IN, CONSENTED_PLUGINS, FREE_PLUGINS, PLUGINS, SILENCE_DROP_IN, SOUND_UNITS,
     SUSPENDED_AFTER, clock_as_merged, consented_codecs, framework, hidden_manager, sound,
@@ -59,6 +59,7 @@ fn clock_and_silence(origin: &Origin) -> Vec<Expectation> {
             breaker: Breaker::Commands {
                 breaks: format!("mv {CLOCK_DROP_IN} {clock_aside}"),
                 mends: format!("mv {clock_aside} {CLOCK_DROP_IN}"),
+                outcome: Outcome::Otherwise,
             },
             id: format!("media:sound/clock/{setting}"),
             level: Level::Three,
@@ -83,6 +84,7 @@ fn clock_and_silence(origin: &Origin) -> Vec<Expectation> {
         breaker: Breaker::Commands {
             breaks: format!("mv {SILENCE_DROP_IN} {silence_aside}"),
             mends: format!("mv {silence_aside} {SILENCE_DROP_IN}"),
+            outcome: Outcome::Otherwise,
         },
         id: "media:sound/suspended_after_silence".to_owned(),
         level: Level::One,
@@ -157,6 +159,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
                     breaker: Breaker::Commands {
                         breaks: format!("mv {path} {aside}"),
                         mends: format!("mv {aside} {path}"),
+                        outcome: Outcome::Otherwise,
                     },
                     id: format!(
                         "media:gstreamer/{}",

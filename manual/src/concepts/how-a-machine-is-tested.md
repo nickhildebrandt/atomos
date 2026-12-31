@@ -900,11 +900,21 @@ How many claims are broken is said once both machines have answered: every
 claim that held, from the networks and from inside. Each is then a line as
 it comes:
 
-- `✓` for a claim that failed while broken and held again once mended, as
-  it should, with why it failed while broken: what was asked found instead
-- `✗` for a claim that held while broken, or did not hold again once
-  mended; either fails the command
+- `✓` for a claim that failed while broken as the fault its breaker
+  planted makes it fail -- another answer, a refusal, no answer or a
+  stopped unit, which the image says as it breaks it -- and held again once
+  mended, as it should, with why it failed while broken: what was asked
+  found instead
+- `✗` for a claim that held while broken; that failed while broken but
+  never as its fault makes it fail (`failed, but not for this fault:` and
+  what was seen -- a question that went unanswered beside a fault that
+  changes an answer shows nothing of the breaker), which the summary
+  counts as `Failed for another reason`; or that did not hold again once
+  mended; each fails the command
 - `-` for a claim that nothing broke, and why
+
+A claim the prober asks while it is broken is asked again within its
+window until it fails as its fault makes it fail.
 
 Each `✗` is shown again once the run has broken everything, with what the
 image's console said while the claim was broken: the last 40 journal lines

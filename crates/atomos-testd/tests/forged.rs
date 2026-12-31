@@ -183,12 +183,12 @@ fn a_forged_handshake_is_answered_as_the_machine_s_guards_say() {
     let number = |word: &str| -> u64 { word.parse().expect("a count") };
     let flooded = counted("flooded");
     assert!(
-        flooded.len() == 6
+        flooded.len() == 7
             && number(&flooded[0]) == 10
             && number(&flooded[1]) > 0
             && number(&flooded[2]) >= 5_000_000
             && number(&flooded[3]) > 0
-            && flooded[5] == "7",
+            && flooded[6] == "7",
         "{flooded:?}"
     );
     let loose = counted("loose");

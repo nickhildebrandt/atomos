@@ -722,7 +722,7 @@ mod tests {
             for should in [true, false] {
                 assert_eq!(
                     prober.crossing(from, to, super::super::CROSSING, should),
-                    crate::answer::Answer::Failed(format!("not asked: {why}")),
+                    crate::answer::Answer::Unasked(format!("not asked: {why}")),
                     "{from} -> {to}, should cross: {should}"
                 );
             }
@@ -741,7 +741,7 @@ mod tests {
         for should in [true, false] {
             assert_eq!(
                 prober.handed("private", "192.168.10.100-192.168.10.200", should),
-                crate::answer::Answer::Failed(format!("not asked: {why}")),
+                crate::answer::Answer::Unasked(format!("not asked: {why}")),
                 "should be handed: {should}"
             );
         }

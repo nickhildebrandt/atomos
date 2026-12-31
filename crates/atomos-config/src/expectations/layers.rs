@@ -782,6 +782,7 @@ fn workload_unpressed() -> Expectation {
             mends: format!(
                 "{PRESSED} /sys/fs/cgroup/workload.slice/memory.events > /run/atomos-layers-pressed"
             ),
+            outcome: atomos_test_world::answer::Outcome::Otherwise,
         },
         id: "layers:workload_unpressed".to_owned(),
         level: Level::Two,
@@ -902,6 +903,7 @@ fn killed_in_order(takes: Takes) -> Expectation {
                  2>/dev/null); do [ \"$(cat \"/proc/$pid/oom_score_adj\" 2>/dev/null)\" != 1000 ] \
                  || echo \"$weight\" > \"/proc/$pid/oom_score_adj\"; done; rm {WEIGHED}"
             ),
+            outcome: atomos_test_world::answer::Outcome::Otherwise,
         },
         id: "layers:killed_in_order".to_owned(),
         level: Level::Three,

@@ -6,6 +6,7 @@
 use std::net::IpAddr;
 
 use atomos_config::expectations::{Breaker, Check, RouteAsked, Stop, Why};
+use atomos_test_world::answer::Outcome;
 use indoc::indoc;
 
 use super::common::claims::{claims, claims_on};
@@ -183,6 +184,7 @@ fn network_manager_s_script_runner_is_claimed_unknown_to_systemd_and_to_the_bus(
         let Breaker::Commands {
             breaks: broken,
             mends: mended,
+            outcome: Outcome::Otherwise,
         } = &claim.breaker
         else {
             panic!("{id}: a breaker of commands");
@@ -336,9 +338,8 @@ fn a_consumer_network_is_claimed_to_serve_nothing_where_this_machine_hands_addre
         .find(|expectation| expectation.id == "networks:serves_nothing/external")
         .expect("claimed");
     assert_eq!(claim.level, atomos_config::expectations::Level::Three);
-    let Breaker::Commands { breaks, mends } = &claim.breaker else {
-        panic!("broken by commands: {:?}", claim.breaker);
-    };
+    let (breaks, mends, outcome) = crate::common::claims::commands(&claim.breaker);
+    assert_eq!(outcome, Outcome::Otherwise);
     // The first served network's Kea told to serve it too, the edit held to
     // the line it makes.
     assert_eq!(
@@ -530,13 +531,13 @@ fn of_several_ways_out_the_first_carries_the_default_route_and_each_is_in_its_pl
         ),
         ("networks.priority", Some(7))
     );
-    let Breaker::Commands { breaks, mends } = &claim("networks:priority/lte").breaker else {
-        panic!("expected commands");
-    };
+    let (breaks, mends, outcome) =
+        crate::common::claims::commands(&claim("networks:priority/lte").breaker);
+    assert_eq!(outcome, Outcome::Otherwise);
     // Taken away by NetworkManager, which a renewal of its lease does not
     // put back as it puts back a route deleted under it.
     assert_eq!(
-        (breaks.as_str(), mends.as_str()),
+        (breaks, mends),
         (
             "nmcli device modify lte ipv4.never-default yes",
             "nmcli connection up lte"
@@ -742,7 +743,11 @@ fn a_wlan_claims_its_ssid_and_that_the_secret_did_not_leak() {
 
     // Broken by another name in the profile, and by a passphrase written down
     // where the profiles are -- each mended again.
-    let Breaker::Commands { breaks, mends } = &expectations
+    let Breaker::Commands {
+        breaks,
+        mends,
+        outcome,
+    } = &expectations
         .iter()
         .find(|expectation| expectation.id == "networks:wifi/office")
         .expect("the SSID claim")
@@ -750,14 +755,14 @@ fn a_wlan_claims_its_ssid_and_that_the_secret_did_not_leak() {
     else {
         panic!("a breaker of its own");
     };
+    assert_eq!(*outcome, Outcome::Otherwise);
     assert!(
         breaks.ends_with("802-11-wireless.ssid 'atomos-broken'"),
         "{breaks}"
     );
     assert!(mends.contains("nmcli connection load"), "{mends}");
-    let Breaker::Commands { breaks, mends } = &secret.breaker else {
-        panic!("a breaker of its own");
-    };
+    let (breaks, mends, outcome) = crate::common::claims::commands(&secret.breaker);
+    assert_eq!(outcome, Outcome::Otherwise);
     assert!(
         breaks.contains("psk=") && breaks.contains("/etc/NetworkManager/system-connections/"),
         "{breaks}"
@@ -829,9 +834,8 @@ fn a_wlan_claims_sae_alone_with_protected_management_frames_and_that_sae_was_agr
     ] {
         assert!(!decides(&profile.check, "nmcli", weaker), "{weaker:?}");
     }
-    let Breaker::Commands { breaks, mends } = &profile.breaker else {
-        panic!("a breaker of its own: {:?}", profile.breaker);
-    };
+    let (breaks, mends, outcome) = crate::common::claims::commands(&profile.breaker);
+    assert_eq!(outcome, Outcome::Otherwise);
     assert!(
         breaks.ends_with("'office' 802-11-wireless-security.key-mgmt wpa-psk"),
         "{breaks}"
@@ -860,9 +864,8 @@ fn a_wlan_claims_sae_alone_with_protected_management_frames_and_that_sae_was_agr
         !agreed(&radio.check, "", "s \"SAE\""),
         "no interface of the supplicant's"
     );
-    let Breaker::Commands { breaks, mends } = &radio.breaker else {
-        panic!("a breaker of its own: {:?}", radio.breaker);
-    };
+    let (breaks, mends, outcome) = crate::common::claims::commands(&radio.breaker);
+    assert_eq!(outcome, Outcome::Otherwise);
     assert_eq!(breaks, "nmcli device disconnect 'office'");
     assert_eq!(mends, "nmcli connection up 'office'");
 }
@@ -870,7 +873,9 @@ fn a_wlan_claims_sae_alone_with_protected_management_frames_and_that_sae_was_agr
 #[test]
 fn a_wlan_named_as_the_breaker_names_one_is_broken_by_another_name() {
     let expectations = on_the_office_wlan("atomos-broken");
-    let Breaker::Commands { breaks, .. } = &expectations
+    let Breaker::Commands {
+        breaks, outcome, ..
+    } = &expectations
         .iter()
         .find(|expectation| expectation.id == "networks:wifi/office")
         .expect("the SSID claim")
@@ -878,6 +883,7 @@ fn a_wlan_named_as_the_breaker_names_one_is_broken_by_another_name() {
     else {
         panic!("a breaker of its own");
     };
+    assert_eq!(*outcome, Outcome::Otherwise);
     assert!(
         breaks.ends_with("802-11-wireless.ssid 'atomos-broken-2'"),
         "{breaks}"
@@ -952,9 +958,8 @@ fn a_pppoe_connection_claims_its_account_and_that_it_holds_no_password() {
         assert!(!decides(&weak.check, "nmcli", unrefused), "{unrefused:?}");
     }
     assert_eq!(weak.origin.field, "networks.address");
-    let Breaker::Commands { breaks, mends } = &weak.breaker else {
-        panic!("a breaker of its own: {:?}", weak.breaker);
-    };
+    let (breaks, mends, outcome) = crate::common::claims::commands(&weak.breaker);
+    assert_eq!(outcome, Outcome::Otherwise);
     assert!(breaks.ends_with("'wan' ppp.refuse-eap no"), "{breaks}");
     assert!(mends.contains("nmcli connection load"), "{mends}");
 
@@ -1018,9 +1023,8 @@ fn a_session_s_claims_hold_the_methods_its_set_admits_and_their_breakers_flip_pa
             !decides(&claim.check, "nmcli", refused),
             "{written:?}: the other set is not this one"
         );
-        let Breaker::Commands { breaks, .. } = &claim.breaker else {
-            panic!("{:?}", claim.breaker);
-        };
+        let (breaks, _, outcome) = crate::common::claims::commands(&claim.breaker);
+        assert_eq!(outcome, Outcome::Otherwise);
         assert!(breaks.ends_with(flipped), "{written:?}: {breaks}");
         // The methods no set admits, refused whatever is written.
         let weak = claims
@@ -1058,13 +1062,16 @@ fn each_network_this_machine_runs_claims_whether_its_clients_reach_each_other() 
             needle: rule.clone(),
         }
     );
-    let Some(Breaker::Commands { breaks, .. }) = apart
+    let Some(Breaker::Commands {
+        breaks, outcome, ..
+    }) = apart
         .iter()
         .find(|expectation| expectation.id == "networks:isolation/lan")
         .map(|expectation| &expectation.breaker)
     else {
         panic!("the isolation claim breaks by commands");
     };
+    assert_eq!(*outcome, Outcome::Otherwise);
     assert!(
         breaks.contains(&format!("nft insert rule inet atomos forward {rule}")),
         "{breaks}"
@@ -1128,7 +1135,12 @@ fn a_wired_network_kept_apart_counts_its_clients_and_is_never_answered_for_by_pr
         .iter()
         .find(|expectation| expectation.id == "networks:peers_counted/lan")
         .expect("the claim");
-    let Breaker::Commands { breaks, mends } = &counted.breaker else {
+    let Breaker::Commands {
+        breaks,
+        mends,
+        outcome: Outcome::Otherwise,
+    } = &counted.breaker
+    else {
         panic!("{:?}", counted.breaker);
     };
     assert!(
@@ -1172,7 +1184,11 @@ fn a_network_s_address_is_broken_by_another_one_whatever_it_is() {
             .find(|expectation| expectation.id == "networks:address/lab")
             .expect("the address claim");
         match &claim.breaker {
-            atomos_config::expectations::Breaker::Commands { breaks, .. } => breaks.clone(),
+            atomos_config::expectations::Breaker::Commands {
+                breaks,
+                outcome: Outcome::Otherwise,
+                ..
+            } => breaks.clone(),
             other => panic!("a breaker of its module's: {other:?}"),
         }
     };
@@ -1221,7 +1237,12 @@ fn a_network_handed_no_addresses_is_broken_by_a_server_offering_the_next_one() {
         claim.breaker
     };
     let commands = |breaker: Breaker| -> (String, String) {
-        let Breaker::Commands { breaks, mends } = breaker else {
+        let Breaker::Commands {
+            breaks,
+            mends,
+            outcome: Outcome::Otherwise,
+        } = breaker
+        else {
             panic!("{breaker:?}");
         };
         (breaks, mends)
@@ -1375,13 +1396,22 @@ fn a_breaker_of_the_cluster_s_network_takes_the_voter_and_no_other_does() {
     for ((id, breaker), (_, alone)) in lab.iter().zip(&lab_alone) {
         match (breaker, alone) {
             (
-                Breaker::TakesAVoter(Guarded::Commands { breaks, mends }),
+                Breaker::TakesAVoter(Guarded::Commands {
+                    breaks,
+                    mends,
+                    outcome,
+                }),
                 Breaker::Commands {
                     breaks: was_breaks,
                     mends: was_mends,
+                    outcome: was_outcome,
                 },
             ) => {
-                assert_eq!((breaks, mends), (was_breaks, was_mends), "{id}");
+                assert_eq!(
+                    (breaks, mends, outcome),
+                    (was_breaks, was_mends, was_outcome),
+                    "{id}"
+                );
                 taking += 1;
             }
             (Breaker::TakesAVoter(Guarded::Stopped(stopped)), Breaker::Stopped(was)) => {
@@ -1408,7 +1438,13 @@ fn a_breaker_of_the_cluster_s_network_takes_the_voter_and_no_other_does() {
         of(&member, "store")
             .iter()
             .any(|(id, breaker)| id == "networks:up/store"
-                && matches!(breaker, Breaker::Commands { .. }))
+                && matches!(
+                    breaker,
+                    Breaker::Commands {
+                        outcome: Outcome::Otherwise,
+                        ..
+                    }
+                ))
     );
     assert!(
         alone
@@ -1750,7 +1786,7 @@ fn a_card_s_breaker_lets_it_go_and_gives_it_back_once_it_was_judged_coming() {
         .iter()
         .find(|claim| claim.id == "networks:up/lan")
         .expect("the LAN up");
-    let Breaker::Commands { breaks, mends } = &up.breaker else {
+    let Breaker::Commands { breaks, mends, .. } = &up.breaker else {
         panic!("commands");
     };
     // Its card's driver let go of while the service starts, and given

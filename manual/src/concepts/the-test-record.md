@@ -75,7 +75,7 @@ explains.
 | Outcome | What it means | CTRF | JUnit | TAP |
 | --- | --- | --- | --- | --- |
 | `held` | The machine does what the claim says; in the breaking run, the claim failed while broken and held again once mended | `passed` | a plain case | `ok` |
-| `failed` | It does not; in the breaking run, the claim could not be broken or did not hold again | `failed` | `failure` | `not ok` |
+| `failed` | It does not; in the breaking run, the claim could not be broken, failed but not as its fault makes it fail, or did not hold again | `failed` | `failure` | `not ok` |
 | `held_while_broken` | It held while it was broken, which proves nothing | `failed` | `failure` | `not ok` |
 | `not_asked` | Nobody asked it -- it was left out, or no daemon answered -- and why | `skipped` | `skipped` | `ok # SKIP` |
 | `not_built` | It is about what is not built yet | `skipped` | `skipped` | `ok # SKIP` |

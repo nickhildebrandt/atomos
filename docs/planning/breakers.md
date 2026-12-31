@@ -37,6 +37,23 @@ For each claim, one of four:
   elsewhere. A claim of another kind does not compile; a new kind is a
   variant a reviewer reads.
 
+Each breaker of the first three kinds also names **the outcome its fault
+makes of its claim** (M3.226) -- another answer, a refusal, no answer or a
+stopped unit, the four of `atomos_test_world::answer::Outcome` -- filled in
+from what the fault does, never from what a run showed: a file's content
+replaced is another answer; a question dropped on its way, no answer; one
+refused with a reset, a refusal. What the fault does is met through the
+claim's check, and a check can fail only in its own ways: a claim a command
+answers fails as another answer on any exit but 0, so its breaker plants
+that, until a module's check says why it fails as a type (M3.320); a test
+holds every breaker's outcome to those its claim's check can fail with. Every failed answer says how it failed in
+the same words, set where the failure arises, so that a run counts a claim
+as shown able to fail only where it failed as its fault makes it fail. In
+the bound flagship run of 2026-12-23 a short name "failed" while its
+breaker, which plants another answer, had not worked at all: the prober's
+first question after a flood had gone unanswered. A silence counts only
+where the planted fault is a silence.
+
 A module's commands that change a systemd unit write it through one type
 (`atomos-config`'s `expectations::unit_files`): a **drop-in** over the unit,
 always `/run/systemd/system/<unit>.d/<name>.conf`, which systemd reads after
@@ -60,8 +77,9 @@ again. One line each, `TESTD broken` and what came of it:
 
 | Line | Means |
 | --- | --- |
-| `TESTD broken failed <id>` | It failed when broken, and held again when mended: as it should; and why it failed while broken |
+| `TESTD broken failed <id>` | It failed when broken, as its fault makes it fail, and held again when mended: as it should; and why it failed while broken |
 | `TESTD broken held <id>` | It held while broken: the claim proves nothing — a failure |
+| `TESTD broken unproven <id>` | It failed when broken, but never as its fault makes it fail, and what was seen: it shows nothing of the breaker — a failure |
 | `TESTD broken unmended <id>` | It did not hold again once mended: the breaker is wrong — a failure |
 | `TESTD broken none <id>` | No breaker, and why |
 

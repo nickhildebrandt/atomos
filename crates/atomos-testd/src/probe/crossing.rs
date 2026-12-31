@@ -8,8 +8,9 @@ use std::net::Ipv4Addr;
 use std::time::Duration;
 
 use super::dhcp::Runner;
+use super::ports::Reached;
 use super::{ECHO, Prober, port, run};
-use crate::answer::{Answer, output_within, value};
+use crate::answer::{Answer, Unran, output_within, value};
 
 /// Whether `address` answers an echo sent from inside `namespace`: three, a
 /// second apart, each given two seconds -- one answer is enough.
@@ -123,10 +124,10 @@ impl Prober {
     /// claim that nothing crosses would hold of it unasked.
     pub(super) fn crossing(&self, from: &str, to: &str, port: &str, should: bool) -> Answer {
         if let Some(why) = self.absent.get(from).or_else(|| self.absent.get(to)) {
-            return Answer::Failed(format!("not asked: {why}"));
+            return Answer::Unasked(format!("not asked: {why}"));
         }
         let (Some(source), Some(own)) = (self.side(from), self.own.get(to)) else {
-            return Answer::Failed(format!(
+            return Answer::Unasked(format!(
                 "not asked: the prober stands on {from} and {to} not both"
             ));
         };
@@ -144,24 +145,24 @@ impl Prober {
 }
 
 /// The answer to whether what was `sent` across the machine -- an echo or a
-/// connection, as a person reads it -- `crossed` it, or why that could not be
-/// asked, held to whether it `should`: where it held, whether it got through
-/// is its raw answer.
-fn got_through(sent: &str, crossed: Result<bool, String>, should: bool) -> Answer {
-    let said = |crossed: bool| {
-        format!(
-            "{sent} {}",
-            if crossed {
-                "got through"
-            } else {
-                "did not get through"
-            }
-        )
-    };
-    match crossed {
-        Ok(crossed) if crossed == should => Answer::Ok(value(said(crossed))),
-        Ok(crossed) => Answer::Failed(said(crossed)),
-        Err(why) => Answer::Failed(why),
+/// connection, as a person reads it -- got through as it `should`, having
+/// met `reached` on the far side's listener, or why that could not be asked:
+/// where it held, whether it got through is its raw answer. Where it should
+/// and did not, refused where it was turned away -- the listener takes every
+/// connection, so a reset came from the machine -- and no answer where
+/// nothing came back; where it should not and did, another answer.
+fn got_through(sent: &str, reached: Result<Reached, Answer>, should: bool) -> Answer {
+    match (reached, should) {
+        (Ok(Reached::Answered), true) => Answer::Ok(value(format!("{sent} got through"))),
+        (Ok(Reached::TurnedAway | Reached::Unanswered), false) => {
+            Answer::Ok(value(format!("{sent} did not get through")))
+        }
+        (Ok(Reached::Answered), false) => Answer::Failed(format!("{sent} got through")),
+        (Ok(Reached::TurnedAway), true) => {
+            Answer::Refused(format!("{sent} did not get through: it was turned away"))
+        }
+        (Ok(Reached::Unanswered), true) => Answer::Silent(format!("{sent} did not get through")),
+        (Err(unasked), _) => unasked,
     }
 }
 
@@ -172,45 +173,42 @@ pub(super) fn answering(namespace: &str, own: Ipv4Addr, address: &str, should: b
     let machine = match neighbour(namespace, &own.to_string()) {
         Ok(Some(machine)) => machine,
         Ok(None) => {
-            return Answer::Failed(format!(
+            return Answer::Silent(format!(
                 "nothing answers for the machine's own address {own}"
             ));
         }
-        Err(why) => return Answer::Failed(why),
+        Err(why) => return why.into(),
     };
-    answered_for(address, &machine, neighbour(namespace, address), should)
+    match neighbour(namespace, address) {
+        Ok(answered) => answered_for((address, &machine), answered, should),
+        Err(why) => why.into(),
+    }
 }
 
-/// The answer to whether the machine, answering for its own address as
-/// `machine`, answers for `address` too, by what `answered` for it -- a
-/// hardware address, none, or why that could not be asked -- held to
-/// whether it `should`: where it held, who answered or that none did is its
-/// raw answer.
+/// The answer to whether the machine, whose hardware address is `machine`,
+/// answers for `address` as it `should`, the first reply having come from
+/// `answered`: another answer where another card answered, or the machine
+/// where it should not; no answer where nothing answered. Where it held,
+/// who answered or that none did is its raw answer.
 fn answered_for(
-    address: &str,
-    machine: &str,
-    answered: Result<Option<String>, String>,
+    (address, machine): (&str, &str),
+    answered: Option<String>,
     should: bool,
 ) -> Answer {
     match answered {
-        Ok(Some(answered)) if answered == machine => {
+        Some(answered) if answered == machine => {
             if should {
                 Answer::Ok(value(format!("{address} is answered by {answered}")))
             } else {
                 Answer::Failed(format!("the machine answers for {address}, as {machine}"))
             }
         }
-        Ok(answered) if should => Answer::Failed(match answered {
-            Some(other) => {
-                format!("{address} is answered by {other}, and the machine is {machine}")
-            }
-            None => format!("nothing answers for {address}"),
-        }),
-        Ok(answered) => Answer::Ok(value(match answered {
-            Some(other) => format!("{address} is answered by {other}"),
-            None => format!("nothing answers for {address}"),
-        })),
-        Err(why) => Answer::Failed(why),
+        Some(other) if should => Answer::Failed(format!(
+            "{address} is answered by {other}, and the machine is {machine}"
+        )),
+        None if should => Answer::Silent(format!("nothing answers for {address}")),
+        Some(other) => Answer::Ok(value(format!("{address} is answered by {other}"))),
+        None => Answer::Ok(value(format!("nothing answers for {address}"))),
     }
 }
 
@@ -242,13 +240,13 @@ impl Prober {
     pub(super) fn reached_apart(&self, network: &str, port: &str, runner: Runner<'_>) -> Answer {
         let (side, address) = match self.approach(network, network) {
             Ok(approached) => approached,
-            Err(why) => return Answer::Failed(format!("not asked: {why}")),
+            Err(why) => return Answer::Unasked(format!("not asked: {why}")),
         };
         let Some(number) = port
             .strip_prefix("tcp/")
             .filter(|number| number.parse::<u16>().is_ok())
         else {
-            return Answer::Failed(format!("not asked: {port:?} is no TCP port"));
+            return Answer::Unasked(format!("not asked: {port:?} is no TCP port"));
         };
         let script = reaching(address, number);
         match runner(&["ip", "netns", "exec", &side.namespace, "sh", "-c", &script]) {
@@ -260,13 +258,14 @@ impl Prober {
 
 /// The steps of [`reached_apart`], for `sh` in the prober's namespace: the
 /// `locktime` it found set back, and the neighbour forgotten again, however
-/// the connection went.
+/// the connection went. What socat complained of is printed beside what
+/// `ss` says: why a connection was not made.
 fn reaching(address: Ipv4Addr, port: &str) -> String {
     format!(
         "held=$(cat {LOCKTIME}); echo 0 > {LOCKTIME}; ip neigh flush to {address} dev wire; \
          busybox ping -c 1 -W 1 {address} >/dev/null 2>&1; sleep 1.5; \
          (printf '{}'; sleep 3) | socat -T 5 - TCP:{address}:{port},connect-timeout=3 \
-         >/dev/null 2>&1 & i=0; while [ $i -lt 40 ]; do ss -tinH dst {address}:{port}; \
+         2>&1 >/dev/null & i=0; while [ $i -lt 40 ]; do ss -tinH dst {address}:{port}; \
          sleep 0.05; i=$((i + 1)); done; wait; echo \"$held\" > {LOCKTIME}; \
          ip neigh flush to {address} dev wire",
         SENT.replace('\r', "\\r").replace('\n', "\\n")
@@ -276,7 +275,8 @@ fn reaching(address: Ipv4Addr, port: &str) -> String {
 /// What `ss` said of the connection, judged: held where the machine
 /// acknowledged every byte sent -- the count can hold the handshake's one
 /// besides -- and otherwise what it acknowledged, or that no connection was
-/// seen.
+/// seen: refused where socat's connect was turned away -- a reset, or an
+/// ICMP error -- and no answer where it timed out.
 fn acknowledged(printed: &str, address: Ipv4Addr, port: &str) -> Answer {
     let most = printed
         .split_whitespace()
@@ -295,10 +295,34 @@ fn acknowledged(printed: &str, address: Ipv4Addr, port: &str) -> Answer {
             count.saturating_sub(1),
             printed.trim()
         )),
-        None => Answer::Failed(format!(
-            "no connection to {address} on tcp/{port} was seen: {}",
-            printed.trim()
-        )),
+        None => {
+            let why = format!(
+                "no connection to {address} on tcp/{port} was seen: {}",
+                printed.trim()
+            );
+            // socat's warnings and errors, as socat 1.8 says them, each
+            // ending in the system's own words for the error: `socat[7] W
+            // connect(5, AF=2 10.0.0.1:22, 16): Connection refused`, or
+            // `socat[7] W connecting to AF=2 10.0.0.1:22: Connection timed
+            // out` before its error line says `Operation now in progress`.
+            let errors: Vec<&str> = printed
+                .lines()
+                .filter(|line| line.contains("] W ") || line.contains("] E "))
+                .filter_map(|line| Some(line.rsplit_once(": ")?.1.trim()))
+                .collect();
+            let said = |words: &[&str]| errors.iter().any(|error| words.contains(error));
+            if said(&[
+                "Connection refused",
+                "No route to host",
+                "Network is unreachable",
+            ]) {
+                Answer::Refused(why)
+            } else if said(&["Connection timed out"]) {
+                Answer::Silent(why)
+            } else {
+                Answer::Failed(why)
+            }
+        }
     }
 }
 
@@ -306,7 +330,7 @@ fn acknowledged(printed: &str, address: Ipv4Addr, port: &str) -> Answer {
 /// `namespace`, asked as a host there asks for a neighbour -- `arping`, the
 /// first reply -- or None when nothing does. Patient enough for an answer the
 /// kernel delays, as it delays one it gives for a neighbour (`proxy_delay`).
-fn neighbour(namespace: &str, address: &str) -> Result<Option<String>, String> {
+fn neighbour(namespace: &str, address: &str) -> Result<Option<String>, Unran> {
     let ran = output_within(
         &[
             "ip", "netns", "exec", namespace, "busybox", "arping", "-f", "-c", "3", "-w", "5",
@@ -335,6 +359,7 @@ mod tests {
     use atomos_testkit::listening;
     use atomos_testkit::timeout::Timeout;
 
+    use super::super::ports::Reached;
     use super::super::tests::standing;
     use super::super::{Address, Internet, Network, Side, Stand};
     use super::{SENT, acknowledged, answered_for, got_through, listen, reaching, replied, taken};
@@ -350,26 +375,42 @@ mod tests {
     fn what_crossed_the_machine_is_said_as_it_was_sent_and_held_to_whether_it_should() {
         let sent = "a connection from lan to 192.168.30.100 on dmz, port tcp/80,";
         assert_eq!(
-            got_through(sent, Ok(true), true),
+            got_through(sent, Ok(Reached::Answered), true),
             Answer::Ok(value(
                 "a connection from lan to 192.168.30.100 on dmz, port tcp/80, got through"
             ))
         );
         assert_eq!(
-            got_through(sent, Ok(false), false),
+            got_through(sent, Ok(Reached::Unanswered), false),
             Answer::Ok(value(
                 "a connection from lan to 192.168.30.100 on dmz, port tcp/80, did not get through"
             ))
         );
         assert_eq!(
-            got_through(sent, Ok(false), true),
-            Answer::Failed(
+            got_through(sent, Ok(Reached::TurnedAway), false),
+            Answer::Ok(value(
+                "a connection from lan to 192.168.30.100 on dmz, port tcp/80, did not get through"
+            ))
+        );
+        // Shut where it should be open: refused where it was turned away,
+        // no answer where nothing came back (M3.226).
+        assert_eq!(
+            got_through(sent, Ok(Reached::TurnedAway), true),
+            Answer::Refused(
+                "a connection from lan to 192.168.30.100 on dmz, port tcp/80, did not get \
+                 through: it was turned away"
+                    .to_owned()
+            )
+        );
+        assert_eq!(
+            got_through(sent, Ok(Reached::Unanswered), true),
+            Answer::Silent(
                 "a connection from lan to 192.168.30.100 on dmz, port tcp/80, did not get through"
                     .to_owned()
             )
         );
         assert_eq!(
-            got_through(sent, Ok(true), false),
+            got_through(sent, Ok(Reached::Answered), false),
             Answer::Failed(
                 "a connection from lan to 192.168.30.100 on dmz, port tcp/80, got through"
                     .to_owned()
@@ -377,8 +418,14 @@ mod tests {
         );
         for should in [true, false] {
             assert_eq!(
-                got_through(sent, Err("\"tcp/x\" is no port".to_owned()), should),
-                Answer::Failed("\"tcp/x\" is no port".to_owned())
+                got_through(
+                    sent,
+                    Err(Answer::Unasked(
+                        "not asked: \"tcp/x\" is no port".to_owned()
+                    )),
+                    should
+                ),
+                Answer::Unasked("not asked: \"tcp/x\" is no port".to_owned())
             );
         }
     }
@@ -392,14 +439,14 @@ mod tests {
     #[test]
     fn who_answers_for_an_address_is_said_and_held_to_whether_it_should_be_the_machine() {
         let machine = "52:54:00:00:30:02";
-        let other = || Ok(Some("52:54:00:00:31:07".to_owned()));
-        let at = |answered, should| answered_for("192.168.30.40", machine, answered, should);
+        let other = || Some("52:54:00:00:31:07".to_owned());
+        let at = |answered, should| answered_for(("192.168.30.40", machine), answered, should);
         assert_eq!(
-            at(Ok(Some(machine.to_owned())), true),
+            at(Some(machine.to_owned()), true),
             Answer::Ok(value("192.168.30.40 is answered by 52:54:00:00:30:02"))
         );
         assert_eq!(
-            at(Ok(Some(machine.to_owned())), false),
+            at(Some(machine.to_owned()), false),
             Answer::Failed(
                 "the machine answers for 192.168.30.40, as 52:54:00:00:30:02".to_owned()
             )
@@ -413,23 +460,17 @@ mod tests {
             )
         );
         assert_eq!(
-            at(Ok(None), true),
-            Answer::Failed("nothing answers for 192.168.30.40".to_owned())
+            at(None, true),
+            Answer::Silent("nothing answers for 192.168.30.40".to_owned())
         );
         assert_eq!(
             at(other(), false),
             Answer::Ok(value("192.168.30.40 is answered by 52:54:00:00:31:07"))
         );
         assert_eq!(
-            at(Ok(None), false),
+            at(None, false),
             Answer::Ok(value("nothing answers for 192.168.30.40"))
         );
-        for should in [true, false] {
-            assert_eq!(
-                at(Err("arping did not answer".to_owned()), should),
-                Answer::Failed("arping did not answer".to_owned())
-            );
-        }
     }
 
     #[test]
@@ -467,6 +508,35 @@ mod tests {
             panic!("nothing seen held");
         };
         assert!(why.starts_with("no connection"), "{why}");
+    }
+
+    #[test]
+    fn a_client_apart_that_made_no_connection_was_refused_or_unanswered_as_socat_says() {
+        // Requirement: a connection turned away is told from one nobody
+        // answered (M3.226). Technique: partition of socat 1.8's
+        // complaints, as it printed them connecting to a closed port, to an
+        // address with no route and to one that drops: refused, an ICMP
+        // error, a timed-out connect. Oracle: socat's own lines.
+        let address = Ipv4Addr::new(192, 168, 30, 20);
+        for complaint in ["Connection refused", "No route to host"] {
+            let said = format!(
+                "2026/12/27 08:21:17 socat[1727598] W connect(5, AF=2 192.168.30.20:22, 16): \
+                 {complaint}\n2026/12/27 08:21:17 socat[1727598] E TCP:192.168.30.20:22: \
+                 {complaint}\n"
+            );
+            let Answer::Refused(why) = acknowledged(&said, address, "22") else {
+                panic!("{complaint}: not refused");
+            };
+            assert!(why.starts_with("no connection"), "{why}");
+        }
+        let timed_out = "2026/12/27 08:21:44 socat[1746847] W connecting to AF=2 \
+                         192.168.30.20:22: Connection timed out\n\
+                         2026/12/27 08:21:44 socat[1746847] E TCP:192.168.30.20:22: Operation \
+                         now in progress\n";
+        assert!(matches!(
+            acknowledged(timed_out, address, "22"),
+            Answer::Silent(_)
+        ));
     }
 
     #[test]
@@ -531,11 +601,11 @@ mod tests {
             Answer::Ok(value(format!("{} bytes acknowledged", SENT.len() + 1)))
         );
         assert_eq!(*asked.borrow(), ["ip netns exec probe0 sh"]);
-        let Answer::Failed(why) = prober.reached_apart("office", "tcp/445", &answering) else {
+        let Answer::Unasked(why) = prober.reached_apart("office", "tcp/445", &answering) else {
             panic!("a network the prober stands on nowhere asked");
         };
         assert!(why.starts_with("not asked: no wire is on office"), "{why}");
-        let Answer::Failed(why) = prober.reached_apart("lan", "udp/53", &answering) else {
+        let Answer::Unasked(why) = prober.reached_apart("lan", "udp/53", &answering) else {
             panic!("a UDP port asked");
         };
         assert!(why.starts_with("not asked"), "{why}");

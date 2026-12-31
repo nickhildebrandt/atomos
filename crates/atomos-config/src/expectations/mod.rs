@@ -73,7 +73,7 @@ pub mod wire;
 mod wireguard;
 pub mod world;
 
-use atomos_test_world::answer::Takes;
+use atomos_test_world::answer::{Outcome, Takes};
 
 use self::unit_files::{AddedUnit, DropIn, Section};
 use crate::schema::Config;
@@ -1940,12 +1940,17 @@ pub enum Breaker {
     OfItsKind,
     /// The module's, for what only it knows how to break: `breaks` makes the
     /// property untrue on a running machine and `mends` true again, each a
-    /// script `sh -c` runs as root.
+    /// script `sh -c` runs as root -- and `outcome`, what the fault `breaks`
+    /// plants makes of the claim (M3.226): the one way of failing a
+    /// breaking run counts, as what the fault does says, never as a run
+    /// showed it.
     Commands {
         /// What makes it untrue.
         breaks: String,
         /// What makes it true again.
         mends: String,
+        /// How the claim fails while `breaks` holds.
+        outcome: Outcome,
     },
     /// The peer of `key` taken away from the `WireGuard` device `device`
     /// by the daemon, over WireGuard's generic family, and put back as the
@@ -1956,6 +1961,8 @@ pub enum Breaker {
         device: String,
         /// The peer's public key, base64.
         key: String,
+        /// How the claim fails while the peer is away.
+        outcome: Outcome,
     },
     /// The module's, for a claim untrue while units are stopped: the daemon
     /// stops them and holds them stopped while the claim is asked, and
@@ -1979,6 +1986,8 @@ pub enum Breaker {
         breaks: String,
         /// What makes it true again.
         mends: String,
+        /// How the claim fails while `breaks` holds.
+        outcome: Outcome,
         /// The refusal `breaks` provokes.
         provoked: atomos_test_world::refusal::Provoked,
     },
@@ -1999,6 +2008,8 @@ pub enum Guarded {
         breaks: String,
         /// What makes it true again.
         mends: String,
+        /// How the claim fails while `breaks` holds.
+        outcome: Outcome,
     },
     /// As [`Breaker::Stopped`].
     Stopped(Stopped),
@@ -2034,11 +2045,15 @@ pub struct Stopped {
     /// The module's script `sh -c` runs as root before they are released
     /// and started, for the rest of what mends it.
     pub mends: Option<String>,
+    /// How the claim fails while they are held stopped (M3.226): what the
+    /// stop makes of the claim's check, never what a run showed.
+    pub outcome: Outcome,
 }
 
 impl Stopped {
-    /// `units` stopped, with what requires them, and started again.
-    pub fn units<I, S>(units: I) -> Self
+    /// `units` stopped, with what requires them, and started again: the
+    /// claim failing as `outcome` says while they are held.
+    pub fn units<I, S>(units: I, outcome: Outcome) -> Self
     where
         I: IntoIterator<Item = S>,
         S: Into<String>,
@@ -2048,6 +2063,7 @@ impl Stopped {
             stop: Stop::WithWhatRequiresThem,
             breaks: None,
             mends: None,
+            outcome,
         }
     }
 
@@ -2112,9 +2128,10 @@ pub enum Stop {
 }
 
 /// The breaker of a claim untrue while `unit` is stopped: it stopped and
-/// held so, and started again ([`Stopped`]).
-fn stopped(unit: impl Into<String>) -> Breaker {
-    Breaker::Stopped(Stopped::units([unit.into()]))
+/// held so, and started again ([`Stopped`]) -- the claim failing as
+/// `outcome` says meanwhile.
+fn stopped(unit: impl Into<String>, outcome: Outcome) -> Breaker {
+    Breaker::Stopped(Stopped::units([unit.into()], outcome))
 }
 
 /// The kinds of property a claim may be left unbroken for (M0.17): a fixed
@@ -2154,8 +2171,10 @@ pub enum Why {
 
 /// A breaker for a kernel setting held at `value`: another value, and back
 /// (Q-230). `key` as `sysctl` takes it, slashes between its parts where a
-/// device's name may hold a dot.
-fn reassigned(key: &str, value: &str) -> Breaker {
+/// device's name may hold a dot. What its claim meets while broken is
+/// `outcome`: another value, where the claim reads the setting, and what
+/// the setting does where it is asked of the network.
+fn reassigned(key: &str, value: &str, outcome: Outcome) -> Breaker {
     let other = match value {
         "0" | "2" => "1",
         "1" => "0",
@@ -2170,6 +2189,7 @@ fn reassigned(key: &str, value: &str) -> Breaker {
     Breaker::Commands {
         breaks: assigned(key, other),
         mends: assigned(key, value),
+        outcome,
     }
 }
 
@@ -2183,6 +2203,8 @@ fn assigned(key: &str, value: &str) -> String {
 /// A breaker that drops what this machine sends that `matched` -- an
 /// `nftables` match -- in a table of its own beside atomos's, and takes the
 /// table away again (Q-230): the firewall atomos wrote is never touched.
+/// Its claim, a command on this machine that sends it, meets another
+/// answer: the command ends, under its own patience, failing.
 fn dropped_on_the_way_out(matched: &str) -> Breaker {
     dropped_on_the_way_out_and(matched, None)
 }
@@ -2197,6 +2219,7 @@ fn dropped_on_the_way_out_and(matched: &str, then: Option<&str>) -> Breaker {
              drop{then}"
         ),
         mends: "nft delete table inet atomos_broken".to_owned(),
+        outcome: Outcome::Otherwise,
     }
 }
 
@@ -2211,7 +2234,8 @@ const BROKEN_RESOLVER: &str = "/etc/unbound/atomos.d/zz-atomos-broken.conf";
 /// within seconds by the service that reads Kea's leases. Readable by
 /// all, whatever the breaker's mask: Unbound reads its configuration again as
 /// its own user, and one it cannot read is a reload refused, which leaves
-/// the claim unbroken.
+/// the claim unbroken. Its claim meets another answer: the resolver answers
+/// as it is told.
 fn told_the_resolver(lines: &[&str]) -> Breaker {
     let words: Vec<String> = lines.iter().map(|line| quoted(line)).collect();
     Breaker::Commands {
@@ -2221,17 +2245,20 @@ fn told_the_resolver(lines: &[&str]) -> Breaker {
             words.join(" ")
         ),
         mends: format!("rm {BROKEN_RESOLVER} && systemctl reload {RESOLVER_UNIT}"),
+        outcome: Outcome::Otherwise,
     }
 }
 
 /// A breaker that makes `address` one the machine has no way to, by a rule
 /// asked before every table of routes, and takes the rule away again
-/// (Q-230): no route is touched.
+/// (Q-230): no route is touched. Its claim, a route asked of the kernel,
+/// meets another answer: no route there.
 fn unreachable(address: &str) -> Breaker {
     let rule = format!("to {address}/32 unreachable priority 1");
     Breaker::Commands {
         breaks: format!("ip rule add {rule}"),
         mends: format!("ip rule del {rule}"),
+        outcome: Outcome::Otherwise,
     }
 }
 
@@ -2283,12 +2310,14 @@ fn hosts(prefix: atomos_ip_address::Prefix) -> Vec<std::net::IpAddr> {
 /// A breaker that lays an empty filesystem over `path`, which hides what is
 /// mounted there from everything that looks, and takes it away again
 /// (Q-230): what is underneath stays mounted, and whoever holds a file there
-/// keeps it.
+/// keeps it. Its claim meets another answer: the empty filesystem, or what
+/// is not in it.
 fn covered(path: &str) -> Breaker {
     let path = quoted(path);
     Breaker::Commands {
         breaks: format!("mount -t tmpfs atomos-broken {path}"),
         mends: format!("umount {path}"),
+        outcome: Outcome::Otherwise,
     }
 }
 
@@ -2388,7 +2417,8 @@ const LIFTED: &str = "RefuseManualStop=no\n";
 /// systemd reads it and nothing writes, and takes it away again (Q-230): the
 /// unit keeps running, and what systemd says of it changes. Laid as every
 /// breaker's drop-in is ([`DropIn`]), under a name no image carries: the
-/// hardening check excepts it.
+/// hardening check excepts it. Its claim, asked of what systemd says or of
+/// what the unit does, meets another answer.
 fn dropped_in(unit: &str, section: Section, lines: &str) -> Breaker {
     dropped_in_sections(unit, &[(section, lines)], None)
 }
@@ -2397,12 +2427,19 @@ fn dropped_in(unit: &str, section: Section, lines: &str) -> Breaker {
 /// or of units held stopped (decision 0148, amended 2026-12-26): it is
 /// broken only while the other voters keep the quorum without it. Units
 /// held stopped -- k3s, NetworkManager, a network's Kea -- take it as surely
-/// as commands do. A claim left unbroken stays so.
+/// as commands do. A claim left unbroken stays so. What the claim meets
+/// while broken is what the module's breaker makes of it, kept as it said.
 fn taking_the_voter(breaker: Breaker) -> Breaker {
     match breaker {
-        Breaker::Commands { breaks, mends } => {
-            Breaker::TakesAVoter(Guarded::Commands { breaks, mends })
-        }
+        Breaker::Commands {
+            breaks,
+            mends,
+            outcome,
+        } => Breaker::TakesAVoter(Guarded::Commands {
+            breaks,
+            mends,
+            outcome,
+        }),
         Breaker::Stopped(stopped) => Breaker::TakesAVoter(Guarded::Stopped(stopped)),
         other => other,
     }
@@ -2419,10 +2456,15 @@ fn dropped_in_sections(
     let drop_in = DropIn::new(unit, BROKEN_DROP_IN);
     let (breaks, mends) = (drop_in.laid(sections), drop_in.taken());
     match then {
-        None => Breaker::Commands { breaks, mends },
+        None => Breaker::Commands {
+            breaks,
+            mends,
+            outcome: Outcome::Otherwise,
+        },
         Some((broken, mended)) => Breaker::Commands {
             breaks: format!("{breaks} && {broken}"),
             mends: format!("{mends} && {mended}"),
+            outcome: Outcome::Otherwise,
         },
     }
 }
@@ -2450,6 +2492,7 @@ fn not_shipped(
                 added.laid(&[(section, line)])
             ),
             mends: format!("rm {} && systemctl daemon-reload", added.file()),
+            outcome: Outcome::Otherwise,
         },
         id: format!("{module}:not_shipped/{unit}"),
         level: Level::Three,
@@ -2488,7 +2531,8 @@ fn request_taken(service: &str, request: &str, id: &str, origin: Origin) -> Expe
     let place = quoted(&path);
     Expectation {
         breaker: Breaker::Stopped(
-            Stopped::units([format!("{service}.path")]).then(format!(": > {place}")),
+            Stopped::units([format!("{service}.path")], Outcome::Otherwise)
+                .then(format!(": > {place}")),
         ),
         id: id.to_owned(),
         level: Level::Three,
@@ -2540,7 +2584,8 @@ fn as_nmcli_prints(value: &str) -> String {
 pub const PACKAGE_LIST: &str = "/usr/lib/atomos/packages";
 
 /// A breaker that takes `package` off the image's list, and puts the list
-/// back as it was (Q-230).
+/// back as it was (Q-230): its claim meets another answer, a list without
+/// the package.
 fn off_the_list(package: &str) -> Breaker {
     let stanza = package.replace('.', "\\.");
     Breaker::Commands {
@@ -2549,6 +2594,7 @@ fn off_the_list(package: &str) -> Breaker {
             quoted(&format!("/^Package: {stanza}$/,/^$/d"))
         ),
         mends: format!("mv /run/atomos-broken-packages {PACKAGE_LIST}"),
+        outcome: Outcome::Otherwise,
     }
 }
 
@@ -2767,6 +2813,7 @@ fn greeted(config: &Config, origin: &Origin) -> Vec<Expectation> {
             breaker: Breaker::Commands {
                 breaks: UNGREETED.to_owned(),
                 mends: GREETED_AGAIN.to_owned(),
+                outcome: Outcome::Otherwise,
             },
             id: "identity:greeting".to_owned(),
             level: Level::Three,
@@ -2786,6 +2833,7 @@ fn greeted(config: &Config, origin: &Origin) -> Vec<Expectation> {
             breaker: Breaker::Commands {
                 breaks: unversioned_greeting(),
                 mends: GREETED_AGAIN.to_owned(),
+                outcome: Outcome::Otherwise,
             },
             id: "identity:greeting_version".to_owned(),
             level: Level::Two,
@@ -2813,6 +2861,7 @@ fn derive_identity(config: &Config) -> Vec<Expectation> {
     let unnamed = || Breaker::Commands {
         breaks: UNNAMED.to_owned(),
         mends: NAMED_AGAIN.to_owned(),
+        outcome: Outcome::Otherwise,
     };
     let mut out = vec![
         Expectation {

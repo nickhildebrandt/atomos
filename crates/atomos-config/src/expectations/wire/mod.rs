@@ -15,7 +15,7 @@
 
 use atomos_test_world::{escape, unescape};
 
-use super::{Breaker, Check, Expectation, Guarded, Level, Stop, Stopped, Takes};
+use super::{Breaker, Check, Expectation, Guarded, Level, Outcome, Stop, Stopped, Takes};
 use crate::schema::Config;
 use crate::schema::firewall::Port;
 use crate::schema::networks::{Internet, Role};
@@ -380,13 +380,15 @@ pub fn bindings(text: &str) -> Result<Vec<Binding>, Error> {
 /// that require them left running, `stopped-alone`, or, stopped by the
 /// module's script, `stopped-by-script`, the units a space apart, and the
 /// script run once they are held (and stopped) and the one run before
-/// they are started again, each empty where there is none; and either,
-/// where its breaking takes this server's voter of its cluster, with
-/// `voter` after it (decision 0148, amended 2026-12-26); or `refusing`, the
-/// module's scripts and the refusal of `AppArmor`'s the break provokes, its
-/// profile, operation and name or `-` (roadmap M4.97) -- or that has none --
-/// its id, `unbreakable`, and why. A claim broken as its kind is broken is
-/// on no line: the daemon knows how.
+/// they are started again, each empty where there is none; or
+/// `wireguard-peer-removed`, the device and the peer's key; or `refusing`,
+/// the module's scripts -- each with the outcome its fault makes of the
+/// claim after that (M3.226), and, where its breaking takes this server's
+/// voter of its cluster, `voter` after it (decision 0148, amended
+/// 2026-12-26) -- or the outcome, then the refusal of `AppArmor`'s the break
+/// provokes, its profile, operation and name or `-` (roadmap M4.97); or,
+/// for a claim that has none, its id, `unbreakable`, and why. A claim
+/// broken as its kind is broken is on no line: the daemon knows how.
 #[must_use]
 pub fn breakers(expectations: &[Expectation]) -> String {
     let mut out = String::new();
@@ -394,16 +396,32 @@ pub fn breakers(expectations: &[Expectation]) -> String {
         let id = expectation.id.as_str();
         let fields = match &expectation.breaker {
             Breaker::OfItsKind => continue,
-            Breaker::Commands { breaks, mends } => commands(id, breaks, mends),
+            Breaker::Commands {
+                breaks,
+                mends,
+                outcome,
+            } => commands(id, breaks, mends, *outcome),
             Breaker::Stopped(stopped) => units_stopped(id, stopped),
-            Breaker::WireguardPeerRemoved { device, key } => {
-                [id, "wireguard-peer-removed", device.as_str(), key.as_str()]
-                    .map(str::to_owned)
-                    .to_vec()
-            }
+            Breaker::WireguardPeerRemoved {
+                device,
+                key,
+                outcome,
+            } => [
+                id,
+                "wireguard-peer-removed",
+                device.as_str(),
+                key.as_str(),
+                outcome.word(),
+            ]
+            .map(str::to_owned)
+            .to_vec(),
             Breaker::TakesAVoter(guarded) => {
                 let mut fields = match guarded {
-                    Guarded::Commands { breaks, mends } => commands(id, breaks, mends),
+                    Guarded::Commands {
+                        breaks,
+                        mends,
+                        outcome,
+                    } => commands(id, breaks, mends, *outcome),
                     Guarded::Stopped(stopped) => units_stopped(id, stopped),
                 };
                 fields.push(Takes::Voter.word().to_owned());
@@ -412,12 +430,22 @@ pub fn breakers(expectations: &[Expectation]) -> String {
             Breaker::Refusing {
                 breaks,
                 mends,
+                outcome,
                 provoked,
             } => {
                 let [profile, operation, name] = provoked.fields();
-                [id, "refusing", breaks, mends, profile, operation, name]
-                    .map(str::to_owned)
-                    .to_vec()
+                [
+                    id,
+                    "refusing",
+                    breaks,
+                    mends,
+                    outcome.word(),
+                    profile,
+                    operation,
+                    name,
+                ]
+                .map(str::to_owned)
+                .to_vec()
             }
             Breaker::Unbreakable(_, why) => {
                 vec![id.to_owned(), "unbreakable".to_owned(), (*why).to_owned()]
@@ -436,9 +464,11 @@ pub fn breakers(expectations: &[Expectation]) -> String {
 }
 
 /// A breakers line's fields of a claim `id` its module's scripts break and
-/// mend.
-fn commands(id: &str, breaks: &str, mends: &str) -> Vec<String> {
-    [id, "commands", breaks, mends].map(str::to_owned).to_vec()
+/// mend, the fault they plant making `outcome` of it.
+fn commands(id: &str, breaks: &str, mends: &str, outcome: Outcome) -> Vec<String> {
+    [id, "commands", breaks, mends, outcome.word()]
+        .map(str::to_owned)
+        .to_vec()
 }
 
 /// A breakers line's fields of a claim `id` untrue while the units of
@@ -455,6 +485,7 @@ fn units_stopped(id: &str, stopped: &Stopped) -> Vec<String> {
         stopped.units.join(" "),
         stopped.breaks.clone().unwrap_or_default(),
         stopped.mends.clone().unwrap_or_default(),
+        stopped.outcome.word().to_owned(),
     ]
 }
 

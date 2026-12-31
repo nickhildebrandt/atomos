@@ -97,7 +97,7 @@
 //! no claim of either: what it does not carry is the image's business, and
 //! the image tree's test holds it.
 
-use super::{AddedUnit, Breaker, Check, Expectation, Level, Origin, Section, Why};
+use super::{AddedUnit, Breaker, Check, Expectation, Level, Origin, Outcome, Section, Why};
 use crate::schema::desktop::{BROWSER, MANUAL, SESSION, pages};
 use crate::schema::{Config, FileCopy};
 
@@ -228,6 +228,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
                 breaker: Breaker::Commands {
                     breaks: format!("mv {path} {aside}"),
                     mends: format!("mv {aside} {path}"),
+                    outcome: Outcome::Otherwise,
                 },
                 id: format!("desktop:manual/{page}"),
                 level: Level::Two,
@@ -236,31 +237,14 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             }
         })
         .collect();
-    // The browser's program moved aside: an entry GIO passes over, so that
-    // the type opens in nothing.
-    out.push(Expectation {
-        // Every application's entry hidden, the browser's among them,
-        // whichever the defaults name: the type opens in nothing.
-        breaker: Breaker::Commands {
-            breaks: format!(
-                "mount -t tmpfs -o mode=0755 atomos-broken-applications {APPLICATIONS}"
-            ),
-            mends: format!("umount {APPLICATIONS}"),
-        },
-        id: "desktop:opens/text/html".to_owned(),
-        level: Level::Three,
-        origin: origin(),
-        check: Check::DefaultApplication {
-            media_type: "text/html".to_owned(),
-            entry: (!lays_its_own_defaults(&config.files)).then(|| BROWSER.to_owned()),
-        },
-    });
+    out.push(opens_in_nothing(config, origin()));
     // The fonts hidden under an empty directory, for as long as the breaker
     // holds: no script has a face.
     out.push(Expectation {
         breaker: Breaker::Commands {
             breaks: format!("mount -t tmpfs -o mode=0755 atomos-broken-fonts {FONTS}"),
             mends: format!("umount {FONTS}"),
+            outcome: Outcome::Otherwise,
         },
         id: "desktop:fonts/scripts".to_owned(),
         level: Level::Three,
@@ -350,6 +334,29 @@ fn favoured_dynamic_modifications(origin: Origin) -> Expectation {
     }
 }
 
+/// The browser's program moved aside: an entry GIO passes over, so that
+/// the type opens in nothing.
+fn opens_in_nothing(config: &Config, origin: Origin) -> Expectation {
+    Expectation {
+        // Every application's entry hidden, the browser's among them,
+        // whichever the defaults name: the type opens in nothing.
+        breaker: Breaker::Commands {
+            breaks: format!(
+                "mount -t tmpfs -o mode=0755 atomos-broken-applications {APPLICATIONS}"
+            ),
+            mends: format!("umount {APPLICATIONS}"),
+            outcome: Outcome::Otherwise,
+        },
+        id: "desktop:opens/text/html".to_owned(),
+        level: Level::Three,
+        origin,
+        check: Check::DefaultApplication {
+            media_type: "text/html".to_owned(),
+            entry: (!lays_its_own_defaults(&config.files)).then(|| BROWSER.to_owned()),
+        },
+    }
+}
+
 /// The session's unit is active: the person logged in on the first
 /// console, and the compositor in the session. Broken by stopping it, which
 /// logs the person out, and mended by starting it again.
@@ -359,6 +366,7 @@ fn session_runs(origin: Origin) -> Expectation {
         breaker: Breaker::Commands {
             breaks: format!("systemctl stop {unit}"),
             mends: format!("systemctl start {unit}"),
+            outcome: Outcome::Otherwise,
         },
         id: "desktop:session".to_owned(),
         level: Level::Three,
@@ -387,6 +395,7 @@ fn app_openable(
         breaker: Breaker::Commands {
             breaks: format!("systemctl --user {manager} mask --runtime --now {unit}"),
             mends: format!("systemctl --user {manager} unmask --runtime {unit}"),
+            outcome: Outcome::Otherwise,
         },
         id: format!("desktop:app/{}", crate::schema::desktop::name(app)),
         level: Level::Three,
@@ -464,6 +473,7 @@ fn undumpable_compositor(origin: Origin) -> Expectation {
                 "cp {path} {readable} && chmod 0755 {readable} && mount --bind {readable} {path}"
             ),
             mends: format!("umount {path} && rm {readable}"),
+            outcome: Outcome::Otherwise,
         },
         id: "desktop:compositor/undumpable".to_owned(),
         level: Level::Two,
@@ -491,6 +501,7 @@ fn root_s_compositor(origin: Origin) -> Expectation {
                 atomos_programs::COMPOSITOR.mode()
             ),
             mends: format!("umount {path} && rm {another_s}"),
+            outcome: Outcome::Otherwise,
         },
         id: "desktop:compositor/owner".to_owned(),
         level: Level::Two,
@@ -553,6 +564,7 @@ fn fonts_mapped(origin: Origin) -> Expectation {
                  printf 'glyphs\\n' > {FONTS}/face.ttf"
             ),
             mends: format!("umount {FONTS}"),
+            outcome: Outcome::Otherwise,
         },
         id: "desktop:fonts/mapped".to_owned(),
         level: Level::Three,
@@ -579,6 +591,7 @@ fn no_kiosk_login(origin: Origin) -> Expectation {
                 added.laid(&[(Section::Service, "ExecStart=/bin/true")])
             ),
             mends: format!("rm {} && systemctl daemon-reload", added.file()),
+            outcome: Outcome::Otherwise,
         },
         id: "desktop:no-kiosk".to_owned(),
         level: Level::Two,

@@ -168,7 +168,7 @@ fn every_account_not_given_the_disk_group_is_claimed_refused_the_machine_s_disks
         ] {
             assert!(script.contains(&said), "{name}: {said} in {script}");
         }
-        let atomos_config::expectations::Breaker::Commands { breaks, mends } = &claim.breaker
+        let atomos_config::expectations::Breaker::Commands { breaks, mends, .. } = &claim.breaker
         else {
             panic!("{:?}", claim.breaker);
         };

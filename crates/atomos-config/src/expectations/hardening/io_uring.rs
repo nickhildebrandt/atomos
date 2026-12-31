@@ -57,6 +57,7 @@ pub(super) fn io_uring_refused() -> Vec<Expectation> {
             breaker: Breaker::Commands {
                 breaks: assigned(SWITCH, GIVEN),
                 mends: assigned(SWITCH, REFUSED),
+                outcome: atomos_test_world::answer::Outcome::Otherwise,
             },
             id: format!("hardening:io_uring/refused/{side}"),
             level: Level::Three,

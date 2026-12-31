@@ -7,7 +7,7 @@
 //! warning, `instance-root-not-made`, and an image that trusts nothing of the
 //! instance's -- not a claim that fails.
 
-use super::{Breaker, Check, Expectation, Level, Origin};
+use super::{Breaker, Check, Expectation, Level, Origin, Outcome};
 use crate::project::Trust;
 use crate::schema::Config;
 
@@ -82,6 +82,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
                     Trust::FILE
                 ),
                 mends: format!("umount {} && rm -f {ending}", Trust::FILE),
+                outcome: Outcome::Otherwise,
             },
         },
     ]
@@ -98,7 +99,8 @@ const ASIDE: &str = "/run/atomos-trust-aside";
 /// subject, the one that names the root's own link -- and both put back.
 /// The root's file stays: what fails is the trust, not the reading of it.
 /// A bundle with no such member, or a root linked by no hash, is no
-/// breaking: the script fails, and says where.
+/// breaking: the script fails, and says where. The claim meets another
+/// answer: `openssl verify` failing.
 fn set_aside() -> Breaker {
     let named = Trust::FILE
         .rsplit('/')
@@ -128,5 +130,6 @@ fn set_aside() -> Breaker {
              rm -r {ASIDE}",
             held = Trust::BUNDLE,
         ),
+        outcome: Outcome::Otherwise,
     }
 }

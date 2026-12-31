@@ -14,7 +14,7 @@ use atomos_uri::{Authority, Host};
 
 use super::dhcp::Waiter;
 use super::{PATIENCE, Prober, itself};
-use crate::answer::{Answer, Ran, Said, content, output_within, value};
+use crate::answer::{Answer, Failing, Ran, Said, Unran, content, output_within, value};
 
 /// A TLS server an audit names, as `tls` writes one, read by atomos-uri's
 /// one reader of an authority: its name -- or an IPv4 address; never an
@@ -56,25 +56,26 @@ enum Audit {
 /// fails either way -- of what was `asked`. Where it held, its raw answer is
 /// what the auditor said: all of it where it found nothing, its findings
 /// where it found something; both by their digest, as content.
-fn audit_answer(should: bool, found: Result<Audit, String>, asked: &str) -> Answer {
+fn audit_answer(should: bool, found: Result<Audit, Answer>, asked: &str) -> Answer {
     match (should, found) {
         (true, found) => clean_held(found),
         (false, Ok(Audit::Weak(found))) => Answer::Ok(content(found)),
         (false, Ok(Audit::Clean(_))) => {
             Answer::Failed(format!("the audit of {asked} found nothing"))
         }
-        (false, Err(why)) => Answer::Failed(why),
+        (false, Err(unaudited)) => unaudited,
     }
 }
 
 /// What an audit that should find nothing answers, from what it `found`:
 /// held where it found nothing, its raw answer all the auditor said; failed
-/// with what it counts weak, or why it could not audit.
-fn clean_held(found: Result<Audit, String>) -> Answer {
+/// with what it counts weak, or as the audit that could not be made failed
+/// ([`checked_run`]).
+fn clean_held(found: Result<Audit, Answer>) -> Answer {
     match found {
         Ok(Audit::Clean(said)) => Answer::Ok(said),
         Ok(Audit::Weak(found)) => Answer::Failed(found),
-        Err(why) => Answer::Failed(why),
+        Err(unaudited) => unaudited,
     }
 }
 
@@ -92,7 +93,7 @@ impl Prober {
     ) -> Answer {
         let (from, address) = match self.approach(network, on) {
             Ok(approached) => approached,
-            Err(why) => return Answer::Failed(format!("not asked: {why}")),
+            Err(why) => return Answer::Unasked(format!("not asked: {why}")),
         };
         let found = match (target, tls_target(target)) {
             ("ssh", _) => ssh_found(&from.namespace, address, doing),
@@ -104,7 +105,9 @@ impl Prober {
                 self.roots().ok().as_deref().map(Path::new),
                 (how, "strict"),
             ),
-            (_, None) => Err(format!("not asked: {target:?} is no TLS server's name")),
+            (_, None) => Err(Answer::Unasked(format!(
+                "not asked: {target:?} is no TLS server's name"
+            ))),
         };
         audit_answer(
             should,
@@ -123,7 +126,7 @@ impl Prober {
         port: &str,
         how: (&str, &str),
     ) -> Answer {
-        let unasked = |why: String| Answer::Failed(format!("not asked: {why}"));
+        let unasked = |why: String| Answer::Unasked(format!("not asked: {why}"));
         let Ok(port) = port.parse::<u16>() else {
             return unasked(format!("{port:?} is no port"));
         };
@@ -171,7 +174,7 @@ const AUDIT_REFILL: Duration =
 
 /// What runs a command of the prober's within a bound: [`output_within`],
 /// or a test's stand-in, which records what it was asked.
-pub(super) type Asker<'a> = &'a dyn Fn(&[&str], Duration) -> Result<Ran, String>;
+pub(super) type Asker<'a> = &'a dyn Fn(&[&str], Duration) -> Result<Ran, Unran>;
 
 impl Prober {
     /// What the machine's SSH server says to a client from `network` at its
@@ -193,11 +196,11 @@ impl Prober {
                 let ran = ran
                     .as_ref()
                     .map(|ran| (ran.worked, ran.printed.as_str(), ran.complained()))
-                    .map_err(String::as_str);
+                    .map_err(|unran| Answer::from(unran.clone()));
                 identification_held(ran)
             }
             Ok((from, address)) => clean_held(ssh_found(&from.namespace, address, doing)),
-            Err(why) => Answer::Failed(format!("not asked: {why}")),
+            Err(why) => Answer::Unasked(format!("not asked: {why}")),
         }
     }
 }
@@ -206,8 +209,9 @@ impl Prober {
 /// alone, by what `identify-ssh` did: whether it `worked`, what it
 /// `printed` -- the identification where it holds, which is the raw answer,
 /// and what it names beyond the software where it does not -- and what it
-/// `complained` of; or why it could not be run.
-fn identification_held(ran: Result<(bool, &str, &str), &str>) -> Answer {
+/// `complained` of; or the answer of a run that said nothing: not started,
+/// or not ended in time.
+fn identification_held(ran: Result<(bool, &str, &str), Answer>) -> Answer {
     match ran {
         Ok((true, printed, _)) => Answer::Ok(value(printed.trim())),
         Ok((false, printed, complained)) => Answer::Failed(
@@ -217,19 +221,19 @@ fn identification_held(ran: Result<(bool, &str, &str), &str>) -> Answer {
                 .collect::<Vec<_>>()
                 .join("\n"),
         ),
-        Err(why) => Answer::Failed(why.to_owned()),
+        Err(unran) => unran,
     }
 }
 
 /// What the SSH auditor finds of the SSH server at `address`, run inside
 /// `namespace` as this daemon again (`audit-ssh`, [`ssh_ran`]): its
-/// findings, or all it said where it found none -- or why it could not
-/// audit.
+/// findings, or all it said where it found none -- or the answer of an
+/// audit that could not be made.
 fn ssh_found(
     namespace: &str,
     address: Ipv4Addr,
     doing: (Asker<'_>, Waiter<'_>),
-) -> Result<Audit, String> {
+) -> Result<Audit, Answer> {
     checked_run(
         &ssh_ran(namespace, address, "audit-ssh", doing)?,
         SSH_AUDITOR,
@@ -238,7 +242,7 @@ fn ssh_found(
 
 /// This daemon run again as `verb` against port 22 at `address`, inside
 /// `namespace`, by `doing`'s asker within [`PATIENCE`]: how it ended and
-/// what it said, or why it could not be run. Whatever came of it, the
+/// what it said, or why it said nothing ([`Unran`]). Whatever came of it, the
 /// waiter then waits out [`AUDIT_REFILL`], so that the client's next claim
 /// on port 22 finds the connection it took given back.
 fn ssh_ran(
@@ -246,9 +250,9 @@ fn ssh_ran(
     address: Ipv4Addr,
     verb: &str,
     (ask, wait): (Asker<'_>, Waiter<'_>),
-) -> Result<Ran, String> {
+) -> Result<Ran, Unran> {
     let address = address.to_string();
-    let ran = itself().and_then(|program| {
+    let ran = itself().map_err(Unran::Unstarted).and_then(|program| {
         ask(
             &[
                 "ip", "netns", "exec", namespace, &program, verb, &address, "22",
@@ -283,15 +287,16 @@ fn tls_audited(
 
 /// What the TLS checker finds of the server for `name` at `at`, run inside
 /// `namespace` as this daemon again (`audit-tls`): its findings, or all it
-/// said where it found none -- or why it did not finish.
+/// said where it found none -- or the answer of an audit that did not
+/// finish.
 fn tls_found(
     namespace: &str,
     (address, port): (Ipv4Addr, u16),
     name: &str,
     root: Option<&Path>,
     (how, excepted): (&str, &str),
-) -> Result<Audit, String> {
-    let program = itself()?;
+) -> Result<Audit, Answer> {
+    let program = itself().map_err(Answer::Failed)?;
     let (address, port) = (address.to_string(), port.to_string());
     let root = root.map_or_else(|| "-".to_owned(), |root| root.display().to_string());
     let argv = [
@@ -320,9 +325,16 @@ const SSH_AUDITOR: &str = "the SSH auditor";
 
 /// What the auditor `called` said in its run `ran`, as what its audit came
 /// to ([`checked`]): what it printed, and what it complained of as the run
-/// says it ([`Ran::complained`]).
-fn checked_run(ran: &Ran, called: &str) -> Result<Audit, String> {
-    checked(&ran.printed, ran.complained(), ran.worked, called)
+/// says it ([`Ran::complained`]) -- or, where it did not audit because its
+/// connection was not made, how, as its line says it ([`Failing`]):
+/// turned away, unanswered, or failed otherwise (M3.226).
+fn checked_run(ran: &Ran, called: &str) -> Result<Audit, Answer> {
+    if !ran.worked
+        && let Some(failing) = Failing::read(ran.printed.trim())
+    {
+        return Err(failing.after(called).answer());
+    }
+    checked(&ran.printed, ran.complained(), ran.worked, called).map_err(Answer::Failed)
 }
 
 /// What the auditor `called` so said, as what its audit came to: nothing
@@ -366,7 +378,7 @@ mod tests {
         AUDIT_REFILL, Asker, Audit, PATIENCE, SSH_AUDITOR, TLS_CHECKER, audit_answer, checked,
         checked_run, clean_held, identification_held, tls_target,
     };
-    use crate::answer::{Answer, content, output_within, value};
+    use crate::answer::{Answer, Ran, Unran, content, output_within, value};
 
     /// What a prober on `lan` ([`on_lan`]) answers `asking` it, by an asker
     /// that records what it was asked and within what bound, and answers
@@ -384,7 +396,7 @@ mod tests {
                 within,
             ));
             answered.map_or_else(
-                |why| Err(why.to_owned()),
+                |why| Err(Unran::Unstarted(why.to_owned())),
                 |(worked, printed, complained)| ran(worked, printed, complained),
             )
         };
@@ -542,7 +554,7 @@ mod tests {
             assert_eq!(
                 (answer, done),
                 (
-                    Answer::Failed("not asked: no wire is on wan".to_owned()),
+                    Answer::Unasked("not asked: no wire is on wan".to_owned()),
                     Vec::new()
                 ),
                 "{kind}"
@@ -587,7 +599,9 @@ mod tests {
             )
         );
         assert_eq!(
-            identification_held(Err("ip could not be run: No such file")),
+            identification_held(Err(Answer::Failed(
+                "ip could not be run: No such file".to_owned()
+            ))),
             Answer::Failed("ip could not be run: No such file".to_owned())
         );
     }
@@ -607,11 +621,34 @@ mod tests {
             Answer::Failed("TLS 1.2 is agreed".to_owned())
         );
         assert_eq!(
-            clean_held(Err(
+            clean_held(Err(Answer::Failed(
                 "audit-tls: 10.0.0.1:x is no address and port".to_owned()
-            )),
+            ))),
             Answer::Failed("audit-tls: 10.0.0.1:x is no address and port".to_owned())
         );
+    }
+
+    /// Requirement: M3.226 -- an audit the prober cannot make is not
+    /// asked, and says why: no outcome of the machine's. Technique: a
+    /// prober on no wire, and a port that is no number. Oracle: the
+    /// prober's "not asked" (docs/boot/testd.md, `outcome=`).
+    #[test]
+    fn an_audit_the_prober_cannot_make_is_not_asked() {
+        let prober = crate::probe::tests::standing_nowhere();
+        let never = |_: &[&str], _: Duration| -> Result<Ran, Unran> {
+            panic!("an audit not asked runs nothing")
+        };
+        let unwaited = |_: Duration| panic!("an audit not asked waits for nothing");
+        for answer in [
+            prober.audited_by(("lan", "lan"), ("ssh", true), (&never, &unwaited)),
+            prober.as_an_auditor(("lan", "lan"), "shop.example", "443", ("page", "strict")),
+            prober.as_an_auditor(("lan", "lan"), "shop.example", "https", ("page", "strict")),
+        ] {
+            assert!(
+                matches!(&answer, Answer::Unasked(why) if why.starts_with("not asked: ")),
+                "{answer:?}"
+            );
+        }
     }
 
     /// Verifies: REQ-TEST-849. Technique: boundary. Oracle: specification.
@@ -693,10 +730,53 @@ mod tests {
         );
         for should in [true, false] {
             assert_eq!(
-                audit_answer(should, Err("not asked: no route".to_owned()), asked),
-                Answer::Failed("not asked: no route".to_owned())
+                audit_answer(
+                    should,
+                    Err(Answer::Unasked("not asked: no route".to_owned())),
+                    asked
+                ),
+                Answer::Unasked("not asked: no route".to_owned())
+            );
+            // An audit the server turned away, or never answered, is the
+            // claim's answer as it came.
+            assert_eq!(
+                audit_answer(should, Err(Answer::Refused("reset".to_owned())), asked),
+                Answer::Refused("reset".to_owned())
+            );
+            assert_eq!(
+                audit_answer(should, Err(Answer::Silent("timed out".to_owned())), asked),
+                Answer::Silent("timed out".to_owned())
             );
         }
+    }
+
+    #[test]
+    fn an_audit_that_met_no_server_is_refused_or_unanswered_as_its_line_says() {
+        // Technique: partition -- each outcome an auditor's line says where
+        // its connection was not made, and a run that failed with no such
+        // line. Oracle: the outcome rules (M3.226) and the line
+        // (`Failing::written`): turned away is a refusal, nothing within
+        // its time no answer.
+        let ran = |line: &str| {
+            output_within(&["sh", "-c", &format!("echo '{line}'; exit 1")], PATIENCE)
+                .expect("it ran")
+        };
+        let why = "10.0.0.1:443: Connection refused (os error 111)";
+        assert_eq!(
+            checked_run(&ran(&format!("refused: {why}")), TLS_CHECKER),
+            Err(Answer::Refused(format!("{TLS_CHECKER}: {why}")))
+        );
+        assert_eq!(
+            checked_run(&ran("silent: 10.0.0.1:22: timed out"), SSH_AUDITOR),
+            Err(Answer::Silent(format!(
+                "{SSH_AUDITOR}: 10.0.0.1:22: timed out"
+            )))
+        );
+        // A line that is no outcome's is a finding, as before.
+        assert_eq!(
+            checked_run(&ran("TLS 1.2 is agreed"), TLS_CHECKER),
+            Ok(Audit::Weak("TLS 1.2 is agreed".to_owned()))
+        );
     }
 
     /// Verifies: REQ-TEST-849. Technique: decision-table, fault-injection. Oracle: specification.
@@ -787,9 +867,13 @@ mod tests {
             checked_run(&ran(&["grep", "-c", "x", "/dev/null"]), SSH_AUDITOR),
             Ok(Audit::Weak("0".to_owned()))
         );
-        // It printed and complained: the complaint, never a finding.
-        let why = checked_run(&ran(&["ls", "-d", "/", "/atomos-nowhere"]), TLS_CHECKER)
-            .expect_err("it complained");
+        // It printed and complained: the complaint, never a finding --
+        // failed, as it exited neither turned away nor unanswered.
+        let Err(Answer::Failed(why)) =
+            checked_run(&ran(&["ls", "-d", "/", "/atomos-nowhere"]), TLS_CHECKER)
+        else {
+            panic!("it complained");
+        };
         assert!(
             why.starts_with("ls: ") && why.contains("/atomos-nowhere"),
             "{why}"

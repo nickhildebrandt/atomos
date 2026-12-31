@@ -3354,6 +3354,7 @@ dependencies = [
  "atomos-syscall-process",
  "atomos-template",
  "atomos-test-harness",
+ "atomos-test-world",
  "atomos-testkit",
  "atomos-text-location",
  "atomos-time",

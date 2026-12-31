@@ -5,6 +5,7 @@
 use std::collections::BTreeSet;
 
 use atomos_config::expectations::{Breaker, Check, Level, RouteAsked, derive};
+use atomos_test_world::answer::Outcome;
 use indoc::indoc;
 
 use super::check_of;
@@ -99,6 +100,7 @@ fn a_device_whose_pair_the_build_makes_is_claimed_joined_as_it_and_out_where_who
         Breaker::WireguardPeerRemoved {
             device: "vpn".to_owned(),
             key: "+/v8/f7/AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBk=".to_owned(),
+            outcome: Outcome::Silent,
         }
     );
     // And the machine lets it in by that key, from its address alone.
@@ -358,6 +360,7 @@ fn the_test_s_own_peer_is_claimed_on_a_network_of_its_own_with_room_alone() {
         Breaker::Commands {
             breaks: "nmcli connection down 'vpn'".to_owned(),
             mends: "nmcli connection up 'vpn'".to_owned(),
+            outcome: Outcome::Otherwise,
         }
     );
     for (range, vlan) in [("10.99.0.0/30", ""), ("10.99.0.0/24", "    vlan: 10\n")] {

@@ -6,12 +6,14 @@
 //! says how often and how long.
 
 use atomos_config::error::Error;
+use atomos_config::expectations::Breaker;
 use atomos_config::project;
 use atomos_config::schema::Config;
 use atomos_config::schema::backup::{
     Source, host_entry, pull_entry, pull_unit, restore_entry, signer_entry, snapshot_unit,
 };
 use atomos_config::schema::units::Duration;
+use atomos_test_world::answer::Outcome;
 
 /// A project of one site: a hub, `keeper`, a machine it pulls, `files`, a
 /// class, `desks`, and `blocks` -- the project's `backup`, say -- before
@@ -558,7 +560,7 @@ fn a_machine_backed_up_and_its_hub_claim_what_each_does() {
     ] {
         assert!(text.contains(needle), "{needle}: {text}");
     }
-    let atomos_config::expectations::Breaker::Commands { breaks, mends } = &moment.breaker else {
+    let Breaker::Commands { breaks, mends, .. } = &moment.breaker else {
         panic!("commands: {:?}", moment.breaker);
     };
     for needle in [
@@ -637,17 +639,27 @@ fn a_hub_claims_its_pull_its_append_only_receiving_and_its_current_backups() {
             && text.contains("*'permission denied'*"),
         "{text}"
     );
-    let atomos_config::expectations::Breaker::Commands { breaks, .. } = &append_only.breaker else {
+    let Breaker::Commands {
+        breaks, outcome, ..
+    } = &append_only.breaker
+    else {
         panic!("commands: {:?}", append_only.breaker);
     };
+    assert_eq!(*outcome, Outcome::Otherwise);
     assert!(
         breaks.contains("zfs allow -u atomos-receive-1 rollback,destroy"),
         "{breaks}"
     );
     let current = claimed("backup:current/files");
-    let atomos_config::expectations::Breaker::Commands { breaks, mends } = &current.breaker else {
+    let Breaker::Commands {
+        breaks,
+        mends,
+        outcome,
+    } = &current.breaker
+    else {
         panic!("commands: {:?}", current.breaker);
     };
+    assert_eq!(*outcome, Outcome::Otherwise);
     assert!(
         breaks.contains("atomos:backup-received=1") && breaks.contains("> /run/atomos-stale-files"),
         "{breaks}"
@@ -864,9 +876,15 @@ fn a_hub_s_thinning_must_remove_what_is_past_keeping_in_a_part_of_the_claim_s_ow
     ] {
         assert!(text.contains(needle), "{needle}: {text}");
     }
-    let atomos_config::expectations::Breaker::Commands { breaks, mends } = &claim.breaker else {
+    let Breaker::Commands {
+        breaks,
+        mends,
+        outcome,
+    } = &claim.breaker
+    else {
         panic!("commands: {:?}", claim.breaker);
     };
+    assert_eq!(*outcome, Outcome::Otherwise);
     assert!(
         breaks.contains("atomos-backup-thin.service.d")
             && breaks.contains("ExecStart=/bin/true")

@@ -15,7 +15,7 @@
 //! that the slot is the one the command line names, each asked of the kernel
 //! and the disk on the running machine ([`root`]).
 
-use super::{Breaker, Check, Expectation, Level, Origin, Why};
+use super::{Breaker, Check, Expectation, Level, Origin, Outcome, Why};
 use crate::schema::storage::member;
 use crate::schema::{Config, Target};
 
@@ -90,7 +90,8 @@ pub(super) const THE_COMMAND_LINE: &str = "line=$(cat /proc/cmdline); \
 
 /// The command line, bound over by a copy of itself with `word`'s value
 /// changed to `to`, and back (Q-230): the kernel's own line is never
-/// touched, and what reads it reads the copy for the moment.
+/// touched, and what reads it reads the copy for the moment. Its claim, a
+/// script that reads the line, meets another answer: the value changed.
 pub(super) fn the_command_line_saying(word: &str, to: &str) -> Breaker {
     Breaker::Commands {
         breaks: format!(
@@ -98,6 +99,7 @@ pub(super) fn the_command_line_saying(word: &str, to: &str) -> Breaker {
              mount --bind /run/atomos-broken-cmdline /proc/cmdline"
         ),
         mends: "umount /proc/cmdline && rm /run/atomos-broken-cmdline".to_owned(),
+        outcome: Outcome::Otherwise,
     }
 }
 
@@ -194,6 +196,7 @@ fn root(origin: &Origin) -> Vec<Expectation> {
                 mends: "umount \"/sys/class/block/$(cat /run/atomos-broken-at)/uevent\" && \
                         rm /run/atomos-broken-uevent /run/atomos-broken-at"
                     .to_owned(),
+                outcome: Outcome::Otherwise,
             },
             origin,
             "[ -n \"$data\" ] && [ -n \"$hash\" ] && \
@@ -214,6 +217,7 @@ fn root(origin: &Origin) -> Vec<Expectation> {
                      mount --bind /run/atomos-broken-crypto /proc/crypto"
                 ),
                 mends: "umount /proc/crypto && rm /run/atomos-broken-crypto".to_owned(),
+                outcome: Outcome::Otherwise,
             },
             origin,
             &format!(

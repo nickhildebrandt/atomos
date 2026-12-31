@@ -476,10 +476,11 @@ struct Shown {
     anything: bool,
 }
 
-/// What `records` show of `announcement`.
-fn shown(records: &[Record], announcement: &Announcement) -> Shown {
+/// What `records` show of `announcement` -- none where it has no name to
+/// be shown by.
+fn shown(records: &[Record], announcement: &Announcement) -> Option<Shown> {
     let (Ok(instance), Ok(host)) = (announcement.instance(), announcement.host()) else {
-        return Shown::default();
+        return None;
     };
     let mut out = Shown::default();
     for record in records {
@@ -504,7 +505,7 @@ fn shown(records: &[Record], announcement: &Announcement) -> Shown {
         };
         out.parts.insert(part);
     }
-    out
+    Some(out)
 }
 
 /// Every record of every datagram of `datagrams` that is a DNS message,
@@ -525,7 +526,10 @@ fn records_of(datagrams: &[Vec<u8>]) -> (Vec<Record>, usize) {
 }
 
 /// Whether multicast DNS reflected what it was to of `heard`: all of
-/// `seen`'s SRV, TXT and A records, and nothing of `unseen`'s.
+/// `seen`'s SRV, TXT and A records, and nothing of `unseen`'s. Where
+/// nothing that names `seen` came at all, and that is all that is wrong,
+/// the reflection the client waited for never came; a part of it missing,
+/// or anything of `unseen`'s there, is another answer.
 pub(crate) fn mdns_verdict(
     heard: &Heard,
     seen: Option<&Announcement>,
@@ -533,11 +537,16 @@ pub(crate) fn mdns_verdict(
 ) -> Answer {
     let (records, unread) = records_of(&heard.multicast);
     let mut wrong = Vec::new();
+    let mut otherwise = false;
     if let Some(seen) = seen {
         let shown = shown(&records, seen);
         let missing: Vec<&str> = Part::ALL
             .iter()
-            .filter(|part| !shown.parts.contains(part))
+            .filter(|part| {
+                !shown
+                    .as_ref()
+                    .is_some_and(|shown| shown.parts.contains(part))
+            })
             .map(|part| part.said())
             .collect();
         if !missing.is_empty() {
@@ -548,15 +557,18 @@ pub(crate) fn mdns_verdict(
                 seen.port,
                 missing.join(", ")
             ));
+            // Some of it came, or it has no name it could come by.
+            otherwise |= shown.is_none_or(|shown| shown.anything);
         }
     }
     if let Some(unseen) = unseen
-        && shown(&records, unseen).anything
+        && shown(&records, unseen).is_some_and(|shown| shown.anything)
     {
         wrong.push(format!(
             "{} at {}:{} was passed, where nothing lets it be reached",
             unseen.label, unseen.address, unseen.port
         ));
+        otherwise = true;
     }
     let sent = format!(
         "the machine sent {} there, {unread} of them no multicast DNS",
@@ -565,7 +577,12 @@ pub(crate) fn mdns_verdict(
     if wrong.is_empty() {
         return Answer::Ok(value(sent));
     }
-    Answer::Failed(format!("{}; {sent}", wrong.join("; ")))
+    let why = format!("{}; {sent}", wrong.join("; "));
+    if otherwise {
+        Answer::Failed(why)
+    } else {
+        Answer::Silent(why)
+    }
 }
 
 /// What SSDP reflected of a device: its announcement, and its answer to a
@@ -597,13 +614,16 @@ fn found(heard: &Heard, announcement: &Announcement) -> Found {
 }
 
 /// Whether SSDP reflected what it was to of `heard`: `seen` announced and
-/// found by a search, `unseen` and the `gateway` neither.
+/// found by a search, `unseen` and the `gateway` neither. Where all that is
+/// wrong is that `seen`'s announcement or its answer never came, the client
+/// waited in vain; anything of `unseen`'s there is another answer.
 pub(crate) fn ssdp_verdict(
     heard: &Heard,
     seen: Option<&Announcement>,
     unseen: &[&Announcement],
 ) -> Answer {
     let mut wrong = Vec::new();
+    let mut otherwise = false;
     if let Some(seen) = seen {
         let Found {
             announced,
@@ -636,6 +656,7 @@ pub(crate) fn ssdp_verdict(
                 unseen.device_type(),
                 unseen.location()
             ));
+            otherwise = true;
         }
     }
     let sent = format!(
@@ -646,7 +667,12 @@ pub(crate) fn ssdp_verdict(
     if wrong.is_empty() {
         return Answer::Ok(value(sent));
     }
-    Answer::Failed(format!("{}; {sent}", wrong.join("; ")))
+    let why = format!("{}; {sent}", wrong.join("; "));
+    if otherwise {
+        Answer::Failed(why)
+    } else {
+        Answer::Silent(why)
+    }
 }
 
 /// What the flood said of itself: how many it sent, and how long that
@@ -681,42 +707,47 @@ pub(crate) fn budget_for(took: Duration) -> u64 {
 
 /// Whether the reflector held a flood of `flood`'s announcements to one
 /// sender's budget -- passing at least one, and no more than
-/// [`budget_for`] lets through -- and passed `other`'s during it.
+/// [`budget_for`] lets through -- and passed `other`'s during it. Where all
+/// that is wrong is that none of the flood, or `other`'s announcement,
+/// came, the client waited in vain; a flood the prober could not make
+/// great enough, or more of it passed than the budget, is another answer.
 pub(crate) fn flood_verdict(
     heard: &Heard,
     (flood, flooded): (&Announcement, Flooded),
     other: &Announcement,
 ) -> Answer {
+    let serves = |records: &[Record], announcement: &Announcement| {
+        shown(records, announcement).is_some_and(|shown| shown.parts.contains(&Part::Service))
+    };
     let passed = heard
         .multicast
         .iter()
-        .filter(|datagram| {
-            shown(&records_of(std::slice::from_ref(*datagram)).0, flood)
-                .parts
-                .contains(&Part::Service)
-        })
+        .filter(|datagram| serves(&records_of(std::slice::from_ref(*datagram)).0, flood))
         .count();
     let passed = u64::try_from(passed).unwrap_or(u64::MAX);
     let bound = budget_for(flooded.took);
     let (records, _) = records_of(&heard.multicast);
-    let other_passed = shown(&records, other).parts.contains(&Part::Service);
+    let other_passed = serves(&records, other);
     let said = format!(
         "{passed} of {} announcements from one device in {} ms passed, at most {bound}",
         flooded.sent,
         flooded.took.as_millis()
     );
     let mut wrong = Vec::new();
+    let mut otherwise = false;
     if u64::from(flooded.sent) <= bound {
         wrong.push(format!(
             "the flood sent no more than its budget lets through ({} of {bound})",
             flooded.sent
         ));
+        otherwise = true;
     }
     if passed == 0 {
         wrong.push("none of the flood was passed".to_owned());
     }
     if passed > bound {
         wrong.push("more of the flood was passed than one sender's budget lets through".to_owned());
+        otherwise = true;
     }
     if !other_passed {
         wrong.push(format!(
@@ -724,10 +755,11 @@ pub(crate) fn flood_verdict(
             other.label
         ));
     }
-    if wrong.is_empty() {
-        Answer::Measured(format!("{said}; another device's passed during it"))
-    } else {
-        Answer::Failed(format!("{}: {said}", wrong.join("; ")))
+    let why = format!("{}: {said}", wrong.join("; "));
+    match (wrong.is_empty(), otherwise) {
+        (true, _) => Answer::Measured(format!("{said}; another device's passed during it")),
+        (false, true) => Answer::Failed(why),
+        (false, false) => Answer::Silent(why),
     }
 }
 
@@ -796,7 +828,7 @@ impl Prober {
         (runner, wait): (SharedRunner<'_>, Waiter<'_>),
         asked: &str,
     ) -> Answer {
-        let unasked = |why: String| Answer::Failed(format!("not asked: {why}"));
+        let unasked = |why: String| Answer::Unasked(format!("not asked: {why}"));
         let Some(protocol) = Protocol::read(protocol) else {
             return unasked(format!("{protocol:?} is no protocol the reflector passes"));
         };
@@ -896,7 +928,7 @@ impl Prober {
         (runner, wait): (SharedRunner<'_>, Waiter<'_>),
         asked: &str,
     ) -> Answer {
-        let unasked = |why: String| Answer::Failed(format!("not asked: {why}"));
+        let unasked = |why: String| Answer::Unasked(format!("not asked: {why}"));
         let ((from, own, machine_there), (to, hearing, machine), program) = match (
             self.as_a_device(announcer),
             self.as_a_device(listener),
@@ -1573,13 +1605,29 @@ mod tests {
             ))
         );
         // Nothing heard: the allowed one is missing, all three of its
-        // records said.
-        let Answer::Failed(why) = mdns_verdict(&Heard::default(), Some(&seen), Some(&unseen))
+        // records said -- a reflection that never came.
+        let Answer::Silent(why) = mdns_verdict(&Heard::default(), Some(&seen), Some(&unseen))
         else {
-            panic!("nothing heard held");
+            panic!("nothing heard was not unanswered");
         };
         assert!(
             why.contains("its SRV record at its port, its TXT record, its host's A record"),
+            "{why}"
+        );
+        // Some of it heard, its address withheld: another answer.
+        let mut addressless =
+            atomos_dns::message::read(&mdns_announcement(&seen).expect("written"))
+                .expect("read back");
+        addressless.answers.retain(|record| record.kind() != TYPE_A);
+        let partly = Heard {
+            multicast: vec![addressless.bytes().expect("written")],
+            answered: Vec::new(),
+        };
+        let Answer::Failed(why) = mdns_verdict(&partly, Some(&seen), None) else {
+            panic!("a part withheld was not another answer");
+        };
+        assert!(
+            why.contains("was not passed with its host's A record;"),
             "{why}"
         );
         // The withheld one heard as it was sent, as a machine that passes
@@ -1714,15 +1762,29 @@ mod tests {
             panic!("a gateway passed held");
         };
         assert!(why.contains("gateway-0005"), "{why}");
-        // And one that answered no search.
+        // And one that answered no search: the client waited in vain.
         let announced_alone = Heard {
             multicast: vec![ssdp_notify(&seen)],
             answered: Vec::new(),
         };
-        let Answer::Failed(why) = ssdp_verdict(&announced_alone, Some(&seen), &[]) else {
-            panic!("no answer held");
+        let Answer::Silent(why) = ssdp_verdict(&announced_alone, Some(&seen), &[]) else {
+            panic!("no answer was not unanswered");
         };
         assert!(why.contains("answer to the client's search"), "{why}");
+        // Nothing at all came, as where nothing is reflected.
+        let Answer::Silent(why) = ssdp_verdict(&Heard::default(), Some(&seen), &[&unseen]) else {
+            panic!("nothing heard was not unanswered");
+        };
+        assert!(why.contains("seen-0005's announcement"), "{why}");
+        // The seen one missing and the gateway passed: another answer.
+        let gateway_alone = Heard {
+            multicast: vec![ssdp_notify(&gateway)],
+            answered: Vec::new(),
+        };
+        let Answer::Failed(why) = ssdp_verdict(&gateway_alone, Some(&seen), &[&gateway]) else {
+            panic!("a gateway passed was not another answer");
+        };
+        assert!(why.contains("gateway-0005"), "{why}");
     }
 
     #[test]
@@ -1818,15 +1880,27 @@ mod tests {
                     .to_owned()
             )
         );
+        // More than the budget passed is another answer; what never came
+        // -- none of the flood, or the other device's announcement -- no
+        // answer.
+        let Answer::Failed(why) = flood_verdict(&heard_of(131, true), (&flood, flooded), &other)
+        else {
+            panic!("more than the budget was not another answer");
+        };
+        assert!(why.contains("more of the flood was passed"), "{why}");
         for (floods, others, said) in [
-            (131, true, "more of the flood was passed"),
             (0, true, "none of the flood was passed"),
             (50, false, "other-0006's announcement during it"),
+            (
+                0,
+                false,
+                "none of the flood was passed; other-0006's announcement",
+            ),
         ] {
-            let Answer::Failed(why) =
+            let Answer::Silent(why) =
                 flood_verdict(&heard_of(floods, others), (&flood, flooded), &other)
             else {
-                panic!("{floods} {others} held");
+                panic!("{floods} {others} was not unanswered");
             };
             assert!(why.contains(said), "{why}");
         }
@@ -2044,15 +2118,16 @@ mod tests {
             ]
         );
         assert_eq!(*waited.lock().expect("the list"), [LEAD]);
-        // Where nothing comes back, the claim fails and says what.
+        // Where nothing comes back, the claim fails unanswered and says
+        // what.
         let silent = |_: &[&str]| -> Result<String, String> { Ok(String::new()) };
-        let Answer::Failed(why) = prober.reflected(
+        let Answer::Silent(why) = prober.reflected(
             ("mdns", "dmz", "private"),
             ("tcp/22", "-"),
             (&silent, &|_| {}),
             "0007",
         ) else {
-            panic!("nothing heard held");
+            panic!("nothing heard was not unanswered");
         };
         assert!(
             why.starts_with("seen-0007 at 172.16.20.254:tcp/22 was not passed"),
@@ -2098,7 +2173,7 @@ mod tests {
                 (&runner, &|_| {}),
                 "0008",
             ),
-            Answer::Failed(
+            Answer::Unasked(
                 "not asked: an SSDP device's description is reached over TCP alone".to_owned()
             )
         );
@@ -2118,7 +2193,7 @@ mod tests {
                 (&never, &|_| {}),
                 "1"
             ),
-            Answer::Failed("not asked: no wire is on dmz".to_owned())
+            Answer::Unasked("not asked: no wire is on dmz".to_owned())
         );
         let prober = on_the_gateway();
         for (protocol, seen, said) in [
@@ -2133,7 +2208,7 @@ mod tests {
                 "\"tcp/22@nowhere\" is no announcement",
             ),
         ] {
-            let Answer::Failed(why) = prober.reflected(
+            let Answer::Unasked(why) = prober.reflected(
                 (protocol, "dmz", "private"),
                 (seen, "-"),
                 (&never, &|_| {}),
@@ -2692,7 +2767,7 @@ mod tests {
                     (&runner, &wait),
                     "1"
                 ),
-                Answer::Failed(said.to_owned())
+                Answer::Unasked(said.to_owned())
             );
         }
         prober.own.remove("private");
@@ -2704,7 +2779,9 @@ mod tests {
                 (&never, &wait),
                 "1"
             ),
-            Answer::Failed("not asked: the prober has no address of its own on private".to_owned())
+            Answer::Unasked(
+                "not asked: the prober has no address of its own on private".to_owned()
+            )
         );
     }
 
@@ -2729,13 +2806,13 @@ mod tests {
         };
         assert_eq!(
             flood(&fine, ("nowhere", "tcp/22")),
-            Answer::Failed("not asked: no wire is on nowhere".to_owned())
+            Answer::Unasked("not asked: no wire is on nowhere".to_owned())
         );
         assert_eq!(
             flood(&fine, ("dmz", "-")),
-            Answer::Failed("not asked: a flood announces something".to_owned())
+            Answer::Unasked("not asked: a flood announces something".to_owned())
         );
-        let Answer::Failed(why) = flood(&fine, ("dmz", "tcp/22@nowhere")) else {
+        let Answer::Unasked(why) = flood(&fine, ("dmz", "tcp/22@nowhere")) else {
             panic!("asked");
         };
         assert!(why.contains("is no announcement"), "{why}");
@@ -2748,7 +2825,9 @@ mod tests {
         };
         assert_eq!(
             flood(&no_card, ("dmz", "tcp/22")),
-            Answer::Failed("not asked: no other device stood beside the flood: no card".to_owned())
+            Answer::Unasked(
+                "not asked: no other device stood beside the flood: no card".to_owned()
+            )
         );
         let unsent = |argv: &[&str]| -> Result<String, String> {
             if argv.contains(&"flood-announcements") {
@@ -2759,7 +2838,7 @@ mod tests {
         };
         assert_eq!(
             flood(&unsent, ("dmz", "tcp/22")),
-            Answer::Failed(
+            Answer::Unasked(
                 "not asked: the devices could not announce themselves: unsent".to_owned()
             )
         );
@@ -2772,7 +2851,7 @@ mod tests {
         };
         assert_eq!(
             flood(&deaf, ("dmz", "tcp/22")),
-            Answer::Failed("not asked: the client could not hear: deaf".to_owned())
+            Answer::Unasked("not asked: the client could not hear: deaf".to_owned())
         );
     }
 
@@ -2799,10 +2878,10 @@ mod tests {
                 String::new()
             })
         };
-        let Answer::Failed(why) =
+        let Answer::Silent(why) =
             prober.reflected_under_flood(("private", "dmz"), "tcp/22", (&leasing, &wait), "1")
         else {
-            panic!("a flood nobody heard held");
+            panic!("a flood nobody heard was not unanswered");
         };
         assert!(!why.starts_with("not asked"), "{why}");
         let program = super::super::itself().expect("the test's own program");
@@ -2828,7 +2907,7 @@ mod tests {
         };
         assert_eq!(
             cornered.reflected_under_flood(("dmz", "private"), "tcp/22", (&making, &wait), "1"),
-            Answer::Failed(
+            Answer::Unasked(
                 "not asked: no other device stood beside the flood: no address below 172.16.20.2 \
                  is free on dmz"
                     .to_owned()
@@ -2844,7 +2923,7 @@ mod tests {
         beside.sides[0].network.address = Address::Dhcp;
         assert_eq!(
             beside.reflected_under_flood(("dmz", "private"), "tcp/22", (&making, &wait), "1"),
-            Answer::Failed(
+            Answer::Unasked(
                 "not asked: no other device stood beside the flood: the prober stands for no \
                  client on dmz"
                     .to_owned()
