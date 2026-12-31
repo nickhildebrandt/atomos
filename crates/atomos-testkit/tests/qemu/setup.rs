@@ -164,6 +164,17 @@ fn sha256_of(bytes: &[u8]) -> String {
     atomos_hexadecimal::encode(atomos_cryptography::digest::content(bytes))
 }
 
+/// The SHA-256 of the public half of the key that signs PCR 11 as the
+/// stub leaves it, which the stub hands on at either start.
+fn moment_key_s_hash(policy: &atomos_engine::pcr_policy::PolicyKeys) -> String {
+    sha256_of(
+        &policy
+            .key(atomos_image::pcr::Phase::Moment)
+            .public_pem()
+            .expect("the key's public half"),
+    )
+}
+
 /// `text` as UTF-16, its nought after it: as systemd-boot and the stub
 /// measure what they measure into PCR 12.
 fn utf_16_ended(text: &str) -> Vec<u8> {
@@ -270,12 +281,7 @@ fn atomos_setup_starts_as_the_uki_s_second_profile_and_measures_apart_from_the_s
     let load_options = utf_16_ended("@1");
     let tag = 0x13ae_d6db_u32.to_le_bytes();
     let profile_tag = [tag.as_slice(), &4_u32.to_le_bytes(), &utf_16_ended("1")].concat();
-    let key = sha256_of(
-        &policy
-            .key(atomos_image::pcr::Phase::Moment)
-            .public_pem()
-            .expect("the key's public half"),
-    );
+    let key = moment_key_s_hash(&policy);
     let signature = sha256_of(
         uki::carried_in(
             &image,
