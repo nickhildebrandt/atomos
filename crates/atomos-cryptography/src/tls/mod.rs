@@ -1215,6 +1215,63 @@ pub(crate) mod tests {
         );
     }
 
+    /// A third server certificate in `at`, beside [`certificates`]': of the
+    /// server's key, which their root signs, and carrying the name as its
+    /// subject's Common Name alone, no subject alternative name --
+    /// `common.crt`; the arguments that tell `openssl s_server` to show it
+    /// in place of `server.crt`, which its later `-cert` does.
+    ///
+    /// # Panics
+    ///
+    /// Where OpenSSL's command fails.
+    #[must_use]
+    pub(crate) fn common_name_only(at: &Path) -> [&'static str; 2] {
+        signed_again(at, "common.crt", &[])
+    }
+
+    /// Another server certificate in `at`, beside [`certificates`]': as
+    /// [`common_name_only`]'s, but carrying `name` as its one subject
+    /// alternative name -- `file`.
+    ///
+    /// # Panics
+    ///
+    /// Where OpenSSL's command fails.
+    #[must_use]
+    pub(crate) fn alternatively_named(
+        at: &Path,
+        file: &'static str,
+        name: &str,
+    ) -> [&'static str; 2] {
+        let extensions = format!("{file}.ext");
+        std::fs::write(at.join(&extensions), format!("subjectAltName=DNS:{name}\n"))
+            .expect("written");
+        signed_again(at, file, &["-extfile", &extensions])
+    }
+
+    /// The server's request in `at` signed by [`certificates`]' root into
+    /// `file`, with `more` of `openssl x509`'s arguments; the arguments that
+    /// tell `openssl s_server` to show it.
+    fn signed_again(at: &Path, file: &'static str, more: &[&str]) -> [&'static str; 2] {
+        let mut arguments = vec![
+            "x509",
+            "-req",
+            "-in",
+            "server.csr",
+            "-CA",
+            "root.crt",
+            "-CAkey",
+            "root.key",
+            "-CAcreateserial",
+            "-out",
+            file,
+            "-days",
+            "2",
+        ];
+        arguments.extend_from_slice(more);
+        openssl(at, &arguments);
+        ["-cert", file]
+    }
+
     /// A second server certificate for `name` in `at`, of an RSA key, which
     /// the root of [`certificates`] signs: what `openssl s_server` is told to
     /// show beside its own, for the suites of TLS 1.2 that need one -- the
@@ -1394,7 +1451,7 @@ pub(crate) mod tests {
     /// loopback's `port`: the page `openssl s_server -www` answers, which
     /// says what the client offered. `openssl s_server` stands for a server
     /// that is not atomos's.
-    fn answered(root: Option<&Path>, name: &str, port: u16) -> Result<String, String> {
+    pub(crate) fn answered(root: Option<&Path>, name: &str, port: u16) -> Result<String, String> {
         answered_excepting(root, name, port, &Exceptions::none())
     }
 
@@ -2146,7 +2203,7 @@ pub(crate) mod tests {
     }
 
     /// Set in a test run again, for the part of it that runs there.
-    const AGAIN: &str = "ATOMOS_CRYPTOGRAPHY_TEST_AGAIN";
+    pub(crate) const AGAIN: &str = "ATOMOS_CRYPTOGRAPHY_TEST_AGAIN";
 
     /// The root a test run again trusts alone, beside the store's.
     const OTHER: &str = "ATOMOS_CRYPTOGRAPHY_TEST_OTHER_ROOT";

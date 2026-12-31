@@ -4,14 +4,14 @@
 //! speaks TLS at all, and for a server's certificate, trusted by the roots the
 //! prober has.
 
-use std::net::Ipv4Addr;
 use std::path::Path;
 
+use atomos_cryptography::certificate::Certificate;
 use atomos_cryptography::tls::GROUPS;
 use atomos_error::said;
 
 use super::{PATIENCE, Prober, RUN};
-use crate::answer::{Answer, Unran, content, output_within, value};
+use crate::answer::{Answer, Ran, Unran, content, output_within, value};
 
 /// How OpenSSL's client is asked whether a port speaks TLS at all: its
 /// handshake, whatever the certificate -- naming a site nobody serves, so
@@ -165,11 +165,11 @@ impl Prober {
             Ok(roots) => roots,
             Err(why) => return unasked(why),
         };
-        let run = |argv: &[&str]| output_within(argv, PATIENCE).map(|ran| (ran.worked, ran.said));
+        let run = |argv: &[&str]| output_within(argv, PATIENCE).map(told);
         certificate_asked(
             &run,
-            (&from.namespace, network),
-            (address, name, port),
+            Whence::Inside(&from.namespace, network),
+            (&address.to_string(), name, port),
             (&roots, horizon),
             should,
         )
@@ -243,32 +243,72 @@ pub(super) enum When {
     Beyond,
 }
 
-/// What runs a command for [`certificate_asked`]: whether it worked and
-/// what it said -- or why it said nothing, not started or not ended within
-/// its patience.
-type Running<'a> = dyn Fn(&[&str]) -> Result<(bool, String), Unran> + 'a;
+/// What runs a command for [`certificate_asked`]: whether it worked, what
+/// it printed and what it complained of beside it -- or why it said
+/// nothing, not started or not ended within its patience.
+type Running<'a> = dyn Fn(&[&str]) -> Result<(bool, String, String), Unran> + 'a;
 
-/// [`Prober::certified`] once it is approached: the certificate of `name`
-/// on `port` at `address`, asked inside `namespace` from `network` by
-/// `run` -- which says whether a command worked and what it said -- as
-/// OpenSSL's client meets it, trusted by `roots`; and, where a `horizon`
-/// in seconds is asked of one that holds, valid that long from now -- or
-/// from one second past the last instant it lasts, [`When::Beyond`] --
-/// as this daemon asked again inside the namespace reads its end
-/// ([`crate::horizon`]).
+/// What a command did, as [`Running`] says it: whether it worked, what it
+/// printed and what it complained of beside it.
+fn told(ran: Ran) -> (bool, String, String) {
+    let complained = ran.complained().to_owned();
+    (ran.worked, ran.printed, complained)
+}
+
+/// Where a certificate is asked from: inside a network's namespace, as the
+/// prober asks it, or from the machine itself, as a machine that asks
+/// another asks it ([`asked_here`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Whence<'a> {
+    /// Inside the namespace, standing for the network.
+    Inside(&'a str, &'a str),
+    /// From the machine itself, by the name its resolver answers.
+    Here,
+}
+
+impl<'a> Whence<'a> {
+    /// `command`, run from here: inside the namespace by `ip netns exec`,
+    /// or as it is.
+    fn argv<'b>(self, command: impl IntoIterator<Item = &'b str>) -> Vec<&'b str>
+    where
+        'a: 'b,
+    {
+        let mut argv = match self {
+            Whence::Inside(namespace, _) => vec!["ip", "netns", "exec", namespace],
+            Whence::Here => Vec::new(),
+        };
+        argv.extend(command);
+        argv
+    }
+
+    /// What was asked at `connect` for `name`, said from here.
+    fn asked(self, name: &str, connect: &str) -> String {
+        match self {
+            Whence::Inside(_, network) => format!("{name} on {connect} from {network}"),
+            Whence::Here => format!("{name} on {connect}"),
+        }
+    }
+}
+
+/// [`Prober::certified`] once it is approached, and [`asked_here`]: the
+/// certificate of `name` on `port` at `host`, asked from `whence` by `run`
+/// -- which says whether a command worked, what it printed and what it
+/// complained of -- as OpenSSL's client meets it, trusted by `roots`; and,
+/// where a `horizon` in seconds is asked of one that holds, valid that long
+/// from now -- or from one second past the last instant it lasts,
+/// [`When::Beyond`] -- as this daemon asked again from the same place
+/// reads its end ([`crate::horizon`]).
 fn certificate_asked(
     run: &Running<'_>,
-    (namespace, network): (&str, &str),
-    (address, name, port): (Ipv4Addr, &str, &str),
+    whence: Whence<'_>,
+    (host, name, port): (&str, &str, &str),
     (roots, horizon): (&str, Option<(&str, When)>),
     should: bool,
 ) -> Answer {
-    let connect = format!("{address}:{port}");
-    let mut argv = vec!["ip", "netns", "exec", namespace];
-    argv.extend(s_client_asking(&connect, name, roots));
-    let asked = format!("{name} on {connect} from {network}");
-    let trusted = match run(&argv) {
-        Ok((_, said)) => certificate_answer(should, &said, &asked),
+    let connect = format!("{host}:{port}");
+    let asked = whence.asked(name, &connect);
+    let trusted = match run(&whence.argv(s_client_asking(&connect, name, roots))) {
+        Ok((_, trace, said)) => certificate_answer(should, (&trace, &said), &asked),
         Err(why) => why.into(),
     };
     let (Answer::Ok(_), Some((seconds, when)), true) = (&trusted, horizon, should) else {
@@ -278,16 +318,23 @@ fn certificate_asked(
         Ok(program) => program,
         Err(why) => return Answer::Unasked(format!("not asked: {why}")),
     };
-    let address = address.to_string();
     let lasting = |at: Option<&str>| {
-        let mut argv = vec![
-            "ip", "netns", "exec", namespace, &program, "horizon", &address, port, name, roots,
+        let mut argv = whence.argv([
+            program.as_str(),
+            "horizon",
+            host,
+            port,
+            name,
+            roots,
             seconds,
-        ];
+        ]);
         argv.extend(at.map(|at| ["--at", at]).into_iter().flatten());
         match run(&argv) {
-            Ok((true, said)) => Ok(said),
-            Ok((false, said)) => Err(Answer::Failed(format!("{asked}: {}", said.trim()))),
+            Ok((true, printed, complained)) => Ok(printed + &complained),
+            Ok((false, printed, complained)) => Err(Answer::Failed(format!(
+                "{asked}: {}",
+                (printed + &complained).trim()
+            ))),
             Err(why) => Err(Answer::from(why)),
         }
     };
@@ -313,12 +360,55 @@ fn certificate_asked(
     }
 }
 
+/// `ask-certificate [--horizon=SECONDS] [--untrusted] HOST PORT SECONDS
+/// ROOTS`: the certificate a project's test has this machine ask of
+/// another (a test's `tls` with `by`), asked from the machine itself as any
+/// client of it asks, by the name its resolver answers: `host` on `port`,
+/// named `host`, trusted by `roots` for that name -- by its subject
+/// alternative names alone, as the prober judges its own `tls`
+/// ([`certificate_answer`]) -- and, where a horizon is given, valid that
+/// many seconds from now at least, as this daemon's `horizon` reads its
+/// end; or, `untrusted`, served and not trusted. One not served at all is
+/// neither. Each command it runs is given the test's `seconds`. Where it
+/// does not hold, why, on standard error; the verb's exit says whether it
+/// holds -- the claim's command holds as it does -- by the daemon's one
+/// writer of a command's failure.
+pub(crate) fn asked_here(
+    (host, port): (&str, u16),
+    (roots, seconds): (&str, std::num::NonZeroU64),
+    horizon: Option<std::num::NonZeroU64>,
+    untrusted: bool,
+) -> std::process::ExitCode {
+    let patience = std::time::Duration::from_secs(seconds.get());
+    let run = |argv: &[&str]| output_within(argv, patience).map(told);
+    let horizon = horizon.map(|seconds| seconds.to_string());
+    let answer = certificate_asked(
+        &run,
+        Whence::Here,
+        (host, host, &port.to_string()),
+        (
+            roots,
+            horizon.as_deref().map(|seconds| (seconds, When::Now)),
+        ),
+        !untrusted,
+    );
+    crate::program::exited(
+        "ask-certificate",
+        if answer.holds() {
+            Ok(())
+        } else {
+            Err(format!("{}: {}", answer.word(), answer.detail()))
+        },
+    )
+}
+
 /// How OpenSSL's client is asked for a certificate: connected at `connect`,
 /// offering atomos's groups (decision 0066), naming `name` as a browser
 /// does, held to that name and to `roots` -- and to nothing the machine
 /// trusts besides, so that a certificate of a public authority is not taken
 /// for one of the instance's (§12f) -- and failing where it does not hold --
-/// saying, briefly, the handshake it established, which
+/// saying, briefly, the handshake it established, and printing its trace
+/// (`-trace`), where the certificate the server sent is: both of which
 /// [`certificate_answer`] reads.
 pub(super) fn s_client_asking<'a>(connect: &'a str, name: &'a str, roots: &'a str) -> Vec<&'a str> {
     vec![
@@ -338,15 +428,26 @@ pub(super) fn s_client_asking<'a>(connect: &'a str, name: &'a str, roots: &'a st
         "-no-CApath",
         "-no-CAstore",
         "-brief",
+        "-trace",
     ]
 }
 
-/// What a certificate `asked` answers, from whether OpenSSL's client, asked
-/// as [`s_client_asking`] asks it, `said`: trusted by
-/// the roots for the name -- or, where not `should`, served and refused for
-/// one of them, as its verify error says. One not served at all is neither:
-/// turned away where the server answered the hello with an alert, refused
-/// the connection or closed it ([`unmet`]), unanswered where it timed out.
+/// What a certificate `asked` answers, from what OpenSSL's client, asked
+/// as [`s_client_asking`] asks it, `said` and printed in its `trace`:
+/// trusted by the roots for the name, which its subject alternative names
+/// carry -- or, where not `should`, served and refused for one of them, as
+/// its verify error says, or for naming no host there. One not served at
+/// all is neither: turned away where the server answered the hello with an
+/// alert, refused the connection or closed it ([`unmet`]), unanswered where
+/// it timed out.
+///
+/// A name is a subject alternative name's alone (RFC 9525, section 2): its
+/// subject's common name names nothing. OpenSSL's client, asked for a name,
+/// matches the common name where the certificate has no DNS name among its
+/// alternative names, and has no option to keep it from that; so the
+/// certificate it verified is read from its trace ([`served_names`]), and
+/// one with no DNS name there is refused for its name however the
+/// handshake went.
 ///
 /// Trusted is a handshake OpenSSL says it established, whatever came after:
 /// held to the roots and the name, its client completes no handshake with a
@@ -357,7 +458,7 @@ pub(super) fn s_client_asking<'a>(connect: &'a str, name: &'a str, roots: &'a st
 /// reports by its exit code, as [`spoke`] meets it too -- so the exit code
 /// says nothing either way: `-brief` prints the line on every handshake it
 /// completes, and a client that exits well without it completed none.
-fn certificate_answer(should: bool, said: &str, asked: &str) -> Answer {
+fn certificate_answer(should: bool, (trace, said): (&str, &str), asked: &str) -> Answer {
     // Read by whole lines, a refusal first: a server's certificate is
     // printed into the same output where it fails to verify (its subject on
     // OpenSSL's `depth=` line), so a subject that says CONNECTION
@@ -366,17 +467,26 @@ fn certificate_answer(should: bool, said: &str, asked: &str) -> Answer {
         .lines()
         .find(|line| line.starts_with("verify error:"))
         .map(str::trim);
-    let trusted = refused.is_none() && said.lines().any(|line| line == "CONNECTION ESTABLISHED");
-    match (should, trusted, refused) {
+    let established =
+        refused.is_none() && said.lines().any(|line| line == "CONNECTION ESTABLISHED");
+    // Whether the certificate names a host among its alternative names:
+    // the common name OpenSSL matched where it names none is no name.
+    let named = served_names(trace).map(|names| !names.is_empty());
+    match (should, established, named, refused) {
         // All the client said, by its digest; or the one verify error it
-        // was refused by, a value.
-        (true, true, _) => Answer::Ok(content(said)),
-        (false, false, Some(why)) => Answer::Ok(value(why)),
-        (true, false, Some(why)) => Answer::Failed(format!("{asked}: {why}")),
-        (false, true, _) => Answer::Failed(format!(
+        // was refused by, or that it names no host where a name is, a value.
+        (true, true, Some(true), _) => Answer::Ok(content(said)),
+        (false, false, _, Some(why)) => Answer::Ok(value(why)),
+        (false, true, Some(false), _) => Answer::Ok(value(UNNAMED)),
+        (true, true, Some(false), _) => Answer::Failed(format!("{asked}: {UNNAMED}")),
+        (_, true, None, _) => Answer::Failed(format!(
+            "{asked}: no certificate the server sent is read from OpenSSL's trace"
+        )),
+        (true, false, _, Some(why)) => Answer::Failed(format!("{asked}: {why}")),
+        (false, true, Some(true), _) => Answer::Failed(format!(
             "{asked} is served with a certificate the roots trust for the name"
         )),
-        (_, false, None) => {
+        (_, false, _, None) => {
             let why = format!(
                 "{asked} serves no certificate: {}",
                 said.lines()
@@ -396,10 +506,85 @@ fn certificate_answer(should: bool, said: &str, asked: &str) -> Answer {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use std::net::Ipv4Addr;
+/// Why a certificate that verified for a name by its common name alone is
+/// not trusted for it.
+pub(super) const UNNAMED: &str = "the certificate names no host among its subject alternative names, \
+                       and its common name names none (RFC 9525, section 2)";
 
+/// The DNS names among the subject alternative names of the certificate
+/// OpenSSL's client was sent first -- the server's own -- as its `trace`
+/// prints it: `ASN.1Cert, length=<n>`, the certificate in words, and its
+/// PEM. None where no such certificate is read, or where one of its DNS
+/// names holds what no DNS name does, which is read as no name at all.
+///
+/// The certificate's words carry what its server wrote into it, a PEM
+/// among them; one written into a certificate is shorter than the
+/// certificate it is part of, so the PEM read is the first whose DER is
+/// the length OpenSSL counted -- and none past the next certificate's
+/// line, the server's own certificate printed whole before it.
+fn served_names(trace: &str) -> Option<Vec<String>> {
+    const SENT: &str = "ASN.1Cert, length=";
+    let mut lines = trace.lines();
+    let length: usize = lines
+        .by_ref()
+        .find_map(|line| line.trim_start().strip_prefix(SENT)?.parse().ok())?;
+    let leaf = certificates(lines.take_while(|line| !line.trim_start().starts_with(SENT)))
+        .into_iter()
+        .find(|read| read.der().is_ok_and(|der| der.len() == length))?;
+    leaf.dns_names().ok()
+}
+
+/// The DNS names among the subject alternative names of the certificate
+/// curl was sent first -- the server's own -- as its write-out `said` it
+/// ([`CURL_CERTIFICATES`]): how many certificates the server sent, on a
+/// line of its own, then each in words and as PEM, the server's own first.
+/// None where no such certificate is read, or where one of its DNS names
+/// holds what no DNS name does.
+///
+/// The words carry what the server wrote into its certificates, a PEM
+/// among them, which curl prints before the PEM of the certificate that
+/// carries it; so a certificate is read only where the PEMs are exactly as
+/// many as the certificates curl counted, none of them written into
+/// another.
+pub(super) fn curl_served_names(said: &str) -> Option<Vec<String>> {
+    let mut lines = said.lines();
+    let sent: usize = lines.next()?.parse().ok()?;
+    let read = certificates(lines);
+    (read.len() == sent).then_some(read.first()?.dns_names().ok()?)
+}
+
+/// What curl writes out, beside the page, of the certificates a server
+/// sent it: on its standard error, apart from the page, how many, then
+/// each in words and as PEM (`%{num_certs}`, `%{certs}`, curl(1)), which
+/// [`curl_served_names`] reads.
+pub(super) const CURL_CERTIFICATES: &str = "%{stderr}%{num_certs}\\n%{certs}";
+
+/// Every certificate written as PEM among `lines`, in their order: each
+/// from a line that begins one to the line that ends it.
+fn certificates<'a>(lines: impl Iterator<Item = &'a str>) -> Vec<Certificate> {
+    const BEGINS: &str = "-----BEGIN CERTIFICATE-----";
+    const ENDS: &str = "-----END CERTIFICATE-----";
+    let mut read = Vec::new();
+    let mut pem: Option<String> = None;
+    for line in lines {
+        if line == BEGINS {
+            pem = Some(String::new());
+        }
+        let Some(text) = pem.as_mut() else {
+            continue;
+        };
+        text.push_str(line);
+        text.push('\n');
+        if line == ENDS {
+            read.extend(Certificate::read_pem(text.as_bytes()).ok());
+            pem = None;
+        }
+    }
+    read
+}
+
+#[cfg(test)]
+pub(super) mod tests {
     use atomos_testkit::listening::{self, Transport};
     use atomos_testkit::timeout::Timeout;
 
@@ -421,21 +606,26 @@ mod tests {
         let established: Said = Ok((true, "CONNECTION ESTABLISHED\nProtocol version: TLSv1.3\n"));
         let expired: Said = Ok((false, "verify error:num=10:certificate has expired\n"));
         let unstarted = |why: &str| Said::Err(Unran::Unstarted(why.to_owned()));
+        let trace = traced(&[&["site.test"]]);
         let asked = |s_client: &Said, verb: &Said, horizon: Option<&str>, should: bool| {
             let commands = std::cell::RefCell::new(Vec::new());
             let run = |argv: &[&str]| {
                 commands.borrow_mut().push(argv.join(" "));
-                let said = if argv.contains(&"horizon") {
+                // The verb prints its end; OpenSSL's client its trace, and
+                // what it says of the handshake beside it.
+                if argv.contains(&"horizon") {
                     verb.clone()
+                        .map(|(worked, printed)| (worked, printed.to_owned(), String::new()))
                 } else {
-                    s_client.clone()
-                };
-                said.map(|(worked, said)| (worked, said.to_owned()))
+                    s_client
+                        .clone()
+                        .map(|(worked, said)| (worked, trace.clone(), said.to_owned()))
+                }
             };
             let answer = super::certificate_asked(
                 &run,
-                ("probe0", "lan"),
-                (Ipv4Addr::new(192, 0, 2, 1), "site.test", "443"),
+                super::Whence::Inside("probe0", "lan"),
+                ("192.0.2.1", "site.test", "443"),
                 (
                     "/run/roots.pem",
                     horizon.map(|seconds| (seconds, super::When::Now)),
@@ -523,6 +713,7 @@ mod tests {
     /// verb holds; a verb that says no end, or fails from now, fails it.
     #[test]
     fn a_horizon_asked_beyond_it_is_judged_by_the_verb_at_one_second_past_its_last() {
+        let trace = traced(&[&["site.test"]]);
         let asked = |now: (bool, &'static str), at: (bool, &'static str)| {
             let commands = std::cell::RefCell::new(Vec::new());
             let run = |argv: &[&str]| {
@@ -532,14 +723,14 @@ mod tests {
                 } else if argv.contains(&"horizon") {
                     now
                 } else {
-                    (true, "CONNECTION ESTABLISHED\n")
+                    return Ok((true, trace.clone(), "CONNECTION ESTABLISHED\n".to_owned()));
                 };
-                Ok((worked, said.to_owned()))
+                Ok((worked, said.to_owned(), String::new()))
             };
             let answer = super::certificate_asked(
                 &run,
-                ("probe0", "lan"),
-                (Ipv4Addr::new(192, 0, 2, 1), "site.test", "443"),
+                super::Whence::Inside("probe0", "lan"),
+                ("192.0.2.1", "site.test", "443"),
                 ("/run/roots.pem", Some(("86400", super::When::Beyond))),
                 true,
             );
@@ -584,6 +775,62 @@ mod tests {
         assert_eq!(commands.len(), 2, "{commands:?}");
     }
 
+    /// Requirement M3.150 and REQ-CRYPTO-278 (`tls` with `by`, asked on the
+    /// machine that asks another: `ask-certificate`), by a stand-in for what
+    /// the verb runs, the oracle docs/boot/testd.md's `ask-certificate`:
+    /// OpenSSL's client and this daemon's `horizon` are run on the machine
+    /// itself, no namespace entered, at the name as its resolver answers it
+    /// and for that name -- judged as the prober judges its own `tls`, said
+    /// of the name and its port alone.
+    #[test]
+    fn a_certificate_asked_here_is_asked_by_its_name_from_the_machine_itself() {
+        let trace = traced(&[&["db.example"]]);
+        let asked = |verb: (bool, &'static str), should: bool| {
+            let commands = std::cell::RefCell::new(Vec::new());
+            let run = |argv: &[&str]| {
+                commands.borrow_mut().push(argv.join(" "));
+                if argv.contains(&"horizon") {
+                    Ok((verb.0, verb.1.to_owned(), String::new()))
+                } else {
+                    Ok((true, trace.clone(), "CONNECTION ESTABLISHED\n".to_owned()))
+                }
+            };
+            let answer = super::certificate_asked(
+                &run,
+                super::Whence::Here,
+                ("db.example", "db.example", "4460"),
+                ("/roots.pem", Some(("86400", super::When::Now))),
+                should,
+            );
+            (answer, commands.into_inner())
+        };
+        let program = crate::probe::itself().expect("this program");
+        let (answer, commands) = asked((true, "1000000\n"), true);
+        assert_eq!(answer, Answer::Ok(value("1000000")));
+        assert_eq!(
+            commands[0],
+            s_client_asking("db.example:4460", "db.example", "/roots.pem").join(" ")
+        );
+        assert_eq!(
+            commands[1],
+            format!("{program} horizon db.example 4460 db.example /roots.pem 86400")
+        );
+        let words: Vec<&str> = commands[1].split(' ').collect();
+        assert_eq!(
+            crate::program::tests::reached(&words, &program),
+            ["horizon"]
+        );
+        let short = "horizon: the certificate ends in 1d, within its horizon of 3d\n";
+        assert_eq!(
+            asked((false, short), true).0,
+            Answer::Failed(format!("db.example on db.example:4460: {}", short.trim()))
+        );
+        // Trusted, and to be untrusted: no horizon asked of it.
+        let (answer, commands) = asked((true, "1000000\n"), false);
+        assert!(matches!(answer, Answer::Failed(_)), "{answer:?}");
+        assert_eq!(commands.len(), 1, "{commands:?}");
+    }
+
     #[test]
     fn openssl_s_client_offers_the_groups_every_client_of_atomos_s_offers() {
         // Told the one list (decision 0066), never left to its default.
@@ -623,7 +870,8 @@ mod tests {
                 "/roots.pem",
                 "-no-CApath",
                 "-no-CAstore",
-                "-brief"
+                "-brief",
+                "-trace"
             ]
         );
         assert_eq!(speaking[6..], ["-servername", "atomos.invalid", "-brief"]);
@@ -851,6 +1099,13 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-CRYPTO-278. Technique: equivalence partitioning.
+    /// Oracle: reference, OpenSSL's `s_server`. The prober's own arguments
+    /// and verdict against OpenSSL's server: trusted by the root that issued
+    /// it, for its name -- and refused by another root, and for another
+    /// name, each saying why; and a certificate that names its host in its
+    /// common name alone, with which OpenSSL's client completes the
+    /// handshake, refused for the name.
     #[test]
     fn a_port_that_turns_the_client_away_is_refused_and_one_that_never_answers_is_silent() {
         // Technique: partition -- each way OpenSSL's client meets no server
@@ -894,22 +1149,22 @@ mod tests {
             super::unmet_answer(Unmet::Unconnected, asked, "connect:errno=99"),
             Answer::Failed(why) if why.starts_with(asked)
         ));
-        // A certificate asked of the same: an alert in place of the
-        // handshake turns it away too.
+        // A certificate asked of the same, with no trace of a certificate
+        // sent: an alert in place of the handshake turns it away too.
         let alerted = "Connecting to 10.88.0.1\n40F7:error:0A000458:SSL routines:\
                        ssl3_read_bytes:tlsv1 unrecognized name:../ssl/record/rec_layer_s3.c:\
                        1584:SSL alert number 112\n";
         for should in [true, false] {
             assert!(matches!(
-                certificate_answer(should, alerted, asked),
+                certificate_answer(should, ("", alerted), asked),
                 Answer::Refused(why) if why.contains("SSL alert number 112")
             ));
             assert!(matches!(
-                certificate_answer(should, &failed_to("Connection refused", 111), asked),
+                certificate_answer(should, ("", &failed_to("Connection refused", 111)), asked),
                 Answer::Refused(why) if why.contains("Connection refused")
             ));
             assert!(matches!(
-                certificate_answer(should, &failed_to("Connection timed out", 110), asked),
+                certificate_answer(should, ("", &failed_to("Connection timed out", 110)), asked),
                 Answer::Silent(why) if why.contains("Connection timed out")
             ));
         }
@@ -917,8 +1172,11 @@ mod tests {
         assert!(matches!(
             certificate_answer(
                 true,
-                "40F7:error:0A00010B:SSL routines:ssl3_get_record:wrong version number:\
-                 ../ssl/record/ssl3_record.c:354:\n",
+                (
+                    "",
+                    "40F7:error:0A00010B:SSL routines:ssl3_get_record:wrong version number:\
+                     ../ssl/record/ssl3_record.c:354:\n"
+                ),
                 asked
             ),
             Answer::Failed(why) if why.contains("wrong version number")
@@ -928,56 +1186,123 @@ mod tests {
     #[test]
     #[ignore = "an oracle: needs openssl's command, and the mechanism stage runs it"]
     fn the_certificate_is_asked_as_openssl_s_client_meets_it() {
-        // The prober's own arguments, against OpenSSL's server: trusted by
-        // the root that issued it, for its name -- and refused by another
-        // root, and for another name, each saying why.
         let temporary = tempfile::Builder::new()
             .prefix("atomos-certified-")
             .tempdir()
             .expect("a directory of the test's own");
         let at = temporary.path();
-        let made = |name: &str| {
-            let (certificate, key) = (
-                at.join(format!("{name}.pem")),
-                at.join(format!("{name}.key")),
-            );
-            let status = atomos_testkit::run::command("openssl")
-                .args([
-                    "req",
-                    "-x509",
-                    "-newkey",
-                    "ec",
-                    "-pkeyopt",
-                    "ec_paramgen_curve:P-256",
-                ])
-                .args(["-nodes", "-days", "1", "-subj", &format!("/CN={name}")])
-                .args(["-addext", &format!("subjectAltName=DNS:{name}")])
-                .arg("-keyout")
-                .arg(&key)
-                .arg("-out")
-                .arg(&certificate)
+        let wiki = openssl_certified(at, "wiki", "wiki.example", true);
+        let (other, _) = openssl_certified(at, "other", "other.example", true);
+        let common = openssl_certified(at, "common", "wiki.example", false);
+        let asked = |port: u16, name: &str, roots: &std::path::Path| {
+            let (connect, roots) = (format!("127.0.0.1:{port}"), roots.display().to_string());
+            let argv = s_client_asking(&connect, name, &roots);
+            let out = atomos_testkit::run::command(argv[0])
+                .args(&argv[1..])
+                .stdin(std::process::Stdio::null())
                 .output()
-                .expect("openssl runs")
-                .status;
-            assert!(status.success(), "{name}'s certificate");
-            (certificate, key)
+                .expect("openssl's client runs");
+            let (trace, said) = (
+                String::from_utf8_lossy(&out.stdout).into_owned(),
+                String::from_utf8_lossy(&out.stderr).into_owned(),
+            );
+            let answers =
+                [true, false].map(|should| certificate_answer(should, (&trace, &said), name));
+            (said, answers)
         };
-        let (certificate, key) = made("wiki.example");
-        let (other, _) = made("other.example");
-        let (mut server, port) = listening::started(
+        let (mut server, port) = openssl_serving(&wiki);
+        let trusted = asked(port, "wiki.example", &wiki.0);
+        let by_another = asked(port, "wiki.example", &other);
+        let for_another = asked(port, "other.example", &wiki.0);
+        let _ = server.kill();
+        let _ = server.wait();
+        let (mut server, port) = openssl_serving(&common);
+        let by_common_name = asked(port, "wiki.example", &common.0);
+        let _ = server.kill();
+        let _ = server.wait();
+        assert!(
+            matches!(trusted.1, [Answer::Ok(_), Answer::Failed(_)]),
+            "{trusted:?}"
+        );
+        for (said, answers) in [by_another, for_another] {
+            assert!(said.contains("verify error:"), "{said}");
+            assert!(
+                matches!(answers, [Answer::Failed(_), Answer::Ok(_)]),
+                "{said}"
+            );
+        }
+        // OpenSSL's client takes the common name where no alternative name
+        // is; the prober does not.
+        let (said, answers) = by_common_name;
+        assert!(
+            said.lines().any(|line| line == "CONNECTION ESTABLISHED"),
+            "{said}"
+        );
+        assert_eq!(
+            answers,
+            [
+                Answer::Failed(format!("wiki.example: {}", super::UNNAMED)),
+                Answer::Ok(value(super::UNNAMED))
+            ]
+        );
+    }
+
+    /// A certificate of its own key for `name`, made by OpenSSL's command
+    /// into `at` as `file`: its subject's common name the name, and the name
+    /// among its subject alternative names where `named`. Its file, and its
+    /// key's.
+    pub(in crate::probe) fn openssl_certified(
+        at: &std::path::Path,
+        file: &str,
+        name: &str,
+        named: bool,
+    ) -> (std::path::PathBuf, std::path::PathBuf) {
+        let (certificate, key) = (
+            at.join(format!("{file}.pem")),
+            at.join(format!("{file}.key")),
+        );
+        let alternative = format!("subjectAltName=DNS:{name}");
+        let status = atomos_testkit::run::command("openssl")
+            .args([
+                "req",
+                "-x509",
+                "-newkey",
+                "ec",
+                "-pkeyopt",
+                "ec_paramgen_curve:P-256",
+            ])
+            .args(["-nodes", "-days", "1", "-subj", &format!("/CN={name}")])
+            .args(
+                named
+                    .then_some(["-addext", alternative.as_str()])
+                    .into_iter()
+                    .flatten(),
+            )
+            .arg("-keyout")
+            .arg(&key)
+            .arg("-out")
+            .arg(&certificate)
+            .output()
+            .expect("openssl runs")
+            .status;
+        assert!(status.success(), "{file}'s certificate");
+        (certificate, key)
+    }
+
+    /// OpenSSL's server, serving a certificate and its key: the server, and
+    /// the port it listens on.
+    pub(in crate::probe) fn openssl_serving(
+        (certificate, key): &(std::path::PathBuf, std::path::PathBuf),
+    ) -> (std::process::Child, u16) {
+        listening::started(
             Transport::Tcp,
             |port| {
                 atomos_testkit::run::command("openssl")
-                    .args([
-                        "s_server",
-                        "-www",
-                        "-accept",
-                        &format!("127.0.0.1:{port}"),
-                        "-cert",
-                    ])
-                    .arg(&certificate)
+                    .args(["s_server", "-www", "-accept", &format!("127.0.0.1:{port}")])
+                    .arg("-cert")
+                    .arg(certificate)
                     .arg("-key")
-                    .arg(&key)
+                    .arg(key)
                     .stdin(std::process::Stdio::null())
                     .stdout(std::process::Stdio::null())
                     .stderr(std::process::Stdio::null())
@@ -985,29 +1310,7 @@ mod tests {
             },
             std::process::Child::id,
         )
-        .expect("openssl's server listens on a port of its own");
-        let connect = format!("127.0.0.1:{port}");
-        let asked = |name: &str, roots: &std::path::Path| {
-            let roots = roots.display().to_string();
-            let argv = s_client_asking(&connect, name, &roots);
-            let out = atomos_testkit::run::command(argv[0])
-                .args(&argv[1..])
-                .stdin(std::process::Stdio::null())
-                .output()
-                .expect("openssl's client runs");
-            let said = String::from_utf8_lossy(&out.stdout).into_owned()
-                + &String::from_utf8_lossy(&out.stderr);
-            (out.status.success(), said)
-        };
-        let trusted = asked("wiki.example", &certificate);
-        let by_another = asked("wiki.example", &other);
-        let for_another = asked("other.example", &certificate);
-        let _ = server.kill();
-        let _ = server.wait();
-        assert!(trusted.0, "{}", trusted.1);
-        for (worked, said) in [by_another, for_another] {
-            assert!(!worked && said.contains("verify error:"), "{said}");
-        }
+        .expect("openssl's server listens on a port of its own")
     }
 
     #[test]
@@ -1030,12 +1333,15 @@ mod tests {
              Verified peername: clock.example\n\
              Peer Temp Key: X25519, 253 bits\n\
              40E7:error:0A000126:SSL routines::unexpected eof while reading:../ssl/record/rec_layer_s3.c:698:\n";
+        // Its trace: the certificate it was sent, which names the clock.
+        let trace = traced(&[&["clock.example"]]);
+        let answer = |should: bool, said: &str| certificate_answer(should, (&trace, said), asked);
         assert_eq!(
-            certificate_answer(true, established_then_closed, asked),
+            answer(true, established_then_closed),
             Answer::Ok(content(established_then_closed))
         );
         assert_eq!(
-            certificate_answer(false, established_then_closed, asked),
+            answer(false, established_then_closed),
             Answer::Failed(format!(
                 "{asked} is served with a certificate the roots trust for the name"
             ))
@@ -1049,13 +1355,13 @@ mod tests {
              verify error:num=20:unable to get local issuer certificate\n\
              40E7:error:0A000086:SSL routines::certificate verify failed:../ssl/statem/statem_clnt.c:2124:\n";
         assert_eq!(
-            certificate_answer(true, forged, asked),
+            answer(true, forged),
             Answer::Failed(format!(
                 "{asked}: verify error:num=20:unable to get local issuer certificate"
             ))
         );
         assert_eq!(
-            certificate_answer(false, forged, asked),
+            answer(false, forged),
             Answer::Ok(value(
                 "verify error:num=20:unable to get local issuer certificate"
             ))
@@ -1066,7 +1372,7 @@ mod tests {
              40E7:error:0A000126:SSL routines::unexpected eof while reading:../ssl/record/rec_layer_s3.c:698:\n";
         for should in [true, false] {
             assert_eq!(
-                certificate_answer(should, closed, asked),
+                answer(should, closed),
                 Answer::Refused(format!(
                     "{asked} serves no certificate: 40E7:error:0A000126:SSL routines::unexpected \
                      eof while reading:../ssl/record/rec_layer_s3.c:698:"
@@ -1079,13 +1385,13 @@ mod tests {
              40F7:error:0A000086:SSL routines:tls_post_process_server_certificate:certificate \
              verify failed:../ssl/statem/statem_clnt.c:2124:\n";
         assert_eq!(
-            certificate_answer(false, refused, asked),
+            answer(false, refused),
             Answer::Ok(value(
                 "verify error:num=20:unable to get local issuer certificate"
             ))
         );
         assert_eq!(
-            certificate_answer(true, refused, asked),
+            answer(true, refused),
             Answer::Failed(format!(
                 "{asked}: verify error:num=20:unable to get local issuer certificate"
             ))
@@ -1093,17 +1399,195 @@ mod tests {
         // The client that quit first, as it did most of the time, said the
         // same line; one that ended well without it completed no handshake.
         assert_eq!(
-            certificate_answer(
-                true,
-                "Connecting to 10.88.0.1\nCONNECTION ESTABLISHED\n",
-                asked
-            ),
+            answer(true, "Connecting to 10.88.0.1\nCONNECTION ESTABLISHED\n"),
             Answer::Ok(content("Connecting to 10.88.0.1\nCONNECTION ESTABLISHED\n"))
         );
         assert!(matches!(
-            certificate_answer(true, "", asked),
+            certificate_answer(true, ("", ""), asked),
             Answer::Failed(_)
         ));
+    }
+
+    /// Verifies: REQ-CRYPTO-278. Technique: decision table. Oracle:
+    /// specification, RFC 9525 section 2. A handshake OpenSSL's client
+    /// established for a name holds a `tls` claim where the certificate it
+    /// traced names a host among its subject alternative names, and fails it
+    /// -- holding `tls-not` -- where that certificate names none, whatever
+    /// its common name: OpenSSL's client matched the common name; no client
+    /// of atomos does. An established handshake whose certificate is not
+    /// read from the trace fails either.
+    #[test]
+    fn a_certificate_naming_its_host_in_its_common_name_alone_is_refused_for_the_name() {
+        let asked = "clock.example on 10.88.0.1:4460 from lab";
+        let said = "CONNECTION ESTABLISHED\nVerified peername: clock.example\n";
+        let unnamed = format!("{asked}: {}", super::UNNAMED);
+        for (names, holds) in [
+            (&["clock.example"][..], true),
+            (&["other.example", "clock.example"][..], true),
+            (&[][..], false),
+            (&["192.0.2.1"][..], false),
+        ] {
+            let trace = traced(&[names]);
+            let answers =
+                [true, false].map(|should| certificate_answer(should, (&trace, said), asked));
+            if holds {
+                assert_eq!(answers[0], Answer::Ok(content(said)), "{names:?}");
+                assert!(matches!(answers[1], Answer::Failed(_)), "{names:?}");
+            } else {
+                assert_eq!(answers[0], Answer::Failed(unnamed.clone()), "{names:?}");
+                assert_eq!(answers[1], Answer::Ok(value(super::UNNAMED)), "{names:?}");
+            }
+        }
+        // The server's own certificate is the first it sent: an authority
+        // after it that names a host names nothing of the server's.
+        let chained = traced(&[&[], &["clock.example"]]);
+        assert_eq!(
+            certificate_answer(true, (&chained, said), asked),
+            Answer::Failed(unnamed)
+        );
+        for should in [true, false] {
+            assert_eq!(
+                certificate_answer(should, ("", said), asked),
+                Answer::Failed(format!(
+                    "{asked}: no certificate the server sent is read from OpenSSL's trace"
+                ))
+            );
+        }
+    }
+
+    /// Verifies: REQ-CRYPTO-278. Technique: error guessing. Oracle:
+    /// relation. The certificate read from OpenSSL's trace is the one it
+    /// counted the length of: a PEM its server wrote into the certificate's
+    /// words is shorter than the certificate, and names nothing of it; a
+    /// certificate cut short, or not there at all, is no certificate read.
+    #[test]
+    fn the_certificate_read_from_the_trace_is_the_one_openssl_counted() {
+        let (unnamed, unnamed_pem) = issued(&[]);
+        let (named, named_pem) = issued(&["clock.example"]);
+        let sent = |length: usize, words: &str, pem: &str| {
+            format!(
+                "      certificate_list, length=900\n        ASN.1Cert, length={length}\n\
+                 ------details-----\nCertificate:\n{words}{pem}------------------\n"
+            )
+        };
+        // Words that carry a PEM which names the host: the certificate's own
+        // PEM after them is the one read.
+        let carrying = sent(unnamed.len(), &named_pem, &unnamed_pem);
+        assert_eq!(super::served_names(&carrying), Some(Vec::new()));
+        assert_eq!(
+            super::served_names(&sent(named.len(), "", &named_pem)),
+            Some(vec!["clock.example".to_owned()])
+        );
+        // A length that is none of the PEMs', and a PEM cut before its end.
+        assert_eq!(super::served_names(&sent(7, "", &named_pem)), None);
+        let cut = named_pem.replace("-----END CERTIFICATE-----\n", "");
+        assert_eq!(super::served_names(&sent(named.len(), "", &cut)), None);
+        assert_eq!(super::served_names("no trace\n"), None);
+    }
+
+    /// Verifies: REQ-CRYPTO-278. Technique: error guessing. Oracle:
+    /// relation. The certificate read from what curl wrote out is the first
+    /// of as many PEMs as curl counted certificates, the server's own: one
+    /// PEM more -- written into a certificate's words, before its own -- or
+    /// one fewer, and none is read.
+    #[test]
+    fn the_certificate_read_from_curl_s_write_out_is_the_first_of_those_it_counted() {
+        let (_, unnamed) = issued(&[]);
+        let (_, named) = issued(&["clock.example"]);
+        let words = "Subject:CN = clock.example\nIssuer:CN = clock.example\n";
+        let written = |sent: usize, certificates: &[&str]| {
+            let each: String = certificates.iter().flat_map(|pem| [words, *pem]).collect();
+            format!("{sent}\n{each}")
+        };
+        assert_eq!(
+            super::curl_served_names(&written(1, &[&named])),
+            Some(vec!["clock.example".to_owned()])
+        );
+        assert_eq!(
+            super::curl_served_names(&written(2, &[&unnamed, &named])),
+            Some(Vec::new())
+        );
+        let carrying = format!("1\n{words}{named}{unnamed}");
+        assert_eq!(super::curl_served_names(&carrying), None);
+        assert_eq!(super::curl_served_names(&written(2, &[&named])), None);
+        assert_eq!(super::curl_served_names("0\n"), None);
+        assert_eq!(super::curl_served_names(""), None);
+    }
+
+    /// Requirement: a certificate's client is read apart -- what it
+    /// printed, its trace, and what it complained of, its verdict
+    /// (REQ-CRYPTO-278). Technique: partition, a command that prints and
+    /// one that fails. Oracle: specification, `Ran`'s own parts.
+    #[test]
+    fn what_a_command_did_is_told_apart_as_printed_and_complained() {
+        let patience = Timeout::Start.duration();
+        let printing = crate::answer::ran_once(&["printf", "%s", "a trace"], patience);
+        assert_eq!(
+            printing.map(super::told),
+            Ok((true, "a trace".to_owned(), String::new()))
+        );
+        let (worked, printed, complained) =
+            super::told(crate::answer::ran_once(&["printf"], patience).expect("printf runs"));
+        assert_eq!((worked, printed.as_str()), (false, ""));
+        assert_ne!(complained, "");
+    }
+
+    /// A certificate for `names` among its subject alternative names, its
+    /// common name `clock.example`, as the test world issues a server's
+    /// (`atomos_pki::profile`'s `WorldServer`, under an authority of the
+    /// same key): its DER, and its PEM. Its serial is random, so its length
+    /// is read from the one certificate, never from another issued alike.
+    pub(in crate::probe) fn issued(names: &[&str]) -> (Vec<u8>, String) {
+        use atomos_cryptography::certificate::Issuer;
+        use atomos_cryptography::key::PrivateKey;
+        use atomos_pki::profile::{self, Profile};
+        const UNTIL: i64 = 4_102_444_800;
+        let key = PrivateKey::ed25519_from_seed(&[7; 32]).expect("a key");
+        let public = key.public().expect("its public half");
+        let authority = profile::issue(
+            &Profile::WorldAuthority {
+                name: "the clock's authority",
+            },
+            &public,
+            Issuer::Itself(&key),
+            0,
+            UNTIL,
+        )
+        .expect("an authority");
+        let certificate = profile::issue(
+            &Profile::WorldServer {
+                name: "clock.example",
+                names,
+            },
+            &public,
+            Issuer::Authority(&authority, &key),
+            0,
+            UNTIL,
+        )
+        .expect("a certificate");
+        (
+            certificate.der().expect("its DER"),
+            certificate.pem().expect("its PEM"),
+        )
+    }
+
+    /// What OpenSSL's client traces (`-trace`) of a server's Certificate
+    /// message that sends a certificate for each of `chain`'s names, all
+    /// with the common name `clock.example`, in its order: each counted,
+    /// in words, and as PEM (OpenSSL 3, `ssl/t1_trce.c`).
+    fn traced(chain: &[&[&str]]) -> String {
+        use std::fmt::Write as _;
+        let mut trace = "Received Record\n  Certificate, Length=900\n".to_owned();
+        for names in chain {
+            let (der, pem) = issued(names);
+            let _ = write!(
+                trace,
+                "        ASN.1Cert, length={}\n------details-----\nCertificate:\n    \
+                 Subject: CN=clock.example\n{pem}------------------\n",
+                der.len()
+            );
+        }
+        trace
     }
 
     #[test]
@@ -1134,7 +1618,9 @@ mod tests {
             .map(|_| {
                 let argv = s_client_asking(&connect, "site.example", &roots);
                 match crate::answer::output_within(&argv, Timeout::Start.duration()) {
-                    Ok(ran) => certificate_answer(true, &ran.said, "site.example"),
+                    Ok(ran) => {
+                        certificate_answer(true, (&ran.printed, ran.complained()), "site.example")
+                    }
                     Err(why) => why.into(),
                 }
             })

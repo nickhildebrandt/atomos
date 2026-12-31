@@ -318,8 +318,10 @@ mod handshake {
         X509StoreBuilder, callbacks, catch_unwind, certificate, ffi, greeting, key, midway, pair,
         presenting, root, serving, trusting,
     };
+    use crate::pkey::PKey;
+    use crate::sign::tests::openssl;
     use crate::ssl::{SslMode, Unshared};
-    use crate::x509::X509VerifyResult;
+    use crate::x509::{X509, X509VerifyResult};
 
     fn connector() -> SslConnector {
         let mut builder = SslConnector::builder(SslMethod::tls_client()).expect("a connector");
@@ -505,6 +507,118 @@ mod handshake {
             "the callback, set through it, ran"
         );
         drop(server);
+    }
+
+    /// In `at`, made by OpenSSL's own command: a root, `root.crt`, and two
+    /// leaves of one key, `leaf.key`, that it signs for `localhost` --
+    /// `named.crt`, which carries the name as a DNS name among its subject
+    /// alternative names, and `common.crt`, which carries it as its
+    /// subject's Common Name alone, as both do.
+    fn leaves(at: &std::path::Path) {
+        openssl(
+            at,
+            &[
+                "req",
+                "-x509",
+                "-newkey",
+                "ec",
+                "-pkeyopt",
+                "ec_paramgen_curve:P-256",
+                "-nodes",
+                "-keyout",
+                "root.key",
+                "-out",
+                "root.crt",
+                "-days",
+                "2",
+                "-subj",
+                "/CN=a test's root",
+                "-addext",
+                "basicConstraints=critical,CA:TRUE",
+                "-addext",
+                "keyUsage=critical,keyCertSign",
+            ],
+        );
+        openssl(
+            at,
+            &[
+                "req",
+                "-newkey",
+                "ec",
+                "-pkeyopt",
+                "ec_paramgen_curve:P-256",
+                "-nodes",
+                "-keyout",
+                "leaf.key",
+                "-out",
+                "leaf.csr",
+                "-subj",
+                "/CN=localhost",
+            ],
+        );
+        std::fs::write(at.join("named.ext"), "subjectAltName=DNS:localhost\n").expect("written");
+        for (leaf, more) in [
+            ("named.crt", &["-extfile", "named.ext"][..]),
+            ("common.crt", &[]),
+        ] {
+            let mut arguments = vec![
+                "x509",
+                "-req",
+                "-in",
+                "leaf.csr",
+                "-CA",
+                "root.crt",
+                "-CAkey",
+                "root.key",
+                "-CAcreateserial",
+                "-days",
+                "2",
+                "-out",
+                leaf,
+            ];
+            arguments.extend_from_slice(more);
+            openssl(at, &arguments);
+        }
+    }
+
+    /// Verifies: REQ-CRYPTO-278. Technique: partition. Oracle: reference.
+    ///
+    /// A leaf that names the server among its subject alternative names and one of the same key and
+    /// root that names it in its Common Name alone, both made by OpenSSL's own command: the second
+    /// refused, as RFC 9525 has a client never seek a match in the Common Name (section 2 and
+    /// Appendix A).
+    #[test]
+    fn a_server_named_by_its_common_name_alone_is_refused() {
+        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let at = temporary.path();
+        leaves(at);
+        let read = |file: &str| std::fs::read(at.join(file)).expect("made");
+        for (leaf, named) in [("named.crt", true), ("common.crt", false)] {
+            let mut context =
+                SslContextBuilder::new(SslMethod::tls_server()).expect("a server's context");
+            context
+                .set_certificate(&X509::from_pem(&read(leaf)).expect("the leaf"))
+                .expect("its certificate");
+            context
+                .set_private_key(&PKey::private_key_from_pem(&read("leaf.key")).expect("its key"))
+                .expect("its key");
+            let (socket, server) = greeting(context.build());
+            let mut client = SslConnector::builder(SslMethod::tls_client()).expect("a connector");
+            client.set_ca_file(at.join("root.crt")).expect("the root");
+            let connected = client.build().connect("localhost", socket);
+            if named {
+                drop(connected.expect("a server its root names"));
+            } else {
+                let (_, midway) =
+                    midway(connected.expect_err("refused")).expect("the session, failed");
+                assert_eq!(
+                    midway.ssl().verify_result().error_string(),
+                    "hostname mismatch",
+                    "{leaf}"
+                );
+            }
+            drop(server.join().expect("the server"));
+        }
     }
 
     /// Verifies: REQ-CRYPTO-278. Technique: partition. Oracle: specification.
