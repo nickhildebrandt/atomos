@@ -6,7 +6,7 @@
 
 //! text input
 //!
-//! `zwp_text_input_v3` version 2, as a client speaks it.
+//! `zwp_text_input_v3` version 1, as a client speaks it.
 
 #![allow(
     clippy::large_enum_variant,
@@ -127,21 +127,6 @@ impl ContentHint {
     /// the text input is multiline
     pub const MULTILINE: Self = Self(0x200);
 
-    /// an on-screen way to fill in the input is already provided by the client
-    ///
-    /// Since version 2 of the interface.
-    pub const ON_SCREEN_INPUT_PROVIDED: Self = Self(0x400);
-
-    /// prefer not offering emoji support
-    ///
-    /// Since version 2 of the interface.
-    pub const NO_EMOJI: Self = Self(0x800);
-
-    /// the text input will display preedit text in place
-    ///
-    /// Since version 2 of the interface.
-    pub const PREEDIT_SHOWN: Self = Self(0x1000);
-
     /// No flag.
     #[must_use]
     pub const fn empty() -> Self {
@@ -151,14 +136,14 @@ impl ContentHint {
     /// Every flag the protocol defines.
     #[must_use]
     pub const fn all() -> Self {
-        Self(0x1fff)
+        Self(0x3ff)
     }
 
     /// The flags the interface defines at `version`: each that came
     /// in at that version or before.
     #[must_use]
     pub const fn available(version: u32) -> Self {
-        Self(if version >= 2 { 0x1fff } else if version >= 1 { 0x3ff } else { 0 })
+        Self(if version >= 1 { 0x3ff } else { 0 })
     }
 
     /// Whether `value` is a set of flags the interface defines at
@@ -359,110 +344,6 @@ impl From<ContentPurpose> for u32 {
     }
 }
 
-/// The values of `error`.
-///
-/// Since version 2 of the interface.
-#[repr(u32)]
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum Error {
-    /// an invalid or duplicate action was specified
-    InvalidAction = 0,
-}
-
-impl Error {
-    /// Every value, in the protocol's order.
-    pub const ALL: [Self; 1] = [Self::InvalidAction];
-
-    /// The version of the interface the value came in.
-    #[must_use]
-    pub const fn since(self) -> u32 {
-        match self {
-            Self::InvalidAction => 2,
-        }
-    }
-
-    /// Whether `value` is a value the interface defines at
-    /// `version`: one of the enumeration's, which came in at that
-    /// version or before.
-    #[must_use]
-    pub fn is_valid(value: u32, version: u32) -> bool {
-        Self::try_from(value).is_ok_and(|known| known.since() <= version)
-    }
-}
-
-impl TryFrom<u32> for Error {
-    type Error = ();
-
-    fn try_from(value: u32) -> Result<Self, ()> {
-        Self::ALL.into_iter().find(|candidate| u32::from(*candidate) == value).ok_or(())
-    }
-}
-
-impl From<Error> for u32 {
-    fn from(value: Error) -> u32 {
-        value as u32
-    }
-}
-
-/// action
-///
-/// ```text
-/// A possible action to perform on a text input.
-///
-/// The submit action is intended for input entries that expect some sort of
-/// activation after user interaction, e.g. the URL entry in a browser.
-/// ```
-///
-/// Since version 2 of the interface.
-#[repr(u32)]
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum Action {
-    /// no action
-    None = 0,
-    /// the action is submitted
-    Submit = 1,
-}
-
-impl Action {
-    /// Every value, in the protocol's order.
-    pub const ALL: [Self; 2] = [Self::None, Self::Submit];
-
-    #[expect(
-        clippy::match_same_arms,
-        reason = "an arm a value, in the protocol's order; values of one version share their body"
-    )]
-    /// The version of the interface the value came in.
-    #[must_use]
-    pub const fn since(self) -> u32 {
-        match self {
-            Self::None => 2,
-            Self::Submit => 2,
-        }
-    }
-
-    /// Whether `value` is a value the interface defines at
-    /// `version`: one of the enumeration's, which came in at that
-    /// version or before.
-    #[must_use]
-    pub fn is_valid(value: u32, version: u32) -> bool {
-        Self::try_from(value).is_ok_and(|known| known.since() <= version)
-    }
-}
-
-impl TryFrom<u32> for Action {
-    type Error = ();
-
-    fn try_from(value: u32) -> Result<Self, ()> {
-        Self::ALL.into_iter().find(|candidate| u32::from(*candidate) == value).ok_or(())
-    }
-}
-
-impl From<Action> for u32 {
-    fn from(value: Action) -> u32 {
-        value as u32
-    }
-}
-
 /// preedit style hint
 ///
 /// ```text
@@ -588,24 +469,6 @@ pub const REQUEST_COMMIT_SINCE: u32 = 1;
 /// This request's opcode on the wire.
 pub const REQUEST_COMMIT_OPCODE: u16 = 7;
 
-/// The first version of the interface with this request.
-pub const REQUEST_SET_AVAILABLE_ACTIONS_SINCE: u32 = 2;
-
-/// This request's opcode on the wire.
-pub const REQUEST_SET_AVAILABLE_ACTIONS_OPCODE: u16 = 8;
-
-/// The first version of the interface with this request.
-pub const REQUEST_SHOW_INPUT_PANEL_SINCE: u32 = 2;
-
-/// This request's opcode on the wire.
-pub const REQUEST_SHOW_INPUT_PANEL_OPCODE: u16 = 9;
-
-/// The first version of the interface with this request.
-pub const REQUEST_HIDE_INPUT_PANEL_SINCE: u32 = 2;
-
-/// This request's opcode on the wire.
-pub const REQUEST_HIDE_INPUT_PANEL_OPCODE: u16 = 10;
-
 /// The first version of the interface with this event.
 pub const EVENT_ENTER_SINCE: u32 = 1;
 
@@ -641,24 +504,6 @@ pub const EVENT_DONE_SINCE: u32 = 1;
 
 /// This event's opcode on the wire.
 pub const EVENT_DONE_OPCODE: u16 = 5;
-
-/// The first version of the interface with this event.
-pub const EVENT_ACTION_SINCE: u32 = 2;
-
-/// This event's opcode on the wire.
-pub const EVENT_ACTION_OPCODE: u16 = 6;
-
-/// The first version of the interface with this event.
-pub const EVENT_LANGUAGE_SINCE: u32 = 2;
-
-/// This event's opcode on the wire.
-pub const EVENT_LANGUAGE_OPCODE: u16 = 7;
-
-/// The first version of the interface with this event.
-pub const EVENT_PREEDIT_HINT_SINCE: u32 = 2;
-
-/// This event's opcode on the wire.
-pub const EVENT_PREEDIT_HINT_OPCODE: u16 = 8;
 
 /// What the client asks of the object.
 #[derive(Debug)]
@@ -873,50 +718,6 @@ pub enum Request {
     /// events.
     /// ```
     Commit,
-    /// set the available actions
-    ///
-    /// ```text
-    /// Set the actions available for this text input.
-    ///
-    /// Values set with this request are double-buffered. They will get applied
-    /// on the next zwp_text_input_v3.commit request.
-    ///
-    /// If the available_actions array contains the none action, or contains the
-    /// same action multiple times, the compositor must raise the invalid_action
-    /// protocol error.
-    ///
-    /// Initially, no actions are available.
-    /// ```
-    ///
-    /// Since version 2 of the interface.
-    SetAvailableActions {
-        /// available actions
-        available_actions: Vec<u8>,
-    },
-    /// show input panel
-    ///
-    /// ```text
-    /// Requests an input panel to be shown (e.g. a on-screen keyboard).
-    ///
-    /// This request only hints the desired interaction pattern from the
-    /// client side, and its effect may be ignored by compositors given
-    /// other environmental factors. Repeated calls will be ignored.
-    /// ```
-    ///
-    /// Since version 2 of the interface.
-    ShowInputPanel,
-    /// hide input panel
-    ///
-    /// ```text
-    /// Requests an input panel to be hidden.
-    ///
-    /// This request only hints the desired interaction pattern from the
-    /// client side, and its effect may be ignored by compositors given
-    /// other environmental factors. Repeated calls will be ignored.
-    /// ```
-    ///
-    /// Since version 2 of the interface.
-    HideInputPanel,
 }
 
 impl Request {
@@ -932,9 +733,6 @@ impl Request {
             Self::SetContentType { .. } => 5,
             Self::SetCursorRectangle { .. } => 6,
             Self::Commit => 7,
-            Self::SetAvailableActions { .. } => 8,
-            Self::ShowInputPanel => 9,
-            Self::HideInputPanel => 10,
         }
     }
 }
@@ -1085,75 +883,6 @@ pub enum Event {
         /// `serial`.
         serial: u32,
     },
-    /// action performed
-    ///
-    /// ```text
-    /// An action was performed on this text input.
-    ///
-    /// Values set with this event are double-buffered. They must be applied
-    /// and reset to initial on the next zwp_text_input_v3.done event.
-    ///
-    /// The initial value of action is none.
-    /// ```
-    ///
-    /// Since version 2 of the interface.
-    Action {
-        /// action performed
-        action: WEnum<Action>,
-        /// serial number of the action event
-        serial: u32,
-    },
-    /// notify of language selection
-    ///
-    /// ```text
-    /// Notify the application of language used by the input method.
-    ///
-    /// This event will be sent on creation if known and for all subsequent changes.
-    ///
-    /// The language should be specified as an IETF BCP 47 tag.
-    /// Setting an empty string will reset any known language back to the default unknown state.
-    /// ```
-    ///
-    /// Since version 2 of the interface.
-    Language {
-        /// new language set by IME
-        language: WireString,
-    },
-    /// pre-edit
-    ///
-    /// ```text
-    /// Notify of contextual hints for the pre-edit string. This
-    /// event is always sent together with a zwp_text_input_v3.preedit_string
-    /// event.
-    ///
-    /// The parameters start and end are counted in bytes relative to the
-    /// beginning of the text buffer submitted through
-    /// zwp_text_input_v3.preedit_string, and represent the substring in the
-    /// pre-edit text affected by the hint.
-    ///
-    /// Multiple events may be submitted if the preedit string has different
-    /// sections. The extent of hints may overlap. The parts of the preedit
-    /// string that are not covered by any zwp_text_input_v3.preedit_hint event,
-    /// the text will be considered unhinted. This is also the case if no
-    /// preedit_hint event is sent.
-    ///
-    /// Clients should provide recognizable visuals to these hints. if they are
-    /// unable to comply with this requisition, it may be preferable for them
-    /// keep the preedit_shown content hint disabled.
-    ///
-    /// Values set with this event are double-buffered. They must be applied
-    /// and reset on the next zwp_text_input_v3.done event.
-    /// ```
-    ///
-    /// Since version 2 of the interface.
-    PreeditHint {
-        /// starting point of the affected substring
-        start: u32,
-        /// end point of the affected substring
-        end: u32,
-        /// hint to apply
-        hint: WEnum<PreeditHint>,
-    },
 }
 
 impl Event {
@@ -1167,9 +896,6 @@ impl Event {
             Self::CommitString { .. } => 3,
             Self::DeleteSurroundingText { .. } => 4,
             Self::Done { .. } => 5,
-            Self::Action { .. } => 6,
-            Self::Language { .. } => 7,
-            Self::PreeditHint { .. } => 8,
         }
     }
 }
@@ -1336,9 +1062,6 @@ impl Proxy for ZwpTextInputV3 {
             3 => read_commit_string(arguments),
             4 => read_delete_surrounding_text(arguments),
             5 => read_done(arguments),
-            6 => read_action(arguments),
-            7 => read_language(arguments),
-            8 => read_preedit_hint(arguments),
             _ => None,
         };
         message.map(|message| (me, message)).ok_or_else(|| malformed(sender_id, opcode))
@@ -1396,15 +1119,6 @@ impl Proxy for ZwpTextInputV3 {
                 )
             }
             Request::Commit => (7, SmallVec::new(), None),
-            Request::SetAvailableActions { available_actions } => {
-                (
-                    8,
-                    [Argument::Array(Box::new(available_actions))].into_iter().collect(),
-                    None,
-                )
-            }
-            Request::ShowInputPanel => (9, SmallVec::new(), None),
-            Request::HideInputPanel => (10, SmallVec::new(), None),
         };
         Ok((
             Message {
@@ -1501,50 +1215,6 @@ fn read_done(
         return None;
     };
     Some(Event::Done { serial })
-}
-
-/// `action`, read from its arguments; none where they are not what its table says.
-fn read_action(
-    mut arguments: impl Iterator<Item = Argument<ObjectId, OwnedFd>>,
-) -> Option<Event> {
-    let (Some(Argument::Uint(action)), Some(Argument::Uint(serial))) = (
-        arguments.next(),
-        arguments.next(),
-    ) else {
-        return None;
-    };
-    let action = WEnum::from(action);
-    Some(Event::Action { action, serial })
-}
-
-/// `language`, read from its arguments; none where they are not what its table says.
-fn read_language(
-    mut arguments: impl Iterator<Item = Argument<ObjectId, OwnedFd>>,
-) -> Option<Event> {
-    let Some(Argument::Str(Some(language))) = arguments.next() else {
-        return None;
-    };
-    let language = WireString::try_from(*language).ok()?;
-    Some(Event::Language { language })
-}
-
-/// `preedit_hint`, read from its arguments; none where they are not what its table says.
-fn read_preedit_hint(
-    mut arguments: impl Iterator<Item = Argument<ObjectId, OwnedFd>>,
-) -> Option<Event> {
-    let (
-        Some(Argument::Uint(start)),
-        Some(Argument::Uint(end)),
-        Some(Argument::Uint(hint)),
-    ) = (arguments.next(), arguments.next(), arguments.next()) else {
-        return None;
-    };
-    let hint = WEnum::from(hint);
-    Some(Event::PreeditHint {
-        start,
-        end,
-        hint,
-    })
 }
 
 impl ZwpTextInputV3 {
@@ -1820,69 +1490,6 @@ impl ZwpTextInputV3 {
         };
         let connection = Connection::from_backend(backend);
         let _ = connection.send_request(self, Request::Commit, None);
-    }
-
-    /// set the available actions
-    ///
-    /// ```text
-    /// Set the actions available for this text input.
-    ///
-    /// Values set with this request are double-buffered. They will get applied
-    /// on the next zwp_text_input_v3.commit request.
-    ///
-    /// If the available_actions array contains the none action, or contains the
-    /// same action multiple times, the compositor must raise the invalid_action
-    /// protocol error.
-    ///
-    /// Initially, no actions are available.
-    /// ```
-    pub fn set_available_actions(&self, available_actions: Vec<u8>) {
-        let Some(backend) = self.backend.upgrade() else {
-            return;
-        };
-        let connection = Connection::from_backend(backend);
-        let _ = connection
-            .send_request(
-                self,
-                Request::SetAvailableActions {
-                    available_actions,
-                },
-                None,
-            );
-    }
-
-    /// show input panel
-    ///
-    /// ```text
-    /// Requests an input panel to be shown (e.g. a on-screen keyboard).
-    ///
-    /// This request only hints the desired interaction pattern from the
-    /// client side, and its effect may be ignored by compositors given
-    /// other environmental factors. Repeated calls will be ignored.
-    /// ```
-    pub fn show_input_panel(&self) {
-        let Some(backend) = self.backend.upgrade() else {
-            return;
-        };
-        let connection = Connection::from_backend(backend);
-        let _ = connection.send_request(self, Request::ShowInputPanel, None);
-    }
-
-    /// hide input panel
-    ///
-    /// ```text
-    /// Requests an input panel to be hidden.
-    ///
-    /// This request only hints the desired interaction pattern from the
-    /// client side, and its effect may be ignored by compositors given
-    /// other environmental factors. Repeated calls will be ignored.
-    /// ```
-    pub fn hide_input_panel(&self) {
-        let Some(backend) = self.backend.upgrade() else {
-            return;
-        };
-        let connection = Connection::from_backend(backend);
-        let _ = connection.send_request(self, Request::HideInputPanel, None);
     }
 }
 
