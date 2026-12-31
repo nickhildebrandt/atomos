@@ -1,0 +1,20 @@
+# The programs an image carries, or a machine's test runs, that no machine
+# test names: a change to one alone names none and reaches the machine tests
+# only through a part many share (CONTRIBUTING.md §10, "The machine tests a
+# change reaches"; REQ-CI-6222). The property
+# atomos_ci::machine_tests::tests::every_program_a_machine_runs_is_seen_or_said_unseen
+# reads the real tree and fails a program none names that this list leaves
+# out, and a row for a program one names or no machine runs, so that the
+# list only shrinks as tests that look at them are written.
+# Exceptions: each row admits a breach of that rule, a debt the roadmap row
+# it names pays by a machine test that looks at the program, or by a reading
+# that sees the test that does. The rows are the new list's first inventory,
+# taken under M0.706 by the coordinator's word of 2026-12-31 00:39, each due
+# by 2027-02-15.
+# kind: exceptions
+# columns:	program	why
+atomos-connection-table	until: 2027-02-15	row: M0.706	it sizes the connection table and the SYN proxy's thresholds of a machine that carries others' connections at every start; the router tests reach it only through the boot they share, none reads the sizes it wrote for the machine's memory
+atomos-node-health	until: 2027-02-15	row: M0.706	the health part of the agent every machine runs; its one machine test, woken::an_idle_router_s_health_watch_is_woken_as_its_hardware_asks, is a measurement libtest runs only when asked, and every other reaches it through the boot they share
+atomos-operations	until: 2027-02-15	row: M0.706	the desktop's one service of a person's long file operations (cut 4's bb3fe66f08b, after the list was first taken), laid on every desktop; the desktop tests reach it only through the boot they share, none starts a copy and reads it outlive its window
+atomos-reflect	until: 2027-02-15	row: M0.706	it reflects mDNS and SSDP between a router's networks; the router tests reach it only through the boot they share, none announces a service on one network and reads it heard on another
+atomos-sound-recorder	until: 2027-02-15	row: M0.706	the desktop's boot lays it with every app, so its 29 desktop tests reach it through the boot alone; none opens it and records

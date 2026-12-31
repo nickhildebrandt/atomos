@@ -636,6 +636,19 @@ impl Program {
     }
 }
 
+/// The name of the table's constant of the program or tool named `name`:
+/// its name without `atomos-`, in capitals, `-` as `_` --
+/// `atomos-files-thumbnailer`'s is `FILES_THUMBNAILER`. The table's
+/// derivation names each constant by it, and the CI's driver knows a
+/// constant of the table by it.
+#[must_use]
+pub fn constant(name: &str) -> String {
+    name.strip_prefix("atomos-")
+        .unwrap_or(name)
+        .to_uppercase()
+        .replace('-', "_")
+}
+
 /// The program named `name`, where atomos has one.
 #[must_use]
 pub fn program(name: &str) -> Option<&'static Program> {
@@ -746,7 +759,7 @@ mod tests {
     use super::{
         CLOCKS, COMPOSITOR_HOME_PLACES, Datum, HomeBase, POWER, Program, Reach, Role, SETTINGSD,
         SHELL, SHELL_HOME_PLACES, SHELL_PARTS, SHELL_UNITS, SYSTEM_SETTINGS, TEXT_EDITOR, UNITS,
-        applications, beside, closure, desktop, desktop_of, every_image, joined, program,
+        applications, beside, closure, constant, desktop, desktop_of, every_image, joined, program,
     };
 
     /// A program of the test's own: an internal service of the session with
@@ -920,6 +933,18 @@ mod tests {
             assert!(!desktop.contains(&carried), "{}", carried.name);
             assert!(beside().contains(&carried), "{}", carried.name);
         }
+    }
+
+    /// Requirement: each program's constant in the table is named by its
+    /// name, by one rule its derivation and the CI's driver share.
+    /// Technique: partition (a name of one word and of several after
+    /// `atomos-`, and one without it). Oracle: the table's constants
+    /// `FILES_THUMBNAILER` and `INIT`.
+    #[test]
+    fn a_program_s_constant_is_its_name_in_capitals_without_atomos() {
+        assert_eq!(constant("atomos-files-thumbnailer"), "FILES_THUMBNAILER");
+        assert_eq!(constant("atomos-init"), "INIT");
+        assert_eq!(constant("example-tool"), "EXAMPLE_TOOL");
     }
 
     /// Requirement: the effect stage builds for machines' tests every

@@ -163,6 +163,7 @@ pub mod kept_cases;
 pub mod landing;
 pub mod listing;
 pub mod machine;
+pub mod machine_tests;
 pub mod model;
 pub mod mutation;
 pub mod obsolete;
