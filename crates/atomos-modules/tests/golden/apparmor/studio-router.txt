@@ -1155,6 +1155,7 @@ profile "atomos-keyring" {
   /efi/EFI/ATOMOS/vault/master r,
   /efi/EFI/ATOMOS/vault/unlock r,
   /etc/atomos/credentials.d/ r,
+  /etc/atomos/credentials.d/atomos-resolver-tls r,
   /etc/atomos/credentials.d/atomos-time-serve r,
   /etc/atomos/credentials.d/ssh r,
   /etc/atomos/credentials.d/telemetry r,
@@ -1753,6 +1754,13 @@ profile "atomos-resolver-tls" {
   # Its credentials, which its manager hands it in a directory of its own (LoadCredential= and the others).
   /run/credentials/atomos-resolver-tls.service/ r,
   /run/credentials/atomos-resolver-tls.service/* r,
+  # ReadOnlyPaths=/etc/passwd /etc/ssl/openssl.cnf
+  /etc/passwd r,
+  /etc/passwd/ r,
+  /etc/passwd/** r,
+  /etc/ssl/openssl.cnf r,
+  /etc/ssl/openssl.cnf/ r,
+  /etc/ssl/openssl.cnf/** r,
   # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
   /tmp/ r,
   owner /tmp/** rwkl,
@@ -1776,6 +1784,8 @@ profile "atomos-resolver-tls" {
   signal (send, receive) peer="atomos-resolver-tls",
   # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
   ptrace (readby),
+  # What its trace recorded it reading, executing and connecting to.
+  /usr/share/zoneinfo/Etc/UTC r,
 }
 == /etc/apparmor.d/atomos-restore-check-state
 # Written by atomos: the AppArmor profile of the atomos-restore-check-state service, compiled from its manifest as its unit is (decision 0323).
