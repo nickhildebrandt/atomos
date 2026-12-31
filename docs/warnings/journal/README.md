@@ -208,6 +208,10 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`compositor-protection-refused`](#compositor-protection-refused) | `atomos-compositor` | A surface was not left out of captures |
 | [`compositor-protection-granted`](#compositor-protection-granted) | `atomos-compositor` | A surface is left out of captures |
 | [`compositor-call-refused`](#compositor-call-refused) | `atomos-compositor` | A call to the compositor's privileged interfaces was refused |
+| [`compositor-cast-started`](#compositor-cast-started) | `atomos-compositor` | A screen cast was started |
+| [`compositor-cast-not-started`](#compositor-cast-not-started) | `atomos-compositor` | A screen cast was not started |
+| [`compositor-cast-ended`](#compositor-cast-ended) | `atomos-compositor` | A screen cast ended |
+| [`compositor-cast-picture-lost`](#compositor-cast-picture-lost) | `atomos-compositor` | A screen cast's picture could not be made |
 | [`compositor-session-started`](#compositor-session-started) | `atomos-compositor` | The person's graphical session starts |
 | [`compositor-session-start-abandoned`](#compositor-session-start-abandoned) | `atomos-compositor` | The graphical session ended before it was started |
 | [`compositor-session-not-started`](#compositor-session-not-started) | `atomos-compositor` | The person's graphical session could not be started |
@@ -3583,6 +3587,54 @@ A program called the compositor's privileged interfaces and was refused, for the
 ### What to do
 
 Nothing, where the program has no business asking. Where one of the desktop's own programs is refused, report the entry.
+
+## compositor-cast-started
+
+**A screen cast was started.** · Said by `atomos-compositor` · Kind: [operational](../../findings.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=19c517303b6f447cbd87fa98a02f62a4`
+
+### What it says
+
+A program allowed to ask -- the screen cast portal, on the person's word -- asked for a stream of a window, a monitor or an area of the screen, and was handed a node of the person's PipeWire that streams it. The entry names the node, the program's connection and how long it took.
+
+### What to do
+
+Nothing.
+
+## compositor-cast-not-started
+
+**A screen cast was not started.** · Said by `atomos-compositor` · Kind: [operational](../../findings.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=965c5b5dc23948788f2019d8bf8860d9`
+
+### What it says
+
+A program asked for a screen cast and was handed none, for the reason the entry says: what it named is not on the screen, the person's PipeWire could not be reached, or the stream did not reach its graph in time.
+
+### What to do
+
+Ask again. Where it stays, report the entry with the entries of the person's PipeWire.
+
+## compositor-cast-ended
+
+**A screen cast ended.** · Said by `atomos-compositor` · Kind: [operational](../../findings.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=cb54173786404f4a9a2bd8e123c47a51`
+
+### What it says
+
+A screen cast the compositor streamed ended, for the reason the entry says: its program stopped it or left the session's bus, what it showed went from the screen, its stream ended in PipeWire, or the privileged interfaces stopped.
+
+### What to do
+
+Nothing.
+
+## compositor-cast-picture-lost
+
+**A screen cast's picture could not be made.** · Said by `atomos-compositor` · Kind: [operational](../../findings.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=fe1e13110b5a41818da281dffb8f1721`
+
+### What it says
+
+The compositor could not draw a picture of what a screen cast shows, or could not read it back from the graphics card, for the reason the entry says: the cast goes on with the next picture, and its stream shows the last one made until then.
+
+### What to do
+
+Where it comes again, report the entry with the entries of the compositor's drawing.
 
 ## compositor-session-started
 
@@ -7394,7 +7446,7 @@ Read NetworkManager's entries. Where the provider refuses the password, set the 
 
 ## keyring-watch-timers-failed
 
-**The expiry watch's timers failed, and are made anew.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=576145a9751744eeaec7daf2e9c6b21b`
+**The expiry watch's timers failed, and are made anew.** · Said by `atomos-keyring` · Kind: [operational](../../findings.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=576145a9751744eeaec7daf2e9c6b21b`
 
 ### What it says
 
@@ -7406,7 +7458,7 @@ Nothing, where no `keyring-watch-ended` follows; where this is said again and ag
 
 ## keyring-watch-ended
 
-**The expiry watch ended, and looks again only when the keyring starts.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=73473b26d8e246d0bef60c74ec5aa012`
+**The expiry watch ended, and looks again only when the keyring starts.** · Said by `atomos-keyring` · Kind: [operational](../../findings.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=73473b26d8e246d0bef60c74ec5aa012`
 
 ### What it says
 
@@ -10256,7 +10308,7 @@ Nothing. Many over a budget mean a client floods its network; many past what a d
 
 ## release-signer-key-unopened
 
-**The release signer could not open the release key.** · Said by `atomos-release-signer` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=f181ad2eb58544afba17b07f21c8e906`
+**The release signer could not open the release key.** · Said by `atomos-release-signer` · Kind: [operational](../../findings.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=f181ad2eb58544afba17b07f21c8e906`
 
 ### What it says
 
@@ -10268,7 +10320,7 @@ Start the signer by its unit, atomos-release-sign.service, and hold the key file
 
 ## release-signer-nothing-asked
 
-**The release signer found no request to sign.** · Said by `atomos-release-signer` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=6e90e169f6384c1c912641d6a84d14eb`
+**The release signer found no request to sign.** · Said by `atomos-release-signer` · Kind: [information](../../findings.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=6e90e169f6384c1c912641d6a84d14eb`
 
 ### What it says
 
@@ -10280,7 +10332,7 @@ Carry the request the publishing builder wrote into the exchange directory, move
 
 ## release-signer-signed
 
-**The release signer signed a release.** · Said by `atomos-release-signer` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=d5c476fcf80444ff89caa1d95349978b`
+**The release signer signed a release.** · Said by `atomos-release-signer` · Kind: [information](../../findings.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=d5c476fcf80444ff89caa1d95349978b`
 
 ### What it says
 
@@ -10292,7 +10344,7 @@ Carry the answer back to the publishing builder, which verifies it and lays the 
 
 ## release-signer-request-refused
 
-**The release signer refused a request.** · Said by `atomos-release-signer` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=08e51d6abe4643cba27aede1d33ee023`
+**The release signer refused a request.** · Said by `atomos-release-signer` · Kind: [operational](../../findings.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=08e51d6abe4643cba27aede1d33ee023`
 
 ### What it says
 
@@ -10304,7 +10356,7 @@ Read the cause. A request the publishing builder wrote is refused only where it 
 
 ## release-signer-unanswered
 
-**The release signer could not answer a request.** · Said by `atomos-release-signer` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=923087f9a79842848a04f8f54addde7c`
+**The release signer could not answer a request.** · Said by `atomos-release-signer` · Kind: [operational](../../findings.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=923087f9a79842848a04f8f54addde7c`
 
 ### What it says
 
@@ -10316,7 +10368,7 @@ Read the cause: the exchange directory belongs to the group atomos-release, and 
 
 ## release-signer-public-half-unsaid
 
-**The release signer could not say the release key's public half.** · Said by `atomos-release-signer` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=2ad75cb8ab344cec91765f792b7445db`
+**The release signer could not say the release key's public half.** · Said by `atomos-release-signer` · Kind: [operational](../../findings.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=2ad75cb8ab344cec91765f792b7445db`
 
 ### What it says
 
@@ -10328,7 +10380,7 @@ Run it with the key's credential as the signer's unit has it, as docs/releases.m
 
 ## release-signer-answer-verified
 
-**The release signer verified an answer.** · Said by `atomos-release-signer` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=5049acefa93f422f841c2bdd47d5f875`
+**The release signer verified an answer.** · Said by `atomos-release-signer` · Kind: [information](../../findings.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=5049acefa93f422f841c2bdd47d5f875`
 
 ### What it says
 
@@ -10340,7 +10392,7 @@ Nothing: the lane lays the release out.
 
 ## release-signer-answer-rejected
 
-**The release signer rejected an answer.** · Said by `atomos-release-signer` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=5f913578f6004914bd3a23b93c05091f`
+**The release signer rejected an answer.** · Said by `atomos-release-signer` · Kind: [operational](../../findings.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=5f913578f6004914bd3a23b93c05091f`
 
 ### What it says
 
@@ -10352,7 +10404,7 @@ Remove the answer, and carry the request to the signing computer again.
 
 ## release-signer-public-half-unread
 
-**The release signer could not read the public half it verifies with.** · Said by `atomos-release-signer` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=df9a5bfd927a4197bc502ee4c6be9dae`
+**The release signer could not read the public half it verifies with.** · Said by `atomos-release-signer` · Kind: [operational](../../findings.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=df9a5bfd927a4197bc502ee4c6be9dae`
 
 ### What it says
 
@@ -14976,7 +15028,7 @@ Nothing: this is the end of the earlier warning.
 
 ## database-notice
 
-**The database sent a notice.** · Said by every service on a database · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=e5ea8486a05d4b2fa2c68b9a097863f1`
+**The database sent a notice.** · Said by every service on a database · Kind: [operational](../../findings.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=e5ea8486a05d4b2fa2c68b9a097863f1`
 
 ### What it says
 
@@ -15012,7 +15064,7 @@ See that the session's sound server runs (pipewire-pulse in the person's service
 
 ## microphones-unreadable
 
-**A sound device could not be read.** · Said by the Camera and the Sound Recorder · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=3e177c554ad34f85b6012d05b95f4ab2`
+**A sound device could not be read.** · Said by the Camera and the Sound Recorder · Kind: [operational](../../findings.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=3e177c554ad34f85b6012d05b95f4ab2`
 
 ### What it says
 

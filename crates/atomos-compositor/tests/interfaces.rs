@@ -17,10 +17,16 @@
 
 mod common;
 
+#[path = "interfaces/screencast.rs"]
+mod casts;
+
 use std::cell::{Cell, RefCell};
+use std::fs::File;
+use std::io::Read as _;
 use std::num::NonZeroU32;
-use std::os::fd::{AsFd as _, AsRawFd as _};
+use std::os::fd::{AsFd as _, AsRawFd as _, OwnedFd};
 use std::os::unix::net::{UnixListener, UnixStream};
+use std::process::Child;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
@@ -30,6 +36,7 @@ use atomos_compositor::capture;
 use atomos_compositor::headless::Headless;
 use atomos_compositor::interfaces::callers::Callers;
 use atomos_compositor::interfaces::lock::{self, CHANGED, LOCKED};
+use atomos_compositor::interfaces::screencast;
 use atomos_compositor::interfaces::screenshot::{AREA, INTERFACE, SCREEN};
 use atomos_compositor::interfaces::{
     self, INTROSPECTION, Interfaces, JUDGED_WITHIN, JUDGING, NAME, PATH,
@@ -40,20 +47,23 @@ use atomos_dbus::connection::Connection;
 use atomos_dbus::matching::MatchRule;
 use atomos_dbus::message::{Argument, Kind, Message};
 use atomos_dbus::signature::Type;
-use atomos_dbus::specified::{FAILED, INTROSPECTABLE, PEER};
+use atomos_dbus::specified::{BUS, BUS_PATH, FAILED, INTROSPECTABLE, MONITORING, PEER};
 use atomos_dbus::value::{Array, Value};
 use atomos_event_loop::{EventLoop, Generic, LoopHandle, PostAction, RegistrationToken};
 use atomos_journal::Priority;
 use atomos_journal::entry::Entry;
 use atomos_journal::message::compositor::{
-    CALLER, COMPOSITOR_CALL_REFUSED, COMPOSITOR_INTERFACES_NOT_SERVED,
-    COMPOSITOR_INTERFACES_SERVED, COMPOSITOR_INTERFACES_STOPPED, COMPOSITOR_SCREENSHOT_NOT_TAKEN,
-    COMPOSITOR_SCREENSHOT_TAKEN, PICTURE_SIZE, REFUSAL,
+    CALLER, COMPOSITOR_CALL_REFUSED, COMPOSITOR_CAST_ENDED, COMPOSITOR_CAST_NOT_STARTED,
+    COMPOSITOR_CAST_STARTED, COMPOSITOR_INTERFACES_NOT_SERVED, COMPOSITOR_INTERFACES_SERVED,
+    COMPOSITOR_INTERFACES_STOPPED, COMPOSITOR_SCREENSHOT_NOT_TAKEN, COMPOSITOR_SCREENSHOT_TAKEN,
+    PICTURE_SIZE, REFUSAL,
 };
 use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_peer::{Roots, UserUnit, group_of};
+use atomos_pipewire::protocol::Interface;
 use atomos_systemd_client::unit::UnitPath;
 use atomos_testkit::peers::{own_uid, written};
+use atomos_testkit::pipewire::daemon::{CLIENTS, Clients, Daemon, MANAGER, text};
 use atomos_testkit::timeout::Timeout;
 use atomos_testkit::user_manager::SystemManager;
 use atomos_wayland_protocols::role::ShellRole;
@@ -234,7 +244,12 @@ impl Place {
             users: written.users,
             sessions: written.sessions,
         };
-        let bus = Bus::start("compositor-interfaces");
+        // Monitored, as a test image's buses are: a test watches what the
+        // compositor asks of the bus.
+        let bus = Bus::configured(
+            "compositor-interfaces",
+            atomos_testkit::bus::Configuration::session().monitored(),
+        );
         let system = SystemManager::played("compositor-system");
         let interfaces = Interfaces::open(
             bus.address(),
@@ -252,6 +267,40 @@ impl Place {
             bus,
             system,
             directory,
+        }
+    }
+
+    /// The same, streaming to the PipeWire whose socket is in `directory`.
+    fn with_pipewire(self, directory: &std::path::Path) -> Self {
+        Self {
+            interfaces: self.interfaces.with_pipewire(directory.to_owned()),
+            ..self
+        }
+    }
+
+    /// Serves at `at_us` until a cast runs: its call judged, and its stream
+    /// asked for.
+    fn cast_started(&mut self, at_us: i64) {
+        let start = Instant::now();
+        loop {
+            self.interfaces
+                .serve(&mut self.world.session, at_us)
+                .unwrap_or_else(|error| panic!("served: {}", atomos_error::said(&error)));
+            self.manager().serve();
+            if self.interfaces.casting() == 1 {
+                return;
+            }
+            assert!(start.elapsed() < PATIENCE, "no cast started");
+            let left = PATIENCE.saturating_sub(start.elapsed());
+            let manager = &self.manager.as_ref().expect("a manager").connection;
+            readable(
+                &[
+                    self.interfaces.as_fd(),
+                    self.interfaces.system(),
+                    manager.as_fd(),
+                ],
+                left,
+            );
         }
     }
 
@@ -385,12 +434,61 @@ impl Place {
 /// The answer to `client`'s call of `serial`, where it came; what else
 /// came is passed over.
 fn answered(client: &mut Connection, serial: NonZeroU32) -> Option<Message> {
+    answered_keeping(client, serial, &mut Vec::new())
+}
+
+/// The answer to `client`'s call of `serial`, where it came; what else
+/// came is kept in `kept`, in its order.
+fn answered_keeping(
+    client: &mut Connection,
+    serial: NonZeroU32,
+    kept: &mut Vec<Message>,
+) -> Option<Message> {
     while let Some(message) = client.receive(Duration::ZERO).expect("received") {
         if message.reply_serial() == Some(serial) {
             return Some(message);
         }
+        kept.push(message);
     }
     None
+}
+
+/// What the bus sent `connection` so far: the bus routes in order, so what
+/// it sent before its answer to a question asked now holds every message
+/// routed to it before -- a signal of another connection among them.
+fn sent_before_now(connection: &mut Connection) -> Vec<Message> {
+    let id = Message::method_call(BUS_PATH, "GetId")
+        .and_then(|call| call.with_interface(BUS))
+        .and_then(|call| call.with_destination(BUS.word()))
+        .expect("a call");
+    let asked = connection.send(&id, PATIENCE).expect("sent");
+    let start = Instant::now();
+    let mut sent = Vec::new();
+    while answered_keeping(connection, asked, &mut sent).is_none() {
+        let left = PATIENCE.saturating_sub(start.elapsed());
+        assert!(!left.is_zero(), "the bus did not answer");
+        readable(&[connection.as_fd()], left);
+    }
+    sent
+}
+
+/// The node and the reason of `message` where it is the compositor's
+/// signal that a stream stopped.
+fn stopped_of(message: &Message) -> Option<(u32, String)> {
+    let of_screencast = message.kind() == Kind::Signal
+        && message.path().is_some_and(|path| path == PATH)
+        && message
+            .interface()
+            .is_some_and(|interface| interface == screencast::INTERFACE.word())
+        && message
+            .member()
+            .is_some_and(|member| member == screencast::STOPPED);
+    match message.body() {
+        Ok([Value::Uint32(node), Value::String(reason)]) if of_screencast => {
+            Some((*node, reason.clone()))
+        }
+        _ => None,
+    }
 }
 
 /// Waits until the bus has passed on everything `client` sent: it reads a
@@ -2163,6 +2261,7 @@ fn started_on_their_own_thread_the_interfaces_leave_nothing_in_the_loop_once_don
         &event_loop.handle(),
         (bus.address().to_owned(), system.address().to_owned()),
         Callers::new(own_uid(), Roots::machine(), ALLOWED),
+        None,
         move |entry: &Entry<'_>| {
             heard.borrow_mut().push(common::entry_named(entry));
         },
@@ -2190,6 +2289,7 @@ fn started_on_their_own_thread_the_interfaces_leave_nothing_in_the_loop_once_don
         &event_loop.handle(),
         (bus.address().to_owned(), system.address().to_owned()),
         Callers::new(own_uid(), Roots::machine(), ALLOWED),
+        None,
         move |entry: &Entry<'_>| {
             heard.borrow_mut().push(common::entry_named(entry));
         },

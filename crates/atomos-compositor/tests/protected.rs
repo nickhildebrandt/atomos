@@ -15,7 +15,7 @@ mod common;
 use std::ptr;
 
 use atomos_catalogue::Entry;
-use atomos_compositor::capture;
+use atomos_compositor::capture::{self, Shown};
 use atomos_compositor::desktop::Drawn;
 use atomos_compositor::scene::Content;
 use atomos_journal::Priority;
@@ -93,7 +93,8 @@ fn captured(world: &World, surface: &WlSurface) -> bool {
         })
         .collect();
     assert_eq!(seen.len(), 1, "the person sees the surface");
-    capture::elements(desktop, &SCREEN, true)
+    capture::elements(desktop, &Shown::Screen, &SCREEN, true)
+        .as_slice()
         .iter()
         .any(|element| match element.content {
             Content::Texture { texture, .. } => seen.contains(&ptr::from_ref(texture)),
