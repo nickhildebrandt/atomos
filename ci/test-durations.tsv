@@ -615,7 +615,7 @@ crates/atomos-event-loop/tests/interrupted.rs	Duration::from_millis(200)	how lon
 crates/atomos-event-loop/tests/interrupted.rs	Duration::from_millis(2000)	how long the process is held stopped, past the wait's timeout, which the wait must last, and the deadline of the timer that tells it lasted, counted from before the wait
 crates/atomos-event-loop/tests/interrupted.rs	Duration::from_millis(1000)	a wait's timeout, which the stop must come within and last past
 crates/atomos-event-loop/tests/cost.rs	Duration::from_millis(1)	the period of measurement 0137's timer, whose firings are counted and timed
-crates/atomos-event-loop/tests/cost.rs	Duration::from_secs(3600)	a wait's end and a timer's deadline that a count never reaches, the one moved at every dispatch and the other never
+crates/atomos-event-loop/tests/cost.rs	Duration::from_secs(3600)	a wait's end and a timer's deadline that a count never reaches, the first moved at every dispatch, the others never
 crates/atomos-event-loop/tests/cost.rs	Duration::from_millis(5)	the timeout of each of measurement 0137's ready dispatches, which a ready descriptor ends at once
 crates/atomos-event-loop/tests/upstream.rs	Duration::from_millis(100)	a timer's deadline, which it is held never to fire before and to fire once reached
 crates/atomos-event-loop/tests/upstream.rs	Duration::from_micros(10_200)	calloop's short wait of high_precision_timer, which never makes the timer fire before its deadline
@@ -1199,7 +1199,7 @@ crates/atomos-event-loop/src/deadlines.rs	Duration::from_secs(3_600)	how far pas
 crates/atomos-event-loop/src/timer.rs	Duration::from_secs(5)	the duration a timer is made with, which its deadline is reckoned from at its registration on the moved clock
 crates/atomos-event-loop/src/timer.rs	Duration::from_secs(7)	how far the moved clock is advanced past the timer's deadline before it fires
 crates/atomos-event-loop/tests/clock.rs	Duration::from_secs(3_600)	a timer's duration on the moved clock, an hour no real time passes for, and how far the clock is moved past it
-crates/atomos-event-loop/tests/clock.rs	Duration::from_nanos(1)	how far short of the deadline the moved clock stands, and the step that reaches it: a timer fires exactly at its deadline
+crates/atomos-event-loop/tests/clock.rs	Duration::from_nanos(1)	how far short of the deadline the moved clock stands, or the moment a dispatch waits until, and the step that reaches it: a timer fires exactly at its deadline
 crates/atomos-event-loop/tests/clock.rs	Duration::from_secs(60)	the period a timer asks to fire again after, which its next deadline is held to
 crates/atomos-event-loop/tests/clock.rs	Duration::from_secs(5)	how far the moved clock is advanced, past the four timers' deadlines at once
 crates/atomos-event-loop/tests/clock.rs	Duration::from_secs(59)	how far the moved clock is advanced, to a second short of the repeated timer's deadline

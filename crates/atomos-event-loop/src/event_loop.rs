@@ -307,6 +307,29 @@ impl<Data> EventLoop<Data> {
     /// dispatch after it returns [`Error::Ended`] at once, as does one
     /// after a dispatch a panic unwound through.
     pub fn dispatch(&mut self, timeout: Option<Duration>, data: &mut Data) -> Result<(), Error> {
+        self.dispatched(End::After(timeout), data)
+    }
+
+    /// [`dispatch`](Self::dispatch), its wait ending at the moment `until`
+    /// of the loop's clock -- never, for `None` -- rather than after a
+    /// timeout: a holder whose next deadline is a moment hands it as it
+    /// is, so that the timer descriptor is armed again only where that
+    /// deadline moves. A timeout reckoned from the holder's now is
+    /// reckoned again from the loop's, and the end of each wait moves by
+    /// the time between the two readings, the descriptor armed anew at
+    /// each dispatch (decision 0149 §4 as amended 2026-12-31, measurement
+    /// 0568). A source that holds events makes the wait only look, as it
+    /// makes `dispatch`'s, and the timers due by now fire with them.
+    ///
+    /// # Errors
+    ///
+    /// As [`dispatch`](Self::dispatch)'s.
+    pub fn dispatch_until(&mut self, until: Option<Instant>, data: &mut Data) -> Result<(), Error> {
+        self.dispatched(End::At(until), data)
+    }
+
+    /// A dispatch whose wait ends at `end`.
+    fn dispatched(&mut self, end: End, data: &mut Data) -> Result<(), Error> {
         if self.handle.inner.ended.get() {
             return Err(Error::Ended);
         }
@@ -321,19 +344,16 @@ impl<Data> EventLoop<Data> {
             .handle
             .held(&mut held)
             .and_then(|()| {
-                let timeout = if held.is_empty() {
-                    timeout
-                } else {
-                    Some(Duration::ZERO)
-                };
                 // A signal does not end the wait: the wait goes on with
                 // what is left of its timeout (decision 0125's amendment,
                 // M4.138).
-                self.handle
-                    .inner
-                    .poll
-                    .borrow_mut()
-                    .wait(timeout, &mut ready)
+                let mut poll = self.handle.inner.poll.borrow_mut();
+                match end {
+                    // A held source's events make the wait only look.
+                    _ if !held.is_empty() => poll.wait(Some(Duration::ZERO), &mut ready),
+                    End::After(timeout) => poll.wait(timeout, &mut ready),
+                    End::At(until) => poll.wait_until(until, &mut ready),
+                }
             })
             .and_then(|()| {
                 // A held source's part the wait readied too is told once.
@@ -353,6 +373,14 @@ impl<Data> EventLoop<Data> {
         ending.completed = dispatched.is_ok();
         dispatched
     }
+}
+
+/// Where a dispatch's wait ends: after a timeout, or at a moment of the
+/// loop's clock; `None` never.
+#[derive(Debug, Clone, Copy)]
+enum End {
+    After(Option<Duration>),
+    At(Option<Instant>),
 }
 
 /// The loop's epoll instance, readable while a descriptor of its sources
