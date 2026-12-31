@@ -542,10 +542,22 @@ mod expander {
         prelude::*,
         wutil::{
             DevInode,
-            dir_iter::{DirEntry, DirIter},
+            dir_iter::{DirEntry, DirIter, HeldDirectory, Links},
             lwstat, normalise_path, waccess,
         },
     };
+
+    /// The wildcard `wc` split at its first slash: its first segment, and what follows the slash,
+    /// where there is one.
+    fn split_segment(wc: &wstr) -> (&wstr, Option<&wstr>) {
+        match wc.find_char('/') {
+            Some(next_slash) => {
+                let (segment, remainder) = wc.split_at(next_slash);
+                (segment, Some(remainder.slice_from(1)))
+            }
+            None => (wc, None),
+        }
+    }
 
     /// State associated with expanding a path.
     /// This may be different for different paths discovered during expansion,
@@ -616,36 +628,34 @@ mod expander {
         /// their token: usually the same thing as the original wildcard, but for fuzzy matching,
         /// we expand intermediate segments; it is always either empty, or ends with a slash.
         /// `info` is the parent info for expansion of this path, such as whether we have a fuzzy
-        /// ancestor.
+        /// ancestor. `held` is `base_dir` held open where the walk went into it from its parent:
+        /// what is read or opened in `base_dir` is then read or opened in that directory, never
+        /// looked up by its path again (security review S2's S2-05).
         pub(super) fn expand(
             &mut self,
             base_dir: &wstr,
             wc: &wstr,
             effective_prefix: &wstr,
             info: ParentInfo,
+            held: Option<&HeldDirectory>,
         ) {
             if self.interrupted_or_overflowed() {
                 return;
             }
 
             // Get the current segment and compute interesting properties about it.
-            let (wc_segment, wc_remainder) = if let Some(next_slash) = wc.find_char('/') {
-                let (seg, rem) = wc.split_at(next_slash);
-                (seg, Some(rem.slice_from(1)))
-            } else {
-                (wc, None)
-            };
+            let (wc_segment, wc_remainder) = split_segment(wc);
 
             let segment_has_wildcards = wildcard_has_internal(wc_segment);
 
             match wc_remainder {
                 None if wc_segment.is_empty() => {
-                    self.expand_trailing_slash(base_dir, effective_prefix, info);
+                    self.expand_trailing_slash(base_dir, effective_prefix, info, held);
                 }
                 Some(wc_remainder) if wc_segment.is_empty() => {
                     let mut prefix = effective_prefix.to_owned();
                     prefix.push('/');
-                    self.expand(base_dir, wc_remainder, &prefix, info);
+                    self.expand(base_dir, wc_remainder, &prefix, info, held);
                 }
                 Some(wc_remainder) if !segment_has_wildcards => {
                     self.expand_literal_intermediate_segment(
@@ -654,23 +664,19 @@ mod expander {
                         wc_remainder,
                         effective_prefix,
                         info,
+                        held,
                     );
                 }
                 // Either a wildcard intermediate segment or the last segment.
-                _ => self.expand_wildcard_segment(
-                    base_dir,
-                    wc,
-                    wc_segment,
-                    wc_remainder,
-                    effective_prefix,
-                    info,
-                ),
+                _ => self.expand_wildcard_segment(base_dir, wc, effective_prefix, info, held),
             }
         }
 
         /// Expand a literal intermediate segment, falling back to a fuzzy match where nothing was
         /// found and fuzzy matching is asked for. Note that we may not be able to actually read
-        /// the directory (fish-shell issue 2099).
+        /// the directory (fish-shell issue 2099). Inside a directory the walk holds, the segment
+        /// is opened in it, a link it names followed as written; one that cannot be opened there
+        /// holds nothing the walk could find.
         fn expand_literal_intermediate_segment(
             &mut self,
             base_dir: &wstr,
@@ -678,6 +684,7 @@ mod expander {
             wc_remainder: &wstr,
             effective_prefix: &wstr,
             info: ParentInfo,
+            held: Option<&HeldDirectory>,
         ) {
             // Absolute path of the intermediate directory
             let intermediate_dirpath: WString = base_dir.to_owned() + wc_segment + L!("/");
@@ -685,7 +692,22 @@ mod expander {
             // This just trumps everything
             let before = self.resolved_completions.len();
             let prefix: WString = effective_prefix.to_owned() + wc_segment + L!("/");
-            self.expand(&intermediate_dirpath, wc_remainder, &prefix, info);
+            match held {
+                None => self.expand(&intermediate_dirpath, wc_remainder, &prefix, info, None),
+                Some(held) => {
+                    if let Ok(intermediate) =
+                        HeldDirectory::beneath(held.fd(), wc_segment, Links::Followed)
+                    {
+                        self.expand(
+                            &intermediate_dirpath,
+                            wc_remainder,
+                            &prefix,
+                            info,
+                            Some(&intermediate),
+                        );
+                    }
+                }
+            }
 
             // Maybe try a fuzzy match (fish-shell issue 94) if nothing was found with the
             // literal match. Respect EXPAND_NO_DIRECTORY_ABBREVIATIONS (fish-shell issue 2413).
@@ -698,7 +720,7 @@ mod expander {
                     self.flags.for_completions,
                     "fuzzy matching is asked for completions alone"
                 );
-                if let Ok(mut base_dir_iter) = self.open_dir(base_dir, false) {
+                if let Ok(mut base_dir_iter) = self.open_dir(base_dir, false, held) {
                     self.expand_literal_intermediate_segment_with_fuzz(
                         base_dir,
                         &mut base_dir_iter,
@@ -717,11 +739,11 @@ mod expander {
             &mut self,
             base_dir: &wstr,
             wc: &wstr,
-            wc_segment: &wstr,
-            wc_remainder: Option<&wstr>,
             effective_prefix: &wstr,
             info: ParentInfo,
+            held: Option<&HeldDirectory>,
         ) {
+            let (wc_segment, wc_remainder) = split_segment(wc);
             if let Some(wc_remainder) = wc_remainder
                 && matches!(wc_segment.as_char_slice(), [ANY_STRING_RECURSIVE])
             {
@@ -732,7 +754,7 @@ mod expander {
                 // Implement this by matching the wildcard tail only, in this directory.
                 // Note if the segment is not exactly ANY_STRING_RECURSIVE then the segment may only
                 // match subdirectories.
-                self.expand(base_dir, wc_remainder, effective_prefix, info);
+                self.expand(base_dir, wc_remainder, effective_prefix, info, held);
                 if self.interrupted_or_overflowed() {
                     return;
                 }
@@ -742,6 +764,7 @@ mod expander {
             let Ok(mut dir) = self.open_dir(
                 base_dir, /* return . and .. */
                 self.flags.for_completions,
+                held,
             ) else {
                 return;
             };
@@ -799,20 +822,27 @@ mod expander {
 
     impl WildCardExpander<'_> {
         /// We are a trailing slash - expand at the end.
-        fn expand_trailing_slash(&mut self, base_dir: &wstr, prefix: &wstr, info: ParentInfo) {
+        fn expand_trailing_slash(
+            &mut self,
+            base_dir: &wstr,
+            prefix: &wstr,
+            info: ParentInfo,
+            held: Option<&HeldDirectory>,
+        ) {
             if self.interrupted_or_overflowed() {
                 return;
             }
 
             if !self.flags.for_completions {
-                // Trailing slash and not accepting incomplete, e.g. `echo /xyz/`. Insert this file after checking it exists.
-                if waccess(base_dir, Access::empty()).is_ok() {
+                // Trailing slash and not accepting incomplete, e.g. `echo /xyz/`. Insert this file
+                // after checking it exists: a directory the walk holds does.
+                if held.is_some() || waccess(base_dir, Access::empty()).is_ok() {
                     self.add_expansion_result(base_dir.to_owned());
                 }
                 return;
             }
             // Trailing slashes and accepting incomplete, e.g. `echo /xyz/<tab>`. Everything is added.
-            let Ok(mut dir) = self.open_dir(base_dir, false) else {
+            let Ok(mut dir) = self.open_dir(base_dir, false, held) else {
                 return;
             };
 
@@ -832,7 +862,16 @@ mod expander {
             prefix: &wstr,
             info: ParentInfo,
         ) {
-            let is_final = wc_remainder.is_empty() && !wc_segment.contains(ANY_STRING_RECURSIVE);
+            let recursive = wc_segment.contains(ANY_STRING_RECURSIVE);
+            let is_final = wc_remainder.is_empty() && !recursive;
+            // A directory `**` goes into is opened in this one with no link followed, so that a
+            // name swapped for a link after the look below is not walked: the open refuses it
+            // (security review S2's S2-05). `*` follows links, as it always did.
+            let links = if recursive {
+                Links::Refused
+            } else {
+                Links::Followed
+            };
             while !self.interrupted_or_overflowed() {
                 let Some(Ok(entry)) = base_dir_iter.next() else {
                     break;
@@ -851,7 +890,7 @@ mod expander {
                 // recursive glob out of the tree it was given (security review S2's S2-05;
                 // the coordinator's answer to S2's Q1, 2026-12-31). A link the pattern names
                 // itself is a literal segment, followed as written.
-                if wc_segment.contains(ANY_STRING_RECURSIVE) && self.is_link(base_dir, entry) {
+                if recursive && self.is_link(base_dir, entry) {
                     // `**/` lists the directories below by name, a link among them, which
                     // it names without going into it (where it completes, it lists what
                     // each directory holds, so a link adds nothing).
@@ -867,32 +906,44 @@ mod expander {
                 //
                 // We only do this when we are the last `*/` component,
                 // because we're a bit inconsistent on when we will enter loops.
-                if is_final && entry.is_possible_link() == Some(false) {
-                    let full_path: WString = base_dir.to_owned() + entry.name() + L!("/");
-                    let prefix: WString = prefix.to_owned() + wc_segment + L!("/");
-
-                    self.expand(&full_path, wc_remainder, &prefix, info);
-                    continue;
-                }
-
-                let Some(dev_inode) = entry.dev_inode() else {
+                let dev_inode = if is_final && entry.is_possible_link() == Some(false) {
+                    None
+                } else {
+                    let Some(dev_inode) = entry.dev_inode() else {
+                        continue;
+                    };
+                    Some(dev_inode)
+                };
+                let name = entry.name().to_owned();
+                let Some(child) = Self::opened_in(base_dir_iter, &name, links) else {
                     continue;
                 };
 
-                if !self.visited_files.insert(dev_inode) {
+                if let Some(dev_inode) = dev_inode
+                    && !self.visited_files.insert(dev_inode)
+                {
                     // Symlink loop! This directory was already visited, so skip it.
                     continue;
                 }
 
-                let full_path: WString = base_dir.to_owned() + entry.name() + L!("/");
+                let full_path: WString = base_dir.to_owned() + name.as_utfstr() + L!("/");
                 let prefix: WString = prefix.to_owned() + wc_segment + L!("/");
 
-                self.expand(&full_path, wc_remainder, &prefix, info);
+                self.expand(&full_path, wc_remainder, &prefix, info, Some(&child));
 
                 // Now remove the visited file. This is for fish-shell issue 2414: only
                 // directories "beneath" us should be considered visited.
-                self.visited_files.remove(&dev_inode);
+                if let Some(dev_inode) = dev_inode {
+                    self.visited_files.remove(&dev_inode);
+                }
             }
+        }
+
+        /// The directory `name` in the directory `parent` reads, held for the walk to go into,
+        /// symbolic links followed or refused as `links` says; none where it cannot be opened
+        /// there (gone, no directory, or a link refused).
+        fn opened_in(parent: &DirIter, name: &wstr, links: Links) -> Option<HeldDirectory> {
+            HeldDirectory::beneath(parent.fd()?, name, links).ok()
         }
 
         /// Given a directory `base_dir`, which is opened as `base_dir_iter`, expand an intermediate
@@ -925,21 +976,29 @@ mod expander {
                     continue;
                 }
 
-                // Note is_dir() may trigger a stat call.
-                if !entry.is_dir() {
+                // Only a directory is gone into: the open, a link followed, answers whether the
+                // name is one (no stat before it), and leaves out what is gone or no directory.
+                let name = entry.name().to_owned();
+                let Some(child) = Self::opened_in(base_dir_iter, &name, Links::Followed) else {
                     continue;
-                }
+                };
 
                 // Determine the effective prefix for our children.
                 // Normally this would be the wildcard segment, but here we know our segment doesn't have
                 // wildcards ("literal") and we are doing fuzzy expansion, which means we replace the
                 // segment with files found through fuzzy matching.
-                let child_prefix: WString = prefix.to_owned() + entry.name() + L!("/");
-                let new_full_path: WString = base_dir.to_owned() + entry.name() + L!("/");
+                let child_prefix: WString = prefix.to_owned() + name.as_utfstr() + L!("/");
+                let new_full_path: WString = base_dir.to_owned() + name.as_utfstr() + L!("/");
 
                 // Ok, this directory matches. Recurse to it. Then mark each resulting completion as fuzzy.
                 let before = self.resolved_completions.len();
-                self.expand(&new_full_path, wc_remainder, &child_prefix, info);
+                self.expand(
+                    &new_full_path,
+                    wc_remainder,
+                    &child_prefix,
+                    info,
+                    Some(&child),
+                );
                 let after = self.resolved_completions.len();
 
                 assert!(before <= after, "expansion only adds completions");
@@ -1155,8 +1214,16 @@ mod expander {
         }
 
         /// Open `base_dir` relative to the working directory, with its `.` and `..` entries where
-        /// `dotdot` is set.
-        fn open_dir(&self, base_dir: &wstr, dotdot: bool) -> Result<DirIter, std::io::Error> {
+        /// `dotdot` is set: where the walk holds it, the directory held, not its path.
+        fn open_dir(
+            &self,
+            base_dir: &wstr,
+            dotdot: bool,
+            held: Option<&HeldDirectory>,
+        ) -> Result<DirIter, std::io::Error> {
+            if let Some(held) = held {
+                return held.read(dotdot);
+            }
             let path = self.directory_path(base_dir);
             if dotdot {
                 DirIter::new_with_dots(&path)
@@ -1257,7 +1324,13 @@ pub fn wildcard_expand_string<'closure>(
     };
 
     let mut expander = WildCardExpander::new(prefix, flags, &mut cancel_checker, output);
-    expander.expand(base_dir, effective_wc, base_dir, ParentInfo::default());
+    expander.expand(
+        base_dir,
+        effective_wc,
+        base_dir,
+        ParentInfo::default(),
+        None,
+    );
     expander.status_code()
 }
 
@@ -1388,6 +1461,7 @@ mod tests {
     use atomos_aosh_feature_flags::{FeatureFlag, with_overridden_feature};
     use atomos_aosh_wcstringutil::ContainType;
     use atomos_aosh_widestring::{ANY_CHAR, ANY_STRING, ANY_STRING_RECURSIVE};
+    use atomos_syscall_process::replacement::{Existing, Name, moved};
 
     use super::{
         WcCompletePack, WildcardResult, wildcard_complete, wildcard_complete_internal,
@@ -1883,6 +1957,104 @@ mod tests {
             whole <= 2 * half + 16,
             "{half} polls for 8 levels, {whole} for 16"
         );
+    }
+
+    /// `pattern` expanded in `root` as [`walked`] expands it, each directory
+    /// of `swapped` moved into `aside` at the walk's `at`th poll and its name
+    /// given to a link to `aside`'s `outside`: the paths, sorted.
+    fn walked_with_swap(
+        root: &atomos_syscall_process::temporary::TemporaryDirectory,
+        aside: &atomos_syscall_process::temporary::TemporaryDirectory,
+        pattern: &str,
+        at: usize,
+        swapped: &[&str],
+    ) -> Vec<String> {
+        let working_directory = WString::from(format!("{}/", root.path().to_str().unwrap()));
+        let mut polls = 0;
+        let mut out = CompletionReceiver::new(4096);
+        let result = wildcard_expand_string(
+            &internal(pattern),
+            &working_directory,
+            ExpandFlags::default(),
+            || {
+                polls += 1;
+                if polls == at {
+                    for name in swapped {
+                        let (from, to) = (root.path().join(name), aside.path().join(name));
+                        moved(Name::path(&from), Name::path(&to), Existing::Refused).unwrap();
+                        symlink(aside.path().join("outside"), &from).unwrap();
+                    }
+                }
+                false
+            },
+            &mut out,
+        );
+        assert!(polls >= at, "the walk polled {polls} times, no swap made");
+        // Not cancelled; whether it matched is not what its result says --
+        // an expansion that is no completion reports `NoMatch` whatever it
+        // found -- but what its paths say.
+        assert!(
+            !matches!(result, WildcardResult::Cancel | WildcardResult::Overflow),
+            "{result:?}"
+        );
+        let mut paths: Vec<String> = texts(&out.take()).iter().map(ToString::to_string).collect();
+        paths.sort();
+        paths
+    }
+
+    /// Verifies: REQ-SHELL-503 (S2-05, its other half: a directory swapped
+    /// for a link after the walk went into it). Technique: state transition
+    /// (the swap made at the poll the walk makes as it enters the directory,
+    /// after its look and its open: the fifth, for a root holding `d`
+    /// alone). Oracle: specification (the coordinator's answer to S2's Q1:
+    /// `**` does not descend into a linked directory, so what the link leads
+    /// to is never listed; the walk reads the directory it went into).
+    #[test]
+    fn a_directory_swapped_for_a_link_as_the_walk_goes_in_is_not_walked() {
+        let root = tree(&["d/", "d/inside"], &[]);
+        let aside = tree(&["outside/", "outside/secret"], &[]);
+        // `d/inside`: the directory the walk went into, now in `aside`,
+        // never the link's `secret`.
+        assert_eq!(
+            walked_with_swap(&root, &aside, "**", 5, &["d"]),
+            ["d", "d/inside"]
+        );
+    }
+
+    /// Verifies: REQ-SHELL-503 (S2-05: a directory swapped for a link
+    /// between the walk's look at it and its open). Technique: state
+    /// transition (two directories, whose entries the walk reads at once
+    /// before it goes into the first; both swapped at the poll it makes as
+    /// it enters the first, the sixth, so that the second's entry, read
+    /// before, still says directory when the walk opens it). Oracle:
+    /// specification (the coordinator's answer to S2's Q1: what a link leads
+    /// to is never listed under `**`; the open refuses the link).
+    #[test]
+    fn a_directory_swapped_for_a_link_between_the_look_and_the_open_is_not_walked() {
+        let root = tree(&["a/", "a/inside", "b/", "b/inside"], &[]);
+        let aside = tree(&["outside/", "outside/secret"], &[]);
+        let paths = walked_with_swap(&root, &aside, "**", 6, &["a", "b"]);
+        // The first held as it was gone into and read; the second, a link
+        // when opened, not walked: neither `secret` nor its own `inside`.
+        assert!(
+            paths == ["a", "a/inside", "b"] || paths == ["a", "b", "b/inside"],
+            "{paths:?}"
+        );
+    }
+
+    /// Verifies: REQ-SHELL-48, REQ-SHELL-503 (S2-05). Technique: partition
+    /// (a literal segment below a wildcard: a directory, a link to one, no
+    /// such name). Oracle: specification (`doc_src/language.rst`
+    /// (Wildcards); the coordinator's answer to S2's Q1: a link the pattern
+    /// names itself is followed as written).
+    #[test]
+    fn a_literal_segment_below_a_wildcard_is_opened_in_the_directory_held() {
+        let root = tree(
+            &["a/", "a/lit/", "a/lit/f", "b/", "c/"],
+            &[("c/lit", "../a/lit")],
+        );
+        let (_, paths, _) = walked(&root, "*/lit/*", usize::MAX);
+        assert_eq!(paths, ["a/lit/f", "c/lit/f"]);
     }
 
     /// Verifies: REQ-SHELL-503 (S2-05). Technique: partition (a link under
