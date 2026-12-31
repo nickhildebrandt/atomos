@@ -29,22 +29,31 @@
 //! into the journal. Where journald's socket cannot be reached -- a unit
 //! without `AF_UNIX`, or one whose root does not hold `/run/systemd` -- the
 //! entry is written as text, which the stream takes with its priority.
+//!
+//! A program whose confinement allows it no call of a socket's, and whose
+//! entries must keep their fields, is handed a socket connected to
+//! journald and says on it by `write(2)` alone, never waiting
+//! ([`System::on`]): the one writer of the native protocol for every
+//! program, whichever way its socket came.
 
 use std::fmt::Display;
+use std::fs::File;
 use std::io::{self, Write};
-use std::os::fd::AsFd as _;
+use std::os::fd::{AsFd as _, OwnedFd};
 use std::os::linux::fs::MetadataExt as _;
 use std::os::unix::net::UnixDatagram;
 use std::path::Path;
 use std::sync::{Mutex, OnceLock, PoisonError};
 use std::time::Instant;
 
+use atomos_syscall::net::{AddressFamily, SocketType};
+
 use crate::Priority;
 use crate::entry::{Entry, FieldName};
 use crate::life::Life;
 use crate::limit::{LeftOut, Limiter, Line};
 use crate::message::Message;
-use crate::message::journal::ENTRIES_LEFT_OUT;
+use crate::message::journal::{ENTRIES_DROPPED, ENTRIES_LEFT_OUT};
 
 /// The socket journald takes native entries on.
 pub const SOCKET: &str = "/run/systemd/journal/socket";
@@ -61,6 +70,155 @@ pub const STREAM: &str = "JOURNAL_STREAM";
 
 /// The field an [`ENTRIES_LEFT_OUT`] entry counts in.
 const LEFT_OUT: FieldName = FieldName::new("ATOMOS_LEFT_OUT");
+
+/// The field an [`ENTRIES_DROPPED`] entry counts in.
+const DROPPED: FieldName = FieldName::new("ATOMOS_DROPPED");
+
+/// What the kernel keeps of a datagram socket's send buffer from the
+/// datagram itself: one longer than the buffer less these bytes is refused
+/// (`EMSGSIZE`; `net/unix/af_unix.c`, `unix_dgram_sendmsg`).
+const KEPT_BY_THE_KERNEL: usize = 32;
+
+/// journald's socket, connected, as a journal says its entries on it: each
+/// one datagram of the native protocol, written by `write(2)` -- the one
+/// call a confined program may be allowed on this descriptor alone, where
+/// `send(2)` is a socket's own.
+#[derive(Debug)]
+struct Native {
+    /// The socket, written as a file.
+    socket: File,
+    /// For a socket the program was handed ([`System::on`]), the longest
+    /// datagram it takes -- its send buffer less what the kernel keeps, as
+    /// it stood when the journal was made --, which each entry is held to
+    /// ([`Entry::native_within`]); none for one the journal connected
+    /// itself, whose entry too long for it goes to the stream whole.
+    room: Option<usize>,
+    /// The entries a full socket did not take since the last that it did,
+    /// counted to be said.
+    dropped: u64,
+    /// Why the socket refused for good -- its peer gone, as journald's
+    /// socket is once its socket unit stops --, where it did.
+    severed: Option<io::Error>,
+}
+
+/// What became of an entry written to journald's socket.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Written {
+    /// The socket took it.
+    Taken,
+    /// The socket was full and did not wait: the entry is dropped and
+    /// counted, and goes nowhere else, as standard error, journald's
+    /// stream, would wait in the socket's place.
+    Dropped,
+    /// It is left to the stream: the socket is severed or refused it, or
+    /// its room holds no datagram of it.
+    Left,
+}
+
+impl Native {
+    /// `socket`, a datagram socket the journal connected to journald.
+    fn connected(socket: UnixDatagram) -> Self {
+        Self {
+            socket: File::from(OwnedFd::from(socket)),
+            room: None,
+            dropped: 0,
+            severed: None,
+        }
+    }
+
+    /// `socket`, a datagram socket connected to journald that the program
+    /// was handed, with the room its send buffer gives a datagram.
+    fn handed(socket: OwnedFd) -> Result<Self, io::Error> {
+        let buffer = atomos_syscall::net::sockopt::socket_send_buffer_size(&socket)
+            .map_err(io::Error::from)?;
+        Ok(Self {
+            socket: File::from(socket),
+            room: Some(buffer.saturating_sub(KEPT_BY_THE_KERNEL)),
+            dropped: 0,
+            severed: None,
+        })
+    }
+
+    /// `entry`'s datagram as `identifier`'s, held to the socket's room
+    /// where it has one.
+    fn framed(&self, entry: &Entry<'_>, identifier: &str) -> Option<Vec<u8>> {
+        match self.room {
+            Some(room) => entry.native_within(identifier, room),
+            None => Some(entry.native(identifier)),
+        }
+    }
+
+    /// `entry` written as `identifier`'s, after the count of the entries
+    /// dropped before it where any were: an entry the full socket does not
+    /// take is counted, the count's own entry is not.
+    fn write(&mut self, entry: &Entry<'_>, identifier: &str) -> Written {
+        if self.severed.is_some() {
+            return Written::Left;
+        }
+        if self.dropped > 0 {
+            match self.write_dropped(identifier) {
+                Written::Taken => self.dropped = 0,
+                Written::Dropped => {
+                    self.dropped += 1;
+                    return Written::Dropped;
+                }
+                Written::Left => return Written::Left,
+            }
+        }
+        let written = self
+            .framed(entry, identifier)
+            .map_or(Written::Left, |datagram| self.datagram(&datagram));
+        if written == Written::Dropped {
+            self.dropped += 1;
+        }
+        written
+    }
+
+    /// The count of the entries dropped, written as `identifier`'s.
+    fn write_dropped(&mut self, identifier: &str) -> Written {
+        dropped(self.dropped, |said| {
+            self.framed(said, identifier)
+                .map_or(Written::Left, |datagram| self.datagram(&datagram))
+        })
+    }
+
+    /// `datagram` written: taken; dropped where the socket is full and
+    /// does not wait; left to the stream, and the socket severed for good,
+    /// where its peer is gone; and where it refused the datagram otherwise,
+    /// dropped on a handed socket -- its stream, journald's, waits where
+    /// the socket did not -- and left to the stream on one of the journal's
+    /// own.
+    fn datagram(&mut self, datagram: &[u8]) -> Written {
+        match (&self.socket).write(datagram) {
+            Ok(_) => Written::Taken,
+            Err(error) if error.kind() == io::ErrorKind::WouldBlock => Written::Dropped,
+            Err(error)
+                if matches!(
+                    error.kind(),
+                    io::ErrorKind::ConnectionRefused
+                        | io::ErrorKind::NotConnected
+                        | io::ErrorKind::BrokenPipe
+                ) =>
+            {
+                self.severed = Some(error);
+                Written::Left
+            }
+            Err(_) if self.room.is_some() => Written::Dropped,
+            Err(_) => Written::Left,
+        }
+    }
+}
+
+/// The entry that says `count` entries were dropped, handed to `say`.
+fn dropped<R>(count: u64, say: impl FnOnce(&Entry<'_>) -> R) -> R {
+    let count = count.to_string();
+    let text = format!(
+        "{count} entries were dropped: journald's socket was full, and the program does not wait \
+         for it"
+    );
+    let fields = [(DROPPED, count.as_str())];
+    say(&Entry::new(Priority::Warning, &ENTRIES_DROPPED, &text).with(&fields))
+}
 
 /// Where a program's entries go.
 pub trait Journal {
@@ -127,10 +285,10 @@ impl Journal for Stream {
 /// most its share ([`crate::limit`]).
 pub struct System {
     /// journald's socket, connected, where entries go to it.
-    native: Option<UnixDatagram>,
+    native: Option<Native>,
     /// The life the journal follows, the process's own: an entry without
     /// fields of its own goes to the socket until it stops. None for a journal sent to a socket
-    /// its caller named ([`System::to`]), which takes them all.
+    /// its caller named ([`System::to`]) or handed ([`System::on`]), which takes them all.
     life: Option<&'static Life>,
     /// `SYSLOG_IDENTIFIER`: the program's name.
     identifier: String,
@@ -175,17 +333,58 @@ impl System {
     /// Where `socket` takes no datagram.
     pub fn to(socket: &Path, identifier: &str) -> Result<Self, io::Error> {
         Ok(Self::over(
-            Some(connected(socket)?),
+            Some(Native::connected(connected(socket)?)),
             identifier.to_owned(),
             Box::new(Stream),
         ))
     }
 
-    fn over(
-        native: Option<UnixDatagram>,
-        identifier: String,
-        stream: Box<dyn Journal + Send>,
-    ) -> Self {
+    /// A journal that says each entry as `identifier`'s on `socket`, a
+    /// datagram socket connected to journald that the program was handed
+    /// -- systemd connects one for a unit's `OpenFile=` before the program
+    /// runs --, by `write(2)` on that descriptor alone, so that a program
+    /// whose confinement allows it no call of a socket's says its entries
+    /// with their fields, which standard error, journald's stream, drops.
+    ///
+    /// It never waits: the socket is made not to wait here, before any
+    /// confinement forbids it; an entry the full socket does not take --
+    /// journald busy, or restarting while its socket unit holds the socket
+    /// -- is dropped and counted, and the count said once as the socket
+    /// takes an entry again ([`System::say_dropped`]). Each datagram is held
+    /// to the room the socket's send buffer gives one
+    /// ([`Entry::native_within`]): no memory file carries a longer entry
+    /// on a handed socket, as systemd's own client does, so the entry's
+    /// message is cut, by its own word. Where journald's socket is gone --
+    /// its socket unit stopped, a new socket at its path --, the journal is
+    /// severed ([`System::severed`]) and says the rest on standard error: a
+    /// program whose entries must keep their fields ends then, so that its
+    /// manager starts it anew, connected to the socket that stands.
+    ///
+    /// # Errors
+    ///
+    /// Where `socket` is no datagram socket, or its flags or its send
+    /// buffer could not be set or read.
+    pub fn on(socket: OwnedFd, identifier: &str) -> Result<Self, io::Error> {
+        let kind = atomos_syscall::net::sockopt::socket_type(&socket).map_err(io::Error::from)?;
+        let domain =
+            atomos_syscall::net::sockopt::socket_domain(&socket).map_err(io::Error::from)?;
+        let socket = UnixDatagram::from(socket);
+        if kind != SocketType::DGRAM || domain != AddressFamily::UNIX || socket.peer_addr().is_err()
+        {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "the journal's descriptor is no datagram socket of this machine connected to a peer",
+            ));
+        }
+        socket.set_nonblocking(true)?;
+        Ok(Self::over(
+            Some(Native::handed(OwnedFd::from(socket))?),
+            identifier.to_owned(),
+            Box::new(Stream),
+        ))
+    }
+
+    fn over(native: Option<Native>, identifier: String, stream: Box<dyn Journal + Send>) -> Self {
         Self {
             native,
             life: None,
@@ -196,19 +395,54 @@ impl System {
     }
 
     /// Says `entry` to journald, or where it does not go there, to its
-    /// stream. An entry the stream carries whole -- one without fields of
-    /// its own, its message named before its text -- goes to the stream
-    /// once the process stops, so that journald keeps its unit though the
-    /// process ends at once.
+    /// stream -- but for an entry a full socket that does not wait
+    /// dropped, which is counted ([`System::on`]). Where the socket was
+    /// severed with entries dropped, their count goes to the stream first.
+    /// An entry the stream carries whole -- one without fields of its own,
+    /// its message named before its text -- goes to the stream once the
+    /// process stops, so that journald keeps its unit though the process
+    /// ends at once.
     fn write(&mut self, entry: &Entry<'_>) {
         let whole_on_the_stream = entry.fields.is_empty();
-        if let Some(socket) = &self.native
+        if let Some(native) = &mut self.native
             && !(whole_on_the_stream && self.life.is_some_and(Life::stopping))
-            && socket.send(&entry.native(&self.identifier)).is_ok()
         {
-            return;
+            if native.write(entry, &self.identifier) != Written::Left {
+                return;
+            }
+            if native.severed.is_some() && native.dropped > 0 {
+                dropped(native.dropped, |said| self.stream.record(said));
+                native.dropped = 0;
+            }
         }
         self.stream.record(entry);
+    }
+
+    /// Says how many entries a full socket dropped since it last took one,
+    /// where any were and it takes the count now: for a program that says
+    /// nothing for a while after its socket was full, called at its own
+    /// pace -- each second of a serving loop's --, so that the count is said
+    /// when the socket has room again, not at the next entry.
+    pub fn say_dropped(&mut self) {
+        if let Some(native) = &mut self.native
+            && native.dropped > 0
+            && native.severed.is_none()
+            && native.write_dropped(&self.identifier) == Written::Taken
+        {
+            native.dropped = 0;
+        }
+    }
+
+    /// Why journald's socket refused this journal for good -- its peer
+    /// gone, as journald's socket is once its socket unit stops and a new
+    /// one stands at its path; a restart of journald alone keeps the socket
+    /// --, where it did: from then on its entries go to standard error,
+    /// without their fields.
+    #[must_use]
+    pub fn severed(&self) -> Option<&io::Error> {
+        self.native
+            .as_ref()
+            .and_then(|native| native.severed.as_ref())
     }
 }
 
@@ -262,11 +496,11 @@ impl System {
 /// journald's socket at `socket`, connected, where the stream `named`
 /// (`JOURNAL_STREAM`) is this process's standard error and the socket takes
 /// a datagram.
-fn native(named: Option<&str>, socket: &Path) -> Option<UnixDatagram> {
+fn native(named: Option<&str>, socket: &Path) -> Option<Native> {
     if !stream_is_the_journal(named) {
         return None;
     }
-    connected(socket).ok()
+    connected(socket).ok().map(Native::connected)
 }
 
 /// A datagram socket connected to `path`.
@@ -486,18 +720,21 @@ impl<J: Journal + ?Sized> Drop for Lines<'_, J> {
 #[cfg(test)]
 mod tests {
     use std::io::{self, Write as _};
-    use std::os::fd::AsFd as _;
+    use std::os::fd::{AsFd as _, OwnedFd};
     use std::os::linux::fs::MetadataExt as _;
-    use std::os::unix::net::UnixDatagram;
+    use std::os::unix::net::{UnixDatagram, UnixStream};
+    use std::path::Path;
     use std::sync::{Arc, Mutex, PoisonError};
     use std::time::Instant;
+
+    use atomos_journal_export::Exported;
 
     use super::{Journal, Lines, System, native, stream_is_the_journal};
     use crate::Priority;
     use crate::entry::{Entry, FieldName, LibraryPlace};
     use crate::life::Life;
     use crate::limit::{BURST, INTERVAL};
-    use crate::message::journal::{COMMAND_LINE_REFUSED, ENTRIES_LEFT_OUT};
+    use crate::message::journal::{COMMAND_LINE_REFUSED, ENTRIES_DROPPED, ENTRIES_LEFT_OUT};
 
     /// A socket in `directory` that takes datagrams, as journald's does.
     fn journald(directory: &tempfile::TempDir) -> (UnixDatagram, std::path::PathBuf) {
@@ -728,10 +965,10 @@ mod tests {
         let (socket, path) = journald(&directory);
         let stream = Kept::default();
         let mut journal = System::over(
-            Some(
-                super::connected(&path)
-                    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))),
-            ),
+            Some(super::connected(&path).map_or_else(
+                |error| panic!("{}", atomos_error::said(&error)),
+                super::Native::connected,
+            )),
             "atomos-test".to_owned(),
             Box::new(stream.clone()),
         );
@@ -778,10 +1015,10 @@ mod tests {
         let mut journal = System {
             life: Some(&LIFE),
             ..System::over(
-                Some(
-                    super::connected(&path)
-                        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))),
-                ),
+                Some(super::connected(&path).map_or_else(
+                    |error| panic!("{}", atomos_error::said(&error)),
+                    super::Native::connected,
+                )),
                 "atomos-test".to_owned(),
                 Box::new(stream.clone()),
             )
@@ -855,6 +1092,279 @@ mod tests {
         let datagrams = received(&socket);
         assert_eq!(datagrams.len(), 1, "{datagrams:?}");
         assert!(datagrams[0].ends_with("MESSAGE=said there\n"));
+    }
+
+    /// A datagram socket connected to `path`, as systemd's `OpenFile=`
+    /// hands a unit one, its send buffer the least the kernel gives.
+    fn handed(path: &Path) -> OwnedFd {
+        let socket = UnixDatagram::unbound()
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        socket
+            .connect(path)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        // The kernel takes the least it allows for less.
+        atomos_syscall::net::sockopt::set_socket_send_buffer_size(&socket, 1)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        OwnedFd::from(socket)
+    }
+
+    /// The journal [`System::on`] makes on `socket`, what it leaves to its
+    /// stream kept in `stream`.
+    fn on(socket: OwnedFd, stream: &Kept) -> System {
+        let mut journal = System::on(socket, "atomos-test")
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        journal.stream = Box::new(stream.clone());
+        journal
+    }
+
+    /// Every datagram `socket` holds, whole.
+    fn datagrams(socket: &UnixDatagram) -> Vec<Vec<u8>> {
+        let mut datagrams = Vec::new();
+        let mut buffer = vec![0; 1 << 17];
+        while let Ok(length) = socket.recv(&mut buffer) {
+            datagrams.push(buffer[..length].to_vec());
+        }
+        datagrams
+    }
+
+    /// `datagram` read back as journald reads it, by the one reader of its
+    /// framing.
+    fn entry(datagram: &[u8]) -> Exported {
+        atomos_journal_export::native::read(datagram)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+    }
+
+    /// `count` entries said, each of its own text, past any line's share.
+    fn said(journal: &mut System, count: usize) {
+        for number in 0..count {
+            journal.write(&Entry::new(
+                Priority::Info,
+                &ENTRIES_LEFT_OUT,
+                &format!("entry {number}"),
+            ));
+        }
+    }
+
+    /// Verifies: REQ-OBSERVE-393. Technique: boundary. Oracle: the Linux
+    /// kernel, which takes a datagram as long as the journal's room on the
+    /// handed socket and refuses one a byte longer; the datagram read back
+    /// as journald reads it.
+    /// An entry longer than the room reaches journald cut to it, its
+    /// message ending in its note, never refused nor left to the stream.
+    #[test]
+    fn a_handed_socket_s_room_is_the_longest_datagram_the_kernel_takes() {
+        let directory = temporary();
+        let (socket, path) = journald(&directory);
+        let handed = handed(&path);
+        let raw = UnixDatagram::from(
+            handed
+                .try_clone()
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))),
+        );
+        let stream = Kept::default();
+        let mut journal = on(handed, &stream);
+        let room = journal
+            .native
+            .as_ref()
+            .and_then(|native| native.room)
+            .unwrap_or_default();
+        assert_eq!(raw.send(&vec![b'x'; room]).ok(), Some(room));
+        assert_eq!(datagrams(&socket).len(), 1);
+        let refused = raw.send(&vec![b'x'; room + 1]);
+        assert!(refused.is_err(), "{refused:?} at {room}");
+        let message = "m".repeat(room);
+        journal.write(&Entry::new(Priority::Warning, &ENTRIES_LEFT_OUT, &message));
+        let held = datagrams(&socket);
+        assert_eq!(held.len(), 1);
+        assert_eq!(held[0].len(), room);
+        let said = entry(&held[0]);
+        let note = format!(" [cut: {room} bytes in all]");
+        assert!(
+            said.text("MESSAGE")
+                .is_some_and(|text| text.starts_with('m') && text.ends_with(&note)),
+            "{said:?}"
+        );
+        assert_eq!(stream.text(), "");
+        // A field of the entry's own longer than the room goes whole or not
+        // at all: the entry is said on the stream, the socket kept.
+        let record = "r".repeat(room);
+        let own = [(super::LEFT_OUT, record.as_str())];
+        journal.write(&Entry::new(Priority::Notice, &ENTRIES_LEFT_OUT, "too wide").with(&own));
+        assert_eq!(datagrams(&socket), Vec::<Vec<u8>>::new());
+        assert_eq!(stream.text(), "<5>[entries-left-out] too wide\n");
+        assert!(journal.severed().is_none());
+    }
+
+    /// Verifies: REQ-OBSERVE-393. Technique: state-transition. Oracle: the
+    /// datagrams journald's socket holds, read back as journald reads them.
+    /// A journal on a handed socket never waits: while nobody reads it --
+    /// journald busy, or restarting with its socket held by its socket unit
+    /// -- the entries its full socket does not take are dropped, none said
+    /// on the stream; once it is read again their count is said, once, as
+    /// one entry; and the next entry goes alone.
+    #[test]
+    fn a_full_handed_socket_drops_entries_and_says_their_count_once() {
+        let directory = temporary();
+        let (socket, path) = journald(&directory);
+        let stream = Kept::default();
+        let mut journal = on(handed(&path), &stream);
+        said(&mut journal, 64);
+        let taken = datagrams(&socket).len();
+        assert!(taken > 0 && taken < 64, "{taken}");
+        assert_eq!(stream.text(), "");
+        journal.say_dropped();
+        journal.say_dropped();
+        let counted = datagrams(&socket);
+        assert_eq!(counted.len(), 1);
+        let count = entry(&counted[0]);
+        assert_eq!(
+            count.text("MESSAGE_ID"),
+            Some(ENTRIES_DROPPED.id().as_str())
+        );
+        assert_eq!(count.text("PRIORITY"), Some("4"));
+        let dropped = (64 - taken).to_string();
+        assert_eq!(count.text("ATOMOS_DROPPED"), Some(dropped.as_str()));
+        journal.write(&Entry::new(Priority::Info, &ENTRIES_LEFT_OUT, "after"));
+        let after = datagrams(&socket);
+        assert_eq!(after.len(), 1);
+        assert_eq!(entry(&after[0]).text("MESSAGE"), Some("after"));
+        assert!(journal.severed().is_none());
+    }
+
+    /// Verifies: REQ-OBSERVE-393. Technique: state-transition. Oracle: the
+    /// datagrams journald's socket holds, in their order.
+    /// Entries dropped, the socket read again: the next entry is said after
+    /// the count of those dropped; and where even the count finds the
+    /// socket full, it is one more dropped, said later.
+    #[test]
+    fn the_count_of_the_dropped_goes_before_the_next_entry_the_socket_takes() {
+        let directory = temporary();
+        let (socket, path) = journald(&directory);
+        let stream = Kept::default();
+        let mut journal = on(handed(&path), &stream);
+        said(&mut journal, 64);
+        let taken = datagrams(&socket).len();
+        said(&mut journal, 64);
+        let round = datagrams(&socket);
+        let again = round.len();
+        assert!(again > 1 && again < 64, "{again}");
+        // The first the socket took again was the count of the first
+        // round's, then the second round's first entry.
+        let first_count = (64 - taken).to_string();
+        let first = entry(&round[0]);
+        assert_eq!(first.text("ATOMOS_DROPPED"), Some(first_count.as_str()));
+        assert_eq!(entry(&round[1]).text("MESSAGE"), Some("entry 0"));
+        journal.write(&Entry::new(Priority::Info, &ENTRIES_LEFT_OUT, "next"));
+        let next = datagrams(&socket);
+        assert_eq!(next.len(), 2);
+        let count = entry(&next[0]);
+        assert_eq!(
+            count.text("MESSAGE_ID"),
+            Some(ENTRIES_DROPPED.id().as_str())
+        );
+        // The second round's: of its 64, those after the count and the
+        // entries the socket took.
+        let second_count = (64 - (again - 1)).to_string();
+        assert_eq!(count.text("ATOMOS_DROPPED"), Some(second_count.as_str()));
+        assert_eq!(entry(&next[1]).text("MESSAGE"), Some("next"));
+        assert_eq!(stream.text(), "");
+    }
+
+    /// Verifies: REQ-OBSERVE-393. Technique: fault-injection. Oracle: the
+    /// kernel's answer, and the text the stream takes.
+    /// journald's socket gone and a new one bound at its path -- its socket
+    /// unit stopped and started anew, which a restart of journald alone
+    /// never does --: the handed socket's next write is refused for good
+    /// (`ECONNREFUSED`), the journal severed, and the count of the entries
+    /// its full socket dropped and the entry said on the stream, as is
+    /// every entry after; the new socket at the path hears none of them.
+    #[test]
+    fn a_handed_socket_whose_journald_socket_is_gone_severs_the_journal() {
+        let directory = temporary();
+        let (socket, path) = journald(&directory);
+        let stream = Kept::default();
+        let mut journal = on(handed(&path), &stream);
+        said(&mut journal, 64);
+        drop(socket);
+        std::fs::remove_file(&path)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let (anew, _) = journald(&directory);
+        journal.write(&Entry::new(
+            Priority::Notice,
+            &ENTRIES_LEFT_OUT,
+            "after its end",
+        ));
+        assert_eq!(
+            journal.severed().map(io::Error::kind),
+            Some(io::ErrorKind::ConnectionRefused)
+        );
+        let text = stream.text();
+        assert!(text.starts_with("<4>[entries-dropped] "), "{text}");
+        assert!(
+            text.ends_with("<5>[entries-left-out] after its end\n"),
+            "{text}"
+        );
+        journal.say_dropped();
+        journal.write(&Entry::new(Priority::Info, &ENTRIES_LEFT_OUT, "and on"));
+        assert!(
+            stream
+                .text()
+                .ends_with("its end\n<6>[entries-left-out] and on\n")
+        );
+        assert_eq!(datagrams(&anew), Vec::<Vec<u8>>::new());
+    }
+
+    /// Verifies: REQ-OBSERVE-393. Technique: partition. Oracle:
+    /// specification.
+    /// A handed descriptor that is no datagram socket -- a stream's, whose
+    /// writes journald would not read as entries -- makes no journal.
+    #[test]
+    fn a_handed_descriptor_that_is_no_datagram_socket_makes_no_journal() {
+        let (one, _other) =
+            UnixStream::pair().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let unconnected = UnixDatagram::unbound()
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let internet = std::net::UdpSocket::bind((std::net::Ipv4Addr::LOCALHOST, 0))
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        for handed in [
+            OwnedFd::from(one),
+            OwnedFd::from(unconnected),
+            OwnedFd::from(internet),
+        ] {
+            let refused = System::on(handed, "atomos-test").map(drop);
+            assert_eq!(
+                refused.map_err(|error| error.kind()),
+                Err(io::ErrorKind::InvalidInput)
+            );
+        }
+    }
+
+    /// Verifies: REQ-OBSERVE-393. Technique: fault-injection. Oracle: the
+    /// kernel's refusal (`EPERM`: journald's socket connected to another,
+    /// so that it takes no datagram of this one) and the stream's text.
+    /// A handed socket that refuses an entry for another reason than a full
+    /// queue or a peer gone drops it, counted to be said, and never falls
+    /// back to the stream, which would wait where the socket did not.
+    #[test]
+    fn a_handed_socket_that_refuses_an_entry_otherwise_drops_it_counted() {
+        let directory = temporary();
+        let (socket, path) = journald(&directory);
+        let stream = Kept::default();
+        let mut journal = on(handed(&path), &stream);
+        let other = directory.path().join("other");
+        let _other = UnixDatagram::bind(&other)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        socket
+            .connect(&other)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        said(&mut journal, 3);
+        assert_eq!(stream.text(), "");
+        assert!(journal.severed().is_none());
+        assert_eq!(datagrams(&socket), Vec::<Vec<u8>>::new());
+        assert_eq!(
+            journal.native.as_ref().map(|native| native.dropped),
+            Some(3)
+        );
     }
 
     #[test]

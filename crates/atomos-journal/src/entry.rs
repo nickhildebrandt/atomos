@@ -345,6 +345,44 @@ impl<'a> Entry<'a> {
         datagram
     }
 
+    /// [`Entry::native`] held to `room` bytes, the longest datagram the
+    /// socket it is written on takes: where the whole entry is longer, its
+    /// message is cut as [`LONGEST_VALUE`] cuts one -- on a character, the
+    /// note of how long it was at its end -- to what its other fields
+    /// leave, at most a length's eight bytes short of `room` where the
+    /// message held a newline the cut took. None where its other fields
+    /// leave no room for the note: a field of the program's own goes whole
+    /// or not at all. For a socket a program cannot fall back from to a
+    /// memory file, as systemd's own client does with an entry longer than
+    /// the socket takes: the entry is said cut, by its own word, not lost.
+    #[must_use]
+    pub fn native_within(&self, identifier: &str, room: usize) -> Option<Vec<u8>> {
+        let whole = self.native(identifier);
+        if whole.len() <= room {
+            return Some(whole);
+        }
+        let mut datagram = Vec::with_capacity(room);
+        if !identifier.is_empty() {
+            field(&mut datagram, "SYSLOG_IDENTIFIER", identifier);
+        }
+        let mut fields = self.journal_fields();
+        // The message, said last, is framed below as it is cut.
+        fields.pop();
+        for (name, value) in fields {
+            field(&mut datagram, name, &value);
+        }
+        // `MESSAGE=`, the value and its newline; where the value holds a
+        // newline, `MESSAGE`, a newline and its length's eight bytes.
+        let framing = if self.message.contains('\n') { 17 } else { 9 };
+        let left = room.checked_sub(datagram.len() + framing)?;
+        let message = cut_to(self.message, left.min(LONGEST_VALUE));
+        if message.len() > left {
+            return None;
+        }
+        field(&mut datagram, "MESSAGE", &message);
+        Some(datagram)
+    }
+
     /// The entry as text on a stream the journal reads, or a person: each
     /// line of its message a line of its own, the priority before it as
     /// `sd-daemon(3)` names it, `<4>`, which journald takes as the line's
@@ -386,11 +424,19 @@ fn field(datagram: &mut Vec<u8>, name: &str, value: &str) {
 /// A message, or where it is longer than [`LONGEST_VALUE`], as much of it as
 /// fits on a character's boundary with a note of how long it was.
 fn cut(value: &str) -> Cow<'_, str> {
-    if value.len() <= LONGEST_VALUE {
+    cut_to(value, LONGEST_VALUE)
+}
+
+/// A message, or where it is longer than `longest` bytes, as much of it as
+/// fits on a character's boundary with a note of how long it was -- the
+/// note alone where `longest` leaves no room beside it, which is then
+/// longer than `longest`.
+fn cut_to(value: &str, longest: usize) -> Cow<'_, str> {
+    if value.len() <= longest {
         return Cow::Borrowed(value);
     }
     let note = format!(" [cut: {} bytes in all]", value.len());
-    let end = value.floor_char_boundary(LONGEST_VALUE - note.len());
+    let end = value.floor_char_boundary(longest.saturating_sub(note.len()));
     Cow::Owned(format!("{}{note}", &value[..end]))
 }
 
@@ -628,6 +674,53 @@ mod tests {
         assert!(value(&fields, "MESSAGE").is_some_and(|value| value.len() <= LONGEST_VALUE));
     }
 
+    /// Verifies: REQ-OBSERVE-393. Technique: boundary. Oracle: the datagram
+    /// read back as journald reads it.
+    /// An entry as long as the room goes whole, the same as its datagram;
+    /// one byte shorter a room, its message is cut on a character to just
+    /// the room, its note at its end and its own field whole -- with a
+    /// newline in the message, its length's framing counted --; where its
+    /// own field leaves no room for the note, there is no datagram.
+    #[test]
+    fn an_entry_held_to_a_socket_s_room_is_cut_by_its_message_alone() {
+        let own = [(UNIT, "atomos-intrusion-detection.service")];
+        for message in ["m".repeat(300), format!("a\n{}", "\u{e9}".repeat(150))] {
+            let entry = Entry::new(Priority::Warning, &ENTRIES_LEFT_OUT, &message).with(&own);
+            let whole = entry.native("x");
+            let room = whole.len();
+            assert_eq!(entry.native_within("x", room).as_ref(), Some(&whole));
+            let held = entry
+                .native_within("x", room - 1)
+                .expect("held to the room");
+            // Short of the room by less than the character the cut fell in.
+            assert!(
+                held.len() < room && room - 1 - held.len() < 4,
+                "{} of {room}: {message:?}",
+                held.len()
+            );
+            let fields = fields(&held);
+            assert_eq!(
+                value(&fields, "UNIT"),
+                Some("atomos-intrusion-detection.service".as_bytes())
+            );
+            let said = value(&fields, "MESSAGE").expect("its message");
+            let note = format!(" [cut: {} bytes in all]", message.len());
+            let kept = said.strip_suffix(note.as_bytes()).expect("its note");
+            assert!(message.as_bytes().starts_with(kept), "{message:?}");
+            assert!(std::str::from_utf8(kept).is_ok());
+        }
+        let long = "r".repeat(200);
+        let own = [(UNIT, long.as_str())];
+        let entry = Entry::new(Priority::Info, &ENTRIES_LEFT_OUT, "a finding").with(&own);
+        assert_eq!(entry.native_within("x", 150), None);
+        // Room for the framing, not for the note.
+        let head = Entry::new(Priority::Info, &ENTRIES_LEFT_OUT, "")
+            .with(&own)
+            .native("x")
+            .len();
+        assert_eq!(entry.native_within("x", head + 5), None);
+    }
+
     /// A field of the program's own is data and goes whole, however long
     /// (boundary: one byte past the message's limit); the message beside it
     /// is cut (oracle: the datagram read back as journald reads it).
@@ -721,6 +814,37 @@ mod tests {
                 proptest::prop_assert!(message.starts_with(kept));
                 let next = message[kept.len()..].chars().next();
                 proptest::prop_assert!(next.is_none_or(|next| kept.len() + next.len_utf8() > room));
+            }
+        }
+
+        /// Verifies: REQ-OBSERVE-393. Technique: property, any message and
+        /// any room up to past its whole datagram. Oracle: invariant, the
+        /// datagram read back as journald reads it.
+        /// An entry held to a room is its whole datagram where that fits;
+        /// else, where any is, one no longer than the room, its own field
+        /// whole and its message a beginning of whole characters with the
+        /// note of its length; none only where its whole is longer.
+        #[test]
+        fn an_entry_held_to_any_room_is_whole_cut_or_none_never_longer(
+            message in "\\PC*(\n\\PC*){0,3}",
+            room in 0usize..480,
+        ) {
+            let own_fields = [(UNIT, "u")];
+            let entry = Entry::new(Priority::Notice, &ENTRIES_LEFT_OUT, &message).with(&own_fields);
+            let whole = entry.native("atomos-test");
+            match entry.native_within("atomos-test", room) {
+                None => proptest::prop_assert!(whole.len() > room),
+                Some(held) if whole.len() <= room => proptest::prop_assert_eq!(held, whole),
+                Some(held) => {
+                    proptest::prop_assert!(held.len() <= room);
+                    let fields = fields(&held);
+                    proptest::prop_assert_eq!(value(&fields, "UNIT"), Some(&b"u"[..]));
+                    let said = value(&fields, "MESSAGE").expect("its message");
+                    let note = format!(" [cut: {} bytes in all]", message.len());
+                    let kept = said.strip_suffix(note.as_bytes()).expect("its note");
+                    proptest::prop_assert!(message.as_bytes().starts_with(kept));
+                    proptest::prop_assert!(std::str::from_utf8(kept).is_ok());
+                }
             }
         }
     }
