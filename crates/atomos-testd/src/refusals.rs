@@ -899,7 +899,8 @@ fn passed_over(forgiven: usize, borne: usize) -> String {
     .iter()
     .filter(|(count, _)| *count > 0)
     .map(|(count, what)| format!(", {count} {what}"))
-    .collect()
+    .collect::<Vec<_>>()
+    .concat()
 }
 
 /// Each way a record of this boot could have been lost unseen, pushed to
