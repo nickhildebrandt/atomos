@@ -189,7 +189,11 @@ fn announced_into(network: &str, bytes: &[u8]) -> Sent {
 
 /// An outcome of `sent`, withheld from `withheld` pairs.
 fn outcome(sent: Vec<Sent>, withheld: usize) -> Outcome {
-    Outcome { sent, withheld }
+    Outcome {
+        sent,
+        withheld,
+        amplified: 0,
+    }
 }
 
 /// The networks `outcome`'s datagrams leave by, each with its kind.

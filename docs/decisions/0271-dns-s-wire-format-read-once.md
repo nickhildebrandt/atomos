@@ -23,6 +23,62 @@ links, amended 2026-12-24) · **Paragraphs:** §4, §5, §5d rules 11, 17 and
 > option 119's labels are read. "It does no input or output" below reads:
 > it opens nothing.
 
+> **Amended 2026-12-30** (block reflectbytes, roadmap M5.287;
+> archreview-r123 R123-7, archreview-r81 R81-11, coretech-r50 E-T3: this
+> is the one amendment both briefs that needed the writer name). The
+> condition "a writer that compresses can be added where a size limit
+> needs it" has come twice, and the writer is built once, for both:
+> **a reply's payload** -- a resolver's answer holds whole records within
+> what its asker can take, 512 bytes without EDNS (RFC 1035 section
+> 4.2.1), the OPT record's size with it (RFC 6891 section 6.2.5), and
+> the 1,232 its brief names -- whose fitting, TC set where an answer does
+> not fit, is the block dnsreplyfit's, on this writer; and **the reflector's datagram** -- what
+> `atomos-reflect` passes on is cut into datagrams of 1,472 bytes and is
+> at most twice what it heard, by bytes and by datagrams (decision 0284,
+> amended the same day), which a response whose names its sender
+> compressed cannot meet written whole: a crafted response of 1,441 bytes
+> came to 7.29 times itself. **Every message is written compressed**
+> (`writer::Writer`, RFC 1035 section 4.1.4): a name, or the rest of it
+> from any label on, that the message already holds as written labels is
+> a pointer there, always back and never past offset 16,383, which 14
+> bits reach (RFC 9267 section 2); a suffix is matched byte for byte, so
+> a name is written in the case it was given. Within a record's data only
+> where its type's standard lets it be: in unicast DNS, the types of
+> RFC 1035 section 3.3 that hold names -- NS, MD, MF, CNAME, MB, MG, MR,
+> PTR, SOA, MINFO, MX -- and no other (RFC 3597 section 4; an SRV's
+> target not, RFC 2782: "name compression is not to be used for this
+> field"; an NSEC's next name not, RFC 4034 section 4.1.1); in multicast
+> DNS, of those NS, CNAME, PTR, SOA and MX, and an SRV's target and an
+> NSEC's next name (RFC 6762 section 18.14, whose list holds no MD, MF,
+> MB, MG, MR or MINFO). Every other type's names are written as their
+> bytes -- section 18.14's DNAME, AFSDB, RT, KX, RP and PX too, which the
+> section lets be compressed and atomos keeps as their bytes, read
+> without decoding them. Such bytes read from a message whose sender
+> compressed a name in them hold a pointer into that message, and written
+> into another they point astray: no program of atomos's passes one on
+> (the reflector passes none of these types), and one that comes to must
+> decode them first. Which of the two a message is written for its caller says:
+> `Message::bytes` for unicast DNS, `Message::multicast_bytes` for
+> multicast DNS. **Uncompressed writing stays in one place**: a
+> transaction signature's record, which `tsig::signed` appends whole,
+> because its algorithm's name may not be compressed (RFC 8945 section
+> 4.2) and the record is signed over as written. A writer writes a
+> question or a record within a size limit, or nothing of it
+> (`Writer::question_within`, `Writer::record_within`), so that a caller
+> fills a datagram record by record and keeps only what fits -- the
+> reflector's packing, the mDNS browse's batches of questions, and
+> dnsreplyfit's whole records. Section 4.2's 65,535 bytes still bound
+> what is written. What is read is held as before; a message read and
+> written reads back as what it was, and what the writer wrote, read and
+> written again, is the same bytes -- a message is refused as too long
+> only where its sender compressed it by pointers this writer does not
+> make -- and a message is never longer than its questions and records
+> written apart: the property tests (both forms) and the fuzz target
+> `read_dns_message` (both forms, and every cut of what was written) hold
+> it. Of "Messages are written uncompressed" and the
+> alternative "compression on writing" below, this amendment is what
+> stands.
+
 ## Context
 
 Six places read DNS's wire format, each with a reader of its own:

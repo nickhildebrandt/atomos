@@ -5,9 +5,12 @@
 //! records, names through compression pointers that point only backwards,
 //! each record's data by its type, and a transaction signature only as the
 //! last record. The reading ends in a message or an error. A message read
-//! is written again and reads back as itself, byte for byte -- or is
-//! refused as longer than 65,535 bytes, where names it held compressed,
-//! written whole, make it so, and nothing else; its signature split off and
+//! is written again, its names compressed by unicast DNS's rules and by
+//! multicast DNS's, and reads back as itself, and written again is the
+//! same bytes; each written form's every cut reads as the message's first
+//! questions and records -- or it is refused as longer than 65,535 bytes,
+//! where its sender compressed it by pointers the writer does not make,
+//! and nothing else; its signature split off and
 //! appended again gives the message as it was signed, under the same
 //! bound; and each name's text names it again. A prefix of the bytes is
 //! read as the message whole is where they are one, and a prefix of a
@@ -85,7 +88,19 @@ fn exercise(data: &[u8]) {
         return;
     };
     prefixes(data, Some(&read));
-    if let Some(written) = bounded(read.bytes()) {
+    // Written by unicast DNS's rules and by multicast DNS's, each
+    // compressed: read back as itself, and written again byte for byte.
+    for multicast in [false, true] {
+        let write = |message: &message::Message| {
+            if multicast {
+                message.multicast_bytes()
+            } else {
+                message.bytes()
+            }
+        };
+        let Some(written) = bounded(write(&read)) else {
+            continue;
+        };
         let again = message::read(&written);
         assert_eq!(
             again,
@@ -93,10 +108,11 @@ fn exercise(data: &[u8]) {
             "a message read, written again, reads back as itself"
         );
         assert_eq!(
-            again.and_then(|again| again.bytes()),
-            Ok(written),
+            again.and_then(|again| write(&again)),
+            Ok(written.clone()),
             "and writes as it was written, byte for byte"
         );
+        prefixes(&written, Some(&read));
     }
     for question in &read.questions {
         names_itself(&question.name);

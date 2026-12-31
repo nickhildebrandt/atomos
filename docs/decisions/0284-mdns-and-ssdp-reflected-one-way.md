@@ -5,10 +5,66 @@ review of M0.129: built, a detail of the implementation); before: proposed 2026-
 block (roadmap M5.68), for the coordinator's review; amended
 2026-12-22 after its review (the coordinator's rulings on findings 1-3:
 names claimed, records tied to their sender, questions within a network
-by unicast) · **Amends:** decision
+by unicast); amended 2026-12-30 (block reflectbytes, roadmap M5.287:
+what is sent bounded by bytes, the one-second rule, and the ruling
+mdnsqm-1 (a) on questions within a network) · **Amends:** decision
 [0085](0085-atomos-as-a-switch.md)'s "SSDP and UPnP are not relayed" (for
 SSDP; UPnP's Internet Gateway Device stays never relayed), as Q-492 already
 did · **Paragraphs:** §4, §5, §5d rules 4, 11 and 17, §7, §12, §12b
+
+> **Amended 2026-12-30** (block reflectbytes, roadmap M5.287;
+> archreview-r123 R123-7, norms-r7, and the ruling mdnsqm-1 (a): acts-r13's
+> line of 2026-12-30 18:11, the coordinator's yes received 18:13). Four
+> things, each written into the text below where it belongs. **What is
+> sent is bounded by its bytes, not its records alone.** archreview-r123
+> F2 measured the reflector sending 6.50 times the bytes of a response of
+> 1,441 bytes and 7.29 times one of 8,978, its names written whole where
+> the responder had compressed them -- a stranger's datagram multiplied
+> toward a whole network. The reflector writes its messages compressed
+> (decision 0271, amended the same day: multicast DNS's rules, RFC 6762
+> section 18.14; a legacy answer's SRV target whole, as that section
+> asks), cuts them into datagrams of 1,472 bytes by their compressed
+> length, and sends to any one place -- a network's group, or one host,
+> whichever of its ports it asked from -- for one datagram heard at most
+> twice its bytes and twice the datagrams of 1,472 bytes its bytes fill
+> (`mdns::AMPLIFICATION`); what passes that is left out and counted. The
+> SSDP reflector is held the same way, two datagrams of at most twice the
+> bytes heard to one place (`ssdp::AMPLIFICATION`): an answer heard goes
+> to each search waiting for it, and many searches from one host, or in
+> its name, get two copies at most.
+> Twice, because a response another host compressed must still pass whole
+> in datagrams that each state their names anew, and no more, so that no
+> layout of names multiplies a datagram past it (CONTRIBUTING §12, "An
+> answer to a datagram is bounded by a stated factor of it",
+> C-AMPLIFICATION-1). Beside the budgets of datagrams heard stand budgets
+> of bytes sent, per sender and per network, so that many datagrams add up
+> to no more either; multicast DNS's engine is handed what they have left
+> and fits what it sends to it before it remembers anything as multicast
+> or said goodbye to, so that what it remembers was sent. **A record is multicast into a network once a second
+> at most** (RFC 6762 section 6: a responder "MUST NOT ... multicast a
+> record on a given interface until at least one second has elapsed since
+> the last time that record was multicast on that particular
+> interface"): a repeat within the second is withheld and counted, a
+> goodbye among them. **A goodbye inside the second does not pass**: it
+> is the same record, and the listeners keep the record until the
+> sender's next goodbye or its TTL, as they would had they missed the
+> goodbye; the record stays passed, so that the sender's next goodbye, or
+> the reflector's own as it stops -- each a second after the record was
+> last multicast -- says it. A goodbye let through within the second would
+> let any sender make the reflector multicast twice a second what it may
+> once. **A question within a network asked for a multicast answer gets
+> one** (the ruling mdnsqm-1 (a)): the coordinator's ruling of 2026-12-22
+> answered every question within an isolated network by unicast to the
+> asker alone, which RFC 6762 section 6 forbids for a question whose
+> unicast-response bit is clear and which conforming queriers discard. A
+> question asked from port 5353 with the bit clear is answered by
+> multicast into the asker's network, under the one-second rule, as what
+> the reflector passes there; a question with the bit set, and a legacy
+> one, keeps its unicast answer, remembered nowhere. The reason: any host
+> of the network already gets the same records by asking with the bit
+> set, so all a multicast answer adds is that someone asked. Isolation
+> (Q-492) is untouched: nothing crosses a network it did not cross
+> before, and the question itself is still never multicast back.
 
 ## Context
 
@@ -75,11 +131,16 @@ the table of claims can neither be filled to let a name through nor go
 stale. A goodbye passes where its record did and from the sender that said
 it -- of a shared record, once none of its senders still says it; and as
 the reflector stops for good it says goodbye
-to all it passed, so a record a changed table no longer allows is gone at
+to all it passed, each a second after it last multicast it (amended
+2026-12-30), so a record a changed table no longer allows is gone at
 once -- not as it starts again for a card, with the same table, which
-passes the same records anew. An NSEC's next name, which multicast DNS
-compresses (RFC 6762 section 18.14), is read out whole by atomos-dns, so
-that what is re-sent holds no pointer into a message it is no longer in.
+passes the same records anew. A record is multicast into a network once
+a second at most (RFC 6762 section 6; amended 2026-12-30): a repeat within
+the second, a goodbye among them, is withheld and counted, and the record
+stays passed. An NSEC's next name, which multicast DNS compresses (RFC
+6762 section 18.14), is read out whole by atomos-dns and compressed again
+only into the message it is sent in (amended 2026-12-30), so that what is
+re-sent holds no pointer into a message it is no longer in.
 Questions heard on T go to each S as plain queries: the unicast-response
 bit cleared, no known answer, never a probe. A legacy query (RFC 6762
 section 6.7) -- the one the scan service of atomos asks -- is answered by
@@ -88,10 +149,15 @@ bit, from what is kept for it. **Within a network** that keeps its clients
 apart, a question is never multicast back into it, where every other
 client would hear what was asked: it goes by unicast to each host the
 pair reaches, from the machine's own address with the unicast-response
-bit set (section 5.4), and what is kept of the hosts' answers, which come
-back to that address, goes by unicast to the asker alone -- a legacy one
-as section 6.7 asks, another as a unicast response (section 6) -- and is
-remembered nowhere, so that no goodbye says it to the others either.
+bit set (section 5.4), and what is kept of the hosts' answers comes back
+to that address. Amended 2026-12-30 (the ruling mdnsqm-1 (a), in the
+amendment above): what answers a question asked from port 5353 with the
+unicast-response bit clear is multicast into the asker's network, as
+what the reflector passes there -- remembered, its goodbye passing too,
+and never again within the second; what answers any other question goes
+by unicast to the asker alone -- a legacy one as section 6.7 asks,
+another as a unicast response (section 5.4) -- and is remembered
+nowhere, so that no goodbye says it to the others either.
 
 **SSDP** (`atomos-reflect@ssdp.service`): a `NOTIFY` is passed into T where
 its `LOCATION`'s address and TCP port are allowed -- by a reach of one
@@ -128,7 +194,12 @@ pair's virtual address). Its multicast does not
 loop back; it ignores its own addresses and anything from beyond the link.
 Budgets: 20 packets a second, burst 50, per sender; 500 a second per
 network, a packet from a reflector's address or from no client of the link
-refused before it spends either; records, names, devices, searches and
+refused before it spends either; and of what those packets make it send
+(amended 2026-12-30), 29,440 bytes a second, burst 73,600, per sender and
+736,000 a second per network -- the same datagrams at the 1,472 bytes a
+reflected datagram holds at most -- a datagram past them not sent and
+counted, none sent in part; to each place at most twice what one
+datagram heard was, by bytes and by datagrams of 1,472; records, names, devices, searches and
 legacy queries remembered within fixed bounds -- the records and
 announcements passed every pair's together, each record at most a
 datagram and each SSDP name at most 512 bytes -- so that memory stays
@@ -172,7 +243,16 @@ program with 75, and systemd starts it anew.
   their answers were judged plaintext.
 - Within a network, discovery is the hosts': a client sees what the
   machines of the project on its network announce of themselves, and
-  nothing another client announces, asks or is answered.
+  nothing another client announces or asks; of what another is answered,
+  only what answers a question asked for a multicast answer, records it
+  could have asked for itself (amended 2026-12-30, mdnsqm-1 (a)).
+- What the reflector sends for a datagram is at most twice it, by bytes
+  and by datagrams, to any one place, and a record reaches a network once
+  a second at most (amended 2026-12-30): a device that repeats its
+  answers, or lays them out to be multiplied, is counted in the
+  reflector's journal line (`ATOMOS_REFLECT_REPEATED`,
+  `ATOMOS_REFLECT_AMPLIFIED`, `ATOMOS_REFLECT_OVER_BYTES`), not passed
+  on.
 
 ## Alternatives
 

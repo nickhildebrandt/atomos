@@ -43,6 +43,7 @@
 #![forbid(unsafe_code)]
 
 mod accuracy;
+mod amplification;
 mod api;
 mod attributes;
 mod beneath;
@@ -674,6 +675,7 @@ pub const RULES: &[Rule] = &[
     names::PARSERS,
     checksums::RULE,
     outermost::RULE,
+    amplification::RULE,
     examples::RULE,
     names::TEXT,
     names::MODULES,
@@ -1236,6 +1238,7 @@ mod tests {
         "C-NAMES-2",
         "C-CHECKSUMS-1",
         "C-FUZZ-2",
+        "C-AMPLIFICATION-1",
         "C-EXAMPLES-1",
         "C-NAMES-3",
         "C-NAMES-4",

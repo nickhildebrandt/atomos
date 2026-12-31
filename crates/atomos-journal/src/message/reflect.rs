@@ -108,13 +108,23 @@ messages! {
                       (ATOMOS_REFLECT_HEARD), sent (ATOMOS_REFLECT_SENT) and not sent \
                       (ATOMOS_REFLECT_UNSENT), reads that failed for another reason than \
                       that nothing was there (ATOMOS_REFLECT_UNREAD), records or pairs withheld as not allowed \
-                      (ATOMOS_REFLECT_WITHHELD), datagrams over a sender's budget \
-                      (ATOMOS_REFLECT_OVER_SENDER) or a network's (ATOMOS_REFLECT_OVER_NETWORK), \
-                      and those ignored -- the machine's own, from beyond the link, \
-                      malformed, a probe, a gateway's (ATOMOS_REFLECT_IGNORED).",
-        remedy: "Nothing. Many over a budget mean a client floods its network; many not \
-                 sent, a card that refuses to send; many not read, a socket that \
-                 holds errors on reading.",
+                      or with no room left to remember them (ATOMOS_REFLECT_WITHHELD), \
+                      records not multicast into a network \
+                      again within a second of their last multicast there \
+                      (ATOMOS_REFLECT_REPEATED), records, questions or SSDP's datagrams \
+                      past what one datagram heard may be multiplied by \
+                      (ATOMOS_REFLECT_AMPLIFIED), \
+                      datagrams over a sender's budget (ATOMOS_REFLECT_OVER_SENDER) or a \
+                      network's (ATOMOS_REFLECT_OVER_NETWORK), records, questions or SSDP's \
+                      datagrams not sent as they would pass the bytes a sender's or a \
+                      network's budget lets be sent (ATOMOS_REFLECT_OVER_BYTES), and those ignored -- the \
+                      machine's own, from beyond the link, malformed, a probe, a \
+                      gateway's, or heard as it ends (ATOMOS_REFLECT_IGNORED).",
+        remedy: "Nothing. Many over a budget mean a client floods its network; many past \
+                 what a datagram may be multiplied by, a device that lays out its \
+                 answers to be multiplied; many repeated, a device that repeats its \
+                 answers within a second; many not sent, a card that refuses to send; \
+                 many not read, a socket that holds errors on reading.",
         finding: None,
     };
 }
