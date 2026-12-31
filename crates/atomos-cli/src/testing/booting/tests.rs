@@ -169,7 +169,8 @@ fn a_running_prober_is_asked_as_any_machine_and_none_is_asked_nothing() {
     // the prober as they ask any machine ([`super::Asked`]). Technique:
     // partition -- a prober running, none. Oracle: the cast's own type.
     let temporary = tempfile::tempdir().expect("a directory of the test's own");
-    let mut prober = crate::testing::qemu::tests::unaskable(temporary.path());
+    // Asked nothing: its monitor hangs up on no one.
+    let (mut prober, _hanging_up) = crate::testing::qemu::tests::unaskable(temporary.path(), 0);
     assert!(super::as_asked(Some(&mut prober)).is_some());
     assert!(super::as_asked(None).is_none());
 }

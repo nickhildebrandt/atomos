@@ -60,8 +60,8 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 use std::time::{Duration, SystemTime};
 
-use atomos_cargo_workspace::manifest;
 use atomos_cargo::environment::UNINHERITED;
+use atomos_cargo_workspace::manifest;
 use atomos_output::Output;
 use atomos_syscall_process::replacement::{Existing, Name, moved};
 

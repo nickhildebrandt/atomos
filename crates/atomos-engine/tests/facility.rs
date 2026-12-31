@@ -21,7 +21,7 @@ use atomos_engine::upstream::Unfetched;
 use atomos_journal::event::inherited;
 use atomos_journal::message::Message;
 use atomos_journal::message::build::{RECIPE_AWAITED, RECIPE_BUILT, RECIPE_FROM_THE_CACHE};
-use atomos_modulekit::facility::{Package};
+use atomos_modulekit::facility::Package;
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_recipe::source::Source;
 use atomos_recipe::value::Moment;
@@ -2255,7 +2255,7 @@ fn what_a_recipe_kept_while_it_was_built_is_used_again_with_its_result() {
         taken,
     )
     .expect("built");
-    assert_eq!(made, Made::Built);
+    assert!(matches!(made, facility::Found::Built(_)), "{made}");
     let serving = Cache::at(directory.path()).expect("the store again");
     assert!(!reached(&serving), "nothing used yet");
     let (_, made, ()) = facility::recipe(
@@ -2265,7 +2265,7 @@ fn what_a_recipe_kept_while_it_was_built_is_used_again_with_its_result() {
         taken,
     )
     .expect("served");
-    assert_eq!(made, Made::Kept);
+    assert_eq!(made, facility::Found::Served);
     assert!(reached(&serving), "{:?}", serving.used());
     // A recipe that kept nothing has no references, and is served alone.
     let plain = Cache::at(directory.path()).expect("the store again");
@@ -2273,7 +2273,7 @@ fn what_a_recipe_kept_while_it_was_built_is_used_again_with_its_result() {
     result.write("/out", b"built", 0o644).expect("written");
     facility::keep(&plain, &[4; 32], (&result, &BTreeSet::new()));
     let alone = Cache::at(directory.path()).expect("the store again");
-    assert!(facility::built(&alone, &[4; 32]).is_some(), "served");
+    assert!(facility::built(&alone, &[4; 32]).is_ok(), "served");
     assert!(!reached(&alone), "{:?}", alone.used());
     // References the store of steps cannot keep cost at most the making
     // again of what a collection takes: said, and the result kept and
@@ -2302,7 +2302,7 @@ fn what_a_recipe_kept_while_it_was_built_is_used_again_with_its_result() {
             "{heard:?}"
         );
         let again = Cache::at(unwritable.path()).expect("the store again");
-        assert!(facility::built(&again, &[5; 32]).is_some(), "served");
+        assert!(facility::built(&again, &[5; 32]).is_ok(), "served");
         assert!(!reached(&again), "{:?}", again.used());
     }
 }

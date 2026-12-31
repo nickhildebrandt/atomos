@@ -1844,7 +1844,7 @@ mod tests {
                 assert_eq!(
                     (reference.field, &*reference.entry),
                     (
-                        "networks.role",
+                        atomos_config::schema::secret_floor::SecretField::NetworksRole,
                         &*atomos_config::schema::vault::issuing_entry(&config.name.value)
                     ),
                     "{}: {name}",
@@ -1956,7 +1956,7 @@ mod tests {
                     .filter(|reference| theirs.holds(&reference.entry))
                     .map(|reference| {
                         let reason = crate::vault::Reason {
-                            place: format!("{}, line {}", reference.field, reference.at.line),
+                            place: config.place_of(reference.field, reference.at),
                             floor: None,
                         };
                         (reference.entry.to_string(), vec![reason])

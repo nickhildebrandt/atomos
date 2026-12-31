@@ -15,8 +15,8 @@ use atomos_etcd::answers::Transacted;
 use atomos_etcd::client::{Client, Files, Place};
 use atomos_etcd::quorum::{Standing, looked};
 use atomos_etcd::{Error, Etcd, Expected, Keys, Then};
-use atomos_secret::credential::NOT_GIVEN;
 use atomos_pki::authority::Root;
+use atomos_secret::credential::NOT_GIVEN;
 use atomos_testkit::http::{self, Answer, Asked, Greeting, Origin, Settings};
 
 /// An address nothing on the loopback listens at.

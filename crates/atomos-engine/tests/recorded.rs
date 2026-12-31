@@ -24,7 +24,6 @@ use atomos_engine::upstream::{self, Asked, ReleaseFile};
 
 use common::archive::{
     SECURITY, TRIXIE, answered, import, mirror_and_snapshot, not_found, record_of, snapshot,
-        containers: Vec::new(),
     with_debian,
 };
 

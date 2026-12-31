@@ -787,7 +787,7 @@ fn the_grant_beside_a_fork_bomb_is_claimed_where_the_machine_runs_it_and_broken_
         .find(|claim| claim.id == BESIDE_THE_BOMB)
         .unwrap_or_else(|| panic!("{BESIDE_THE_BOMB} claimed"));
     assert_eq!(claim.level, Level::Three);
-    assert_eq!(claim.origin.field, "desktop");
+    assert_eq!(claim.origin.field(), "desktop");
     let Check::Attack { argv, .. } = &claim.check else {
         panic!("an attack: {:?}", claim.check);
     };
