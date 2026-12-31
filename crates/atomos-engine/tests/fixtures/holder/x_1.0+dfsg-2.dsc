@@ -1,0 +1,18 @@
+-----BEGIN PGP SIGNED MESSAGE-----
+Hash: SHA512
+
+Format: 3.0 (quilt)
+Source: x
+Version: 1.0+dfsg-2
+Checksums-Sha256:
+ 0000000000000000000000000000000000000000000000000000000000000000 300 x_1.0+dfsg.orig.tar.xz
+ e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 30 x_1.0+dfsg-2.debian.tar.xz
+Files:
+ 0123456789abcdef0123456789abcdef 300 x_1.0+dfsg.orig.tar.xz
+-----BEGIN PGP SIGNATURE-----
+
+iI0EARYKADUWIQSPUB6zsogloE6mODjRckqftdrf7AUCazW3IBccaG9sZGVyQGV4
+YW1wbGUuaW52YWxpZAAKCRDRckqftdrf7MOWAQDwGxwNn8ZEj7fczciunmQ2UTjm
+R/luJ6i8Et5EQMPzQgEA+YHzrmv5HMDb9yVbuKH+Ikf0XtC4EfuyYdYWpi+s9wE=
+=mZ/Z
+-----END PGP SIGNATURE-----

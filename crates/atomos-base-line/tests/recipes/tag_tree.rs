@@ -10,7 +10,7 @@ use atomos_base_line::BASE;
 use atomos_recipe::plan::plan;
 use atomos_recipe::read;
 
-use super::util_linux_built_by;
+use super::{line_of, refused_at, util_linux_built_by};
 
 /// `text`, a recipe of the line, with its tag's tree -- the last section
 /// of every recipe that names one -- replaced by `tag_tree`.
@@ -373,5 +373,116 @@ fn every_unsigned_source_of_the_line_names_its_tag_s_tree() {
             }
         }
     }
-    assert_eq!(unsigned.len(), 24, "{unsigned:?}");
+    assert_eq!(unsigned.len(), 26, "{unsigned:?}");
+}
+
+/// Verifies: M24.86. Technique: exhaustive, over every recipe of the line.
+/// Oracle: specification (the coordinator's ruling of 2026-12-31).
+/// A release whose project keeps no repository is held to a second holder
+/// whose key and file of differences the line carries, and its watch reads
+/// the holder's listing beside the project's own, so that a nearer holder
+/// is seen; no other recipe names a holder's listing.
+#[test]
+fn a_release_without_a_repository_is_held_and_watched_at_its_second_holder() {
+    let mut line = atomos_base_line::recipes().expect("the line's recipes");
+    line.extend(atomos_base_line::toolchain_recipes().expect("the toolchain's recipes"));
+    let mut held = Vec::new();
+    for recipe in &line {
+        let holder = recipe.tag_tree.as_ref().and_then(|tree| tree.holder());
+        assert_eq!(
+            holder.is_some(),
+            recipe.watch.holder.is_some(),
+            "{}: a holder and its listing come together",
+            recipe.name
+        );
+        if let Some(holder) = holder {
+            assert!(atomos_base_line::key(holder.key.file.as_str()).is_some());
+            let listed = atomos_base_line::holder(holder.differences.as_str()).expect("carried");
+            assert!(
+                listed.contains(&format!(
+                    "\nholder\t{}\t{}\n",
+                    holder.sha256,
+                    holder.archive.file()
+                )),
+                "{}: the file of differences names the holder's archive",
+                recipe.name
+            );
+            held.push(recipe.name.to_string());
+        }
+    }
+    assert_eq!(held, ["giac"]);
+}
+
+/// A release whose tag lacks its `configure` is bootstrapped by `autoreconf`
+/// after the files automake requires are written empty, a file outside the
+/// release refused at its line, and a builddir says only where its release
+/// says it (brief recipekinds, item 1: "a bootstrap step (libcap-ng)",
+/// "libffi's builddir reconfigure"). Its inputs: example of the form and the
+/// partition of files within and outside the release; what decides:
+/// libcap-ng 1.0's `autogen.sh`, autoconf-archive's `AX_ENABLE_BUILDDIR`.
+///
+/// Verifies: 0300, D-20261224-0025. Technique: partition. Oracle:
+/// specification.
+#[test]
+fn a_bare_tag_is_bootstrapped_within_the_release() {
+    let switches = "    switches:\n      - enable: widec\n        verified_in: [configure.in:900]\n        \
+                    reason: {row: M24.18}\n        define: USE_WIDEC_SUPPORT\n";
+    // A bare tag, bootstrapped in the release.
+    let recipe = read(
+        "libcap-ng",
+        &util_linux_built_by(&format!(
+            "  autotools:\n    bootstrap:\n      verified_in: [autogen.sh:4-5]\n      \
+             empty: [NEWS, doc/ChangeLog]\n{switches}"
+        )),
+    )
+    .expect("a bootstrapped configure");
+    let said: Vec<String> = plan(&recipe, &BASE)
+        .steps
+        .iter()
+        .map(ToString::to_string)
+        .collect();
+    assert_eq!(
+        &said[..3],
+        [
+            "create /source/NEWS, empty, where the release has none",
+            "create /source/doc/ChangeLog, empty, where the release has none",
+            "run in /source: autoreconf --force --install --verbose",
+        ]
+    );
+    assert!(
+        said[3].starts_with("run in /source: ./configure --prefix=/usr"),
+        "{}",
+        said[3]
+    );
+    assert!(
+        said[3].contains(" --enable-option-checking=fatal "),
+        "{}",
+        said[3]
+    );
+    let refused = read(
+        "libcap-ng",
+        &util_linux_built_by(&format!(
+            "  autotools:\n    bootstrap:\n      verified_in: [autogen.sh:4-5]\n      \
+             empty: [../NEWS]\n{switches}"
+        )),
+    )
+    .expect_err("a file outside the release");
+    let text = util_linux_built_by(&format!(
+        "  autotools:\n    bootstrap:\n      verified_in: [autogen.sh:4-5]\n      \
+         empty: [../NEWS]\n{switches}"
+    ));
+    assert_eq!(
+        refused_at(&refused, "one within the release"),
+        line_of(&text, "      empty: [../NEWS]")
+    );
+    // Configured in place, where the release says so: no more.
+    let text = util_linux_built_by(&format!(
+        "  autotools:\n    builddir:\n      verified_in: [configure.ac:28]\n      in: build\n\
+         {switches}"
+    ));
+    let refused = read("libffi", &text).expect_err("a builddir field of none");
+    assert_eq!(
+        refused_at(&refused, "unknown field"),
+        line_of(&text, "      in: build")
+    );
 }

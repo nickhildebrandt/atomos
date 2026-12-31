@@ -22,6 +22,15 @@
 //! which no base lays before atomos's authority answers their actions
 //! (`UNANSWERED`).
 //!
+//! **A file that opens no libraries is held to it.** Where a recipe
+//! declares a file to load no library itself at run time, with its reason
+//! ([`atomos_recipe::outputs::Kind::File`]), the file its build installed
+//! is read as an object ([`atomos_elf::symbols`]) and refused where it
+//! takes `dlopen` or `dlmopen` from another object, or is no object to be
+//! read: so a switch that keeps such loading out of a build -- giac's
+//! `--disable-dl` (decision 0204) -- is held by what the build made, and a
+//! build whose switch went is refused before the store keeps it.
+//!
 //! **Every base has root and nobody** at their fixed ids, 0 and 65534:
 //! a base whose declarations lack either is refused, so that a base
 //! composed without systemd's recipe never boots without them.
@@ -68,6 +77,7 @@ use atomos_modulekit::base::{Fixed, Laid, RecipeBase};
 use atomos_modulekit::rootfs::{Content, Entry, Owner, Rootfs};
 use atomos_recipe::Recipe;
 use atomos_recipe::outputs::{Kind, Output};
+use atomos_recipe::reason::Reason;
 
 /// Where a recipe's sysusers.d(5) files are installed, and read from.
 const SYSUSERS: &str = "usr/lib/sysusers.d/";
@@ -230,6 +240,34 @@ pub enum Error {
         /// The path.
         path: String,
     },
+    /// A file declared to open no libraries that takes `dlopen` or
+    /// `dlmopen`.
+    #[error(
+        "{recipe}: /{path} is declared to open no libraries ({reason}), and its build made it \
+         take dlopen or dlmopen from another object"
+    )]
+    Opens {
+        /// The recipe's name.
+        recipe: String,
+        /// The path.
+        path: String,
+        /// The declaration's reason, as a reviewer reads it.
+        reason: String,
+    },
+    /// A file declared to open no libraries that is no object to be read.
+    #[error(
+        "{recipe}: /{path} is declared to open no libraries, and what its build installed there \
+         is no object whose symbols can be read"
+    )]
+    Unread {
+        /// The recipe's name.
+        recipe: String,
+        /// The path.
+        path: String,
+        /// Why it was not read.
+        #[source]
+        why: atomos_elf::Error,
+    },
     /// An owner declared for a link, which is root's.
     #[error("{recipe}: the link {path} is declared with an owner: a link is root's")]
     LinkOwner {
@@ -311,6 +349,25 @@ pub enum Error {
         #[source]
         why: atomos_modulekit::rootfs::Error,
     },
+}
+
+/// `bytes`, the file `recipe`'s build installed at `path`, held to its
+/// declaration that it opens no libraries, for `reason`: an object that
+/// takes neither `dlopen` nor `dlmopen` from another.
+fn opens_none(recipe: &Recipe, path: &str, reason: &Reason, bytes: &[u8]) -> Result<(), Error> {
+    let symbols = atomos_elf::symbols(bytes).map_err(|why| Error::Unread {
+        recipe: recipe.name.to_string(),
+        path: path.to_owned(),
+        why,
+    })?;
+    if symbols.opens_libraries() {
+        return Err(Error::Opens {
+            recipe: recipe.name.to_string(),
+            path: path.to_owned(),
+            reason: reason.at(recipe.tag.as_str()),
+        });
+    }
+    Ok(())
 }
 
 /// The kind of a tree's entry, as a refusal names it.
@@ -516,7 +573,17 @@ fn held(built: &Built<'_>) -> Result<BTreeMap<String, Placed>, Error> {
             .as_ref()
             .map(|(user, group)| (user.to_string(), group.to_string()));
         let entry = match (&output.kind, &there.content) {
-            (Kind::File { mode, .. }, Content::File(bytes)) => {
+            (
+                Kind::File {
+                    mode,
+                    opens_no_libraries,
+                    ..
+                },
+                Content::File(bytes),
+            ) => {
+                if let Some(reason) = opens_no_libraries {
+                    opens_none(built.recipe, &path, reason, bytes)?;
+                }
                 Entry::file(bytes.clone(), mode.bits())
             }
             (Kind::File { .. }, _) => return Err(wrong("file")),
@@ -565,18 +632,26 @@ fn held(built: &Built<'_>) -> Result<BTreeMap<String, Placed>, Error> {
     }
     // What the recipe leaves out is installed, and is not laid, nor what is
     // below it -- below a directory installed whole too.
-    let left = left_out(built);
-    for place in &left {
-        if !entries.contains_key(place) {
-            return Err(Error::Missing {
-                recipe: recipe.clone(),
-                path: format!("/{place}"),
-            });
-        }
-    }
+    let left = left_installed(built, entries)?;
     placed.retain(|path, _| !left.iter().any(|place| within(path, place)));
     undeclared(&recipe, entries, &declared, &wholes, &left)?;
     Ok(placed)
+}
+
+/// The paths `built`'s recipe leaves out ([`left_out`]), each held to be
+/// among the `entries` its build installed.
+fn left_installed(
+    built: &Built<'_>,
+    entries: &BTreeMap<String, Entry>,
+) -> Result<Vec<String>, Error> {
+    let left = left_out(built);
+    if let Some(place) = left.iter().find(|place| !entries.contains_key(*place)) {
+        return Err(Error::Missing {
+            recipe: built.recipe.name.to_string(),
+            path: format!("/{place}"),
+        });
+    }
+    Ok(left)
 }
 
 /// Whether the build installed anything its recipe does not declare: a
@@ -808,6 +883,7 @@ pub(crate) mod tests {
     use atomos_modulekit::rootfs::{Content, Entry, Owner, Rootfs};
     use atomos_recipe::Recipe;
     use atomos_recipe::outputs::{Kind, Output};
+    use atomos_testkit::elf::{Taken, interface};
     use proptest::prelude::*;
 
     use super::{Built, By, Error, Fixed, Laid, Placed, Tree, lay};
@@ -844,6 +920,36 @@ pub(crate) mod tests {
             )
     }
 
+    /// What a build installs as `output`, a file: one declared to open no
+    /// libraries a library that takes nothing from another object, as the
+    /// build makes it, any other its [`content`].
+    fn made(output: &Output) -> Vec<u8> {
+        let path = output.path.to_string();
+        match &output.kind {
+            Kind::File {
+                opens_no_libraries: Some(_),
+                ..
+            } => library(&path, &[]),
+            _ => content(&path),
+        }
+    }
+
+    /// A library named by `path`'s file name that takes `symbols` from the
+    /// C library at the version glibc 2.34 gives `dlopen`.
+    fn library(path: &str, symbols: &[&str]) -> Vec<u8> {
+        let taken: Vec<Taken<'_>> = symbols
+            .iter()
+            .map(|&symbol| Taken {
+                symbol,
+                library: "libc.so.6",
+                version: Some("GLIBC_2.34"),
+                weak: false,
+                copied: false,
+            })
+            .collect();
+        interface(path.rsplit('/').next(), None, &["libc.so.6"], &[], &taken).bytes()
+    }
+
     /// The line's recipe `name`.
     fn recipe(name: &str) -> Recipe {
         recipes()
@@ -873,7 +979,7 @@ pub(crate) mod tests {
             let path = output.path.to_string();
             match &output.kind {
                 Kind::File { .. } => tree
-                    .put(&path, Entry::file(content(&path), mode))
+                    .put(&path, Entry::file(made(output), mode))
                     .expect("a file"),
                 Kind::Link { target } => tree.link(&path, target.as_str()).expect("a link"),
                 Kind::Directory => {
@@ -956,7 +1062,7 @@ pub(crate) mod tests {
             let path = output.path.to_string();
             let key = path.trim_start_matches('/').to_owned();
             let entry = match &output.kind {
-                Kind::File { mode, .. } => Entry::file(content(&path), mode.bits()),
+                Kind::File { mode, .. } => Entry::file(made(output), mode.bits()),
                 Kind::Link { target } => Entry {
                     content: Content::Symlink(target.as_str().to_owned()),
                     mode: 0o777,
@@ -1438,6 +1544,66 @@ pub(crate) mod tests {
             .expect_err("refused")
             .to_string()
             .contains("declares /usr/include/openssl a directory, and its build installed a file")
+        );
+    }
+
+    /// Requirement: a file declared to open no libraries is held to what
+    /// the build made of it, so that giac's library, whose loading of
+    /// shared objects is off by its build's switch alone, is refused where
+    /// the switch went; and a program the recipe does not declare,
+    /// `KhiCAS`'s (off by `--disable-khicas`), is refused (the
+    /// coordinator's ruling of 2026-12-31 on giac's -1 to -7: "red if a
+    /// flag goes"). Technique: fault injection -- giac's destination as
+    /// declared, its library taking `dlopen`, taking `dlmopen`, no object,
+    /// and `/usr/bin/khicas` installed. Oracle: `dlopen(3)`, `dlmopen` the
+    /// other entry that loads a library; the recipe's declaration.
+    #[test]
+    fn a_file_declared_to_open_no_libraries_is_refused_where_it_does() {
+        let giac = recipe("giac");
+        let held = |destination: &Rootfs| {
+            super::hold(&Built {
+                recipe: &giac,
+                destination,
+            })
+            .map_err(|refused| atomos_error::said(&refused))
+        };
+        assert_eq!(held(&destination(&giac, 0o644)), Ok(()));
+        let path = "/usr/lib/libgiac.so.0.0.0";
+        let with = |bytes: &[u8]| {
+            let mut made = destination(&giac, 0o644);
+            made.remove(path).expect("removed");
+            made.write(path, bytes, 0o755).expect("written");
+            held(&made)
+        };
+        assert_eq!(with(&library(path, &["memcpy"])), Ok(()));
+        for opening in ["dlopen", "dlmopen"] {
+            assert_eq!(
+                with(&library(path, &["memcpy", opening])),
+                Err(
+                    "giac: /usr/lib/libgiac.so.0.0.0 is declared to open no libraries (decision \
+                     0204), and its build made it take dlopen or dlmopen from another object"
+                        .to_owned()
+                ),
+                "{opening}"
+            );
+        }
+        assert!(matches!(
+            with(b"no object"),
+            Err(said) if said.starts_with(
+                "giac: /usr/lib/libgiac.so.0.0.0 is declared to open no libraries, and what its \
+                 build installed there is no object whose symbols can be read"
+            )
+        ));
+        let mut khicas = destination(&giac, 0o644);
+        khicas
+            .write("/usr/bin/khicas", b"khicas", 0o755)
+            .expect("written");
+        assert_eq!(
+            held(&khicas),
+            Err(
+                "giac: its build installed /usr/bin/khicas, which the recipe does not declare"
+                    .to_owned()
+            )
         );
     }
 

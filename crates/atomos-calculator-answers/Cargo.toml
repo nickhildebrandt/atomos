@@ -37,6 +37,10 @@ atomos-version = { workspace = true }
 [dev-dependencies]
 # A probe's failure said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
+# Giac's answers under the helper's Landlock and without it, the case
+# M12.58's own helper takes over (the coordinator's ruling of 2026-12-31
+# on giac's -1 to -7); Debian's 1.9.0.93 until M24.25 links the line's.
+atomos-giac = { workspace = true }
 # The one definition of a quantile a question's measured times are said
 # in (decision 0343).
 atomos-statistics = { workspace = true }

@@ -210,7 +210,7 @@ pub enum Kind {
 
 impl Kind {
     /// Its word in the canonical form.
-    fn word(self) -> &'static str {
+    pub(crate) fn word(self) -> &'static str {
         match self {
             Self::File => "file",
             Self::Executable => "executable",

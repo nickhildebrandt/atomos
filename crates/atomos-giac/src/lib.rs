@@ -325,6 +325,39 @@ mod tests {
         }
     }
 
+    /// Requirement: Giac computes with one thread, as this crate states,
+    /// and nothing a caller can write changes it -- what keeps Giac
+    /// 2.1.0-7's Groebner bases from their memory budget and their NUMA
+    /// placement, and with them from every read of `/proc` and `/sys`
+    /// and the write to `/proc/self/clear_refs` (its `cocoa.cc:23804`,
+    /// `:23818` and `:23862`, each behind more threads than one), so that
+    /// the test goes red where either changes (the coordinator's ruling of
+    /// 2026-12-31 on giac's -1 to -7). Technique: every word an [`Input`]
+    /// may use, called with 4 in a session; the word `threads` itself.
+    /// Oracle: Giac's own `threads()`, the number it computes with.
+    #[test]
+    fn giac_computes_with_one_thread_and_no_input_sets_another() {
+        let _process = process();
+        assert!(
+            super::SETTINGS.contains(&(c"threads(1)", "1")),
+            "the crate states one thread"
+        );
+        assert!(matches!(
+            Input::new("threads(4)"),
+            Err(Refusal::Name { name }) if name == "threads"
+        ));
+        let mut giac =
+            Giac::open().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        for word in crate::WORDS {
+            let text = format!("{word}(4)");
+            if let Ok(input) = Input::new(&text) {
+                let _ = giac.evaluate(&input);
+            }
+            assert_eq!(asked_directly(c"threads()"), b"1", "after {text}");
+        }
+        drop(giac);
+    }
+
     #[test]
     fn a_session_opened_again_has_its_angles_in_radians() {
         let _process = process();

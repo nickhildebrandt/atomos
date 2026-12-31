@@ -250,13 +250,17 @@ pub fn source(
 }
 
 /// What the line carries beside its recipes that verifies a release: each
-/// key's file and each signed tag's object, by the name a recipe gives it.
+/// key's file, each signed tag's object and each file of differences to a
+/// second holder, by the name a recipe gives it.
 #[derive(Debug, Clone, Copy)]
 pub struct Carried {
     /// A key's file by its name, `openssl.asc`.
     pub keys: fn(&str) -> Option<&'static [u8]>,
     /// A tag object's file by its name.
     pub tags: fn(&str) -> Option<&'static [u8]>,
+    /// A file of differences to a release's second holder by its name,
+    /// `giac.tsv` ([`crate::holder`]).
+    pub holders: fn(&str) -> Option<&'static str>,
 }
 
 /// A recipe's releases as its build unpacks them, and what each release's
@@ -334,7 +338,12 @@ pub fn releases(
             now,
         )?;
         if let Some(tree) = tag_tree {
-            let record = tagged(cache, download, (&source.url.to_string(), &bytes), tree)?;
+            let record = tagged(
+                (cache, download),
+                (carried, now),
+                (&source.url.to_string(), &name, &bytes),
+                tree,
+            )?;
             released.tagged.push((name.clone(), record));
         }
         released.files.push((name, bytes));
@@ -450,7 +459,8 @@ fn release(
 /// kept it once it held ([`Cache::tree_archive`]), or fetched from the
 /// tree's address by `download` and kept once it is the one pinned -- or,
 /// where that address is the release's own, the release itself. A tree the
-/// recipe says is absent is its record, with why.
+/// recipe says is absent is its record, with why. A release whose project
+/// keeps no repository is held to its second holder ([`held_by_holder`]).
 ///
 /// # Errors
 ///
@@ -458,15 +468,23 @@ fn release(
 /// cannot be had or is not the one pinned, a file the recipe does not
 /// account for, a trusted file of other bytes.
 fn tagged(
-    cache: &Cache,
-    download: &Download<'_>,
-    (url, release): (&str, &[u8]),
+    (cache, download): (&Cache, &Download<'_>),
+    (carried, now): (Carried, SystemTime),
+    (url, name, release): (&str, &str, &[u8]),
     tree: &atomos_recipe::tag_tree::TagTree,
 ) -> Result<crate::tagged::Record, Refusal> {
     use atomos_recipe::tag_tree::TagTree;
     let pinned = match tree {
         TagTree::Pinned(pinned) => pinned.as_ref(),
         TagTree::Absent { reason } => return Ok(crate::tagged::Record::Absent(reason.clone())),
+        TagTree::Held(holder) => {
+            return held_by_holder(
+                (cache, download),
+                (carried, now),
+                (url, name, release),
+                holder,
+            );
+        }
     };
     let unheld =
         |error: crate::tagged::Unheld| Refusal(format!("{url}: {}", atomos_error::said(&error)));
@@ -503,6 +521,75 @@ fn tagged(
     crate::tagged::held(pinned, release, &export)
         .map(crate::tagged::Record::Held)
         .map_err(unheld)
+}
+
+/// The largest archive a second holder keeps of a source: Debian's
+/// `.orig.tar.xz` of Giac is 49 MB; a gibibyte is past any.
+const LARGEST_HOLDER_ARCHIVE: u64 = 1 << 30;
+
+/// `release`, the file `name` fetched from `url`, held to `holder`, its
+/// second holder ([`crate::holder::held`]): the archive the holder's
+/// description names, from the source store where it is kept by its
+/// SHA-256, or fetched with the description and held to it
+/// ([`crate::holder::described`]) before the store keeps it; and the
+/// line's file of differences, as `carried` has it.
+///
+/// # Errors
+///
+/// A [`Refusal`] naming the release and what does not hold: a key or a
+/// file of differences the line does not carry, a description or an
+/// archive that cannot be had, or [`crate::holder::Unheld`].
+fn held_by_holder(
+    (cache, download): (&Cache, &Download<'_>),
+    (carried, now): (Carried, SystemTime),
+    (url, name, release): (&str, &str, &[u8]),
+    holder: &atomos_recipe::tag_tree::Holder,
+) -> Result<crate::tagged::Record, Refusal> {
+    let key = (carried.keys)(holder.key.file.as_str()).ok_or_else(|| {
+        Refusal(format!(
+            "{url}: the line carries no key {}",
+            holder.key.file
+        ))
+    })?;
+    let listed = (carried.holders)(holder.differences.as_str()).ok_or_else(|| {
+        Refusal(format!(
+            "{url}: the line carries no file of differences {}",
+            holder.differences
+        ))
+    })?;
+    let fetched = |at: &str, largest: u64| {
+        download(at, largest).map_err(|error| {
+            Refusal(format!(
+                "{url}: its second holder's {at}: {}",
+                atomos_error::said(&error)
+            ))
+        })
+    };
+    let at = holder.archive.to_string();
+    let digest = Digest::from(*holder.sha256.bytes());
+    // The description is read where the archive is fetched, before the
+    // store keeps it, as a release's signature is; the store's copy is
+    // held to the recipe's SHA-256 at every read.
+    let archive = match cache.download(Retention::Retained, &digest, None, || {
+        let description = fetched(&holder.description.to_string(), LARGEST_CHECKSUMS)?;
+        let archive = fetched(&at, LARGEST_HOLDER_ARCHIVE)?;
+        crate::holder::described(holder, (&description, key), &archive, now)
+            .map_err(|error| Refusal(format!("{url}: {}", atomos_error::said(&error))))?;
+        Ok(archive)
+    }) {
+        Ok(Downloaded { bytes, .. }) => bytes,
+        Err(Undownloaded::Unfetched(refusal)) => return Err(refusal),
+        Err(Undownloaded::Mismatched { sha256, .. }) => {
+            return Err(Refusal(format!(
+                "{url}: its second holder's {at} has the SHA-256 {sha256}, and the holder's \
+                 description names {}",
+                holder.sha256
+            )));
+        }
+    };
+    crate::holder::held(holder, (name, release), &archive, listed)
+        .map(crate::tagged::Record::Holder)
+        .map_err(|error| Refusal(format!("{url}: {}", atomos_error::said(&error))))
 }
 
 /// Said where `kept`, the keeping of what was fetched from `url`, failed:
