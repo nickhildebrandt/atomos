@@ -260,7 +260,7 @@ impl Announcements {
     }
 
     /// Until the kernel announces a change of the table, or `longest`
-    /// passes: whether it announced one. The announcements already queued
+    /// passes where it is one: whether it announced one. The announcements already queued
     /// are read away with the first, so that a burst of them is one round --
     /// 64 datagrams at the most, so that a flood of them still lets the
     /// round come, the rest read with the next wait;
@@ -272,11 +272,11 @@ impl Announcements {
     /// # Errors
     ///
     /// What the kernel refused.
-    pub fn waited(&self, longest: Duration) -> Result<bool, Error> {
-        let timeout = Timespec::from(longest);
+    pub fn waited(&self, longest: Option<Duration>) -> Result<bool, Error> {
+        let timeout = longest.map(Timespec::from);
         let mut watched = [PollFd::new(&self.socket, PollFlags::IN)];
         let mut heard = polled(
-            atomos_syscall::event::poll(&mut watched, Some(&timeout)),
+            atomos_syscall::event::poll(&mut watched, timeout.as_ref()),
             self.group.waiting,
         )?;
         let mut queue = vec![0_u8; DATAGRAM];
@@ -511,6 +511,6 @@ mod tests {
     #[test]
     fn announcements_are_joined_without_privilege() {
         let announcements = Announcements::joined().expect("joined");
-        announcements.waited(Duration::ZERO).expect("waited");
+        announcements.waited(Some(Duration::ZERO)).expect("waited");
     }
 }

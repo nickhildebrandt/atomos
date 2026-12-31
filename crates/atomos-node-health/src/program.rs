@@ -3,17 +3,20 @@
 //! The watch's run: the monitors listed and their alarms held open, then
 //! rounds -- every sensor and every memory controller read, each change
 //! since the round before said once ([`crate::verdict`]), and systemd told
-//! the verdict (`STATUS=`), ready after the first round (`READY=1`) and
-//! alive at each (`WATCHDOG=1`) -- each round woken by what
-//! [`crate::kernel`] waits for.
+//! the verdict (`STATUS=`) and ready after the first round (`READY=1`) --
+//! each round woken by what [`crate::kernel`] waits for -- and keeping
+//! systemd's watch ([`Watch`]): alive while it works, its round watched.
 //!
 //! **The timer runs where something is read on it.** A machine with
 //! sensors or memory controllers is read again each [`PERIOD`], today's
 //! minute, the memory controllers on the same timer: their counts raise no
-//! event, and reading them costs no wake of its own beside the sensors'. A
-//! machine with neither -- a virtual one -- disarms it, and is woken by
-//! the kernel's announcement of one that comes, and by nothing else but
-//! systemd's watchdog, told at half its time.
+//! event, and reading them costs no wake of its own beside the sensors'.
+//! Its rounds come within half the watchdog's time of each other, and it
+//! never rests: knowing when its timer next brings a round, it says it is
+//! alive before a wait whose round would come past the half, woken by
+//! nothing else. A machine with neither -- a virtual one --
+//! disarms it, rests once half the watchdog's time has passed, and is woken
+//! by the kernel's announcement of one that comes, and by nothing else.
 //!
 //! **What a run keeps** is the moment before, in its runtime directory
 //! ([`crate::kept`]), which systemd keeps over a restart of the unit and
@@ -28,7 +31,7 @@ use std::convert::Infallible;
 use std::os::fd::BorrowedFd;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use atomos_hardware::inventory::Unread;
 use atomos_journal::entry::{Entry, FieldName};
@@ -36,7 +39,7 @@ use atomos_journal::message::Message;
 use atomos_journal::message::node_health::{
     HEALTH_MOMENT_NOT_KEPT, HEALTH_MOMENT_UNREAD, HEALTH_STOPPED,
 };
-use atomos_journal::notify::{Supervisor, Systemd};
+use atomos_journal::notify::{Supervisor, Systemd, Watch};
 use atomos_journal::{Journal, Priority};
 
 use crate::kept::{self, Loaded};
@@ -131,9 +134,10 @@ pub fn watch(
     let mut storing = true;
     let mut told: Option<String> = None;
     let mut paced = None;
-    // Half the watchdog's time, so that a round that is late by a wait is
-    // still in time.
-    let alive = supervisor.watchdog().map(|watchdog| watchdog / 2);
+    // When the timer was armed, and its period: its rounds come at each
+    // period from then on.
+    let mut rounds_from = None;
+    let mut watched = Watch::of(supervisor, waiting.now());
     loop {
         let sensors = monitors.read();
         let relist = !sensors.gone.is_empty();
@@ -155,9 +159,6 @@ pub fn watch(
             state.push(format!("STATUS={status}"));
             told = Some(status);
         }
-        if alive.is_some() {
-            state.push("WATCHDOG=1".to_owned());
-        }
         if !state.is_empty() {
             supervisor.tell(&state.join("\n"));
         }
@@ -167,6 +168,7 @@ pub fn watch(
         if paced != Some(period) {
             waiting.pace(period)?;
             paced = Some(period);
+            rounds_from = period.map(|period| (waiting.now(), period));
         }
         if let Some(path) = places.kept.as_deref()
             && now != before
@@ -181,20 +183,35 @@ pub fn watch(
                 .into_iter()
                 .map(|descriptor| (descriptor, NOTIFIED))
                 .collect();
-            let wake = waiting.wait(&held, alive)?;
+            let now = waiting.now();
+            let longest = watched
+                .until(supervisor, now, next_round(rounds_from, now))
+                .map(|until| until.saturating_duration_since(now));
+            let wake = waiting.wait(&held, longest)?;
             drop(held);
+            // The watchdog's half alone passed, or another device was
+            // announced: nothing is due, and a rest may begin.
+            let due = wake.round || wake.listing;
+            watched.woken(supervisor, waiting.now(), due);
             if wake.listing {
                 monitors = Monitors::listed(&places.sysfs, HELD)?;
             }
-            if wake.round || wake.listing {
+            if due {
                 break;
-            }
-            // The watchdog's time passed, or another device was announced.
-            if alive.is_some() {
-                supervisor.tell("WATCHDOG=1");
             }
         }
     }
+}
+
+/// When the timer armed at `armed` with `period` (`rounds_from`) next
+/// brings a round after `now`: the first of its periods from then that has
+/// not passed; none where it is disarmed. Read on the clock the waits are
+/// measured by: the timer's own, the boot clock, runs no slower, so a round
+/// comes no later than said.
+fn next_round(rounds_from: Option<(Instant, Duration)>, now: Instant) -> Option<Instant> {
+    let (armed, period) = rounds_from?;
+    let periods = now.saturating_duration_since(armed).as_nanos() / period.as_nanos().max(1) + 1;
+    armed.checked_add(period.checked_mul(u32::try_from(periods).ok()?)?)
 }
 
 /// `monitors` as they stand after a round: listed again under `sysfs`

@@ -41,7 +41,9 @@
 //! the greeter alone on ...` -- said once it is ready, when it also tells
 //! systemd it is
 //! (`READY=1`, where `NOTIFY_SOCKET` names where), and that it is alive
-//! (`WATCHDOG=1`, every half of `WATCHDOG_USEC`, where systemd watches it); it
+//! (`WATCHDOG=1`, every half of `WATCHDOG_USEC` while it works, where
+//! systemd watches it), that it rests after half of that with nothing to do
+//! and is watched again first as it wakes (`atomos_journal::notify::Watch`); it
 //! stops cleanly on SIGTERM, SIGINT or SIGHUP, telling systemd it stops
 //! (`STOPPING=1`) once its content is concealed -- as its session's display
 //! server, the person's graphical session ended first (`ending`). Before it,
