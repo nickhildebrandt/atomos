@@ -80,8 +80,8 @@ test's devices (`air`, `attach-ppp`) and the cost of reading the system
 (`read-cost`). The commands not yet declared word by word -- `ask-page`,
 `ask-from-vlan`, `card-returned`, `carry`, `grant-device`, `held-back`,
 `io-uring`, `load-profiles`, `manager-out-of-reach`, `manager-reached`,
-`mapping`, `opened-beneath`, `set-kernel-setting`, `draft-writes`, `trace-rest`, `uncarry`, `unlink`, `vxlan` and
-`weighed` -- take their words in POSIX's order, the first ending the options, and read them themselves,
+`mapping`, `opened-beneath`, `set-kernel-setting`, `draft-writes`, `trace-rest`, `uncarry`, `unlink`, `vxlan`,
+`weighed`, `take-memory` and `bus-hoard` -- take their words in POSIX's order, the first ending the options, and read them themselves,
 as each is described where its claim is.
 
 The words are read by atomos's one reader of command lines,
