@@ -23,7 +23,8 @@
 //! closed one, for a searcher of its folder to walk (decision 0205's
 //! amendment of 2026-12-29) -- and is never shown by the shell's search.
 //! Files hidden by a dot are held, and ranked after the rest
-//! ([`crate::names::Names::search`]).
+//! ([`crate::names::Names::search`]); the shell's provider offers none of
+//! them ([`crate::provider`]).
 
 use crate::names::{Names, Node, ROOT};
 
