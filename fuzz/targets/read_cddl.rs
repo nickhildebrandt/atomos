@@ -10,6 +10,10 @@
 //!
 //! Verifies: REQ-WEBPROTOCOL-1, REQ-WEBPROTOCOL-2, REQ-WEBPROTOCOL-3. Technique: fuzz. Oracle: invariant.
 //!
+//! Its seeds are the browser's seam protocol's schema, the schema of every
+//! shape the golden test generates, and schemas at the reader's bound on
+//! nesting and the model's on names resolved through aliases and records.
+//!
 //! Checksums: none.
 
 use atomos_cddl::reader::read;

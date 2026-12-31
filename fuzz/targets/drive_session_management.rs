@@ -15,6 +15,18 @@
 //! window of that session alive has; no session is in use twice; and a
 //! second client of the display is still served.
 //!
+//! Sessions are asked for new, again by their ids and by any other,
+//! replaced, destroyed and removed; windows of any state are added to them
+//! and named to be restored, renamed and removed under names of any
+//! length. The names and ids are any application's: its windows' names
+//! and its sessions' ids, which the compositor keeps across its starts.
+//!
+//! Its seeds are a window named to be restored, told so with its first
+//! configure, renamed and removed, and its session removed; a session
+//! asked for again by its id; a second window given the first's name; and
+//! a session made after an earlier one was removed, whose id the harness
+//! once made again while the latest was in use (2026-12-29).
+//!
 //! Checksums: none.
 
 use atomos_wayland::access::Access;

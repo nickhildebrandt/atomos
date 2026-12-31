@@ -12,6 +12,9 @@
 //! in a folder not held, and one read is answered again as the same
 //! answer.
 //!
+//! Its seeds are two questions, answers held whole and cut short with folders
+//! closed, one not held, and one not held with names and with a folder closed.
+//!
 //! Checksums: none.
 
 use std::num::NonZeroU32;

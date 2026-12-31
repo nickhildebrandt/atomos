@@ -9,6 +9,11 @@
 //! link. What is read is its input's bytes again, and made again from its
 //! parameters, is the same.
 //!
+//! Its seeds are RFC 9460's parameters bound by `mandatory`, a DNS over
+//! HTTPS server's and a key of no name. Its input comes from: anybody on
+//! the link, through DHCP's and IPv6's encrypted resolvers (RFC 9463), and
+//! an SVCB record's server.
+//!
 //! Checksums: none.
 
 use atomos_dns::svcb::{self, Params};

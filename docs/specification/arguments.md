@@ -1,16 +1,16 @@
 # Specification: the command line
 
-The requirements of atomos-arguments, the one reader of command lines
-(the owner, 2026-12-23 06:59, D-20261223-0659-4; decision 0071 as amended
-2026-12-24; decision 0285): glibc's `getopt_long` exactly, beneath a
-command tree declared as data, from which the help, the completion and the
-surface are written -- each once, with a stable identifier that is never
-reused (decision 0259, proposed: the test strategy's specification, a page
-per area). A test names the requirement it verifies in the first line of
-its doc comment, as `Verifies: REQ-ARG-<n>`. Every program of atomos reads
-its words through it, and a word read otherwise than a person who knows
-GNU's programs expects is a command run otherwise than meant, so the
-integrity level is critical.
+The requirements of atomos-arguments, the one reader of command lines (the
+owner, 2026-12-23 06:59, D-20261223-0659-4; decision 0071 as amended
+2026-12-24; decision 0285): glibc's `getopt_long` exactly, beneath a command
+tree declared as data, from which the help, the completion and the surface
+are written -- each once, with a stable identifier that is never reused
+(decision 0259, proposed: the test strategy's specification, a page per
+area). Each row is written as [the specification's README](README.md) says;
+this page's ids are `REQ-ARG-<n>`. Every program of atomos reads its words
+through it, and a word read otherwise than a person who knows GNU's programs
+expects is a command run otherwise than meant, so the integrity level is
+critical.
 
 | ID | Requirement | Source | Status | Quality | Level | Verified by |
 | --- | --- | --- | --- | --- | --- | --- |

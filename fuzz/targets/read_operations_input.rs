@@ -21,6 +21,10 @@
 //! of the person's; the reports from a helper that read files nobody
 //! vouches for.
 //!
+//! Its seeds are a journal of every record, one torn and one of the
+//! person's own, the three calls as an app writes them, every report, a
+//! request, and nothing.
+//!
 //! Checksums: the CRC-32C that frames each record of a journal, recomputed
 //! by `checksummed`.
 

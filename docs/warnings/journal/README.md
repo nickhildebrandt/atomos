@@ -7016,7 +7016,7 @@ The keyring could not issue the internal CA's intermediate for servers, or a ser
 
 ### What to do
 
-Mend what the entry names -- a root the vault does not hold is made by `atomos vault rotate ca_root` where the configuration is -- and build the image again.
+Mend what the entry names -- a root the vault does not hold is made by `atomos key rotate ca-root` where the configuration is -- and build the image again.
 
 ## keyring-pair-certificate-not-kept
 
@@ -7100,7 +7100,7 @@ The internal CA's root, or a router pair's authority, ends within two months: th
 
 ### What to do
 
-Make another as the entry says -- `atomos vault rotate` and the entry's name where the configuration is -- build the images with it, and give every device that trusts the old one the new one, before the day the entry names.
+Make another as the entry says -- `atomos key rotate` and the root the entry names, where the configuration is -- build the images with it, and give every device that trusts the old one the new one, before the day the entry names.
 
 ## keyring-root-ended
 
@@ -7112,7 +7112,7 @@ The internal CA's root, or a router pair's authority, ended on the day the entry
 
 ### What to do
 
-Make another as the entry says -- `atomos vault rotate` and the entry's name where the configuration is -- build the images with it, and give every device that trusted the old one the new one.
+Make another as the entry says -- `atomos key rotate` and the root the entry names, where the configuration is -- build the images with it, and give every device that trusted the old one the new one.
 
 ## keyring-periods
 

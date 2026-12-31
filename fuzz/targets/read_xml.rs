@@ -13,6 +13,12 @@
 //! every refusal is placed within the text, by a line and a column from
 //! one.
 //!
+//! Its document may declare its type by an external identifier as well; an
+//! internal subset's declarations other than element types and attribute
+//! lists are refused. A campaign gives AFL the productions' words with `-x
+//! fuzz/dict/read_xml.dict`. Its input comes from a scanner on the network,
+//! a file the image editor opens, a package's MIME definitions.
+//!
 //! Checksums: none.
 
 use atomos_text_location::Location;

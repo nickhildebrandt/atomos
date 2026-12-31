@@ -6,7 +6,7 @@
 | --- | --- |
 | Identifier | `temperature-high` |
 | Kind | operational, raised by a running machine; never acknowledged |
-| Item of `atomos status` | `hardware`, a finding for each sensor, by its chip and its label |
+| Item of the machine's status | `hardware`, a finding for each sensor, by its chip and its label |
 | Category | reliability |
 | Evaluator | `atomos_catalogue::runtime::evaluate::temperature_high`, on the machine |
 | Inputs | node_hwmon_temp_celsius; node_hwmon_temp_max_celsius; node_hwmon_temp_crit_celsius; node_hwmon_temp_crit_alarm_celsius |

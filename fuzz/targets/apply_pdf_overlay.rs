@@ -26,6 +26,8 @@
 //!
 //! Dictionary: `fuzz/dict/pdf.dict`, given to AFL with `-x`.
 //!
+//! Its input comes from: any PDF a person edits in the Document Viewer.
+//!
 //! Checksums: none.
 
 use atomos_budget::{Budget, Limits as BudgetLimits};

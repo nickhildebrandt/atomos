@@ -1,13 +1,13 @@
 # Specification: the compositor
 
-The requirements of atomos's compositor (`atomos-compositor`) -- each
-once, with a stable identifier that is never reused (decision 0259: the
-test strategy's specification, a page per area). A test names the
-requirement it verifies in the first line of its doc comment, as
-`Verifies: REQ-COMPOSITOR-<n>`. REQ-COMPOSITOR-1, the privileged
-interfaces' name on the session's bus, is written with the block that
-builds it (varlinknamespace); the rest of the compositor's decisions yield
-theirs with phase 2a of the test strategy (roadmap M0.129).
+The requirements of atomos's compositor (`atomos-compositor`) -- each once,
+with a stable identifier that is never reused (decision 0259: the test
+strategy's specification, a page per area). Each row is written as [the
+specification's README](README.md) says; this page's ids are
+`REQ-COMPOSITOR-<n>`. REQ-COMPOSITOR-1, the privileged interfaces' name on
+the session's bus, is written with the block that builds it
+(varlinknamespace); the rest of the compositor's decisions yield theirs with
+phase 2a of the test strategy (roadmap M0.129).
 
 | ID | Requirement | Source | Status | Quality | Level | Verified by |
 | --- | --- | --- | --- | --- | --- | --- |

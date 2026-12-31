@@ -29,6 +29,9 @@
 //!
 //! Verifies: REQ-TEMPLATE-6. Technique: fuzz. Oracle: invariant.
 //!
+//! Its seeds `at-the-depth-bound-*` nest each construct to the tree's bound
+//! of 1,000 levels, or to the parser's recursion of 150.
+//!
 //! Checksums: none.
 
 use atomos_jinja::{Environment, Error, ErrorKind, Value};

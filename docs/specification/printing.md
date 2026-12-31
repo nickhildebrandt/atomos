@@ -2,13 +2,8 @@
 
 The requirements of printing and scanning: the print service `atomos-printd` and the IPP codec and client `atomos-ipp` (with its DNS-SD reader of printers), the scan service `atomos-scand` and the eSCL client `atomos-escl`, and what they stand on -- the one-shot DNS-SD browse `atomos-mdns`, `tls::Device` in `atomos-cryptography`, the link transport of `atomos-https`, the USB descriptor reader and IPP-USB of `atomos-usb` and the usbfs calls of `atomos-syscall`. Levels run from minor (a format's order of preference, where a quirk is kept) to critical. Every printer, scanner and advertisement is input from outside the machine's trust boundary, so every reader of them is at least major; a document goes to a device only by the key a person confirmed, so the pinning, the refusal of plain or changed peers, the kept keys and the print service's directory are critical (a failure hands a person's pages to an impostor), as are the usbfs calls, whose wrong request size or buffer direction lets the kernel write where it must not.
 
-Each requirement is written once, with an identifier never given twice
-(decision 0259 section 1; CONTRIBUTING §7a rule 1), its source and that
-source's newest amendment, its status, its quality key, its integrity level
-and the techniques that verify it. A test names the requirement it verifies
-in the first line of its doc comment, `Verifies: REQ-PRINT-<n>`. The page is
-read by the repository's rules §7a.1 and §7a.2 (`atomos-conformance`); the
-levels of the modules that implement it are the README's.
+Each row is written as [the specification's README](README.md) says; this
+page's ids are `REQ-PRINT-<n>`.
 
 | ID | Requirement | Source | Status | Quality | Level | Verified by |
 | --- | --- | --- | --- | --- | --- | --- |

@@ -7,7 +7,14 @@
 //! each after an octet of its length, and read in turn. Each block reads
 //! to fields or is refused, never a panic; the table never takes more
 //! than its size; and every block's fields, written by one encoder and read
-//! by a decoder of its own, read back as themselves.
+//! by a decoder of its own, read back as themselves. The decoder is reached
+//! through the `harness` feature; what it reads is representations,
+//! integers bounded to five octets, Huffman-encoded strings and size
+//! updates, sent by whoever sends atomos HTTP/2 frames.
+//!
+//! Its seeds are written by hand: RFC 7541 Appendix C.3's requests, C.4's
+//! with Huffman coding, C.6's responses after a size update, evictions in a
+//! table of 64 bytes, and never-indexed and not-indexed literals.
 //!
 //! Checksums: none.
 

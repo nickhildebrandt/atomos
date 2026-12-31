@@ -17,6 +17,14 @@
 //! - every package read has its name and version, and a dependency
 //!   resolved is a package of the name it names.
 //!
+//! The lock comes from whoever changes a dependency, and Cargo writing it.
+//! Its seeds are the head of the workspace's lock, a crate locked at two
+//! versions, and a source and a dependency TOML reads from an escape
+//! (`escaped-source`, minimised from the first crash of 2026-12-29: the
+//! reader took a source of a control character, which the lock written
+//! again could not hold; `escaped-dependency`), which the reader refuses
+//! by their line.
+//!
 //! Checksums: none.
 
 use atomos_cargo::lock::{self, Lock, Package};

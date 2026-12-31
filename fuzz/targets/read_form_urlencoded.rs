@@ -8,6 +8,12 @@
 //! readers take, a zero byte or its escape -- never a panic; never more
 //! fields, nor longer names and values, than the limits; and fields read
 //! written again as a browser writes them and read back as themselves.
+//! It is read on `atomos-uri`'s one percent decoder, within small limits,
+//! and is any client's of a web application behind atomos's edge: a form's
+//! body and a request's query.
+//!
+//! Its seeds are a browser's form, a separator some readers take, a
+//! malformed escape and a field without a name.
 //!
 //! Checksums: none.
 
