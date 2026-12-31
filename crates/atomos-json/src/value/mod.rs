@@ -19,7 +19,7 @@ use crate::map::Map;
 use crate::number::Number;
 
 pub(crate) use self::index::Index;
-pub(crate) use self::ser::{Form, Serializer};
+pub(crate) use self::ser::{Form, MapKeySerializer, Serializer};
 
 /// Represents any valid JSON value.
 ///
