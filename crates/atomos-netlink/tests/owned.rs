@@ -24,6 +24,7 @@ use std::os::fd::OwnedFd;
 use std::process::ExitCode;
 use std::time::Duration;
 
+use atomos_netlink::flags::DUMP;
 use atomos_netlink::nftables::batch::{
     ANSWER_ROOM, Batch, Change, Ownership, Refused, Transaction,
 };
@@ -31,7 +32,7 @@ use atomos_netlink::nftables::sets::{
     self, Element, Elements, Field, Flags, Key, Range, Read, Set, SetElements, Sets, Value,
 };
 use atomos_netlink::nftables::{NfTables, Table, TableFamily, TableName, Tables};
-use atomos_netlink::{Heard, NLM_F_DUMP, NetlinkDeserializable, NetlinkSerializable, Requests};
+use atomos_netlink::{Heard, Payload, Readable, Requests};
 use atomos_syscall::net::netlink::{NETFILTER, SocketAddrNetlink, Switch};
 use atomos_syscall::net::sockopt;
 use atomos_syscall::net::{RecvFlags, Waiting};
@@ -145,8 +146,8 @@ impl Socket {
         clippy::disallowed_methods,
         reason = "its test asks the kernel over netlink, the crate's own family (ci/raw-datagram-senders.tsv)"
     )]
-    fn dumped<Q: NetlinkSerializable, T: NetlinkDeserializable>(&mut self, request: Q) -> Vec<T> {
-        let request = self.requests.framed(request, NLM_F_DUMP);
+    fn dumped<Q: Payload, T: Readable>(&mut self, request: &Q) -> Vec<T> {
+        let request = self.requests.framed(request, DUMP);
         atomos_syscall::net::sendto(&self.socket, request.bytes(), &SocketAddrNetlink::new(0, 0))
             .expect("sent");
         let mut answer = request.answer();
@@ -168,7 +169,7 @@ impl Socket {
 
     /// The tables of the namespace.
     fn tables(&mut self) -> Vec<Table> {
-        self.dumped(Tables)
+        self.dumped(&Tables)
             .into_iter()
             .map(|NfTables::Table(table)| table)
             .collect()
@@ -176,7 +177,7 @@ impl Socket {
 
     /// The elements of `set` of `table`, in every message of the dump.
     fn elements(&mut self, table: &TableName, set: &str) -> Vec<sets::Held> {
-        self.dumped(SetElements::of(table, set).expect("names"))
+        self.dumped(&SetElements::of(table, set).expect("names"))
             .into_iter()
             .flat_map(|message: Elements| message.elements)
             .collect()
@@ -454,7 +455,7 @@ fn a_set_declared_again_keeps_its_elements_and_one_declared_otherwise_is_refused
         socket.elements(&table("again"), "listed"),
         Vec::<sets::Held>::new()
     );
-    let read: Vec<Read> = socket.dumped(Sets::of(&table("again")).expect("a name"));
+    let read: Vec<Read> = socket.dumped(&Sets::of(&table("again")).expect("a name"));
     assert_eq!(
         read,
         [Read::Set {
@@ -584,7 +585,7 @@ fn ranges_and_timeouts_read_back_as_written() {
             batch.declare(&table("shaped"), &pairs).expect("a set");
         })
         .expect("declared");
-    let declared: Vec<Read> = socket.dumped(Sets::of(&table("shaped")).expect("a name"));
+    let declared: Vec<Read> = socket.dumped(&Sets::of(&table("shaped")).expect("a name"));
     for set in [timed, pairs] {
         assert!(
             declared.contains(&Read::Set {

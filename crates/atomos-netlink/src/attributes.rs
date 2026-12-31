@@ -1,22 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! Netlink's attributes (`struct nlattr`, netlink(7)), read and written for
-//! the families whose messages are atomos's own -- the generic controller,
-//! ethtool, nl80211 and `nf_tables` (decision 0312, point 5; the record of
-//! this block), and read for the sockets' diagnostics (point 4, amended
-//! 2026-12-29), whose messages write theirs in place: a type, a length that counts the header's four bytes, the
+//! every family atomos speaks -- the route family, the sockets'
+//! diagnostics, the generic controller, ethtool, nl80211 and `nf_tables`
+//! (decision 0312, point 5, and its amendments of 2026-12-28 and
+//! 2026-12-29): a type, a length that counts the header's four bytes, the
 //! value, and padding to the next multiple of four.
 //!
 //! **Read whole or refused.** An attribute whose length is less than its
 //! header or reaches past what holds it, a value of the wrong size for its
 //! type, a string without its NUL or in no UTF-8 is [`Malformed`]: a value
-//! passed over would read as one not said. Trailing bytes of fewer than an
-//! attribute's header are padding, as the kernel's `nla_for_each_attr`
-//! reads them.
+//! passed over would read as one not said. So are bytes left after the
+//! last attribute, fewer than a header: an attribute's padding is its own,
+//! counted where it ends, and the kernel writes none beyond it -- its strict
+//! reading (`NL_VALIDATE_TRAILING`) refuses them, its lax one warns of them.
 
 use std::collections::BTreeMap;
+use std::net::IpAddr;
 
-use atomos_secret::Zeroize;
+use crate::Buffer;
 
 /// `NLA_F_NESTED`: the attribute holds attributes.
 pub const NESTED: u16 = 0x8000;
@@ -50,7 +52,8 @@ pub struct Attribute<'a> {
 /// # Errors
 ///
 /// [`Malformed`] for an attribute whose length is less than its header or
-/// reaches past `bytes`.
+/// reaches past `bytes`, and for bytes after the last attribute and its
+/// padding.
 pub fn read(bytes: &[u8]) -> Result<Vec<Attribute<'_>>, Malformed> {
     let mut attributes = Vec::new();
     let mut rest = bytes;
@@ -66,7 +69,11 @@ pub fn read(bytes: &[u8]) -> Result<Vec<Attribute<'_>>, Malformed> {
         });
         rest = rest.get(length.next_multiple_of(4)..).unwrap_or_default();
     }
-    Ok(attributes)
+    if rest.is_empty() {
+        Ok(attributes)
+    } else {
+        Err(Malformed)
+    }
 }
 
 /// The attributes of `bytes` by their type: the last of a type where the
@@ -192,24 +199,15 @@ pub fn string_of(value: &[u8]) -> Result<String, Malformed> {
 #[error("a netlink attribute longer than its length can say")]
 pub struct Overlong;
 
-/// Attributes written one after another, each padded to four bytes.
-///
-/// **Wiped as it grows and when it goes**: a request may carry a secret --
-/// a WireGuard device's private key, a peer's preshared key --, so the
-/// writer never leaves a copy behind: where its buffer has no room it
-/// moves to a larger one and wipes the one it leaves, and its buffer is
-/// wiped when it is dropped. Its `Debug` says how much it holds, never
-/// what.
+/// Attributes written one after another, each padded to four bytes, into
+/// one [`Buffer`]: a nest is written in place, so a secret a request
+/// carries -- a WireGuard device's private key, a peer's preshared key --
+/// is copied nowhere else, and the buffer wipes what it leaves as it grows
+/// and when it goes. Its `Debug` says how much it holds, never what.
 #[derive(Clone, PartialEq, Eq, Default)]
 pub struct Writer {
-    bytes: Vec<u8>,
+    bytes: Buffer,
     overlong: bool,
-}
-
-impl Drop for Writer {
-    fn drop(&mut self) {
-        self.bytes.zeroize();
-    }
 }
 
 impl std::fmt::Debug for Writer {
@@ -229,45 +227,39 @@ impl Writer {
         Self::default()
     }
 
-    /// What was written.
+    /// What was written, its buffer handed on whole.
     ///
     /// # Errors
     ///
     /// [`Overlong`] where a value was longer than an attribute's length can
     /// say: what was written is no request, as a length cut short would
     /// frame the rest of the value as further attributes.
-    pub fn bytes(mut self) -> Result<Vec<u8>, Overlong> {
+    pub fn bytes(mut self) -> Result<Buffer, Overlong> {
         if self.overlong {
             return Err(Overlong);
         }
         Ok(std::mem::take(&mut self.bytes))
     }
 
-    /// Room for `more` bytes: where the buffer has none, a buffer of twice
-    /// the size or more, the bytes written moved into it and the one left
-    /// wiped, as growing in place would free it unwiped.
-    fn room(&mut self, more: usize) {
-        let needed = self.bytes.len() + more;
-        if needed <= self.bytes.capacity() {
-            return;
-        }
-        let mut grown = Vec::with_capacity(needed.max(self.bytes.capacity() * 2).max(64));
-        grown.extend_from_slice(&self.bytes);
-        self.bytes.zeroize();
-        self.bytes = grown;
+    /// The header of an attribute of `kind` whose value is `length` bytes
+    /// long, written where its length can say it; none, and what was
+    /// written no request, where it cannot.
+    fn header(&mut self, kind: u16, length: usize) -> bool {
+        let Ok(length) = u16::try_from(HEADER + length) else {
+            self.overlong = true;
+            return false;
+        };
+        self.bytes.extend_from_slice(&length.to_ne_bytes());
+        self.bytes.extend_from_slice(&kind.to_ne_bytes());
+        true
     }
 
     /// An attribute of `kind` -- its flags among its bits -- holding `value`.
     pub fn put(&mut self, kind: u16, value: &[u8]) -> &mut Self {
-        let Ok(length) = u16::try_from(HEADER + value.len()) else {
-            self.overlong = true;
-            return self;
-        };
-        self.room(usize::from(length).next_multiple_of(4));
-        self.bytes.extend_from_slice(&length.to_ne_bytes());
-        self.bytes.extend_from_slice(&kind.to_ne_bytes());
-        self.bytes.extend_from_slice(value);
-        self.bytes.resize(self.bytes.len().next_multiple_of(4), 0);
+        if self.header(kind, value.len()) {
+            self.bytes.extend_from_slice(value);
+            self.bytes.pad();
+        }
         self
     }
 
@@ -279,6 +271,19 @@ impl Writer {
     /// An attribute of one byte.
     pub fn u8(&mut self, kind: u16, value: u8) -> &mut Self {
         self.put(kind, &[value])
+    }
+
+    /// An attribute of a 16-bit number in the host's order.
+    pub fn u16(&mut self, kind: u16, value: u16) -> &mut Self {
+        self.put(kind, &value.to_ne_bytes())
+    }
+
+    /// An attribute of an IP address: four bytes of IPv4, sixteen of IPv6.
+    pub fn address(&mut self, kind: u16, value: IpAddr) -> &mut Self {
+        match value {
+            IpAddr::V4(address) => self.put(kind, &address.octets()),
+            IpAddr::V6(address) => self.put(kind, &address.octets()),
+        }
     }
 
     /// An attribute of a 32-bit number in the host's order.
@@ -293,19 +298,39 @@ impl Writer {
 
     /// An attribute of a string, with its NUL.
     pub fn string(&mut self, kind: u16, value: &str) -> &mut Self {
-        let mut bytes = value.as_bytes().to_vec();
-        bytes.push(0);
-        self.put(kind, &bytes)
+        if self.header(kind, value.len() + 1) {
+            self.bytes.extend_from_slice(value.as_bytes());
+            self.bytes.extend_from_slice(&[0]);
+            self.bytes.pad();
+        }
+        self
     }
 
     /// An attribute that holds the attributes `inner` writes, flagged as
     /// nested (`NLA_F_NESTED`), as the strict policies of generic families
-    /// ask.
+    /// ask: written in place, its length set once they are.
     pub fn nest(&mut self, kind: u16, inner: impl FnOnce(&mut Self)) -> &mut Self {
-        let mut nested = Self::new();
-        inner(&mut nested);
-        self.overlong |= nested.overlong;
-        self.put(kind | NESTED, &nested.bytes)
+        let start = self.bytes.len();
+        self.bytes.extend_from_slice(&[0; HEADER]);
+        inner(self);
+        match u16::try_from(self.bytes.len() - start) {
+            Ok(length) => {
+                self.bytes[start..start + 2].copy_from_slice(&length.to_ne_bytes());
+                self.bytes[start + 2..start + HEADER]
+                    .copy_from_slice(&(kind | NESTED).to_ne_bytes());
+            }
+            Err(_) => self.overlong = true,
+        }
+        self
+    }
+
+    /// An attribute of `kind` holding what `inner` wrote, flagged as
+    /// holding attributes (`NLA_F_NESTED`), as [`Writer::nest`] writes one
+    /// for a writer already filled: its bytes copied from one buffer that
+    /// wipes them into another.
+    pub fn nested(&mut self, kind: u16, inner: &Self) -> &mut Self {
+        self.overlong |= inner.overlong;
+        self.put(kind | NESTED, &inner.bytes)
     }
 }
 
@@ -330,7 +355,7 @@ mod tests {
         });
         let bytes = writer.bytes().expect("written");
         assert_eq!(
-            bytes,
+            bytes[..],
             [
                 &[5, 0, 1, 0, 7, 0, 0, 0][..],
                 &[7, 0, 2, 0, b'l', b'o', 0, 0],
@@ -338,7 +363,7 @@ mod tests {
                 &[8, 0, 4, 0x40, 0, 0, 0, 1],
                 &[12, 0, 5, 0x80, 8, 0, 1, 0, 2, 0, 0, 0],
             ]
-            .concat()
+            .concat()[..]
         );
         let read = read(&bytes).expect("read back");
         assert_eq!(
@@ -361,8 +386,12 @@ mod tests {
         assert_eq!(read(&[3, 0, 1, 0]), Err(Malformed));
         // A length past the bytes.
         assert_eq!(read(&[9, 0, 1, 0, 1, 2, 3, 4]), Err(Malformed));
-        // Fewer bytes than a header at the end are padding.
-        assert_eq!(read(&[4, 0, 1, 0, 0, 0]).map(|found| found.len()), Ok(1));
+        // Fewer bytes than a header after an attribute and its padding, or
+        // alone where a nest's attributes are, are no padding: a value
+        // passed over.
+        assert_eq!(read(&[4, 0, 1, 0, 0, 0]), Err(Malformed));
+        assert_eq!(read(&[5, 0, 1, 0, 9, 0, 0, 0, 17]), Err(Malformed));
+        assert_eq!(read(&[17]), Err(Malformed));
         assert_eq!(read(&[]), Ok(Vec::new()));
         // An attribute whose padding the bytes end before.
         assert_eq!(

@@ -56,10 +56,12 @@ use atomos_dhcp::message::{HardwareAddress, Kind, Message};
 use atomos_dhcp::option::{self, ClasslessRoute};
 use atomos_dhcp::privacy::{Identity, Proof, Standing};
 use atomos_ip_address::{Family, Prefix, assignable, private_blocks};
+use atomos_netlink::flags::ACKNOWLEDGE;
 use atomos_netlink::route::{
-    KernelRoute, KernelRule, Lookup, UNICAST, lookup_message, route as read_route,
+    KernelRoute, KernelRule, Lookup, RouteNetlinkMessage, UNICAST, lookup_message,
+    route as read_route,
 };
-use atomos_netlink::{Heard, NLM_F_ACK, Requests, RouteNetlinkMessage};
+use atomos_netlink::{Heard, Requests};
 use atomos_network_manager::intended::{Facts, Intended, Lease, LeaseRoute, intended};
 use atomos_network_manager::kernel::{Action, Kernel, MAIN, PROTOCOL, Subject};
 use atomos_network_manager::netlink::{Error, Rtnetlink};
@@ -552,10 +554,9 @@ impl Fib {
             arriving: None,
             mark: None,
         };
-        let request = Requests::default().framed(
-            RouteNetlinkMessage::GetRoute(lookup_message(&lookup)),
-            NLM_F_ACK,
-        );
+        let asked = lookup_message(&lookup).expect("a lookup the kernel reads");
+        let request =
+            Requests::default().framed(&RouteNetlinkMessage::GetRoute(asked), ACKNOWLEDGE);
         atomos_syscall::net::sendto(&self.asking, request.bytes(), &SocketAddrNetlink::new(0, 0))
             .expect("asked");
         let mut answer = request.answer();
