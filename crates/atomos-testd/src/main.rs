@@ -110,6 +110,7 @@ mod manager;
 mod mapping;
 mod measured;
 mod memory;
+mod mount_table;
 mod mounted;
 mod neighbours;
 mod network_state;

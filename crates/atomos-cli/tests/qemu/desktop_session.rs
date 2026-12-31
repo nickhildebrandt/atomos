@@ -2240,17 +2240,18 @@ fn a_desktop_machine_s_fonts_draw_every_script_and_leave_the_session_s_faces_as_
 #[test]
 fn a_person_s_earlier_versions_are_read_from_her_home_s_snapshots_and_restored_in_files() {
     // Roadmap M22.23 (the owner, 2026-12-18): ada's home a dataset of the
-    // machine's pool, snapshotted by the backup's names; her session
-    // logged in to with no app running, Files, opened by its name on the
-    // session bus for her folder and run in its app's unit by the bus,
-    // lists her file's version from the snapshot directory and
-    // restores it beside the file by the keys a person presses; she reads
-    // her snapshots herself, the first look's time said; and the breakers
-    // of the boundaries -- a snapshot is read-only, a file she could not
-    // read then she cannot read in it now, another account reads nothing of
-    // it, and a snapshot open while it is thinned stays until it is closed.
-    // Her home is hers as the image gives it, the dataset's top root's as
-    // ZFS made it: her session keeps its secrets and alarms there.
+    // machine's pool, snapshotted by the backup's names; her session logged in
+    // to with no app running, Files, opened by its name on the session bus for
+    // her folder and run in its app's unit by the bus, lists her file's
+    // version from the snapshot directory and restores it beside the file by
+    // the keys a person presses; she reads her snapshots herself, the first
+    // look's time said; a set-ID program in her home raises nothing from its
+    // snapshot, mounted `nosuid` by OpenZFS's switch (decision 0325); and the
+    // breakers of the boundaries -- a snapshot is read-only, a file she could
+    // not read then she cannot read in it now, another account reads nothing
+    // of it, and a snapshot open while it is thinned stays until it is closed.
+    // Her home is hers as the image gives it, the dataset's top root's as ZFS
+    // made it: her session keeps its secrets and alarms there.
     use acceptance::desktop_apps::no_app_ran_since_login;
     use acceptance::versions::{
         a_desktop_whose_home_is_a_dataset, earlier_versions_of_a_person_s_files, her_home_is_hers,

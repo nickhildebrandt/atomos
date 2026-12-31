@@ -48,7 +48,7 @@ pub enum Naming {
 
 /// Each kind of claim whose identifier is met holding a name an account
 /// of the machine has, judged.
-pub const KINDS: [(&str, Naming); 33] = [
+pub const KINDS: [(&str, Naming); 35] = [
     ("files:content", Naming::Home),
     ("files:directory", Naming::Home),
     ("files:group", Naming::Home),
@@ -61,6 +61,8 @@ pub const KINDS: [(&str, Naming); 33] = [
     ("kiosk:display", Naming::Nothing),
     ("media:sound", Naming::Accounts),
     ("memory:seat", Naming::Account),
+    ("mounts:nothing_raised", Naming::Home),
+    ("mounts:own_namespace", Naming::Account),
     ("ssh:allowed", Naming::Account),
     ("ssh:denied", Naming::Account),
     ("ssh:generated_key", Naming::Account),
