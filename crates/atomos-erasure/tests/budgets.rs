@@ -67,6 +67,7 @@ fn median(mut work: impl FnMut()) -> Duration {
 /// The verdict on `bytes` coded in `time`: the rate at least the floor.
 #[expect(
     clippy::print_stderr,
+    clippy::disallowed_macros,
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
 )]
 fn rate(what: &str, bytes: usize, time: Duration) -> Result<(), Failed> {
@@ -88,6 +89,7 @@ fn rate(what: &str, bytes: usize, time: Duration) -> Result<(), Failed> {
 /// The verdict on a decoder made in `time`: at most [`DECODER`].
 #[expect(
     clippy::print_stderr,
+    clippy::disallowed_macros,
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
 )]
 fn fixed(what: &str, time: Duration) -> Result<(), Failed> {

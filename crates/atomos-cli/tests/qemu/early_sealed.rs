@@ -248,6 +248,10 @@ const NOT_KEYED_YET: &str = "nothing has been written (`unbuilt-tpm-staging`)";
 const STARTED_WHOLE: &str = "systemd[1]: Startup finished in ";
 
 #[test]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn an_encrypted_first_pool_its_tpm_opens_starts_nothing_of_its_pool_or_vault_in_setup() {
     // Requirement: decision 0260 point 4 and Q-370 as amended -- atomos
     // Setup's own boot of an image whose first pool is encrypted and whose
