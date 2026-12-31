@@ -207,7 +207,7 @@ pub(crate) fn renew(
     // before anything is asked or written, as it could not log it
     // (D-20261225-0413-3); taking the key before away renews nothing.
     if !forget_previous {
-        crate::register::writable(project)?;
+        crate::register::writable(project, output)?;
     }
     vault::asked_for_opening(project, asking)?;
     let held = Held::opened(asking)?;
@@ -223,13 +223,20 @@ pub(crate) fn renew(
     // is written, as a key its holder put away would otherwise stay listed
     // (the coordinator's ruling of 2026-12-31, option (a)).
     if !owner(project, &read, &record)
-        && let Some(old) = renewed_away(project, &held, &listing)?
+        && let Some(old) = renewed_away(project, &held, &listing, output)?
     {
         crate::register::unlogged(project, (crate::register::Unlogged::Renewal, &old), output)?;
     }
+    // The register logs no right this version does not know: a key holding
+    // one is renewed by a version that knows it, and nothing is written.
+    let mut keys = vec![held.current.public()?];
+    if let Some(previous) = &held.previous {
+        keys.push(previous.public()?);
+    }
+    crate::register::renewable(project, &held.current, &keys, output)?;
     let mut guard = vault::Guard::taken(project)?;
     match listing {
-        Listed::Current if held.in_place()? || lagging(project, &held)? => {
+        Listed::Current if held.in_place()? || lagging(project, &held, output)? => {
             taken_away(&renewing)?;
             if let Some(previous) = &held.previous {
                 crate::register::renewed(&mut guard, (previous, &held.current), output)?;
@@ -320,9 +327,14 @@ pub(crate) fn renew(
 /// # Errors
 ///
 /// A key whose public half cannot be had, and as [`lagging`].
-fn renewed_away(project: &Path, held: &Held, listing: &Listed) -> Result<Option<PublicKey>, Error> {
+fn renewed_away(
+    project: &Path,
+    held: &Held,
+    listing: &Listed,
+    output: &Output,
+) -> Result<Option<PublicKey>, Error> {
     Ok(match listing {
-        Listed::Current if held.in_place()? || lagging(project, held)? => {
+        Listed::Current if held.in_place()? || lagging(project, held, output)? => {
             held.previous.as_ref().map(PrivateKey::public).transpose()?
         }
         Listed::Current | Listed::Renewing(_) => Some(held.current.public()?),
@@ -340,9 +352,11 @@ fn renewed_away(project: &Path, held: &Held, listing: &Listed) -> Result<Option<
 /// # Errors
 ///
 /// A key before that cannot be read, and as [`crate::register::lags`].
-fn lagging(project: &Path, held: &Held) -> Result<bool, Error> {
+fn lagging(project: &Path, held: &Held, output: &Output) -> Result<bool, Error> {
     match &held.previous {
-        Some(previous) => crate::register::lags(project, &held.current, &previous.public()?),
+        Some(previous) => {
+            crate::register::lags(project, &held.current, &previous.public()?, output)
+        }
         None => Ok(false),
     }
 }
@@ -397,7 +411,7 @@ fn forgotten(project: &Path, held: &Held, listing: &Listed, output: &Output) -> 
         project.display()
     );
     // Read from the vault the key held opens.
-    anyhow::ensure!(!lagging(project, held)?, lags);
+    anyhow::ensure!(!lagging(project, held, output)?, lags);
     taken_away(&previous)?;
     let mut summary = Summary::new("Key before forgotten");
     summary.row(["Taken away", &previous.display().to_string()]);

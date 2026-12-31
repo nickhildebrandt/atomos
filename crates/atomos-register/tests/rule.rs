@@ -665,7 +665,7 @@ fn a_removal_is_the_key_s_own_or_one_holder_of_full_s_and_a_scope_one_holder_of_
         Kind::Scope,
         Subject::Administrator,
         carla,
-        Body::Scope(at_sites(Right::Lock, &["berlin", "hamburg"])),
+        Body::Scope(at_sites(Right::Lock, &["berlin", "hamburg"]).into()),
     );
     for (signer, what) in [
         (&office.carla, "her own key"),
@@ -1492,7 +1492,7 @@ fn a_renewal_is_its_key_s_own_and_anything_beyond_it_one_holder_of_full_s() {
         office
             .register
             .administrator(&public(&new))
-            .map(|administrator| (administrator.person, administrator.rights.clone())),
+            .map(|administrator| (administrator.person, administrator.rights.known().clone())),
         Some((CARLA, carla))
     );
 }
@@ -1956,7 +1956,7 @@ fn granting_rows() -> Vec<Row> {
                     Kind::Scope,
                     Subject::Administrator,
                     t.id(&t.office.carla),
-                    Body::Scope(on_project(Right::Lock)),
+                    Body::Scope(on_project(Right::Lock).into()),
                 )
             },
             [U, U, P, X, U, S],
@@ -2318,7 +2318,7 @@ fn forbidden(
                 Kind::Scope,
                 Subject::Administrator,
                 second,
-                Body::Scope(on_project(Right::Lock)),
+                Body::Scope(on_project(Right::Lock).into()),
             ),
         ),
         (

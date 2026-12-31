@@ -36,12 +36,26 @@
 //! | `admit` | the admission: `identity`, then `name`, `site`, `class` and `owner` where it has them, `role`; where atomos Setup made it, `checkpoint` -- the register's checkpoint it was made against, its size and root (decision 0379 item 16) -- and the device's lines up to its quote ([`crate::device`]); a `key` line for each key bound to it; and last, where Setup made it, its quote's two lines |
 //! | `supersede` | `supersedes` and the identity id it replaces, then the admission |
 //! | `lock`, `unlock`, `revoke`, `lift`, `wipe`, `suspend`, `release`, `removal` | none: the subject is the whole of it |
-//! | `grant` | `person` and the person's opaque id, `key` and the administrator's key, `expires` and the day the key expires on (Q-389), and a `right` line for each right granted |
+//! | `grant` | `person` and the person's opaque id, `key` and the administrator's key, `expires` and the day the key expires on (Q-389), and a `right` line for each right granted ([`Rights`]) |
 //! | `renewal` | `replaces` and the identity id of the key it replaces, then the grant's lines: the same person's renewed key, which the replaced key's removal goes with in this one act |
 //! | `recovery` | `key` and the project's recovery key (Q-384), which the register names from its founding and at every replacement |
 //! | `succession` | the grant's lines, then a `suspends` line with the identity id of each key holding `full` that it suspends, in ascending order: the recovery key's entering of an administrator in place of every holder of `full` (D-20261229-2152-17, -18) |
 //! | `scope` | a `right` line for each right the administrator holds from now |
 //! | any other word | `<word> <value>` lines, kept as they are: a kind this reader does not know, which takes effect only under `full` (decision 0379 item 3) |
+//!
+//! A `right` line whose right, or whose kind of scope, this reader does not
+//! know -- a right of a later catalogue, a kind of scope other than
+//! `machines` and `sites` -- is read all the same where it keeps the line's form: kept by its
+//! words ([`Unknown`]), so that the act is the same bytes and its signatures
+//! hold, and held nowhere -- it gives nothing, and the act's other rights
+//! and every other entry of the register are read (decision 0379 item 3 as
+//! the coordinator ruled on finding unknownright-1, 2026-12-29). A line
+//! that is not in that form, or that breaks a rule of the catalogue this
+//! reader can judge -- a right twice, `full` narrowed or beside any other
+//! line, whether this reader knows its right or not (decision 0096, which
+//! every catalogue keeps) -- is refused as ever. Reading is narrow; writing is exact: a
+//! version writes only the rights it knows, and its writer logs no act
+//! carrying one it does not ([`crate::kept::Kept::offer`]).
 //!
 //! Persons' names and mail are never in an act: a person is an opaque id,
 //! the Identity user's, so that two keys of one person are known as one
@@ -90,8 +104,11 @@ pub const NAME: usize = 63;
 /// The longest value of a field of a kind this reader does not know.
 pub const VALUE: usize = 1024;
 
-/// The most rights a grant names: the catalogue's five.
-const RIGHTS: usize = Right::ALL.len();
+/// The most `right` lines a grant, a renewal or a scope carries: room for a
+/// later catalogue's rights beside the five this one has, as a register
+/// written by a later version is read by every earlier one, and bounded as
+/// the fields of a kind this reader does not know are ([`FIELDS`]).
+pub const RIGHTS: usize = 32;
 
 /// The most machines or sites one right names.
 pub const PLACES: usize = 256;
@@ -329,6 +346,94 @@ pub struct Admission {
     pub keys: Vec<[u8; 32]>,
 }
 
+/// A `right` line whose right, or whose kind of scope, this reader does
+/// not know, by its words after `right `: the right, and the kind of its
+/// scope and the names where it has one -- `administer images laptops`. It
+/// is held nowhere: nothing this reader judges asks it, as nothing but
+/// [`Rights::known`] reaches a question of who may do what.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Unknown(String);
+
+impl Unknown {
+    /// Its words, as the act writes them after `right `.
+    #[must_use]
+    pub fn words(&self) -> &str {
+        &self.0
+    }
+
+    /// The right it names: its first word.
+    #[must_use]
+    pub fn right(&self) -> &str {
+        self.0.split_once(' ').map_or(&self.0, |(right, _)| right)
+    }
+}
+
+impl fmt::Display for Unknown {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(&self.0)
+    }
+}
+
+/// One `right` line of an act, as written.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Line {
+    /// A right of the catalogue on a scope this reader knows.
+    Known(Grant),
+    /// A right or a kind of scope this reader does not know.
+    Unknown(Unknown),
+}
+
+impl Line {
+    /// The word of the right it names.
+    fn right(&self) -> &str {
+        match self {
+            Self::Known(grant) => grant.right.word(),
+            Self::Unknown(unknown) => unknown.right(),
+        }
+    }
+}
+
+/// The rights a grant, a renewal or a scope writes: each `right` line in
+/// the order written, and of them the rights this reader knows as the
+/// catalogue's [`Grants`], which are all it holds. Two are the same rights
+/// where their lines are the same -- a right this reader does not know by
+/// its words -- so that a renewal's "the same rights" is judged alike by a
+/// reader that knows every right and by one that knows fewer.
+///
+/// Made from [`Grants`] alone, which hold only rights this version knows,
+/// and read from an act: a version writes no right it does not know.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Rights {
+    lines: Vec<Line>,
+    known: Grants,
+}
+
+impl From<Grants> for Rights {
+    fn from(known: Grants) -> Self {
+        Self {
+            lines: known.iter().cloned().map(Line::Known).collect(),
+            known,
+        }
+    }
+}
+
+impl Rights {
+    /// What it grants that this reader knows: what every question of who
+    /// may do what asks.
+    #[must_use]
+    pub const fn known(&self) -> &Grants {
+        &self.known
+    }
+
+    /// Each line it carries that this reader does not know, in order.
+    pub fn unknown(&self) -> impl Iterator<Item = &Unknown> {
+        self.lines.iter().filter_map(|line| match line {
+            Line::Known(_) => None,
+            Line::Unknown(unknown) => Some(unknown),
+        })
+    }
+}
+
 /// What an act carries beyond its subject, by its kind.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Body {
@@ -353,7 +458,7 @@ pub enum Body {
         /// The day it expires on: it signs until the day before (Q-389).
         expires: Day,
         /// What it holds.
-        rights: Grants,
+        rights: Rights,
     },
     /// An administrator's key renewed: `key` granted in place of the key
     /// `replaces`, which is removed with it.
@@ -367,7 +472,7 @@ pub enum Body {
         /// The day the new key expires on.
         expires: Day,
         /// What it holds.
-        rights: Grants,
+        rights: Rights,
     },
     /// The project's recovery key.
     Recovery(PublicKey),
@@ -381,14 +486,33 @@ pub enum Body {
         /// The day it expires on.
         expires: Day,
         /// What it holds: `full`.
-        rights: Grants,
+        rights: Rights,
         /// The identity id of each key it suspends.
         suspends: BTreeSet<Id>,
     },
     /// An administrator's rights from now.
-    Scope(Grants),
+    Scope(Rights),
     /// A kind this reader does not know: its fields as written.
     Fields(Vec<(String, String)>),
+}
+
+impl Body {
+    /// The rights it grants, where it is a grant, a renewal, a succession
+    /// or a scope.
+    #[must_use]
+    pub const fn rights(&self) -> Option<&Rights> {
+        match self {
+            Self::Grant { rights, .. }
+            | Self::Renewal { rights, .. }
+            | Self::Succession { rights, .. }
+            | Self::Scope(rights) => Some(rights),
+            Self::Bare
+            | Self::Admission(_)
+            | Self::Supersession { .. }
+            | Self::Recovery(_)
+            | Self::Fields(_) => None,
+        }
+    }
 }
 
 /// An act: what it decides, about whom.
@@ -547,9 +671,17 @@ fn admitted(text: &mut String, admission: &Admission, quote: Quote) {
     }
 }
 
-/// A grant's `right` lines.
-fn granted(text: &mut String, rights: &Grants) {
-    for grant in rights.iter() {
+/// A grant's `right` lines, in the order written: a right this reader does
+/// not know by its words.
+fn granted(text: &mut String, rights: &Rights) {
+    for line in &rights.lines {
+        let grant = match line {
+            Line::Known(grant) => grant,
+            Line::Unknown(unknown) => {
+                let _ = writeln!(text, "right {unknown}");
+                continue;
+            }
+        };
         let _ = write!(text, "right {}", grant.right.word());
         let (kind, names) = match &grant.scope {
             Scope::Project => (None, None),
@@ -849,69 +981,106 @@ fn quote(lines: &mut Lines<'_>, device: Device) -> Result<Device, Error> {
     })
 }
 
-/// The rights `written` says after `right `: the right, and the machines or
-/// sites it is held on where it is not the project.
-fn right_of(written: &str) -> Option<Grant> {
+/// The `right` line `written` says after `right `: a right of the catalogue
+/// on the whole project, or on the machines or sites it names; a line of
+/// that form whose right or kind of scope this reader does not know, by its
+/// words; none where it is not of that form -- a word that is no name, a
+/// kind of scope with no names, names twice or out of their order.
+fn line_of(written: &str) -> Option<Line> {
     let mut words = written.split(' ');
-    let right = Right::read(words.next()?)?;
+    let right = words.next().filter(|right| is_name(right))?;
     let scope = match words.next() {
-        None => Scope::Project,
+        None => Some(Scope::Project),
         Some(kind) => {
             let mut names = BTreeSet::new();
-            let mut written = Vec::new();
+            let mut listed = Vec::new();
             for name in words {
                 if !is_name(name) || names.len() == PLACES {
                     return None;
                 }
                 names.insert(name.to_owned());
-                written.push(name);
+                listed.push(name);
             }
             // Each once, in their order: the one writing.
-            if names.is_empty() || !names.iter().map(String::as_str).eq(written) {
+            if !is_name(kind) || names.is_empty() || !names.iter().map(String::as_str).eq(listed) {
                 return None;
             }
             match kind {
-                "machines" => Scope::Machines(names),
-                "sites" => Scope::Sites(names),
-                _ => return None,
+                "machines" => Some(Scope::Machines(names)),
+                "sites" => Some(Scope::Sites(names)),
+                _ => None,
             }
         }
     };
-    Some(Grant { right, scope })
+    Some(match (Right::read(right), scope) {
+        (Some(right), Some(scope)) => Line::Known(Grant { right, scope }),
+        _ => Line::Unknown(Unknown(written.to_owned())),
+    })
 }
 
-/// A grant's `right` lines: one at least, the catalogue's rules held.
-fn rights(lines: &mut Lines<'_>) -> Result<Grants, Error> {
+/// A grant's `right` lines: one at least, and at most [`RIGHTS`]; each
+/// right once; the rights this reader knows in the catalogue's order and
+/// held to its rules -- none on nothing, `full` on the whole project and
+/// alone, beside no other line, known or not (decision 0096, which every
+/// catalogue keeps, so that every reader refuses it alike) -- and the lines
+/// it does not know wherever they stand among them, as a later catalogue
+/// orders its own.
+fn rights(lines: &mut Lines<'_>) -> Result<Rights, Error> {
     let expected = "a right, `right <right>` and `machines` or `sites` and their names, one at \
                     least, each once and in the catalogue's order";
     let first = lines.next;
-    let mut grants = Vec::new();
-    while let Some(grant) = lines.optional("right", expected, right_of)? {
-        if grants.len() == RIGHTS {
+    let mut written = Vec::new();
+    while let Some(line) = lines.optional("right", expected, line_of)? {
+        if written.len() == RIGHTS {
             return Err(Error::Line {
                 line: lines.next,
                 expected,
             });
         }
-        grants.push(grant);
+        written.push(line);
     }
-    let written = grants.clone();
-    let rights = Grants::new(grants).map_err(|_| Error::Line {
+    let refused = || Error::Line {
         line: first + 1,
         expected,
-    })?;
-    if written.is_empty() || !rights.iter().eq(written.iter()) {
-        return Err(Error::Line {
-            line: first + 1,
-            expected,
-        });
+    };
+    let known = Grants::new(
+        written
+            .iter()
+            .filter_map(|line| match line {
+                Line::Known(grant) => Some(grant.clone()),
+                Line::Unknown(_) => None,
+            })
+            .collect(),
+    )
+    .map_err(|_| refused())?;
+    // Each right this reader knows, whatever its scope, in the catalogue's
+    // order; `full` on the whole project and the one line.
+    let catalogued: Vec<Right> = written
+        .iter()
+        .filter_map(|line| Right::read(line.right()))
+        .collect();
+    let mut unknown = BTreeSet::new();
+    let once = written
+        .iter()
+        .map(Line::right)
+        .filter(|right| Right::read(right).is_none())
+        .all(|right| unknown.insert(right));
+    if written.is_empty()
+        || !once
+        || !catalogued.is_sorted_by(|before, after| before < after)
+        || (catalogued.contains(&Right::Full) && (written.len() > 1 || !known.is_full()))
+    {
+        return Err(refused());
     }
-    Ok(rights)
+    Ok(Rights {
+        lines: written,
+        known,
+    })
 }
 
 /// A grant's lines and a renewal's after `replaces`: the person, the key,
 /// the day it expires on, its rights.
-fn granting(lines: &mut Lines<'_>) -> Result<(Person, PublicKey, Day, Grants), Error> {
+fn granting(lines: &mut Lines<'_>) -> Result<(Person, PublicKey, Day, Rights), Error> {
     let person = lines.required(
         "person",
         "the person, `person <32 hexadecimal digits>`",

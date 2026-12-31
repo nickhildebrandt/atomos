@@ -57,6 +57,7 @@ mod summary;
 pub mod timeline;
 pub mod vocabulary;
 
+use std::collections::BTreeSet;
 use std::io::{IsTerminal as _, Write as _};
 use std::path::Path;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError, Weak};
@@ -118,6 +119,9 @@ struct Shared {
     /// Where the answers are kept, where they are: on standard output
     /// where not.
     answers: Option<kept::Buffer>,
+    /// Every finding said once a run ([`Output::finding_once`]), by its
+    /// entry's identifier and its text.
+    said: Mutex<BTreeSet<(&'static str, String)>>,
 }
 
 /// Where the status and the answers go.
@@ -247,6 +251,7 @@ impl Output {
                 following: Mutex::new(Weak::new()),
                 timeline: OnceLock::new(),
                 answers,
+                said: Mutex::new(BTreeSet::new()),
             }),
         }
     }
@@ -393,6 +398,22 @@ impl Output {
     /// label.
     pub fn finding(&self, entry: &'static atomos_catalogue::Entry, text: &str) {
         self.labelled(&self.label(entry), &escaped(text));
+    }
+
+    /// One finding of the catalogue, as [`Output::finding`] says it, said
+    /// once a run however often the command comes to it: a fact of what it
+    /// reads, which a command that reads the same thing again would say
+    /// again -- the same text of the same entry, said already, is not.
+    pub fn finding_once(&self, entry: &'static atomos_catalogue::Entry, text: &str) {
+        let first = self
+            .shared
+            .said
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert((entry.id, text.to_owned()));
+        if first {
+            self.finding(entry, text);
+        }
     }
 
     /// The label of a finding of `entry`, in the colour of its kind.
@@ -1756,6 +1777,28 @@ mod tests {
              error[below-image-minimum]: memory\n  short\n\
              warning[root-over-ssh]: root\nerror: why\n\
              ALERT: blocked\n  until approved\n"
+        );
+    }
+
+    /// Verifies: decision 0154. Technique: partition. Oracle: specification.
+    ///
+    /// The same entry and text again, through a clone of the display too;
+    /// the same text of another entry; another text of the same entry: a
+    /// finding said once a run is said the first time alone, and one said
+    /// by [`Output::finding`] whenever it is.
+    #[test]
+    fn a_finding_said_once_a_run_is_said_the_first_time_alone() {
+        let (output, kept) = Output::kept(false);
+        output.finding_once(&MET, "the same");
+        output.clone().finding_once(&MET, "the same");
+        output.finding_once(&HELD, "the same");
+        output.finding_once(&MET, "another");
+        output.finding_once(&MET, "the same");
+        output.finding(&MET, "the same");
+        assert_eq!(
+            said(&kept),
+            "warning[not-kept]: the same\nwarning[root-over-ssh]: the same\n\
+             warning[not-kept]: another\nwarning[not-kept]: the same\n"
         );
     }
 

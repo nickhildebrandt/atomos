@@ -19,7 +19,7 @@
 use std::collections::BTreeMap;
 use std::fmt;
 
-use atomos_register::act::{self, Kind, Signed};
+use atomos_register::act::{self, Kind, Signed, Unknown};
 use atomos_register::checkpoint::{self, Head};
 use atomos_register::entry::Entry;
 use atomos_register::identity::{Id, Subject};
@@ -441,7 +441,8 @@ pub enum Enrolling {
 
 /// Whether `register`'s list lets `key` sign the admission of the machine
 /// at `place`: admitted, holding `enrol` there, and no other right
-/// anywhere (roadmap M8.14).
+/// anywhere (roadmap M8.14) -- a right this version does not know among
+/// them.
 ///
 /// # Errors
 ///
@@ -459,23 +460,24 @@ pub fn enrolling(register: &Register, key: &PublicKey, place: Place<'_>) -> Resu
             standing: listed.standing,
         });
     }
-    let beyond: Vec<&str> = listed
+    // A right this version does not know may be any right a later one
+    // grants: it counts beyond `enrol`, so that the rule fails closed.
+    let beyond: Vec<String> = listed
         .rights
+        .known()
         .iter()
         .filter(|grant| grant.right != Right::Enrol)
         .map(|grant| grant.right.word())
+        .chain(listed.rights.unknown().map(Unknown::right))
+        .map(|right| format!("`{right}`"))
         .collect();
     if !beyond.is_empty() {
         return Err(Enrolling::Beyond {
             fingerprint,
-            rights: beyond
-                .iter()
-                .map(|right| format!("`{right}`"))
-                .collect::<Vec<_>>()
-                .join(", "),
+            rights: beyond.join(", "),
         });
     }
-    if !listed.rights.on(place).holds(Right::Enrol) {
+    if !listed.rights.known().on(place).holds(Right::Enrol) {
         return Err(Enrolling::Elsewhere {
             fingerprint,
             machine: place.machine.to_owned(),

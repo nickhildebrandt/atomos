@@ -296,7 +296,14 @@ for an infrastructure machine. The plane writes no act; Identity's
 disabling of a person is a request that ends the person's sessions on the
 plane's own services and counts as no eye (Q-483). An act of a kind a
 reader does not know takes effect only under `full`, and never on an
-administrator's key, a recovery key or a plane instance.
+administrator's key, a recovery key or a plane instance. *Changed
+2026-12-30* (registerunknownright): a right or scope kind a reader does
+not know, in a grant, gives nothing, is named, and the rest of the
+register is read (the coordinator's ruling on finding unknownright-1,
+2026-12-29); a writer logs no act granting one; `full` beside any other
+line, a right the reader knows or not, is refused by every reader alike
+(0096; the coordinator, 2026-12-31, on the review of
+registerunknownright).
 
 **4. Every act counts only once the register has logged it, and the
 register logs only what a majority holds** (D-20261225-0437). The register

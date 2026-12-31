@@ -1,0 +1,18 @@
+atomos-register-act
+project office
+kind grant
+id 6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b
+subject administrator 82f6e4ff36f41cd35f2d0c364bf211da4ddc4a00a09410647e7c87c6be0bf7b2
+person 0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a
+key ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDog3yRrMfxmSl89kgWieoOl+KBHqaPj935N8EeQSjDi
+expires 2027-12-25
+right enrol machines gw nas
+right administer images laptops
+right lock sites berlin
+signature ed25519
+-----BEGIN SSH SIGNATURE-----
+U1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAgrrteQYkytiofIXgK1+jeb9oa/b
+4ESXbj+N2MOa4b2qMAAAAVYXRvbW9zLXJlZ2lzdGVyLWdyYW50AAAAAAAAAAZzaGE1MTIA
+AABTAAAAC3NzaC1lZDI1NTE5AAAAQGriZtM5m9YiB6mVBU2PIZgCg7LlSLydqpvdutB8ss
+gzAqNw/9fyO281ELWAbBy1fQOAsqzFCjlA936NjD+wiQg=
+-----END SSH SIGNATURE-----
