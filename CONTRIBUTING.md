@@ -14010,14 +14010,24 @@ keeps (the owner, 2026-12-23, D-20261223-0532; roadmap M24.47): its crates,
 no other crate of either graph may be. GPL-2.0-only joins no Apache-2.0
 code -- the GPL, version 2, takes in no licence with Apache-2.0's patent
 terms -- so the boundary is closed but for the shared parts (the owner,
-2026-12-30, D-20261230-0011-4, which amends D-20261223-0532):
+2026-12-30, D-20261230-0011-4, which amends D-20261223-0532) and, for the
+Shell's tests alone, atomos's test parts (the coordinator's ruling of
+2026-12-30 03:40, D-20261230-0340, which amends D-20261223-0532 for
+development edges):
 
 - **No crate of atomos links one of the Shell's, and the Shell links of
   atomos's only its shared parts** ("A shared part offered under MIT as
   well"), each permissive in its whole graph, by any edge -- normal, build
-  or development. What else both need is shared as data -- a file the
-  build reads, as the Shell reads `ci/release-identity.ere` -- or across a
-  process.
+  or development --, **and its tests atomos's test parts**,
+  `atomos-testkit` and `atomos-test-harness`, by a development edge alone,
+  as any crate's tests may: a development dependency is linked into the
+  crate's tests, benchmarks and examples alone, none of which an image
+  ships, and a test binary is conveyed to nobody -- as long as no test
+  binary, and no test image that carries one, leaves the project. A test
+  part as a normal or build dependency of a crate of the Shell's is
+  refused, as is any crate of atomos's that is no shared part. What else
+  both need is shared as data -- a file the build reads, as the Shell
+  reads `ci/release-identity.ere` -- or across a process.
 - **What the Shell links from crates.io has an alternative its licence
   takes in**: one of the permissive licences but Apache-2.0 and CC-BY-4.0,
   LGPL-2.1 (`-only`, `-or-later`), MPL-2.0, GPL-2.0 (`-only`,
@@ -14044,10 +14054,17 @@ terms -- so the boundary is closed but for the shared parts (the owner,
 **Enforcement:** the `deps` stage's graph job (`atomos-ci`'s
 `deps::licences`): a Shell crate under another licence, a crate outside it
 under GPL-2.0-only, an exception in `deny.toml` for another crate or
-licence, an edge across the boundary but the Shell's to a shared part, and a
-package the Shell links with no
-alternative its licence takes in. The libraries the built Shell needs are
-held by its own test, `atomos-aosh`'s `tests/linked_libraries.rs`.
+licence, an edge across the boundary but the Shell's to a shared part, or
+its development edge alone to a test part, and a package the Shell links
+with no alternative its licence takes in. The libraries the built Shell
+needs are held by its own test, `atomos-aosh`'s
+`tests/linked_libraries.rs`. The ruling's condition on the test parts --
+no test binary, and no test image that carries one, leaves the project
+-- is held where the project gives anything away, in the release's
+publish step, which proves of each file it publishes that it is no
+program built as a test and of each image that it carries no test
+section (the queued block publishedset; roadmap M24.114). A test image
+on the project's own test laptop does not leave the project.
 
 ## §11a What ranks above what
 

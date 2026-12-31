@@ -61,11 +61,15 @@
 //! 5. **The Shell's boundary**: no crate of atomos depends on one of the
 //!    Shell's, by any edge -- normal, build or development --, and a crate
 //!    of the Shell's on one of atomos's only where it is a shared part
-//!    (rule 4; D-20261230-0011-4 amends D-20261223-0532); a program of the
-//!    Shell links only code whose licence has an alternative GPL-2.0-only
-//!    can take in ([`joins_shell`], the table's column): Apache-2.0 joins
-//!    no GPL before version 3, so a crate under `MIT OR Apache-2.0` is
-//!    taken under MIT. `deny.toml`
+//!    (rule 4; D-20261230-0011-4 amends D-20261223-0532), by any edge, or
+//!    one of atomos's test parts ([`TEST_PARTS`]), by a development edge
+//!    alone: a development dependency is linked into the crate's tests,
+//!    benchmarks and examples alone, none of which an image ships, and a
+//!    test binary is conveyed to nobody (the coordinator's ruling
+//!    D-20261230-0340). A program of the Shell links only code whose
+//!    licence has an alternative GPL-2.0-only can take in ([`joins_shell`],
+//!    the table's column): Apache-2.0 joins no GPL before version 3, so a
+//!    crate under `MIT OR Apache-2.0` is taken under MIT. `deny.toml`
 //!    excepts the Shell's crates from its list for GPL-2.0-only alone, by
 //!    name, and nothing else.
 
@@ -112,6 +116,18 @@ pub const SHELL: &str = "GPL-2.0-only";
 
 /// The decision the Shell's licence and boundary are under.
 const BOUNDARY: &str = "D-20261223-0532";
+
+/// atomos's test parts, which any crate's tests may build on: a crate of
+/// the Shell's depends on them by a development edge alone ([`boundary`]).
+const TEST_PARTS: [&str; 2] = ["atomos-test-harness", "atomos-testkit"];
+
+/// The ruling the Shell's development edges to [`TEST_PARTS`] are under,
+/// the coordinator's of 2026-12-30: a development dependency is linked
+/// into a crate's tests, benchmarks and examples alone, none of which an
+/// image ships, and a test binary is conveyed to nobody, so the parts need
+/// no licence that joins the Shell's, as long as no test binary, and no
+/// test image that carries one, leaves the project.
+const UNCONVEYED: &str = "D-20261230-0340";
 
 /// Whether a program conveyed under GPL-2.0-only, the Shell's, may link
 /// code under `licence`: the table's own column, [`Licence::joins_gpl2`],
@@ -1000,13 +1016,20 @@ fn linked<'a>(metadata: &'a Metadata, root: &'a str) -> BTreeSet<&'a str> {
 }
 
 /// Every edge of `metadata` between a member of atomos's and one of the
-/// Shell's, either way and of any kind, into `found`, but an edge from the
-/// Shell to a shared part ([`SHARED`]): atomos links nothing of the Shell,
-/// and the Shell of atomos's only its shared parts, offered under MIT
-/// beside Apache-2.0 and held permissive in their whole graph
-/// (D-20261223-0532, as D-20261230-0011-4 amends it). A path between the
+/// Shell's, either way and of any kind, into `found`; a path between the
 /// two runs through such an edge, since no package outside the workspace
-/// depends on a member.
+/// depends on a member. Two edges from the Shell pass: one to a shared
+/// part ([`SHARED`]), of any kind, and one to a test part ([`TEST_PARTS`])
+/// declared as a development dependency alone. atomos links nothing of the
+/// Shell, and the Shell of atomos's only its shared parts, offered under
+/// MIT beside Apache-2.0 and held permissive in their whole graph
+/// (D-20261223-0532, as D-20261230-0011-4 amends it); its tests build on
+/// atomos's test parts as any crate's may, since a development dependency
+/// is linked into the crate's tests, benchmarks and examples alone, none of
+/// which an image ships, and a test binary is conveyed to nobody (the
+/// coordinator's ruling D-20261230-0340). An edge from the Shell to a test
+/// part that is no development edge alone is found with its own way out:
+/// declare the test part under `[dev-dependencies]` alone.
 fn boundary(workspace: &str, metadata: &Metadata, found: &mut Vec<String>) {
     for node in metadata
         .resolve
@@ -1025,11 +1048,22 @@ fn boundary(workspace: &str, metadata: &Metadata, found: &mut Vec<String>) {
             let Some(to) = metadata.package(&edge.pkg) else {
                 continue;
             };
-            let shared = is_shell(&from.name) && to.license.as_deref() == Some(SHARED);
-            if is_shell(&from.name) != is_shell(&to.name) && !shared {
+            let (dependent, dependency) = (from.name.as_str(), to.name.as_str());
+            let shared = to.license.as_deref() == Some(SHARED);
+            let test_part = TEST_PARTS.contains(&dependency);
+            let developing = test_part && !edge.is_built_in();
+            let admitted = is_shell(dependent) && (shared || developing);
+            if is_shell(dependent) == is_shell(dependency) || admitted {
+                continue;
+            }
+            if is_shell(dependent) && test_part {
                 found.push(format!(
-                    "{workspace}: {} depends on {}, across the atomos Shell's licence boundary: no crate of atomos links one of the Shell's, and the Shell of atomos's only its shared parts, offered under {SHARED}; share what else both need as data or across a process ({BOUNDARY}, {OFFERED})",
-                    from.name, to.name
+                    "{workspace}: {dependent} depends on {dependency} as more than a development dependency, across the atomos Shell's licence boundary: the Shell's tests take atomos's test parts by a development edge alone, which links them into its tests, benchmarks and examples alone, none of which an image ships, and a test binary is conveyed to nobody; declare {dependency} under [dev-dependencies] alone ({BOUNDARY}, {UNCONVEYED})"
+                ));
+            } else {
+                found.push(format!(
+                    "{workspace}: {dependent} depends on {dependency}, across the atomos Shell's licence boundary: no crate of atomos links one of the Shell's, and the Shell of atomos's only its shared parts, offered under {SHARED}, and, for its tests, atomos's test parts, {}, as development dependencies alone; share what else both need as data or across a process ({BOUNDARY}, {OFFERED}, {UNCONVEYED})",
+                    TEST_PARTS.join(" and ")
                 ));
             }
         }
@@ -1309,22 +1343,33 @@ mod tests {
                     .iter()
                     .map(|(name, ..)| Node {
                         id: (*name).to_owned(),
-                        deps: edges
-                            .iter()
-                            .filter(|(parent, ..)| parent == name)
-                            .map(|(_, child, kind)| Edge {
-                                pkg: (*child).to_owned(),
-                                name: (*child).to_owned(),
-                                dep_kinds: vec![Declared {
-                                    kind: kind.map(str::to_owned),
-                                }],
-                            })
-                            .collect(),
+                        deps: resolved(name, edges),
                         features: Vec::new(),
                     })
                     .collect(),
             },
         }
+    }
+
+    /// The edges of `edges` from the package `parent`, as Cargo resolves
+    /// them: one edge for each package depended on, with every kind it is
+    /// declared under, in the order the case first names each.
+    fn resolved(parent: &str, edges: &[To<'_>]) -> Vec<Edge> {
+        let mut resolved: Vec<Edge> = Vec::new();
+        for (_, child, kind) in edges.iter().filter(|(dependent, ..)| *dependent == parent) {
+            let declared = Declared {
+                kind: kind.map(str::to_owned),
+            };
+            match resolved.iter_mut().find(|edge| edge.pkg == *child) {
+                Some(edge) => edge.dep_kinds.push(declared),
+                None => resolved.push(Edge {
+                    pkg: (*child).to_owned(),
+                    name: (*child).to_owned(),
+                    dep_kinds: vec![declared],
+                }),
+            }
+        }
+        resolved
     }
 
     /// The policy as `deny.toml` says it: the table's list, no exception,
@@ -1852,7 +1897,7 @@ mod tests {
             &[("tool", "atomos-aosh-part", Some("dev"))],
             &["tool", "atomos-aosh-part"],
             &[
-                "case: tool depends on atomos-aosh-part, across the atomos Shell's licence boundary: no crate of atomos links one of the Shell's, and the Shell of atomos's only its shared parts, offered under MIT OR Apache-2.0; share what else both need as data or across a process (D-20261223-0532, D-20261230-0011-4)",
+                "case: tool depends on atomos-aosh-part, across the atomos Shell's licence boundary: no crate of atomos links one of the Shell's, and the Shell of atomos's only its shared parts, offered under MIT OR Apache-2.0, and, for its tests, atomos's test parts, atomos-test-harness and atomos-testkit, as development dependencies alone; share what else both need as data or across a process (D-20261223-0532, D-20261230-0011-4, D-20261230-0340)",
             ],
             &[],
         ),
@@ -1865,7 +1910,98 @@ mod tests {
             &[("atomos-aosh", "kit", Some("build"))],
             &["atomos-aosh", "kit"],
             &[
-                "case: atomos-aosh depends on kit, across the atomos Shell's licence boundary: no crate of atomos links one of the Shell's, and the Shell of atomos's only its shared parts, offered under MIT OR Apache-2.0; share what else both need as data or across a process (D-20261223-0532, D-20261230-0011-4)",
+                "case: atomos-aosh depends on kit, across the atomos Shell's licence boundary: no crate of atomos links one of the Shell's, and the Shell of atomos's only its shared parts, offered under MIT OR Apache-2.0, and, for its tests, atomos's test parts, atomos-test-harness and atomos-testkit, as development dependencies alone; share what else both need as data or across a process (D-20261223-0532, D-20261230-0011-4, D-20261230-0340)",
+            ],
+            &[],
+        ),
+        (
+            "the Shell's tests on atomos's test parts, by development edges alone",
+            &[
+                ("atomos-aosh", SHELL, "bin", None),
+                ("atomos-aosh-part", SHELL, "lib", None),
+                ("atomos-testkit", ATOMOS, "lib", None),
+                ("atomos-test-harness", ATOMOS, "lib", None),
+            ],
+            &[
+                ("atomos-aosh", "atomos-aosh-part", None),
+                ("atomos-aosh", "atomos-testkit", Some("dev")),
+                ("atomos-aosh-part", "atomos-test-harness", Some("dev")),
+            ],
+            &[
+                "atomos-aosh",
+                "atomos-aosh-part",
+                "atomos-testkit",
+                "atomos-test-harness",
+            ],
+            &[],
+            &[],
+        ),
+        (
+            "the Shell linking atomos's test kit by a normal edge",
+            &[
+                ("atomos-aosh", SHELL, "bin", None),
+                ("atomos-testkit", ATOMOS, "lib", None),
+            ],
+            &[("atomos-aosh", "atomos-testkit", None)],
+            &["atomos-aosh", "atomos-testkit"],
+            &[
+                "case: atomos-aosh depends on atomos-testkit as more than a development dependency, across the atomos Shell's licence boundary: the Shell's tests take atomos's test parts by a development edge alone, which links them into its tests, benchmarks and examples alone, none of which an image ships, and a test binary is conveyed to nobody; declare atomos-testkit under [dev-dependencies] alone (D-20261223-0532, D-20261230-0340)",
+            ],
+            &[],
+        ),
+        (
+            "the Shell's build script depending on atomos's test harness",
+            &[
+                ("atomos-aosh", SHELL, "bin", None),
+                ("atomos-test-harness", ATOMOS, "lib", None),
+            ],
+            &[("atomos-aosh", "atomos-test-harness", Some("build"))],
+            &["atomos-aosh", "atomos-test-harness"],
+            &[
+                "case: atomos-aosh depends on atomos-test-harness as more than a development dependency, across the atomos Shell's licence boundary: the Shell's tests take atomos's test parts by a development edge alone, which links them into its tests, benchmarks and examples alone, none of which an image ships, and a test binary is conveyed to nobody; declare atomos-test-harness under [dev-dependencies] alone (D-20261223-0532, D-20261230-0340)",
+            ],
+            &[],
+        ),
+        (
+            "the Shell depending on atomos's test kit as a normal and a development dependency at once",
+            &[
+                ("atomos-aosh", SHELL, "bin", None),
+                ("atomos-testkit", ATOMOS, "lib", None),
+            ],
+            &[
+                ("atomos-aosh", "atomos-testkit", Some("dev")),
+                ("atomos-aosh", "atomos-testkit", None),
+            ],
+            &["atomos-aosh", "atomos-testkit"],
+            &[
+                "case: atomos-aosh depends on atomos-testkit as more than a development dependency, across the atomos Shell's licence boundary: the Shell's tests take atomos's test parts by a development edge alone, which links them into its tests, benchmarks and examples alone, none of which an image ships, and a test binary is conveyed to nobody; declare atomos-testkit under [dev-dependencies] alone (D-20261223-0532, D-20261230-0340)",
+            ],
+            &[],
+        ),
+        (
+            "the Shell's tests on a crate of atomos's that is no test part",
+            &[
+                ("atomos-aosh-part", SHELL, "lib", None),
+                ("kit", ATOMOS, "lib", None),
+            ],
+            &[("atomos-aosh-part", "kit", Some("dev"))],
+            &["atomos-aosh-part", "kit"],
+            &[
+                "case: atomos-aosh-part depends on kit, across the atomos Shell's licence boundary: no crate of atomos links one of the Shell's, and the Shell of atomos's only its shared parts, offered under MIT OR Apache-2.0, and, for its tests, atomos's test parts, atomos-test-harness and atomos-testkit, as development dependencies alone; share what else both need as data or across a process (D-20261223-0532, D-20261230-0011-4, D-20261230-0340)",
+            ],
+            &[],
+        ),
+        (
+            "a crate of atomos's depending on a crate of the Shell's under a shared part's licence",
+            &[
+                ("tool", ATOMOS, "bin", None),
+                ("atomos-aosh-part", SHARED, "lib", None),
+            ],
+            &[("tool", "atomos-aosh-part", None)],
+            &["tool", "atomos-aosh-part"],
+            &[
+                "case: atomos-aosh-part is licensed \"MIT OR Apache-2.0\": a crate of the atomos Shell is GPL-2.0-only, fish's licence, which the Shell keeps (D-20261223-0532)",
+                "case: tool depends on atomos-aosh-part, across the atomos Shell's licence boundary: no crate of atomos links one of the Shell's, and the Shell of atomos's only its shared parts, offered under MIT OR Apache-2.0, and, for its tests, atomos's test parts, atomos-test-harness and atomos-testkit, as development dependencies alone; share what else both need as data or across a process (D-20261223-0532, D-20261230-0011-4, D-20261230-0340)",
             ],
             &[],
         ),
