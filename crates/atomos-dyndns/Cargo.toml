@@ -70,8 +70,6 @@ atomos-uri = { workspace = true }
 # What the program says to `--version`, as every atomos program says it
 # (decision 0068).
 atomos-version = { workspace = true }
-netlink-packet-core = { workspace = true }
-netlink-packet-route = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

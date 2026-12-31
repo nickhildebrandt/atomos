@@ -23,7 +23,7 @@ use atomos_netlink::nl80211::{self, ExtendedFeature, InterfaceType, Nl80211};
 fn exercise(data: &[u8]) {
     let mut requests = Requests::default();
     let asked = nl80211::wiphys().expect("a request").to(0x15);
-    let mut answer = requests.framed(asked, 0).answer();
+    let mut answer = requests.framed(&asked, 0).answer();
     let mut said: Vec<Nl80211> = Vec::new();
     if answer
         .read(data, |message: Generic<Nl80211>| said.push(message.message))

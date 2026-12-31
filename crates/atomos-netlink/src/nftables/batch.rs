@@ -44,14 +44,13 @@
 
 use std::fmt;
 
-use netlink_packet_core::{NLM_F_ACK, NLM_F_CREATE, NLM_F_REQUEST, NLMSG_ERROR, NetlinkBuffer};
-
 use super::sets::{self, Element, Set};
 use super::{
     FLAGS, NAME, NEW_SET, NEW_SET_ELEMENT, NEW_TABLE, OWNED, PERSIST, SUBSYSTEM, TableName,
 };
 use crate::attributes::{NESTED, Overlong, Writer};
-use crate::{Error, Heard, Requests};
+use crate::flags::{ACKNOWLEDGE, CREATE, REQUEST};
+use crate::{CONTROL_ERROR, Error, Heard, Requests};
 
 /// `NFNL_MSG_BATCH_BEGIN` and `NFNL_MSG_BATCH_END`.
 const BATCH_BEGIN: u16 = 0x10;
@@ -60,9 +59,6 @@ const BATCH_END: u16 = 0x11;
 /// `NFT_MSG_DELSETELEM` and `NFT_MSG_DESTROYSETELEM`.
 const DELETE_SET_ELEMENT: u16 = SUBSYSTEM | 0x0e;
 const DESTROY_SET_ELEMENT: u16 = SUBSYSTEM | 0x1e;
-
-/// The size of a netlink message's header.
-const HEADER: usize = 16;
 
 /// The most bytes of elements one message's list holds: an attribute's
 /// sixteen-bit length, less the list's own header.
@@ -171,7 +167,7 @@ impl<'a> Batch<'a> {
         frame(
             &mut self.bytes,
             message_type,
-            NLM_F_REQUEST | NLM_F_ACK | flags,
+            REQUEST | ACKNOWLEDGE | flags,
             sequence,
             [family, 0, 0, 0],
             attributes,
@@ -200,7 +196,7 @@ impl<'a> Batch<'a> {
         let attributes = writer.bytes()?;
         self.change(
             NEW_TABLE,
-            NLM_F_CREATE,
+            CREATE,
             table.family.number(),
             &attributes,
             Change::Table(name.to_owned()),
@@ -228,7 +224,7 @@ impl<'a> Batch<'a> {
         let attributes = writer.bytes()?;
         self.change(
             NEW_SET,
-            NLM_F_CREATE,
+            CREATE,
             table.family.number(),
             &attributes,
             Change::Set(set.name.clone()),
@@ -250,7 +246,7 @@ impl<'a> Batch<'a> {
         elements: &[Element],
     ) -> Result<&mut Self, Unwritable> {
         self.elements(
-            (NEW_SET_ELEMENT, NLM_F_CREATE),
+            (NEW_SET_ELEMENT, CREATE),
             table,
             set,
             elements,
@@ -369,8 +365,9 @@ fn list_head(table: &TableName, set: &str) -> Result<Writer, Unwritable> {
     Ok(writer)
 }
 
-/// A message appended to `bytes`: its header -- its length, type, flags,
-/// sequence and no port --, then `generic` and `attributes`.
+/// A message appended to `bytes`, as the one framing lays it out
+/// ([`crate::frame`]): its header -- its length, type, flags, sequence and
+/// no port --, then `generic` and `attributes`, padded to four bytes.
 fn frame(
     bytes: &mut Vec<u8>,
     message_type: u16,
@@ -379,16 +376,8 @@ fn frame(
     generic: [u8; 4],
     attributes: &[u8],
 ) {
-    let length = HEADER + generic.len() + attributes.len();
-    bytes.extend_from_slice(&u32::try_from(length).unwrap_or(u32::MAX).to_ne_bytes());
-    bytes.extend_from_slice(&message_type.to_ne_bytes());
-    bytes.extend_from_slice(&flags.to_ne_bytes());
-    bytes.extend_from_slice(&sequence.to_ne_bytes());
-    bytes.extend_from_slice(&0_u32.to_ne_bytes());
-    bytes.extend_from_slice(&generic);
-    bytes.extend_from_slice(attributes);
-    // Attributes end on four bytes: so does the message.
-    bytes.resize(bytes.len().next_multiple_of(4), 0);
+    let payload = [&generic[..], attributes].concat();
+    bytes.extend_from_slice(&crate::frame(message_type, flags, sequence, &payload));
 }
 
 /// A batch's beginning or end: `nfgenmsg` naming `nf_tables` as the
@@ -398,7 +387,7 @@ fn frame_control(bytes: &mut Vec<u8>, message_type: u16, sequence: u32) {
     frame(
         bytes,
         message_type,
-        NLM_F_REQUEST,
+        REQUEST,
         sequence,
         [0, 0, subsystem[0], subsystem[1]],
         &[],
@@ -524,18 +513,13 @@ impl Commit {
     /// privilege, its commit --, and for bytes that are no netlink message
     /// or a message of the batch's numbers that is no acknowledgement.
     pub fn read(&mut self, datagram: &[u8]) -> Result<Heard, Refused> {
-        let mut rest = datagram;
-        while !rest.is_empty() {
-            let buffer =
-                NetlinkBuffer::new_checked(rest).map_err(|_| Refused::Whole(Error::Undecodable))?;
-            let length = buffer.length() as usize;
-            let (sequence, message_type, flags) = (
-                buffer.sequence_number(),
-                buffer.message_type(),
-                buffer.flags(),
-            );
-            let payload = rest.get(HEADER..length).unwrap_or_default();
-            rest = rest.get(length.next_multiple_of(4)..).unwrap_or_default();
+        for framed in crate::messages(datagram) {
+            let crate::Framed {
+                message_type,
+                flags,
+                sequence,
+                payload,
+            } = framed.map_err(Refused::Whole)?;
             let change = self
                 .changes
                 .iter()
@@ -543,7 +527,7 @@ impl Commit {
             if change.is_none() && sequence != self.begin {
                 continue;
             }
-            let code = (message_type == NLMSG_ERROR)
+            let code = (message_type == CONTROL_ERROR)
                 .then(|| payload.first_chunk::<4>().copied())
                 .flatten()
                 .map(i32::from_ne_bytes)
@@ -581,11 +565,11 @@ impl Commit {
 #[cfg(test)]
 mod tests {
 
-    use netlink_packet_core::{NLM_F_ACK, NLM_F_CREATE, NLM_F_REQUEST};
     use proptest::prelude::{any, proptest};
 
     use super::{Batch, Change, MOST_LIST, Ownership, Refused, Transaction, Unwritable};
     use crate::attributes;
+    use crate::flags::{ACKNOWLEDGE, CREATE, REQUEST};
     use crate::nftables::sets::{Element, Field, Flags, Key, Refusal, Set};
     use crate::nftables::{TableFamily, TableName};
     use crate::{Error, Heard, Requests};
@@ -676,11 +660,11 @@ mod tests {
         let sequences = read.iter().map(|message| message.2).collect::<Vec<_>>();
         assert_eq!(sequences, [1, 2, 3, 4, 5]);
         for control in [&read[0], &read[4]] {
-            assert_eq!(control.1, NLM_F_REQUEST);
+            assert_eq!(control.1, REQUEST);
             assert_eq!(control.3, [0, 0, 0, 10]);
         }
         for change in &read[1..4] {
-            assert_eq!(change.1, NLM_F_REQUEST | NLM_F_ACK | NLM_F_CREATE);
+            assert_eq!(change.1, REQUEST | ACKNOWLEDGE | CREATE);
             assert_eq!(&change.3[..4], [1, 0, 0, 0]);
         }
         let table = attributes::by_kind(&read[1].3[4..]).expect("attributes");
@@ -759,7 +743,7 @@ mod tests {
             .expect("flushed");
         let read = messages(batch.ended().bytes());
         assert_eq!(read[1].0, 0x0a1e);
-        assert_eq!(read[1].1, NLM_F_REQUEST | NLM_F_ACK);
+        assert_eq!(read[1].1, REQUEST | ACKNOWLEDGE);
         assert_eq!(read[2].0, 0x0a0e);
         let flushed = attributes::by_kind(&read[2].3[4..]).expect("attributes");
         assert!(!flushed.contains_key(&3));

@@ -7,9 +7,10 @@
 
 use std::os::fd::{AsFd, OwnedFd};
 
+use atomos_netlink::flags::DUMP;
 use atomos_netlink::nftables::batch::{Batch, Refused};
 use atomos_netlink::nftables::{NfTables, Table, TableFamily, TableName, Tables};
-use atomos_netlink::{Heard, NLM_F_DUMP, Requests};
+use atomos_netlink::{Heard, Requests};
 use atomos_syscall::net::netlink::{NETFILTER, SocketAddrNetlink, Switch};
 use atomos_syscall::net::{RecvFlags, Waiting};
 
@@ -39,7 +40,7 @@ pub(crate) fn socket() -> OwnedFd {
 )]
 pub(crate) fn tables() -> Vec<Table> {
     let socket = socket();
-    let request = Requests::default().framed(Tables, NLM_F_DUMP);
+    let request = Requests::default().framed(&Tables, DUMP);
     atomos_syscall::net::sendto(&socket, request.bytes(), &SocketAddrNetlink::new(0, 0))
         .expect("sent");
     let mut answer = request.answer();
