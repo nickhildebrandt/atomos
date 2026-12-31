@@ -37,6 +37,7 @@ use atomos_journal::Priority;
 use atomos_journal::message::shell::{SHELL_APP_NOT_STARTED, SHELL_OVERVIEW_SEARCH_ENTERED};
 use atomos_shell_model::desktop::Area;
 use atomos_shell_model::overview;
+use atomos_shell_model::search::DefaultResult;
 use glib::subclass::prelude::*;
 use gtk::gdk;
 use gtk::prelude::*;
@@ -281,21 +282,42 @@ impl Overview {
         }
     }
 
-    /// Opens what is marked first: the first app found, else the first
-    /// result of the first provider's section; with nothing found,
-    /// nothing.
+    /// Opens what is marked first, the search's default result, by the act
+    /// a click on it runs: the first app found, else the first result of
+    /// the first provider's section; with nothing found, nothing.
     fn open_first(&self) {
-        if self.state().results().n_items() > 0 {
-            let _ = self.activate_action("overview.activate-result", Some(&0_u32.to_variant()));
-        } else if let Some(first) = self
-            .state()
-            .provided()
-            .sections()
-            .item(0)
-            .and_downcast::<SearchSection>()
-        {
-            self.open_result(&first.provider(), Some(0));
+        match self.default_result() {
+            Some(DefaultResult::App) => {
+                let _ = self.activate_action("overview.activate-result", Some(&0_u32.to_variant()));
+            }
+            Some(DefaultResult::First(provider)) => self.open_result(&provider.bus_name, Some(0)),
+            None => {}
         }
+    }
+
+    /// The search's default result, which Return opens and the overview
+    /// marks: the first app found, else the first result of the first
+    /// provider's section shown, as the search's state answers
+    /// ([`atomos_shell_model::search::Search::default_result`]).
+    fn default_result(&self) -> Option<DefaultResult> {
+        let state = self.state();
+        state
+            .provided()
+            .default_result(state.results().n_items() > 0)
+    }
+
+    /// Whether `default` is the first result of `section`.
+    fn is_first_of(default: Option<&DefaultResult>, section: &SearchSection) -> bool {
+        match default {
+            Some(DefaultResult::First(provider)) => provider.bus_name == section.provider(),
+            Some(DefaultResult::App) | None => false,
+        }
+    }
+
+    /// Whether the first result of `section` is the search's default
+    /// result.
+    pub(super) fn holds_default(&self, section: &SearchSection) -> bool {
+        Self::is_first_of(self.default_result().as_ref(), section)
     }
 
     /// A launch's failure the overview said, carried over the leaving: one
@@ -698,10 +720,12 @@ impl Overview {
         state.leave_overview();
     }
 
-    /// Marks the first result of the first provider's section, alone, as
-    /// what Enter opens where no app was found ([`DEFAULT_RESULT`]).
+    /// Marks the first result of the section that holds the search's
+    /// default result, alone, as what Enter opens where no app was found
+    /// ([`DEFAULT_RESULT`]).
     pub(super) fn mark_first_result(&self) {
-        let none_found = self.state().results().n_items() == 0;
+        let default = self.default_result();
+        let provided = self.state().provided().sections();
         let sections = &self.imp().sections;
         let mut at = 0;
         while let Some(row) = sections.row_at_index(at) {
@@ -710,8 +734,12 @@ impl Overview {
                 .and_then(|content| content.last_child())
                 .and_downcast::<gtk::ListBox>()
                 .and_then(|results| results.row_at_index(0));
+            let section = u32::try_from(at)
+                .ok()
+                .and_then(|at| provided.item(at))
+                .and_downcast::<SearchSection>();
             if let Some(first) = first {
-                if at == 0 && none_found {
+                if section.is_some_and(|section| Self::is_first_of(default.as_ref(), &section)) {
                     first.add_css_class(DEFAULT_RESULT);
                 } else {
                     first.remove_css_class(DEFAULT_RESULT);

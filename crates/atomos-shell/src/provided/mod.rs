@@ -34,7 +34,7 @@ use atomos_shell_interface::interface::ITEMS_CHANGED;
 use atomos_shell_interface::items;
 use atomos_shell_model::clock::{self, Format};
 use atomos_shell_model::provided::{self, Action, Item, Kind, Provider, Time};
-use atomos_shell_model::search::Query;
+use atomos_shell_model::search::{DefaultResult, Query};
 use atomos_syscall::time::ClockId;
 use gio::prelude::*;
 use glib::subclass::prelude::*;
@@ -529,6 +529,14 @@ impl Provided {
         let sections = &self.imp().sections;
         let at = u32::try_from(at).map_or(sections.n_items(), |at| at.min(sections.n_items()));
         sections.insert(at, section);
+    }
+
+    /// The result Return opens, `apps_found` whether the overview's search
+    /// found an app: the search's state answers
+    /// ([`Search::default_result`](atomos_shell_model::search::Search::default_result)).
+    #[must_use]
+    pub fn default_result(&self, apps_found: bool) -> Option<DefaultResult> {
+        self.imp().search.borrow().default_result(apps_found)
     }
 
     /// Opens a result of `section` in its provider, or with no result the

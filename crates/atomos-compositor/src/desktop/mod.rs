@@ -1642,11 +1642,12 @@ impl Desktop {
             colour: translucent(BACKDROP, progress),
         });
         // The workspace grows from the work area, as gnome-shell's from its
-        // box in the hidden state (`_computeWorkspacesBoxForState`).
+        // box in the hidden state (`_computeWorkspacesBoxForState`), and
+        // fades with its windows while the search shows its results.
         let card = between(self.work_area(), self.overview_card(), progress);
         placed.push(Placed::Fill {
             rect: card,
-            colour: crate::paint::BACKGROUND,
+            colour: translucent(crate::paint::BACKGROUND, self.overview_windows_shown()),
         });
         let active = self.management.workspaces.active();
         let highlighted = self.management.overview.highlighted.as_ref();
