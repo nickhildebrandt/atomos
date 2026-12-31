@@ -1015,8 +1015,9 @@ atomos-ledger = { path = "../crates/atomos-ledger" }
 # (`read_crlite_filter`, `read_revocation_list`, `read_revocation_project`;
 # decision 0415).
 atomos-revocation = { path = "../crates/atomos-revocation" }
-# The admission register's acts, its log's entries and its checkpoints
-# (`read_register_act`, `read_register_checkpoint`, decision 0379).
+# The admission register's log's entries and its checkpoints
+# (`read_register_entry`, `read_register_checkpoint`, decision 0379); its
+# acts are statements of the one form (`read_statement`).
 atomos-register = { path = "../crates/atomos-register" }
 # The image's secret bundle and its contents, as atomos Setup reads them
 # (`read_secret_bundle`, roadmap M8.14).
@@ -1024,9 +1025,10 @@ atomos-secret-bundle = { path = "../crates/atomos-secret-bundle" }
 # The release index and its timestamp, each note's text read
 # (`read_release_index`, roadmap M24.7).
 atomos-release-index = { path = "../crates/atomos-release-index" }
-# The one statement form every ledger keeps (`read_statement`), and an
-# entry of the project ledger read and judged (`read_project_entry`,
-# decision 0349).
+# The one statement form every signed text of atomos keeps -- a ledger's
+# entry, a register's act, an update's manifest -- (`read_statement`,
+# `separate_signed_statement`), and an entry of the project ledger read and
+# judged (`read_project_entry`, decision 0349).
 atomos-statement = { path = "../crates/atomos-statement" }
 atomos-project-ledger = { path = "../crates/atomos-project-ledger" }
 # A tree of the project store, read in its one encoding (`read_store_tree`,
@@ -3799,8 +3801,8 @@ name = "check_openssh_private_key"
 path = "targets/check_openssh_private_key.rs"
 
 [[bin]]
-name = "read_register_act"
-path = "targets/read_register_act.rs"
+name = "read_register_entry"
+path = "targets/read_register_entry.rs"
 
 [[bin]]
 name = "read_register_checkpoint"
