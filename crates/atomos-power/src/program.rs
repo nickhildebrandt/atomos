@@ -100,7 +100,7 @@ use atomos_journal::Priority;
 use atomos_journal::notify::Supervisor;
 use atomos_serving::{Ended, Served, Serving};
 use atomos_syscall::net::Waiting as Blocking;
-use atomos_syscall::net::netlink::uevent::{self, Announcement, Heard};
+use atomos_syscall::net::netlink::uevent::{self, Matcher, Unheard};
 use atomos_syscall::time::{
     ClockId, Itimerspec, TimerfdClockId, TimerfdFlags, TimerfdTimerFlags, Timespec,
 };
@@ -234,12 +234,10 @@ pub enum Error {
     Loop(#[from] atomos_serving::Error),
 }
 
-/// Whether an announcement of the kernel's is of a power supply's: only
-/// those make the supplies be read again.
-#[must_use]
-pub fn names_a_supply(announcement: &Announcement<'_>) -> bool {
-    announcement.subsystem() == b"power_supply"
-}
+/// The kernel's announcements that make the supplies be read again: a
+/// power supply's, and no other -- the kernel keeps no other on the
+/// service's socket.
+pub const SUPPLIES: Matcher<'static> = Matcher::Subsystem(&[b"power_supply"]);
 
 /// The kernel's announcements of its devices -- a power supply plugged,
 /// unplugged, charged -- on a socket of their own, and a timer of its boot
@@ -257,15 +255,15 @@ pub struct Kernel {
 }
 
 impl Kernel {
-    /// Listening to the kernel's announcements: a netlink socket of
-    /// `NETLINK_KOBJECT_UEVENT` in the kernel's group, which a process
-    /// without privilege may join.
+    /// Listening to the kernel's announcements of [`SUPPLIES`]: a netlink
+    /// socket of `NETLINK_KOBJECT_UEVENT` in the kernel's group, which a
+    /// process without privilege may join.
     ///
     /// # Errors
     ///
     /// [`Error::Listen`], where the kernel refuses.
     pub fn open() -> Result<Self, Error> {
-        let socket = uevent::listen(Blocking::Returns).map_err(Error::Listen)?;
+        let socket = uevent::listen(Blocking::Returns, &SUPPLIES).map_err(Error::Listen)?;
         Self::over(socket)
     }
 
@@ -286,16 +284,23 @@ impl Kernel {
     }
 
     /// Every announcement waiting, read and passed over; whether one was
-    /// a supply's, or one was lost. The program installs no signal
-    /// handler, so that no call is interrupted (`EINTR`).
+    /// a supply's, or one was lost or could not be read -- a burst that ran
+    /// the socket's buffer over (`ENOBUFS`), as udev's coldplug makes one,
+    /// may have held a supply's. The program installs no signal handler,
+    /// so that no call is interrupted (`EINTR`).
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Ended`] where the socket ended, [`Error::Wait`] where it
+    /// could not be read.
     fn drained(&mut self) -> Result<bool, Error> {
-        let mut any = false;
-        while let Some(heard) =
-            uevent::receive(&self.announcements, &mut self.buffer).map_err(Error::Wait)?
-        {
-            any |= of_a_supply(&heard)?;
-        }
-        Ok(any)
+        let [supply] = uevent::drain(&self.announcements, &mut self.buffer, [&SUPPLIES]).map_err(
+            |unheard| match unheard {
+                Unheard::Ended => Error::Ended,
+                Unheard::Failed(errno) => Error::Wait(errno),
+            },
+        )?;
+        Ok(supply)
     }
 
     /// The boot clock's timer set to ring once `longest` has passed:
@@ -313,22 +318,6 @@ impl Kernel {
             },
         )
         .map_err(Error::Wait)
-    }
-}
-
-/// Whether what one read of the kernel's announcements heard may have been
-/// a supply's change: an announcement of one; and what was lost to a burst
-/// that ran the socket's buffer over (`ENOBUFS`, as udev's coldplug makes
-/// one) or could not be read, as one of them may have been.
-///
-/// # Errors
-///
-/// [`Error::Ended`] where the socket ended.
-fn of_a_supply(heard: &Heard<'_>) -> Result<bool, Error> {
-    match heard {
-        Heard::Announced(announcement) => Ok(names_a_supply(announcement)),
-        Heard::Refused(_) | Heard::Lost => Ok(true),
-        Heard::Ended => Err(Error::Ended),
     }
 }
 
@@ -1132,9 +1121,9 @@ mod tests {
     use std::os::unix::net::UnixDatagram;
 
     use atomos_journal::Priority;
-    use atomos_syscall::net::netlink::uevent::{self, Announcement, Heard, Refusal};
+    use atomos_syscall::net::netlink::uevent;
 
-    use super::{Error, Kernel, of_a_supply, told};
+    use super::{Error, Kernel, told};
     use crate::critical::{HOLD, Turn};
     use crate::supply::{Battery, Supply};
 
@@ -1155,17 +1144,28 @@ mod tests {
 
     #[test]
     fn a_lost_or_unread_announcement_makes_the_supplies_be_read_and_an_end_ends() {
+        let (sent, heard) = UnixDatagram::pair().expect("a pair of datagram sockets");
+        heard.set_nonblocking(true).expect("reads that do not wait");
+        let mut kernel = Kernel::over(OwnedFd::from(heard)).expect("a timer of the boot clock");
         let net =
             b"add@/devices/virtual/net/veth0\0ACTION=add\0DEVPATH=/devices/virtual/net/veth0\0\
                     SUBSYSTEM=net\0SEQNUM=4212\0";
-        let net = Announcement::read(net).expect("an announcement in the kernel's form");
-        assert!(matches!(of_a_supply(&Heard::Announced(net)), Ok(false)));
-        assert!(matches!(of_a_supply(&Heard::Lost), Ok(true)));
-        assert!(matches!(
-            of_a_supply(&Heard::Refused(Refusal::Header)),
-            Ok(true)
-        ));
-        assert!(matches!(of_a_supply(&Heard::Ended), Err(Error::Ended)));
+        sent.send(net).expect("an announcement sent");
+        assert!(matches!(kernel.drained(), Ok(false)));
+        // Longer than any announcement, and no announcement of the
+        // kernel's: either may have been a supply's.
+        sent.send(&vec![b'x'; uevent::LONGEST + 1]).expect("sent");
+        assert!(matches!(kernel.drained(), Ok(true)));
+        sent.send(b"libudev\0").expect("sent");
+        assert!(matches!(kernel.drained(), Ok(true)));
+        let (written, read) = std::os::unix::net::UnixStream::pair().expect("a pair");
+        written.shutdown(std::net::Shutdown::Write).expect("shut");
+        let mut ended = Kernel::over(OwnedFd::from(read)).expect("a timer of the boot clock");
+        assert!(matches!(ended.drained(), Err(Error::Ended)));
+        let (pipe, mut writer) = std::io::pipe().expect("a pipe");
+        std::io::Write::write_all(&mut writer, b"x").expect("written");
+        let mut piped = Kernel::over(OwnedFd::from(pipe)).expect("a timer of the boot clock");
+        assert!(matches!(piped.drained(), Err(Error::Wait(_))));
     }
 
     #[test]
