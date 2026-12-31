@@ -1532,16 +1532,19 @@ fn laid_around(
         &Layout {
             sector,
             guid: Guid::from_bytes(*b"atomos test disk"),
-            esp: Guid::from_bytes(*b"atomos test esp "),
-            uki,
-            beside: &beside,
-            system: Some(System {
-                image: &image,
-                verity: &verity,
-                held: atomos_image::verity::named(&cmdline, &verity)
-                    .unwrap_or_else(|| panic!("a command line that names its system: {cmdline}")),
-                version: &version,
-                loader: &loader,
+            boot: Some(atomos_image::disk::Boot {
+                esp: Guid::from_bytes(*b"atomos test esp "),
+                uki,
+                beside: &beside,
+                system: Some(System {
+                    image: &image,
+                    verity: &verity,
+                    held: atomos_image::verity::named(&cmdline, &verity).unwrap_or_else(|| {
+                        panic!("a command line that names its system: {cmdline}")
+                    }),
+                    version: &version,
+                    loader: &loader,
+                }),
             }),
             data: Vec::new(),
             // As large as a disk of atomos's is held to be (decision 0099).

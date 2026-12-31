@@ -202,6 +202,7 @@ fn assemble_one(
         backup: None,
         services: machine.services,
         vault: machine.vault,
+        boot: machine.boot,
         pools: machine.pools,
         retention: chosen.retention,
         file_cache: chosen.file_cache,
@@ -249,7 +250,26 @@ fn assemble_one(
     if many {
         nothing_of_one_in_a_class(path, &config)?;
     }
-    let mut config = config;
+    finished(
+        project,
+        (project_path, path),
+        entry,
+        config,
+        (derived, machine.written_empty),
+    )
+}
+
+/// `config`, the machine of `entry` assembled, finished: its settings
+/// derived, what the project gave it gathered, checked against both files,
+/// and named as a class where it is one -- `derived` what its networks took
+/// from the project, `written_empty` a field its file wrote empty.
+fn finished(
+    project: &Project,
+    (project_path, path): (&str, &str),
+    entry: &Entry,
+    mut config: Config,
+    (derived, written_empty): (Vec<FromTheProject>, Option<Box<Error>>),
+) -> Result<Config, Error> {
     config.derived_settings = guests::derived(project, entry, &config);
     let mut owned = from_the_project(&config);
     owned.extend(derived);
@@ -260,10 +280,10 @@ fn assemble_one(
         .map_err(|error| attributed(error, (project_path, path), &owned))?;
     // After the fields' own checks, which say more of an empty list they
     // require: what is left is a field nobody needed to write.
-    if let Some(empty) = machine.written_empty {
+    if let Some(empty) = written_empty {
         return Err(*empty);
     }
-    if many {
+    if entry.instances.value == Instances::Many {
         owned.push(named_as_a_class(&mut config, entry));
     }
     config.from_the_project = owned;

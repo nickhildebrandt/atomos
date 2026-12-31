@@ -13,6 +13,7 @@ mod common;
 
 mod authorities;
 mod bonds;
+mod boot;
 mod desktop;
 mod dns;
 mod dyndns;

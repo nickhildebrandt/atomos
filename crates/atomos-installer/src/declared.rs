@@ -40,6 +40,8 @@
 //! desktop
 //! uses <function,...>
 //! socket <name>
+//! boot <disks>
+//! boot-external
 //! pool <name> <disks> <least> <internal|external>
 //! ```
 //!
@@ -90,6 +92,16 @@
 //!   ([`atomos_hardware::fitness::Uses`]); and a `socket` line for each
 //!   socket it binds a wired network to, as it names it -- one word of
 //!   printable ASCII -- in its order, none twice (M8.46);
+//! - `boot`: how many disks the machine's boot set is -- `1`, `2` or `3`
+//!   ([`atomos_hardware::roles::Level`]): the disks its settings name in
+//!   `boot`, each laid out with the boot region, and every other disk the
+//!   settings name a pool's member alone;
+//! - `boot-external` where the configuration acknowledges
+//!   `boot-on-an-external-disk`: a disk of the boot set may be one anybody
+//!   can take out where it carries a member of a pool whose configuration
+//!   says `external: true`, the machine starting from that pool's disk by
+//!   design (the storage design's §3.4) -- without it, the boot set is
+//!   kept on the machine's own disks;
 //! - a `pool` line for each pool, in the order the configuration declares
 //!   them: its `<name>`, by the one grammar of the configuration's names --
 //!   lower-case letters, digits and hyphens, a letter first and no hyphen
@@ -111,10 +123,12 @@ use std::fmt::Write as _;
 use atomos_hardware::asked::Asked;
 use atomos_hardware::fitness::{Configuration, RULES, Uses};
 use atomos_hardware::judged::{Acknowledged, Dimension};
+use atomos_hardware::roles::Level;
 use atomos_settings::Naming;
 
-/// Where every image carries what it declares, under its root.
-pub const FILE: &str = "/usr/lib/atomos/installation";
+/// Where every image carries what it declares, under its root
+/// ([`atomos_hardware::requirements::DECLARED`]).
+pub const FILE: &str = atomos_hardware::requirements::DECLARED;
 
 /// What an image declares its installation is held to, and each pool it
 /// lays out.
@@ -137,6 +151,12 @@ pub struct Declared {
     pub acknowledged: Acknowledged,
     /// What the configuration says the hardware's rules apply by.
     pub configuration: Configuration,
+    /// How many disks carry the boot region.
+    pub boot: Level,
+    /// Whether a disk of the boot set may be one anybody can take out,
+    /// where it carries a member of a pool that says `external: true`: the
+    /// configuration acknowledges `boot-on-an-external-disk`.
+    pub external_boot: bool,
     /// The pools, in the order the configuration declares them.
     pub pools: Vec<Pool>,
 }
@@ -218,6 +238,10 @@ impl Declared {
         }
         for socket in &self.configuration.sockets {
             let _ = writeln!(out, "socket {socket}");
+        }
+        let _ = writeln!(out, "boot {}", self.boot.disks());
+        if self.external_boot {
+            out.push_str("boot-external\n");
         }
         for pool in &self.pools {
             let _ = writeln!(
@@ -363,22 +387,21 @@ pub fn read(text: &str) -> Result<Declared, Unread> {
         }
         sessions.push(session.to_owned());
     }
-    let keyed = lines.peek() == Some("keyed");
-    if keyed {
-        lines.next()?;
-    }
+    let keyed = optional(&mut lines, "keyed")?;
     let hardware = hardware(&mut lines)?;
     let acknowledged = acknowledged(&mut lines)?;
-    let microcode = lines.peek() == Some("microcode");
-    if microcode {
-        lines.next()?;
-    }
-    let desktop = lines.peek() == Some("desktop");
-    if desktop {
-        lines.next()?;
-    }
+    let microcode = optional(&mut lines, "microcode")?;
+    let desktop = optional(&mut lines, "desktop")?;
     let uses = uses(&mut lines)?;
     let sockets = sockets(&mut lines)?;
+    let boot = lines
+        .expected("`boot <disks>`")?
+        .strip_prefix("boot ")
+        .and_then(decimal)
+        .and_then(|disks| u32::try_from(disks).ok())
+        .and_then(Level::of)
+        .ok_or_else(|| lines.refused("not `boot <disks>`, the disks 1, 2 or 3"))?;
+    let external_boot = optional(&mut lines, "boot-external")?;
     let pools = pools(&mut lines)?;
     Ok(Declared {
         machine,
@@ -393,6 +416,8 @@ pub fn read(text: &str) -> Result<Declared, Unread> {
             uses,
             sockets,
         },
+        boot,
+        external_boot,
         pools,
     })
 }
@@ -517,6 +542,20 @@ fn sockets(lines: &mut Lines<'_>) -> Result<Vec<String>, Unread> {
         sockets.push(socket.to_owned());
     }
     Ok(sockets)
+}
+
+/// Whether the next of `lines` is `line`, a line the file may leave out,
+/// taken where it is.
+///
+/// # Errors
+///
+/// A line not ended.
+fn optional(lines: &mut Lines<'_>, line: &str) -> Result<bool, Unread> {
+    let there = lines.peek() == Some(line);
+    if there {
+        lines.next()?;
+    }
+    Ok(there)
 }
 
 /// The record of the hardware the configuration asks for: every line
@@ -682,7 +721,8 @@ pub(crate) mod tests {
     }
 
     /// A single machine `machine` whose vault no TPM opens, that
-    /// acknowledges nothing and asks what [`asked`] asks, of `pools`.
+    /// acknowledges nothing and asks what [`asked`] asks, of one boot disk
+    /// and `pools`.
     pub(crate) fn declared(machine: &str, pools: Vec<Pool>) -> Declared {
         Declared {
             machine: machine.to_owned(),
@@ -692,6 +732,8 @@ pub(crate) mod tests {
             hardware: asked(),
             acknowledged: Acknowledged::default(),
             configuration: Configuration::default(),
+            boot: atomos_hardware::roles::Level::Single,
+            external_boot: false,
             pools,
         }
     }
@@ -738,6 +780,8 @@ pub(crate) mod tests {
                     "a4:bb:6d:00:1f:02".to_owned(),
                 ],
             },
+            boot: atomos_hardware::roles::Level::Mirrored,
+            external_boot: true,
             ..declared(
                 "gw01",
                 vec![
@@ -751,8 +795,8 @@ pub(crate) mod tests {
              acknowledged memory\nacknowledged ports\nacknowledged processor-vulnerable\n\
              acknowledged device-without-driver 0000:03:00.0\nacknowledged device-without-driver \
              0000:04:00.0\nmicrocode\ndesktop\nuses wireless,sound\nsocket pci-0000:04:00.0\nsocket \
-             a4:bb:6d:00:1f:02\npool state 2 21474836480 internal\npool backup 1 536870912 \
-             external\n"
+             a4:bb:6d:00:1f:02\nboot 2\nboot-external\npool state 2 21474836480 internal\npool \
+             backup 1 536870912 external\n"
         );
         assert_eq!(declared.written(), text);
         assert_eq!(read(&text), Ok(declared.clone()));
@@ -761,7 +805,7 @@ pub(crate) mod tests {
         // A single machine without a pool, a session, a seal or an
         // acknowledgement: its name, its naming and the hardware alone.
         let alone = super::tests::declared("box", Vec::new());
-        let text = format!("machine box\nnaming itself\n{HARDWARE}");
+        let text = format!("machine box\nnaming itself\n{HARDWARE}boot 1\n");
         assert_eq!(alone.written(), text);
         assert_eq!(read(&text), Ok(alone));
     }
@@ -772,7 +816,7 @@ pub(crate) mod tests {
         // partition of each field's wrong forms, and boundary of the least
         // (64 MiB) and of the pool's name's length (32). Oracle: the
         // format's specification above.
-        let head = format!("machine gw01\nnaming itself\n{HARDWARE}");
+        let head = format!("machine gw01\nnaming itself\n{HARDWARE}boot 1\n");
         let good = format!("{head}pool data 1 67108864 internal\n");
         assert!(read(&good).is_ok());
         for (pool, problem) in [
@@ -808,12 +852,12 @@ pub(crate) mod tests {
             else {
                 panic!("{text:?} was read");
             };
-            assert_eq!(line, 7, "{text:?}");
+            assert_eq!(line, 8, "{text:?}");
             assert!(said.contains(problem), "{text:?}: {said}");
         }
         let twice = read(&format!("{good}pool data 1 67108864 internal\n"));
         assert!(
-            matches!(&twice, Err(Unread { line: 8, problem }) if problem.contains("declared twice")),
+            matches!(&twice, Err(Unread { line: 9, problem }) if problem.contains("declared twice")),
             "{twice:?}"
         );
         let longest = "a".repeat(32);
@@ -823,7 +867,7 @@ pub(crate) mod tests {
             .expect_err("short")
             .to_string();
         assert!(
-            said.starts_with("/usr/lib/atomos/installation, line 7: "),
+            said.starts_with("/usr/lib/atomos/installation, line 8: "),
             "{said}"
         );
     }
@@ -935,7 +979,8 @@ pub(crate) mod tests {
     /// Verifies: M4.202. Technique: partition. Oracle: specification.
     ///
     /// What the hardware's rules judge by, `microcode` then `desktop`, each
-    /// once and in its order, or the file refused at the line out of it.
+    /// once and in its order before the boot line, or the file refused at
+    /// the line out of it, where the boot line is.
     #[test]
     fn the_rules_lines_are_refused_out_of_their_order_or_twice() {
         for (text, line) in [
@@ -953,10 +998,76 @@ pub(crate) mod tests {
                 problem: said,
             } = read(&text).expect_err("refused");
             assert_eq!(at, line, "{text:?}: {said}");
-            assert!(
-                said.contains("nor a line before the pools in its place"),
-                "{text:?}: {said}"
-            );
+            assert!(said.contains("not `boot <disks>`"), "{text:?}: {said}");
+        }
+    }
+
+    #[test]
+    fn the_boot_line_is_refused_missing_misplaced_or_beyond_three_disks() {
+        // Requirement: `boot <disks>` after the acknowledged lines, of the
+        // levels 1 to 3 alone (Q-508). Technique: partition -- missing, a
+        // pool's line in its place, the boundary values 0 and 4. Oracle:
+        // the format's specification above.
+        for (text, line, problem) in [
+            (
+                format!("machine gw01\nnaming itself\n{HARDWARE}"),
+                7,
+                "the file ends where `boot <disks>` is",
+            ),
+            (
+                format!("machine gw01\nnaming itself\n{HARDWARE}pool data 1 67108864 internal\n"),
+                7,
+                "not `boot <disks>`",
+            ),
+            (
+                format!("machine gw01\nnaming itself\n{HARDWARE}boot 4\n"),
+                7,
+                "the disks 1, 2 or 3",
+            ),
+            (
+                format!("machine gw01\nnaming itself\n{HARDWARE}boot 0\n"),
+                7,
+                "the disks 1, 2 or 3",
+            ),
+            // A count as no writer writes one: a leading nought or sign.
+            (
+                format!("machine gw01\nnaming itself\n{HARDWARE}boot 02\n"),
+                7,
+                "the disks 1, 2 or 3",
+            ),
+            (
+                format!("machine gw01\nnaming itself\n{HARDWARE}boot +2\n"),
+                7,
+                "the disks 1, 2 or 3",
+            ),
+            (
+                format!("machine gw01\nnaming itself\n{HARDWARE}boot 4294967297\n"),
+                7,
+                "the disks 1, 2 or 3",
+            ),
+            // The acknowledgement before the level, or twice.
+            (
+                format!("machine gw01\nnaming itself\n{HARDWARE}boot-external\nboot 1\n"),
+                7,
+                "not `boot <disks>`",
+            ),
+            (
+                format!(
+                    "machine gw01\nnaming itself\n{HARDWARE}boot 1\nboot-external\nboot-external\n"
+                ),
+                9,
+                "not `pool",
+            ),
+        ] {
+            let Err(Unread {
+                line: at,
+                problem: said,
+            }) = read(&text)
+            else {
+                panic!("{text:?} was read");
+            };
+            assert_eq!(at, line, "{text:?}: {said}");
+            assert!(said.contains(problem), "{text:?}: {said}");
         }
     }
 
@@ -1023,7 +1134,7 @@ pub(crate) mod tests {
             (
                 format!("machine gw01\nnaming itself\n{HARDWARE}uses camera\nmicrocode\n"),
                 8,
-                "five fields",
+                "not `boot <disks>`",
             ),
             (
                 format!("machine gw01\nnaming itself\n{HARDWARE}socket a\u{e9}\n"),
@@ -1138,7 +1249,7 @@ pub(crate) mod tests {
             (1, "the line is not ended by a line feed")
         );
         let machine = "m".repeat(63);
-        let rest = format!("naming itself\n{HARDWARE}");
+        let rest = format!("naming itself\n{HARDWARE}boot 1\n");
         assert!(read(&format!("machine {machine}\n{rest}")).is_ok());
         assert!(read(&format!("machine {machine}m\n{rest}")).is_err());
     }
@@ -1168,6 +1279,8 @@ pub(crate) mod tests {
             desktop in any::<bool>(),
             used in any::<[bool; 5]>(),
             sockets in prop::collection::btree_set("[!-~]{1,17}", 0..3),
+            boot in prop::sample::select(atomos_hardware::roles::Level::ALL.to_vec()),
+            external_boot in any::<bool>(),
             pools in prop::collection::btree_map(
                 a_name(),
                 (1..=u32::MAX, atomos_pools_model::SMALLEST..=u64::MAX, any::<bool>()),
@@ -1205,6 +1318,8 @@ pub(crate) mod tests {
                     },
                     sockets: sockets.into_iter().collect(),
                 },
+                boot,
+                external_boot,
                 ..declared(
                     &machine,
                     pools

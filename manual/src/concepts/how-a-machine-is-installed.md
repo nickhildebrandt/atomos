@@ -64,12 +64,16 @@ read from the file `--passphrase-file` names, `-` for standard input; and
 whether it can be had is said before any disk is prepared. An installation
 from `--image` builds nothing and asks for none.
 
-## One layout for every disk
+## Each disk laid out by its role
 
-Every disk a machine runs from has the same layout, whether it is an
-installed machine's disk or a virtual machine's. The installation medium,
-which only carries machines, has a layout of its own, described in its
-section. A disk a machine runs from holds:
+Every disk a machine runs from is laid out by its role: the disks of its
+**boot set** carry the boot region, and every other disk carries a pool's
+member alone. The boot set is two disks, mirrored boot, unless the
+machine's file writes `boot.disks` -- `1`, a single boot disk, which is
+acknowledged, or `3`, three-way mirrored boot -- and a virtual machine's one
+disk is its boot set. The installation medium, which only carries machines,
+has a layout of its own, described in its section. A disk of the boot set
+holds:
 
 - A protective MBR and a GUID Partition Table.
 - An EFI System Partition of one gibibyte, or larger where the unified
@@ -81,9 +85,18 @@ section. A disk a machine runs from holds:
 - System slot A, with the system and its verity partition, as the build
   wrote them and as the unified kernel image's command line names them.
 - System slot B, empty, for the first update.
-- A partition for each pool member, empty. atomos Setup creates its pool on
-  these partitions when it installs the machine; the installer that writes
-  the disks never does.
+- After them, where the disk carries one, the partition of its pool
+  member, empty -- on a virtual machine's disk, a partition for each of its
+  pools. atomos Setup creates the pool on these partitions when it installs
+  the machine; the installer that writes the disks never does.
+
+A disk that carries a member alone holds its GUID Partition Table and the
+member's partition from the first mebibyte, empty, and nothing else: no
+EFI System Partition and no slot. Every member of one pool is the same
+size: the smallest room its disks give one, rounded down to a gibibyte,
+less one, so that a disk sold as the same size and a few sectors smaller
+still takes a failed member's place. The rest of a larger disk stays
+unused.
 
 [Updates and boot assessment](updates-and-boot-assessment.md) explains the
 two slots, and [Image-based and stateless](image-based-and-stateless.md)
@@ -92,8 +105,8 @@ what the pool keeps.
 ### The pool's members
 
 Each pool member's partition is identified by a GUID drawn at random as it
-is written, so that nobody can foresee it. Every disk's EFI System
-Partition lists all members in `EFI/atomos/members.id`: each by its GUID,
+is written, so that nobody can foresee it. The EFI System Partition of
+every disk of the boot set lists all members in `EFI/atomos/members.id`: each by its GUID,
 with what carries its disk as the kernel says it -- `external` for a disk
 on USB, an SD card, Thunderbolt, FireWire or a removable medium, and
 `internal` otherwise, a file included. The machine creates a pool on
@@ -102,7 +115,11 @@ and refuses a member it finds carried otherwise than the list says.
 
 A disk anybody can take out is installed only for a pool whose
 configuration says `external: true`. For any other pool it is refused
-before anything is written, as the machine would refuse the member.
+before anything is written, as the machine would refuse the member. Such
+a disk carries a copy of the boot region only where it carries a member of
+that pool and the configuration acknowledges `boot-on-an-external-disk`:
+the machine starts from it by design. One that would carry the boot region
+alone is refused, acknowledged or not.
 
 ## The build is checked against its record
 
@@ -457,7 +474,7 @@ out in.
 
 The disk is as large as the image requires a boot disk to be, in whole
 mebibytes, and the file holds only what is written. It has the layout of
-every disk of atomos, its pool members' partitions empty, for atomos Setup
+a disk of atomos's boot set, its pool members' partitions empty, for atomos Setup
 to create its pools on when it installs the machine. It is read back through the file:
 the unified kernel image on its EFI System Partition is the build's,
 systemd-boot starts it, and the list of members is the one drawn for it,
@@ -482,17 +499,24 @@ taken as a build takes it: the programs, the manual and the desktop from
 the one directory `--programs` names, beside the `atomos` program unless
 you name another ([What a build delivers](what-a-build-delivers.md#programs-of-atomoss-own)).
 
-- **Every disk of every pool** is written, each marked as its pool's member
-  by its number, its order among the pool's disks in the settings. The
-  settings give each pool exactly as many disks as its configuration
+- **Every disk the settings name** is written by its role: each disk named
+  in `boot` with the boot region, and each disk of a pool marked as its
+  pool's member by its number, its order among the pool's disks in the
+  settings. The settings name exactly as many disks in `boot` as the boot
+  set is, and give each pool exactly as many disks as its configuration
   declares.
-- **The machine's ID** is made during the installation, the same on every
-  disk's EFI System Partition, as the firmware may start any of them.
-- **Each disk is held to what it must hold** before any is written: its
-  partition table, an EFI System Partition of one gibibyte, the two system
-  slots and the least a pool takes.
-- **Every disk is read back**: the unified kernel image on its EFI System
-  Partition, where the firmware looks, is the one built.
+- **The machine's ID** is made during the installation, the same on the
+  EFI System Partition of every disk of the boot set, as the firmware may
+  start any of them.
+- **Each disk is held to what its role lays on it** before any is written:
+  on a disk of the boot set its partition table, an EFI System Partition of
+  one gibibyte and the two system slots; on a disk of a pool its member,
+  the same size on every disk of the pool and at least the least the pool
+  takes.
+- **Every disk is read back**: on a disk of the boot set, the unified
+  kernel image on its EFI System Partition, where the firmware looks, is
+  the one built; on a disk that carries a member alone, its table holds
+  that member and nothing else.
 - **A disk that is a file is given the build's record beside it**,
   `<disk>.manifest.json`, once it is read back. `atomos test` holds an
   installed disk to what its version keeps by it, as it holds a build's

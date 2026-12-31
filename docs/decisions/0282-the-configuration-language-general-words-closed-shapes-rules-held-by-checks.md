@@ -569,6 +569,7 @@ M3.54's to make required, as the image file's is; M3.177 renames
 | `dyndns` | image | This build keeps the domain pointing at itself | |
 | `services` | image | This build's own programs run as services | |
 | `vault` | image | How this build's vault opens | |
+| `boot` | image | How many of this build's disks carry the boot region, the boot set (Q-508) | declared, wired |
 | `pools` | image | This build's storage | declared, wired |
 | `file_cache` | image | This build's memory for its file cache | |
 | `target` | image | How this build reaches its machine (`delivery` from M3.178) | |
@@ -578,8 +579,15 @@ M3.54's to make required, as the image file's is; M3.177 renames
 | `hostname` | installation | A single machine's name: two machines of one image are two machines (a device of a class is named by its image at boot, Q-273) | |
 | `networks` | installation | Which of the device's sockets each network of its image is on, tagged or not: the device's wiring (Q-116) | declared, attached, wired |
 | `bonds` | installation | The device's sockets bundled into one (Q-116), where its image file does not bundle them (Q-119, above) | bound once (Q-119) |
+| `boot` | installation | Which of the device's disks are its image's boot set, in the order its firmware tries them (Q-508) | declared, wired |
 | `pools` | installation | Which of the device's disks each pool of its image is made of | declared, wired |
 | `layout` | installation | The checksum of the storage layout the device was installed against, so an update refuses to change it silently | |
+
+**Amended 2026-12-28** (block bootset, roadmap M19.30; Q-508): the two
+rows of `boot` -- how many disks the boot set has is the image's, one build's
+storage as `pools` is; which disks they are is the device's, as which disks
+each pool is made of is: declared by the image, wired by the device, as
+`pools` is.
 
 ### L3. The homes of the keys tonight's decisions add
 

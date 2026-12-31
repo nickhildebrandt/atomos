@@ -279,6 +279,13 @@ keys:
     reference: the Linux kernel's bonding driver
     not: [teams, lags, aggregates]
 
+  - word: boot
+    sense: The machine's boot set, the disks that carry its boot region -- the ESP and both slots -- apart from its pools, in a machine's file how many, written only to depart from two, and in its settings file which, by serial number.
+    form: singular
+    shape: block
+    source: english
+    not: [boot_disks, esp, system_disks]
+
   - word: brake
     sense: The velocity brake, for each class of security-critical acts how many one administrator, and all administrators together, may make in an hour and in a day before the next waits for an approval.
     form: singular
@@ -555,7 +562,7 @@ keys:
     not: [filesystem, volume]
 
   - word: disks
-    sense: How many disks a pool needs, and in the settings file the disks a pool is made of, by serial number.
+    sense: How many disks a pool needs, or how many carry the boot region, and in the settings file the disks a pool is made of, by serial number.
     form: plural
     shape: value
     source: english

@@ -1609,6 +1609,10 @@ pub struct ImageFile {
     /// How the vault opens (Q-123): required once anything needs a vault.
     #[serde(default)]
     pub vault: Option<Spanned<crate::schema::vault::Vault>>,
+    /// How many disks carry the boot region (Q-508): absent, two, the
+    /// standard.
+    #[serde(default)]
+    pub boot: Option<Spanned<crate::schema::boot::Boot>>,
     /// The ZFS pools, and the datasets mounted from them.
     #[serde(default)]
     pub pools: Vec<crate::schema::storage::Pool>,
@@ -1676,6 +1680,7 @@ impl Described for ImageFile {
             postgres,
             services,
             vault,
+            boot,
             pools,
             mounts,
             journal,
@@ -1708,6 +1713,7 @@ impl Described for ImageFile {
                 postgres,
                 services,
                 vault,
+                boot,
                 pools,
                 mounts,
                 journal,
@@ -1740,6 +1746,7 @@ impl Described for ImageFile {
                 Some(postgres),
                 Some(services),
                 Some(vault),
+                Some(boot),
                 Some(pools),
                 Some(mounts),
                 Some(journal),
@@ -1751,7 +1758,7 @@ impl Described for ImageFile {
             None => (
                 None, None, None, None, None, None, None, None, None, None, None, None, None, None,
                 None, None, None, None, None, None, None, None, None, None, None, None, None, None,
-                None,
+                None, None,
             ),
         };
         &Block {
@@ -1956,6 +1963,18 @@ impl Described for ImageFile {
                             decides who can open the machine's secrets",
                     ),
                     "How the vault opens (Q-123): required once anything needs a vault.",
+                ),
+                Field::of(
+                    boot,
+                    "boot",
+                    Kind::Part,
+                    Absence::Standard(
+                        "the standard, mirrored boot: two disks of the machine carry the boot \
+                            region -- the ESP and both slots with their verity -- either of which \
+                            starts it, and the settings name them by serial (Q-508; decisions 0003 \
+                            and 0061 as amended 2026-12-20)",
+                    ),
+                    "How many disks carry the boot region (Q-508): absent, two, the standard.",
                 ),
                 Field::of(
                     pools,
