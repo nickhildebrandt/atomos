@@ -31,6 +31,9 @@ atomos-budget = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# The workspace's one seeded stream, which the tests' curves are drawn
+# from (CONTRIBUTING.md §5d rule 28).
+atomos-syscall-process = { workspace = true }
 # The tests' floats drawn within their bounds (CONTRIBUTING.md §5d rule 34)
 # and their property cases kept beside them (rule 51).
 atomos-testkit = { workspace = true }
