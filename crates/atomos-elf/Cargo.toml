@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The one reader of ELF files: what a program or a library asks of the loader -- its interpreter, its libraries and where it looks for them, its dlopen notes, its dynamic symbols and versions, how it was hardened -- and the loader's search for each library; and a section by its name, of a relocatable object too, through the section headers; pure, a leaf every crate may reach"
+description = "The one reader of ELF files: what a program or a library asks of the loader -- its interpreter, its libraries and where it looks for them, its dlopen notes, its dynamic symbols and versions, how it was hardened -- and the loader's search for each library; and a section by its name, of a relocatable object too, through the section headers, and of a Go program the build information the go command embeds in its own; pure, a leaf every crate may reach"
 
 [package.metadata.atomos]
 domain = "foundation"

@@ -62,7 +62,13 @@ fn kept_feeds_in(at: &Path, with_nvd: bool, report: &Path) {
         .into();
     let crates: BTreeSet<String> = ["cggmp21", "lzw", "smallvec"].map(str::to_owned).into();
     let feeds = keeper
-        .feeds("Debian:13", &wanted, &crates, &Taking::Live)
+        .feeds(
+            "Debian:13",
+            &wanted,
+            &crates,
+            &BTreeSet::new(),
+            &Taking::Live,
+        )
         .expect("the feeds");
     let mut named: Vec<Kept> = feeds.taken.into_iter().map(|taken| taken.kept).collect();
     if with_nvd {
@@ -126,7 +132,13 @@ fn scanned(at: &Path, arguments: &[&str]) -> (Option<i32>, String, String) {
 /// The feeds whose document says the moment it is of in its content: the
 /// test publisher writes each anew as of the moment it publishes it, so
 /// that its digest and its size change from run to run.
-const DATED_INSIDE: [&str; 4] = ["osv-debian-13", "osv-crates.io", "cisa-kev", "first-epss"];
+const DATED_INSIDE: [&str; 5] = [
+    "osv-debian-13",
+    "osv-crates.io",
+    "osv-go",
+    "cisa-kev",
+    "first-epss",
+];
 
 /// A report as it was answered, with what changes from run to run -- when
 /// each feed was fetched, the moment its content is of, its publisher's
@@ -485,6 +497,7 @@ fn kept_with_and_without_releases(at: &Path) {
             "Debian:13",
             &BTreeSet::from(["chromium".to_owned()]),
             &BTreeSet::new(),
+            &BTreeSet::new(),
             &Taking::Live,
         )
         .expect("the feeds");
@@ -606,6 +619,174 @@ fn an_image_s_browser_is_said_against_google_s_newest_release_and_held_back_behi
     let (code, _, said) = scan("without.json", "new.cdx.json", false);
     assert_eq!(code, Some(1), "{said}");
     assert!(said.contains("google-chromium-releases"), "{said}");
+}
+
+/// The module information of k3s's download as a member's image lays it --
+/// k3s v1.37.4+k3s1's launcher, `cmd/k3s`, as read of the release's binary
+/// (2026-12-30) -- in the end-to-end test of a download's Go modules: its
+/// main module of no version, and the modules the launcher links, none of
+/// the server's, which its data archive carries.
+const K3S_MODULES: &str = "path\tgithub.com/k3s-io/k3s/cmd/k3s\n\
+    mod\tgithub.com/k3s-io/k3s\t(devel)\t\n\
+    dep\tgithub.com/containerd/stargz-snapshotter/estargz\tv0.18.2\th1:yXkZFYIzz3eoLwlTUZKz2iQ4MrckBxJjkmD16ynUTrw=\n\
+    dep\tgithub.com/opencontainers/go-digest\tv1.0.0\th1:apOUWs51W5PlhuyGyz9FCeeBIOUDA/6nW8Oi/yOhh5U=\n\
+    dep\tgithub.com/rancher/wharfie\tv0.7.1\th1:/4MPrr71I7aXESB0C5DVf7an4H1TYOYv1yx6vA6eKko=\n\
+    dep\tgoogle.golang.org/grpc\tv1.85.0\n\
+    =>\tgoogle.golang.org/grpc\tv1.83.2\th1:EManeRomTObA0BU7I8vXgg/78uE5MJ9M8B39EX2WscU=\n\
+    \n\
+    build\tCGO_ENABLED=0\n";
+
+/// The bill `atomos build` writes of an image of a cluster's member, its
+/// record named as the build names what a step downloaded and laid
+/// (`atomos_engine::build::downloaded`): k3s's release, laid where its
+/// module lays it, a Go program of Go 1.26.12 whose build information
+/// names `modules`, its main module named as k3s's module names it -- none,
+/// its section left out and no main module named, where `modules` is none,
+/// so that the reader has nothing to read.
+fn a_member_s_bill(modules: Option<&str>) -> String {
+    use atomos_modulekit::download::{Pin, Wanted};
+    use atomos_modules::k3s;
+    let mut program = atomos_testkit::elf::Builder::new();
+    program.statically_linked();
+    if let Some(modules) = modules {
+        program.go_build_information("go1.26.12", modules);
+    }
+    let program = program.bytes();
+    let wanted = Wanted {
+        sha256: None,
+        module: modules.map(|_| k3s::MODULE),
+        ..k3s::BINARY
+    };
+    let mut step = atomos_modulekit::step::Step::new(
+        k3s::ID,
+        "Run k3s",
+        atomos_modulekit::limit::Limit::minutes(1),
+    )
+    .laying(wanted, k3s::PATH, 0o755);
+    assert!(step.pin(
+        k3s::BINARY_NAME,
+        &Pin {
+            url: k3s::BINARY_URL.to_owned(),
+            sha256: atomos_engine::manifest::digest_of(&mut program.as_slice()).expect("hashed"),
+            size: program.len() as u64,
+        }
+    ));
+    let mut tree = atomos_modulekit::rootfs::Rootfs::new();
+    tree.write(k3s::PATH, &program, 0o755).expect("laid");
+    let downloaded = atomos_engine::build::downloaded::downloaded(&tree, [&step])
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    atomos_engine::sbom::cyclonedx(&atomos_engine::manifest::Manifest {
+        atomos: "0.1.0",
+        commit: None,
+        toolchain: None,
+        configuration: "member".to_owned(),
+        built: "2026-12-30T12:00:00Z".to_owned(),
+        version: "20261230t1200z".to_owned(),
+        declaration: String::new(),
+        image: atomos_engine::manifest::Image {
+            bytes: 1,
+            sha256: "ab".repeat(32),
+            root_hash: "cd".repeat(32),
+        },
+        outputs: Vec::new(),
+        release: "trixie".to_owned(),
+        archive: None,
+        variables: Vec::new(),
+        steps: Vec::new(),
+        tree_bytes: None,
+        durations: Vec::new(),
+        packages: Vec::new(),
+        tooling: atomos_engine::manifest::Tooling::default(),
+        laid: Vec::new(),
+        accounts: atomos_engine::manifest::Accounts::default(),
+        copied: Vec::new(),
+        downloaded,
+        documents: Vec::new(),
+        warnings: Vec::new(),
+        requirements: atomos_hardware::requirements::Requirements::default(),
+        hardware_warnings: atomos_config::requirements::Acknowledged {
+            reasons: std::collections::BTreeMap::new(),
+        },
+        services: Vec::new(),
+        hardware_configuration: atomos_hardware::fitness::Configuration::default(),
+        vault_entries: Vec::new(),
+    })
+}
+
+#[test]
+fn a_member_s_k3s_is_assessed_through_its_modules_and_what_it_carries_is_said_end_to_end() {
+    // Requirement: a program a step downloads and lays is in the image's
+    // bill with the Go modules its own build information names, its main
+    // module at the release its module names, and the advisory step holds
+    // them to OSV's records of Go; what the download carries unread is
+    // said in the member's not-assessed line, the one gap left (REQ-SEC-281,
+    // REQ-SEC-282; attack-r12-4, open until M24.74). Technique: scenario
+    // through the engine's naming of the download as a member's image lays
+    // it -- k3s's launcher -- its writer of the bill and `atomos scan`
+    // itself: a module the launcher links and k3s itself raise
+    // `vulnerable-package`, containerd, which the server in the data
+    // archive links, raises nothing; and the breaker the brief names: the
+    // reader with nothing to read -- the program's build information left
+    // out -- and nothing is raised. Oracle: the fixtures' planted records
+    // of Go (`osv-go/GO-2026-9008`, wharfie fixed in 0.7.2;
+    // `GO-2026-9009`, k3s fixed in 1.37.5; `GO-2026-9001`, containerd),
+    // read by hand.
+    let at = Workspace::new("scan-go");
+    kept_feeds_in(&at.join("cache"), true, &at.join("feeds.json"));
+    of_a_build(
+        &at,
+        "member.cdx.json",
+        a_member_s_bill(Some(K3S_MODULES)).as_bytes(),
+    );
+    let arguments = [
+        "scan",
+        "--feeds",
+        "feeds.json",
+        "--cache",
+        "cache",
+        "--bill-of-materials",
+        "member.cdx.json",
+    ];
+    let (code, tables, said) = scanned(&at, &arguments);
+    assert_eq!(code, Some(4), "{said}");
+    for raised in [
+        "CVE-2026-9008 of the Go module github.com/rancher/wharfie",
+        "CVE-2026-9009 of the Go module github.com/k3s-io/k3s",
+    ] {
+        assert!(said.contains(raised), "{raised}: {said}");
+    }
+    assert!(said.contains("warning[vulnerable-package]"), "{said}");
+    assert!(tables.contains("CVE-2026-9008"), "{tables}");
+    assert!(
+        !said.contains("CVE-2026-9001"),
+        "the server's containerd: {said}"
+    );
+    assert!(
+        said.split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+            .contains(atomos_modules::k3s::CARRIED),
+        "{said}"
+    );
+
+    // The breaker: the same program with no build information to read.
+    of_a_build(&at, "member.cdx.json", a_member_s_bill(None).as_bytes());
+    let (code, tables, said) = scanned(&at, &arguments);
+    assert_eq!(
+        code,
+        Some(3),
+        "what k3s carries is assessed by nothing: {said}"
+    );
+    assert!(
+        said.split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+            .contains(atomos_modules::k3s::CARRIED),
+        "{said}"
+    );
+    assert!(!said.contains("CVE-2026-9008"), "{said}");
+    assert!(!tables.contains("CVE-2026-9009"), "{tables}");
+    assert!(!said.contains("vulnerable-package"), "{said}");
 }
 
 #[test]

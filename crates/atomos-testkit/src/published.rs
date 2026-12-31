@@ -195,6 +195,7 @@ impl Published {
     /// `Last-Modified` `at`; OSV's archive of Debian's records at
     /// `/osv/Debian/all.zip`, the fixtures' records and one modified `at`;
     /// OSV's archive of the crates' at `/osv/crates.io/all.zip`, alike;
+    /// OSV's archive of Go's modules at `/osv/Go/all.zip`, alike;
     /// NVD's feed of each of
     /// [`YEARS`] and its `.meta` under `/nvd/`, and the `.meta` of its feed
     /// of recent changes, last modified `at`; CISA's catalogue at
@@ -340,7 +341,8 @@ impl Published {
 
     /// OSV's archives of the fixtures in `directory`, current at `at`:
     /// Debian's at `/osv/Debian/all.zip`, the crates' at
-    /// `/osv/crates.io/all.zip`, each tagged.
+    /// `/osv/crates.io/all.zip`, Go's modules' at `/osv/Go/all.zip`, each
+    /// tagged.
     fn publish_osv(&self, directory: &Path, at: SystemTime) {
         for (path, archive, tag) in [
             ("/osv/Debian/all.zip", osv_archive(directory, at), "osv-1"),
@@ -349,6 +351,7 @@ impl Published {
                 crates_archive(directory, at),
                 "osv-crates-1",
             ),
+            ("/osv/Go/all.zip", go_archive(directory, at), "osv-go-1"),
         ] {
             self.publish(
                 path,
@@ -546,6 +549,36 @@ fn crates_archive(directory: &Path, at: SystemTime) -> Vec<u8> {
                 r#""summary": "Published by RustSec last.", "#,
                 r#""affected": [{{"package": {{"name": "unheld", "ecosystem": "crates.io"}}, "#,
                 r#""ranges": [{{"type": "SEMVER", "events": [{{"introduced": "0.0.0-0"}}]}}]}}]}}"#
+            ),
+            at
+        )
+        .into_bytes(),
+    ));
+    files.sort();
+    archive(&files)
+}
+
+/// OSV's archive of Go's modules as it is published at `at`: the records
+/// of the fixtures in `directory`, each a file of `osv-go/` -- planted in
+/// the form of Go's vulnerability database's, as OSV's archive holds them --
+/// and the record Go published last, modified at `at`, of a module an image
+/// of the fixtures does not hold. Each file under its name, in the order of
+/// the names.
+///
+/// # Panics
+///
+/// If the fixtures' records cannot be read.
+fn go_archive(directory: &Path, at: SystemTime) -> Vec<u8> {
+    let at = jiff::Timestamp::try_from(at).expect("a moment after 1970");
+    let mut files = records(&directory.join("osv-go"));
+    files.push((
+        "GO-2026-9999.json".to_owned(),
+        format!(
+            concat!(
+                r#"{{"id": "GO-2026-9999", "schema_version": "1.3.1", "modified": "{}", "#,
+                r#""summary": "Published by Go last.", "#,
+                r#""affected": [{{"package": {{"name": "example.com/unheld", "ecosystem": "Go"}}, "#,
+                r#""ranges": [{{"type": "SEMVER", "events": [{{"introduced": "0"}}]}}]}}]}}"#
             ),
             at
         )
@@ -825,7 +858,9 @@ mod tests {
     use atomos_http::{Head as _, Limits};
     use atomos_secret::SecretString;
 
-    use super::{Document, Published, Publisher, Request, SETTINGS, answered, heard, request};
+    use super::{
+        Document, Published, Publisher, Request, SETTINGS, answered, archive, heard, request,
+    };
     use crate::http::Serving;
     use crate::timeout::Timeout;
 
@@ -967,6 +1002,53 @@ mod tests {
         assert_eq!(heard.len(), 1);
         assert_eq!(heard[0].status, 0);
         assert!(heard[0].path.contains("the publisher"), "{}", heard[0].path);
+    }
+
+    #[test]
+    fn osv_s_archive_of_go_holds_the_fixtures_records_and_the_one_go_published_last() {
+        // Requirement: a live publisher's content is current -- OSV's
+        // archive of Go holds the fixtures' records and the record Go
+        // published last, modified at the moment published -- beside the
+        // archives of Debian and of `crates.io`, each tagged (roadmap
+        // M4.82). Technique: example, one record of the fixtures'. Oracle:
+        // the record written by hand, and the archive of both by their
+        // names.
+        let directory = tempfile::tempdir().expect("a directory");
+        for kept in ["osv-debian", "osv-crates", "osv-go"] {
+            std::fs::create_dir(directory.path().join(kept)).expect("made");
+        }
+        let record = br#"{"id": "GO-2026-0001", "modified": "2026-01-01T00:00:00Z"}"#;
+        std::fs::write(directory.path().join("osv-go/GO-2026-0001.json"), record).expect("written");
+        let at = std::time::SystemTime::try_from(
+            "2026-12-30T21:04:25Z"
+                .parse::<jiff::Timestamp>()
+                .expect("a moment"),
+        )
+        .expect("a moment after 1970");
+        let published = Published::start();
+        published.publish_osv(directory.path(), at);
+        let last = concat!(
+            r#"{"id": "GO-2026-9999", "schema_version": "1.3.1", "#,
+            r#""modified": "2026-12-30T21:04:25Z", "summary": "Published by Go last.", "#,
+            r#""affected": [{"package": {"name": "example.com/unheld", "ecosystem": "Go"}, "#,
+            r#""ranges": [{"type": "SEMVER", "events": [{"introduced": "0"}]}]}]}"#
+        );
+        let go = published.document("/osv/Go/all.zip").expect("published");
+        assert_eq!(
+            go.body,
+            archive(&[
+                ("GO-2026-0001.json".to_owned(), record.to_vec()),
+                ("GO-2026-9999.json".to_owned(), last.as_bytes().to_vec()),
+            ])
+        );
+        assert_eq!(go.entity_tag.as_deref(), Some("\"osv-go-1\""));
+        for (path, tag) in [
+            ("/osv/Debian/all.zip", "\"osv-1\""),
+            ("/osv/crates.io/all.zip", "\"osv-crates-1\""),
+        ] {
+            let other = published.document(path).expect("published");
+            assert_eq!(other.entity_tag.as_deref(), Some(tag));
+        }
     }
 
     #[test]

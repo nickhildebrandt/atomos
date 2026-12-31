@@ -53,7 +53,12 @@
 //!   compiler (roadmap M24.5);
 //! - [`relocatable`]: every section of a relocatable object for the machine
 //!   asked for, with its fields and bytes, which a loader of its own reads
-//!   whole -- the XDP ingress program's BPF object (decision 0086).
+//!   whole -- the XDP ingress program's BPF object (decision 0086);
+//! - [`go_build`]: a Go program's build information, as Go's linker embeds
+//!   it in its section `.go.buildinfo` and [`go::read`] reads it -- the Go
+//!   release that built it and the Go modules it holds, which the image's
+//!   bill of materials lists of a Go program the image build downloads
+//!   (roadmap M15.69).
 //!
 //! And [`is_elf`]: whether bytes begin as an ELF file, by [`MAGIC`] --
 //! what a reader that sorts files by their first bytes asks.
@@ -102,6 +107,7 @@
 pub mod baseline;
 pub mod dlopen;
 mod dynamic;
+pub mod go;
 mod interface;
 mod note;
 mod search;
@@ -112,8 +118,8 @@ use dlopen::{Dlopen, Malformed};
 use dynamic::{
     DT_BIND_NOW, DT_FLAGS, DT_FLAGS_1, DT_NEEDED, DT_RPATH, DT_RUNPATH, DT_SONAME, DT_STRSZ,
     DT_STRTAB, DT_SYMTAB, DT_VERDEF, DT_VERNEED, DT_VERSYM, Dynamic, Entry, Header, PT_DYNAMIC,
-    PT_GNU_PROPERTY, PT_GNU_RELRO, PT_GNU_STACK, PT_INTERP, PT_NOTE, program_headers, slice,
-    u16_at, u32_at,
+    PT_GNU_PROPERTY, PT_GNU_RELRO, PT_GNU_STACK, PT_INTERP, PT_LOAD, PT_NOTE, program_headers,
+    slice, u16_at, u32_at,
 };
 
 pub use interface::{Copied, Exported, Imported, Interface, interface};
@@ -286,6 +292,63 @@ pub enum Error {
     /// A string of its `.comment` section is not UTF-8 ([`comments`]).
     #[error("its comment section holds a string that is not UTF-8")]
     CommentNotText,
+    /// Its section `.go.buildinfo` does not begin with Go's magic
+    /// ([`go_build`]).
+    #[error("its Go build information does not begin with Go's magic")]
+    GoMagic,
+    /// Its Go build information ends before its header of 32 bytes does
+    /// ([`go_build`]).
+    #[error("its Go build information's header stops in the middle")]
+    GoHeaderCut,
+    /// Its Go build information is of the form Go wrote before 1.18, two
+    /// pointers into the program's data, which this reader does not follow
+    /// ([`go_build`]).
+    #[error(
+        "its Go build information is of a Go before 1.18, whose build information lies behind \
+         pointers, which this reader does not follow"
+    )]
+    GoPointers,
+    /// A length in its Go build information says more bytes than the
+    /// section holds after it, or its own bytes end before it does
+    /// ([`go_build`]).
+    #[error("a length in its Go build information runs past the section")]
+    GoLengthOutside,
+    /// A length in its Go build information is past 64 bits ([`go_build`]).
+    #[error("a length in its Go build information is past 64 bits")]
+    GoLengthOverflow,
+    /// Its Go build information names no Go release ([`go_build`]).
+    #[error("its Go build information names no Go release")]
+    GoVersionMissing,
+    /// The Go release its build information names is not UTF-8
+    /// ([`go_build`]).
+    #[error("the Go release its build information names is not UTF-8")]
+    GoVersionNotText,
+    /// The module lines of its Go build information are not UTF-8
+    /// ([`go_build`]).
+    #[error("the module lines of its Go build information are not UTF-8")]
+    GoModulesNotText,
+    /// A module line of its Go build information is none Go writes
+    /// ([`go_build`]).
+    #[error("line {line} of its Go build information is none Go writes")]
+    GoLineUnknown {
+        /// The line's number, the first 1.
+        line: usize,
+    },
+    /// A replacement in its Go build information follows no line of a
+    /// module, `mod` or `dep`, it could replace ([`go_build`]).
+    #[error(
+        "line {line} of its Go build information replaces no module: no mod or dep line is just \
+         before it"
+    )]
+    GoReplacementAlone {
+        /// The line's number, the first 1.
+        line: usize,
+    },
+    /// The segment a program without the section `.go.buildinfo` is
+    /// searched for Go's build information in lies past the file
+    /// ([`go_build`]).
+    #[error("its segment of data, where Go's build information lies, is outside the file")]
+    GoSegmentOutside,
 }
 
 impl Error {
@@ -334,6 +397,9 @@ pub struct Hardening {
 
 /// The program header flag of an executable segment.
 const PF_X: u32 = 1;
+
+/// The program header flag of a segment written to.
+const PF_W: u32 = 2;
 
 /// `DT_FLAGS`' and `DT_FLAGS_1`'s bits of binding every symbol at once.
 const DF_BIND_NOW: u64 = 0x8;
@@ -802,6 +868,81 @@ pub fn relocatable(binary: &[u8], machine: u16) -> Result<Vec<Section<'_>>, Erro
     Ok(sections)
 }
 
+/// The build information of `binary`, a Go program, as Go's linker embeds
+/// it in its section `.go.buildinfo` and [`go::read`] reads it: the Go
+/// release that built it, its main package and module, and every module it
+/// was built from, at the version it holds. The section is found as
+/// [`section()`] finds it, so that what is no program to every other reader
+/// of this crate is none here. A program without it -- stripped of its
+/// section headers -- is searched as Go's own reader (`debug/buildinfo`)
+/// searches it: its first segment loaded to be written and not run, at
+/// each address a multiple of 16, for Go's magic. None
+/// where neither holds it: a program of another language.
+///
+/// ```
+/// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+/// // A Go 1.26 program's build information as Go's linker lays it out: a
+/// // header of 32 bytes -- Go's magic, the size of a pointer, the flag of
+/// // the inline form --, then the release and the module lines, each after
+/// // its length, the lines between two frames of 16 bytes Go writes.
+/// let lines = "path\texample.com/hello\n\
+///              mod\texample.com/hello\tv1.2.3\t\n\
+///              dep\tgolang.org/x/text\tv0.28.0\n";
+/// let mut section = b"\xff Go buildinf:\x08\x02".to_vec();
+/// section.resize(32, 0);
+/// section.push(9);
+/// section.extend_from_slice(b"go1.26.12");
+/// section.push(u8::try_from(32 + lines.len())?);
+/// section.extend_from_slice(&[0; 16]);
+/// section.extend_from_slice(lines.as_bytes());
+/// section.extend_from_slice(&[0; 16]);
+///
+/// // A program linked statically, as Go links one, holding it.
+/// let mut program = atomos_testkit::elf::Builder::new();
+/// program.file_type(2).statically_linked().section(
+///     ".go.buildinfo",
+///     atomos_testkit::elf::SHT_PROGBITS,
+///     &section,
+/// );
+/// let build = atomos_elf::go_build(&program.bytes())?.ok_or("no Go program")?;
+/// assert_eq!(build.go, "go1.26.12");
+/// assert_eq!(build.path.as_deref(), Some("example.com/hello"));
+/// assert_eq!(build.main.map(|main| main.version).as_deref(), Some("v1.2.3"));
+/// assert_eq!(build.modules[0].linked(), ("golang.org/x/text", Some("v0.28.0")));
+///
+/// // A program of another language has none.
+/// let mut other = atomos_testkit::elf::Builder::new();
+/// other.file_type(2).statically_linked();
+/// assert_eq!(atomos_elf::go_build(&other.bytes())?, None);
+/// # Ok(())
+/// # }
+/// ```
+///
+/// # Errors
+///
+/// As [`section()`] for what is no program or library for this machine,
+/// for section headers that cannot be read and for the section's bytes past
+/// the file; [`Error::GoSegmentOutside`] for the segment searched instead
+/// past the file; and as [`go::read`] for build information that cannot be
+/// read.
+pub fn go_build(binary: &[u8]) -> Result<Option<go::Build>, Error> {
+    if let Some(section) = section(binary, go::SECTION)? {
+        return go::read(section).map(Some);
+    }
+    let Judged::Loadable(loadable) = judged(binary)? else {
+        return Ok(None);
+    };
+    let Some(data) = loadable
+        .headers
+        .iter()
+        .find(|header| header.kind == PT_LOAD && header.flags & (PF_X | PF_W) == PF_W)
+    else {
+        return Ok(None);
+    };
+    let bytes = slice(binary, data.offset, data.size).ok_or(Error::GoSegmentOutside)?;
+    go::found(bytes, data.address).map(go::read).transpose()
+}
+
 /// How `binary`, a program or a library [`read`] reads, was linked to be
 /// hard to exploit: what its program headers, its dynamic section and its
 /// property note (`PT_GNU_PROPERTY`, which the loader reads) say.
@@ -1116,7 +1257,7 @@ mod tests {
 
     /// What every reader of the crate answers of `binary`, but [`read`],
     /// reduced to whether it refused it, and why.
-    fn every_reader(binary: &[u8]) -> [Result<(), Error>; 8] {
+    fn every_reader(binary: &[u8]) -> [Result<(), Error>; 9] {
         [
             measured(binary).map(drop),
             hardening(binary).map(drop),
@@ -1126,10 +1267,11 @@ mod tests {
             super::interface(binary).map(drop),
             comments(binary).map(drop),
             super::section(binary, b".comment").map(drop),
+            super::go_build(binary).map(drop),
         ]
     }
 
-    /// Verifies: REQ-IMAGE-1, REQ-IMAGE-4, REQ-IMAGE-325. Technique: partition. Oracle: specification.
+    /// Verifies: REQ-IMAGE-1, REQ-IMAGE-4, REQ-IMAGE-325, REQ-IMAGE-383. Technique: partition. Oracle: specification.
     /// A file of another machine is one to every reader, whatever its file
     /// type says -- the machine judged first, as glibc's `open_verify`
     /// judges it, so that the loader's search passes it by: the first input
@@ -1155,11 +1297,11 @@ mod tests {
         for binary in [minimised, whole, arm(ET_REL), arm(4)] {
             assert_eq!(read(&binary), Err(Error::NotX86_64));
             assert!(Error::NotX86_64.foreign());
-            assert_eq!(every_reader(&binary), [Err(Error::NotX86_64); 8]);
+            assert_eq!(every_reader(&binary), [Err(Error::NotX86_64); 9]);
         }
     }
 
-    /// Verifies: REQ-IMAGE-1, REQ-IMAGE-325. Technique: partition. Oracle: specification.
+    /// Verifies: REQ-IMAGE-1, REQ-IMAGE-325, REQ-IMAGE-383. Technique: partition. Oracle: specification.
     /// Every reader judges a file's header as one, in one order -- its
     /// machine, then its file type, then the program headers it points to
     /// -- walked along the second input of the fuzz find roadmap M15.146
@@ -1187,7 +1329,7 @@ mod tests {
             (library, Error::HeaderSize),
         ] {
             assert_eq!(read(&binary), Err(why));
-            assert_eq!(every_reader(&binary), [Err(why); 8]);
+            assert_eq!(every_reader(&binary), [Err(why); 9]);
         }
     }
 

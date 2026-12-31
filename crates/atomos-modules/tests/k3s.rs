@@ -651,6 +651,11 @@ fn founding() -> atomos_modulekit::step::Step {
     .with("founder", "true")
     .with("others", "10.9.1.12 10.9.1.13")
     .with("objects", "")
+    .laying(
+        atomos_modules::k3s::BINARY,
+        atomos_modules::k3s::PATH,
+        0o755,
+    )
 }
 
 /// A sandbox that runs nothing and gives a step no download.

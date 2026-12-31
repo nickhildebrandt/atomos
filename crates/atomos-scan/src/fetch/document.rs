@@ -133,8 +133,8 @@ fn unpacks(store: &Store, kept: &Kept) -> bool {
 
 /// What OSV's archive `kept` -- held to its digest, then read where it is
 /// kept, an entry at a time -- holds for the ecosystem `ecosystem`, a
-/// Debian release's or `crates.io`, of the packages `wanted`, its records'
-/// moments credible at `now`
+/// Debian release's, `crates.io` or `Go`, of the packages `wanted`, its
+/// records' moments credible at `now`
 /// ([`osv::archive::read`]).
 ///
 /// # Errors

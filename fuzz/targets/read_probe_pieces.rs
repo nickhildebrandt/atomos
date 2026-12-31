@@ -68,7 +68,14 @@ fn recomputed(data: &[u8]) -> Vec<u8> {
         let (bytes, next) = after.split_at(count);
         let digest = atomos_hexadecimal::encode(atomos_cryptography::digest::content(bytes));
         let space = b" ".as_slice();
-        for part in [*name, space, *length, space, digest.as_bytes(), b"\n".as_slice()] {
+        for part in [
+            *name,
+            space,
+            *length,
+            space,
+            digest.as_bytes(),
+            b"\n".as_slice(),
+        ] {
             out.extend_from_slice(part);
         }
         out.extend_from_slice(bytes);

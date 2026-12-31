@@ -10,13 +10,19 @@ use std::collections::BTreeMap;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use atomos_modulekit::build::Build;
+use atomos_modulekit::download::{Downloads, Entry, Laid, Pin, Wanted as WantedDownload};
 use atomos_modulekit::facility::{self, Facility};
+use atomos_modulekit::limit::Limit;
 use atomos_modulekit::module::ModuleId;
 use atomos_modulekit::packages::{Installation, VARIABLES};
 use atomos_modulekit::recipes::{OpenZfs, Recipe, XdpIngress};
 use atomos_modulekit::room::Room;
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::sandbox::{Grant, Holder, Refusal, SOURCE_DATE_EPOCH, Sandbox, Wanted};
+use atomos_modulekit::sources::Sources;
+use atomos_modulekit::step::Step;
+use atomos_modulekit::written::Written;
 
 use super::{Supplied, Supplies, Unadmitted, Watched};
 use crate::index::Catalogue;
@@ -1020,4 +1026,184 @@ fn an_extractor_with_nothing_to_choose_from_or_nowhere_to_look_says_so() {
             .contains(nothing)
     );
     assert!(said(unsupplied.extract(&mut Rootfs::new(), &[])).contains(nothing));
+}
+
+/// A sandbox that gives every download as a test's build gives its steps'
+/// downloads -- its name and `DE` -- and runs no program.
+struct Giving;
+
+impl Sandbox for Giving {
+    fn run(&self, _: &mut Rootfs, _: &Grant) -> Result<(), Refusal> {
+        Err(Refusal("no program runs here".to_owned()))
+    }
+
+    fn downloads(&self) -> Option<&dyn Downloads> {
+        Some(self)
+    }
+}
+
+impl Downloads for Giving {
+    fn downloaded(&self, name: &str, _: Laid) -> Result<Vec<u8>, Refusal> {
+        Ok(format!("{name},DE").into_bytes())
+    }
+}
+
+#[test]
+fn a_test_s_build_lays_the_download_its_sandbox_gives_held_to_the_pin() {
+    // Requirement: in a test's build, which gives its programs nothing, a
+    // step lays the download its sandbox gives, held to the file the plan
+    // pinned all the same (REQ-SEC-281). Technique: example and breakers --
+    // the bytes pinned; other bytes than the pin's; a sandbox that gives no
+    // download. Oracle: the pin's SHA-256 and size, and the bytes given.
+    let wanted = WantedDownload {
+        name: "countries",
+        template: "https://example.org/countries.csv",
+        most: 1 << 10,
+        sha256: None,
+        version: None,
+        purl: None,
+        carried: None,
+        module: None,
+    };
+    let pinned = |bytes: &[u8]| {
+        let mut step = Step::new(
+            ModuleId::new("threats"),
+            "lay the countries",
+            Limit::minutes(1),
+        )
+        .laying(wanted, "/usr/share/countries.csv", 0o644);
+        let pin = Pin {
+            url: wanted.template.to_owned(),
+            sha256: digest(bytes),
+            size: bytes.len() as u64,
+        };
+        assert!(step.pin(wanted.name, &pin));
+        step
+    };
+    let laid = |step: &Step, sandbox: &dyn Sandbox| {
+        let watched = Watched {
+            module: step.module,
+            supplied: Supplied {
+                sandbox,
+                supplies: None,
+                room: None,
+            },
+            used: AtomicBool::new(false),
+            environment: None,
+            downloads: &step.downloads,
+        };
+        let (mut image, sources, written) = (Rootfs::new(), Sources::new("."), Written::default());
+        let mut build = Build {
+            image: &mut image,
+            sources: &sources,
+            sandbox: &watched,
+            written: &written,
+        };
+        build
+            .lay(step, "countries")
+            .map_err(|error| atomos_error::said(&error))
+    };
+    let given = b"countries,DE";
+    assert_eq!(laid(&pinned(given), &Giving).as_deref(), Ok(&given[..]));
+    let why = laid(&pinned(b"countries,FR"), &Giving).expect_err("refused");
+    assert!(
+        why.contains(&format!(
+            "https://example.org/countries.csv is 12 bytes with the SHA-256 {}, and atomos pins \
+             12 bytes with {}",
+            digest(given),
+            digest(b"countries,FR")
+        )),
+        "{why}"
+    );
+    let why = laid(&pinned(given), &Answering::default()).expect_err("refused");
+    assert!(
+        why.contains("this build gives no step a download, and this one asks for countries"),
+        "{why}"
+    );
+}
+
+#[test]
+fn a_step_is_given_only_what_its_plan_lays_whatever_step_its_module_hands_the_build() {
+    // Requirement: a module has a download's bytes, or a file's of one, only
+    // as its planned step lays them, so that the record, made from the
+    // plan, names every one (REQ-SEC-281). Technique: breakers -- a step of
+    // the module's own making that lays the archive whole, and one that
+    // lays another file of it -- and the planned file, which passes on to
+    // the build's downloads. Oracle: the plan's layings.
+    let wanted = WantedDownload {
+        name: "a-face",
+        template: "https://example.org/AFace-v1.zip",
+        most: 1 << 10,
+        sha256: None,
+        version: None,
+        purl: None,
+        carried: None,
+        module: None,
+    };
+    let face = Entry {
+        name: "AFace/AFace[wght].ttf",
+        size: 6,
+        sha256: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    };
+    let step = || Step::new(ModuleId::new("faces"), "lay a face", Limit::minutes(1));
+    let mut planned = step().laying_entry(wanted, face, "/usr/share/fonts/AFace.ttf", 0o644);
+    assert!(planned.pin(
+        wanted.name,
+        &Pin {
+            url: wanted.template.to_owned(),
+            sha256: "a".repeat(64),
+            size: 64,
+        }
+    ));
+    let watched = Watched {
+        module: planned.module,
+        supplied: Supplied {
+            sandbox: &Giving,
+            supplies: None,
+            room: None,
+        },
+        used: AtomicBool::new(false),
+        environment: None,
+        downloads: &planned.downloads,
+    };
+    let (mut image, sources, written) = (Rootfs::new(), Sources::new("."), Written::default());
+    let mut build = Build {
+        image: &mut image,
+        sources: &sources,
+        sandbox: &watched,
+        written: &written,
+    };
+    let whole = step().laying(wanted, "/var/tmp/AFace-v1.zip", 0o644);
+    let why = build
+        .lay(&whole, wanted.name)
+        .map_err(|error| atomos_error::said(&error))
+        .expect_err("not laid whole");
+    assert!(
+        why.contains("the step lays no download a-face whole, only files of it"),
+        "{why}"
+    );
+    let other = Entry {
+        name: "LICENSE",
+        ..face
+    };
+    let elsewhere = step().laying_entry(wanted, other, "/var/tmp/LICENSE", 0o644);
+    let why = build
+        .lay_entry(&elsewhere, wanted.name, &other)
+        .map_err(|error| atomos_error::said(&error))
+        .expect_err("no such file laid");
+    assert!(
+        why.contains("the step lays no file LICENSE of its download a-face as it pins it"),
+        "{why}"
+    );
+    // The planned file passes on to the build's downloads, which read no
+    // archive here.
+    let why = build
+        .lay_entry(&planned, wanted.name, &face)
+        .map_err(|error| atomos_error::said(&error))
+        .expect_err("no archive read");
+    assert!(
+        why.contains("this build reads no archive, and the step asks for AFace/AFace[wght].ttf"),
+        "{why}"
+    );
+    assert!(image.changes().is_empty(), "nothing laid");
 }

@@ -46,6 +46,17 @@ RustSec's (CC0-1.0), GitHub's (CC-BY-4.0, the GitHub Advisory Database) and
 OpenSSF's malicious packages (Apache-2.0). They are not made here; the test
 publisher writes them into an archive, dated as it publishes it.
 
+`osv-go/` holds records in the form of OSV's archive of `Go` -- Go's
+vulnerability database's, `GO-...` -- planted for atomos's tests, each
+saying so in its `details`, and no record of Go's: two of containerd 2,
+fixed in 2.3.9 and in 2.3.8 -- the release k3s's fork `v2.3.8-k3s1`
+carries, which is affected by the first and not by the second -- one of Go's
+standard library, fixed in 1.26.13, one of a module no image of the
+fixtures links, and two of what k3s's launcher links -- wharfie, fixed in
+0.7.2, and k3s itself, fixed in 1.37.5 --, which the scan of a member's
+download raises. They are not made here; the tests publish them in an
+archive, dated as they publish it (`tests/common/mod.rs`).
+
 `chromium-releases.json` is Google's listing of Chromium's Stable releases
 for Linux, byte for byte as its release dashboard answered
 `https://chromiumdash.appspot.com/fetch_releases?channel=Stable&platform=Linux&num=120`

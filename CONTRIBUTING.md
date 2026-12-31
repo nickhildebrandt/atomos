@@ -2429,7 +2429,7 @@ can test.
 | `atomos-mounts` | The kernel's mount table, `/proc/self/mountinfo`, read by one pure parser for both sides of the workspace: each mount's identifier, device, the part of its file system it shows, place, options, type and source |
 | `atomos-backup-moment` | The backup's moments, said one way for both sides (Q-454): the name every snapshot and bookmark of the backup's has, `atomos-` and `YYYYMMDDTHHMMSSZ` in UTC, and the second of the Unix clock it is; and which datasets the backup snapshots on the machine, how often and for how long, as its own files say -- read once for the configuration's restore orders and lists and for Files's earlier versions |
 | `atomos-kernel-modules` | The kernel's modules as depmod and the modules themselves describe them, read by one pure reader for both sides of the workspace: modules.dep, the soft and weak dependencies, the aliases, the modules built in and a module's .modinfo with the firmware it may ask for; what a name resolves to, the order modprobe loads a module in, and the modules a set of roots carries |
-| `atomos-elf` | The one reader of ELF files: what a program or a library asks of the loader -- its interpreter, its libraries and where it looks for them, its dlopen notes, its dynamic symbols and versions, how it was hardened -- and the loader's search for each library; and a section by its name, of a relocatable object too, through the section headers; pure, a leaf every crate may reach |
+| `atomos-elf` | The one reader of ELF files: what a program or a library asks of the loader -- its interpreter, its libraries and where it looks for them, its dlopen notes, its dynamic symbols and versions, how it was hardened -- and the loader's search for each library; and a section by its name, of a relocatable object too, through the section headers, and of a Go program the build information the go command embeds in its own; pure, a leaf every crate may reach |
 | `atomos-recipe` | The recipe format of the base line: how atomos builds one upstream release -- its pinned source and how its project vouches for it, its build system's typed switches each with its reason, the one build profile and processor baseline, its outputs and its watch -- read from atomos's configuration language, planned and keyed; the effective switches, each build system's record of what it took, read and held to what the recipe asks; and the recipe list's form, every foreign source whose libraries atomos's programs link or whose development files the build hosts hold, with what becomes of it, held to a line -- the format alone, whose line atomos-base-line holds |
 | `atomos-base-line` | The base line's definition: its recipes, its toolchain, its recipe list, the keys and tag objects they name, and the one value of each thing every recipe shares, compiled in and read by atomos-recipe's reader -- a crate of its own, which the code that carries a recipe's plan out does not link, so that a recipe added or changed moves no other recipe's key |
 | `atomos-recipe-runner` | What carries a recipe's plan out inside the build sandbox: its releases unpacked, its programs started through the sandbox's door with the plan's variables and no shell, every other step -- a file made, written, installed or linked, a record held, the debug information split off -- in Rust; the code a recipe's key names as its protocol, and no recipe of the line |
@@ -16434,8 +16434,11 @@ withdrawn tarball breaks no rebuild.
 
 **A file whose publisher signs nothing is pinned in the same list.** A
 module never fetches one itself: its step names it,
-`Step::downloading(Wanted { name, template, most })`, and takes its bytes
-from the build, `Build::downloaded(name)`. The build pins it by address,
+`Step::laying(Wanted { name, template, most, .. }, path, mode)`, and has
+its bytes from the build only by laying them, `Build::lay(step, name)` --
+a file of a downloaded archive by `Step::laying_entry` and
+`Build::lay_entry` -- so that the build's record and the image's bill
+name every downloaded file the image holds. The build pins it by address,
 SHA-256 and size before the step is keyed, keeps it by its SHA-256, and
 holds every copy a step is given to that pin; `--locked` fetches nothing it
 does not pin, and `atomos lock update` fetches it afresh. A step's input

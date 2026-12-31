@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! OSV's archive of an ecosystem's records, read for one ecosystem as OSV
-//! names it in a record: a Debian release (`Debian:13`), or `crates.io`.
+//! names it in a record: a Debian release (`Debian:13`), `crates.io` or
+//! `Go`.
 //!
 //! OSV publishes every record of an ecosystem in one archive under the
 //! ecosystem's name. Debian's, `Debian/all.zip`, holds every Debian
@@ -82,8 +83,8 @@ pub enum Error {
 }
 
 /// What `input`, OSV's archive of an ecosystem, holds for `ecosystem` --
-/// `Debian:13`, `crates.io` -- of the packages `wanted`, read at `now` by
-/// this machine's clock.
+/// `Debian:13`, `crates.io`, `Go` -- of the packages `wanted`, read at
+/// `now` by this machine's clock.
 ///
 /// # Errors
 ///

@@ -30,6 +30,15 @@
         "dated": "<when its content is of>"
       },
       {
+        "feed": "osv-go",
+        "url": "https://localhost:<port>/osv/Go/all.zip",
+        "sha256": "<as published then>",
+        "size": "<as published then>",
+        "fetched": "<when it was fetched>",
+        "entity_tag": "\"osv-go-1\"",
+        "dated": "<when its content is of>"
+      },
+      {
         "feed": "cisa-kev",
         "url": "https://localhost:<port>/kev.json",
         "sha256": "<as published then>",
@@ -85,7 +94,8 @@
         "release": "trixie",
         "assessed": {
           "source_packages": 9,
-          "crates": 3
+          "crates": 3,
+          "go_modules": 0
         },
         "counts": {
           "critical": 1,

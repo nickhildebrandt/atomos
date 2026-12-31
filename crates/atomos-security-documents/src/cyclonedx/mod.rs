@@ -44,8 +44,9 @@
 //! - a document **atomos** wrote keeps what atomos writes in its own
 //!   namespace of properties ([`NAMESPACE`]): the part of the image a
 //!   component is in, how a package came from each of its ancestors, that
-//!   a program's crates are not known, a statement's justification in
-//!   CISA's words;
+//!   a program's crates are not known, the module a Go module a program
+//!   links replaces and the directory that replaces one, a statement's
+//!   justification in CISA's words;
 //! - a document of a **third party** has that namespace stripped, so that
 //!   it cannot grade itself; every reference in it is held to it by its
 //!   digest ([`Reference::Namespaced`]), so that none resolves to a node of
@@ -83,6 +84,26 @@ pub const CRATES: &str = "atomos:crates";
 
 /// The value of [`CRATES`].
 pub const UNKNOWN: &str = "unknown";
+
+/// The property a Go module a program links has where the program requires
+/// another module in its place and links this one as its replacement -- a
+/// fork, by a path of its own -- with the path of the module required as
+/// its value: `github.com/containerd/containerd/v2` for
+/// `github.com/k3s-io/containerd/v2`. The component is named by the path
+/// required and its package URL by the code linked, at the version linked.
+pub const REPLACES: &str = "atomos:replaces";
+
+/// The property a Go module a program requires has where a directory of
+/// the program's own source replaces it, with the directory as its value
+/// (`./staging/src/k8s.io/api`): code of no version any feed knows, whose
+/// package URL names the module required and no version.
+pub const DIRECTORY: &str = "atomos:directory";
+
+/// The property of a file the build downloaded and laid that carries what
+/// no reader of the build opens, saying what: k3s's programs its data
+/// archive unpacks at its first start, "carried, not inventoried
+/// (M24.74)". A scan says it of the image as assessed by nothing.
+pub const CARRIED: &str = "atomos:carried";
 
 /// The property naming how a package came from one of its ancestors: the
 /// word of a [`Relation`].

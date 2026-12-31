@@ -556,6 +556,10 @@ mod tests {
                 template: if monthly { MONTHLY } else { UNDATED },
                 most,
                 sha256: None,
+                version: None,
+                purl: None,
+                carried: None,
+                module: None,
             };
             let settings = atomos_oci::fetch::Settings::default();
             let asked_before = if monthly {

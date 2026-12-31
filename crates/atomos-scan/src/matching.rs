@@ -15,7 +15,10 @@
 //! upstream's order of versions ([`crate::upstream`]); one built from a
 //! release of no upstream the scan knows is not assessed. A crate of Rust's
 //! registry (`pkg:cargo/...`), within a program atomos laid, is a [`Crate`]
-//! of its own, with the programs it is built into (roadmap M4.117).
+//! of its own, with the programs it is built into (roadmap M4.117); a
+//! module of Go's (`pkg:golang/...`), within a program atomos downloaded,
+//! a [`Module`] of its own ([`crate::golang`]), with the programs it is
+//! linked into (roadmap M4.82).
 //!
 //! **What is affected** is decided first by the tracker, the authority on
 //! Debian's packages: for the image's release, an issue resolved at a
@@ -38,6 +41,22 @@
 //! back; but where it says the crate is unsound: code that lets safe Rust
 //! break memory safety (decision 0287).
 //!
+//! **A Go module** is held to OSV's records of `Go` -- Go's vulnerability
+//! database's and GitHub's -- in SemVer's order too, by [`modules`]: the
+//! same evaluation of a record as a crate's, by one function for both
+//! (`registered_in`), RustSec's informational advisories being
+//! `crates.io`'s alone. A module is held at the version the program links
+//! -- a replacement's, where one replaces it -- and the standard library at
+//! the release of Go's the program was built with, as OSV names Go's
+//! releases ([`crate::golang::release`]). A program may link a fork in
+//! place of a module it requires: the fork is held to its upstream's
+//! records only as the table of forks maps it ([`crate::forks`]), and one
+//! the table does not map is not assessed, never matched under the
+//! upstream's name by likeness. What is held is the module, as OSV's
+//! ranges speak of it: which of its packages a program imports, which Go's
+//! records name beside their ranges, no bill says, so a finding stands for
+//! every program that links the module.
+//!
 //! **What it means** comes after ([`enrich`]): its CVSS assessment from
 //! NVD, whether it is known to be exploited from CISA's catalogue, the
 //! probability that it will be from FIRST's scores, and from them its
@@ -46,8 +65,9 @@
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 
+use atomos_cyclonedx_form::Kind;
 use atomos_debian::version::compare;
-use atomos_security_documents::cyclonedx::{Component, Document, Relation};
+use atomos_security_documents::cyclonedx::{self, Component, Document, Relation};
 use atomos_security_documents::osv::{self, Verdict};
 use atomos_uri::Reference;
 
@@ -58,6 +78,7 @@ use crate::feeds::tracker::{Status as Tracked, Tracker};
 use crate::finding::{
     Advisory, Affected, Cvss, Debian, Findings, Maintenance, Rating, Status, Vulnerability,
 };
+use crate::golang::{self, Module};
 use crate::{semver, upstream};
 
 /// The Debian releases a scan knows, by codename, and OSV's name of each
@@ -103,8 +124,9 @@ pub enum Reason {
     /// A package whose bill names no source: a Debian package no source
     /// package, one atomos built no release it was built from.
     NoSource,
-    /// A Debian package whose source package is named with no version, or
-    /// a crate named with none.
+    /// A Debian package whose source package is named with no version, a
+    /// crate or a Go module named with none, or a Go module a directory of
+    /// the program's own source replaces.
     NoVersion,
     /// A component of an ecosystem the scan has no feed for yet.
     NoFeed,
@@ -117,6 +139,18 @@ pub enum Reason {
     /// A component a supplier's bill declares by no package URL, which a
     /// feed knows a component by.
     Unidentified,
+    /// A Go module a program links a fork of in its place that no entry of
+    /// the table of forks maps to its upstream ([`crate::forks`]) -- by its
+    /// path, or at its version: what the fork carries of its upstream's
+    /// releases is not known, and it is never matched under the upstream's
+    /// name by likeness.
+    Fork,
+    /// A file the build downloaded that carries what no reader of the
+    /// build opens, as its bill says ([`cyclonedx::CARRIED`]): k3s's
+    /// programs its data archive unpacks at its first start, until each is
+    /// built from a recipe with its record (roadmap M24.74). Its `why` is
+    /// what the bill says it carries.
+    Carried,
 }
 
 /// A crate of Rust's registry at a version, as an image holds it: built
@@ -157,6 +191,8 @@ pub struct Subjects {
     pub subjects: Vec<Subject>,
     /// Every crate of `crates.io` it holds, at each version.
     pub crates: Vec<Crate>,
+    /// Every module of Go's it holds, at each version linked.
+    pub modules: Vec<Module>,
     /// What could not be assessed.
     pub unassessed: Vec<Unassessed>,
 }
@@ -179,7 +215,8 @@ pub enum Error {
     Releases(String, String),
 }
 
-/// The source packages `bill` holds, by its packages' ancestors.
+/// What `bill` holds to match: the source packages, by its packages'
+/// ancestors; the crates; and the modules of Go's.
 ///
 /// # Errors
 ///
@@ -188,6 +225,7 @@ pub fn subjects(bill: &Document) -> Result<Subjects, Error> {
     let mut release: Option<String> = None;
     let mut found = Held::new();
     let mut crates = Crates::new();
+    let mut modules = golang::Modules::new();
     let mut unassessed = Vec::new();
     for component in &bill.components {
         let Some(purl) = &component.purl else {
@@ -198,16 +236,33 @@ pub fn subjects(bill: &Document) -> Result<Subjects, Error> {
             unassessed.extend(held_crate(&mut crates, component, purl));
             continue;
         }
+        if purl.kind == "golang" {
+            unassessed.extend(golang::held(&mut modules, component, purl));
+            continue;
+        }
         let built = purl.kind == "deb" && purl.namespace == ["atomos"];
         if !built && (purl.kind != "deb" || purl.namespace != ["debian"]) {
-            unassessed.push(Unassessed {
-                component: component.name.clone(),
-                reason: Reason::NoFeed,
-                why: format!(
-                    "a package of `{}`, for which a scan has no feed yet (roadmap M4.82)",
-                    purl.kind
-                ),
-            });
+            // Data a program downloaded (`pkg:generic/...`), a file: no
+            // software of its own, which no feed knows. A downloaded
+            // program is assessed through the Go modules its build
+            // information names, within it in the bill, and what it
+            // carries unread is said: the gap that is left.
+            if let Some(carried) = carried(component) {
+                unassessed.push(Unassessed {
+                    component: component.name.clone(),
+                    reason: Reason::Carried,
+                    why: carried,
+                });
+            } else if software(component.kind) && !read_through(bill, component) {
+                unassessed.push(Unassessed {
+                    component: component.name.clone(),
+                    reason: Reason::NoFeed,
+                    why: format!(
+                        "a package of `{}`, for which a scan has no feed yet (roadmap M4.82)",
+                        purl.kind
+                    ),
+                });
+            }
             continue;
         }
         if let Some(distro) = purl.qualifiers.get("distro") {
@@ -262,6 +317,7 @@ pub fn subjects(bill: &Document) -> Result<Subjects, Error> {
         release,
         subjects: found.into_values().collect(),
         crates: crates.into_values().collect(),
+        modules: modules.into_values().collect(),
         unassessed,
     })
 }
@@ -360,23 +416,29 @@ fn held_crate(
 ///
 /// [`Unassessed`], for a component no feed can be held to.
 pub fn declared(component: &Component, by: &Declaration) -> Result<Option<Crate>, Unassessed> {
-    use atomos_cyclonedx_form::Kind;
     let Some(purl) = &component.purl else {
-        return match component.kind {
-            Kind::File
-            | Kind::Data
-            | Kind::MachineLearningModel
-            | Kind::CryptographicAsset
-            | Kind::Device => Ok(None),
-            _ => Err(Unassessed {
+        return if software(component.kind) {
+            Err(Unassessed {
                 component: component.name.clone(),
                 reason: Reason::Unidentified,
                 why: "declared by its supplier with no package URL, which a feed knows a \
                       component by"
                     .to_owned(),
-            }),
+            })
+        } else {
+            Ok(None)
         };
     };
+    if purl.kind == "golang" {
+        return Err(Unassessed {
+            component: component.name.clone(),
+            reason: Reason::NoFeed,
+            why: "a Go module its supplier declares: a scan holds OSV's records of Go to the \
+                  modules atomos's own bill names alone, which names what each replaces \
+                  (roadmap M4.82)"
+                .to_owned(),
+        });
+    }
     if purl.kind != "cargo" {
         return Err(Unassessed {
             component: component.name.clone(),
@@ -438,6 +500,42 @@ fn registered(
             Reason::NoVersion,
             "a crate named with no version, which no feed can be held to".to_owned(),
         )
+    })
+}
+
+/// Whether a component of the type `kind` is software of its own, which a
+/// feed may know: not a file, data, a model of machine learning, a
+/// cryptographic asset or a device.
+fn software(kind: Kind) -> bool {
+    !matches!(
+        kind,
+        Kind::File
+            | Kind::Data
+            | Kind::MachineLearningModel
+            | Kind::CryptographicAsset
+            | Kind::Device
+    )
+}
+
+/// What `component`, a file the build downloaded, carries that no reader
+/// of the build opens, as its bill says ([`cyclonedx::CARRIED`]).
+fn carried(component: &Component) -> Option<String> {
+    component
+        .properties
+        .iter()
+        .find(|property| property.name == cyclonedx::CARRIED)
+        .and_then(|property| property.value.clone())
+}
+
+/// Whether `bill` names, within `component`, the Go modules its build
+/// information names: a downloaded program assessed through them.
+fn read_through(bill: &Document, component: &Component) -> bool {
+    bill.components.iter().any(|within| {
+        within.within.as_deref() == Some(component.name.as_str())
+            && within
+                .purl
+                .as_ref()
+                .is_some_and(|purl| purl.kind == "golang")
     })
 }
 
@@ -588,9 +686,22 @@ pub fn affected(
     found.into_values().collect()
 }
 
-/// A finding's key among a scan's findings of crates: its name, the
-/// crate's and its version.
-type CrateKey = (String, String, String);
+/// A finding's key among a scan's findings of a language's registry: its
+/// name, the component's as the finding names it, the version it names,
+/// and the fork linked in its place, where one is.
+type RegisteredKey = (String, String, String, Option<String>);
+
+/// A component of a language's registry -- a crate, a module of Go's -- as
+/// OSV's records of its ecosystem are held to it: its name there, its
+/// version in SemVer's order, and the package a finding of it names.
+struct Listed {
+    /// Its name in the ecosystem.
+    name: String,
+    /// Its version, as OSV writes the ecosystem's.
+    version: String,
+    /// What a finding of it names.
+    package: Affected,
+}
 
 /// What OSV's `records` of `crates.io` say affects `crates`, each with its
 /// severity as far as they say ([`enrich`] says the rest): every
@@ -608,18 +719,76 @@ type CrateKey = (String, String, String);
 /// malicious (`informational`).
 #[must_use]
 pub fn crates(crates: &[Crate], records: &[osv::Record]) -> Findings {
-    let feed = crate::feeds::Feed::Osv(osv::CRATES_IO.to_owned()).to_string();
+    let listed: Vec<Listed> = crates
+        .iter()
+        .map(|held| Listed {
+            name: held.name.clone(),
+            version: held.version.clone(),
+            package: Affected {
+                ecosystem: osv::CRATES_IO.to_owned(),
+                name: held.name.clone(),
+                version: held.version.clone(),
+                upstream: None,
+                fork: None,
+                binaries: BTreeSet::new(),
+                carried_by: held.carried_by.clone(),
+                declared_by: held.declared_by.clone(),
+            },
+        })
+        .collect();
+    registered_in(osv::CRATES_IO, &listed, records)
+}
+
+/// What OSV's `records` of `Go` say affects `modules`, as of crates
+/// ([`crates`]): each vulnerability of a module one finding, however many
+/// records name it -- Go's own and GitHub's of the same, its name a CVE's,
+/// else Go's (`GO-...`), else GitHub's -- each module held at its version
+/// in SemVer's order, a fork at the upstream's release it carries
+/// ([`Module::version`]). A finding names the module by its path, at the
+/// version the programs link, the fork they link in its place where they
+/// link one, and those programs as what carries it; the version that fixes
+/// it is the upstream's, as OSV's record writes it. No record of `Go`'s is
+/// informational, as RustSec's of crates are: each is a vulnerability.
+#[must_use]
+pub fn modules(modules: &[Module], records: &[osv::Record]) -> Vec<Vulnerability> {
+    let listed: Vec<Listed> = modules
+        .iter()
+        .map(|held| Listed {
+            name: held.path.clone(),
+            version: held.version.clone(),
+            package: Affected {
+                ecosystem: osv::GO.to_owned(),
+                name: held.path.clone(),
+                version: held.linked.clone(),
+                upstream: None,
+                fork: held.fork.clone(),
+                binaries: BTreeSet::new(),
+                carried_by: held.carried_by.clone(),
+                declared_by: BTreeSet::new(),
+            },
+        })
+        .collect();
+    registered_in(osv::GO, &listed, records).vulnerabilities
+}
+
+/// What OSV's `records` of `ecosystem`, a language's registry's -- whose
+/// versions are SemVer's -- say affects `listed`: the one evaluation of
+/// [`crates`] and [`modules`]. RustSec's informational advisories are
+/// `crates.io`'s alone: of another ecosystem, every finding is a
+/// vulnerability.
+fn registered_in(ecosystem: &str, listed: &[Listed], records: &[osv::Record]) -> Findings {
+    let feed = crate::feeds::Feed::Osv(ecosystem.to_owned()).to_string();
     let standing: Vec<&osv::Record> = records
         .iter()
         .filter(|record| record.withdrawn.is_none())
         .collect();
     let identities = Identities::of(&standing);
-    let mut found = BTreeMap::<CrateKey, Vulnerability>::new();
+    let mut found = BTreeMap::<RegisteredKey, Vulnerability>::new();
     // The findings a record holding the version affected says no version
     // fixes.
-    let mut unmended = BTreeSet::<CrateKey>::new();
+    let mut unmended = BTreeSet::<RegisteredKey>::new();
     // The findings RustSec holds informational, by its kind of them.
-    let mut kinds = BTreeMap::<CrateKey, String>::new();
+    let mut kinds = BTreeMap::<RegisteredKey, String>::new();
     for record in &standing {
         let ids = about(record, &identities);
         let advisories = advisories(record, &ids);
@@ -627,10 +796,14 @@ pub fn crates(crates: &[Crate], records: &[osv::Record]) -> Findings {
         for affected in record
             .affected
             .iter()
-            .filter(|affected| affected.package.ecosystem == osv::CRATES_IO)
+            .filter(|affected| affected.package.ecosystem == ecosystem)
         {
-            let kind = informational(same, &affected.package.name);
-            for held in crates
+            let kind = if ecosystem == osv::CRATES_IO {
+                informational(same, &affected.package.name)
+            } else {
+                None
+            };
+            for held in listed
                 .iter()
                 .filter(|held| held.name == affected.package.name)
             {
@@ -640,19 +813,17 @@ pub fn crates(crates: &[Crate], records: &[osv::Record]) -> Findings {
                     continue;
                 };
                 for id in &ids {
-                    let key = (id.clone(), held.name.clone(), held.version.clone());
+                    let package = &held.package;
+                    let key = (
+                        id.clone(),
+                        package.name.clone(),
+                        package.version.clone(),
+                        package.fork.clone(),
+                    );
                     let known = found.entry(key.clone()).or_insert_with(|| Vulnerability {
                         id: id.clone(),
                         aliases: BTreeSet::new(),
-                        package: Affected {
-                            ecosystem: osv::CRATES_IO.to_owned(),
-                            name: held.name.clone(),
-                            version: held.version.clone(),
-                            upstream: None,
-                            binaries: BTreeSet::new(),
-                            carried_by: held.carried_by.clone(),
-                            declared_by: held.declared_by.clone(),
-                        },
+                        package: package.clone(),
                         status: Status::Unfixed,
                         fixed: None,
                         rating: Rating::Unknown,
@@ -660,7 +831,7 @@ pub fn crates(crates: &[Crate], records: &[osv::Record]) -> Findings {
                         exploited: None,
                         epss: None,
                         debian: None,
-                        advisory: Some(advised(same, &held.name)),
+                        advisory: Some(advised(same, ecosystem, &held.name)),
                         description: description(record),
                         sources: [feed.clone()].into(),
                         statements: Vec::new(),
@@ -720,15 +891,15 @@ fn mend(known: &mut Vulnerability, fixed: Option<&String>, unmended: bool) {
 }
 
 /// What every record of a vulnerability, `same`, says of it beyond the
-/// schema, of the crate `name`.
-fn advised(same: &[&osv::Record], name: &str) -> Advisory {
+/// schema, of the package `name` of `ecosystem`.
+fn advised(same: &[&osv::Record], ecosystem: &str, name: &str) -> Advisory {
     same.iter()
         .flat_map(|record| {
             record
                 .affected
                 .iter()
                 .filter(|affected| {
-                    affected.package.ecosystem == osv::CRATES_IO && affected.package.name == name
+                    affected.package.ecosystem == ecosystem && affected.package.name == name
                 })
                 .map(|affected| Advisory::of(record, affected))
         })
@@ -768,6 +939,7 @@ fn package(subject: &Subject, ecosystem: &str) -> Affected {
         name: subject.name.clone(),
         version: subject.version.clone(),
         upstream: subject.upstream.clone(),
+        fork: None,
         binaries: subject.binaries.clone(),
         carried_by: subject.carried_by.clone(),
         declared_by: std::collections::BTreeSet::new(),
@@ -916,9 +1088,10 @@ fn finding(
 }
 
 /// The names a vulnerability is found under where no CVE names it, the
-/// first a record or a record the same as it is named by: RustSec's, the
-/// database of the crates' own ecosystem, before GitHub's.
-const NAMED_FIRST: [&str; 2] = ["RUSTSEC-", "GHSA-"];
+/// first a record or a record the same as it is named by: the database of
+/// the ecosystem's own -- RustSec's of crates, Go's of Go's modules --
+/// before GitHub's.
+const NAMED_FIRST: [&str; 3] = ["RUSTSEC-", "GO-", "GHSA-"];
 
 /// The vulnerabilities a record is about, each by the name its finding
 /// takes, so that a vulnerability is one finding however many records name
@@ -1057,11 +1230,11 @@ fn advisories(record: &osv::Record, ids: &[String]) -> BTreeSet<String> {
 
 /// Whether a name is an advisory's, or another name of the same
 /// vulnerability a report gives: Debian's DSA, DLA or DTSA, OSV's own
-/// record of Debian's, RustSec's, GitHub's, OpenSSF's of a malicious
+/// record of Debian's, RustSec's, Go's, GitHub's, OpenSSF's of a malicious
 /// package.
 fn advisory(name: &str) -> bool {
     [
-        "DSA-", "DLA-", "DTSA-", "GHSA-", "DEBIAN-", "RUSTSEC-", "MAL-",
+        "DSA-", "DLA-", "DTSA-", "GHSA-", "DEBIAN-", "RUSTSEC-", "GO-", "MAL-",
     ]
     .iter()
     .any(|prefix| name.starts_with(prefix))
@@ -1127,7 +1300,8 @@ mod tests {
     use atomos_security_documents::osv;
 
     use super::{
-        Crate, Error, Reason, Subject, affected, crates, crates_io, enrich, subjects, years,
+        Crate, Declaration, Error, Reason, Subject, affected, crates, crates_io, declared, enrich,
+        modules, subjects, years,
     };
     use crate::feeds::epss::{Likelihood, Scores};
     use crate::feeds::kev::{Catalogue, Exploited};
@@ -1359,6 +1533,58 @@ mod tests {
             unassessed.why.contains("no list of the crates"),
             "{}",
             unassessed.why
+        );
+    }
+
+    #[test]
+    fn a_go_module_or_a_package_of_no_feed_its_supplier_declares_is_said_not_assessed() {
+        // Requirement: what a supplier's bill declares that no feed is held
+        // to is said as not assessed, never passed over: a Go module --
+        // whose replacements a supplier's bill does not name -- and a
+        // package of an ecosystem the step has no feed for, beside a crate
+        // taken (decision 0281, R7; roadmap M4.82, M4.105). Technique:
+        // partition, one of each. Oracle: the package URLs' types, by hand.
+        let bill = own(
+            br#"{"bomFormat": "CycloneDX", "specVersion": "1.7", "components": [
+              {"type": "library", "name": "golang.org/x/sys", "version": "v0.47.0",
+               "purl": "pkg:golang/golang.org/x/sys@v0.47.0"},
+              {"type": "library", "name": "left-pad", "purl": "pkg:npm/left-pad@1.3.0"},
+              {"type": "library", "name": "serde", "purl": "pkg:cargo/serde@1.0.200"}
+            ]}"#,
+        )
+        .expect("a bill");
+        let by = Declaration {
+            subject: "/usr/local/bin/shop".to_owned(),
+            document: "ab".repeat(32),
+        };
+        let said: Vec<Result<Option<String>, (String, Reason, String)>> = bill
+            .components
+            .iter()
+            .map(|component| {
+                declared(component, &by)
+                    .map(|taken| taken.map(|taken| taken.name))
+                    .map_err(|unassessed| (unassessed.component, unassessed.reason, unassessed.why))
+            })
+            .collect();
+        assert_eq!(
+            said,
+            [
+                Err((
+                    "golang.org/x/sys".to_owned(),
+                    Reason::NoFeed,
+                    "a Go module its supplier declares: a scan holds OSV's records of Go to the \
+                     modules atomos's own bill names alone, which names what each replaces \
+                     (roadmap M4.82)"
+                        .to_owned()
+                )),
+                Err((
+                    "left-pad".to_owned(),
+                    Reason::NoFeed,
+                    "a package of `npm`, for which a scan has no feed yet (roadmap M4.82)"
+                        .to_owned()
+                )),
+                Ok(Some("serde".to_owned())),
+            ]
         );
     }
 
@@ -2406,5 +2632,203 @@ mod tests {
                 ("RUSTSEC-2026-7", "unmaintained", Some(Rating::High)),
             ]
         );
+    }
+
+    /// A record of OSV's of `Go`, `id`, of the module `name` in the range
+    /// `events`, the same as `aliases`.
+    fn go_record(
+        id: &str,
+        aliases: &[&str],
+        name: &str,
+        events: &atomos_json::Value,
+    ) -> osv::Record {
+        record(
+            &atomos_json::json!({
+                "id": id, "modified": "2026-12-20T00:00:00Z", "aliases": aliases,
+                "summary": format!("{id} of {name}"),
+                "affected": [{"package": {"ecosystem": "Go", "name": name},
+                              "ranges": [{"type": "SEMVER", "events": events}]}]
+            })
+            .to_string(),
+        )
+    }
+
+    /// Each finding of `found` as a line: its name, its module, the version
+    /// linked, the fork, its status and the version that fixes it.
+    fn go_found(found: &[crate::finding::Vulnerability]) -> Vec<String> {
+        found
+            .iter()
+            .map(|vulnerability| {
+                let package = &vulnerability.package;
+                format!(
+                    "{} {} {} {} {} {}",
+                    vulnerability.id,
+                    package.name,
+                    package.version,
+                    package.fork.as_deref().unwrap_or("-"),
+                    vulnerability.status.word(),
+                    vulnerability.fixed.as_deref().unwrap_or("-"),
+                )
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_fork_is_held_to_its_upstream_s_records_at_the_release_it_carries() {
+        // Requirement: the advisory step holds a Go module, a fork through
+        // its named table, to OSV's Go records in SemVer order (roadmap
+        // M4.82): k3s's containerd `v2.3.8-k3s1` carries containerd's
+        // 2.3.8 -- affected by what 2.3.9 fixes, not by what 2.3.8 fixes.
+        // Technique: boundary values of the fix, at the release carried and
+        // one past it, end to end from the bill; and the breaker: the same
+        // record held to the fork's own version in SemVer's order alone,
+        // which calls it affected, `-k3s1` being a pre-release of 2.3.8.
+        // Oracle: OSV's evaluation of a range, by hand, and SemVer 2.0.0's
+        // paragraph 11.
+        let held = subjects(&crate::golang::tests::k3s())
+            .expect("subjects")
+            .modules;
+        let from_2_0 =
+            |fixed: &str| atomos_json::json!([{"introduced": "2.0.0"}, {"fixed": fixed}]);
+        let containerd = "github.com/containerd/containerd/v2";
+        let records = [
+            go_record(
+                "GO-2026-9001",
+                &["CVE-2026-9001"],
+                containerd,
+                &from_2_0("2.3.9"),
+            ),
+            go_record("GO-2026-9002", &[], containerd, &from_2_0("2.3.8")),
+            // The fork's own path, which no record of OSV's names: never
+            // the fork's records, nor the upstream's under its name.
+            go_record(
+                "GO-2026-9005",
+                &[],
+                "github.com/k3s-io/containerd/v2",
+                &atomos_json::json!([{"introduced": "0"}]),
+            ),
+            // The standard library: a release of Go's.
+            go_record(
+                "GO-2026-9003",
+                &["GHSA-9003-go00-std0"],
+                "stdlib",
+                &atomos_json::json!([{"introduced": "1.26.0-0"}, {"fixed": "1.26.13"}]),
+            ),
+            go_record(
+                "GO-2026-9006",
+                &[],
+                "stdlib",
+                &atomos_json::json!([{"introduced": "0"}, {"fixed": "1.26.12"}]),
+            ),
+            // A staging module, at the module's own version.
+            go_record(
+                "GO-2026-9004",
+                &[],
+                "k8s.io/api",
+                &atomos_json::json!([{"introduced": "0"}, {"fixed": "0.37.5"}]),
+            ),
+            // A module held at the version linked, a replacement's: past
+            // the fix of what the version required has.
+            go_record(
+                "GO-2026-9007",
+                &[],
+                "github.com/cilium/ebpf",
+                &atomos_json::json!([{"introduced": "0.17.0"}, {"fixed": "0.17.4"}]),
+            ),
+        ];
+        let found = modules(&held, &records);
+        assert_eq!(
+            go_found(&found),
+            [
+                "CVE-2026-9001 github.com/containerd/containerd/v2 v2.3.8-k3s1 \
+                 github.com/k3s-io/containerd/v2 fixable 2.3.9",
+                "GO-2026-9003 stdlib go1.26.12 - fixable 1.26.13",
+                "GO-2026-9004 k8s.io/api v1.37.4-k3s1 \
+                 github.com/k3s-io/kubernetes/staging/src/k8s.io/api fixable 0.37.5",
+            ],
+            "fixed at 2.3.8, the release the fork carries: not affected"
+        );
+        for vulnerability in &found {
+            assert_eq!(vulnerability.package.ecosystem, "Go");
+            assert_eq!(
+                vulnerability.package.carried_by,
+                BTreeSet::from(["k3s".to_owned()])
+            );
+            assert_eq!(vulnerability.sources, BTreeSet::from(["osv-go".to_owned()]));
+        }
+        assert_eq!(
+            found[0].aliases,
+            BTreeSet::from(["GO-2026-9001".to_owned()]),
+            "its CVE its name, Go's record its other"
+        );
+        assert_eq!(
+            found[1].aliases,
+            BTreeSet::from(["GHSA-9003-go00-std0".to_owned()]),
+            "of no CVE: Go's name before GitHub's"
+        );
+        assert_eq!(found[1].description, "GO-2026-9003 of stdlib");
+        // The breaker: the fork's version held in SemVer's order alone.
+        assert!(crate::semver::order("2.3.8-k3s1", "2.3.8").is_lt());
+        let likeness = crate::golang::Module {
+            version: "2.3.8-k3s1".to_owned(),
+            ..held[1].clone()
+        };
+        assert_eq!(
+            go_found(&modules(&[likeness], &records[1..2])),
+            [
+                "GO-2026-9002 github.com/containerd/containerd/v2 v2.3.8-k3s1 \
+              github.com/k3s-io/containerd/v2 fixable 2.3.8"
+            ],
+            "what the table of forks exists to prevent"
+        );
+    }
+
+    #[test]
+    fn a_record_of_another_ecosystem_or_withdrawn_says_nothing_of_a_go_module() {
+        // Requirement: a module of Go's is held to OSV's records of `Go`
+        // alone, and RustSec's informational kinds are no word of Go's
+        // (roadmap M4.82). Technique: one record of each kind beside a
+        // record that holds. Oracle: OSV's schema -- a package is of its
+        // ecosystem; a record withdrawn no longer holds.
+        let held = [crate::golang::Module {
+            path: "golang.org/x/net".to_owned(),
+            version: "0.60.0".to_owned(),
+            linked: "v0.60.0".to_owned(),
+            fork: None,
+            carried_by: BTreeSet::from(["k3s".to_owned()]),
+        }];
+        let every = atomos_json::json!([{"introduced": "0"}]);
+        let crate_of = record(
+            &atomos_json::json!({
+                "id": "RUSTSEC-2026-1", "modified": "2026-12-20T00:00:00Z",
+                "affected": [{"package": {"ecosystem": "crates.io", "name": "golang.org/x/net"},
+                              "ranges": [{"type": "SEMVER", "events": every}]}]
+            })
+            .to_string(),
+        );
+        let withdrawn = record(
+            &atomos_json::json!({
+                "id": "GO-2026-2", "modified": "2026-12-20T00:00:00Z",
+                "withdrawn": "2026-12-21T00:00:00Z",
+                "affected": [{"package": {"ecosystem": "Go", "name": "golang.org/x/net"},
+                              "ranges": [{"type": "SEMVER", "events": every}]}]
+            })
+            .to_string(),
+        );
+        let informational = record(
+            &atomos_json::json!({
+                "id": "GO-2026-3", "modified": "2026-12-20T00:00:00Z",
+                "affected": [{"package": {"ecosystem": "Go", "name": "golang.org/x/net"},
+                              "ranges": [{"type": "SEMVER", "events": every}],
+                              "database_specific": {"informational": "unmaintained"}}]
+            })
+            .to_string(),
+        );
+        assert_eq!(
+            go_found(&modules(&held, &[crate_of, withdrawn, informational])),
+            ["GO-2026-3 golang.org/x/net v0.60.0 - unfixed -"],
+            "a vulnerability, whatever a record of Go's says in RustSec's words"
+        );
+        assert_eq!(modules(&[], &[]), []);
     }
 }

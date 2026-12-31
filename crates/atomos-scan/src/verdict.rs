@@ -127,8 +127,8 @@ fn unassessed(image: &Image) -> (Vec<Warning>, bool) {
     if !unversioned.is_empty() {
         let (components, verb) = counted(unversioned.len(), "component");
         said.push(format!(
-            "{name}: {components} {verb} no version -- of a Debian package's source package, or \
-             of a crate -- which no feed can be held to: {}",
+            "{name}: {components} {verb} no version -- of a Debian package's source package, a \
+             crate or a Go module -- which no feed can be held to: {}",
             unversioned.join(", ")
         ));
     }
@@ -154,6 +154,24 @@ fn unassessed(image: &Image) -> (Vec<Warning>, bool) {
             "{name}: {} atomos laid, whose crates no list names: {}",
             counted(unlisted.len(), "program").0,
             unlisted.join(", ")
+        ));
+    }
+    let unmapped = named(Reason::Fork);
+    if !unmapped.is_empty() {
+        said.push(format!(
+            "{name}: {} linked as a fork no table of forks maps to its upstream: {}",
+            counted(unmapped.len(), "Go module").0,
+            unmapped.join(", ")
+        ));
+    }
+    for carrying in image
+        .unassessed
+        .iter()
+        .filter(|unassessed| unassessed.reason == Reason::Carried)
+    {
+        said.push(format!(
+            "{name}: {} carries what no reader of the build opens, which nothing assessed: {}",
+            carrying.component, carrying.why
         ));
     }
     if image.assessed.none() && said.is_empty() {
@@ -316,6 +334,7 @@ mod tests {
         let assessed = Assessed {
             source_packages: assessed,
             crates: 0,
+            go_modules: 0,
         };
         Image {
             bill_of_materials: "gw.cdx.json".to_owned(),
@@ -351,6 +370,7 @@ mod tests {
                 name: "openssh".to_owned(),
                 version: "1".to_owned(),
                 upstream: None,
+                fork: None,
                 binaries: std::collections::BTreeSet::new(),
                 carried_by: std::collections::BTreeSet::new(),
                 declared_by: std::collections::BTreeSet::new(),
@@ -520,7 +540,7 @@ mod tests {
                 "not-assessed gw: 2 packages name no source package, which every \
                  vulnerability of Debian's is filed against",
                 "not-assessed gw: 1 component names no version -- of a Debian package's \
-                 source package, or of a crate -- which no feed can be held to: odd",
+                 source package, a crate or a Go module -- which no feed can be held to: odd",
             ]
         );
         // A component of another ecosystem, and a package atomos built from
@@ -570,8 +590,8 @@ mod tests {
             [
                 "not-assessed gw: 1 package names no source package, which every \
                  vulnerability of Debian's is filed against",
-                "not-assessed gw: 2 components name no version -- of a Debian package's \
-                 source package, or of a crate -- which no feed can be held to: odd, older",
+                "not-assessed gw: 2 components name no version -- of a Debian package's source \
+                 package, a crate or a Go module -- which no feed can be held to: odd, older",
                 "not-assessed gw: 1 component of an ecosystem a scan has no feed for yet \
                  (roadmap M4.82): a",
                 "not-assessed gw: 2 packages atomos built from a release of no upstream a scan \
@@ -602,6 +622,66 @@ mod tests {
             1,
             "no second word for nothing assessed"
         );
+    }
+
+    #[test]
+    fn a_download_that_carries_what_no_reader_opens_is_said_and_leaves_no_verdict() {
+        // Requirement: a download that carries what no reader of the build
+        // opens is said by the bill's own words, and the scan holds no
+        // verdict (attack-r12-4, open until M24.74). Technique: example.
+        // Oracle: the warning's words, written by hand.
+        let now = SystemTime::now();
+        let fresh = [taken("cisa-kev", Some(now))];
+        let mut carrying = image(2, &[("k3s", Reason::Carried)], &[]);
+        carrying.unassessed[0].why = "its server: carried, not inventoried (M24.74)".to_owned();
+        let carried = judged(&report(vec![carrying]), &fresh, now);
+        assert_eq!(carried.verdict, Verdict::Incomplete);
+        assert_eq!(
+            said(&carried),
+            [
+                "not-assessed gw: k3s carries what no reader of the build opens, which nothing \
+              assessed: its server: carried, not inventoried (M24.74)"
+            ]
+        );
+    }
+
+    #[test]
+    fn go_modules_linked_as_forks_no_table_maps_are_said_and_leave_no_verdict() {
+        // Requirement: a module a program links a fork of that the table of
+        // forks does not map is not assessed, and the scan holds no verdict:
+        // one rule for every package (decisions 0075 and 0162, roadmap
+        // M4.82). Technique: one and two such modules. Oracle: the
+        // warning's words, written by hand.
+        let now = SystemTime::now();
+        let fresh = [taken("cisa-kev", Some(now))];
+        for (modules, words) in [
+            (
+                &["github.com/a/b"][..],
+                "1 Go module linked as a fork no table of forks maps to its upstream: \
+                 github.com/a/b",
+            ),
+            (
+                &["github.com/a/b", "k8s.io/c"][..],
+                "2 Go modules linked as a fork no table of forks maps to its upstream: \
+                 github.com/a/b, k8s.io/c",
+            ),
+        ] {
+            let unassessed: Vec<(&str, Reason)> = modules
+                .iter()
+                .map(|module| (*module, Reason::Fork))
+                .collect();
+            let mut held = image(0, &unassessed, &[]);
+            held.assessed.go_modules = 3;
+            let judged = judged(&report(vec![held]), &fresh, now);
+            assert_eq!(judged.verdict, Verdict::Incomplete);
+            assert_eq!(said(&judged), [format!("not-assessed gw: {words}")]);
+        }
+        // Go's modules assessed, and nothing else: no word of nothing
+        // assessed.
+        let mut modules = image(0, &[], &[]);
+        modules.assessed.go_modules = 2;
+        let held = judged(&report(vec![modules]), &fresh, now);
+        assert_eq!((held.verdict, held.warnings), (Verdict::Holds, Vec::new()));
     }
 
     #[test]

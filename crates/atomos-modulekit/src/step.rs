@@ -14,7 +14,7 @@ use std::fmt;
 
 use atomos_config::error::Location;
 
-use crate::download::{Download, Pin, Wanted};
+use crate::download::{Download, Entry, Laying, Pin, Wanted};
 use crate::effects::{Place, Places};
 use crate::limit::Limit;
 use crate::module::ModuleId;
@@ -222,19 +222,92 @@ impl Step {
         self
     }
 
-    /// Say that this step downloads `wanted` ([`crate::download`]): its
-    /// input `download.<name>` holds it unresolved -- the address as the
-    /// module wrote it, never a month filled in, so that the plan is the same
-    /// in every month -- until the engine pins it. Wanted again under one
-    /// name, the last stands.
+    /// Say that this step downloads `wanted` and lays it as it is at `path`
+    /// with `mode` ([`crate::download`]): its input `download.<name>` holds
+    /// it unresolved -- the address as the module wrote it, never a month
+    /// filled in, so that the plan is the same in every month -- until the
+    /// engine pins it; and the one call that lays a download
+    /// ([`crate::build::Build::lay`]) puts it there, which the engine names
+    /// in the build's record from the plan, a component of the image's bill.
+    /// A step downloads nothing it does not lay: a module that makes
+    /// something else of a download lays it first. What the step writes
+    /// there it still says itself ([`Step::writes`]). Wanted again under
+    /// one name, the last stands.
     #[must_use]
-    pub fn downloading(mut self, wanted: Wanted) -> Self {
+    pub fn laying(self, wanted: Wanted, path: impl Into<String>, mode: u32) -> Self {
+        self.laid_as(
+            wanted,
+            Laying {
+                path: path.into(),
+                mode,
+                entry: None,
+            },
+        )
+    }
+
+    /// Say that this step downloads `wanted`, an archive its publisher
+    /// releases a file in, and lays its file `entry` at `path` with `mode`,
+    /// as [`Step::laying`] lays a download whole: the one call that lays a
+    /// file of a download ([`crate::build::Build::lay_entry`]) puts it there,
+    /// held to the entry's own SHA-256, and the engine names it in the
+    /// build's record from the plan -- the file, not the archive, which no
+    /// machine carries. A step may lay several files of one archive, each
+    /// once: laid again, the last place of a file of one name stands, and
+    /// another download wanted under the same name drops what was laid of
+    /// the first.
+    #[must_use]
+    pub fn laying_entry(
+        self,
+        wanted: Wanted,
+        entry: Entry,
+        path: impl Into<String>,
+        mode: u32,
+    ) -> Self {
+        self.laid_as(
+            wanted,
+            Laying {
+                path: path.into(),
+                mode,
+                entry: Some(entry),
+            },
+        )
+    }
+
+    /// [`Step::laying`] and [`Step::laying_entry`]: `wanted` downloaded, and
+    /// `laying` one of the places it is laid -- the download whole, or one
+    /// file of it, each once.
+    fn laid_as(mut self, wanted: Wanted, laying: Laying) -> Self {
         self.inputs
             .insert(crate::download::input(wanted.name), wanted.unresolved());
-        self.downloads
-            .retain(|download| download.wanted.name != wanted.name);
-        self.downloads.push(Download { wanted, pin: None });
+        let same = |download: &Download| download.wanted == wanted;
+        if let Some(download) = self.downloads.iter_mut().find(|download| same(download)) {
+            let file = laying.entry.map(|entry| entry.name);
+            download
+                .layings
+                .retain(|each| each.entry.map(|entry| entry.name) != file);
+            download.layings.push(laying);
+        } else {
+            self.downloads
+                .retain(|download| download.wanted.name != wanted.name);
+            self.downloads.push(Download {
+                wanted,
+                pin: None,
+                layings: vec![laying],
+            });
+        }
         self
+    }
+
+    /// Where this step lays its download `name` -- as it is, where `entry`
+    /// is none ([`Step::laying`]), or its file `entry`, as the step pinned
+    /// it ([`Step::laying_entry`]).
+    #[must_use]
+    pub fn laid(&self, name: &str, entry: Option<&Entry>) -> Option<&Laying> {
+        self.downloads
+            .iter()
+            .filter(|download| download.wanted.name == name)
+            .flat_map(|download| &download.layings)
+            .find(|laying| laying.entry.as_ref() == entry)
     }
 
     /// Pin this step's download `name` to `pin`, and its input with it: the
@@ -499,14 +572,18 @@ mod tests {
             template: "https://download.db-ip.com/free/dbip-country-lite-{month}.csv.gz",
             most: 1 << 26,
             sha256: None,
+            version: None,
+            purl: None,
+            carried: None,
+            module: None,
         };
         let planned = Step::new(
             crate::module::ModuleId::new("geo"),
             "place countries",
             crate::limit::Limit::minutes(1),
         )
-        .downloading(Wanted { most: 1, ..wanted })
-        .downloading(wanted);
+        .laying(Wanted { most: 1, ..wanted }, "/srv/a", 0o600)
+        .laying(wanted, "/usr/share/countries.csv.gz", 0o644);
         assert_eq!(planned.downloads.len(), 1, "wanted again, the last stands");
         assert_eq!(planned.downloads[0].wanted, wanted);
         assert_eq!(
@@ -537,6 +614,133 @@ mod tests {
         let mut unchanged = planned.clone();
         assert!(!unchanged.pin("dbip-city-lite", &pin));
         assert_eq!(unchanged, planned);
+        // Laid where it was wanted last.
+        assert_eq!(
+            planned
+                .laid("dbip-country-lite", None)
+                .map(|laying| laying.mode),
+            Some(0o644)
+        );
+    }
+
+    #[test]
+    fn a_download_laid_as_it_is_says_where_and_stays_one_download() {
+        // Requirement: a step that lays a download says where and with
+        // which mode at the plan, so that the record names it whether the
+        // step ran or came from the cache (REQ-SEC-281). Technique:
+        // example, laid twice under its name. Oracle: the place and mode
+        // given.
+        use crate::download::{Laying, Wanted};
+
+        let wanted = Wanted {
+            name: "k3s",
+            template: "https://example.org/v1/k3s",
+            most: 1 << 20,
+            sha256: None,
+            version: None,
+            purl: None,
+            carried: None,
+            module: None,
+        };
+        let step = Step::new(
+            crate::module::ModuleId::new("k3s"),
+            "run k3s",
+            crate::limit::Limit::minutes(1),
+        )
+        .laying(wanted, "/srv/k3s", 0o600)
+        .laying(wanted, "/usr/bin/k3s", 0o755);
+        assert_eq!(step.downloads.len(), 1);
+        assert_eq!(
+            step.laid("k3s", None),
+            Some(&Laying {
+                path: "/usr/bin/k3s".to_owned(),
+                mode: 0o755,
+                entry: None,
+            })
+        );
+        assert_eq!(step.inputs["download.k3s"], wanted.unresolved());
+        assert_eq!(step.laid("cities", None), None);
+    }
+
+    #[test]
+    fn a_file_of_an_archive_is_laid_where_its_step_says_each_file_once() {
+        // Requirement: a step that lays a file of a downloaded archive says
+        // which file, where and with which mode at the plan, so that the
+        // record names the file whether the step ran or came from the cache
+        // (REQ-SEC-281). Technique: partition -- two files of one archive,
+        // one of them laid again, the archive laid whole beside them, an
+        // entry of the same name pinned otherwise, another download under
+        // the archive's name. Oracle: the places and modes given.
+        use crate::download::{Entry, Laying, Wanted};
+
+        let wanted = Wanted {
+            name: "a-face",
+            template: "https://example.org/v1/AFace-v1.zip",
+            most: 1 << 20,
+            sha256: Some("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"),
+            version: None,
+            purl: None,
+            carried: None,
+            module: None,
+        };
+        let face = Entry {
+            name: "AFace/AFace[wght].ttf",
+            size: 10,
+            sha256: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        };
+        let licence = Entry {
+            name: "LICENSE",
+            size: 4,
+            sha256: "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        };
+        let step = Step::new(
+            crate::module::ModuleId::new("faces"),
+            "lay a face",
+            crate::limit::Limit::minutes(1),
+        )
+        .laying_entry(wanted, face, "/srv/AFace.ttf", 0o600)
+        .laying_entry(wanted, licence, "/usr/share/doc/a-face/LICENSE", 0o644)
+        .laying_entry(wanted, face, "/usr/share/fonts/AFace.ttf", 0o644)
+        .laying(wanted, "/usr/share/a-face.zip", 0o644);
+        assert_eq!(step.downloads.len(), 1, "one download, laid three ways");
+        assert_eq!(step.downloads[0].layings.len(), 3);
+        assert_eq!(
+            step.laid("a-face", Some(&face)),
+            Some(&Laying {
+                path: "/usr/share/fonts/AFace.ttf".to_owned(),
+                mode: 0o644,
+                entry: Some(face),
+            }),
+            "laid again, the last place stands"
+        );
+        assert_eq!(
+            step.laid("a-face", Some(&licence))
+                .map(|laying| laying.path.as_str()),
+            Some("/usr/share/doc/a-face/LICENSE")
+        );
+        assert_eq!(
+            step.laid("a-face", None).map(|laying| laying.path.as_str()),
+            Some("/usr/share/a-face.zip")
+        );
+        assert_eq!(step.inputs["download.a-face"], wanted.unresolved());
+        // A file of that name pinned otherwise is not the file laid.
+        let other = Entry { size: 11, ..face };
+        assert_eq!(step.laid("a-face", Some(&other)), None);
+        assert_eq!(step.laid("b-face", Some(&face)), None);
+        // Another download under the archive's name: what was laid of the
+        // first goes with it.
+        let again = step.laying_entry(
+            Wanted {
+                most: 1 << 21,
+                ..wanted
+            },
+            licence,
+            "/usr/share/doc/a-face/LICENSE",
+            0o644,
+        );
+        assert_eq!(again.downloads.len(), 1);
+        assert_eq!(again.downloads[0].layings.len(), 1);
+        assert_eq!(again.laid("a-face", Some(&face)), None);
     }
 
     #[test]
