@@ -118,6 +118,7 @@ use atomos_journal::notify::{Supervisor, Watch, last_words};
 use atomos_json::{Map, Value};
 use atomos_monotonic::{Monotonic, Now as _};
 use atomos_network_plan::{InterfaceName, OrderedPlan, Plan};
+use atomos_serving::Backoff;
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::net::netlink::udev::{self, Heard, Refusal};
 use atomos_syscall::net::netlink::uevent::Action;
@@ -1078,7 +1079,10 @@ fn reason_of(reason: &str) -> Map<String, Value> {
 struct Looping {
     said: Said,
     ready: bool,
-    retry: Duration,
+    /// The waits before a pass is made again after one that failed or did
+    /// not converge: from [`FIRST_RETRY`], doubled by each retry that did
+    /// not converge either, [`LAST_RETRY`] at most.
+    retrying: Backoff,
     /// The kernel's answers that could not be read, since the start.
     unreadable: u64,
     /// Why the next round looks at the kernel, where it does.
@@ -1145,10 +1149,11 @@ impl Looping {
                     ),
                     &placed.fields(None, None),
                 );
-                self.retry = self
-                    .retry_at
-                    .map_or(FIRST_RETRY, |_| (self.retry * 2).min(LAST_RETRY));
-                self.retry_at = Some(now + self.retry);
+                // A failure while no retry waits begins a run of its own.
+                if self.retry_at.is_none() {
+                    self.retrying.succeeded();
+                }
+                self.retry_at = Some(now + self.retrying.failed());
                 return;
             }
         };
@@ -1268,14 +1273,17 @@ impl Looping {
         self.said
             .missing(&pass.missing, (&enumeration, placed), journal);
         let converged = pass.converged;
-        self.retry = if converged {
-            FIRST_RETRY
-        } else if self.look == Some(CauseKind::Retry) {
-            (self.retry * 2).min(LAST_RETRY)
+        // A pass the retry made that did not converge either waits twice
+        // as long; one another cause made waits as long as the last.
+        let wait = if converged {
+            self.retrying.succeeded();
+            None
+        } else if self.look == Some(CauseKind::Retry) || self.retrying.failures() == 0 {
+            Some(self.retrying.failed())
         } else {
-            self.retry
+            Some(self.retrying.pause(self.retrying.failures() - 1))
         };
-        self.retry_at = (!converged).then_some(now + self.retry);
+        self.retry_at = wait.map(|wait| now + wait);
         let mut state = Vec::new();
         if converged && !self.ready {
             self.ready = true;
@@ -1385,7 +1393,7 @@ pub fn run(
     let mut looping = Looping {
         said: Said::default(),
         ready: false,
-        retry: FIRST_RETRY,
+        retrying: Backoff::new(FIRST_RETRY, LAST_RETRY),
         unreadable: 0,
         look: Some(CauseKind::Start),
         retry_at: None,

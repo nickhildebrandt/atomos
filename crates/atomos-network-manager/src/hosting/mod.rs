@@ -102,6 +102,7 @@ use atomos_journal::{Priority, Said};
 use atomos_netlink::route::{KernelLink, Observed};
 use atomos_network_plan::{InterfaceName, Secret, Session};
 use atomos_network_pppoe::{Established, LeftBehind};
+use atomos_serving::Backoff;
 use atomos_syscall::event::PollFlags;
 use atomos_syscall::net::filter::{Filter, Instruction, PacketType, Size};
 use atomos_syscall::net::{self, SocketAddrLink, SocketType, Waiting, eth};
@@ -561,8 +562,9 @@ struct Hosted {
     serving: Option<Serving>,
     /// When the next is started, where the last ended.
     restart: Option<Instant>,
-    /// The wait before the next after the last end.
-    wait: Duration,
+    /// The waits before the next after each end of a run: from
+    /// [`FIRST_RESTART`], doubled by each end, [`LAST_RESTART`] at most.
+    restarts: Backoff,
     /// Whether the run of ends it is in was said.
     said: bool,
     /// The neighbours its engine tells present now, each as last told.
@@ -583,7 +585,7 @@ impl Hosted {
             link,
             serving: None,
             restart: None,
-            wait: FIRST_RESTART,
+            restarts: Backoff::new(FIRST_RESTART, LAST_RESTART),
             said: false,
             told: BTreeMap::new(),
             handed: BTreeMap::new(),
@@ -598,7 +600,7 @@ impl Hosted {
     fn reset(&mut self) {
         self.serving = None;
         self.restart = None;
-        self.wait = FIRST_RESTART;
+        self.restarts = Backoff::new(FIRST_RESTART, LAST_RESTART);
         self.said = false;
         self.told.clear();
     }
@@ -1482,7 +1484,7 @@ fn ended(served: &Served, hosted: &mut Hosted, now: Instant, end: &End, heard: &
     });
     hosted.told.clear();
     if served_long {
-        hosted.wait = FIRST_RESTART;
+        hosted.restarts.succeeded();
     }
     if !hosted.said {
         hosted.said = true;
@@ -1499,6 +1501,5 @@ fn ended(served: &Served, hosted: &mut Hosted, now: Instant, end: &End, heard: &
             hosted.link.clone(),
         ));
     }
-    hosted.restart = Some(now + hosted.wait);
-    hosted.wait = (hosted.wait * 2).min(LAST_RESTART);
+    hosted.restart = Some(now + hosted.restarts.failed());
 }

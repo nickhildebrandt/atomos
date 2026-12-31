@@ -315,7 +315,11 @@ impl Server {
             u64,
         ) -> Result<RegistrationToken, atomos_event_loop::Error>,
     ) -> Result<(), Error> {
-        let atomos_serving::Connection { stream, place } = held;
+        let atomos_serving::Connection {
+            stream,
+            place,
+            judged: (),
+        } = held;
         let watched = stream.try_clone().map_err(Error::Watched)?;
         let connection = Connection::new(stream, LONGEST, Descriptors::Refused);
         let uid = atomos_peer::User::of(&connection)?.uid();

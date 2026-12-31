@@ -50,7 +50,7 @@ atomos-error = { workspace = true }
 # The loop the shut vault's socket and the early unit's are each answered
 # on, its accepting a source of it (atomos-serving's `Accepting`), a failed
 # accept's pause and the early unit's deadline timers of it, and the expiry
-# watch's timers of the wall clock (`WallTimer`): nothing sleeps.
+# watch's timer of the wall clock (`Timer::at`): nothing sleeps.
 atomos-event-loop = { workspace = true }
 atomos-journal = { workspace = true }
 # The reply's parameters of the atomos Network Manager's request for a
