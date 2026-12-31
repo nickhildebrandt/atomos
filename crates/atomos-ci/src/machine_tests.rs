@@ -1188,7 +1188,8 @@ mod tests {
             "the affected stage refuses the tree"
         );
         let reaching = |paths: &[String]| -> Vec<(Tier, String)> {
-            let selection = affected::reached(paths, &members, &reads);
+            let selection =
+                affected::reached(paths, &members, &reads, &std::collections::BTreeMap::new());
             reached(tests, &Change::of(paths, &selection, programs), programs)
                 .into_iter()
                 .map(|each| (each.tier, format!("{} {}", each.target, each.test)))

@@ -514,6 +514,9 @@ impl Step {
             // How much work may write does not decide what it produces.
             room: _,
             installs,
+            // Read by no part of the engine yet, so it decides nothing a
+            // step produces: the run that reads it renders it here.
+            uses: _,
             // Each is the input `download.<name>`, which its two setters
             // write with it ([`Step::downloading`], [`Step::pin`]).
             downloads: _,
