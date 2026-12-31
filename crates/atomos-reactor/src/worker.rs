@@ -30,7 +30,7 @@
 use std::convert::Infallible;
 use std::io;
 use std::net::SocketAddr;
-use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
+use std::os::fd::OwnedFd;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::mpsc::SyncSender;
@@ -44,8 +44,8 @@ use atomos_event_loop::{
 use atomos_monotonic::Now;
 use atomos_peer::User;
 use atomos_serving::Place;
-use atomos_serving::accepting::{Accepted, Accepting, Closing, Listener};
-use atomos_syscall::net::{self, Shutdown, SocketAddrAny, Waiting, sockopt};
+use atomos_serving::accepting::{Accepted, Accepting, Closing, Descriptor, Taken};
+use atomos_syscall::net::{self, Shutdown, SocketAddrAny, sockopt};
 use atomos_syscall_process::Errno;
 
 use crate::buffers::Pool;
@@ -65,45 +65,6 @@ const ACCEPTS_A_TURN: usize = 64;
 /// none to close, and the listener's share of the group's connections
 /// waits on it.
 const RETRY_ACCEPT: Duration = Duration::from_millis(500);
-
-/// A thread's listener, as atomos-serving's accepting takes it.
-struct Listening(OwnedFd);
-
-/// A connection a thread's listener accepted, and its peer's address.
-struct Taken {
-    socket: OwnedFd,
-    peer: SocketAddrAny,
-}
-
-impl AsFd for Listening {
-    fn as_fd(&self) -> BorrowedFd<'_> {
-        self.0.as_fd()
-    }
-}
-
-impl AsFd for Taken {
-    fn as_fd(&self) -> BorrowedFd<'_> {
-        self.socket.as_fd()
-    }
-}
-
-impl Listener for Listening {
-    type Stream = Taken;
-
-    /// The listener does not wait: [`crate::sockets`] made it so; its
-    /// connection does not either.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "the reactor's worker accepts by its own rest (decision 0381)"
-    )]
-    fn accept_stream(&self) -> Result<Option<Taken>, io::Error> {
-        match net::accept_from(&self.0, Waiting::Returns) {
-            Ok((socket, peer)) => Ok(Some(Taken { socket, peer })),
-            Err(Errno::AGAIN) => Ok(None),
-            Err(errno) => Err(errno.into()),
-        }
-    }
-}
 
 /// The bytes a lingering connection reads at once, and lets go.
 const DRAIN: usize = 4_096;
@@ -295,7 +256,7 @@ pub(crate) fn make<S: Service>(
             worker.stopping = true;
         })
         .map_err(Error::Loop)?;
-    let accepting = Accepting::new(Listening(listener), &format!("reactor thread {thread}"))
+    let accepting = Accepting::new(Descriptor(listener), &format!("reactor thread {thread}"))
         .at_once(ACCEPTS_A_TURN)
         .pausing(RETRY_ACCEPT, RETRY_ACCEPT);
     let accepting = if shared {
