@@ -12,7 +12,7 @@
 //!
 //! | Class | Admitted units | Bound | What it does |
 //! | --- | --- | --- | --- |
-//! | `count-gate` | a count: steps, bytes, packages, ... | `= n`, `<= n`, `level` | fails |
+//! | `count-gate` | a count: steps, bytes, packages, instructions, ... | `= n`, `<= n`, `level`; `+n %` against the base where callgrind counts it | fails |
 //! | `cpu-gate` | processor seconds, an exponent of processor time | `<= n`, `level` | fails |
 //! | `ab-regression` | processor or wall seconds, the version before against the candidate | `+n %` | fails beyond its shift |
 //! | `measurement` | any, the wall clock among them | `-` | recorded, never a gate |
@@ -20,17 +20,24 @@
 //! The table is read once, here ([`read`]), by this module's rules and by
 //! the programs that judge against it: the bench reads each scenario's
 //! shift (`atomos_ci::bench`), the CI's driver stage 1's bound
-//! (`atomos_ci::times`), and the `budgets` stage of stage 3 the tests of
+//! (`atomos_ci::times`), the `budgets` stage of stage 3 the tests of
 //! the absolute budgets (`atomos_ci::budgets`): the rows whose instrument
 //! is the one judgement of an absolute budget ([`ABSOLUTE`]), each scoped
 //! to its test ([`Tested`]), which C-BUDGETS-3 (`crate::testing`) holds to
-//! the code.
+//! the code -- and the `counts` stage the counted scenarios
+//! (`atomos_ci::counts`): the count gates callgrind counts
+//! ([`Instrument::Callgrind`]), each scoped to the test that is its
+//! scenario and held to a shift against the base's count of the same
+//! scenario, built and counted in the same run.
 //!
 //! - **C-BUDGETS-1** (`ROWS`), over the tree: every row of the table's
 //!   form, its unit one its class admits -- a wall-clock unit in a gate is
 //!   rule 45's breach --, its measurement a record of `docs/measurements/`,
 //!   its instrument and its breaker there in the tree, each id once, and
-//!   every scenario of the bench with one row of its shift.
+//!   every scenario of the bench with one row of its shift; a counted
+//!   scenario's test program there in the tree, its test defined in it,
+//!   each file its row names as its `inputs:` there, and every path its
+//!   test function names in a string literal among them ([`test_item`]).
 //! - **C-BUDGETS-2** (`BASE`), over a change: a bound looser than the
 //!   base's, a gate made a measurement and a budget dropped while what it
 //!   measures stands each need their justification -- for a count, the
@@ -40,7 +47,10 @@
 //!   release beside the row's own is `accepted: +<n> % for <commit>`, the
 //!   release before named in full, and takes the same justification; the
 //!   bench uses it for that release alone and refuses it once `main` has
-//!   moved on. A gate is retired by making it a measurement, with its
+//!   moved on. A counted scenario's shift is `accepted: +<n> %`, no
+//!   commit named, and takes the same justification: it holds for the
+//!   change that writes it, while the base's row lacks it, and the
+//!   `counts` stage says it spent once it has landed. A gate is retired by making it a measurement, with its
 //!   justification, before its row goes.
 //!
 //! The table is data (CONTRIBUTING §10, C-LISTS-1): a row states a bound,
@@ -80,7 +90,7 @@ const QUESTIONS: &str = crate::lists::QUESTIONS;
 
 /// The columns of the table, in their order, as its `# columns:` line
 /// declares them.
-pub const COLUMNS: [&str; 14] = [
+pub const COLUMNS: [&str; 15] = [
     "id",
     "quantity",
     "unit",
@@ -94,6 +104,7 @@ pub const COLUMNS: [&str; 14] = [
     "breaker",
     "[accepted:]",
     "[follows:]",
+    "[inputs:]",
     "why",
 ];
 
@@ -176,13 +187,16 @@ pub enum Unit {
     /// The exponent of a power law fitted to a quantity over a scale.
     Exponent,
     /// Instructions a program executes, as Valgrind's callgrind counts
-    /// them: the work itself, the same on every machine.
+    /// them (Ir): the work itself, the same on every machine.
     Instructions,
+    /// Allocations a program makes on its heap, as valgrind's dhat counts
+    /// them.
+    Allocations,
 }
 
 impl Unit {
     /// Every unit.
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 12] = [
         Self::Steps,
         Self::Bytes,
         Self::Packages,
@@ -194,6 +208,7 @@ impl Unit {
         Self::WallSeconds,
         Self::Exponent,
         Self::Instructions,
+        Self::Allocations,
     ];
 
     /// The word the table writes it with.
@@ -211,6 +226,7 @@ impl Unit {
             Self::WallSeconds => "wall-seconds",
             Self::Exponent => "exponent",
             Self::Instructions => "instructions",
+            Self::Allocations => "allocations",
         }
     }
 
@@ -292,9 +308,11 @@ pub enum Bound {
     /// The judge's moving level of the machine's own history
     /// (`atomos_ci::judge`): `level`.
     Level,
-    /// A shift of the candidate against the version before, in per cent,
-    /// beyond which the whole confidence interval lies for a regression:
-    /// `+3 %`.
+    /// A shift of the candidate against the version before, in per cent:
+    /// for a regression, beyond which the whole confidence interval lies,
+    /// `+3 %`; for a count callgrind counts, beyond which the candidate's
+    /// exact count lies above the base's, `+1 %`, or `+0 %` where none may
+    /// grow.
     Shift(Amount),
     /// No bound: a measurement, recorded: `-`.
     Recorded,
@@ -316,7 +334,6 @@ impl Bound {
                     text.strip_prefix('+')
                         .and_then(|rest| rest.strip_suffix(" %"))
                         .and_then(Amount::written)
-                        .filter(|shift| shift.0 > 0)
                         .map(Self::Shift)
                 }
             }
@@ -324,14 +341,30 @@ impl Bound {
     }
 
     /// Whether `gate` admits the bound: a gate a bound of its kind, a
-    /// measurement none.
+    /// measurement none. A count's shift against its base, `+0 %` among
+    /// them, is callgrind's alone ([`Instrument::Callgrind`]); a
+    /// regression's shift is more than nought, as no interval lies wholly
+    /// beyond nought.
     #[must_use]
     pub fn admitted_by(self, gate: Gate) -> bool {
         match gate {
-            Gate::Count => matches!(self, Self::Exactly(_) | Self::AtMost(_) | Self::Level),
+            Gate::Count => matches!(
+                self,
+                Self::Exactly(_) | Self::AtMost(_) | Self::Level | Self::Shift(_)
+            ),
             Gate::Processor => matches!(self, Self::AtMost(_) | Self::Level),
-            Gate::Regression => matches!(self, Self::Shift(_)),
+            Gate::Regression => matches!(self, Self::Shift(shift) if shift.0 > 0),
             Gate::Measurement => self == Self::Recorded,
+        }
+    }
+
+    /// The shift in thousandths of a per cent, `1000` for `+1 %`: what a
+    /// counted scenario is held to; none where the bound is no shift.
+    #[must_use]
+    pub fn shift_thousandths(self) -> Option<u64> {
+        match self {
+            Self::Shift(amount) => Some(amount.thousandths()),
+            _ => None,
         }
     }
 
@@ -418,6 +451,11 @@ pub enum Instrument {
     /// A scenario of the bench, `cargo xtask bench --scenario <name>`:
     /// `bench:<name>`.
     Bench(String),
+    /// valgrind's callgrind, and its dhat where the unit is allocations or
+    /// bytes, counting the test the row's scope names, once on the
+    /// candidate and once on its base, in the `counts` stage
+    /// (`atomos_ci::counts`): `callgrind`.
+    Callgrind,
     /// A function of the workspace's crates that measures and judges it:
     /// a test, or the driver's code.
     Code(Place),
@@ -427,6 +465,9 @@ impl Instrument {
     /// The instrument `text` writes.
     #[must_use]
     pub fn written(text: &str) -> Option<Self> {
+        if text == CALLGRIND {
+            return Some(Self::Callgrind);
+        }
         match text.strip_prefix("bench:") {
             Some(scenario) => (!scenario.is_empty()
                 && scenario.bytes().all(|byte| {
@@ -442,6 +483,7 @@ impl fmt::Display for Instrument {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Bench(scenario) => write!(formatter, "bench:{scenario}"),
+            Self::Callgrind => formatter.write_str(CALLGRIND),
             Self::Code(place) => place.fmt(formatter),
         }
     }
@@ -474,8 +516,9 @@ pub struct Budget {
     pub rule: String,
     /// The test that proves its gate can fail; none for a measurement.
     pub breaker: Option<Place>,
-    /// A looser shift the bench accepts for one release alone, beside the
-    /// row's own bound, which stands.
+    /// A looser shift accepted beside the row's own bound, which stands:
+    /// the bench's for one release; a counted scenario's for the change
+    /// that brings it, while the base's row lacks it.
     pub accepted: Option<Accepted>,
     /// Whether the count follows from the configuration it is of -- the
     /// packages an image installs, the steps a project plans --, and so
@@ -483,21 +526,41 @@ pub struct Budget {
     /// A count that does not, an invariant of atomos's own, loosens only by
     /// the owner's grant.
     pub follows: bool,
+    /// The files and directories a counted scenario's test reads, from the
+    /// repository's root: `inputs: examples/ci`, a part of its key.
+    pub inputs: Vec<String>,
     /// The owner's grant it cites: `Q-<n>`.
     pub granted: Option<String>,
     /// Why it stands.
     pub why: String,
 }
 
-/// A looser shift accepted for one release: `accepted: +10 % for
-/// <commit>`.
+/// A looser shift accepted beside the row's own: the bench's against one
+/// release, `accepted: +10 % for <commit>`; a counted scenario's for the
+/// change that writes it, `accepted: +3 %`, held while the base's row
+/// lacks it and spent once it has landed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Accepted {
     /// The shift, looser than the row's own.
     pub shift: Bound,
-    /// The commit of the release before it is accepted for, in full.
-    pub base: String,
+    /// The release before it is accepted against, in full, for the bench;
+    /// none for a counted scenario, whose base is the change's.
+    pub base: Option<String>,
 }
+
+/// The word of the instrument that counts a scenario exactly
+/// ([`Instrument::Callgrind`]).
+pub const CALLGRIND: &str = "callgrind";
+
+/// The units callgrind's rows count: instructions by callgrind itself,
+/// system calls as valgrind traces them, allocations and their bytes by
+/// dhat.
+pub const COUNTED_UNITS: [Unit; 4] = [
+    Unit::Instructions,
+    Unit::Calls,
+    Unit::Allocations,
+    Unit::Bytes,
+];
 
 /// The instrument of every absolute budget: the one judgement of
 /// `atomos_testkit::budget::Absolute` (§5d rule 45), which holds the code's
@@ -512,12 +575,19 @@ impl Budget {
     pub fn is_absolute(&self) -> bool {
         matches!(&self.instrument, Instrument::Code(place) if place.to_string() == ABSOLUTE)
     }
+
+    /// Whether the budget is a counted scenario's: a count gate callgrind
+    /// counts ([`Instrument::Callgrind`]), scoped to its test.
+    #[must_use]
+    pub fn is_counted(&self) -> bool {
+        self.instrument == Instrument::Callgrind
+    }
 }
 
 /// The test an absolute budget's row names by its scope,
 /// `test:<crate>/<target>/<test>`: the test the `budgets` stage of stage 3
 /// runs on a machine reserved for it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Tested {
     /// Its crate.
     pub krate: String,
@@ -555,6 +625,103 @@ impl Tested {
     pub fn scope(&self) -> String {
         format!("test:{}/{}/{}", self.krate, self.target, self.test)
     }
+
+    /// The files, from the repository's root, cargo may build its test
+    /// program from, in the order it looks: `crates/<crate>/tests/<name>.rs`
+    /// and `crates/<crate>/tests/<name>/main.rs`; none for a library's
+    /// target, whose tests lie in its modules.
+    #[must_use]
+    pub fn files(&self) -> Vec<String> {
+        self.target
+            .strip_prefix("test/")
+            .map_or_else(Vec::new, |name| {
+                let tests = format!("{CRATES}{}/tests", self.krate);
+                vec![
+                    format!("{tests}/{name}.rs"),
+                    format!("{tests}/{name}/main.rs"),
+                ]
+            })
+    }
+}
+
+/// A counted scenario's test as its file writes it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TestItem {
+    /// Its signature and body as their tokens say them: its comments and
+    /// attributes left out, so that only what it does moves it.
+    pub text: String,
+    /// Every string literal in them, a macro's too, in their order.
+    pub literals: Vec<String>,
+}
+
+/// The test `test` -- a path `a::b` through the file's inline modules --
+/// of the file at `path` holding `bytes`, read as the rules read Rust;
+/// none where the file is no Rust they read or defines no such function.
+#[must_use]
+pub fn test_item(path: &str, bytes: &[u8], test: &str) -> Option<TestItem> {
+    let file = syntax::read(path, bytes, ROWS_ID).ok()?;
+    let mut modules: Vec<&str> = test.split("::").collect();
+    let name = modules.pop()?;
+    let mut items: &[syn::Item] = &file.items;
+    for module in modules {
+        items = items.iter().find_map(|item| match item {
+            syn::Item::Mod(inner) if inner.ident == module => {
+                inner.content.as_ref().map(|(_, items)| items.as_slice())
+            }
+            _ => None,
+        })?;
+    }
+    let function = items.iter().find_map(|item| match item {
+        syn::Item::Fn(function) if function.sig.ident == name => Some(function),
+        _ => None,
+    })?;
+    let start = function.sig.fn_token.span.byte_range().start;
+    let end = function.block.brace_token.span.close().byte_range().end;
+    let tokens: proc_macro2::TokenStream = std::str::from_utf8(bytes)
+        .ok()?
+        .get(start..end)?
+        .parse()
+        .ok()?;
+    let mut literals = Vec::new();
+    gathered(tokens.clone(), &mut literals);
+    Some(TestItem {
+        text: tokens.to_string(),
+        literals,
+    })
+}
+
+/// Every string literal of `tokens`, a group's too, pushed to `literals`.
+fn gathered(tokens: proc_macro2::TokenStream, literals: &mut Vec<String>) {
+    for token in tokens {
+        if let proc_macro2::TokenTree::Group(group) = &token {
+            gathered(group.stream(), literals);
+        } else if let Some(value) = syntax::string_value_of(&token) {
+            literals.push(value);
+        }
+    }
+}
+
+/// The path from the repository's root that `literal`, read from the
+/// directory `from`, names: its `..` climbing, its `.` and empty parts
+/// left out; none where it climbs above the root or names only the way,
+/// no part of its own.
+fn resolved(from: &str, literal: &str) -> Option<String> {
+    let mut parts: Vec<&str> = from.split('/').filter(|part| !part.is_empty()).collect();
+    let mut named = false;
+    for part in literal.split('/') {
+        match part {
+            "" | "." => {}
+            ".." => {
+                parts.pop()?;
+                named = false;
+            }
+            part => {
+                parts.push(part);
+                named = true;
+            }
+        }
+    }
+    (named && !literal.contains(['\n', '{', '}'])).then(|| parts.join("/"))
 }
 
 /// A row out of the table's form: its line, from one (nought for the table
@@ -653,7 +820,7 @@ pub enum Misread {
     },
     /// An instrument out of its form.
     #[error(
-        "{id}: `{instrument}` is no instrument: bench:<scenario>, or \
+        "{id}: `{instrument}` is no instrument: bench:<scenario>, callgrind, or \
          crates/<crate>/<file>.rs::<function>"
     )]
     Instrument {
@@ -700,7 +867,8 @@ pub enum Misread {
     /// An accepted shift out of its form.
     #[error(
         "{id}: `accepted: {written}` is no accepted shift: accepted: +<n> % for <the commit of \
-         main in full, forty hexadecimal digits>"
+         main in full, forty hexadecimal digits> on an A/B regression's row, accepted: +<n> % \
+         on a counted scenario's, which holds for the change that brings it"
     )]
     Acceptance {
         /// The row's id.
@@ -708,11 +876,55 @@ pub enum Misread {
         /// What it says.
         written: String,
     },
-    /// An accepted shift on a row that is no A/B regression's.
-    #[error("{id}: accepts a shift for a release, which only an A/B regression's row does")]
+    /// An accepted shift on a row that is judged against no version before.
+    #[error(
+        "{id}: accepts a shift, which only a row judged against a version before does: an A/B \
+         regression's, or a count callgrind counts against its base"
+    )]
     AcceptanceOfClass {
         /// The row's id.
         id: String,
+    },
+    /// callgrind on a row that is no count gate held against its base.
+    #[error(
+        "{id}: callgrind counts for a count gate alone, held by +<n> % against the base's count \
+         of the same scenario: write count-gate and +1 %, or +0 % where the count may not grow"
+    )]
+    CallgrindOfClass {
+        /// The row's id.
+        id: String,
+    },
+    /// A count held against its base that callgrind does not count.
+    #[error(
+        "{id}: a count gate is held by a shift against its base only where callgrind counts it, \
+         base and candidate in one run: write the instrument callgrind, or a bound = <n>, <= <n> \
+         or level"
+    )]
+    ShiftUncounted {
+        /// The row's id.
+        id: String,
+    },
+    /// callgrind counting a unit it does not count.
+    #[error(
+        "{id}: callgrind counts no {}: instructions, calls, allocations or bytes",
+        .unit.word()
+    )]
+    CallgrindUnit {
+        /// The row's id.
+        id: String,
+        /// Its unit.
+        unit: Unit,
+    },
+    /// callgrind's scenario that names no test.
+    #[error(
+        "{id}: callgrind counts a test, whose scope is test:<crate>/<target>/<test>, the target as \
+         cargo names it, not `{scope}`"
+    )]
+    CallgrindScope {
+        /// The row's id.
+        id: String,
+        /// Its scope, as written.
+        scope: String,
     },
     /// A mark of what a count follows that is none.
     #[error("{id}: `follows: {written}` is no mark: follows: configuration")]
@@ -732,6 +944,26 @@ pub enum Misread {
         id: String,
         /// Why it cannot.
         why: &'static str,
+    },
+    /// The inputs of a row that callgrind does not count.
+    #[error(
+        "{id}: names inputs, which only a counted scenario's row does: they are part of the key \
+         its counts are compared by"
+    )]
+    InputsUncounted {
+        /// The row's id.
+        id: String,
+    },
+    /// An input that is no path from the repository's root.
+    #[error(
+        "{id}: `{path}` is no input: a file or a directory from the repository's root, no `.` \
+         or `..` in it, the paths apart by a space"
+    )]
+    Input {
+        /// The row's id.
+        id: String,
+        /// The path, as written.
+        path: String,
     },
     /// An accepted shift no looser than the row's own.
     #[error("{id}: accepts {accepted}, no looser than its own {bound}: take the acceptance out")]
@@ -796,7 +1028,7 @@ fn following(
 /// The bounds `gate` holds by, as a sentence.
 fn held_by(gate: Gate) -> &'static str {
     match gate {
-        Gate::Count => "= <n>, <= <n> or level",
+        Gate::Count => "= <n>, <= <n>, level, or +<n> % against the base where callgrind counts it",
         Gate::Processor => "<= <n> or level",
         Gate::Regression => "+<n> %, the shift beyond which it fails",
         Gate::Measurement => "no bound, -: it is recorded, never a gate",
@@ -900,8 +1132,15 @@ fn budget(listed: &crate::lists::Listed) -> Result<Budget, Misread> {
             breaker: written.to_owned(),
         })?),
     };
-    let accepted = acceptance(id, (gate, bound), &listed.keyed)?;
+    counted(id, (unit, gate, bound), &instrument, scope)?;
+    let against = match (gate, &instrument) {
+        (Gate::Regression, _) => Against::Release,
+        (_, Instrument::Callgrind) => Against::Base,
+        _ => Against::Nothing,
+    };
+    let accepted = acceptance(id, (against, bound), &listed.keyed)?;
     let follows = following(id, (unit, gate, bound), scope, &listed.keyed)?;
+    let inputs = inputs_of(id, against == Against::Base, &listed.keyed)?;
     Ok(Budget {
         line: listed.line,
         id: id.clone(),
@@ -917,6 +1156,7 @@ fn budget(listed: &crate::lists::Listed) -> Result<Budget, Misread> {
         breaker,
         accepted,
         follows,
+        inputs,
         granted: listed.granted.clone(),
         why: listed.why.clone(),
     })
@@ -957,13 +1197,94 @@ fn classed(id: &str, unit: &str, class: &str, bound: &str) -> Result<(Unit, Gate
     Ok((unit, gate, bound))
 }
 
-/// The shift the row `id`, of the class and bound `classed`, accepts for
-/// one release, from its keyed columns `keyed`: `accepted: +<n> % for
-/// <commit>`, the commit named in full, looser than the row's own bound,
-/// on an A/B regression's row alone.
+/// Whether the row `id` -- of the unit, class and bound `classed`, the
+/// instrument `instrument` and the scope `scope` -- holds callgrind's
+/// pairing both ways: callgrind counts a count gate held by a shift against
+/// its base, in a unit it counts, of the test its scope names; and a count
+/// gate's shift is callgrind's alone.
+fn counted(
+    id: &str,
+    (unit, gate, bound): (Unit, Gate, Bound),
+    instrument: &Instrument,
+    scope: &str,
+) -> Result<(), Misread> {
+    let shifted = matches!(bound, Bound::Shift(_));
+    if *instrument != Instrument::Callgrind {
+        return if gate == Gate::Count && shifted {
+            Err(Misread::ShiftUncounted { id: id.to_owned() })
+        } else {
+            Ok(())
+        };
+    }
+    if gate != Gate::Count || !shifted {
+        return Err(Misread::CallgrindOfClass { id: id.to_owned() });
+    }
+    if !COUNTED_UNITS.contains(&unit) {
+        return Err(Misread::CallgrindUnit {
+            id: id.to_owned(),
+            unit,
+        });
+    }
+    if Tested::written(scope).is_none() {
+        return Err(Misread::CallgrindScope {
+            id: id.to_owned(),
+            scope: scope.to_owned(),
+        });
+    }
+    Ok(())
+}
+
+/// What a row is judged against, which decides the form of a shift it
+/// accepts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Against {
+    /// The release before: an A/B regression's row.
+    Release,
+    /// The change's base: a counted scenario's row.
+    Base,
+    /// No version before: a row of any other class.
+    Nothing,
+}
+
+/// The files and directories the row `id` names as its scenario's inputs,
+/// from its keyed columns `keyed`: `inputs: <path> <path>`, each from the
+/// repository's root, on a counted scenario's row alone (`counted`).
+fn inputs_of(id: &str, counted: bool, keyed: &[String]) -> Result<Vec<String>, Misread> {
+    let Some(written) = keyed
+        .iter()
+        .find_map(|keyed| keyed.strip_prefix("inputs: "))
+    else {
+        return Ok(Vec::new());
+    };
+    if !counted {
+        return Err(Misread::InputsUncounted { id: id.to_owned() });
+    }
+    let paths: Vec<String> = written.split(' ').map(str::to_owned).collect();
+    for path in &paths {
+        let clean = !path.starts_with('/')
+            && path
+                .split('/')
+                .all(|part| !part.is_empty() && part != "." && part != "..");
+        if !clean {
+            return Err(Misread::Input {
+                id: id.to_owned(),
+                path: path.clone(),
+            });
+        }
+    }
+    Ok(paths)
+}
+
+/// The shift the row `id`, of the bound `bound`, accepts beside its own,
+/// from its keyed columns `keyed`, looser than the row's own bound, on a
+/// row judged against a version before alone (`against`): an A/B
+/// regression's, `accepted: +<n> % for <commit>`, the release before named
+/// in full; a count callgrind counts, `accepted: +<n> %`, whose version
+/// before is the change's base and which holds while the base's row lacks
+/// the cell.
 fn acceptance(
     id: &str,
-    (gate, bound): (Gate, Bound),
+    (against, bound): (Against, Bound),
     keyed: &[String],
 ) -> Result<Option<Accepted>, Misread> {
     let Some(written) = keyed
@@ -972,20 +1293,30 @@ fn acceptance(
     else {
         return Ok(None);
     };
-    let read = written.split_once(" for ").and_then(|(shift, base)| {
-        let shift = Bound::written(shift).filter(|shift| matches!(shift, Bound::Shift(_)))?;
-        (base.len() == 40 && base.bytes().all(|byte| byte.is_ascii_hexdigit())).then(|| Accepted {
-            shift,
-            base: base.to_owned(),
-        })
-    });
+    let shifted =
+        |shift: &str| Bound::written(shift).filter(|shift| matches!(shift, Bound::Shift(_)));
+    let read = match (against, written.split_once(" for ")) {
+        (Against::Release | Against::Nothing, Some((shift, base))) => {
+            let shift = shifted(shift);
+            shift
+                .filter(|_| base.len() == 40 && base.bytes().all(|byte| byte.is_ascii_hexdigit()))
+                .map(|shift| Accepted {
+                    shift,
+                    base: Some(base.to_owned()),
+                })
+        }
+        (Against::Base | Against::Nothing, None) => {
+            shifted(written).map(|shift| Accepted { shift, base: None })
+        }
+        (Against::Release, None) | (Against::Base, Some(_)) => None,
+    };
     let Some(accepted) = read else {
         return Err(Misread::Acceptance {
             id: id.to_owned(),
             written: written.to_owned(),
         });
     };
-    if gate != Gate::Regression {
+    if against == Against::Nothing {
         return Err(Misread::AcceptanceOfClass { id: id.to_owned() });
     }
     if !accepted.shift.looser_than(bound) {
@@ -1020,11 +1351,12 @@ pub(crate) const ROWS: Rule = Rule {
             docs/measurements, an instrument and a breaker test that the crates hold, its id \
             once; and every scenario of the bench has one row of its shift",
     // A table matched to the tree: each row's record, instrument and
-    // breaker are the tree's own, and the bench's scenarios the table's.
+    // breaker are the tree's own, the bench's scenarios the table's, and a
+    // counted scenario's inputs any file of the tree its row names.
     class: Class::Positive,
     set: Set::Lint,
     reach: Reach::Tree,
-    places: &[LIST, MEASUREMENTS, CRATES],
+    places: &[""],
     reads: Reads::Rust,
     check: held_rows,
     breakers: cases::ROWS_BREAKERS,
@@ -1208,7 +1540,7 @@ impl<'a> Holdings<'a> {
                     "{id}: bench:{scenario} is no scenario of the bench (cargo xtask bench --list)"
                 ));
             }
-            (Instrument::Bench(_), Some(_)) => {}
+            (Instrument::Bench(_), Some(_)) | (Instrument::Callgrind, _) => {}
             (Instrument::Bench(scenario), None) => wrong.push(format!(
                 "{id}: bench:{scenario} names the bench, whose scenarios, {SCENARIOS}, the tree \
                  does not hold"
@@ -1225,6 +1557,9 @@ impl<'a> Holdings<'a> {
                 )),
             },
         }
+        if budget.instrument == Instrument::Callgrind {
+            wrong.extend(self.scenario(budget));
+        }
         if let Some(breaker) = &budget.breaker {
             match self.functions(&breaker.path, ROWS_ID) {
                 Ok(functions) if functions.tests.contains(&breaker.function) => {}
@@ -1237,6 +1572,81 @@ impl<'a> Holdings<'a> {
                     "{id}: its breaker {breaker}: {}",
                     atomos_error::said(&unheld)
                 )),
+            }
+        }
+        wrong
+    }
+}
+
+impl Holdings<'_> {
+    /// Whether the tree holds `path`, a file or a directory with a file.
+    fn holds(&self, path: &str) -> bool {
+        let directory = format!("{path}/");
+        self.tree.file(path).is_some() || self.tree.under(&[directory.as_str()]).next().is_some()
+    }
+
+    /// What is wrong with the counted scenario `budget` in the tree: an
+    /// input not there, a test its file does not define, or a file or
+    /// directory its test names by a literal -- read from its crate's
+    /// directory, where cargo runs it, or from its file's, where
+    /// `include_bytes!` reads -- that its row's inputs do not name.
+    fn scenario(&self, budget: &Budget) -> Vec<String> {
+        let id = &budget.id;
+        let mut wrong: Vec<String> = budget
+            .inputs
+            .iter()
+            .filter(|input| !self.holds(input))
+            .map(|input| format!("{id}: its input {input} is not in the tree"))
+            .collect();
+        let Some(tested) = Tested::written(&budget.scope) else {
+            return wrong;
+        };
+        let files = tested.files();
+        let Some((file, bytes)) = files
+            .iter()
+            .find_map(|file| Some((file, self.tree.file(file)?)))
+        else {
+            if let Some(first) = files.first() {
+                wrong.push(format!(
+                    "{id}: its scope names the test program {} of {}, whose file {first} the \
+                     tree does not hold",
+                    tested.target, tested.krate
+                ));
+            }
+            return wrong;
+        };
+        let Some(item) = test_item(file, bytes, &tested.test) else {
+            wrong.push(format!(
+                "{id}: its scope names the test {}, which {file} does not define: a counted \
+                 scenario is a test its program runs",
+                tested.test
+            ));
+            return wrong;
+        };
+        let crate_directory = format!("{CRATES}{}", tested.krate);
+        let file_directory = file.rsplit_once('/').map_or("", |(directory, _)| directory);
+        let mut opened = BTreeSet::new();
+        for literal in &item.literals {
+            let read = [crate_directory.as_str(), file_directory]
+                .into_iter()
+                .filter_map(|from| resolved(from, literal))
+                .find(|path| self.holds(path));
+            let named = |path: &str| {
+                budget
+                    .inputs
+                    .iter()
+                    .any(|input| path == input || path.starts_with(&format!("{input}/")))
+            };
+            if let Some(path) = read
+                && !named(&path)
+                && opened.insert(path.clone())
+            {
+                wrong.push(format!(
+                    "{id}: its test {} opens {path} (`{literal}`), which its row's inputs: do not \
+                     name: name it, so that the key its counts are compared by holds what the \
+                     scenario reads",
+                    tested.test
+                ));
             }
         }
         wrong
@@ -1382,8 +1792,10 @@ fn held_against_base(change: &Change<'_>) -> Vec<Finding> {
                 BASE_ID,
                 budget.line,
                 format!(
-                    "{}: accepts {} for the release {}: {wanting}",
-                    budget.id, accepted.shift, accepted.base
+                    "{}: accepts {} {}: {wanting}",
+                    budget.id,
+                    accepted.shift,
+                    accepted_for(accepted)
                 ),
             ));
         }
@@ -1440,13 +1852,24 @@ fn held_against_base(change: &Change<'_>) -> Vec<Finding> {
                 BASE_ID,
                 budget.line,
                 format!(
-                    "{}: accepts {} for the release {}: {wanting}",
-                    budget.id, accepted.shift, accepted.base
+                    "{}: accepts {} {}: {wanting}",
+                    budget.id,
+                    accepted.shift,
+                    accepted_for(accepted)
                 ),
             ));
         }
     }
     findings
+}
+
+/// What a shift is accepted for, as a phrase: the release before it names,
+/// or the change that brings a counted scenario's cell.
+fn accepted_for(accepted: &Accepted) -> String {
+    accepted.base.as_ref().map_or_else(
+        || "for the change that brings it, while the base's row lacks it".to_owned(),
+        |base| format!("for the release {base}"),
+    )
 }
 
 /// What justifies a looser budget, read from the base.
@@ -1548,8 +1971,8 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{
-        ABSOLUTE, Amount, Bound, COLUMNS, Gate, Holdings, Instrument, LIST, Place, ROWS_ID,
-        SCENARIOS, Tested, Unit, Wrong, read,
+        ABSOLUTE, Amount, Bound, CALLGRIND, COLUMNS, COUNTED_UNITS, Gate, Holdings, Instrument,
+        LIST, Place, ROWS_ID, SCENARIOS, Tested, Unit, Wrong, read,
     };
     use crate::{Change, Day, Finding, Tree};
 
@@ -1613,10 +2036,6 @@ mod tests {
                 with(2, "processor-seconds"),
                 "a count-gate counts no processor-seconds",
             ),
-            (
-                with(5, "+3 %"),
-                "a count-gate is held by = <n>, <= <n> or level",
-            ),
             (with(5, "about 3"), "`about 3` is no bound"),
             (with(3, "office"), "the scope `office` is no <kind>:<name>"),
             (with(3, "planet:earth"), "the scope `planet:earth`"),
@@ -1638,7 +2057,7 @@ mod tests {
             &format!("accepted: +10 % for {base}\twhy"),
         )));
         assert!(
-            matches!(accepted.as_slice(), [Err(Wrong { why, .. })] if why.contains("only an A/B regression's row")),
+            matches!(accepted.as_slice(), [Err(Wrong { why, .. })] if why.contains("only a row judged against a version before does")),
             "{accepted:?}"
         );
         let short = read(&table(&with(11, "accepted: +10 % for 0123\twhy")));
@@ -1655,7 +2074,7 @@ mod tests {
             )))
         };
         assert!(
-            matches!(shifted("+10 %").as_slice(), [Ok(budget)] if budget.accepted == Some(super::Accepted { shift: Bound::Shift(Amount(10_000)), base: base.to_owned() })),
+            matches!(shifted("+10 %").as_slice(), [Ok(budget)] if budget.accepted == Some(super::Accepted { shift: Bound::Shift(Amount(10_000)), base: Some(base.to_owned()) })),
             "{:?}",
             shifted("+10 %")
         );
@@ -1674,6 +2093,211 @@ mod tests {
             matches!(undeclared.as_slice(), [Err(Wrong { line: 0, why })] if why.contains("declares the columns id why")),
             "{undeclared:?}"
         );
+    }
+
+    /// Partition of callgrind's rows: a counted scenario read with its
+    /// shift and its cell, and each pairing broken -- another unit, a
+    /// scope that is no test, a count's shift by another instrument, a
+    /// cell on a count no version before judges. Oracle: decision 0279
+    /// section 4 as amended 2026-12-28.
+    /// Verifies: C-BUDGETS-1
+    #[test]
+    fn a_counted_scenario_is_a_count_gate_callgrind_counts_of_a_test_held_against_its_base() {
+        let base = "0123456789abcdef0123456789abcdef01234567";
+        let row = |unit: &str, scope: &str, bound: &str, instrument: &str, keyed: &str| {
+            table(&format!(
+                "work\tthe work's {unit}\t{unit}\t{scope}\tcount-gate\t{bound}\texact\t\
+                 {instrument}\t0498\tSTD-PERF-03\tcrates/a/src/lib.rs::fails\t{keyed}why\n"
+            ))
+        };
+        let test = "test:atomos-a/test/counted/work";
+        let read_one = |text: &str| read(text).into_iter().next().expect("a row");
+        let budget = read_one(&row(
+            "instructions",
+            test,
+            "+1 %",
+            CALLGRIND,
+            "accepted: +3 %\tinputs: examples/ci crates/atomos-a/tests/data.bin\t",
+        ))
+        .expect("read");
+        assert_eq!(
+            budget.inputs,
+            ["examples/ci", "crates/atomos-a/tests/data.bin"]
+        );
+        assert!(budget.is_counted() && !budget.is_absolute());
+        assert_eq!(budget.instrument.to_string(), "callgrind");
+        assert_eq!(budget.bound, Bound::Shift(Amount(1000)));
+        assert_eq!(
+            [budget.bound, Bound::Exactly(Amount(1000)), Bound::Level]
+                .map(Bound::shift_thousandths),
+            [Some(1000), None, None]
+        );
+        assert_eq!(
+            budget
+                .accepted
+                .map(|accepted| (accepted.shift, accepted.base)),
+            Some((Bound::Shift(Amount(3000)), None))
+        );
+        for unit in COUNTED_UNITS {
+            assert!(read_one(&row(unit.word(), test, "+0 %", CALLGRIND, "")).is_ok());
+        }
+        for (text, fault) in [
+            (
+                row("files", test, "+1 %", CALLGRIND, ""),
+                "callgrind counts no files",
+            ),
+            (
+                row("instructions", "project:office", "+1 %", CALLGRIND, ""),
+                "callgrind counts a test, whose scope is test:<crate>/<target>/<test>",
+            ),
+            (
+                row("instructions", test, "<= 9", CALLGRIND, ""),
+                "callgrind counts for a count gate alone",
+            ),
+            (
+                row(
+                    "steps",
+                    "project:office",
+                    "+1 %",
+                    "crates/a/src/lib.rs::measured",
+                    "",
+                ),
+                "a count gate is held by a shift against its base only where callgrind counts it",
+            ),
+            (
+                row(
+                    "steps",
+                    "project:office",
+                    "<= 9",
+                    "crates/a/src/lib.rs::measured",
+                    &format!("accepted: +3 % for {base}\t"),
+                ),
+                "accepts a shift, which only a row judged against a version before does",
+            ),
+        ] {
+            let said = read_one(&text);
+            assert!(
+                matches!(&said, Err(Wrong { why, .. }) if why.contains(fault)),
+                "{fault}: {said:?}"
+            );
+        }
+    }
+
+    /// Partition of a counted scenario's keyed cells: a cell that names a
+    /// commit, inputs on a row callgrind does not count, and inputs that
+    /// are no paths from the root -- climbing, empty, absolute. Oracle:
+    /// the coordinator's rulings of 2026-12-28 on the review of
+    /// countedsuite: the cell holds for the change that brings it, and the
+    /// key is the test and the files its row names.
+    /// Verifies: C-BUDGETS-1
+    #[test]
+    fn a_counted_scenario_s_cell_names_no_commit_and_its_inputs_are_paths_from_the_root() {
+        let base = "0123456789abcdef0123456789abcdef01234567";
+        let row = |unit: &str, scope: &str, bound: &str, instrument: &str, keyed: &str| {
+            table(&format!(
+                "work\tthe work's {unit}\t{unit}\t{scope}\tcount-gate\t{bound}\texact\t\
+                 {instrument}\t0498\tSTD-PERF-03\tcrates/a/src/lib.rs::fails\t{keyed}why\n"
+            ))
+        };
+        let test = "test:atomos-a/test/counted/work";
+        for (text, fault) in [
+            (
+                row(
+                    "instructions",
+                    test,
+                    "+1 %",
+                    CALLGRIND,
+                    &format!("accepted: +3 % for {base}\t"),
+                ),
+                "accepted: +<n> % on a counted scenario's",
+            ),
+            (
+                row(
+                    "steps",
+                    "project:office",
+                    "<= 9",
+                    "crates/a/src/lib.rs::measured",
+                    "inputs: examples/ci\t",
+                ),
+                "names inputs, which only a counted scenario's row does",
+            ),
+            (
+                row("instructions", test, "+1 %", CALLGRIND, "inputs: ../ci\t"),
+                "`../ci` is no input",
+            ),
+            (
+                row("instructions", test, "+1 %", CALLGRIND, "inputs: a  b\t"),
+                "`` is no input",
+            ),
+            (
+                row("instructions", test, "+1 %", CALLGRIND, "inputs: /etc\t"),
+                "`/etc` is no input",
+            ),
+        ] {
+            let said = read(&text).into_iter().next().expect("a row");
+            assert!(
+                matches!(&said, Err(Wrong { why, .. }) if why.contains(fault)),
+                "{fault}: {said:?}"
+            );
+        }
+    }
+
+    /// Partition of a test's file: a test at the top, one in an inline
+    /// module, one in a module the file does not hold inline, no such
+    /// test, a file that is no Rust; and of a literal's path: down, up,
+    /// above the root, only the way, a format's braces. Oracle: the
+    /// coordinator's ruling of 2026-12-28 -- the key is the test function's
+    /// own item, its comments and attributes left out, and the files it
+    /// opens are the literals that name a path.
+    /// Verifies: C-BUDGETS-1
+    #[test]
+    fn a_test_is_read_as_its_item_and_its_literals_as_paths() {
+        let file = "/// The test.\n#[test]\nfn top() {\n    // a comment\n    let _ = \"a/b\";\n}\n\
+                    mod inner {\n    mod deeper {\n        #[test]\n        fn work() { \
+                    assert!(true, \"{}\", concat!(\"x\", \"y\")); }\n    }\n}\nmod outside;\n";
+        let top = super::test_item("t.rs", file.as_bytes(), "top").expect("top");
+        assert_eq!(top.literals, ["a/b"]);
+        assert!(
+            top.text.starts_with("fn top")
+                && !top.text.contains("comment")
+                && !top.text.contains("The test"),
+            "{}",
+            top.text
+        );
+        let deep = super::test_item("t.rs", file.as_bytes(), "inner::deeper::work").expect("work");
+        assert_eq!(deep.literals, ["{}", "x", "y"]);
+        for absent in ["work", "inner::work", "outside::work", "inner::deeper::top"] {
+            assert_eq!(
+                super::test_item("t.rs", file.as_bytes(), absent),
+                None,
+                "{absent}"
+            );
+        }
+        assert_eq!(super::test_item("t.rs", b"fn (", "top"), None);
+        for (from, literal, path) in [
+            (
+                "crates/a",
+                "tests/../../../examples/ci",
+                Some("examples/ci"),
+            ),
+            (
+                "crates/a/tests",
+                "data/./one.bin",
+                Some("crates/a/tests/data/one.bin"),
+            ),
+            ("crates/a", "/data/one.bin", Some("crates/a/data/one.bin")),
+            ("crates/a", "tests/../../../..", None),
+            ("crates/a", "tests/..", None),
+            ("crates/a", "", None),
+            ("crates/a", "{}/data", None),
+            ("crates/a", "a\nb", None),
+        ] {
+            assert_eq!(
+                super::resolved(from, literal).as_deref(),
+                path,
+                "{from} {literal}"
+            );
+        }
     }
 
     /// Exhaustive over rule 45's classes and the units: the table that
@@ -1701,7 +2325,8 @@ mod tests {
                 "files",
                 "entries",
                 "exponent",
-                "instructions"
+                "instructions",
+                "allocations"
             ]
         );
         assert_eq!(admitted(Gate::Processor), ["processor-seconds", "exponent"]);
@@ -1710,7 +2335,7 @@ mod tests {
             ["processor-seconds", "wall-seconds"]
         );
         assert_eq!(admitted(Gate::Measurement).len(), Unit::ALL.len());
-        let bounds = ["= 1", "<= 1", "level", "+1 %", "-"]
+        let bounds = ["= 1", "<= 1", "level", "+1 %", "+0 %", "-"]
             .map(|said| Bound::written(said).unwrap_or_else(|| panic!("{said} is a bound")));
         let held = |gate: Gate| -> Vec<String> {
             bounds
@@ -1719,7 +2344,7 @@ mod tests {
                 .map(ToString::to_string)
                 .collect()
         };
-        assert_eq!(held(Gate::Count), ["= 1", "<= 1", "level"]);
+        assert_eq!(held(Gate::Count), ["= 1", "<= 1", "level", "+1 %", "+0 %"]);
         assert_eq!(held(Gate::Processor), ["<= 1", "level"]);
         assert_eq!(held(Gate::Regression), ["+1 %"]);
         assert_eq!(held(Gate::Measurement), ["-"]);
@@ -1730,10 +2355,9 @@ mod tests {
         for unit in Unit::ALL {
             assert_eq!(Unit::written(unit.word()), Some(unit));
         }
-        assert_eq!(
-            Bound::written("+0 %"),
-            None,
-            "a shift of nothing fails every change"
+        assert!(
+            !Bound::written("+0 %").is_some_and(|bound| bound.admitted_by(Gate::Regression)),
+            "a regression's shift of nothing fails every change"
         );
         assert_eq!(Bound::written("+3 %").and_then(Bound::shift), Some(0.03));
         assert_eq!(Bound::written("<= 1").and_then(Bound::shift), None);
@@ -2112,6 +2736,11 @@ mod tests {
                     .replace("count-gate\t= 0", "measurement\t= 0")
                     .replace("lib.rs::fails", "lib.rs::other") as &str,
                 "a measurement is held by no bound",
+            ),
+            (
+                &counted("= 0", "a").replace("count-gate\t= 0", "count-gate\t-") as &str,
+                "a count-gate is held by = <n>, <= <n>, level, or +<n> % against the base where \
+                 callgrind counts it, not `-`",
             ),
         ] {
             let said = read(&table(row));
