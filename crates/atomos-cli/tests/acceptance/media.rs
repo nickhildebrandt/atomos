@@ -1406,7 +1406,7 @@ pub(crate) fn a_killed_sound_server_comes_back(desktop: &Desktop) {
         let _ = desktop.line_of(
             &format!("--after-cursor='{from}' _PID=1 UNIT={unit}"),
             |line| line.contains(&started),
-            Timeout::Start.duration(),
+            Timeout::Start,
         );
         the_card_is_the_default(desktop);
         let after = desktop.as_root(&process);
