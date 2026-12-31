@@ -270,6 +270,14 @@ disallowed-methods = [
     # (a test's, C-TEST-44) or ci/polls.tsv (a program's poll, C-CODE-44), for
     # as long as the row stands; a pause that is a test's subject, or a backoff
     # no event can end, by its file named in its row of ci/owners.tsv.
+    # The owner's D-20261231-1858 (Nick, 2026-12-31 18:58): waiting for an
+    # event replaces asking again and again everywhere, and the files the
+    # change needs get their entries. Five files whose polls became events
+    # keep one pause each that is no poll -- their rows of ci/pauses.tsv and
+    # ci/polls.tsv gone -- granted by name here: a run's record held still to
+    # be killed, a hostile client's own pacing, the engine's settle of the
+    # kernel's coarse clock, the watchdog test's stage past its limit, and the
+    # window the kit's copy test holds a lock for.
     { path = "std::thread::sleep", reason = "a test and a program wait for an event, never for a while; a pause the code keeps says why in an expect, a debt listed in ci/pauses.tsv for a test (C-TEST-44) or ci/polls.tsv for a program's poll (C-CODE-44), §5d rule 44" },
     { path = "std::thread::sleep_until", reason = "a test and a program wait for an event, never for a while; a pause the code keeps says why in an expect, a debt listed in ci/pauses.tsv for a test (C-TEST-44) or ci/polls.tsv for a program's poll (C-CODE-44), §5d rule 44", allow-invalid = true },
     { path = "std::thread::park_timeout", reason = "a test and a program wait for an event, never for a while; a pause the code keeps says why in an expect, a debt listed in ci/pauses.tsv for a test (C-TEST-44) or ci/polls.tsv for a program's poll (C-CODE-44), §5d rule 44" },
