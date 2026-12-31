@@ -292,7 +292,7 @@ fn every_opening_is_made_where_its_kind_says_it_is_reached_from() {
     let mut fields = std::collections::BTreeSet::new();
     for config in walked_configurations() {
         for opening in openings(&config) {
-            let field = opening.origin().field.as_str();
+            let field = opening.origin().field();
             let named = match field {
                 "networks.role" => "`provider`",
                 "ssh.reachable_from" | "updates.reachable_from" | "services.reachable_from" => {

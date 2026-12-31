@@ -1619,8 +1619,9 @@ fn fit_out(
 /// libraries (decision 0039) -- or the build stops here rather than the
 /// machine at its first start. A program a module runs and the build was
 /// not handed, or one handed that no module runs nor packs into a
-/// container image, is the caller's mistake, said. The one way a program of atomos's enters an image beside the
-/// Desktop's, which takes none of the plane's: so a component of the
+/// container image, is the caller's mistake, said. The one way a program
+/// of atomos's enters an image beside the Desktop's, which takes none of
+/// the plane's: so a component of the
 /// Management Plane is laid on the plane's machine alone, and a consumer's
 /// image, or an image project's, is refused one (`plane:consumers-lean`,
 /// Q-511, roadmap M9.61).

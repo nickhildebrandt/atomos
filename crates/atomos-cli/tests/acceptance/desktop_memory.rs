@@ -1927,7 +1927,7 @@ pub(crate) fn apps_leave_nothing(machine: &Machine, port: u16, (key, root): (&Pa
         let closed: Vec<String> = app_identifiers()
             .into_iter()
             .skip(kept)
-            .map(atomos_peer::unit::app_unit)
+            .map(atomos_app_id::app_unit)
             .collect();
         as_ada(
             port,

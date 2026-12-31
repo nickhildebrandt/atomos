@@ -742,7 +742,7 @@ fn founding(
     let about = (Subject::Administrator, register.key_id(public));
     let body = Body::Grant {
         person,
-        seeded: seeded_of(project, read, &public)?,
+        seeded: seeded_of(project, read, public)?,
         key: public.clone(),
         expires: owner.expires,
         rights: Grants::full(),

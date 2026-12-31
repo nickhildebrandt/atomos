@@ -1708,7 +1708,7 @@ mod tests {
             found
         };
         cache
-            .keep_recipe_result(&[2; 32], b"no layer")
+            .keep_recipe_result(&[2; 32], b"no layer", &std::collections::BTreeSet::new())
             .expect("kept whole");
         assert_eq!(
             [

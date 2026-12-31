@@ -736,6 +736,7 @@ mod tests {
                     sha256: "01".repeat(32),
                 }],
                 crates: None,
+                version: None,
             },
             bill: String::new(),
         };

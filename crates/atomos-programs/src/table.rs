@@ -1389,6 +1389,7 @@ pub const UNBOUND_RELOAD: Program = Program {
     profile: "release",
     undumpable: false,
     opens_beneath: false,
+    session: None,
 };
 
 /// `atomos-update`, built by `crates/atomos-update`.
