@@ -218,10 +218,10 @@ Where no owner is left -- the only owner's computer lost, the last owner
 gone -- the recovery key admits one: `atomos admin add anna --recovery
 --right full`, with its 27 words typed in as the paper shows them. The use
 is recorded in the project file, and `atomos validate`, `atomos build` and
-`atomos test` say it as the warning `recovery-key-used` until another
-administrator confirms it: `atomos admin confirm anna --because "the only
-owner's computer was stolen"`. Nobody confirms a use that admitted
-themselves.
+`atomos test` say it as the warning `recovery-key-used` until an
+administrator who holds `full` confirms it -- anna too, whom it admitted:
+`atomos admin confirm anna --because "the only owner's computer was
+stolen"`. The confirmation is signed with the reason, and kept.
 
 ## Replace the recovery key
 

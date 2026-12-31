@@ -54,10 +54,11 @@ and acknowledged by nothing: an acknowledgement of it is refused as
    the run -- the build's record, which the build signs with its image where
    it signs one -- and shown by the command that met it; `atomos doctor`
    and the monitoring show them once they read the records (roadmap
-   M3.113). Where two administrators confirm each other in operation -- a
-   use of the recovery key confirmed by another one admitted independently
-   of it -- they do so in the operation itself, never by an
-   acknowledgement; with one administrator, nothing blocks.
+   M3.113). Where an administrator confirms an event in operation -- a
+   use of the recovery key, an act past a limit of the velocity brake,
+   confirmed by one owner, the actor too (decision 0418) -- they do so in
+   the event's own record, signed, never by an acknowledgement; nothing
+   blocks.
 3. **Information** -- what has no bearing on security, reliability or
    correctness: a very small group, said as `note[<id>]`.
 4. **Refused** -- what cannot work: an error at its line, never
@@ -520,6 +521,7 @@ space of the identifiers here.
 | [`recovery-key-used`](recovery-key-used.md) | security | The recovery key was used, and no owner has confirmed it | operational | -- |
 | [`emergency-sheet-outdated`](emergency-sheet-outdated.md) | security | The emergency sheet says what the project no longer is | operational | -- |
 | [`register-right-unknown`](register-right-unknown.md) | security | The admission register grants a right this version does not know | operational | -- |
+| [`recovery-key-use-confirmed`](recovery-key-use-confirmed.md) | security | The recovery key was used, and an owner confirmed it | information | -- |
 | [`ssh-host-certificate-ending`](ssh-host-certificate-ending.md) | security | A machine's SSH host certificate ends within two months, or it ships none | operational | -- |
 | [`vault-not-opened`](vault-not-opened.md) | security | The machine's vault did not open: it runs without its secrets | operational | -- |
 | [`authority-ending`](authority-ending.md) | security | An organisation's authority the project names ends within two months | operational | -- |

@@ -12,7 +12,7 @@
 //!
 //! What each act does, and the refusals its rehearsal shares with it, are
 //! held beside the act: `tests/register.rs`, `tests/key.rs`,
-//! `tests/admin.rs`, `tests/says.rs`.
+//! `tests/admin.rs`, `tests/says.rs`, `tests/brake.rs`.
 
 #[expect(
     dead_code,
@@ -205,6 +205,25 @@ const REHEARSALS: &[Rehearsal] = &[
             "Kept as the last written the vault as it is",
         ],
         asks: false,
+    },
+    Rehearsal {
+        command: "atomos admin confirm",
+        arguments: &[
+            "admin",
+            "confirm",
+            "--statement",
+            "5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a",
+            "--because",
+            "ada published twice on purpose",
+            "-n",
+        ],
+        ready: Ready::Registered,
+        acting: None,
+        says: &[
+            "Acts past a limit would be confirmed",
+            "1 publications by ada",
+        ],
+        asks: true,
     },
     Rehearsal {
         command: "atomos ssh add",
@@ -482,7 +501,41 @@ fn with_a_register() -> Workspace {
     let cache = at.join("cache").display().to_string();
     let (ok, said) = run(&at, &["cache", "show", "--cache", &cache], &[]);
     assert!(ok, "{said}");
+    exceeded(&at, "gw");
     at
+}
+
+/// The statement of the publication [`exceeded`] records: the table's
+/// `atomos admin confirm --statement` names it, as `atomos brake show`
+/// writes it.
+const EXCEEDED: [u8; 32] = [0x5a; 32];
+
+/// `machine`'s brake record in the project in `at`: one publication by ada,
+/// of [`EXCEEDED`], done past a limit and confirmed by nobody -- what
+/// `atomos admin confirm --statement` would confirm.
+fn exceeded(at: &Path, machine: &str) {
+    let mut ledger = atomos_brake::ledger::Ledger::default();
+    ledger
+        .append(
+            atomos_brake::clock::Reading {
+                wall: 1_798_000_000_000,
+                synchronised: true,
+                boot: None,
+                tpm: None,
+            },
+            atomos_brake::ledger::Record::Act(atomos_brake::ledger::Acted {
+                class: atomos_brake::class::Class::Publications,
+                actor: "ada".to_owned(),
+                weight: 1,
+                objects: vec!["20261231t0000z".to_owned()],
+                statement: EXCEEDED,
+                outcome: atomos_brake::ledger::Outcome::Exceeded,
+            }),
+        )
+        .expect("appended");
+    let records = at.join("atomos.project.brake");
+    std::fs::create_dir_all(&records).expect("made");
+    std::fs::write(records.join(format!("{machine}.record")), ledger.text()).expect("recorded");
 }
 
 /// The project of [`Ready::Administered`]: a plane on `gw`, its first
