@@ -184,6 +184,13 @@ pub enum Error {
         "the TIFF's first image, piece of tag {0:#06x}, is a JPEG holding metadata of its own, so no strip can take it out"
     )]
     Embedded(u16),
+    /// An EXIF block that does not read, whose IFD0 table is cut short
+    /// before an orientation: the orientation the file asks for cannot be
+    /// told, and a strip, leaving the block out, could turn the picture.
+    #[error(
+        "the EXIF block does not read and the orientation it asks for cannot be told, so no strip can leave it out"
+    )]
+    Unoriented,
 }
 
 /// What a record holds of some classes ([`Record::held`]): each property's
@@ -308,6 +315,9 @@ pub struct Record {
     pub(crate) unreadable_regions: BTreeSet<usize>,
     /// Whether a strip left the blocks that do not read out.
     pub(crate) unreadable_left_out: bool,
+    /// What IFD0's table alone tells of the orientation, where the EXIF
+    /// block does not read (norms-r25-1).
+    pub(crate) orientation_alone: Option<tiff::Alone>,
     /// What the operations changed.
     pub(crate) changed: BTreeSet<Model>,
     /// The parts the operations left out.
@@ -396,6 +406,7 @@ impl Record {
             unreadable: Vec::new(),
             unreadable_regions: BTreeSet::new(),
             unreadable_left_out: false,
+            orientation_alone: None,
             changed: BTreeSet::new(),
             left_out: BTreeSet::new(),
             carried: Vec::new(),
@@ -421,6 +432,25 @@ impl Record {
             record.iim_preferred = !matches!(section.digest_matches(), Ok(Some(true)));
         }
         Ok(record)
+    }
+
+    /// An EXIF block of the orientation `value` alone, written where the
+    /// first EXIF block, which does not read, stood: its region is no longer
+    /// one of a block that does not read (norms-r25-1).
+    pub(crate) fn oriented_alone(&mut self, value: u16) {
+        let mut exif = Exif::empty(tiff::Order::Little);
+        exif.set_short(exif::Ifd::Image, crate::semantic::ORIENTATION, value);
+        self.exif = Some(exif);
+        self.changed.insert(Model::Exif);
+        let first = self.unreadable_regions.iter().copied().find(|index| {
+            self.layout
+                .regions
+                .get(*index)
+                .is_some_and(|region| region.part == Part::Exif)
+        });
+        if let Some(first) = first {
+            self.unreadable_regions.remove(&first);
+        }
     }
 
     /// `error` named for a block of `part` and `length` bytes, its region
@@ -474,7 +504,11 @@ impl Record {
                 Part::Exif | Part::Xmp if self.further(region.part, payload.len(), *index) => {}
                 Part::Exif => match Exif::read(&payload[jpeg::EXIF.len()..]) {
                     Ok(exif) => self.exif = Some(exif),
-                    Err(error) => self.unread(Part::Exif, payload.len(), &error, Some(*index)),
+                    Err(error) => {
+                        self.orientation_alone =
+                            Some(tiff::orientation_alone(&payload[jpeg::EXIF.len()..]));
+                        self.unread(Part::Exif, payload.len(), &error, Some(*index));
+                    }
                 },
                 Part::Xmp => match xmp::read(&payload[jpeg::XMP.len()..]) {
                     Ok(packet) => self.xmp = Some(packet),
@@ -580,7 +614,10 @@ impl Record {
                 Part::Exif | Part::Xmp if self.further(region.part, data.len(), index) => {}
                 Part::Exif => match Exif::read(&data) {
                     Ok(exif) => self.exif = Some(exif),
-                    Err(error) => self.unread(Part::Exif, data.len(), &error, Some(index)),
+                    Err(error) => {
+                        self.orientation_alone = Some(tiff::orientation_alone(&data));
+                        self.unread(Part::Exif, data.len(), &error, Some(index));
+                    }
                 },
                 Part::Xmp => match png::xmp(&data).map(xmp::read) {
                     Some(Ok(packet)) => self.xmp = Some(packet),
@@ -712,7 +749,9 @@ impl Record {
     }
 
     /// The orientation the file asks for (decision 0233): the first of IFD0's
-    /// orientation entries that is one SHORT of 1 to 8, else XMP's
+    /// orientation entries that is one SHORT of 1 to 8 -- read from IFD0's
+    /// table alone where the EXIF block does not read, so that a broken entry
+    /// beside it does not turn the picture (norms-r25-1) -- else XMP's
     /// `tiff:Orientation` where it is 1 to 8; upright where neither names a
     /// valid one.
     #[must_use]
@@ -731,6 +770,10 @@ impl Record {
                     let bytes = entry.value.get(..2)?.try_into().ok()?;
                     crate::Orientation::of_exif(order.short(bytes))
                 })
+        });
+        let exif = exif.or_else(|| match self.orientation_alone {
+            Some(tiff::Alone::Told(value)) => crate::Orientation::of_exif(value),
+            _ => None,
         });
         exif.or_else(|| {
             self.xmp

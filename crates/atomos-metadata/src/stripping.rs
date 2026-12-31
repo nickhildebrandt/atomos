@@ -13,6 +13,7 @@ use crate::record::{
     Appended, DEEPEST_IMAGE, Error, Model, Record, is_text_form, is_unread, is_unread_resource,
 };
 use crate::semantic::{Class, Property, THUMBNAIL_RESOURCES};
+use crate::tiff::Alone;
 
 /// Whether `property` says how the content is shown -- its orientation,
 /// its colour space -- so that a strip keeps it: leaving it out would
@@ -58,6 +59,8 @@ fn shows_the_content(property: Property) -> bool {
 /// [`Error::Overlaid`] for a TIFF's piece that lies over its metadata,
 /// [`Error::Embedded`] for a TIFF's first image that is a JPEG holding
 /// metadata the strip cannot take out,
+/// [`Error::Unoriented`] for an EXIF block that does not read whose IFD0
+/// table is cut short before an orientation,
 /// [`Error::Iptc`] for an IIM digest the cryptography library refuses.
 pub fn strip(record: &Record, classes: &[Class]) -> Result<Record, Error> {
     strip_at(record, classes, 0)
@@ -76,6 +79,13 @@ fn strip_at(record: &Record, classes: &[Class], depth: usize) -> Result<Record, 
         if let Some(tag) = exif.unread_first_piece(tiff) {
             return Err(Error::Embedded(tag));
         }
+    }
+    // An EXIF block that does not read is left out. Where its IFD0 table
+    // is cut short before an orientation, the orientation the file asks for
+    // cannot be told, and leaving the block out could turn the picture: the
+    // strip is refused, the file unchanged (norms-r25-1).
+    if stripped.exif.is_none() && stripped.orientation_alone == Some(Alone::Cut) {
+        return Err(Error::Unoriented);
     }
     for property in Property::ALL {
         if classes.contains(&property.class()) && !shows_the_content(property) {
@@ -108,6 +118,14 @@ fn strip_at(record: &Record, classes: &[Class], depth: usize) -> Result<Record, 
         exif.remove_unread(tiff, is_unread);
     }
     stripped.unreadable_left_out = true;
+    // The orientation IFD0's table alone tells of an EXIF block that does
+    // not read is written back, alone, where the block stood: a strip does
+    // not turn the picture (norms-r25-1).
+    if stripped.exif.is_none()
+        && let Some(Alone::Told(value)) = stripped.orientation_alone
+    {
+        stripped.oriented_alone(value);
+    }
     // So are the segments and chunks no model reads: what they hold cannot
     // be told either (a camera's own segment may hold the place). A C2PA
     // manifest is one too -- its assertions may hold EXIF's place, an
@@ -281,6 +299,98 @@ mod tests {
     use crate::tiff::{self, Entry, Order};
     use crate::xmp;
     use crate::{Error, Record, edit, strip};
+
+    /// A JPEG of an EXIF block made by hand, big-endian, whose IFD0 says it
+    /// holds `count` entries and holds `entries`, each a tag, a kind, a
+    /// count and the four bytes of its value or offset.
+    fn exif_by_hand(count: u16, entries: &[(u16, u16, u32, u32)]) -> Vec<u8> {
+        let mut block = b"MM\0*\0\0\0\x08".to_vec();
+        block.extend_from_slice(&count.to_be_bytes());
+        for (tag, kind, number, value) in entries {
+            for bytes in [
+                &tag.to_be_bytes()[..],
+                &kind.to_be_bytes(),
+                &number.to_be_bytes(),
+            ] {
+                block.extend_from_slice(bytes);
+            }
+            block.extend_from_slice(&value.to_be_bytes());
+        }
+        block.extend_from_slice(&0_u32.to_be_bytes());
+        jpeg_file(&[jpeg::exif_segment(&block).expect("a segment")])
+    }
+
+    /// TIFF 6.0's orientation, one SHORT of 6 (turned a quarter right),
+    /// its value in the first two bytes of the field.
+    const TURNED: (u16, u16, u32, u32) = (0x0112, 3, 1, 6 << 16);
+
+    /// A maker's text of a hundred bytes laid past the end of the block:
+    /// an entry that breaks it.
+    const BROKEN: (u16, u16, u32, u32) = (MAKE, ASCII, 100, 0xffff_0000);
+
+    /// Verifies: REQ-METADATA-17. Technique: partition. Oracle: specification.
+    /// A broken entry before or after the orientation keeps the EXIF block
+    /// from reading, not its orientation: read from IFD0's table alone, shown,
+    /// and written back alone by a strip, which leaves the block out; a
+    /// broken orientation entry itself names none, and the picture is shown
+    /// upright, as before the strip (norms-r25-1).
+    #[test]
+    fn a_broken_entry_beside_the_orientation_neither_hides_nor_strips_it() {
+        let turned = crate::Orientation::of_exif(6).expect("an orientation");
+        for (entries, shown) in [
+            (vec![BROKEN, TURNED], turned),
+            (vec![TURNED, BROKEN], turned),
+            (
+                vec![(0x0112, 3, 3, 0xffff_0000)],
+                crate::Orientation::UPRIGHT,
+            ),
+        ] {
+            let count = u16::try_from(entries.len()).expect("a count");
+            let record = Record::read(&exif_by_hand(count, &entries)).expect("a record");
+            assert!(record.exif.is_none(), "{entries:?}");
+            assert_eq!(record.orientation(), shown, "{entries:?}");
+            let written = strip(&record, &[Class::Personal])
+                .and_then(|stripped| stripped.written())
+                .expect("stripped")
+                .bytes;
+            let stripped = Record::read(&written).expect("read again");
+            assert!(stripped.unreadable().is_empty(), "{entries:?}");
+            assert_eq!(stripped.orientation(), shown, "{entries:?}");
+            let held: Vec<u16> = stripped
+                .exif
+                .iter()
+                .flat_map(|exif| exif.structure().chain.iter())
+                .flat_map(|directory| directory.entries.iter().map(|entry| entry.tag))
+                .collect();
+            let expected: &[u16] = if shown == turned { &[0x0112] } else { &[] };
+            assert_eq!(held, expected, "{entries:?}");
+        }
+    }
+
+    /// Verifies: REQ-METADATA-17. Technique: boundary. Oracle: specification.
+    /// An IFD0 table cut short before any orientation, in a block that does
+    /// not read, leaves the orientation the file asks for untold: the strip
+    /// is refused, the file unchanged, where leaving the block out could
+    /// turn the picture (norms-r25-1).
+    #[test]
+    fn a_table_cut_before_its_orientation_is_not_stripped() {
+        let record = Record::read(&exif_by_hand(3, &[BROKEN])).expect("a record");
+        assert!(record.exif.is_none());
+        assert!(matches!(
+            strip(&record, &[Class::Personal]),
+            Err(Error::Unoriented)
+        ));
+        // Cut after it, the orientation is told, and kept.
+        let record = Record::read(&exif_by_hand(3, &[TURNED])).expect("a record");
+        let written = strip(&record, &[Class::Personal])
+            .and_then(|stripped| stripped.written())
+            .expect("stripped")
+            .bytes;
+        assert_eq!(
+            Record::read(&written).expect("read again").orientation(),
+            crate::Orientation::of_exif(6).expect("an orientation")
+        );
+    }
 
     /// A baseline frame header (ITU-T T.81, B.2.2) of one pixel of one
     /// component.
