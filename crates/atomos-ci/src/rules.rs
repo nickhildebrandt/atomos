@@ -740,7 +740,7 @@ mod tests {
 
     /// The table of budgets, its head alone.
     const BUDGETS: &str = "# kind: data\n# columns:\tid\tquantity\tunit\tscope\tclass\tbound\tnoise\t\
-                           instrument\tmeasurement\trule\tbreaker\t[accepted:]\t[follows:]\twhy\n";
+                           instrument\tmeasurement\trule\tbreaker\t[accepted:]\t[follows:]\t[inputs:]\twhy\n";
 
     /// The registry of generated files, which C-GENERATED-1 reads: a row
     /// for each file of the browser's seam protocol [`linted`] holds.
