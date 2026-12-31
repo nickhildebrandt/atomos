@@ -284,7 +284,8 @@ pub(crate) fn mdns_announcement(announcement: &Announcement) -> Result<Vec<u8>, 
     };
     // A message of four records, each of a name and a string well within
     // their bounds, is one atomos-dns writes; what it would refuse it says.
-    message.bytes().map_err(|error| atomos_error::said(&error))
+    let written = message.multicast_bytes();
+    written.map_err(|error| atomos_error::said(&error))
 }
 
 /// `announcement`'s SSDP announcement, `ssdp:alive` (UDA 2.0 section
