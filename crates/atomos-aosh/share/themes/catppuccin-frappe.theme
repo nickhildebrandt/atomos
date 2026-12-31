@@ -1,4 +1,6 @@
-# name: 'Catppuccin Frappé'
+# name: 'Catppuccin Frappe'
+# Modified for atomos (the atomos Shell, aosh) on 2026-12-31: the name
+# written in ASCII (GPLv2 2(a) notice).
 # url: 'https://github.com/catppuccin/fish'
 
 [light]

@@ -996,7 +996,7 @@ each, and why (CONTRIBUTING §5d rule 47; the units are
 - `fish-shell:doc_src/cmds/status.rst` -> `doc_src/cmds/status.rst` -- no `status language` subcommand: every message is English (D-20261227-1936-3)
 - `fish-shell:doc_src/cmds/string-length.rst` -> `doc_src/cmds/string-length.rst` -- `--visible` counts a terminal multiplexer's passthrough as drawing nothing: the prompt's width is measured so (`src/screen/prompt.rs`)
 - `fish-shell:etc/config.fish` -> `etc/config.fish` -- unchanged, digest `310946a9dc15c93b55a23781d840cf05455aea24e5cb8e21b7f7fd768df0fd7a`
-- `fish-shell:share/` -> `share/` -- unchanged, digest `72ede9730071a7c2705b35135313de269359d250335f7cdd0016d3adec4e0422`
+- `fish-shell:share/` -> `share/` -- unchanged, digest `b83afbd0cb8618e5515bb005ea38997a259306d395d54e9a20bc7ec0fab98eb9`
 - `fish-shell:share/completions/fish.fish` -> `share/completions/aosh.fish` -- the program completed is `aosh`: the Shell's executable is `aosh` (D-20261223-0426)
 - `fish-shell:share/completions/fish_config.fish` -> `share/completions/fish_config.fish` -- no web configuration's subcommands: the web configuration, a local web server and CVE-2014-2914's surface, is cut
 - `fish-shell:share/completions/status.fish` -> `share/completions/status.fish` -- no `status language`: every message is English (D-20261227-1936-3)
@@ -1004,6 +1004,7 @@ each, and why (CONTRIBUTING §5d rule 47; the units are
 - `fish-shell:share/functions/__fish_complete_man.fish` -> `share/functions/__fish_complete_man.fish` -- no manual pages listed: an image carries no manual pages (D-20261227-1912-7)
 - `fish-shell:share/functions/__fish_config_interactive.fish` -> `share/functions/__fish_config_interactive.fish` -- no completions made from manual pages and no web configuration: both are cut, as `## Not taken` says
 - `fish-shell:share/functions/__fish_data_with_directory.fish` -> `share/functions/__fish_data_with_directory.fish` -- the command given the directory itself: the language's files are on disk in `$__fish_data_dir`, not embedded
+- `fish-shell:share/functions/fish_command_not_found.fish` -> `share/functions/fish_command_not_found.fish` -- a command not found answered from the familiar file, which names atomos's way for a familiar command of another system, and no other system's handler looked for: fish names atomos's command where someone types one atomos does not ship (D-20261223-0338), and no other system's handler is on an image
 - `fish-shell:share/functions/fish_config.fish` -> `share/functions/fish_config.fish` -- no web configuration: it is cut, a local web server and CVE-2014-2914's surface
 - `fish-shell:share/functions/fish_delta.fish` -> `share/functions/fish_delta.fish` -- no completions made from manual pages: an image carries no manual pages (D-20261227-1912-7)
 - `fish-shell:share/functions/fish_greeting.fish` -> `share/functions/fish_greeting.fish` -- the greeting names the atomos Shell: the program is the atomos Shell (D-20261223-0426)
@@ -1011,6 +1012,7 @@ each, and why (CONTRIBUTING §5d rule 47; the units are
 - `fish-shell:share/functions/funced.fish` -> `share/functions/funced.fish` -- the language's own functions edited in a copy saved to the person's functions: they are files the image ships, as upstream's embedded ones were
 - `fish-shell:share/prompts/astronaut.fish` -> `share/prompts/astronaut.fish` -- no version-control part: a repository's configuration ran commands through the prompt (CVE-2022-20001's surface)
 - `fish-shell:share/prompts/default.fish` -> `share/prompts/default.fish` -- no version-control part: a repository's configuration ran commands through the prompt (CVE-2022-20001's surface)
+- `fish-shell:share/themes/catppuccin-frappe.theme` -> `share/themes/catppuccin-frappe.theme` -- the theme's name written in ASCII: atomos's text is English and ASCII (C-LANGUAGE-1)
 - `fish-shell:src/abbrs.rs` -> `src/abbrs.rs` -- a regex abbreviation's failing match logged as a warning and taken as no match, a poisoned lock taken over, and tests split by concern with new ones added: errors are typed (§6), and there is no `unwrap` or `expect` outside tests; not-forwarded: waits for the owner
 - `fish-shell:src/ast.rs` -> `src/ast/mod.rs` -- the token stream and the populator moved to `populator`, the benchmark cut and tests added: a module was split by concern, and tests are named by what they show and laid out as atomos's tests are
 - `fish-shell:src/ast.rs` -> `src/ast/populator.rs` -- the token stream and the populator moved here, the error macros made methods, the message catalogue's look-up cut and tests added: a module was split by concern, and what a command-line program prints is English, so the message catalogues and their look-up are cut (D-20261227-1936-3)
@@ -1206,5 +1208,6 @@ each, and why (CONTRIBUTING §5d rule 47; the units are
 - own -> `src/input/colour.rs`
 - own -> `src/local_time.rs`
 - own -> `src/timeout.rs`
+- own -> `tests/command_not_found.rs`
 - own -> `tests/linked_libraries.rs`
 - own -> `tests/version_line.rs`
