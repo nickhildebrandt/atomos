@@ -315,7 +315,7 @@ impl Format {
     /// was given; none for any other.
     #[must_use]
     pub fn of_signature(first: &[u8]) -> Option<Self> {
-        if first.starts_with(b"\x89PNG\r\n\x1a\n") {
+        if first.starts_with(&atomos_png::SIGNATURE) {
             Some(Self::Png)
         } else if first.starts_with(b"\xff\xd8\xff") {
             Some(Self::Jpeg)

@@ -36,12 +36,11 @@ thiserror = { workspace = true }
 
 [dev-dependencies]
 # The golden pictures are PNG files a person can look at (§5d rule 32);
-# their zlib stream written and read back by the one encoder and the one
-# decoder, as everywhere else (C-FORMATS-1).
-atomos-archive-decoder = { features = ["deflate"], workspace = true }
+# their zlib stream written by the one encoder, as everywhere else
+# (C-FORMATS-1), and read back by the one reader of atomos's own pictures.
 atomos-archive-encoder = { features = ["deflate"], workspace = true }
 # The compression methods' names, the one type of each, which the encoder
-# and the decoder select by (the coordinator's ruling R1 of 2026-12-27).
+# selects by (the coordinator's ruling R1 of 2026-12-27).
 atomos-archive-methods = { workspace = true }
 # An error said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
@@ -49,7 +48,8 @@ atomos-error = { workspace = true }
 # held within the model's (decision 0247).
 atomos-picture = { workspace = true }
 # The exported PNG files' chunks, walked by the one reader of their framing
-# (decision 0251).
+# (decision 0251), and the golden pictures read by its reader of atomos's
+# own pictures.
 atomos-png = { workspace = true }
 # The workspace's one seeded stream, which the synthetic photograph's grain
 # and the kernels' test planes are drawn from (CONTRIBUTING.md §5d rule

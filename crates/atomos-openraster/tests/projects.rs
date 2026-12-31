@@ -824,12 +824,19 @@ fn deep(width: u32, height: u32) -> Vec<u8> {
 }
 
 /// An interlaced PNG of a pixel: the `png` crate's encoder writes none, so
-/// its header's interlace byte is set and the header framed again.
+/// the header it wrote, the first chunk, is put in place by one of the same
+/// pixel interlaced by Adam7, whose one pass is that pixel.
 fn interlaced() -> Vec<u8> {
     let mut bytes = picture(1, 1, |_, _| [0; 4]);
-    bytes[28] = 1;
-    let header = atomos_png::framed(*b"IHDR", &bytes[16..29]).expect("a header");
-    bytes[8..33].copy_from_slice(&header);
+    let header = atomos_png::Header::new(
+        1,
+        1,
+        8,
+        atomos_png::ColourType::RgbAlpha,
+        atomos_png::Interlace::Adam7,
+    )
+    .expect("a header PNG allows");
+    bytes[8..33].copy_from_slice(&header.framed());
     bytes
 }
 

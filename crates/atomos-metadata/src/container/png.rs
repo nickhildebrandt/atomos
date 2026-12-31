@@ -210,7 +210,15 @@ mod tests {
     fn every_kind_of_chunk_is_the_region_its_type_says() {
         let png = [
             SIGNATURE.to_vec(),
-            chunk(*b"IHDR", &[0; 13]),
+            atomos_png::Header::new(
+                1,
+                1,
+                8,
+                atomos_png::ColourType::Grey,
+                atomos_png::Interlace::None,
+            )
+            .expect("a header PNG allows")
+            .framed(),
             chunk(*b"eXIf", b"MM\0*"),
             chunk(*b"iCCP", b"sRGB\0\0z"),
             chunk(*b"iTXt", b"XML:com.adobe.xmp\0\0\0\0\0<x/>"),
@@ -264,7 +272,15 @@ mod tests {
         assert_eq!(regions(b"GIF89a"), Err(Error::Format));
         let whole = [
             SIGNATURE.to_vec(),
-            chunk(*b"IHDR", &[0; 13]),
+            atomos_png::Header::new(
+                1,
+                1,
+                8,
+                atomos_png::ColourType::Grey,
+                atomos_png::Interlace::None,
+            )
+            .expect("a header PNG allows")
+            .framed(),
             chunk(*b"IEND", &[]),
         ]
         .concat();

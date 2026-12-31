@@ -1054,8 +1054,18 @@ mod tests {
     /// A PNG of one grey pixel with `chunks` after its image data.
     fn png_of(chunks: &[Vec<u8>]) -> Vec<u8> {
         let chunk = |kind: &[u8; 4], data: &[u8]| atomos_png::framed(*kind, data).expect("a chunk");
-        let mut file = b"\x89PNG\r\n\x1a\n".to_vec();
-        file.extend(chunk(b"IHDR", &[0, 0, 0, 1, 0, 0, 0, 1, 8, 0, 0, 0, 0]));
+        let mut file = atomos_png::SIGNATURE.to_vec();
+        file.extend(
+            atomos_png::Header::new(
+                1,
+                1,
+                8,
+                atomos_png::ColourType::Grey,
+                atomos_png::Interlace::None,
+            )
+            .expect("a header PNG allows")
+            .framed(),
+        );
         file.extend(chunk(b"IDAT", b"pixels"));
         for framed in chunks {
             file.extend_from_slice(framed);

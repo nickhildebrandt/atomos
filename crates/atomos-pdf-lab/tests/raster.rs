@@ -139,31 +139,20 @@ fn a_page_larger_than_the_bound_is_refused_before_its_pixels() {
         &[0, 0, 0],
         None,
     );
-    // IHDR's width and height follow the signature (8 bytes), the chunk's
-    // length and type (8): written anew, with the chunk's CRC over its type
-    // and data.
-    file[16..20].copy_from_slice(&20_000_u32.to_be_bytes());
-    file[20..24].copy_from_slice(&20_000_u32.to_be_bytes());
-    let crc = crc32(&file[12..29]);
-    file[29..33].copy_from_slice(&crc.to_be_bytes());
+    // The header, the first chunk after the signature (8 bytes), put in
+    // place by one of the same picture 20,000 pixels a side, framed by the
+    // one PNG header.
+    let large = atomos_png::Header::new(
+        20_000,
+        20_000,
+        8,
+        atomos_png::ColourType::Rgb,
+        atomos_png::Interlace::None,
+    )
+    .expect("a header PNG allows");
+    file[8..33].copy_from_slice(&large.framed());
     let read = Raster::from_png(&file);
     assert!(matches!(read, Err(Error::Large)), "{read:?}");
-}
-
-/// The CRC-32 of PNG (ISO 3309), bit by bit.
-fn crc32(bytes: &[u8]) -> u32 {
-    let mut crc = u32::MAX;
-    for byte in bytes {
-        crc ^= u32::from(*byte);
-        for _ in 0..8 {
-            crc = if crc & 1 == 1 {
-                (crc >> 1) ^ 0xedb8_8320
-            } else {
-                crc >> 1
-            };
-        }
-    }
-    !crc
 }
 
 /// Verifies: REQ-PDF-30. Technique: equivalence partitioning.

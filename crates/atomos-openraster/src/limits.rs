@@ -25,7 +25,7 @@ pub struct Limits {
     /// helper uses and GTK's textures take.
     pub side: u32,
     /// The most bytes every picture of the project together may decode
-    /// to, as [`crate::png::Header::decoded_bytes`] counts it: 4 GiB by
+    /// to, as [`crate::png::decoded_bytes`] counts it: 4 GiB by
     /// default, sixteen layers of a 64-megapixel photograph. The helper
     /// sets its own from its memory budget.
     pub pixel_bytes: u64,

@@ -65,6 +65,8 @@ unicode-normalization = { workspace = true }
 # The archives a test serves, packed with gzip as a source packs them, by
 # the one encoder (C-FORMATS-1).
 atomos-archive-encoder = { features = ["deflate"], workspace = true }
+# A page's header made anew, framed by the one PNG header (decision 0251).
+atomos-png = { workspace = true }
 # Files hosted on the loopback, what the store is filled from in its
 # tests.
 atomos-testkit = { workspace = true }

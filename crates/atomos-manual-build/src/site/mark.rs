@@ -604,9 +604,8 @@ mod tests {
             (card(120, 63).expect("a card"), (120_u32, 63_u32)),
             (icon(18).expect("an icon"), (18, 18)),
         ] {
-            let header = &chunks(&file)[0].1;
-            assert_eq!(header[..4], side.0.to_be_bytes());
-            assert_eq!(header[4..8], side.1.to_be_bytes());
+            let header = atomos_png::Header::read(&chunks(&file)[0].1).expect("a header");
+            assert_eq!((header.width(), header.height()), side);
         }
         let ico = favicon(32).expect("a favicon");
         assert_eq!(ico[..8], [0, 0, 1, 0, 1, 0, 32, 32]);
