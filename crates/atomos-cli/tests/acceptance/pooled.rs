@@ -2033,6 +2033,11 @@ pub(crate) fn copies_measured(at: &Path) {
     drop(machine);
 }
 
+// How long an app's draft takes to be kept beside a large copy
+// (measurement 0494; split from this file, CONTRIBUTING.md §5d rule 10).
+#[path = "pooled_drafts.rs"]
+pub(crate) mod drafts;
+
 /// Whether a load's run ran its one test, passed or failed: libtest's
 /// count of one. Run `--exact` with a name no test has, it runs none and
 /// still ends well, which would read as a load that met no defect.

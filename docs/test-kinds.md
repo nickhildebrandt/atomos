@@ -360,6 +360,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-tree-digest | no -- its one function is held through its public interface, by the tests of `tests/`, as every reader of a tree calls it | yes | yes | no -- it parses nothing: a tree is handed to it typed, entry by entry, and its property tests drive it over any tree read in any order |
 | atomos-identity | yes | yes | yes | no -- it reads no serialized form: an act, a name and a published configuration are typed values its callers make, the names by the configuration's reader of names (fuzzed there); the management API's reader of a request is roadmap M9.17's |
 | atomos-concordance | yes | no -- one judgement over what images carry and one reader of a run's directory, held by its unit and property tests and by its callers' integration tests: the acceptance tests' join of every image a run builds, two machines of one project held to it, and the CI's driver's verdict over two parts' runs | yes | yes |
+| atomos-drafts | yes | yes | yes | yes |
 | atomos-quic | yes | yes | yes | yes |
 | atomos-mime | yes | yes | yes | yes |
 | atomos-unit-file | yes | yes | yes | yes |

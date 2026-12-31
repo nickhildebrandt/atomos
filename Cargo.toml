@@ -340,6 +340,7 @@ members = [
     "crates/atomos-port-access",
     "crates/atomos-printer-raster",
     "crates/atomos-concordance",
+    "crates/atomos-drafts",
     "crates/atomos-operations",
     "crates/atomos-mime",
 ]
@@ -916,6 +917,7 @@ atomos-zfs-model = { path = "crates/atomos-zfs-model", version = "0.1.0" }
 atomos-zfs = { path = "crates/atomos-zfs", version = "0.1.0" }
 atomos-unit-file = { path = "crates/atomos-unit-file", version = "0.1.0" }
 atomos-concordance = { path = "crates/atomos-concordance", version = "0.1.0" }
+atomos-drafts = { path = "crates/atomos-drafts", version = "0.1.0" }
 atomos-pipewire = { path = "crates/atomos-pipewire", version = "0.1.0" }
 
 # Lints live here, the one place their levels are set (§5d rule 6), so that a

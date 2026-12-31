@@ -12,7 +12,7 @@ use adw::prelude::*;
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::wait::until_undrained;
 use atomos_text_editor::application::Windows;
-use atomos_text_editor_model::session::{self as model, State, Uri};
+use atomos_text_editor_model::session::{State, Uri};
 
 use super::session_file::{
     FIRST_DRAFT, UNUSED_DRAFT, kept_page, kept_window, position_at, read_state, uri, write_state,
@@ -120,8 +120,9 @@ fn command_asked() {
 }
 
 /// The windows of the session file are kept from the moment the start has
-/// read it until each is made: a quit once the start has read it -- the
-/// draft no one names is deleted then -- and before its window is made,
+/// read it until each is made: a quit once the start has read it -- what a
+/// draft's write cut short left is swept then -- and before its window is
+/// made,
 /// which waits until its pages are looked for, writes the window in the
 /// session file as it ends, and the next start restores it.
 fn restoring_asked() {
@@ -129,8 +130,14 @@ fn restoring_asked() {
     let kept = scratch.path().join("kept");
     let named = scratch.path().join("restored.txt");
     written_file(&named, b"restored\n");
-    let unused = kept.join(model::DRAFTS_DIRECTORY).join(UNUSED_DRAFT);
-    written_file(&unused, b"unused\n");
+    // What a write cut short left in the store, which the start sweeps
+    // once it has read the session file.
+    let drafts = crate::drafts_of(&kept);
+    crate::seeded(&drafts, UNUSED_DRAFT, b"unused\n");
+    let cut_short = drafts
+        .join(UNUSED_DRAFT)
+        .join(format!("{}c07", atomos_drafts::STAGING));
+    written_file(&cut_short, b"cut short\n");
     // Not ended as it should, so that the session file the end writes is
     // told from it.
     let state = State {
@@ -149,7 +156,7 @@ fn restoring_asked() {
     write_state(&kept, &state);
     let windows = own(&kept, true, true);
     windows.activate();
-    until_undrained("the session file read", || !unused.exists());
+    until_undrained("the session file read", || !cut_short.exists());
     assert!(
         windows.list().is_empty(),
         "a window was made before the quit"

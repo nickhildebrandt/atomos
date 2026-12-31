@@ -19,7 +19,7 @@
 //! a new document, as upstream asks. The document is kept in a draft
 //! ([`crate::drafting`]) half a second after each change, read back
 //! without a question when the window opens again (the rulebook, R22.13),
-//! and removed once it is saved, discarded or a new one begun.
+//! and ended once it is saved, or discarded after the person was asked.
 
 mod imp;
 
@@ -31,12 +31,12 @@ use atomos_desktop_kit::inhibit::{Inhibitor, Reason};
 use atomos_desktop_kit::label;
 use atomos_document_scanner_model::advice::{self, Advice};
 use atomos_document_scanner_model::book::Every;
-use atomos_document_scanner_model::draft;
 use atomos_document_scanner_model::export::{self, Created, Kind, Saving};
 use atomos_document_scanner_model::options::{self, Choices, DocumentType, PageSide, ScanType};
 use atomos_document_scanner_model::page::{self, CropChoice, Page};
 use atomos_document_scanner_model::pixels::Rectangle;
 use atomos_document_scanner_model::scanner::{Key, Refusal, Request, Scanner};
+use atomos_drafts::{Confirmation, Ending, Newer};
 use atomos_journal::Priority;
 use atomos_journal::message::document_scanner::{
     DOCUMENT_SCANNER_DOCUMENT_NOT_SAVED, DOCUMENT_SCANNER_DRAFT_NOT_RESTORED,
@@ -44,7 +44,7 @@ use atomos_journal::message::document_scanner::{
 };
 use atomos_scanner_interface::service::{self, Scan};
 
-use crate::drafting::{Drafted, Drafts};
+use crate::drafting::Drafts;
 use crate::messages;
 use crate::page_item::PageItem;
 use crate::page_view::PageView;
@@ -77,6 +77,7 @@ impl Window {
             .property("settings", settings)
             .build();
         window.imp().service.replace(scanning);
+        window.say_unkept();
         window.add_setting_actions();
         window.restore_draft();
         window.browse();
@@ -484,6 +485,28 @@ impl Window {
             .borrow()
             .get(index)
             .map(|scanner| scanner.id.clone())
+    }
+
+    /// Says in a banner under the lossy one that the scanned pages are not
+    /// kept until they are saved, and why, where the draft's store has no
+    /// place (R13.2: a banner for a state that lasts). Made only then, so
+    /// that every other window is as it was.
+    fn say_unkept(&self) {
+        let Some(why) = self
+            .service()
+            .drafts()
+            .and_then(|drafts| drafts.unkept().map(str::to_owned))
+        else {
+            return;
+        };
+        let imp = self.imp();
+        let banner = adw::Banner::new(&messages::filled(messages::PAGES_UNKEPT, &[&why]));
+        // The template's banner always lies in the toolbar's top bars.
+        imp.lossy_banner
+            .parent()
+            .iter()
+            .for_each(|bars| banner.insert_after(bars, Some(&*imp.lossy_banner)));
+        banner.set_revealed(true);
     }
 
     /// Shows the banner where the source the Scan button takes from
@@ -973,7 +996,7 @@ impl Window {
     /// saved (upstream's `new_document`).
     fn new_document(&self) {
         if !self.changed() {
-            self.clear();
+            self.clear(Ending::Superseded(self.newer()));
             return;
         }
         let dialog = adw::AlertDialog::new(
@@ -999,7 +1022,7 @@ impl Window {
                 #[weak(rename_to = window)]
                 self,
                 move |_, response| match response {
-                    "discard" => window.clear(),
+                    "discard" => window.clear(Ending::Confirmed(Confirmation::given())),
                     "save" => window.save(false),
                     _ => {}
                 }
@@ -1008,13 +1031,14 @@ impl Window {
         dialog.present(Some(self));
     }
 
-    /// Empties the document.
-    fn clear(&self) {
+    /// Empties the document, its draft ended for `ending`.
+    fn clear(&self, ending: Ending) {
         let imp = self.imp();
         imp.book.borrow_mut().clear();
         self.store().remove_all();
         imp.inhibitor.replace(None);
-        self.draft_changed(false);
+        self.draft_ended(ending);
+        imp.saved_to.replace(None);
         imp.stack.set_visible_child_name("startup");
         self.update_actions();
     }
@@ -1049,7 +1073,7 @@ impl Window {
                 self,
                 move |_, response| match response {
                     "discard" => {
-                        window.clear();
+                        window.clear(Ending::Confirmed(Confirmation::given()));
                         window.close();
                     }
                     "save" => window.save(true),
@@ -1181,19 +1205,20 @@ impl Window {
         };
         let pages = self.pages();
         let version = self.imp().book.borrow().version();
-        let target = path.display().to_string();
+        let target = path.clone();
         glib::spawn_future_local(glib::clone!(
             #[weak(rename_to = window)]
             self,
             async move {
                 match scanning::save(pages, kind, path, saving).await {
-                    Ok(_) => window.saved(version),
+                    Ok(_) => window.saved(version, target),
                     Err(error) => {
                         atomos_journal::say(
                             Priority::Warning,
                             &DOCUMENT_SCANNER_DOCUMENT_NOT_SAVED,
                             format_args!(
-                                "the document could not be saved as {target}: {}",
+                                "the document could not be saved as {}: {}",
+                                target.display(),
                                 atomos_error::said(&error)
                             ),
                         );
@@ -1222,8 +1247,7 @@ impl Window {
                 window.imp().restoring.set(false);
                 match restored {
                     Some(Ok(pages)) => {
-                        for (page, file) in pages {
-                            window.imp().drafted.borrow_mut().push((page.clone(), file));
+                        for page in pages {
                             window.take(page);
                         }
                         window.update_actions();
@@ -1249,78 +1273,80 @@ impl Window {
     }
 
     /// After the document changed: kept in the draft once the edits settle
-    /// where it has changes not saved, the draft removed where it has none.
-    /// Nothing is asked while the draft is read back, as the pages it holds
-    /// are not yet the document's.
+    /// where it has changes not saved, the draft ended where it has none --
+    /// saved, or empty: nothing of it is lost. Nothing is asked while the
+    /// draft is read back, as the pages it holds are not yet the
+    /// document's.
     fn draft_changed(&self, changed: bool) {
+        if changed {
+            self.draft_kept();
+        } else {
+            self.draft_ended(Ending::Superseded(self.newer()));
+        }
+    }
+
+    /// What holds the document's work where it has no changes not saved:
+    /// the file it was last saved to, or nothing where it is empty.
+    fn newer(&self) -> Newer {
         let imp = self.imp();
-        let service = self.service();
-        let Some(drafts) = service.drafts() else {
+        if imp.book.borrow().is_empty() {
+            return Newer::Emptied;
+        }
+        imp.saved_to
+            .borrow()
+            .as_ref()
+            .map_or(Newer::Emptied, |path| {
+                Newer::File(path.to_string_lossy().into_owned())
+            })
+    }
+
+    /// The draft ended for `ending`.
+    fn draft_ended(&self, ending: Ending) {
+        if let Some(drafts) = self.draft_asked() {
+            drafts.end(ending);
+        }
+    }
+
+    /// The document kept in the draft once the edits settle.
+    fn draft_kept(&self) {
+        let Some(drafts) = self.draft_asked() else {
             return;
         };
+        let window = self.downgrade();
+        self.imp()
+            .draft_timer
+            .replace(Some(glib::timeout_add_local_once(
+                DRAFT_SETTLING,
+                move || {
+                    if let Some(window) = window.upgrade() {
+                        window.imp().draft_timer.replace(None);
+                        drafts.keep(window.pages());
+                    }
+                },
+            )));
+    }
+
+    /// The draft, where the document is kept in one and may be asked now,
+    /// its keeping pending dropped: none while the draft is read back.
+    fn draft_asked(&self) -> Option<Drafts> {
+        let imp = self.imp();
+        let drafts = self.service().drafts().cloned()?;
         if imp.restoring.get() {
-            return;
+            return None;
         }
         if let Some(timer) = imp.draft_timer.take() {
             timer.remove();
         }
-        if !changed {
-            imp.drafted.borrow_mut().clear();
-            drafts.remove();
-            return;
-        }
-        let window = self.downgrade();
-        let drafts = drafts.clone();
-        imp.draft_timer.replace(Some(glib::timeout_add_local_once(
-            DRAFT_SETTLING,
-            move || {
-                if let Some(window) = window.upgrade() {
-                    window.imp().draft_timer.replace(None);
-                    window.keep_draft(&drafts);
-                }
-            },
-        )));
+        Some(drafts)
     }
 
-    /// Keeps the document in the draft: each page in the file it was kept
-    /// in before, a page new to the draft in a file of its own.
-    fn keep_draft(&self, drafts: &Drafts) {
-        let imp = self.imp();
-        let pages = self.pages();
-        let before = imp.drafted.take();
-        let mut drafted: Vec<Drafted> = Vec::with_capacity(pages.len());
-        for page in pages {
-            let kept = before
-                .iter()
-                .chain(drafted.iter())
-                .find(|(other, _)| std::ptr::eq(other.scan(), page.scan()))
-                .map(|(_, file)| file.clone());
-            let file = kept.unwrap_or_else(|| {
-                loop {
-                    let number = imp.draft_number.get().saturating_add(1);
-                    imp.draft_number.set(number);
-                    let file = draft::file_name(number, page.scan().media());
-                    if !before
-                        .iter()
-                        .chain(drafted.iter())
-                        .any(|(_, other)| *other == file)
-                    {
-                        break file;
-                    }
-                }
-            });
-            drafted.push((page, file));
-        }
-        imp.drafted.replace(drafted.clone());
-        drafts.keep(drafted);
-    }
-
-    /// After the document was saved as it was at `version`: said, the
-    /// session let go where nothing changed since, and the window closed
-    /// where that was asked.
-    fn saved(&self, version: u64) {
+    /// After the document was saved as it was at `version` to `path`:
+    /// said, the session let go where nothing changed since, and the
+    /// window closed where that was asked.
+    fn saved(&self, version: u64, path: PathBuf) {
         let imp = self.imp();
         imp.book.borrow_mut().saved(version);
+        imp.saved_to.replace(Some(path));
         self.unsaved();
         imp.toasts
             .add_toast(adw::Toast::new(&messages::translated(messages::SAVED)));

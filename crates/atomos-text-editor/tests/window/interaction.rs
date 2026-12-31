@@ -164,12 +164,16 @@ const STATES: [(&str, Shows); 5] = [
 ];
 
 /// A window of its own that shows the info bar's `state`, which `shown`
-/// shows, a denied read's message as [`DENIED`] says it.
-fn state_shown(bars: &InfoBars, state: &str, shown: Shows) -> Window {
+/// shows, a denied read's message as [`DENIED`] says it, and a restored
+/// draft's last change as `change` writes it.
+fn state_shown(bars: &InfoBars, state: &str, shown: Shows, change: &str) -> Window {
     let window = window();
     shown(bars, &window);
     if state == "failed" {
         denied_said(&window, DENIED);
+    }
+    if matches!(state, "restored-draft" | "restored-file") {
+        change_pictured(&window, change);
     }
     // Each document from its start, where a read puts the cursor: a read
     // with a conversion fallback leaves it at the text's end (roadmap
@@ -195,6 +199,42 @@ const DENIED_LONG: &str = "Error opening file \u{201c}/home/person/Documents/Cor
                            Building and Contents/Policy Documents/secret.txt\u{201d}: \
                            Permission denied";
 
+/// The instant the restored bars name as their draft's last change in the
+/// pictures, 2026-12-28 12:00 UTC: the run writes the draft, and the bar
+/// says its time in the zone the run is given, so that the picture shows
+/// this one instant in its place, alike on every day and in every zone.
+const PICTURED_CHANGE: i64 = 1_798_459_200;
+
+/// [`PICTURED_CHANGE`] written as the program writes a time
+/// ([`atomos_text_editor::page::changed_at`]) in the run's locale, C.
+fn pictured_change() -> String {
+    glib::DateTime::from_unix_utc(PICTURED_CHANGE)
+        .and_then(|at| at.format("%c"))
+        .unwrap_or_else(|error| panic!("{}", said(&error)))
+        .to_string()
+}
+
+/// [`PICTURED_CHANGE`] as the program writes it where the person's locale
+/// is German, glibc's `de_DE`, whose `%c` is `%a %d %b %Y %T %Z`: the
+/// run's locale is C, which writes the day and the month in English, and
+/// a German picture holds no English.
+const PICTURED_CHANGE_GERMAN: &str = "Mo 28 Dez 2026 12:00:00 UTC";
+
+/// Says `pictured`, [`PICTURED_CHANGE`] written in the picture's language,
+/// where `window`'s info bar names when its restored draft was last
+/// changed.
+fn change_pictured(window: &Window, pictured: &str) {
+    let changed = page(window).document().draft_changed().map_or_else(
+        || panic!("the restored draft has no last change"),
+        atomos_text_editor::page::changed_at,
+    );
+    let label = of_type::<gtk::Label>(window)
+        .into_iter()
+        .find(|label| label.label().contains(&changed))
+        .unwrap_or_else(|| panic!("the info bar does not name the draft's last change"));
+    label.set_label(&label.label().replace(&changed, pictured));
+}
+
 /// Shows `message` where `window`'s info bar says why a read failed.
 fn denied_said(window: &Window, message: &str) {
     let said = of_type::<gtk::Label>(window)
@@ -219,8 +259,9 @@ fn denied_said(window: &Window, message: &str) {
 /// button below a title too long to stand beside it (R5.5).
 fn info_bars_drawn() {
     let bars = InfoBars::new();
+    let change = pictured_change();
     for (state, shown) in STATES {
-        let window = state_shown(&bars, state, shown);
+        let window = state_shown(&bars, state, shown, &change);
         let narrow = drawn_at(&window, MINIMUM_SIZE.width, MINIMUM_SIZE.height);
         held(&narrow, "info-bar", &format!("{state}-narrowest.png"));
         held(
@@ -251,7 +292,7 @@ fn info_bars_drawn() {
     let german: Vec<(&str, (Vec<String>, gtk::gdk::Texture))> = STATES
         .into_iter()
         .map(|(state, shown)| {
-            let window = state_shown(&bars, state, shown);
+            let window = state_shown(&bars, state, shown, PICTURED_CHANGE_GERMAN);
             let narrow = drawn_at(&window, MINIMUM_SIZE.width, MINIMUM_SIZE.height);
             window.destroy();
             (state, narrow)
