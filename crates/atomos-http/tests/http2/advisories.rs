@@ -12,12 +12,14 @@
 //! the test's breaker, showing the bound is where the limit says and not
 //! a refusal of everything alike.
 
-use atomos_http::http2::{ErrorCode, Limits};
+use atomos_http::Scheme;
+use atomos_http::http2::{Content, ErrorCode, Limits, Server};
 
 use crate::support::{
     CONTINUATION, DATA, END_HEADERS, END_STREAM, GOAWAY, HEADERS, PADDED, Pair, RST_STREAM, Seen,
-    block, data, frame, headers, integer, of, opening, ping, priority, request_fields, reset,
-    serve_unconsumed, server_fed, settings, string, window_update,
+    block, client_streams, data, feed_server, frame, headers, integer, of, opening, ping, priority,
+    request_fields, reset, response_of, serve_unconsumed, server_fed, settings, string,
+    window_update,
 };
 
 /// A server's limits made small, so that each bound is met in a few
@@ -235,9 +237,9 @@ fn a_field_block_s_continuations_and_bytes_are_bounded() {
 /// one-byte references to a dynamic table's entry -- the HPACK bomb
 /// (CVE-2016-6581's class). atomos: the field list's decoded size is
 /// counted while the block is decoded, 32 bytes a field, and nothing past
-/// the limit is kept: a request past it is answered `431` and reset, and
-/// one past four times it ends the connection; the streams are bounded by
-/// `streams`.
+/// the limit is kept: a request past it is handed to the caller, its
+/// fields never, to be answered `431`, and one past four times it ends the
+/// connection; the streams are bounded by `streams`.
 // Ports h2 0.4.21: tests/h2-tests/tests/server.rs abusive_headers_send_goaway
 #[test]
 fn a_field_list_is_bounded_by_its_decoded_size_and_an_hpack_bomb_ends_the_connection() {
@@ -261,12 +263,16 @@ fn a_field_list_is_bounded_by_its_decoded_size_and_an_hpack_bomb_ends_the_connec
     // within 4 KiB.
     let (events, written, _) = server_fed(SMALL, &bomb(2));
     assert_eq!(requests_in(&events), 1, "{written:?}");
-    // Past the list's limit: 431 and the stream's reset.
+    // Past the list's limit: the caller told, to answer it `431`; nothing
+    // written of the machine's own.
     let (events, written, _) = server_fed(SMALL, &bomb(5));
     assert_eq!(requests_in(&events), 0);
-    let answers = of(&written, HEADERS);
-    assert_eq!(answers.len(), 1);
-    assert_eq!(of(&written, RST_STREAM).len(), 1);
+    assert!(
+        matches!(&events[..], [Seen::Malformed { stream: 1, why }] if why.contains("SETTINGS_MAX_HEADER_LIST_SIZE")),
+        "{events:?}"
+    );
+    assert_eq!(of(&written, HEADERS).len(), 0);
+    assert_eq!(of(&written, RST_STREAM).len(), 0);
     assert_eq!(ended_with(&written), None);
     // Past four times it: the connection ends.
     let (_, written, _) = server_fed(SMALL, &bomb(20));
@@ -275,8 +281,9 @@ fn a_field_list_is_bounded_by_its_decoded_size_and_an_hpack_bomb_ends_the_connec
 
 /// RUSTSEC-2026-0388 (GHSA, Pingora): `:authority` and `Host` naming two
 /// hosts, one routed by and the other trusted. atomos: a request whose
-/// `:authority` and `Host` differ is malformed and reset; one where they
-/// agree, or where one alone names the authority, passes.
+/// `:authority` and `Host` differ is malformed, handed to the caller to
+/// answer and never as a request; one where they agree, or where one alone
+/// names the authority, passes.
 #[test]
 fn an_authority_and_a_host_that_differ_are_malformed() {
     let mut differing = request_fields("GET", "/");
@@ -284,7 +291,11 @@ fn an_authority_and_a_host_that_differ_are_malformed() {
     let (events, written, _) =
         server_fed(SMALL, &[opening(), headers(1, &differing, true)].concat());
     assert_eq!(requests_in(&events), 0);
-    assert_eq!(of(&written, RST_STREAM)[0].code(), 1);
+    assert!(
+        matches!(&events[..], [Seen::Malformed { stream: 1, .. }]),
+        "{events:?}"
+    );
+    assert_eq!(of(&written, RST_STREAM).len(), 0);
     let mut twice = request_fields("GET", "/");
     twice.retain(|(name, _)| *name != ":authority");
     twice.push(("host", "a.test"));
@@ -420,35 +431,129 @@ fn empty_and_small_data_frames_are_bounded() {
 
 /// RUSTSEC-2026-0258's kind, beyond empty DATA on a stream open: frames
 /// that cost the server a step and carry nothing -- empty DATA on a stream
-/// it reset, an acknowledgement of a PING it never sent, a GOAWAY after
-/// the first -- are counted with the frames that carry nothing, the limit's
-/// ten passing and the eleventh ending the connection.
+/// it reset, a field block on a stream it reset (its fields read only as
+/// far as the compression's table needs, archreview-r146 Q2-2: 10^5 of
+/// them held a core 2 s and never ended the connection), a
+/// `WINDOW_UPDATE` on a stream closed, an acknowledgement of a PING it
+/// never sent, a GOAWAY after the first -- are counted with the frames
+/// that carry nothing, the limit's ten passing, and one more for the
+/// stream closed or reset in the span (the frame a peer may send before
+/// it learns of the close; the review of http2bound, decision 2 (c)), the
+/// next ending the connection.
 #[test]
 fn frames_that_answer_nothing_count_among_those_that_carry_nothing() {
-    let floods: [(&str, Vec<u8>, Vec<u8>); 3] = [
+    let floods: [(&str, Vec<u8>, Vec<u8>, usize); 5] = [
         (
             "empty DATA on a stream reset",
             [opening(), post(1), window_update(1, 0)].concat(),
             data(1, b"", false),
+            1,
+        ),
+        (
+            "a field block on a stream reset",
+            [opening(), post(1), window_update(1, 0)].concat(),
+            headers(1, &[("x-late", "1")], false),
+            1,
+        ),
+        (
+            "a WINDOW_UPDATE on a stream closed",
+            [opening(), post(1), reset(1, 8)].concat(),
+            window_update(1, 1),
+            1,
         ),
         (
             "an unasked PING acknowledgement",
             opening(),
             ping(crate::support::ACK, [0; 8]),
+            0,
         ),
         (
             "a GOAWAY after the first",
             [opening(), post(1), crate::support::go_away(1, 0)].concat(),
             crate::support::go_away(1, 0),
+            0,
         ),
     ];
-    for (name, before, each) in &floods {
+    for (name, before, each, closed) in &floods {
         let flood = |count: usize| [before.clone(), each.repeat(count)].concat();
-        let (_, written, _) = server_fed(SMALL, &flood(10));
+        let (_, written, _) = server_fed(SMALL, &flood(10 + closed));
         assert_eq!(ended_with(&written), None, "{name}");
-        let (_, written, _) = server_fed(SMALL, &flood(11));
+        let (_, written, _) = server_fed(SMALL, &flood(11 + closed));
         assert_eq!(ended_with(&written), Some(CALM), "{name}");
     }
+}
+
+#[test]
+fn a_frame_after_each_close_of_the_span_before_passes_too() {
+    // A late frame comes a round trip after its close, and the driver may
+    // begin a span between them: the closes of the span before let as many
+    // frames pass in this one (the review of http2bound's interdiff,
+    // finding 2). Partition: the race -- 30 requests answered and closed,
+    // a new span, then each client's late WINDOW_UPDATE, three times the
+    // limit -- passes; the flood -- one stream reset by the peer, a new
+    // span, the limit's ten, its one and one more WINDOW_UPDATE on it --
+    // ends the connection. The breaker: the closes forgotten at the span's
+    // start.
+    let mut server = Server::new(Scheme::Https, SMALL);
+    let (_, _) = feed_server(&mut server, &opening());
+    let mut late = Vec::new();
+    for (stream, id) in (1..).step_by(2).zip(client_streams(30)) {
+        let (events, _) = feed_server(&mut server, &get_ended(stream));
+        assert_eq!(events.len(), 1, "{stream}: {events:?}");
+        server
+            .respond(id, &response_of(200), Content::Empty)
+            .expect("an answer");
+        late.extend(window_update(stream, 1));
+    }
+    server.next_span();
+    let (_, written) = feed_server(&mut server, &late);
+    assert_eq!(ended_with(&written), None);
+    assert!(!server.ended());
+    for (count, ends) in [(11, None), (12, Some(CALM))] {
+        let mut server = Server::new(Scheme::Https, SMALL);
+        let (_, _) = feed_server(&mut server, &[opening(), post(1), reset(1, 8)].concat());
+        server.next_span();
+        let (_, written) = feed_server(&mut server, &window_update(1, 1).repeat(count));
+        assert_eq!(ended_with(&written), ends, "{count}");
+    }
+}
+
+#[test]
+fn a_frame_after_each_close_passes_and_a_flood_on_one_closed_stream_does_not() {
+    // RFC 9113 section 6.9: a WINDOW_UPDATE that follows END_STREAM is no
+    // error, and a client's last update races the server's end. The
+    // review of http2bound, decision 2 (c): each stream that closed or was
+    // reset in a span lets one more frame that carries nothing pass.
+    // Partition: the race -- 30 requests answered and closed in one span,
+    // each followed by its client's late WINDOW_UPDATE, three times the
+    // limit -- passes; the flood -- one stream closed and the limit's ten,
+    // its one and one more WINDOW_UPDATE on it -- ends the connection. The
+    // breaker: the limit alone, which the race passes three times over.
+    let mut server = Server::new(Scheme::Https, SMALL);
+    let (_, _) = feed_server(&mut server, &opening());
+    for (stream, id) in (1..).step_by(2).zip(client_streams(30)) {
+        let (events, _) = feed_server(&mut server, &get_ended(stream));
+        assert_eq!(events.len(), 1, "{stream}: {events:?}");
+        server
+            .respond(id, &response_of(200), Content::Empty)
+            .expect("an answer");
+        let (_, written) = feed_server(&mut server, &window_update(stream, 1));
+        assert_eq!(ended_with(&written), None, "{stream}");
+    }
+    assert!(!server.ended());
+    let flood = |count: usize| {
+        [
+            opening(),
+            post(1),
+            reset(1, 8),
+            window_update(1, 1).repeat(count),
+        ]
+        .concat()
+    };
+    let (_, written, _) = server_fed(SMALL, &flood(11));
+    assert_eq!(ended_with(&written), None);
+    let (_, written, _) = server_fed(SMALL, &flood(12));
+    assert_eq!(ended_with(&written), Some(CALM));
 }
 
 /// CVE-2025-8671 (MadeYouReset): a client makes the server reset streams
@@ -456,15 +561,18 @@ fn frames_that_answer_nothing_count_among_those_that_carry_nothing() {
 /// six triggers, each alone: a `WINDOW_UPDATE` of zero; a PRIORITY of a
 /// length other than five; a PRIORITY on which a stream depends on
 /// itself; a `WINDOW_UPDATE` past 2^31-1; HEADERS after the client's
-/// `END_STREAM`; DATA after it. atomos: each is a stream error the server
+/// `END_STREAM`; DATA after it. atomos: five are a stream error the server
 /// answers with `RST_STREAM`, the caller told to stop the stream's work (an
 /// event) and the stream counted until its work is let go; and the resets
-/// a peer makes this endpoint send are bounded in a span.
+/// a peer makes this endpoint send are bounded in a span. The third resets
+/// nothing: a PRIORITY is passed over whatever it depends on, one of the
+/// frames that carry nothing (decision 0436 point 6 as amended on
+/// 2026-12-31; `frames_that_carry_nothing_are_bounded_in_a_span`).
 // Ports h2 0.4.21: tests/h2-tests/tests/flow_control.rs poll_capacity_woken_on_library_reset
 // Ports h2 0.4.21: tests/h2-tests/tests/flow_control.rs too_many_window_update_resets_causes_go_away
 #[test]
 fn each_of_made_you_reset_s_triggers_resets_its_stream_counted_and_bounded() {
-    let triggers: [(&str, Trigger, u32); 6] = [
+    let triggers: [(&str, Trigger, u32); 5] = [
         (
             "a WINDOW_UPDATE of zero",
             Box::new(|stream| window_update(stream, 0)),
@@ -474,11 +582,6 @@ fn each_of_made_you_reset_s_triggers_resets_its_stream_counted_and_bounded() {
             "a PRIORITY of four bytes",
             Box::new(|stream| frame(crate::support::PRIORITY, 0, stream, &[0, 0, 0, 0])),
             6,
-        ),
-        (
-            "a PRIORITY on itself",
-            Box::new(|stream| priority(stream, stream)),
-            1,
         ),
         (
             "a WINDOW_UPDATE past 2^31-1",
@@ -577,23 +680,29 @@ fn ping_and_settings_floods_are_bounded_in_a_span() {
 }
 
 /// The frames that carry nothing (CVE-2019-9518's class): PRIORITY,
-/// frames of unknown types, empty CONTINUATION frames. atomos: counted
-/// together in a span.
+/// whatever it depends on, frames of unknown types, empty CONTINUATION
+/// frames. atomos: counted together in a span; a PRIORITY on which its
+/// own stream depends resets nothing -- RFC 9113 section 6.4 forbids a
+/// `RST_STREAM` on an idle stream, and its section 5.3.2 deprecated the
+/// signal (the coordinator's ruling h2answers-1 (2)(a); the probe of
+/// norms-r22, whose tshark read the reset on the idle stream).
 #[test]
 fn frames_that_carry_nothing_are_bounded_in_a_span() {
     let futile = |count: u32| {
         let mut bytes = opening();
         for index in 0..count {
-            bytes.extend(if index % 2 == 0 {
-                priority(1, 3)
-            } else {
-                frame(0xfa, 0, 0, b"unknown")
+            bytes.extend(match index % 3 {
+                0 => priority(1, 3),
+                1 => frame(0xfa, 0, 0, b"unknown"),
+                _ => priority(2 * index + 1, 2 * index + 1),
             });
         }
         bytes
     };
-    let (_, written, _) = server_fed(SMALL, &futile(10));
+    let (events, written, _) = server_fed(SMALL, &futile(10));
     assert_eq!(ended_with(&written), None);
+    assert_eq!(of(&written, RST_STREAM), Vec::new());
+    assert_eq!(events, Vec::<Seen>::new());
     let (_, written, _) = server_fed(SMALL, &futile(11));
     assert_eq!(ended_with(&written), Some(CALM));
 }
