@@ -69,7 +69,7 @@ use crate::acceptance::desktop::{
     a_desktop_built_in, a_desktop_machine, a_desktop_machine_asking, a_desktop_machine_attacked,
     a_desktop_machine_on, a_desktop_machine_showing, a_desktop_machine_showing_asking,
     a_desktop_started, a_session_that_cannot_start_gives_the_screen_to_the_consoles,
-    a_stopped_session_leaves_its_handover_frame, every_app_draws, from_power_on,
+    a_stopped_session_leaves_its_handover_frame, as_ada, every_app_draws, from_power_on,
     handed_over_from_the_firmware, her_settings_for_the_pictures, its_hardware, spread,
     the_compositor_s_cost, until_logged_in,
 };

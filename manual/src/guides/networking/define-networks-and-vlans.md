@@ -103,7 +103,7 @@ each socket arrives untagged, `tagged: false`; every other network on it
 arrives `tagged: true` with its VLAN, on top of it. A socket with one
 network takes that network's name. A socket that carries VLANs as well
 is named after its untagged network, `staff_port` for `staff`, and the
-untagged network is a link of its own above it, which no VLAN's frame
+untagged network is a link of its own on top of it, which no VLAN's frame
 reaches. The switch port the socket is plugged into carries the same:
 the untagged network as its native VLAN, the others tagged.
 
