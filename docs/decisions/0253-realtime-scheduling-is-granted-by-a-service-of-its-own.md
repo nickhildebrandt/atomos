@@ -336,7 +336,12 @@ same.
   many are kept for a person as their sound server is granted threads,
   the oldest let go, and at most 32 of every person together
   (`MOST_KEPT`): past that a new ask is refused as it is and not kept, and
-  none kept before is let go for it. A first
+  none kept before is let go for it. Before a new ask is refused at that
+  bound, the bus is asked once of each kept caller whether its connection
+  still stands, and the asks of those gone are let go: a word of a
+  connection's end the bus lost keeps no ask that lasts. Nothing is asked
+  below the bound, and a caller the bus does not answer for stays kept
+  (coordinator, 2026-12-31). A first
   form of this amendment judged again on logind's `PropertiesChanged` of
   a seat, after a `Ping` of logind; in QEMU on 2026-12-30 (run q10) a
   sound server's two asks were refused at no seat's screen while its
@@ -345,7 +350,10 @@ same.
   person in front, and the save that came to say it was followed by no
   word of a seat. A unit test stands the case -- the session's record
   saved `STATE=opening` as the seat's word comes, `active` after it with
-  no word -- red on the first form and green on this one. The judgment
+  no word -- red on the first form and green on this one. Which of
+  logind's saves comes without a seat's word was not proven against
+  logind's source (the guest's systemd is 263); the mend does not rest on
+  it, as it judges again on every save. The judgment
   is the one a call gets: the same rule (`Rule::ActiveLocalUser`), the
   records read afresh, the same bounds; a grant is said as a call's grant
   is, and the refusal at no screen is said once, as before. A process

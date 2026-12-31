@@ -664,6 +664,29 @@ impl<'a> Kept<'a> {
         true
     }
 
+    /// Where [`Kept::bound`] asks wait already, before a new ask is refused
+    /// for it: each kept caller's connection asked about once, `stands`
+    /// telling whether the bus still has it (`None` where the bus did not
+    /// answer), and the asks of those it has not let go. So a word of a
+    /// connection's end the bus lost ([`ended_connection`]) keeps no ask
+    /// past the next one the bound would refuse; a caller the bus did not
+    /// answer for stays kept. Nothing is asked below the bound.
+    fn standing(&mut self, mut stands: impl FnMut(&str) -> Option<bool>) {
+        if self.waiting.len() < self.bound {
+            return;
+        }
+        let askers: BTreeSet<String> = self
+            .waiting
+            .iter()
+            .map(|kept| kept.sender.clone())
+            .collect();
+        for asker in askers {
+            if stands(&asker) == Some(false) {
+                self.gone(&asker);
+            }
+        }
+    }
+
     /// The asks of the caller whose connection is `sender`, let go: it is
     /// gone.
     fn gone(&mut self, sender: &str) {
@@ -961,15 +984,21 @@ fn realtime(
     let (process, decided) = decided_of(settings, kept, &pidfd, uid, request);
     let waits = unseated(&decided);
     let answered = told(journal, uid, process, request, decided);
-    if waits
-        && kept.wait(Waiting {
+    if waits {
+        kept.standing(|asker| {
+            connection
+                .name_owner(asker, settings.patience)
+                .ok()
+                .map(|owner| owner.is_some())
+        });
+        if kept.wait(Waiting {
             uid,
             sender: sender.clone(),
             pidfd,
             request,
-        })
-    {
-        followed(connection, kept, &sender, settings.patience);
+        }) {
+            followed(connection, kept, &sender, settings.patience);
+        }
     }
     answered
 }
@@ -1306,6 +1335,68 @@ mod tests {
 </node>
 "
         );
+    }
+
+    /// An ask of `sender`'s for `thread`, as a kept one is, of a user of
+    /// the thread's own: each person keeps no more than their sound server
+    /// is granted threads, and the bound here is every person's together.
+    fn waiting(sender: &str, thread: u32) -> super::Waiting {
+        super::Waiting {
+            uid: 1000 + thread,
+            sender: sender.to_owned(),
+            pidfd: std::fs::File::open("/dev/null").expect("opened").into(),
+            request: super::Asked {
+                process: None,
+                thread: u64::from(thread),
+                priority: 20,
+            },
+        }
+    }
+
+    #[test]
+    fn at_the_bound_a_caller_the_bus_lost_is_let_go_before_an_ask_is_refused() {
+        // Requirement (the coordinator, 2026-12-31 01:3x, on the block
+        // sessionunits): a word of a connection's end the bus lost keeps no
+        // ask that lasts -- at the bound, before a new ask is refused, each
+        // kept caller is asked about once, and the asks of one gone are let
+        // go; one the bus did not answer for stays. Below the bound nothing
+        // is asked. Technique: boundary and decision table (stands, gone,
+        // unanswered). Oracle: the callers asked about and the asks kept.
+        use std::sync::Mutex;
+
+        let guard = Mutex::new(crate::canary::Guard::new(super::Threads::default()));
+        let duty = crate::canary::Duty::default();
+        let bounds = super::Bounds {
+            kept: 3,
+            ..super::Bounds::default()
+        };
+        let mut kept = super::Kept::new(bounds, (&guard, &duty), None);
+        let mut asked = Vec::new();
+        assert!(kept.wait(waiting(":1.1", 1)));
+        assert!(kept.wait(waiting(":1.2", 2)));
+        kept.standing(|asker| {
+            asked.push(asker.to_owned());
+            Some(false)
+        });
+        assert!(asked.is_empty(), "asked below the bound: {asked:?}");
+        assert!(kept.wait(waiting(":1.3", 3)));
+        // Full: refused as it was, until the callers are asked about.
+        assert!(!kept.wait(waiting(":1.4", 4)));
+        kept.standing(|asker| {
+            asked.push(asker.to_owned());
+            match asker {
+                ":1.1" => Some(true),
+                ":1.2" => Some(false),
+                _ => None,
+            }
+        });
+        assert_eq!(asked, [":1.1", ":1.2", ":1.3"]);
+        let senders = |kept: &super::Kept<'_>| -> Vec<String> {
+            kept.waiting.iter().map(|ask| ask.sender.clone()).collect()
+        };
+        assert_eq!(senders(&kept), [":1.1", ":1.3"]);
+        assert!(kept.wait(waiting(":1.4", 4)), "kept in the place let go");
+        assert_eq!(senders(&kept), [":1.1", ":1.3", ":1.4"]);
     }
 
     #[test]
