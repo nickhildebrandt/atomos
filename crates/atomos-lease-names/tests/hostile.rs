@@ -23,6 +23,9 @@ use atomos_lease_names::told;
 use atomos_lease_names_definition::{self as names, Member, Names};
 use atomos_unbound_control::command::{self, Command, judged};
 
+/// A refusal as the journal kept it: its priority, its text and its fields.
+type Refused = (atomos_journal::Priority, String, Vec<(String, String)>);
+
 /// A file of leases of `lan` as an adversary writes it, every lease's card
 /// `card` but where it says otherwise: for
 /// [`the_names_of_leases_written_by_anybody_are_held_to_what_a_lease_may_be_named`].
@@ -263,7 +266,7 @@ fn the_names_of_leases_written_by_anybody_are_held_to_what_a_lease_may_be_named(
         leases,
         woken: 0,
     };
-    let mut journal = Vec::new();
+    let mut journal = atomos_journal::Recording::default();
     let ended = program::run(
         &context,
         &networks,
@@ -271,7 +274,12 @@ fn the_names_of_leases_written_by_anybody_are_held_to_what_a_lease_may_be_named(
         &mut journal,
         None,
     );
-    let said = String::from_utf8_lossy(&journal);
+    let said = journal
+        .entries
+        .iter()
+        .map(|entry| entry.text.as_str())
+        .collect::<Vec<_>>()
+        .join("\n");
     assert_eq!(ended, 0, "{said}");
     assert_eq!(wait.woken, 2, "woken for the leases, then stopped: {said}");
     assert_eq!(supervisor.states(), ["READY=1", "READY=1"], "{said}");
@@ -303,18 +311,22 @@ fn the_names_of_leases_written_by_anybody_are_held_to_what_a_lease_may_be_named(
         "{said}"
     );
     // Each refusal said once at the journal's warning, as the catalogue's
-    // message, though the leases were read twice: what was validated, the
-    // card as `-` where it is none.
-    let refused: Vec<&str> = said
-        .lines()
-        .filter(|line| line.contains("[lease-name-refused]"))
+    // message, though the leases were read twice: what was validated in
+    // its fields, the card as `-` where it is none, and the text naming the
+    // refusal's kind alone, nothing of the client (coretech-r48 L-10).
+    let refused: Vec<Refused> = journal
+        .of(&atomos_journal::message::lease_names::LEASE_NAME_REFUSED)
+        .into_iter()
+        .map(|entry| (entry.priority, entry.text.clone(), entry.fields.clone()))
         .collect();
-    let machine = "the name of a machine of the project, bound to another hardware address or \
-                   to none";
-    let published = "a name the network publishes already";
-    let never = "a name no client is given";
-    let held = "held by another lease while it lasts";
-    let expected: Vec<String> = [
+    let machine = (
+        "reserved",
+        "the name of a machine of the project, bound to another hardware address or to none",
+    );
+    let published = ("published", "a name the network publishes already");
+    let never = ("never", "a name no client is given");
+    let held = ("held", "held by another lease while it lasts");
+    let expected: Vec<Refused> = [
         ("desk", "-", 126, machine),
         ("desk", card, 109, machine),
         ("files", card, 111, published),
@@ -326,10 +338,19 @@ fn the_names_of_leases_written_by_anybody_are_held_to_what_a_lease_may_be_named(
         ("wpad", card, 106, never),
     ]
     .iter()
-    .map(|(label, card, host, why)| {
-        format!(
-            "<4>[lease-name-refused] refused {label}.lan.office.example.com to {card} at \
-             192.168.10.{host}: {why}"
+    .map(|(label, card, host, (word, why))| {
+        (
+            atomos_journal::Priority::Warning,
+            format!("refused a lease the name its client asked for: {why}"),
+            vec![
+                (
+                    "ATOMOS_LEASE_NAME".to_owned(),
+                    format!("{label}.lan.office.example.com"),
+                ),
+                ("ATOMOS_HARDWARE".to_owned(), (*card).to_owned()),
+                ("ATOMOS_ADDRESS".to_owned(), format!("192.168.10.{host}")),
+                ("ATOMOS_REASON".to_owned(), (*word).to_owned()),
+            ],
         )
     })
     .collect();
