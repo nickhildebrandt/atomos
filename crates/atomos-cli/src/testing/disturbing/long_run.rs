@@ -1,0 +1,472 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The long run (Q-266; the coordinator's ruling of 2026-12-31 on the
+//! eight-hour router): a machine left to live the hours
+//! `ATOMOS_TEST_LONG_RUN` says ([`qemu::LongRun`]) on the clock every
+//! machine of its test shares, beside its neighbours -- its certificates'
+//! periods short, so that each is renewed several times in its hours; its
+//! resources sampled by its daemon from its start and judged by their slope
+//! once it is over (roadmap M0.138); a short set of its claims asked once
+//! after each hour ([`HOURLY`]), and every claim at its end. What of the
+//! short set did not hold is said by the hour, beside what the round at its
+//! end lost; the run goes on to its end all the same.
+
+use std::time::Duration;
+
+use anyhow::Error;
+use atomos_test_world::answer::Speaker;
+use atomos_test_world::endurance;
+
+use super::super::qemu::{self, Asked};
+use super::super::report;
+use super::{A_TEST, Endurance};
+
+/// How often the long run asks its short set ([`HOURLY`]): an hour of the
+/// clock every machine of its test shares, as many of them as the long run
+/// is told to live ([`qemu::LongRun`]). The virtual clock, on which a
+/// machine's own time raced ahead of its neighbours' (measurement 0108),
+/// is no long run's: what one machine issues for an hour has ended for
+/// another before it began there (the eight-hour router, open-reds
+/// dc3e7067f8).
+const HOUR: Duration = Duration::from_hours(1);
+
+/// The long run's short set (the coordinator's ruling of 2026-12-31): what
+/// the hours wear down first -- a lease, the name service, trusted time,
+/// room and memory -- each an id, or, ending in `/`, every id it begins.
+const HOURLY: [&str; 7] = [
+    "networks:lease_name_held/",
+    "dns:resolves_through_itself",
+    "time:synchronised",
+    "storage:room/",
+    "journal:files_at_most",
+    "memory:upper",
+    "memory:services/guaranteed",
+];
+
+/// Of `claims`, the image's (docs/boot/testd.md, a claim a line, its id
+/// first), the ids of the long run's short set ([`HOURLY`]).
+fn hourly(claims: &str) -> Vec<&str> {
+    claims
+        .lines()
+        .filter_map(|line| line.split('\t').next())
+        .filter(|id| {
+            HOURLY.iter().any(|of| {
+                if of.ends_with('/') {
+                    id.starts_with(of)
+                } else {
+                    id == of
+                }
+            })
+        })
+        .collect()
+}
+
+/// How long the machine's daemon is given to say it samples its
+/// resources, and to judge each by its slope once told the long run is
+/// over (roadmap M0.138): a few hundred series of samples, one every ten
+/// minutes of its hours.
+const JUDGED: Duration = Duration::from_mins(5);
+
+/// What of the long run's short set did not hold in its hours: each claim's
+/// id, and why -- its hour named, and the line it was answered by
+/// ([`asked_in_its_hour`]).
+type Lost = Vec<(String, String)>;
+
+/// The long run `asked`, where one was ([`qemu::LongRun::asked`]): what
+/// [`lived`] comes to -- its resources judged, and what of its short set did
+/// not hold in its hours. A run, and a step of a test that names it, ask
+/// it only where one was ([`super::Disturbance::applies`]); where none was,
+/// it is refused here all the same, before anything is asked of `image`
+/// or of its `prober`.
+///
+/// # Errors
+///
+/// No long run was asked for, or [`lived`]'s.
+pub(super) fn lived_as_asked(
+    machines: (&mut dyn Asked, Option<&mut dyn Asked>),
+    claims: &str,
+    asked: Option<qemu::LongRun>,
+) -> Result<(Option<Endurance>, Lost), Error> {
+    let long_run = asked.ok_or_else(|| anyhow::anyhow!("no long run was asked for"))?;
+    let (endured, hours) = lived(machines, claims, long_run)?;
+    Ok((Some(endured), hours))
+}
+
+/// The long run, `long_run` (Q-266; the coordinator's ruling of 2026-12-31
+/// on the eight-hour router): `image`'s resources sampled by its daemon
+/// from its start, the machine left to live its hours on the clock every
+/// machine of its test shares -- each [`HOUR`] taken through `image`'s
+/// clock, the short set of its `claims` ([`hourly`]) asked of it after each
+/// ([`asked_in_its_hour`]), those it leaves to its `prober` of the prober
+/// -- its resources then judged by their slope
+/// (roadmap M0.138), and every claim asked again. What it comes to: the
+/// resources judged, and what of the short set did not hold, by the hour --
+/// the run going on to its end all the same. One sampler samples it all
+/// along: the hourly questions are asked beside it, not in its place.
+///
+/// # Errors
+///
+/// The daemon did not sample, a claim of the short set was not answered in
+/// time, or the daemon did not judge what it sampled in time.
+fn lived(
+    (image, mut prober): (&mut dyn Asked, Option<&mut dyn Asked>),
+    claims: &str,
+    long_run: qemu::LongRun,
+) -> Result<(Endurance, Lost), Error> {
+    let begun = image.told("sample", JUDGED, &|line| line.contains("TESTD sampling"))?;
+    if !begun.contains("TESTD sampling every ") {
+        anyhow::bail!("the machine's resources are not sampled: {begun}");
+    }
+    let short = hourly(claims);
+    let mut lost = Vec::new();
+    for which in 1..=long_run.hours {
+        image.clock().pause(HOUR);
+        lost.extend(asked_in_its_hour(
+            (
+                &mut *image,
+                prober.as_deref_mut().map(|p| p as &mut dyn Asked),
+            ),
+            &short,
+            which,
+        )?);
+    }
+    let from = image.said()?.len();
+    image.tell("endured")?;
+    let judged = |said: &str| said.get(from..).and_then(endurance::read);
+    let said = image.until("each resource judged by its slope", JUDGED, &|said| {
+        judged(said).is_some()
+    })?;
+    let (endured, summary) =
+        judged(&said).ok_or_else(|| anyhow::anyhow!("the daemon's judgements were not said"))?;
+    image.tell("ask")?;
+    Ok((Endurance::of(&endured, summary), lost))
+}
+
+/// The short set `short` asked of `image` once each, in the long run's
+/// hour `hour` -- a claim the machine leaves to the prober, as its daemon
+/// says ([`report::asked_elsewhere`]), asked of `prober` then, as a round
+/// after a disturbance asks the prober ([`super::asked_again`]): a lease's
+/// name, which a client on the machine's network asks for. Each that did
+/// not hold, with why -- the hour named, and the line it was answered by;
+/// one left to a prober where there is none, with that.
+///
+/// # Errors
+///
+/// A claim not answered in time.
+fn asked_in_its_hour(
+    (image, mut prober): (&mut dyn Asked, Option<&mut dyn Asked>),
+    short: &[&str],
+    hour: u32,
+) -> Result<Lost, Error> {
+    let mut lost = Vec::new();
+    for id in short {
+        let asked = format!("ask {id}");
+        let line = image.told(&asked, A_TEST, &|line| {
+            report::answered(line, Speaker::Machine).is_some_and(|claim| claim.id == *id)
+                || report::asked_elsewhere(line).is_some_and(|left| left == *id)
+        })?;
+        let (line, speaker) = match (
+            report::asked_elsewhere(&line),
+            prober.as_deref_mut().map(|p| p as &mut dyn Asked),
+        ) {
+            (None, _) => (line, Speaker::Machine),
+            (Some(_), Some(prober)) => (
+                prober.told(&asked, A_TEST, &|line| {
+                    report::answered(line, Speaker::Prober).is_some_and(|claim| claim.id == *id)
+                })?,
+                Speaker::Prober,
+            ),
+            (Some(_), None) => {
+                lost.push((
+                    (*id).to_owned(),
+                    format!(
+                        "the long run's hour {hour}: left to a prober, and none asks it: {line}"
+                    ),
+                ));
+                continue;
+            }
+        };
+        if let Some(answered) = report::answered(&line, speaker)
+            && answered.given != report::Given::Held
+        {
+            lost.push((
+                (*id).to_owned(),
+                format!("the long run's hour {hour}: {line}"),
+            ));
+        }
+    }
+    Ok(lost)
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::testing::qemu;
+    use crate::testing::tests::scripted::Scripted;
+
+    /// What a daemon says of its long run where its resources last: the
+    /// machine's own, a unit's memory and descriptors, the journal and a
+    /// file system, and the summary.
+    const LASTING: &str = "TESTD endured lasts memory machine\tlevel and slope\n\
+            TESTD endured lasts threads machine\tlevel and slope\n\
+            TESTD endured lasts memory system.slice/a.service\tlevel and slope\n\
+            TESTD endured lasts descriptors system.slice/a.service\tlevel and slope\n\
+            TESTD endured lasts journal /var/log/journal\tlevel and slope\n\
+            TESTD endured lasts disk /\tlevel and slope\n\
+            TESTD endured summary 6 last, 0 exhausts, 0 unjudged\n";
+
+    /// And where the machine's memory is exhausted, no file system was
+    /// judged, and the summary counts a judgement more than was said.
+    const EXHAUSTING: &str = "TESTD endured exhausts memory machine\tlevel and slope\n\
+            TESTD endured lasts threads machine\tlevel and slope\n\
+            TESTD endured lasts memory system.slice/a.service\tlevel and slope\n\
+            TESTD endured lasts descriptors system.slice/a.service\tlevel and slope\n\
+            TESTD endured lasts journal /var/log/journal\tlevel and slope\n\
+            TESTD endured summary 5 last, 1 exhausts, 0 unjudged\n";
+
+    /// A long run of an hour, as `ATOMOS_TEST_LONG_RUN=1` asks it.
+    const AN_HOUR: qemu::LongRun = qemu::LongRun { hours: 1 };
+
+    #[test]
+    fn the_long_run_samples_the_machine_judges_its_resources_and_asks_every_claim_again() {
+        // Requirement (M0.138): through the long run each resource sampled,
+        // each judged by its slope; a growth that would exhaust its budget
+        // within thirty days fails -- one sampler all along, the hourly
+        // questions of its short set asked beside it (the coordinator's
+        // ruling of 2026-12-31). Technique: state transition over the
+        // daemon's line -- sample, each hour's question, endured, ask.
+        // Oracle: the specification of the lines (docs/boot/testd.md).
+        let mut image = Scripted::saying(&[
+            "TESTD sampling every 600 s\n",
+            "TESTD ok time:synchronised [time.servers:66]\n",
+            "TESTD ok time:synchronised [time.servers:66]\n",
+            LASTING,
+            "TESTD round 2\n",
+        ]);
+        let two_hours = qemu::LongRun { hours: 2 };
+        let (endured, hours) = super::lived(
+            (&mut image, None),
+            "time:synchronised\ttime.servers:66\n",
+            two_hours,
+        )
+        .expect("lived");
+        assert_eq!(
+            image.done,
+            [
+                "sample",
+                "ask time:synchronised",
+                "ask time:synchronised",
+                "endured",
+                "ask"
+            ]
+        );
+        assert!(hours.is_empty(), "{hours:?}");
+        // Its hours lived, each taken through its clock.
+        assert_eq!(image.clock.passed(), 2 * super::HOUR);
+        assert_eq!(
+            endured,
+            super::Endurance {
+                counted: atomos_test_world::endurance::Summary {
+                    lasting: 6,
+                    exhausting: 0,
+                    unjudged: 0,
+                },
+                unproven: Vec::new(),
+            }
+        );
+
+        // One exhausting, and a judgement the console lost.
+        let mut image = Scripted::saying(&["TESTD sampling every 600 s\n", EXHAUSTING]);
+        let (endured, _) = super::lived((&mut image, None), "", AN_HOUR).expect("lived");
+        assert_eq!(endured.counted.lasting, 5);
+        assert_eq!(endured.unproven.len(), 3, "{:?}", endured.unproven);
+        assert_eq!(
+            endured.unproven[1],
+            ("disk".to_owned(), "judged of nothing".to_owned())
+        );
+        assert_eq!(
+            endured.unproven.first(),
+            Some(&(
+                "memory machine".to_owned(),
+                "exhausts: level and slope".to_owned()
+            ))
+        );
+        assert_eq!(
+            endured.unproven.last(),
+            Some(&(
+                "its judgements".to_owned(),
+                "6 said, 5 read: the console lost the rest".to_owned()
+            ))
+        );
+
+        // A summary whose counts no count holds: lost, never an overflow,
+        // which aborts the host's release build.
+        let beyond = super::Endurance::of(
+            &[],
+            atomos_test_world::endurance::Summary {
+                lasting: usize::MAX,
+                exhausting: 1,
+                unjudged: 0,
+            },
+        );
+        assert_eq!(
+            beyond.unproven.last(),
+            Some(&(
+                "its judgements".to_owned(),
+                "more than can be counted said, 0 read: the console lost the rest".to_owned()
+            ))
+        );
+    }
+
+    #[test]
+    fn a_long_run_whose_daemon_does_not_sample_or_judge_is_no_long_run() {
+        // Technique: partition of the daemon's refusals. Oracle: no verdict
+        // without samples and their judgement.
+        let mut refusing = Scripted::saying(&["TESTD sampling\tno thread to sample in\n"]);
+        let refused = super::lived((&mut refusing, None), "", AN_HOUR).expect_err("refused");
+        assert!(
+            atomos_error::said(refused.as_ref()).contains("not sampled: TESTD sampling\tno thread"),
+            "{}",
+            atomos_error::said(refused.as_ref())
+        );
+        let mut silent = Scripted::saying(&[
+            "TESTD sampling every 600 s\n",
+            "TESTD endured lasts memory machine\tx\n",
+        ]);
+        let silence = super::lived((&mut silent, None), "", AN_HOUR).expect_err("not judged");
+        assert!(
+            atomos_error::said(silence.as_ref()).contains("each resource judged by its slope"),
+            "{}",
+            atomos_error::said(silence.as_ref())
+        );
+    }
+
+    /// Verifies: the coordinator's ruling of 2026-12-31 on the eight-hour
+    /// router -- the long run asks a short set of the machine's claims (a
+    /// lease, the name service, trusted time, room, memory) each hour, every
+    /// claim at its end, and goes on to its end whatever of the short set did
+    /// not hold; its resources sampled from its start and judged once its
+    /// hours are over (roadmap M0.138). Technique: scenario -- a run of two
+    /// hours, a daemon that samples, answers the short set's claims, one
+    /// failing in the second hour, and judges. Oracle: the ruling's set by id
+    /// and by family, the lines told in their order, the hours taken through
+    /// the machine's clock, and the claim lost named with its hour.
+    #[test]
+    fn the_long_run_asks_its_short_set_each_hour_and_every_claim_at_its_end() {
+        let claims = "networks:lease_name_held/lan\tnetworks.dhcp:24\n\
+                      networks:lease_name_never_given/lan\tnetworks.dhcp:24\n\
+                      dns:resolves_through_itself\tdns:-\n\
+                      time:synchronised\ttime.servers:66\n\
+                      time:nts/lan\tnetworks.role:13\n\
+                      storage:room/state\tpools:3\n\
+                      journal:files_at_most\tjournal:-\n\
+                      memory:upper\tmemory:-\n\
+                      memory:services/guaranteed\tmemory:-\n\
+                      memory:services/survivors\tmemory:-\n";
+        let short = super::hourly(claims);
+        assert_eq!(
+            short,
+            [
+                "networks:lease_name_held/lan",
+                "dns:resolves_through_itself",
+                "time:synchronised",
+                "storage:room/state",
+                "journal:files_at_most",
+                "memory:upper",
+                "memory:services/guaranteed",
+            ]
+        );
+        // The lease's name is the prober's to ask: its client asks it.
+        let answer = |id: &str, hour: u32| {
+            if id == "time:synchronised" && hour == 2 {
+                format!("TESTD failed {id} [time:-]\tunsynchronised\n")
+            } else if id.starts_with("networks:") {
+                format!("TESTD elsewhere {id} [networks.dhcp:24]\ta client asks it\n")
+            } else {
+                format!("TESTD ok {id} [x:-]\n")
+            }
+        };
+        let mut answers = vec!["TESTD sampling every 600 s\n".to_owned()];
+        answers.extend((1..=2).flat_map(|hour| short.iter().map(move |id| answer(id, hour))));
+        answers.extend([LASTING.to_owned(), "TESTD round 2\n".to_owned()]);
+        let mut daemon = Scripted::saying_each(answers);
+        let mut prober = Scripted::saying(&[
+            "TESTD probed ok networks:lease_name_held/lan [networks.dhcp:24]\n",
+            "TESTD probed failed networks:lease_name_held/lan [networks.dhcp:24]\tno name\n",
+        ]);
+        let long_run = qemu::LongRun { hours: 2 };
+        let (endured, lost) =
+            super::lived_as_asked((&mut daemon, Some(&mut prober)), claims, Some(long_run))
+                .expect("lived");
+        assert_eq!(
+            prober.done,
+            [
+                "ask networks:lease_name_held/lan",
+                "ask networks:lease_name_held/lan"
+            ],
+            "the prober asked what the machine left to it, once an hour"
+        );
+        let mut told = vec!["sample".to_owned()];
+        told.extend((1..=2).flat_map(|_| short.iter().map(|id| format!("ask {id}"))));
+        told.extend(["endured".to_owned(), "ask".to_owned()]);
+        assert_eq!(daemon.done, told);
+        assert_eq!(daemon.clock.passed(), 2 * super::HOUR);
+        assert_eq!(
+            endured.map(|endured| endured.counted.lasting),
+            Some(6),
+            "judged once its hours were over"
+        );
+        assert_eq!(
+            lost,
+            [
+                (
+                    "networks:lease_name_held/lan".to_owned(),
+                    "the long run's hour 2: TESTD probed failed networks:lease_name_held/lan \
+                     [networks.dhcp:24]\tno name"
+                        .to_owned()
+                ),
+                (
+                    "time:synchronised".to_owned(),
+                    "the long run's hour 2: TESTD failed time:synchronised [time:-]\tunsynchronised"
+                        .to_owned()
+                ),
+            ]
+        );
+        // A claim of the set not answered ends the run there, after its hour.
+        let mut silent = Scripted::saying(&["TESTD sampling every 600 s\n"]);
+        let unanswered = super::lived_as_asked((&mut silent, None), claims, Some(long_run))
+            .expect_err("not answered");
+        assert_eq!(
+            unanswered.to_string(),
+            "nothing answered \"ask networks:lease_name_held/lan\""
+        );
+        assert_eq!(silent.clock.passed(), super::HOUR);
+        // None asked for: refused before anything is asked of it.
+        let mut unasked = Scripted::saying(&[]);
+        let refused =
+            super::lived_as_asked((&mut unasked, None), claims, None).expect_err("not asked");
+        assert_eq!(refused.to_string(), "no long run was asked for");
+        assert!(unasked.done.is_empty(), "{:?}", unasked.done);
+    }
+
+    /// Verifies: a claim of the short set the machine leaves to the prober,
+    /// where its test boots none, is lost with that in its hour, and the
+    /// run goes on. Technique: example. Oracle: the loss's words.
+    #[test]
+    fn a_claim_left_to_a_prober_where_there_is_none_is_lost_with_that() {
+        let mut alone = Scripted::saying(&[
+            "TESTD elsewhere networks:lease_name_held/lan [networks.dhcp:24]\ta client asks it\n",
+        ]);
+        let lost =
+            super::asked_in_its_hour((&mut alone, None), &["networks:lease_name_held/lan"], 1)
+                .expect("asked");
+        assert_eq!(
+            lost,
+            [(
+                "networks:lease_name_held/lan".to_owned(),
+                "the long run's hour 1: left to a prober, and none asks it: TESTD elsewhere \
+                 networks:lease_name_held/lan [networks.dhcp:24]\ta client asks it"
+                    .to_owned()
+            )]
+        );
+    }
+}
