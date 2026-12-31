@@ -868,7 +868,7 @@ fn killed_in_order(takes: Takes) -> Expectation {
          was not running at the weight 1000 when the kernel was to be asked: its process \
          '$pid'\"; struck() {{ counted \"$1/memory.events\" oom_kill; }}; cursor=$({TESTD} \
          journal-cursor) || fail \"the journal's place before the kernel was asked could not be \
-         read\"; victim() {{ {TESTD} read-journal -k -o cat --no-pager \
+         read\"; victim() {{ {TESTD} read-journal -- -k -o cat --no-pager \
          --after-cursor=\"$cursor\" 2>/dev/null | grep -F \"Killed process ${{1-}}\" | tail -n \
          1; }}; work_was=$(struck \"$work\"); base_was=$(struck \"$base\"); echo f > \
          /proc/sysrq-trigger || fail \"the kernel was not asked to kill for the machine's \
