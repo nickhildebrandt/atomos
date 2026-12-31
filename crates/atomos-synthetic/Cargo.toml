@@ -19,6 +19,16 @@ kind = "own"
 # leaf on nothing, so that this crate still builds while the product does
 # not.
 atomos-checksum = { workspace = true }
+# The schema's reference project read for the machines its file lists, by
+# atomos's own YAML reader (decision 0126), so that the reference
+# grown by desks is grown where that reader says its `desk` is written: a
+# leaf on serde and the place type alone, so that the CI's bench still
+# grows it while the product does not build.
+atomos-yaml = { workspace = true }
+# The project's machines read into a type of the crate's own.
+serde = { features = ["derive"], workspace = true }
+# Why a project was not grown, as every error of atomos says it.
+thiserror = { workspace = true }
 
 [dev-dependencies]
 # The configuration every property test runs by, its failing cases kept

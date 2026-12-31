@@ -402,6 +402,7 @@ dependencies = [
  "atomos-syscall-process",
  "atomos-terminal-text",
  "atomos-test-world",
+ "atomos-text-location",
  "atomos-toolchain-file",
  "atomos-tsv",
  "atomos-uri",
@@ -3283,6 +3284,9 @@ name = "atomos-synthetic"
 version = "0.1.0"
 dependencies = [
  "atomos-checksum",
+ "atomos-yaml",
+ "serde",
+ "thiserror",
 ]
 
 [[package]]

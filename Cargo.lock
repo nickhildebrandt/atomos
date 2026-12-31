@@ -675,6 +675,7 @@ dependencies = [
  "atomos-terminal-text",
  "atomos-test-world",
  "atomos-testkit",
+ "atomos-text-location",
  "atomos-toolchain-file",
  "atomos-tsv",
  "atomos-uri",
@@ -5094,7 +5095,10 @@ version = "0.1.0"
 dependencies = [
  "atomos-checksum",
  "atomos-testkit",
+ "atomos-yaml",
  "proptest",
+ "serde",
+ "thiserror",
 ]
 
 [[package]]

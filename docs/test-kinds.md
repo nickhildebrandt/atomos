@@ -330,7 +330,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-yaml-edit | yes | yes | yes | yes |
 | atomos-frametrace | yes | yes | yes | yes |
 | atomos-compositor-interface | yes | no -- one record, its reader and its writer, held by its unit tests; the harness's tests hold it as it reads the records a run kept | yes | yes |
-| atomos-synthetic | yes | no -- `atomos-cli`'s test of `validate` plans the project it writes, and `atomos-ci`'s tests measure it | yes | no -- it reads no input but its scale; the plan's text it counts is atomos's own, held by its unit test |
+| atomos-synthetic | yes | no -- `atomos-cli`'s test of `validate` plans the project it writes and validates the reference it grows by desks, and `atomos-ci`'s tests measure it | yes | no -- it reads no input but its scale and the schema's reference, which `atomos-yaml` reads, fuzzed there; the plan's text it counts is atomos's own, held by its unit test |
 | atomos-hardware-harness | yes | yes | yes | yes |
 | atomos-shell-model | yes | yes | yes | yes |
 | atomos-shell-interface | yes | yes | yes | no -- the bytes of a call are GLib's to read into a value of its type, and the items it holds the model's, fuzzed in the model's target (`read_provided_items`); a desktop entry is GLib's key-file reader's, and the file action's keys the model's, fuzzed in `read_file_action` |

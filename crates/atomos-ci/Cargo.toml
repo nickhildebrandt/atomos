@@ -159,6 +159,11 @@ atomos-terminal-text = { workspace = true }
 # M0.268). A leaf on the one bounded decoder alone, so that the driver
 # still builds while the product does not.
 atomos-test-world = { workspace = true }
+# The one place type every reader of a text format names (C-REFUSALS-1):
+# a line of callgrind's file of the count refused at its place
+# (`bench::instructions::read`). A leaf the driver links already, through
+# atomos-json.
+atomos-text-location = { workspace = true }
 # The toolchain's pin, `rust-toolchain.toml`: held by the deps stage before
 # any job starts a program, and read for the release every job's cargo and
 # a refresh of the adopted code run under, by the one reader of the pin.
