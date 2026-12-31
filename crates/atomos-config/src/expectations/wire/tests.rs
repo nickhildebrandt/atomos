@@ -2209,7 +2209,7 @@ fn of_the_desktop() -> Vec<Check> {
             messages: Vec::new(),
         },
         Check::FontScripts {
-            directory: String::new(),
+            index: String::new(),
         },
     ]
 }

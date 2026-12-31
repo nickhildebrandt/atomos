@@ -26,8 +26,8 @@ use common::sfnt::{
     font_file_with, opentype_file, rectangle, single_substitutions,
 };
 use common::{
-    Pdf, byte, codes, descriptor, directory, drawn, drawn_box, font_dict, fonts_of, pair, same_box,
-    write,
+    Pdf, byte, codes, descriptor, directory, drawn, drawn_box, font_dict, fonts_of, indexed, pair,
+    same_box, write,
 };
 
 /// Whether `document` recorded neither a program it could not read nor a
@@ -38,13 +38,13 @@ fn drawn_from_its_own_program(document: &Document) -> bool {
 }
 
 /// A directory of the faces `files`, one file each, and the machine's
-/// fonts read from it, kept as long as they are.
+/// fonts of their index, kept as long as they are.
 fn machine_of(files: &[Vec<u8>]) -> (TempDir, SystemFonts) {
     let fonts = directory();
     for (place, file) in files.iter().enumerate() {
         write(fonts.path(), &format!("{place}.ttf"), file);
     }
-    let system = SystemFonts::read(fonts.path());
+    let system = indexed(fonts.path());
     (fonts, system)
 }
 

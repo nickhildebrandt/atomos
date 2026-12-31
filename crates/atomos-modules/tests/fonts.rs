@@ -13,14 +13,14 @@
 mod common;
 
 use atomos_engine::plan::{self, Auxiliary};
+use atomos_font_index::order::{INTERFACE, MONOSPACE, SERIF};
 use atomos_modulekit::download::{Downloads, Entry};
 use atomos_modulekit::facility::Facility;
 use atomos_modulekit::packages::Packages;
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::sandbox::{Grant, Refusal, Sandbox};
 use atomos_modules::fonts::{
-    COPYRIGHT, DOCUMENT_FACES, EMOJI, FACES, INTERFACE, LICENCE, LICENCE_TEXT, MONOSPACE, ORDER,
-    SERIF, Shown, copyright, order,
+    COPYRIGHT, DOCUMENT_FACES, EMOJI, FACES, LICENCE, LICENCE_TEXT, ORDER, Shown, copyright, order,
 };
 
 use common::sandboxes::{OFL, Recording, face};

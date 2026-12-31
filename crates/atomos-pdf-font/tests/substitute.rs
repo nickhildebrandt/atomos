@@ -2,8 +2,9 @@
 
 //! The choice of a substitute face among the machine's fonts (decision 0254
 //! section 5), through the crate's public interface, on faces the tests
-//! write into a directory of their own: never the machine's
-//! `/usr/share/fonts`, whose faces differ from machine to machine.
+//! write into a directory of their own and the font index of them: never
+//! the machine's `/usr/share/fonts`, whose faces differ from machine to
+//! machine.
 //!
 //! A face here is a font file written by the tests' one SFNT writer
 //! (`common/sfnt.rs`), laid out as ISO/IEC 14496-22 sections 4.5 and 4.6
@@ -11,13 +12,15 @@
 
 mod common;
 
-use atomos_pdf_font::substitute::{EMBOLDENING_PER_300, Request, Script, Synthesis, SystemFonts};
+use atomos_pdf_font::substitute::{
+    EMBOLDENING_PER_300, MOST_INDEX_BYTES, Request, Script, Synthesis, SystemFonts, Unread,
+};
 use proptest::prelude::*;
 use skrifa::MetadataProvider;
 use skrifa::raw::FontRef;
 
 use common::sfnt::{Design, collection_file, font_file};
-use common::{directory, write};
+use common::{directory, indexed, write};
 
 /// A request for `script` in a regular sans-serif style.
 fn request(script: Script) -> Request {
@@ -65,9 +68,9 @@ fn each_script_finds_the_face_made_for_it() {
         let design = Design::new(family, script.samples());
         write(fonts.path(), &format!("{family}.ttf"), &font_file(&design));
     }
-    let system = SystemFonts::read(fonts.path());
+    let system = indexed(fonts.path());
     assert_eq!(system.faces(), alphabetic.len());
-    assert_eq!(system.unreadable(), 0);
+    assert!(system.unread().is_none());
     for (script, family) in alphabetic {
         let face = system.find(&request(script)).unwrap();
         assert_eq!(face.family, family, "{script:?}");
@@ -98,7 +101,7 @@ fn a_han_text_is_drawn_by_the_face_of_its_region() {
         .map(|(_, family)| Design::new(family, &han()))
         .collect();
     write(fonts.path(), "cjk.ttc", &collection_file(&designs));
-    let system = SystemFonts::read(fonts.path());
+    let system = indexed(fonts.path());
     assert_eq!(system.faces(), 4);
     for (place, (script, family)) in regions.iter().enumerate() {
         let face = system.find(&request(*script)).unwrap();
@@ -115,7 +118,7 @@ fn a_han_text_is_drawn_by_the_face_of_its_region() {
     japanese.code_pages = 1 << 17;
     write(unnamed.path(), "a.ttf", &font_file(&traditional));
     write(unnamed.path(), "b.ttf", &font_file(&japanese));
-    let system = SystemFonts::read(unnamed.path());
+    let system = indexed(unnamed.path());
     let face = system.find(&request(Script::Japanese)).unwrap();
     assert_eq!(face.family, "Fallback B");
     let face = system.find(&request(Script::ChineseTraditional)).unwrap();
@@ -138,7 +141,7 @@ fn a_style_present_is_taken_and_one_absent_is_synthesised() {
             &font_file(&design),
         );
     }
-    let system = SystemFonts::read(all.path());
+    let system = indexed(all.path());
     for (weight, italic) in styles {
         let wanted = Request {
             weight,
@@ -157,7 +160,7 @@ fn a_style_present_is_taken_and_one_absent_is_synthesised() {
         "light.ttf",
         &font_file(&design.clone().styled(300, false)),
     );
-    let system = SystemFonts::read(upright.path());
+    let system = indexed(upright.path());
     let bold_italic = Request {
         weight: 700,
         italic: true,
@@ -191,7 +194,7 @@ fn a_face_the_document_names_is_taken_before_its_class() {
                 .named("BetaSerif-Regular"),
         ),
     );
-    let system = SystemFonts::read(fonts.path());
+    let system = indexed(fonts.path());
     let named = |names: &[&str]| Request {
         names: names.iter().map(|name| (*name).to_owned()).collect(),
         ..request(Script::Latin)
@@ -241,7 +244,7 @@ fn a_face_that_maps_every_character_of_the_text_is_taken_first() {
         "b.ttf",
         &font_file(&Design::new("Wide", &wide)),
     );
-    let system = SystemFonts::read(fonts.path());
+    let system = indexed(fonts.path());
     let latin = request(Script::Latin);
     assert_eq!(system.find(&latin).unwrap().family, "Basic");
     assert_eq!(
@@ -276,118 +279,12 @@ fn faces_alike_are_taken_in_the_order_of_their_paths() {
         &font_file(&Design::new("First", latin)),
     );
     for _ in 0..3 {
-        let system = SystemFonts::read(fonts.path());
+        let system = indexed(fonts.path());
         assert_eq!(
             system.find(&request(Script::Latin)).unwrap().family,
             "First"
         );
     }
-}
-
-/// Verifies: REQ-PDF-42. Technique: partition. Oracle: specification (a file
-/// that holds no readable face is counted and passed over; a file without a
-/// font's extension is not read; with no directory there is no face).
-#[test]
-fn a_file_without_a_readable_face_is_counted_and_passed_over() {
-    let fonts = directory();
-    let latin = Script::Latin.samples();
-    write(
-        fonts.path(),
-        "good.otf",
-        &font_file(&Design::new("Good", latin)),
-    );
-    write(
-        fonts.path(),
-        "broken.ttf",
-        b"\x00\x01\x00\x00 not a font at all",
-    );
-    write(
-        fonts.path(),
-        "collection.TTC",
-        b"ttcf\x00\x01\x00\x00\x00\x00\x00\x00",
-    );
-    write(
-        fonts.path(),
-        "notes.txt",
-        &font_file(&Design::new("Notes", latin)),
-    );
-    let system = SystemFonts::read(fonts.path());
-    assert_eq!(system.faces(), 1);
-    assert_eq!(system.unreadable(), 2);
-    assert_eq!(system.find(&request(Script::Latin)).unwrap().family, "Good");
-    let empty = SystemFonts::empty();
-    assert_eq!((empty.faces(), empty.unreadable()), (0, 0));
-    assert!(empty.find(&request(Script::Latin)).is_none());
-    let missing = SystemFonts::read(&fonts.path().join("missing"));
-    assert_eq!(missing.faces(), 0);
-}
-
-/// Verifies: REQ-PDF-42. Technique: partition. Oracle: specification
-/// (decision 0254 section 4: the helper reads the fonts' directory alone, so
-/// a link out of it is never followed; one within it is).
-#[test]
-fn a_link_is_followed_only_within_the_directory() {
-    let outside = directory();
-    let fonts = directory();
-    let latin = Script::Latin.samples();
-    let foreign = write(
-        outside.path(),
-        "foreign.ttf",
-        &font_file(&Design::new("Foreign", latin)),
-    );
-    let own = write(
-        fonts.path(),
-        "own.ttf",
-        &font_file(&Design::new("Own", latin)),
-    );
-    std::os::unix::fs::symlink(&foreign, fonts.path().join("foreign.ttf")).unwrap();
-    std::os::unix::fs::symlink(&own, fonts.path().join("again.ttf")).unwrap();
-    std::os::unix::fs::symlink(outside.path(), fonts.path().join("elsewhere")).unwrap();
-    std::os::unix::fs::symlink(
-        fonts.path().join("missing.ttf"),
-        fonts.path().join("dangling.ttf"),
-    )
-    .unwrap();
-    let system = SystemFonts::read(fonts.path());
-    assert_eq!(system.faces(), 2);
-    assert_eq!(system.unreadable(), 0);
-    assert_eq!(system.find(&request(Script::Latin)).unwrap().family, "Own");
-}
-
-/// Verifies: REQ-PDF-42. Technique: boundary. Oracle: specification (the
-/// walk reads eight directories deep, as `SystemFonts::read` states, and
-/// no deeper).
-#[test]
-fn a_face_deeper_than_eight_directories_is_not_read() {
-    let fonts = directory();
-    let latin = Script::Latin.samples();
-    write(
-        fonts.path(),
-        "1/2/3/4/5/6/7/8/deep.ttf",
-        &font_file(&Design::new("Deep", latin)),
-    );
-    write(
-        fonts.path(),
-        "1/2/3/4/5/6/7/8/9/deeper.ttf",
-        &font_file(&Design::new("Deeper", latin)),
-    );
-    let system = SystemFonts::read(fonts.path());
-    assert_eq!(system.faces(), 1);
-    assert_eq!(system.find(&request(Script::Latin)).unwrap().family, "Deep");
-}
-
-/// Verifies: REQ-PDF-46. Technique: boundary. Oracle: specification (the
-/// walk reads at most 16,384 font files, as `SystemFonts::read` states).
-#[test]
-fn the_walk_reads_at_most_sixteen_thousand_three_hundred_and_eighty_four_files() {
-    const MOST_FILES: usize = 16_384;
-    let fonts = directory();
-    for place in 0..=MOST_FILES {
-        std::fs::write(fonts.path().join(format!("{place:05}.ttf")), b"").unwrap();
-    }
-    let system = SystemFonts::read(fonts.path());
-    assert_eq!(system.faces(), 0);
-    assert_eq!(system.unreadable(), MOST_FILES);
 }
 
 /// Verifies: REQ-PDF-42, REQ-PDF-46. Technique: partition. Oracle:
@@ -417,7 +314,7 @@ fn the_choice_weighs_the_index_s_coverage_and_reads_no_file() {
         "c.ttf",
         &font_file(&Design::new("Covering", &wide)),
     );
-    let system = SystemFonts::read(fonts.path());
+    let system = indexed(fonts.path());
     assert_eq!(system.faces(), 3);
     std::fs::remove_file(&gone).unwrap();
     std::fs::write(&changed, b"no font any more").unwrap();
@@ -429,26 +326,6 @@ fn the_choice_weighs_the_index_s_coverage_and_reads_no_file() {
     assert_eq!((face.family.as_str(), face.path), ("Covering", covering));
     let face = system.find_covering(&latin, &['\u{4E2D}']).unwrap();
     assert_eq!(face.family, "Gone");
-}
-
-/// Verifies: REQ-PDF-46. Technique: partition. Oracle: specification (a
-/// font file that cannot be opened holds no readable face: it is counted
-/// and passed over).
-#[test]
-fn a_font_file_that_cannot_be_opened_is_counted_and_passed_over() {
-    use std::os::unix::fs::PermissionsExt;
-    let fonts = directory();
-    let latin = Script::Latin.samples();
-    write(
-        fonts.path(),
-        "good.ttf",
-        &font_file(&Design::new("Good", latin)),
-    );
-    let closed = write(fonts.path(), "closed.ttf", b"no font");
-    std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o000)).unwrap();
-    let system = SystemFonts::read(fonts.path());
-    assert_eq!((system.faces(), system.unreadable()), (1, 1));
-    assert_eq!(system.find(&request(Script::Latin)).unwrap().family, "Good");
 }
 
 /// Verifies: REQ-PDF-42. Technique: partition. Oracle: specification (a Han
@@ -467,7 +344,7 @@ fn a_han_face_of_no_region_comes_before_one_of_another_region() {
         "b.ttf",
         &font_file(&Design::new("Plain Han", &han())),
     );
-    let system = SystemFonts::read(fonts.path());
+    let system = indexed(fonts.path());
     assert_eq!(
         system.find(&request(Script::Korean)).unwrap().family,
         "Plain Han"
@@ -478,15 +355,121 @@ fn a_han_face_of_no_region_comes_before_one_of_another_region() {
     );
 }
 
-/// Verifies: REQ-PDF-46. Technique: partition. Oracle: specification (the
-/// machine's fonts show their directory, and their index once it is read).
+/// Verifies: REQ-PDF-42, REQ-PDF-46. Technique: partition. Oracle:
+/// specification (an index that cannot be read, is longer than the most
+/// read or is refused gives no face, and says why; without one there is no
+/// face and nothing to say).
 #[test]
-fn the_machine_s_fonts_show_their_directory_and_their_index_once_read() {
+fn an_index_not_read_gives_no_face_and_says_why() {
     let fonts = directory();
-    let system = SystemFonts::read(fonts.path());
+    let latin = Script::Latin.samples();
+    write(
+        fonts.path(),
+        "good.otf",
+        &font_file(&Design::new("Good", latin)),
+    );
+    let system = indexed(fonts.path());
+    assert_eq!(system.faces(), 1);
+    assert_eq!(system.find(&request(Script::Latin)).unwrap().family, "Good");
+    let empty = SystemFonts::empty();
+    assert_eq!(empty.faces(), 0);
+    assert!(empty.unread().is_none());
+    assert!(empty.find(&request(Script::Latin)).is_none());
+    let missing = SystemFonts::read(&fonts.path().join("missing"));
+    assert_eq!(missing.faces(), 0);
+    let Some(Unread::Read { path, .. }) = missing.unread() else {
+        panic!("{:?}", missing.unread());
+    };
+    assert_eq!(path, &fonts.path().join("missing"));
+    let refused = write(fonts.path(), "refused", b"atomosFI\x02");
+    let refused = SystemFonts::read(&refused);
+    assert!(refused.find(&request(Script::Latin)).is_none());
+    assert!(
+        matches!(refused.unread(), Some(Unread::Refused { .. })),
+        "{:?}",
+        refused.unread()
+    );
+    let long = fonts.path().join("long");
+    std::fs::File::create(&long)
+        .unwrap()
+        .set_len(MOST_INDEX_BYTES + 1)
+        .unwrap();
+    let long = SystemFonts::read(&long);
+    assert_eq!(long.faces(), 0);
+    assert!(
+        matches!(long.unread(), Some(Unread::TooLong { .. })),
+        "{:?}",
+        long.unread()
+    );
+    let said: Vec<String> = [missing.unread(), refused.unread(), long.unread()]
+        .into_iter()
+        .flatten()
+        .map(ToString::to_string)
+        .collect();
+    let at = fonts.path().display();
+    assert_eq!(
+        said,
+        [
+            format!("the font index {at}/missing cannot be read"),
+            format!("the font index {at}/refused is refused"),
+            format!("the font index {at}/long is longer than 67108864 bytes"),
+        ]
+    );
+}
+
+/// Verifies: REQ-PDF-42. Technique: partition. Oracle: specification
+/// (decision 0254 section 5 as amended: a text whose characters no face of
+/// its script covers is drawn by a face of any script that covers them
+/// all, before the script's face that covers the most of them).
+#[test]
+fn a_face_of_another_script_that_covers_the_text_comes_before_a_partial_one() {
+    let fonts = directory();
+    let latin = Script::Latin.samples();
+    let bengali = ['\u{0995}', '\u{0996}'];
+    write(
+        fonts.path(),
+        "a.ttf",
+        &font_file(&Design::new("Latin Only", latin)),
+    );
+    write(
+        fonts.path(),
+        "b.ttf",
+        &font_file(&Design::new("Bengali", &bengali)),
+    );
+    let system = indexed(fonts.path());
+    let latin = request(Script::Latin);
+    assert_eq!(system.find(&latin).unwrap().family, "Latin Only");
+    assert_eq!(
+        system.find_covering(&latin, &bengali).unwrap().family,
+        "Bengali"
+    );
+    assert_eq!(
+        system
+            .find_covering(&latin, &['\u{0995}', '\u{4E2D}'])
+            .unwrap()
+            .family,
+        "Latin Only"
+    );
+    assert!(system.find(&request(Script::Thai)).is_none());
+    assert_eq!(
+        system
+            .find_covering(&request(Script::Thai), &bengali)
+            .unwrap()
+            .family,
+        "Bengali"
+    );
+}
+
+/// Verifies: REQ-PDF-46. Technique: partition. Oracle: specification (the
+/// machine's fonts show their index's path, and the index once read).
+#[test]
+fn the_machine_s_fonts_show_their_index_s_path_and_the_index_once_read() {
+    let fonts = directory();
+    let path = fonts.path().join("atomos-font-index");
+    let system = SystemFonts::read(&path);
     let unread = format!("{system:?}");
     assert!(unread.starts_with("SystemFonts {"), "{unread}");
-    assert!(unread.contains(&format!("{:?}", fonts.path())), "{unread}");
+    assert!(unread.contains(&format!("{path:?}")), "{unread}");
     assert!(unread.contains("index: None"), "{unread}");
     assert_eq!(system.faces(), 0);
     let read = format!("{system:?}");
@@ -496,23 +479,20 @@ fn the_machine_s_fonts_show_their_directory_and_their_index_once_read() {
 proptest! {
     #![proptest_config(atomos_testkit::properties::configuration())]
     /// Verifies: REQ-PDF-46. Technique: property. Oracle: invariant (any
-    /// bytes as a font file -- after a font's or a collection's first bytes,
-    /// or none -- are read without a panic, and a file that yields no face is
-    /// counted).
+    /// bytes as the font index -- after its magic and version, or none --
+    /// are read without a panic, and an index refused gives no face).
     #[test]
-    fn any_bytes_as_a_font_file_are_read_without_a_panic(
+    fn any_bytes_as_the_font_index_are_read_without_a_panic(
         prefix in prop_oneof![
             Just(Vec::new()),
-            Just(b"\x00\x01\x00\x00".to_vec()),
-            Just(b"OTTO".to_vec()),
-            Just(b"ttcf\x00\x01\x00\x00\x00\x00\x00\x01".to_vec()),
+            Just(b"atomosFI\x01".to_vec()),
         ],
         rest in proptest::collection::vec(any::<u8>(), 0..512),
     ) {
         let fonts = directory();
-        write(fonts.path(), "any.ttf", &[prefix, rest].concat());
-        let system = SystemFonts::read(fonts.path());
-        prop_assert!(system.faces() + system.unreadable() >= 1);
+        let path = write(fonts.path(), "atomos-font-index", &[prefix, rest].concat());
+        let system = SystemFonts::read(&path);
+        prop_assert!(system.unread().is_none() || system.faces() == 0);
         let _ = system.find(&request(Script::Latin));
     }
 }
