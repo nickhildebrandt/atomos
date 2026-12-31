@@ -538,7 +538,7 @@ pub(crate) fn renamed_as(path: &Path, name: &OsStr) -> Result<PathBuf, Error> {
         Existing::Refused,
     )
     .map_err(writing(&to))?;
-    synced(&folder).map_err(writing(&to))?;
+    replacement::directory_synced(Name::directory(folder.as_fd())).map_err(writing(&to))?;
     Ok(to)
 }
 
@@ -560,7 +560,7 @@ pub(crate) fn created_folder(parent: &Path, name: &OsStr) -> Result<PathBuf, Err
     let path = parent.join(name);
     atomos_syscall::fs::mkdirat(&folder, name, Mode::from_raw_mode(0o777))
         .map_err(writing(&path))?;
-    synced(&folder).map_err(writing(&path))?;
+    replacement::directory_synced(Name::directory(folder.as_fd())).map_err(writing(&path))?;
     Ok(path)
 }
 
@@ -932,7 +932,8 @@ impl Batch {
             });
             if let Some(held) = &moved {
                 // The copy's name on the disk before its source goes.
-                synced(&to.folder).map_err(writing(&to.path))?;
+                replacement::directory_synced(Name::directory(to.folder.as_fd()))
+                    .map_err(writing(&to.path))?;
                 let (folder, name) = parent_of(&from)?;
                 let source = Place {
                     folder: &folder,
@@ -946,7 +947,8 @@ impl Batch {
             }
         }
         for (path, folder) in &folders {
-            synced(folder).map_err(writing(path))?;
+            replacement::directory_synced(Name::directory(folder.as_fd()))
+                .map_err(writing(path))?;
         }
         self.files = replacement::Batch::new();
         self.bytes = 0;
@@ -1738,12 +1740,6 @@ fn removed_moved(
         }
         Err(error) => Err(removing(place.path)(error)),
     }
-}
-
-/// Has `folder` write its entries to the disk: what a rename or a new name
-/// in it changed.
-pub(crate) fn synced(folder: &OwnedFd) -> Result<(), io::Error> {
-    File::from(atomos_syscall::io::dup(folder)?).sync_all()
 }
 
 /// What failed to be read at `path`.

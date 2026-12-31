@@ -68,6 +68,11 @@
 use std::io::Write as _;
 use std::path::Path;
 
+use atomos_syscall_process::kept::ESP_STAGING;
+use atomos_syscall_process::replacement::{
+    Attributes, Existing, Name, Replacement, Unflushed, directory_synced,
+};
+
 use crate::command::Settings;
 use crate::machine::Machine;
 use crate::record::{Measure, Record, Unit, Verdict};
@@ -110,6 +115,12 @@ pub const ONE_SHOT: &str = "LoaderEntryOneShot";
 /// restart, read by the boot loader and the running system
 /// (`EFI_VARIABLE_NON_VOLATILE`, `_BOOTSERVICE_ACCESS`, `_RUNTIME_ACCESS`).
 const ATTRIBUTES: [u8; 4] = [7, 0, 0, 0];
+
+/// What the trial's entry is given: the mode the ESP's mount gives, as a
+/// new file of the writer's is made -- FAT keeps no mode of its own, and
+/// its driver refuses one set that it cannot show (CONTRIBUTING.md §5d rule
+/// 52).
+const ENTRY_ATTRIBUTES: Attributes = Attributes::masked(0o666);
 
 /// Where the kernel shows the firmware's variables.
 pub const EFIVARS: &str = "/sys/firmware/efi/efivars";
@@ -654,10 +665,14 @@ fn entry(sort_key: &str, uki: &str, options: &str) -> Result<String, Unarmed> {
         .replace("@OPTIONS@", options))
 }
 
-/// `contents` written to the new file `name` of `directory`, and the file
-/// and each of `directories`, its own and those it is in, put on the
-/// medium: a restart follows at once. A file not wholly written and put on
-/// the medium is taken away again.
+/// `contents` written to the new file `name` of `directory` by the one
+/// replacement (CONTRIBUTING.md §5d rule 52), staged under the ESP's one
+/// prefix, which PID 1 forgets in the entries before the volume is mounted
+/// (decision 0067), never over a file there, and
+/// the file, its directory and each of `directories`, those it is in, put
+/// on the medium: a restart follows at once, and a power cut leaves no file
+/// or the whole one. A file named and not put on the medium with its
+/// directories is taken away again.
 fn durable(
     directory: &Path,
     name: &str,
@@ -665,13 +680,16 @@ fn durable(
     directories: &[&Path],
 ) -> Result<(), std::io::Error> {
     let path = directory.join(name);
-    let mut file = std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(&path)?;
-    let wrote = file.write_all(contents).and_then(|()| file.sync_all());
-    drop(file);
-    whole_or_none(&path, wrote.and_then(|()| synced(directories)))
+    let replacement =
+        Replacement::beside_with_prefix(&path, ENTRY_ATTRIBUTES, Existing::Refused, ESP_STAGING)?;
+    replacement.file().write_all(contents)?;
+    match replacement.commit() {
+        Ok(()) => whole_or_none(&path, synced(directories)),
+        // Named, and its directory not put on the medium.
+        Err(error) if Unflushed::is(&error) => whole_or_none(&path, Err(error)),
+        // Not named: what is at the name is as it was.
+        Err(error) => Err(error),
+    }
 }
 
 /// The file at `path`, as `wrote` says its writing went: taken away again
@@ -684,11 +702,12 @@ fn whole_or_none(path: &Path, wrote: Result<(), std::io::Error>) -> Result<(), s
     })
 }
 
-/// Each of `directories` put on the medium.
+/// Each of `directories` put on the medium by the one directory sync
+/// (CONTRIBUTING.md §5d rule 52).
 fn synced(directories: &[&Path]) -> Result<(), std::io::Error> {
     directories
         .iter()
-        .try_for_each(|directory| std::fs::File::open(directory)?.sync_all())
+        .try_for_each(|directory| directory_synced(Name::path(directory)))
 }
 
 /// The file `name` of `directory` taken away, and the directory put on the
@@ -737,11 +756,7 @@ fn armed(machine: &Machine) -> Result<(String, String), Unarmed> {
         &directory,
         ARMED,
         written.as_bytes(),
-        &[
-            &directory,
-            &machine.path(&loader),
-            &machine.path(&esp.point),
-        ],
+        &[&machine.path(&loader), &machine.path(&esp.point)],
     )
     .map_err(unwritten)?;
     named_next(machine).inspect_err(|_| {
@@ -952,11 +967,12 @@ mod tests {
 
     use atomos_image::disk;
     use atomos_image::entries::{DEFAULT, Kind, Version};
-    use atomos_syscall_process::replacement::{Existing, Name, moved};
+    use atomos_syscall_process::kept::ESP_STAGING;
+    use atomos_syscall_process::replacement::{Existing, Name, Step, injected, moved};
 
     use super::{
         ARMED, EFIVARS, ENTRIES, GLOBAL, LOADER, ONE_SHOT, SECURE_BOOT, SPENT, TEMPLATE, TRIAL_ID,
-        UDEV_DATA, counter, judged, numbers, trial, uncounted, whole_or_none,
+        UDEV_DATA, counter, durable, judged, numbers, trial, uncounted, whole_or_none,
     };
     use crate::command::Settings;
     use crate::machine::Machine;
@@ -1695,6 +1711,59 @@ mod tests {
         std::fs::write(&path, b"title").expect("written");
         assert!(whole_or_none(&path, Ok(())).is_ok());
         assert!(path.exists());
+    }
+
+    /// Verifies: REQ-FILE-1. Technique: fault injection -- a crash before
+    /// each step of the trial entry's write, both stagings, through the
+    /// replacement's `fault-injection`. Oracle: specification -- the entry
+    /// is not there or there whole, a file left beside it is a whole copy
+    /// under the replacement's own prefix, and the next write lays it whole
+    /// where none is and refuses it where one is.
+    #[test]
+    fn a_power_cut_at_any_step_of_the_entry_s_write_leaves_no_entry_or_the_whole_one() {
+        const WHOLE: &[u8] = b"title the whole entry\n";
+        for unnamed_refused in [false, true] {
+            for step in Step::ALL {
+                let directory = tempfile::tempdir().expect("a directory");
+                let path = directory.path().join(ARMED);
+                let staging = unnamed_refused.then(injected::unnamed_files_refused);
+                let crash = injected::crash_before(step);
+                let first = durable(directory.path(), ARMED, WHOLE, &[]);
+                drop((crash, staging));
+                let case =
+                    format!("a crash before {step:?}, unnamed files refused: {unnamed_refused}");
+                let laid = std::fs::read(&path).ok();
+                match (&first, &laid) {
+                    (Err(_), None) => {}
+                    (_, Some(laid)) => assert_eq!(laid, WHOLE, "{case}"),
+                    (Ok(()), None) => panic!("{case}: an entry written and not laid"),
+                }
+                for entry in std::fs::read_dir(directory.path()).expect("listed") {
+                    let entry = entry.expect("an entry");
+                    let name = entry.file_name().to_string_lossy().into_owned();
+                    if name != ARMED {
+                        assert!(name.starts_with(ESP_STAGING), "{case}: {name}");
+                        assert_eq!(std::fs::read(entry.path()).expect("read"), WHOLE, "{case}");
+                    }
+                }
+                let next = durable(directory.path(), ARMED, b"title another\n", &[]);
+                if laid.is_some() {
+                    assert_eq!(
+                        next.map_err(|why| why.kind()),
+                        Err(std::io::ErrorKind::AlreadyExists),
+                        "{case}"
+                    );
+                    assert_eq!(std::fs::read(&path).expect("read"), WHOLE, "{case}");
+                } else {
+                    next.expect("the next write");
+                    assert_eq!(
+                        std::fs::read(&path).expect("read"),
+                        b"title another\n",
+                        "{case}"
+                    );
+                }
+            }
+        }
     }
 
     /// A trial that could not be written, or whose line could not be read,

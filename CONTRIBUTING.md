@@ -8256,6 +8256,23 @@ links (`atomos_testkit::links::hard`). `std::fs::OpenOptions::append` is
 refused but where its file's row names it -- `atomos-append`'s one
 opening of a file to append to, and what appends no state or none the
 next start needs whole, each with its reason.
+A kept place -- a directory whose files outlive a start: a unit's state
+directory, atomos's own directory on the ESP, a place a program is told --
+is reached through its one handle, `atomos_syscall_process::kept::Directory`,
+made from what the program is handed (`$STATE_DIRECTORY`; the ESP's mount,
+whose atomos directory is the handle's own table's, `kept::ESP`; a path it
+is told): it holds the directory's descriptor and hands out no `Path` of
+it, reads a name through a reader with no write, and gives a name new
+content by the replacement alone, its names one name each, never a path
+beneath or above it -- the `compile_fail` tests of its module stating
+that it yields no path and its reader no write. A directory's names are
+put on the disk one way too, `replacement::directory_synced`, from a path
+or an open directory. What the construction does not hold: the handle
+shows where it is for a message, as text (`Display`, `shown`), and that
+text, opened as a path, reaches the kept file as a literal does; and a
+kept place's path written again by hand as a literal outside the handle,
+and a file opened there. Both are review's to hold, as decision 0279 §2
+admits no new scan of literal text.
 A writer's own crashes are tested through the module's feature
 `fault-injection` (`replacement::injected`): a test asks for a crash
 before a step of its thread's next commit, and for the staging of a file

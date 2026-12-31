@@ -58,7 +58,8 @@ thiserror = { workspace = true }
 atomos-image = { workspace = true }
 # The crashes of a power cut, injected before each step of the seal's one
 # writer, and the staging of the ESP's FAT, which keeps no unnamed file
-# (CONTRIBUTING.md §5d rule 52): tests/faults.rs.
+# (CONTRIBUTING.md §5d rule 52): tests/faults.rs; and a put's syncs
+# failed through the one replacement's seam.
 atomos-syscall-process = { features = ["fault-injection"], workspace = true }
 # Every wait of a test bounded by its category, and the programs the
 # oracles run (§7, §5d rule 35).

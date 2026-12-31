@@ -41,10 +41,11 @@
 //! the process that opened it.
 
 use std::io::{Read as _, Write as _};
+use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
 
 use atomos_cryptography::tpm::{KeyPair, Kind, ObjectPublic, Sealing, Tpm, attribute};
-use atomos_syscall_process::replacement::{self, Attributes, Existing};
+use atomos_syscall_process::replacement::{self, Attributes, Existing, Name};
 
 use crate::Error;
 use crate::key::{LARGEST_HALF, half};
@@ -190,7 +191,8 @@ pub(crate) fn agreed(computed: [u8; 32], reckoned: [u8; 32]) -> Result<(), Error
 }
 
 /// `bytes` put at `place` by the one replacement (§5d rule 52): written
-/// beside it under a name of its own, synced, given `place`'s name and the
+/// beside it under the ESP's one prefix (`kept::ESP_STAGING`), which PID 1
+/// forgets where a stop left it, synced, given `place`'s name and the
 /// directory synced -- FAT renames nothing atomically, so a rename cut
 /// short finds the new file whole. No mode is given: FAT keeps none of a
 /// file's own, its mount's masks say it. The one way a file of the vault's
@@ -233,27 +235,33 @@ pub(crate) fn unput(place: &Path, why: std::io::Error) -> std::io::Error {
 /// `bytes` put at `place` as [`put`] says, its error the file system's
 /// alone.
 fn written(place: &Path, bytes: &[u8]) -> Result<(), std::io::Error> {
-    let directory = place.parent().unwrap_or(Path::new("."));
-    // Each directory made here kept by its parent too: a name on FAT is
-    // an entry of the directory above it.
-    let made: Vec<&Path> = directory
-        .ancestors()
-        .take_while(|ancestor| !ancestor.as_os_str().is_empty() && !ancestor.exists())
-        .collect();
-    std::fs::create_dir_all(directory)?;
-    for made in made.iter().rev() {
-        let parent = made
-            .parent()
-            .filter(|parent| !parent.as_os_str().is_empty())
-            .unwrap_or(Path::new("."));
-        std::fs::File::open(parent)?.sync_all()?;
+    let directory = std::path::absolute(place.parent().unwrap_or(Path::new(".")))?;
+    std::fs::create_dir_all(&directory)?;
+    // Each directory above the file kept by its parent too, up to its file
+    // system's root -- a name on FAT is an entry of the directory above it
+    // -- made here or found: a directory found is no proof that it was
+    // synced, as a put before this one may have made it and failed its
+    // sync, and a sync answering none now proves nothing of that one; a
+    // directory synced again with nothing to write costs no write
+    // (assurance-r6-1).
+    let mut below = directory.as_path();
+    while let Some(parent) = below.parent() {
+        if std::fs::metadata(parent)?.dev() != std::fs::metadata(below)?.dev() {
+            break;
+        }
+        replacement::directory_synced(Name::path(parent))?;
+        below = parent;
     }
-    replacement::replace(
+    // Staged under the ESP's one prefix, which PID 1 forgets beneath
+    // atomos's own directory before the volume is mounted (decision 0067).
+    let replacement = replacement::Replacement::beside_with_prefix(
         place,
         Attributes::masked(0o600),
         Existing::Replaced,
-        |mut file| file.write_all(bytes),
-    )
+        atomos_syscall_process::kept::ESP_STAGING,
+    )?;
+    replacement.file().write_all(bytes)?;
+    replacement.commit()
 }
 
 /// Why a place of the boot set lacks a seal that reads.
@@ -679,9 +687,9 @@ mod tests {
         );
     }
 
-    /// Verifies: REQ-TPM-17. Technique: partition. Oracle: specification.
-    /// A place that cannot be written says why; one put again is replaced
-    /// whole.
+    /// Verifies: REQ-TPM-17. Technique: partition, and fault injection
+    /// through the replacement's seam. Oracle: specification. A place that
+    /// cannot be written says why; one put again is replaced whole.
     #[test]
     fn a_place_that_cannot_be_written_says_why_and_one_put_again_is_replaced() {
         let at = directory();
@@ -691,6 +699,42 @@ mod tests {
         let place = at.path().join("esp").join("vault.tpm");
         put(&place, &framed(&[1], &[2])).expect("put");
         put(&place, &framed(&[3], &[4])).expect("put again");
+        assert_eq!(std::fs::read(&place).expect("read"), framed(&[3], &[4]));
+        // Staged under the ESP's one prefix: a stop before its name leaves
+        // a file PID 1 forgets, never the replacement's default name.
+        {
+            let staging = atomos_syscall_process::replacement::injected::unnamed_files_refused();
+            let crash = atomos_syscall_process::replacement::injected::crash_before(
+                atomos_syscall_process::replacement::Step::Place,
+            );
+            assert!(put(&place, &framed(&[9], &[9])).is_err());
+            drop((crash, staging));
+            let left: Vec<String> = std::fs::read_dir(place.parent().expect("a directory"))
+                .expect("listed")
+                .map(|entry| {
+                    entry
+                        .expect("an entry")
+                        .file_name()
+                        .to_string_lossy()
+                        .into_owned()
+                })
+                .filter(|name| name != "vault.tpm")
+                .collect();
+            assert_eq!(left.len(), 1, "{left:?}");
+            assert!(
+                left.iter()
+                    .all(|name| name.starts_with(atomos_syscall_process::kept::ESP_STAGING)),
+                "{left:?}"
+            );
+            for name in left {
+                std::fs::remove_file(place.with_file_name(name)).expect("taken away");
+            }
+        }
+        // Its directories found, they are synced again: where that fails,
+        // the put fails and the place holds what it held (assurance-r6-1).
+        let failing = atomos_syscall_process::replacement::injected::syncs_failing(0, 1);
+        assert!(put(&place, &framed(&[5], &[6])).is_err());
+        drop(failing);
         assert_eq!(std::fs::read(&place).expect("read"), framed(&[3], &[4]));
         // A directory in the seal's place is no file to read, and a place
         // below a file cannot be opened: each unread, not absent.

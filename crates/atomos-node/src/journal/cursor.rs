@@ -16,11 +16,12 @@
 //! cursor follows it; a file journald removed takes its line with it.
 
 use std::collections::BTreeMap;
+use std::ffi::OsStr;
 use std::fmt::Write as _;
 use std::io::Write as _;
-use std::path::Path;
 
-use atomos_syscall_process::replacement::{Attributes, Existing, replace};
+use atomos_syscall_process::kept::Directory;
+use atomos_syscall_process::replacement::{Attributes, Existing};
 
 use super::file::FileId;
 
@@ -116,19 +117,25 @@ impl Cursor {
         self.shipped.remove(id);
     }
 
-    /// The cursor kept at `path`, its content replaced whole
-    /// ([`atomos_syscall_process::replacement::replace`]), so that the cursor is the new one
-    /// or the old one whatever instant power is cut.
+    /// The cursor kept as `name` in the kept place `directory`, its content
+    /// replaced whole by the place's one write, staged under `prefix`
+    /// ([`atomos_syscall_process::kept::Directory::replace`]), so that the
+    /// cursor is the new one or the old one whatever instant power is cut.
     ///
     /// # Errors
     ///
     /// Where it cannot be written, synced or put in place.
-    pub fn keep(&self, path: &Path) -> Result<(), std::io::Error> {
-        replace(
-            path,
-            Attributes::mode(0o644),
-            Existing::Replaced,
-            |mut file| file.write_all(self.written().as_bytes()),
+    pub fn keep(
+        &self,
+        directory: &Directory,
+        name: &OsStr,
+        prefix: &str,
+    ) -> Result<(), std::io::Error> {
+        directory.replace(
+            name,
+            (Attributes::mode(0o644), Existing::Replaced),
+            prefix,
+            |content| content.write_all(self.written().as_bytes()),
         )
     }
 }
@@ -140,6 +147,9 @@ fn identity(text: &str) -> Option<FileId> {
 
 #[cfg(test)]
 mod tests {
+    use std::ffi::OsStr;
+
+    use atomos_syscall_process::kept::Directory;
     use proptest::prelude::{any, proptest};
 
     use super::{Cursor, FileId, Malformed};
@@ -276,19 +286,29 @@ mod tests {
         assert_eq!(cursor, Cursor::default());
     }
 
+    /// The place `directory`, as a unit hands it.
+    fn handed(directory: &std::path::Path) -> Directory {
+        Directory::state(Some(directory.as_os_str())).expect("handed")
+    }
+
     #[test]
     fn a_cursor_kept_replaces_the_one_before_whole_and_leaves_nothing_beside() {
         let directory = tempfile::tempdir().expect("a directory");
         let path = directory.path().join("cursor");
+        let kept = handed(directory.path());
         let mut cursor = Cursor::default();
         cursor.set(id(7), 3);
-        cursor.keep(&path).expect("kept");
+        cursor
+            .keep(&kept, OsStr::new("cursor"), ".cursor-")
+            .expect("kept");
         assert_eq!(
             std::fs::read_to_string(&path).expect("read"),
             cursor.written()
         );
         cursor.set(id(8), 1);
-        cursor.keep(&path).expect("kept again");
+        cursor
+            .keep(&kept, OsStr::new("cursor"), ".cursor-")
+            .expect("kept again");
         let read = Cursor::read(&std::fs::read_to_string(&path).expect("read")).expect("a cursor");
         assert_eq!(read, cursor);
         let names: Vec<String> = std::fs::read_dir(directory.path())
@@ -307,25 +327,31 @@ mod tests {
     #[test]
     fn a_cursor_that_cannot_be_kept_says_so_and_leaves_the_one_before() {
         let directory = tempfile::tempdir().expect("a directory");
-        // No directory to write it in.
-        let nowhere = directory.path().join("none").join("cursor");
-        let error = Cursor::default().keep(&nowhere).expect_err("not kept");
-        assert_eq!(
-            error.kind(),
-            std::io::ErrorKind::NotFound,
-            "{}",
-            atomos_error::said(&error)
-        );
+        let kept = handed(directory.path());
         // A directory in its place, which no file is renamed over.
         let occupied = directory.path().join("cursor");
         std::fs::create_dir(&occupied).expect("a directory");
         std::fs::write(occupied.join("inside"), b"").expect("written");
         Cursor::default()
-            .keep(&occupied)
+            .keep(&kept, OsStr::new("cursor"), ".cursor-")
             .expect_err("not kept over a directory");
         assert!(
             occupied.join("inside").exists(),
             "the directory is as it was"
+        );
+        // A place taken away under the program: nothing to write in.
+        let gone = directory.path().join("gone");
+        std::fs::create_dir(&gone).expect("a directory");
+        let held = handed(&gone);
+        std::fs::remove_dir(&gone).expect("taken away");
+        let error = Cursor::default()
+            .keep(&held, OsStr::new("cursor"), ".cursor-")
+            .expect_err("not kept");
+        assert_eq!(
+            error.kind(),
+            std::io::ErrorKind::NotFound,
+            "{}",
+            atomos_error::said(&error)
         );
     }
 
