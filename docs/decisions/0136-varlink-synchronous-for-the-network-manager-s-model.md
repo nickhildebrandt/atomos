@@ -6,7 +6,9 @@ within the owner's decisions A-2 and A-10 of 2026-12-18; numbered 0136 for
 QA) · **Paragraphs:** §3, §5, §7, §14 · atomos-coordination
 `research/atomos-network-manager.md` sections 4.6, 4.7, 4.9, 4.12, 4.13,
 6.5, 7.1 and 11.1 · **Amended by:**
-[0319](0319-every-name-atomos-coins-is-built-from-one-namespace.md)
+[0319](0319-every-name-atomos-coins-is-built-from-one-namespace.md);
+2026-12-30 (block uidbusasync): the one server form and a client on the
+event loop
 
 **Amended 2026-12-28** (lane netreconciler1): the model's kind `radio`,
 of the desktop, read by netvarlink2 (the amendment at the end).
@@ -529,3 +531,39 @@ full form:
   XDP attachment (M21.20); and layer U in the snapshot by reference alone
   -- a profile's name, owner and SSID pseudonymised, never its passphrase
   or key.
+
+## Amendment (2026-12-30, block uidbusasync): one server form, and a client on the loop
+
+Decision 0393 puts every atomos program on atomos's own event loop
+(decision 0149), and a program on the loop never waits on a socket
+(R12.3). Point 2 stays for the protocol -- one message whole, its fields
+held strictly, no socket timeout --; who drives it is now one of two:
+
+- **The one server form** (`atomos_varlink::server`, behind the
+  `serving` feature): a service's connections are held on
+  `atomos-serving`'s loop (decision 0136's point 2 as the serving loop has
+  it since oneserving), each judged by its caller as `atomos-peer` names
+  it (decision 0216), and answered in rounds of a bounded number of calls,
+  a round ended early where the service says a change ends it. A call is
+  handed to the service's handler only for an interface it serves:
+  `org.varlink.service` is answered by the form from the service's
+  description (`GetInfo`, `GetInterfaceDescription`), and an interface not
+  served `InterfaceNotFound`, in Varlink's own error form. A reply may
+  open a stream (`more`) or be given later; the queue to a peer is held
+  to a high-water mark, past which a subscriber is ended, never waited
+  for; descriptors go both ways. The power service is the first moved;
+  the other Varlink servers follow by their block.
+- **A client on the loop** (`atomos_varlink::dispatch`, behind the
+  `event-loop` feature): a call returns a handle at once, its replies come
+  to a callback on the loop, each once, by its deadline (a timer of the
+  loop), and none after the handle is dropped; a connection's failure ends
+  every call awaited, once. The synchronous client reads replies by the
+  same code (`client::replied`): one way, two drivers. A program without
+  the loop links neither feature.
+- **A connect within the caller's time** (coretech-r86 D-F1):
+  `Client::connect` takes the caller's bound and connects by
+  atomos-syscall's one bounded connect of a Unix stream,
+  `atomos_syscall::net::sockopt::connect_unix_stream_within`
+  (REQ-SYSCALL-117), whose stream carries no timeout once connected;
+  `Client::call` gives its send and its answer one deadline together,
+  where each had its own.

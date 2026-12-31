@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The service's socket (decision 0202): its connections, accepted on the
-//! serving loop ([`atomos_serving::Serving`]) and each a source of it
-//! ([`atomos_serving::Conversation`]), their calls read by
+//! serving loop ([`atomos_serving::Serving`]) and held on the one form of
+//! a Varlink service ([`atomos_varlink::server`]) -- which reads their
+//! calls and answers the service interface --, each call read by
 //! [`crate::interface`] and answered from the policy, a person's choice
 //! and a program's hold handed to it where [`MAY_CHANGE`] admits the
 //! caller, and each new state sent to the subscribers.
@@ -41,23 +42,23 @@
 //! bytes behind is cut off, never waited for; a connection with as much
 //! queued is read no further until it drains.
 
-use std::collections::BTreeMap;
 use std::num::{NonZeroU32, NonZeroUsize};
 use std::os::fd::OwnedFd;
 use std::os::unix::net::{UnixListener, UnixStream};
 
 use atomos_error::said;
-use atomos_event_loop::RegistrationToken;
+use atomos_event_loop::LoopHandle;
 use atomos_journal::Priority;
 use atomos_json::Map;
-use atomos_serving::{Caps, Conversation, HighWater, Place, Queued, Turn};
+use atomos_serving::{Caps, HighWater};
 use atomos_syscall::net::{AddressFamily, SocketType, sockopt};
 use atomos_syscall_process::Errno;
-use atomos_varlink::connection::{Connection, Descriptors, Filled};
-use atomos_varlink::message::{Message, Reply};
+use atomos_varlink::connection::Descriptors;
+use atomos_varlink::message::Reply;
+use atomos_varlink::server::{self, Answer, Bounds, Called, End, Handler};
 use atomos_varlink::service::{Failure, Info};
 
-use crate::interface::{self, Called, DEFINITION, LONGEST, Request, State, refusal};
+use crate::interface::{self, DEFINITION, LONGEST, Request, State, refusal};
 use crate::policy::{Hold, Policy};
 
 /// Who may change the profile, in order: root, and the person in front of
@@ -145,77 +146,28 @@ pub fn handed(socket: OwnedFd) -> Result<UnixListener, Handed> {
     Ok(UnixListener::from(socket))
 }
 
-/// A stream a connection's last call holds open.
+/// What a call held open is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Stream {
-    /// The state, at every change.
+pub enum Stream {
+    /// A subscription: the state, at every change.
     Subscribed,
     /// A hold, placed.
     Holding,
 }
 
-/// One connection: its calls are answered for its user and its process,
-/// whom only the kernel names ([`atomos_peer::Caller`], decision 0216): no
-/// call is served of a connection whose caller was not named. The process
-/// is held as long as the connection, so that each call that changes the
-/// profile judges it anew.
-#[derive(Debug)]
-struct Caller {
-    connection: Connection,
-    peer: atomos_peer::Caller,
-    stream: Option<Stream>,
-    /// What its source waits for room to send.
-    waiting: Queued,
-    /// Its source's registration in the loop.
-    token: RegistrationToken,
-    /// Its place in the socket's census, given back with it.
-    _place: Place,
-}
-
-impl Caller {
-    /// Whether it may change the profile now ([`MAY_CHANGE`]), as the files
-    /// under `roots` say; why not, where it may not.
-    fn may_change(&self, roots: &atomos_peer::Roots) -> Result<(), atomos_peer::Refusal> {
-        self.peer.admitted(roots, &MAY_CHANGE).map(drop)
-    }
-
-    /// Whether its next call may be read: no stream open, and what it was
-    /// sent read but for [`QUEUE`] bytes -- one that calls and never reads
-    /// its answers is read no further, until what it sends ahead ends it.
-    fn idle(&self) -> bool {
-        self.stream.is_none() && self.connection.queued() < QUEUE
-    }
-
-    /// `reply` queued, the last to its call unless `continues`.
-    fn reply(&mut self, mut reply: Reply, continues: bool) {
-        reply.continues = continues;
-        self.connection.send(&reply.json(), Vec::new());
-    }
-}
+/// Each connection's bounds: messages of at most [`LONGEST`] bytes,
+/// [`CALLS`] calls read in a round, [`QUEUE`] bytes queued, and no
+/// descriptor -- a peer that sends one is ended.
+const BOUNDS: Bounds = Bounds {
+    longest: LONGEST,
+    calls: CALLS,
+    queue: HIGH_WATER,
+    descriptors: Descriptors::Refused,
+};
 
 /// The service interface's answer of the power service's.
 fn info() -> Info {
     Info::of("atomos-power", &[DEFINITION])
-}
-
-/// Why a connection could not be taken or went on no further.
-#[derive(Debug, thiserror::Error)]
-enum Error {
-    /// Its descriptor could not be duplicated for its source.
-    #[error("a connection could not be waited for")]
-    Watched(#[source] std::io::Error),
-    /// The loop refused its source.
-    #[error("a connection could not be waited for")]
-    Loop(#[from] atomos_event_loop::Error),
-    /// The connection failed.
-    #[error("the connection failed")]
-    Connection(#[from] atomos_varlink::connection::Error),
-    /// The peer sent a reply where calls are answered.
-    #[error("it sent a reply where calls are answered")]
-    Reply,
-    /// The kernel could not say who connected.
-    #[error(transparent)]
-    Caller(#[from] atomos_peer::Refusal),
 }
 
 /// What one round reads and changes besides the connection it reads.
@@ -230,108 +182,117 @@ struct Round<'a> {
     notes: &'a mut Vec<(Priority, String)>,
 }
 
-/// What came on connection `id`, read, and each call it may make now
-/// answered; whether the connection is still open.
-fn read(id: u64, caller: &mut Caller, round: &mut Round<'_>) -> Result<bool, Error> {
-    let mut calls = 0;
-    loop {
-        if calls == CALLS || round.served.changed {
-            return Ok(true);
-        }
-        if caller.idle()
-            && let Some(received) = caller.connection.received()?
-        {
-            calls += 1;
-            let Message::Call(call) = received.message else {
-                return Err(Error::Reply);
-            };
-            match interface::called(&call) {
-                Ok(incoming) => dispatch(id, caller, incoming, round),
-                Err(failure) if call.oneway => round.notes.push((
-                    Priority::Notice,
-                    format!(
-                        "a call of uid {} was refused: {}",
-                        caller.peer.user().uid(),
-                        said(&failure)
-                    ),
-                )),
-                Err(failure) => caller.reply(failure.reply(), false),
+impl Handler<Stream> for Round<'_> {
+    /// A call read into what it asks and answered; one the interface
+    /// refuses answered with the protocol's error -- or, where it wants no
+    /// reply, said.
+    fn called(&mut self, called: Called<'_>) -> Answer<Stream> {
+        let Called {
+            id, caller, call, ..
+        } = called;
+        match interface::called(&call) {
+            Ok(incoming) => self.answer(id, caller, incoming.request),
+            Err(failure) => {
+                if call.oneway {
+                    self.notes.push((
+                        Priority::Notice,
+                        format!(
+                            "a call of uid {} was refused: {}",
+                            caller.user().uid(),
+                            said(&failure)
+                        ),
+                    ));
+                }
+                Answer::Reply(failure.into_reply().into())
             }
-            continue;
         }
-        match caller.connection.fill()? {
-            Filled::Read => {}
-            Filled::Waiting => return Ok(true),
-            Filled::Ended => return Ok(false),
+    }
+
+    /// A change ends the round: the next call is read once the state it
+    /// would be told is the changed one.
+    fn ends_round(&self) -> bool {
+        self.served.changed
+    }
+
+    /// A connection ended: said where it has why, and its hold released.
+    fn ended(&mut self, end: End<Stream>) {
+        noted(self.notes, &end);
+        if end.open == Some(Stream::Holding) {
+            self.policy.release(end.id);
         }
     }
 }
 
-/// One call of connection `id`, answered.
-fn dispatch(id: u64, caller: &mut Caller, incoming: Called, round: &mut Round<'_>) {
-    let Called {
-        request,
-        more,
-        oneway,
-    } = incoming;
-    let reply = match request {
-        Request::Service(call) => info().answer(&call),
-        Request::State => Some(round.state.wire()),
-        Request::Subscribe => {
-            if more {
-                caller.stream = Some(Stream::Subscribed);
+impl Round<'_> {
+    /// `request` of connection `id`, whose caller is `caller`, answered.
+    fn answer(
+        &mut self,
+        id: u64,
+        caller: &atomos_peer::Caller,
+        request: Request,
+    ) -> Answer<Stream> {
+        match request {
+            Request::State => Answer::Reply(self.state.wire().into()),
+            Request::Subscribe => Answer::Stream(self.state.wire().into(), Stream::Subscribed),
+            Request::SetProfile(_) | Request::HoldProfile { .. }
+                if let Err(refusal) = caller.admitted(self.roots, &MAY_CHANGE) =>
+            {
+                self.notes.push((
+                    Priority::Info,
+                    format!(
+                        "a change of uid {} was refused: {}",
+                        caller.user().uid(),
+                        said(&refusal)
+                    ),
+                ));
+                Answer::Reply(Failure::PermissionDenied.reply().into())
             }
-            let mut reply = round.state.wire();
-            reply.continues = more;
-            Some(reply)
-        }
-        Request::SetProfile(_) | Request::HoldProfile { .. }
-            if let Err(refusal) = caller.may_change(round.roots) =>
-        {
-            round.notes.push((
-                Priority::Info,
-                format!(
-                    "a change of uid {} was refused: {}",
-                    caller.peer.user().uid(),
-                    said(&refusal)
-                ),
-            ));
-            Some(Failure::PermissionDenied.reply())
-        }
-        Request::SetProfile(profile) => Some(match round.policy.choose(profile) {
-            Err(refused) => refusal(refused),
-            Ok(ended) => {
-                round.served.changed = true;
-                round.served.chose = true;
-                round.ended.extend(ended);
-                Reply::new(Map::new())
-            }
-        }),
-        Request::HoldProfile {
-            profile,
-            application,
-            reason,
-        } => {
-            let hold = Hold {
+            Request::SetProfile(profile) => Answer::Reply(
+                match self.policy.choose(profile) {
+                    Err(refused) => refusal(refused),
+                    Ok(ended) => {
+                        self.served.changed = true;
+                        self.served.chose = true;
+                        self.ended.extend(ended);
+                        Reply::new(Map::new())
+                    }
+                }
+                .into(),
+            ),
+            Request::HoldProfile {
                 profile,
                 application,
                 reason,
-                uid: caller.peer.user().uid(),
-            };
-            Some(if let Err(refused) = round.policy.hold(id, hold) {
-                refusal(refused)
-            } else {
-                round.served.changed = true;
-                caller.stream = Some(Stream::Holding);
-                let mut reply = Reply::new(Map::new());
-                reply.continues = true;
-                reply
-            })
+            } => {
+                let hold = Hold {
+                    profile,
+                    application,
+                    reason,
+                    uid: caller.user().uid(),
+                };
+                if let Err(refused) = self.policy.hold(id, hold) {
+                    Answer::Reply(refusal(refused).into())
+                } else {
+                    self.served.changed = true;
+                    Answer::Stream(Reply::new(Map::new()).into(), Stream::Holding)
+                }
+            }
         }
-    };
-    if let Some(reply) = reply.filter(|_| !oneway) {
-        let continues = reply.continues;
-        caller.reply(reply, continues);
+    }
+}
+
+/// `end` said where it has why -- one whose peer hung up has nothing to
+/// say.
+fn noted(notes: &mut Vec<(Priority, String)>, end: &End<Stream>) {
+    if let Some(why) = &end.why {
+        notes.push((
+            Priority::Notice,
+            format!(
+                "a connection of uid {} was ended: {}",
+                end.caller.user().uid(),
+                said(why)
+            ),
+        ));
     }
 }
 
@@ -346,116 +307,54 @@ pub struct Served {
     pub chose: bool,
 }
 
-/// The socket's connections.
-#[derive(Debug, Default)]
-pub struct Server {
-    callers: BTreeMap<u64, Caller>,
-    next: u64,
-    /// The connection read first in the next round: the one after the
-    /// last that changed the policy, so that no connection's calls keep
-    /// another's from being read.
-    first: u64,
+/// The socket's connections, held on the one form of a Varlink service
+/// ([`atomos_varlink::server`]) on the loop whose data is `Data`, and what
+/// the service last told its subscribers.
+#[derive(Debug)]
+pub struct Server<Data> {
+    form: server::Server<Data, Stream>,
     /// The state last sent to the subscribers.
     published: Option<State>,
     /// What happened that the journal is to hear.
     notes: Vec<(Priority, String)>,
-    /// The sources of the connections ended, which the loop is to remove.
-    left: Vec<RegistrationToken>,
 }
 
-/// What the loop is to do with the connections' sources.
-#[derive(Debug, Default)]
-pub struct Registrations {
-    /// The sources of the connections ended, to remove.
-    pub left: Vec<RegistrationToken>,
-    /// The sources of those whose queue changed what they are waited for,
-    /// to register again.
-    pub changed: Vec<RegistrationToken>,
-}
+impl<Data: 'static> Server<Data> {
+    /// No connection yet, on the loop of `handle`.
+    #[must_use]
+    pub fn new(handle: LoopHandle<Data>) -> Self {
+        Self {
+            form: server::Server::new(handle, info(), BOUNDS),
+            published: None,
+            notes: Vec::new(),
+        }
+    }
 
-impl Server {
-    /// A connection `held` by the socket, its caller named by the kernel
-    /// (`atomos-peer`, decision 0216), kept; its stream a source of the
-    /// loop, which `insert` puts in with the connection's number. Said
-    /// where the loop refused it.
+    /// The form the connections are held on, for the loop's callbacks to
+    /// find in its data.
+    pub fn form(&mut self) -> &mut server::Server<Data, Stream> {
+        &mut self.form
+    }
+
+    /// A connection `held` by the socket admitted, its caller named by the
+    /// kernel (`atomos-peer`, decision 0216) and its stream a source of the
+    /// loop, whose callback finds the form in the loop's data by `form`.
+    /// Said where it could not be: no call of it is served.
     pub fn admit(
         &mut self,
         held: atomos_serving::Connection,
-        insert: impl FnOnce(
-            Conversation<UnixStream>,
-            u64,
-        ) -> Result<RegistrationToken, atomos_event_loop::Error>,
+        form: fn(&mut Data) -> &mut server::Server<Data, Stream>,
     ) {
-        let admitted = self.admitted(held, insert);
+        let admitted = self.form.admit(held, form);
         self.notes
             .extend(admitted.err().map(|error| (Priority::Error, said(&error))));
     }
 
-    /// [`admit`](Self::admit), which may fail.
-    fn admitted(
-        &mut self,
-        held: atomos_serving::Connection,
-        insert: impl FnOnce(
-            Conversation<UnixStream>,
-            u64,
-        ) -> Result<RegistrationToken, atomos_event_loop::Error>,
-    ) -> Result<(), Error> {
-        let atomos_serving::Connection { stream, place, .. } = held;
-        let watched = stream.try_clone().map_err(Error::Watched)?;
-        let connection = Connection::new(stream, LONGEST, Descriptors::Refused);
-        let peer = atomos_peer::Caller::of(&connection)?;
-        let waiting = Queued::new(HIGH_WATER);
-        self.next += 1;
-        let token = insert(Conversation::new(watched, waiting.clone()), self.next)?;
-        self.callers.insert(
-            self.next,
-            Caller {
-                connection,
-                peer,
-                stream: None,
-                waiting,
-                token,
-                _place: place,
-            },
-        );
-        Ok(())
-    }
-
-    /// What the source of connection `id` says after a readiness: how much
-    /// it has queued -- what it sent and was sent is read and written by
-    /// the round ([`serve`](Self::serve), [`flush`](Self::flush)).
-    #[must_use]
-    pub fn turn(&self, id: u64) -> Turn {
-        self.callers
-            .get(&id)
-            .map_or(Turn::Ended, |caller| Turn::Going {
-                queued: caller.connection.queued(),
-            })
-    }
-
-    /// What the loop is to do with the connections' sources since the last
-    /// call.
-    pub fn registrations(&mut self) -> Registrations {
-        Registrations {
-            left: std::mem::take(&mut self.left),
-            changed: self
-                .callers
-                .values()
-                .filter(|caller| caller.waiting.set(caller.connection.queued()))
-                .map(|caller| caller.token)
-                .collect(),
-        }
-    }
-
-    /// What happened that the journal is to hear, since the last call.
-    pub fn notes(&mut self) -> Vec<(Priority, String)> {
-        std::mem::take(&mut self.notes)
-    }
-
     /// Every call that came read and answered, choices and holds handed to
     /// `policy` where [`MAY_CHANGE`] admits their caller, as the files
-    /// under `roots` say, and the holds of connections that ended released;
-    /// what the calls did. `state` is what a call that reads it is told.
+    /// under `roots` say, and the holds of connections that ended
+    /// released; what the calls did. `state` is what a call that reads it
+    /// is told.
     pub fn serve(
         &mut self,
         policy: &mut Policy,
@@ -470,45 +369,17 @@ impl Server {
             ended: Vec::new(),
             notes: &mut self.notes,
         };
-        let mut gone = BTreeMap::new();
-        // From the first of the round, around to the one before it.
-        let (after, before): (Vec<_>, Vec<_>) = self
-            .callers
-            .iter_mut()
-            .partition(|(id, _)| **id >= self.first);
-        for (id, caller) in after.into_iter().chain(before) {
-            match read(*id, caller, &mut round) {
-                Ok(true) => {}
-                Ok(false) => {
-                    gone.insert(*id, None);
-                }
-                Err(error) => {
-                    gone.insert(*id, Some(said(&error)));
-                }
-            }
-            // A change ends the round: the next caller is read once the
-            // state it would be told is the changed one.
-            if round.served.changed {
-                self.first = *id + 1;
-                break;
-            }
-        }
-        let (served, ended) = (round.served, round.ended);
+        self.form.serve(&mut round);
+        let Round { served, ended, .. } = round;
         self.ended(&ended);
-        for id in self.end(&gone) {
-            policy.release(id);
-        }
         served
     }
 
     /// The holds a choice ended, by their calls: each call told by its last
     /// reply.
     pub fn ended(&mut self, ended: &[u64]) {
-        for (id, caller) in &mut self.callers {
-            if ended.contains(id) {
-                caller.stream = None;
-                caller.reply(Reply::new(Map::new()), false);
-            }
+        for id in ended {
+            self.form.last(*id, Reply::new(Map::new()).into());
         }
     }
 
@@ -516,9 +387,7 @@ impl Server {
     /// round is then made at once, without waiting.
     #[must_use]
     pub fn ready(&self) -> bool {
-        self.callers
-            .values()
-            .any(|caller| caller.idle() && caller.connection.holds_message())
+        self.form.ready()
     }
 
     /// `state` sent to every subscriber, where it differs from the state
@@ -528,70 +397,33 @@ impl Server {
             return;
         }
         self.published = Some(state.clone());
-        let reply = state.wire();
-        let length = reply.json().len();
-        let mut behind = BTreeMap::new();
-        for (id, caller) in &mut self.callers {
-            if caller.stream != Some(Stream::Subscribed) {
-                continue;
-            }
-            if caller.connection.queued() + length > QUEUE {
-                behind.insert(
-                    *id,
-                    Some(format!("its subscriber was more than {QUEUE} bytes behind")),
-                );
-                continue;
-            }
-            caller.reply(reply.clone(), true);
-        }
-        self.end(&behind);
+        let notes = &mut self.notes;
+        self.form.publish(
+            &state.wire(),
+            |_, stream| *stream == Stream::Subscribed,
+            |end| noted(notes, &end),
+        );
     }
 
-    /// What is queued sent as far as each socket takes it; the holds of
-    /// connections whose socket failed, which are ended.
-    pub fn flush(&mut self) -> Vec<u64> {
-        let failed = self
-            .callers
-            .iter_mut()
-            .filter_map(|(id, caller)| {
-                caller
-                    .connection
-                    .flush()
-                    .err()
-                    .map(|error| (*id, Some(said(&error))))
-            })
-            .collect();
-        self.end(&failed)
+    /// What is queued sent as far as each socket takes it, and the loop's
+    /// sources set as the connections now are; the holds of connections
+    /// whose socket failed released from `policy`: whether one was.
+    ///
+    /// # Errors
+    ///
+    /// What the loop refused, which ends the service.
+    pub fn flush(&mut self, policy: &mut Policy) -> Result<bool, atomos_event_loop::Error> {
+        let mut released = false;
+        let notes = &mut self.notes;
+        self.form.flush(|end| {
+            noted(notes, &end);
+            released |= end.open == Some(Stream::Holding) && policy.release(end.id);
+        })?;
+        Ok(released)
     }
 
-    /// The connections of `ended` ended, each said with why where it has
-    /// one -- one whose peer hung up has nothing to say; those that held a
-    /// profile.
-    fn end(&mut self, ended: &BTreeMap<u64, Option<String>>) -> Vec<u64> {
-        let (gone, kept): (BTreeMap<u64, Caller>, BTreeMap<u64, Caller>) =
-            std::mem::take(&mut self.callers)
-                .into_iter()
-                .partition(|(id, _)| ended.contains_key(id));
-        self.callers = kept;
-        let mut holding = Vec::new();
-        for (id, mut caller) in gone {
-            self.left.push(caller.token);
-            // A peer that sent its call and closed its side is sent what
-            // waits for it, as far as its socket takes it now.
-            let _ = caller.connection.flush();
-            if let Some(Some(why)) = ended.get(&id) {
-                self.notes.push((
-                    Priority::Notice,
-                    format!(
-                        "a connection of uid {} was ended: {why}",
-                        caller.peer.user().uid()
-                    ),
-                ));
-            }
-            if caller.stream == Some(Stream::Holding) {
-                holding.push(id);
-            }
-        }
-        holding
+    /// What happened that the journal is to hear, since the last call.
+    pub fn notes(&mut self) -> Vec<(Priority, String)> {
+        std::mem::take(&mut self.notes)
     }
 }

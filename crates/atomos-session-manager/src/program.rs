@@ -54,14 +54,16 @@
 //! is refused with logind's words.
 
 use std::collections::BTreeMap;
+use std::ffi::OsString;
 use std::os::fd::OwnedFd;
 use std::time::{Duration, Instant};
 
+use atomos_dbus::address::{self, Bus};
 use atomos_dbus::availability::ActionAvailability;
 use atomos_dbus::connection::{self, Connection};
 use atomos_dbus::matching::{self, MatchRule};
 use atomos_dbus::message::{self, Kind, Message};
-use atomos_dbus::specified;
+use atomos_dbus::owner;
 use atomos_dbus::value::{Array, Value};
 use atomos_error::said;
 use atomos_journal::Priority;
@@ -106,19 +108,21 @@ impl Places {
     /// The machine's, for the person `uid`, as `environment` names them --
     /// the person asked about the session's end for at most
     /// [`ending::ASKED_AT_MOST`], a caller judged by the machine's files:
-    /// the system bus at `DBUS_SYSTEM_BUS_ADDRESS`, or where the D-Bus
-    /// Specification puts it; the session bus at
-    /// `DBUS_SESSION_BUS_ADDRESS` -- which the service's unit sets to the
-    /// socket it is shown.
+    /// the buses where atomos-dbus finds them
+    /// ([`atomos_dbus::address::of`]): the system bus at
+    /// `DBUS_SYSTEM_BUS_ADDRESS`, or where the D-Bus Specification puts it;
+    /// the session bus at `DBUS_SESSION_BUS_ADDRESS` -- which the service's
+    /// unit sets to the socket it is shown --, or at `bus` in the person's
+    /// runtime directory, `XDG_RUNTIME_DIR`.
     ///
     /// # Errors
     ///
-    /// [`Error::NoSessionBus`] where nothing names the session bus.
-    pub fn of(uid: u32, environment: impl Fn(&str) -> Option<String>) -> Result<Self, Error> {
+    /// [`Error::Unnamed`] where nothing names the session bus, or a bus's
+    /// variable holds what is no text.
+    pub fn of(uid: u32, environment: impl Fn(&str) -> Option<OsString>) -> Result<Self, Error> {
         Ok(Self {
-            system_bus: environment("DBUS_SYSTEM_BUS_ADDRESS")
-                .unwrap_or_else(|| atomos_dbus::address::SYSTEM_BUS.to_owned()),
-            session_bus: environment("DBUS_SESSION_BUS_ADDRESS").ok_or(Error::NoSessionBus)?,
+            system_bus: address::of(Bus::System, &environment)?,
+            session_bus: address::of(Bus::Session, &environment)?,
             uid,
             asked_at_most: ending::ASKED_AT_MOST,
             roots: atomos_peer::Roots::machine(),
@@ -147,9 +151,10 @@ pub enum Error {
     /// An answer could not be made.
     #[error("an answer could not be made")]
     Answer(#[from] interface::Error),
-    /// Nothing names the session bus.
-    #[error("DBUS_SESSION_BUS_ADDRESS names no session bus")]
-    NoSessionBus,
+    /// Nothing names the session bus, or a bus's variable holds what is no
+    /// text.
+    #[error(transparent)]
+    Unnamed(#[from] address::Unnamed),
     /// Another holds the service's name.
     #[error("another process holds {name} on the session bus")]
     Taken {
@@ -240,7 +245,7 @@ impl Service {
         let mut session = Connection::open(&places.session_bus, ANSWER).map_err(session_bus)?;
         // Who leaves the bus, and the dialog's answers: heard before the
         // name is taken, so that no call comes before them.
-        for rule in [left_rule()?, dialog_rule()?] {
+        for rule in [owner::departures()?, dialog_rule()?] {
             session.add_match(&rule, ANSWER).map_err(session_bus)?;
         }
         // DBUS_NAME_FLAG_DO_NOT_QUEUE: one session manager a session.
@@ -533,14 +538,11 @@ impl Service {
         signal: &Message,
         journal: &mut dyn atomos_journal::Journal,
     ) -> Result<(), Error> {
+        if let Some(name) = owner::left(signal) {
+            return self.left(name.as_ref(), journal);
+        }
         let sender = signal.sender().map(ToString::to_string);
         let member = signal.member().map_or_default(ToString::to_string);
-        if sender.as_deref() == Some(specified::BUS.word()) && member == "NameOwnerChanged" {
-            if let Some(name) = left(signal) {
-                self.left(&name, journal)?;
-            }
-            return Ok(());
-        }
         let from_the_shell = self
             .asking
             .as_ref()
@@ -891,29 +893,12 @@ fn named(inhibition: &Inhibition) -> String {
     }
 }
 
-/// The match rule of the bus's word that a name changed its owner.
-fn left_rule() -> Result<MatchRule, matching::Error> {
-    MatchRule::new()
-        .kind(Kind::Signal)
-        .sender(specified::BUS.word())?
-        .interface(specified::BUS.word())?
-        .member("NameOwnerChanged")
-}
-
 /// The match rule of the end-session dialog's answers.
 fn dialog_rule() -> Result<MatchRule, matching::Error> {
     MatchRule::new()
         .kind(Kind::Signal)
         .interface(ending::DIALOG.word())?
         .path(ending::DIALOG_PATH)
-}
-
-/// The unique name that left the bus, where `signal`, the bus's
-/// `NameOwnerChanged`, says one did.
-fn left(signal: &Message) -> Option<String> {
-    let body = signal.body().ok()?;
-    let (name, owner) = (body.first()?.string()?, body.get(2)?.string()?);
-    (name.starts_with(':') && owner.is_empty()).then(|| name.to_owned())
 }
 
 /// The system bus's failure.

@@ -13,6 +13,7 @@ mod common;
 use atomos_dbus::connection::Connection;
 use atomos_dbus::matching::MatchRule;
 use atomos_dbus::message::{Kind, Message};
+use atomos_dbus::owner;
 use atomos_dbus::specified::{
     ACCESS_DENIED, BUS, BUS_PATH, INTROSPECTABLE, INVALID_ARGS, PROPERTIES, UNKNOWN_OBJECT,
 };
@@ -124,7 +125,11 @@ fn ended_by_callers(person: &mut Connection) -> Vec<String> {
 /// `connection`, which followed departures, waits for the bus to say that
 /// `name` left: the portal, which follows them too, was told before.
 fn departure_of(connection: &mut Connection, name: &str) {
-    while handle::departed(&received(connection)).as_deref() != Some(name) {}
+    while owner::left(&received(connection))
+        .as_ref()
+        .map(AsRef::as_ref)
+        != Some(name)
+    {}
 }
 
 #[test]

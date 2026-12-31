@@ -41,9 +41,10 @@
 //! be read afterwards, with how long its judgment took; a judgment refused
 //! for its time says which answer it waited for.
 //!
-//! What the interfaces answer anybody: `Introspect` and `Ping`, as every
-//! D-Bus object does, which say nothing of the screen.
-//! `org.freedesktop.DBus.Peer.GetMachineId` is not served.
+//! What the interfaces answer anybody: `Introspect`, and `Ping` and
+//! `GetMachineId` of `org.freedesktop.DBus.Peer`, which its connection
+//! answers (atomos-dbus, decision 0150), as every D-Bus object does: none
+//! says anything of the screen.
 
 pub mod callers;
 pub mod screenshot;

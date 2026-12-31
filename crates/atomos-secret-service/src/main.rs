@@ -36,7 +36,7 @@ fn main() -> ExitCode {
         );
         return ExitCode::from(2);
     }
-    match Places::of_the_session(&|name| std::env::var(name).ok()) {
+    match Places::of_the_session(&|name| std::env::var_os(name)) {
         Ok(places) => ExitCode::from(serve(
             &places,
             Path::new("/proc"),
@@ -44,7 +44,11 @@ fn main() -> ExitCode {
             journal,
         )),
         Err(error) => {
-            journal.say(Priority::Error, &SECRET_SERVICE_NOT_STARTED, error);
+            journal.say(
+                Priority::Error,
+                &SECRET_SERVICE_NOT_STARTED,
+                atomos_error::said(&error),
+            );
             ExitCode::from(1)
         }
     }

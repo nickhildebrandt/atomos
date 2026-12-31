@@ -197,6 +197,50 @@ fn a_call_the_service_does_not_take_is_a_timeout_of_the_time_it_was_given() {
     assert_eq!(error.to_string(), "no answer came within 50ms");
 }
 
+/// Verifies: REQ-BUS-84. Technique: boundary -- a call whose send takes
+/// most of its time. Oracle: decision 0136 point 2 -- a call has one
+/// deadline for its send and its answer together, never one each.
+#[test]
+fn a_call_s_send_and_answer_share_one_deadline() {
+    let (client, mut service) = UnixStream::pair().expect("a socket pair");
+    let mut client = Client::over(client, 64);
+    // Long against a loaded machine's wakeups: one deadline ends the call
+    // at it, two would end it a pause later.
+    let within = Duration::from_secs(7);
+    let pause = within * 3 / 4;
+    // A service that reads the call only after most of the time, and never
+    // answers.
+    let reading = thread::spawn(move || {
+        let (_never, quiet) = std::sync::mpsc::channel::<()>();
+        let _ = quiet.recv_timeout(pause);
+        let mut drained = vec![0; 1 << 16];
+        while service.read(&mut drained).is_ok_and(|read| read > 0) {}
+    });
+    let started = Instant::now();
+    let error = client
+        .call(
+            &Call::new(
+                "org.example.Thing.Large",
+                json!({ "filler": "x".repeat(1 << 22) })
+                    .as_object()
+                    .cloned()
+                    .expect("an object"),
+            ),
+            Vec::new(),
+            within,
+        )
+        .expect_err("no answer");
+    let took = started.elapsed();
+    assert!(
+        matches!(error, Error::TimedOut(waited) if waited == within),
+        "{}",
+        atomos_error::said(&error)
+    );
+    assert!(took < within + pause, "took {took:?}, two deadlines' worth");
+    drop(client);
+    reading.join().expect("the service");
+}
+
 #[test]
 fn a_service_that_ends_the_connection_is_said_so() {
     let (client, server) = UnixStream::pair().expect("a socket pair");
@@ -231,12 +275,26 @@ fn a_service_not_there_cannot_be_connected_to() {
     // longer than a socket's address holds where the checkout lies deep.
     let open = File::open(directory.path()).expect("the directory");
     let place = format!("/proc/self/fd/{}", std::os::fd::AsRawFd::as_raw_fd(&open));
-    let error = Client::connect(&Path::new(&place).join("absent"), 64).expect_err("absent");
+    let error = Client::connect(
+        &Path::new(&place).join("absent"),
+        64,
+        Timeout::Answer.duration(),
+    )
+    .expect_err("absent");
     assert_eq!(error.to_string(), "the connection's socket failed");
-    // And one that is there can.
+    // And one that is there can; within no time it is timed out unasked,
+    // and a bound past the clock is the socket's refusal, never a panic.
     let path = Path::new(&place).join("there");
     let _listening = UnixListener::bind(&path).expect("bound");
-    Client::connect(&path, 64).expect("connected");
+    Client::connect(&path, 64, Timeout::Answer.duration()).expect("connected");
+    assert!(matches!(
+        atomos_varlink::client::connected(&path, Duration::ZERO),
+        Err(Error::TimedOut(within)) if within.is_zero()
+    ));
+    assert!(matches!(
+        atomos_varlink::client::connected(&path, Duration::MAX),
+        Err(Error::Socket(atomos_syscall_process::Errno::INVAL))
+    ));
 }
 
 #[test]

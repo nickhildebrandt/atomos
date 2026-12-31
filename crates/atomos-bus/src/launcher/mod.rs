@@ -110,9 +110,6 @@ use activation::{Activatable, Activator, Failure, Outcome};
 /// helper's place.
 pub const BROKER: &str = atomos_programs::BUS.path;
 
-/// Where the machine's ID is read (`machine-id(5)`).
-pub const MACHINE_ID: &str = "/etc/machine-id";
-
 /// The status the launcher ends with once the broker ended: `EX_SOFTWARE`
 /// of sysexits(3), for its unit to start the bus again.
 pub const BROKER_ENDED: u8 = 70;
@@ -328,19 +325,6 @@ impl Places<'static> {
     }
 }
 
-/// The machine's ID `text` says (`machine-id(5)`): 32 lowercase
-/// hexadecimal digits and a newline; `None` for anything else, as for a
-/// machine that has none yet (`uninitialized`).
-#[must_use]
-pub fn machine_id(text: &str) -> Option<String> {
-    let id = text.strip_suffix('\n').unwrap_or(text);
-    (id.len() == 32
-        && id
-            .bytes()
-            .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f')))
-    .then(|| id.to_owned())
-}
-
 /// The launcher's program: its arguments and the socket systemd handed it
 /// read from the process, the broker at `broker` started and supervised,
 /// the machine read and asked at `places` -- [`Places::machine`] but in a
@@ -517,9 +501,8 @@ fn prepared(
     atomos_syscall_process::random::fill(&mut guid).map_err(Error::Guid)?;
     let instance = Instance {
         guid: Guid::new(guid),
-        machine_id: std::fs::read_to_string(MACHINE_ID)
-            .ok()
-            .and_then(|text| machine_id(&text)),
+        // Read as every connection of atomos-dbus reads it.
+        machine_id: atomos_dbus::served::the_machine_s_id(),
         own_uid: atomos_syscall::process::getuid().as_raw(),
         own_pid: std::process::id(),
     };
@@ -1049,7 +1032,6 @@ mod tests {
     use super::activation::tests::reached;
     use super::{
         Activator, BROKER_ENDED, Bus, Launch, Outcome, Places, Supervised, Supervision, Woken,
-        machine_id,
     };
     use crate::broker::{Instance, Monitoring, PeerId};
     use crate::controller::{Command, Configuration, Report};
@@ -1495,25 +1477,6 @@ mod tests {
                 monitored: true,
             };
             assert_eq!(compiled(tested), Monitoring::Permitted);
-        }
-    }
-
-    /// Requirement: the machine's ID is read as machine-id(5) writes it.
-    /// Technique: partition, boundary (31, 32, 33 digits). Oracle:
-    /// machine-id(5).
-    #[test]
-    fn the_machine_s_id_is_32_lowercase_hexadecimal_digits() {
-        let id = "0123456789abcdef0123456789abcdef";
-        assert_eq!(machine_id(&format!("{id}\n")).as_deref(), Some(id));
-        assert_eq!(machine_id(id).as_deref(), Some(id));
-        for refused in [
-            "uninitialized\n",
-            "",
-            "0123456789ABCDEF0123456789ABCDEF\n",
-            "0123456789abcdef0123456789abcde\n",
-            "0123456789abcdef0123456789abcdef0\n",
-        ] {
-            assert_eq!(machine_id(refused), None, "{refused:?}");
         }
     }
 }

@@ -95,7 +95,7 @@ use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use atomos_dbus::address::Address;
+use atomos_dbus::address;
 use atomos_dbus::connection::Connection;
 use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::owner::{self, Followed};
@@ -200,12 +200,12 @@ pub struct Places {
 impl Places {
     /// The machine's, for the person `uid`, as `environment` names them:
     ///
-    /// - the system bus at `DBUS_SYSTEM_BUS_ADDRESS`, or where the D-Bus
-    ///   Specification puts it;
-    /// - the session bus at `DBUS_SESSION_BUS_ADDRESS`, or -- the
-    ///   specification defining no default for it -- at `bus` in the
-    ///   person's runtime directory, `XDG_RUNTIME_DIR`, where systemd's
-    ///   user manager and sd-bus put it;
+    /// - the system bus and the session bus where atomos-dbus finds them
+    ///   ([`atomos_dbus::address::of`]): at `DBUS_SYSTEM_BUS_ADDRESS`, or
+    ///   where the D-Bus Specification puts it; at
+    ///   `DBUS_SESSION_BUS_ADDRESS`, or -- the specification defining no
+    ///   default for it -- at `bus` in the person's runtime directory,
+    ///   `XDG_RUNTIME_DIR`, where systemd's user manager and sd-bus put it;
     /// - the compositor's connection, `compositor`: the descriptor
     ///   `WAYLAND_SOCKET` names, which the program takes first
     ///   ([`COMPOSITOR_SOCKET`]); none where it names none;
@@ -218,28 +218,23 @@ impl Places {
     ///
     /// # Errors
     ///
-    /// [`Error::NoSessionBus`] where neither names the session bus.
+    /// [`Error::Unnamed`] where neither names the session bus, or a bus's
+    /// variable holds what is no text.
     pub fn of(
         uid: u32,
-        environment: impl Fn(&str) -> Option<String>,
+        environment: impl Fn(&str) -> Option<OsString>,
         compositor: Option<OwnedFd>,
     ) -> Result<Self, Error> {
-        let directories =
-            Directories::of(|variable| environment(variable.word()).map(OsString::from));
+        let directories = Directories::of(|variable| environment(variable.word()));
         let runtime = directories.runtime().ok();
-        let session_bus = environment("DBUS_SESSION_BUS_ADDRESS")
-            .or_else(|| {
-                runtime.map(|directory| Address::of_socket(&directory.join("bus")).to_string())
-            })
-            .ok_or(Error::NoSessionBus)?;
+        let session_bus = address::of(address::Bus::Session, &environment)?;
         let bluetooth = runtime.map(|directory| bluetooth::Place {
             socket: directory.join(bluetooth::SOCKET),
             processes: PathBuf::from("/proc"),
         });
         let sound = runtime.map(atomos_pulseaudio::socket);
         Ok(Self {
-            system_bus: environment("DBUS_SYSTEM_BUS_ADDRESS")
-                .unwrap_or_else(|| atomos_dbus::address::SYSTEM_BUS.to_owned()),
+            system_bus: address::of(address::Bus::System, &environment)?,
             session_bus,
             power: PathBuf::from(power::SOCKET),
             backlights: PathBuf::from(backlight::BACKLIGHTS),
@@ -285,9 +280,10 @@ pub enum Error {
         /// The property's name.
         property: &'static str,
     },
-    /// Nothing names the session bus.
-    #[error("neither DBUS_SESSION_BUS_ADDRESS nor XDG_RUNTIME_DIR names the session bus")]
-    NoSessionBus,
+    /// Nothing names the session bus, or a bus's variable holds what is no
+    /// text.
+    #[error(transparent)]
+    Unnamed(#[from] address::Unnamed),
     /// The compositor's connection could not be taken.
     #[error("the compositor's connection ({COMPOSITOR_SOCKET}) could not be taken")]
     Handed(#[source] atomos_syscall::io::Inheritance),

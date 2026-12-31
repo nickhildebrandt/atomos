@@ -745,3 +745,306 @@ fn each_error_says_what_went_wrong() {
         ]
     );
 }
+
+/// A call of `member` from `sender`, of `length` bytes of text, written
+/// with `serial`; `flags` its flags.
+fn called_by(
+    sender: &str,
+    member: &str,
+    length: usize,
+    serial: u32,
+    flags: message::Flags,
+) -> Vec<u8> {
+    Message::method_call("/a", member)
+        .and_then(|call| call.with_interface(TEST))
+        .and_then(|call| call.with_sender(sender))
+        .and_then(|call| call.with_body(vec!["a".repeat(length).into()]))
+        .expect("a call")
+        .with_flags(flags)
+        .encode(NonZeroU32::new(serial).expect("a serial"))
+        .expect("written")
+}
+
+/// Verifies: REQ-BUS-161. Technique: fault injection -- calls that come
+/// while a call waits, past the bound and of a sender not kept. Oracle:
+/// specification -- the D-Bus Specification 0.43, "Message Protocol",
+/// Method Calls: a call is replied to unless it carries
+/// `NO_REPLY_EXPECTED`.
+#[test]
+fn a_call_let_go_while_a_call_waits_is_answered_limits_exceeded_with_its_serial() {
+    let longer = QUEUED_BYTES + 1;
+    let (told, heard) = mpsc::channel();
+    let fake = Scripted::serve(move |peer| {
+        peer.authenticate(true);
+        peer.welcome();
+        // A message past the bound, kept as the first; behind it, a call
+        // that waits for its reply, one that does not, and a stranger's
+        // call that a program keeping only some senders discards.
+        let asked = peer.message();
+        let flood = [
+            spoken("Long", longer, 1),
+            called_by(":1.5", "Asked", 0, 2, message::Flags::empty()),
+            called_by(":1.6", "Told", 0, 3, message::Flags::NO_REPLY_EXPECTED),
+        ]
+        .concat();
+        peer.write(&flood);
+        let refused = peer.message();
+        let _ = told.send((
+            refused.error_name().map(ToString::to_string),
+            refused.reply_serial(),
+            refused.destination().map(ToString::to_string),
+        ));
+        peer.send(&Message::method_return(&asked).expect("an answer"));
+        // With only some senders kept: a stranger's call is refused alike.
+        let asked = peer.message();
+        peer.write(&called_by(
+            ":1.99",
+            "Stranger",
+            0,
+            4,
+            message::Flags::empty(),
+        ));
+        let refused = peer.message();
+        let _ = told.send((
+            refused.error_name().map(ToString::to_string),
+            refused.reply_serial(),
+            refused.destination().map(ToString::to_string),
+        ));
+        peer.send(&Message::method_return(&asked).expect("an answer"));
+    });
+    let mut connection = opened(&fake);
+    connection.call(&asking(), PATIENCE).expect("answered");
+    let limits = Some(atomos_dbus::specified::LIMITS_EXCEEDED.word().to_owned());
+    assert_eq!(
+        heard.recv().expect("refused"),
+        (limits.clone(), NonZeroU32::new(2), Some(":1.5".to_owned()))
+    );
+    assert_eq!(
+        connection.let_go_calls(),
+        atomos_dbus::connection::LetGoCalls {
+            refused: 1,
+            unanswered: 0
+        }
+    );
+    // The call that expects no reply is let go as a signal is.
+    assert_eq!(connection.let_go(), 1);
+    assert_eq!(
+        connection
+            .receive(PATIENCE)
+            .expect("received")
+            .and_then(|message| message.member().map(ToString::to_string))
+            .as_deref(),
+        Some("Long")
+    );
+    connection.keep_only_from(vec!["org.freedesktop.DBus".to_owned()]);
+    connection.call(&asking(), PATIENCE).expect("answered");
+    assert_eq!(
+        heard.recv().expect("refused"),
+        (limits, NonZeroU32::new(4), Some(":1.99".to_owned()))
+    );
+    assert_eq!(connection.let_go_calls().refused, 1);
+    fake.ended();
+}
+
+/// Verifies: REQ-BUS-161. Technique: fault injection -- 40 calls of 1 MB
+/// each and a small one, pipelined to a served object while it waits for
+/// an answer of its own; the answer given once the last large call is
+/// refused. Oracle: specification -- every call is answered: those past
+/// what the connection keeps meanwhile refused at once, with their
+/// serials, in the order they came; those kept handed on after the
+/// answer, the small one among them; the wait keeps its own deadline.
+#[test]
+fn a_flood_of_large_calls_while_a_call_waits_is_kept_or_refused_each_once() {
+    const LARGE: u32 = 40;
+    let (told, heard) = mpsc::channel();
+    let (finished, done) = mpsc::channel::<()>();
+    let fake = Scripted::serve(move |peer| {
+        peer.authenticate(true);
+        peer.welcome();
+        let asked = peer.message();
+        let mut flood: Vec<u8> = Vec::new();
+        for serial in 2..LARGE + 2 {
+            flood.extend(called_by(
+                ":1.5",
+                "Large",
+                1 << 20,
+                serial,
+                message::Flags::empty(),
+            ));
+        }
+        flood.extend(called_by(
+            ":1.5",
+            "Small",
+            1,
+            LARGE + 2,
+            message::Flags::empty(),
+        ));
+        peer.write(&flood);
+        let mut refused = Vec::new();
+        while refused.last() != NonZeroU32::new(LARGE + 1).as_ref() {
+            let refusal = peer.message();
+            assert_eq!(
+                refusal.error_name().map(ToString::to_string).as_deref(),
+                Some(atomos_dbus::specified::LIMITS_EXCEEDED.word())
+            );
+            refused.push(refusal.reply_serial().expect("its call's serial"));
+        }
+        peer.send(&Message::method_return(&asked).expect("an answer"));
+        let _ = told.send(refused);
+        // Held open until the test took what was kept.
+        let _ = done.recv_timeout(PATIENCE);
+    });
+    let mut connection = opened(&fake);
+    let started = Instant::now();
+    connection.call(&asking(), PATIENCE).expect("answered");
+    assert!(
+        started.elapsed() < PATIENCE,
+        "the wait kept its own deadline"
+    );
+    let refused = heard.recv_timeout(PATIENCE).expect("refused");
+    let mut kept = Vec::new();
+    while kept.len() + refused.len() < usize::try_from(LARGE + 1).expect("a count") {
+        let call = connection
+            .receive(PATIENCE)
+            .expect("received")
+            .expect("each kept call handed on");
+        kept.push(call.serial().expect("its serial").get());
+    }
+    let refused: Vec<u32> = refused.into_iter().map(NonZeroU32::get).collect();
+    // Kept from the first on, the large ones up to the bound, then the
+    // small one, which fits again; refused, the large ones between.
+    let bound = u32::try_from(kept.len()).expect("a count");
+    assert!(bound > 1, "{kept:?}");
+    assert_eq!(kept[..kept.len() - 1], (2..=bound).collect::<Vec<_>>()[..]);
+    assert_eq!(kept.last(), Some(&(LARGE + 2)));
+    assert_eq!(refused, (bound + 1..LARGE + 2).collect::<Vec<_>>());
+    assert_eq!(
+        connection.let_go_calls(),
+        atomos_dbus::connection::LetGoCalls {
+            refused: u64::from(LARGE + 1 - bound),
+            unanswered: 0
+        }
+    );
+    let _ = finished.send(());
+    fake.ended();
+}
+
+/// Verifies: REQ-BUS-162. Technique: state transition -- a peer's call
+/// with no call waiting, and while one waits. Oracle: specification --
+/// every D-Bus connection answers `org.freedesktop.DBus.Peer.Ping`.
+#[test]
+fn a_peer_s_ping_is_answered_by_the_connection_and_handed_to_nobody() {
+    let (told, heard) = mpsc::channel();
+    let ping = |serial: u32| {
+        Message::method_call("/any", "Ping")
+            .and_then(|call| call.with_interface(atomos_dbus::specified::PEER))
+            .and_then(|call| call.with_sender(":1.5"))
+            .expect("a call")
+            .encode(NonZeroU32::new(serial).expect("a serial"))
+            .expect("written")
+    };
+    let fake = Scripted::serve(move |peer| {
+        peer.authenticate(true);
+        peer.welcome();
+        peer.write(&[ping(1), spoken("After", 0, 2)].concat());
+        let answer = peer.message();
+        let _ = told.send((answer.kind(), answer.reply_serial()));
+        // While a call waits.
+        let asked = peer.message();
+        peer.write(&ping(3));
+        let answer = peer.message();
+        let _ = told.send((answer.kind(), answer.reply_serial()));
+        peer.send(&Message::method_return(&asked).expect("an answer"));
+    });
+    let mut connection = opened(&fake);
+    assert_eq!(
+        connection
+            .receive(PATIENCE)
+            .expect("received")
+            .and_then(|message| message.member().map(ToString::to_string))
+            .as_deref(),
+        Some("After"),
+        "the ping is no message of the program's"
+    );
+    assert_eq!(
+        heard.recv().expect("answered"),
+        (message::Kind::MethodReturn, NonZeroU32::new(1))
+    );
+    connection.call(&asking(), PATIENCE).expect("answered");
+    assert_eq!(
+        heard.recv().expect("answered"),
+        (message::Kind::MethodReturn, NonZeroU32::new(3))
+    );
+    assert!(connection.kept().is_none(), "nothing of the ping is kept");
+    fake.ended();
+}
+
+/// `bytes`, a message's, made of a kind no version of the specification
+/// names, `code`.
+fn of_kind(mut bytes: Vec<u8>, code: u8) -> Vec<u8> {
+    bytes[1] = code;
+    bytes
+}
+
+/// Verifies: REQ-BUS-160. Technique: fault injection, the kinds 5 and
+/// 255 with a descriptor declared. Oracle: specification -- the D-Bus
+/// Specification 0.43, "Message Format": a message of an unknown type is
+/// ignored.
+#[test]
+fn a_message_of_a_kind_no_version_names_is_passed_over_and_the_stream_kept() {
+    let fake = Scripted::serve(|peer| {
+        peer.authenticate(true);
+        peer.welcome();
+        let flood = [
+            spoken("First", 0, 1),
+            of_kind(spoken("Unknown", 3, 2), 5),
+            of_kind(spoken("Unknown", 0, 3), 255),
+            spoken("Second", 0, 4),
+        ]
+        .concat();
+        peer.write(&flood);
+        let asked = peer.message();
+        peer.send(&Message::method_return(&asked).expect("an answer"));
+    });
+    let mut connection = opened(&fake);
+    let mut members = Vec::new();
+    for _ in 0..2 {
+        members.push(
+            connection
+                .receive(PATIENCE)
+                .expect("received")
+                .and_then(|message| message.member().map(ToString::to_string)),
+        );
+    }
+    assert_eq!(
+        members,
+        [Some("First".to_owned()), Some("Second".to_owned())]
+    );
+    connection.call(&asking(), PATIENCE).expect("answered");
+    fake.ended();
+}
+
+/// Verifies: REQ-BUS-160. Technique: breaker -- the kind 0. Oracle:
+/// specification -- 0 is an invalid type, which no reader passes over.
+#[test]
+fn a_message_of_the_kind_0_breaks_the_stream() {
+    let fake = Scripted::serve(|peer| {
+        peer.authenticate(true);
+        peer.welcome();
+        peer.write(&of_kind(spoken("Zero", 0, 1), 0));
+        // Held open until the client has read it.
+        let _ = peer.read_some();
+    });
+    let mut connection = opened(&fake);
+    let broken = connection.receive(PATIENCE);
+    assert!(
+        matches!(
+            broken,
+            Err(Error::Message(message::Error::UnknownKind { code: 0 }))
+        ),
+        "{broken:?}"
+    );
+    assert!(matches!(connection.receive(PATIENCE), Err(Error::Broken)));
+    drop(connection);
+    fake.ended();
+}

@@ -14,6 +14,7 @@ use atomos_console_host::inspect::Kernel;
 use atomos_console_host::manager;
 use atomos_console_host::service::{self, Settings};
 use atomos_console_host::shell;
+use atomos_dbus::address::{self, Bus};
 use atomos_dbus::connection::Connection;
 use atomos_journal::Priority;
 use atomos_journal::message::console_host::CONSOLE_HOST_ENDED;
@@ -24,20 +25,23 @@ fn main() -> ExitCode {
     if let Some(status) = atomos_version::answered(&words, env!("CARGO_BIN_NAME")) {
         return ExitCode::from(status);
     }
-    let Some(address) = std::env::var_os("DBUS_SESSION_BUS_ADDRESS") else {
-        atomos_journal::say(
-            Priority::Error,
-            &CONSOLE_HOST_ENDED,
-            "no session bus is named (DBUS_SESSION_BUS_ADDRESS)",
-        );
-        return ExitCode::FAILURE;
+    let address = match address::of_the_process(Bus::Session) {
+        Ok(address) => address,
+        Err(error) => {
+            atomos_journal::say(
+                Priority::Error,
+                &CONSOLE_HOST_ENDED,
+                atomos_error::said(&error),
+            );
+            return ExitCode::FAILURE;
+        }
     };
     let settings = Settings {
         shell: shell::login_shell(std::env::var_os("SHELL").as_deref().map(Path::new)),
         kernel: Kernel::default(),
         idle: service::IDLE,
     };
-    let served = Connection::open(&address.to_string_lossy(), manager::PATIENCE)
+    let served = Connection::open(&address, manager::PATIENCE)
         .map_err(service::Error::from)
         .and_then(|mut connection| {
             service::run(&mut connection, &settings, &mut atomos_journal::Process)

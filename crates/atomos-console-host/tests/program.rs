@@ -11,7 +11,7 @@ mod systemd;
 use std::process::Stdio;
 
 use atomos_console_model::interface;
-use atomos_dbus::connection::Connection;
+use atomos_dbus::connection::{self, Connection};
 use atomos_dbus::message::Message;
 use atomos_dbus::specified;
 use atomos_journal::message::console_host::CONSOLE_HOST_ENDED;
@@ -34,13 +34,21 @@ fn ended_saying(said: &str, data: &str) -> bool {
 
 #[test]
 fn without_a_session_bus_it_says_so() {
+    // Neither named nor in a runtime directory.
     let output = Run::new(PROGRAM)
         .env_remove("DBUS_SESSION_BUS_ADDRESS")
+        .env_remove("XDG_RUNTIME_DIR")
         .output()
         .expect("it ran");
     assert_eq!(output.status.code(), Some(1));
     let said = String::from_utf8_lossy(&output.stderr);
-    assert!(ended_saying(&said, "DBUS_SESSION_BUS_ADDRESS"), "{said}");
+    assert!(
+        ended_saying(
+            &said,
+            "neither DBUS_SESSION_BUS_ADDRESS nor XDG_RUNTIME_DIR names the session bus"
+        ),
+        "{said}"
+    );
 }
 
 #[test]
@@ -126,21 +134,17 @@ fn it_serves_until_the_bus_ends() {
         ),
         "it took no name"
     );
-    // It serves: a call is answered only from its loop, once it subscribed
-    // to the manager and took up the shells running -- its name, taken
-    // first, says neither.
-    let ping = Message::method_call("/", interface::PING)
-        .and_then(|call| call.with_interface(specified::PEER))
+    // It serves: a call of its own is answered only from its loop, once it
+    // subscribed to the manager and took up the shells running -- neither
+    // its name, taken first, nor Peer's Ping, which its connection answers
+    // wherever the program is, says so.
+    let unheard = Message::method_call("/", "Unheard")
         .and_then(|call| call.with_destination(interface::NAME.word()))
         .expect("a call");
-    assert_eq!(
-        client
-            .call(&ping, Timeout::Answer.duration())
-            .expect("answered")
-            .body()
-            .expect("a body"),
-        []
-    );
+    assert!(matches!(
+        client.call(&unheard, Timeout::Answer.duration()),
+        Err(connection::Error::Refused { name, .. }) if name == specified::UNKNOWN_METHOD.word()
+    ));
     // The session ends: the bus with it, and the service, normally.
     drop(systemd);
     bus.stop();
@@ -153,7 +157,11 @@ fn it_serves_until_the_bus_ends() {
     std::io::Read::read_to_string(&mut child.stderr.take().expect("its errors"), &mut said)
         .expect("read");
     assert_eq!(status.code(), Some(0), "{said}");
-    assert_eq!(said, "");
+    // Nothing but the call it refused.
+    assert_eq!(
+        said,
+        "<5>[console-host-call-refused] refused Unheard: there is no method \"Unheard\" here\n"
+    );
 }
 
 #[test]

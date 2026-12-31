@@ -26,7 +26,7 @@ fn main() -> std::process::ExitCode {
     let places = compositor.map_err(Error::Handed).and_then(|compositor| {
         Places::of(
             atomos_syscall::process::getuid().as_raw(),
-            |name| std::env::var(name).ok(),
+            |name| std::env::var_os(name),
             compositor,
         )
     });

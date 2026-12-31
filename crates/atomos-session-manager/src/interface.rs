@@ -90,6 +90,9 @@ const STANDARD: &str = r#"  <interface name="org.freedesktop.DBus.Introspectable
   </interface>
   <interface name="org.freedesktop.DBus.Peer">
     <method name="Ping"/>
+    <method name="GetMachineId">
+      <arg name="machine_uuid" type="s" direction="out"/>
+    </method>
   </interface>
 "#;
 
