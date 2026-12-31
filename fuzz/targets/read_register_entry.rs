@@ -9,7 +9,9 @@
 //! was read from, as an entry has one writing; its act, written again from
 //! what was read of it, is the very statement it was read from. The act
 //! is a statement of the one form, whose reader `read_statement` holds to
-//! any input.
+//! any input. A grant's `right` lines stay within their bound, a right this
+//! reader does not know is never among those it holds, and `full` is the
+//! one line where it is granted.
 //!
 //! Checksums: none.
 
@@ -25,6 +27,22 @@ fn exercise(data: &[u8]) {
             read.act().statement().ok().as_ref(),
             Some(read.statement().statement())
         );
+        // A right this reader does not know, read as held nowhere: within
+        // the bound of right lines, and never among the rights it holds.
+        if let Some(rights) = read.act().body.rights() {
+            assert!(rights.unknown().count() + rights.known().iter().count() <= act::RIGHTS);
+            assert!(rights.unknown().all(|right| {
+                rights
+                    .known()
+                    .iter()
+                    .all(|grant| grant.right.word() != right.right())
+            }));
+            // `full` stands alone, beside no line known or not (0096).
+            assert!(
+                !rights.known().is_full()
+                    || (rights.unknown().count() == 0 && rights.known().iter().count() == 1)
+            );
+        }
     }
     if let Ok(read) = entry::read(data) {
         assert_eq!(read.text().as_bytes(), data);
