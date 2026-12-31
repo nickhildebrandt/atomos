@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-31 (GPLv2 2(a) notice).
 //! Follows `fish-shell`: `src/tinyexpr.rs`; the message catalogue's look-up
 //! cut, English only; its names by atomos's rules, an unreadable number
-//! refused, and its tests added.
+//! refused, its nesting bounded, and its tests added.
 //!
 //! The evaluator of `math`'s expressions: a recursive descent parser that
 //! computes as it reads, with the functions and constants fish's `math`
@@ -49,6 +49,17 @@ use crate::wutil::{self, wcstod::wcstod_underscores};
 /// 2^64, the first whole number above every `u64`: a value above it has
 /// no factorial, no binomial coefficient and no bits that fit.
 const ABOVE_EVERY_WHOLE_NUMBER: f64 = 18_446_744_073_709_551_616.0;
+
+/// The deepest an expression may nest (C-DEPTH-1): a parenthesis, a
+/// function's arguments and the right operand of `^` each go one level
+/// down. Each level is one descent of the reader's five steps
+/// (`expression`, `term`, `factor`, `power`, `base`), every step a frame of
+/// the thread's stack, so the bound is what keeps an expression from
+/// exhausting it: 64 levels are far beyond any expression a person writes,
+/// and the reading at the bound fits the 512 KiB stack the fuzz harness
+/// runs an input on (`the_reading_at_the_depth_bound_fits_the_fuzz_stack`).
+/// Past it, the expression is refused with [`ErrorKind::NestedTooDeeply`].
+pub const DEPTH: usize = 64;
 
 /// `value` as the whole number its integer part is, as fish's `math`
 /// reads an operand of a bitwise function or a factorial: what lies below
@@ -144,6 +155,8 @@ pub enum ErrorKind {
     NumberTooLarge,
     /// A number that cannot be read.
     Unknown,
+    /// Parentheses, function calls or powers nested deeper than [`DEPTH`].
+    NestedTooDeeply,
 }
 
 impl ErrorKind {
@@ -163,6 +176,7 @@ impl ErrorKind {
             ErrorKind::DivisionByZero => L!("Division by zero"),
             ErrorKind::NumberTooLarge => L!("Number is too large"),
             ErrorKind::Unknown => L!("Expression is bogus"),
+            ErrorKind::NestedTooDeeply => L!("Expression is nested too deeply"),
         }
     }
 }
@@ -245,6 +259,9 @@ struct State<'source> {
     current: Token,
     /// The first fault met, where one was.
     error: Option<Error>,
+    /// How many levels below the whole expression the reading stands, at
+    /// most [`DEPTH`].
+    depth: usize,
 }
 
 /// `first` and `second` as whole numbers (`whole_number`), joined by
@@ -400,6 +417,7 @@ impl<'source> State<'source> {
             position: 0,
             current: Token::End,
             error: None,
+            depth: 0,
         };
         state.next_token();
         state
@@ -519,6 +537,23 @@ impl<'source> State<'source> {
         }
     }
 
+    /// What `descend` reads one level further down, or the fault of
+    /// nesting past [`DEPTH`] at the current position, read no further.
+    fn nested(&mut self, descend: fn(&mut Self) -> f64) -> f64 {
+        if self.depth == DEPTH {
+            // The first fault met is the one said: a name or token the
+            // reader refused on its way down stands.
+            if self.no_specific_error() {
+                self.set_error(ErrorKind::NestedTooDeeply, None);
+            }
+            return f64::NAN;
+        }
+        self.depth += 1;
+        let value = descend(self);
+        self.depth -= 1;
+        value
+    }
+
     /// Moves to the next token that is no white space.
     fn next_token(&mut self) {
         self.current = loop {
@@ -546,7 +581,7 @@ impl<'source> State<'source> {
             Token::Function(function) => self.call(function),
             Token::Open => {
                 self.next_token();
-                let value = self.expression();
+                let value = self.nested(Self::expression);
                 if let Token::Close = self.current {
                     self.next_token();
                     return value;
@@ -621,7 +656,7 @@ impl<'source> State<'source> {
             if function.arity() == Some(arguments.len()) {
                 first_surplus = Some(self.position - 1);
             }
-            arguments.push(self.expression());
+            arguments.push(self.nested(Self::expression));
             if !matches!(self.current, Token::Separator) {
                 break;
             }
@@ -699,7 +734,7 @@ impl<'source> State<'source> {
         let base = self.power();
         if let Token::Infix(Operator::Power) = self.current {
             self.next_token();
-            return Operator::Power.apply(base, self.factor());
+            return Operator::Power.apply(base, self.nested(Self::factor));
         }
         base
     }
@@ -751,7 +786,7 @@ pub fn evaluate(expression: &wstr) -> Result<f64, Error> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Error, ErrorKind, evaluate};
+    use super::{DEPTH, Error, ErrorKind, evaluate};
     use crate::prelude::*;
 
     /// `expression`'s value, or its fault's kind, place and length.
@@ -763,6 +798,65 @@ mod tests {
                  length,
              }| (kind, position, length),
         )
+    }
+
+    /// The three ways an expression nests, each `levels` deep around `1`:
+    /// parentheses, the argument of a function, and the right operand of
+    /// `^`.
+    fn nested_forms(levels: usize) -> [String; 3] {
+        [
+            format!("{}1{}", "(".repeat(levels), ")".repeat(levels)),
+            format!("{}1{}", "abs(".repeat(levels), ")".repeat(levels)),
+            format!("1{}", "^1".repeat(levels)),
+        ]
+    }
+
+    /// Verifies: REQ-SHELL-473. Technique: boundary. Oracle: invariant.
+    /// An expression nested exactly [`DEPTH`] levels by each of the three
+    /// ways is evaluated, and one level more is refused with its own
+    /// fault, never read further.
+    #[test]
+    fn nesting_is_evaluated_to_the_depth_bound_and_refused_past_it() {
+        for expression in nested_forms(DEPTH) {
+            assert_eq!(evaluated(&expression), Ok(1.0), "{expression}");
+        }
+        for expression in nested_forms(DEPTH + 1) {
+            assert_eq!(
+                evaluated(&expression).map_err(|(kind, _, _)| kind),
+                Err(ErrorKind::NestedTooDeeply),
+                "{expression}"
+            );
+        }
+        // The first fault met is said: a name refused on the way down
+        // stands over the depth.
+        let unknown = format!("{}foo{}", "(".repeat(DEPTH + 1), ")".repeat(DEPTH + 1));
+        assert_eq!(
+            evaluated(&unknown).map_err(|(kind, _, _)| kind),
+            Err(ErrorKind::UnknownFunction)
+        );
+    }
+
+    /// Verifies: REQ-SHELL-473. Technique: boundary. Oracle: invariant.
+    /// The reading at the bound, and the refusal one past it, fit the 512
+    /// KiB stack the fuzz harness runs an input on (CONTRIBUTING's fixed
+    /// stack, C-DEPTH-1): a thread of that size evaluates each form at
+    /// both depths and ends.
+    #[test]
+    fn the_reading_at_the_depth_bound_fits_the_fuzz_stack() {
+        const FUZZ_STACK_BYTES: usize = 512 * 1024;
+        let outcomes = std::thread::Builder::new()
+            .stack_size(FUZZ_STACK_BYTES)
+            .spawn(|| {
+                [DEPTH, DEPTH + 1].map(|levels| {
+                    nested_forms(levels).map(|expression| evaluated(&expression).is_ok())
+                })
+            })
+            .expect("a thread of the fuzz stack's size")
+            // A reading that overflowed the stack would end the whole test
+            // process, not this thread: the test failing is that abort.
+            .join()
+            .expect("the reading ends within the stack");
+        assert_eq!(outcomes, [[true; 3], [false; 3]]);
     }
 
     /// Verifies: REQ-SHELL-182. Technique: syntax. Oracle: specification.
@@ -944,6 +1038,10 @@ mod tests {
             (ErrorKind::DivisionByZero, "Division by zero"),
             (ErrorKind::NumberTooLarge, "Number is too large"),
             (ErrorKind::Unknown, "Expression is bogus"),
+            (
+                ErrorKind::NestedTooDeeply,
+                "Expression is nested too deeply",
+            ),
         ];
         for (kind, description) in cases {
             assert_eq!(kind.description().to_string(), description);

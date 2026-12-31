@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-31 (GPLv2 2(a) notice).
 //! Follows `fish-shell`: `src/builtins/math.rs`; its names by atomos's rules,
 //! its option reading split and typed, its items documented and tests added.
 //!
@@ -521,6 +521,24 @@ mod tests {
             )
         );
         assert_eq!(said(&["2^53 - 1"]), answered("9007199254740991\n"));
+    }
+
+    /// Verifies: REQ-SHELL-473. Technique: boundary. Oracle: invariant.
+    /// An expression nested past the evaluator's bound is refused as every
+    /// fault is, with status 1 and its own description.
+    #[test]
+    fn an_expression_nested_past_the_bound_is_refused_with_status_1() {
+        let levels = crate::tinyexpr::DEPTH + 1;
+        let expression = format!("{}1{}", "(".repeat(levels), ")".repeat(levels));
+        let answer = said(&[&expression]);
+        assert_eq!(answer.status, 1, "{answer:?}");
+        assert!(
+            answer
+                .error
+                .starts_with("math: Error: Expression is nested too deeply\n"),
+            "{answer:?}"
+        );
+        assert!(answer.output.is_empty(), "{answer:?}");
     }
 
     /// Verifies: REQ-SHELL-186. Technique: partition. Oracle: specification.

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-31 (GPLv2 2(a) notice).
 //! Follows `fish-shell`: `src/builtins/path.rs`; its names by atomos's rules,
-//! its option reading and filter checks split by concern, its items documented
+//! its option reading and filter checks split by concern, the effective user
+//! and group read through atomos-syscall in place of nix, its items documented
 //! and tests added.
 //!
 //! The `path` builtin: its subcommands take paths as text (`basename`,
@@ -17,8 +18,9 @@ use std::time::SystemTime;
 
 use atomos_aosh_util::wcsfilecmp_glob;
 use atomos_aosh_wcstringutil::split_string_tok;
+use atomos_syscall::process::{Gid, Uid, getegid, geteuid};
 use libc::{PATH_MAX, S_ISGID, S_ISUID};
-use nix::unistd::{AccessFlags, Gid, Uid};
+use nix::unistd::AccessFlags;
 
 use super::prelude::*;
 use crate::builtins::Error;
@@ -886,8 +888,8 @@ fn path_filter_maybe_is(
 
     // If we're looking for the owner/group, get our euid/egid here once.
     let asked = opts.perms.unwrap_or_default();
-    let uid = asked.user.then(Uid::effective);
-    let gid = asked.group.then(Gid::effective);
+    let uid = asked.user.then(geteuid);
+    let gid = asked.group.then(getegid);
 
     // Collect arguments into a Vec so we can use .len()
     let arguments_vec: Vec<_> = arguments(args, &mut optind, streams, opts.null_in).collect();
@@ -1009,7 +1011,8 @@ mod tests {
     use std::os::unix::net::UnixListener;
     use std::time::{Duration, SystemTime};
 
-    use nix::sys::stat::Mode;
+    use atomos_syscall::fs::{CurrentDirectory, FileType, Mode, mknodat};
+    use atomos_syscall::process::{getegid, geteuid};
     use rand::rngs::SmallRng;
     use rand::{Rng as _, RngExt as _};
 
@@ -1463,8 +1466,14 @@ mod tests {
         let dangling = place.of("dangling");
         symlink(place.of("none"), &dangling).expect("a link is made");
         let fifo = place.of("fifo");
-        nix::unistd::mkfifo(fifo.as_str(), Mode::S_IRUSR | Mode::S_IWUSR)
-            .expect("a named pipe is made");
+        mknodat(
+            CurrentDirectory,
+            fifo.as_str(),
+            FileType::Fifo,
+            Mode::RUSR | Mode::WUSR,
+            0,
+        )
+        .expect("a named pipe is made");
         let socket = place.of("socket");
         let _listener = UnixListener::bind(&socket).expect("a socket is made");
         let all = [
@@ -1581,10 +1590,10 @@ mod tests {
             lines(&[&set_user, &set_group, &plain])
         );
         let foreign = path_run(&["filter", "-p", "user", "/"]);
-        let ours = nix::unistd::Uid::effective().is_root();
+        let ours = geteuid().is_root();
         assert_eq!(foreign.output.is_empty(), !ours, "/ is root's");
         let foreign_group = path_run(&["filter", "-p", "group", "/"]);
-        let root_group = nix::unistd::Gid::effective().as_raw() == 0;
+        let root_group = getegid().as_raw() == 0;
         assert_eq!(
             foreign_group.output.is_empty(),
             !root_group,

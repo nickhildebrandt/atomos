@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-31 (GPLv2 2(a) notice).
 //! Follows `fish-shell`: `src/builtins/function.rs`; split by concern without
-//! `unwrap` or `panic!`, the message catalogue's look-up cut, its names by
-//! atomos's rules and its tests added.
+//! `unwrap` or `panic!`, the message catalogue's look-up cut, the Shell's own
+//! process ID read by std in place of nix, its names by atomos's rules and its
+//! tests added.
 //!
 //! The `function` builtin: defines a function from its block, with its
 //! named arguments, description, inherited variables, wrapped command and
@@ -10,8 +11,6 @@
 //! the block's node, which is why its signature is not a builtin's.
 
 use std::sync::Arc;
-
-use nix::unistd::getpid;
 
 use super::prelude::*;
 use crate::ast::BlockStatement;
@@ -140,7 +139,9 @@ fn exit_event(
         return Ok(EventDescription::CallerExit { caller_id });
     }
     if !job && pid == "%self" {
-        let pid = Pid::from_nullable_pid_unchecked(getpid());
+        // The Shell's own process ID, which `std::process::id` reads by
+        // getpid(2): positive, so a `Pid`.
+        let pid = Pid::new(std::process::id().cast_signed());
         return Ok(EventDescription::ProcessExit { pid: Some(pid) });
     }
     let pid = parse_pid_may_be_zero(streams, CMD, pid)?;
@@ -583,6 +584,27 @@ pub(crate) mod tests {
                  g3_on_self_named g3_on_any; set -e g3_ran"
             ));
             assert_eq!(ran.output, "process PROCESS_EXIT 3 job JOB_EXIT\n0\n0\n0\n");
+        }
+
+        /// Verifies: REQ-SHELL-37. Technique: partition. Oracle: specification.
+        /// `%self` names the Shell's own process (`doc_src/cmds/function.rst`):
+        /// the handler is registered for the end of the process getpid(2)
+        /// answers the test with, as the definition the Shell writes back
+        /// says: its whole `function` line, so that no longer number that
+        /// begins with the process's own passes. `%self` is quoted, so that
+        /// the builtin reads it, not the expander, which gives a bare
+        /// `%self` as the process ID before the builtin is run.
+        #[test]
+        fn a_process_handler_of_self_is_registered_for_the_shell_s_own_process() {
+            let ran = ran(
+                "function g3_on_this -p '%self'; end; functions g3_on_this; \
+                 functions -e g3_on_this",
+            );
+            let own = format!(
+                "function g3_on_this --on-process-exit {}",
+                std::process::id()
+            );
+            assert!(ran.output.lines().any(|line| line == own), "{}", ran.output);
         }
 
         /// Verifies: REQ-SHELL-37. Technique: partition. Oracle: specification.

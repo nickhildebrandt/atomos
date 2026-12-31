@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-31 (GPLv2 2(a) notice).
 //! Follows `fish-shell`: `src/builtins/cd.rs`; split by concern without
 //! `expect` or `panic!`, the message catalogue's look-up cut, its names by
 //! atomos's rules and its tests added.
@@ -505,7 +505,7 @@ mod tests {
             std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o700))
                 .expect("mode");
             // Root passes by search permissions.
-            let refused = !nix::unistd::geteuid().is_root();
+            let refused = !atomos_syscall::process::geteuid().is_root();
             assert_eq!(ran.output, if refused { "1\n" } else { "0\n" });
             assert_eq!(
                 ran.errors.starts_with("cd: Permission denied: 'closed'\n"),

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-31 (GPLv2 2(a) notice).
 //! Follows `fish-shell`: `src/builtins/type.rs`; its names by atomos's rules,
 //! the message catalogue's look-up cut, English only, its panic cut, its search
 //! split by concern and tests added.
@@ -309,21 +309,17 @@ mod tests {
         let first = atomos_aosh_tempfile::new_dir().expect("a directory");
         let second = atomos_aosh_tempfile::new_dir().expect("a directory");
         for directory in [&first, &second] {
-            // Written and made executable by a process of its own, never
-            // through a descriptor of this one, which a fork on another
-            // test's thread would hold open for writing (CONTRIBUTING §5d
-            // rule 36; the Shell links no atomos_testkit).
+            // Written and made executable by a process of its own, which the
+            // Shell starts as it starts any program, never through a
+            // descriptor of this one, which a fork on another test's thread
+            // would hold open for writing (CONTRIBUTING §5d rule 36; the
+            // Shell's tests link no atomos_testkit).
             let path = directory.path().join("g3_typed");
-            let written = std::process::Command::new("/bin/sh")
-                .args([
-                    "-c",
-                    "printf '#!/bin/sh\\n' > \"$1\" && chmod 755 \"$1\"",
-                    "sh",
-                ])
-                .arg(&path)
-                .status()
-                .expect("a shell to write the program");
-            assert!(written.success(), "the program written: {written}");
+            let path = path.to_str().expect("UTF-8");
+            let written = shell.ran(&format!(
+                "/bin/sh -c 'printf \"#!/bin/sh\\n\" > \"$1\" && chmod 755 \"$1\"' sh '{path}'"
+            ));
+            assert_eq!(written.status, 0, "the program written: {}", written.errors);
         }
         std::fs::create_dir(first.path().join("g3_place")).expect("a directory");
         let first_path = first.path().to_str().expect("UTF-8").to_owned();

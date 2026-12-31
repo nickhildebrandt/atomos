@@ -52,6 +52,12 @@ atomos-aosh-wcstringutil = { workspace = true }
 atomos-aosh-wgetopt = { workspace = true }
 # Its text.
 atomos-aosh-widestring = { workspace = true }
+# atomos's system calls beyond std's, safe to call: the effective user and
+# group, a named pipe made, pseudo-terminals (D-20261230-0011, decision 0125).
+atomos-syscall = { workspace = true }
+# A process's own calls beneath atomos-syscall: the signals it sends, the
+# children it waits for (D-20261230-0011, decision 0125).
+atomos-syscall-process = { workspace = true }
 # A moment written in a time zone by a strftime format (`history --show-time`): atomos's one time home (decision 0107; Unlicense OR MIT).
 jiff = { workspace = true }
 # The C library's calls the Shell makes (gathered into its own system-call crate by the blocks that follow).

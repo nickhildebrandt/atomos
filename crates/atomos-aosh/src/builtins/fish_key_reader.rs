@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-31 (GPLv2 2(a) notice).
 //! Follows `fish-shell`: `src/builtins/fish_key_reader.rs`; a builtin alone
 //! without the separate program's start, split by concern without `unwrap` or
-//! `panic!`, the terminal's modes restored, the message catalogue's look-up cut
-//! and its tests added.
+//! `panic!`, a terminal on standard input asked by std in place of nix, the
+//! terminal's modes restored, the message catalogue's look-up cut and its tests
+//! added.
 //!
 //! The `fish_key_reader` builtin (`doc_src/cmds/fish_key_reader.rst`): it
 //! reads keys from the terminal on standard input and prints, for each, the
@@ -16,6 +17,7 @@
 //! terminal's interrupt or end-of-file character twice in a row.
 
 use std::fs::File;
+use std::io::IsTerminal as _;
 use std::ops::ControlFlow;
 use std::os::fd::AsRawFd as _;
 
@@ -33,7 +35,6 @@ use crate::{
         match_key_event_to_key,
     },
     key::{Key, char_to_symbol},
-    nix::isatty,
     reader::{check_exit_loop_maybe_warning, set_shell_modes, signal_safe_reader_set_exit_signal},
     tty_handoff::TtyHandoff,
 };
@@ -355,11 +356,7 @@ pub fn fish_key_reader(
         ControlFlow::Break(result) => return result,
     };
 
-    let Some(terminal) = streams
-        .stdin_file
-        .clone()
-        .filter(|file| isatty(file.as_raw_fd()))
-    else {
+    let Some(terminal) = streams.stdin_file.clone().filter(|file| file.is_terminal()) else {
         error_text!("Stdin must be attached to a tty.").finish(streams);
         return Err(STATUS_CMD_ERROR);
     };
@@ -415,10 +412,9 @@ mod tests {
     }
 
     mod keys {
+        use std::io::{Write as _, pipe};
         use std::os::fd::AsRawFd as _;
         use std::sync::atomic::{AtomicI32, Ordering};
-
-        use nix::unistd::{pipe, write};
 
         use super::{closed_by_deadline, within_deadline};
         use crate::builtins::fish_key_reader::{
@@ -434,9 +430,10 @@ mod tests {
         /// the reading sees no end of file, within its deadline.
         fn read(typed: &[u8], continuous: bool, verbose: bool) -> (String, String) {
             let _shell = Shell::new();
-            let (reading, writing) = pipe().expect("a pipe for the typed keys");
-            let written = write(&writing, typed).expect("the typed keys are written");
-            assert_eq!(written, typed.len());
+            let (reading, mut writing) = pipe().expect("a pipe for the typed keys");
+            writing
+                .write_all(typed)
+                .expect("the typed keys are written");
             let (done, watcher) = closed_by_deadline(writing);
             let mut out = OutputStream::String(StringOutputStream::new());
             let mut errors = OutputStream::String(StringOutputStream::new());
@@ -595,14 +592,14 @@ mod tests {
 
     mod terminal {
         use std::fs::File;
+        use std::io::Write as _;
 
         use libc::{VEOF, VINTR};
-        use nix::pty::openpty;
         use nix::sys::termios::{LocalFlags, SetArg, cfmakeraw, tcgetattr, tcsetattr};
-        use nix::unistd::{ttyname, write};
 
         use super::{Ran, Shell, closed_by_deadline, program_named, within_deadline};
         use crate::builtins::fish_key_reader::{restore_modes, terminal_modes};
+        use crate::builtins::tests::pseudo_terminal;
         use crate::common::shell_modes;
         use crate::io::{IoChain, IoStreams, OutputStream, StringOutputStream};
         use crate::reader::{reader_exit_signal, signal_safe_reader_set_exit_signal};
@@ -617,18 +614,20 @@ mod tests {
         fn on_a_terminal(options: &str, typed: &[u8]) -> Ran {
             let mut shell = Shell::new();
             program_named();
-            let terminal = openpty(None, None).expect("a pseudo-terminal");
-            let mut raw = tcgetattr(&terminal.slave).expect("the terminal's modes");
+            let (terminal, side) = pseudo_terminal();
+            let mut raw = tcgetattr(&side).expect("the terminal's modes");
             cfmakeraw(&mut raw);
             raw.control_chars[VINTR] = 3;
             raw.control_chars[VEOF] = 4;
             let mut own = raw.clone();
             own.local_flags.insert(LocalFlags::ECHO);
-            tcsetattr(&terminal.slave, SetArg::TCSANOW, &own).expect("the terminal's own modes");
-            let written = write(&terminal.master, typed).expect("the typed keys are written");
-            assert_eq!(written, typed.len());
-            let path = ttyname(&terminal.slave).expect("the terminal's name");
-            let (done, watcher) = closed_by_deadline(terminal.master);
+            tcsetattr(&side, SetArg::TCSANOW, &own).expect("the terminal's own modes");
+            let path = terminal.path();
+            let mut controller = File::from(terminal.controller);
+            controller
+                .write_all(typed)
+                .expect("the typed keys are written");
+            let (done, watcher) = closed_by_deadline(controller);
             let before = std::mem::replace(&mut *shell_modes(), raw);
             let ran = shell.ran(&format!(
                 "fish_key_reader {options} <{}; echo $status",
@@ -640,7 +639,7 @@ mod tests {
             let exit_signal = reader_exit_signal();
             signal_safe_reader_set_exit_signal(0);
             // Read while the other side is still open.
-            let after = tcgetattr(&terminal.slave).expect("the terminal's modes");
+            let after = tcgetattr(&side).expect("the terminal's modes");
             within_deadline(&done, watcher);
             assert_eq!(exit_signal, 0);
             assert_eq!(after.local_flags, own.local_flags, "the modes are restored");
@@ -651,8 +650,8 @@ mod tests {
         #[test]
         fn a_terminal_that_refuses_its_modes_is_reported() {
             let _shell = Shell::new();
-            let terminal = openpty(None, None).expect("a pseudo-terminal");
-            let modes = tcgetattr(&terminal.slave).expect("the terminal's modes");
+            let (_terminal, side) = pseudo_terminal();
+            let modes = tcgetattr(&side).expect("the terminal's modes");
             let not_a_terminal = File::open("/dev/null").expect("/dev/null");
             let mut out = OutputStream::String(StringOutputStream::new());
             let mut errors = OutputStream::String(StringOutputStream::new());

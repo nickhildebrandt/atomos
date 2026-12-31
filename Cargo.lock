@@ -122,6 +122,8 @@ dependencies = [
  "atomos-aosh-wcstringutil",
  "atomos-aosh-wgetopt",
  "atomos-aosh-widestring",
+ "atomos-syscall",
+ "atomos-syscall-process",
  "jiff",
  "libc",
  "lru",

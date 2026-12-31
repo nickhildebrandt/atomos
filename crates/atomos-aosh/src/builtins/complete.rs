@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-31 (GPLv2 2(a) notice).
 //! Follows `fish-shell`: `src/builtins/complete.rs`; split by concern without
 //! `unwrap`, `expect` or `panic!`, the message catalogue's look-up cut, its
 //! names by atomos's rules and its tests added.
@@ -343,7 +343,7 @@ fn check(
         if detect_parse_errors(condition_string, Some(&mut errors), false).is_err() {
             let prefix = WString::from(L!("-n '")) + &condition_string[..] + L!("'");
             for error in errors {
-                Error::new(&error.describe_with_prefix(
+                Error::new(error.describe_with_prefix(
                     condition_string,
                     &prefix,
                     parser.is_interactive(),
