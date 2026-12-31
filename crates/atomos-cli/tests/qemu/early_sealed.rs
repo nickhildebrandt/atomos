@@ -36,7 +36,7 @@ use crate::acceptance::booted::{
 };
 use crate::acceptance::building::{
     Starting, around, built_answering, enrolled_firmware, fitted_for_a_test, its_raw_disk,
-    listed_on, output, signing_keys, staged_unlock_key, started_from,
+    listed_on, output, shipped, signed_as_built, signing_keys, staged_unlock_key, started_from,
 };
 use crate::acceptance::kept::{kept_in_its_project, machine_vault, vault_secret};
 use crate::acceptance::slots::{of_the_start, on_the_esp};
@@ -248,6 +248,155 @@ fn the_seal_closed_before_the_pool(said: &str, which: &str) {
             tail(said)
         );
     }
+}
+
+/// The units of the kept machine's encrypted pool `data` and of its vault,
+/// each of which its start into atomos Setup pulls in -- the local
+/// filesystems pull in the pool's, and those the vault's -- and each of
+/// which is skipped there by a condition.
+const KEPT_OUT_OF_SETUP: [&str; 13] = [
+    "atomos-pool-create-data.service",
+    "atomos-pool-import-data.service",
+    "atomos-pool-reserve-data.service",
+    "atomos-early-unlock.service",
+    "atomos-early-key.service",
+    "var-log-journal.mount",
+    "var-lib-systemd-timers.mount",
+    "var-lib-systemd-timesync.mount",
+    "var-lib-atomos\\x2dkeyring-vault.mount",
+    "atomos-pool-key-data.service",
+    "srv-home.mount",
+    "atomos-vault-opened.service",
+    "atomos-keyring.service",
+];
+
+/// Of [`KEPT_OUT_OF_SETUP`], the units kept out by Setup's own condition
+/// alone, which systemd names as it skips them.
+const SKIPPED_FOR_SETUP: [&str; 3] = [
+    "atomos-early-unlock.service",
+    "atomos-vault-opened.service",
+    "atomos-keyring.service",
+];
+
+/// What atomos Setup's install program says as it refuses a machine whose
+/// vault opens at boot, until Setup makes the device's own key
+/// (`atomos_installer::installation::not_keyed_yet`, 06-setupseals).
+const NOT_KEYED_YET: &str = "nothing has been written (`unbuilt-tpm-staging`)";
+
+/// What PID 1 says once every job of the start it was asked for has ended:
+/// nothing it pulled in is started, skipped or failed after it.
+const STARTED_WHOLE: &str = "systemd[1]: Startup finished in ";
+
+#[test]
+fn an_encrypted_first_pool_its_tpm_opens_starts_nothing_of_its_pool_or_vault_in_setup() {
+    // Requirement: decision 0260 point 4 and Q-370 as amended -- atomos
+    // Setup's own boot of an image whose first pool is encrypted and whose
+    // vault its TPM opens reaches Setup's target, nothing of the pool's and
+    // nothing of the vault's started there: no unit failed, none whose
+    // dependency failed, no halt (setupearlyunit; encryptmeasure's run C2
+    // halted 7 s in, its run C3 failed the vault's gate). Technique:
+    // scenario -- the machine's UKI made a test image of the daemon alone,
+    // no stand-in for Setup in it, as the test images a medium starts are;
+    // on its disk laid out as `atomos test` lays a machine's whose vault
+    // opens at boot (every installer refuses it), started into its own
+    // Setup entry, `@setup`, as a person chooses it in the boot menu
+    // (`atomos machine setup`'s start). Oracle: systemd's own words on the
+    // console, read once its start has ended whole -- every target reached,
+    // every unit skipped by its condition, every failure -- and Setup's
+    // program, which runs and says why it installs nothing yet.
+    let at = workspace();
+    sealing_kept_built(&at);
+    let uki = std::fs::read(output(&at, "efi")).expect("the UKI the build wrote");
+    let daemon = std::fs::read(shipped("atomos-testd")).expect("the daemon");
+    let alone = signed_as_built(
+        &at,
+        &atomos_test_image::tested(
+            &uki,
+            &atomos_test_image::fitting::TestFitting::alone(&daemon),
+        )
+        .unwrap_or_else(|why| panic!("the image made from it for a test: {why}")),
+    );
+    installed_on(&at, &started_from(&at), &alone);
+    // systemd-boot names a UKI's profile after the first by its `ID=`
+    // after an `@`, the UKI's file's name in small letters before it.
+    let laid = atomos_image::read::image(&its_raw_disk(&at)).expect("the disk laid out");
+    let started = laid.started.expect("the disk starts a UKI");
+    let entry = format!("{}@setup", started.name.to_ascii_lowercase());
+    let run = at.join("setup");
+    std::fs::create_dir_all(&run).expect("a directory for the start");
+    let firmware =
+        enrolled_firmware(&at.join("keys"), &run).changed(&run, "setup.vars.fd", |store| {
+            store
+                .set(
+                    "LoaderEntryOneShot",
+                    super::installed_by_setup::LOADER_VARIABLES,
+                    atomos_qemu::variables::BOOT,
+                    &super::installed_by_setup::utf_16(&entry),
+                )
+                .expect("room");
+        });
+    let machine = Machine::start(
+        &firmware,
+        &run,
+        &machine::Machine {
+            memory: atomos_qemu::machine::mebibytes(2048),
+            disks: vec![booted_from(&started_from(&at))],
+            cards: vec![card("52:54:00:00:06:01", Some(0x10), user_network())],
+            ..described(&run)
+        },
+    );
+    let said = machine
+        .waiting_for(
+            &format!("{STARTED_WHOLE:?} and {NOT_KEYED_YET:?}, or {HALTED:?}"),
+            Timeout::Boot.duration() * 2,
+            |said| {
+                let said = plain(said);
+                said.contains(HALTED)
+                    || (said.contains(STARTED_WHOLE) && said.contains(NOT_KEYED_YET))
+            },
+        )
+        .plain();
+    eprintln!("{said}");
+    assert!(
+        !said.contains(HALTED),
+        "Setup's start halted:\n{}",
+        tail(&said)
+    );
+    // Setup's target, and no target past the system's initialisation.
+    let (targets, after) = super::installed_by_setup::setup_s_target_reached(&said);
+    for target in after {
+        assert!(
+            super::installed_by_setup::SYSINIT.contains(&target),
+            "{target} was reached after Setup's target: {targets:?}"
+        );
+    }
+    let skipped = |unit: &str, condition: &str| {
+        said.lines().any(|line| {
+            line.contains(&format!("systemd[1]: {unit} - "))
+                && line.contains(&format!(" skipped, unmet condition check {condition}"))
+        })
+    };
+    for unit in KEPT_OUT_OF_SETUP {
+        assert!(
+            skipped(unit, ""),
+            "{unit} was not skipped:\n{}",
+            tail(&said)
+        );
+    }
+    let (key, value) = atomos_init::boot::SETUP_PARAMETER;
+    let setup = format!("ConditionKernelCommandLine=!{key}={value}");
+    for unit in SKIPPED_FOR_SETUP {
+        assert!(skipped(unit, &setup), "{unit}: {setup}:\n{}", tail(&said));
+    }
+    nothing_failed_to_start(&said);
+    let failed: Vec<&str> = said
+        .lines()
+        .filter(|line| line.contains("Dependency failed for"))
+        .collect();
+    assert!(failed.is_empty(), "{failed:?}:\n{}", tail(&said));
+    // Ended, not shut down: Setup starts no logind, which alone answers the
+    // power button.
+    drop(machine);
 }
 
 /// The claims that hold only where the pool opened with its own key: the
@@ -980,16 +1129,10 @@ fn installed_on(at: &Path, place: &Path, image: &[u8]) {
     around(place, image, &listed_on(&disk), Starting::Disk(&disk));
 }
 
-/// The kept machine's test image, built in `at` as [`sealing_kept_machine`]
-/// builds it, the stand-in for atomos Setup in it.
-fn sealing_kept_image(at: &Path) -> Vec<u8> {
-    sealing_kept_images(at, &[&[]]).remove(0)
-}
-
-/// The kept machine's test images, built once in `at` as
-/// [`sealing_kept_image`] builds it, and fitted once for each of `laid`:
-/// what the test image lays over the root at boot.
-fn sealing_kept_images(at: &Path, laid: &[&[Laid]]) -> Vec<Vec<u8>> {
+/// The kept machine, its pool encrypted and its vault opened by its TPM,
+/// built in `at` and its disk laid out, as [`sealing_kept_machine`] builds
+/// it: the configuration's path.
+fn sealing_kept_built(at: &Path) -> PathBuf {
     let configuration = kept_in_its_project(at, |fixture| {
         kept_unlocked_by(&kept_encrypted(&fixture), "tpm")
     });
@@ -1006,6 +1149,20 @@ fn sealing_kept_images(at: &Path, laid: &[&[Laid]]) -> Vec<Vec<u8>> {
         (false, None),
         &[PASSPHRASE],
     );
+    configuration
+}
+
+/// The kept machine's test image, built in `at` as [`sealing_kept_machine`]
+/// builds it, the stand-in for atomos Setup in it.
+fn sealing_kept_image(at: &Path) -> Vec<u8> {
+    sealing_kept_images(at, &[&[]]).remove(0)
+}
+
+/// The kept machine's test images, built once in `at` as
+/// [`sealing_kept_image`] builds it, and fitted once for each of `laid`:
+/// what the test image lays over the root at boot.
+fn sealing_kept_images(at: &Path, laid: &[&[Laid]]) -> Vec<Vec<u8>> {
+    let configuration = sealing_kept_built(at);
     // atomos Setup, stood in for at the first start by the program a release
     // lays beside the daemon, as for every test machine: its seal, the TPM
     // opening the vault (decision 0258 as amended 2026-12-23), and atomos's

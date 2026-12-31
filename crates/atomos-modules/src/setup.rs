@@ -38,7 +38,9 @@
 //! the mounts of its datasets, start only outside Setup
 //! (`systemd::outside_setup`), and
 //! the installed machine creates its pools at its first start (Q-370), as
-//! before.
+//! before. So do the vault's units, which an encrypted pool's pull in: a
+//! unit skipped by its condition still pulls in what it requires, and each
+//! unit pulled in by skipped units alone is kept out by its own.
 
 use atomos_config::layers::Layer;
 use atomos_config::schema::{Config, SETUP_TARGET};
