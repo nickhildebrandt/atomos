@@ -19,7 +19,8 @@ mod vault;
 use std::path::Path;
 
 use atomos_pools_model::Machine;
-use atomos_pools_model::acts::{Act, Told, linked};
+use atomos_pools_model::acts::{Act, Declaration, Told, linked};
+use atomos_pools_model::datasets::proven::Declared;
 use atomos_zfs::Zfs;
 
 /// `act` done on `machine`, through ZFS's libraries, opened here, saying
@@ -48,6 +49,7 @@ pub(crate) fn acted(act: &Act, machine: &Machine, mut told: Told) -> Told {
             plain,
             apart,
             things,
+            encrypted,
         } => opened().and_then(|zfs| {
             let imported = (pool.as_str(), *external, *headroom);
             let given = (
@@ -55,7 +57,8 @@ pub(crate) fn acted(act: &Act, machine: &Machine, mut told: Told) -> Told {
                 (plain.as_slice(), apart.as_slice()),
                 things.as_slice(),
             );
-            import::imported(&zfs, machine, imported, given, &mut told)
+            import::imported(&zfs, machine, imported, given, &mut told)?;
+            held(&zfs, pool, encrypted.as_ref(), &mut told)
         }),
         Act::Reserve {
             pool,
@@ -86,9 +89,10 @@ pub(crate) fn acted(act: &Act, machine: &Machine, mut told: Told) -> Told {
             datasets,
             restored,
             things,
+            containers,
         } => opened().and_then(|zfs| {
             let keyed = (pool.as_str(), *encryption, *restored);
-            keys::loaded(&zfs, keyed, (datasets, things), &mut told)
+            keys::loaded(&zfs, keyed, (datasets, things, containers), &mut told)
         }),
         Act::Scrub(pool) => opened().and_then(|zfs| upkeep::scrubbed(&zfs, pool, &mut told)),
         Act::Trim(pool) => opened().and_then(|zfs| upkeep::trimmed(&zfs, pool, &mut told)),
@@ -124,6 +128,29 @@ pub(crate) fn acted(act: &Act, machine: &Machine, mut told: Told) -> Told {
         told.act_failed(why);
     }
     told
+}
+
+/// Each dataset of `pool` held unless its key is proven, where `encrypted`
+/// declares the pool encrypted -- nothing where the import before it
+/// failed, as `told` says.
+fn held(
+    zfs: &Zfs,
+    pool: &str,
+    encrypted: Option<&Declaration>,
+    told: &mut Told,
+) -> Result<(), String> {
+    if told.failed() {
+        return Ok(());
+    }
+    encrypted.map_or(Ok(()), |declaration| {
+        let declared = Declared {
+            pool,
+            encryption: declaration.encryption,
+            named: &declaration.named,
+            containers: &declaration.containers,
+        };
+        datasets::held_unless_proven(zfs, &declared, told).map(drop)
+    })
 }
 
 /// The reserve act on `pool`: the record's place first, which asks nothing

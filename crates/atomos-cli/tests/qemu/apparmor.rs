@@ -136,28 +136,29 @@ const ROUTER: &str = "router";
 /// Verifies: STD-SEC-38, M4.9. Technique: scenario. Oracle: the record of
 /// observed reach checked in.
 ///
-/// A desktop whose early key fails and halts it (decision 0269 point 3) --
-/// on its encrypted pool, handed a passphrase that does not open its vault:
-/// the unit that puts its consoles back on the screen as it halts, which
-/// runs only then, its profile laid without the rules its record gives it
-/// and loaded by the one loader in complain mode as the halt starts it, and
-/// the consoles on the screen before the halt; its every access beyond its
-/// manifest, as the console's records show them, one the record checked in
-/// or the reach kept by hand holds, and every row the record holds of the
-/// halting desktop one its trace saw again. Its machine halts in its start,
-/// before its journal leaves it, and the one profile in complain mode
-/// prints few records, each on a line of its own. A desktop's trace is this
-/// one: the bounded desktop's image lays this profile alone, whose unit
-/// runs only as the machine halts, so that its start traces nothing (the
-/// block enforcedonly).
+/// A desktop whose barrier at sysinit fails and halts it (decision 0269
+/// point 3; the early key halts nothing since decision 0152 §7 as amended
+/// 2026-12-30) -- one that seals its SSH host key, the barrier made to fail
+/// by the test image's drop-in: the unit that puts its consoles back on
+/// the screen as it halts, which runs only then, its profile laid without
+/// the rules its record gives it and loaded by the one loader in complain
+/// mode as the halt starts it, and the consoles on the screen before the
+/// halt; its every access beyond its manifest, as the console's records
+/// show them, one the record checked in or the reach kept by hand holds,
+/// and every row the record holds of the halting desktop one its trace saw
+/// again. Its machine halts in its start, before its journal leaves it,
+/// and the one profile in complain mode prints few records, each on a line
+/// of its own. A desktop's trace is this one: the bounded desktop's image
+/// lays this profile alone, whose unit runs only as the machine halts, so
+/// that its start traces nothing (the block enforcedonly).
 #[test]
 fn a_halting_desktop_s_consoles_keep_to_the_trace() {
-    use crate::acceptance::halted::{a_desktop_on_an_encrypted_pool, halted_by_its_early_key};
+    use crate::acceptance::halted::{a_desktop_sealing_its_host_key, halted_by_its_barrier};
 
     // The desktop on its hardware (`desktop::its_hardware`), started once.
     let _machines = qemu::declared(Machines::of(1, desktop::MEMORY, Display::OF_A_MACHINE));
     let at = workspace();
-    let configuration = a_desktop_on_an_encrypted_pool(&at);
+    let configuration = a_desktop_sealing_its_host_key(&at);
     let unit = atomos_config::schema::desktop::CONSOLES_HALTED_UNIT;
     let profile = unit.trim_end_matches(".service");
     let profiles = listed_in_the_system(&at, PROFILES.trim_start_matches('/'));
@@ -167,7 +168,7 @@ fn a_halting_desktop_s_consoles_keep_to_the_trace() {
     );
     let path = format!("{PROFILES}/{profile}");
     let text = String::from_utf8(in_the_system(&at, &path)).expect("a profile's text");
-    let halted = halted_by_its_early_key(
+    let halted = halted_by_its_barrier(
         &at,
         &configuration,
         (

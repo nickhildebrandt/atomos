@@ -41,6 +41,7 @@ mod console;
 mod container_host;
 mod drop_ins;
 mod halted;
+mod keyed;
 mod mounts;
 pub(crate) mod online;
 pub mod person;
@@ -101,6 +102,7 @@ pub use drop_ins::{
     stopped_with_the_machine, stopping_with_the_machine, upheld, upholding,
 };
 pub use halted::Halted;
+pub use keyed::{IN_MEMORY, Keyed, asking_places, asking_written, kept_in_memory, on_its_dataset};
 pub(crate) use mounts::written_by_a_mount;
 pub use mounts::{Dataset, bpf, dataset, in_memory, laid_place};
 pub(crate) use profile::{beside as profile_beside, loader as profiles_loader};
@@ -203,6 +205,11 @@ pub struct Service {
     /// mounted there is, and not on the layer underneath. A state directory
     /// kept on a dataset is the case (Q-093).
     pub mounts: Vec<String>,
+    /// The mount points of the datasets a key opens on its machine: each
+    /// that holds one of [`Service::mounts`] it asks is mounted, and it is
+    /// skipped where it is not ([`Keyed`]; Q-499). None, for a unit no
+    /// dataset a key opens holds anything of.
+    pub keyed: Keyed,
     /// The socket systemd listens on for it, for a service its first
     /// connection starts: a `.socket` unit of the service's name written
     /// beside it and enabled for `sockets.target`, the socket handed to the
@@ -404,6 +411,7 @@ impl Service {
             on_failure: Vec::new(),
             halted: None,
             mounts: Vec::new(),
+            keyed: Keyed::default(),
             listening: None,
             accepting: None,
             serving: None,
@@ -413,6 +421,13 @@ impl Service {
             ordering: Ordering::Default,
             at_shutdown: AtShutdown::Ended,
         }
+    }
+
+    /// It, asking `keyed`'s datasets that hold what it requires
+    /// ([`Service::keyed`]).
+    #[must_use]
+    pub fn on_keyed(self, keyed: Keyed) -> Self {
+        Self { keyed, ..self }
     }
 
     /// The layer it stands in ([`Service::layer`]).
@@ -662,6 +677,8 @@ fn what_it_is(service: &Service) -> Part {
     for (directive, value) in &service.conditions {
         part.directive(directive, literal(value));
     }
+    // Never started on the empty directory beneath a dataset a key opens.
+    keyed::asked_in(&mut part, service);
     if service.listening.is_some() || service.serving.is_some() {
         // Its socket unit, which hands it its sockets.
         let socket = format!("{}.socket", service.program.name);
