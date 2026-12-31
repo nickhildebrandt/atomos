@@ -43,16 +43,21 @@
 //! one the project does not keep; where it keeps none and no replica is
 //! there, the project never began one, and is told so plainly; a replica
 //! there that the vault keeps no seed for is trusted by nothing, and
-//! refused ([`Unseeded`]). `journal verify` reads that from the vault it
-//! opened, whose seal a vault with a name edited out breaks, and refuses it;
-//! `ledger list`, which opens none, from the names a vault keeps in the
-//! clear -- and where those keep no [`SEED`] and no replica is there, it
-//! says that it cannot tell a ledger never begun from a name taken out, and
-//! that `journal verify` tells. The ledger's writer (roadmap M9.16, M9.43)
-//! keeps the seed, the origin and the empty ledger's checkpoint in the vault
-//! as it begins the replica, in an order a run cut short finishes, as the
-//! register's writer does with [`crate::register::BEGUN`], and the head it
-//! signed after every append.
+//! refused ([`Unseeded`]). Both read it by the one reader of whether a log
+//! was begun, the register's too ([`crate::vault::begun`]): `journal verify`
+//! from the vault it opened, whose seal a vault with a name edited out
+//! breaks, and refuses it; `ledger list`, which opens none, from the names
+//! a vault keeps in the clear -- and where those keep no [`SEED`] and no
+//! replica is there, it says that it cannot tell a ledger never begun from
+//! a name taken out, and that `journal verify` tells. The register the
+//! entries are judged against is read the same way
+//! ([`crate::register::held`]): held to the vault's trust where `journal
+//! verify` opened it, and said where whether one was begun cannot be told
+//! without it. The ledger's writer (roadmap M9.16, M9.43) keeps the seed,
+//! the origin and the empty ledger's checkpoint in the vault as it begins
+//! the replica, in an order a run cut short finishes, as the register's
+//! writer does with [`crate::register::BEGUN`], and the head it signed
+//! after every append.
 //!
 //! **An entry set aside is named, never a verdict** (the coordinator's
 //! ruling of 2026-12-29, option B): one that names a register head beyond
@@ -91,6 +96,7 @@ use crate::command_line::arguments::Ledgers;
 use crate::journal::Verdict;
 use crate::reading;
 use crate::scan::INCOMPLETE;
+use crate::vault::begun::{Begun, Seeds, Sight, begun};
 use crate::vault::{self, Asking};
 
 /// The entry of the project's vault that keeps the seed of the ledger's
@@ -109,6 +115,15 @@ pub(crate) const ORIGIN: &str = "ledger_checkpoint_origin";
 /// the ledger its writer kept, as its signed note: a replica shorter than
 /// it is put back, one whose tree at its size is another a fork.
 pub(crate) const HELD: &str = "ledger_checkpoint_held";
+
+/// The entry of the project's vault that says whether a ledger was begun,
+/// as its one reader reads it ([`crate::vault::begun`]): the ledger's
+/// writer begins it in one step, with no seed of one being begun.
+const SEEDS: Seeds = Seeds {
+    what: "a project ledger",
+    seed: SEED,
+    beginning: None,
+};
 
 /// What `journal verify` and `ledger list` say where what they read is not
 /// held to the vault's trust.
@@ -211,18 +226,17 @@ struct Seen {
 }
 
 /// What can be told of the ledger of the project whose file is `project`
-/// without its vault's key.
+/// without its vault's key, as the one reader of whether a log was begun
+/// reads it unopened ([`crate::vault::begun`]).
 ///
 /// # Errors
 ///
 /// A vault or a replica whose presence cannot be told, or a vault that is
 /// there and does not read.
 fn seen(project: &Path) -> Result<Seen, Error> {
-    let path = vault::beside(project);
-    let vault = path
-        .try_exists()
-        .with_context(|| format!("looking for {}, the project's vault", path.display()))?;
-    let seeded = vault && vault::names(&path)?.iter().any(|name| name == SEED);
+    let told = begun(project, Sight::Unopened, SEEDS)?;
+    let vault = told != Begun::NoVault;
+    let seeded = told == Begun::Kept;
     let root = replica_of(project);
     let replica = root.try_exists().with_context(|| {
         format!(
@@ -248,7 +262,20 @@ fn seen(project: &Path) -> Result<Seen, Error> {
 /// not read, and a replica that does not hold.
 pub(crate) fn command(what: &Ledgers) -> Result<ExitCode, Error> {
     let Ledgers::List { project } = what;
-    let project = reading::found(project.as_deref())?;
+    let (text, code) = listing(project.as_deref())?;
+    atomos_output::answer(&text);
+    Ok(code)
+}
+
+/// What `atomos ledger list` of the project `project` names -- the
+/// working directory's where none is -- answers, and what it exits with
+/// ([`command`]).
+///
+/// # Errors
+///
+/// As [`command`].
+fn listing(project: Option<&Path>) -> Result<(String, ExitCode), Error> {
+    let project = reading::found(project)?;
     let root = replica_of(&project);
     let seen = seen(&project)?;
     if !seen.seeded && !seen.replica {
@@ -260,45 +287,62 @@ pub(crate) fn command(what: &Ledgers) -> Result<ExitCode, Error> {
             project.display(),
             root.display()
         );
-        atomos_output::answer(&format!(
-            "{}. `atomos journal verify` tells.\n",
-            untold(&project)
+        return Ok((
+            format!("{}. `atomos journal verify` tells.\n", untold(&project)),
+            ExitCode::from(INCOMPLETE),
         ));
-        return Ok(ExitCode::from(INCOMPLETE));
     }
-    let replica =
-        unheld(&project, seen)?.with_context(|| format!("{} does not verify", root.display()))?;
-    atomos_output::answer(&listed(&root, &replica));
-    Ok(if replica.aside().is_empty() {
+    let (read, told) = unheld(&project, seen)?;
+    let replica = read.with_context(|| format!("{} does not verify", root.display()))?;
+    let mut text = listed(&root, &replica);
+    if told.untold() {
+        let _ = writeln!(
+            text,
+            "{}. `atomos journal verify` tells.",
+            untold_register(&project)
+        );
+    }
+    let code = if replica.aside().is_empty() {
         ExitCode::SUCCESS
     } else {
         ExitCode::from(INCOMPLETE)
-    })
+    };
+    Ok((text, code))
 }
 
 /// What is said where the project whose file is `project` keeps a vault
 /// whose names keep no [`SEED`] and no replica is there, and its key is not
-/// at hand: what tells it apart is said after it.
+/// at hand ([`crate::vault::begun::untold`]): what tells it apart is said
+/// after it.
 fn untold(project: &Path) -> String {
     format!(
-        "whether {} began a project ledger cannot be told without the administrator's key: its \
-         replica is not there, and the names its vault keeps in the clear keep no {SEED} -- a \
-         ledger never begun, or the name taken out of the vault, which only the opened vault \
-         tells apart",
-        project.display()
+        "{}, and its replica is not there",
+        crate::vault::begun::untold(project, SEEDS)
+    )
+}
+
+/// What is said where whether the project whose file is `project` began
+/// an admission register cannot be told without the vault's key: its
+/// entries are judged against the empty register then, which names nobody
+/// who may sign.
+fn untold_register(project: &Path) -> String {
+    format!(
+        "{}; its entries are judged against the empty register",
+        crate::vault::begun::untold(project, crate::register::SEEDS)
     )
 }
 
 /// The replica of the project whose file is `project`, read without the
 /// vault's key ([`Replica::unheld`]), where `seen` says a ledger was
 /// begun and its replica is there: the inner result the replica's own,
-/// what of the ledger is lost an error of the outer.
+/// what of the ledger is lost an error of the outer -- and what the vault,
+/// unopened, told of the register it was judged against.
 ///
 /// # Errors
 ///
 /// [`Lost`] and [`Unseeded`] as `seen` and the replica say them, and a
 /// register that does not read.
-fn unheld(project: &Path, seen: Seen) -> Result<Result<Replica, replica::Error>, Error> {
+fn unheld(project: &Path, seen: Seen) -> Result<(Result<Replica, replica::Error>, Begun), Error> {
     let root = replica_of(project);
     match (seen.seeded, seen.replica) {
         (true, false) => return Err(lost(project, Gone::Replica)),
@@ -310,11 +354,11 @@ fn unheld(project: &Path, seen: Seen) -> Result<Result<Replica, replica::Error>,
         }
         (true, true) => {}
     }
-    let register = crate::register::held(project)?;
-    let origin = replica::origin(register.register.project());
-    match Replica::unheld(&root, &origin, register) {
+    let register = crate::register::held(project, Sight::Unopened)?;
+    let origin = replica::origin(register.read.register.project());
+    match Replica::unheld(&root, &origin, register.read) {
         Err(replica::Error::Absent { .. }) => Err(lost(project, Gone::Log)),
-        read => Ok(read),
+        read => Ok((read, register.told)),
     }
 }
 
@@ -349,7 +393,7 @@ fn lost(project: &Path, gone: Gone) -> Error {
 pub(crate) fn verdict(project: &Path, asking: &Asking, output: &Output) -> Result<Verdict, Error> {
     let opening = asking.can_open().then_some(|| {
         vault::asked_for_opening(project, asking)?;
-        vault::opened(project, asking)
+        vault::opened(project, asking).map_err(vault::begun::unsealed)
     });
     judged(project, opening, output)
 }
@@ -386,16 +430,20 @@ fn judged(
             ));
             return Ok(Verdict::Unverifiable);
         }
-        let read = unheld(project, seen)?;
+        let (read, told) = unheld(project, seen)?;
         output.note(&format!(
             "{}: {UNHELD} -- {WITHOUT_KEY}. Whose its head is, and that it was not put back, is \
              not verified; what was verified is its log, its entries and the register",
             root.display()
         ));
+        if told.untold() {
+            output.note(&untold_register(project));
+        }
         return said(&root, read, false, output).map(|verdict| verdict.max(Verdict::Unverifiable));
     };
     let opened = open()?;
-    match (opened.holds(SEED), seen.replica) {
+    let begun = begun(project, Sight::Opened(&opened), SEEDS)? == Begun::Kept;
+    match (begun, seen.replica) {
         (false, false) => never(),
         (false, true) => Err(Error::from(Unseeded {
             replica: root,
@@ -403,9 +451,9 @@ fn judged(
         })),
         (true, false) => Err(lost(project, Gone::Replica)),
         (true, true) => {
-            let register = crate::register::held(project)?;
+            let register = crate::register::held(project, Sight::Opened(&opened))?;
             let trust = trust(&opened, &vault::beside(project))?;
-            match Replica::open(&root, &trust, register) {
+            match Replica::open(&root, &trust, register.read) {
                 Err(replica::Error::Absent { .. }) => Err(lost(project, Gone::Log)),
                 read => said(&root, read, true, output),
             }
@@ -721,12 +769,13 @@ mod tests {
     use atomos_vault::administrator::rights::Grants;
 
     use super::{
-        Gone, HELD, Incomplete, Lost, ORIGIN, SEED, Unseeded, command, judged, listed, replica_of,
-        seen, trust, unheld, verdict, verified,
+        Gone, HELD, Incomplete, Lost, ORIGIN, SEED, Unseeded, command, judged, listed, listing,
+        replica_of, seen, trust, unheld, verdict, verified,
     };
     use crate::command_line::arguments::{JournalVerifyArguments, Journals, Ledgers};
     use crate::journal::{self, DOES_NOT_HOLD, Verdict};
     use crate::scan::INCOMPLETE;
+    use crate::vault::begun::Sight;
     use crate::vault::{self, Asking};
 
     /// The tests' project file, with the machines it names.
@@ -806,6 +855,7 @@ mod tests {
             log(Acting::Grant, &ben, granted(Person([2; 16]), &ben), &anna);
         }
         let read = kept.read().clone();
+        let register_held = kept.note().to_owned();
         let mut writer =
             Writer::create(&replica_of(&file), "atomos-project/office", signer(), read)
                 .expect("made");
@@ -835,6 +885,7 @@ mod tests {
             .expect("anchored");
         for (name, value) in [
             (crate::register::SEED, &REGISTER_SEED[..]),
+            (crate::register::HELD, register_held.as_bytes()),
             (SEED, &LEDGER_SEED[..]),
             (ORIGIN, b"atomos-project/office"),
             (HELD, writer.note().as_bytes()),
@@ -939,9 +990,23 @@ mod tests {
         writer.append(&signed.bytes()).expect("appended").digest
     }
 
-    /// The register the project whose file is `file` keeps.
+    /// The register the project whose file is `file` keeps, read as a
+    /// reader without the vault's key reads it.
     fn held(file: &Path) -> Read {
-        crate::register::held(file).expect("the register")
+        crate::register::held(file, Sight::Unopened)
+            .expect("the register")
+            .read
+    }
+
+    /// `note` kept as the highest checkpoint of the register held in the
+    /// vault of the project whose file is `file`, opened with `anna`'s key:
+    /// the vault put back beside a register put back.
+    fn hold_register(file: &Path, anna: &PrivateKey, note: &str) {
+        changed(file, anna, |opened| {
+            opened
+                .put_generated(crate::register::HELD, &Buffer::from(note.as_bytes()))
+                .expect("put");
+        });
     }
 
     /// `atomos ledger list` of the project in `directory`.
@@ -949,6 +1014,12 @@ mod tests {
         command(&Ledgers::List {
             project: Some(directory.to_owned()),
         })
+    }
+
+    /// What `atomos ledger list` of the project in `directory` answers.
+    fn list_says(directory: &Path) -> String {
+        let (text, _) = listing(Some(directory)).expect("it says");
+        text
     }
 
     /// The vault's file with every line of an entry named `prefix` taken
@@ -975,9 +1046,9 @@ mod tests {
         // none of it is held to the vault's trust.
         let directory = tempfile::tempdir().expect("a directory");
         let (file, _) = project(directory.path(), true);
-        let replica = unheld(&file, seen(&file).expect("seen"))
-            .expect("begun")
-            .expect("it reads");
+        let (read, told) = unheld(&file, seen(&file).expect("seen")).expect("begun");
+        assert_eq!(told, crate::vault::begun::Begun::Kept);
+        let replica = read.expect("it reads");
         let text = listed(&replica_of(&file), &replica);
         let lines: Vec<&str> = text.lines().collect();
         assert!(
@@ -1349,6 +1420,70 @@ mod tests {
     }
 
     #[test]
+    fn the_register_s_names_edited_out_and_the_register_deleted_are_never_read_as_none() {
+        // Breaker of the block registerbegunsealed (findings.tsv
+        // foldtrainp-0r-4): the register's names edited out of the vault's
+        // file and its directory deleted read as a project that keeps no
+        // register, against which the ledger's entries were judged.
+        // Technique: error guessing; oracle: the coordinator's cut of
+        // 2026-12-29 -- `journal verify` reads whether a register was begun
+        // from the vault it opened, and refuses a broken seal; without the
+        // key, it says that it cannot be told, and judges against the
+        // empty register, which names nobody: no verdict.
+        let directory = tempfile::tempdir().expect("a directory");
+        let (file, anna) = project(directory.path(), true);
+        edited_out(&file, "register_");
+        fs::remove_dir_all(crate::register::directory(&file)).expect("deleted");
+        let (output, kept) = Output::kept(false);
+        let refused = verdict(&file, &asking(&anna), &output).expect_err("refused");
+        let said = atomos_error::said(refused.as_ref());
+        assert!(
+            said.starts_with(
+                "the project's vault is refused, and nothing of the admission register or the \
+                 project ledger is read from it"
+            ),
+            "{said}"
+        );
+        assert!(!kept.status().contains("set aside"), "{}", kept.status());
+        let (output, kept) = Output::kept(false);
+        assert_eq!(
+            judged(&file, UNOPENED, &output).expect("no verdict"),
+            Verdict::Unverifiable
+        );
+        let status = kept.status();
+        assert!(
+            status.contains(&format!(
+                "whether {} began an admission register cannot be told without the \
+                 administrator's key",
+                file.display()
+            )) && status.contains("its entries are judged against the empty register")
+                && status.contains("3 entries set aside"),
+            "{status}"
+        );
+        assert_eq!(
+            list(directory.path()).expect("no verdict"),
+            ExitCode::from(INCOMPLETE)
+        );
+        // The list's one line on what it cannot tell, naming what tells
+        // (the addendum of 23:40), after the entries it sets aside.
+        let said = list_says(directory.path());
+        let line = format!(
+            "whether {} began an admission register cannot be told without the administrator's \
+             key: the names its vault keeps in the clear keep no register_checkpoint -- none ever \
+             begun, or the name taken out of the vault, which only the vault opened, its seal \
+             checked, tells apart; its entries are judged against the empty register. `atomos \
+             journal verify` tells.",
+            file.display()
+        );
+        assert_eq!(
+            said.lines().filter(|said| *said == line).count(),
+            1,
+            "{said}"
+        );
+        assert_eq!(said.lines().last(), Some(line.as_str()), "{said}");
+    }
+
+    #[test]
     fn the_list_asks_nothing_and_verify_without_a_key_waits_on_nobody() {
         // Breaker of the passphrase rule (the coordinator's ruling of
         // 2026-12-29): `ledger list` asked for the administrator key's
@@ -1423,7 +1558,14 @@ mod tests {
         let (file, anna) = project(directory.path(), true);
         let newest = directory.path().join("register-newest");
         copied(&crate::register::directory(&file), &newest);
+        // The register and the vault's checkpoint of it as they stood
+        // before Ben's grant, as on a computer whose copy is older than the
+        // ledger's replica: the register lags.
         put_back(&file, directory.path());
+        let newest_note = fs::read_to_string(newest.join("checkpoint")).expect("its head");
+        let before_note =
+            fs::read_to_string(before(directory.path()).join("checkpoint")).expect("its head");
+        hold_register(&file, &anna, &before_note);
         let replica = opened(&file, &anna, held(&file)).expect("it opens");
         let (lag, unknown) = (
             Waiting::Lag { named: 3, held: 2 },
@@ -1469,6 +1611,25 @@ mod tests {
                     .contains("not judged: who signed it is unknown here"),
             "{}",
             kept.status()
+        );
+        assert_eq!(
+            list(directory.path()).expect("it says"),
+            ExitCode::from(INCOMPLETE)
+        );
+        // The register put back alone, the vault keeping the checkpoint
+        // of it after Ben's grant (the second fresh reader of 0r, finding
+        // 2): refused where the vault is opened, never judged against;
+        // read where it is not, which says it is not held to the vault.
+        hold_register(&file, &anna, &newest_note);
+        let refused = verdict(&file, &asking(&anna), &Output::new(false)).expect_err("put back");
+        let said = atomos_error::said(refused.as_ref());
+        assert!(
+            said.contains("the register of office is refused as it is held to the highest")
+                && said.ends_with(
+                    "the register shown holds 2 acts, and the highest checkpoint of it held 3: \
+                     a copy of it older than its newest acts was put back, which undoes them"
+                ),
+            "{said}"
         );
         assert_eq!(
             list(directory.path()).expect("it says"),
@@ -1566,7 +1727,13 @@ mod tests {
             .expect("the longer ledger's head");
         let lagging = tempfile::tempdir().expect("a directory");
         let (lagging_file, lagging_anna) = project(lagging.path(), true);
+        // The register and the vault's checkpoint of it as they stood
+        // before Ben's grant: a copy older than the ledger's replica, which
+        // lags and is no verdict.
         put_back(&lagging_file, lagging.path());
+        let before_note =
+            fs::read_to_string(before(lagging.path()).join("checkpoint")).expect("its head");
+        hold_register(&lagging_file, &lagging_anna, &before_note);
         assert_eq!(
             run(lagging.path(), &lagging_anna),
             ExitCode::from(INCOMPLETE)

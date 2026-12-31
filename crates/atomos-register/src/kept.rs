@@ -143,6 +143,28 @@ pub enum Error {
         /// The day it no longer renews itself, [`GRACE`] days later.
         until: Day,
     },
+    /// A register shorter than the highest checkpoint of it its keeper
+    /// holds: put back from a copy older than its newest acts.
+    #[error(
+        "the register shown holds {found} acts, and the highest checkpoint of it held {kept}: a \
+         copy of it older than its newest acts was put back, which undoes them"
+    )]
+    Rollback {
+        /// How many acts the highest checkpoint held counts.
+        kept: u64,
+        /// How many the register shown holds.
+        found: u64,
+    },
+    /// A register whose first acts are not those of the highest checkpoint
+    /// of it its keeper holds: another register, or one written anew.
+    #[error(
+        "the register shown does not extend the {kept} acts of the highest checkpoint of it held: \
+         its first acts are others than those it was signed over"
+    )]
+    Fork {
+        /// How many acts the highest checkpoint held counts.
+        kept: u64,
+    },
 }
 
 /// Why a renewal signed by `signers` is refused at `now`: the key it renews
@@ -231,6 +253,30 @@ impl Read {
                 Day::at(i64::try_from(entry.logged / 1000).unwrap_or(i64::MAX)) >= day
             })
             .unwrap_or(self.entries.len()) as u64
+    }
+
+    /// That it extends `held`, the highest checkpoint of it its keeper holds
+    /// -- a project's vault, beside the seed of its checkpoint key: no
+    /// shorter, and its first `held.size` acts the tree `held` was signed
+    /// over, as the root of every size it read them to shows. Whose `held`
+    /// is -- signed by the register's key, of its log -- its keeper verifies
+    /// as it reads it.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Rollback`] where it is shorter, and [`Error::Fork`] where
+    /// its first acts are others.
+    pub fn extends(&self, held: &Checkpoint) -> Result<(), Error> {
+        if self.checkpoint.size < held.size {
+            return Err(Error::Rollback {
+                kept: held.size,
+                found: self.checkpoint.size,
+            });
+        }
+        if self.root(held.size) != Some(held.root) {
+            return Err(Error::Fork { kept: held.size });
+        }
+        Ok(())
     }
 }
 
@@ -483,6 +529,14 @@ impl<G: Signer> Kept<G> {
     #[must_use]
     pub fn register(&self) -> &Register {
         &self.read.register
+    }
+
+    /// Its head, as its signed note: what its keeper holds as the highest
+    /// checkpoint of it, once it is begun and after every act it logs, and
+    /// every reading of it is held to extend ([`Read::extends`]).
+    #[must_use]
+    pub fn note(&self) -> &str {
+        self.log.reader().note()
     }
 
     /// `signed` judged as [`Kept::offer`] judges it at `now` -- the

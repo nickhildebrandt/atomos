@@ -1686,8 +1686,9 @@ fn another_owner_confirms_a_use_and_holds_while_suspended() {
 
 /// In the project in `at`, whose recovery key -- its words `words` --
 /// admitted bert by a succession that suspended ada's key and dora's, hers
-/// at `dora`: ada replaces the recovery key no more, dora removes herself
-/// no more -- a suspended key signs nothing -- and the recovery key enters
+/// at `dora`: ada replaces the recovery key no more, dora removes bert no
+/// more -- a suspended key signs nothing, and the register refuses it
+/// before anything is asked of the rest -- and the recovery key enters
 /// nobody to less than `full`.
 fn suspended_while_on_probation(at: &Path, dora: &Path, words: &str) {
     let before = project_and_vault(at);
@@ -1705,7 +1706,7 @@ fn suspended_while_on_probation(at: &Path, dora: &Path, words: &str) {
     );
     assert!(!ok && said.contains("refuses the recovery"), "{said}");
     assert!(!paper.exists());
-    let (ok, said) = run_as(at, dora, &["admin", "remove", "dora"], &[PHRASE]);
+    let (ok, said) = run_as(at, dora, &["admin", "remove", "bert"], &[PHRASE]);
     assert!(!ok && said.contains("refuses the removal"), "{said}");
     assert_eq!(project_and_vault(at), before);
     // The recovery key's succession grants `full` and nothing less

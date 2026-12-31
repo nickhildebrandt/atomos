@@ -315,8 +315,9 @@ pub(crate) fn published(
     let administrator = signer(project, asked.key)?;
     pushable(&project.alone(name, output)?.machine.config, name)?;
     // The admission register before every push (decision 0379 item 15):
-    // nothing to a machine it locked, wiped or revoked.
-    crate::register::pushable(project.file(), name, output)?;
+    // nothing to a machine it locked, wiped or revoked -- read from the
+    // vault the signing key opens, never from its names alone.
+    crate::register::pushable(project.file(), (name, asked.key), output)?;
     let waiting = Waiting {
         link,
         patience: asked.patience,
