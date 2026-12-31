@@ -172,7 +172,7 @@ fontconfig
 gsettings-desktop-schemas
 # The second decoders the PDF engine's picture codecs are held to, each an
 # implementation independent of the codec's origin (decision 0254, and
-# ci/formats.tsv: the origin is no independent implementation): OpenJPEG's
+# ci/technologies.tsv: the origin is no independent implementation): OpenJPEG's
 # opj_compress, which writes the JPEG 2000 codestreams atomos-jpeg2000
 # decodes, and opj_decompress, whose samples it decodes to -- equal where
 # the coding is reversible, within a stated error where it is not;
