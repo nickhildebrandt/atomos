@@ -10,17 +10,13 @@
 #[path = "audit/bus_policy.rs"]
 mod bus_policy;
 
-// The rule of the cards -- what brings a network card up, and whether it
-// waits for the firewall: a seam of its own.
+// Seams of their own: the cards, a boot a card holds, the consoles.
 #[path = "audit/cards.rs"]
 mod cards;
-// The rule of a boot held by a card (decision 0086): a seam of its own.
-#[path = "audit/held.rs"]
-mod held;
-// The rule of the consoles (D-20261226-1715) -- no text login on any
-// console: a seam of its own.
 #[path = "audit/consoles.rs"]
 mod consoles;
+#[path = "audit/held.rs"]
+mod held;
 // The rule of a credential taken by its name (decision 0337, roadmap
 // M5.244): a seam of its own.
 #[path = "audit/taken_by_name.rs"]
