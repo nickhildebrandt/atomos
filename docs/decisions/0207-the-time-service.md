@@ -106,6 +106,13 @@ gives no time** -- RFC 5905's count of centres outside counted the wide
 one of two honest operators against the span wherever its centre fell
 outside the narrow one's whole interval. Written in *Agreement is
 counted per operator*. ·
+**Amended a third time 2026-12-31** (the coordinator, 2026-12-31, after
+the same reading found an older hole, finding foldtrainsys3-2): **where
+the operators that give the time share no point, nothing is set** -- a
+span RFC 5905's select finds allowing for wrong operators may hold a
+gap, and a liar beside an honest operator whose path was held back set
+the clock 0.39 s past the other honest interval. Written in *Agreement
+is counted per operator*. ·
 **Amended 2026-12-22** by [decision
 0295](0295-the-journal-kept-by-the-clock-as-set.md): a sixth role,
 `retain-journal`, keeps the journal for `journal.keep` days by the clock
@@ -321,6 +328,18 @@ three (68 %, 67.5 % for the year-before pair's ratio of 0.18) -- the
 rest, 32 %, is no fault. Before, such pairs waited until a later answer
 happened to fall inside the narrow interval: 16.5 s in the year-before
 test of 2026-12-31.
+
+(*Amended a third time 2026-12-31*, the coordinator.) The operators that
+give the time must share a point, and the time is held within it as
+well: a span RFC 5905's select finds allowing for `f` wrong operators
+may hold a gap, two stretches of agreement that exclude each other, and
+two majorities that exclude each other are no majority. Nothing is then
+set or steered, the clock goes on as it is and the next poll decides;
+the person is told the time sources disagree, as for no agreement. That
+a liar beside a delayed path can so keep three operators from agreeing
+is not new: whoever delays the path can withhold the answers too. With
+one lying operator, wherever the clock is set its time lies within an
+honest operator's interval.
 
 An operator is the **registrable domain** a server is named in: its public
 suffix and one label more, by the Public Suffix List as Debian's

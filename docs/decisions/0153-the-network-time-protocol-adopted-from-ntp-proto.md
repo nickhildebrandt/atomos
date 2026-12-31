@@ -11,7 +11,8 @@ taken from its first reading wherever nothing waits for it (item 4's
 last paragraph, the builder's; roadmap M0.621, measurement 0522);
 amended 2026-12-31, the time held within the span, and an operator
 whose standard deviation holds every centre in the span vouching without
-giving the time (item 4's selection; the coordinator's, recorded in
+giving the time, and nothing set where the operators that give it
+share no point (item 4's selection; the coordinator's, recorded in
 decision 0207) ·
 [decision 0207](0207-the-time-service.md) ·
 [decision 0125](0125-atomos-syscall.md)
@@ -99,7 +100,9 @@ take, and `ci/adopted/ntp-proto.units` records those units.
    centre outside counting only where its operator does not vouch, every
    centre inside within one of its standard deviations. The operators
    whose centre lies in that span survive with all their servers and give
-   the time, held within that span and every voucher's core; those that
+   the time, held within that span, every voucher's core and every one
+   of their own intervals -- nothing is set where those share no point;
+   those that
    vouch agree without giving it, and every operator that agrees votes
    the leap second (amended 2026-12-31). The clock is set only where the
    operators that agree
