@@ -673,7 +673,7 @@ fn a_key_s_own_removal_is_its_own_and_another_s_removal_and_scope_are_four_eyes(
         Kind::Scope,
         Subject::Administrator,
         carla,
-        Body::Scope(at_sites(Right::Lock, &["berlin", "hamburg"])),
+        Body::Scope(at_sites(Right::Lock, &["berlin", "hamburg"]).into()),
     );
     assert!(matches!(
         refusal(&office.register, wider.clone(), &[&office.anna]),
@@ -1492,7 +1492,7 @@ fn a_renewal_is_its_key_s_own_and_anything_beyond_it_is_four_eyes() {
         office
             .register
             .administrator(&public(&new))
-            .map(|administrator| (administrator.person, administrator.rights.clone())),
+            .map(|administrator| (administrator.person, administrator.rights.known().clone())),
         Some((CARLA, carla))
     );
 }

@@ -514,6 +514,7 @@ space of the identifiers here.
 | [`own-administrator-key-expiring`](own-administrator-key-expiring.md) | security | Your own administrator key expires within a month, or has expired | operational | -- |
 | [`recovery-key-used`](recovery-key-used.md) | security | The recovery key was used, and no owner has confirmed it | operational | -- |
 | [`emergency-sheet-outdated`](emergency-sheet-outdated.md) | security | The emergency sheet says what the project no longer is | operational | -- |
+| [`register-right-unknown`](register-right-unknown.md) | security | The admission register grants a right this version does not know | operational | -- |
 | [`ssh-host-certificate-ending`](ssh-host-certificate-ending.md) | security | A machine's SSH host certificate ends within two months, or it ships none | operational | -- |
 | [`vault-not-opened`](vault-not-opened.md) | security | The machine's vault did not open: it runs without its secrets | operational | -- |
 | [`root-over-ssh`](root-over-ssh.md) | security | Root may log in over SSH, by key | held until acknowledged | -- |

@@ -202,7 +202,7 @@ pub(crate) fn renew(
     // before anything is asked or written, as it could not log it
     // (D-20261225-0413-3); taking the key before away renews nothing.
     if !forget_previous {
-        crate::register::writable(project)?;
+        crate::register::writable(project, output)?;
     }
     vault::asked_for_opening(project, asking)?;
     let held = Held::opened(asking)?;
@@ -213,9 +213,16 @@ pub(crate) fn renew(
     if forget_previous {
         return forgotten(project, &held, &listing, output);
     }
+    // The register logs no right this version does not know: a key holding
+    // one is renewed by a version that knows it, and nothing is written.
+    let mut keys = vec![held.current.public()?];
+    if let Some(previous) = &held.previous {
+        keys.push(previous.public()?);
+    }
+    crate::register::renewable(project, &keys, output)?;
     let mut guard = vault::Guard::taken(project)?;
     match listing {
-        Listed::Current if held.in_place()? || lagging(project, &held)? => {
+        Listed::Current if held.in_place()? || lagging(project, &held, output)? => {
             taken_away(&renewing)?;
             if let Some(previous) = &held.previous {
                 crate::register::renewed(&mut guard, (previous, &held.current), output)?;
@@ -308,9 +315,9 @@ pub(crate) fn renew(
 /// # Errors
 ///
 /// A key before that cannot be read, and a register that does not read.
-fn lagging(project: &Path, held: &Held) -> Result<bool, Error> {
+fn lagging(project: &Path, held: &Held, output: &Output) -> Result<bool, Error> {
     match &held.previous {
-        Some(previous) => crate::register::lags(project, &previous.public()?),
+        Some(previous) => crate::register::lags(project, &previous.public()?, output),
         None => Ok(false),
     }
 }
@@ -364,7 +371,7 @@ fn forgotten(project: &Path, held: &Held, listing: &Listed, output: &Output) -> 
          `atomos key rotate administrator` finishes it first, and then retire the key before",
         project.display()
     );
-    anyhow::ensure!(!lagging(project, held)?, lags);
+    anyhow::ensure!(!lagging(project, held, output)?, lags);
     taken_away(&previous)?;
     let mut summary = Summary::new("Key before forgotten");
     summary.row(["Taken away", &previous.display().to_string()]);
