@@ -2592,6 +2592,7 @@ entered by the block that adds it.
 | M22.739 | - | in force | REQ-COMPOSITOR-23, R23.4, R23.18 |
 | M0.665 | - | in force | REQ-CI-6199, REQ-CI-6200 |
 | M8.65 | - | in force | REQ-DOCS-276, REQ-INSTALL-176 |
+| M22.762 | - | in force | REQ-OBSERVE-392 |
 | M22.774 | - | in force | REQ-PERM-292 |
 | M24.52 | amended 2026-12-29 | in force | REQ-BOOT-241, REQ-BOOT-242, REQ-BOOT-243 |
 | M24.99 | - | in force | REQ-BUILD-773 |

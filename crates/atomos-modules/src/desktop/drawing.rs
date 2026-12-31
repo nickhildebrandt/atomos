@@ -67,7 +67,7 @@ pub(super) fn drawing_laid(build: &mut Build<'_>) -> Result<(), Error> {
 /// starting an exited unit runs it. Its file outlasts the run
 /// (`RuntimeDirectoryPreserve=`), which a user of the moment may not keep
 /// (§12b): it runs as an account of its own.
-fn drawing_unit() -> Service {
+pub(super) fn drawing_unit() -> Service {
     let session = format!("{SESSION}.service");
     // No network: udev says over netlink that a card came, in the
     // machine's own network namespace alone; it tells systemd it is ready
