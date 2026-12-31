@@ -71,6 +71,10 @@ const ATTENDED: &str = "it asks the person at a terminal to vouch, which no scri
 const AFTER_BUILDS: &str =
     "it needs what a build made: its record, the SSH host authority, a key the project derives";
 
+/// Why an example that boots the image a build of the machine made is not
+/// run: `atomos test`'s of an image.
+const BUILT_IMAGE: &str = "it boots the image a build of the machine made";
+
 /// Why an example that works on a machine's own hardware, or on what an
 /// installed machine wrote, is not run.
 const MACHINE: &str = "it works on the hardware it runs on, or on what an installed machine wrote";
@@ -697,11 +701,20 @@ pub const EXAMPLES: &[(&str, &[Example])] = &[
     ),
     (
         "atomos test",
-        &[Example {
-            does: "Boot the machine's disk in a virtual machine and run its claims.",
-            line: "atomos test first-image.qcow2 --keys atomos.project.keys/first-image",
-            runs: Runs::Elsewhere(BUILDS),
-        }],
+        &[
+            Example {
+                does: "Boot the image a build of the machine first-image made in a virtual \
+                       machine, under Secure Boot by its project's keys, and run its claims.",
+                line: "atomos test first-image.efi --keys atomos.project.keys/first-image",
+                runs: Runs::Elsewhere(BUILT_IMAGE),
+            },
+            Example {
+                does: "Build the machine first-image from its configuration, boot it in a \
+                       virtual machine and run its claims.",
+                line: "atomos test first-image.atomos.yaml",
+                runs: Runs::Elsewhere(BUILDS),
+            },
+        ],
     ),
     (
         "atomos validate",
@@ -859,4 +872,86 @@ fn attached_under(command: Command, above: &[String]) -> Command {
         command = command.after_long_help(said(examples));
     }
     command
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::{Path, PathBuf};
+
+    /// Verifies: REQ-CLI-295. Technique: partition. Oracle: specification.
+    ///
+    /// The help's examples of `atomos test` name a file a build makes --
+    /// the image, its UKI -- and the configuration it is built from, each
+    /// of the project a reader of the manual makes (the example named
+    /// `first-image.qcow2`, which no build makes: realuse-r17-4): the
+    /// examples' operands read against the files of the build of the
+    /// manual's first listing's one machine, as the build names them
+    /// (`placing::Named`) for the machine its project and file declare.
+    #[test]
+    fn a_test_s_examples_name_the_image_a_build_makes_and_its_configuration() {
+        let listing = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../manual/listings/get-started/first-image");
+        let file = listing.join(atomos_config::project::FILE);
+        let source = std::fs::read_to_string(&file).expect("the listing's project");
+        let (project, _) =
+            crate::reading::project_read(&file, &file.display().to_string(), &source)
+                .expect("its project reads");
+        let [machine] = <&[_; 1]>::try_from(project.machines.as_slice())
+            .expect("the first listing's project has one machine");
+        let configuration = machine.file();
+        let config = atomos_config::recommended::alone(
+            &configuration,
+            machine.name.value.as_reference(),
+            &std::fs::read_to_string(listing.join(&configuration)).expect("its machine's file"),
+        )
+        .expect("its machine reads");
+        let built = crate::placing::Named::new(None, &config);
+        let operands: Vec<PathBuf> = super::of(&["atomos".to_owned(), "test".to_owned()])
+            .iter()
+            .map(|example| {
+                let words: Vec<&str> = example.line.split_whitespace().collect();
+                assert_eq!(words[..2], ["atomos", "test"], "{}", example.line);
+                PathBuf::from(words[2])
+            })
+            .collect();
+        assert_eq!(operands, [built.uki(), PathBuf::from(configuration)]);
+        // The image's keys, as a build lays them out.
+        let keys = format!(
+            "--keys {}/{}",
+            crate::material::beside(Path::new(atomos_config::project::FILE)).display(),
+            machine.name.value
+        );
+        assert!(
+            super::of(&["atomos".to_owned(), "test".to_owned()])[0]
+                .line
+                .ends_with(&keys),
+            "{keys}"
+        );
+    }
+
+    /// Verifies: REQ-CLI-295. Technique: partition, the examples run
+    /// elsewhere because they need what a build made. Oracle: the review's
+    /// finding (testbuiltimage review 2, finding 5) -- only `atomos test`'s
+    /// example of an image says it needs the image, by a reason of its own;
+    /// the reason the other examples share names what they need, and no
+    /// image they do not.
+    #[test]
+    fn only_a_test_s_example_of_an_image_says_it_needs_one() {
+        let mut theirs = 0;
+        for (command, examples) in super::EXAMPLES {
+            for example in *examples {
+                let super::Runs::Elsewhere(why) = example.runs else {
+                    continue;
+                };
+                if why == super::BUILT_IMAGE {
+                    assert_eq!(*command, "atomos test", "{}", example.line);
+                    assert!(example.line.contains(".efi"), "{}", example.line);
+                } else if why == super::AFTER_BUILDS {
+                    theirs += 1;
+                    assert!(!why.contains("image"), "{command}: {why}");
+                }
+            }
+        }
+        assert_eq!(theirs, 4, "the examples that share AFTER_BUILDS");
+    }
 }

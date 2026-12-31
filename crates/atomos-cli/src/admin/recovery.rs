@@ -583,8 +583,7 @@ fn typed_back(
 ) -> Result<Confirmed<ProjectRecoveryKey>, Error> {
     ceremony.written(started.elapsed())?;
     loop {
-        asking.ready(&[TYPED_BACK])?;
-        let typed = Asking::secret(TYPED_BACK)?;
+        let typed = asking.asked(TYPED_BACK)?;
         // Nothing typed -- the end of input, or Enter alone -- ends it: the
         // person stopped.
         anyhow::ensure!(
@@ -761,8 +760,7 @@ pub(crate) fn typed(
                 .with_context(|| format!("reading the recovery key from {}", file.display()))?,
         )
     } else {
-        asking.ready(&[TYPED])?;
-        Asking::secret(TYPED)?
+        asking.asked(TYPED)?
     };
     RecoveryKey::read(written.expose_secret(), scope, listed).context("reading the recovery key")
 }
@@ -1198,6 +1196,46 @@ mod tests {
             "{}",
             atomos_error::said(error.as_ref())
         );
+    }
+
+    /// Technique: partition, the two questions a recovery key's words are
+    /// asked by. Oracle: the review's finding (testbuiltimage review 2,
+    /// finding 3) -- one way a command asks a person a secret
+    /// (`Asking::asked`): each question asked through it, by its words, and
+    /// answered by whom the command's asker says. Nothing typed in reads as
+    /// no recovery key; nothing typed back ends the ceremony, the key void.
+    #[test]
+    fn the_recovery_key_s_words_are_asked_the_one_way_a_secret_is() {
+        use std::time::{Duration, Instant};
+
+        use atomos_recovery::{Ceremony, Unrooted};
+        use atomos_vault::administrator::PrivateKey;
+
+        use crate::vault::Asking;
+        use crate::vault::tests::{a_project_s_vault, answered_with_nothing, asked_so_far};
+        let asking = Asking::new(false).answered_by(answered_with_nothing);
+        let output = atomos_output::Output::new(false);
+        asked_so_far();
+        let listed = PrivateKey::generate()
+            .and_then(|key| key.public())
+            .expect("a public key");
+        let unread = super::typed(None, &asking, ("office", &listed))
+            .map(|_| ())
+            .expect_err("nothing typed");
+        let said = atomos_error::said(unread.as_ref());
+        assert!(said.starts_with("reading the recovery key"), "{said}");
+        assert_eq!(asked_so_far(), [super::TYPED]);
+        let (_at, project, _, _) = a_project_s_vault();
+        let before = super::read(&project).expect("the project");
+        let first = Unrooted::of(&super::Recorded::of(&before)).expect("no recovery key yet");
+        let mut ceremony = Ceremony::begin(&first, super::WORDS).expect("begun");
+        ceremony.show(Duration::ZERO);
+        let unmade = super::typed_back(ceremony, &Instant::now(), (&asking, &output))
+            .map(|_| ())
+            .expect_err("nothing typed back");
+        let said = atomos_error::said(unmade.as_ref());
+        assert!(said.starts_with("nothing was typed back"), "{said}");
+        assert_eq!(asked_so_far(), [super::TYPED_BACK]);
     }
 
     #[test]

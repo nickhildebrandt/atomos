@@ -19,9 +19,71 @@ use anyhow::{Context as _, Error};
 use atomos_config::schema::Config;
 use atomos_syscall_process::replacement::{Attributes, Existing, Replacement};
 
-/// What the name of a build's bill of materials ends with, beside its UKI:
-/// `gw.cdx.json`, CycloneDX's JSON.
-const BILL: &str = "cdx.json";
+/// A file one build writes, named after its stem by the ending
+/// [`File::ending`] says -- the one table of them, which the build names
+/// its files by and a file is known as one of a build's by.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum File {
+    /// The UKI: `gw.efi`.
+    Uki,
+    /// The system image, for a slot: `gw.root.raw`.
+    System,
+    /// Its verity partition: `gw.root-verity.raw`.
+    Verity,
+    /// The boot loader that starts it from its slot: `gw.loader.efi`.
+    Loader,
+    /// The record of the build: `gw.manifest.json`.
+    Record,
+    /// Its bill of materials, CycloneDX's JSON: `gw.cdx.json`.
+    Bill,
+    /// The container images of atomos's own services it packed, one
+    /// archive of their layout (roadmap M15.27): `gw.containers.tar`.
+    Containers,
+    /// The settings a single virtual machine's build derived:
+    /// `gw.derived.settings.yaml`.
+    Settings,
+}
+
+impl File {
+    /// Every file a build writes beside its UKI.
+    const BESIDE_THE_UKI: [Self; 7] = [
+        Self::System,
+        Self::Verity,
+        Self::Loader,
+        Self::Record,
+        Self::Bill,
+        Self::Containers,
+        Self::Settings,
+    ];
+
+    /// What its name ends with, after the stem and a dot.
+    const fn ending(self) -> &'static str {
+        match self {
+            Self::Uki => "efi",
+            Self::System => "root.raw",
+            Self::Verity => "root-verity.raw",
+            Self::Loader => "loader.efi",
+            Self::Record => "manifest.json",
+            Self::Bill => "cdx.json",
+            Self::Containers => "containers.tar",
+            Self::Settings => "derived.settings.yaml",
+        }
+    }
+
+    /// What it is of the build that wrote it, said after its name.
+    pub(crate) const fn what(self) -> &'static str {
+        match self {
+            Self::Uki => "the image this build made",
+            Self::System => "its root file system",
+            Self::Verity => "the hashes its root file system is verified by",
+            Self::Loader => "the boot loader that starts it from a disk",
+            Self::Record => "the record of its build",
+            Self::Bill => "its bill of materials",
+            Self::Containers => "the container images its build packed",
+            Self::Settings => "the settings its build derived for it",
+        }
+    }
+}
 
 /// The files of one build, named after one stem.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -41,48 +103,49 @@ impl Named {
         };
         let text = output.as_os_str().to_string_lossy();
         let stem = text
-            .strip_suffix(".efi")
+            .strip_suffix(File::Uki.ending())
+            .and_then(|stem| stem.strip_suffix('.'))
             .map_or_else(|| output.to_path_buf(), PathBuf::from);
         Self { stem }
     }
 
     /// The UKI.
     pub(crate) fn uki(&self) -> PathBuf {
-        self.ending("efi")
+        self.file(File::Uki)
     }
 
     /// The system image, for a slot: named for the Discoverable Partitions
     /// Specification's root partition it goes into.
     pub(crate) fn system(&self) -> PathBuf {
-        self.ending("root.raw")
+        self.file(File::System)
     }
 
     /// Its verity partition: the hash tree and the parity.
     pub(crate) fn verity(&self) -> PathBuf {
-        self.ending("root-verity.raw")
+        self.file(File::Verity)
     }
 
     /// The boot loader that starts it from its slot: systemd-boot, signed as
     /// the UKI is (decision 0061).
     pub(crate) fn loader(&self) -> PathBuf {
-        self.ending("loader.efi")
+        self.file(File::Loader)
     }
 
     /// The record of the build.
     pub(crate) fn record(&self) -> PathBuf {
-        self.ending("manifest.json")
+        self.file(File::Record)
     }
 
     /// Its bill of materials.
     pub(crate) fn sbom(&self) -> PathBuf {
-        self.ending(BILL)
+        self.file(File::Bill)
     }
 
     /// The layout of the container images of atomos's own services the
     /// build packed (roadmap M15.27): one tar archive, as a container
     /// runtime imports it.
     pub(crate) fn containers(&self) -> PathBuf {
-        self.ending("containers.tar")
+        self.file(File::Containers)
     }
 
     /// The bill of materials of the container image `name` the build
@@ -90,7 +153,12 @@ impl Named {
     /// one file's as the engine admits it, words of lowercase letters and
     /// digits ([`atomos_engine::containers::asked`]).
     pub(crate) fn container_bill(&self, name: &str) -> PathBuf {
-        self.ending(&format!("container-{name}.{BILL}"))
+        let mut image = self.stem.as_os_str().to_owned();
+        image.push(format!(".container-{name}"));
+        Self {
+            stem: PathBuf::from(image),
+        }
+        .file(File::Bill)
     }
 
     /// The files of the build whose bill of materials is at `bill` -- the
@@ -98,11 +166,31 @@ impl Named {
     /// named after the stem before its ending: none where it has another
     /// ending, and no build's files are named after it.
     pub(crate) fn of_the_bill(bill: &Path) -> Option<Self> {
-        let text = bill.to_str()?;
-        let stem = text.strip_suffix(BILL)?.strip_suffix('.')?;
-        let stem = (stem.rsplit_once(".container-"))
+        let Self { stem } = Self::named_as(bill, File::Bill)?;
+        let text = stem.to_str()?;
+        let stem = (text.rsplit_once(".container-"))
             .filter(|(_, image)| !image.contains('/'))
-            .map_or(stem, |(stem, _)| stem);
+            .map_or(text, |(stem, _)| stem);
+        (!stem.is_empty()).then(|| Self {
+            stem: PathBuf::from(stem),
+        })
+    }
+
+    /// The build whose file other than its UKI `path` is named as, and
+    /// which of its files: none for a name no build gives a file beside its
+    /// UKI -- the UKI's own among them, and an installed disk's.
+    pub(crate) fn beside_its_uki(path: &Path) -> Option<(Self, File)> {
+        File::BESIDE_THE_UKI
+            .into_iter()
+            .find_map(|file| Self::named_as(path, file).map(|named| (named, file)))
+    }
+
+    /// The files of the build that names `path` as its `file`, after the
+    /// stem before that file's ending: none where it has another ending, or
+    /// nothing before it.
+    fn named_as(path: &Path, file: File) -> Option<Self> {
+        let text = path.to_str()?;
+        let stem = text.strip_suffix(file.ending())?.strip_suffix('.')?;
         (!stem.is_empty()).then(|| Self {
             stem: PathBuf::from(stem),
         })
@@ -114,13 +202,14 @@ impl Named {
     /// `<machine>.settings.yaml` -- so that the build replaces no such file
     /// and takes its own away where it derives none.
     pub(crate) fn settings(&self) -> PathBuf {
-        self.ending("derived.settings.yaml")
+        self.file(File::Settings)
     }
 
-    fn ending(&self, ending: &str) -> PathBuf {
+    /// Its `file`: the stem, a dot and the file's ending.
+    fn file(&self, file: File) -> PathBuf {
         let mut name = self.stem.as_os_str().to_owned();
         name.push(".");
-        name.push(ending);
+        name.push(file.ending());
         PathBuf::from(name)
     }
 
@@ -363,6 +452,45 @@ mod tests {
                 &several
             ))
         );
+    }
+
+    /// Verifies: REQ-CLI-296. Technique: decision-table. Oracle: relation.
+    ///
+    /// A file a build writes beside its UKI is known as that file of that
+    /// build by the one table the build names its files by
+    /// (realuse-r17-4): every file of a build, and names that are none --
+    /// the UKI, an installed disk, a configuration, an ending alone, an
+    /// ending without its dot. The relation: each name `Named::new` gives
+    /// the build of `out/laptop.efi` is read back as that build's file.
+    #[test]
+    fn a_file_beside_a_uki_is_known_by_the_name_the_build_gives_it() {
+        let several = config("target: vm\n");
+        let built = Named::new(Some(Path::new("out/laptop.efi")), &several);
+        for (path, file) in [
+            (built.system(), super::File::System),
+            (built.verity(), super::File::Verity),
+            (built.loader(), super::File::Loader),
+            (built.record(), super::File::Record),
+            (built.sbom(), super::File::Bill),
+            (built.containers(), super::File::Containers),
+            (built.settings(), super::File::Settings),
+        ] {
+            assert_eq!(
+                Named::beside_its_uki(&path),
+                Some((built.clone(), file)),
+                "{}",
+                path.display()
+            );
+        }
+        for none in [
+            built.uki(),
+            Path::new("out/laptop.img").to_path_buf(),
+            Path::new("laptop.atomos.yaml").to_path_buf(),
+            Path::new(".root.raw").to_path_buf(),
+            Path::new("laptoproot.raw").to_path_buf(),
+        ] {
+            assert_eq!(Named::beside_its_uki(&none), None, "{}", none.display());
+        }
     }
 
     #[test]

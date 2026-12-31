@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context as _, Error, anyhow, bail};
 use atomos_config::schema::secret_floor::{SAE_PASSPHRASE, SecretField, TSIG_SECRET};
 use atomos_config::schema::vault::Unlock;
+use atomos_output::Output;
 use atomos_secret::SecretBox;
 
 use super::{Asked, Beside, Besides, Carried, Shadow, VaultCopy, plan, qemu};
@@ -371,7 +372,9 @@ fn lent(
 }
 
 /// The vault the test opens for the image (Q-170), where the image opens one
-/// at boot, from the vault named for it, opened with its passphrase: a copy
+/// at boot, from the vault named for it, opened as [`crate::vault::as_written`]
+/// opens it -- the project's by the administrator's key, a machine's own
+/// by its passphrase -- and what opening it says, said on `output`: a copy
 /// sealed under one of the run's own, which the image made for the test
 /// carries; or, for an image fitted for a test already, which carries the
 /// vault it was built with itself, that vault as it is written and its own
@@ -384,11 +387,15 @@ fn lent(
 pub(super) fn copied(
     asked: &Asked<'_>,
     carried: &Carried,
-    display: &str,
+    (display, output): (&str, &Output),
 ) -> Result<Option<Shadow>, Error> {
+    let image = said_to_be(&carried.image.uki);
     let shadow = carried
         .vault
-        .map(|way| shadow(asked, (way, carried.fitted), display))
+        .map(|way| {
+            let image = (way, carried.fitted, image.as_deref());
+            shadow(asked, image, (display, output))
+        })
         .transpose()?;
     if let Some(aerial) = carried.radios.first() {
         if shadow.is_none() {
@@ -410,12 +417,25 @@ pub(super) fn copied(
     Ok(shadow)
 }
 
-/// [`copied`]'s vault, of an image whose vault opens `way` and which is
-/// `fitted` for a test already or not.
+/// The machine the image whose UKI is `uki` says it is: the `IMAGE_ID` of
+/// its signed `.osrel`, as the build wrote it, read by the one reader of an
+/// `os-release` ([`atomos_init::slot::field`]). None where it says none.
+fn said_to_be(uki: &[u8]) -> Option<String> {
+    let release = atomos_image::uki::carried(uki, atomos_image::uki::Section::OsRelease).ok()?;
+    atomos_init::slot::field(std::str::from_utf8(release).ok()?, "IMAGE_ID").map(str::to_owned)
+}
+
+/// [`copied`]'s vault, of an image whose vault opens `way`, which is
+/// `fitted` for a test already or not and says it is the machine `image`
+/// ([`said_to_be`]): of the vault it was built with, named -- the
+/// project's, of which the machine's keys directory says whose vault it
+/// keeps the image's, held to the machine the image says it is
+/// ([`crate::vault::as_written`]) -- and refused where none is, naming the
+/// project's vault beside the project's keys directory the image's lies in.
 fn shadow(
     asked: &Asked<'_>,
-    (way, fitted): (Unlock, bool),
-    display: &str,
+    (way, fitted, image): (Unlock, bool, Option<&str>),
+    (display, output): (&str, &Output),
 ) -> Result<Shadow, Error> {
     let Some(built_with) = asked.vault else {
         let how = if fitted {
@@ -423,17 +443,29 @@ fn shadow(
         } else {
             "a test opens a copy of it under a passphrase of its own"
         };
+        let vault = asked
+            .project_keys
+            .and_then(crate::vault::of_the_project_keys)
+            .map_or_else(|| "<file>".to_owned(), |vault| vault.display().to_string());
         bail!(
-            "{display} opens its vault at boot by its {}, and {how}: name the vault it was \
-             built with, --vault <file>, or test the configuration it is beside",
+            "{display} opens its vault at boot by its {}, and {how}: name the vault it was built \
+             with -- the project's, --vault {vault}, from which your administrator key opens the \
+             machine's, or the machine's own in a file of its own -- or test the configuration \
+             it is beside",
             way.word()
         );
     };
+    let of = (
+        built_with,
+        asked.opened,
+        asked.building.keys.map(PathBuf::as_path),
+        image,
+    );
     let (written, passphrase, vault) = if fitted {
-        crate::vault::as_written(built_with, asked.opened, asked.asking)
+        crate::vault::as_written(of, asked.asking, output)
             .with_context(|| format!("{display}: the vault it carries"))?
     } else {
-        crate::vault::shadow(built_with, asked.opened, asked.asking)
+        crate::vault::shadow(of, asked.asking, output)
             .with_context(|| format!("{display}: the test's copy of its vault"))?
     };
     Ok(Shadow {
@@ -827,6 +859,15 @@ mod tests {
         }
     }
 
+    /// `copied` of the image `carried`, called gw, what its opening says
+    /// said where no test reads it.
+    fn copied_gw(
+        asked: &super::Asked<'_>,
+        carried: &super::Carried,
+    ) -> Result<Option<super::Shadow>, anyhow::Error> {
+        super::copied(asked, carried, ("gw", &atomos_output::Output::new(false)))
+    }
+
     /// What `copied` refused with, said; a copy where it was to refuse is
     /// the test's failure.
     fn refused(copied: Result<Option<super::Shadow>, anyhow::Error>) -> String {
@@ -865,31 +906,28 @@ mod tests {
         let mut carried = super::super::tests::wired("", "", Vec::new());
         let plainly = crate::testing::tests::asked_plainly(&asking);
         // No vault opened at boot: no copy.
-        assert!(
-            super::copied(&plainly, &carried, "gw")
-                .expect("none")
-                .is_none()
-        );
+        assert!(copied_gw(&plainly, &carried).expect("none").is_none());
         carried.vault = Some(Unlock::Hypervisor);
         assert_eq!(
-            refused(super::copied(&plainly, &carried, "gw")),
+            refused(copied_gw(&plainly, &carried)),
             "gw opens its vault at boot by its hypervisor, and a test opens a copy of it under a \
-             passphrase of its own: name the vault it was built with, --vault <file>, or test the \
-             configuration it is beside"
+             passphrase of its own: name the vault it was built with -- the project's, --vault \
+             <file>, from which your administrator key opens the machine's, or the machine's own \
+             in a file of its own -- or test the configuration it is beside"
         );
         let mut asked = plainly;
         asked.vault = Some(crate::vault::BuiltWith::File(&built_with));
         asked.opened = Some(&wrong);
-        let unopened = refused(super::copied(&asked, &carried, "gw"));
+        let unopened = refused(copied_gw(&asked, &carried));
         assert!(
             unopened.starts_with(&format!(
-                "gw: the test's copy of its vault: opening {}",
+                "gw: the test's copy of its vault: opening the vault at {}",
                 built_with.display()
             )),
             "{unopened}"
         );
         asked.opened = Some(&passphrase);
-        let shadow = super::copied(&asked, &carried, "gw")
+        let shadow = copied_gw(&asked, &carried)
             .expect("copied")
             .expect("a copy");
         assert_eq!(shadow.way, Unlock::Hypervisor);
@@ -923,10 +961,11 @@ mod tests {
         carried.fitted = true;
         let unnamed = crate::testing::tests::asked_plainly(&asking);
         assert_eq!(
-            refused(super::copied(&unnamed, &carried, "gw")),
+            refused(copied_gw(&unnamed, &carried)),
             "gw opens its vault at boot by its hypervisor, and a test hands it what opens the \
-             vault it was built with, which it carries: name the vault it was built with, \
-             --vault <file>, or test the configuration it is beside"
+             vault it was built with, which it carries: name the vault it was built with -- the \
+             project's, --vault <file>, from which your administrator key opens the machine's, or \
+             the machine's own in a file of its own -- or test the configuration it is beside"
         );
         carried.radios = vec![super::plan::Aerial {
             radio: atomos_config::expectations::wire::Radio {
@@ -939,7 +978,7 @@ mod tests {
             wire: "52:54:00:00:00:04".to_owned(),
         }];
         assert_eq!(
-            refused(super::copied(&asked, &carried, "gw")),
+            refused(copied_gw(&asked, &carried)),
             "gw joins the WLAN wlan, whose access point the test lays only into an image it \
              makes for a test, and this one is fitted for a test already: test the image as it \
              ships, or its configuration"
@@ -948,9 +987,131 @@ mod tests {
         // test opens holds its passphrase.
         carried.vault = None;
         assert_eq!(
-            refused(super::copied(&asked, &carried, "gw")),
+            refused(copied_gw(&asked, &carried)),
             "gw joins the WLAN wlan, whose passphrase is in a vault the test does not open: the \
              image opens none at boot"
+        );
+    }
+
+    /// Verifies: REQ-VAULT-361. Technique: partition. Oracle: specification.
+    ///
+    /// An image of a project's machine, whatever way its vault opens at
+    /// boot (a TPM's too), is tested with the vault the project's vault
+    /// keeps for it, opened with the administrator's key, its passphrase
+    /// never asked; unnamed, the refusal names the project's vault beside
+    /// the project's keys directory (realuse-r17-4). The partitions: each
+    /// way a vault opens at boot, fitted for a test already or not. The
+    /// expected vault and passphrase are those the build's own
+    /// `of_the_machine` kept: the copy opens by the run's passphrase alone,
+    /// and an image fitted already is handed the build's.
+    #[test]
+    fn an_image_of_a_project_s_machine_is_tested_with_its_vault_from_the_project_s() {
+        use atomos_config::schema::vault::Unlock;
+
+        let (at, project, asking, _) = crate::vault::tests::a_project_s_vault();
+        let built = crate::vault::of_the_machine(
+            &crate::vault::tests::as_read(&project),
+            &asking,
+            "gw",
+            &crate::vault::tests::wanted(&["pppoe-isp"]),
+        )
+        .expect("built");
+        let vault = crate::vault::beside(&project);
+        let project_keys = at.path().join("atomos.project.keys");
+        let keys = project_keys.join("gw");
+        let mut carried = super::super::tests::wired("", "", Vec::new());
+        carried.vault = Some(Unlock::Tpm);
+        let mut asked = crate::testing::tests::asked_plainly(&asking);
+        asked.project_keys = Some(project_keys.as_path());
+        assert_eq!(
+            refused(copied_gw(&asked, &carried)),
+            format!(
+                "gw opens its vault at boot by its tpm, and a test opens a copy of it under a \
+                 passphrase of its own: name the vault it was built with -- the project's, \
+                 --vault {}, from which your administrator key opens the machine's, or the \
+                 machine's own in a file of its own -- or test the configuration it is beside",
+                std::fs::canonicalize(&project_keys)
+                    .expect("the project's keys")
+                    .with_file_name("atomos.project.vault")
+                    .display()
+            )
+        );
+        asked.vault = Some(crate::vault::BuiltWith::File(&vault));
+        asked.building.keys = Some(&keys);
+        for way in [Unlock::Hypervisor, Unlock::Passphrase, Unlock::Tpm] {
+            carried.vault = Some(way);
+            carried.fitted = false;
+            let shadow = copied_gw(&asked, &carried)
+                .expect("copied")
+                .expect("a copy");
+            assert_eq!(shadow.way, way);
+            assert_eq!(
+                shadow.vault.get("pppoe-isp").expect("held").expose_secret(),
+                b"line"
+            );
+            assert!(
+                atomos_vault::Vault::open(&shadow.copy.written, &shadow.copy.passphrase).is_ok()
+            );
+            assert!(atomos_vault::Vault::open(&shadow.copy.written, &built.passphrase).is_err());
+            carried.fitted = true;
+            let fitted = copied_gw(&asked, &carried)
+                .expect("opened")
+                .expect("what it carries");
+            assert_eq!(fitted.copy.written, built.written);
+            assert_eq!(
+                fitted.copy.passphrase.expose_secret(),
+                built.passphrase.expose_secret()
+            );
+        }
+    }
+
+    /// Verifies: REQ-VAULT-361. Technique: partition. Oracle: the review's
+    /// scenario (testbuiltimage review 2, finding 2).
+    ///
+    /// An image of one machine of a project, tested with the keys directory
+    /// of another -- the project's db certificate above both boots it --
+    /// is refused before its vault is opened, by the machine its own signed
+    /// `os-release` says it is (`IMAGE_ID`); the image of the machine whose
+    /// keys are named is handed that machine's vault.
+    #[test]
+    fn an_image_is_handed_only_the_vault_of_the_machine_it_says_it_is() {
+        use atomos_config::schema::vault::Unlock;
+
+        use crate::testing::enrolling::tests::an_image_released;
+        let (at, project, asking, _) = crate::vault::tests::a_project_s_vault();
+        crate::vault::of_the_machine(
+            &crate::vault::tests::as_read(&project),
+            &asking,
+            "gw",
+            &crate::vault::tests::wanted(&["pppoe-isp"]),
+        )
+        .expect("built");
+        let vault = crate::vault::beside(&project);
+        let project_keys = at.path().join("atomos.project.keys");
+        let keys = project_keys.join("gw");
+        let mut asked = crate::testing::tests::asked_plainly(&asking);
+        asked.vault = Some(crate::vault::BuiltWith::File(&vault));
+        asked.building.keys = Some(&keys);
+        let mut carried = super::super::tests::wired("", "", Vec::new());
+        carried.vault = Some(Unlock::Hypervisor);
+        carried.image.uki = an_image_released("ID=atomos\nIMAGE_ID=laptop\n", "");
+        assert_eq!(
+            refused(copied_gw(&asked, &carried)),
+            format!(
+                "gw: the test's copy of its vault: --keys names {}, the keys directory of gw, and \
+                 the image is laptop, as it says itself (its IMAGE_ID): laptop's vault is not \
+                 gw's. Name its own keys directory, {}",
+                keys.display(),
+                project_keys.join("laptop").display()
+            )
+        );
+        carried.image.uki = an_image_released("ID=atomos\nIMAGE_ID=gw\n", "");
+        let shadow = copied_gw(&asked, &carried)
+            .expect("copied")
+            .expect("a copy");
+        assert_eq!(
+            shadow.vault.get("pppoe-isp").expect("held").expose_secret(),
+            b"line"
         );
     }
 
@@ -1001,7 +1162,7 @@ mod tests {
         let read = |file: &Path| std::fs::read_to_string(file).expect("handed");
         for way in [Unlock::Hypervisor, Unlock::Passphrase, Unlock::Tpm] {
             carried.vault = Some(way);
-            let shadow = super::copied(&asked, &carried, "gw")
+            let shadow = copied_gw(&asked, &carried)
                 .expect("opened")
                 .expect("what it carries");
             // The vault it carries as it is written, never a copy sealed

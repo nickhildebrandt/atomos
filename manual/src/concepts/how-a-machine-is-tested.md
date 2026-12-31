@@ -33,6 +33,14 @@ disk in either sector size. A VMDK descriptor holds no disk, so it is
 refused, and the refusal says to give the raw file it names instead. A
 disk's format is what the file holds, never what its name ends in.
 
+Of the files a build writes, the test takes the unified kernel image,
+`<machine>.efi`. The others beside it -- the system `<machine>.root.raw`,
+its verity hashes, the boot loader, the build record, the bill of
+materials, the archive of the container images it packed and the
+settings a build derived -- are no image. Given one of
+them while the `.efi` of the same build lies beside it, `atomos test`
+refuses before it reads anything and names the `.efi`.
+
 Every image is held to the build record beside it, `<image>.manifest.json`:
 the one its build writes, or the one `atomos install` lays beside a disk
 that is a file. The record says which libraries the test's daemon is
@@ -351,14 +359,38 @@ carries.
 
 ### A vault opened at boot
 
-An image whose vault opens at boot, by its hypervisor or by a person at its
-console, is tested with a copy of its vault. The test opens the vault the
-image was built with -- the one beside the configuration, or the one
-`--vault` names for an image -- with its passphrase, asked for once, or
-read from standard input under `--yes`. It seals the copy again under a
-passphrase of the run's own. The master key stays the same, so the copy
-holds the same entries and the same key the device vault is
-wrapped with, under another wrapping.
+An image whose vault opens at boot, by its hypervisor, its TPM or a
+person at its console, is tested with a copy of its vault. The test opens
+the vault the image was built with. For a configuration, that is the
+machine's own vault its build made from the project's vault, and
+`--vault` is refused. For an image, `--vault` names it:
+
+- **The project's vault**, `atomos.project.vault`. A build keeps each
+  machine's own vault and its passphrase in the project's vault, under
+  `machines/<machine>/vault` and `machines/<machine>/passphrase`, and
+  nobody is told that passphrase. The test opens both with your
+  administrator key, as the build does, and asks only for your key's
+  passphrase. Before it asks, it says which secret your key opens, by
+  the name the project's vault keeps it under:
+  `machines/laptop/passphrase` for the machine `laptop`. The machine is
+  the one whose keys directory `--keys` names, so a test of `laptop.efi`
+  reads
+  `atomos test laptop.efi --keys atomos.project.keys/laptop --vault
+  atomos.project.vault`. The image says which machine it is, in its own
+  signed `os-release`; where `--keys` names another machine's keys
+  directory, the test refuses before it asks anything, and names both
+  machines. Where no build of the machine kept its vault there, the test
+  says so and names the way that works without one: `atomos test` of the
+  machine's configuration. `atomos test --field-version` opens a
+  machine's vault from the project's vault the same way.
+- **A machine's vault in a file of its own**, as `atomos vault show
+  <project> machines/<machine>/vault --reveal` prints it. The test asks
+  for the passphrase of that file.
+
+What is asked is read from standard input under `--yes`. The test seals
+the copy again under a passphrase of the run's own. The master key stays
+the same, so the copy holds the same entries and the same key the device
+vault is wrapped with, under another wrapping.
 
 The copy is laid over the vault the image carries, in the test's archive.
 The machine is handed the run's passphrase as its hypervisor would hand it

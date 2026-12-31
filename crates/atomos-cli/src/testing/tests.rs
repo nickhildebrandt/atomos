@@ -111,6 +111,71 @@ fn an_image_s_project_keys_are_the_directory_its_machine_s_keys_lie_in() {
     assert_eq!(of(None), None);
 }
 
+/// Verifies: REQ-CLI-296. Technique: decision-table. Oracle: specification.
+///
+/// A file a build wrote beside its UKI is refused naming the UKI, the
+/// image the test boots, and saying what the file given is; any other file
+/// is read as it is (realuse-r17-4): every file of a build, its UKI there
+/// or not, and files no build writes beside one. The expected words are
+/// the brief's, "test laptop.efi, the image this build made;
+/// laptop.root.raw is its root file system", each file named as the build
+/// names it (`placing::Named`).
+#[test]
+fn a_file_a_build_wrote_beside_its_image_is_refused_naming_the_image() {
+    use crate::placing::File;
+    let at = tempfile::Builder::new()
+        .prefix("atomos-cli-beside-")
+        .tempdir()
+        .expect("a directory of the test's own");
+    let output = at.path().join("laptop.efi");
+    let named = crate::placing::Named::new(
+        Some(output.as_path()),
+        &atomos_config::recommended::alone("laptop.atomos.yaml", "laptop", "target: vm\n")
+            .expect("a configuration"),
+    );
+    let files = [
+        (named.system(), File::System),
+        (named.verity(), File::Verity),
+        (named.loader(), File::Loader),
+        (named.record(), File::Record),
+        (named.sbom(), File::Bill),
+        (named.containers(), File::Containers),
+        (named.settings(), File::Settings),
+    ];
+    for (file, _) in &files {
+        std::fs::write(file, b"written by a build").expect("written");
+    }
+    // Its UKI not beside them: each is read as it is.
+    for (file, _) in &files {
+        super::beside_its_uki(file).expect("read as it is");
+    }
+    std::fs::write(named.uki(), b"MZ").expect("the UKI");
+    let uki = named.uki().display().to_string();
+    for (file, which) in &files {
+        let refused = super::beside_its_uki(file).expect_err("refused");
+        assert_eq!(
+            atomos_error::said(refused.as_ref()),
+            format!(
+                "test {uki}, the image this build made; {} is {}",
+                file.display(),
+                which.what()
+            )
+        );
+    }
+    let system = super::beside_its_uki(&named.system()).expect_err("refused");
+    assert!(
+        atomos_error::said(system.as_ref()).ends_with("laptop.root.raw is its root file system"),
+        "{}",
+        atomos_error::said(system.as_ref())
+    );
+    // The UKI itself, an installed disk and a configuration: read as they are.
+    for other in ["laptop.efi", "laptop.img", "laptop.atomos.yaml"] {
+        let other = at.path().join(other);
+        std::fs::write(&other, b"bytes").expect("written");
+        super::beside_its_uki(&other).expect("read as it is");
+    }
+}
+
 #[test]
 fn every_machine_of_a_test_is_given_its_own_disks_for_its_mounts_and_pools() {
     // PF-1: a neighbour with a pool waited a minute at boot for the
