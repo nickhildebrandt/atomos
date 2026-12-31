@@ -6,18 +6,26 @@
 
 use atomos_program_manifest::{Helpers, Network, ProgramManifest, SystemCalls};
 
-use super::super::{Check, Expectation, Level, Origin, refusing_a_call};
+use super::super::{Check, Expectation, Level, Origin, a_filter_s_end, refusing_a_call};
 
 /// The two layers of a helper's confinement that only the kernel lays
 /// (decision 0139), asked of the running kernel by a process as a helper is
 /// one: of a user of its own that holds no capability, under
 /// `no_new_privs`, in a transient unit of a name of its own for each run --
-/// `atomos-testd confinement`. That
-/// the kernel speaks Landlock ABI 6 or later, which a kernel built or
-/// started without Landlock does not answer at all; and that such a
-/// process installs a seccomp filter. Every image, desktop or not: the
-/// kernel is the same, and per-app confinement (roadmap M22.3) stands on
-/// the same two.
+/// `atomos-testd confinement`. That the kernel speaks Landlock ABI 6 or
+/// later, which a kernel built or started without Landlock does not answer
+/// at all, and refuses a directory to a child under the domain a helper
+/// lays; and that a child under a helper's filter -- laid by
+/// atomos-confinement's own functions, `mmap` on its list -- is ended by
+/// `SIGSYS` at a call off its list and at a file mapped to be run, while
+/// new memory mapped to be read and written runs (decision 0139 as amended
+/// 2026-12-30, REQ-PERM-293). Memory made runnable after it was mapped
+/// (`mprotect`) is refused by the same filter but not yet asked here,
+/// until the owner grants `mprotect(2)` its place (mpr-1). The two ends
+/// the seccomp question makes of its child are refusals the kernel
+/// records, and the claim declares them ([`provoked`]). Every image,
+/// desktop or not: the kernel is the same, and per-app confinement
+/// (roadmap M22.3) stands on the same two.
 ///
 /// Neither can be taken from a running kernel -- Landlock is started with
 /// it, seccomp built into it -- so the breaker takes the call from the
@@ -46,21 +54,44 @@ pub(super) fn helper_layers() -> Vec<Expectation> {
             id: format!("hardening:confinement/{layer}"),
             level: Level::Three,
             origin: Origin::defaulted("hardening"),
-            check: Check::CommandSucceeds {
-                argv: vec![
-                    "sh".to_owned(),
-                    "-c".to_owned(),
-                    format!(
-                        "exec systemd-run --quiet --wait --pipe --collect \
-                         --unit={prefix}$$.service --property=DynamicUser=yes \
-                         {testd} confinement {layer}",
-                        testd = super::super::reading::TESTD,
-                    ),
-                ],
-            },
+            check: provoked(
+                layer,
+                Check::CommandSucceeds {
+                    argv: vec![
+                        "sh".to_owned(),
+                        "-c".to_owned(),
+                        format!(
+                            "exec systemd-run --quiet --wait --pipe --collect \
+                             --unit={prefix}$$.service --property=DynamicUser=yes \
+                             {testd} confinement {layer}",
+                            testd = super::super::reading::TESTD,
+                        ),
+                    ],
+                },
+            ),
         }
     })
     .collect()
+}
+
+/// `claim`, `atomos-testd confinement <layer>` asked, with the refusals
+/// its question of `layer` provokes on purpose declared around it
+/// ([`Check::Provoking`]), so that `hardening:nothing_refused` counts them
+/// for nothing: the seccomp question's child is ended by its filter at a
+/// call off its list, `gettid`, and at its program mapped to be run,
+/// `mmap` -- two ends the kernel records, whatever the filter asked.
+/// Landlock's question declares none: the image's kernel, Debian's 6.12,
+/// records no refusal of Landlock's.
+fn provoked(layer: &str, claim: Check) -> Check {
+    let ended_at: &[&str] = if layer == "seccomp" {
+        &["gettid", "mmap"]
+    } else {
+        &[]
+    };
+    ended_at.iter().fold(claim, |claim, call| Check::Provoking {
+        provoked: a_filter_s_end(call),
+        claim: Box::new(claim),
+    })
 }
 
 /// The program whose walls [`confined_helpers`] runs a helper under: one
@@ -159,7 +190,7 @@ pub(super) fn confined_helpers() -> Vec<Expectation> {
                 id: format!("hardening:confined_helpers/{layer}"),
                 level: Level::Three,
                 origin: Origin::defaulted("hardening"),
-                check: Check::CommandSucceeds { argv },
+                check: provoked(layer, Check::CommandSucceeds { argv }),
             }
         })
         .collect()
