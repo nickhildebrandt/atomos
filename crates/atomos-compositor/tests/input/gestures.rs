@@ -5,6 +5,7 @@
 //! surface under the pointer alone, the desktop's own swipes by none, and a
 //! gesture whose surface goes ended, cancelled.
 
+use atomos_compositor::desktop::Fingers;
 use atomos_compositor::input::Event;
 use atomos_wayland::seat::{Gesture, GestureUpdate};
 use atomos_wayland_protocols::pointer_gestures::client::{
@@ -56,9 +57,16 @@ fn played(world: &mut World, gesture: Gesture, fingers: u32) {
         Gesture::Hold => None,
     };
     if let Some(update) = update {
+        // A swipe's fingers moved as its centre did, a little across.
+        let fingers = matches!(gesture, Gesture::Swipe).then_some(Fingers {
+            dx: 4.0,
+            dy: -1.5,
+            natural: true,
+        });
         world.input(Event::GestureUpdate {
             time_us: world.now_us(),
             update,
+            fingers,
         });
     }
     world.input(Event::GestureEnd {
@@ -131,6 +139,7 @@ fn a_gesture_reaches_the_surface_under_the_pointer_and_never_another_client() {
             scale: 2.0,
             rotation: 0.0,
         },
+        fingers: None,
     });
     world.input(Event::GestureEnd {
         time_us: world.now_us(),
@@ -188,6 +197,7 @@ fn a_window_gone_mid_gesture_with_nothing_under_the_pointer_ends_it_cancelled() 
             scale: 2.0,
             rotation: 0.0,
         },
+        fingers: None,
     });
     world.input(Event::GestureEnd {
         time_us: world.now_us(),
@@ -216,8 +226,8 @@ fn a_swipe_of_three_fingers_or_more_is_the_desktop_s_and_reaches_no_client() {
     let window = world.shown(200, 160, RED);
     world.point(70.0, 50.0);
     world.told.take_heard();
-    // Three and four fingers: the desktop's swipes (roadmap M22.7's, not
-    // built yet), told to no client, from their begin to their end.
+    // Three and four fingers: the desktop's swipes (roadmap M22.7's), told
+    // to no client, from their begin to their end.
     for fingers in [3, 4] {
         played(&mut world, Gesture::Swipe, fingers);
     }
