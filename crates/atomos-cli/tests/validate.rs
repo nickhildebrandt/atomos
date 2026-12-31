@@ -158,7 +158,7 @@ fn the_worked_example_validates() {
     );
     let stdout = String::from_utf8_lossy(&out.stdout);
     assert!(stdout.contains("Configuration valid"), "{stdout}");
-    assert!(stdout.contains("\u{2502} Expectations  531"), "{stdout}");
+    assert!(stdout.contains("\u{2502} Expectations  533"), "{stdout}");
 }
 
 /// Every example under `examples/` and the reference project, as a person
