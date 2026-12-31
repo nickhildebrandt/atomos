@@ -7,14 +7,19 @@ use atomos_tss2::{Context, Object, SessionKind, Transmission, session};
 use super::{Error, refused, response};
 
 /// Which TPM is asked. Never taken from the environment: a program says
-/// which, and a machine's program says [`Device::Kernel`].
+/// which, and a machine's program says [`Device::Kernel`], the one a build
+/// without the tests' feature `tpm-emulator` has.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Device {
     /// The kernel's resource manager in front of the machine's TPM,
     /// `/dev/tpmrm0`: what every program of an image asks.
     Kernel,
     /// `swtpm` serving on the loopback address at `port`, its control
-    /// channel at the next: what a test asks, a TPM of its own.
+    /// channel at the next: what a test asks, a TPM of its own. Behind the
+    /// feature `tpm-emulator`, which only the tests' dependencies turn on
+    /// (C-CRYPTO-3's `testing-only`), so that no shipped program holds a
+    /// way to a TPM on a network port.
+    #[cfg(feature = "tpm-emulator")]
     Emulator {
         /// The port its commands are sent to.
         port: u16,
@@ -29,6 +34,7 @@ impl Device {
     fn transmission(self) -> Transmission {
         match self {
             Self::Kernel => Transmission::Device(Self::KERNEL.to_owned()),
+            #[cfg(feature = "tpm-emulator")]
             Self::Emulator { port } => Transmission::Swtpm {
                 host: "127.0.0.1".to_owned(),
                 port,
@@ -41,6 +47,7 @@ impl std::fmt::Display for Device {
     fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Kernel => out.write_str(Self::KERNEL),
+            #[cfg(feature = "tpm-emulator")]
             Self::Emulator { port } => write!(out, "the emulator on 127.0.0.1:{port}"),
         }
     }
@@ -222,8 +229,15 @@ mod tests {
 
     /// Verifies: REQ-TPM-6. Technique: partition. Oracle: specification.
     #[test]
-    fn a_device_is_said_as_where_it_is_asked() {
+    fn the_kernel_s_device_is_said_by_its_path() {
         assert_eq!(Device::Kernel.to_string(), "/dev/tpmrm0");
+    }
+
+    /// Verifies: REQ-TPM-6. Technique: partition -- a test's own TPM, said
+    /// by the loopback address it is asked at. Oracle: specification.
+    #[cfg(feature = "tpm-emulator")]
+    #[test]
+    fn the_emulator_is_said_by_its_loopback_address() {
         assert_eq!(
             Device::Emulator { port: 2321 }.to_string(),
             "the emulator on 127.0.0.1:2321"

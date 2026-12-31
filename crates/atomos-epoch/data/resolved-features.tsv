@@ -8,7 +8,7 @@
 # its tests' dependencies, the release -- every program of release-set.tsv
 # beside this file, built in one cargo invocation -- and each program whose
 # build works out a cache epoch.
-inputs	6fe6b44bff355fcb
+inputs	ff13307e564e904d
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -725,8 +725,8 @@ workspace-tests	atomos-connection-table 0.1.0	-
 workspace-tests	atomos-console 0.1.0	-
 workspace-tests	atomos-console-host 0.1.0	-
 workspace-tests	atomos-console-model 0.1.0	-
-workspace-tests	atomos-cryptography 0.1.0	audit,tpm
-workspace-tests	atomos-cryptography 0.1.0	tpm
+workspace-tests	atomos-cryptography 0.1.0	audit,tpm,tpm-emulator
+workspace-tests	atomos-cryptography 0.1.0	tpm,tpm-emulator
 workspace-tests	atomos-cyclonedx 0.1.0	-
 workspace-tests	atomos-cyclonedx-form 0.1.0	-
 workspace-tests	atomos-database-terms 0.1.0	-
@@ -978,7 +978,7 @@ workspace-tests	atomos-tpm-model 0.1.0	-
 workspace-tests	atomos-tree-digest 0.1.0	-
 workspace-tests	atomos-trial-generator 0.1.0	-
 workspace-tests	atomos-trusted-list 0.1.0	-
-workspace-tests	atomos-tss2 0.1.0	-
+workspace-tests	atomos-tss2 0.1.0	tpm-emulator
 workspace-tests	atomos-tsv 0.1.0	-
 workspace-tests	atomos-tui 0.1.0	-
 workspace-tests	atomos-unbound-control 0.1.0	-
