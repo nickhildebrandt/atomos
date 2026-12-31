@@ -26,6 +26,8 @@ integrity, as input from outside a trust boundary (CONTRIBUTING §7a rule
 | REQ-SCENE-9 | The scene shall hold each node's drawing as a fragment with its bounds that draws its children's fragments by reference, so that one node's fragment is replaced while every other is kept. | [0393](../decisions/0393-atomos-s-own-user-interface-library-replaces-gtk-libadwaita-and-glib.md) | in force | functional.correctness | major | test: state-transition, partition |
 | REQ-SCENE-10 | If a fragment would draw a node a second time, draw a node that draws it, draw the root or a node without a fragment, or hold a layer's key another holds, then the scene shall refuse it and stay as it was. | [0393](../decisions/0393-atomos-s-own-user-interface-library-replaces-gtk-libadwaita-and-glib.md) | in force | reliability.fault-tolerance | major | test: decision-table, state-transition, partition |
 | REQ-SCENE-11 | The writer shall write the drawing strand's list window of 200 rows in at most 65,536 bytes, on any machine. | [0393](../decisions/0393-atomos-s-own-user-interface-library-replaces-gtk-libadwaita-and-glib.md) | in force | performance.resource-utilisation | major | test: scenario, boundary |
+| REQ-SCENE-14 | The scene shall hold each node's fragment in the node's own coordinates, placed by the reference that draws it at a whole device pixel, so that every edge lands on the device pixel the window's coordinates give it at every scale, and a node its parent moves by whole device pixels keeps its fragment, except where an edge of it, or its origin, on a half pixel crosses the window's left or top edge; a node moved by part of a pixel is recorded anew. | [0393](../decisions/0393-atomos-s-own-user-interface-library-replaces-gtk-libadwaita-and-glib.md) | in force | functional.correctness | major | test: property, metamorphic, scenario, boundary |
+| REQ-SCENE-15 | The scene shall state the nodes whose fragments its open frame changed, each with its fragment as the frame began and now, and no other node, and give each fragment the frame it took its content in as its revision, so that no consumer compares fragments. | [0393](../decisions/0393-atomos-s-own-user-interface-library-replaces-gtk-libadwaita-and-glib.md) | in force | functional.correctness | major | test: property, differential, state-transition, scenario |
 
 REQ-SCENE-2's edges are snapped where the scene is built, from the
 layout's logical units; the scene holds device pixels, never a logical
@@ -40,6 +42,32 @@ D-20261226-2153): the scene holds that crate's `Scale`, from 1 to 4, and
 snaps by its `physical_in_parts`. Its `physical`, which the compositor
 applies to each edge, is the oracle of a differential test
 (`tests/pixels.rs`), every tie of every scale from 1 to 4 included.
+
+REQ-SCENE-14's origin of a node is snapped as an edge is, and its
+fragment holds each edge snapped where it lies in the window less that
+origin; a reference places its node at the node's origin less its
+parent's, so the origins cancel along every path from the root and every
+edge lands where the window's coordinates put it, by any rounding
+(`tests/local.rs`: a property over generated trees at 1.25 and 1.5 that
+the origins cancel; the rounding's tests are its property of a node moved
+by whole pixels and its two boundary cases, and the placement's the
+renderer's differential). A whole offset on the reference rather than a
+transform around it: it cannot place a fragment between two pixels, and
+it costs the reference two small numbers. With REQ-SCENE-2's half away
+from nought, a node moved by whole device pixels keeps its fragment but
+where an edge of it, or its origin, on a half pixel crosses the window's
+left or top edge; the rounding a half up (09-onegeometry decides it)
+would keep it there too.
+
+REQ-SCENE-15's changes are kept by the scene as it is edited: the first
+time the open frame changes a node, the scene keeps the node's fragment as
+the frame began, and a fragment inserted equal to that one, or to the one
+it replaces, is no change. The oracle is the comparison of every fragment
+with the frame's first, the survey a renderer did before
+(`tests/changes.rs`, over generated edits). A renderer's damage is each
+topmost change's bounds, before and after, where the node lies now: a
+fragment's bounds hold its children's, and a node whose parent did not
+change lies where it lay.
 
 REQ-SCENE-11's window is the one the drawing strand of the user interface
 library's study measured GTK and its prototypes with: a header bar, an

@@ -60,26 +60,25 @@ fn chain() -> Scene {
         .insert(Node(3), drawing(vec![square(0)]))
         .expect("a leaf");
     scene
-        .insert(Node(2), drawing(vec![Item::Node(Node(3))]))
+        .insert(Node(2), drawing(vec![Item::Node(Node(3).at(0, 0))]))
         .expect("a parent");
     scene
-        .insert(Node(1), drawing(vec![Item::Node(Node(2))]))
+        .insert(Node(1), drawing(vec![Item::Node(Node(2).at(0, 0))]))
         .expect("the root");
     scene
 }
 
 /// Verifies: REQ-SCENE-9. Technique: state-transition. Oracle: specification.
 #[test]
-fn a_node_s_fragment_is_replaced_alone_and_the_old_one_given_back() {
+fn a_node_s_fragment_is_replaced_alone() {
     let mut scene = list_window(3);
     let before = scene.clone();
-    let old = scene.fragment(Node(4)).cloned();
     let new = Fragment::new(
-        old.as_ref().expect("row 2's fragment").bounds(),
+        scene.fragment(Node(4)).expect("row 1's fragment").bounds(),
         vec![square(20), square(40)],
     )
     .expect("a row drawn anew");
-    assert_eq!(scene.insert(Node(4), new.clone()), Ok(old));
+    assert_eq!(scene.insert(Node(4), new.clone()), Ok(()));
     assert_eq!(scene.fragment(Node(4)), Some(&new));
     for (node, fragment) in before.fragments().filter(|&(node, _)| node != Node(4)) {
         assert_eq!(scene.fragment(node), Some(fragment), "node {}", node.0);
@@ -98,6 +97,10 @@ fn a_scene_is_drawn_from_its_root_by_its_number() {
             .fragment(Node(1))
             .map(|root| root.children().collect::<Vec<_>>()),
         Some(vec![Node(2)])
+    );
+    assert_eq!(
+        [Node(1), Node(2), Node(3), Node(4)].map(|node| scene.parent(node)),
+        [None, Some(Node(1)), Some(Node(2)), None]
     );
     assert_eq!(
         scene.totals(),
@@ -120,18 +123,34 @@ fn a_fragment_that_breaks_the_tree_is_refused_and_the_scene_kept() {
         .expect("a node none draws, holding a layer");
     let kept = scene.clone();
     let cases = [
-        (Node(5), vec![Item::Node(Node(1))], Fault::RootDrawn),
-        (Node(3), vec![Item::Node(Node(3))], Fault::Cycle(Node(3))),
-        (Node(5), vec![Item::Node(Node(5))], Fault::Cycle(Node(5))),
-        (Node(3), vec![Item::Node(Node(2))], Fault::Cycle(Node(2))),
         (
             Node(5),
-            vec![Item::Node(Node(6))],
+            vec![Item::Node(Node(1).at(0, 0))],
+            Fault::RootDrawn,
+        ),
+        (
+            Node(3),
+            vec![Item::Node(Node(3).at(0, 0))],
+            Fault::Cycle(Node(3)),
+        ),
+        (
+            Node(5),
+            vec![Item::Node(Node(5).at(0, 0))],
+            Fault::Cycle(Node(5)),
+        ),
+        (
+            Node(3),
+            vec![Item::Node(Node(2).at(0, 0))],
+            Fault::Cycle(Node(2)),
+        ),
+        (
+            Node(5),
+            vec![Item::Node(Node(6).at(0, 0))],
             Fault::NoFragment(Node(6)),
         ),
         (
             Node(5),
-            vec![Item::Node(Node(3))],
+            vec![Item::Node(Node(3).at(0, 0))],
             Fault::DrawnTwice(Node(3)),
         ),
         (Node(5), vec![layer(7)], Fault::LayerTwice(7)),
@@ -143,7 +162,10 @@ fn a_fragment_that_breaks_the_tree_is_refused_and_the_scene_kept() {
     // What a node already draws and holds, it may draw and hold again.
     assert!(
         scene
-            .insert(Node(2), drawing(vec![Item::Node(Node(3)), square(1)]))
+            .insert(
+                Node(2),
+                drawing(vec![Item::Node(Node(3).at(0, 0)), square(1)])
+            )
             .is_ok()
     );
     assert!(
@@ -160,7 +182,10 @@ fn a_fragment_draws_a_node_and_holds_a_layer_once() {
     assert_eq!(
         Fragment::new(
             NOWHERE,
-            vec![Item::Node(Node(2)), nested(Item::Node(Node(2)), 1)]
+            vec![
+                Item::Node(Node(2).at(0, 0)),
+                nested(Item::Node(Node(2).at(0, 0)), 1)
+            ]
         ),
         Err(Fault::DrawnTwice(Node(2)))
     );
@@ -173,7 +198,7 @@ fn a_fragment_draws_a_node_and_holds_a_layer_once() {
         vec![Item::Layer(Layer {
             key: 1,
             area: NOWHERE,
-            items: vec![layer(2), Item::Node(Node(5))],
+            items: vec![layer(2), Item::Node(Node(5).at(0, 0))],
         })],
     )
     .expect("two layers and a node");
@@ -189,18 +214,17 @@ fn a_node_drawn_is_kept_and_one_drawn_by_none_is_removed() {
     let kept = scene.clone();
     assert_eq!(scene.remove(Node(3)), Err(Fault::StillDrawn(Node(3))));
     assert_eq!(scene, kept);
-    assert_eq!(scene.remove(Node(8)), Ok(None));
+    assert_eq!(scene.remove(Node(8)), Ok(false));
     // Node 2 stops drawing node 3, which none draws then, and is
     // written after the root's tree.
     scene
         .insert(Node(2), drawing(vec![square(5)]))
         .expect("node 2 drawn without its child");
     assert_eq!(read(&write(&scene)).as_ref(), Ok(&scene));
-    let old = scene.fragment(Node(3)).cloned();
-    assert_eq!(scene.remove(Node(3)), Ok(old));
+    assert_eq!(scene.remove(Node(3)), Ok(true));
+    assert_eq!(scene.fragment(Node(3)), None);
     assert_eq!(scene.totals(), recount(&scene));
-    let root = scene.fragment(Node(1)).cloned();
-    assert_eq!(scene.remove(Node(1)), Ok(root));
+    assert_eq!(scene.remove(Node(1)), Ok(true));
     assert_eq!(nodes(&scene), [Node(2)].into());
     assert_eq!(read(&write(&scene)), Ok(scene));
 }
@@ -218,10 +242,7 @@ fn a_layer_of_a_removed_or_replaced_fragment_is_free_again() {
     scene
         .insert(Node(2), drawing(vec![layer(4)]))
         .expect("the first freed");
-    scene
-        .remove(Node(2))
-        .expect("node 2 drawn by none")
-        .expect("node 2's fragment");
+    assert_eq!(scene.remove(Node(2)), Ok(true));
     scene
         .insert(Node(3), drawing(vec![layer(4)]))
         .expect("freed again");
@@ -264,7 +285,10 @@ fn fragments_nest_through_their_references_to_the_bound_and_no_deeper() {
         .expect("the leaf");
     for node in (0..MOST_DEPTH).rev() {
         scene
-            .insert(Node(node), drawing(vec![Item::Node(Node(node + 1))]))
+            .insert(
+                Node(node),
+                drawing(vec![Item::Node(Node(node + 1).at(0, 0))]),
+            )
             .expect("a node within the bound");
     }
     assert_eq!(scene.totals().depth, MOST_DEPTH);
@@ -274,16 +298,13 @@ fn fragments_nest_through_their_references_to_the_bound_and_no_deeper() {
     scene
         .insert(Node(MOST_DEPTH + 1), drawing(vec![square(0)]))
         .expect("a node none draws");
-    let above = drawing(vec![Item::Node(Node(MOST_DEPTH + 1))]);
+    let above = drawing(vec![Item::Node(Node(MOST_DEPTH + 1).at(0, 0))]);
     assert_eq!(scene.insert(Node(MOST_DEPTH), above), Err(Fault::TooDeep));
     assert_eq!(
         scene.insert(Node(MOST_DEPTH), drawing(vec![nested(square(0), 1)])),
         Err(Fault::TooDeep)
     );
-    assert_eq!(
-        scene.remove(Node(MOST_DEPTH + 1)).map(|old| old.is_some()),
-        Ok(true)
-    );
+    assert_eq!(scene.remove(Node(MOST_DEPTH + 1)), Ok(true));
     assert_eq!(scene, kept);
     // A leaf no deeper keeps every height above it.
     scene
@@ -311,7 +332,10 @@ fn a_deeper_child_raises_its_parent_only_past_its_deepest_other_child() {
     scene
         .insert(
             Node(1),
-            drawing(vec![nested(Item::Node(Node(2)), 1), Item::Node(Node(3))]),
+            drawing(vec![
+                nested(Item::Node(Node(2).at(0, 0)), 1),
+                Item::Node(Node(3).at(0, 0)),
+            ]),
         )
         .expect("the root");
     assert_eq!(scene.totals().depth, 2);
@@ -414,14 +438,14 @@ fn a_node_drawn_past_the_bound_is_refused_before_what_draws_it_is_counted() {
         .insert(Node(2), drawing(vec![square(0)]))
         .expect("a leaf");
     scene
-        .insert(Node(1), drawing(vec![Item::Node(Node(2))]))
+        .insert(Node(1), drawing(vec![Item::Node(Node(2).at(0, 0))]))
         .expect("the root");
     scene
         .insert(Node(3), drawing(vec![nested(square(0), MOST_DEPTH)]))
         .expect("a node none draws, at the bound");
     let kept = scene.clone();
     assert_eq!(
-        scene.insert(Node(2), drawing(vec![Item::Node(Node(3))])),
+        scene.insert(Node(2), drawing(vec![Item::Node(Node(3).at(0, 0))])),
         Err(Fault::TooDeep)
     );
     assert_eq!(scene, kept);
