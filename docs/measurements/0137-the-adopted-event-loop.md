@@ -16,6 +16,11 @@ late by 53 to 72 µs at the median: the kernel stretches that timeout by
 the thread's timer slack, or a thousandth of the timeout where that is
 more. So every timed wait ends by one timer descriptor
 of the loop's own, armed only when the end of the wait changes.
+*(Amended 2026-12-31, block reactorbar,
+[measurement 0568](0568-the-reactor-s-cost-a-request-against-bare-epoll.md):
+a wait's end may be handed as a moment, `EventLoop::dispatch_until`, so
+that a dispatch of a ready descriptor whose holder's next deadline stays
+makes one system call.)*
 
 ---
 

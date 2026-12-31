@@ -502,7 +502,7 @@ impl Handler for Who {
         let asked = io.input().len();
         io.consume(asked);
         let answer = format!("{} {}\n", io.peer(), io.thread());
-        let _ = io.send_shared(Arc::from(answer.into_bytes()));
+        let _ = io.send_shared(&Arc::from(answer.into_bytes()));
         Verdict::Close
     }
 }
@@ -633,7 +633,7 @@ impl Handler for Big {
     fn serve(&mut self, io: &mut Io<'_>) -> Verdict {
         let asked = io.input().len();
         io.consume(asked);
-        let _ = io.send_shared(Arc::from(vec![b'z'; BIG]));
+        let _ = io.send_shared(&Arc::from(vec![b'z'; BIG]));
         Verdict::Close
     }
 }

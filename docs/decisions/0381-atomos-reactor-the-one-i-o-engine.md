@@ -7,7 +7,11 @@ the details the lane's (reactor) · **Amends:** roadmap M5.139 (its reactor
 is this crate), [decision 0149](0149-the-event-loop-adopted-from-calloop.md)
 (the loop is the reactor's too) · **Amended by:** the amendment of
 2026-12-29 below (block oneserving, D-20261226-2153: the reactor is the
-many-thread drive of the one serving core) · **Paragraphs:** §3, §5, §5d ·
+many-thread drive of the one serving core); block reactorbar, 2026-12-31
+(point 2's open finding measured again,
+[measurement 0568](../measurements/0568-the-reactor-s-cost-a-request-against-bare-epoll.md);
+the coordinator's ruling of 2026-12-31 08:18: the bar a claim before
+1.0, roadmap M4.328) · **Paragraphs:** §3, §5, §5d ·
 [decision 0149](0149-the-event-loop-adopted-from-calloop.md) ·
 [decision 0261](0261-atomos-openssl-the-one-openssl-boundary.md)
 
@@ -40,7 +44,29 @@ rather than a loop in each program.
    level-triggered loop; it now reads on only where a read filled its
    room or the TLS session holds the rest of a record, and measures 4.0
    and 6.6 % behind on a loaded build VM -- outside the bar there, an open
-   finding (measurement 0395).
+   finding (measurement 0395). **Amended 2026-12-31** (block reactorbar,
+   [measurement 0568](../measurements/0568-the-reactor-s-cost-a-request-against-bare-epoll.md);
+   the coordinator's ruling of 2026-12-31 08:18): the bar is no condition
+   of the reactor's landing. A change of the reactor is judged against
+   its base reactor, both in one program: its processor time a request
+   within the harness's own spread, and never slower. The bar becomes a
+   dated claim of its own, due before 1.0 (roadmap M4.328): measured on a
+   quiet host against a bare loop that keeps a deadline and a bound for
+   each connection too, for a loop without them is no server. Against the
+   bare loop that keeps neither it stays outside on the build VMs. The
+   distance is the reactor's own code, about 1,500 instructions
+   a request the bare loop does not run -- its deadline moved at each
+   request, its answer queued in a pooled block and sent from it, its
+   drive of a connection, the loop's dispatch -- where OpenSSL and the C
+   library run the same in both. The block took about 480 of them away,
+   and a thread hands its next deadline to its loop as a moment (decision
+   0149 as amended 2026-12-31). In one program the block's reactor
+   spent 1.558 processor seconds a hundred thousand requests at the
+   median of 16 rounds, the base's 1.584 (-1.6 %, by block of four
+   interleaved rounds -3.81 to +3.52 %), on a build VM at 1.5 to 0.9 a
+   core: never slower than its base. Against the bare loop the harness
+   measured it -5.52 % at the median of eight runs (-6.76 to -3.95 %) at
+   0.4 to 1.9 a core, the base -4.50 %.
    The loop gains what a server needs and keeps everything else: a
    `Duplex` source -- a socket read and written by its holder, whose
    interest in room to write the holder changes at once -- and a vacant

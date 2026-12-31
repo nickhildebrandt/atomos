@@ -11,7 +11,9 @@
 //! Cormen et al., *Introduction to Algorithms*, 4th ed., §6.5): the heap
 //! holds each entry's deadline, its insertion's number and its place, and
 //! each place where in the heap its entry lies, so that an entry is found
-//! by its key without a search. An insertion, a cancellation and the
+//! by its key without a search. An insertion, a cancellation, an entry
+//! moved to another deadline (Johnson's update: a connection's deadline
+//! set anew at each request, measurement 0568) and the
 //! earliest entry taken out each move one entry up or down the heap's
 //! height, logarithmic in the entries held; the earliest deadline is read
 //! at once. Four children rather than two halve the height, and with it
@@ -143,6 +145,33 @@ impl<T> Deadlines<T> {
         Some(value)
     }
 
+    /// The entry of `key` moved to `deadline`, its value kept, as though it
+    /// were cancelled and inserted anew -- of equal deadlines handed out
+    /// after those inserted before -- in one move along the heap's height
+    /// rather than two; its new key, by which alone it is found from here
+    /// on. `None` where `key` finds no entry: nothing is changed.
+    pub fn reschedule(&mut self, key: DeadlineKey, deadline: Instant) -> Option<DeadlineKey> {
+        let insertion = self.insertions;
+        let held = self
+            .places
+            .get_mut(key.place)
+            .filter(|place| place.insertion == key.insertion && place.value.is_some())?;
+        held.insertion = insertion;
+        let position = held.position;
+        self.insertions += 1;
+        let node = Node {
+            deadline,
+            insertion,
+            place: key.place,
+        };
+        self.heap[position] = node;
+        self.settle(position);
+        Some(DeadlineKey {
+            place: key.place,
+            insertion,
+        })
+    }
+
     /// The earliest deadline held.
     #[must_use]
     pub fn next_deadline(&self) -> Option<Instant> {
@@ -181,11 +210,18 @@ impl<T> Deadlines<T> {
             && position < self.heap.len()
         {
             self.set(position, last);
-            if position > 0 && last.before(&self.heap[(position - 1) / ARITY]) {
-                self.rise(position);
-            } else {
-                self.sink(position);
-            }
+            self.settle(position);
+        }
+    }
+
+    /// The node at `position`, put there in another's stead, moved to
+    /// where it belongs: up where it is handed out before its parent, else
+    /// down.
+    fn settle(&mut self, position: usize) {
+        if position > 0 && self.heap[position].before(&self.heap[(position - 1) / ARITY]) {
+            self.rise(position);
+        } else {
+            self.sink(position);
         }
     }
 
@@ -208,27 +244,26 @@ impl<T> Deadlines<T> {
     /// it, the earliest of them first.
     fn sink(&mut self, mut position: usize) {
         let node = self.heap[position];
+        let held = self.heap.len();
         loop {
             let first = ARITY * position + 1;
-            let children = self
-                .heap
-                .get(first..self.heap.len().min(first + ARITY))
-                .into_iter()
-                .flatten();
-            let Some((child, &earliest)) = children.enumerate().reduce(|earlier, other| {
-                if other.1.before(earlier.1) {
-                    other
-                } else {
-                    earlier
-                }
-            }) else {
-                break;
-            };
-            if !earliest.before(&node) {
+            if first >= held {
                 break;
             }
-            self.set(position, earliest);
-            position = first + child;
+            // The earliest child, by index: a connection's deadline set
+            // anew at each request sinks from the root to a leaf, and this
+            // is the store's most frequent work (measurement 0568).
+            let mut earliest = first;
+            for other in first + 1..held.min(first + ARITY) {
+                if self.heap[other].before(&self.heap[earliest]) {
+                    earliest = other;
+                }
+            }
+            if !self.heap[earliest].before(&node) {
+                break;
+            }
+            self.set(position, self.heap[earliest]);
+            position = earliest;
         }
         self.set(position, node);
     }
@@ -341,6 +376,50 @@ mod tests {
         assert_eq!(handed, [2, 3, 10, 12, 14, 30, 40]);
     }
 
+    /// Verifies: REQ-SERVING-9. Technique: boundary, an entry moved later
+    /// from the root, earlier from a leaf, to an equal deadline, and by a
+    /// key that finds nothing. Oracle: specification.
+    ///
+    /// A moved entry keeps its value and is handed out at its new deadline,
+    /// after the entries of an equal one inserted before the move; only its
+    /// new key finds it, and a key that finds nothing moves nothing.
+    #[test]
+    fn a_moved_entry_comes_out_at_its_new_deadline_as_one_inserted_anew() {
+        let origin = Instant::now();
+        let at = |seconds| origin + Duration::from_secs(seconds);
+        let mut deadlines = Deadlines::new();
+        let first = deadlines.insert(at(1), "first");
+        let equal = deadlines.insert(at(5), "equal");
+        deadlines.insert(at(7), "seven");
+        let last = deadlines.insert(at(9), "last");
+        // The root moved past the others but the last: it sinks.
+        let later = deadlines.reschedule(first, at(8)).expect("moved");
+        assert_eq!(deadlines.next_deadline(), Some(at(5)));
+        // A leaf moved before the root: it rises, its value kept.
+        let earlier = deadlines.reschedule(last, at(2)).expect("moved");
+        assert_eq!(deadlines.next_deadline(), Some(at(2)));
+        // To the deadline of one inserted before the move: after it.
+        let moved = deadlines.reschedule(earlier, at(5)).expect("moved");
+        // The old keys find nothing, the new ones what they name.
+        assert_eq!(deadlines.cancel(first), None);
+        assert_eq!(deadlines.reschedule(last, at(3)), None);
+        assert_eq!(deadlines.len(), 4);
+        assert_eq!(
+            due(&mut deadlines, at(60)),
+            [
+                (at(5), "equal"),
+                (at(5), "last"),
+                (at(7), "seven"),
+                (at(8), "first")
+            ]
+        );
+        // Handed out, its key moves nothing.
+        assert_eq!(deadlines.reschedule(moved, at(1)), None);
+        assert_eq!(deadlines.reschedule(later, at(1)), None);
+        assert_eq!(deadlines.reschedule(equal, at(1)), None);
+        assert!(deadlines.is_empty());
+    }
+
     /// One step of a run against the oracle.
     #[derive(Debug, Clone)]
     enum Step {
@@ -349,22 +428,32 @@ mod tests {
         Insert(i64),
         /// The entry of this one of the keys handed out so far, if any.
         Cancel(usize),
+        /// The entry of this one of the keys handed out so far, if any,
+        /// moved to this many nanoseconds from now.
+        Reschedule(usize, i64),
         /// The time moved on by this many nanoseconds, and every entry due
         /// taken out.
         Advance(u64),
     }
 
-    /// Steps whose distances make deadlines equal, near, far and past.
-    fn step() -> impl Strategy<Value = Step> {
-        let distance = prop_oneof![
+    /// Distances from now that make deadlines equal, near, far and past, in
+    /// nanoseconds.
+    fn distance() -> impl Strategy<Value = i64> {
+        prop_oneof![
             0_i64..4,
             -1_000_i64..1_000,
             0_i64..5_000_000,
             0_i64..3_600_000_000_000,
-        ];
+        ]
+    }
+
+    /// Steps whose distances make deadlines equal, near, far and past.
+    fn step() -> impl Strategy<Value = Step> {
         prop_oneof![
-            3 => distance.prop_map(Step::Insert),
+            3 => distance().prop_map(Step::Insert),
             1 => any::<usize>().prop_map(Step::Cancel),
+            2 => (any::<usize>(), distance())
+                .prop_map(|(which, from_now)| Step::Reschedule(which, from_now)),
             2 => prop_oneof![0_u64..4, 0_u64..5_000_000, 0_u64..3_600_000_000_000]
                 .prop_map(Step::Advance),
         ]
@@ -373,13 +462,14 @@ mod tests {
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
         /// Verifies: REQ-SERVING-9. Technique: property, sequences of
-        /// insertions, cancellations and advances drawn. Oracle: invariant,
-        /// a sorted set of every entry neither handed out nor cancelled.
+        /// insertions, cancellations, moves and advances drawn. Oracle:
+        /// invariant, a sorted set of every entry neither handed out nor
+        /// cancelled, a moved one as though cancelled and inserted anew.
         ///
         /// Each advance hands out exactly the entries the set holds due by
         /// then, in the set's order -- deadline, then insertion -- each
-        /// cancel finds exactly those it holds, and the earliest deadline is
-        /// the set's first, exactly.
+        /// cancel and each move finds exactly those it holds, and the
+        /// earliest deadline is the set's first, exactly.
         #[test]
         fn the_store_hands_out_what_a_sorted_set_holds_due(
             steps in prop::collection::vec(step(), 1..160)
@@ -387,47 +477,67 @@ mod tests {
             // Far enough from the clock's start that a deadline before now
             // is an instant.
             let mut now = Instant::now() + Duration::from_secs(3_600);
+            let at = |now: Instant, from_now: i64| {
+                let distance = Duration::from_nanos(from_now.unsigned_abs());
+                if from_now < 0 {
+                    now.checked_sub(distance).expect("an instant")
+                } else {
+                    now + distance
+                }
+            };
             let mut deadlines = Deadlines::new();
-            let mut oracle: BTreeSet<(Instant, usize)> = BTreeSet::new();
-            let mut keys: Vec<(DeadlineKey, Instant, usize)> = Vec::new();
+            // Each entry by its deadline, its insertion's number and its
+            // value.
+            let mut oracle: BTreeSet<(Instant, u64, usize)> = BTreeSet::new();
+            let mut keys: Vec<(DeadlineKey, (Instant, u64, usize))> = Vec::new();
+            let mut insertions = 0;
             for step in steps {
                 match step {
                     Step::Insert(from_now) => {
-                        let distance = Duration::from_nanos(from_now.unsigned_abs());
-                        let at = if from_now < 0 {
-                            now.checked_sub(distance).expect("an instant")
-                        } else {
-                            now + distance
-                        };
-                        let id = keys.len();
-                        let key = deadlines.insert(at, id);
-                        oracle.insert((at, id));
-                        keys.push((key, at, id));
+                        let entry = (at(now, from_now), insertions, keys.len());
+                        insertions += 1;
+                        let key = deadlines.insert(entry.0, entry.2);
+                        oracle.insert(entry);
+                        keys.push((key, entry));
                     }
                     Step::Cancel(which) => {
-                        if let Some(&(key, at, id)) = keys.get(which % keys.len().max(1)) {
-                            let held = oracle.remove(&(at, id));
-                            prop_assert_eq!(deadlines.cancel(key), held.then_some(id));
+                        if let Some(&(key, entry)) = keys.get(which % keys.len().max(1)) {
+                            let held = oracle.remove(&entry);
+                            prop_assert_eq!(deadlines.cancel(key), held.then_some(entry.2));
+                        }
+                    }
+                    Step::Reschedule(which, from_now) => {
+                        if let Some(&(key, entry)) = keys.get(which % keys.len().max(1)) {
+                            let moved = deadlines.reschedule(key, at(now, from_now));
+                            prop_assert_eq!(moved.is_some(), oracle.remove(&entry));
+                            if let Some(moved) = moved {
+                                let anew = (at(now, from_now), insertions, entry.2);
+                                insertions += 1;
+                                oracle.insert(anew);
+                                keys.push((moved, anew));
+                            }
                         }
                     }
                     Step::Advance(by) => {
                         now += Duration::from_nanos(by);
                         let handed = due(&mut deadlines, now);
-                        let expected: Vec<(Instant, usize)> = oracle
+                        let expected: Vec<(Instant, u64, usize)> = oracle
                             .iter()
-                            .take_while(|&&(at, _)| at <= now)
+                            .take_while(|&&(at, _, _)| at <= now)
                             .copied()
                             .collect();
                         for entry in &expected {
                             oracle.remove(entry);
                         }
+                        let expected: Vec<(Instant, usize)> =
+                            expected.into_iter().map(|(at, _, value)| (at, value)).collect();
                         prop_assert_eq!(handed, expected);
                     }
                 }
                 prop_assert_eq!(deadlines.len(), oracle.len());
                 prop_assert_eq!(
                     deadlines.next_deadline(),
-                    oracle.first().map(|&(at, _)| at)
+                    oracle.first().map(|&(at, _, _)| at)
                 );
                 let placed = deadlines
                     .heap
