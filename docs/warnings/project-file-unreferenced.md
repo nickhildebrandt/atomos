@@ -27,7 +27,11 @@ the keys beside the project's file are never a version's and are not
 listed, nor is a Git repository a person keeps over the directory, nor the
 files Git reads from it -- `.gitignore`, which
 `atomos init` writes so that the keys are ignored, `.gitattributes` and
-`.gitmodules`. Where a version of the project cannot be taken at all -- a
+`.gitmodules`. A README and a licence file (`README`, `LICENSE`, `LICENCE`,
+`COPYING`, with or without an ending) are never called unread either, and
+a settings file beside the project (`<machine>.settings.yaml`) is named
+with how it is used: read only when a build is given it by `--settings`.
+Where a version of the project cannot be taken at all -- a
 source in the place of the replica, the admission register, the brake's
 records, the vault or the keys, or in a Git repository -- the note says
 that instead, with why. A copied link that leads out of the

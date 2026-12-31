@@ -122,6 +122,22 @@ fn directory_in(root: &Path, file: &Path) -> String {
         .into_owned()
 }
 
+/// How a settings file a build is given by `--settings` is named.
+const SETTINGS: &str = ".settings.yaml";
+
+/// Whether the file at `path` of a project's directory is never called
+/// unread: a README or a licence file, which no build reads and nobody
+/// takes for one (version control's own files the survey passes over).
+fn never_unread(path: &str) -> bool {
+    let name = path.rsplit('/').next().unwrap_or(path).to_ascii_uppercase();
+    ["README", "LICENSE", "LICENCE", "COPYING"]
+        .iter()
+        .any(|stem| {
+            name.strip_prefix(stem)
+                .is_some_and(|rest| rest.is_empty() || rest.starts_with('.'))
+        })
+}
+
 /// Said after a command that read every machine of the project
 /// `resolution` read: each file of its directory nothing the build reads
 /// is, and each source the build reads from outside the project, as a note
@@ -141,6 +157,10 @@ pub(crate) fn unreferenced(resolution: &Arc<Resolution>, output: &Output) {
     let text = match listed {
         Ok((unread, outside)) => {
             let them = |paths: &[String]| if paths.len() == 1 { "it" } else { "them" };
+            let (settings, unread): (Vec<String>, Vec<String>) = unread
+                .into_iter()
+                .filter(|path| !never_unread(path))
+                .partition(|path| path.ends_with(SETTINGS));
             let mut said = Vec::new();
             if !unread.is_empty() {
                 said.push(format!(
@@ -156,6 +176,14 @@ pub(crate) fn unreferenced(resolution: &Arc<Resolution>, output: &Output) {
                      holds what is inside it alone, and leaves {} out",
                     outside.join(", "),
                     them(&outside)
+                ));
+            }
+            if !settings.is_empty() {
+                said.push(format!(
+                    "{} {} read only when a build is given {} by --settings",
+                    settings.join(", "),
+                    if settings.len() == 1 { "is" } else { "are" },
+                    them(&settings)
                 ));
             }
             if said.is_empty() {
@@ -183,6 +211,24 @@ mod tests {
         let place = root.join(path);
         std::fs::create_dir_all(place.parent().expect("a directory")).expect("made");
         std::fs::write(place, text).expect("written");
+    }
+
+    #[test]
+    fn a_readme_or_a_licence_is_never_unread_and_another_file_is() {
+        // Requirement: the coordinator's ruling of 2026-12-31 (C73-b, 6).
+        // Technique: equivalence classes of a file's name, a near miss
+        // among them. Oracle: the ruling's list.
+        for (path, never) in [
+            ("README.md", true),
+            ("docs/README", true),
+            ("LICENSE", true),
+            ("Licence.md", true),
+            ("COPYING.txt", true),
+            ("READMEs.txt", false),
+            ("notes.txt", false),
+        ] {
+            assert_eq!(super::never_unread(path), never, "{path}");
+        }
     }
 
     #[test]
