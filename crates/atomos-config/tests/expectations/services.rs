@@ -32,13 +32,16 @@ fn every_daemon_is_measured_where_it_runs() {
     // the time service's three units (decision 0207), and its server where
     // the machine serves time (roadmap M5.155) --, the keyring where the vault opens
     // at boot, NetworkManager where there are networks, Unbound where one is
-    // served, and Kea and the service naming its leases where one is handed
-    // addresses, and the fetcher of the DNS threat feeds and its loader where
-    // the resolver asks upstream, and the unit that sizes the connection
-    // table where the machine carries other machines' connections: each
-    // held under its ceiling, and running -- smartd where it runs, real
-    // hardware, which its own claim knows, and the two that run once and
-    // end not at all.
+    // served, and the resolver's front over TLS where the machine serves DNS
+    // over TLS (Q-634), and Kea and the service naming its leases where one
+    // is handed addresses, and the fetcher of the DNS threat feeds and its
+    // loader where the resolver asks upstream, and the unit that sizes the
+    // connection table where the machine carries other machines'
+    // connections, and the one loader of the enforced profiles where any
+    // of those runs under its profile enforced -- the front's here
+    // (D-20261230-0038-3; roadmap M4.9): each held under its ceiling, and
+    // running -- smartd where it runs, real hardware, which its own claim
+    // knows, and the two that run once and end not at all.
     let confined = |blocks: &str, source: &str| -> Vec<String> {
         claims_on(blocks, source)
             .into_iter()
@@ -68,7 +71,8 @@ fn every_daemon_is_measured_where_it_runs() {
             "NetworkManager.service",
             "unbound.service",
             "atomos-resolver-tls.service",
-            "atomos-connection-table.service"
+            "atomos-connection-table.service",
+            "atomos-apparmor-profiles.service"
         ]
     );
     let pooled = HOME.replace(
@@ -96,7 +100,8 @@ fn every_daemon_is_measured_where_it_runs() {
             "atomos-resolver-tls.service",
             "atomos-kea@private.service",
             "atomos-lease-names.service",
-            "atomos-connection-table.service"
+            "atomos-connection-table.service",
+            "atomos-apparmor-profiles.service"
         ]
     );
     let pooled_claims = claims_on(&pooled, COHERENT);

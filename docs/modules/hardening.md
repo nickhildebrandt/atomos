@@ -901,8 +901,17 @@ callers' scopes are by, OpenSSL's configuration, and what the kernel says
 of the cards, under paths that name the machine's own slots. Each is said
 in its manifest (decision 0411), the device tree whole, never one
 machine's slots; so is the ruleset `ExplainPacket` reads, which an
-operator's test of the preview's router asks. For such a unit the unit
-builder writes:
+operator's test of the preview's router asks. The resolver's front of DNS
+over TLS, `atomos-resolver-tls`, follows wherever a machine serves DNS
+over TLS (Q-634): a new unit, which brings its own profile and no debt row
+(D-20261230-0038-3), and reads what strangers send on port 853. Its
+profile is its manifest's -- its program, its credentials, the sockets
+its socket unit hands it, `AF_INET` to reach Unbound on the loopback and
+`AF_NETLINK` for the kernel's sockets' diagnostics, no capability, no
+write beyond its own temporary file systems -- with the two files it
+reads said in its manifest (decision 0411): the account database, which
+it finds Unbound's uid in and does not start without, and OpenSSL's
+configuration. For such a unit the unit builder writes:
 
 - `AppArmorProfile=<name>`, without `-`, in its `[Service]`, and
   `Wants=` and `After=` the one loader of the enforced profiles.
