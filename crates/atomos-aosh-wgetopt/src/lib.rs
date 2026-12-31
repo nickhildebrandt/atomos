@@ -1,5 +1,5 @@
-// SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-31 (GPLv2 2(a) notice).
+// SPDX-License-Identifier: LGPL-2.0-or-later
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-31 (LGPLv2 2(b) notice).
 //! Follows `fish-shell`: `crates/wgetopt/src/lib.rs`; the standard `matches!`
 //! in place of the `assert_matches` crate, its items documented and named by
 //! atomos's rules, tests added that hold every line, and its tests named as

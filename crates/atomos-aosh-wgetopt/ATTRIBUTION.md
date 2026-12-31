@@ -23,14 +23,28 @@ General Public License version 2." The text of the GNU General Public
 License, version 2, is kept word for word in the repository's
 `LICENSES/GPL-2.0-only.txt`.
 
-This crate is conveyed under the GNU General Public License, version 2
-only (`GPL-2.0-only`), as fish is (decision D-20261223-0426: the atomos
-Shell keeps fish's licence). It links of atomos's crates, through
-atomos-aosh-widestring, only its shared parts, each offered under MIT
-beside Apache-2.0 (D-20261223-0532 as D-20261230-0011-4 amends it), and
-nothing of atomos links it. Every file atomos changed carries, as section
-2(a) of that licence asks, a notice that it was changed and the date; the
-list below marks each changed file.
+This crate is conveyed under the GNU Library General Public License,
+version 2 or, at your option, any later version (`LGPL-2.0-or-later`).
+Its source is the GNU C Library's getopt, rewritten in Rust, and keeps
+that library's notice word for word at the head of `src/lib.rs`: "The GNU
+C Library is free software; you can redistribute it and/or modify it
+under the terms of the GNU Library General Public License as published by
+the Free Software Foundation; either version 2 of the License, or (at
+your option) any later version." It is the part of fish 4.10.0 its
+`COPYING` names under the GNU Library General Public License version 2,
+so the crate says that licence and not fish's GPL-2.0-only (the
+coordinator's ruling of 2026-12-31 on the Shell's libraries). The text of
+the GNU Library General Public License, version 2, is kept word for word
+in the repository's `LICENSES/LGPL-2.0-or-later.txt`. The atomos Shell,
+which links it, is conveyed under GPL-2.0-only, as section 3 of that
+licence allows.
+
+It links of atomos's crates, through atomos-aosh-widestring, only its
+shared parts, each offered under MIT beside Apache-2.0 (D-20261223-0532
+as D-20261230-0011-4 amends it), and nothing of atomos links it. Every
+file atomos changed carries, as section 2(b) of that licence asks, a
+notice that it was changed and the date; the list below marks each
+changed file.
 
 ## What atomos changed
 
