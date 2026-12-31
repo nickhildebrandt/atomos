@@ -402,6 +402,13 @@ entries! {
     /// that reads the register.
     REGISTER_RIGHT_UNKNOWN = "register-right-unknown", Security, Operational, Operation, None,
         "The admission register grants a right this version does not know";
+    /// A use of the project's recovery key that an owner confirmed, said
+    /// with who confirmed it and why once on each computer, at its next
+    /// command (decision 0418 item 4): every other administrator is told of
+    /// the use, closed or not, so that nobody closes the alarm about their
+    /// own admission unseen.
+    RECOVERY_KEY_USE_CONFIRMED = "recovery-key-use-confirmed", Security, Information, Configuration, None,
+        "The recovery key was used, and an owner confirmed it";
     /// A machine's SSH host certificate ends within
     /// `atomos_vault::ssh::RENEWED_DAYS`, or has ended -- or a build no
     /// owner's key opens the vault for ships none (Q-485, decision 0268):

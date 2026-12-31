@@ -524,10 +524,10 @@ messages! {
         name: "brake-ledger-put-aside",
         subject: "The velocity brake's ledger was put aside",
         explanation: "The velocity brake's ledger on the ESP did not read: it is put aside, \
-                      a new one begun, and every act is held for an approval for a day, as \
-                      no count is known. The entry says why it did not read.",
-        remedy: "Approve what is to pass within the day with `atomos approve`, and find \
-                 what changed the ESP.",
+                      a new one begun, and for a day every act counted is taken as past its \
+                      limit, as no count is known. The entry says why it did not read.",
+        remedy: "Find what changed the ESP; each version written within the day is said \
+                 as exceeded.",
         finding: None,
     };
 
@@ -538,11 +538,11 @@ messages! {
         subject: "The velocity brake begins an epoch",
         explanation: "The velocity brake begins an epoch: no count of earlier acts is known \
                       -- the ledger lost, rolled back or not anchored where it was -- so \
-                      every act is held for an approval for a day, and the ledger is never \
-                      taken for one with nothing in it (decision 0097). The entry says the \
-                      cause.",
-        remedy: "Approve what is to pass within the day with `atomos approve`, and find \
-                 the cause the entry names.",
+                      for a day every act counted is taken as past its limit, and the \
+                      ledger is never taken for one with nothing in it (decision 0097). The \
+                      entry says the cause.",
+        remedy: "Find the cause the entry names; each version written within the day is \
+                 said as exceeded.",
         finding: None,
     };
 
@@ -577,7 +577,8 @@ messages! {
         name: "brake-passed-approved",
         subject: "An update passes the velocity brake approved",
         explanation: "A version passes the velocity brake by an approval of its acts, which \
-                      are recorded as approved and counted. The entry names the version \
+                      are recorded as planned, where it was signed before they were blocked, \
+                      or as released, where after, and counted. The entry names the version \
                       and who approved it.",
         remedy: "Nothing, where the approvers named meant it.",
         finding: None,
@@ -603,9 +604,25 @@ messages! {
         subject: "An update reaches half a limit of the velocity brake",
         explanation: "A version written reaches half a limit of the velocity brake: it is \
                       written, and every administrator is told; the next act past the \
-                      limit is blocked. The entry names the version and the counts.",
+                      limit is written too, recorded as exceeded and said at the highest \
+                      priority. The entry names the version and the counts.",
         remedy: "Nothing, where the acts were meant; plan known bulk work as an approved \
                  plan.",
+        finding: None,
+    };
+
+    /// A version is written past a limit of the velocity brake.
+    BRAKE_EXCEEDED = Message {
+        id: 0x8ff9_ada3_b5a4_4608_8b14_6563_4ca9_b4c6,
+        name: "brake-exceeded",
+        subject: "An update is written past a limit of the velocity brake",
+        explanation: "A version is written past a limit of the velocity brake, or while an \
+                      epoch leaves no count known: its signer holds `full`, and no count \
+                      blocks a holder of `full` (decision 0418). Its acts are counted, \
+                      recorded as exceeded, and every administrator is told. The entry names \
+                      the version, the rule it exceeded and the counts.",
+        remedy: "Where the acts were meant, a holder of `full` confirms them with a reason; \
+                 where they were not, revoke the signer's key.",
         finding: None,
     };
 
@@ -614,10 +631,11 @@ messages! {
         id: 0xc720_1145_62c9_4f4e_aa5e_876f_c3db_a2f1,
         name: "brake-blocked",
         subject: "The velocity brake blocks an update",
-        explanation: "A version pushed is not written: its acts go past a limit of the \
-                      velocity brake, or want a consent, and the machine keeps the version \
-                      it runs. The entry names the version, its signer, the counts, and \
-                      the statement an approval names.",
+        explanation: "A version pushed is not written: its acts want a consent of the \
+                      velocity brake -- past a limit its signer, an owner, is never \
+                      blocked -- and the machine keeps the version it runs. The entry \
+                      names the version, its signer, the counts, and the statement an \
+                      approval names.",
         remedy: "Where the acts were meant, release them with `atomos approve` and the \
                  statement the entry names, signed as the entry says; where they were \
                  not, revoke the signer's key.",
