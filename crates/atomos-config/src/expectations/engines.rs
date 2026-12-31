@@ -20,6 +20,7 @@
 
 use super::unit_files::Section;
 use super::{Breaker, Check, Expectation, Level, Origin, dropped_in, quoted};
+use crate::expectations::subjects::Id;
 use crate::schema::Config;
 
 /// The engines' units' name: `atomos-network-manager-engine.socket`, and
@@ -54,7 +55,7 @@ pub fn engines(config: &Config, heard: &[&str]) -> Vec<Expectation> {
             Section::Service,
             GIVEN_RAW_SOCKETS,
         ),
-        id: format!("hardening:confined/{ENGINE_UNIT}@.service"),
+        id: Id::places_unit(format!("hardening:confined/{ENGINE_UNIT}@.service")),
         level: Level::Three,
         origin: Origin::declared("networks.name", first.name.defined.line()),
         // An instance as each connection's is, read from the template.
@@ -74,7 +75,7 @@ pub fn engines(config: &Config, heard: &[&str]) -> Vec<Expectation> {
                 ),
                 mends: format!("systemctl start {ENGINE_UNIT}.socket"),
             },
-            id: format!("networks:neighbour_heard/{link}"),
+            id: Id::of(format!("networks:neighbour_heard/{link}")),
             level: Level::Four,
             origin: origin.clone(),
             check: Check::NeighbourTold {
@@ -107,7 +108,7 @@ pub fn engines(config: &Config, heard: &[&str]) -> Vec<Expectation> {
                 ),
                 mends: format!("tc qdisc del dev {} handle ffff: ingress", quoted(other)),
             },
-            id: format!("networks:neighbour_apart/{link}"),
+            id: Id::of(format!("networks:neighbour_apart/{link}")),
             level: Level::Four,
             origin,
             check: Check::NeighbourTold {

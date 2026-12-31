@@ -12,6 +12,7 @@
 use atomos_yaml::Spanned;
 
 use super::{Breaker, Check, Expectation, Level, Origin, PACKAGE_LIST, off_the_list};
+use crate::expectations::subjects::Id;
 
 /// The programs of the package tooling, each by its path and the package
 /// that ships it: none of them is on a machine whose list does not name its
@@ -36,7 +37,7 @@ pub(super) fn derive(packages: &[Spanned<String>]) -> Vec<Expectation> {
             let name = &package.value;
             Expectation {
                 breaker: off_the_list(name),
-                id: format!("packages:installed/{name}"),
+                id: Id::of(format!("packages:installed/{name}")),
                 level: Level::Two,
                 origin: Origin::declared("packages", package.defined.line()),
                 check: super::installed(name),
@@ -74,7 +75,7 @@ fn tooling_absent() -> Expectation {
                  rm /usr/bin/dpkg; }}"
             ),
         },
-        id: "packages:tooling_absent".to_owned(),
+        id: Id::of("packages:tooling_absent"),
         level: Level::Two,
         origin: Origin::defaulted("(always)"),
         check: Check::CommandSucceeds {

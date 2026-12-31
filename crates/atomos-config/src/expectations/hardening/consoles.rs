@@ -52,6 +52,7 @@
 
 use super::super::{AddedUnit, Section};
 use super::{Breaker, Check, Expectation, Level, Origin};
+use crate::expectations::subjects::Id;
 
 /// systemd's target of the logins on a console, "Login Prompts", which no
 /// image carries: no login on a console is there to reach it
@@ -267,7 +268,7 @@ pub(super) fn consoles() -> Vec<Expectation> {
     let mut claims = vec![
         Expectation {
             breaker: Breaker::OfItsKind,
-            id: "hardening:consoles/logind-file".to_owned(),
+            id: Id::of("hardening:consoles/logind-file"),
             level: Level::One,
             origin: Origin::defaulted("hardening"),
             check: Check::FileContains {
@@ -289,7 +290,7 @@ pub(super) fn consoles() -> Vec<Expectation> {
                      systemd-logind"
                 ),
             },
-            id: "hardening:consoles/logind".to_owned(),
+            id: Id::of("hardening:consoles/logind"),
             level: Level::Three,
             origin: Origin::defaulted("hardening"),
             check: Check::CommandOutputContains {
@@ -317,7 +318,7 @@ pub(super) fn consoles() -> Vec<Expectation> {
                 ),
                 mends: format!("rm {} && systemctl daemon-reload", prompts.file()),
             },
-            id: "hardening:consoles/login-prompts".to_owned(),
+            id: Id::of("hardening:consoles/login-prompts"),
             level: Level::Two,
             origin: Origin::defaulted("hardening"),
             check: Check::CommandOutputContains {
@@ -356,7 +357,7 @@ fn mode_runs(mode: &str, runs: &[&str]) -> Expectation {
             ),
             mends: format!("rm {drop_in} && systemctl daemon-reload"),
         },
-        id: format!("hardening:consoles/{mode}"),
+        id: Id::of(format!("hardening:consoles/{mode}")),
         level: Level::Three,
         origin: Origin::defaulted("hardening"),
         check: Check::CommandOutputContains {

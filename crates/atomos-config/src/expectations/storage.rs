@@ -38,6 +38,7 @@ use super::{
     dropped_in, quoted,
 };
 use crate::accounts::OF_THE_MOMENT;
+use crate::expectations::subjects::Id;
 use crate::schema::mounts::escaped_path;
 use crate::schema::storage::role::Role;
 use crate::schema::storage::{
@@ -166,7 +167,7 @@ fn reserved(config: &Config, first: &Pool) -> Expectation {
                 .join(" && "),
             mends: format!("systemctl restart {}", quoted(&reserve_unit(name))),
         },
-        id: format!("storage:reserved/{name}"),
+        id: Id::of(format!("storage:reserved/{name}")),
         level: Level::Three,
         origin: Origin::declared("pools.name", first.name.defined.line()),
         check: Check::CommandSucceeds { argv },
@@ -209,7 +210,7 @@ fn integrity(pool: &Pool) -> Option<Expectation> {
             "how the pool keeps its data: a disk detached to break the claim, the pool would be \
              resilvered whole when it came back",
         ),
-        id: format!("storage:integrity/{name}"),
+        id: Id::of(format!("storage:integrity/{name}")),
         level: Level::Three,
         origin,
         check: Check::CommandOutputContains {
@@ -259,7 +260,7 @@ fn aligned(pool: &Pool) -> Expectation {
                     rm /run/atomos-broken-physical /run/atomos-broken-physical-at"
                 .to_owned(),
         },
-        id: format!("storage:aligned/{}", pool.name.value),
+        id: Id::of(format!("storage:aligned/{}", pool.name.value)),
         level: Level::Three,
         origin: Origin::declared("pools.name", pool.name.defined.line()),
         check: Check::CommandSucceeds {
@@ -324,7 +325,7 @@ fn properties(pool: &Pool, role: Role) -> Expectation {
             breaks: format!("zfs set setuid=on {}", quoted(name)),
             mends: format!("zfs set setuid=off {}", quoted(name)),
         },
-        id: format!("storage:properties/{name}"),
+        id: Id::of(format!("storage:properties/{name}")),
         level: Level::Three,
         origin: match &pool.headroom {
             Some(written) => Origin::declared("pools.headroom", written.defined.line()),
@@ -348,7 +349,7 @@ fn carried(pool: &Pool) -> Expectation {
             "a member on a disk anybody can take out is hardware put in; atomos-pools's own \
              tests show the refusal, on disks it is shown",
         ),
-        id: format!("storage:carried/{name}"),
+        id: Id::of(format!("storage:carried/{name}")),
         level: Level::Three,
         origin: Origin::written(
             "pools.external",
@@ -398,14 +399,14 @@ fn pool_claims(pool: &Pool, datasets: &[(String, bool)]) -> Vec<Expectation> {
     let mut out = vec![
         Expectation {
             breaker: Breaker::Unbreakable(Why::StoodOn, IMPORTED),
-            id: format!("storage:imported/{name}"),
+            id: Id::of(format!("storage:imported/{name}")),
             level: Level::Three,
             origin: origin.clone(),
             check: imported(name),
         },
         Expectation {
             breaker: Breaker::Unbreakable(Why::Elsewhere, SPANNED),
-            id: format!("storage:disks/{name}"),
+            id: Id::of(format!("storage:disks/{name}")),
             level: Level::Three,
             origin: Origin::declared("pools.disks", pool.disks.defined.line()),
             // At least as many as declared: the number is what the pool
@@ -463,7 +464,7 @@ fn pool_claims(pool: &Pool, datasets: &[(String, bool)]) -> Vec<Expectation> {
             Why::Data,
             "whether the pool's datasets are encrypted, which only writing each again changes",
         ),
-        id: format!("storage:encrypted/{name}"),
+        id: Id::of(format!("storage:encrypted/{name}")),
         level: Level::Three,
         origin: origin_of_encryption.clone(),
         check: Check::CommandSucceeds {
@@ -480,7 +481,7 @@ fn pool_claims(pool: &Pool, datasets: &[(String, bool)]) -> Vec<Expectation> {
                 breaks: format!("zfs set keylocation=file:///run/atomos-broken.key {first}"),
                 mends: format!("zfs set keylocation=prompt {first}"),
             },
-            id: format!("storage:key_not_on_disk/{name}"),
+            id: Id::of(format!("storage:key_not_on_disk/{name}")),
             level: Level::Three,
             origin: origin_of_encryption,
             // Its key is in no file ZFS reads, and the unit that loaded it
@@ -531,7 +532,7 @@ fn early_claims(config: &Config, pool: &Pool) -> Vec<Expectation> {
                 "whether the device vault's and the journal's datasets are encrypted, which \
                  only writing each again changes",
             ),
-            id: format!("storage:early_encrypted/{name}"),
+            id: Id::of(format!("storage:early_encrypted/{name}")),
             level: Level::Three,
             origin: origin.clone(),
             // Each its own encryption root -- keyed by a key of its own, not
@@ -557,7 +558,7 @@ fn early_claims(config: &Config, pool: &Pool) -> Vec<Expectation> {
                 breaks: format!("zfs set keylocation=file:///run/atomos-broken.key {journal}"),
                 mends: format!("zfs set keylocation=prompt {journal}"),
             },
-            id: format!("storage:early_key_prompted/{name}"),
+            id: Id::of(format!("storage:early_key_prompted/{name}")),
             level: Level::Three,
             origin: origin.clone(),
             // Derived at every start from the unlock key that opened the
@@ -585,7 +586,7 @@ fn early_claims(config: &Config, pool: &Pool) -> Vec<Expectation> {
                  changes: its check is shown failing on an order that does not hold by tests \
                  of its own",
             ),
-            id: format!("storage:early_order/{name}"),
+            id: Id::of(format!("storage:early_order/{name}")),
             level: Level::Three,
             origin,
             check: Check::CommandSucceeds {
@@ -679,7 +680,7 @@ fn health_claims(pool: &Pool) -> Vec<Expectation> {
     ] {
         out.push(Expectation {
             breaker: timer_stopped(name, what),
-            id: format!("storage:{every}/{name}"),
+            id: Id::of(format!("storage:{every}/{name}")),
             level: Level::Three,
             origin: origin.clone(),
             check: timer_active(name, what),
@@ -694,7 +695,7 @@ fn health_claims(pool: &Pool) -> Vec<Expectation> {
                 ("device-errors", None) => Breaker::Unbreakable(Why::Elsewhere, COUNTED),
                 (_, None) => Breaker::Unbreakable(Why::Elsewhere, ROOM),
             },
-            id: format!("storage:{runs}/{name}"),
+            id: Id::of(format!("storage:{runs}/{name}")),
             level: Level::Three,
             origin: origin.clone(),
             check: service_runs(name, what),
@@ -710,7 +711,7 @@ fn dataset_claims(one: &Mounted<'_>) -> Vec<Expectation> {
     vec![
         Expectation {
             breaker: covered(mount),
-            id: format!("storage:mounted{mount}"),
+            id: Id::home(format!("storage:mounted{mount}")),
             level: Level::Three,
             // Where the configuration says where it goes: its own mount.
             origin: Origin::declared("pools.datasets.path", one.said.line),
@@ -720,7 +721,7 @@ fn dataset_claims(one: &Mounted<'_>) -> Vec<Expectation> {
         },
         Expectation {
             breaker: covered(mount),
-            id: format!("storage:dataset{mount}"),
+            id: Id::home(format!("storage:dataset{mount}")),
             level: Level::Three,
             origin: Origin::declared("pools.datasets.name", declared.name.defined.line()),
             // The dataset's whole name: `data/www` is not `data/www_old`.
@@ -748,7 +749,7 @@ fn home(person: &User) -> [Expectation; 3] {
     let owner = Owner::person(name);
     let claim = |what: &str, check| Expectation {
         breaker: Breaker::OfItsKind,
-        id: format!("storage:{what}{path}"),
+        id: Id::home(format!("storage:{what}{path}")),
         level: Level::Three,
         origin: Origin::declared("users.name", person.name.defined.line()),
         check,
@@ -798,7 +799,7 @@ fn owned(made: &Made<'_>) -> Expectation {
                 owner.mode
             ),
         },
-        id: format!("storage:owned{}", made.path),
+        id: Id::home(format!("storage:owned{}", made.path)),
         level: Level::Three,
         origin: Origin::declared("pools.name", made.pool.name.defined.line()),
         // The dataset's own root: what is seen there is the dataset, or the
@@ -851,7 +852,7 @@ fn machine_claims(first: &Pool, file_cache: &Spanned<Share>) -> Vec<Expectation>
                 mends: "cp /run/atomos-hostid.kept /etc/hostid && rm /run/atomos-hostid.kept"
                     .to_owned(),
             },
-            id: "storage:hostid".to_owned(),
+            id: Id::of("storage:hostid"),
             level: Level::Three,
             origin: origin.clone(),
             // The last of the machine ID's four groups of eight digits that
@@ -876,7 +877,7 @@ fn machine_claims(first: &Pool, file_cache: &Spanned<Share>) -> Vec<Expectation>
                 breaks: format!("echo $(( {wanted} + 4096 )) > {arc}"),
                 mends: format!("echo {wanted} > {arc}"),
             },
-            id: "storage:arc".to_owned(),
+            id: Id::of("storage:arc"),
             level: Level::Three,
             origin: Origin::declared("file_cache", file_cache.defined.line()),
             // What the cache took, from its own statistics: the share of
@@ -892,7 +893,7 @@ fn machine_claims(first: &Pool, file_cache: &Spanned<Share>) -> Vec<Expectation>
                 breaks: format!("echo 1 > {BLOCK_CLONING_PARAMETER}"),
                 mends: format!("echo 0 > {BLOCK_CLONING_PARAMETER}"),
             },
-            id: "storage:block_cloning_off".to_owned(),
+            id: Id::of("storage:block_cloning_off"),
             level: Level::Three,
             origin: origin.clone(),
             // Off as the image gives it to the module (Q-510, as amended
@@ -914,7 +915,7 @@ fn machine_claims(first: &Pool, file_cache: &Spanned<Share>) -> Vec<Expectation>
                 breaks: format!("echo 1 > {DIRECT_IO_PARAMETER}"),
                 mends: format!("echo 0 > {DIRECT_IO_PARAMETER}"),
             },
-            id: "storage:direct_io_off".to_owned(),
+            id: Id::of("storage:direct_io_off"),
             level: Level::Three,
             origin: origin.clone(),
             // Off as the image gives it to the module (D-20261230-0913:
@@ -929,7 +930,7 @@ fn machine_claims(first: &Pool, file_cache: &Spanned<Share>) -> Vec<Expectation>
                 Why::Said,
                 "zed said so as it started, in this boot's journal",
             ),
-            id: "storage:zed_said".to_owned(),
+            id: Id::of("storage:zed_said"),
             level: Level::Three,
             origin: origin.clone(),
             // In the journal under its own name, as it says everything: what
@@ -986,7 +987,7 @@ fn zfs_device(first: &Pool, device: ZfsDevice) -> [Expectation; 4] {
     let origin = Origin::declared("pools.name", first.name.defined.line());
     let claim = |id: &str, breaker, check| Expectation {
         breaker,
-        id: id.to_owned(),
+        id: Id::of(id),
         level: Level::Three,
         origin: origin.clone(),
         check,
@@ -1064,7 +1065,7 @@ fn zed_runtime(origin: Origin) -> Expectation {
             breaks: format!("printf '1\\n' > {pid}"),
             mends: format!("{main} > {pid}"),
         },
-        id: "storage:zed_runtime".to_owned(),
+        id: Id::of("storage:zed_runtime"),
         level: Level::Three,
         origin,
         check: Check::CommandSucceeds {
@@ -1094,7 +1095,7 @@ fn shipped(origin: &Origin) -> Vec<Expectation> {
                     .to_owned(),
                 mends: "mv /run/atomos-broken-zfsprops.7 /usr/share/man/man7/zfsprops.7".to_owned(),
             },
-            id: "storage:manual".to_owned(),
+            id: Id::of("storage:manual"),
             level: Level::Three,
             origin: origin.clone(),
             // `-w` asks where each page is, with no pager in the way; a page
@@ -1117,7 +1118,7 @@ fn shipped(origin: &Origin) -> Vec<Expectation> {
                 mends: "mv /run/atomos-broken-compatibility.d /usr/share/zfs/compatibility.d"
                     .to_owned(),
             },
-            id: "storage:compatibility".to_owned(),
+            id: Id::of("storage:compatibility"),
             level: Level::Three,
             origin: origin.clone(),
             check: Check::CommandSucceeds {
@@ -1133,7 +1134,7 @@ fn shipped(origin: &Origin) -> Vec<Expectation> {
                 breaks: "mv /usr/libexec/zfs/zpool.d /run/atomos-broken-zpool.d".to_owned(),
                 mends: "mv /run/atomos-broken-zpool.d /usr/libexec/zfs/zpool.d".to_owned(),
             },
-            id: "storage:status_scripts".to_owned(),
+            id: Id::of("storage:status_scripts"),
             level: Level::Three,
             origin: origin.clone(),
             check: Check::CommandSucceeds {
@@ -1281,7 +1282,7 @@ mod tests {
         }
         let ids: Vec<String> = super::derive(&config)
             .into_iter()
-            .map(|expectation| expectation.id)
+            .map(|expectation| String::from(expectation.id))
             .collect();
         assert!(
             ids.iter().any(|id| id == "storage:imported/more"),

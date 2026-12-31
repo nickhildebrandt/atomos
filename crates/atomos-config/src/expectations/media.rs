@@ -32,6 +32,7 @@
 use atomos_peer::unit::PIPEWIRE;
 
 use super::{Breaker, Check, Expectation, Level, Origin, PathKind};
+use crate::expectations::subjects::Id;
 use crate::media::{
     Brought, CLOCK_DROP_IN, PLUGINS, SESSION_PLUGINS, SILENCE_DROP_IN, SOUND_UNITS,
     SUSPENDED_AFTER, clock_as_merged, framework, hidden_manager, sound, sound_persons,
@@ -56,7 +57,7 @@ fn clock_and_silence(origin: &Origin) -> Vec<Expectation> {
                 breaks: format!("mv {CLOCK_DROP_IN} {clock_aside}"),
                 mends: format!("mv {clock_aside} {CLOCK_DROP_IN}"),
             },
-            id: format!("media:sound/clock/{setting}"),
+            id: Id::accounts(format!("media:sound/clock/{setting}")),
             level: Level::Three,
             origin: origin.clone(),
             check: Check::CommandOutputContains {
@@ -80,7 +81,7 @@ fn clock_and_silence(origin: &Origin) -> Vec<Expectation> {
             breaks: format!("mv {SILENCE_DROP_IN} {silence_aside}"),
             mends: format!("mv {silence_aside} {SILENCE_DROP_IN}"),
         },
-        id: "media:sound/suspended_after_silence".to_owned(),
+        id: Id::accounts("media:sound/suspended_after_silence"),
         level: Level::One,
         origin: origin.clone(),
         check: Check::FileContains {
@@ -105,7 +106,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             let pipewire = PIPEWIRE.instance(uid);
             Expectation {
                 breaker: Breaker::OfItsKind,
-                id: format!("media:sound/starts_for_a_person/{person}"),
+                id: Id::accounts(format!("media:sound/starts_for_a_person/{person}")),
                 level: Level::One,
                 origin: origin.clone(),
                 check: Check::SymlinkTargetEndsWith {
@@ -122,7 +123,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             let unit = service.instance(uid);
             Expectation {
                 breaker: Breaker::OfItsKind,
-                id: format!("media:sound/manager_hidden/{unit}"),
+                id: Id::accounts(format!("media:sound/manager_hidden/{unit}")),
                 level: Level::One,
                 origin: origin.clone(),
                 check: Check::FileContains {
@@ -147,10 +148,10 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
                 breaks: format!("mv {path} {aside}"),
                 mends: format!("mv {aside} {path}"),
             },
-            id: format!(
+            id: Id::of(format!(
                 "media:gstreamer/{}",
                 file.trim_start_matches("libgst").trim_end_matches(".so")
-            ),
+            )),
             level: Level::Two,
             origin: origin.clone(),
             check: Check::PathIs {

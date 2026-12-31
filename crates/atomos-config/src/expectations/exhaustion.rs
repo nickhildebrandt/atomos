@@ -50,6 +50,7 @@ use super::{
     dropped_in_sections, reading,
 };
 use crate::accounts;
+use crate::expectations::subjects::Id;
 use crate::layers::{BASE, WORKLOAD};
 use crate::schema::Config;
 use crate::schema::desktop::{self, REALTIME_BUS_NAME, REALTIME_CANARY_UNHEARD, REALTIME_OBJECT};
@@ -519,7 +520,7 @@ fn attack(attack: Attack<'_>, takes: Takes) -> Expectation {
     );
     Expectation {
         breaker,
-        id: id.to_owned(),
+        id: Id::of(id),
         level: Level::Three,
         origin,
         check: Check::Attack {
@@ -917,7 +918,7 @@ fn file_descriptors(takes: Takes) -> Expectation {
     );
     Expectation {
         breaker: dropped_in(ATTACKERS, Section::Service, "LimitNOFILE=infinity\n"),
-        id: "exhaustion:file_descriptors".to_owned(),
+        id: Id::of("exhaustion:file_descriptors"),
         level: Level::Three,
         origin: Origin::defaulted("exhaustion"),
         check: Check::Attack {
@@ -978,7 +979,7 @@ fn log_flood(takes: Takes) -> Expectation {
             Section::Service,
             "LogRateLimitIntervalSec=1min\nLogRateLimitBurst=1\n",
         ),
-        id: "exhaustion:log_flood".to_owned(),
+        id: Id::of("exhaustion:log_flood"),
         level: Level::Three,
         origin: Origin::defaulted("exhaustion"),
         check: Check::Attack {
@@ -1122,7 +1123,7 @@ fn disk_fill(config: &Config, takes: Takes) -> Option<Expectation> {
             breaks: broken(&journal),
             mends: format!("systemctl restart {}", reserve_unit(name)),
         },
-        id: "exhaustion:disk_fill".to_owned(),
+        id: Id::of("exhaustion:disk_fill"),
         level: Level::Three,
         origin: Origin::defaulted("exhaustion"),
         check: Check::Attack {

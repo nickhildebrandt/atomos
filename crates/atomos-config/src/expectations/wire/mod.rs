@@ -41,7 +41,7 @@ pub fn write(claims: &[Expectation]) -> String {
             (Some(line), None) => format!("{}{}:{line}", claim.origin.file(), claim.origin.field),
             (None, _) => format!("{}:-", claim.origin.field),
         };
-        let mut fields = vec![claim.id.clone(), level(claim.level).to_owned(), origin];
+        let mut fields = vec![claim.id.to_string(), level(claim.level).to_owned(), origin];
         fields.extend(check(&claim.check));
 
         out.push_str(

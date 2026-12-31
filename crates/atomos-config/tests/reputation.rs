@@ -499,7 +499,7 @@ fn a_narrowed_port_is_asked_refused_to_the_prober_and_nothing_before_it() {
     // Not narrowed, the same port is asked answered over the internet.
     let ids: Vec<String> = derive(&forwarding(GATEWAY))
         .into_iter()
-        .map(|claim| claim.id)
+        .map(|claim| String::from(claim.id))
         .collect();
     assert!(
         ids.iter()
@@ -556,7 +556,7 @@ fn a_forwarding_machine_with_no_resolver_to_protect_holds_its_fetcher_and_sets_l
     config.dns = None;
     let confined: Vec<String> = derive(&config)
         .into_iter()
-        .map(|claim| claim.id)
+        .map(|claim| String::from(claim.id))
         .filter(|id| id.starts_with("hardening:confined/atomos-feeds"))
         .collect();
     assert_eq!(

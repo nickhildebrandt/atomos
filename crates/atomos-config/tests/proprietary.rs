@@ -122,7 +122,7 @@ fn a_real_machine_carries_its_microcode_and_firmware_and_a_virtual_one_neither()
     let claimed: Vec<String> = atomos_config::expectations::derive(&virtual_machine)
         .into_iter()
         .filter(|claim| claim.id.starts_with("base:"))
-        .map(|claim| claim.id)
+        .map(|claim| String::from(claim.id))
         .collect();
     assert_eq!(claimed, ["base:microcode/revision"]);
     assert_eq!(

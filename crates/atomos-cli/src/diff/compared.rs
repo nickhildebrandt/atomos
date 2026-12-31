@@ -239,7 +239,7 @@ impl Image {
             .into_iter()
             .map(|claim| Claim {
                 from: Written::of(&claim.origin),
-                id: claim.id,
+                id: claim.id.into(),
                 level: claim.level,
                 check: claim.check,
             })

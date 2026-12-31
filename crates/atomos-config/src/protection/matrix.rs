@@ -31,6 +31,7 @@ use atomos_catalogue::Entry;
 use atomos_ingress_definition::attachment::Protection;
 
 use super::Layer;
+use crate::expectations::subjects::Id;
 use crate::expectations::{Breaker, Expectation};
 use crate::openings::{self, Hairpin, Of, Opening};
 use crate::schema::Config;
@@ -334,8 +335,8 @@ pub enum Cell {
     Present {
         /// What acts, as a person names it.
         mechanism: &'static str,
-        /// The claim that holds it.
-        claim: String,
+        /// The claim that holds it, with where it names an account.
+        claim: Id,
     },
     /// The layer is absent from the flow by design, for this reason.
     AbsentByDesign(&'static str),
@@ -460,18 +461,21 @@ enum Found {
 /// [`Layer::of`] says it holds, the one place that decides it.
 #[derive(Default)]
 struct Claims<'a> {
-    by_layer: BTreeMap<Layer, BTreeSet<&'a str>>,
+    by_layer: BTreeMap<Layer, BTreeMap<&'a str, &'a Id>>,
 }
 
 impl<'a> Claims<'a> {
     fn of(expectations: &'a [Expectation]) -> Self {
-        let mut by_layer: BTreeMap<Layer, BTreeSet<&'a str>> = BTreeMap::new();
+        let mut by_layer: BTreeMap<Layer, BTreeMap<&'a str, &'a Id>> = BTreeMap::new();
         for claim in expectations
             .iter()
             .filter(|claim| !matches!(claim.breaker, Breaker::Unbreakable(..)))
         {
             if let Some(layer) = Layer::of(&claim.id) {
-                by_layer.entry(layer).or_default().insert(claim.id.as_str());
+                by_layer
+                    .entry(layer)
+                    .or_default()
+                    .insert(claim.id.as_str(), &claim.id);
             }
         }
         Self { by_layer }
@@ -488,31 +492,30 @@ impl<'a> Claims<'a> {
 
 /// The claims of one layer, which alone a cell of it is held by.
 struct Held<'s, 'a> {
-    ids: Option<&'s BTreeSet<&'a str>>,
+    ids: Option<&'s BTreeMap<&'a str, &'a Id>>,
 }
 
 impl Held<'_, '_> {
     /// The claim `id`, held by `mechanism`: missing where it is no claim of
     /// the layer.
     fn exact(&self, mechanism: &'static str, id: String) -> Found {
-        if self.ids.is_some_and(|ids| ids.contains(id.as_str())) {
-            Found::Cell(Cell::Present {
+        match self.ids.and_then(|ids| ids.get(id.as_str())) {
+            Some(claim) => Found::Cell(Cell::Present {
                 mechanism,
-                claim: id,
-            })
-        } else {
-            Found::Missing(id)
+                claim: (*claim).clone(),
+            }),
+            None => Found::Missing(id),
         }
     }
 
     /// The first claim, in the order of their ids, whose id begins with
     /// `prefix` and whose rest `keep` takes.
-    fn first(&self, prefix: &str, keep: impl Fn(&str) -> bool) -> Option<String> {
+    fn first(&self, prefix: &str, keep: impl Fn(&str) -> bool) -> Option<Id> {
         self.ids?
             .range(prefix..)
-            .take_while(|id| id.starts_with(prefix))
-            .find(|id| keep(&id[prefix.len()..]))
-            .map(|id| (*id).to_owned())
+            .take_while(|(id, _)| id.starts_with(prefix))
+            .find(|(id, _)| keep(&id[prefix.len()..]))
+            .map(|(_, claim)| (*claim).clone())
     }
 
     /// [`Self::first`], held by `mechanism`.
@@ -1278,7 +1281,7 @@ impl Matrix {
 #[cfg(test)]
 mod tests {
     use super::{
-        At, Breaker, Cell, Claims, Class, Contradiction, Expectation, Flow, Found, Layer,
+        At, Breaker, Cell, Claims, Class, Contradiction, Expectation, Flow, Found, Id, Layer,
         Weakening, firewall, resolved,
     };
     use crate::warnings;
@@ -1324,7 +1327,7 @@ mod tests {
         // a claim holds decided once, by `Layer::of`, and a cell held by
         // its own layer's claim by construction.
         let claim = |id: &str| Expectation {
-            id: id.to_owned(),
+            id: Id::of(id),
             level: crate::expectations::Level::Two,
             origin: crate::expectations::Origin::defaulted("networks"),
             check: crate::expectations::Check::CommandOutputContains {
@@ -1358,7 +1361,7 @@ mod tests {
         assert_eq!(claims.at(Layer::Host).first("firewall:", |_| true), None);
         assert_eq!(
             claims.at(Layer::RateLimit).first("firewall:", |_| true),
-            Some("firewall:ceiling/concurrent".to_owned())
+            Some(Id::of("firewall:ceiling/concurrent"))
         );
     }
 
@@ -1406,7 +1409,7 @@ mod tests {
             (
                 Cell::Present {
                     mechanism: "the drop",
-                    claim: "networks:peers_counted/lan".to_owned(),
+                    claim: Id::of("networks:peers_counted/lan"),
                 },
                 "held",
                 "the drop, held by `networks:peers_counted/lan`",

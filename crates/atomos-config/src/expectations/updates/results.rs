@@ -25,6 +25,7 @@
 use std::sync::LazyLock;
 
 use super::{WAITED, waited_at_most};
+use crate::expectations::subjects::Id;
 use crate::expectations::{Breaker, Check, Expectation, Level, Origin};
 use crate::schema::update::{
     ADMISSION, FALLBACK, FLOOR, FLOOR_TIMEOUT, PROGRAM, REBOOT, TRIAL_REASON, TRIAL_RESTART,
@@ -109,7 +110,7 @@ impl Same {
     fn claimed(&self, origin: Origin) -> Expectation {
         Expectation {
             breaker: self.breaker.clone(),
-            id: self.id.to_owned(),
+            id: Id::of(self.id),
             level: Level::Two,
             origin,
             check: self.check.clone(),

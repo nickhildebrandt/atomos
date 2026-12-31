@@ -9,6 +9,7 @@
 use atomos_cryptography::tls::EXCEPTIONS;
 
 use super::{Breaker, Check, Expectation, Level, Origin};
+use crate::expectations::subjects::Id;
 use crate::schema::Config;
 
 /// For each declared exception, that the machine's file names it, and
@@ -28,7 +29,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         };
         let named = format!("{kind} {} ", name.value);
         out.push(Expectation {
-            id: format!("cryptography:excepted/{kind}/{}", name.value),
+            id: Id::of(format!("cryptography:excepted/{kind}/{}", name.value)),
             level: Level::One,
             origin: Origin::in_the_project(field, Some(name.defined.line())),
             check: Check::FileContains {
@@ -38,7 +39,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             breaker: Breaker::OfItsKind,
         });
         out.push(Expectation {
-            id: format!("cryptography:allows/{kind}/{}", name.value),
+            id: Id::of(format!("cryptography:allows/{kind}/{}", name.value)),
             level: Level::One,
             origin: Origin::in_the_project(
                 "cryptographic_exceptions.allows",

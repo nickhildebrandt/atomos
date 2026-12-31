@@ -106,7 +106,7 @@ pub(super) fn asked(config: &Config) -> Vec<Asked> {
         .filter_map(|claim| {
             let (expected, question) = question(config, &claim.check)?;
             Some(Asked {
-                claim: claim.id,
+                claim: claim.id.into(),
                 expected,
                 question,
             })

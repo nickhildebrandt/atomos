@@ -12,6 +12,7 @@
 
 use std::net::Ipv4Addr;
 
+use atomos_config::expectations::subjects::Id;
 use atomos_config::expectations::traffic::{
     Answered, CLAIM, Card, Clear, Declared, Error, NamesAsked, Sent, Speaks, Taken, Verdict,
     answered, classified, declared_in, findings, read, sent, taken,
@@ -2366,7 +2367,7 @@ fn a_run_s_captures_are_answered_against_the_claim_the_image_carries() {
     // without the claim or with another kind under its id (oracle: the
     // claims' format as the daemon reads them, `wire::write`).
     let claim = |check| Expectation {
-        id: CLAIM.to_owned(),
+        id: Id::of(CLAIM),
         level: Level::Four,
         origin: Origin::defaulted("networks"),
         check,

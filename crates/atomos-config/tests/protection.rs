@@ -219,7 +219,7 @@ fn every_claim_a_layer_names_is_derived_by_some_configuration() {
         .values()
         .chain([&the_gateway_bound()])
         .flat_map(derive)
-        .map(|claim| claim.id)
+        .map(|claim| String::from(claim.id))
         .collect();
     for layer in Layer::ALL {
         for facet in layer.held_by() {
@@ -565,7 +565,7 @@ fn a_vlan_s_flow_to_the_network_untagged_on_its_port_is_held_by_that_network_s_s
         row.cells
             .iter()
             .find_map(|(layer, cell)| match (layer, cell) {
-                (Layer::Ingress, Cell::Present { claim, .. }) => Some(claim.clone()),
+                (Layer::Ingress, Cell::Present { claim, .. }) => Some(claim.to_string()),
                 _ => None,
             })
     };

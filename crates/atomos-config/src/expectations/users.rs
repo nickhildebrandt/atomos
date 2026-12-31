@@ -16,6 +16,7 @@
 //! would need a password to try -- a stop-short, written down here.
 
 use super::{Breaker, Check, Expectation, Level, Origin, answers, quoted};
+use crate::expectations::subjects::Id;
 use crate::schema::User;
 
 /// What every account claims, and what a service account and a key add.
@@ -28,7 +29,7 @@ pub(super) fn derive(users: &[User]) -> Vec<Expectation> {
 
         out.push(Expectation {
             breaker: accounts(&removed(name)),
-            id: format!("users:exists/{name}"),
+            id: Id::account(format!("users:exists/{name}")),
             level: Level::Two,
             origin: origin.clone(),
             check: Check::CommandOutputContains {
@@ -53,7 +54,7 @@ pub(super) fn derive(users: &[User]) -> Vec<Expectation> {
                 },
                 quoted(name)
             )),
-            id: format!("users:shell/{name}"),
+            id: Id::account(format!("users:shell/{name}")),
             level: Level::Two,
             origin: if user.is_a_service() {
                 Origin::declared("users.service", user.service.defined.line())
@@ -73,7 +74,7 @@ pub(super) fn derive(users: &[User]) -> Vec<Expectation> {
         if let Some(uid) = &user.uid {
             out.push(Expectation {
                 breaker: accounts(&with_field(name, 3, &(uid.value ^ 1).to_string())),
-                id: format!("users:id/{name}"),
+                id: Id::account(format!("users:id/{name}")),
                 level: Level::Two,
                 origin: Origin::declared("users.uid", uid.defined.line()),
                 check: answers(&format!("id -u {}", quoted(name)), &uid.value.to_string()),
@@ -88,7 +89,7 @@ pub(super) fn derive(users: &[User]) -> Vec<Expectation> {
             let origin = Origin::declared("users.service", user.service.defined.line());
             out.push(Expectation {
                 breaker: accounts(&with_field(name, 3, "4242")),
-                id: format!("users:service_id/{name}"),
+                id: Id::account(format!("users:service_id/{name}")),
                 level: Level::Two,
                 origin: origin.clone(),
                 check: Check::CommandOutputContains {
@@ -104,7 +105,7 @@ pub(super) fn derive(users: &[User]) -> Vec<Expectation> {
             });
             out.push(Expectation {
                 breaker: accounts(&with_field(name, 6, "/broken")),
-                id: format!("users:service_home/{name}"),
+                id: Id::account(format!("users:service_home/{name}")),
                 level: Level::Two,
                 origin,
                 check: Check::CommandOutputContains {
@@ -119,7 +120,7 @@ pub(super) fn derive(users: &[User]) -> Vec<Expectation> {
         // field -- through which a login with no password at all gets in.
         out.push(Expectation {
             breaker: accounts(&format!("usermod -p broken {}", quoted(name))),
-            id: format!("users:no_password/{name}"),
+            id: Id::account(format!("users:no_password/{name}")),
             level: Level::Two,
             origin: origin.clone(),
             check: Check::PasswordLocked {
@@ -140,7 +141,7 @@ fn as_a_process(user: &User, origin: &Origin) -> Vec<Expectation> {
     let name = &user.name.value;
     let mut out = vec![Expectation {
         breaker: accounts(&removed(name)),
-        id: format!("users:runs_as/{name}"),
+        id: Id::account(format!("users:runs_as/{name}")),
         level: Level::Three,
         origin: origin.clone(),
         check: Check::CommandSucceeds {
@@ -159,7 +160,7 @@ fn as_a_process(user: &User, origin: &Origin) -> Vec<Expectation> {
     if !user.groups.iter().any(|group| group.value == DISK_GROUP) {
         out.push(Expectation {
             breaker: accounts(&with_member(name, DISK_GROUP)),
-            id: format!("users:disks_refused/{name}"),
+            id: Id::account(format!("users:disks_refused/{name}")),
             level: Level::Three,
             origin: origin.clone(),
             check: Check::CommandSucceeds {
@@ -172,7 +173,7 @@ fn as_a_process(user: &User, origin: &Origin) -> Vec<Expectation> {
     for group in &user.groups {
         out.push(Expectation {
             breaker: accounts(&without_member(name, &group.value)),
-            id: format!("users:group/{name}/{}", group.value),
+            id: Id::accounts(format!("users:group/{name}/{}", group.value)),
             level: Level::Three,
             origin: Origin::declared("users.groups", group.defined.line()),
             check: Check::CommandSucceeds {

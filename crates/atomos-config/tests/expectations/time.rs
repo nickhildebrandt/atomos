@@ -38,13 +38,13 @@ fn a_router_whose_instance_has_no_domain_is_claimed_to_serve_no_nts() {
         .unwrap_or_else(|error| panic!("accepted:\n{}", atomos_error::said(&error)));
     let served: Vec<String> = atomos_config::expectations::derive(&config)
         .into_iter()
-        .map(|expectation| expectation.id)
+        .map(|expectation| String::from(expectation.id))
         .collect();
     assert!(served.contains(&"time:nts/lan".to_owned()), "{served:?}");
     config.domain = None;
     let ids: Vec<String> = atomos_config::expectations::derive(&config)
         .into_iter()
-        .map(|expectation| expectation.id)
+        .map(|expectation| String::from(expectation.id))
         .collect();
     assert!(ids.contains(&"time:answers/lan".to_owned()), "{ids:?}");
     assert!(!ids.iter().any(|id| id.starts_with("time:nts")), "{ids:?}");

@@ -7,6 +7,7 @@
 use atomos_program_manifest::{Helpers, Network, ProgramManifest, SystemCalls};
 
 use super::super::{Check, Expectation, Level, Origin, Section, dropped_in};
+use crate::expectations::subjects::Id;
 
 /// The two layers of a helper's confinement that only the kernel lays
 /// (decision 0139), asked of the running kernel by a process as a helper is
@@ -42,7 +43,7 @@ pub(super) fn helper_layers() -> Vec<Expectation> {
                 Section::Service,
                 &format!("SystemCallFilter=~{call}\nSystemCallErrorNumber=EPERM\n"),
             ),
-            id: format!("hardening:confinement/{layer}"),
+            id: Id::of(format!("hardening:confinement/{layer}")),
             level: Level::Three,
             origin: Origin::defaulted("hardening"),
             check: Check::CommandSucceeds {
@@ -142,7 +143,7 @@ pub(super) fn confined_helpers() -> Vec<Expectation> {
                     Section::Service,
                     &format!("SystemCallFilter=~{}\n", Helpers::SANDBOX),
                 ),
-                id: format!("hardening:confined_helpers/{layer}"),
+                id: Id::of(format!("hardening:confined_helpers/{layer}")),
                 level: Level::Three,
                 origin: Origin::defaulted("hardening"),
                 check: Check::CommandSucceeds { argv },

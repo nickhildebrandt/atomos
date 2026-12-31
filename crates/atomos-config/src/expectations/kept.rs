@@ -25,6 +25,7 @@
 //! module); nothing on the machine does.
 
 use super::{Check, Expectation, Level, Origin, Section};
+use crate::expectations::subjects::Id;
 use crate::protection::{Held, Taken};
 use crate::schema::Config;
 
@@ -89,7 +90,7 @@ pub fn id(held: &Held, facet: &str) -> String {
 fn refused(held: &Held, origin: Origin) -> Expectation {
     Expectation {
         breaker: super::dropped_in(&held.unit, Section::Unit, "RefuseManualStop=no\n"),
-        id: id(held, "kept_on"),
+        id: Id::of(id(held, "kept_on")),
         level: Level::Two,
         origin,
         check: Check::CommandOutputContains {
@@ -108,7 +109,7 @@ fn refused(held: &Held, origin: Origin) -> Expectation {
 fn isolated(held: &Held, origin: Origin) -> Expectation {
     Expectation {
         breaker: super::dropped_in(&held.unit, Section::Unit, "IgnoreOnIsolate=no\n"),
-        id: id(held, "kept_through_isolation"),
+        id: Id::of(id(held, "kept_through_isolation")),
         level: Level::Two,
         origin,
         check: Check::CommandOutputContains {
