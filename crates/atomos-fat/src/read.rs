@@ -660,6 +660,7 @@ mod tests {
             cluster: Some(512),
             label: *b"DEEP       ",
             serial: 1,
+            room: write::Room::Whole,
         };
         let mut bytes = write::write(&readme, layout, &format)
             .expect("a volume")
