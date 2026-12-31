@@ -847,6 +847,33 @@ impl Cache {
         kept_in(store, &under, &sealed(&under, table))
     }
 
+    /// The container images' layout kept under `key`
+    /// ([`crate::containers`]), if a build kept it and it still matches the
+    /// hash noted for it: none for a build that serves nothing.
+    #[must_use]
+    pub fn containers(&self, key: &[u8; 32]) -> Option<Vec<u8>> {
+        if !self.serves {
+            return None;
+        }
+        let under = containers_key(key);
+        let bytes = self.steps.as_ref()?.get(&under).ok()??;
+        opened(&under, &bytes).map(<[u8]>::to_vec)
+    }
+
+    /// Keep the container images' layout `archive` under `key`, so that the
+    /// next build of the same images packs nothing.
+    ///
+    /// # Errors
+    ///
+    /// The message the cache gave. Never fatal, like every other write to it.
+    pub fn keep_containers(&self, key: &[u8; 32], archive: &[u8]) -> Result<(), Error> {
+        let Some(store) = &self.steps else {
+            return Ok(());
+        };
+        let under = containers_key(key);
+        kept_in(store, &under, &sealed(&under, archive))
+    }
+
     /// What a recipe built under `key` ([`crate::facility`]), if a build
     /// kept it: the key is the recipe's own, the hash of everything its
     /// result depends on.
@@ -1676,6 +1703,13 @@ fn index_key(sha256: &str) -> String {
 /// worked out of its own code and inputs.
 pub(crate) fn recipe_key(key: &[u8; 32]) -> String {
     named("atomos recipe result", &[&crate::epoch::RECIPES, key])
+}
+
+/// Where a layout of container images is kept: its own domain, the
+/// engine's code that packs it, and the key of what it is packed from
+/// ([`crate::containers`]).
+fn containers_key(key: &[u8; 32]) -> String {
+    named("atomos container images", &[&crate::epoch::CONTAINERS, key])
 }
 
 /// Where the last answer about an outside is kept: its own domain, and the

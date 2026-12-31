@@ -53,6 +53,33 @@ pub struct Runs {
     pub mode: u32,
 }
 
+/// A container image of atomos's own service that a module packs: its
+/// program alone in a layer of its own, on the release's one base layer
+/// (Q-401 as D-20261225-0911 amends it; decision 0371 point 8; roadmap
+/// M15.27), packed by the engine beside the system's steps -- never built
+/// from a Containerfile, never from another image.
+///
+/// The program is a row of the table, so that the image is packed from the
+/// same program a release carries beside the command line; the user is a
+/// number and never root, as Pod Security's `restricted` profile asks of
+/// the pod the image runs in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Packs {
+    /// Its reference name in the layout's index, which its machine's
+    /// container runtime imports it by: the service's, `identity`.
+    pub name: &'static str,
+    /// The program it runs, laid where the table puts it
+    /// ([`atomos_programs::Program::path`]) with the mode the table's
+    /// program allows ([`atomos_programs::Program::mode`]).
+    pub program: &'static atomos_programs::Program,
+    /// The arguments it runs the program with.
+    pub arguments: &'static [&'static str],
+    /// The user it runs as, by number: never root.
+    pub user: std::num::NonZeroU32,
+    /// The group it runs as, by number.
+    pub group: u32,
+}
+
 /// A module's identity: the one name the configuration, the build log, the
 /// cache key, the registry and every module that names another use for it.
 ///
@@ -563,6 +590,21 @@ pub trait Module: Sync {
     /// command line reads the programs it runs before anything is built,
     /// and the engine lays exactly these ([`crate::registry::Registry::runs`]).
     fn runs(&self, _config: &Config, _program: &atomos_programs::Program) -> bool {
+        false
+    }
+
+    /// Every container image of atomos's own this module packs for some
+    /// configuration ([`Packs`]): what a release puts beside the command
+    /// line for it is each one's program too. Nothing, for most modules.
+    fn images(&self) -> &'static [Packs] {
+        &[]
+    }
+
+    /// Whether this module packs `image`, one of its [`Module::images`],
+    /// for `config`: a pure function of the configuration, as
+    /// [`Module::runs`] is, so that the programs a build is handed are
+    /// known before anything is built ([`crate::registry::Registry::images`]).
+    fn packs(&self, _config: &Config, _image: &Packs) -> bool {
         false
     }
 

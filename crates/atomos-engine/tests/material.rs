@@ -318,6 +318,7 @@ fn what_a_build_is_handed_prints_its_programs_by_size_and_no_key() {
             "a test of the material, whose steps' cost it does not read",
         ),
         beside: None,
+        service_base: None,
     };
     let printed = format!("{delivery:?}");
     assert!(printed.contains("init: 4096 bytes"), "{printed}");

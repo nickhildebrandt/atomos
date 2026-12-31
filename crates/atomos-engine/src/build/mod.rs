@@ -83,6 +83,10 @@ pub struct Assembled {
     /// Where it reached Debian's archives, and how that was chosen, for its
     /// summary: none where it asked nothing of them.
     pub mirror: Option<String>,
+    /// The container images of atomos's own services its modules pack,
+    /// packed beside its steps ([`crate::containers`]): none where they
+    /// pack none.
+    pub containers: Option<crate::containers::Packed>,
 }
 
 impl Assembled {
@@ -178,6 +182,11 @@ pub struct Built {
     /// ([`crate::mirror::race::Chosen`]): none where it asked nothing of
     /// them.
     pub mirror: Option<String>,
+    /// The container images of atomos's own services the build packed,
+    /// their layout the file the record names `containers`, which the
+    /// caller writes beside the image ([`crate::containers`]): none where
+    /// its modules pack none.
+    pub containers: Option<crate::containers::Packed>,
 }
 
 /// What can go wrong building.
@@ -208,6 +217,11 @@ pub enum Error {
     /// A step failed.
     #[error(transparent)]
     Run(#[from] Box<run::Error>),
+
+    /// The container images of atomos's own services could not be packed
+    /// ([`crate::containers`]).
+    #[error(transparent)]
+    Containers(#[from] crate::containers::Error),
 
     /// A step installs a package the archive does not have (Q-090).
     #[error(
@@ -543,6 +557,11 @@ pub struct Delivery<'a> {
     /// the run and what its steps are expected to cost
     /// ([`crate::actions`]); none for a machine built alone.
     pub beside: Option<run::Beside<'a>>,
+    /// The release's base layer the container images of atomos's own
+    /// services are packed on (decision 0371 point 8): servicebase's,
+    /// roadmap M15.132, which no build makes yet -- none, and a build whose
+    /// modules pack an image is refused ([`crate::containers`]).
+    pub service_base: Option<&'a atomos_oci::image::Layer>,
 }
 
 impl std::fmt::Debug for Delivery<'_> {
@@ -568,6 +587,10 @@ impl std::fmt::Debug for Delivery<'_> {
                 &self.vault.map(|vault| format!("{} bytes", vault.len())),
             )
             .field("variables", &self.variables)
+            .field(
+                "service_base",
+                &self.service_base.map(atomos_oci::image::Layer::digest),
+            )
             .field("builder", &self.builder)
             .field("signer", self.signer)
             .field("policy", self.policy)
@@ -950,6 +973,10 @@ fn held(
     outputs: &mut dyn crate::outputs::Outputs,
 ) -> Result<Built, Error> {
     let watching = delivery.progress;
+    // What the modules pack beside the steps, held before anything is
+    // fetched: a program not handed, or no base to pack on, refuses the
+    // build here.
+    let packing = asked_to_pack((config, registry), delivery)?;
     let mut assembled = assembled(
         (config, registry, sources),
         (sandbox, delivery.signer),
@@ -957,6 +984,7 @@ fn held(
         prepared,
         at,
         (watching, delivery.beside),
+        packing.as_ref(),
     )?;
     // The image's actions, each in its turn (roadmap M15.79): the verdict first.
     let judging = image_action(delivery.beside, assembled.plan.len(), VERDICT)?;
@@ -1031,26 +1059,12 @@ fn held(
     );
     within_the_workload_s_tasks(config, delivery.file, &tasking, &bootable)?;
 
-    // The UKI, of every target: a virtual machine's disk is the
-    // installer's (decision 0141).
-    let written = std::time::Instant::now();
-    let mut files = vec![crate::outputs::write(
+    let files = written(
         &bootable,
         outputs,
-        &Shifted {
-            first: at.outputs,
-            to: watching,
-        },
-    )?];
-    let took = written.elapsed();
-    event!(
-        Info,
-        &atomos_journal::message::build::IMAGE_FILES_WRITTEN,
-        "wrote {} in {took:.1?}",
-        what_was_written(&files)
-    );
-    // The system for a slot is recorded beside them; the caller writes it.
-    files.extend(recorded(&system));
+        (at, watching),
+        (&system, assembled.containers.as_ref()),
+    )?;
 
     let manifest = Manifest {
         tree_bytes: Some(tree_bytes),
@@ -1067,6 +1081,7 @@ fn held(
     };
 
     Ok(Built {
+        containers: assembled.containers,
         report: assembled.report,
         upstream: assembled.upstream,
         warnings: said,
@@ -1082,6 +1097,37 @@ fn held(
         fetched: assembled.fetched,
         mirror: assembled.mirror,
     })
+}
+
+/// The UKI, of every target, written to the outputs: a virtual machine's
+/// disk is the installer's (decision 0141). Beside it the files the caller
+/// writes: the system for a slot, and the container images' layout where
+/// the build packed one.
+fn written(
+    bootable: &[u8],
+    outputs: &mut dyn crate::outputs::Outputs,
+    (at, watching): (&At, &dyn Progress),
+    (system, containers): (&OwnedSystem, Option<&crate::containers::Packed>),
+) -> Result<Vec<manifest::Output>, Error> {
+    let written = std::time::Instant::now();
+    let mut files = vec![crate::outputs::write(
+        bootable,
+        outputs,
+        &Shifted {
+            first: at.outputs,
+            to: watching,
+        },
+    )?];
+    let took = written.elapsed();
+    event!(
+        Info,
+        &atomos_journal::message::build::IMAGE_FILES_WRITTEN,
+        "wrote {} in {took:.1?}",
+        what_was_written(&files)
+    );
+    files.extend(recorded(system));
+    files.extend(containers.map(laid_out));
+    Ok(files)
 }
 
 /// The files a build wrote, for the log: each format and its size.
@@ -1241,6 +1287,8 @@ fn the_record(
         copied,
         accounts,
         warnings: recorded_warnings(said),
+        containers: (assembled.containers.as_ref())
+            .map(|packed| manifest::Containers::of(packed, delivery.crates)),
         ..Manifest::of(config, (moment, version), uki, outputs)
     }
     .writing()
@@ -1540,8 +1588,8 @@ fn fit_out(
 /// mode withholds ([`atomos_programs::Program::mode`]) -- and linked against the image's own
 /// libraries (decision 0039) -- or the build stops here rather than the
 /// machine at its first start. A program a module runs and the build was
-/// not handed, or one handed that no module runs, is the caller's mistake,
-/// said.
+/// not handed, or one handed that no module runs nor packs into a
+/// container image, is the caller's mistake, said.
 fn programs_laid(
     config: &Config,
     registry: &Registry,
@@ -1549,10 +1597,14 @@ fn programs_laid(
     handed: &deliver::Programs,
 ) -> Result<(), Error> {
     let runs = registry.runs(config);
-    if let Some(name) = handed
-        .keys()
-        .find(|name| !runs.iter().any(|run| run.program.name == name.as_str()))
-    {
+    // A program an image packs is handed for the image, and laid in no
+    // system ([`crate::containers`]).
+    let packed = registry.images(config);
+    let asked = |name: &str| {
+        runs.iter().any(|run| run.program.name == name)
+            || packed.iter().any(|image| image.program.name == name)
+    };
+    if let Some(name) = handed.keys().find(|name| !asked(name)) {
         return Err(Error::Program(name.clone(), false));
     }
     for run in runs {
@@ -1729,6 +1781,7 @@ pub fn assemble_locked(
                 prepared,
                 stages.at(),
                 (watching, None),
+                None,
             )
         },
     );
@@ -1780,6 +1833,7 @@ pub fn recipes(
                 prepared,
                 stages.at(),
                 (watching, None),
+                None,
             )
         },
     );
@@ -1969,17 +2023,32 @@ fn warned(
 
 /// Every action of the machine said to the run, before the first, where it
 /// is one of several built at once `beside` each other: the plan's steps
-/// from `first`, and the image's after them.
+/// from `first`, the image's after them, and beside the chain the
+/// `packing` of its container images -- keyed, and so taken once by every
+/// machine that packs the same, where the store `serves` (roadmap M15.27).
 fn said_beside(
     beside: Option<run::Beside<'_>>,
     (plan, registry): (&plan::Plan, &Registry),
     (cache, supplies): (&Cache, &run::Supplies<'_>),
-    first: usize,
+    (first, packing, serves): (usize, Option<&crate::containers::Asked<'_>>, bool),
 ) {
     if let Some(beside) = beside {
+        let aside = (packing.iter())
+            .map(|asked| {
+                let key = serves.then(|| atomos_hexadecimal::encode(asked.key()));
+                (key, crate::actions::UNKNOWN)
+            })
+            .collect();
         let after = AFTER.map(|(phase, _)| phase);
         let taken = (first, after.as_slice(), Some(PACKED));
-        run::said(beside, plan, registry, (cache, Some(supplies)), taken);
+        run::said(
+            beside,
+            plan,
+            registry,
+            (cache, Some(supplies)),
+            taken,
+            aside,
+        );
     }
 }
 
@@ -2028,6 +2097,7 @@ fn assembled(
     mut prepared: Prepared,
     at: &At,
     (progress, beside): (&dyn Progress, Option<run::Beside<'_>>),
+    packing: Option<&crate::containers::Asked<'_>>,
 ) -> Result<Assembled, Error> {
     let (recorded, locking) = (prepared.recorded.take(), prepared.locking.take());
     let fetcher = prepared.fetcher.take().unwrap_or_default();
@@ -2087,27 +2157,19 @@ fn assembled(
     // never refuses a build, and never goes unsaid).
     let left = sandbox.left_behind();
     ahead((&plan, sandbox), &supplies, first)?;
-    // Where the machine is one of several built at once: every action it
-    // will take said to the run before the first, the image's after its
-    // steps (roadmap M15.79).
-    said_beside(beside, (&plan, registry), (&cache, &supplies), first);
+    // The steps, and the container images beside them; where the machine
+    // is one of several built at once, every action it will take said to
+    // the run before the first, the image's after its steps (roadmap
+    // M15.79).
     let started = std::time::Instant::now();
-    let mut report = run::stepped(
-        &plan,
-        registry,
+    let (mut report, containers) = stepped_beside(
+        (&plan, registry, sources, first),
         &mut rootfs,
-        sources,
-        (sandbox, Some(&supplies)),
-        (&cache, accounting),
-        (
-            &Shifted {
-                first: at.steps,
-                to: progress,
-            },
-            beside,
-        ),
-    )
-    .map_err(Box::new)?;
+        (sandbox, &supplies),
+        (&cache, unkeyed, accounting),
+        (progress, at.steps, beside),
+        packing,
+    )?;
     // A package a mirror tampered with or lost, taken from the next place:
     // that mirror said and raced again, as one whose release file was.
     supply
@@ -2116,6 +2178,7 @@ fn assembled(
     let mirror = reach.said(unkeyed, plan.installs(), &supply.passed_over);
     let tree = (&rootfs, report.built.as_slice());
     crate::recorded::held(recorded.as_ref(), tree, &supply.catalogue)?;
+    crate::recorded::containers_held(recorded.as_ref(), containers.as_ref())?;
     let lock = crate::lock::held(
         locking.as_ref(),
         tree,
@@ -2150,11 +2213,148 @@ fn assembled(
         material,
         fetched: fetcher.totals(),
         mirror,
+        containers,
     })
 }
 
 /// Whether the build sandbox can be made here ([`Sandbox::ready`]).
 type Ready<'r> = dyn Fn() -> Result<(), atomos_modulekit::sandbox::Refusal> + 'r;
+
+/// The container images `asked` packed beside the machine's steps, in
+/// their turn where the machine is one of several built at once `beside`
+/// each other: taken from `cache` where another machine packed them.
+///
+/// # Errors
+///
+/// [`Error::Containers`] where they cannot be packed -- which stops the
+/// run's other starts, as a failed step does -- and [`Error::Run`] with
+/// [`run::Error::Stopped`] where the run stopped before their turn.
+fn packed_beside(
+    asked: &crate::containers::Asked<'_>,
+    cache: &Cache,
+    beside: Option<run::Beside<'_>>,
+) -> Result<crate::containers::Packed, Error> {
+    let lease = match beside.map(|beside| beside.seat.turn_beside(0)) {
+        Some(crate::actions::Turn::Stopped) => {
+            return Err(Error::Run(Box::new(run::Error::Stopped {
+                position: 1,
+                total: 1,
+                summary: PACKING_CONTAINERS.to_owned(),
+            })));
+        }
+        Some(crate::actions::Turn::Take(lease)) => Some(lease),
+        Some(crate::actions::Turn::Landed { .. }) | None => None,
+    };
+    let packed = asked.packed(cache)?;
+    ended(lease);
+    Ok(packed)
+}
+
+/// The format the record names the container images' layout by among the
+/// files a build wrote.
+pub const CONTAINERS: &str = "containers";
+
+/// What packing the container images is, in a person's words.
+const PACKING_CONTAINERS: &str = "packing the container images";
+
+/// The plan's steps from `first` run into `rootfs`, their progress the
+/// stages from `steps` on, and the container images it packs beside them
+/// on a thread of their own, from the store `unkeyed`: they need nothing
+/// the steps make (roadmap M15.27). Where the machine is one of several
+/// built at once `beside` each other, every action it will take is said to
+/// the run before the first ([`said_beside`]).
+fn stepped_beside(
+    (plan, registry, sources, first): (&plan::Plan, &Registry, &Sources, usize),
+    rootfs: &mut Rootfs,
+    (sandbox, supplies): (&dyn Sandbox, &run::Supplies<'_>),
+    (cache, unkeyed, accounting): (&Cache, &Cache, &crate::accounting::Accounting),
+    (progress, steps, beside): (&dyn Progress, usize, Option<run::Beside<'_>>),
+    packing: Option<&crate::containers::Asked<'_>>,
+) -> Result<(run::Report, Option<crate::containers::Packed>), Error> {
+    let serves = unkeyed.serves();
+    said_beside(
+        beside,
+        (plan, registry),
+        (cache, supplies),
+        (first, packing, serves),
+    );
+    let progress = Shifted {
+        first: steps,
+        to: progress,
+    };
+    let packing = packing.map(|asked| move || packed_beside(asked, unkeyed, beside));
+    let (stepped, containers) = alongside(packing, || {
+        run::stepped(
+            plan,
+            registry,
+            rootfs,
+            sources,
+            (sandbox, Some(supplies)),
+            (cache, accounting),
+            (&progress, beside),
+        )
+    });
+    first_failure(stepped, containers.transpose())
+}
+
+/// What `steps` give, run here, and what `work` gives, where there is
+/// any, run on a thread of its own beside them: its panic passed on once
+/// the steps have ended.
+fn alongside<S, W: Send>(
+    work: Option<impl FnOnce() -> W + Send>,
+    steps: impl FnOnce() -> S,
+) -> (S, Option<W>) {
+    std::thread::scope(|threads| {
+        let working = work.map(|work| threads.spawn(work));
+        let stepped = steps();
+        let worked = working.map(std::thread::ScopedJoinHandle::join);
+        (
+            stepped,
+            worked.map(|joined| joined.unwrap_or_else(|panic| std::panic::resume_unwind(panic))),
+        )
+    })
+}
+
+/// What the modules of `config` pack beside the steps, of the programs
+/// and on the base `delivery` hands (roadmap M15.27).
+fn asked_to_pack<'a>(
+    (config, registry): (&Config, &Registry),
+    delivery: &Delivery<'a>,
+) -> Result<Option<crate::containers::Asked<'a>>, Error> {
+    let images = registry.images(config);
+    Ok(crate::containers::asked(
+        images,
+        delivery.programs,
+        delivery.service_base,
+    )?)
+}
+
+/// The layout of container images `packed`, as the record names it among
+/// the build's outputs.
+fn laid_out(packed: &crate::containers::Packed) -> manifest::Output {
+    manifest::Output {
+        format: CONTAINERS,
+        bytes: packed.archive.bytes.len() as u64,
+        sha256: packed.archive.digest.encoded().to_owned(),
+    }
+}
+
+/// The steps' report and the container images, or the first failure that
+/// is a machine's own: a step's before the images', and either before a
+/// stop the run made for the other's failure.
+fn first_failure(
+    stepped: Result<run::Report, run::Error>,
+    containers: Result<Option<crate::containers::Packed>, Error>,
+) -> Result<(run::Report, Option<crate::containers::Packed>), Error> {
+    match (stepped, containers) {
+        (Ok(report), Ok(containers)) => Ok((report, containers)),
+        (Err(error), _) if !matches!(error, run::Error::Stopped { .. }) => {
+            Err(Error::Run(Box::new(error)))
+        }
+        (_, Err(error)) => Err(error),
+        (Err(error), Ok(_)) => Err(Error::Run(Box::new(error))),
+    }
+}
 
 /// What is held before the steps from `first` on run: their largest room
 /// against this machine ([`held_by`]), and, where the plan has the stage
