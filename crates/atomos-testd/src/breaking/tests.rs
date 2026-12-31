@@ -12,7 +12,7 @@ use atomos_testkit::timeout::Timeout;
 
 use super::{
     BROKEN, Broken, ByItsKind, Declared, Hosted, Module, OneByOne, Patience, Undo, applied, broken,
-    by_its_kind, declared, keymap_broken, mend, owned, run_over,
+    by_its_kind, declared, keymap_broken, mend, owned, read_first, run_over,
 };
 use crate::answer::{self, Answer, Asking};
 use crate::claim::Claim;
@@ -34,6 +34,16 @@ fn claim(kind: &str, fields: &[&str]) -> Claim {
         kind: kind.to_owned(),
         fields: fields.iter().map(|field| (*field).to_owned()).collect(),
     }
+}
+
+#[test]
+fn the_refusals_are_read_before_each_attack_is_broken_and_no_other_claim() {
+    // Open-reds bc1cd99fdb: the log flood's breaking pushed records the
+    // refusals' claim had not read out of the journal, and the claim asked
+    // after it missed them. An attack is what may push them out; a claim
+    // of any other kind is broken without the journal read first.
+    assert!(read_first(&claim(crate::claim::ATTACK, &["true"])));
+    assert!(!read_first(&claim("command-succeeds", &["true"])));
 }
 
 #[test]

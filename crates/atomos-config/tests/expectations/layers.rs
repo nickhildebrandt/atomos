@@ -64,8 +64,8 @@ fn every_image_is_claimed_to_keep_its_base_and_the_pool_s_room_only_where_it_has
         .find(|claim| claim.id == "exhaustion:disk_fill")
         .expect("the pool's claim");
     // Broken by the journal's dataset keeping what journald fills and no
-    // room above it -- its reservation journald's most, read as the claim
-    // reads it to bring the journal there -- every other place's left as it
+    // room above it -- its reservation journald's most, reckoned as the
+    // claim reckons it to bring the journal there -- every other place's left as it
     // is (the router's and the flagship's breaker runs, 2026-12-25: the
     // pool's tenth beneath the room alone held a rotation of 16 MiB files).
     let Breaker::Commands { breaks, .. } = &filled.breaker else {
@@ -82,9 +82,12 @@ fn every_image_is_claimed_to_keep_its_base_and_the_pool_s_room_only_where_it_has
     };
     assert!(
         most.starts_with("$(")
-            && most.contains("max ")
+            && most.contains("SystemMaxUse=")
+            && most.contains("stat -f -c '%S %b'")
+            && !most.contains("max ")
             && argv.concat().contains(&format!("most={most}; ")),
-        "the breaker reads journald's most as the claim does: {most}"
+        "the breaker reckons journald's most by its setting as the claim does, and reads \
+         nothing it said, which a flood pushes out (open-reds bc1cd99fdb): {most}"
     );
 }
 
