@@ -27,6 +27,7 @@ identity	Write OS identification: gw01
 networks	Configure DHCP and DNS for network private
 networks	Configure DNS for network admin
 ssh	Allow SSH login: nick
+ssh	Write OpenSSH's client configuration whole
 storage	Create and import the pools system and mount /srv, /var/log/journal, /var/lib/kea, /var/lib/atomos-feeds, /var/lib/systemd/timesync, /var/lib/systemd/timers
 timezone	Set timezone: Europe/Berlin
 users	Create user account: nick

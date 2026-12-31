@@ -133,7 +133,7 @@ fn the_clock_s_audit_is_told_whether_the_project_excepts_its_name() {
         "cryptographic_exceptions:\n  - served: gw.home.arpa\n    allows: classical_key_agreement\n"
     ));
     assert!(!audited(
-        "cryptographic_exceptions:\n  - server: gw.home.arpa\n    allows: \
+        "cryptographic_exceptions:\n  - server: https://gw.home.arpa\n    allows: \
          classical_key_agreement\n  - served: time.home.arpa\n    allows: \
          classical_key_agreement\n"
     ));
