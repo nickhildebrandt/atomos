@@ -227,7 +227,10 @@ fn a_page_is_turned_and_cropped_again_as_its_entry_says() {
     turned.set_crop(CropChoice::Paper(catalogued("iso_a6_105x148mm")));
     turned.rotate_crop();
     let entry = Entry::of(&turned);
-    assert_eq!(entry.crop.and_then(|crop| crop.paper), Some(catalogued("iso_a6_105x148mm")));
+    assert_eq!(
+        entry.crop.and_then(|crop| crop.paper),
+        Some(catalogued("iso_a6_105x148mm"))
+    );
     assert_eq!(entry.applied(Page::new(turned.scan().clone())), turned);
     // Neither turned nor cropped: the page as it came.
     let whole = Entry::of(&fresh);
