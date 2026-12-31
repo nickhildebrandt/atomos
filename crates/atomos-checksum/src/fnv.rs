@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! FNV-1a, 64 bits, and a field of it framed by its length: the hash the
 //! resolved features name the lock and the manifests they were written
