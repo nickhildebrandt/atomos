@@ -367,3 +367,100 @@ fn a_workload_whose_load_decides_its_copies_is_said_to_run_between_its_bounds() 
         "{lines:#?}"
     );
 }
+
+/// The machine `name` as a member of a site's cluster, told of it as the
+/// project assembles it.
+fn cluster_member(name: &str) -> atomos_config::schema::Config {
+    let mut member = atomos_config::recommended::alone(&format!("{name}.atomos.yaml"), name, "")
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    member.cluster = Some(atomos_config::project::Cluster {
+        name: "berlin".to_owned(),
+        network: "lan".to_owned(),
+        network_written: false,
+        members: Vec::new(),
+        address: String::new(),
+        entered: atomos_config::error::Location { line: 1, column: 1 },
+        objects: String::new(),
+        secrets: Vec::new(),
+        generations: atomos_config::workload::projection::Generations::new(),
+    });
+    member
+}
+
+/// Technique: equivalence partitioning. Oracle: roadmap M5.288 -- a line
+/// for each member on which something stands, placed on it or its part of
+/// what the scheduler spreads, with the size that holds it and the size
+/// that holds it twice; none for a member with nothing.
+#[test]
+fn each_member_on_which_something_stands_is_said_the_size_that_holds_it() {
+    use atomos_config::requirements::{DATABASE_POD_TASKS, Standing, member_holding};
+    let (one, two) = (cluster_member("node1"), cluster_member("node2"));
+    let members = [("node1", &one), ("node2", &two)];
+    let database = Standing {
+        memory: 1 << 30,
+        tasks: DATABASE_POD_TASKS,
+    };
+    let mut asked = shown::Asked::default();
+    asked.placed.insert("node1".to_owned(), database);
+    let said = shown::sizes(&asked, &members);
+    assert_eq!(said.len(), 1, "{said:#?}");
+    let size = |bytes: Option<u64>| format!("{} GiB", bytes.expect("a size") >> 30);
+    assert_eq!(
+        said[0].to_string(),
+        format!(
+            "machine node1  size  holds what stands on it from {}; comfortable from {} (estimated)",
+            size(member_holding(&one, database, 1)),
+            size(member_holding(&one, database, 2)),
+        )
+    );
+    // What the scheduler spreads is shared among the members: each is
+    // said, the one with the database at its sum.
+    asked.spread.memory = 2 << 30;
+    let said = shown::sizes(&asked, &members);
+    let spread = Standing {
+        memory: 1 << 30,
+        tasks: 0,
+    };
+    let both = Standing {
+        memory: 2 << 30,
+        tasks: DATABASE_POD_TASKS,
+    };
+    assert_eq!(
+        said.iter().map(ToString::to_string).collect::<Vec<_>>(),
+        [
+            format!(
+                "machine node1  size  holds what stands on it from {}; comfortable from {} (estimated)",
+                size(member_holding(&one, both, 1)),
+                size(member_holding(&one, both, 2)),
+            ),
+            format!(
+                "machine node2  size  holds what stands on it from {}; comfortable from {} (estimated)",
+                size(member_holding(&two, spread, 1)),
+                size(member_holding(&two, spread, 2)),
+            ),
+        ]
+    );
+    // What no machine up to a tebibyte holds is said so.
+    asked.placed.insert(
+        "node2".to_owned(),
+        Standing {
+            memory: 4 << 40,
+            tasks: 0,
+        },
+    );
+    let said = shown::sizes(&asked, &members);
+    assert!(
+        said[1]
+            .said
+            .ends_with("from more than 1 TiB; comfortable from more than 1 TiB (estimated)"),
+        "{said:#?}"
+    );
+    // Machines that are no member are not said.
+    assert_eq!(
+        shown::sizes(&asked, &[])
+            .iter()
+            .map(ToString::to_string)
+            .collect::<Vec<_>>(),
+        Vec::<String>::new()
+    );
+}
