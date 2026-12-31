@@ -15,8 +15,10 @@
 //! confined with a list of every call, for the trace its list is made
 //! from; `gone` connects, says `Hello` and exits before the bus answers;
 //! `landlocked` and `unlandlocked` open a file under the Landlock layer the
-//! broker confines itself by, and without it. A libtest harness, starting
-//! its threads first, could not confine itself (decision 0139).
+//! broker confines itself by, and without it; `mapping` and `unfiltered`
+//! map memory under the broker's confinement, and under every layer of it
+//! but its filter. A libtest harness, starting its threads first, could not
+//! confine itself (decision 0139).
 
 mod common;
 
@@ -165,15 +167,20 @@ const KEPT: [&str; 5] = [
     "dbus-send-introspect",
 ];
 
-#[expect(
-    clippy::too_many_lines,
-    reason = "the program's list of its tests, one entry each, read best whole"
-)]
 fn main() -> ExitCode {
     if let Some(role) = std::env::var_os(ROLE) {
         return played(&role);
     }
-    let tests = vec![
+    atomos_test_harness::main(Threads::Asked, |_| trials())
+}
+
+/// The tests, in their order.
+#[expect(
+    clippy::too_many_lines,
+    reason = "the program's list of its tests, one entry each, read best whole"
+)]
+fn trials() -> Vec<Trial> {
+    vec![
         Trial::test(
             "every_client_s_transcript_is_answered_by_the_launched_bus_byte_for_byte",
             every_client_s_transcript_is_answered_by_the_launched_bus_byte_for_byte,
@@ -213,6 +220,10 @@ fn main() -> ExitCode {
         Trial::test(
             "the_broker_s_filter_lets_fcntl_read_a_descriptor_s_own_flags_alone",
             the_broker_s_filter_lets_fcntl_read_a_descriptor_s_own_flags_alone,
+        ),
+        Trial::test(
+            "the_broker_s_filter_lets_it_map_no_memory_it_can_run_and_without_it_the_kernel_does",
+            the_broker_s_filter_lets_it_map_no_memory_it_can_run_and_without_it_the_kernel_does,
         ),
         Trial::test(
             "the_broker_s_list_is_the_trace_of_its_work",
@@ -270,8 +281,7 @@ fn main() -> ExitCode {
             "under_the_kernel_s_limit_one_user_s_descriptors_are_refused_by_the_bus_s_count",
             under_the_kernel_s_limit_one_user_s_descriptors_are_refused_by_the_bus_s_count,
         ),
-    ];
-    atomos_test_harness::main(Threads::Asked, |_| tests)
+    ]
 }
 
 // ---------------------------------------------------------------------------
@@ -428,8 +438,36 @@ fn played(role: &OsStr) -> ExitCode {
             let _ = writeln!(std::io::stdout(), "{said}");
             ExitCode::SUCCESS
         }
+        Some(confined @ ("mapping" | "unfiltered")) => mapped(confined == "mapping"),
         _ => ExitCode::from(91),
     }
+}
+
+/// Under the broker's own confinement -- or, not `filtered`, every layer
+/// of it but its filter --, what came of the mapping its argument names by
+/// its word (`atomos_confinement::runnable::Asked`): what the kernel made,
+/// or why it refused it, said on standard output. The broker holds no
+/// file it could map: an `executable` mapping is new memory.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the confined probe's answer goes on its standard output, which the test reads (CONTRIBUTING.md §6b)"
+)]
+fn mapped(filtered: bool) -> ExitCode {
+    // Confined for good, or never returns.
+    let laid = if filtered {
+        let _ = program::confine();
+        Ok(())
+    } else {
+        layers::all_but_the_filter(&program::limits(), &[])
+    };
+    let word = std::env::args().nth(1).unwrap_or_default();
+    let said = match (laid, atomos_confinement::runnable::Asked::named(&word)) {
+        (Err(error), _) => format!("layer {}", atomos_error::said(&error)),
+        (Ok(()), None) => format!("unknown action {word:?}"),
+        (Ok(()), Some(asked)) => asked.said(None),
+    };
+    let _ = writeln!(std::io::stdout(), "{said}");
+    ExitCode::SUCCESS
 }
 
 /// The broker's program, its descriptors limited first to [`LIMITED`], as
@@ -1131,6 +1169,40 @@ fn the_broker_s_filter_lets_fcntl_read_a_descriptor_s_own_flags_alone() -> Resul
     let said = String::from_utf8_lossy(&output.stdout);
     if said.trim() != "F_GETFD ran" || output.status.signal() != Some(Signal::SYS.as_raw()) {
         return Err(format!("{}: {said}", output.status).into());
+    }
+    Ok(())
+}
+
+/// Verifies: REQ-PERM-293. Technique: fault-injection. Oracle: mmap(2),
+/// seccomp(2) -- the filter's `SIGSYS`.
+///
+/// The broker taken over by what a client sends maps no memory it can
+/// run: under its own confinement new memory mapped to be read and written
+/// runs -- its allocator's way, as its work maps --, while new memory
+/// mapped to be run ends it by `SIGSYS`, nothing said. The broker holds no file it could map -- its
+/// sockets alone, and Landlock opens none --, so what it would run is new
+/// memory. The control: every layer of the broker's but its filter, where
+/// the kernel lets it. Memory made runnable after it was mapped is
+/// refused by the filter too, but asked of no kernel until the owner
+/// grants `mprotect(2)` its place (mpr-1).
+fn the_broker_s_filter_lets_it_map_no_memory_it_can_run_and_without_it_the_kernel_does()
+-> Result<(), Failed> {
+    let exited = (Some(0), None);
+    let ended_by_its_filter = (None, Some(Signal::SYS.as_raw()));
+    for (role, action, answer, ended) in [
+        ("mapping", "written", "mapped", exited),
+        ("mapping", "executable", "", ended_by_its_filter),
+        ("unfiltered", "executable", "mapped", exited),
+    ] {
+        let output = atomos_testkit::run::command(std::env::current_exe().expect("this binary"))
+            .env(ROLE, role)
+            .arg(action)
+            .output()
+            .expect("ran");
+        let said = String::from_utf8_lossy(&output.stdout);
+        if said.trim() != answer || (output.status.code(), output.status.signal()) != ended {
+            return Err(format!("{action} as {role}: {}: {said}", output.status).into());
+        }
     }
     Ok(())
 }
