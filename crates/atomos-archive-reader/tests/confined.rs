@@ -1426,6 +1426,28 @@ fn reference(directory: &Path) -> Vec<(String, PathBuf, bool)> {
         common::created(&path, found, std::slice::from_ref(&many));
         made.push((format!("many entries in a {extension}"), path, true));
     }
+    // 7z, which atomos reads and does not write: 7-Zip's archives among
+    // the read crate's fixtures, each family of coders -- LZMA's under the
+    // branch converters, BCJ2's four streams, PPMd, Deflate, bzip2 -- and
+    // two encrypted: one whose entries are listed and refused when read,
+    // one whose names are, refused when listed.
+    let made_by_7_zip =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../atomos-archive-read/data/7z");
+    for (name, good) in [
+        ("lzma2.7z", true),
+        ("lzma.7z", true),
+        ("bcj2.7z", true),
+        ("delta.7z", true),
+        ("ppmd.7z", true),
+        ("deflate.7z", true),
+        ("bzip2.7z", true),
+        ("encrypted.7z", false),
+        ("hidden.7z", false),
+    ] {
+        let path = directory.join(name);
+        std::fs::copy(made_by_7_zip.join(name), &path).expect("copied");
+        made.push((format!("7-Zip's {name}"), path, good));
+    }
     let damaged = directory.join("damaged.tar.gz");
     let whole = std::fs::read(directory.join("archive.tar.gz")).expect("read");
     std::fs::write(&damaged, &whole[..whole.len() / 2]).expect("written");
