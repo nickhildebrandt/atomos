@@ -24,7 +24,10 @@
 //! - **A dev-dependency** turns on every feature a crate's own manifest
 //!   names `testing-only` -- a seam a crate opens for tests alone, the
 //!   replacement's crashes, `atomos-syscall-process`'s `fault-injection`
-//!   (CONTRIBUTING.md §5d rule 52) -- and `atomos-cryptography`'s `probe`,
+//!   (CONTRIBUTING.md §5d rule 52), and `atomos-compositor`'s `harness`,
+//!   which grants a test's session the lock role no unit of its image has
+//!   (`Session::grant_lock_role`, roadmap M22.109) -- and
+//!   `atomos-cryptography`'s `probe`,
 //!   which compiles `KeyKind::probe`: the root of the workspace with its
 //!   tests' dependencies alone may, where the tests that use them are
 //!   built, no root a program is built in.
@@ -351,11 +354,18 @@ const THE_SEAM: (&str, &str) = (
     "[package]\nname = \"atomos-syscall-process\"\n\n[package.metadata.atomos]\ntesting-only = [\"fault-injection\"]\n\n[features]\nfault-injection = []\n",
 );
 
+/// The compositor, naming its feature `harness`, the tests' way in to the
+/// session's own lock, which only the tests may turn on.
+const THE_LOCK: (&str, &str) = (
+    "crates/atomos-compositor/Cargo.toml",
+    "[package]\nname = \"atomos-compositor\"\n\n[package.metadata.atomos]\ntesting-only = [\"harness\"]\n\n[features]\nharness = []\n",
+);
+
 /// The rule.
 pub(crate) const WEAKENING: Rule = Rule {
     id: ID,
     paragraph: ID,
-    holds: "a crate's weakening feature is turned on only by its sanctioned builder, as the resolved features cargo unifies for every build root of the main workspace say: a feature a crate's manifest names fuzzing-only in [package.metadata.atomos] -- atomos-cryptography's harness, which opens the link's binder for the fuzz targets -- by the fuzz targets' workspace, no root of the main workspace; a feature it names testing-only -- atomos-syscall-process's fault-injection -- and atomos-cryptography's probe, a test's key of an algorithm it names, by a dev-dependency, the root of the workspace with its tests' dependencies alone",
+    holds: "a crate's weakening feature is turned on only by its sanctioned builder, as the resolved features cargo unifies for every build root of the main workspace say: a feature a crate's manifest names fuzzing-only in [package.metadata.atomos] -- atomos-cryptography's harness, which opens the link's binder for the fuzz targets -- by the fuzz targets' workspace, no root of the main workspace; a feature it names testing-only -- atomos-syscall-process's fault-injection, and atomos-compositor's harness, the lock role granted a test's session -- and atomos-cryptography's probe, a test's key of an algorithm it names, by a dev-dependency, the root of the workspace with its tests' dependencies alone",
     // The absence is the security property itself: a build of a product
     // that holds what the crate exists to keep, or makes a key the
     // register does not hold (decision 0279, class S).
@@ -471,6 +481,28 @@ pub(crate) const WEAKENING: Rule = Rule {
             links: &[],
         },
         Case {
+            name: "a shipped program's build that turns the compositor's lock role on",
+            files: &[
+                THE_LOCK,
+                (
+                    "crates/atomos-epoch/data/resolved-features.tsv",
+                    "inputs\t0123456789abcdef\nworkspace\tatomos-compositor 0.1.0\t-\nworkspace-tests\tatomos-compositor 0.1.0\tharness\natomos-compositor\tatomos-compositor 0.1.0\tharness\n",
+                ),
+            ],
+            links: &[],
+        },
+        Case {
+            name: "the workspace's build that turns the compositor's lock role on",
+            files: &[
+                THE_LOCK,
+                (
+                    "crates/atomos-epoch/data/resolved-features.tsv",
+                    "inputs\t0123456789abcdef\nworkspace\tatomos-compositor 0.1.0\tharness\nworkspace-tests\tatomos-compositor 0.1.0\tharness\n",
+                ),
+            ],
+            links: &[],
+        },
+        Case {
             name: "a testing-only fence that is no list",
             files: &[
                 (
@@ -520,6 +552,17 @@ pub(crate) const WEAKENING: Rule = Rule {
             links: &[],
         },
         Case {
+            name: "the tests' build alone turns the compositor's lock role on",
+            files: &[
+                THE_LOCK,
+                (
+                    "crates/atomos-epoch/data/resolved-features.tsv",
+                    "inputs\t0123456789abcdef\nworkspace\tatomos-compositor 0.1.0\t-\nworkspace-tests\tatomos-compositor 0.1.0\tharness\natomos-compositor\tatomos-compositor 0.1.0\t-\n",
+                ),
+            ],
+            links: &[],
+        },
+        Case {
             name: "a workspace without a weakening feature, without the resolution",
             files: &[(
                 "crates/atomos-vault/Cargo.toml",
@@ -546,7 +589,10 @@ mod tests {
     /// `atomos-syscall-process` fences `fault-injection`, which only the
     /// tests' build turns on; and the ruling of fuzzsecretfork's fix,
     /// 2026-12-29 -- `atomos-ntp`'s fixed key set and cookie nonce, behind
-    /// its `harness`, reachable from no build of the workspace.
+    /// its `harness`, reachable from no build of the workspace; and the
+    /// coordinator's order of harnessfences, 2026-12-31 --
+    /// `atomos-compositor` fences `harness`, `Session::grant_lock_role`,
+    /// which only the tests' build turns on.
     #[test]
     fn atomos_s_own_workspace_holds_its_weakening_features_to_their_builders() {
         // The resolution, named beneath the repository as it is read.
@@ -574,6 +620,7 @@ mod tests {
             .iter()
             .filter(|((name, _), _)| {
                 [
+                    "atomos-compositor",
                     "atomos-cryptography",
                     "atomos-ntp",
                     "atomos-syscall-process",
@@ -587,6 +634,7 @@ mod tests {
         assert_eq!(
             builders,
             [
+                ("atomos-compositor", "harness", super::Builder::Testing),
                 ("atomos-cryptography", "harness", super::Builder::Fuzzing),
                 ("atomos-cryptography", "probe", super::Builder::Testing),
                 ("atomos-ntp", "harness", super::Builder::Fuzzing),

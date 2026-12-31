@@ -18,6 +18,9 @@ needs = ["atomos-realtime"]
 profile = "release-compositor"
 role = "service"
 serves = ["de.ts13.atomos.Compositor"]
+# The tests' way in to the session's own lock, which no program may hold:
+# C-CRYPTO-3 holds every build root but the tests' to leave it off.
+testing-only = ["harness"]
 undumpable = true
 
 [package.metadata.atomos.origin]
@@ -223,7 +226,7 @@ wayland-client = { workspace = true }
 # the lock role granted a desktop's session though no unit of its image has
 # it, until the lock screen's unit has it (roadmap M22.109, whose block
 # 06-lockclient1 removes it). Only this crate's tests turn it on: no
-# program is built with it.
+# program is built with it, which C-CRYPTO-3 holds (`testing-only`).
 harness = []
 
 [lints]
