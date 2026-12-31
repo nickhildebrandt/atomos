@@ -38,6 +38,12 @@ disallowed-methods = [
     # exception of §15 that says why in an `expect`, where it is the one (§3);
     # and the runner's own tests.
     { path = "atomos_syscall_process::supervision::Program::new", reason = "a test starts a program through atomos_testkit::run::command, which gives it no bus of the machine's (CONTRIBUTING.md §7); a product's one way to start a program is an exception of §15 and says why in an expect (§3)", allow-invalid = true },
+    # The right to run a variable's command is the build's (R139-7): whoever
+    # builds an image holds it -- atomos build, test, install and publish, and
+    # lock's raise only for a value it fetches with -- and every other reading of
+    # a configuration, validate's, diff's, doc's, the editor's, runs none.
+    { path = "atomos_engine::variables::Granted::to_the_build", reason = "the right to run a variable's command: the build's grant alone, made in atomos-cli's build module for the commands that build an image, and by the engine's tests of a build's resolution (R139-7, REQ-CONFIG-724)", allow-invalid = true },
+    { path = "atomos_cli::build::granted", reason = "the build's grant, taken by the commands that build an image alone -- each at its entry, and the tests of a build's reading; every other reading of a configuration takes none (R139-7, REQ-CONFIG-724)", allow-invalid = true },
     # §3: everything atomos does, it does inside its own binary. The C library's
     # ways to start a program or to become one -- a shell's `system` and
     # `popen`, the `exec` family, `posix_spawn`, and `fork` and `clone`, which

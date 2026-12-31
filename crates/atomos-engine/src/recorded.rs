@@ -87,6 +87,9 @@ pub struct Recorded {
     pub toolchain: Option<Toolchain>,
     /// The configuration's `name`.
     pub configuration: String,
+    /// The build's moment, RFC 3339 in UTC, as the record says it: what a
+    /// raise says of the record it takes a command's value from.
+    pub built: String,
     /// The archive its packages came from, when a step installed any.
     pub archive: Option<Archive>,
     /// Every variable the build filled, of every file of the project.
@@ -137,8 +140,7 @@ struct Whole {
     epochs: Vec<Epoch>,
     packages: Vec<Package>,
     durations: Vec<Took>,
-    #[serde(rename = "built")]
-    _built: IgnoredAny,
+    built: String,
     #[serde(rename = "version")]
     _version: IgnoredAny,
     #[serde(rename = "declaration")]
@@ -311,6 +313,7 @@ impl From<Whole> for Recorded {
             commit: whole.commit,
             toolchain: whole.toolchain,
             configuration: whole.configuration,
+            built: whole.built,
             archive: whole.archive,
             variables: whole.variables,
             steps: whole
@@ -326,6 +329,37 @@ impl From<Whole> for Recorded {
                 .collect(),
             expected,
         }
+    }
+}
+
+/// What a raise of the lock list takes of a build's record
+/// (D-20261230-0800): its moment and its variables, whichever atomos wrote
+/// it -- a raise builds nothing from the record, and takes a command's value
+/// from it alone, so that what else the record holds, and of which atomos,
+/// is no reason to refuse it ([`Recorded::read`] holds a build from it to
+/// all of that).
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct Valued {
+    /// The build's moment, RFC 3339 in UTC, as the record says it.
+    pub built: String,
+    /// Every variable the build filled, of every file of the project.
+    pub variables: Vec<Variable>,
+}
+
+impl Valued {
+    /// The moment and the variables of the record `text`.
+    ///
+    /// # Errors
+    ///
+    /// A [`Refusal`]: it is no record of a build, or names its moment or its
+    /// variables in a form this atomos does not read.
+    pub fn read(text: &str) -> Result<Self, Refusal> {
+        atomos_json::from_str(text).map_err(|error| {
+            Refusal(format!(
+                "it is not the record of a build: {}",
+                atomos_error::said(&error)
+            ))
+        })
     }
 }
 
@@ -1014,7 +1048,9 @@ mod tests {
     use atomos_modulekit::step::Step as Planned;
     use atomos_oci::fetch::Wanted;
 
-    use super::{ATOMOS, Origin, Recorded, Refusal, Step, Taken, containers_held, unhex, warning};
+    use super::{
+        ATOMOS, Origin, Recorded, Refusal, Step, Taken, Valued, containers_held, unhex, warning,
+    };
     use crate::keys::Key;
     use crate::manifest::{Archive, Builder, Package, Toolchain, Variable};
     use crate::mirror::Mirrors;
@@ -1087,6 +1123,7 @@ mod tests {
             commit: Some(BUILDER.to_owned()),
             toolchain: Some(toolchain()),
             configuration: "gw".to_owned(),
+            built: "2026-12-09T01:30:00Z".to_owned(),
             archive: Some(Archive {
                 source: "Debian's archive".to_owned(),
                 answered: true,
@@ -1481,6 +1518,41 @@ mod tests {
             )),
             None,
             "the build before's record of another form is none"
+        );
+    }
+
+    /// Verifies: REQ-CONFIG-724. Technique: partition over the records a
+    /// raise may find -- this atomos's, another version's of no commit that
+    /// names a field this one does not know, none at all. Oracle:
+    /// D-20261230-0800 with the review of 2026-12-31 (finding 1) -- a raise
+    /// takes a record's moment and variables whichever atomos wrote it, and
+    /// nothing else of it; a text that is no record is refused.
+    #[test]
+    fn a_raise_takes_a_record_s_variables_whichever_atomos_wrote_it() {
+        let ours = Valued::read(&written(|_| {})).unwrap_or_else(|refusal| panic!("{}", refusal.0));
+        assert_eq!(
+            ours,
+            Valued {
+                built: recorded().built,
+                variables: recorded().variables,
+            }
+        );
+        let other = written(|value| {
+            value["atomos"] = "0.0.1".into();
+            value["commit"] = atomos_json::Value::Null;
+            value["a_field_of_another_atomos"] = 1.into();
+        });
+        assert!(read(&other).is_err(), "no build from it");
+        assert_eq!(
+            Valued::read(&other),
+            Ok(ours),
+            "its values, as this atomos's"
+        );
+        let refused = Valued::read("{}").expect_err("no record at all");
+        assert!(
+            refused.0.starts_with("it is not the record of a build: "),
+            "{}",
+            refused.0
         );
     }
 

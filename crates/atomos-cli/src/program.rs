@@ -14,6 +14,7 @@ use std::process::ExitCode;
 use anyhow::{Context, Error};
 use atomos_directories::{Base, Directories};
 use atomos_engine::actions::Seat;
+use atomos_modulekit::proofs::Kept;
 use atomos_modulekit::sources::Sources;
 use atomos_output::{Output, say};
 
@@ -582,6 +583,10 @@ impl Testing<'_> {
 
 /// `atomos test <file>`: an image, or a configuration whose image is built
 /// first, booted beside the prober and asked every claim it carries.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "atomos test builds each machine it boots: its reading takes the build's grant (R139-7)"
+)]
 fn test(arguments: &TestArguments, yes: bool, output: &Output) -> Result<(), Error> {
     let TestArguments {
         file,
@@ -611,9 +616,11 @@ fn test(arguments: &TestArguments, yes: bool, output: &Output) -> Result<(), Err
             if let Some(file) = file.as_deref() {
                 testing::beside_its_uki(file)?;
             }
+            // Whoever builds an image runs the commands its variables name:
+            // the grant is taken before the project is read (R139-7).
             let reading::Located {
                 places, reminders, ..
-            } = reading::located(file.as_deref())?;
+            } = reading::located_with(file.as_deref(), build::granted(build::Building::Test))?;
             sarif::located(findings, &places);
             let tested = tested(&places, arguments, &asking, (output, findings));
             reading::remind(output, &reminders);
@@ -977,6 +984,10 @@ fn recipes_built(
 /// ([`each_built_then_tested`]), and then each tested in turn where it asks for that
 /// -- with the reminders reading the configuration gave said either way, and
 /// its findings kept in `findings` where a report of them is asked for.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "atomos build: its reading takes the build's grant (R139-7)"
+)]
 fn built(
     asked: &Command,
     (yes, findings): (bool, Option<&sarif::Findings>),
@@ -1001,6 +1012,9 @@ fn built(
     else {
         anyhow::bail!("atomos build was not asked for");
     };
+    // Whoever builds an image runs the commands its variables name: the
+    // grant is taken before the project is read (R139-7).
+    let (commands, config) = (build::granted(build::Building::Build), config.as_deref());
     // A record is read before the project, whose every file is then
     // resolved as the record names its variables (Q-328).
     let recorded = from_record
@@ -1010,8 +1024,8 @@ fn built(
     let reading::Located {
         places, reminders, ..
     } = match &recorded {
-        Some(recorded) => reading::located_from(config.as_deref(), recorded.variables.clone())?,
-        None => reading::located(config.as_deref())?,
+        Some(recorded) => reading::located_from(config, recorded.variables.clone(), commands)?,
+        None => reading::located_with(config, commands)?,
     };
     sarif::located(findings, &places);
     let record = from_record
@@ -1027,12 +1041,10 @@ fn built(
     // What is proprietary in an image, said once for the command, before
     // its first machine is read.
     build::proprietary_said(output);
-    // One asker for the command: the project's vault's passphrase,
-    // asked once for every machine it builds.
-    let asking = vault::Asking::new(yes);
-    // One store of the proofs of the firewall's rulesets for the command,
-    // for every machine it builds (D-20261230-0330).
-    let proofs = atomos_modulekit::proofs::Kept::new();
+    // One asker for the command -- the project's vault's passphrase, asked
+    // once for every machine it builds -- and one store of the proofs of
+    // the firewall's rulesets, for every machine it builds (D-20261230-0330).
+    let (asking, proofs) = (vault::Asking::new(yes), Kept::new());
     // What the project derives, made before the first machine is
     // built: none is built before the root it trusts is there.
     if places.len() > 1 {
@@ -1066,6 +1078,7 @@ fn built(
                 fresh: *fresh,
                 record,
                 lock: lock::Taken::of(*locked),
+                commands,
             };
             let testing = Testing {
                 asked: &asked,
@@ -1133,6 +1146,10 @@ pub(crate) struct Inputs<'a> {
     pub(crate) record: Option<Record<'a>>,
     /// How it takes the project's lock list.
     pub(crate) lock: lock::Taken<'a>,
+    /// What it does with a variable's command: runs it, with the build's
+    /// grant ([`build::granted`]) -- a command's output is an input like a
+    /// package's version (§13).
+    pub(crate) commands: atomos_engine::variables::Commands,
 }
 
 /// The record of an earlier build a build takes its inputs from (Q-328):
@@ -1148,12 +1165,16 @@ pub(crate) struct Record<'a> {
 
 impl Inputs<'_> {
     /// As they are now, from the cache where it keeps them -- and from the
-    /// project's lock list, which the build adds to.
-    pub(crate) const NOW: Inputs<'static> = Inputs {
-        fresh: false,
-        record: None,
-        lock: lock::Taken::Kept,
-    };
+    /// project's lock list, which the build adds to -- each variable's
+    /// command as `commands` says.
+    pub(crate) const fn now(commands: atomos_engine::variables::Commands) -> Inputs<'static> {
+        Inputs {
+            fresh: false,
+            record: None,
+            lock: lock::Taken::Kept,
+            commands,
+        }
+    }
 }
 
 /// What a build is asked for: always the image that ships, and no other

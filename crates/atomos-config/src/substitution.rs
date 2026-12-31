@@ -147,6 +147,65 @@ pub fn read<'a, T: Deserialize<'a>>(
     Ok((read, substituting.used))
 }
 
+/// A place in a file where the value of a variable whose command was not
+/// run stands (R139-7): a reading that builds no image puts in the
+/// variable's stand-in there, and a refusal at it waits for the build.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Standing {
+    /// Where a refusal of what stands there is said: its value's first
+    /// `${`, the place a value put in is read at ([`read`]).
+    pub location: Location,
+    /// The field, as the configuration's errors name it.
+    pub field: String,
+    /// The variables not run whose values stand there, by name, in the
+    /// order they are written.
+    pub names: Vec<String>,
+}
+
+/// Every place in `source`, the file `path`, where a value of one of the
+/// variables `names` stands -- the whole of a value, or text it is put
+/// into -- in the order the file writes them: what a reading that ran
+/// none of their commands puts a stand-in into ([`Standing`]). The
+/// `variables` list itself refers to no variable (T3).
+///
+/// # Errors
+///
+/// Where the file is not YAML, as [`read`] refuses it.
+pub fn standing(
+    path: &str,
+    source: &str,
+    names: &BTreeSet<String>,
+) -> Result<Vec<Standing>, Error> {
+    let mut document = Document::read(source).map_err(|error| unreadable(path, &error))?;
+    let lines = atomos_text_location::Lines::of(source);
+    let mut found = Vec::new();
+    let Ok(()) = document.replace(|scalar| -> Result<_, std::convert::Infallible> {
+        if under_variables(scalar.path) {
+            return Ok(None);
+        }
+        // A `${` that begins no variable is [`read`]'s to refuse: it
+        // names nothing that stands here.
+        let Ok(read) = pieces(scalar.text) else {
+            return Ok(None);
+        };
+        let standing: Vec<String> = read
+            .references()
+            .map(|(_, name)| name)
+            .filter(|name| names.contains(*name))
+            .map(str::to_owned)
+            .collect();
+        if !standing.is_empty() {
+            found.push(Standing {
+                location: place(&lines, scalar, &openings_of(scalar), 0),
+                field: field_of(scalar.path),
+                names: standing,
+            });
+        }
+        Ok(None)
+    });
+    Ok(found)
+}
+
 /// The reader's refusal of `path`, as the configuration's errors say it:
 /// a type's refusal of its value ([`atomos_yaml::refuse`]) as a value
 /// refused at its field, its parts each said on its own line, as a check

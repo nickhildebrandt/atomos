@@ -38,6 +38,10 @@ mod firmware;
 /// # Errors
 ///
 /// As [`install`], or a configuration that names more than one machine.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "atomos install builds the image it lays onto a disk: its reading takes the build's grant (R139-7)"
+)]
 pub(crate) fn command(
     asked: &crate::command_line::arguments::Command,
     yes: bool,
@@ -64,7 +68,19 @@ pub(crate) fn command(
         given.as_deref(),
         atomos_syscall::process::geteuid().is_root(),
     )?;
-    let places = reading::places(config.as_deref())?;
+    // Whoever builds an image runs the commands its variables name: the
+    // grant is taken before the project is read (R139-7). An image given
+    // is built already: its project is read with the values its record
+    // names, and runs none.
+    let places = match given.as_deref() {
+        Some(uki) => {
+            finished::places_of_the_image(config.as_deref(), uki, no_machine_of_a_project)?
+        }
+        None => reading::places_with(
+            config.as_deref(),
+            crate::build::granted(crate::build::Building::Install),
+        )?,
+    };
     let [place] = places.as_slice() else {
         anyhow::bail!(
             "an installation is of one machine, and this names {}: name the machine",
@@ -96,7 +112,7 @@ pub(crate) fn command(
                 self::beside::prepared(assigned, (disk, *sector_size), (yes, &machine, output))?;
             let built = match given {
                 Some(uki) => uki,
-                None => image(assigned, &asked, yes, output)?,
+                None => image(assigned, &asked, (yes, build::Building::Install), output)?,
             };
             let spools = written_beside(cache.as_ref())?;
             self::beside::finished(prepared, &built, (yes, &spools), output)?
@@ -126,11 +142,17 @@ pub(crate) fn command(
 pub(super) fn of_a_project(place: &reading::Place) -> Result<(&reading::Resolution, &str), Error> {
     match place {
         reading::Place::Machine { project, name, .. } => Ok((project, name)),
-        reading::Place::File(file) => anyhow::bail!(
-            "{} is no machine of a project: an installation is of a project's machine",
-            file.display()
-        ),
+        reading::Place::File(file) => Err(no_machine_of_a_project(file)),
     }
+}
+
+/// The refusal of `file`, which is no machine of a project: an
+/// installation is of one, with or without an image built already.
+fn no_machine_of_a_project(file: &Path) -> Error {
+    anyhow::anyhow!(
+        "{} is no machine of a project: an installation is of a project's machine",
+        file.display()
+    )
 }
 
 /// What an installation wrote, every way of installing alike: the UKI it
@@ -170,17 +192,23 @@ pub(crate) fn keyed_by_setup_alone(
 }
 
 /// The image built for an installation, or for a publication (`atomos
-/// publish`): the file of the first format the configuration names.
+/// publish`), `by` the one or the other: the file of the first format the
+/// configuration names.
 ///
 /// # Errors
 ///
 /// A build that fails, or one that placed no file.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the image built for an installation or a publication, with the build's grant of the command that builds it (R139-7)"
+)]
 pub(crate) fn image(
     machine: Assigned<'_>,
     asked: &Where<'_>,
-    yes: bool,
+    (yes, by): (bool, build::Building),
     output: &Output,
 ) -> Result<PathBuf, Error> {
+    let commands = build::granted(by);
     // The command's one build: its hold on the cache, and the collection
     // once it is done, whether it went through or not.
     let made = crate::cache::Commanding::holding(
@@ -191,7 +219,7 @@ pub(crate) fn image(
             build::build(
                 machine,
                 (asked, command),
-                crate::program::Inputs::NOW,
+                crate::program::Inputs::now(commands),
                 Wanted::WhatShips,
                 (
                     output,
@@ -299,7 +327,7 @@ pub(crate) fn install(
     )?;
     let built = match given {
         Some(uki) => uki.to_path_buf(),
-        None => image(assigned, asked, yes, output)?,
+        None => image(assigned, asked, (yes, build::Building::Install), output)?,
     };
     // And the system for every disk's slot A, which the build wrote beside
     // the UKI and its command line names (decision 0061); what it needs of a
@@ -972,6 +1000,56 @@ mod tests {
                  names it, and its USB bridge shows the serial B; udev names it ata-M_X in \
                  /dev/disk/by-id.",
             ]
+        );
+    }
+
+    /// Verifies: REQ-CONFIG-724. Technique: error guessing -- an image
+    /// named as the machine, a build given and its record beside it.
+    /// Oracle: the interdiff review of 2026-12-31, finding 4 -- the
+    /// installation's refusal, as without a build given, never the
+    /// record's of a build from it.
+    #[test]
+    fn an_image_is_no_machine_to_install_with_a_build_given_either() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let at = directory.path();
+        std::fs::write(
+            at.join(atomos_config::project::FILE),
+            "name: x\nsites:\n  - name: here\n    timezone: UTC\n    people: 4\nmachines:\n  - name: gw\n    \
+             instances: one\n",
+        )
+        .expect("a project");
+        let image = at.join("image.qcow2");
+        std::fs::write(&image, b"QFI\xfb\0\0\0\x03").expect("an image");
+        let uki = at.join("gw.efi");
+        std::fs::write(&uki, "MZ").expect("a build");
+        std::fs::write(
+            at.join("gw.manifest.json"),
+            "{\"built\": \"2026-12-31T12:00:00Z\", \"variables\": []}",
+        )
+        .expect("its record");
+        let asked = crate::command_line::arguments::Command::Install {
+            config: Some(image.clone()),
+            settings: at.join("machine.yaml"),
+            disks: Vec::new(),
+            programs: crate::command_line::arguments::Programs::default(),
+            cache: Some(at.join("cache")),
+            keys: None,
+            beside: None,
+            for_another_machine: false,
+            image: Some(uki),
+            sector_size: None,
+        };
+        let refused = atomos_error::said(
+            super::command(&asked, true, &atomos_output::Output::new(false))
+                .expect_err("no machine, a build given")
+                .as_ref(),
+        );
+        assert!(
+            refused.ends_with(&format!(
+                "{} is no machine of a project: an installation is of a project's machine",
+                image.display()
+            )),
+            "{refused}"
         );
     }
 

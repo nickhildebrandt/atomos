@@ -1619,13 +1619,16 @@ fn own(prefix: &str) -> tempfile::TempDir {
         .expect("a directory of the test's own")
 }
 
-/// Verifies: CONTRIBUTING §14b (every variable resolved once), REQ-BUILD-717.
+/// Verifies: CONTRIBUTING §14b (every variable resolved once), REQ-BUILD-717,
+/// REQ-CONFIG-724.
 fn each_variable_is_said_with_where_its_value_came_from() {
     // Technique: partition of a variable's sources -- a literal and a
-    // command's output. Oracle: the summary's Variables section as the
-    // resolution phase specifies it: the name and where its value came
-    // from, never the value (decision 0282 T5, amended 2026-12-26); and
-    // the description with both values substituted.
+    // command. Oracle: the summary's Variables section as the resolution
+    // phase specifies it: the name and where its value came from, never the
+    // value (decision 0282 T5, amended 2026-12-26) -- a command's as a
+    // command's value not run here, with its program and arguments, as
+    // validate builds no image and runs none (R139-7); and the description
+    // with the literal put in, and the stand-in naming the command's.
     let temporary = own("atomos-cli-variables-");
     let config = one_using(
         temporary.path(),
@@ -1650,11 +1653,32 @@ fn each_variable_is_said_with_where_its_value_came_from() {
     };
     assert!(line(&["release", "a", "literal"]), "{stdout}");
     assert!(
-        line(&["revision", "printed", "by", "/bin/echo", "abc123"]),
+        line(&[
+            "revision",
+            "a",
+            "command's",
+            "value,",
+            "not",
+            "run",
+            "here:",
+            "/bin/echo",
+            "abc123"
+        ]),
         "{stdout}"
     );
     assert!(
-        line(&["Description", "gateway", "2.4.1", "(abc123)"]),
+        line(&[
+            "Description",
+            "gateway",
+            "2.4.1",
+            "(<revision:",
+            "a",
+            "command's",
+            "value,",
+            "not",
+            "run",
+            "here>)"
+        ]),
         "{stdout}"
     );
 }
@@ -1951,25 +1975,73 @@ fn a_memory_lock_limit_too_low_for_a_build_s_secrets_is_refused_before_its_first
     );
 }
 
+/// Verifies: REQ-CONFIG-724. Technique: one machine whose file to copy is a
+/// command's value -- the inputs' check refuses its stand-in -- and whose
+/// secret is read from a vault that is none. Oracle: the review's finding 3
+/// of 2026-12-30 -- a refusal that waits for the build ends no other check
+/// of the machine: the secrets' check, after the inputs', refuses the
+/// vault, and validate fails, the inputs' refusal said as waiting.
+fn a_check_that_waits_ends_no_other_check_of_the_machine() {
+    let temporary = own("atomos-cli-waits-");
+    let config = one_using(
+        temporary.path(),
+        "gw",
+        "variables:\n  - name: source\n    command: [/usr/bin/printf, motd]\n\
+         networks:\n  - network: wan\n    socket: pci-0000:00:10.0\n    tagged: false\n    \
+         pppoe:\n      username: ISP-user\n      password: vault:isp\n\
+         vault:\n  unlock: passphrase\n\
+         files:\n  - from: ${source}\n    to: /etc/motd\n",
+    );
+    std::fs::write(temporary.path().join("atomos.project.vault"), "no vault\n")
+        .expect("a vault that is none");
+    let out = atomos()
+        .args(["validate", config.to_str().expect("utf-8 path")])
+        .output()
+        .expect("run");
+    let said = format!(
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(!out.status.success(), "{said}");
+    assert!(
+        said.contains("atomos.project.vault"),
+        "the check after the one that waits: {said}"
+    );
+    assert!(
+        said.contains("waits-for-the-build")
+            && said.contains("`${source}`")
+            && said.contains("files.from: the source is not there"),
+        "the check that waits, with its variable: {said}"
+    );
+}
+
 fn a_configuration_named_without_a_directory_runs_its_commands_where_it_is() {
-    // `atomos validate gw.yaml`, as the pages show it: the configuration's
+    // `atomos build gw.yaml`, as the pages show it: the configuration's
     // directory was the empty path, and a command asked to run there did not
-    // run at all.
-    // A shallow directory, not CARGO_TARGET_TMPDIR, which lies
-    // deep in the checkout (§5d rule 31): the summary's frame cuts a value at
-    // its width, and what `pwd` says has to be read whole -- from the
-    // description it is put into, as no line says a variable's value
-    // (REQ-BUILD-717).
+    // run at all. Its build runs it (R139-7): `mktemp -p .` makes its file
+    // where it runs, and the build stops at the init not there.
+    // A shallow directory, not CARGO_TARGET_TMPDIR, which lies deep in the
+    // checkout (§5d rule 31).
     let temporary =
         atomos_testkit::shallow::directory("bare-name").expect("a directory of the test's own");
     let at = temporary.path();
     one_using(
         at,
         "gw",
-        "variables:\n  - name: here\n    command: [/usr/bin/pwd]\ndescription: ${here}\n",
+        "variables:\n  - name: here\n    command: [/usr/bin/mktemp, -p, .]\ndescription: ${here}\n",
     );
+    let programs = common::stand_ins_but(at, &["atomos-init"]);
     let out = atomos()
-        .args(["validate", "gw.atomos.yaml"])
+        .args([
+            "--yes",
+            "build",
+            "gw.atomos.yaml",
+            "--programs",
+            &programs,
+            "--cache",
+            "cache",
+        ])
         .current_dir(at)
         .output()
         .expect("it runs");
@@ -1978,29 +2050,24 @@ fn a_configuration_named_without_a_directory_runs_its_commands_where_it_is() {
         String::from_utf8_lossy(&out.stdout),
         String::from_utf8_lossy(&out.stderr)
     );
-    let here = std::fs::canonicalize(at).expect("the directory");
-    assert!(out.status.success(), "{said}");
-    // And there, not somewhere that merely exists: what `pwd` said is the
-    // configuration's directory.
-    let said_of = |name: &str| {
-        said.lines()
-            .find(|line| line.trim_start_matches(['\u{2502}', ' ']).starts_with(name))
-            .unwrap_or_else(|| panic!("{name} is not said:\n{said}"))
-    };
-    let line = said_of("Description ");
-    assert!(
-        line.contains(&here.display().to_string()),
-        "it ran elsewhere: {line}"
-    );
-    // The variable's row says its name and where its value came from, and
-    // that whole: no value beside them.
-    let row = said_of("here ");
+    assert!(!out.status.success(), "{said}");
+    // And there, not somewhere that merely exists: the file `mktemp` made
+    // is in the configuration's directory.
+    let made: Vec<String> = std::fs::read_dir(at)
+        .expect("the directory")
+        .map(|entry| {
+            entry
+                .expect("an entry")
+                .file_name()
+                .to_string_lossy()
+                .into_owned()
+        })
+        .filter(|name| name.starts_with("tmp."))
+        .collect();
     assert_eq!(
-        row.trim_matches(['\u{2502}', ' '])
-            .split_whitespace()
-            .collect::<Vec<_>>(),
-        ["here", "printed", "by", "/usr/bin/pwd"],
-        "{row}"
+        made.len(),
+        1,
+        "it ran elsewhere, or not once: {made:?}\n{said}"
     );
 }
 
@@ -2751,6 +2818,10 @@ const TESTS: &[Test] = &[
     Test {
         name: "a_memory_lock_limit_too_low_for_a_build_s_secrets_is_refused_before_its_first_step",
         body: a_memory_lock_limit_too_low_for_a_build_s_secrets_is_refused_before_its_first_step,
+    },
+    Test {
+        name: "a_check_that_waits_ends_no_other_check_of_the_machine",
+        body: a_check_that_waits_ends_no_other_check_of_the_machine,
     },
     Test {
         name: "a_configuration_named_without_a_directory_runs_its_commands_where_it_is",

@@ -71,6 +71,12 @@ method	std::process::Command::new	crates/atomos-syscall-process/src/supervision/
 # exception of §15 that says why in an `expect`, where it is the one (§3);
 # and the runner's own tests.
 method	atomos_syscall_process::supervision::Program::new	crates/atomos-ci/src/process.rs,crates/atomos-engine/src/sandbox/mod.rs,crates/atomos-engine/src/variables.rs,crates/atomos-qemu/src/launch/mod.rs,crates/atomos-syscall-process/src/supervision/tests.rs,crates/atomos-syscall-process/tests/own.rs,crates/atomos-testd/src/answer/running.rs,crates/atomos-testkit/src/run.rs	where-depended	a test starts a program through atomos_testkit::run::command, which gives it no bus of the machine's (CONTRIBUTING.md §7); a product's one way to start a program is an exception of §15 and says why in an expect (§3)
+# The right to run a variable's command is the build's (R139-7): whoever
+# builds an image holds it -- atomos build, test, install and publish, and
+# lock's raise only for a value it fetches with -- and every other reading of
+# a configuration, validate's, diff's, doc's, the editor's, runs none.
+method	atomos_engine::variables::Granted::to_the_build	crates/atomos-cli/src/build/mod.rs,crates/atomos-engine/tests/variables.rs	where-depended	the right to run a variable's command: the build's grant alone, made in atomos-cli's build module for the commands that build an image, and by the engine's tests of a build's resolution (R139-7, REQ-CONFIG-724)
+method	atomos_cli::build::granted	crates/atomos-cli/src/build/tests.rs,crates/atomos-cli/src/install/mod.rs,crates/atomos-cli/src/program.rs,crates/atomos-cli/src/publish/mod.rs,crates/atomos-cli/src/reading/tests.rs,crates/atomos-cli/src/testing/mod.rs	where-depended	the build's grant, taken by the commands that build an image alone -- each at its entry, and the tests of a build's reading; every other reading of a configuration takes none (R139-7, REQ-CONFIG-724)
 # §3: everything atomos does, it does inside its own binary. The C library's
 # ways to start a program or to become one -- a shell's `system` and
 # `popen`, the `exec` family, `posix_spawn`, and `fork` and `clone`, which

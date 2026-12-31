@@ -13,9 +13,12 @@
 //! file or in a refusal, never a panic, and within the bounds of what a file
 //! holds whatever the values come to.
 //!
-//! Only literal values are resolved. A `file:` or a `command:` is the build
-//! machine's to read and run, and a fuzzer that ran the commands its inputs
-//! named would be running whatever it made up.
+//! A literal is resolved, and a `command:` as every reading that builds no
+//! image resolves it: not run, its stand-in put in (R139-7) -- and where
+//! such a value stands is found as that reading finds it
+//! (`substitution::standing`). A `file:` is the build machine's to read,
+//! and a fuzzer that read the files its inputs named would read whatever it
+//! made up.
 //!
 //! Checksums: none.
 
@@ -37,9 +40,13 @@ fn exercise(data: &[u8], project: &[Spanned<Variable>], shared: &Values) {
     else {
         return;
     };
-    let literal =
-        |variable: &Spanned<Variable>| matches!(variable.value.from(), Some(From::Literal(_)));
-    if !declared.iter().all(literal) {
+    let unread = |variable: &Spanned<Variable>| {
+        matches!(
+            variable.value.from(),
+            Some(From::Literal(_) | From::Command { .. })
+        )
+    };
+    if !declared.iter().all(unread) {
         return;
     }
     let Ok(resolved) = atomos_engine::variables::resolve(
@@ -47,9 +54,17 @@ fn exercise(data: &[u8], project: &[Spanned<Variable>], shared: &Values) {
         &declared,
         std::path::Path::new("/nonexistent"),
         None,
+        atomos_engine::variables::Commands::NotRun(atomos_engine::variables::StandIn::First),
     ) else {
         return;
     };
+    let not_run = resolved
+        .how
+        .iter()
+        .filter(|filled| filled.had == atomos_engine::variables::Had::NotRun)
+        .map(|filled| filled.name.clone())
+        .collect();
+    let _ = atomos_config::substitution::standing("fuzz.atomos.yaml", source, &not_run);
     let scope = Scope {
         own: Some(&resolved.values),
         project: Some(Inherited {

@@ -459,6 +459,7 @@ fn taken_as(
         commit: None,
         toolchain: None,
         configuration: configuration.clone(),
+        built: "2026-12-09T01:30:00Z".to_owned(),
         archive: None,
         variables: vec![site()],
         steps,

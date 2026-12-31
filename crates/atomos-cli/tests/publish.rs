@@ -40,6 +40,15 @@ fn administered_by_ada(name: &str, machines: &[&str]) -> Workspace {
         )
         .expect("a machine");
     }
+    // The record a build of gw wrote beside gw.efi, which the tests name as
+    // the version built already: its project is read with the values that
+    // build had, here none (R139-7, the coordinator's ruling 1 of
+    // 2026-12-31 on the review's decision 2).
+    std::fs::write(
+        at.join("gw.manifest.json"),
+        "{\"built\": \"2026-12-31T12:00:00Z\", \"variables\": []}\n",
+    )
+    .expect("the record of gw's build");
     let (ok, said) = run(
         &at,
         &["admin", "init", "ada", "--mail", "ada@example.org"],
@@ -261,7 +270,8 @@ fn a_publication_is_of_one_machine_and_names_how_many_it_was_given() {
 
 #[test]
 fn a_publication_is_of_a_machine_of_a_project_and_never_of_an_image_alone() {
-    // An image built already names no machine to push it to.
+    // An image built already names no machine to push it to, given as one
+    // or to be built here.
     let at = administered_by_ada("image", &["gw"]);
     std::fs::create_dir(at.join("images")).expect("a directory");
     std::fs::write(
@@ -285,5 +295,23 @@ fn a_publication_is_of_a_machine_of_a_project_and_never_of_an_image_alone() {
     assert!(
         said.contains("a version is published to a machine of a project: name the machine's file"),
         "{said}"
+    );
+    // And to be built here, with its settings: the same refusal.
+    let (ok, said) = run(
+        &at,
+        &[
+            "publish",
+            "images/gw.img",
+            "--settings",
+            "gw.settings.yaml",
+            "--at",
+            "gw",
+        ],
+        &[],
+    );
+    assert!(!ok, "{said}");
+    assert!(
+        said.contains("a version is published to a machine of a project: name the machine's file"),
+        "built here: {said}"
     );
 }
