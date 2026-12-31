@@ -40,7 +40,7 @@ use atomos_config::expectations::reading::LATE;
 use atomos_image::uki::{Payload, Section};
 use atomos_qemu::machine::{self, Bus, Disk, Reboot};
 use atomos_testkit::qemu::{
-    Firmware, Machine, asked, booted_from, card, credential, described_with_a_harness_line, plain,
+    Machine, asked, booted_from, card, credential, described_with_a_harness_line, plain,
     serial_number, user_network, workspace,
 };
 use atomos_testkit::secure_boot::ANOTHER;
@@ -48,8 +48,8 @@ use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::atomos_test::{atomos_test_told, shared_with_every_test};
 use crate::acceptance::building::{
-    Starting, around, db_certificate, enrolled_firmware, every_machine_keyed, machine_keys,
-    project_keys, shipped, signed_with,
+    Starting, around, enrolled_firmware, enrolled_firmware_beside, every_machine_keyed,
+    machine_keys, project_keys, shipped, signed_with,
 };
 use crate::acceptance::pooled::{as_root, started_on_its_pool};
 use crate::acceptance::projects::INSTALLED;
@@ -228,10 +228,8 @@ fn booted_into_setup_showing(
     (entry, version): (&str, &str),
     (disks, display): (Vec<Disk>, machine::Display),
 ) -> Machine {
-    let firmware = Firmware::enrolled_beside(&db_certificate(keys), beside, at).changed(
-        at,
-        "setup.vars.fd",
-        |store| {
+    let firmware =
+        enrolled_firmware_beside(keys, beside, at).changed(at, "setup.vars.fd", |store| {
             store
                 .set(
                     "LoaderEntryOneShot",
@@ -240,8 +238,7 @@ fn booted_into_setup_showing(
                     &utf_16(entry),
                 )
                 .expect("room");
-        },
-    );
+        });
     let machine = Machine::start(
         &firmware,
         at,

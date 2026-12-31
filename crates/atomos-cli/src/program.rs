@@ -641,7 +641,12 @@ fn tested(
     } = arguments;
     let breaking = !leave_out.contains(&crate::command_line::arguments::LeftOut::Breaking);
     let recording = testing::recording(report, *coverage)?;
-    let project_keys = testing::image_s_project_keys(keys.as_ref());
+    // An image's: the set its machine's record names, in the project's keys
+    // above `--keys` (crypto-policy section 3.6).
+    let project_keys = match (testing::image_s_project_keys(keys.as_ref()), keys.as_ref()) {
+        (Some(above), Some(keys)) => Some(crate::enrolment::set_of(&above, keys)?.0),
+        _ => None,
+    };
     let asked = testing::Asked {
         memory: *memory,
         preview: testing::Preview::of(arguments),

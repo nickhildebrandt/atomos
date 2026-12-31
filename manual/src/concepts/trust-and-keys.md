@@ -286,22 +286,34 @@ runs later cannot ask the TPM for the key.
 
 ## The keys an image is signed with
 
-Three keys sign a machine's images: the project's db key, in the
-project's keys directory `atomos.project.keys/`, and the machine's own two
-PCR policy keys, in its keys directory `atomos.project.keys/<machine>/`
-beneath it. `atomos init` makes them all, the PCR policy keys for the
-project's first machine. `atomos key create secure-boot-db` makes the db
-key and its certificate for a project that has none, and `atomos key
-create pcr-policy --machine <name>` makes the PCR policy keys for another
-machine of the project:
+Three keys sign a machine's images: the db key of the project's Secure
+Boot key set, in the project's keys directory `atomos.project.keys/`, and
+the machine's own two PCR policy keys, in its keys directory
+`atomos.project.keys/<machine>/` beneath it. `atomos init` makes them
+all, the PCR policy keys for the project's first machine. `atomos key
+create secure-boot` makes the key set for a project that has none, and
+`atomos key create pcr-policy --machine <name>` makes the PCR policy keys
+for another machine of the project:
 
-- **The Secure Boot db key and its certificate**, `secure-boot-db.key` and
-  `secure-boot-db.crt`. The key is RSA-2048, stored as PKCS #8. The
-  certificate is self-signed and named after the project. It has no expiry
-  date of its own, because the firmware compares no time with it. The
-  firmware trusts what the certificate's key signed. A project has one db
-  key, made once and kept in one place, which every machine's build reads;
-  no machine's directory holds a copy.
+- **The Secure Boot key set**: three keys apart, PK, KEK and db, which the
+  firmware holds in its variables of those names. PK owns the firmware's
+  keys, KEK signs updates of what it trusts, and db is what it starts: the
+  build signs with the db key alone. The three are of one size, the set's:
+  `rsa-4096`, the project's first set, which every machine is given first;
+  `rsa-3072` for a machine whose firmware refuses RSA-4096; and `rsa-2048`
+  for one that refuses RSA-3072 as well, as UEFI obliges every firmware to
+  verify RSA-2048 and no larger key. RSA-2048 is used for Secure Boot alone
+  and for nothing else. Each certificate is self-signed, named after the
+  project, the set and its key, and has no expiry date of its own, because
+  the firmware compares no time with it. The db key, `secure-boot-db.key`,
+  stored as PKCS #8, and the three certificates, `secure-boot-db.crt`,
+  `secure-boot-pk.crt` and `secure-boot-kek.crt`, are in the project's keys
+  directory, a further set's in a directory of its own there; PK's and
+  KEK's private halves are in the project's vault, in a compartment of
+  each set's own, and nowhere else. A project makes each set once, and no
+  machine's directory holds a copy. The machine's enrolment record,
+  `secure-boot-enrolment.yaml` in its own directory, names the set it is
+  enrolled with and the fingerprint of the set's db certificate.
 - **The PCR policy keys**, `pcr-policy.key` and `pcr-policy-ready.key`,
   each an RSA-2048 key with the exponent 65537, stored as PKCS #8. They are
   the machine's own and never copied to another machine. They sign the PCR
@@ -535,7 +547,10 @@ decision that keeps it. The table is written from the register.
 | the key a machine fetches its backups back with (`backup-restore`) | a machine | authentication | Ed25519 | the machine's TPM | the project's vault, the machine's vault; moves: D-20261230-0225: no TPM key; made on the machine, kept and sealed like the SSH host key, its public half bound by the device's proof (roadmap M18.48, 04-pushproof2) | until rotated | `atomos key rotate backup` `--of` its entry, and both ends built again; made by atomos | rotated | kept by the project's vault, whose loss is the recovery key's to mend |
 | the key a machine signs its snapshots with (`backup-signer`) | a machine | signature | Ed25519 | the machine's TPM | the project's vault, the machine's vault; moves: Q-489: every machine and service identity a TPM-born key (roadmap M4.209) | until rotated | `atomos key rotate backup` `--of` its entry, and both ends built again; made by atomos | rotated | kept by the project's vault, whose loss is the recovery key's to mend |
 | the project's backup key pair, which machines deposit their pools' keys to (`backup-key`) | the project | key agreement | Ed25519 | the project's vault | the project's vault | until rotated | made anew in the act that removes a holder of `full` or replaces the recovery key, every pair it had kept to open what was deposited to it (roadmap M18.23); made by atomos | made anew as a holder of `full` leaves, once roadmap M18.23 wires it | every deposit to it opens no more: the next build makes a new pair, which every machine built again deposits its keys to |
-| the Secure Boot db key (`secure-boot-db`) | the project | signature | RSA-2048, PKCS#1 v1.5 over SHA-256 | excepted by Q-489 as amended 2026-12-20 (R-23), until L2 holds on real firmware | the keys directory | its holder's life | the key sets of roadmap M4.26; made by atomos | its certificate taken out of every machine's db | a machine is enrolled anew with a new key |
+| the Platform Key (PK) of a Secure Boot key set (`secure-boot-platform`) | the project | signature | RSA of its set's size: 4096, 3072 or 2048 | the project's vault | its own compartment of the project's vault, `signing/` | its holder's life | with its set: a set is enrolled anew by setup mode (roadmap M4.26 part 2, bootkeysets); made by atomos | the machine's PK replaced in setup mode | the machines of its set enrolled anew in setup mode; db and dbx can no longer be updated by KEK until then |
+| the key exchange key (KEK) of a Secure Boot key set (`secure-boot-key-exchange`) | the project | signature | RSA of its set's size: 4096, 3072 or 2048 | the project's vault | its own compartment of the project's vault, `signing/` | its holder's life | with its set: a new KEK written by a PK-signed update (roadmap M4.26 part 2, bootkeysets); made by atomos | a new KEK written by a PK-signed update | a new KEK written by a PK-signed update on each machine of its set |
+| the db key of a Secure Boot key set (`secure-boot-db`) | the project | signature | RSA of its set's size: 4096, 3072 or 2048 | excepted by Q-489 as amended 2026-12-20 (R-23), until L2 holds on real firmware | the keys directory | its holder's life | with its set: a new db certificate written by a KEK-signed update, the old one appended to dbx (crypto-policy section 4.5; roadmap M4.26 part 2, bootkeysets); made by atomos | its certificate taken out of every machine's db | the set's files copied back from a keys directory that still holds them; where none does, the set replaced by part 2's key rotate secure-boot (roadmap M4.26, not built yet) and every machine of it enrolled anew |
+| a test run's own Secure Boot key, always of the `rsa-4096` set's size (`secure-boot-test-run`) | a test | signature | RSA of its set's size: 4096, 3072 or 2048 | none at rest | memory | one run of what makes it | made for each run; made by atomos | trusted by the firmware of its run alone | nothing: it ends with its run |
 | a machine's PCR policy key (`pcr-policy`) | a machine | signature | RSA-2048, PKCS#1 v1.5 over SHA-256 | excepted by Q-489 as amended 2026-12-20 (R-23), until L2 holds on real firmware | the keys directory | its holder's life | never replaced today; rotated at every update by roadmap M4.27; made by atomos | the machine's secrets sealed again under a new key | the machine's sealed secrets opened by its recovery path once and sealed again under a key `atomos key create pcr-policy --machine` makes |
 | the key in a machine's TPM that anchors its journal (`journal-anchor`) | a machine | signature | ECC P-256 or P-384, RSA-2048, RSA-3072 or RSA-4096, what the TPM offers; the SHA-256 bank | the machine's TPM | wrapped by the TPM | its holder's life | made anew in the TPM where its blob is lost; made by the machine's TPM | the TPM cleared | made anew in the TPM |
 | the key the editor seals what it writes for a person with (`editor-journal`) | a person | data encryption | 256 random bits | a person | the person's home | its holder's life | made anew where its file is removed; made by atomos | its file removed | made anew; what it sealed is no longer taken as atomos's |

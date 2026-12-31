@@ -11,12 +11,16 @@ Read [`atomos.project.yaml`](atomos.project.yaml) first, then
 
 ## From a checkout to its image
 
-In this directory, the project is given its keys, which a checkout does not
-hold: its Secure Boot db key, in its keys, and the machine's two PCR policy
-keys. Then the project is checked and built.
+In this directory, you are admitted as the project's first administrator,
+which makes its vault; then the project is given its keys, which a
+checkout does not hold: its Secure Boot key set, in its keys, whose PK and
+KEK the vault keeps -- making it asks the passphrase of your administrator
+key -- and the machine's two PCR policy keys. Then the project is checked
+and built.
 
 ```console
-$ atomos key create secure-boot-db
+$ atomos admin init ada --mail ada@example.org
+$ atomos key create secure-boot
 $ atomos key create pcr-policy --machine runner
 $ atomos validate
 $ atomos build
