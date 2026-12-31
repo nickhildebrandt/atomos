@@ -497,7 +497,7 @@ mod tests {
         );
         // A port bound and never listening, turned away by the kernel's
         // reset: a refusal, as a latency's claim says it.
-        let (_held, refusing) = atomos_testkit::listening::refusing();
+        let (_held, refusing) = atomos_testkit_network::listening::refusing();
         let refused = super::middle_of(refusing).expect_err("nothing listens");
         assert_eq!(refused.outcome, Outcome::Refused, "{refused:?}");
         drop(listener);

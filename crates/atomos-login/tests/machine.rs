@@ -21,7 +21,7 @@ use atomos_login::store_key::{
     Keys, Machine, NAMES, OFFLINE_TRIES, Opened, Resealed, Sealer as _, offline_wait,
 };
 use atomos_secret::{KEY, Key, SecretString};
-use atomos_testkit::tpm::{Emulator, PARENTS};
+use atomos_testkit_machines::tpm::{Emulator, PARENTS};
 
 /// A machine's TPM started in `directory`, its storage parent kept, its
 /// dictionary-attack protection as REQ-VAULT-98 sets a machine's -- 32

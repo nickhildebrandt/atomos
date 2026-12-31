@@ -5,8 +5,8 @@
 //! at once where the machine carries both, and a person's Ctrl-C stopping
 //! every machine a project's test started.
 
-use atomos_testkit::qemu::workspace;
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::qemu::workspace;
 
 use crate::acceptance::atomos_test::{
     atomos_test_command, atomos_test_told, columns, every_report, held_through_a_degraded_link,
@@ -72,7 +72,7 @@ fn ctrl_c_stops_every_machine_a_project_s_test_started() {
     });
     // A test's prober started: its machines booting, and its QEMU running.
     let until = std::time::Instant::now() + Timeout::Scenario.duration();
-    let booted = atomos_testkit::said_lines::first_matching(
+    let booted = atomos_testkit_programs::said_lines::first_matching(
         &heard,
         |line| line.contains("Start the prober on "),
         until,
@@ -183,7 +183,9 @@ fn atomos_test_boots_a_project_s_machines_beside_each_other() {
     std::fs::write(&router, kept_on_a_pool(&shipped)).expect("the router on a pool");
     acknowledging(&project, "router.atomos.yaml", ON_A_POOL);
     let deep = at.join("a-cache-that-lies-deeper-than-a-socket-s-address-holds".repeat(2));
-    assert!(deep.join("cache").as_os_str().len() > atomos_qemu::directory::ADDRESS_LENGTH);
+    assert!(
+        deep.join("cache").as_os_str().len() > atomos_syscall::net::SocketAddrUnix::ADDRESS_LENGTH
+    );
     // Every report of the run asked for (decision 0277 §6): one record of
     // both machines.
     let reports = at.join("reports");

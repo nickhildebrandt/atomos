@@ -35,7 +35,7 @@ use std::path::{Path, PathBuf};
 use atomos_backup_moment::keeping::SETTINGS;
 use atomos_config::schema::backup::{RECEIVED, RECEIVED_AT, THIN_UNIT};
 use atomos_modules::backup::programs::SOURCES;
-use atomos_testkit::qemu::workspace;
+use atomos_testkit_machines::qemu::workspace;
 
 use crate::acceptance::atomos_test::{atomos_test_told, held_when_first_told};
 use crate::acceptance::projects::BACKED_UP;

@@ -15,7 +15,7 @@ use super::desktop::{BLACK_AT_THE_MODE_SET, Taken};
 
 /// The file in the machine's workspace QEMU keeps the writes to its
 /// standard VGA card's registers in (`Machine::traced`, `Event::VbeWrite`), which time the
-/// black of the compositor's mode set (`atomos_testkit::vbe`).
+/// black of the compositor's mode set (`atomos_testkit_machines::vbe`).
 pub(crate) const VBE_WRITES: &str = "vbe-writes.log";
 
 /// What the compositor says at the flip of a head's first frame after its
@@ -58,7 +58,7 @@ pub(crate) fn black_allowed(display: machine::Display) -> Duration {
 /// after it said it serves, a picture not black after them, where QEMU's
 /// trace timed the black of the last mode set, `black`, within the bound
 /// -- from its clear of the screen to the flip of the compositor's first
-/// frame since (`atomos_testkit::vbe`), the whole of it, the kernel's part
+/// frame since (`atomos_testkit_machines::vbe`), the whole of it, the kernel's part
 /// inside the mode set's commit and the compositor's redraw alike.
 ///
 /// The pictures prove the black lasted at least from the first black
@@ -267,5 +267,7 @@ fn traced(black: u64) -> Option<Duration> {
         flipped / 1_000_000,
         flipped % 1_000_000,
     );
-    atomos_testkit::vbe::black_of_the_last_mode_set(&atomos_testkit::vbe::writes(&writes))
+    atomos_testkit_machines::vbe::black_of_the_last_mode_set(&atomos_testkit_machines::vbe::writes(
+        &writes,
+    ))
 }

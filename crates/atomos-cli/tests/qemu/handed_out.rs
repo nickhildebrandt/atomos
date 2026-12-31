@@ -9,8 +9,8 @@
 
 use std::path::Path;
 
-use atomos_testkit::qemu::workspace;
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::qemu::workspace;
 
 use crate::common::fixtures::edited;
 use crate::{NEIGHBOURS, PASSPHRASE, atomos_test_told, with_its_vault};

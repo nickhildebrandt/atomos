@@ -11,7 +11,7 @@
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
 )]
 
-use atomos_testkit::qemu::Transcript;
+use atomos_testkit_machines::qemu::Transcript;
 
 use super::booted::{reported, tail};
 

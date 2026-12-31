@@ -49,8 +49,8 @@
 use std::path::Path;
 use std::time::Instant;
 
-use atomos_testkit::qemu::Machine;
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::qemu::Machine;
 
 use super::desktop::{as_ada, every_app_stopped, quoted, settled};
 use super::pooled::as_root;

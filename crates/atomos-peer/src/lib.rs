@@ -1236,7 +1236,7 @@ mod tests {
 
     use atomos_error::said;
     use atomos_syscall_process::Errno;
-    use atomos_testkit::peers::written;
+    use atomos_testkit_bus::peers::written;
 
     use super::{
         Account, Caller, Credentials, InSession, Pidfd, Refusal, Roots, Rule, SessionKind,

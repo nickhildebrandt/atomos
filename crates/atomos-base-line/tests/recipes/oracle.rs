@@ -20,7 +20,7 @@ use super::{HERE, recipe};
 fn the_oracle_guest_builds_the_release_the_line_pins() {
     // The guest by one spelling: from the crate, as the test reads it, and
     // beneath the repository's root, as the page names it.
-    const GUEST: &str = "../../crates/atomos-testkit/data/selinux-oracle/guest.sh";
+    const GUEST: &str = "../../crates/atomos-testkit-oracles/data/selinux-oracle/guest.sh";
     let named: std::path::PathBuf = std::path::Path::new(GUEST)
         .components()
         .skip_while(|part| part == &std::path::Component::ParentDir)

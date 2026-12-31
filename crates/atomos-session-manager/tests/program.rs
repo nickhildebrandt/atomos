@@ -17,10 +17,10 @@ use std::sync::mpsc;
 use atomos_journal::message::session_manager::{SESSION_MANAGER_ENDED, SESSION_MANAGER_SERVING};
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::time::Timespec;
-use atomos_testkit::bus::{Bus, Configuration};
-use atomos_testkit::changed::Changed;
 use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_bus::bus::{Bus, Configuration};
+use atomos_testkit_bus::changed::Changed;
 
 use common::{Inhibitors, Said, logind};
 
@@ -34,7 +34,7 @@ const PROGRAM: &str = env!("CARGO_BIN_EXE_atomos-session-manager");
 #[test]
 fn the_program_answers_its_command_line_as_its_tree_says() {
     assert_eq!(
-        atomos_testkit::command_line::unanswered(
+        atomos_testkit_programs::command_line::unanswered(
             std::path::Path::new(PROGRAM),
             &atomos_session_manager::command_line::COMMAND_LINE
         ),

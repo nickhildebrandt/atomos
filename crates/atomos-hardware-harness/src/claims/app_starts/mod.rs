@@ -2755,7 +2755,7 @@ pub(crate) mod tests {
             atomos_error::said(&journal.presented(listening, 1000).expect_err("no journal"))
                 .starts_with("/etc/machine-id could not be read"),
         );
-        let written = atomos_testkit::journal_files::ARCHIVED;
+        let written = atomos_testkit_oracles::journal_files::ARCHIVED;
         lay(
             &machine,
             crate::journal_reader::MACHINE_ID,

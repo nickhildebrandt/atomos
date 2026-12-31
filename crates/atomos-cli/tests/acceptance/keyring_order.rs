@@ -31,8 +31,8 @@ use std::sync::LazyLock;
 use std::time::Duration;
 
 use atomos_test_image::fitting::Laid;
-use atomos_testkit::evidence::said_in_this_boot;
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::evidence::said_in_this_boot;
 
 use super::boot_phases::{Unit, blocks, chain_from, units_of};
 use super::booted::tail;
@@ -67,14 +67,14 @@ const UNIT: &str = "/etc/systemd/system/atomos-test-keyring-order.service";
 /// -- systemd's tools told to log to their standard error
 /// (`SYSTEMD_LOG_TARGET`), which otherwise log to the journal itself, never
 /// to the console. Its units verified by the command line the testkit makes
-/// for the machine itself ([`atomos_testkit::systemd::verify_on_the_machine`]),
+/// for the machine itself ([`atomos_testkit_oracles::systemd::verify_on_the_machine`]),
 /// held to succeed -- a unit that fails ends there, and [`SAID`] is never
 /// said; `critical-chain`'s refusal is let be. In the test's slice, and
 /// saying why it runs among the machine's processes, as the image's claims
 /// pass over a unit of the test's (`hardening:exposure/every_unit_held`,
 /// `hardening:root_in_its_own_pids`).
 fn unit_text() -> String {
-    let verifying: Vec<String> = atomos_testkit::systemd::verify_on_the_machine(&[KEYRING])
+    let verifying: Vec<String> = atomos_testkit_oracles::systemd::verify_on_the_machine(&[KEYRING])
         .iter()
         .map(|word| word.to_string_lossy().into_owned())
         .collect();
@@ -142,9 +142,9 @@ pub(crate) fn order_asked_laid() -> Vec<Laid> {
 
 /// What the laid unit said in the start the machine whose workspace is `at`
 /// runs now, each line with the process that said it, as its journal holds
-/// it ([`atomos_testkit::evidence::said_in_this_boot`]).
+/// it ([`atomos_testkit_machines::evidence::said_in_this_boot`]).
 fn said_now(at: &Path) -> Vec<(u32, String)> {
-    let export = std::fs::read(at.join(atomos_testkit::qemu::JOURNAL)).unwrap_or_default();
+    let export = std::fs::read(at.join(atomos_testkit_machines::qemu::JOURNAL)).unwrap_or_default();
     said_in_this_boot(&export, SAYS)
 }
 

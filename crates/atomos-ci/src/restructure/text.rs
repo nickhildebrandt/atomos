@@ -24,15 +24,15 @@
 //!   `../../etc/passwd` is left as it is. It is written again from the
 //!   file's new place to its target's new place **through the same
 //!   anchor** -- the directory it climbed to -- so that
-//!   `../../crates/atomos-beta/data` stays a path through the root and
+//!   `../../crates/<beta>/data` stays a path through the root and
 //!   `../data` one inside its crate: the inverse map gives back the very
 //!   text.
 //! - **Root-relative (rule P).** A token that holds a moved path at a
-//!   component's beginning -- `crates/atomos-alpha/src/lib.rs`,
-//!   `$REPO_ROOT/crates/atomos-alpha` -- has it replaced by where it went;
+//!   component's beginning -- `crates/<alpha>/src/lib.rs`,
+//!   `$REPO_ROOT/crates/<alpha>` -- has it replaced by where it went;
 //!   so does one that climbs to nothing the tree holds but through a moved
 //!   path, as a test lays a tree of its own the way the repository is laid
-//!   (`../crates/atomos-alpha` in a manifest it writes), whose crates move
+//!   (`../crates/<alpha>` in a manifest it writes), whose crates move
 //!   with the repository's. Such a climb could as well be a path one `../`
 //!   short, which no tree can tell from a test's own: the move says each
 //!   ([`Climb`]: file, line, before and after) for a person to read.

@@ -709,8 +709,8 @@ mod tests {
 
     use atomos_cryptography::tls::revocation::{Checked, Unchecked};
     use atomos_oci::fetch::{Scheduler, Settings};
-    use atomos_testkit::hosted::{Fault, Hosted};
     use atomos_testkit::timeout::Timeout;
+    use atomos_testkit_servers::hosted::{Fault, Hosted};
 
     use super::{Error, Filled, Notes, Progress, Store, ended};
     use crate::manifest::{Digest, Entry, Gate};

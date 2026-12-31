@@ -92,8 +92,8 @@ use atomos_syscall_process::Errno;
 use atomos_syscall_process::replacement::{Existing, Name, moved};
 use atomos_syscall_process::thread::UnshareFlags;
 use atomos_test_harness::{Failed, Threads, Trial};
-use atomos_testkit::bus::{Bus, Configuration};
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_bus::bus::{Bus, Configuration};
 
 use common::opened;
 

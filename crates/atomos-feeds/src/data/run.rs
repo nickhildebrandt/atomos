@@ -991,7 +991,7 @@ mod tests {
     use std::path::{Path, PathBuf};
 
     use atomos_cryptography::tls::revocation::{Authority, Checked, Unchecked};
-    use atomos_testkit::published::{Document, Published};
+    use atomos_testkit_servers::published::{Document, Published};
 
     use super::{
         Context, Invocation, Origin, Unasked, compiled_kind, invoked, late, refused_file, run,

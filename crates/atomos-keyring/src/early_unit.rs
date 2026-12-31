@@ -523,7 +523,7 @@ mod tests {
         // the unit each step stands it in.
         let processes = at.path().join("proc");
         let asking_as = |unit: &str| {
-            atomos_testkit::peers::placed(
+            atomos_testkit_bus::peers::placed(
                 &processes,
                 std::process::id(),
                 &format!("/system.slice/{unit}"),

@@ -622,7 +622,7 @@ mod tests {
             assert_eq!(words.first(), Some(&super::PROGRAM), "{line}");
             starts.push(words[1..].iter().map(|word| (*word).to_owned()).collect());
         }
-        atomos_testkit::command_line::held_starts(
+        atomos_testkit_programs::command_line::held_starts(
             std::path::Path::new(env!("CARGO_MANIFEST_DIR")),
             atomos_programs::TIME.name,
             "wait",

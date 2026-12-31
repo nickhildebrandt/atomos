@@ -384,7 +384,7 @@ mod tests {
     #[test]
     fn each_read_hands_over_what_was_written_since_and_a_written_entry_is_found_at_once() {
         let directory = tempfile::tempdir().expect("a directory");
-        let written = atomos_testkit::journal_files::ARCHIVED;
+        let written = atomos_testkit_oracles::journal_files::ARCHIVED;
         let (boot, first) = first_of(written);
         let (machine, journal) = laid_out(directory.path(), &boot);
         let mut journals = Journals::of(&machine).expect("a journal");
@@ -442,8 +442,8 @@ mod tests {
     #[test]
     fn listened_to_from_a_moment_the_journal_hands_over_only_what_came_after() {
         let directory = tempfile::tempdir().expect("a directory");
-        let archived = atomos_testkit::journal_files::ARCHIVED;
-        let active = atomos_testkit::journal_files::ACTIVE;
+        let archived = atomos_testkit_oracles::journal_files::ARCHIVED;
+        let active = atomos_testkit_oracles::journal_files::ACTIVE;
         let (boot, _) = first_of(archived);
         let (machine, journal) = laid_out(directory.path(), &boot);
         std::fs::write(journal.join("system.journal"), archived).expect("written");
@@ -483,7 +483,7 @@ mod tests {
     #[test]
     fn an_entry_written_while_the_reader_waits_wakes_it() {
         let directory = tempfile::tempdir().expect("a directory");
-        let written = atomos_testkit::journal_files::ARCHIVED;
+        let written = atomos_testkit_oracles::journal_files::ARCHIVED;
         let (boot, first) = first_of(written);
         let (machine, journal) = laid_out(directory.path(), &boot);
         // The directory's listing closed tells that the reader read it.

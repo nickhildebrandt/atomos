@@ -351,8 +351,8 @@ mod tests {
     use atomos_syscall_process::process::Pid;
     use atomos_systemd_client::unit::{ActiveState, UnitPath};
     use atomos_testd::command_line::COMMAND_LINE;
-    use atomos_testkit::bus::{Bus, Configuration};
     use atomos_testkit::timeout::Timeout;
+    use atomos_testkit_bus::bus::{Bus, Configuration};
 
     use super::{Failed, Question, answered, asked};
 
@@ -437,7 +437,7 @@ mod tests {
     fn arguments(words: &[&str]) -> Question {
         let mut line = vec!["service-manager"];
         line.extend(words);
-        let invocation = atomos_testkit::command_line::started(&COMMAND_LINE, &line)
+        let invocation = atomos_testkit_programs::command_line::started(&COMMAND_LINE, &line)
             .unwrap_or_else(|why| panic!("{why}"));
         Question::of(invocation.command().name, &invocation).expect("a question")
     }
@@ -859,7 +859,7 @@ mod tests {
                 "{word}"
             );
         }
-        let invocation = atomos_testkit::command_line::started(
+        let invocation = atomos_testkit_programs::command_line::started(
             &COMMAND_LINE,
             &["service-manager", "unit", "a.service"],
         )
@@ -1109,7 +1109,7 @@ mod tests {
         // the tree refuses them (`command_line`'s refusals).
         for seconds in ["soon", "86401"] {
             assert!(
-                atomos_testkit::command_line::started(
+                atomos_testkit_programs::command_line::started(
                     &COMMAND_LINE,
                     &["service-manager", "run", RUNS[0], seconds],
                 )

@@ -1054,7 +1054,7 @@ fn the_quarantine_honours_its_rows_or_says_why_it_honours_none() {
 fn a_program_asked_for_its_tests_is_handed_what_every_program_is() {
     let directory = tempfile::tempdir().expect("a directory of the test's own");
     let program = directory.path().join("lists");
-    atomos_testkit::executable::write(
+    atomos_testkit_programs::executable::write(
         &program,
         "#!/bin/sh
 [ \"${LD_LIBRARY_PATH-}\" = /t/linked ] && echo 'found: test'

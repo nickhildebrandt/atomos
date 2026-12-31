@@ -30,8 +30,9 @@ use atomos_journal::message::compositor::{
     COMPOSITOR_SESSION_START_ABANDONED, COMPOSITOR_SESSION_STARTED,
 };
 use atomos_namespace::{ReverseDomainName, Standard};
-use atomos_testkit::bus::{Bus, CLOSED};
+use atomos_testkit::run::CLOSED;
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_bus::bus::Bus;
 
 use common::keyboard::us;
 use common::logind::{Keeping, LogindStandIn, seat, system_bus};

@@ -2,7 +2,7 @@
 
 //! What the crate's integration tests share (§5d rule 30): the print
 //! service of a test's printers and rights, finding the IPP Everywhere
-//! simulator (`atomos_testkit::ipp`) as a browse finds a printer of the
+//! simulator (`atomos_testkit_servers::ipp`) as a browse finds a printer of the
 //! local network, and a journal to read what it said.
 
 #![allow(dead_code, reason = "each test file uses a part of what is shared")]
@@ -30,8 +30,8 @@ use atomos_printd::printers::Discovery;
 use atomos_printd::service::{Caller, Places, Service};
 use atomos_printd::serving;
 use atomos_syscall_process::Errno;
-use atomos_testkit::ipp as simulator;
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_servers::ipp;
 
 /// A page of PDF, as small as one is.
 pub(crate) const PAGE: &[u8] = b"%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n\
@@ -59,7 +59,7 @@ impl Discovery for Standing {
 
 /// The instance `simulated` is found as under `_ipps._tcp`, its device's
 /// UUID `uuid`.
-pub(crate) fn instance(simulated: &simulator::Printer, uuid: &str) -> Instance {
+pub(crate) fn instance(simulated: &ipp::Printer, uuid: &str) -> Instance {
     let uri = simulated.uri();
     let (port, path) = uri
         .strip_prefix("ipps://localhost:")
@@ -295,7 +295,7 @@ impl Served {
 
     /// The service of the office printer `simulated`, its key the one it
     /// presents, the default, and `alice` alone with the right to it.
-    pub(crate) fn office(simulated: &simulator::Printer, patience: Patience) -> Self {
+    pub(crate) fn office(simulated: &ipp::Printer, patience: Patience) -> Self {
         let key = simulated.fingerprint().expect("a key");
         Self::new(
             &format!("office {OFFICE} {key} default\n"),

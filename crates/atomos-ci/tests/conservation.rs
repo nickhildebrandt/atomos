@@ -459,7 +459,7 @@ fn a_profile_its_process_s_end_tore_is_set_apart_and_named_and_a_damaged_one_fai
 fn a_machine_s_record_of_no_bytes_is_read_off_its_share_and_set_apart_as_torn() {
     let directory = tempfile::tempdir().expect("a directory of the test's own");
     let (program, run) = built_as_the_stage_builds(directory.path());
-    // A machine's share as `atomos_testkit::measured` makes one: its
+    // A machine's share as `atomos_testkit_machines::measured` makes one: its
     // records named as the machine's runtime names them (`%p-%m%c`), one
     // whole and one of no bytes, of a process ended before its runtime's
     // first write, in an ext4 file system in a file.

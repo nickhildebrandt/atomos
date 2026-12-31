@@ -3,7 +3,7 @@
 //! The program itself, run in a network of its own: a user, mount, network
 //! and process namespace (`unshare`), an interface with an address (`ip`),
 //! and a dyndns2 provider on the loopback, a thread of this test's
-//! (`atomos_testkit::dyndns2`). What the booted machine shows only with its
+//! (`atomos_testkit_servers::dyndns2`). What the booted machine shows only with its
 //! prober beside it is shown here alone: the program reads its settings
 //! where the image writes them and its secret where systemd hands it, learns
 //! the interface's address from the kernel, and keeps it at the provider,
@@ -28,8 +28,8 @@ use std::process::Stdio;
 use std::sync::mpsc;
 use std::time::Instant;
 
-use atomos_testkit::dyndns2::{Credentials, Provider};
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_servers::dyndns2::{Credentials, Provider};
 
 /// The variable that tells the test it runs inside its namespaces, and
 /// where its directory is.

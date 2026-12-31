@@ -105,6 +105,12 @@ atomos-syscall-process = { features = ["fault-injection"], workspace = true }
 # What the program is linked against (tests/linked.rs, decision 0039), and
 # its command line's tree held to its answers (D-20261223-0659-4).
 atomos-testkit = { workspace = true }
+# Debian's programs a test asks as its oracles: `credentials`, `oracle` (§5d
+# rule 3).
+atomos-testkit-oracles = { workspace = true }
+# The programs a test writes, reads and measures: `command_line`,
+# `executable`, `linked` (§5d rule 3).
+atomos-testkit-programs = { workspace = true }
 # The kernel command line is a parser boundary (§7): fuzzed through the
 # library by the fuzz crate, and asked for its properties on every run.
 proptest = { workspace = true }

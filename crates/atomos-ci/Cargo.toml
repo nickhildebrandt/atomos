@@ -223,6 +223,14 @@ atomos-syscall-process = { features = ["fault-injection"], workspace = true }
 # and whether the run compares with its golden files or blesses them, the
 # one reading of `ATOMOS_BLESS` (§5d rule 32).
 atomos-testkit = { workspace = true }
+# The machines a test boots under QEMU: `evidence`, `measured`, `qemu`,
+# `steps_of_the_run` (§5d rule 3).
+atomos-testkit-machines = { workspace = true }
+# Debian's programs a test asks as its oracles: `oracle` (§5d rule 3).
+atomos-testkit-oracles = { workspace = true }
+# The programs a test writes, reads and measures: `budget`, `command_line`,
+# `elf`, `executable`, `told` (§5d rule 3).
+atomos-testkit-programs = { workspace = true }
 # The line every program says for `--version` (decision 0068), which the
 # tests hold `cargo xtask --version`'s to: the tree says it now
 # (atomos-task-grammar).

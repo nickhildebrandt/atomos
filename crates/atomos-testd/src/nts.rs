@@ -618,7 +618,7 @@ mod tests {
             )
         );
         // Nobody at a port: turned away, a refusal.
-        let (_held, refusing) = atomos_testkit::listening::refusing();
+        let (_held, refusing) = atomos_testkit_network::listening::refusing();
         assert!(matches!(
             asked(&client, localhost, NAME, (refusing.port(), 1)),
             Err(Failing { outcome: Outcome::Refused, why }) if why.starts_with("no connection to ")
@@ -678,7 +678,7 @@ mod tests {
     /// port refusing instead -- and that port.
     fn time_s_socket(wrong: Wrong) -> (Option<UdpSocket>, Option<UdpSocket>, u16) {
         if let Wrong::Gone = wrong {
-            let (held, at) = atomos_testkit::listening::refusing_datagrams();
+            let (held, at) = atomos_testkit_network::listening::refusing_datagrams();
             return (None, Some(held), at.port());
         }
         let datagram = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).expect("bound");

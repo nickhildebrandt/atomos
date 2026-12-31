@@ -29,8 +29,8 @@ use atomos_journal::message::test_setup::{
 };
 use atomos_journal::message::update::TRIAL_NO_TRY_LEFT;
 use atomos_machine_record::handed;
-use atomos_testkit::qemu::{DAEMON, Machine, Said, plain, workspace};
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::qemu::{DAEMON, Machine, Said, plain, workspace};
 
 use crate::acceptance::booted::{
     powered_off_at_once, powered_off_at_once_after_restarts_of_its_own, tail,
@@ -551,7 +551,7 @@ fn a_vault_whose_files_the_esp_s_tree_spoiled_opens_from_the_machine_record() {
 /// both copies of its record zeroed as well, started in `firmware`.
 /// Nothing is handed on, PID 1 says nothing of a record, and the vault
 /// stays shut, said.
-fn both_copies_zeroed(at: &Path, disk: &Path, firmware: &atomos_testkit::qemu::Firmware) {
+fn both_copies_zeroed(at: &Path, disk: &Path, firmware: &atomos_testkit_machines::qemu::Firmware) {
     records_zeroed(disk);
     let Started { mut machine, .. } =
         sealed_started_from(disk, at, firmware, atomos_qemu::machine::Reboot::Restarts);

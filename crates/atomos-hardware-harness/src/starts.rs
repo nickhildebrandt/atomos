@@ -1270,7 +1270,7 @@ pub(crate) mod tests {
     #[test]
     fn the_screen_is_the_compositor_s_introduction_of_its_monitor() {
         let (_directory, machine) = crate::claims::resize::tests::journalled(
-            atomos_testkit::journal_files::MONITOR,
+            atomos_testkit_oracles::journal_files::MONITOR,
             "Virtual-1: ",
         );
         let pid = crate::claims::resize::person(&machine)
@@ -1279,8 +1279,10 @@ pub(crate) mod tests {
         let screen = screen_of(&machine, pid).expect("a screen");
         assert_eq!(screen.connector, "Virtual-1");
         assert!(screen.width > 0 && screen.height > 0);
-        let (_directory, machine) =
-            crate::claims::resize::tests::journalled(atomos_testkit::journal_files::ARCHIVED, "");
+        let (_directory, machine) = crate::claims::resize::tests::journalled(
+            atomos_testkit_oracles::journal_files::ARCHIVED,
+            "",
+        );
         let pid = crate::claims::resize::person(&machine)
             .expect("a person")
             .pid;

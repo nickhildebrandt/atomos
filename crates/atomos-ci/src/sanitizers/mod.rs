@@ -1427,7 +1427,7 @@ fn main() {
         let calls = results.path().join("calls");
         let stand_in = results.path().join("cargo");
         let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_owned());
-        atomos_testkit::executable::write(
+        atomos_testkit_programs::executable::write(
             &stand_in,
             format!(
                 "#!/bin/sh\nprintf '%s\\n' \"$*\" >> '{}'\n\

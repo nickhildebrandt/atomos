@@ -72,8 +72,8 @@ use std::path::Path;
 
 use atomos_qemu::machine::{Credential, Moment};
 use atomos_test_image::fitting::Laid;
-use atomos_testkit::qemu::{self, Machine, Transcript, plain, workspace};
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::qemu::{self, Machine, Transcript, plain, workspace};
 
 use crate::acceptance::booted::{every_claim_it_makes_about_itself, tail};
 use crate::acceptance::pooled::{as_root, pooled_built_laying, pooled_started_as};

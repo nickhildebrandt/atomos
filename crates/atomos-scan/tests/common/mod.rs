@@ -13,7 +13,7 @@ use atomos_cache::usage::Usage;
 use atomos_cryptography::tls::revocation::{Checked, Unchecked};
 use atomos_scan::feeds::Addresses;
 use atomos_scan::fetch::Keeper;
-use atomos_testkit::published::{Document, Published};
+use atomos_testkit_servers::published::{Document, Published};
 
 /// Where the fixtures of the feeds are.
 pub(crate) fn fixtures() -> PathBuf {
@@ -60,7 +60,7 @@ pub(crate) fn addresses(published: &Published) -> Addresses {
         nvd: published.url("/nvd"),
         kev: published.url("/kev.json"),
         epss: published.url("/epss/current.csv.gz"),
-        chromiumdash: published.url(atomos_testkit::published::CHROMIUMDASH),
+        chromiumdash: published.url(atomos_testkit_servers::published::CHROMIUMDASH),
     }
 }
 

@@ -1813,7 +1813,7 @@ fn the_program_ends_failed_where_no_state_directory_is_named() {
 /// version line of decision 0068, GNU's refusal with the usage status).
 fn the_program_answers_its_command_line_as_its_tree_says() {
     assert_eq!(
-        atomos_testkit::command_line::unanswered(
+        atomos_testkit_programs::command_line::unanswered(
             Path::new(PROGRAM),
             &atomos_clocks_alarms::command_line::COMMAND_LINE
         ),

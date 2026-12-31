@@ -35,8 +35,8 @@ use atomos_config::expectations::{Breaker, Check, Expectation, Level, Origin, wi
 use atomos_qemu::machine;
 use atomos_test_image::fitting::Laid;
 use atomos_test_world::answer::{Answer, Speaker, Verdict};
-use atomos_testkit::qemu::{Machine, enclosing, plain, workspace};
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::qemu::{Machine, enclosing, plain, workspace};
 
 use crate::acceptance::booted::{reported, tail};
 use crate::acceptance::building::{enrolled_firmware, laying};

@@ -19,8 +19,8 @@
 
 use std::path::Path;
 
-use atomos_testkit::qemu::Machine;
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::qemu::Machine;
 
 use crate::acceptance::alarms::Desktop;
 use crate::acceptance::desktop::{as_ada, every_app_stopped};

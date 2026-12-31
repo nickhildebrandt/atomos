@@ -51,6 +51,8 @@ atomos-namespace = { workspace = true }
 atomos-pki = { workspace = true }
 # The tests' timeouts, and the configuration every property test runs by.
 atomos-testkit = { workspace = true }
+# The servers a test stands up on the loopback: `http` (§5d rule 3).
+atomos-testkit-servers = { workspace = true }
 # Its readers held to any input (§7); the afl targets are
 # fuzz/targets/read_kubernetes_*.rs.
 proptest = { workspace = true }

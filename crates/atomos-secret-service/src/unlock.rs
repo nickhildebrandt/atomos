@@ -414,8 +414,8 @@ mod tests {
         // A named pipe nobody writes in its place: refused at once, by its
         // kind, never waited on (REQ-VAULT-249, fault-injection).
         let piped = tempfile::tempdir().expect("a directory");
-        atomos_testkit::faults::placed(
-            atomos_testkit::faults::Placed::NamedPipe,
+        atomos_testkit_programs::faults::placed(
+            atomos_testkit_programs::faults::Placed::NamedPipe,
             &piped.path().join(FILE),
         );
         let refused = atomos_error::said(&kept(&handed(piped.path())).expect_err("refused"));

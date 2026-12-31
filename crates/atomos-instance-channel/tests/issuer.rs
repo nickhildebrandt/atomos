@@ -482,7 +482,7 @@ proptest! {
 /// The image's `varlinkctl` -- Debian's, pinned (decision 0077) -- with
 /// `arguments`: whether it succeeded, and what it said.
 fn varlinkctl(arguments: &[&str]) -> (bool, String) {
-    let pinned = atomos_testkit::oracle::words("varlinkctl");
+    let pinned = atomos_testkit_oracles::oracle::words("varlinkctl");
     let output = Run::new(&pinned[0])
         .args(&pinned[1..])
         .args(arguments)

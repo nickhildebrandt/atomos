@@ -26,7 +26,7 @@ fn said_once_at_error(stderr: &[u8], message: &Message) -> bool {
 #[test]
 fn the_program_answers_its_command_line_as_its_tree_says() {
     assert_eq!(
-        atomos_testkit::command_line::unanswered_at(
+        atomos_testkit_programs::command_line::unanswered_at(
             std::path::Path::new(PROGRAM),
             &atomos_secret_service::command_line::COMMAND_LINE,
             Some(atomos_journal::Priority::Error)

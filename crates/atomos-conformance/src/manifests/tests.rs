@@ -479,7 +479,7 @@ const EXPECTED: &[(&str, &str, &str)] = &[
     ),
     (
         "C-CRATES-2",
-        "the harness and the revision linked by a build",
+        "the harness, a job's harness crate and the revision linked by a build",
         "atomos-a depends on atomos-testkit, which §5 does not permit",
     ),
     (

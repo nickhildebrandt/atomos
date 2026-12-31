@@ -18,9 +18,9 @@ use std::ops::RangeBounds;
 use std::path::Path;
 use std::time::Duration;
 
-use atomos_testkit::network_namespace::isolated;
-use atomos_testkit::silent::{self, Held, Neighbour};
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_network::network_namespace::isolated;
+use atomos_testkit_network::silent::{self, Held, Neighbour};
 
 use super::{CONFIGURATION, GRANTED, OpensshPackaging, PROJECT, common, included_from, text};
 
@@ -83,10 +83,10 @@ fn held_against(
     unlimited: Option<u32>,
     load: impl Fn(u16) -> Neighbour,
 ) -> (Held, String) {
-    use atomos_testkit::listening::{self, Transport};
+    use atomos_testkit_network::listening::{self, Transport};
     let key = at.join("host_key");
     if !key.exists() {
-        let made = atomos_testkit::run::pinned("ssh-keygen")
+        let made = atomos_testkit_oracles::oracle::pinned("ssh-keygen")
             .args(["-q", "-t", "ed25519", "-N", "", "-C", "", "-f"])
             .arg(&key)
             .output()
@@ -136,7 +136,7 @@ fn held_against(
                     key.display()
                 ),
             )?;
-            atomos_testkit::run::pinned_orphanless("/usr/sbin/sshd")
+            atomos_testkit_oracles::oracle::pinned_orphanless("/usr/sbin/sshd")
                 .args(["-D", "-e", "-f"])
                 .arg(&file)
                 .stderr(std::fs::File::create(&log)?)

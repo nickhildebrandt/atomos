@@ -31,8 +31,8 @@ use atomos_dbus::address::Address;
 use atomos_dbus::connection::Connection;
 use atomos_dbus::message::Message;
 use atomos_dbus::specified::{BUS, BUS_PATH};
-use atomos_testkit::bus::Bus;
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_bus::bus::Bus;
 
 use common::bus::{PATIENCE, options};
 

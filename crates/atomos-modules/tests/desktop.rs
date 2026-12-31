@@ -1212,7 +1212,7 @@ fn systemd_verifies_the_consoles_unit_and_what_is_laid_over_the_rescue_modes_and
         ),
     )
     .expect("the drop-in");
-    let argv = atomos_testkit::systemd::verify(&paths);
+    let argv = atomos_testkit_oracles::systemd::verify(&paths);
     let out = atomos_testkit::run::command(&argv[0])
         .args(&argv[1..])
         .output()
@@ -1481,8 +1481,11 @@ fn the_scan_service_s_start_line_is_read_by_its_program_s_tree() {
     let argv = atomos_modules::desktop::scan_service().program.argv();
     let (program, words) = argv.split_first().unwrap_or_else(|| panic!("{argv:?}"));
     assert_eq!(program, atomos_programs::SCAND.path);
-    atomos_testkit::command_line::started(&atomos_scand::command_line::COMMAND_LINE, words)
-        .unwrap_or_else(|why| panic!("{why}"));
+    atomos_testkit_programs::command_line::started(
+        &atomos_scand::command_line::COMMAND_LINE,
+        words,
+    )
+    .unwrap_or_else(|why| panic!("{why}"));
 }
 
 /// The scan service's unit as the desktop module writes it where the

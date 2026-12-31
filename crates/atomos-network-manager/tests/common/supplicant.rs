@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! A `wpa_supplicant` of the tests' own on a bus of their own: a system
-//! bus of atomos's own broker, hosted by atomos-testkit (CONTRIBUTING.md
-//! §7), where the supplicant's name alone may be owned, as a machine's
+//! bus of atomos's own broker, hosted by atomos-testkit-bus
+//! (CONTRIBUTING.md §7), where the supplicant's name alone may be owned, as a machine's
 //! policy lets its user, and a stranger's forged signal still reaches the
 //! station -- the broker has no policy of what may be sent yet -- and a
 //! thread that holds `fi.w1.wpa_supplicant1` and answers as hostap 2.10's
@@ -41,10 +41,10 @@ use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_network_manager::supplicant::network::dictionary;
 use atomos_network_manager::supplicant::{BSS, INTERFACE, PATH, ROOT, SERVICE};
 use atomos_network_manager::wifi::card::{self, Card, Hardware};
-use atomos_testkit::bus::Configuration;
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_bus::bus::Configuration;
 
-pub(crate) use atomos_testkit::bus::Bus;
+pub(crate) use atomos_testkit_bus::bus::Bus;
 
 /// How long anything on the bus is waited for.
 pub(crate) const PATIENCE: Duration = Timeout::Answer.duration();

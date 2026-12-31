@@ -53,6 +53,9 @@ atomos-error = { workspace = true }
 # A property test's configuration, its tier's cases and its failures kept
 # beside it (§5d rule 34).
 atomos-testkit = { workspace = true }
+# The programs a test writes, reads and measures: `elf`, a start file
+# the carry-out step reads by its ELF type (§5d rule 3).
+atomos-testkit-programs = { workspace = true }
 # A step held to its properties over generated paths and archives (§5d
 # rule 41).
 proptest = { workspace = true }

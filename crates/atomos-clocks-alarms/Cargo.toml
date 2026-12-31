@@ -111,6 +111,8 @@ atomos-palette = { workspace = true }
 atomos-programs = { workspace = true }
 # The bounds of the tests' waits (§5d rule 35).
 atomos-testkit = { workspace = true }
+# The programs a test writes, reads and measures: `command_line` (§5d rule 3).
+atomos-testkit-programs = { workspace = true }
 # The directories the tests write into (§5d rule 31).
 tempfile = { workspace = true }
 
