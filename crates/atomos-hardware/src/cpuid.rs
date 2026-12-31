@@ -33,6 +33,7 @@ use std::collections::BTreeSet;
 
 use crate::capability::Capability;
 use crate::level::BASELINE;
+use crate::memory_encryption::Offered;
 
 /// What the processor a machine runs on answers of itself: what it offers a
 /// program and whether it says it runs under a hypervisor.
@@ -48,6 +49,15 @@ pub struct Processor {
     /// A hypervisor may hide it: where it is set the machine is a virtual
     /// one, where it is not that is only probable ([`crate::hypervisor`]).
     pub hypervisor: bool,
+    /// Each feature read here, as CPUID answers it: what the kernel's own
+    /// word on the processor is corroborated by
+    /// ([`crate::memory_encryption`]).
+    pub features: Features,
+    /// The way of encrypting memory the processor says it has, whatever
+    /// its firmware made of it: Intel's TME (leaf 7, ECX bit 13) or AMD's
+    /// SME (leaf `0x8000_001F`, EAX bit 0); none where it says neither
+    /// ([`crate::memory_encryption`]).
+    pub memory_encryption: Option<Offered>,
 }
 
 impl Processor {
@@ -71,10 +81,26 @@ impl Processor {
     /// What one that answers CPUID as `ask` does says of itself.
     #[must_use]
     pub fn answered(ask: impl Fn(u32, u32) -> [u32; 4]) -> Self {
+        let [basic, ..] = ask(0, 0);
         let [_, _, one, _] = ask(1, 0);
+        let [highest, ..] = ask(0x8000_0000, 0);
+        let features = Features::answered(&ask);
+        // Intel's SDM, volume 2A, CPUID leaf 7 sub-leaf 0, ECX bit 13
+        // (`TME_EN`); AMD's APM, volume 3, appendix E, `Fn8000_001F_EAX`
+        // bit 0 (`SME`), as Linux 7.3.10 reads it too
+        // (`arch/x86/boot/startup/sme.c`:509-523) -- each where its range
+        // reaches its leaf.
+        let tme = basic >= 7 && ask(7, 0)[2] >> 13 & 1 == 1;
+        let sme = highest >= 0x8000_001F && ask(0x8000_001F, 0)[0] & 1 == 1;
         Self {
-            capabilities: of(&Features::answered(&ask)),
+            capabilities: of(&features),
             hypervisor: one >> 31 & 1 == 1,
+            features,
+            memory_encryption: if tme {
+                Some(Offered::Tme)
+            } else {
+                sme.then_some(Offered::Sme)
+            },
         }
     }
 }
@@ -312,8 +338,11 @@ pub(crate) fn haswell() -> Features {
 
 #[cfg(test)]
 mod tests {
+    use proptest::prelude::*;
+
     use super::{Features, Identity, Processor, haswell, of};
     use crate::capability::Capability;
+    use crate::memory_encryption::Offered;
 
     #[test]
     fn a_processor_of_the_baseline_with_aes_ni_has_both_capabilities() {
@@ -456,5 +485,78 @@ mod tests {
         let bare = Processor::answered(answering(1 << 25 | 1 << 1));
         assert!(!bare.hypervisor);
         assert_eq!(bare.capabilities, guest.capabilities);
+        assert_eq!(
+            bare.features,
+            Features::answered(answering(1 << 25 | 1 << 1))
+        );
+    }
+
+    /// Verifies: M4.202. Technique: decision-table. Oracle: specification.
+    ///
+    /// M4.202 -- the way of encrypting memory a processor says it has. Inputs: decision table over
+    /// Intel's bit, AMD's bit, and each leaf's range reaching it or not. Decided by: Intel's SDM
+    /// volume 2A, CPUID leaf 7 ECX bit 13 (`TME_EN`); AMD's APM volume 3, `Fn8000_001F_EAX` bit 0,
+    /// as `sme_enable` reads it in Linux 7.3.10.
+    #[test]
+    fn a_processor_says_its_memory_encryption_by_its_own_leaf() {
+        let answering = |basic: u32, highest: u32, tme: bool, sme: bool| {
+            move |leaf: u32, _: u32| match leaf {
+                0 => [basic, 0, 0, 0],
+                7 => [0, 0, u32::from(tme) << 13, 0],
+                0x8000_0000 => [highest, 0, 0, 0],
+                0x8000_001F => [u32::from(sme) | 1 << 1, 51, 0, 0],
+                _ => [0; 4],
+            }
+        };
+        let said = |basic, highest, tme, sme| {
+            Processor::answered(answering(basic, highest, tme, sme)).memory_encryption
+        };
+        // An Intel Raptor Lake's ranges, its bit set and not.
+        assert_eq!(said(0x20, 0x8000_0008, true, false), Some(Offered::Tme));
+        assert_eq!(said(0x20, 0x8000_0008, false, false), None);
+        // An AMD Zen 4's, its bit set and not -- SEV's bit beside it is no
+        // encryption of the machine's own memory.
+        assert_eq!(said(0x10, 0x8000_0028, false, true), Some(Offered::Sme));
+        assert_eq!(said(0x10, 0x8000_0028, false, false), None);
+        // A range that ends before the leaf: its bit is none, whatever a
+        // leaf past the end would answer.
+        assert_eq!(said(6, 0x8000_0008, true, false), None);
+        assert_eq!(said(0x10, 0x8000_001E, false, true), None);
+    }
+
+    proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+
+        /// Verifies: M4.202, D-20261224-0220. Technique: property. Oracle: specification.
+        ///
+        /// A way of encrypting memory is said only where its own bit is set in a leaf its range
+        /// reaches, and every other bit of the four registers changes nothing. Inputs: any answer
+        /// of leaf 0, leaf 7's ECX, leaf `0x8000_0000` and `Fn8000_001F_EAX`. Decided by: Intel's
+        /// SDM volume 2A, CPUID leaf 7 ECX bit 13; AMD's APM volume 3, `Fn8000_001F_EAX` bit 0;
+        /// Intel's bit read first, as no processor sets both.
+        #[test]
+        fn a_way_is_said_only_by_its_own_bit_where_its_range_reaches_it(
+            basic in any::<u32>(),
+            seven in any::<u32>(),
+            highest in any::<u32>(),
+            encryption in any::<u32>(),
+        ) {
+            let said = Processor::answered(move |leaf, _| match leaf {
+                0 => [basic, 0, 0, 0],
+                7 => [0, 0, seven, 0],
+                0x8000_0000 => [highest, 0, 0, 0],
+                0x8000_001F => [encryption, 0, 0, 0],
+                _ => [0; 4],
+            })
+            .memory_encryption;
+            let tme = basic >= 7 && seven & 1 << 13 != 0;
+            let sme = highest >= 0x8000_001F && encryption & 1 != 0;
+            let expected = match (tme, sme) {
+                (true, _) => Some(Offered::Tme),
+                (false, true) => Some(Offered::Sme),
+                (false, false) => None,
+            };
+            prop_assert_eq!(said, expected);
+        }
     }
 }

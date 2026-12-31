@@ -36,6 +36,7 @@
 //! hardware-above <bytes> <bytes>
 //! acknowledged <dimension|rule>
 //! microcode
+//! desktop
 //! pool <name> <disks> <least> <internal|external>
 //! ```
 //!
@@ -75,6 +76,8 @@
 //! - `microcode` where the image takes the processors' microcode: what the
 //!   hardware's rules judge a machine by
 //!   ([`atomos_hardware::fitness::Configuration`]);
+//! - `desktop` where the image carries a session on the machine's own
+//!   screen, by the same;
 //! - a `pool` line for each pool, in the order the configuration declares
 //!   them: its `<name>`, by the one grammar of the configuration's names --
 //!   lower-case letters, digits and hyphens, a letter first and no hyphen
@@ -182,6 +185,9 @@ impl Declared {
         }
         if self.configuration.microcode {
             out.push_str("microcode\n");
+        }
+        if self.configuration.desktop {
+            out.push_str("desktop\n");
         }
         for pool in &self.pools {
             let _ = writeln!(
@@ -349,6 +355,10 @@ pub fn read(text: &str) -> Result<Declared, Unread> {
     if microcode {
         lines.next()?;
     }
+    let desktop = lines.peek() == Some("desktop");
+    if desktop {
+        lines.next()?;
+    }
     let pools = pools(&mut lines)?;
     Ok(Declared {
         machine,
@@ -357,7 +367,7 @@ pub fn read(text: &str) -> Result<Declared, Unread> {
         keyed,
         hardware,
         acknowledged,
-        configuration: Configuration { microcode },
+        configuration: Configuration { microcode, desktop },
         pools,
     })
 }
@@ -563,7 +573,10 @@ pub(crate) mod tests {
                 dimensions: [Dimension::Ports, Dimension::Memory].into(),
                 rules: ["processor-vulnerable"].into(),
             },
-            configuration: Configuration { microcode: true },
+            configuration: Configuration {
+                microcode: true,
+                desktop: true,
+            },
             ..declared(
                 "gw01",
                 vec![
@@ -575,7 +588,8 @@ pub(crate) mod tests {
         let text = format!(
             "machine gw01\nnaming by-its-image\nsession wan\nsession wan2\nkeyed\n{HARDWARE}\
              acknowledged memory\nacknowledged ports\nacknowledged processor-vulnerable\n\
-             microcode\npool state 2 21474836480 internal\npool backup 1 536870912 external\n"
+             microcode\ndesktop\npool state 2 21474836480 internal\npool backup 1 536870912 \
+             external\n"
         );
         assert_eq!(declared.written(), text);
         assert_eq!(read(&text), Ok(declared.clone()));
@@ -755,6 +769,34 @@ pub(crate) mod tests {
         }
     }
 
+    /// Verifies: M4.202. Technique: partition. Oracle: specification.
+    ///
+    /// What the hardware's rules judge by, `microcode` then `desktop`, each
+    /// once and in its order, or the file refused at the line out of it.
+    #[test]
+    fn the_rules_lines_are_refused_out_of_their_order_or_twice() {
+        for (text, line) in [
+            (
+                format!("machine gw01\nnaming itself\n{HARDWARE}desktop\nmicrocode\n"),
+                8,
+            ),
+            (
+                format!("machine gw01\nnaming itself\n{HARDWARE}microcode\ndesktop\ndesktop\n"),
+                9,
+            ),
+        ] {
+            let Unread {
+                line: at,
+                problem: said,
+            } = read(&text).expect_err("refused");
+            assert_eq!(at, line, "{text:?}: {said}");
+            assert!(
+                said.contains("nor a line before the pools in its place"),
+                "{text:?}: {said}"
+            );
+        }
+    }
+
     #[test]
     fn the_hardware_record_is_read_whole_or_refused_at_its_line() {
         // Requirement: M8.29 and decision 0099, what the configuration asks
@@ -868,6 +910,7 @@ pub(crate) mod tests {
             dimensions in prop::collection::btree_set(prop::sample::select(Dimension::ALL.to_vec()), 0..5),
             rules in prop::collection::btree_set(prop::sample::select(RULES.iter().map(|rule| rule.id).collect::<Vec<_>>()), 0..2),
             microcode in any::<bool>(),
+            desktop in any::<bool>(),
             pools in prop::collection::btree_map(
                 a_name(),
                 (1..=u32::MAX, atomos_pools_model::SMALLEST..=u64::MAX, any::<bool>()),
@@ -893,7 +936,7 @@ pub(crate) mod tests {
                     ..asked()
                 },
                 acknowledged: Acknowledged { dimensions, rules },
-                configuration: Configuration { microcode },
+                configuration: Configuration { microcode, desktop },
                 ..declared(
                     &machine,
                     pools
