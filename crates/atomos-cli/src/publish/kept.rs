@@ -176,7 +176,7 @@ mod tests {
         );
         // Lines an owner signed that do not read: read only then, and
         // refused there.
-        let statement = "atomos-update\nproject Office\n";
+        let statement = "atomos-statement\nnamespace atomos-update/manifest\nproject Office\n";
         let signature = atomos_vault::administrator::Signature::made(
             &key,
             atomos_update::manifest::NAMESPACE,
@@ -193,7 +193,7 @@ mod tests {
         assert_eq!(
             atomos_error::said(refused.as_ref()),
             format!(
-                "{} does not read: line 2 of the manifest is not the project's name, `project \
+                "{} does not read: line 3 of the manifest is not the project's name, `project \
                  <name>`",
                 gw.join(MANIFEST).display()
             )

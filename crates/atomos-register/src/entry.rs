@@ -11,7 +11,8 @@
 //! logged 1798206842000
 //! alarm device_locks actor hour 6 5
 //! alert device_locks actor day 6 10
-//! atomos-register-act
+//! atomos-statement
+//! namespace atomos-register/lock
 //! ...
 //! ```
 //!
@@ -33,8 +34,10 @@ pub const FIRST_LINE: &str = "atomos-register-entry";
 /// and the infrastructure machines' one.
 pub const ALARMS: usize = 5;
 
-/// The most bytes of an entry: an act's, and its own lines.
-pub const LARGEST: usize = act::LARGEST + 1024;
+/// The most bytes of an entry, its own lines and its act's: what one entry
+/// of the register's log holds (`atomos_ledger::bundle::LONGEST`), the one
+/// bound of a signed statement too (`atomos_statement::LONGEST`).
+pub const LARGEST: usize = atomos_ledger::bundle::LONGEST;
 
 /// An entry: an act as the writer logged it.
 #[derive(Debug, Clone)]
@@ -174,10 +177,10 @@ pub fn read(bytes: &[u8]) -> Result<Entry, Error> {
         .ok_or(Error::Line { line: at, expected })?;
     let mut alarms = Vec::new();
     let expected = "an alarm or an alert, `alarm|alert <class> <scope> <window> <count> <limit>`, \
-                    or the act, `atomos-register-act`";
+                    or the act, `atomos-statement`";
     let start = loop {
         let (begins, text, at) = line(expected)?;
-        if text == act::FIRST_LINE {
+        if text == atomos_statement::FIRST_LINE {
             break begins;
         }
         let alarm = alarm_of(text)

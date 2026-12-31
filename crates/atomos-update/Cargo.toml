@@ -100,6 +100,10 @@ atomos-secret = { workspace = true }
 # Its settings, read and written by the one reader and writer of their
 # line form (decision 0367).
 atomos-setting-lines = { workspace = true }
+# Its manifest is a statement of the one form every signed text of atomos
+# keeps, held apart from its signatures and read by the form's one reader
+# within its one pair of bounds (decision 0349 as amended by onestatement).
+atomos-statement = { workspace = true }
 # A partition's pages dropped before it is read back, the ESP's room, the
 # boot's monotonic clock and whether the kernel says the wall clock is set,
 # by the one rule `atomos-time wait` waits by (decisions 0125 and 0207).
