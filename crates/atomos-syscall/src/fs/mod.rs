@@ -59,12 +59,12 @@ pub use beneath::open_beneath;
 pub use descriptor::{
     Copying, Extent, copy_file_range, copy_whole, fadvise, fallocate, fcntl_getfl, fcntl_setfl,
     ioctl_blksszget, ioctl_fbioput_con2fbmap, ioctl_ficlone, ioctl_ficlonerange, ioctl_fiemap,
-    ioctl_fionread, ioctl_vt_openqry, memfd_create, seek, syncfs,
+    ioctl_fionread, ioctl_getflags, ioctl_setflags, ioctl_vt_openqry, memfd_create, seek, syncfs,
 };
 pub use directory::{Dir, DirEntry};
 pub use flags::{
-    Access, Advice, AtFlags, FallocateFlags, FileType, MemfdFlags, Mode, OFlags, ResolveFlags,
-    SealFlags, SeekFrom, StatxAttributes, StatxFlags,
+    Access, Advice, AtFlags, FallocateFlags, FileType, InodeFlags, MemfdFlags, Mode, OFlags,
+    ResolveFlags, SealFlags, SeekFrom, StatxAttributes, StatxFlags,
 };
 pub use handed::{Unfit, handed};
 pub use handle::FileHandle;

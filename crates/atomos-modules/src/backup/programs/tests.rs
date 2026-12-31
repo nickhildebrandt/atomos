@@ -12,8 +12,8 @@ use std::process::Output;
 use super::{PROGRAMS, program};
 
 /// The stand-ins every machine of a test runs its programs against:
-/// `ssh`, `ssh-keygen`, `date`, `mount`, `umount`, `atomos-time` and
-/// `atomos-pools`.
+/// `ssh`, `ssh-keygen`, `date`, `mount`, `umount`, `atomos-time`,
+/// `atomos-pools` and `atomos-backup`.
 const FIXTURES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/backup");
 
 /// The model of `zfs` they run against, which the testkit holds to what
@@ -78,6 +78,7 @@ impl Machine {
             ("umount", Path::new(FIXTURES).join("umount")),
             ("atomos-time", Path::new(FIXTURES).join("atomos-time")),
             ("atomos-pools", Path::new(FIXTURES).join("atomos-pools")),
+            ("atomos-backup", Path::new(FIXTURES).join("atomos-backup")),
         ] {
             let text = std::fs::read(from).expect("a stand-in");
             atomos_testkit::executable::write(at.join("bin").join(name), text, 0o755);
@@ -268,6 +269,38 @@ fn files() -> Machine {
     machine
 }
 
+/// `machine` given `notes`, a second dataset of the pool's key beside
+/// `srv`, mounted below the machine's directory with the directory of its
+/// moment marker made, and encrypted under a raw key of its own.
+fn with_notes(machine: &Machine) {
+    let srv = machine.at().join("srv");
+    let notes = machine.at().join("notes");
+    std::fs::create_dir_all(notes.join(".atomos-backup")).expect("made");
+    machine.write(
+        "etc/datasets/data",
+        &format!(
+            "srv {} pool\nnotes {} pool\natomos-journal /var/log/journal early\n",
+            srv.display(),
+            notes.display()
+        ),
+    );
+    machine.zfs(&[
+        "create",
+        "-o",
+        "encryption=aes-256-gcm",
+        "-o",
+        "keyformat=raw",
+        "-o",
+        "encryptionroot=data/notes",
+        "data/notes",
+    ]);
+    machine.zfs(&[
+        "set",
+        &format!("mountpoint={}", notes.display()),
+        "data/notes",
+    ]);
+}
+
 /// The hub `keeper` at 10.9.0.2, whose pool `backups` holds what it
 /// pulls of `files` at 10.9.0.20, received as `atomos-receive-1`; and
 /// each reaching the other.
@@ -319,7 +352,7 @@ pub(super) fn days_after(
 mod snapshots {
     use atomos_time::program::{JUMPED, UNTRUSTED};
 
-    use super::{MONDAY, days_after, files, snapshotted, told};
+    use super::{MONDAY, days_after, files, snapshotted, told, with_notes};
 
     /// The machine's first snapshot of `srv`, taken at [`MONDAY`].
     const FIRST: &str = "data/srv@atomos-20261215T020000Z";
@@ -573,52 +606,72 @@ mod snapshots {
         );
         // The early key's datasets are never put back: nothing marks them.
         assert!(!taken("data/atomos-journal@atomos-20261215T020000Z").exists());
-        // Nowhere to write the marker: nothing is snapshotted.
-        std::fs::remove_dir_all(machine.at().join("srv/.atomos-backup")).expect("removed");
-        machine.when(days_after(MONDAY, 1, "20261216T020000Z"));
-        let refused = machine.run("snapshot-a-pool", &["data"], None);
-        assert_eq!(refused.status.code(), Some(1));
-        assert!(
-            told(&refused).contains("<3>the moment marker of data/srv cannot be written in"),
-            "{}",
-            told(&refused)
-        );
-        assert!(!machine.holds("data/srv@atomos-20261216T020000Z"));
     }
 
+    /// Requirement: a dataset whose moment marker cannot be written -- its
+    /// dataset full, or no directory of the backup's in its place -- holds
+    /// back that dataset alone (attack-r5-1, every dataset judged alone):
+    /// every dataset is snapshotted at the one moment all the same, the
+    /// others marked, and the run fails once it is done, saying which.
+    /// Technique: fault injection (a file where the marker's directory
+    /// belongs), each way the run ends: the time trusted, and not.
+    /// Oracle: the snapshots and markers the model holds, and the run's
+    /// status and words.
     #[test]
-    fn the_marker_s_directory_is_made_its_own_anew_and_a_link_in_its_place_never_followed() {
+    fn a_marker_that_cannot_be_written_holds_back_its_dataset_alone_and_fails_the_run_once_done() {
         let machine = files();
+        with_notes(&machine);
         let directory = machine.at().join("srv/.atomos-backup");
-        std::fs::remove_dir(&directory).expect("removed");
-        let elsewhere = machine.at().join("elsewhere");
-        std::fs::create_dir(&elsewhere).expect("made");
-        std::fs::write(elsewhere.join("kept"), "").expect("written");
-        std::os::unix::fs::symlink(&elsewhere, &directory).expect("linked");
-        let marked = machine.run("mark-a-pool", &["data"], None);
-        assert!(marked.status.success(), "{}", told(&marked));
-        assert!(
-            told(&marked).contains("/srv/.atomos-backup is made for the moment marker of data/srv"),
-            "{}",
-            told(&marked)
-        );
-        let made = std::fs::symlink_metadata(&directory).expect("there");
-        assert!(made.is_dir(), "a directory, no link");
-        assert_eq!(
-            std::os::unix::fs::PermissionsExt::mode(&made.permissions()) & 0o7777,
-            0o755
-        );
-        assert!(
-            elsewhere.join("kept").exists(),
-            "where the link led is left alone"
-        );
-        // A directory a service's start gave its account, with what is
-        // in it: made anew. The early key's datasets are given none.
-        std::fs::write(directory.join("moment"), "stale\n").expect("written");
-        let marked = machine.run("mark-a-pool", &["data"], None);
-        assert!(marked.status.success(), "{}", told(&marked));
-        assert!(!directory.join("moment").exists());
-        assert_eq!(told(&marked).matches("is made for").count(), 1);
+        std::fs::remove_dir_all(&directory).expect("removed");
+        std::fs::write(&directory, "no directory\n").expect("written");
+        for (when, trusted) in [
+            ((MONDAY.0, "20261215T020000Z"), true),
+            (days_after(MONDAY, 1, "20261216T020000Z"), false),
+        ] {
+            if !trusted {
+                machine.trusts(UNTRUSTED, None);
+            }
+            machine.when(when);
+            let taken = machine.run("snapshot-a-pool", &["data"], None);
+            assert_eq!(taken.status.code(), Some(1), "{}", told(&taken));
+            assert!(
+                told(&taken).contains(&format!(
+                    "<3>the moment marker of data/srv cannot be written in {}",
+                    machine.at().join("srv").display()
+                )),
+                "{}",
+                told(&taken)
+            );
+            assert!(
+                told(&taken).contains(&format!(
+                    "<3>a snapshot of data @atomos-{} carries no moment marker, as said: a \
+                     restore refuses that dataset alone\n",
+                    when.1
+                )),
+                "{}",
+                told(&taken)
+            );
+            for dataset in ["srv", "notes", "atomos-journal"] {
+                let snapshot = format!("data/{dataset}@atomos-{}", when.1);
+                assert!(
+                    machine.holds(&snapshot),
+                    "{snapshot}: snapshotted all the same"
+                );
+            }
+            let notes = format!("data/notes@atomos-{}", when.1);
+            assert_eq!(
+                std::fs::read_to_string(
+                    machine
+                        .at()
+                        .join("content")
+                        .join(notes.replace('/', "%"))
+                        .join(".atomos-backup/moment")
+                )
+                .expect("the other dataset's marker"),
+                format!("atomos-backup files {notes}\n")
+            );
+            assert!(machine.holds(&format!("data/notes#atomos-{}", when.1)));
+        }
     }
 
     #[test]
@@ -632,7 +685,40 @@ mod snapshots {
 }
 
 mod endpoint {
-    use super::{MONDAY, days_after, files, snapshotted, told};
+    use super::{MONDAY, days_after, files, pulled, site, snapshotted, told};
+
+    /// Requirement: nothing is sent back from what a hub holds that is not
+    /// sealed (attack-r5-2: a hub's received tree passes on nothing it
+    /// refused). Technique: partition -- a generation sealed, and the same
+    /// under a key of another format. Oracle: the endpoint's refusal and
+    /// its stream.
+    #[test]
+    fn nothing_is_sent_back_from_a_generation_that_is_not_sealed() {
+        let (machine, hub) = site();
+        snapshotted(&machine, MONDAY);
+        pulled(&hub);
+        let asked = "send data/srv atomos-20261215T020000Z";
+        let sent = hub.run("send-a-backup", &["-c", "returned files"], Some(asked));
+        assert!(sent.status.success(), "{}", told(&sent));
+        assert!(
+            String::from_utf8_lossy(&sent.stdout).starts_with("stream atomos-20261215T020000Z ")
+        );
+        hub.zfs(&[
+            "set",
+            "keyformat=passphrase",
+            "backups/atomos-backups/files/data/srv/atomos-20261215T020000Z",
+        ]);
+        let refused = hub.run("send-a-backup", &["-c", "returned files"], Some(asked));
+        assert_eq!(refused.status.code(), Some(2), "{}", told(&refused));
+        assert!(
+            told(&refused).contains(
+                "refused: the backup of data/srv as of atomos-20261215T020000Z is not sealed"
+            ),
+            "{}",
+            told(&refused)
+        );
+        assert_eq!(refused.stdout, Vec::<u8>::new(), "nothing sent");
+    }
 
     #[test]
     fn it_lists_snapshots_signed_and_bookmarks_and_sends_one_raw_held_from_a_bookmark() {
@@ -763,10 +849,273 @@ mod endpoint {
 mod pulls {
     use atomos_time::program::{JUMPED, UNTRUSTED};
 
-    use super::{MONDAY, days_after, pulled, site, snapshotted, told};
+    use super::super::THIN;
+    use super::{
+        MONDAY, Machine, days_after, program, pulled, site, snapshotted, told, with_notes,
+    };
+
+    /// Requirement: a hub never keeps as a backup, nor pulls onto, what a
+    /// machine sent as none -- here a dataset in the clear -- and says
+    /// which machine sent it (attack-r5-2; the receiving account holds no
+    /// `destroy`, so the thinning takes it away). Technique: state
+    /// transition (received, refused, pulled again, thinned). Oracle: the
+    /// datasets the hub holds, and the pull's status and words.
+    #[test]
+    fn a_dataset_a_machine_sent_in_the_clear_is_refused_never_pulled_onto_and_thinned_away() {
+        let (machine, hub) = site();
+        let notes = machine.at().join("notes");
+        std::fs::create_dir_all(notes.join(".atomos-backup")).expect("made");
+        machine.write(
+            "etc/datasets/data",
+            &format!(
+                "srv {} pool\nnotes {} pool\n",
+                machine.at().join("srv").display(),
+                notes.display()
+            ),
+        );
+        machine.zfs(&["create", "data/notes"]);
+        machine.zfs(&[
+            "set",
+            &format!("mountpoint={}", notes.display()),
+            "data/notes",
+        ]);
+        let first = "backups/atomos-backups/files/data/notes/atomos-20261215T020000Z";
+        for (when, generation) in [
+            ((MONDAY.0, "20261215T020000Z"), first),
+            (
+                days_after(MONDAY, 1, "20261216T020000Z"),
+                "backups/atomos-backups/files/data/notes/atomos-20261216T020000Z",
+            ),
+        ] {
+            snapshotted(&machine, when);
+            let pull = hub.run("pull-a-backup", &["files"], None);
+            assert_eq!(pull.status.code(), Some(1), "{}", told(&pull));
+            assert!(
+                told(&pull).contains(&format!(
+                    "<3>files sent {generation} as no backup is -- a volume, a dataset in the \
+                     clear or under another key, or one with descendants: refused, and thinned \
+                     away"
+                )),
+                "{}",
+                told(&pull)
+            );
+        }
+        assert!(
+            !hub.holds(&format!("{first}@atomos-20261216T020000Z")),
+            "never pulled onto"
+        );
+        hub.trusts(UNTRUSTED, None);
+        let thinned = hub.run("thin-the-backups", &[], None);
+        assert!(thinned.status.success(), "{}", told(&thinned));
+        assert!(
+            told(&thinned).contains(&format!(
+                "<4>{first}, which a pull received and refused as no backup, is taken away\n"
+            )),
+            "{}",
+            told(&thinned)
+        );
+        assert!(!hub.holds(first));
+    }
+
+    /// Requirement: what a pull refused is taken away whatever its type and
+    /// whatever the time, so that nothing a machine sent as no backup lies
+    /// on the hub, and never a generation's history for a property a later
+    /// stream could change (attack-r5-2). Technique: partition -- a
+    /// descendant below a generation, a volume and a dataset in the clear in
+    /// a generation's place, an encrypted one not sealed -- under a time
+    /// not trusted. Oracle: the datasets the hub holds, and what the
+    /// thinning says; the next pull goes on in the sealed generation.
+    #[test]
+    fn the_thinning_takes_away_what_a_pull_refused_whatever_its_type_and_the_time() {
+        let (machine, hub) = site();
+        snapshotted(&machine, MONDAY);
+        pulled(&hub);
+        let generation = format!("{PARENT}/atomos-20261215T020000Z");
+        let below = format!("{generation}/planted");
+        hub.zfs(&["create", &below]);
+        let volume = format!("{PARENT}/atomos-20261220T020000Z");
+        hub.zfs(&["create", &volume]);
+        hub.write(&format!("z/{}/type", volume.replace('/', "%")), "volume\n");
+        let clear = format!("{PARENT}/atomos-20261221T020000Z");
+        hub.zfs(&["create", &clear]);
+        let unsealed = format!("{PARENT}/atomos-20261222T020000Z");
+        hub.zfs(&[
+            "create",
+            "-o",
+            "encryption=aes-256-gcm",
+            "-o",
+            "keyformat=passphrase",
+            "-o",
+            &format!("encryptionroot={unsealed}"),
+            &unsealed,
+        ]);
+        hub.trusts(UNTRUSTED, None);
+        let thinned = hub.run("thin-the-backups", &[], None);
+        assert!(thinned.status.success(), "{}", told(&thinned));
+        let said = told(&thinned);
+        for line in [
+            format!(
+                "<4>{below}, which a pull received below a generation and refused, is taken away\n"
+            ),
+            format!("<4>{volume}, which a pull received and refused as no backup, is taken away\n"),
+            format!("<4>{clear}, which a pull received and refused as no backup, is taken away\n"),
+            format!(
+                "<4>{unsealed} is not sealed: never pulled onto, aged out with the rest, and the \
+                 pull goes on in a generation of its own\n"
+            ),
+        ] {
+            assert!(said.contains(&line), "{line}: {said}");
+        }
+        for gone in [&below, &volume, &clear] {
+            assert!(!hub.holds(gone), "{gone}");
+        }
+        assert!(hub.holds(&unsealed), "kept");
+        assert!(hub.holds(&format!("{generation}@atomos-20261215T020000Z")));
+        assert!(!said.contains("destroyed"), "{said}");
+        hub.trusts(0, Some(days_after(MONDAY, 1, "").0));
+        snapshotted(&machine, days_after(MONDAY, 1, "20261216T020000Z"));
+        pulled(&hub);
+        assert!(hub.holds(&format!("{generation}@atomos-20261216T020000Z")));
+        assert!(!hub.holds(&format!("{unsealed}@atomos-20261216T020000Z")));
+    }
 
     /// Where the hub keeps `files`'s `srv`.
     const PARENT: &str = "backups/atomos-backups/files/data/srv";
+
+    /// Where the hub keeps `files`'s `notes`.
+    const NOTES: &str = "backups/atomos-backups/files/data/notes";
+
+    /// The hub of `files`, whose `srv` and `notes` it pulled on Monday and
+    /// Tuesday, ninety-one days later: `notes` begun again in a generation
+    /// of its own, its earlier one past keeping whole and held by the model
+    /// from being destroyed -- a hold or a clone, as a captured machine may
+    /// leave one -- and `srv`'s Monday past keeping.
+    fn one_destroy_refused() -> Machine {
+        let (machine, hub) = site();
+        with_notes(&machine);
+        snapshotted(&machine, MONDAY);
+        pulled(&hub);
+        snapshotted(&machine, days_after(MONDAY, 1, "20261216T020000Z"));
+        pulled(&hub);
+        let earlier = format!("{NOTES}/atomos-20261215T020000Z");
+        hub.zfs(&[
+            "release",
+            "atomos-newest",
+            &format!("{earlier}@atomos-20261216T020000Z"),
+        ]);
+        let next = format!("{NOTES}/atomos-20270316T020000Z");
+        hub.zfs(&[
+            "create",
+            "-o",
+            "encryption=aes-256-gcm",
+            "-o",
+            "keyformat=raw",
+            "-o",
+            &format!("encryptionroot={next}"),
+            &next,
+        ]);
+        hub.fails(&format!("destroy {earlier}"), "dataset is busy");
+        hub.when(days_after(MONDAY, 91, "20270316T020000Z"));
+        hub
+    }
+
+    /// Requirement: one machine's destroy that fails never stops another's
+    /// thinning; it is said at the error's priority naming the machine and
+    /// the generation, and the run ends non-zero (attack-r22-3). Technique:
+    /// fault injection (the model refusing one generation's destroy),
+    /// partition (the refused dataset listed before the one past
+    /// keeping). Oracle: what the hub holds after the run, its words and
+    /// its exit.
+    #[test]
+    fn a_destroy_the_hub_cannot_do_is_said_by_machine_and_every_other_is_thinned() {
+        let hub = one_destroy_refused();
+        let thinned = hub.run("thin-the-backups", &[], None);
+        assert_eq!(thinned.status.code(), Some(1), "{}", told(&thinned));
+        assert!(
+            told(&thinned).contains(&format!(
+                "<3>{NOTES}/atomos-20261215T020000Z, an earlier generation of the machine files, \
+                 holds nothing more and stays: dataset is busy"
+            )),
+            "{}",
+            told(&thinned)
+        );
+        assert!(hub.holds(&format!("{NOTES}/atomos-20261215T020000Z")));
+        // `srv`, listed after it, thinned all the same.
+        assert!(
+            !hub.holds(&format!(
+                "{PARENT}/atomos-20261215T020000Z@atomos-20261215T020000Z"
+            )),
+            "{}",
+            told(&thinned)
+        );
+        assert!(hub.holds(&format!(
+            "{PARENT}/atomos-20261215T020000Z@atomos-20261216T020000Z"
+        )));
+        assert!(
+            told(&thinned).ends_with("every other was thinned\n"),
+            "{}",
+            told(&thinned)
+        );
+    }
+
+    /// The breaker: the earlier generation's destroy unguarded, as THIN
+    /// was on develop until attack-r22-3 -- the run ends at it, and `srv`,
+    /// listed after it, is never thinned.
+    #[test]
+    fn an_unguarded_destroy_ended_every_thinning_after_it() {
+        let hub = one_destroy_refused();
+        let own = program(THIN);
+        let guarded = "                if said=$(destroy \"\" \"$generation\" 2>&1); then";
+        assert!(own.contains(guarded), "{own}");
+        let unguarded = own.replace(
+            guarded,
+            "                destroy \"\" \"$generation\"\n                if true; then",
+        );
+        atomos_testkit::executable::write(
+            hub.at().join("bin/thin-the-backups"),
+            hub.moved(&unguarded),
+            0o755,
+        );
+        let thinned = hub.run("thin-the-backups", &[], None);
+        assert_ne!(thinned.status.code(), Some(0), "{}", told(&thinned));
+        assert!(
+            hub.holds(&format!(
+                "{PARENT}/atomos-20261215T020000Z@atomos-20261215T020000Z"
+            )),
+            "{}",
+            told(&thinned)
+        );
+    }
+
+    /// Requirement: a received generation is held to every snapshot's name
+    /// being a backup's (attack-r28-2), and an honest machine's backups
+    /// still arrive whole where its administrator took a snapshot by hand
+    /// (the coordinator's word of 2026-12-30). Technique: partition (a
+    /// snapshot of another name between two of the backup's). Oracle: the
+    /// endpoint lists and sends the backup's snapshots alone -- a step is
+    /// `zfs send -i`, never `-I` or `-R` -- so the pull goes on in the same
+    /// generation and the hub never holds or asks for the other.
+    #[test]
+    fn a_snapshot_taken_by_hand_is_never_sent_and_the_backups_arrive_whole() {
+        let (machine, hub) = site();
+        snapshotted(&machine, MONDAY);
+        pulled(&hub);
+        machine.zfs(&["snapshot", "data/srv@before-upgrade"]);
+        snapshotted(&machine, days_after(MONDAY, 1, "20261216T020000Z"));
+        let said = pulled(&hub);
+        assert!(
+            said.contains(
+                "the dataset data/srv of files is backed up as of atomos-20261216T020000Z"
+            ),
+            "{said}"
+        );
+        // Read before the asking below: the model logs that question too.
+        let calls = hub.calls();
+        assert!(!calls.contains("before-upgrade"), "{calls}");
+        let generation = format!("{PARENT}/atomos-20261215T020000Z");
+        assert!(hub.holds(&format!("{generation}@atomos-20261216T020000Z")));
+        assert!(!hub.holds(&format!("{generation}@before-upgrade")));
+    }
 
     #[test]
     fn a_hub_pulls_whole_then_step_by_step_from_bookmarks_and_holds_its_newest_alone() {
@@ -939,7 +1288,17 @@ mod pulls {
         // while none was trusted -- dated now and kept from now, said.
         let snapshot = format!("{generation}@atomos-20261216T020000Z");
         hub.zfs(&["release", "atomos-newest", &snapshot]);
-        hub.zfs(&["create", &format!("{PARENT}/atomos-20270316T020000Z")]);
+        let next = format!("{PARENT}/atomos-20270316T020000Z");
+        hub.zfs(&[
+            "create",
+            "-o",
+            "encryption=aes-256-gcm",
+            "-o",
+            "keyformat=raw",
+            "-o",
+            &format!("encryptionroot={next}"),
+            &next,
+        ]);
         hub.zfs(&["inherit", "atomos:backup-received", &snapshot]);
         let thinned = hub.run("thin-the-backups", &[], None);
         assert!(
@@ -1257,10 +1616,38 @@ pub(super) fn fetched(machine: &Machine, asked: &str) -> String {
 }
 
 mod restores {
-    use atomos_config::schema::backup::{MOMENT, ORDERED, RESTORED};
+    use atomos_backup_moment::keeping::{MOMENT, ORDERED, PLACED, REFUSED, RESTORED};
 
-    use super::super::{CHECK, RESTORE};
-    use super::{Machine, backed_up, fetched, program, told};
+    use super::super::RESTORE;
+    use super::{
+        MONDAY, Machine, backed_up, days_after, fetched, program, pulled, site, snapshotted, told,
+        with_notes,
+    };
+
+    /// What atomos-backup's check leaves for the pool `data`'s restore
+    /// order `order` where it found whole the datasets `whole` of what was
+    /// fetched -- standing in for that check (crates/atomos-backup), which
+    /// reads with the pool's key what no model of `zfs` holds: each of
+    /// them marked `<name>=<guid>` beside the order and the moment on the
+    /// pool's own dataset, the restore account's powers over the staging
+    /// taken back, and word left for the restart.
+    fn checked_as_atomos_backup_marks(machine: &Machine, order: &str, whole: &[&str]) {
+        let moment = machine.property("data/atomos-restore", "atomos:restore-moment");
+        let mut mark = format!("{order} {moment}");
+        for name in whole {
+            let snapshot = format!("data/atomos-restore/{name}@{moment}");
+            mark = format!("{mark} {name}={}", machine.property(&snapshot, "guid"));
+        }
+        machine.zfs(&[
+            "unallow",
+            "-r",
+            "-u",
+            "atomos-restore",
+            "data/atomos-restore",
+        ]);
+        machine.zfs(&["set", &format!("atomos:restore-order={mark}"), "data"]);
+        machine.write("run/data", "");
+    }
 
     /// The file of the order `line` -- a pool's line, as `atomos restore`
     /// writes it -- as the build lays it in the image, which the programs
@@ -1381,249 +1768,7 @@ mod restores {
     }
 
     #[test]
-    fn a_check_takes_only_what_this_machine_took_and_reads_it_whole_with_the_pool_s_key() {
-        let (machine, _hub) = backed_up();
-        fetched(&machine, "20261215T020000Z");
-        let snapshot = fetched_at("20261215T020000Z");
-        let content = machine
-            .at()
-            .join("content")
-            .join(snapshot.replace('/', "%"));
-        std::fs::create_dir_all(content.join("notes")).expect("made");
-        std::fs::write(content.join("notes/ledger"), "1\n").expect("written");
-        let check = machine.run("check-a-restore", &["data", "asked"], None);
-        assert!(check.status.success(), "{}", told(&check));
-        assert!(
-                told(&check).contains("the dataset srv of data restores as of 20261215T020000Z, its moment marker names it: 2 files read whole, every block's MAC held; a bookmark of data/srv has its GUID, 1 snapshots behind the newest"),
-                "{}",
-                told(&check)
-            );
-        let calls = machine.calls();
-        for call in [
-            "zfs load-key -L file://",
-            "mount -t zfs -o ro data/atomos-restore/srv@",
-            "umount ",
-            "zfs unload-key data/atomos-restore/srv",
-        ] {
-            assert!(calls.contains(call), "{call}: {calls}");
-        }
-        // A block whose MAC does not hold: refused, and the key let go.
-        std::fs::write(content.with_extension("torn"), "").expect("written");
-        let before = machine.calls().matches("unload-key").count();
-        let check = machine.run("check-a-restore", &["data", "asked"], None);
-        assert!(!check.status.success(), "{}", told(&check));
-        assert_eq!(machine.calls().matches("unload-key").count(), before + 1);
-        std::fs::remove_file(content.with_extension("torn")).expect("removed");
-        // A snapshot no bookmark of the live dataset has the GUID of,
-        // though it keeps others -- a pool made anew that has snapshotted
-        // since: taken by the machine's own signature, and by nothing
-        // less.
-        machine.zfs(&["destroy", "data/srv#atomos-20261215T020000Z"]);
-        let check = machine.run("check-a-restore", &["data", "asked"], None);
-        assert!(check.status.success(), "{}", told(&check));
-        assert!(
-                told(&check).contains("files read whole, every block's MAC held; no bookmark of data/srv has its GUID, and this machine's signature holds its GUID"),
-                "{}",
-                told(&check)
-            );
-        let other = machine.property("data/srv@atomos-20261216T020000Z", "atomos:backup-signed");
-        for (signed, refused) in [
-            (other.as_str(), "it is under no signature of this machine's"),
-            ("-", "the hub sent its backup unsigned"),
-        ] {
-            machine.zfs(&["set", &format!("atomos:backup-signed={signed}"), &snapshot]);
-            let check = machine.run("check-a-restore", &["data", "asked"], None);
-            assert_eq!(check.status.code(), Some(1), "{}", told(&check));
-            assert!(
-                    told(&check).contains(&format!("<3>the hub sent data/srv as of 20261215T020000Z as a snapshot this machine never took: no bookmark of data/srv has its GUID, and {refused}")),
-                    "{}",
-                    told(&check)
-                );
-        }
-    }
-
-    /// Requirement: a check cut short -- its unit's stop is `SIGKILL`,
-    /// which runs no trap -- never stops the next one. Technique: fault
-    /// injection, the state such a cut leaves laid by hand: the key of
-    /// what it read still loaded. Oracle: OpenZFS loads no key twice
-    /// (`atomos_testkit::zfs_answers`: "Key already loaded").
-    #[test]
-    fn a_check_lets_go_first_of_a_key_a_check_cut_short_left_loaded() {
-        let (machine, _hub) = backed_up();
-        fetched(&machine, "20261215T020000Z");
-        let staged = "data/atomos-restore/srv";
-        let cut_short = |machine: &Machine| {
-            machine.zfs(&["load-key", "-L", "file:///run/key", staged]);
-            assert_eq!(machine.property(staged, "keystatus"), "available");
-        };
-        cut_short(&machine);
-        machine.write("calls", "");
-        let check = machine.run("check-a-restore", &["data", "asked"], None);
-        assert!(check.status.success(), "{}", told(&check));
-        assert!(
-            told(&check).contains(&format!(
-                "the key of {staged}, loaded before this check began, is let go of\n"
-            )),
-            "{}",
-            told(&check)
-        );
-        assert!(
-            told(&check).contains("the dataset srv of data restores as of 20261215T020000Z"),
-            "{}",
-            told(&check)
-        );
-        assert_eq!(machine.property(staged, "keystatus"), "unavailable");
-        // Let go of before anything is loaded, and only the key that was
-        // loaded, an encryption root's: the staging, which holds none of
-        // its own, and the pool are never asked to let one go.
-        let calls = machine.calls();
-        let unloaded: Vec<&str> = calls
-            .lines()
-            .filter(|call| call.starts_with("zfs unload-key ") || call.starts_with("zfs load-key "))
-            .collect();
-        assert_eq!(
-            unloaded,
-            [
-                format!("zfs unload-key {staged}"),
-                format!(
-                    "zfs load-key -L file://{}/keys/key {staged}",
-                    machine.at().display()
-                ),
-                format!("zfs unload-key {staged}"),
-            ],
-            "{calls}"
-        );
-        // Nothing left loaded: nothing let go of first, nothing said.
-        let check = machine.run("check-a-restore", &["data", "asked"], None);
-        assert!(check.status.success(), "{}", told(&check));
-        assert!(
-            !told(&check).contains("loaded before this check began"),
-            "{}",
-            told(&check)
-        );
-        // The breaker: without its first step the check fails at its
-        // load, as ZFS refuses a key loaded already.
-        cut_short(&machine);
-        atomos_testkit::executable::write(
-            machine.at().join("bin/check-without-the-first-unload"),
-            machine.moved(&program(&CHECK.replacen("@UNLOADED_FIRST@\n", "", 1))),
-            0o755,
-        );
-        let check = machine.run("check-without-the-first-unload", &["data", "asked"], None);
-        assert!(!check.status.success(), "{}", told(&check));
-        assert!(
-            told(&check).contains(&format!("Key already loaded for '{staged}'")),
-            "{}",
-            told(&check)
-        );
-        assert!(!told(&check).contains("restores as of"), "{}", told(&check));
-    }
-
-    #[test]
-    fn an_older_backup_handed_back_under_a_newer_name_or_guid_is_refused_by_its_moment_marker() {
-        let (machine, hub) = backed_up();
-        // The hub renames its copy of Monday's snapshot to Tuesday's
-        // name: listed and sent with Monday's GUID, which a bookmark of
-        // the machine's has.
-        let generation = "backups/atomos-backups/files/data/srv/atomos-20261215T020000Z";
-        let tuesday = format!("{generation}@atomos-20261216T020000Z");
-        hub.zfs(&["release", "atomos-newest", &tuesday]);
-        hub.zfs(&["destroy", &tuesday]);
-        hub.zfs(&[
-            "rename",
-            &format!("{generation}@atomos-20261215T020000Z"),
-            &tuesday,
-        ]);
-        let refused = |machine: &Machine| {
-            fetched(machine, "newest");
-            let check = machine.run("check-a-restore", &["data", "asked"], None);
-            assert_eq!(check.status.code(), Some(1), "{}", told(&check));
-            assert!(
-                !told(&check).contains("files read whole"),
-                "{}",
-                told(&check)
-            );
-            told(&check)
-        };
-        let said = refused(&machine);
-        assert!(
-                said.contains("<3>the hub sent data/srv as of 20261216T020000Z as a snapshot of another moment: its moment marker names files data/srv@atomos-20261215T020000Z"),
-                "{said}"
-            );
-        // And under Tuesday's GUID besides, which the stream says and
-        // no MAC covers.
-        let guid = machine.property("data/srv@atomos-20261216T020000Z", "guid");
-        hub.write(
-            &format!("z/{}/guid", tuesday.replace('/', "%")),
-            &format!("{guid}\n"),
-        );
-        let said = refused(&machine);
-        assert!(
-            said.contains("its moment marker names files data/srv@atomos-20261215T020000Z"),
-            "{said}"
-        );
-        // No marker at all, or a link in its place: no moment is proven.
-        let content = machine
-            .at()
-            .join("content")
-            .join(fetched_at("20261216T020000Z").replace('/', "%"))
-            .join(".atomos-backup");
-        for planted in [false, true] {
-            fetched(&machine, "newest");
-            std::fs::remove_file(content.join("moment")).expect("removed");
-            if planted {
-                std::os::unix::fs::symlink(
-                    machine.at().join("etc/settings"),
-                    content.join("moment"),
-                )
-                .expect("linked");
-            }
-            let check = machine.run("check-a-restore", &["data", "asked"], None);
-            assert_eq!(check.status.code(), Some(1));
-            assert!(
-                told(&check).contains("without the moment marker every snapshot of it carries"),
-                "{}",
-                told(&check)
-            );
-        }
-    }
-
-    #[test]
-    fn a_pool_that_lost_its_bookmarks_takes_back_what_its_own_signature_holds() {
-        let (machine, _hub) = backed_up();
-        fetched(&machine, "newest");
-        for mark in ["20261215T020000Z", "20261216T020000Z"] {
-            machine.zfs(&["destroy", &format!("data/srv#atomos-{mark}")]);
-        }
-        let check = machine.run("check-a-restore", &["data", "asked"], None);
-        assert!(check.status.success(), "{}", told(&check));
-        assert!(
-            told(&check).contains("this machine's signature holds its GUID"),
-            "{}",
-            told(&check)
-        );
-        let snapshot = fetched_at("20261216T020000Z");
-        // Another machine's signature, and none.
-        let other = machine.property("data/srv@atomos-20261215T020000Z", "atomos:backup-signed");
-        machine.zfs(&["set", &format!("atomos:backup-signed={other}"), &snapshot]);
-        let check = machine.run("check-a-restore", &["data", "asked"], None);
-        assert_eq!(check.status.code(), Some(1));
-        assert!(
-            told(&check).contains("under no signature of this machine's"),
-            "{}",
-            told(&check)
-        );
-        machine.zfs(&["set", "atomos:backup-signed=-", &snapshot]);
-        let check = machine.run("check-a-restore", &["data", "asked"], None);
-        assert!(
-            told(&check).contains("the hub sent its backup unsigned"),
-            "{}",
-            told(&check)
-        );
-    }
-
-    #[test]
-    fn a_dataset_in_the_clear_under_another_root_or_key_or_with_a_property_of_its_own_is_neither_checked_nor_restored()
+    fn a_dataset_in_the_clear_under_another_root_or_key_or_with_a_property_of_its_own_is_never_restored()
      {
         for (property, value) in [
             ("encryption", "off"),
@@ -1642,20 +1787,16 @@ mod restores {
                 // Received with the stream, which a raw send never carries.
                 machine.write("z/data%atomos-restore%srv/s.mountpoint", "received\n");
             }
-            let check = machine.run("check-a-restore", &["data", "asked"], None);
-            assert_eq!(check.status.code(), Some(1), "{property}");
-            assert!(
-                told(&check).contains("is not encrypted under a key of its own"),
-                "{}",
-                told(&check)
-            );
             machine.write(
                 "etc/restore/data",
                 &carried("restore data 20261216T100000Z newest"),
             );
+            let guid = machine.property(&fetched_at("20261216T020000Z"), "guid");
             machine.zfs(&[
                 "set",
-                "atomos:restore-order=20261216T100000Z atomos-20261216T020000Z",
+                &format!(
+                    "atomos:restore-order=20261216T100000Z atomos-20261216T020000Z srv={guid}"
+                ),
                 "data",
             ]);
             let restore = machine.run("restore-a-pool", &["data"], None);
@@ -1667,13 +1808,6 @@ mod restores {
             );
             assert!(machine.holds("data/srv"), "the live dataset stays");
         }
-        let (machine, _hub) = backed_up();
-        let check = machine.run("check-a-restore", &["data", "asked"], None);
-        assert!(
-            told(&check).contains("<3>nothing of data was fetched"),
-            "{}",
-            told(&check)
-        );
     }
 
     #[test]
@@ -1690,7 +1824,6 @@ mod restores {
         );
         for (program, arguments) in [
             ("fetch-a-restore", &["data", "ordered"][..]),
-            ("check-a-restore", &["data", "ordered"]),
             ("restore-a-pool", &["data"]),
             ("release-a-restore", &["data"]),
         ] {
@@ -1706,17 +1839,15 @@ mod restores {
     }
 
     #[test]
-    fn a_restore_order_is_fetched_checked_and_marked_where_only_root_marks() {
+    fn a_restore_order_is_fetched_and_what_is_received_after_its_check_is_never_put_in_place() {
         let (machine, _hub) = backed_up();
         // No order: nothing done, nothing fetched.
-        for program in ["fetch-a-restore", "check-a-restore"] {
-            let ran = machine.run(program, &["data", "ordered"], None);
-            assert!(
-                ran.status.success() && told(&ran).contains("has no restore order"),
-                "{}",
-                told(&ran)
-            );
-        }
+        let ran = machine.run("fetch-a-restore", &["data", "ordered"], None);
+        assert!(
+            ran.status.success() && told(&ran).contains("has no restore order"),
+            "{}",
+            told(&ran)
+        );
         let nothing = machine.run("restore-a-pool", &["data"], None);
         assert!(nothing.status.success() && nothing.stdout.is_empty());
         machine.write(
@@ -1732,25 +1863,7 @@ mod restores {
         );
         let said = fetched(&machine, "ordered");
         assert!(said.contains("as of 20261215T020000Z"), "{said}");
-        let check = machine.run("check-a-restore", &["data", "ordered"], None);
-        assert!(check.status.success(), "{}", told(&check));
-        assert!(told(&check).contains("the machine starts again to put them in place"));
-        assert!(
-            machine.at().join("run/data").exists(),
-            "word left for the restart"
-        );
-        // Marked where only root marks, with the GUID it read whole, and
-        // the account that fetched left without its powers over it.
-        let checked = machine.property("data/atomos-restore/srv@atomos-20261215T020000Z", "guid");
-        assert_eq!(
-            machine.property("data", "atomos:restore-order"),
-            format!("20261216T100000Z atomos-20261215T020000Z {checked}")
-        );
-        assert!(
-            machine
-                .calls()
-                .contains("zfs unallow -r -u atomos-restore data/atomos-restore")
-        );
+        checked_as_atomos_backup_marks(&machine, "20261216T100000Z", &["srv"]);
         // Received onto after the check: refused, until it is again what was read.
         machine.zfs(&[
             "snapshot",
@@ -1796,13 +1909,6 @@ mod restores {
             "{}",
             told(&fetch)
         );
-        let check = machine.run("check-a-restore", &["data", "ordered"], None);
-        assert!(!check.status.success(), "{}", told(&check));
-        assert!(
-            told(&check).contains("<3>nothing of data was fetched"),
-            "{}",
-            told(&check)
-        );
         let restore = machine.run("restore-a-pool", &["data"], None);
         assert!(
             told(&restore).contains("<5>the restore 20261216T100000Z of data waits"),
@@ -1829,22 +1935,15 @@ mod restores {
             &carried("restore data 20261216T100000Z 20261215T020000Z"),
         );
         fetched(&machine, "ordered");
-        let check = machine.run("check-a-restore", &["data", "ordered"], None);
-        assert!(check.status.success(), "{}", told(&check));
+        checked_as_atomos_backup_marks(&machine, "20261216T100000Z", &["srv"]);
         (machine, hub)
     }
 
     #[test]
     fn a_checked_restore_is_put_in_place_as_the_machine_starts_and_confirmed_once() {
         let (machine, _hub) = checked();
-        // Marked: neither fetched nor checked again, and kept by the release.
+        // Marked: not fetched again, and kept by the release.
         assert!(fetched(&machine, "ordered").contains("already"));
-        let check = machine.run("check-a-restore", &["data", "ordered"], None);
-        assert!(
-            told(&check).contains("checked for the restore 20261216T100000Z already"),
-            "{}",
-            told(&check)
-        );
         let release = machine.run("release-a-restore", &["data"], None);
         assert!(
             told(&release).contains("stays until it is put in place"),
@@ -1899,12 +1998,7 @@ mod restores {
             &carried("restore data 20261217T100000Z newest"),
         );
         fetched(&machine, "ordered");
-        assert!(
-            machine
-                .run("check-a-restore", &["data", "ordered"], None)
-                .status
-                .success()
-        );
+        checked_as_atomos_backup_marks(&machine, "20261217T100000Z", &["srv"]);
         let refused = machine.run("restore-a-pool", &["data"], None);
         assert_eq!(refused.status.code(), Some(1));
         assert!(
@@ -1963,7 +2057,7 @@ mod restores {
             ]);
             machine.zfs(&["snapshot", &format!("{staged}@atomos-20261216T020000Z")]);
             mark = format!(
-                "{mark} {}",
+                "{mark} {name}={}",
                 machine.property(&format!("{staged}@atomos-20261216T020000Z"), "guid")
             );
         }
@@ -2005,6 +2099,10 @@ mod restores {
         Ordered,
         /// The fetch's moment taken away from the pool's staging.
         Moment,
+        /// The record of what is in place taken away from the pool.
+        Placed,
+        /// The record of the check's refusals taken away from the pool.
+        Refused,
     }
 
     /// The restore's lines of `records`, in their order.
@@ -2015,17 +2113,33 @@ mod restores {
                 Record::Restored => format!("zfs set \"{RESTORED}=$order\" \"$pool\"\n"),
                 Record::Ordered => format!("zfs inherit {ORDERED} \"$pool\"\n"),
                 Record::Moment => format!("zfs inherit {MOMENT} \"$staged\"\n"),
+                Record::Placed => format!("zfs inherit {PLACED} \"$pool\"\n"),
+                Record::Refused => format!("zfs inherit {REFUSED} \"$pool\"\n"),
             })
             .collect()
     }
 
     /// The restore's own order of its last records: carried out first,
-    /// then the check's mark and the fetch's moment taken away.
-    const RECORDED_FIRST: [Record; 3] = [Record::Restored, Record::Ordered, Record::Moment];
+    /// then the check's mark, the fetch's moment and the records of what is
+    /// in place and what was refused taken away.
+    const RECORDED_FIRST: [Record; 5] = [
+        Record::Restored,
+        Record::Ordered,
+        Record::Moment,
+        Record::Placed,
+        Record::Refused,
+    ];
 
-    /// The order of the same records until 2026-12-26: the mark and the
-    /// moment taken away before the order is recorded carried out.
-    const RECORDED_LAST: [Record; 3] = [Record::Ordered, Record::Moment, Record::Restored];
+    /// The order of the same records until 2026-12-26: the mark, the
+    /// moment and the records taken away before the order is recorded
+    /// carried out.
+    const RECORDED_LAST: [Record; 5] = [
+        Record::Ordered,
+        Record::Moment,
+        Record::Placed,
+        Record::Refused,
+        Record::Restored,
+    ];
 
     /// A machine whose restore of `data` as of Monday was fetched and
     /// checked, then stopped at the call `stopped`, as a stop ends the
@@ -2076,16 +2190,14 @@ mod restores {
             read_whole
         );
         assert_eq!(machine.property("data/atomos-replaced/srv", "guid"), live);
-        // Nor are the order's fetch and check started for it again, and
-        // the release takes the fetch's moment away.
-        for program in ["fetch-a-restore", "check-a-restore"] {
-            let ran = machine.run(program, &["data", "ordered"], None);
-            assert!(
-                ran.status.success() && told(&ran).contains("has no restore order"),
-                "{}",
-                told(&ran)
-            );
-        }
+        // Nor is the order's fetch started for it again, and the release
+        // takes the fetch's moment away.
+        let ran = machine.run("fetch-a-restore", &["data", "ordered"], None);
+        assert!(
+            ran.status.success() && told(&ran).contains("has no restore order"),
+            "{}",
+            told(&ran)
+        );
         let release = machine.run("release-a-restore", &["data"], None);
         assert!(release.status.success(), "{}", told(&release));
         assert_eq!(
@@ -2197,8 +2309,7 @@ mod restores {
         // Fetched and checked for it again, it is refused at every start
         // after: what it would keep aside is kept aside already.
         fetched(&machine, "ordered");
-        let check = machine.run("check-a-restore", &["data", "ordered"], None);
-        assert!(check.status.success(), "{}", told(&check));
+        checked_as_atomos_backup_marks(&machine, "20261216T100000Z", &["srv"]);
         for _ in 0..2 {
             let refused = machine.run("restore-a-pool", &["data"], None);
             assert_eq!(refused.status.code(), Some(1), "{}", told(&refused));
@@ -2223,14 +2334,323 @@ mod restores {
             "-"
         );
     }
+
+    /// The site after two snapshots of the machine's -- `srv` and `notes`
+    /// of the pool's key -- a day apart, both pulled.
+    fn backed_up_with_notes() -> (Machine, Machine) {
+        let (machine, hub) = site();
+        with_notes(&machine);
+        snapshotted(&machine, MONDAY);
+        pulled(&hub);
+        snapshotted(&machine, days_after(MONDAY, 1, "20261216T020000Z"));
+        pulled(&hub);
+        (machine, hub)
+    }
+
+    /// `listed`, the hub's list, with the GUID it gives the snapshot
+    /// `snapshot` changed to one no snapshot has.
+    fn listed_otherwise(listed: &str, snapshot: &str) -> String {
+        listed
+            .lines()
+            .map(|line| {
+                let words: Vec<&str> = line.split(' ').collect();
+                if words.first() == Some(&snapshot) {
+                    format!("{} 77 {}\n", words[0], words[2..].join(" "))
+                } else {
+                    format!("{line}\n")
+                }
+            })
+            .collect()
+    }
+
+    /// Requirement: each dataset is fetched alone -- one the hub sends as
+    /// other than what it listed holds back nothing but itself, and is
+    /// taken away whole, so that the next fetch into its name works
+    /// (attack-r5-1, -2). Technique: fault injection (the hub's list
+    /// giving one dataset, then each, a GUID no snapshot has), partition
+    /// (one refused, every one refused). Oracle: what the staging holds,
+    /// and the fetch's status and words.
+    #[test]
+    fn a_dataset_the_hub_sends_otherwise_is_refused_alone_and_taken_away_whole() {
+        let (machine, _hub) = backed_up_with_notes();
+        let listed = machine.run("ssh", &["atomos-backup@10.9.0.2", "list"], None);
+        let listed = String::from_utf8_lossy(&listed.stdout).into_owned();
+        let one = listed_otherwise(&listed, "data/notes@atomos-20261216T020000Z");
+        machine.write("far/10.9.0.2.listed", &one);
+        // Asked by its name: `newest` goes by the machine's bookmarks, whose
+        // GUID the list no longer gives, and takes the moment before.
+        let said = fetched(&machine, "20261216T020000Z");
+        assert!(
+            said.contains(
+                "<3>data/atomos-restore/notes@atomos-20261216T020000Z is not the snapshot the \
+                 hub listed\ndata/atomos-restore/notes is taken away whole\n"
+            ),
+            "{said}"
+        );
+        assert!(
+            said.contains("are fetched from the hub as of 20261216T020000Z"),
+            "{said}"
+        );
+        assert!(!machine.holds("data/atomos-restore/notes"));
+        assert!(machine.holds(&fetched_at("20261216T020000Z")));
+        assert_eq!(
+            machine.property("data/atomos-restore", "atomos:restore-moment"),
+            "atomos-20261216T020000Z"
+        );
+        // Every one refused: nothing fetched, said, and no moment kept.
+        let every = listed_otherwise(&one, "data/srv@atomos-20261216T020000Z");
+        machine.write("far/10.9.0.2.listed", &every);
+        let fetch = machine.run("fetch-a-restore", &["data", "20261216T020000Z"], None);
+        assert_eq!(fetch.status.code(), Some(1), "{}", told(&fetch));
+        assert!(
+            told(&fetch)
+                .contains("<3>nothing of data was fetched from the hub as of 20261216T020000Z\n"),
+            "{}",
+            told(&fetch)
+        );
+        assert!(!machine.holds("data/atomos-restore/srv"));
+        assert_eq!(
+            machine.property("data/atomos-restore", "atomos:restore-moment"),
+            "-"
+        );
+    }
+
+    /// What atomos-backup's check records of the datasets it refused for
+    /// the pool `data`'s restore order `order`: each `(name, why)` beside
+    /// the order on the pool's own dataset, as `judged::refused_line`
+    /// writes it.
+    fn refused_as_atomos_backup_records(machine: &Machine, order: &str, refused: &[(&str, &str)]) {
+        let line = refused.iter().fold(order.to_owned(), |line, (name, why)| {
+            format!("{line} | {name}: {why}")
+        });
+        machine.zfs(&["set", &format!("{REFUSED}={line}"), "data"]);
+    }
+
+    /// The machine of `srv` and `notes`, its order restoring `data` as of
+    /// the newest moment -- Tuesday's -- fetched, and the check's mark naming `srv` alone; the GUIDs
+    /// of the live `notes` and of the `notes` fetched.
+    fn notes_left() -> (Machine, Machine, String, String) {
+        let (machine, hub) = backed_up_with_notes();
+        machine.write(
+            "etc/restore/data",
+            &carried("restore data 20261216T100000Z newest"),
+        );
+        fetched(&machine, "ordered");
+        let live = machine.property("data/notes", "guid");
+        let staged = machine.property("data/atomos-restore/notes@atomos-20261216T020000Z", "guid");
+        checked_as_atomos_backup_marks(&machine, "20261216T100000Z", &["srv"]);
+        (machine, hub, live, staged)
+    }
+
+    /// The first start of [`notes_left`]'s order: `srv` in place, `notes`
+    /// as it is with `why`, and the order pending for it.
+    fn srv_put_in_place(machine: &Machine, why: &str) {
+        let read = machine.property(&fetched_at("20261216T020000Z"), "guid");
+        let restore = machine.run("restore-a-pool", &["data"], None);
+        assert!(restore.status.success(), "{}", told(&restore));
+        let said = told(&restore);
+        assert!(
+            said.contains(&format!(
+                "<4>data/notes stays as it is, and the restore 20261216T100000Z waits for it: \
+                 {why}\n"
+            )),
+            "{said}"
+        );
+        assert!(
+            said.contains("the dataset srv of data is its backup as of 20261216T020000Z now"),
+            "{said}"
+        );
+        assert!(
+            said.contains(
+                "<4>the restore 20261216T100000Z of data is in place but for notes, which a later \
+                 start puts in place"
+            ),
+            "{said}"
+        );
+        assert_eq!(
+            machine.property("data/srv@atomos-20261216T020000Z", "guid"),
+            read
+        );
+        assert!(!machine.holds("data/atomos-replaced/notes"));
+        // Pending: not recorded carried out, what is in place recorded,
+        // and the check's mark spent.
+        assert_eq!(machine.property("data", RESTORED), "-");
+        assert_eq!(
+            machine.property("data", PLACED),
+            "20261216T100000Z atomos-20261216T020000Z srv"
+        );
+        assert_eq!(machine.property("data", ORDERED), "-");
+        // Said again at a start before the next check, each with why.
+        let waits = machine.run("restore-a-pool", &["data"], None);
+        assert!(waits.status.success(), "{}", told(&waits));
+        assert!(
+            told(&waits).contains(&format!(
+                "<4>data/notes waits for the restore 20261216T100000Z: {why}\n"
+            )),
+            "{}",
+            told(&waits)
+        );
+    }
+
+    /// The next start of [`notes_left`]'s order: `notes` fetched (or kept)
+    /// and checked, put in place, and the order recorded carried out, its
+    /// records taken away; `srv` not put in place a second time.
+    fn notes_put_in_place(machine: &Machine) {
+        let srv = machine.property("data/srv", "guid");
+        let replaced_srv = machine.property("data/atomos-replaced/srv", "guid");
+        checked_as_atomos_backup_marks(machine, "20261216T100000Z", &["notes"]);
+        let restore = machine.run("restore-a-pool", &["data"], None);
+        assert!(restore.status.success(), "{}", told(&restore));
+        assert!(
+            told(&restore)
+                .contains("the dataset notes of data is its backup as of 20261216T020000Z now")
+                && told(&restore).contains("the restore 20261216T100000Z of data is in place;"),
+            "{}",
+            told(&restore)
+        );
+        assert!(
+            !told(&restore).contains("dataset srv"),
+            "{}",
+            told(&restore)
+        );
+        assert_eq!(machine.property("data/srv", "guid"), srv);
+        assert_eq!(
+            machine.property("data/atomos-replaced/srv", "guid"),
+            replaced_srv
+        );
+        assert!(machine.holds("data/notes@atomos-20261216T020000Z"));
+        assert!(
+            !machine.holds("data/notes@atomos-20261217T020000Z"),
+            "as of the moment srv is"
+        );
+        assert!(machine.holds("data/atomos-replaced/notes"));
+        assert_eq!(machine.property("data", RESTORED), "20261216T100000Z");
+        for record in [PLACED, REFUSED, ORDERED] {
+            assert_eq!(machine.property("data", record), "-", "{record}");
+        }
+    }
+
+    /// Requirement: the restore puts in place each dataset the check
+    /// found whole, and leaves each other as it is, said with the check's
+    /// reason, the order pending for it -- fetched anew as of the moment
+    /// the others are, checked and put in place at a later start (the
+    /// coordinator's ruling 5 of 2026-12-30, review finding 5; attack-r5-1:
+    /// every dataset judged alone). Technique: partition (two datasets
+    /// fetched, the check refusing one), fault injection (the hub holding a
+    /// later moment by the next start). Oracle: the live datasets' GUIDs
+    /// and snapshots, what is kept aside, the pool's records and the
+    /// programs' words.
+    #[test]
+    fn a_dataset_the_check_refused_stays_as_it_is_and_the_order_pending_fetches_it_anew_as_of_its_moment()
+     {
+        let (machine, hub, live, staged) = notes_left();
+        let why = "its blocks are not whole: Input/output error";
+        // Another dataset's reason first: each is read by its own name.
+        refused_as_atomos_backup_records(
+            &machine,
+            "20261216T100000Z",
+            &[("ledger", "it was not fetched"), ("notes", why)],
+        );
+        srv_put_in_place(&machine, why);
+        assert_eq!(machine.property("data/notes", "guid"), live, "as it was");
+        // The next start: what the check refused is taken away, and fetched
+        // anew as of Tuesday, though the order asks for the newest and the
+        // hub holds a later moment of it by then.
+        hub.zfs(&[
+            "snapshot",
+            "backups/atomos-backups/files/data/notes/atomos-20261215T020000Z@atomos-20261217T020000Z",
+        ]);
+        let release = machine.run("release-a-restore", &["data"], None);
+        assert!(
+            told(&release).contains("data/atomos-restore/notes is taken away"),
+            "{}",
+            told(&release)
+        );
+        let said = fetched(&machine, "ordered");
+        assert!(said.contains("as of 20261216T020000Z"), "{said}");
+        assert!(!said.contains("stays as it was fetched"), "{said}");
+        assert!(
+            !machine.holds("data/atomos-restore/srv"),
+            "srv not fetched again"
+        );
+        assert_eq!(
+            machine.property("data/atomos-restore/notes@atomos-20261216T020000Z", "guid"),
+            staged
+        );
+        notes_put_in_place(&machine);
+    }
+
+    /// Requirement: a dataset whose read the check stopped -- the slow one,
+    /// once the others were read whole -- stays fetched for the next check,
+    /// and the services of those put in place start meanwhile (the
+    /// coordinator's ruling 3 of 2026-12-30, review finding 3). Technique:
+    /// partition (one dataset marked, the other neither marked nor
+    /// refused). Oracle: the staging's GUIDs and the programs' words.
+    #[test]
+    fn a_dataset_whose_read_was_stopped_stays_fetched_and_is_put_in_place_at_a_later_start() {
+        let (machine, _hub, _live, staged) = notes_left();
+        refused_as_atomos_backup_records(&machine, "20261216T100000Z", &[]);
+        srv_put_in_place(
+            &machine,
+            "it was not fetched, or its read was stopped before it ended",
+        );
+        // The next start: kept as it was fetched, never fetched again.
+        let release = machine.run("release-a-restore", &["data"], None);
+        assert!(
+            told(&release).contains(
+                "data/atomos-restore/notes stays: the restore 20261216T100000Z of data waits for it"
+            ),
+            "{}",
+            told(&release)
+        );
+        let said = fetched(&machine, "ordered");
+        assert!(
+            said.contains(
+                "data/atomos-restore/notes stays as it was fetched as of 20261216T020000Z"
+            ),
+            "{said}"
+        );
+        assert_eq!(
+            machine.property("data/atomos-restore/notes@atomos-20261216T020000Z", "guid"),
+            staged
+        );
+        notes_put_in_place(&machine);
+    }
+
+    /// Requirement: the release takes away what a fetch left of every
+    /// type, a volume a hub sent too, so that it is never left to the
+    /// kernel and the next fetch into its name works (attack-r5-2).
+    /// Technique: partition (a filesystem and a volume below the staging).
+    /// Oracle: what the staging holds, and the release's words.
+    #[test]
+    fn a_release_takes_away_a_volume_beside_what_a_fetch_left() {
+        let (machine, _hub) = backed_up();
+        fetched(&machine, "newest");
+        let volume = "data/atomos-restore/disk";
+        machine.zfs(&["create", volume]);
+        machine.write(&format!("z/{}/type", volume.replace('/', "%")), "volume\n");
+        let release = machine.run("release-a-restore", &["data"], None);
+        assert!(release.status.success(), "{}", told(&release));
+        assert!(
+            told(&release).contains(&format!("{volume} is taken away\n")),
+            "{}",
+            told(&release)
+        );
+        assert!(!machine.holds(volume));
+        assert!(!machine.holds("data/atomos-restore/srv"));
+    }
 }
 
 mod delegation {
+    use atomos_config::schema::backup::HEADROOM;
+
     use super::{Machine, files, site, told};
 
     #[test]
     fn a_machine_s_accounts_get_their_powers_back_anew_and_a_send_s_hold_is_let_go() {
         let machine = files();
+        // The staging made by the delegation, as at a machine's first start.
+        machine.zfs(&["destroy", "data/atomos-restore"]);
         machine.zfs(&["snapshot", "data/srv@atomos-20261215T020000Z"]);
         machine.zfs(&["hold", "atomos-send-41", "data/srv@atomos-20261215T020000Z"]);
         machine.zfs(&["hold", "keep", "data/srv@atomos-20261215T020000Z"]);
@@ -2269,6 +2689,71 @@ mod delegation {
             !calls.contains(" send data") && !calls.contains(",receive,"),
             "{calls}"
         );
+        // Made with `volmode=none`, which what is received below inherits:
+        // a volume a stream makes is never a device (attack-r5-2).
+        assert!(
+            calls.contains(
+                "zfs create -u -o canmount=off -o mountpoint=none -o volmode=none \
+                 data/atomos-restore"
+            ),
+            "{calls}"
+        );
+        assert_eq!(machine.property("data/atomos-restore", "volmode"), "none");
+    }
+
+    #[test]
+    fn each_dataset_backed_up_is_bounded_by_a_quota_that_leaves_the_pool_its_headroom() {
+        let machine = files();
+        machine.zfs(&["set", "used=5000000", "data/srv"]);
+        let free = 1_073_741_824;
+        let delegated = machine.run("delegate-the-backup", &["machine", "data"], None);
+        assert!(delegated.status.success(), "{}", told(&delegated));
+        let room = free - HEADROOM;
+        assert!(told(&delegated).contains(&format!(
+            "each dataset of data backed up is bounded by a quota {room} bytes above what it holds"
+        )));
+        assert_eq!(
+            machine.property("data/srv", "quota"),
+            (5_000_000 + room).to_string()
+        );
+        assert_eq!(
+            machine.property("data/atomos-journal", "quota"),
+            (98_304 + room).to_string()
+        );
+
+        // A disk added: the quota follows the pool's size at the next
+        // start.
+        machine.zfs(&["set", &format!("available={}", 2 * free), "data"]);
+        let delegated = machine.run("delegate-the-backup", &["machine", "data"], None);
+        assert!(delegated.status.success(), "{}", told(&delegated));
+        assert_eq!(
+            machine.property("data/srv", "quota"),
+            (5_000_000 + 2 * free - HEADROOM).to_string()
+        );
+
+        // Less free than the headroom: each holds what it holds and no
+        // more, said; and a quota ZFS refuses said, every power granted.
+        machine.zfs(&["set", &format!("available={}", HEADROOM - 1), "data"]);
+        machine.fails(
+            "set quota=98304 data/atomos-journal",
+            "cannot set property for 'data/atomos-journal': size is less than current used or reserved space",
+        );
+        let delegated = machine.run("delegate-the-backup", &["machine", "data"], None);
+        assert!(delegated.status.success(), "{}", told(&delegated));
+        let said = told(&delegated);
+        assert!(
+            said.contains(&format!(
+                "<4>data has {} bytes free, less than the headroom of {HEADROOM} bytes its backup keeps",
+                HEADROOM - 1
+            )),
+            "{said}"
+        );
+        assert_eq!(machine.property("data/srv", "quota"), "5000000");
+        assert!(
+            said.contains("<4>data/atomos-journal is bounded by no new quota: cannot set property"),
+            "{said}"
+        );
+        assert!(said.contains("the backup's accounts hold their powers over data"));
     }
 
     #[test]
@@ -2278,6 +2763,7 @@ mod delegation {
         // property below adds one of its own.
         let calls = hub.calls();
         assert_eq!(hub.property("backups/atomos-backups", "readonly"), "on");
+        assert_eq!(hub.property("backups/atomos-backups", "volmode"), "none");
         // Each machine's share reckoned and set by the pools' program, once
         // its dataset is made and before its account is granted it --
         // never by a reckoning of the script's own, nor a `zfs get` of it
@@ -2319,12 +2805,37 @@ mod delegation {
 
 mod signatures {
 
-    use super::{MONDAY, days_after, fetched, pulled, site, snapshotted, told};
+    use super::{MONDAY, Machine, days_after, site, snapshotted};
+
+    /// Whether OpenSSH's pinned `ssh-keygen` verifies `signed`, a
+    /// snapshot's `atomos:backup-signed` -- the base64 of an SSHSIG
+    /// signature, armoured again as `ssh-keygen` writes it -- over
+    /// `message`, as the machine `files` signed in the namespace
+    /// `atomos-backup`, by the machine's allowed signers.
+    fn verified(machine: &Machine, message: &str, signed: &str) -> bool {
+        let mut armoured = String::from("-----BEGIN SSH SIGNATURE-----\n");
+        for line in signed.as_bytes().chunks(70) {
+            armoured.push_str(&String::from_utf8_lossy(line));
+            armoured.push('\n');
+        }
+        armoured.push_str("-----END SSH SIGNATURE-----\n");
+        machine.write("signed", &armoured);
+        machine.write("message", message);
+        atomos_testkit::run::pinned("ssh-keygen")
+            .args(["-Y", "verify", "-f"])
+            .arg(machine.at().join("etc/allowed_signers"))
+            .args(["-I", "files", "-n", "atomos-backup", "-s"])
+            .arg(machine.at().join("signed"))
+            .stdin(std::fs::File::open(machine.at().join("message")).expect("opened"))
+            .status()
+            .expect("unshare runs")
+            .success()
+    }
 
     #[test]
     #[ignore = "an oracle: needs the pinned ssh-keygen and env, and the mechanism stage runs it"]
     fn openssh_verifies_the_signature_a_snapshot_carries_and_refuses_one_changed() {
-        let (mut machine, hub) = site();
+        let (mut machine, _hub) = site();
         // OpenSSH's own `ssh-keygen` in the stand-in's place -- the
         // image's, Debian's, pinned, which the machine's programs find
         // once they run over the environment -- and a key of its making
@@ -2346,19 +2857,23 @@ mod signatures {
             &format!("files namespaces=\"atomos-backup\" {}\n", public.join(" ")),
         );
         snapshotted(&machine, MONDAY);
-        pulled(&hub);
         snapshotted(&machine, days_after(MONDAY, 1, "20261216T020000Z"));
-        pulled(&hub);
-        fetched(&machine, "newest");
-        for mark in ["20261215T020000Z", "20261216T020000Z"] {
-            machine.zfs(&["destroy", &format!("data/srv#atomos-{mark}")]);
-        }
-        let check = machine.run("check-a-restore", &["data", "asked"], None);
-        assert!(check.status.success(), "{}", told(&check));
-        assert!(told(&check).contains("this machine's signature holds its GUID"));
-        // One character of it changed: refused.
-        let snapshot = "data/atomos-restore/srv@atomos-20261216T020000Z";
+        // What the machine signed: the snapshot's name and GUID, which a
+        // restore's check verifies by the same signers.
+        let snapshot = "data/srv@atomos-20261216T020000Z";
+        let message = format!(
+            "atomos-backup files {snapshot} {}\n",
+            machine.property(snapshot, "guid")
+        );
         let signed = machine.property(snapshot, "atomos:backup-signed");
+        assert!(verified(&machine, &message, &signed), "{signed}");
+        // Another snapshot's GUID: refused.
+        let other = format!(
+            "atomos-backup files {snapshot} {}\n",
+            machine.property("data/srv@atomos-20261215T020000Z", "guid")
+        );
+        assert!(!verified(&machine, &other, &signed));
+        // One character of it changed: refused.
         let middle = signed.len() / 2;
         let flipped = if &signed[middle..=middle] == "A" {
             "B"
@@ -2366,10 +2881,7 @@ mod signatures {
             "A"
         };
         let changed = format!("{}{flipped}{}", &signed[..middle], &signed[middle + 1..]);
-        machine.zfs(&["set", &format!("atomos:backup-signed={changed}"), snapshot]);
-        let check = machine.run("check-a-restore", &["data", "asked"], None);
-        assert_eq!(check.status.code(), Some(1), "{}", told(&check));
-        assert!(told(&check).contains("under no signature of this machine's"));
+        assert!(!verified(&machine, &message, &changed));
     }
 }
 

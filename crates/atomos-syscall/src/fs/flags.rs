@@ -334,6 +334,26 @@ bitflags! {
     }
 }
 
+bitflags! {
+    /// `FS_*_FL`: an inode's flags, as [`ioctl_getflags`](super::ioctl_getflags)
+    /// reads and [`ioctl_setflags`](super::ioctl_setflags) sets them
+    /// (`linux/fs.h`, which the `libc` crate does not name).
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+    pub struct InodeFlags: u32 {
+        /// `FS_IMMUTABLE_FL`: nothing changes it -- not its data, its
+        /// metadata or, for a directory, its entries -- and it is neither
+        /// renamed nor removed, by anybody, root too, until a holder of
+        /// `CAP_LINUX_IMMUTABLE` takes the flag away again.
+        const IMMUTABLE = 0x0000_0010;
+        /// `FS_APPEND_FL`: written to only at its end.
+        const APPEND = 0x0000_0020;
+
+        // A set the kernel hands back keeps the bits it set, so that the
+        // set written back changes only the flags meant.
+        const _ = !0;
+    }
+}
+
 /// `POSIX_FADV_*`: what [`fadvise`](super::fadvise) tells the kernel of
 /// a range.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -367,8 +387,8 @@ pub enum SeekFrom {
 #[cfg(test)]
 mod tests {
     use super::{
-        Access, AtFlags, FallocateFlags, FileType, MemfdFlags, Mode, OFlags, ResolveFlags,
-        SealFlags, StatxAttributes, StatxFlags,
+        Access, AtFlags, FallocateFlags, FileType, InodeFlags, MemfdFlags, Mode, OFlags,
+        ResolveFlags, SealFlags, StatxAttributes, StatxFlags,
     };
 
     #[test]
@@ -441,6 +461,8 @@ mod tests {
             (SealFlags::GROW.bits(), kernel::F_SEAL_GROW),
             (SealFlags::WRITE.bits(), kernel::F_SEAL_WRITE),
             (SealFlags::EXEC.bits(), kernel::F_SEAL_EXEC),
+            (InodeFlags::IMMUTABLE.bits(), kernel::FS_IMMUTABLE_FL),
+            (InodeFlags::APPEND.bits(), kernel::FS_APPEND_FL),
             (
                 FallocateFlags::KEEP_SIZE.bits(),
                 kernel::FALLOC_FL_KEEP_SIZE,

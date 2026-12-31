@@ -28,6 +28,9 @@ bitflags! {
         /// `CAP_SETPCAP`: among others, the right to take a capability out
         /// of the bounding set.
         const SETPCAP = 1 << 8;
+        /// `CAP_LINUX_IMMUTABLE`: the right to set or clear a file's
+        /// immutable and append-only flags.
+        const LINUX_IMMUTABLE = 1 << 9;
         /// `CAP_NET_ADMIN`.
         const NET_ADMIN = 1 << 12;
         /// `CAP_NET_RAW`.

@@ -126,6 +126,12 @@ impl Permissions {
         self.0 == 0
     }
 
+    /// Whether it holds any permission `other` holds.
+    #[must_use]
+    pub const fn meets(self, other: Self) -> bool {
+        self.0 & other.0 != 0
+    }
+
     /// Its permissions, in order.
     pub fn iter(self) -> impl Iterator<Item = Permission> {
         EVERY
@@ -253,6 +259,18 @@ impl Grant {
                     && entry.permissions == self.permissions
                     && entry.foreign.is_empty()
             })
+        })
+    }
+
+    /// Whether `granted`, what ZFS answered for the dataset it was taken
+    /// away from, holds none of it: for the user, in no place it named,
+    /// any of these permissions.
+    #[must_use]
+    pub fn is_gone_from(&self, granted: &[Granted]) -> bool {
+        !granted.iter().any(|entry| {
+            entry.who == Who::User(u64::from(self.user))
+                && self.scope.marks().contains(&entry.mark)
+                && entry.permissions.meets(self.permissions)
         })
     }
 }
@@ -534,6 +552,40 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-ZFS-17. Technique: partition. Oracle: specification.
+    ///
+    /// A grant taken away is gone from `dsl_deleg_get()`'s answer only
+    /// where the user holds none of its permissions in any place it names:
+    /// one permission left, in either place, keeps it; another user's, a
+    /// place it did not name, and permissions it did not hold leave it
+    /// gone.
+    #[test]
+    fn a_grant_taken_away_is_gone_only_where_none_of_it_is_held_any_more() {
+        let permissions = Permissions::of(&[Permission::Hold, Permission::Release]);
+        let grant = Grant::new(1000, Scope::Both, permissions).expect("a grant");
+        let answer = |key: &str, word: &str| {
+            read(
+                &NvList::new().with(
+                    "data/srv",
+                    Value::NvList(
+                        NvList::new()
+                            .with(key, Value::NvList(NvList::new().with(word, Value::Boolean))),
+                    ),
+                ),
+            )
+            .expect("read")
+        };
+        assert!(grant.is_gone_from(&[]));
+        assert!(!grant.is_gone_from(&answer("ul$1000", "hold")));
+        assert!(!grant.is_gone_from(&answer("ud$1000", "release")));
+        assert!(grant.is_gone_from(&answer("ul$1001", "hold")));
+        assert!(grant.is_gone_from(&answer("ul$1000", "send")));
+        assert!(grant.is_gone_from(&answer("gl$1000", "hold")));
+        let local = Grant::new(1000, Scope::Local, permissions).expect("a grant");
+        assert!(local.is_gone_from(&answer("ud$1000", "hold")));
+        assert!(!local.is_gone_from(&answer("ul$1000", "hold")));
+    }
+
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
         /// Verifies: REQ-ZFS-17. Technique: property. Oracle: relation.
@@ -546,6 +598,19 @@ mod tests {
             let grant = Grant::new(user, scope, permissions).expect("a grant");
             let answer = NvList::new().with("pool/a", Value::NvList(grant.list()));
             assert!(grant.is_held_by(&read(&answer).expect("read")));
+        }
+
+        /// Verifies: REQ-ZFS-17. Technique: property. Oracle: relation.
+        ///
+        /// Any grant written is not gone from what holds it, and is gone
+        /// from an answer of none.
+        #[test]
+        fn any_grant_written_is_not_gone_until_nothing_holds_it(user in 0_u32..70_000, bits in 1_u16..1024, scope in prop::sample::select(vec![Scope::Local, Scope::Descendants, Scope::Both])) {
+            let permissions = Permissions::of(&EVERY.into_iter().filter(|p| bits & p.bit() != 0).collect::<Vec<_>>());
+            let grant = Grant::new(user, scope, permissions).expect("a grant");
+            let answer = NvList::new().with("pool/a", Value::NvList(grant.list()));
+            assert!(!grant.is_gone_from(&read(&answer).expect("read")));
+            assert!(grant.is_gone_from(&read(&NvList::new()).expect("read")));
         }
     }
 }

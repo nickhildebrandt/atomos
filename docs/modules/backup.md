@@ -97,12 +97,46 @@ dataset's earlier versions are kept and that each stays at least
 newest snapshot, `.atomos-backup/moment` below where it is mounted --
 `atomos-backup <machine> <pool>/<dataset>@<snapshot>`, the line a signature
 covers but for the GUID -- written right before the one `zfs snapshot`.
-Its directory is the snapshots' account's own, made right before each
-snapshot by `atomos-backup-mark-<pool>.service` (`mark-a-pool`), as that
-account with `CAP_DAC_OVERRIDE` alone -- past the permissions of the
-dataset's root, which is its service's -- and made anew wherever anything
-else stands there: a directory systemd gave a service's account with the
-rest of its state directory, or a link, which is never followed.
+Its directory is made once, right before the first snapshot, by
+`atomos-backup-mark-<pool>.service` (`atomos-backup mark <pool>`), as the
+snapshots' account with `CAP_DAC_OVERRIDE` -- past the permissions of the
+dataset's root, which is its service's -- and `CAP_LINUX_IMMUTABLE`, for
+its one purpose, the directory's flag, and effective only around the flag's
+ioctl (the program lowers it from its effective set as it starts, raises it
+for that one call and lowers it again): it holds the marker, the snapshots' account's own file, and is **immutable**,
+so that no account -- not the service whose dataset it is in, which owns
+that dataset's root (decision 0094) -- can rename, replace or fill it, and
+the snapshot has `atomos-backup moment <pool> <snapshot>` write the marker
+in place: through the dataset's root and the directory opened by
+descriptor, never through a link, the directory held to being the
+snapshots' account's and immutable, the marker to being its regular file --
+a directory a service put there where the mark failed, whose link would
+carry the write into another dataset's marker, is never written through.
+The snapshot unit names each directory as a path it may write with
+systemd's `-`, so that one the mark could not make holds back its dataset
+alone, never the pool's snapshot. What stood in its place before it
+was made -- a directory systemd gave a service's account, a file, a link --
+is moved aside, never followed or removed, and said. A dataset whose
+directory cannot be made, or whose marker cannot be written -- the dataset
+full --, is said at the error level and snapshotted with the others; its
+snapshots carry no marker of their moment, so a restore refuses that one
+alone.
+
+**Each dataset backed up is bounded by a quota that leaves the pool
+`HEADROOM` free** (64 MiB; decision 0058). At every start the delegation
+sets each quota to what the dataset holds and what the pool has free, less
+the headroom, so the quota follows the pool's size when a disk is added. A
+service that fills its own dataset is refused at its quota, and the pool
+keeps the room for the snapshot of every dataset and for the other
+datasets' markers: only the full dataset's own marker is refused.
+Some cases stay open:
+- Two services filling together still fill the pool, and so does one
+  filling while the others grew after the start. ZFS then takes no snapshot
+  at all (`out of space`) and no marker is written; this is said at the
+  error level and the newest backup stays the one before.
+- A pool with less than the headroom free as the machine starts bounds each
+  dataset by what it holds, said at the warning level.
+- A quota ZFS refuses is said, and the powers are granted all the same.
 
 **The hub asks the machine's endpoint** -- an SSH server of the backup's own,
 port 2022, run as the account `atomos-backup` -- for the list of the
@@ -115,12 +149,37 @@ whole where it holds nothing. It receives each with `zfs receive -u`, never
 for the snapshot it began with. A machine that holds neither the snapshot
 nor the bookmark the newest generation goes on from -- a pool made anew, a
 restore -- begins a new generation, whole, and says so in its journal
-(`<4>`). Each snapshot received is held to the GUID it was listed with and
+(`<4>`). What is received lies below `atomos-backups`, which carries
+`volmode=none`: a volume a machine sends is never a device on the hub. Each
+generation is held to being a filesystem with no descendant and sealed; one
+that is not is refused, naming the machine, never pulled onto and never sent
+back, and the hub's thinning takes it away -- the receiving account holds no
+`destroy`. Each snapshot received is held to the GUID it was listed with and
 to being no clone, given the time the hub received it
 (`atomos:backup-received`, the time the hub's time service trusts, none
 where none is) and the signature it was listed
 with, and the newest held (`atomos-newest`), every earlier hold of the
 pull's let go.
+
+**The hub takes away what a pull refused first**, whatever the time: every
+descendant below a generation, and a volume or a dataset in the clear in a
+generation's place; one encrypted but not sealed it says and keeps, never
+pulled onto, since a later stream can change a key's format and a
+generation's history is not destroyed for that.
+A generation or a snapshot whose name no pull gives was named by a
+machine's stream: ZFS allows a space in a name. The pull refuses such a
+snapshot as it receives it (a received generation is held to every
+snapshot's name being a backup's). The thinning takes it away by its full
+name, says so at the error level, and counts that machine's part as not
+thinned whole (attack-r28-2).
+The thinning never word-splits a name:
+- it reads every list line by line;
+- it destroys nothing but by a full name that lies below the part of the
+  machine being thinned;
+- it thins each machine's part in a statement of its own.
+
+So a name like `x <the hub's pool>` reaches nothing outside its own
+dataset, and a name with a space stops no other machine's thinning.
 
 **Backups follow the chain, never a name** (attack-r2-1, attack-r2-2,
 2026-12-29). A snapshot's name is the moment the machine's clock said as it
@@ -162,7 +221,12 @@ than `backup.keep` is destroyed, never the newest of the newest generation;
 an earlier generation is thinned whole, and destroyed once it holds nothing.
 As on the machine, nothing is destroyed where no time is trusted or the
 clock jumped in this boot, and a snapshot received without a date is dated
-at the first trusted thinning and kept from then.
+at the first trusted thinning and kept from then. A destroy that fails --
+a hold, a clone a captured machine's part leaves -- holds back nothing but
+itself: it is said at the error's priority naming the machine, every other
+machine is thinned all the same, and the thinning's unit fails once it is
+done, so that one machine never stops the others' thinning and fills their
+shares.
 **Each machine's part is bounded** by a quota, its share of nine tenths of
 the pool (`used + available`, split evenly between the machines pulled), so
 that a machine sending without end fills its own share and no other's. The
@@ -181,13 +245,14 @@ act through a service of root's that grants each act by a declared right
 
 | Unit | Account | What it does | Its powers (`zfs allow`) |
 | --- | --- | --- | --- |
-| `atomos-backup-delegation.service`, as the machine starts | root, `Root::Storage`, no network | `delegate-the-backup`: every power the accounts held taken back (`zfs unallow -r`), a hold a send cut short left let go (`atomos-send-*`), the backup's datasets made where they are not, never mounted, each account's powers granted where it needs them, and on a hub each machine's quota | -- |
+| `atomos-backup-delegation.service`, as the machine starts | root, `Root::Storage`, no network | `delegate-the-backup`: every power the accounts held taken back (`zfs unallow -r`), a hold a send cut short left let go (`atomos-send-*`), the backup's datasets made where they are not, never mounted, each account's powers granted where it needs them, on a machine each dataset backed up bounded by a quota that leaves the pool `HEADROOM` free, and on a hub each machine's quota | -- |
 | `atomos-backup-endpoint.service` | `atomos-backup`, its shell `send-a-backup` | `sshd` with `/etc/atomos/backup/sshd_config`: keys alone, `authorized_keys` its own, every key forced to one scope | `hold,release,send:encrypted` on each of the machine's datasets; on a hub, on what it received |
+| `atomos-backup-mark-<pool>.service`, right before the snapshot | `atomos-snapshot`, no network, no device, nothing of ZFS; `CAP_DAC_OVERRIDE` and `CAP_LINUX_IMMUTABLE` ambient -- the latter for one purpose, `FS_IMMUTABLE_FL` on each marker directory, effective only around that ioctl | `atomos-backup mark <pool>`: each dataset's marker directory made once and immutable, what stood in its place moved aside, a directory another account put in its place as it was made refused (its owner looked at through the open descriptor) | -- |
 | `atomos-backup-snapshot-<pool>.service`, by its timer | `atomos-snapshot`, no network | `snapshot-a-pool <pool>`: the snapshots, their bookmarks and signatures, and what is past keeping | `bookmark,destroy,mount,snapshot,userprop` on each dataset |
 | `atomos-backup-pull-<machine>.service`, by its timer, on the hub | `atomos-receive-<n>`, one per machine | `pull-a-backup <machine>` | `create,hold,mount,receive:append,release,userprop` below that machine's part alone |
 | `atomos-backup-thin.service`, daily at 04:00 UTC, on the hub | `atomos-thin`, no network | `thin-the-backups` | `destroy,mount,userprop` below `atomos-backups` |
 | `atomos-restore-fetch-<pool>.service` | `atomos-restore` | `fetch-a-restore <pool> newest`: what an earlier fetch left taken away, then every dataset of the pool's key received whole from the hub as of **one moment** -- the machine's own newest that the hub holds of every one, by the machine's bookmarks -- below `<pool>/atomos-restore` | `create,destroy,mount,receive:append,userprop` there |
-| `atomos-restore-check-<pool>.service` | root, `Root::Storage`, no network, a mount namespace of its own | `check-a-restore <pool> asked`: each dataset fetched held to being sealed, to being a snapshot this machine took, and read whole | -- |
+| `atomos-restore-check-<pool>.service` | root, `Root::Storage`, no network, a mount namespace of its own | `atomos-backup check <pool> asked`: each dataset fetched judged alone -- sealed, a filesystem, a snapshot this machine took, of the moment its marker names, and every block that holds data read with the pool's key | -- |
 | `atomos-restore-release-<pool>.service`, as the machine starts | `atomos-restore`, no network | `release-a-restore <pool>`: what a fetch left taken away, but what is kept for a restore order not carried out | as the fetch |
 | `atomos-restore-order-fetch-<pool>.service`, `-order-check-`, `-order-restart-`, as the machine starts, where its image carries a restore order -- waited for by no target, as the fetch waits for the network and a hub out of reach would hold the boot | as the fetch and the check; the restart no command at all, started by `atomos-restore-order-checked-<pool>.target`, which a path unit reaches as the check's word is there (`/run/atomos-restore/<pool>`, the file it writes last), and run on that word alone (`ConditionPathExists=`) | the order's fetch and check, the check's mark, and a restart (`SuccessAction=reboot`) once both are done | -- |
 | `atomos-restore-<pool>.service`, early, after the pool is imported and before its key is loaded | root, `Root::Storage`, no network | `restore-a-pool <pool>`: the order carried out, below | -- |
@@ -340,36 +405,71 @@ way into a machine is opened for it. As the machine starts with it:
    alone, too, at a start with no trusted time. A moment the order names is taken as named; any
    moment fetched whose name lies after the machine's trusted time by more
    than the 3 s above is warned of (REQ-BACKUP-204).
-2. **The order's check**, as root, holds each to being *sealed* --
+2. **The order's check** (`atomos-backup check <pool> ordered`), as root,
+   judges each dataset alone, one that is refused holding back nothing but
+   itself. It holds each to being *sealed* --
    encrypted, its own encryption root, under a raw key, no property received
-   with it -- and to being a snapshot this machine took: its GUID one a
+   with it --, a filesystem, and a snapshot this machine took: its GUID one a
    bookmark of the live dataset has (and says how many snapshots behind the
    newest it is), or, where no bookmark of the live dataset's has its GUID --
    a pool made anew, though it may have taken snapshots of its own since, or
    one that lost its bookmarks -- a signature by the machine's own key over
    its name, its moment and its GUID; a backup neither holds is refused.
-   Then the pool's key is loaded into it, its snapshot mounted read-only in
-   the unit's own mount namespace and every file read (`files read whole`),
-   which verifies the MAC of every block; the key is let go however the
-   program ends (a stop leaves it loaded: below). Done for the order, it
-   takes the fetching account's powers over what was fetched back, marks
-   the order, the moment and each GUID it read on the pool's own dataset
-   (`atomos:restore-order`, which only root sets), and leaves its word last
+   Then the pool's key is loaded into it, its snapshot mounted read-only --
+   without devices, set-user-ID or execution -- in the unit's own mount
+   namespace, its moment marker held to the moment asked, and every block
+   that holds data read (`files read whole`), each dataset on a thread of
+   its own: a raw receive checks no block's MAC -- the key is not loaded,
+   and a stream's own checksums are unkeyed, so a hub that alters a block
+   recomputes them -- and this read with the key is what checks every
+   block's MAC. Holes hold no block and are never read (`SEEK_DATA`,
+   `SEEK_HOLE`): a check takes the time of the data a dataset holds, never
+   of the size its files say -- that data as its files read it, a block
+   that compresses read as large as it was written (decision 0058, as
+   amended 2026-12-29) -- and says every minute how far it is with each
+   dataset it still reads; it has no time limit. Besides its file data it
+   reads each file's extended attributes and each link's target, which
+   lie in blocks of their own -- a system-attribute spill block where
+   `xattr=sa` -- under the same MACs. Each key and mount is let go of as
+   its dataset's read ends (a stop leaves the key loaded: below).
+   For the order, the check does not wait for the slowest read (the
+   coordinator's ruling 3 of 2026-12-30): once it says how far it is and one
+   dataset is whole, it stops the reads still running, which follow at a
+   later start. It takes the fetching account's powers over what was
+   fetched back, records on the pool's own dataset each dataset it refused
+   with its reason (`atomos:restore-refused`, `<order> | <name>: <why>...`),
+   then marks the order, the moment and each dataset it found whole with
+   the GUID it read (`atomos:restore-order`, `<order> <moment>
+   <name>=<guid>...`, which only root sets), and leaves its word last
    (`/run/atomos-restore/<pool>`), which starts the restart unit, and that
    restarts the machine. The word, not systemd's account of the check,
    starts it: systemd 257 may count the check done while it still runs, a
    condition read then finds no word yet, and the restart never came (the
-   earlydone study, row S3).
+   earlydone study, row S3). With none whole, nothing is marked, no word
+   is left, and the machine is not restarted.
 3. **Early in the next start**, after the pool is imported and before its
    key is loaded or anything of it mounted, `restore-a-pool` holds each
-   fetched dataset to what the check marked -- the snapshot of its GUID, and
-   nothing received onto it since -- gives it the live dataset's own
-   properties, renames the live one to `<pool>/atomos-replaced/<name>`,
-   never mounted (`canmount=off`), and the fetched one into its place. Then
-   it records the order carried out on the pool (`atomos:restored`), and
-   only after that takes the check's mark and the fetch's moment away. A
-   start cut short is taken up where it was left. It is refused while an
-   earlier restore's replaced datasets are kept unconfirmed.
+   fetched dataset the check marked to what it marked -- the snapshot of its
+   GUID, and nothing received onto it since; it gives each marked one the
+   live dataset's own properties, renames the live one to
+   `<pool>/atomos-replaced/<name>`, never mounted (`canmount=off`), the
+   fetched one into its place, and records it in place on the pool
+   (`atomos:restore-placed`, `<order> <moment> <name>...`). Each dataset it
+   did not mark stays as it is, said with the check's reason, and **the
+   order stays pending for it** (the coordinator's ruling 5 of 2026-12-30):
+   the services of the datasets in place start now, and at the next start
+   the release keeps what was fetched for a dataset whose read was stopped
+   and takes away one the check refused, the fetch fetches what is left as
+   of the moment the others are in place -- the pool restored to one moment
+   --, the check reads it, and the start after puts it in place. Status says
+   which datasets the order waits for and why (`Restore pending`). Once
+   every dataset is in place it records the order carried out on the pool
+   (`atomos:restored`), and only after that takes the check's mark, the
+   fetch's moment and its records away. A start cut short is taken up where
+   it was left. It is refused while an earlier restore's replaced datasets
+   are kept unconfirmed. A dataset the hub sends altered at every fetch
+   holds its order pending for good, said at every start: a person orders
+   the restore of another moment, or none.
 
 **The pool's key waits for the restore's own result.** The key's unit is
 ordered after the restore's, but systemd 257 may count `restore-a-pool`
@@ -406,8 +506,12 @@ steps is one ZFS command, done whole or not at all, and the next start runs
 the restore again from its beginning:
 - *stopped before the order is recorded*: every step it took stays, and
   the next start takes it up there -- a dataset already in place is not
-  moved again, one moved aside is made unmountable if the stop came before
-  that, the others are moved -- and records the order then;
+  moved again (recorded in place, or, where the stop came before its
+  record, known by the live one moved aside and its snapshot's GUID -- a
+  GUID alone is no proof, as the dataset the backup was taken of holds the
+  snapshot too), one moved aside is made unmountable if the
+  stop came before that, the others are moved -- and records the order
+  then;
 - *stopped once the order is recorded*: the order is carried out. Whether
   it is, is read from the record alone; the check's mark it had not yet
   taken away is read only once a later order is pending, whose order it
@@ -571,9 +675,18 @@ many objects a dataset holds, each one's size to the block, and which
 changed between two snapshots, never a file's name, data or attributes; and
 send a machine fetching its backup something else -- which reaches that
 machine's kernel's `zfs receive`. It cannot read a backup. It cannot alter one
-unnoticed where the check reads it: a stream altered on its way is refused
-by `zfs receive`, and a block altered in what the hub keeps fails its MAC
-when the check reads it with the pool's key. **It cannot hand an older
+unnoticed where the check reads it: `zfs receive` refuses a stream whose
+checksums do not hold, but those checksums are unkeyed (Fletcher-4), and a
+raw receive checks no block's MAC, so a hub that alters a block and
+recomputes them gets it received -- and that block, as any altered in what
+the hub keeps, fails its MAC when the check reads it with the pool's key,
+which is why the check reads every block that holds data. It cannot make a
+machine's kernel read a block device of its own bytes: what the restore
+receives lies below a staging with `volmode=none`, which no backup account
+may change, and a volume, a descendant or a dataset in the clear is
+destroyed whole by the fetch before the check sees it -- the check refuses a
+volume and a dataset in the clear of its own, and judges no descendant,
+which the fetch has taken away by then (attack-r5-2). **It cannot hand an older
 backup back as a newer one**: a snapshot's name and the GUID a raw stream
 carries are the hub's word, which no MAC covers -- a hub can rename its
 copy of an earlier snapshot to a later one's name, whose GUID a bookmark of
@@ -594,10 +707,8 @@ says how many snapshots behind the newest bookmark it is. A pool made
 anew, which keeps no bookmark, cannot tell: its fetch says the moment is
 unconfirmed.
 What the restore replaced is kept until confirmed either way. A service
-that owns its dataset's root can, by racing the snapshot, give its own
-dataset a marker of a moment to come, which only makes that one dataset's
-replay pass where that service and the hub are both turned -- and such a
-service can spoil its own data anyway. atomos puts no validator of its own
+that owns its dataset's root cannot move the marker's directory away while
+its snapshot is taken: the directory is immutable. atomos puts no validator of its own
 in front of `zfs receive` (Q-454).
 
 ## Tests
@@ -728,7 +839,9 @@ on from, pulls it whole as a generation of its own and lists it as the
 newest, and the machine's own bookmarks, the chain a fetch takes its
 newest by, confirm it: its marker alone tells). A fetch counts as the
 moment taken or a later one by the order of the machine's bookmarks, never
-by the names. On a hub, per
+by the names. `backup:headroom/<pool>`: each dataset backed
+up bounded by a quota that leaves the pool `HEADROOM` free (broken by taking
+the first one's away, mended by the delegation's start). On a hub, per
 machine: `backup:append_only/<machine>`, its receiving account's powers on
 its part alone, without `receive` whole or `destroy`, the part read-only,
 and a rollback by that account to the newest snapshot it received refused by
@@ -754,7 +867,8 @@ day it received it last and fails nothing. It prints a line of each dataset
 listed and of each kept, which the scenario below reads (broken by setting
 the time each was received to the epoch's first second, and back); and `backup:thinned/<pool>`, the thinning run on a
 part of the claim's own below the received backups, named as no machine can
-be (`atomos_thinning`) -- an earlier generation and the current one, a
+be (`atomos_thinning`) -- an earlier generation and the current one, each
+sealed as a pull leaves it, encrypted under a raw key of its own, a
 snapshot each, received at the epoch's first second, and before the current
 one's another with no received time, each generation and the current one's
 snapshots named against the order they were made in -- removing the earlier whole, keeping
@@ -878,17 +992,80 @@ the next start says the order is in place (REQ-OBSERVE-391):
   records into the program under the same stop right before the record:
   the mark is gone and nothing recorded, and the image's restore, run again
   as it is, waits for a check each time.
-- `a_check_stopped_while_its_snapshot_is_mounted_leaves_no_key_that_stops_the_next`:
-  the hub's newest fetched by the fetch's own unit, then the image's own
-  check run by its unit -- a drop-in laying the program with a wait written
-  right after its first mount -- and stopped there by `systemctl stop`: the
-  snapshot is mounted in the check's own mount namespace and not in the
-  machine's, OpenZFS refuses root to let its key go while it stands
-  (`is busy`), and the stop ends the check by `SIGKILL`, the key left
-  loaded. The image's check run next says it let that key go, reads every
-  dataset whole, and leaves no key loaded below the staging. The breaker,
-  after the same stop, runs the image's program without that first step:
-  it fails at its load, `Key already loaded`.
+- `a_slow_dataset_is_read_beside_the_others_says_how_far_it_is_and_a_check_stopped_reading_it_leaves_no_key_that_stops_the_next`:
+  `srv` holding 1 GiB that compresses to little, backed up and fetched;
+  the check's unit has no start timeout. The image's own check run by its
+  unit, held to a thousandth of a processor by its cgroup's `cpu.max`:
+  `notes` and `ledger` are read whole while `srv` is still read, and after
+  a minute the check says how far it is with `srv`; it is stopped there by
+  `systemctl stop`: the snapshot is mounted in the check's own mount
+  namespace and not in the machine's, OpenZFS refuses root to let its key
+  go while it stands (`is busy`), and the stop ends the check by
+  `SIGKILL`, the key left loaded -- which OpenZFS will not load again
+  (`Key already loaded`), what a check that did not let go first would
+  meet. The image's check run next says it let that key go, reads every
+  dataset whole, and leaves no key loaded below the staging. Then the
+  order's check, given to the same unit by a drop-in with an order laid
+  beside it and slowed alike: it reads `notes` and `ledger` whole, stops
+  `srv`'s read once a minute passes, marks the two for the order alone,
+  says `srv` follows at a later start, refuses nothing, and ends well.
+- `a_service_that_fills_its_dataset_holds_back_its_own_marker_alone_and_two_that_fill_the_pool_every_snapshot`:
+  each dataset's quota as the delegation set it, above what it holds and no
+  higher than the pool's size less `HEADROOM`. `notes`' service fills its
+  dataset until ZFS refuses it (`Disk quota exceeded`), and the pool keeps
+  at least half the headroom free. The snapshot then takes every dataset at
+  one new moment and refuses `notes`' marker alone. Next, `ledger`'s service
+  fills what the pool has left until it is refused below its own quota (`No
+  space left on device`). The snapshot then takes nothing (`out of space`),
+  every marker is said unwritten, and the newest snapshot stays the one
+  before.
+- `a_check_reads_only_what_is_allocated_and_refuses_one_dataset_alone_beside_two_whole_ones`:
+  each dataset's root given to an account of no power, as a service owns
+  its own; that account gives files the sizes 1 PiB and `MAX_LFS_FILESIZE`
+  and writes nothing into them, fills `ledger` to a quota root set, and
+  tries to rename, replace, write into and take away each marker's
+  directory as the machine started, snapshotted, fetched and checked --
+  refused each time (`EPERM`, `EACCES`). The snapshot run says `ledger`'s
+  marker could not be written and fails; the check reads `srv` and `notes`
+  whole within two minutes, fewer bytes of data than the pool holds, and
+  refuses `ledger` alone for its marker. The breaker sends `srv` back with
+  one block of its data altered and every checksum of the stream written
+  anew: `zfs receive` takes it, the check refuses it, not whole; and then
+  with the spill block of a link whose target of 2999 bytes fits no dnode
+  altered alike, refused the same, as the check reads each link's target.
+- `a_volume_or_a_descendant_received_below_the_staging_reaches_no_device_and_the_next_fetch_is_whole`:
+  a volume holding a partition table and a dataset in the clear with a
+  child, sent as a hub may send them and received below the staging by
+  the restore's account: the volume's `volmode` is `none`, inherited from
+  the staging, and the kernel makes no block device of it; the child is
+  mounted nowhere; the check refuses the volume for its kind and the tree
+  for its encryption; the next fetch takes everything away and fetches
+  what the hub holds, read whole. The breaker: the staging's `volmode` left
+  to the pool's, and the same volume is a device udev names.
+- `a_hub_receives_a_volume_as_no_device_and_its_thinning_takes_away_what_a_pull_refused`
+  (`backed_up_hub`): the hub's half, on a real `keeper` tested by `atomos
+  test` beside `files`, by four tests of the hub's own that its daemon runs
+  as root -- the hub takes no root shell. A volume made with a partition
+  table and sent with its `volmode=full` (`zfs send -p`) is received by the
+  account the hub pulls `files` as, below `files`' part of what the hub
+  received: its `volmode` is `none`, inherited from that tree, which the
+  account has no power to set, and the kernel adds no block device for it,
+  watched from before the receive. The breaker, a test of its own: the
+  received tree's `volmode` left to the pool's, and the same volume is a
+  device udev names, mended at once. And the thinning, run in a part of the
+  test's own named as no machine can be: a volume in a generation's place
+  and a descendant below a sealed generation are taken away, a dataset in
+  the clear too where the pool lets one be made, and the sealed generation
+  stays. The fourth test (attack-r28-2) checks what a captured machine's
+  streams could name, received by `files`' own account: a snapshot named
+  with a space, and descendants named `x <the hub's pool>` and `x -r`.
+  - Each is taken away by its full name.
+  - The thinning says `files`' part is not thinned whole, and its unit
+    fails.
+  - The hub's pool stands.
+  - A second part beside it, of sealed generations, is thinned as its
+    keeping says: its earlier generation and an older snapshot go, and its
+    newest stays.
 
 What of these the pool form's units say -- which order the fetch, the check
 and the restart started in, whether the restart's condition held, what the

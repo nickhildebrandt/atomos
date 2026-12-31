@@ -435,6 +435,11 @@ table! {
     /// where to look.
     BACKUP_RESTORE: Backup, "restore", None, Anyone, false,
         "Restore", "the hub's own status";
+    /// A dataset a restore order waits for, at a start that put the
+    /// pool's other datasets in place: why -- its check's reason, or its
+    /// read stopped to put the others in place first.
+    BACKUP_PENDING: Backup, "pending", Some("dataset"), Anyone, false,
+        "Restore pending", "the pool's records of its restore order (atomos:restore-placed, atomos:restore-refused)";
     /// The journal's shipping lag.
     BACKUP_JOURNAL: Backup, "journal", None, Root, false,
         "Journal shipping", "the agent's cursor";
