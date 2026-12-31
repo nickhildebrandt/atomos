@@ -439,13 +439,13 @@ const EVERY_AREA: &[(&str, &str, &str)] = &[
     (
         "backup",
         "reference.atomos.yaml backup:endpoint",
-        "pools.holds:311:13",
+        "pools.holds:315:13",
     ),
-    ("base", "reference.atomos.yaml base:firmware", "target:40:9"),
+    ("base", "reference.atomos.yaml base:firmware", "target:44:9"),
     (
         "boot",
         "reference.atomos.yaml boot:machine_id_kept",
-        "target:40:9",
+        "target:44:9",
     ),
     (
         "cryptography",
@@ -460,12 +460,12 @@ const EVERY_AREA: &[(&str, &str, &str)] = &[
     (
         "dns",
         "reference.atomos.yaml dns:the_machine_asks_itself",
-        "networks.role:126:11",
+        "networks.role:130:11",
     ),
     (
         "dyndns",
         "reference.atomos.yaml dyndns:reads/protocol",
-        "dyndns.dyndns2:258:12",
+        "dyndns.dyndns2:262:12",
     ),
     (
         "exhaustion",
@@ -475,22 +475,22 @@ const EVERY_AREA: &[(&str, &str, &str)] = &[
     (
         "files",
         "reference.atomos.yaml files:present/etc/motd",
-        "files.to:62:9",
+        "files.to:66:9",
     ),
     (
         "firewall",
         "reference.atomos.yaml firewall:routes/lan->fibre",
-        "firewall.routes.from:215:13",
+        "firewall.routes.from:219:13",
     ),
     (
         "hardening",
         "reference.atomos.yaml hardening:ip_forward",
-        "networks.role:126:11",
+        "networks.role:130:11",
     ),
     (
         "hardware",
         "reference.atomos.yaml hardware:intel_graphics/installed",
-        "hardware:190:12",
+        "hardware:194:12",
     ),
     (
         "identity",
@@ -500,12 +500,12 @@ const EVERY_AREA: &[(&str, &str, &str)] = &[
     (
         "image",
         "reference.atomos.yaml image:receiver_only_on_named_networks",
-        "updates.reachable_from:688:28",
+        "updates.reachable_from:692:28",
     ),
     (
         "ingress",
         "reference.atomos.yaml ingress:verdicts",
-        "networks.role:126:11",
+        "networks.role:130:11",
     ),
     (
         "isolation",
@@ -525,7 +525,7 @@ const EVERY_AREA: &[(&str, &str, &str)] = &[
     (
         "kiosk",
         "reference.atomos.yaml kiosk:shows",
-        "kiosk.url:390:8",
+        "kiosk.url:394:8",
     ),
     (
         "links",
@@ -535,32 +535,32 @@ const EVERY_AREA: &[(&str, &str, &str)] = &[
     (
         "media",
         "reference.atomos.yaml media:sound/starts_for_a_person/ada",
-        "hardware:190:28",
+        "hardware:194:28",
     ),
     (
         "memory",
         "reference.atomos.yaml memory:logins/bounded",
-        "kiosk:388:3",
+        "kiosk:392:3",
     ),
     (
         "mounts",
         "reference.atomos.yaml mounts:mounted/var/lib/cache",
-        "mounts.path:319:11",
+        "mounts.path:323:11",
     ),
     (
         "networks",
         "reference.atomos.yaml networks:backend",
-        "networks.network:124:14",
+        "networks.network:128:14",
     ),
     (
         "output",
         "reference.atomos.yaml output:built/uki",
-        "target:40:9",
+        "target:44:9",
     ),
     (
         "packages",
         "reference.atomos.yaml packages:installed/tcpdump",
-        "packages:54:5",
+        "packages:58:5",
     ),
     (
         "reflect",
@@ -575,22 +575,22 @@ const EVERY_AREA: &[(&str, &str, &str)] = &[
     (
         "sockets",
         "reference.atomos.yaml sockets:listeners_declared",
-        "networks.network:124:14",
+        "networks.network:128:14",
     ),
     (
         "ssh",
         "reference.atomos.yaml ssh:reachable/lan",
-        "ssh.reachable_from:244:20",
+        "ssh.reachable_from:248:20",
     ),
     (
         "state",
         "reference.atomos.yaml state:outlived/var/lib/kea",
-        "pools.name:274:11",
+        "pools.name:278:11",
     ),
     (
         "storage",
         "reference.atomos.yaml storage:imported/system",
-        "pools.name:274:11",
+        "pools.name:278:11",
     ),
     (
         "system",
@@ -600,7 +600,7 @@ const EVERY_AREA: &[(&str, &str, &str)] = &[
     (
         "target",
         "reference.atomos.yaml target:recorded",
-        "target:40:9",
+        "target:44:9",
     ),
     (
         "telemetry",
@@ -610,7 +610,7 @@ const EVERY_AREA: &[(&str, &str, &str)] = &[
     (
         "tests",
         "reference.atomos.yaml tests:nightly-check",
-        "tests.command:413:14",
+        "tests.command:417:14",
     ),
     (
         "time",
@@ -620,22 +620,22 @@ const EVERY_AREA: &[(&str, &str, &str)] = &[
     (
         "traffic",
         "reference.atomos.yaml traffic:encrypted",
-        "networks.network:124:14",
+        "networks.network:128:14",
     ),
     (
         "updates",
         "reference.atomos.yaml updates:slot",
-        "target:40:9",
+        "target:44:9",
     ),
     (
         "users",
         "reference.atomos.yaml users:exists/ada",
-        "users.name:98:11",
+        "users.name:102:11",
     ),
     (
         "vault",
         "reference.atomos.yaml vault:held_open/passphrase",
-        "vault.unlock:269:11",
+        "vault.unlock:273:11",
     ),
     (
         "wireguard",

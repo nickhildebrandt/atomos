@@ -486,6 +486,10 @@ enum Delivered {
 /// configuration as assembled.
 fn delivered(config: Option<&Path>, output: &Output) -> Result<Delivered, Error> {
     let named = reading::places(config)?;
+    // Read as every command but the build's reads, a variable's command run
+    // by none (R139-7): a value not had is never written onto a medium or a
+    // disk, and is refused, naming the variable and the build that runs it.
+    reading::valued(reading::filled_of(&named)?)?;
     let Some(Place::Machine { project, .. }) = named.first() else {
         anyhow::bail!(
             "{} is no machine of a project: an installer medium is a project's, carrying every \
@@ -940,6 +944,48 @@ mod tests {
         // The project's medium, of the desk too.
         let said = refused(super::delivered(Some(&project), &output).map(|_| ()));
         assert!(said.contains("colour"), "{said}");
+    }
+
+    /// Verifies: REQ-CONFIG-724. Technique: a virtual machine whose
+    /// description is a command's value, its disk and its project's medium
+    /// asked for. Oracle: the review of 2026-12-31, finding 6 -- `installer
+    /// write` runs no variable's command, and refuses a value it does not
+    /// have before anything is written, naming the variable and `atomos
+    /// build`.
+    #[test]
+    fn a_value_not_run_is_refused_before_a_medium_or_a_disk_is_written() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let at = directory.path();
+        let project = at.join("atomos.project.yaml");
+        std::fs::write(
+            &project,
+            "name: office\nsites:\n  - name: berlin\n    timezone: Europe/Berlin\nmachines:\n  \
+             - name: vm\n    instances: one\n",
+        )
+        .expect("a project");
+        std::fs::write(at.join("vm.atomos.yaml"), "target: vm\n").expect("a machine");
+        atomos_config::recommended::write(at).expect("its choices written");
+        let vm = at.join("vm.atomos.yaml");
+        let ran = at.join("ran");
+        let text = std::fs::read_to_string(&vm).expect("the machine");
+        std::fs::write(
+            &vm,
+            format!(
+                "{text}variables:\n  - name: seat\n    command: [/usr/bin/touch, {}]\n\
+                 description: ${{seat}}\n",
+                ran.display()
+            ),
+        )
+        .expect("its variable");
+        let output = Output::new(false);
+        for named in [&vm, &project] {
+            let said = refused(super::delivered(Some(named), &output).map(|_| ()));
+            assert!(
+                said.contains("the variable \"seat\"") && said.contains("`atomos build` runs"),
+                "{said}"
+            );
+        }
+        assert!(!ran.exists(), "no command ran");
     }
 
     #[test]

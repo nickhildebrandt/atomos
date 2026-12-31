@@ -782,6 +782,11 @@ entries! {
     /// against none: `atomos vault init` makes one.
     NO_VAULT_TO_CHECK_AGAINST = "no-vault-to-check-against", Build, Information, Configuration, None,
         "The secrets' names are checked against no vault";
+    /// A check of a reading that builds no image whose place holds the
+    /// value of a variable whose command it did not run (R139-7): judged
+    /// by the build, which runs it.
+    WAITS_FOR_THE_BUILD = "waits-for-the-build", Build, Information, Configuration, None,
+        "A check waits for a command's value the build runs";
     /// A directory a killed build left beside the build sandbox, which this
     /// build could not take away: files under subordinate ids, which only
     /// the package path's sandbox removes, where that sandbox cannot run --

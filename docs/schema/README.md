@@ -302,12 +302,14 @@ variable's `value`, or a command's YAML read with `parse: yaml`.
 | Be looked up on `PATH` | A command is named by its absolute path — `/usr/bin/git`, not `git` — so which program ran does not depend on the environment the build happened to have (§15.7) |
 | Reach a shell | A program and an explicit argument list, however long. No `sh -c`, no string that gets split |
 | Run on the target | Nothing is resolved at boot. A machine whose configuration depended on what the network was doing that morning is a machine nobody can reason about |
+| Run outside a build | Only a command that builds an image -- `atomos build`, `test`, `install`, `publish` -- runs a `command`. `atomos validate`, `atomos diff`, `atomos doc` and an editor say it as a command's value not run here, and a check that refuses its stand-in waits for the build (R139-7): in a project several administrators share, a `command` one writes would otherwise run with another's rights at their next check. `atomos lock update` runs one only for a value it fetches with, and fetches with none a configuration gives: it takes each command's value from the project's newest finished record the cache keeps, or the one `--from-record` names, and refuses one that record does not hold as declared now, naming `atomos build` |
 
 ### Where the values are recorded
 
 In the build log and the build manifest, by name, value and source --
 `atomos validate` prints them in its Variables section, the project's and the
-machine's, and `atomos build` prints and records them. A command's output is
+machine's, a command's as not run here, and `atomos build` prints and
+records them. A command's output is
 an **input**, recorded like a package version, and not a third exception to
 byte identity (§13).
 

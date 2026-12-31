@@ -15,7 +15,10 @@ variables:
     # The value itself: any YAML value, but null. One of value, file or command.
     value: 2.4.1
   - name: revision
-    # A program by its absolute path and its arguments, run on the build machine.
+    # A program by its absolute path and its arguments, run on the build machine
+    # by the commands that build an image alone -- build, test, install and
+    # publish; every other command, validate among them, runs none and says the
+    # value as a command's, not run here.
     command: [/usr/bin/printf, "%s", "85b6c9c"]
     # Where the program runs. Default: this file's own directory.
     working_directory: .
@@ -25,8 +28,9 @@ variables:
     # A file on the build machine, relative to this file, read as text.
     file: motd
   - name: speaks
-    command: [/usr/bin/printf, '["http/8080"]']
-    # `yaml`: the output read as YAML, a table or a list. Default: text.
+    file: speaks.yaml
+    # `yaml`: the file or a command's output read as YAML, a table or a list.
+    # Default: text.
     parse: yaml
 
 # For a human reader, on one line: the machine's name for a person,

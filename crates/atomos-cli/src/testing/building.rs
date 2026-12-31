@@ -172,6 +172,8 @@ fn prober_inputs(lock: &Path) -> crate::program::Inputs<'_> {
         fresh: false,
         record: None,
         lock: crate::lock::Taken::Own(lock),
+        // atomos's own configuration, which names no command.
+        commands: crate::reading::NOT_RUNNING,
     }
 }
 

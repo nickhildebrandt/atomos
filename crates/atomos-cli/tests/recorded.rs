@@ -4,11 +4,13 @@
 //! build's record (Q-328) is refused before anything is fetched where the
 //! record is none, another atomos built it, or the configuration is not the
 //! one it is of. What it takes of the archive is the engine's, tested there
-//! against snapshot.debian.org's fixtures.
+//! against snapshot.debian.org's fixtures. And `atomos lock update`, which
+//! takes a variable's command's value from a record of the project's builds
+//! and runs no such command (D-20261230-0800).
 
 #[expect(
     dead_code,
-    reason = "the project directory alone: this target runs nothing through `run`"
+    reason = "the project directory and the stand-in programs alone: this target runs nothing through `run`"
 )]
 mod common;
 
@@ -102,6 +104,208 @@ fn recorded_with(
 
 fn build(at: &Path, arguments: &[&str]) -> (bool, String) {
     build_with(at, &[], arguments)
+}
+
+/// The record at `record` in `at` registered as a root of the cache `cache`
+/// in `at`, of the project in `at`, as its build registers one -- written
+/// at `written`.
+fn registered_as_a_root(at: &Path, record: &str, written: std::time::SystemTime) {
+    let path = at.join(record);
+    std::fs::File::options()
+        .write(true)
+        .open(&path)
+        .and_then(|file| file.set_modified(written))
+        .expect("its moment");
+    let identity = atomos_cache::roots::Identity::of(&path).expect("read");
+    held_as_a_root(at, atomos_cache::roots::Anchor::File(path), Some(identity));
+}
+
+/// A root of the cache `cache` in `at`, of the project in `at`, held by
+/// `anchor`.
+fn held_as_a_root(
+    at: &Path,
+    anchor: atomos_cache::roots::Anchor,
+    identity: Option<atomos_cache::roots::Identity>,
+) {
+    let project = std::fs::canonicalize(at.join("atomos.project.yaml")).expect("the project");
+    atomos_cache::roots::Roots::of(&at.join("cache"))
+        .register(
+            &atomos_cache::roots::Root {
+                anchor,
+                identity,
+                project: Some(atomos_cache::roots::Project {
+                    file: project,
+                    name: "office".to_owned(),
+                }),
+                references: std::collections::BTreeSet::new(),
+            },
+            atomos_cache::roots::Registration::Replacing,
+        )
+        .expect("kept");
+}
+
+/// `atomos lock update` of the project in `at`, its cache `cache` in it,
+/// given `arguments` too: every program its modules may run, and the init
+/// not there, so that a raise that read its project stops before it
+/// fetches.
+fn raised(at: &Path, arguments: &[&str]) -> (bool, String) {
+    let programs = common::stand_ins_but(at, &["atomos-init"]);
+    let produced = common::atomos()
+        .env(
+            "ATOMOS_ADMIN_KEY",
+            concat!(
+                env!("CARGO_TARGET_TMPDIR"),
+                "/recorded-administrator/id_atomos"
+            ),
+        )
+        .args(["--yes", "lock", "update", "--cache", "cache"])
+        .args(["--programs", programs.as_str()])
+        .args(arguments)
+        .current_dir(at)
+        .timeout(Timeout::Start)
+        .output()
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let mut said = String::from_utf8_lossy(&produced.stdout).into_owned();
+    said.push_str(&String::from_utf8_lossy(&produced.stderr));
+    (produced.status.success(), said)
+}
+
+/// That no variable's command of [`of_commands_that_cannot_run`] ran in
+/// what `said` says: one that ran failed, and said so.
+fn no_command_said_it_ran(said: &str) {
+    for name in ["branch", "revision", "seat"] {
+        assert!(
+            !said.contains(&format!("the variable \"{name}\" runs {NO_PROGRAM}")),
+            "{name} ran: {said}"
+        );
+    }
+}
+
+/// Verifies: REQ-CONFIG-724. Technique: a project whose variables are
+/// all literals, beside a record of it that is no record, the newest the
+/// cache keeps, and named by `--from-record`. Oracle: the review of
+/// 2026-12-31, finding 1 -- a raise looks for a record only where a
+/// variable is a command's: it neither reads nor names one here, and goes
+/// on to its builds.
+#[test]
+fn a_raise_of_a_project_of_no_command_reads_no_record() {
+    let at = project_of("literal", &["gw"]);
+    std::fs::write(at.join("gw.manifest.json"), "{}").expect("no record");
+    registered_as_a_root(&at, "gw.manifest.json", std::time::SystemTime::now());
+    for arguments in [&[][..], &["--from-record", "gw.manifest.json"][..]] {
+        let (ok, said) = raised(&at, arguments);
+        assert!(!ok, "{said}");
+        assert!(
+            !said.contains("gw.manifest.json") && !said.contains("from the record"),
+            "no record read for {arguments:?}: {said}"
+        );
+        assert!(said.contains("atomos-init"), "on to its builds: {said}");
+    }
+}
+
+/// Verifies: REQ-CONFIG-724. Technique: partition over the records the
+/// cache keeps of the project's builds -- none; an older one whose
+/// `revision` was another command's and the newest, both of another atomos
+/// of no commit, as the cache finds them, beside a root of the project held by a name; the older named by
+/// `--from-record`, and one named there that is not there; a machine's
+/// file that does not read. Oracle: the
+/// coordinator's ruling of 2026-12-30 15:35 (D-20261230-0800) -- a raise
+/// runs no variable's command (each would fail, and say so): with no
+/// record it is refused before anything is made, naming `atomos build`; it
+/// takes each command's value from the newest record, naming it and its
+/// time, and goes on to its builds; a record older than the variable's
+/// declaration is refused, naming `atomos build`, and one that is not
+/// there naming it; any other refusal is said as it is.
+#[test]
+fn a_raise_takes_each_command_s_value_from_the_newest_record_and_runs_none() {
+    let at = of_commands_that_cannot_run("raise");
+    let (ok, said) = raised(&at, &[]);
+    assert!(!ok, "{said}");
+    assert!(
+        said.contains("keeps no finished record of its builds")
+            && said.contains("`atomos build` runs it"),
+        "{said}"
+    );
+    no_command_said_it_ran(&said);
+    assert!(!at.join("cache/lock").exists(), "nothing was made: {said}");
+    // Records of another atomos, of no commit: a raise takes a command's
+    // value of whichever atomos wrote the record, and nothing else of it.
+    let another_atomos = ("0.0.1", None);
+    let older = its_variables(RELEASE)
+        .into_iter()
+        .map(|variable| atomos_engine::manifest::Variable {
+            from: variable.from.replace("rev-parse HEAD", "describe"),
+            ..variable
+        })
+        .collect();
+    recorded_with(&at, another_atomos, older);
+    // Copied, as the newer record is written over the name next.
+    std::fs::copy(at.join("gw.manifest.json"), at.join("older.manifest.json")).expect("copied");
+    registered_as_a_root(
+        &at,
+        "older.manifest.json",
+        std::time::SystemTime::UNIX_EPOCH,
+    );
+    recorded_with(&at, another_atomos, its_variables(RELEASE));
+    registered_as_a_root(&at, "gw.manifest.json", std::time::SystemTime::now());
+    // A root of the project held by a name is no record of its builds.
+    held_as_a_root(
+        &at,
+        atomos_cache::roots::Anchor::Named("scan".to_owned()),
+        None,
+    );
+    let (ok, said) = raised(&at, &[]);
+    assert!(!ok, "{said}");
+    assert!(
+        said.contains("a variable's command takes its value from the record ")
+            && said.contains("gw.manifest.json, built 2026-12-09"),
+        "the newest record, named with its time: {said}"
+    );
+    assert!(
+        !said.contains("none holds a value of it"),
+        "every value taken: {said}"
+    );
+    no_command_said_it_ran(&said);
+    let (ok, said) = raised(&at, &["--from-record", "older.manifest.json"]);
+    assert!(!ok, "{said}");
+    assert!(
+        said.contains("from the record older.manifest.json, built ")
+            && said.contains("the variable \"revision\" is filled from")
+            && said.contains("`atomos build` runs it"),
+        "a record older than the variable's declaration: {said}"
+    );
+    no_command_said_it_ran(&said);
+    // A record named that is not there, refused naming it.
+    let (ok, said) = raised(&at, &["--from-record", "absent.manifest.json"]);
+    assert!(!ok, "{said}");
+    assert!(
+        said.contains("reading the record absent.manifest.json"),
+        "{said}"
+    );
+    no_command_said_it_ran(&said);
+    // A machine's file that does not read is refused as it is.
+    let machine = at.join("gw.atomos.yaml");
+    let text = std::fs::read_to_string(&machine).expect("the machine's file");
+    std::fs::write(&machine, format!("{text}nonsense: [\n")).expect("written");
+    let (ok, said) = raised(&at, &[]);
+    assert!(!ok, "{said}");
+    assert!(
+        said.contains("gw.atomos.yaml") && !said.contains("a raise runs no variable's command"),
+        "the machine's own refusal: {said}"
+    );
+    no_command_said_it_ran(&said);
+    // And one that is not there, as the first reading of the machines'
+    // files refuses it.
+    std::fs::remove_file(&machine).expect("removed");
+    let (ok, said) = raised(&at, &[]);
+    assert!(!ok, "{said}");
+    assert!(
+        said.contains("gw.atomos.yaml")
+            && said.contains("is described in no file that reads")
+            && !said.contains("a raise runs no variable's command"),
+        "the project's refusal of the machine's file: {said}"
+    );
+    no_command_said_it_ran(&said);
 }
 
 /// [`build`], atomos given `options` before its command.

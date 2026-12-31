@@ -85,6 +85,11 @@ use self::link::Link;
 use self::store::{Hop, Store};
 use crate::{install, reading, vault};
 
+/// The refusal of what names no machine of a project, with or without an
+/// image built already: a version is published to one.
+const NO_MACHINE_OF_A_PROJECT: &str =
+    "a version is published to a machine of a project: name the machine's file";
+
 /// How long a hop is waited for, and how often the machine is asked.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Patience {
@@ -117,13 +122,31 @@ impl Patience {
 /// # Errors
 ///
 /// As [`published`].
+#[expect(
+    clippy::disallowed_methods,
+    reason = "atomos publish builds the image it publishes: its reading takes the build's grant (R139-7)"
+)]
 pub(crate) fn command(
     arguments: &crate::command_line::arguments::PublishArguments,
     yes: bool,
     output: &Output,
 ) -> Result<(), Error> {
     let following = following(arguments.following.as_deref())?;
-    let places = reading::places(arguments.config.as_deref())?;
+    // Whoever builds an image runs the commands its variables name: the
+    // grant is taken before the project is read (R139-7). An image given
+    // is built already: its project is read with the values its record
+    // names, and runs none.
+    let places = match arguments.image.as_deref() {
+        Some(uki) => {
+            install::finished::places_of_the_image(arguments.config.as_deref(), uki, |_| {
+                anyhow::anyhow!(NO_MACHINE_OF_A_PROJECT)
+            })?
+        }
+        None => reading::places_with(
+            arguments.config.as_deref(),
+            crate::build::granted(crate::build::Building::Publish),
+        )?,
+    };
     let [place] = places.as_slice() else {
         anyhow::bail!(
             "a version is published to one machine, and this names {}: name the machine",
@@ -131,7 +154,7 @@ pub(crate) fn command(
         );
     };
     let reading::Place::Machine { project, name, .. } = place else {
-        anyhow::bail!("a version is published to a machine of a project: name the machine's file");
+        anyhow::bail!(NO_MACHINE_OF_A_PROJECT);
     };
     // Its settings, held to it as every command that builds holds them,
     // before anybody is asked for a key or anything is written.
@@ -333,7 +356,7 @@ pub(crate) fn published(
     output: &Output,
 ) -> Result<String, Error> {
     let reading::Place::Machine { project, name, .. } = asked.place else {
-        anyhow::bail!("a version is published to a machine of a project: name the machine's file");
+        anyhow::bail!(NO_MACHINE_OF_A_PROJECT);
     };
     let project_name = project.project().name.value.clone();
     let administrator = signer(project, asked.key)?;
@@ -380,7 +403,12 @@ pub(crate) fn published(
             machine,
             building,
             yes,
-        } => install::image(*machine, building, *yes, output)?,
+        } => install::image(
+            *machine,
+            building,
+            (*yes, crate::build::Building::Publish),
+            output,
+        )?,
     };
     let uki = install::finished::verified(asked.place, &uki, output)?;
     let target = store.keep(&uki)?;

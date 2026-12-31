@@ -775,6 +775,10 @@ impl<'a> Building<'a> {
 /// file, its keys beside it, its route and summary -- into a directory of
 /// its own in the cache rather than beside it; beside the project's other
 /// machines, on a thread of its own with its `seat` in their run.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "atomos test builds each machine it boots with the build's grant (R139-7)"
+)]
 fn built_for_a_test(
     machine: Assigned<'_>,
     (asked, command): (Building<'_>, &crate::cache::Commanding),
@@ -807,7 +811,7 @@ fn built_for_a_test(
             },
             command,
         ),
-        Inputs::NOW,
+        Inputs::now(crate::build::granted(crate::build::Building::Test)),
         Wanted::ATest(asked.preview),
         (output, asked.asking),
         (Afterwards::Told, seat),

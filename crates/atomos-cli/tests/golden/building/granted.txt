@@ -1,0 +1,6 @@
+# The commands that build an image, given the build's grant to run each
+# command a variable names (R139-7). Every other verb runs none.
+atomos build
+atomos test
+atomos install
+atomos publish

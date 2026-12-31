@@ -1373,6 +1373,7 @@ fn a_build_that_installs_nothing_or_from_a_record_takes_no_lock_list_s_state() {
         commit: None,
         toolchain: None,
         configuration: "gw".to_owned(),
+        built: "2026-12-09T00:00:00Z".to_owned(),
         archive: None,
         variables: Vec::new(),
         steps: Vec::new(),

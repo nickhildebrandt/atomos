@@ -46,6 +46,43 @@ pub(super) fn not_built_by_root(given: Option<&Path>, root: bool) -> Result<(), 
     Ok(())
 }
 
+/// The machines `config` names, read for the finished build at `uki`, which
+/// `install --image` lays and `publish --image` pushes: with the values its
+/// build had, as the record beside it names them -- a build from a record
+/// (Q-328) runs no variable's command, and nothing here is built (R139-7,
+/// the coordinator's ruling 1 of 2026-12-31 on the review's decision 2).
+/// The build itself is held to that record before anything is written
+/// ([`verified`]). What `config` names that is no machine of a project is
+/// refused first, by `alone`, in the words of the command asked.
+///
+/// # Errors
+///
+/// What `config` names is no machine of a project, as `alone` says it; no
+/// record beside the image, or one that is none; and as
+/// [`reading::located_from`], a variable the record does not hold as it is
+/// declared now among them.
+pub(crate) fn places_of_the_image(
+    config: Option<&Path>,
+    uki: &Path,
+    alone: impl FnOnce(&Path) -> Error,
+) -> Result<Vec<reading::Place>, Error> {
+    if let Some(file) = reading::alone_given(config)? {
+        return Err(alone(&file));
+    }
+    let record_at = uki.with_extension("manifest.json");
+    let record = std::fs::read_to_string(&record_at).with_context(|| {
+        format!(
+            "reading {}, the record its build wrote beside {}: an image built already is read \
+             with the values its build had",
+            record_at.display(),
+            uki.display()
+        )
+    })?;
+    let valued = atomos_engine::recorded::Valued::read(&record)
+        .with_context(|| format!("reading the record {}", record_at.display()))?;
+    Ok(reading::located_from(config, valued.variables, reading::NOT_RUNNING)?.places)
+}
+
 /// The finished build at `uki` held to its record and, where the project
 /// of `place` holds its db certificate, to it: the UKI to install from.
 ///
@@ -262,6 +299,49 @@ pub(crate) mod tests {
         );
         not_built_by_root(Some(Path::new("gw.efi")), true).expect("root, with a build");
         not_built_by_root(None, false).expect("a user, who may build");
+    }
+
+    /// Verifies: REQ-CONFIG-724. Technique: error guessing -- a machine of
+    /// a project given with an image no record lies beside, then one that
+    /// is no record, and a file that is no machine of a project. Oracle:
+    /// the interdiff review of 2026-12-31, findings 3 and 4 -- the missing
+    /// record is said in one sentence, spaced as written, and one that is
+    /// none naming it; what names no machine of a project is refused by the
+    /// command's own words, before any record is looked for.
+    #[test]
+    fn an_image_s_project_is_read_only_from_its_record_and_of_a_machine_of_a_project() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let at = directory.path();
+        laptop(at);
+        let uki = at.join("laptop.efi");
+        let alone = |file: &Path| anyhow::anyhow!("{} is no machine", file.display());
+        let machine = at.join("laptop.atomos.yaml");
+        let refused =
+            super::places_of_the_image(Some(&machine), &uki, alone).expect_err("no record");
+        assert_eq!(
+            refused.to_string(),
+            format!(
+                "reading {}, the record its build wrote beside {}: an image built already is \
+                 read with the values its build had",
+                at.join("laptop.manifest.json").display(),
+                uki.display()
+            )
+        );
+        let record = at.join("laptop.manifest.json");
+        std::fs::write(&record, "nonsense").expect("no record");
+        let refused = super::places_of_the_image(Some(&machine), &uki, alone).expect_err("none");
+        assert_eq!(
+            refused.to_string(),
+            format!("reading the record {}", record.display())
+        );
+        let image = at.join("laptop.img");
+        std::fs::write(&image, [0u8, 0xff, 0x51, 0x46, 0x49, 0xfb]).expect("an image");
+        let refused =
+            super::places_of_the_image(Some(&image), &uki, alone).expect_err("no machine");
+        assert_eq!(
+            refused.to_string(),
+            format!("{} is no machine", image.display())
+        );
     }
 
     /// The machine `laptop` of a project in `at`, the project's keys in
