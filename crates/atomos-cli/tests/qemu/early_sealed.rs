@@ -259,7 +259,7 @@ fn an_encrypted_first_pool_its_tpm_opens_starts_nothing_of_its_pool_or_vault_in_
     // no stand-in for Setup in it, as the test images a medium starts are;
     // on its disk laid out as `atomos test` lays a machine's whose vault
     // opens at boot (every installer refuses it), started into its own
-    // Setup entry, `@setup`, as a person chooses it in the boot menu
+    // Setup entry, as a person chooses it in the boot menu
     // (`atomos machine setup`'s start). Oracle: systemd's own words on the
     // console, read once its start has ended whole -- every target reached,
     // every unit skipped by its condition, every failure -- and Setup's
@@ -277,11 +277,29 @@ fn an_encrypted_first_pool_its_tpm_opens_starts_nothing_of_its_pool_or_vault_in_
         .unwrap_or_else(|why| panic!("the image made from it for a test: {why}")),
     );
     installed_on(&at, &started_from(&at), &alone);
-    // systemd-boot names a UKI's profile after the first by its `ID=`
-    // after an `@`, the UKI's file's name in small letters before it.
+    // A version's Setup has an entry file of its own beside its system
+    // entry (`atomos_image::entries`), named by the version the build
+    // recorded; its kernel's line names Setup's target, so a start into
+    // any other entry says so here, not as a halt.
+    let record = std::fs::read_to_string(output(&at, "manifest.json")).expect("the record");
+    let recorded = atomos_engine::manifest::version(&record)
+        .unwrap_or_else(|| panic!("a record that names its version: {record}"));
+    let version = atomos_image::entries::Version::new(&recorded).expect("a version");
+    let entry = atomos_image::entries::id(version, atomos_image::entries::Kind::Setup);
     let laid = atomos_image::read::image(&its_raw_disk(&at)).expect("the disk laid out");
-    let started = laid.started.expect("the disk starts a UKI");
-    let entry = format!("{}@setup", started.name.to_ascii_lowercase());
+    let setup = atomos_image::uki::carried_in(
+        &laid.uki,
+        atomos_image::uki::Section::Cmdline,
+        atomos_image::pcr::SETUP_PROFILE,
+    )
+    .expect("the Setup profile's kernel line");
+    let setup = String::from_utf8_lossy(setup);
+    assert!(
+        setup
+            .split_whitespace()
+            .any(|word| word == format!("systemd.unit={}", atomos_init::boot::SETUP_TARGET)),
+        "the Setup profile's kernel line names Setup's target: {setup}"
+    );
     let run = at.join("setup");
     std::fs::create_dir_all(&run).expect("a directory for the start");
     let firmware =
