@@ -82,7 +82,8 @@ use atomos_modulekit::step::Step;
 use atomos_node::program::MEMORY;
 use atomos_node::settings::{CREDENTIAL, FILE, PERSISTENT, Settings, VOLATILE};
 use atomos_program_manifest::{
-    Directories, Kind, Limits, Network, ProgramManifest, Recovery, Restart, Root, Shown, User,
+    ClockAccess, Directories, Kind, Limits, Network, ProgramManifest, Recovery, Restart, Root,
+    Shown, User,
 };
 use atomos_vault::CREDENTIAL_TABLES;
 
@@ -305,7 +306,7 @@ fn metrics_manifest() -> ProgramManifest {
 /// to connect to; the service its declared account's, no network of its
 /// own -- the connection is handed in --, of `/run` what it reads alone,
 /// read-only, and a minute at the most, as every unit of atomos's is under
-/// the baseline. In the agent's layer, as the shipper that asks it is: a
+/// the baseline; the clocks read where it reads them ([`Provider::reads_clocks`]). In the agent's layer, as the shipper that asks it is: a
 /// reading is to be answered while the workload is flooded.
 fn provided(provider: &Provider) -> Service {
     let mut program =
@@ -325,6 +326,9 @@ fn provided(provider: &Provider) -> Service {
             .collect(),
     );
     program.limits.time = Some("1min".to_owned());
+    if provider.reads_clocks {
+        program.clock = ClockAccess::Read;
+    }
     let mut service = Service::declared(program).in_layer(Layer::Agent);
     service.accepting = Some(Accepting {
         at: Address::Path {
@@ -556,7 +560,31 @@ impl Legacy for Telemetry {
 mod tests {
     use atomos_http::coding::Coding;
 
-    use super::{STORES, Store, own_coding};
+    use atomos_config::schema::telemetry::{BRAKE, PROVIDERS, SETS};
+    use atomos_program_manifest::ClockAccess;
+
+    use super::{STORES, Store, own_coding, provided};
+
+    /// A provider whose service reads whether the clock is set is let
+    /// read it -- the brake's metrics, whose `atomos-update brake metrics`
+    /// counts the windows by the clocks (`clock_adjtime`, refused by the
+    /// baseline's filter as SIGSYS without the grant) --, and no other is.
+    /// Technique: partition of the declared providers by
+    /// `reads_clocks`. Oracle: decision 0207 (the clock read where it is
+    /// needed, nowhere else) and the refusal cut 7's QEMU run met.
+    #[test]
+    fn a_provider_that_reads_the_clocks_is_let_read_them_and_no_other() {
+        assert_eq!([BRAKE.reads_clocks, SETS.reads_clocks], [true, false]);
+        for provider in PROVIDERS {
+            let clock = provided(&provider).program.clock;
+            assert_eq!(
+                clock == ClockAccess::Read,
+                provider.reads_clocks,
+                "{}: {clock:?}",
+                provider.unit
+            );
+        }
+    }
 
     /// The project's own stores are sent Zstandard, which each one's
     /// release decodes; a store whose release does not -- `VictoriaMetrics`

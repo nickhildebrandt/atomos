@@ -1591,6 +1591,7 @@ fn the_brake_s_unit_begins_and_raises_the_anchor_its_ledger_asks_for() {
         idle: atomos_testkit::timeout::Timeout::Answer.duration(),
         credentials: None,
         clocks: common::clocks(true),
+        boottime: atomos_update::braked::boottime,
         peak: common::held,
         wait_for_the_clock: common::never_waited,
         tpm: device,
