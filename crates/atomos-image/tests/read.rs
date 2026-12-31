@@ -109,6 +109,24 @@ fn patch(path: &Path, at: u64, bytes: &[u8]) {
     file.write_all(bytes).expect("written");
 }
 
+/// Where the EFI directory's entry lies in the ESP's root directory at
+/// `root`: after the volume's label, which the root names first
+/// (REQ-BOOT-241) and every reader passes over.
+fn efi_entry(raw: &Path, root: u64) -> u64 {
+    let label: [u8; 32] = peek(raw, root);
+    assert_eq!(
+        label[11], 0x08,
+        "the root's first entry is the volume's label"
+    );
+    let efi = root + 32;
+    assert_eq!(
+        &peek::<11>(raw, efi),
+        b"EFI        ",
+        "the root's entry after its label"
+    );
+    efi
+}
+
 /// What the file holds at `at`.
 fn peek<const N: usize>(path: &Path, at: u64) -> [u8; N] {
     use std::io::{Read as _, Seek as _, SeekFrom};
@@ -697,14 +715,10 @@ fn what_is_no_image_is_refused_by_what_it_lacks() {
     let tables =
         u64::from(boot[16]) * u64::from(u32::from_le_bytes(boot[36..40].try_into().expect("four")));
     let root = (esp + reserved + tables) * 512;
-    let mut entry: [u8; 32] = peek(&raw, root);
-    assert_eq!(
-        &entry[..11],
-        b"EFI        ",
-        "the root directory's first entry"
-    );
+    let efi_at = efi_entry(&raw, root);
+    let mut entry: [u8; 32] = peek(&raw, efi_at);
     entry[..11].copy_from_slice(b"LINUX      ");
-    patch(&raw, root, &entry);
+    patch(&raw, efi_at, &entry);
     says(&refused(&raw), "no EFI/BOOT/BOOTX64.EFI");
 }
 
@@ -1404,8 +1418,8 @@ fn a_directory_entry_is_found_by_its_name_kind_and_both_halves_of_its_cluster() 
     let raw = disk_file(at, Format::Raw, &uki);
     let volume = Volume::of(&raw);
     let root = volume.at(volume.root);
-    let efi: [u8; 32] = peek(&raw, root);
-    assert_eq!(&efi[..11], b"EFI        ", "the root's first entry");
+    let efi_at = efi_entry(&raw, root);
+    let efi: [u8; 32] = peek(&raw, efi_at);
     let free = (1..128)
         .map(|slot| root + slot * 32)
         .find(|entry| peek::<1>(&raw, *entry) == [0])
@@ -1414,14 +1428,14 @@ fn a_directory_entry_is_found_by_its_name_kind_and_both_halves_of_its_cluster() 
     let mut label = [0u8; 32];
     label[..11].copy_from_slice(b"EFI        ");
     label[11] = 0x08 | 0x10;
-    patch(&raw, root, &label);
+    patch(&raw, efi_at, &label);
     let read = read::image(&raw).expect("read");
     assert_eq!(differs(&read.uki, &uki), None);
 
     // The EFI directory moved to a cluster past 65 535, whose number is in
     // both halves of the entry's.
     let raw = disk_file(at, Format::Raw, &uki);
-    let mut efi: [u8; 32] = peek(&raw, root);
+    let mut efi: [u8; 32] = peek(&raw, efi_at);
     let was = first_of(&efi);
     let moved = 70_000u32;
     let directory: [u8; 4096] = peek(&raw, volume.at(was));
@@ -1431,7 +1445,7 @@ fn a_directory_entry_is_found_by_its_name_kind_and_both_halves_of_its_cluster() 
         .map(|half| u16::try_from(half).expect("sixteen bits").to_le_bytes());
     efi[20..22].copy_from_slice(&high);
     efi[26..28].copy_from_slice(&low);
-    patch(&raw, root, &efi);
+    patch(&raw, efi_at, &efi);
     let read = read::image(&raw).expect("read");
     assert_eq!(differs(&read.uki, &uki), None);
 }
