@@ -5503,7 +5503,7 @@ A panic is a defect of atomos: report it with the entry.
 
 ### What it says
 
-atomos-document-store, the person's document store, ended with a failure, for the reason the entry says: DBUS_SESSION_BUS_ADDRESS or XDG_RUNTIME_DIR is not set, the bus could not be reached, org.freedesktop.portal.Documents is held by another program or could not be taken, or the bus failed while it served. Until an app asks the bus for the store again, which starts it, no app is given a file through it.
+atomos-document-store, the person's document store, ended with a failure, for the reason the entry says: nothing names the session's bus -- neither DBUS_SESSION_BUS_ADDRESS nor the socket bus in XDG_RUNTIME_DIR --, DBUS_SESSION_BUS_ADDRESS holds no UTF-8 text, XDG_RUNTIME_DIR is not set though the bus is named, the bus could not be reached, org.freedesktop.portal.Documents is held by another program or could not be taken, or the bus failed while it served. Until an app asks the bus for the store again, which starts it, no app is given a file through it.
 
 ### What to do
 
@@ -5551,7 +5551,7 @@ Nothing.
 
 ### What it says
 
-The store tells each caller by the unit its process runs in, as the bus and the kernel say it (decisions 0216 and 0227), and refused a call whose caller it could not tell, for the reason the entry says: the bus did not say who it is, it runs as another user, where it runs could not be read, or it runs where apps run and as no app.
+The store tells each caller by the unit its process runs in, as the bus and the kernel say it (decisions 0216 and 0227), and refused a call whose caller it could not tell, for the reason the entry says: the bus did not say who it is, it runs as root or another user than the person the store serves, where it runs could not be read, or it runs where apps run and as no app.
 
 ### What to do
 
