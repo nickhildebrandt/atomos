@@ -24,10 +24,9 @@ one their source gives the person.
   list. With no such line, or with `subid: files`, the source is
   `/etc/subuid` and `/etc/subgid`. With `subid: sss` it is SSSD, which
   serves FreeIPA's ranges, and then `/etc/subuid` and `/etc/subgid` are not
-  read at all.
+  read at all. `grep -i '^subid:' /etc/nsswitch.conf` prints that line:
 
 ```text
-$ grep -i '^subid:' /etc/nsswitch.conf
 subid:          sss
 ```
 
@@ -62,12 +61,11 @@ The start is the next free block of the plan.
 
 ## Give a directory's accounts their ranges
 
-With FreeIPA, give each account its range in the directory, and name SSSD
-as the source on every build machine:
+With FreeIPA, give each account its range in the directory with
+`ipa subid-generate --owner <user>`, and name SSSD as the source on every
+build machine, the `subid:` line of `/etc/nsswitch.conf` reading:
 
 ```text
-$ ipa subid-generate --owner <user>
-# grep -i '^subid:' /etc/nsswitch.conf
 subid:          sss
 ```
 
@@ -89,13 +87,10 @@ grace:2147549184:65536
 
 ## Verify
 
-`getsubids` asks the source `newuidmap` asks, and lists each range with its
-start and its count:
+`getsubids <user>` and `getsubids -g <user>` ask the source `newuidmap`
+asks, and list each range with its start and its count, the same for both:
 
 ```text
-$ getsubids <user>
-0: <user> 2147483648 65536
-$ getsubids -g <user>
 0: <user> 2147483648 65536
 ```
 
