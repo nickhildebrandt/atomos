@@ -4,9 +4,10 @@
 //! identity by a serial number in place of a SipHash-128 of its bytes, the
 //! repaired `loca` drawn from the document's budget and each glyph's length
 //! read from its own data, the checked offsets, the values of `head` the
-//! specification rules out refused, the glyphs that break their table's rules
-//! drawn as nothing, every choice and every refusal said, and the absence of
-//! hinting are atomos's own.
+//! specification rules out refused, a Type 1 program's clear text held to
+//! what its reader holds, the glyphs that break their table's rules drawn as
+//! nothing, every choice and every refusal said, and the absence of hinting
+//! are atomos's own.
 //!
 //! A font program -- the bytes of a Type 1, CFF, TrueType or OpenType font
 //! (ISO 32000-2 section 9.9) -- read by `skrifa`, its glyphs drawn
@@ -28,13 +29,18 @@
 //! (<https://github.com/mozilla/pdf.js/issues/2537>)) --,
 //! and is refused where the length fits neither format, or where its long
 //! offsets cannot be rewritten; a `unitsPerEm` outside 16 to 16384 is
-//! refused, as FreeType refuses the face. A refused program's font is
-//! substituted. Each TrueType glyph is judged once, as its program is read,
-//! and one that breaks its table's rules is drawn as nothing ([`glyf`]).
+//! refused, as FreeType refuses the face. A Type 1 program whose clear
+//! text holds a value its reader cannot hold is refused before the reader
+//! is given it ([`cleartext`]). A refused program's font is substituted.
+//! Each TrueType glyph is judged once, as its program is read, and one that
+//! breaks its table's rules is drawn as nothing ([`glyf`]). No glyph is
+//! hinted, a program FreeType names hint-reliant neither: its instructions
+//! are never run.
 //! Every repair, every glyph left out, and every glyph `skrifa` cannot
 //! prepare or breaks off is said ([`DiagnosticSink`]); a program names a
 //! few glyphs of each kind and counts the rest ([`MOST_GLYPHS_SAID`]).
 
+mod cleartext;
 mod glyf;
 mod pen;
 
@@ -87,8 +93,15 @@ pub(crate) struct Program {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Judged {
     /// It keeps the table's rules -- or is left to `skrifa`, which judges
-    /// it as it draws --, its components nesting this deep below it.
-    Keeps(usize),
+    /// it as it draws --, its components nesting `depth` deep below it and
+    /// drawing it reading `records` component records through every level.
+    Keeps {
+        /// How deep its components nest below it.
+        depth: usize,
+        /// The component records drawing it reads, its own and its
+        /// components' through every level.
+        records: usize,
+    },
     /// The first rule of the table it or a component of it breaks: it is
     /// drawn as nothing.
     Breaks(glyf::Fault),
@@ -109,9 +122,12 @@ enum Judging {
 /// A composite glyph whose components are being judged.
 struct Frame {
     glyph: usize,
-    components: Vec<u16>,
+    components: Vec<u32>,
     next: usize,
     depth: usize,
+    /// The records drawing it reads so far: its own, and its judged
+    /// components'.
+    records: usize,
 }
 
 /// The most glyphs of one program each kind of diagnostic says one by one:
@@ -162,12 +178,18 @@ const FEWEST_UNITS_PER_EM: u16 = 16;
 /// The most units to the em `head` may give.
 const MOST_UNITS_PER_EM: u16 = 16384;
 
-/// The most components one composite glyph's walk collects:
-/// `read-fonts`'s bound on a composite's components, past which `skrifa`
-/// draws no such glyph (said, [`FontProgram::outline`]); the walk stops
-/// there, so that a composite of millions of records costs no more to
-/// judge than to draw.
-const MOST_COMPONENTS_WALKED: usize = skrifa::raw::limits::MAX_COMPOSITE_EDGES;
+/// The most component records drawing one glyph may read, its own and its
+/// components' through every level: `read-fonts`'s bound on the
+/// components it follows to draw one composite, past which `skrifa` draws
+/// none ([`FontProgram::outline`]). `skrifa` counts only the components
+/// that have an outline, and reads every record of a composite each time
+/// it is drawn; a composite whose records the bound passes is drawn as
+/// nothing ([`glyf::Fault::RecordsPastBound`]), so that no glyph costs a
+/// drawing more than the bound's records (attack-r30's F12: 2,048
+/// components of a composite of two million records each, some 6 x 10^9
+/// records a drawing). A composite's walk stops there too, so that one of
+/// millions of records costs no more to judge.
+const MOST_RECORDS_DRAWN: usize = skrifa::raw::limits::MAX_COMPOSITE_EDGES;
 
 /// Why a font program is not read, each condition a variant; its words
 /// ([`Error::cause`]) are the cause its diagnostic says, naming nothing of
@@ -199,6 +221,10 @@ pub(crate) enum Error {
     /// A TrueType font's program is no SFNT.
     #[error("{}", self.cause())]
     NoSfnt,
+    /// A Type 1 program's clear text holds a value its reader cannot hold
+    /// ([`cleartext::refusal`]).
+    #[error("{}", self.cause())]
+    Type1(cleartext::Refusal),
 }
 
 impl Error {
@@ -218,6 +244,7 @@ impl Error {
                 "head's indexToLocFormat is neither 0 nor 1, and its long loca could not be rewritten"
             }
             Self::NoSfnt => "a TrueType font's program is no SFNT",
+            Self::Type1(refusal) => refusal.words(),
         }
     }
 }
@@ -232,13 +259,20 @@ impl Program {
     /// # Errors
     ///
     /// Why the program is not read: `skrifa`'s cause where it reads no font
-    /// in `data`, or a value of `head` the specification rules out.
+    /// in `data`, a value of `head` the specification rules out, or a value
+    /// of a Type 1 program's clear text its reader cannot hold.
     pub(crate) fn read(
         data: FontData,
         index: u32,
         reservation: Option<&mut Reservation>,
         sink: Option<DiagnosticSink>,
     ) -> Result<Self, Error> {
+        let bytes = data.as_ref().as_ref();
+        if matches!(Format::new(bytes), Some(Format::Type1))
+            && let Some(refusal) = cleartext::refusal(bytes)
+        {
+            return Err(Error::Type1(refusal));
+        }
         if let Some(error) = head_refusal(&data, index) {
             return Err(error);
         }
@@ -287,7 +321,13 @@ impl Program {
                 sink.say(diagnostic);
             }
         }
-        let scaler = ScalerFont::unhinted(font.clone(), Some(UNITS_PER_EM));
+        // Unhinted whatever the program: `unhinted` hints a program FreeType
+        // names hint-reliant all the same, by its name, and so would run
+        // a document's TrueType instructions (attack-r30's F15). The cost,
+        // decision 0254 section 5's: such a program puts its glyphs
+        // together by its instructions, and a glyph of it drawn unhinted
+        // may stand with parts out of place.
+        let scaler = ScalerFont::force_unhinted(font.clone(), Some(UNITS_PER_EM));
         Ok(Self {
             // Ordering: Relaxed -- a sequence that makes identities unique; the
             // read-modify-write alone yields distinct values, and no other data is
@@ -328,11 +368,12 @@ impl Program {
 /// `TT_Load_Composite_Glyph`, decision 0254 section 8); beside them, each
 /// glyph so judged, a `pdf-font-glyph-invalid` with its fault. The walks
 /// read no more than twice the `glyf` table between them -- a glyph past
-/// that is [`glyf::Fault::SharedPastBound`] --, and a composite of more
-/// than [`MOST_COMPONENTS_WALKED`] components is left to `skrifa`. The
-/// work is one walk of each glyph's own data, its components' judgements
-/// taken as they stand; what is kept, one flag a glyph. None for a font of
-/// no TrueType outlines.
+/// that is [`glyf::Fault::SharedPastBound`] --, and a composite whose
+/// drawing would read more than [`MOST_RECORDS_DRAWN`] component records
+/// through every level is [`glyf::Fault::RecordsPastBound`]. The work is
+/// one walk of each glyph's own data, its components' judgements taken as
+/// they stand; what is kept, one flag a glyph. None for a font of no
+/// TrueType outlines.
 fn judged(font: &Font) -> (Box<[bool]>, Vec<Diagnostic>) {
     let tables = font.tables();
     let (Ok(loca), Ok(glyf)) = (tables.loca(None), tables.glyf()) else {
@@ -357,16 +398,17 @@ fn judged(font: &Font) -> (Box<[bool]>, Vec<Diagnostic>) {
                 // has no outline to judge: skrifa draws it, or says why
                 // it cannot.
                 let judged = match own_data(&loca, glyf, glyph) {
-                    None => Some(Judged::Keeps(0)),
+                    None => Some(KEEPS_ALONE),
                     Some(data) => {
                         let within = data.get(..data.len().min(room)).unwrap_or_default();
-                        let (walk, read) = glyf::walk(within, count, MOST_COMPONENTS_WALKED);
+                        let (walk, read) = glyf::walk(within, count, MOST_RECORDS_DRAWN);
                         room = room.saturating_sub(read);
                         match walk {
                             glyf::Walk::Whole(walked) if !walked.components.is_empty() => {
                                 mark(&mut judging, glyph, Judging::Open);
                                 stack.push(Frame {
                                     glyph,
+                                    records: walked.components.len(),
                                     components: walked.components,
                                     next: 0,
                                     depth: 0,
@@ -376,9 +418,10 @@ fn judged(font: &Font) -> (Box<[bool]>, Vec<Diagnostic>) {
                             glyf::Walk::Broken(fault) => Some(Judged::Breaks(
                                 fault.within_bound(within.len() < data.len()),
                             )),
-                            // A composite of more components than skrifa
-                            // draws is left to it, which says it broken.
-                            glyf::Walk::Whole(_) | glyf::Walk::Unjudged => Some(Judged::Keeps(0)),
+                            glyf::Walk::Unjudged => {
+                                Some(Judged::Breaks(glyf::Fault::RecordsPastBound))
+                            }
+                            glyf::Walk::Whole(_) => Some(KEEPS_ALONE),
                         }
                     }
                 };
@@ -390,16 +433,23 @@ fn judged(font: &Font) -> (Box<[bool]>, Vec<Diagnostic>) {
                 break;
             };
             let Some(&component) = frame.components.get(frame.next) else {
-                let (glyph, depth) = (frame.glyph, frame.depth);
+                let (glyph, depth, records) = (frame.glyph, frame.depth, frame.records);
                 stack.pop();
-                settle(&mut judging, &mut said, glyph, Judged::Keeps(depth));
+                settle(
+                    &mut judging,
+                    &mut said,
+                    glyph,
+                    Judged::Keeps { depth, records },
+                );
                 continue;
             };
-            let component = usize::from(component);
+            // Every component names one of the program's glyphs, which
+            // the walk held it to.
+            let component = usize::try_from(component).unwrap_or(usize::MAX);
             let fault = match judging
                 .get(component)
                 .copied()
-                .unwrap_or(Judging::Done(Judged::Keeps(0)))
+                .unwrap_or(Judging::Done(KEEPS_ALONE))
             {
                 Judging::Unjudged => {
                     next = Some(component);
@@ -407,11 +457,16 @@ fn judged(font: &Font) -> (Box<[bool]>, Vec<Diagnostic>) {
                 }
                 Judging::Open => Some(glyf::Fault::ComponentsTooDeep),
                 Judging::Done(Judged::Breaks(fault)) => Some(fault),
-                Judging::Done(Judged::Keeps(depth)) => {
+                Judging::Done(Judged::Keeps { depth, records }) => {
                     frame.next += 1;
                     frame.depth = frame.depth.max(depth + 1);
-                    (frame.depth > glyf::DEEPEST_COMPONENT)
-                        .then_some(glyf::Fault::ComponentsTooDeep)
+                    frame.records = frame.records.saturating_add(records);
+                    if frame.depth > glyf::DEEPEST_COMPONENT {
+                        Some(glyf::Fault::ComponentsTooDeep)
+                    } else {
+                        (frame.records > MOST_RECORDS_DRAWN)
+                            .then_some(glyf::Fault::RecordsPastBound)
+                    }
                 }
             };
             if let Some(fault) = fault {
@@ -427,6 +482,13 @@ fn judged(font: &Font) -> (Box<[bool]>, Vec<Diagnostic>) {
         .collect();
     (broken, said)
 }
+
+/// The judgement of a glyph of no components: a simple glyph, or one of no
+/// data.
+const KEEPS_ALONE: Judged = Judged::Keeps {
+    depth: 0,
+    records: 0,
+};
 
 /// The data `loca` gives `glyph` in `glyf`, cut at the table's end; none
 /// for a glyph of no data, or one `loca` cannot place.
@@ -864,7 +926,10 @@ impl CmapSubtable<'_> {
     }
 }
 
-/// The program in an SFNT's `CFF ` table alone.
+/// The program in an SFNT's `CFF ` table alone, where it is a CFF program:
+/// `skrifa` reads a table's bytes by the format their first bytes give,
+/// and a Type 1 program there would reach its reader past the guard of
+/// [`Program::read`].
 fn cff_table_font(data: &FontData, index: u32) -> Option<Font> {
     let bytes = data.as_ref().as_ref();
     let record = *FontRef::from_index(bytes, index)
@@ -875,7 +940,9 @@ fn cff_table_font(data: &FontData, index: u32) -> Option<Font> {
         .find(|record| record.tag() == Tag::new(b"CFF "))?;
     let start = usize::try_from(record.offset()).ok()?;
     let range = start..start.checked_add(usize::try_from(record.length()).ok()?)?;
-    bytes.get(range.clone())?;
+    if !matches!(Format::new(bytes.get(range.clone())?), Some(Format::Cff(_))) {
+        return None;
+    }
     let table: FontData = Arc::new(TableData {
         font: data.clone(),
         range,
@@ -1041,7 +1108,7 @@ fn copied_glyphs(
             rest
         };
         let within = data.get(..data.len().min(room))?;
-        let (walk, read) = glyf::walk(within, u32::from(glyph_count), MOST_COMPONENTS_WALKED);
+        let (walk, read) = glyf::walk(within, u32::from(glyph_count), MOST_RECORDS_DRAWN);
         match walk {
             glyf::Walk::Whole(walked) => {
                 room = room.saturating_sub(walked.length);
@@ -1056,16 +1123,12 @@ fn copied_glyphs(
                     fault.within_bound(within.len() < data.len()).words(),
                 ));
             }
-            // A composite of more components than `skrifa` draws, whose
-            // length its walk did not reach: left empty, as `skrifa` draws
-            // it as nothing.
+            // A composite of more records than a drawing reads, whose
+            // length its walk did not reach: left empty, as it is drawn as
+            // nothing.
             glyf::Walk::Unjudged => {
                 room = room.saturating_sub(read);
-                said.push(
-                    Diagnostic::new(Code::FontGlyphBroken)
-                        .of_glyph(glyph)
-                        .because(broken_words(OutlineError::LimitExceeded)),
-                );
+                said.push(invalid(glyf::Fault::RecordsPastBound.words()));
             }
         }
     }
@@ -1450,6 +1513,123 @@ mod tests {
             read(b"nothing", 0),
             Some("its bytes are no SFNT, CFF or Type 1 program")
         );
+    }
+
+    /// Verifies: REQ-PDF-249, REQ-PDF-45, REQ-PDF-46. Technique:
+    /// equivalence partitioning (a matrix its reader cannot hold, one it
+    /// holds). Oracle: specification (a Type 1 program's clear text is held
+    /// before `skrifa` is given it, so that attack-r30's matrix, which
+    /// aborts the shipped profile inside `read-fonts`, is a refusal with
+    /// its cause; a program whose values are held is read, here refused
+    /// by `skrifa` for its missing glyphs).
+    #[test]
+    fn a_type1_program_whose_clear_text_its_reader_cannot_hold_is_refused_before_it_is_read() {
+        let read = |matrix: &str| {
+            let program = format!(
+                "%!PS-AdobeFont-1.0: X 001.000\n/FontMatrix [{matrix}] readonly def\n\
+                 currentfile eexec\n0000"
+            );
+            Program::read(Arc::new(program.into_bytes()), 0, None, None)
+                .err()
+                .map(Error::cause)
+        };
+        assert_eq!(
+            read("32.768 0 0 0.001 0 0"),
+            Some(
+                "its Type 1 program's /FontMatrix holds a value 16.16 fixed point cannot hold at a thousand times its size"
+            )
+        );
+        assert_eq!(
+            read("0.001 0 0 0.001 0 0"),
+            Some("its Type 1 program is malformed")
+        );
+    }
+
+    /// Verifies: REQ-PDF-249. Technique: fault-injection (an OpenType
+    /// program without `maxp` whose `CFF ` table holds a Type 1 program of
+    /// attack-r30's matrix). Oracle: specification (only a CFF program is
+    /// read from an SFNT's `CFF ` table: `skrifa` reads the table by its
+    /// first bytes, and would give the Type 1 program to the reader whose
+    /// sum overflows, past the guard of the program's own bytes).
+    #[test]
+    fn a_cff_table_that_holds_no_cff_program_is_not_read() {
+        let mut head = vec![0; 54];
+        head[18..20].copy_from_slice(&1000_u16.to_be_bytes());
+        let type1: &[u8] = b"%!PS-AdobeFont-1.0: X 001.000\n\
+            /FontMatrix [32.768 0 0 0.001 0 0] readonly def\n\
+            currentfile eexec\n0000";
+        let regions: [&[u8]; 2] = [type1, &head];
+        let data: FontData = Arc::new(sfnt(&regions, &[(*b"CFF ", 0), (*b"head", 1)]));
+        assert!(super::cff_table_font(&data, 0).is_none());
+        // Read whole, the program is the SFNT's, which holds no glyph.
+        let _ = Program::read(data, 0, None, None);
+    }
+
+    /// A program of TrueType outlines of one glyph, a contour of three
+    /// points, whose `name` table gives the family `family` on the
+    /// Macintosh platform, and whose `fpgm` and `prep` tables hold a
+    /// program of one instruction each.
+    fn named_program(family: &str) -> Vec<u8> {
+        let mut head = vec![0; 54];
+        // unitsPerEm 1000; short offsets.
+        head[18..20].copy_from_slice(&1000_u16.to_be_bytes());
+        let maxp = [0, 0, 0x50, 0, 0, 1];
+        // One contour of three points on the curve, each a byte's step from
+        // the one before, and a byte of padding: 24 bytes.
+        let glyph = [
+            0, 1, 0, 0, 0, 0, 0, 20, 0, 10, 0, 2, 0, 0, 0x37, 0x37, 0x37, 0, 10, 10, 0, 0, 10, 0,
+        ];
+        let loca = [0, 0, 0, 12];
+        let mut name = Vec::new();
+        for field in [0_u16, 1, 18, 1, 0, 0, 1] {
+            name.extend_from_slice(&field.to_be_bytes());
+        }
+        name.extend_from_slice(&u16::try_from(family.len()).unwrap().to_be_bytes());
+        name.extend_from_slice(&0_u16.to_be_bytes());
+        name.extend_from_slice(family.as_bytes());
+        // PUSHB[0] 0, POP: a program the interpreter would run.
+        let instructions = [0xB0, 0, 0x21];
+        let regions: [&[u8]; 7] = [
+            &instructions,
+            &glyph,
+            &head,
+            &loca,
+            &maxp,
+            &name,
+            &instructions,
+        ];
+        sfnt(
+            &regions,
+            &[
+                (*b"fpgm", 0),
+                (*b"glyf", 1),
+                (*b"head", 2),
+                (*b"loca", 3),
+                (*b"maxp", 4),
+                (*b"name", 5),
+                (*b"prep", 6),
+            ],
+        )
+    }
+
+    /// Verifies: REQ-PDF-250. Technique: equivalence partitioning (a
+    /// program whose family FreeType lists among the hint-reliant, behind a
+    /// subset's tag, and one it does not). Oracle: specification (decision
+    /// 0254 section 5: every glyph drawn unhinted; `read-fonts` 0.47.0
+    /// `src/tables/glyf/hint_reliant.rs:134-182` names a family ending in
+    /// `DLC` hint-reliant, and `skrifa` 0.50.0's `ScalerFont::unhinted`
+    /// hints such a program at a size, `scaler/mod.rs:141-151`), so that no
+    /// document's TrueType instructions are run.
+    #[test]
+    fn a_program_freetype_names_hint_reliant_is_drawn_unhinted() {
+        for (family, reliant) in [("ABCDEF+DLCx", true), ("ABCDEF+Plain", false)] {
+            let program = FontProgram::compiled(Arc::new(named_program(family)), 0).unwrap();
+            assert_eq!(program.font().is_hint_reliant(), reliant, "{family}");
+            assert!(!program.0.scaler.is_hinted(), "{family}");
+            assert_eq!(program.0.scaler.hint_options(), None, "{family}");
+            assert!(program.0.scaler.hinting_error().is_none(), "{family}");
+            assert_ne!(program.outline(GlyphId::new(0)), BezPath::new(), "{family}");
+        }
     }
 
     /// Verifies: REQ-PDF-46. Technique: boundary. Oracle: specification (a

@@ -76,11 +76,34 @@ pub enum Hostile {
     PatternCellsAtBound,
     /// A tiling pattern of one more cell a side.
     PatternCellsPastBound,
+    /// A simple font whose embedded Type 1 program's `/FontMatrix` holds
+    /// 32.768, which 16.16 fixed point cannot hold at the thousand times
+    /// the program's reader reads it at (attack-r30's file of 1,520 bytes,
+    /// finding F1), beside a standard font's text and a filled square.
+    Type1MatrixPastFixed,
+    /// A composite font whose embedded CID-keyed Type 1 program states
+    /// [`CID_COUNT`] CIDs over a map of one byte a CID, deflated: room for
+    /// every CID reserved before any is read, some two gigabytes (finding
+    /// F13).
+    CidCountPastBound,
+    /// A composite font whose TrueType program draws a composite of
+    /// [`RECORDS`] records of a glyph of no outline, named by a composite
+    /// of 2,048 records of it: every record read at every drawing (finding
+    /// F12).
+    CompositeRecordsPastBound,
+    /// A composite font whose TrueType composite names its component in
+    /// three bytes (flag 0x2000), a glyph whose contours' ends do not
+    /// increase (finding F14).
+    ComponentOf24Bits,
+    /// A composite font whose TrueType program's family FreeType names
+    /// hint-reliant (`DLC` behind a subset's tag), with programs in `fpgm`
+    /// and `prep` (finding F15).
+    HintReliantProgram,
 }
 
 impl Hostile {
     /// Every class.
-    pub const ALL: [Self; 20] = [
+    pub const ALL: [Self; 25] = [
         Self::Cycle,
         Self::SavedStates,
         Self::FormsAtForty,
@@ -101,6 +124,11 @@ impl Hostile {
         Self::DictionariesPastNesting,
         Self::PatternCellsAtBound,
         Self::PatternCellsPastBound,
+        Self::Type1MatrixPastFixed,
+        Self::CidCountPastBound,
+        Self::CompositeRecordsPastBound,
+        Self::ComponentOf24Bits,
+        Self::HintReliantProgram,
     ];
 
     /// The class in a word or two, as a report names it.
@@ -127,6 +155,11 @@ impl Hostile {
             Self::DictionariesPastNesting => "dictionaries-past-nesting",
             Self::PatternCellsAtBound => "pattern-cells-at-bound",
             Self::PatternCellsPastBound => "pattern-cells-past-bound",
+            Self::Type1MatrixPastFixed => "type1-matrix-past-fixed",
+            Self::CidCountPastBound => "cid-count-past-bound",
+            Self::CompositeRecordsPastBound => "composite-records-past-bound",
+            Self::ComponentOf24Bits => "component-of-24-bits",
+            Self::HintReliantProgram => "hint-reliant-program",
         }
     }
 }
@@ -154,6 +187,20 @@ pub const CHAINED_FILTERS: usize = 10_000;
 
 /// The bytes [`Hostile::DecompressionBomb`]'s content inflates to.
 pub const BOMB_BYTES: u64 = 1 << 30;
+
+/// The CIDs [`Hostile::CidCountPastBound`]'s program states: 2^26, its map
+/// of one byte a CID 64 MiB.
+pub const CID_COUNT: u64 = 1 << 26;
+
+/// The records of [`Hostile::CompositeRecordsPastBound`]'s inner
+/// composite.
+pub const RECORDS: usize = 100_000;
+
+/// The content every font class draws: a filled square, a code of its
+/// font `/G`, and a letter of the standard font `/F` -- the page's other
+/// content, which a refused or empty glyph leaves drawn.
+pub const FONT_PAGE: &[u8] = b"0 0 1 rg 10 10 50 50 re f BT /G 12 Tf 10 100 Td <0001> Tj ET \
+    BT /F 12 Tf 10 150 Td (B) Tj ET";
 
 /// The file of `class`.
 #[must_use]
@@ -238,6 +285,11 @@ pub fn file(class: Hostile) -> Vec<u8> {
         Hostile::DictionariesPastNesting => nested_dictionaries(NESTING + 1),
         Hostile::PatternCellsAtBound => cells(MOST_CELLS_SIDE),
         Hostile::PatternCellsPastBound => cells(MOST_CELLS_SIDE + 1),
+        Hostile::Type1MatrixPastFixed => type1_matrix(),
+        Hostile::CidCountPastBound => cid_count(),
+        Hostile::CompositeRecordsPastBound
+        | Hostile::ComponentOf24Bits
+        | Hostile::HintReliantProgram => true_type_class(class),
         Hostile::ChainedFilters => {
             let mut document = Document::page(b"", "", "");
             document.content_filters = Some(("/AHx ".repeat(CHAINED_FILTERS), b">".to_vec()));
@@ -352,6 +404,252 @@ fn giant() -> Vec<u8> {
     document.finish()
 }
 
+/// A page of [`FONT_PAGE`] whose `/G` is a simple Type 1 font embedding a
+/// program whose `/FontMatrix` is `[32.768 0 0 0.001 0 0]`: the attack's
+/// program, its code `<0001>` none of its glyphs.
+fn type1_matrix() -> Vec<u8> {
+    let clear = b"%!PS-AdobeFont-1.0: X 001.000\n12 dict begin\n/FontName /X def\n\
+        /FontType 1 def\n/FontMatrix [32.768 0 0 0.001 0 0] readonly def\n\
+        /FontBBox {0 0 1000 1000} readonly def\n/Encoding StandardEncoding def\n\
+        currentdict end\ncurrentfile eexec\n";
+    // A private dictionary of one glyph, `.notdef`, of `0 500 hsbw
+    // endchar` (Adobe Type 1 Font Format, chapters 5 and 6), its
+    // charstring unencrypted (`lenIV -1`).
+    let mut private = b"\0\0\0\0dup /Private 8 dict dup begin\n\
+        /RD{string currentfile exch readstring pop}executeonly def\n\
+        /ND{noaccess def}executeonly def\n/NP{noaccess put}executeonly def\n\
+        /lenIV -1 def\n/Subrs 0 array ND\n2 index /CharStrings 1 dict dup begin\n\
+        /.notdef 5 RD "
+        .to_vec();
+    private.extend_from_slice(&[0x8B, 0xF8, 0x88, 0x0D, 0x0E]);
+    private.extend_from_slice(
+        b" ND\nend\nend\nreadonly put\nnoaccess put\n\
+          dup /FontName get exch definefont pop\nmark currentfile closefile\n",
+    );
+    let secret = eexec(&private);
+    let mut program = clear.to_vec();
+    program.extend_from_slice(&secret);
+    let mut document = Document::page(FONT_PAGE, "", "");
+    "/G 5 0 R".clone_into(&mut document.fonts);
+    document.object(
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /X /FirstChar 0 /LastChar 1 \
+          /Widths [500 500] /FontDescriptor 6 0 R >>",
+    );
+    document.object(
+        b"<< /Type /FontDescriptor /FontName /X /Flags 32 /FontBBox [0 0 1000 1000] \
+          /ItalicAngle 0 /Ascent 800 /Descent -200 /CapHeight 700 /StemV 80 \
+          /FontFile 7 0 R >>",
+    );
+    document.stream(
+        &format!(
+            "/Length1 {} /Length2 {} /Length3 0",
+            clear.len(),
+            secret.len()
+        ),
+        &program,
+    );
+    document.finish()
+}
+
+/// `plain` enciphered as `eexec` enciphers a Type 1 program's private part
+/// (Adobe Type 1 Font Format, section 7.2: the key 55665).
+fn eexec(plain: &[u8]) -> Vec<u8> {
+    let mut key: u16 = 55_665;
+    plain
+        .iter()
+        .map(|&byte| {
+            let cipher = byte ^ key.to_be_bytes()[0];
+            key = u16::from(cipher)
+                .wrapping_add(key)
+                .wrapping_mul(52_845)
+                .wrapping_add(22_719);
+            cipher
+        })
+        .collect()
+}
+
+/// A page of [`FONT_PAGE`] whose `/G` is a composite font of a CID-keyed
+/// Type 1 program (Adobe Technical Note 5014) of [`CID_COUNT`] CIDs, its
+/// map of one byte a CID, each naming no data, deflated.
+fn cid_count() -> Vec<u8> {
+    let clear = format!(
+        "%!PS-Adobe-3.0 Resource-CIDFont\n/CIDInit /ProcSet findresource begin\n\
+         20 dict begin\n/CIDFontName /X def\n/CIDFontType 0 def\n\
+         /FontBBox [0 0 1000 1000] def\n/CIDMapOffset 0 def\n/FDBytes 0 def\n\
+         /GDBytes 1 def\n/CIDCount {CID_COUNT} def\n/FDArray 1 array\ndup 0\n\
+         %ADOBeginFontDict\n14 dict begin /FontName /X-0 def /FontType 1 def \
+         /FontMatrix [0.001 0 0 0.001 0 0] def /Private 4 dict dup begin \
+         /lenIV -1 def end def currentdict end\n%ADOEndFontDict\nput\ndef\n\
+         CIDFontName currentdict end /CIDFont defineresource pop\nend\n\
+         (Binary) {} StartData ",
+        CID_COUNT + 1
+    );
+    let program = deflated_after(clear.as_bytes(), 0, CID_COUNT + 1);
+    let mut document = Document::page(FONT_PAGE, "", "");
+    "/G 5 0 R".clone_into(&mut document.fonts);
+    document.object(
+        b"<< /Type /Font /Subtype /Type0 /BaseFont /X /Encoding /Identity-H \
+          /DescendantFonts [6 0 R] >>",
+    );
+    document.object(
+        b"<< /Type /Font /Subtype /CIDFontType0 /BaseFont /X \
+          /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> \
+          /FontDescriptor 7 0 R /DW 500 >>",
+    );
+    document.object(
+        b"<< /Type /FontDescriptor /FontName /X /Flags 4 /FontBBox [0 0 1000 1000] \
+          /ItalicAngle 0 /Ascent 800 /Descent -200 /CapHeight 700 /StemV 80 \
+          /FontFile 8 0 R >>",
+    );
+    document.stream("/Filter /FlateDecode", &program);
+    document.finish()
+}
+
+/// The file of a class whose font is a TrueType program: its glyphs, the
+/// code `<0001>` drawing glyph 1, and its family.
+fn true_type_class(class: Hostile) -> Vec<u8> {
+    match class {
+        Hostile::CompositeRecordsPastBound => {
+            let inner = composite_glyph(&vec![(0, false); RECORDS]);
+            let outer = composite_glyph(&[(2, false); 2048]);
+            true_type_font(&[Vec::new(), outer, inner], "Records")
+        }
+        Hostile::ComponentOf24Bits => {
+            // Two contours whose last points do not increase.
+            let mut broken = 2_i16.to_be_bytes().to_vec();
+            broken.extend_from_slice(&[0, 0, 0, 0, 0, 100, 0, 100, 0, 2, 0, 2, 0, 0]);
+            broken.extend_from_slice(&[0x31; 3]);
+            let composite = composite_glyph(&[(2, true)]);
+            true_type_font(&[Vec::new(), composite, broken], "Wide")
+        }
+        _ => true_type_font(&[Vec::new(), square_glyph()], "ABCDEF+DLCx"),
+    }
+}
+
+/// A page of [`FONT_PAGE`] whose `/G` is a composite font of a TrueType
+/// program of `glyphs`, its CIDs its glyphs (`/Identity`), the program's
+/// family `family`.
+fn true_type_font(glyphs: &[Vec<u8>], family: &str) -> Vec<u8> {
+    let program = true_type(glyphs, family);
+    let mut document = Document::page(FONT_PAGE, "", "");
+    "/G 5 0 R".clone_into(&mut document.fonts);
+    document.object(
+        b"<< /Type /Font /Subtype /Type0 /BaseFont /X /Encoding /Identity-H \
+          /DescendantFonts [6 0 R] >>",
+    );
+    document.object(
+        b"<< /Type /Font /Subtype /CIDFontType2 /BaseFont /X \
+          /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> \
+          /FontDescriptor 7 0 R /DW 500 /CIDToGIDMap /Identity >>",
+    );
+    document.object(
+        b"<< /Type /FontDescriptor /FontName /X /Flags 4 /FontBBox [0 0 1000 1000] \
+          /ItalicAngle 0 /Ascent 800 /Descent -200 /CapHeight 700 /StemV 80 \
+          /FontFile2 8 0 R >>",
+    );
+    document.stream("", &program);
+    document.finish()
+}
+
+/// A TrueType program (ISO/IEC 14496-22) of `glyphs`, a thousand units to
+/// the em, its long `loca` and its family `family` in a `name` table, with
+/// `fpgm` and `prep` programs of one instruction each that an unhinted
+/// drawing never runs.
+fn true_type(glyphs: &[Vec<u8>], family: &str) -> Vec<u8> {
+    let mut glyf = Vec::new();
+    let mut loca = Vec::new();
+    for glyph in glyphs {
+        loca.extend_from_slice(&u32::try_from(glyf.len()).unwrap_or(u32::MAX).to_be_bytes());
+        glyf.extend_from_slice(glyph);
+        glyf.resize(glyf.len().next_multiple_of(4), 0);
+    }
+    loca.extend_from_slice(&u32::try_from(glyf.len()).unwrap_or(u32::MAX).to_be_bytes());
+    let mut head = vec![0; 54];
+    head[..4].copy_from_slice(&0x0001_0000_u32.to_be_bytes());
+    head[12..16].copy_from_slice(&0x5F0F_3CF5_u32.to_be_bytes());
+    head[18..20].copy_from_slice(&1000_u16.to_be_bytes());
+    head[50..52].copy_from_slice(&1_u16.to_be_bytes());
+    let mut maxp = 0x0000_5000_u32.to_be_bytes().to_vec();
+    maxp.extend_from_slice(
+        &u16::try_from(glyphs.len())
+            .unwrap_or(u16::MAX)
+            .to_be_bytes(),
+    );
+    let mut name = Vec::new();
+    // One record: the family (1), on the Macintosh platform in Roman,
+    // English.
+    for field in [0_u16, 1, 18, 1, 0, 0, 1] {
+        name.extend_from_slice(&field.to_be_bytes());
+    }
+    name.extend_from_slice(&u16::try_from(family.len()).unwrap_or(0).to_be_bytes());
+    name.extend_from_slice(&0_u16.to_be_bytes());
+    name.extend_from_slice(family.as_bytes());
+    // PUSHB[0] 0, POP.
+    let instructions = vec![0xB0, 0, 0x21];
+    let tables: [(&[u8; 4], Vec<u8>); 7] = [
+        (b"fpgm", instructions.clone()),
+        (b"glyf", glyf),
+        (b"head", head),
+        (b"loca", loca),
+        (b"maxp", maxp),
+        (b"name", name),
+        (b"prep", instructions),
+    ];
+    let mut file = 0x0001_0000_u32.to_be_bytes().to_vec();
+    file.extend_from_slice(&7_u16.to_be_bytes());
+    file.extend_from_slice(&[0, 64, 0, 2, 0, 48]);
+    let mut offset = 12 + 16 * tables.len();
+    for (tag, table) in &tables {
+        file.extend_from_slice(*tag);
+        file.extend_from_slice(&[0; 4]);
+        file.extend_from_slice(&u32::try_from(offset).unwrap_or(u32::MAX).to_be_bytes());
+        file.extend_from_slice(&u32::try_from(table.len()).unwrap_or(u32::MAX).to_be_bytes());
+        offset += table.len().next_multiple_of(4);
+    }
+    for (_, table) in &tables {
+        file.extend_from_slice(table);
+        file.resize(file.len().next_multiple_of(4), 0);
+    }
+    file
+}
+
+/// A simple glyph of one contour, a square of 100 units.
+fn square_glyph() -> Vec<u8> {
+    let mut glyph = 1_i16.to_be_bytes().to_vec();
+    glyph.extend_from_slice(&[0, 0, 0, 0, 0, 100, 0, 100]);
+    // The last point 3; no instructions; four points on the curve:
+    // (0, 0) by bytes of x and y; (100, 0), a byte of x up, y the same;
+    // (100, 100), x the same, a byte of y up; (0, 100), a byte of x down,
+    // y the same (section 5.3.3's flags).
+    glyph.extend_from_slice(&[0, 3, 0, 0]);
+    glyph.extend_from_slice(&[0x37, 0x33, 0x35, 0x23]);
+    glyph.extend_from_slice(&[0, 100, 100]);
+    glyph.extend_from_slice(&[0, 100]);
+    glyph
+}
+
+/// A composite glyph of the records `components`, each a component's glyph
+/// and whether it names it in three bytes (flag 0x2000), at no offset.
+fn composite_glyph(components: &[(u32, bool)]) -> Vec<u8> {
+    let mut glyph = (-1_i16).to_be_bytes().to_vec();
+    glyph.extend_from_slice(&[0, 0, 0, 0, 0, 100, 0, 100]);
+    for (index, &(component, wide)) in components.iter().enumerate() {
+        // ARGS_ARE_XY_VALUES; MORE_COMPONENTS but for the last.
+        let more = if index + 1 < components.len() {
+            0x0020
+        } else {
+            0
+        };
+        let width = if wide { 0x2000 } else { 0 };
+        let flags: u16 = 0x0002 | more | width;
+        glyph.extend_from_slice(&flags.to_be_bytes());
+        let bytes = component.to_be_bytes();
+        glyph.extend_from_slice(if wide { &bytes[1..] } else { &bytes[2..] });
+        glyph.extend_from_slice(&[0, 0]);
+    }
+    glyph
+}
+
 /// A one-page document: the catalogue (1), the page tree (2), the page
 /// (3), its content (4) and the objects from 5 on.
 struct Document {
@@ -368,6 +666,8 @@ struct Document {
     /// rather than written in the page.
     resources_object: bool,
     resources: String,
+    /// Further fonts of the page's resources, beside the standard `/F`.
+    fonts: String,
     page: String,
     media: u32,
     objects: Vec<Vec<u8>>,
@@ -384,6 +684,7 @@ impl Document {
             kids: "3 0 R".to_owned(),
             resources_object: false,
             resources: resources.to_owned(),
+            fonts: String::new(),
             page: page.to_owned(),
             media: 200,
             objects: Vec::new(),
@@ -419,9 +720,9 @@ impl Document {
                     "5 0 R".to_owned()
                 } else {
                     format!(
-                        "<< /Font << /F << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> >> \
+                        "<< /Font << /F << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> {} >> \
                          {} >>",
-                        self.resources
+                        self.fonts, self.resources
                     )
                 },
             )
@@ -494,6 +795,24 @@ fn deflated(period: &[u8], length: u64) -> Deflated {
         aligned: aligned.unwrap_or(2),
         bytes: bits.end(),
     }
+}
+
+/// `prefix` and `run` bytes of `byte` after it, deflated (RFC 1951) in one
+/// block of the fixed codes: `prefix` and the first `byte` as literals,
+/// then copies of 258 bytes at a distance of one, to at least `run` bytes
+/// of `byte`.
+fn deflated_after(prefix: &[u8], byte: u8, run: u64) -> Vec<u8> {
+    let mut bits = Bits::start();
+    for &literal_byte in prefix {
+        literal(&mut bits, literal_byte);
+    }
+    literal(&mut bits, byte);
+    let mut written = 1;
+    while written < run {
+        copy(&mut bits, 1);
+        written += 258;
+    }
+    bits.end()
 }
 
 /// `data` deflated again: its bytes as literals up to the end of the

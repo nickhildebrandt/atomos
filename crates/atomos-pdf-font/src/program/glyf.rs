@@ -48,6 +48,13 @@ const TWO_BY_TWO: u16 = 0x0080;
 /// A component's flag: instructions follow the last component, read only
 /// by a hinted drawing.
 const INSTRUCTIONS: u16 = 0x0100;
+/// A component's flag: its glyph is named in three bytes, not two -- the
+/// flag OpenType 1.9.1 reserves and the extension of glyph IDs past 65,535
+/// gives this meaning, which `read-fonts` honours as it draws
+/// (`read-fonts` 0.47.0 `src/tables/glyf.rs:649-655`, the flag's value
+/// `generated/generated_glyf.rs:860`): the walk judges the glyph `skrifa`
+/// draws (attack-r30's F14).
+const GLYPH_OF_24_BITS: u16 = 0x2000;
 
 /// The bytes of a glyph's header: its number of contours and its box.
 const HEADER: usize = 10;
@@ -71,6 +78,9 @@ pub(crate) enum Fault {
     /// naming the same bytes again: the bound of a program's reading,
     /// past which a glyph is drawn as nothing.
     SharedPastBound,
+    /// Drawing it would read more component records, its own and its
+    /// components' through every level, than a drawing reads.
+    RecordsPastBound,
 }
 
 /// The deepest a composite glyph's components nest: `read-fonts`'s own
@@ -98,6 +108,9 @@ impl Fault {
             Self::ComponentPastGlyphs => "a component names a glyph past the program's glyphs",
             Self::ComponentsTooDeep => "its components nest deeper than 64 glyphs",
             Self::SharedPastBound => "its loca shares its data past twice the glyf table",
+            Self::RecordsPastBound => {
+                "its components hold more than 2048 records through every level"
+            }
         }
     }
 }
@@ -109,7 +122,7 @@ pub(crate) struct Walked {
     /// The bytes from the glyph's start to the end of its data.
     pub(crate) length: usize,
     /// The glyphs of a composite glyph's components, in its order.
-    pub(crate) components: Vec<u16>,
+    pub(crate) components: Vec<u32>,
 }
 
 /// How far a walk went.
@@ -242,17 +255,22 @@ fn coordinate_bytes(flag: u8, short: u8, same: u8) -> usize {
 }
 
 /// Walks a composite glyph's components past its header, to
-/// `most_components` of them; the glyphs they name.
+/// `most_components` of them; the glyphs they name, each in two bytes or,
+/// where its flags say, three.
 fn composite(
     reader: &mut Reader<'_>,
     glyph_count: u32,
     most_components: usize,
-) -> Result<Vec<u16>, Stop> {
+) -> Result<Vec<u32>, Stop> {
     let mut components = Vec::new();
     loop {
         let flags = reader.u16()?;
-        let glyph = reader.u16()?;
-        if u32::from(glyph) >= glyph_count {
+        let glyph = if flags & GLYPH_OF_24_BITS == 0 {
+            u32::from(reader.u16()?)
+        } else {
+            reader.u24()?
+        };
+        if glyph >= glyph_count {
             return Err(Fault::ComponentPastGlyphs.into());
         }
         if components.len() == most_components {
@@ -313,6 +331,12 @@ impl Reader<'_> {
         Ok(u16::from_be_bytes([high, low]))
     }
 
+    fn u24(&mut self) -> Result<u32, Fault> {
+        let high = self.u8()?;
+        let low = self.u16()?.to_be_bytes();
+        Ok(u32::from_be_bytes([0, high, low[0], low[1]]))
+    }
+
     fn skip(&mut self, bytes: usize) -> Result<(), Fault> {
         let end = self.at.checked_add(bytes).ok_or(Fault::PastItsData)?;
         if end > self.data.len() {
@@ -325,7 +349,7 @@ impl Reader<'_> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Fault, Walk, Walked};
+    use super::{Fault, GLYPH_OF_24_BITS, Walk, Walked};
 
     /// The glyph whose data begins `data`, walked whole, its components
     /// collected, without the walk's work.
@@ -549,6 +573,7 @@ mod tests {
                 Fault::ComponentPastGlyphs,
                 Fault::ComponentsTooDeep,
                 Fault::SharedPastBound,
+                Fault::RecordsPastBound,
             ]
             .map(Fault::words),
             [
@@ -557,7 +582,38 @@ mod tests {
                 "a component names a glyph past the program's glyphs",
                 "its components nest deeper than 64 glyphs",
                 "its loca shares its data past twice the glyf table",
+                "its components hold more than 2048 records through every level",
             ]
+        );
+    }
+
+    /// Verifies: REQ-PDF-250, REQ-PDF-211. Technique: equivalence
+    /// partitioning (a component's glyph in two bytes and in three) and
+    /// boundary (a glyph of three bytes at and past the program's count).
+    /// Oracle: `read-fonts` 0.47.0 `src/tables/glyf.rs:649-655`, the reader
+    /// `skrifa` draws with: a component whose flags hold 0x2000 names its
+    /// glyph in three bytes, and its arguments follow them.
+    #[test]
+    fn a_component_s_glyph_of_three_bytes_is_the_glyph_judged() {
+        // Glyph 0x010203 in three bytes, then byte arguments.
+        let mut data = (-1_i16).to_be_bytes().to_vec();
+        data.extend_from_slice(&[0; 8]);
+        data.extend_from_slice(&(GLYPH_OF_24_BITS | 0x0002).to_be_bytes());
+        data.extend_from_slice(&[0x01, 0x02, 0x03, 0, 0]);
+        let glyph = 0x01_0203;
+        assert_eq!(
+            walk(&data, glyph + 1),
+            Ok(Walked {
+                length: data.len(),
+                components: vec![glyph],
+            })
+        );
+        assert_eq!(walk(&data, glyph), Err(Fault::ComponentPastGlyphs));
+        // Read in two bytes, the record would name glyph 0x0102 and end a
+        // byte short of its data.
+        assert_eq!(
+            walk(&data[..data.len() - 1], glyph + 1),
+            Err(Fault::PastItsData)
         );
     }
 
