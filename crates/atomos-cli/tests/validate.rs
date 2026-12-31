@@ -402,6 +402,36 @@ fn the_reference_and_every_example_project_validate_with_each_machine_judged() {
     assert!(refused.is_empty(), "{}", refused.join("\n\n"));
 }
 
+/// Verifies: REQ-CI-6228. Technique: scenario. Oracle: specification.
+///
+/// The reference project grown by the bench's classes of desks
+/// (`atomos_synthetic::desks_added`), the second project `cargo xtask
+/// bench --count-validate` counts: `atomos validate` judges it whole, a
+/// route for each machine its file lists ([`judged_whole`]), and those
+/// machines, read by this test's own type ([`machine_files`]), are the
+/// reference's and the desks added, as many as the generator says it
+/// lists -- so that the count beside the reference is of a valid project
+/// of that many machines, never of one refused early.
+fn the_reference_grown_by_desks_validates_with_each_machine_judged() {
+    let at = directory("grown");
+    let project = copied(
+        std::path::Path::new(REFERENCE),
+        &at.path().join("reference"),
+        None,
+    );
+    let file = project.join("atomos.project.yaml");
+    let text = std::fs::read_to_string(&file).expect("the project");
+    let grown = atomos_synthetic::desks_added(&text, atomos_synthetic::DESKS.get())
+        .expect("the reference lists a class of desks");
+    std::fs::write(&file, &grown.text).expect("written");
+    let reference = machine_files(std::path::Path::new(REFERENCE)).len();
+    let listed = machine_files(&project).len();
+    let added = usize::try_from(atomos_synthetic::DESKS.get()).expect("a count");
+    assert_eq!(listed, reference + added);
+    assert_eq!(grown.machines, listed);
+    assert_eq!(judged_whole(&project), Ok(()));
+}
+
 /// Technique: golden comparison of the lines that matter, end to end.
 /// Oracle: decision 0100 and roadmap M5.87 -- the studio's wiki and its
 /// entries are said once, after the machines, each line with the line of
@@ -2780,6 +2810,10 @@ const TESTS: &[Test] = &[
     Test {
         name: "the_reference_and_every_example_project_validate_with_each_machine_judged",
         body: the_reference_and_every_example_project_validate_with_each_machine_judged,
+    },
+    Test {
+        name: "the_reference_grown_by_desks_validates_with_each_machine_judged",
+        body: the_reference_grown_by_desks_validates_with_each_machine_judged,
     },
     Test {
         name: "the_studio_s_workloads_are_said_once_with_their_lines",

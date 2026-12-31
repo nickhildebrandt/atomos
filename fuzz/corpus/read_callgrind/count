@@ -1,0 +1,60 @@
+# callgrind format
+version: 1
+creator: callgrind-3.24.0
+pid: 4242
+cmd:  /c/target/release/atomos validate /c/reference
+part: 1
+
+positions: line
+events: Ir
+summary: 1610
+
+ob=(1) /c/target/release/atomos
+fl=(1) src/main.rs
+fn=(1) atomos::main
+1 100
++2 20
+cob=(2) /usr/lib/x86_64-linux-gnu/libc.so.6
+cfi=(2) ???
+cfn=(2) __memcpy_avx_unaligned_erms
+calls=3 0
+* 900
+cob=(3) /usr/lib/x86_64-linux-gnu/libjemalloc.so.2
+cfi=(2)
+cfn=(4) malloc
+calls=2 0
+-1 200
+fn=(5) atomos::helper
+fi=(3) src/inlined.rs
+5 6
+fe=(1)
++1 4
+cfn=(1)
+calls=1 1
+* 130
+cob=(3)
+cfn=(6) free
+calls=2 0
+7 50
+
+ob=(2)
+fl=(2)
+fn=(2)
+0 1210
+ob=(3)
+fn=(4)
+0 150
+fn=(6)
+0 50
+fn=(8) realloc
+0 30
+cob=(2)
+cfn=(9) __memmove_avx_unaligned_erms
+calls=1 0
+0 20
+ob=(4) /usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2
+fl=(4) rtld.c
+fn=(7) _dl_start
+0 40
+
+totals: 1610

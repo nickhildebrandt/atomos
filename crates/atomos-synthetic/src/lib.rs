@@ -32,6 +32,13 @@
 //! central store (record 0300), every module enabled once -- a pool among
 //! them, whose machine a hub must pull or a finding acknowledge.
 //!
+//! Beside it, the schema's reference project grown by [`DESKS`] classes
+//! of desks ([`desks_added`]): the second project the bench counts
+//! `atomos validate`'s instructions over, so that what a machine more
+//! costs is weighed where the reference's seven weigh it a seventh
+//! (`cargo xtask bench --count-validate`, archreview-r153 R153-3 (b)),
+//! and atomos's own tests validate it.
+//!
 //! The project at a scale, the same tree each time, and a quantity measured
 //! on it judged by its growth:
 //!
@@ -56,6 +63,7 @@
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
+use std::num::NonZeroU32;
 
 use atomos_checksum::fnv;
 
@@ -307,6 +315,114 @@ pub fn growth(points: &[(f64, f64)], bound: f64) -> Growth {
     }
 }
 
+/// The classes of desks the bench adds to the schema's reference project
+/// for its second count, the cost of a machine weighed (archreview-r153
+/// R153-3 (b); [`desks_added`]), never none: the count shares their
+/// cost among them. A literal no zero, which fails to compile here.
+pub const DESKS: NonZeroU32 = match NonZeroU32::new(64) {
+    Some(desks) => desks,
+    None => panic!("the bench adds desks"),
+};
+
+/// The machine entry of the schema's reference project whose copies
+/// [`desks_added`] adds: a class of desks, `instances: many`.
+pub const DESK: &str = "desk";
+
+/// A project's file grown by [`desks_added`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Grown {
+    /// The project's file, grown.
+    pub text: String,
+    /// The machines it lists, those added among them.
+    pub machines: usize,
+}
+
+/// Why a project's file was not grown by [`desks_added`].
+#[derive(Debug, Clone, PartialEq, thiserror::Error)]
+pub enum Ungrown {
+    /// The file does not read as a project's list of machines.
+    #[error("it does not read as a project's machines")]
+    Unread(#[from] atomos_yaml::Error),
+    /// Its `machines:` lists no entry [`DESK`].
+    #[error("its `machines:` lists no machine `{DESK}`")]
+    Undesked,
+    /// Its entry [`DESK`] is no item of a block list, `- name: desk` on
+    /// a line of its own.
+    #[error("its machine `{DESK}` is no item of a list written as a block, `- name: {DESK}`")]
+    Unblocked,
+}
+
+/// A project's file, as far as [`desks_added`] reads it.
+#[derive(serde::Deserialize)]
+struct Listing {
+    /// Its machines, each with where it is written.
+    machines: Vec<atomos_yaml::Spanned<Entry>>,
+}
+
+/// A machine's entry, as far as its copies take it.
+#[derive(serde::Deserialize)]
+struct Entry {
+    /// Its name.
+    name: String,
+    /// The file of its configuration, where it names one.
+    file: Option<String>,
+    /// Its site.
+    site: Option<String>,
+    /// Whether it is one machine or a class of many.
+    instances: Option<String>,
+}
+
+/// The project's file `text` with `added` copies of its machine entry
+/// [`DESK`] written before that entry, named `desk1` and on, each with the
+/// entry's `site` and `instances` and its file -- `desk.atomos.yaml`
+/// where the entry names none -- so that each is a class of desks like
+/// the first: the project the bench counts beside the reference, whose
+/// machines cost what a heavy user's do. The file is read by atomos's one
+/// reader of its YAML, `atomos-yaml`, which says where the entry is
+/// written; the copies go in at the start of its line, each key under the
+/// one before, and every other byte of the text stays as it was.
+///
+/// # Errors
+///
+/// [`Ungrown`]: the text not read as a project's machines, its
+/// `machines:` listing no entry [`DESK`] -- which no count may stand in
+/// for -- or that entry not an item of a block list.
+pub fn desks_added(text: &str, added: u32) -> Result<Grown, Ungrown> {
+    let listing: Listing = atomos_yaml::read(text)?;
+    let desk = listing
+        .machines
+        .iter()
+        .find(|entry| entry.value.name == DESK)
+        .ok_or(Ungrown::Undesked)?;
+    // Where its first key is written, and the line's start before it.
+    let at = desk.defined.offset();
+    let line = text[..at].rfind('\n').map_or(0, |feed| feed + 1);
+    let item = &text[line..at];
+    if item.trim() != "-" {
+        return Err(Ungrown::Unblocked);
+    }
+    let under = " ".repeat(item.len());
+    let entry = &desk.value;
+    let file = entry
+        .file
+        .clone()
+        .unwrap_or_else(|| format!("{DESK}.atomos.yaml"));
+    let mut grown = text[..line].to_owned();
+    for copy in 1..=added {
+        let _ = writeln!(grown, "{item}name: {DESK}{copy}\n{under}file: {file}");
+        for (key, value) in [("site", &entry.site), ("instances", &entry.instances)] {
+            if let Some(value) = value {
+                let _ = writeln!(grown, "{under}{key}: {value}");
+            }
+        }
+    }
+    grown += &text[line..];
+    Ok(Grown {
+        text: grown,
+        machines: listing.machines.len() + (1..=added).count(),
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;
@@ -314,9 +430,120 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{
-        COMMANDS, FILES, GROUPS, Growth, KINDS, MACHINES, UNITS, exponent, fingerprint, growth,
-        project, steps_planned,
+        COMMANDS, FILES, GROUPS, Grown, Growth, KINDS, MACHINES, UNITS, Ungrown, desks_added,
+        exponent, fingerprint, growth, project, steps_planned,
     };
+
+    /// A project's file of three machines, a class of desks among them,
+    /// a comment and a blank line in its list, and a `- name: desk` of
+    /// another list.
+    const LISTED: &str = "\
+name: p
+machines:
+  # The gateway.
+  - name: gw
+    site: a
+  - name: desk
+    site: a
+    instances: many
+
+  - name: lab
+    instances: many
+# The sites.
+sites:
+  - name: desk
+";
+
+    /// Verifies: REQ-CI-6228. Technique: example-based. Oracle: the file
+    /// written by hand -- the copies before the entry, each its keys and
+    /// the entry's file, the rest of the text as it was -- and the
+    /// machines listed counted by hand, three and two.
+    #[test]
+    fn the_desks_are_added_before_the_desk_entry_as_its_copies() {
+        assert_eq!(
+            desks_added(LISTED, 2),
+            Ok(Grown {
+                text: "\
+name: p
+machines:
+  # The gateway.
+  - name: gw
+    site: a
+  - name: desk1
+    file: desk.atomos.yaml
+    site: a
+    instances: many
+  - name: desk2
+    file: desk.atomos.yaml
+    site: a
+    instances: many
+  - name: desk
+    site: a
+    instances: many
+
+  - name: lab
+    instances: many
+# The sites.
+sites:
+  - name: desk
+"
+                .to_owned(),
+                machines: 5,
+            })
+        );
+        // An entry that names its file and no site keeps it, its first key
+        // another, its list not indented, its dash spaced wide.
+        assert_eq!(
+            desks_added("machines:\n-   file: d.atomos.yaml\n    name: desk\n", 1),
+            Ok(Grown {
+                text: "machines:\n-   name: desk1\n    file: d.atomos.yaml\n\
+                       -   file: d.atomos.yaml\n    name: desk\n"
+                    .to_owned(),
+                machines: 2,
+            })
+        );
+        assert_eq!(
+            desks_added(LISTED, 0).map(|grown| (grown.text == LISTED, grown.machines)),
+            Ok((true, 3))
+        );
+    }
+
+    /// Verifies: REQ-CI-6228. Technique: fault injection, the breaker of
+    /// the second count: a project whose `machines:` lists no class
+    /// `desk` -- written in another list alone --, one of no list of
+    /// machines, one not read, and one whose entry is written in brackets.
+    /// Oracle: the rule that no count stands in for a project not grown:
+    /// each refused with its reason, never the text as it was.
+    #[test]
+    fn a_project_listing_no_desk_entry_is_not_grown() {
+        let unlisted = LISTED.replace("  - name: desk\n    site", "  - name: desks\n    site");
+        assert_eq!(desks_added(&unlisted, 64), Err(Ungrown::Undesked));
+        assert_eq!(
+            desks_added("machines: [{name: desk}]\n", 64),
+            Err(Ungrown::Unblocked)
+        );
+        for text in [
+            LISTED.replace("machines:", "computers:"),
+            "machines: 3\n".to_owned(),
+        ] {
+            assert!(
+                matches!(desks_added(&text, 64), Err(Ungrown::Unread(_))),
+                "{text}"
+            );
+        }
+        assert_eq!(
+            Ungrown::Undesked.to_string(),
+            "its `machines:` lists no machine `desk`"
+        );
+        assert_eq!(
+            Ungrown::Unblocked.to_string(),
+            "its machine `desk` is no item of a list written as a block, `- name: desk`"
+        );
+        assert_eq!(
+            desks_added("machines: 3\n", 1).map_err(|why| why.to_string()),
+            Err("it does not read as a project's machines".to_owned())
+        );
+    }
 
     // Technique: fault injection, the breaker of the count gate on the
     // plan's growth (ci/budgets.tsv, its row synthetic-steps-exponent:

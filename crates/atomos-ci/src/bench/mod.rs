@@ -140,7 +140,12 @@ usage: cargo xtask bench --before <checkout> --candidate <checkout> --into <dire
                           the instructions the checkout's target/release/atomos validate
                           executes over a copy of its docs/schema/reference made in --into's
                           directory, counted by Valgrind's callgrind and judged by the
-                          checkout's ci/budgets.tsv, validate-instructions-reference
+                          checkout's ci/budgets.tsv, validate-instructions-reference; its
+                          own part said beside it, never judged: the instructions of the
+                          atomos object itself and the calls of memcpy, malloc, calloc,
+                          realloc and free; and beside it, never judged, the same count of
+                          the reference grown by 64 classes of desks and what a machine
+                          more costs
 
 exit: 0 none slower, 1 slower twice in the time its row judges, a candidate's run failed or
 more instructions than the row of the count allows, 2 none slower and a scenario not
@@ -446,7 +451,13 @@ fn main_with(arguments: &[String], output: &Output, valgrind: &Path) -> ExitCode
         Ok(Command::Count { checkout, into }) => {
             match instructions::counted(valgrind, &checkout, &into) {
                 Ok(counted) => {
-                    output.answer(&counted.said());
+                    output.answer(&instructions::report(&counted, &checkout, &into));
+                    output.answer(&instructions::many_report(
+                        valgrind,
+                        &checkout,
+                        &into,
+                        counted.count,
+                    ));
                     count_status(counted)
                 }
                 Err(error) => {
@@ -627,6 +638,28 @@ pub enum Error {
         /// Why.
         #[source]
         source: operator::Unoperated,
+    },
+    /// Callgrind's file of a count does not say the count's own part.
+    #[error("{} does not say the count's own part", path.display())]
+    Unowned {
+        /// The file.
+        path: PathBuf,
+        /// Why.
+        #[source]
+        source: instructions::Unread,
+    },
+    /// The reference's project file is not grown by desks, for the count
+    /// beside it.
+    #[error(
+        "{} is not grown by the desks the count of many machines adds",
+        path.display()
+    )]
+    Ungrown {
+        /// The project's file.
+        path: PathBuf,
+        /// Why.
+        #[source]
+        source: atomos_synthetic::Ungrown,
     },
     /// A run's timeline is there and does not read: that run failed.
     #[error("{} does not read", path.display())]
@@ -869,11 +902,11 @@ fn compare(asked: &Asked, output: &Output, valgrind: &Path) -> Result<ExitCode, 
 /// The instructions the candidate's `atomos validate` executes over its
 /// reference project, counted by `valgrind` ([`instructions`]): held within
 /// its row's bound, and beyond it slower, failing the bench as a scenario
-/// slower does.
+/// slower does; its own part said beside it, never judged.
 fn counted_candidate(asked: &Asked, output: &Output, valgrind: &Path) -> Result<Came, Error> {
-    let counted =
-        instructions::counted(valgrind, &asked.candidate, &asked.into.join("instructions"))?;
-    output.note(counted.said().trim_end());
+    let into = asked.into.join("instructions");
+    let counted = instructions::counted(valgrind, &asked.candidate, &into)?;
+    output.note(instructions::report(&counted, &asked.candidate, &into).trim_end());
     Ok(if counted.held() {
         Came::Held
     } else {

@@ -144,8 +144,9 @@ atomos-instance-listener = { path = "../crates/atomos-instance-listener" }
 # testing's results and the tables its finds are returned in
 # (`read_mutation_results`, `read_continuous_tables`), what the mutation
 # stage reads to take a unit's verdict from the gate's record
-# (`read_mutation_record`), the bench's timelines (`read_bench_timeline`)
-# and the machine under test's readings (`read_bench_readings`), a test
+# (`read_mutation_record`), the bench's timelines (`read_bench_timeline`),
+# the machine under test's readings (`read_bench_readings`) and callgrind's
+# file of the count of `atomos validate` (`read_callgrind`), a test
 # job's log read for its tests (`read_ci_test_log`, decision 0259 §9), the
 # sanitizers' reports, their runs' record and their finds
 # (`read_sanitizer_report`, `read_sanitizer_finds`, decision 0259 §10),
@@ -2767,6 +2768,10 @@ path = "targets/read_bench_timeline.rs"
 [[bin]]
 name = "read_bench_readings"
 path = "targets/read_bench_readings.rs"
+
+[[bin]]
+name = "read_callgrind"
+path = "targets/read_callgrind.rs"
 
 [[bin]]
 name = "check_conformance"

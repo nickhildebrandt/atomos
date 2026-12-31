@@ -15,10 +15,67 @@
 //! writes nothing into the checkout -- and judges the count by the
 //! checkout's own row; the `bench` stage of the release tier asks it of the
 //! candidate.
+//!
+//! Beside the whole count and its verdict, both callers say the count's
+//! **own part** in one fixed line, [`Own::said`]: the instructions the
+//! `atomos` program's own object executed itself, and the calls of the C
+//! library's `memcpy` and of the allocator's `malloc`, `calloc`, `realloc`
+//! and `free`. A landing judges what a block costs by that part against
+//! its base counted on the same host, and the bound by the whole count
+//! alone (the coordinator's ruling of 2026-12-29, "Reading the count"):
+//! the instructions of `memcpy` move by millions between two builds of the
+//! same calls, as the binary's layout moves its buffers' alignment, and
+//! their calls do not. The part is information, never judged: a file that
+//! does not say it is said so with its reason, and the verdict is the
+//! whole count's as before.
+//!
+//! `--count-validate` counts a second project beside the reference, never
+//! judged ([`many`]): the reference grown by [`atomos_synthetic::DESKS`]
+//! classes of desks, and says in one fixed line, [`Many::said`], its count,
+//! its machines and what a machine more costs, with its own part -- the
+//! reference's seven machines weigh a machine's cost a seventh, and a
+//! change that made each cost twice as much passed the bound there
+//! (archreview-r153 R153-3).
+//!
+//! [`read`] is the one reader of callgrind's file, in the form the bench
+//! asks callgrind for -- its default event `Ir` alone, by `line` --,
+//! compressed names (`ob=(3) /usr/lib/...`, later `ob=(3)`) and all.
+//! A cost line belongs to the object of the `ob=` before it, the
+//! instructions it names executed there itself, but for the line that
+//! follows a `calls=`: that is the call's inclusive cost, the callee's and
+//! everything it called, and belongs to no object's own count. The
+//! objects' own instructions together are the run's `summary:`, which the
+//! reader holds them to, so that a file read otherwise is refused rather
+//! than said; and a line out of the form -- a callee's names (`cob=`,
+//! `cfi=`, `cfn=`) not followed by their `calls=`, a `calls=` by its cost
+//! -- is refused at its place, the start of the line ([`Refused`]).
+//!
+//! ```text
+//! events: Ir
+//! summary: 1100
+//! ob=(1) /srv/checkout/target/release/atomos
+//! fl=(1) src/main.rs
+//! fn=(1) atomos::main
+//! 3 100
+//! cob=(2) /usr/lib/x86_64-linux-gnu/libc.so.6
+//! cfn=(2) __memcpy_avx_unaligned_erms
+//! calls=4 0
+//! 4 1000
+//! ob=(2)
+//! fn=(2)
+//! 0 1000
+//! ```
+//!
+//! There `atomos` executed 100 instructions itself and called `memcpy`
+//! four times, which executed 1,000.
 
-use std::path::Path;
+use std::collections::{BTreeMap, HashMap};
+use std::ffi::OsStr;
+use std::num::NonZeroU32;
+use std::path::{Path, PathBuf};
 
 use atomos_conformance::budgets::{self, Bound, Gate, Unit};
+use atomos_text_location::{Lines, Location};
 
 use super::{Error, copied, file, prepared};
 use crate::process::Program;
@@ -29,8 +86,42 @@ pub const ROW: &str = "validate-instructions-reference";
 /// The project counted over, in the checkout.
 pub const PROJECT: &str = "docs/schema/reference";
 
+/// The project's file, which lists its machines.
+const LISTING: &str = "atomos.project.yaml";
+
 /// Valgrind, as the hosts' tools install it (ci/tools.tsv).
 pub const VALGRIND: &str = "/usr/bin/valgrind";
+
+/// The file callgrind writes its count into, in the count's directory.
+pub const FILE: &str = "callgrind.out";
+
+/// The copy of the reference counted, in the count's directory.
+pub const REFERENCE: &str = "reference";
+
+/// The copy of the reference grown by [`atomos_synthetic::DESKS`] classes
+/// of desks, counted beside it ([`many`]), in the count's directory: a
+/// name as long as [`REFERENCE`], as the length of the path `atomos
+/// validate` is given moves its count (docs/ci.md, "Reading the count").
+pub const MANY: &str = "manydesks";
+
+/// The file callgrind writes the count of [`MANY`] into, in the count's
+/// directory.
+pub const MANY_FILE: &str = "manydesks.callgrind.out";
+
+// The two copies' paths are equally long, or a machine's cost would hold
+// the difference the length makes.
+const _: () = assert!(MANY.len() == REFERENCE.len());
+
+/// The object of the C library, whose `memcpy` the own part counts the
+/// calls of: glibc's, which atomos links as Debian ships it (decision
+/// 0039).
+pub const LIBRARY: &str = "libc.so.6";
+
+/// The object of the allocator, whose functions the own part counts the
+/// calls of: Debian's jemalloc, which atomos links ahead of the C library
+/// so that it allocates everything the program does
+/// (crates/atomos-cli/build.rs, decision 0020).
+pub const ALLOCATOR: &str = "libjemalloc.so.2";
 
 /// A count, and the bound its row holds it to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -77,7 +168,7 @@ pub fn counted(valgrind: &Path, checkout: &Path, into: &Path) -> Result<Counted,
     if into.exists() {
         return Err(Error::Occupied(into.to_owned()));
     }
-    let atomos = checkout.join("target/release/atomos");
+    let atomos = program(checkout);
     if !atomos.is_file() {
         return Err(Error::Unbuilt {
             arm: "counted",
@@ -85,23 +176,33 @@ pub fn counted(valgrind: &Path, checkout: &Path, into: &Path) -> Result<Counted,
         });
     }
     let bound = bound(&checkout.join(budgets::LIST))?;
-    let project = into.join("reference");
+    let project = into.join(REFERENCE);
     copied(&checkout.join(PROJECT), &project, |_| true)?;
-    let out = into.join("callgrind.out");
+    let count = count(valgrind, &atomos, &project, &into.join(FILE))?;
+    Ok(Counted { count, bound })
+}
+
+/// The instructions `atomos validate` executes over `project`, run by
+/// the program at `atomos` under `valgrind`'s callgrind in that directory,
+/// the count's file written to `out`.
+///
+/// # Errors
+///
+/// [`Error`]: the run failed, or its file not read or holding no count.
+fn count(valgrind: &Path, atomos: &Path, project: &Path, out: &Path) -> Result<u64, Error> {
     let program = Program::new(valgrind)
         .arg("--tool=callgrind")
         .arg(format!("--callgrind-out-file={}", out.display()))
-        .arg(&atomos)
+        .arg(atomos)
         .arg("validate")
-        .arg(&project)
-        .current_dir(&project);
+        .arg(project)
+        .current_dir(project);
     prepared(&program)?;
-    let text = std::fs::read_to_string(&out).map_err(file(&out, "read"))?;
-    let count = summary(&text).ok_or_else(|| Error::Prepared {
+    let text = std::fs::read_to_string(out).map_err(file(out, "read"))?;
+    summary(&text).ok_or_else(|| Error::Prepared {
         said: program.said(),
         why: format!("{} holds no `summary:` line of a count", out.display()),
-    })?;
-    Ok(Counted { count, bound })
+    })
 }
 
 /// The count a callgrind file `text` sums its run to: its `summary:` line,
@@ -141,17 +242,605 @@ pub fn bound(table: &Path) -> Result<u64, Error> {
         })
 }
 
+/// The `atomos` of `checkout` the count runs.
+fn program(checkout: &Path) -> PathBuf {
+    checkout.join("target/release/atomos")
+}
+
+/// The count's own part: what of the whole count a block's own work moves.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Own {
+    /// The instructions the `atomos` program's own object executed
+    /// itself, those of the functions it called in other objects not
+    /// among them.
+    pub atomos: u64,
+    /// The calls of the C library's `memcpy`, by whichever name of its
+    /// copy.
+    pub memcpy: u64,
+    /// The calls of the allocator's `malloc`.
+    pub malloc: u64,
+    /// The calls of the allocator's `calloc`.
+    pub calloc: u64,
+    /// The calls of the allocator's `realloc`.
+    pub realloc: u64,
+    /// The calls of the allocator's `free`.
+    pub free: u64,
+}
+
+impl Own {
+    /// The own part in its one fixed line, which a landing's record
+    /// quotes.
+    #[must_use]
+    pub fn said(self) -> String {
+        format!(
+            "own: atomos {} instructions; memcpy {} calls; malloc {}, calloc {}, realloc {}, \
+             free {} calls\n",
+            self.atomos, self.memcpy, self.malloc, self.calloc, self.realloc, self.free
+        )
+    }
+}
+
+/// The own part of a count of `checkout`'s `atomos`, read from the file
+/// `out` callgrind wrote it into.
+///
+/// # Errors
+///
+/// [`Error`]: the file or the program not there, or the file not saying
+/// the part ([`Unread`]).
+pub fn own(checkout: &Path, out: &Path) -> Result<Own, Error> {
+    let text = std::fs::read_to_string(out).map_err(file(out, "read"))?;
+    // Callgrind names an object by the path the kernel resolves its
+    // mapping to, links and all.
+    let atomos = program(checkout);
+    let atomos = std::fs::canonicalize(&atomos).map_err(file(&atomos, "resolved"))?;
+    read(&text)
+        .and_then(|profile| profile.own(&atomos))
+        .map_err(|source| Error::Unowned {
+            path: out.to_owned(),
+            source,
+        })
+}
+
+/// The line of the own part ([`own`]) of the count of `checkout`'s
+/// `atomos` in the file `out`, or of why that is not said.
+fn own_said(checkout: &Path, out: &Path) -> String {
+    own(checkout, out).map_or_else(
+        |error| format!("own: not said: {}\n", atomos_error::said(&error)),
+        Own::said,
+    )
+}
+
+/// The count `counted` of `checkout`'s `atomos`, made in `into`, as both
+/// callers say it: its verdict's line, and beside it the line of its own
+/// part ([`own`]) or of why that is not said -- information, which never
+/// changes the verdict.
+#[must_use]
+pub fn report(counted: &Counted, checkout: &Path, into: &Path) -> String {
+    counted.said() + &own_said(checkout, &into.join(FILE))
+}
+
+/// The count of the reference grown by desks, beside the reference's own:
+/// what a machine more costs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Many {
+    /// The instructions counted over the grown project.
+    pub count: u64,
+    /// The machines it lists.
+    pub machines: usize,
+    /// The instructions counted over the reference.
+    pub reference: u64,
+    /// The machines added to the reference.
+    pub added: NonZeroU32,
+}
+
+impl Many {
+    /// The instructions a machine added costs: the two counts' difference
+    /// shared by the machines added, a whole number, the remainder
+    /// dropped; below nought where the grown project counted less.
+    #[must_use]
+    pub fn a_machine(self) -> i128 {
+        (i128::from(self.count) - i128::from(self.reference)) / i128::from(self.added.get())
+    }
+
+    /// The count in its one fixed line, beside the reference's.
+    #[must_use]
+    pub fn said(self) -> String {
+        format!(
+            "many: {} instructions at {} machines; {} a machine\n",
+            self.count,
+            self.machines,
+            self.a_machine()
+        )
+    }
+}
+
+/// The `atomos` of `checkout` counted as [`counted`] counts it, made in
+/// `into` beside the reference's count of `reference` instructions, over
+/// a copy of the reference grown by [`atomos_synthetic::DESKS`] classes of
+/// desks ([`atomos_synthetic::desks_added`]) -- written in [`MANY`], its
+/// file [`MANY_FILE`]: a count no row judges, information on what a
+/// machine more costs (archreview-r153 R153-3 (b)).
+///
+/// # Errors
+///
+/// [`Error`]: the copy not made or not grown -- its project's file not
+/// read, or listing no machine `desk` ([`Error::Ungrown`]) --, or the run
+/// failed or said no count.
+pub fn many(valgrind: &Path, checkout: &Path, into: &Path, reference: u64) -> Result<Many, Error> {
+    let project = into.join(MANY);
+    copied(&checkout.join(PROJECT), &project, |_| true)?;
+    let listing = project.join(LISTING);
+    let text = std::fs::read_to_string(&listing).map_err(file(&listing, "read"))?;
+    let grown =
+        atomos_synthetic::desks_added(&text, atomos_synthetic::DESKS.get()).map_err(|source| {
+            Error::Ungrown {
+                path: checkout.join(PROJECT).join(LISTING),
+                source,
+            }
+        })?;
+    std::fs::write(&listing, grown.text).map_err(file(&listing, "written"))?;
+    let count = count(
+        valgrind,
+        &program(checkout),
+        &project,
+        &into.join(MANY_FILE),
+    )?;
+    Ok(Many {
+        count,
+        machines: grown.machines,
+        reference,
+        added: atomos_synthetic::DESKS,
+    })
+}
+
+/// The count of the grown reference ([`many`]) as `--count-validate` says
+/// it: its line and its own part's ([`own`]), or why it is not said --
+/// information, which never changes the reference's verdict.
+#[must_use]
+pub fn many_report(valgrind: &Path, checkout: &Path, into: &Path, reference: u64) -> String {
+    match many(valgrind, checkout, into, reference) {
+        Ok(many) => many.said() + &own_said(checkout, &into.join(MANY_FILE)),
+        Err(error) => format!("many: not said: {}\n", atomos_error::said(&error)),
+    }
+}
+
+/// Why a callgrind file's own part was not read.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum Unread {
+    /// No `summary:` line, the count itself.
+    #[error("it holds no `summary:` line of a count")]
+    Unsummed,
+    /// Other events than the count's one.
+    #[error("it counts the events `{0}`, where the bench asks callgrind for `Ir` alone")]
+    Events(String),
+    /// Other positions than lines.
+    #[error("its positions are `{0}`, where the bench asks callgrind for `line` alone")]
+    Positions(String),
+    /// A line refused.
+    #[error(transparent)]
+    Refused(#[from] Refused),
+    /// The objects' own instructions together other than the count.
+    #[error("its objects' own instructions add up to {objects}, where its summary says {summary}")]
+    Unbalanced {
+        /// The objects' own instructions together.
+        objects: u64,
+        /// The `summary:` line's count.
+        summary: u64,
+    },
+    /// The program counted is no object of the file.
+    #[error("it names no object {}, the program counted", .0.display())]
+    Unprogrammed(PathBuf),
+    /// No call of `memcpy`.
+    #[error(
+        "it names no call of memcpy: of a function of {LIBRARY} named __memcpy_<variant> or \
+         __memmove_<variant>, the copy its ifunc chose"
+    )]
+    Uncopied,
+    /// No call of the allocator.
+    #[error("it names no call of malloc, calloc, realloc or free in {ALLOCATOR}")]
+    Unallocated,
+}
+
+/// A line of a callgrind file refused, at its start.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("its {at}: {why}")]
+pub struct Refused {
+    /// Where the line begins.
+    pub at: Location,
+    /// What is wrong with it.
+    pub why: Why,
+}
+
+/// What is wrong with a line refused.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum Why {
+    /// Out of the format, or out of its place in it.
+    #[error("{0}")]
+    Malformed(&'static str),
+    /// A compressed name used before it was defined.
+    #[error("names ({0}), which no line before it defines")]
+    Unnamed(u64),
+    /// A compressed name defined again as another.
+    #[error("defines ({0}) again as another name")]
+    Renamed(u64),
+}
+
+/// What a callgrind file says each object and function cost, as [`read`]
+/// reads it.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Profile {
+    /// The instructions each object executed itself, by its path as
+    /// callgrind names it: together the file's `summary:`.
+    pub objects: BTreeMap<String, u64>,
+    /// How often each function was called, by its object's path and its
+    /// name.
+    pub calls: BTreeMap<(String, String), u64>,
+}
+
+impl Profile {
+    /// The own part of the count of the program at `atomos`, its path
+    /// resolved as callgrind names it.
+    ///
+    /// # Errors
+    ///
+    /// [`Unread`]: no object at exactly `atomos`, no call of the C
+    /// library's `memcpy`, or none of the allocator's functions.
+    pub fn own(&self, atomos: &Path) -> Result<Own, Unread> {
+        let instructions = atomos
+            .to_str()
+            .and_then(|path| self.objects.get(path))
+            .copied()
+            .ok_or_else(|| Unread::Unprogrammed(atomos.to_owned()))?;
+        // The calls of the functions of the object `library` that `matches`
+        // takes, where there are any.
+        let called = |library: &str, matches: &dyn Fn(&str) -> bool| {
+            self.calls
+                .iter()
+                .filter(|((object, function), _)| {
+                    Path::new(object).file_name() == Some(OsStr::new(library)) && matches(function)
+                })
+                .map(|(_, calls)| *calls)
+                .reduce(u64::saturating_add)
+        };
+        let memcpy = called(LIBRARY, &copies).ok_or(Unread::Uncopied)?;
+        let [malloc, calloc, realloc, free] = ["malloc", "calloc", "realloc", "free"]
+            .map(|name| called(ALLOCATOR, &|function| function == name));
+        if [malloc, calloc, realloc, free].iter().all(Option::is_none) {
+            return Err(Unread::Unallocated);
+        }
+        Ok(Own {
+            atomos: instructions,
+            memcpy,
+            malloc: malloc.unwrap_or(0),
+            calloc: calloc.unwrap_or(0),
+            realloc: realloc.unwrap_or(0),
+            free: free.unwrap_or(0),
+        })
+    }
+}
+
+/// Whether the C library's function `function` is its `memcpy`, a copy
+/// the program asked for: glibc binds `memcpy` and `memmove` to the variant
+/// its `ifunc` chose for the processor -- `__memcpy_avx_unaligned_erms`,
+/// `__memmove_evex_unaligned_erms` --, one code under both names, which
+/// callgrind names by either, and a fortified caller's `__memcpy_chk` to
+/// the variant that checks the length first and copies on in the same
+/// code (`__memcpy_chk_avx_unaligned_erms`), counted as its own function.
+/// The functions named plainly -- `memcpy@@GLIBC_2.14`, `memmove`,
+/// `__memcpy_chk`, `__memmove_chk` -- are the `ifunc`s' resolvers, which
+/// the dynamic linker calls to choose, and copy nothing (read in a count
+/// of the reference on atomos-build13, 2026-12-30: 2,919,075 calls of
+/// `__memcpy_avx_unaligned_erms`, 29 of its checking variant, and 7, 8, 3
+/// and 1 of the four resolvers). A checked copy is one call: the checking
+/// variant falls into the copy's code without a call, and callgrind gives
+/// that code to the checking variant, which calls nothing on (read in a
+/// count on atomos-build16, 2026-12-31: its 29 calls' lines all its own,
+/// no `cfn=` under it).
+fn copies(function: &str) -> bool {
+    ["__memcpy_", "__memmove_"]
+        .iter()
+        .filter_map(|copy| function.strip_prefix(copy))
+        .any(|variant| variant != "chk")
+}
+
+/// The kinds of compressed names, each one table of numbers: a call's
+/// names (`cob=`, `cfi=`, `cfn=`) number from the same table as the
+/// names of the cost lines.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+enum Kind {
+    /// `ob=`, `cob=`.
+    Object,
+    /// `fl=`, `fi=`, `fe=`, `cfi=`, `cfl=`.
+    File,
+    /// `fn=`, `cfn=`.
+    Function,
+}
+
+/// The keys of the lines that name something, each with its kind and
+/// whether it names the callee of the `calls=` that follows.
+const KEYS: [(&str, Kind, bool); 9] = [
+    ("ob=", Kind::Object, false),
+    ("fl=", Kind::File, false),
+    ("fi=", Kind::File, false),
+    ("fe=", Kind::File, false),
+    ("fn=", Kind::Function, false),
+    ("cob=", Kind::Object, true),
+    ("cfi=", Kind::File, true),
+    ("cfl=", Kind::File, true),
+    ("cfn=", Kind::Function, true),
+];
+
+/// `text` as a whole number, where it is decimal digits alone.
+fn whole(text: &str) -> Option<u64> {
+    let digits = !text.is_empty() && text.bytes().all(|byte| byte.is_ascii_digit());
+    digits.then(|| text.parse().ok()).flatten()
+}
+
+/// Whether `text` is a position by line: a line, one relative to the last
+/// (`+3`, `-2`), or the last again (`*`).
+fn position(text: &str) -> bool {
+    text == "*" || whole(text.strip_prefix(['+', '-']).unwrap_or(text)).is_some()
+}
+
+/// The instructions a cost line `text` says -- a position and at most one
+/// count, none being nought -- or none where it is no cost line. Its
+/// words are parted by white space, as callgrind ends a `calls=` line
+/// with a space.
+fn cost(text: &str) -> Option<u64> {
+    let mut words = text.split_ascii_whitespace();
+    if !words.next().is_some_and(position) {
+        return None;
+    }
+    let count = match words.next() {
+        None => 0,
+        Some(count) => whole(count)?,
+    };
+    words.next().is_none().then_some(count)
+}
+
+/// The value of the first header line `<key>: <value>` of `text`.
+fn header<'text>(text: &'text str, key: &str) -> Option<&'text str> {
+    text.lines()
+        .find_map(|line| line.strip_prefix(key)?.strip_prefix(": "))
+}
+
+/// Whether `text` is a header line, `<key>: <value>`: a key of letters,
+/// digits, spaces and brackets, as `timeframe (BB):` is.
+fn is_header(text: &str) -> bool {
+    text.split_once(": ").is_some_and(|(key, _)| {
+        key.starts_with(|first: char| first.is_ascii_alphabetic())
+            && key
+                .chars()
+                .all(|each| each.is_ascii_alphanumeric() || matches!(each, ' ' | '(' | ')'))
+    })
+}
+
+/// A callgrind file read line by line: what is read so far, and what the
+/// next lines are read against.
+#[derive(Debug, Default)]
+struct Reading {
+    /// The file's count, its `summary:`.
+    summary: u64,
+    /// The names its numbers stand for, by kind.
+    names: HashMap<(Kind, u64), String>,
+    /// What it says so far.
+    profile: Profile,
+    /// The objects' own instructions together so far.
+    own: u64,
+    /// The object the next cost line is of.
+    object: Option<String>,
+    /// Whether a function was named, which every cost line is of.
+    function: bool,
+    /// The object of the function the next `calls=` calls, where it is
+    /// not the caller's.
+    callee_object: Option<String>,
+    /// The function the next `calls=` calls.
+    callee: Option<String>,
+    /// Whether a callee's names were read and wait for their `calls=`.
+    naming: bool,
+    /// Whether the line read last was a `calls=`, whose inclusive cost
+    /// the next line is.
+    calling: bool,
+}
+
+impl Reading {
+    /// The name `rest`, the text after a key, gives of `kind`: a number
+    /// defined (`(3) name`), a number used (`(3)`), or a name written out.
+    fn named(&mut self, kind: Kind, rest: &str) -> Result<String, Why> {
+        let malformed = || Why::Malformed("names nothing in callgrind's form of a name");
+        let Some(numbered) = rest.strip_prefix('(') else {
+            return Some(rest)
+                .filter(|name| !name.is_empty())
+                .map(str::to_owned)
+                .ok_or_else(malformed);
+        };
+        let (number, after) = numbered.split_once(')').ok_or_else(malformed)?;
+        let id = whole(number).ok_or_else(malformed)?;
+        if after.is_empty() {
+            return self.names.get(&(kind, id)).cloned().ok_or(Why::Unnamed(id));
+        }
+        let name = after
+            .strip_prefix(' ')
+            .filter(|name| !name.is_empty())
+            .ok_or_else(malformed)?;
+        let known = self
+            .names
+            .entry((kind, id))
+            .or_insert_with(|| name.to_owned());
+        if known.as_str() == name {
+            Ok(known.clone())
+        } else {
+            Err(Why::Renamed(id))
+        }
+    }
+
+    /// The line `text` read.
+    fn line(&mut self, text: &str) -> Result<(), Why> {
+        if text.is_empty() || text.starts_with('#') {
+            return Ok(());
+        }
+        if std::mem::take(&mut self.calling) {
+            // The call's inclusive cost, the callee's: no object's own.
+            return cost(text).map(drop).ok_or(Why::Malformed(
+                "follows a `calls=` and is not its cost line",
+            ));
+        }
+        if let Some(call) = text.strip_prefix("calls=") {
+            return self.call(call);
+        }
+        if let Some(&(key, kind, naming)) = KEYS.iter().find(|(key, ..)| text.starts_with(key)) {
+            if self.naming && !naming {
+                return Err(Why::Malformed(
+                    "follows a callee's names and is not their `calls=`",
+                ));
+            }
+            let name = self.named(kind, &text[key.len()..])?;
+            self.naming = naming;
+            match key {
+                "ob=" => {
+                    self.profile.objects.entry(name.clone()).or_default();
+                    self.object = Some(name);
+                }
+                "fn=" => self.function = true,
+                "cob=" => self.callee_object = Some(name),
+                "cfn=" => self.callee = Some(name),
+                _ => {}
+            }
+            return Ok(());
+        }
+        if self.naming {
+            return Err(Why::Malformed(
+                "follows a callee's names and is not their `calls=`",
+            ));
+        }
+        if let Some(instructions) = cost(text) {
+            let (Some(object), true) = (&self.object, self.function) else {
+                return Err(Why::Malformed("is a cost before an `ob=` and an `fn=`"));
+            };
+            let summed = self.own.checked_add(instructions);
+            let ours = self.profile.objects.entry(object.clone()).or_default();
+            (*ours, self.own) = ours
+                .checked_add(instructions)
+                .zip(summed)
+                .ok_or(Why::Malformed("counts more than 2^64 - 1 instructions"))?;
+            return Ok(());
+        }
+        let counted = |value: &str| value.trim().parse().ok() == Some(self.summary);
+        match text.split_once(": ") {
+            Some(("summary" | "totals", value)) if !counted(value) => Err(Why::Malformed(
+                "counts other than the file's first `summary:`",
+            )),
+            _ if is_header(text) => Ok(()),
+            _ => Err(Why::Malformed("is no line of callgrind's format")),
+        }
+    }
+
+    /// A `calls=` with `call` after its key, read: a call of the function
+    /// its `cfn=` named, in its `cob=`'s object or the caller's.
+    fn call(&mut self, call: &str) -> Result<(), Why> {
+        let mut words = call.split_ascii_whitespace();
+        let count = match (words.next(), words.next(), words.next()) {
+            (Some(count), Some(target), None) if position(target) => whole(count),
+            _ => None,
+        }
+        .ok_or(Why::Malformed("is no `calls=<count> <line>`"))?;
+        let function = self
+            .callee
+            .take()
+            .ok_or(Why::Malformed("is a `calls=` without its `cfn=`"))?;
+        let object = match (self.callee_object.take(), &self.object) {
+            (Some(named), _) => named,
+            (None, Some(calling)) => calling.clone(),
+            (None, None) => return Err(Why::Malformed("is a call before any `ob=`")),
+        };
+        let calls = self.profile.calls.entry((object, function)).or_default();
+        *calls = calls
+            .checked_add(count)
+            .ok_or(Why::Malformed("counts more than 2^64 - 1 calls"))?;
+        self.naming = false;
+        self.calling = true;
+        Ok(())
+    }
+}
+
+/// A callgrind file `text` read as the bench asks callgrind to write it:
+/// each object's own instructions, held together to its `summary:`, and
+/// each function's calls.
+///
+/// # Errors
+///
+/// [`Unread`]: no `summary:` line; other events than `Ir` or positions
+/// than `line`; a line out of the format or its place, a compressed name
+/// used undefined or defined twice, at its line's start; the objects' own
+/// instructions together other than the summary.
+pub fn read(text: &str) -> Result<Profile, Unread> {
+    let summary = summary(text).ok_or(Unread::Unsummed)?;
+    let events = header(text, "events").unwrap_or_default();
+    if events != "Ir" {
+        return Err(Unread::Events(events.to_owned()));
+    }
+    let positions = header(text, "positions").unwrap_or("line");
+    if positions != "line" {
+        return Err(Unread::Positions(positions.to_owned()));
+    }
+    let lines = Lines::of(text);
+    let mut reading = Reading {
+        summary,
+        ..Reading::default()
+    };
+    // Where each line begins, and where the call begins whose names or
+    // `calls=` wait for the lines that end it.
+    let (mut start, mut call) = (0, None);
+    for piece in text.split_inclusive('\n') {
+        let line = piece.strip_suffix('\n').unwrap_or(piece);
+        let line = line.strip_suffix('\r').unwrap_or(line);
+        reading.line(line).map_err(|why| Refused {
+            at: lines.location(start),
+            why,
+        })?;
+        call = (reading.naming || reading.calling).then(|| call.unwrap_or(start));
+        start += piece.len();
+    }
+    if let Some(call) = call {
+        return Err(Unread::Refused(Refused {
+            at: lines.location(call),
+            why: Why::Malformed("is a call the file ends before its `calls=` and its cost"),
+        }));
+    }
+    if reading.own != summary {
+        return Err(Unread::Unbalanced {
+            objects: reading.own,
+            summary,
+        });
+    }
+    Ok(reading.profile)
+}
+
 #[cfg(test)]
 mod tests {
+    use std::collections::HashSet;
+    use std::fmt::Write as _;
     use std::path::{Path, PathBuf};
     use std::process::ExitCode;
 
-    use super::{Counted, Error, PROJECT, ROW, bound, counted, summary};
+    use atomos_text_location::Location;
+    use proptest::prelude::*;
+
+    use super::{
+        Counted, Error, FILE, MANY, MANY_FILE, Many, Own, PROJECT, Profile, ROW, Refused, Unread,
+        Why, bound, counted, read, report, summary,
+    };
 
     /// A stand-in for Valgrind in `root`: it writes `said` into the file
     /// `--callgrind-out-file=` names, records the rest of its command line
     /// and its directory beside itself, and exits `status`.
     fn valgrind(root: &Path, said: &str, status: u8) -> PathBuf {
+        valgrind_of_two(root, (said, said), status)
+    }
+
+    /// [`valgrind`], writing `reference` into a count of the reference
+    /// and `many` into one of the reference grown by desks, in [`MANY`].
+    fn valgrind_of_two(root: &Path, (reference, many): (&str, &str), status: u8) -> PathBuf {
         let path = root.join(format!("valgrind-{status}"));
         atomos_testkit::executable::write(
             &path,
@@ -159,7 +848,10 @@ mod tests {
                 "#!/bin/sh\n\
                  out=${{2#--callgrind-out-file=}}\n\
                  printf '%s\\n' \"$1 $3 $4 $5\" \"$(pwd)\" > {asked}\n\
-                 printf '{said}' > \"$out\"\n\
+                 case \"$5\" in\n\
+                 */{MANY}) printf '{many}' > \"$out\" ;;\n\
+                 *) printf '{reference}' > \"$out\" ;;\n\
+                 esac\n\
                  exit {status}\n",
                 asked = root.join("asked").display()
             ),
@@ -169,7 +861,8 @@ mod tests {
     }
 
     /// A checkout in `root` whose `atomos` is built and whose table holds
-    /// `row` alone, with the reference's one file.
+    /// `row` alone, with the reference's one file, of one machine and no
+    /// class of desks.
     fn checkout(root: &Path, row: &str) -> PathBuf {
         let checkout = root.join("checkout");
         std::fs::create_dir_all(checkout.join("target/release")).expect("made");
@@ -178,7 +871,7 @@ mod tests {
         std::fs::write(checkout.join("target/release/atomos"), "").expect("written");
         std::fs::write(
             checkout.join(PROJECT).join("atomos.project.yaml"),
-            "name: r\n",
+            "name: r\nmachines:\n  - name: gw\n",
         )
         .expect("written");
         std::fs::write(
@@ -203,12 +896,12 @@ mod tests {
     }
 
     /// `cargo xtask bench --count-validate <checkout> --into <into>`, run
-    /// as a person runs it with the stand-in: its status.
-    fn asked(valgrind: &Path, checkout: &Path, into: &Path) -> ExitCode {
+    /// as a person runs it with the stand-in: its status, and what it
+    /// answered.
+    fn asked(valgrind: &Path, checkout: &Path, into: &Path) -> (ExitCode, String) {
         let words = |path: &Path| path.display().to_string();
-        // What the bench says, kept: the test reads its status alone.
-        let (output, _kept) = atomos_output::Output::kept(false);
-        crate::bench::main_with(
+        let (output, kept) = atomos_output::Output::kept(false);
+        let status = crate::bench::main_with(
             &[
                 "--count-validate".to_owned(),
                 words(checkout),
@@ -217,7 +910,8 @@ mod tests {
             ],
             &output,
             valgrind,
-        )
+        );
+        (status, kept.answered())
     }
 
     /// Verifies: REQ-CI-6135. Technique: boundary -- the count at its
@@ -233,11 +927,11 @@ mod tests {
         std::fs::create_dir_all(&past).expect("made");
         let past = valgrind(&past, "events: Ir\\nsummary: 1001\\ntotals: 1001", 0);
         assert_eq!(
-            asked(&at, &checkout, &root.path().join("at")),
+            asked(&at, &checkout, &root.path().join("at")).0,
             ExitCode::SUCCESS
         );
         assert_eq!(
-            asked(&past, &checkout, &root.path().join("past/into")),
+            asked(&past, &checkout, &root.path().join("past/into")).0,
             ExitCode::FAILURE
         );
         let counted = counted(&at, &checkout, &root.path().join("again")).expect("counted again");
@@ -312,7 +1006,7 @@ mod tests {
                 .contains("holds no `summary:` line")
         );
         assert_eq!(
-            asked(&silent, &checkout, &root.path().join("d")),
+            asked(&silent, &checkout, &root.path().join("d")).0,
             ExitCode::FAILURE
         );
         for (name, row) in [
@@ -346,5 +1040,634 @@ mod tests {
         assert!(bound(Path::new(table)).is_ok_and(|bound| bound > 0));
         assert_eq!(summary("events: Ir\nsummary: 12\n"), Some(12));
         assert_eq!(summary("summary: twelve\n"), None);
+    }
+
+    /// A file of callgrind's, as it writes one for the count: its header
+    /// with the count `summary`, then `body`.
+    fn profiled(summary: u64, body: &str) -> String {
+        format!(
+            "# callgrind format\nversion: 1\ncreator: callgrind-3.24.0\npid: 4242\n\
+             cmd:  /c/target/release/atomos validate /c/reference\npart: 1\n\n\
+             desc: I1 cache: \ndesc: D1 cache: \ndesc: LL cache: \n\n\
+             desc: Timerange: Basic block 0 - 99\ndesc: Trigger: Program termination\n\n\
+             positions: line\nevents: Ir\nsummary: {summary}\n\n{body}\ntotals: {summary}\n"
+        )
+    }
+
+    /// Objects, functions, calls and inclusive costs, every name
+    /// compressed and used again by its number, as callgrind writes them.
+    const PROFILE: &str = "\
+ob=(1) /c/target/release/atomos
+fl=(1) src/main.rs
+fn=(1) atomos::main
+1 100
++2 20
+cob=(2) /usr/lib/x86_64-linux-gnu/libc.so.6
+cfi=(2) ???
+cfn=(2) __memcpy_avx_unaligned_erms
+calls=3 0
+* 900
+cob=(2)
+cfi=(2)
+cfn=(3) __memmove_chk_avx_unaligned_erms
+calls=1 0
+* 310
+cob=(3) /usr/lib/x86_64-linux-gnu/libjemalloc.so.2
+cfi=(2)
+cfn=(4) malloc
+calls=2 0
+-1 200
+fn=(5) atomos::helper
+fi=(3) src/inlined.rs
+5 6
+fe=(1)
++1 4
+cfn=(1)
+calls=1 1
+* 130
+cob=(3)
+cfn=(6) free
+calls=2 0
+7 50
+
+ob=(2)
+fl=(2)
+fn=(2)
+0 1200
+fn=(3)
+0 10
+cob=(4) /usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2
+cfn=(7) memcpy
+calls=5 0
+0 40
+ob=(3)
+fn=(4)
+0 150
+fn=(6)
+0 50
+fn=(8) realloc
+0 30
+cob=(2)
+cfn=(9) __memmove_avx_unaligned_erms
+calls=1 0
+0 20
+ob=(4)
+fn=(7)
+0 40
+fn=(10) _dl_relocate_object
+0 5
+cob=(2)
+cfn=(11) memcpy@@GLIBC_2.14
+calls=3 0
+0 60
+ob=(2)
+fn=(11)
+0 60
+";
+
+    /// Verifies: REQ-CI-6223. Technique: example-based, a file of every
+    /// kind of line the bench's count holds. Oracle: hand-computed sums --
+    /// each object's own instructions the cost lines after its `ob=` but
+    /// the inclusive lines after a `calls=` (atomos 100 + 20 + 6 + 4; the
+    /// C library 1,200 + 10 + 60; jemalloc 150 + 50 + 30; the loader
+    /// 40 + 5), together the summary, 1,675; the calls of each function by
+    /// its object, the caller's where no `cob=` names another
+    /// (`atomos::main` called from `atomos::helper`).
+    #[test]
+    fn a_count_s_file_is_read_as_each_object_s_own_instructions_and_each_function_s_calls() {
+        let read = read(&profiled(1675, PROFILE)).expect("read");
+        let objects: Vec<(&str, u64)> = read
+            .objects
+            .iter()
+            .map(|(object, instructions)| (object.as_str(), *instructions))
+            .collect();
+        assert_eq!(
+            objects,
+            [
+                ("/c/target/release/atomos", 130),
+                ("/usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2", 45),
+                ("/usr/lib/x86_64-linux-gnu/libc.so.6", 1270),
+                ("/usr/lib/x86_64-linux-gnu/libjemalloc.so.2", 230),
+            ]
+        );
+        let calls: Vec<(&str, &str, u64)> = read
+            .calls
+            .iter()
+            .map(|((object, function), calls)| (object.as_str(), function.as_str(), *calls))
+            .collect();
+        assert_eq!(
+            calls,
+            [
+                ("/c/target/release/atomos", "atomos::main", 1),
+                (
+                    "/usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2",
+                    "memcpy",
+                    5
+                ),
+                (
+                    "/usr/lib/x86_64-linux-gnu/libc.so.6",
+                    "__memcpy_avx_unaligned_erms",
+                    3
+                ),
+                (
+                    "/usr/lib/x86_64-linux-gnu/libc.so.6",
+                    "__memmove_avx_unaligned_erms",
+                    1
+                ),
+                (
+                    "/usr/lib/x86_64-linux-gnu/libc.so.6",
+                    "__memmove_chk_avx_unaligned_erms",
+                    1
+                ),
+                (
+                    "/usr/lib/x86_64-linux-gnu/libc.so.6",
+                    "memcpy@@GLIBC_2.14",
+                    3
+                ),
+                ("/usr/lib/x86_64-linux-gnu/libjemalloc.so.2", "free", 2),
+                ("/usr/lib/x86_64-linux-gnu/libjemalloc.so.2", "malloc", 2),
+            ]
+        );
+        // The own part: memcpy's calls those of the C library's copy by
+        // either name and of its checking variant, the resolver the loader
+        // asks and the loader's own copy not among them; calloc never
+        // called.
+        let own = read
+            .own(Path::new("/c/target/release/atomos"))
+            .expect("its own part");
+        assert_eq!(
+            own,
+            Own {
+                atomos: 130,
+                memcpy: 5,
+                malloc: 2,
+                calloc: 0,
+                realloc: 0,
+                free: 2,
+            }
+        );
+        assert_eq!(
+            own.said(),
+            "own: atomos 130 instructions; memcpy 5 calls; malloc 2, calloc 0, realloc 0, \
+             free 2 calls\n"
+        );
+    }
+
+    /// Verifies: REQ-CI-6223. Technique: fault injection -- the program counted
+    /// not among the objects, no call of memcpy, none of the allocator. Oracle:
+    /// the brief's rule (countownpart): a part not there is refused with its
+    /// reason, never read as nought.
+    #[test]
+    fn a_file_without_the_program_memcpy_or_the_allocator_is_refused_its_own_part() {
+        let read = read(&profiled(1675, PROFILE)).expect("read");
+        assert_eq!(
+            read.own(Path::new("/other/target/release/atomos")),
+            Err(Unread::Unprogrammed(PathBuf::from(
+                "/other/target/release/atomos"
+            )))
+        );
+        let atomos = Path::new("/c/target/release/atomos");
+        // The resolvers and the loader's copy left: no copy of the C
+        // library's.
+        let uncopied = PROFILE
+            .replace("__memcpy_avx", "__memset_avx")
+            .replace("__memmove_avx", "__memset_avx2")
+            .replace("__memmove_chk_avx", "__memset_chk_avx2");
+        assert_eq!(
+            super::read(&profiled(1675, &uncopied)).and_then(|read| read.own(atomos)),
+            Err(Unread::Uncopied)
+        );
+        let unallocated = PROFILE.replace("libjemalloc.so.2", "libtcmalloc.so.4");
+        assert_eq!(
+            super::read(&profiled(1675, &unallocated)).and_then(|read| read.own(atomos)),
+            Err(Unread::Unallocated)
+        );
+        assert!(
+            Unread::Uncopied
+                .to_string()
+                .contains("a function of libc.so.6 named __memcpy_<variant> or")
+        );
+        assert_eq!(
+            Unread::Unallocated.to_string(),
+            "it names no call of malloc, calloc, realloc or free in libjemalloc.so.2"
+        );
+    }
+
+    /// Verifies: REQ-CI-6223. Technique: fault injection, a line out of the
+    /// format or its place each. Oracle: callgrind's format as the bench
+    /// asks for it -- one event, `Ir`, by line, a callee's names followed
+    /// by its `calls=` and that by its cost -- and CONTRIBUTING section 6,
+    /// a refusal names its place: what does not read is refused at its
+    /// line's start, a call the file ends inside at the call's first line.
+    #[test]
+    fn a_file_out_of_the_count_s_form_is_refused_at_its_line() {
+        let head = "events: Ir\nsummary: 5\n";
+        let named = "names nothing in callgrind's form of a name";
+        let pending = "follows a callee's names and is not their `calls=`";
+        let unformed = "is no line of callgrind's format";
+        for (body, line, why) in [
+            ("ob=\n", 3, named),
+            ("ob=(x) a\n", 3, named),
+            ("ob=(1 a\n", 3, named),
+            ("ob=(1)a\n", 3, named),
+            ("ob=(1) \n", 3, named),
+            ("ob=(1)\n", 3, "names (1), which no line before it defines"),
+            (
+                "ob=(1) a\nob=(1) b\n",
+                4,
+                "defines (1) again as another name",
+            ),
+            (
+                "ob=(1) a\n1 5\n",
+                4,
+                "is a cost before an `ob=` and an `fn=`",
+            ),
+            ("fn=a\n1 5\n", 4, "is a cost before an `ob=` and an `fn=`"),
+            (
+                "ob=a\nfn=b\n1 18446744073709551615\n1 1\n",
+                6,
+                "counts more than 2^64 - 1 instructions",
+            ),
+            (
+                "ob=a\nfn=b\ncfn=c\ncalls=1 0\nfn=d\n",
+                7,
+                "follows a `calls=` and is not its cost line",
+            ),
+            ("ob=a\nfn=b\ncfn=c\nfn=d\n", 6, pending),
+            ("ob=a\nfn=b\ncob=x\n1 5\n", 6, pending),
+            (
+                "ob=a\nfn=b\n1 5\ncfn=c\ncalls=1 0\n",
+                6,
+                "is a call the file ends before its `calls=` and its cost",
+            ),
+            (
+                "ob=a\nfn=b\n1 5\ncob=x\n\n",
+                6,
+                "is a call the file ends before its `calls=` and its cost",
+            ),
+            (
+                "ob=a\nfn=b\ncalls=1 0\n0 1\n",
+                5,
+                "is a `calls=` without its `cfn=`",
+            ),
+            ("cfn=c\ncalls=1 0\n0 1\n", 4, "is a call before any `ob=`"),
+            ("ob=a\ncfn=c\ncalls=1\n", 5, "is no `calls=<count> <line>`"),
+            (
+                "ob=a\ncfn=c\ncalls=x 0\n",
+                5,
+                "is no `calls=<count> <line>`",
+            ),
+            (
+                "ob=a\ncfn=c\ncalls=1 x\n",
+                5,
+                "is no `calls=<count> <line>`",
+            ),
+            (
+                "ob=a\ncfn=c\ncalls=1 0 0\n",
+                5,
+                "is no `calls=<count> <line>`",
+            ),
+            (
+                "ob=a\ncfn=c\ncalls=18446744073709551615 0\n0 1\ncfn=c\ncalls=1 0\n",
+                8,
+                "counts more than 2^64 - 1 calls",
+            ),
+            ("ob=a\nfn=b\n1 2 3\n", 5, unformed),
+            ("ob=a\nfn=b\n1 +2\n", 5, unformed),
+            ("jump=1 2\n", 3, unformed),
+            (
+                "ob=a\nfn=b\n1 5\nsummary: 6\n",
+                6,
+                "counts other than the file's first `summary:`",
+            ),
+            (
+                "ob=a\nfn=b\n1 5\ntotals: 6\n",
+                6,
+                "counts other than the file's first `summary:`",
+            ),
+        ] {
+            assert_eq!(
+                read(&format!("{head}{body}")).map_err(|unread| unread.to_string()),
+                Err(format!("its line {line}, column 1: {why}")),
+                "{body}"
+            );
+        }
+    }
+
+    /// Verifies: REQ-CI-6223. Technique: example-based, a refusal in a
+    /// file of lines ended by a carriage return and a line feed, and a
+    /// file whose objects' own instructions miss its summary. Oracle:
+    /// `atomos-text-location`'s place -- the line, its first column and
+    /// the byte it begins at -- and the reader's rule that the objects'
+    /// own instructions add up to the summary.
+    #[test]
+    fn a_refusal_names_its_line_s_first_byte_and_a_file_its_sums() {
+        let named = "names nothing in callgrind's form of a name";
+        assert_eq!(
+            read("events: Ir\r\nsummary: 5\r\nob=\r\n"),
+            Err(Unread::Refused(Refused {
+                at: Location::new(3, 1, 24),
+                why: Why::Malformed(named),
+            }))
+        );
+        assert_eq!(
+            read("events: Ir\nsummary: 5\nob=a\nfn=b\n1 4\n"),
+            Err(Unread::Unbalanced {
+                objects: 4,
+                summary: 5,
+            })
+        );
+    }
+
+    /// Verifies: REQ-CI-6223. Technique: fault injection, a file of no
+    /// count, of other events or of other positions; and example-based, a
+    /// file of the form's other lines. Oracle: callgrind's format as the
+    /// bench asks for it -- its summary, one event, `Ir`, by line -- and
+    /// its specification: a name written out, a cost line without a count,
+    /// a header line of a key in brackets.
+    #[test]
+    fn a_file_of_no_count_or_of_other_events_or_positions_is_refused() {
+        for (text, refused) in [
+            ("events: Ir\n", "it holds no `summary:` line of a count"),
+            (
+                "summary: 5\n",
+                "it counts the events ``, where the bench asks callgrind for `Ir` alone",
+            ),
+            (
+                "events: Ir Dr\nsummary: 5 1\n",
+                "it holds no `summary:` line of a count",
+            ),
+            (
+                "events: Ir Dr\nsummary: 5\n",
+                "it counts the events `Ir Dr`, where the bench asks callgrind for `Ir` alone",
+            ),
+            (
+                "positions: instr line\nevents: Ir\nsummary: 5\n",
+                "its positions are `instr line`, where the bench asks callgrind for `line` alone",
+            ),
+        ] {
+            assert_eq!(
+                read(text).map_err(|unread| unread.to_string()),
+                Err(refused.to_owned()),
+                "{text}"
+            );
+        }
+        // Written out, a name needs no number; a cost line of no count
+        // counts none; `timeframe (BB):` is a header line; a `calls=`
+        // ends with a space, as callgrind writes it.
+        let read = read(
+            "events: Ir\nsummary: 5\ntimeframe (BB): 9\nob=a\nfn=b\n+1\n-1 5\n\
+             cfn=c\ncalls=2 0 \n0 7\n",
+        )
+        .expect("read");
+        assert_eq!(read.objects, [("a".to_owned(), 5)].into());
+        assert_eq!(read.calls, [(("a".to_owned(), "c".to_owned()), 2)].into());
+    }
+
+    /// A block of a file as the generator draws it: the object and
+    /// function its cost lines are of, and its lines -- an own cost, and
+    /// where drawn a call of a function of an object with its inclusive
+    /// cost, which gives the call its count.
+    type Block = (usize, usize, Vec<(u32, Option<(usize, usize, u32)>)>);
+
+    /// A callgrind file of `drawn`, its names numbered where `compressed`
+    /// and written out where not: the file, each object's own
+    /// instructions and each function's calls, summed as they are written.
+    fn written(drawn: &[Block], compressed: bool) -> (String, Profile) {
+        let mut said = HashSet::new();
+        let mut name = |key: &str, kind: &str, id: usize, name: &str| match (
+            compressed,
+            said.insert(format!("{kind}{id}")),
+        ) {
+            (false, _) => format!("{key}={name}\n"),
+            (true, true) => format!("{key}=({id}) {name}\n"),
+            (true, false) => format!("{key}=({id})\n"),
+        };
+        let object = |object: usize| format!("/lib/o{object}.so");
+        let function = |object: usize, function: usize| format!("f{object}_{function}");
+        let mut body = String::new();
+        let mut expected = Profile::default();
+        let mut total = 0_u64;
+        let positions = ["1", "+2", "-1", "*"];
+        for (block, (of, at, lines)) in drawn.iter().enumerate() {
+            body += &name("ob", "o", *of, &object(*of));
+            body += &name("fl", "l", block % 3, "src/lib.rs");
+            body += &name("fn", "f", of * 4 + at, &function(*of, *at));
+            expected.objects.entry(object(*of)).or_default();
+            for (step, (own, call)) in lines.iter().enumerate() {
+                let position = positions[step % positions.len()];
+                // Every third line inlined from another file, and back.
+                if step % 3 == 2 {
+                    body += &name("fi", "l", 3, "src/inlined.rs");
+                    writeln!(body, "{position} {own}").expect("a string takes it");
+                    body += &name("fe", "l", block % 3, "src/lib.rs");
+                } else {
+                    writeln!(body, "{position} {own}").expect("a string takes it");
+                }
+                *expected.objects.entry(object(*of)).or_default() += u64::from(*own);
+                total += u64::from(*own);
+                if let Some((callee_of, callee_at, inclusive)) = call {
+                    if callee_of != of {
+                        body += &name("cob", "o", *callee_of, &object(*callee_of));
+                        body += &name("cfi", "l", 4, "???");
+                    }
+                    let count = u64::from(*inclusive % 7 + 1);
+                    body += &name(
+                        "cfn",
+                        "f",
+                        callee_of * 4 + callee_at,
+                        &function(*callee_of, *callee_at),
+                    );
+                    // As callgrind writes it: the target's line, a space,
+                    // and the call's own line with its inclusive cost.
+                    let target = positions[(step + 1) % positions.len()];
+                    writeln!(body, "calls={count} {target} \n{position} {inclusive}")
+                        .expect("a string takes it");
+                    *expected
+                        .calls
+                        .entry((object(*callee_of), function(*callee_of, *callee_at)))
+                        .or_default() += count;
+                }
+            }
+        }
+        (profiled(total, &body), expected)
+    }
+
+    proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+
+        /// Verifies: REQ-CI-6223. Technique: property. Oracle: relation.
+        #[test]
+        fn the_objects_own_instructions_add_up_to_the_count_s_summary(
+            drawn in proptest::collection::vec(
+                (
+                    0..3_usize,
+                    0..4_usize,
+                    proptest::collection::vec(
+                        (
+                            any::<u32>(),
+                            proptest::option::of((0..3_usize, 0..4_usize, any::<u32>())),
+                        ),
+                        1..8,
+                    ),
+                ),
+                1..12,
+            ),
+            compressed in any::<bool>(),
+        ) {
+            // Technique: property over generated files, calls and their
+            // inclusive lines among the costs. Oracle: the relation of
+            // callgrind's format -- each cost line not after a `calls=`
+            // its object's own, together the summary -- and the sums the
+            // generator writes: a reader that took an inclusive line for
+            // the caller's would count past the summary and refuse.
+            let (text, expected) = written(&drawn, compressed);
+            let total: u64 = drawn
+                .iter()
+                .flat_map(|(_, _, lines)| lines.iter().map(|(own, _)| u64::from(*own)))
+                .sum();
+            let read = read(&text);
+            prop_assert_eq!(read.as_ref(), Ok(&expected));
+            let summed = read.map(|read| read.objects.values().sum::<u64>());
+            prop_assert_eq!(summed, Ok(total));
+        }
+    }
+
+    /// Verifies: REQ-CI-6223. Technique: scenario -- the count asked of
+    /// a checkout by the command, with a stand-in for Valgrind that writes
+    /// a count's file naming the checkout's `atomos` as callgrind does, by
+    /// the path its links resolve to; and asked of one whose stand-in
+    /// writes a summary alone. Oracle: the brief's one fixed line beside
+    /// the verdict, and the verdict the whole count's alone: a part not
+    /// said is said so with its reason, and the status the same.
+    #[test]
+    fn the_count_says_its_own_part_beside_its_verdict() {
+        let root = tempfile::tempdir().expect("a directory");
+        let checkout = checkout(root.path(), &row("<= 2000"));
+        let resolved =
+            std::fs::canonicalize(checkout.join("target/release/atomos")).expect("resolved");
+        let text = profiled(1675, PROFILE)
+            .replace("/c/target/release/atomos", &resolved.display().to_string())
+            .replace('\n', "\\n");
+        let counting = valgrind(root.path(), &text, 0);
+        let into = root.path().join("into");
+        let (status, answered) = asked(&counting, &checkout, &into);
+        assert_eq!(status, ExitCode::SUCCESS);
+        assert_eq!(
+            answered,
+            format!(
+                "atomos validate {PROJECT}: 1675 instructions, within its bound of 2000 \
+                 (ci/budgets.tsv, {ROW})\nown: atomos 130 instructions; memcpy 5 calls; \
+                 malloc 2, calloc 0, realloc 0, free 2 calls\nmany: not said: {} is not grown \
+                 by the desks the count of many machines adds: its `machines:` lists no \
+                 machine `desk`\n",
+                checkout.join(PROJECT).join("atomos.project.yaml").display()
+            )
+        );
+        // A file of a summary alone says no own part, and the verdict
+        // stands.
+        let summed = root.path().join("summed");
+        std::fs::create_dir_all(&summed).expect("made");
+        let summed = valgrind(&summed, "events: Ir\\nsummary: 1610\\n", 0);
+        let alone = root.path().join("alone");
+        assert_eq!(asked(&summed, &checkout, &alone).0, ExitCode::SUCCESS);
+        let counted = Counted {
+            count: 1610,
+            bound: 2000,
+        };
+        assert_eq!(
+            report(&counted, &checkout, &alone),
+            format!(
+                "{}own: not said: {} does not say the count's own part: its objects' own \
+                 instructions add up to 0, where its summary says 1610\n",
+                counted.said(),
+                alone.join(FILE).display()
+            )
+        );
+        // No file, and no program; and the other refusals' words.
+        assert!(report(&counted, &checkout, root.path()).contains(&format!(
+            "own: not said: {} could not be read",
+            root.path().join(FILE).display()
+        )));
+        assert!(
+            report(&counted, root.path(), &into)
+                .contains("target/release/atomos could not be resolved")
+        );
+        assert_eq!(
+            Unread::Unprogrammed(PathBuf::from("/a")).to_string(),
+            "it names no object /a, the program counted"
+        );
+    }
+
+    /// Verifies: REQ-CI-6228. Technique: example-based, two small counts
+    /// each. Oracle: the arithmetic by hand -- the grown count less the
+    /// reference's, shared by the 64 desks added, the remainder dropped:
+    /// (9,000 - 1,000) / 64 = 125; (1,255 - 1,000) / 64 = 3, 63 left; and
+    /// (900 - 1,000) / 64, a machine that costs less, -1.
+    #[test]
+    fn a_machine_costs_the_counts_difference_shared_by_the_machines_added() {
+        let many = |count: u64| Many {
+            count,
+            machines: 71,
+            reference: 1000,
+            added: atomos_synthetic::DESKS,
+        };
+        assert_eq!(many(9000).a_machine(), 125);
+        assert_eq!(many(1255).a_machine(), 3);
+        assert_eq!(many(900).a_machine(), -1);
+        assert_eq!(
+            many(9000).said(),
+            "many: 9000 instructions at 71 machines; 125 a machine\n"
+        );
+    }
+
+    /// Verifies: REQ-CI-6228. Technique: scenario -- the count asked of a
+    /// checkout whose reference lists a class of desks, with a stand-in
+    /// for Valgrind that writes one count's file over the reference and
+    /// another over the grown copy. Oracle: the brief's fixed lines --
+    /// the reference's verdict and own part, then the grown count with
+    /// its machines, the reference's two and the 64 desks, and what a
+    /// machine costs by hand, (1,675 - 1,000) / 64 = 10, and its own part
+    /// -- the copy grown as `atomos_synthetic::desks_added` grows the
+    /// reference's file, and the verdict the reference's alone.
+    #[test]
+    fn the_count_says_the_reference_grown_by_desks_beside_it() {
+        let root = tempfile::tempdir().expect("a directory");
+        let checkout = checkout(root.path(), &row("<= 1000"));
+        let listing = "name: r\nmachines:\n  - name: gw\n  - name: desk\n    instances: many\n";
+        let file = checkout.join(PROJECT).join("atomos.project.yaml");
+        std::fs::write(&file, listing).expect("written");
+        let resolved =
+            std::fs::canonicalize(checkout.join("target/release/atomos")).expect("resolved");
+        let grown = profiled(1675, PROFILE)
+            .replace("/c/target/release/atomos", &resolved.display().to_string())
+            .replace('\n', "\\n");
+        let valgrind = valgrind_of_two(root.path(), ("events: Ir\\nsummary: 1000\\n", &grown), 0);
+        let into = root.path().join("into");
+        let (status, answered) = asked(&valgrind, &checkout, &into);
+        assert_eq!(status, ExitCode::SUCCESS);
+        assert_eq!(
+            answered,
+            format!(
+                "atomos validate {PROJECT}: 1000 instructions, within its bound of 1000 \
+                 (ci/budgets.tsv, {ROW})\nown: not said: {} does not say the count's own \
+                 part: its objects' own instructions add up to 0, where its summary says \
+                 1000\nmany: 1675 instructions at 66 machines; 10 a machine\nown: atomos 130 \
+                 instructions; memcpy 5 calls; malloc 2, calloc 0, realloc 0, free 2 calls\n",
+                into.join(FILE).display()
+            )
+        );
+        assert_eq!(
+            std::fs::read_to_string(into.join(MANY).join("atomos.project.yaml")).ok(),
+            atomos_synthetic::desks_added(listing, 64)
+                .ok()
+                .map(|grown| grown.text)
+        );
+        assert!(into.join(MANY_FILE).is_file());
+        assert_eq!(
+            std::fs::read_to_string(&file).expect("read"),
+            listing,
+            "the checkout's own file as it was"
+        );
     }
 }

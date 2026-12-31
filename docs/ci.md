@@ -1581,12 +1581,97 @@ judges the count by its row of `ci/budgets.tsv`,
 `validate-instructions-reference`, a count gate (roadmap M15.144,
 measurement 0492): no version before is needed for it, and a count more
 than the row allows fails the bench as a scenario slower does. A count is
-the work itself, the same on every machine, so it finds what the
-processor time's interval cannot resolve -- a fact of the project read
-again for every machine, a table scanned again for every name.
+the work itself, not the machine's load: it moves from run to run by
+less than 0.05 % and with the length of the paths counted (as "Reading
+the count" says), so it
+finds what the processor time's interval cannot resolve -- a fact of the
+project read again for every machine, a table scanned again for every
+name.
 `--count-validate <checkout>` asks it alone of a checkout whose
 `target/release` holds the programs a release ships, and exits 0 within
 the bound and 1 beyond it.
+
+**Reading the count: the whole and the own part** (the coordinator's
+ruling of 2026-12-29, roadmap M15.144). The bench stage and
+`--count-validate` alike say, beside the count and its verdict, the
+count's own part in one fixed line (here of the reference on
+atomos-build11, 2026-12-30):
+
+```
+own: atomos 838576750 instructions; memcpy 2919011 calls; malloc 7129447, calloc 144914, realloc 270018, free 7268023 calls
+```
+
+The C library's `memcpy` moves by up to 2.5 M instructions between two
+builds that make the same calls, as the binary's layout moves the
+buffers it copies. So the bound is judged on the whole number, as
+before; whether a block costs something is judged by its own part --
+the instructions in atomos's own code plus the number of calls of
+`memcpy`, `malloc` and `free` -- against its base counted by the same
+command on the same host, and a block is asked to mend only what shows
+there, from 0.3 M. The own part is read from callgrind's file
+(`atomos_ci::bench::instructions::read`): the instructions the `atomos`
+object at the checkout's path executed itself, not those of the
+functions it called, and the calls of glibc's `memcpy` -- a function of
+`libc.so.6` named `__memcpy_<variant>` or `__memmove_<variant>`, the
+copy its `ifunc` chose, its checking variant `__memcpy_chk_<variant>`
+among them; `memcpy@@GLIBC_2.14`, `memmove`, `__memcpy_chk` and
+`__memmove_chk` are the resolvers the dynamic linker calls to choose,
+and copy nothing -- and of jemalloc's `malloc`, `calloc`, `realloc` and
+`free` in `libjemalloc.so.2`, the allocator atomos links. A checked
+copy counts once: `__memcpy_chk_<variant>` falls into the copy's code
+without a call, and callgrind gives that code to it, with no call on
+(read in a count on atomos-build16, 2026-12-31). The objects'
+own instructions add up to the count; a file where they do not, or that
+names no such object, no call of `memcpy` or none of the allocator, says
+`own: not said:` and why, never a nought, and the verdict is the whole
+count's all the same. Two counts' own parts are compared by the reader,
+the command on the tip and on its base beside each other. Three runs of
+one build on one host (2026-12-30) differed in `atomos`'s own
+instructions by up to 2,074 and in the calls by up to 29, where the whole
+count moved by up to 781,708: jemalloc returns memory by the clock, so
+that its own work and the `memset` and `memcpy` it asks differ from run
+to run. The length of `--into`'s path moves the own part, as `atomos
+validate` handles every path of the copy it counts, which begins there:
+one of 32 characters against one of 1 counted 670 k more of `atomos`'s
+own instructions, 1,150 more calls of `memcpy`, 231 of `malloc` and
+`free` and 279 of `realloc` (atomos-build18, 2026-12-31; the checkout's
+own path moves nothing). A base and its tip are therefore counted into
+directories whose paths are equally long, `/srv/work/count/base` and
+`/srv/work/count/tip0`. Two builds of one commit whose binaries differ,
+atomos-build13's own and atomos-build5's, counted on atomos-build13 and
+on atomos-build11 -- both AMD EPYC 9V45, the one processor model of the
+build hosts -- into paths equally long (2026-12-30), said the same own
+part within the runs' spread: `atomos` 838,574,676 to 838,576,750
+instructions, `memcpy` 2,918,972 to 2,919,011 calls, `malloc` 7,129,445
+to 7,129,447, `realloc` 270,018 to 270,019, `free` 7,268,004 to
+7,268,023. Whether another processor model moves it is not measured.
+
+**The count of many machines.** `--count-validate` counts a second
+project beside the reference, never judged: the reference grown by 64
+classes of desks (`atomos_synthetic::desks_added`): `desk1` to `desk64`, each with
+the `site` and `instances` of its `desk` entry and its file, written
+before it where atomos's own YAML reader says the entry is, so that the
+project lists 71 machines. It says the count, its machines and what a
+machine more costs -- the two counts' difference shared by the 64 --
+and that count's own part, in two lines of their own:
+
+```
+many: <n> instructions at 71 machines; <n> a machine
+own: atomos <n> instructions; memcpy <n> calls; ...
+```
+
+The reference's seven machines weigh what a machine costs a seventh: a
+change that made each machine cost 114.6 M instructions instead of 64.6 M
+counted 9.3 % more on the reference and passed its bound, and 57.6 % more
+at 71 machines (archreview-r153, 2026-12-30). Two runs of one build of
+64adf22ddc5 on atomos-build16 (2026-12-31) counted 5,822,203,739 and
+5,823,597,345 instructions at 71 machines, 64,480,400 and 64,514,384 a
+machine, `atomos`'s own part 2,961,842,455 and 2,961,833,290; the
+command, built already, took 59 s there for both counts. A reference whose
+`machines:` does not read or lists no `desk` says `many: not said:` and
+why; the verdict is the reference's alone. Every `--count-validate` runs
+both counts; the release tier's `bench` stage counts the reference
+alone.
 
 Each version is a checkout whose `target/release` holds the programs a
 release ships. Each builds **its own** examples -- before 1.0 no version is
