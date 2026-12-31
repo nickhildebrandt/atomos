@@ -50,9 +50,6 @@ atomos-cryptography = { features = ["tpm"], workspace = true }
 atomos-dbus = { workspace = true }
 # An error said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
-# The loop the accepting thread waits on, its socket's source in it
-# (decision 0149).
-atomos-event-loop = { workspace = true }
 # A failure said whole, with every cause under it (§5d rule 39).
 atomos-journal = { workspace = true }
 atomos-json = { workspace = true }
@@ -78,11 +75,13 @@ atomos-programs = { workspace = true }
 # A password on its way from the greeter to PAM, wiped when it goes and
 # never printed (decision 0156).
 atomos-secret = { workspace = true }
-# The one accept loop of atomos's socket services (decision 0381): the
-# daemon's socket accepted by its source on a loop of the accepting
-# thread's own, a failure to accept waited out by the loop's timer.
+# The one serving core of atomos's socket services (decision 0381): the
+# main thread's loop, ended by the stop signals it reads, and the daemon's
+# socket accepted on it and held to its caps, a failure to accept waited
+# out by the loop's timer.
 atomos-serving = { workspace = true }
-# The process's signals it waits for, and the account it runs as.
+# A person's store key handed over its socket, a connection shut both
+# ways, and the account it runs as.
 atomos-syscall = { workspace = true }
 # The error number a call fails with, and a process's ID and signals
 # (decision 0200).

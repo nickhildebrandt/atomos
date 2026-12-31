@@ -47,14 +47,14 @@ use std::time::Duration;
 
 use atomos_error::said;
 use atomos_event_loop::{
-    FileChange, FileWatch, Generic, LoopHandle, PostAction, Readiness, RegistrationToken,
+    FileChange, FileWatch, Generic, LoopHandle, PostAction, RegistrationToken, TimeoutAction,
+    Timer, TimerClock,
 };
 use atomos_journal::notify::Supervisor;
 use atomos_journal::{Journal, Priority, Said};
 use atomos_serving::Service;
 use atomos_serving::accepting::{Accepted, Accepting};
 use atomos_status::Timestamp;
-use atomos_syscall::time::{Itimerspec, TimerfdClockId, TimerfdFlags, TimerfdTimerFlags, Timespec};
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::process::Signal;
 
@@ -74,12 +74,6 @@ pub const ROUND: Duration = Duration::from_mins(1);
 /// Why the agent cannot serve.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    /// The boot clock's timer could not be made.
-    #[error("a timer of the boot clock could not be made")]
-    Timer(#[source] Errno),
-    /// The boot clock's timer could not be set.
-    #[error("the boot clock's timer could not be set")]
-    Set(#[source] Errno),
     /// A descriptor could not be had a second time, for the loop to wait
     /// on.
     #[error("a descriptor could not be had a second time for the loop to wait on")]
@@ -90,68 +84,31 @@ pub enum Error {
 }
 
 /// What the agent waits for of the kernel's beside its socket, its
-/// connections and the time service's record, each a source of the one
-/// serving loop, `atomos_serving::Service` (the coordinator's ruling of
-/// 2026-12-28), as atomos-power's service waits: a timer of the boot clock,
-/// which counts the time the machine was suspended, as the loop's own
-/// timers do not; and, where systemd's word to stop is no signal of the
-/// loop's, the descriptor it is said on.
+/// connections, the time service's record and the loop's timer of the boot
+/// clock, each a source of the one serving loop, `atomos_serving::Service`
+/// (the coordinator's ruling of 2026-12-28): where systemd's word to stop
+/// is no signal of the loop's, the descriptor it is said on.
 #[derive(Debug)]
 pub struct Kernel {
-    /// What a wait for a time waits on.
-    timer: OwnedFd,
     /// Readable once the word to stop is said, where it is not a signal.
     stop: Option<OwnedFd>,
 }
 
 impl Kernel {
-    /// The boot clock's timer: systemd's word to stop is the loop's
-    /// signal, `SIGTERM` ([`serve`]'s `stop_on`).
-    ///
-    /// # Errors
-    ///
-    /// [`Error::Timer`], where the kernel makes no timer.
-    pub fn open() -> Result<Self, Error> {
-        Ok(Self {
-            timer: boot_timer()?,
-            stop: None,
-        })
+    /// systemd's word to stop as the loop's signal, `SIGTERM` ([`serve`]'s
+    /// `stop_on`).
+    #[must_use]
+    pub fn open() -> Self {
+        Self { stop: None }
     }
 
     /// The word to stop said on `stop`, readable once it is said, rather
     /// than as a signal: the agent run in a thread beside others, which no
     /// signal of the process's reaches alone.
-    ///
-    /// # Errors
-    ///
-    /// [`Error::Timer`], where the kernel makes no timer.
-    pub fn over(stop: OwnedFd) -> Result<Self, Error> {
-        Ok(Self {
-            timer: boot_timer()?,
-            stop: Some(stop),
-        })
+    #[must_use]
+    pub fn over(stop: OwnedFd) -> Self {
+        Self { stop: Some(stop) }
     }
-
-    /// The timer set to ring once `longest` has passed on the boot clock,
-    /// or disarmed for nought. Setting it clears what it counted before, so
-    /// that it is ready no more until it rings again.
-    fn set(&self, longest: Duration) -> Result<(), Error> {
-        atomos_syscall::time::timerfd_settime(
-            &self.timer,
-            TimerfdTimerFlags::empty(),
-            &Itimerspec {
-                it_interval: Timespec::from(Duration::ZERO),
-                it_value: Timespec::from(longest),
-            },
-        )
-        .map_err(Error::Set)
-    }
-}
-
-/// A timer of the boot clock that does not wait.
-fn boot_timer() -> Result<OwnedFd, Error> {
-    atomos_syscall::time::timerfd_create(TimerfdClockId::Boottime, TimerfdFlags::NONBLOCK)
-        .map_err(Error::Timer)
 }
 
 /// The clock the agent reads the moment by.
@@ -255,16 +212,41 @@ struct Agent {
     /// Whether the watch of the time service's record ([`Recorded`]) told
     /// a change since the last round.
     recorded: bool,
+    /// The loop's timer of the boot clock that wakes it for the next
+    /// round, while one is set.
+    waking: Option<RegistrationToken>,
 }
 
-/// A source that only wakes the loop: the round after it reads what it
-/// stands for.
-#[expect(
-    clippy::unnecessary_wraps,
-    reason = "a source's callback answers what the loop does with it"
-)]
-fn woken(_: Readiness, _: &mut Agent) -> Result<PostAction, Infallible> {
-    Ok(PostAction::Continue)
+impl Agent {
+    /// The loop's timer of the boot clock set to ring once `longest` has
+    /// passed, in place of the one set before: none for nought -- a wait of
+    /// nought is a look at what is ready. The boot clock counts the time
+    /// the machine was suspended, which a wait's own timeout does not.
+    ///
+    /// # Errors
+    ///
+    /// The loop's, where the timer before cannot leave it or this one
+    /// cannot be put into it.
+    fn wake(
+        &mut self,
+        longest: Duration,
+        handle: &LoopHandle<Self>,
+    ) -> Result<(), atomos_event_loop::Error> {
+        if let Some(token) = self.waking.take() {
+            handle.remove(token)?;
+        }
+        if longest.is_zero() {
+            return Ok(());
+        }
+        let timer = Timer::on(TimerClock::Boottime, longest);
+        // It only wakes the loop: the round after it reads what is due.
+        let token = handle.insert_source(timer, |_, agent: &mut Self| {
+            agent.waking = None;
+            TimeoutAction::Drop
+        })?;
+        self.waking = Some(token);
+        Ok(())
+    }
 }
 
 /// The agent's status service run until it is asked to stop or cannot go
@@ -283,7 +265,7 @@ pub fn serve(
     places: &Places,
     socket: Result<OwnedFd, io::Error>,
     supervisor: &mut dyn Supervisor,
-    kernel: Result<Kernel, Error>,
+    kernel: &Kernel,
     clock: &dyn Clock,
     journal: &mut dyn Journal,
     stop_on: &[Signal],
@@ -291,13 +273,6 @@ pub fn serve(
     // The stop signals blocked first, while the program runs its one
     // thread: one that comes while the machine is read waits for the loop.
     let serving = Service::new(stop_on);
-    let kernel = match kernel {
-        Ok(kernel) => kernel,
-        Err(error) => {
-            say(journal, Priority::Error, said(&error));
-            return 1;
-        }
-    };
     let handed = socket
         .map_err(|error| {
             format!(
@@ -322,7 +297,7 @@ pub fn serve(
     };
     let served = serving.map_err(Error::Loop).and_then(|serving| {
         served(
-            places, serving, listener, &kernel, supervisor, clock, journal,
+            places, serving, listener, kernel, supervisor, clock, journal,
         )
     });
     match served {
@@ -339,8 +314,9 @@ pub fn serve(
 
 /// The machine at `places` served on `serving`, its loop: `listener`'s
 /// connections accepted by the loop's one accepting path, and each a
-/// source of it, beside `kernel`'s timer and word to stop and the time
-/// service's record, until a stop signal or the word to stop comes.
+/// source of it, beside the loop's timer of the boot clock, `kernel`'s word
+/// to stop and the time service's record, until a stop signal or the word
+/// to stop comes.
 ///
 /// # Errors
 ///
@@ -370,11 +346,6 @@ fn served(
             } => agent.said.push(said),
             Accepted::Refused { said: None, .. } => {}
         })
-        .map_err(atomos_serving::Error::from)?;
-    // The timer is set anew by every round, which clears what it counted.
-    let timer = kernel.timer.try_clone().map_err(Error::Duplicated)?;
-    handle
-        .insert_source(Generic::new(timer), woken)
         .map_err(atomos_serving::Error::from)?;
     let stop = serving.stop();
     if let Some(told) = &kernel.stop {
@@ -437,7 +408,8 @@ fn served(
         let updated = (registrations.changed.into_iter())
             .chain(freed.then_some(accept))
             .try_for_each(|token| handle.update(token));
-        // The next round, or sooner the moment a check waiting is due; at
+        // The next round, or sooner the moment a check waiting is due, on
+        // the loop's timer of the boot clock, set anew by every round; at
         // once where a call waits.
         let since = clock.now().duration_since(status.at).unsigned_abs();
         let mut next = agent
@@ -447,11 +419,12 @@ fn served(
             next = next.min(server::CHECKED.saturating_sub(since));
         }
         let at_once = agent.server.ready() || next.is_zero();
-        let set = kernel.set(if at_once { Duration::ZERO } else { next });
+        let set = agent.wake(if at_once { Duration::ZERO } else { next }, &handle);
         let refused = removed
             .and(updated)
+            .and(set)
             .map_err(|error| Error::Loop(error.into()));
-        agent.failed = (agent.failed.take()).or(refused.err()).or(set.err());
+        agent.failed = (agent.failed.take()).or(refused.err());
         if agent.failed.is_some() {
             stop.stop();
         }

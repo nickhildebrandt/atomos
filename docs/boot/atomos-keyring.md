@@ -469,19 +469,24 @@ Where it issues, the keyring watches what it issued for as long as it runs
 (Q-162, Q-202): at start, and again as each thing comes due. What it watches
 comes with the wall clock -- the day an authority begins to be said to end,
 the moment a certificate is to be issued again -- so it waits for the earliest
-of them on atomos-event-loop's `WallTimer`, the one timer of the wall clock,
-armed for that moment of `CLOCK_REALTIME`, and looks at nothing in between;
-the timer is woken as the clock is set (`TFD_TIMER_CANCEL_ON_SET`), which
-wakes the watch at once to judge what is due by the clock as it is then. Only
+of them on one timer of atomos-event-loop's wall clock, in a loop of its own
+on its thread, set for that moment of `CLOCK_REALTIME`, and looks at nothing
+in between; the loop's descriptor of the wall clock is cancelled as the clock
+is set (`TFD_TIMER_CANCEL_ON_SET`), which wakes the watch at once to judge
+what is due by the clock as it is then. That descriptor is armed before the
+first look reads the clock -- the loop's first wait, with the timer set for
+the far future, looks at nothing -- and never disarmed after: where nothing
+will come due but by the clock set, the timer is set for the far future, not
+dropped, so a step of the clock during a look wakes the watch too. Only
 what stands is looked at again a day later: an authority that ends, said
 again, and what did not succeed, tried again; so is a device vault not
 placed yet, whose placement may give a router pair member the certificate
-kept from before, which the watch issues again at its next look. The timers are made at start,
-before the keyring serves anything: where the kernel makes none, the keyring
-does not start, as with any other part of its start. After that only their
-moment is set.
-A timer that fails later is said as an error and both are made anew, once;
-where those fail too before they kept a wait, or none can be made, the
+kept from before, which the watch issues again at its next look. The loop
+is made at start, before the keyring serves anything: where the kernel makes
+none, the keyring does not start, as with any other part of its start. After
+that only its timer's moment is set.
+A loop that fails later is said as an error and made anew, once; where the
+one made anew fails too before it kept a wait, or none can be made, the
 watch says so as critical and ends, and looks again when the keyring
 starts.
 

@@ -548,7 +548,6 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`login-attempts-unread`](#login-attempts-unread) | `atomos-login` | The failed attempts did not read, and every account waits an hour |
 | [`login-attempts-unread-unwritten`](#login-attempts-unread-unwritten) | `atomos-login` | The failed attempts did not read, nor could they be written anew |
 | [`login-connection-not-answered`](#login-connection-not-answered) | `atomos-login` | A connection to the login daemon is not answered |
-| [`login-connections-full`](#login-connections-full) | `atomos-login` | A connection to the login daemon is refused, every place taken |
 | [`login-attempt-not-counted`](#login-attempt-not-counted) | `atomos-login` | An attempt to log in is not made, as it could not be counted |
 | [`login-attempt-not-settled`](#login-attempt-not-settled) | `atomos-login` | An attempt's verdict could not be kept |
 | [`login-transactions-full`](#login-transactions-full) | `atomos-login` | An authentication is not begun, as many run already |
@@ -7665,18 +7664,6 @@ A process connected to the login daemon that it could not judge to be the greete
 ### What to do
 
 Nothing, where no program of the machine is meant to ask the daemon; many of them are a process trying to reach it, whose unit the journal names by its other entries.
-
-## login-connections-full
-
-**A connection to the login daemon is refused, every place taken.** · Said by `atomos-login` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=cd5cb92b47e4494d9a4797aef6ca9b10`
-
-### What it says
-
-The greeter, a lock screen or a service of the machine's that asks through PAM as root -- the console's login, polkit's helper -- connected while the daemon served as many connections as it serves at once; the last place is the greeter's alone. The connection is closed unanswered. The entry names the caller.
-
-### What to do
-
-Nothing, where it passes; where it stays, lock screens or services that never close their connections hold the places: log the persons out and in again, or restart the service the entry's caller names.
 
 ## login-attempt-not-counted
 

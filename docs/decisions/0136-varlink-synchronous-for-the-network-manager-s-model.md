@@ -20,6 +20,10 @@ files a pattern the ruleset includes after its tables matches -- a
 member's pods -- and says where its answer may differ from the kernel's
 set (the amendment at the end).
 
+**Amended 2026-12-31** (block servingusers2): the socket's connections
+capped by the census -- 8 a uid, 64 together, and a reserve of 8 for root
+and each account of the table (item 8).
+
 **Amended 2026-12-28** (lane netreconciler1): the model's kind `radio`,
 of the desktop, read by netvarlink2 (the amendment at the end).
 
@@ -150,9 +154,19 @@ configuration. A-2 puts every system call in `atomos-syscall` ([decision
    a call -- a call that asks for nothing is refused, never waited on; a
    one-way call that asks for more replies is refused. At most four
    streams -- subscriptions and readiness -- per uid (`TooMany`).
-   **Connections apart:** root and each account of the table hold at most
-   8 each, every other uid 64 together, so that nobody in the socket's
-   group keeps the firewall's writer or an agent out.
+   **Connections apart:** every uid holds at most 8 connections, and all
+   callers together at most 64; root and each account of the table have a
+   reserve of 8 places each beyond the 64, taken only once the 64 are held
+   and by none of them past its own 8, so that nobody in the socket's
+   group keeps the firewall's writer or an agent out. *(Amended
+   2026-12-31, block servingusers2, D-20261226-2153, the coordinator's
+   ruling on its review: the census's form, `atomos_serving::Caps` with a
+   reserve, in place of a total the listed did not count against. What
+   changes for a caller: root and the accounts of the table keep their 8
+   each, by their reserve, as before; every other uid holds at most 8,
+   where before it could hold all 64; and all of those together hold at
+   most 64, the listed ones' connections counted among them while the 64
+   are not held.)*
 9. **`Ingest(facts)`** -- a lease, a served lease, and their loss -- and
    **`Enforce(elements)`** -- an element of a set, with its timeout and its
    cause, or its removal -- are requests: each is a transaction, answered

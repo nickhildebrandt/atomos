@@ -115,7 +115,7 @@ fn serve_status() -> ExitCode {
         &Places::machine(),
         std::io::stdin().as_fd().try_clone_to_owned(),
         &mut atomos_journal::notify::Systemd::of_the_process(),
-        Kernel::open(),
+        &Kernel::open(),
         &SystemClock,
         &mut atomos_journal::Process,
         &[Signal::TERM],
