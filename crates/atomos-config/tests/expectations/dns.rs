@@ -480,7 +480,8 @@ fn a_machine_that_asks_over_tls_claims_nothing_leaves_in_the_clear_while_they_ar
         }
     );
     // In the clear, port 53 is where the resolvers are asked: no claim of
-    // it.
+    // it -- but that its questions are ones a forger cannot guess
+    // (`dns:unpredictable`), which only a question in the clear needs.
     let plain = claims_on(
         HOME,
         &COHERENT.replace(
@@ -488,12 +489,12 @@ fn a_machine_that_asks_over_tls_claims_nothing_leaves_in_the_clear_while_they_ar
             "  upstream: [9.9.9.9, 149.112.112.112]\n  tls_name: none\n",
         ),
     );
-    let over_tls: Vec<&str> = plain
+    let only_in_the_clear: Vec<&str> = plain
         .iter()
         .map(|claim| claim.id.as_str())
         .filter(|id| id.starts_with("dns:") && claims.iter().all(|other| other.id != *id))
         .collect();
-    assert_eq!(over_tls, Vec::<&str>::new());
+    assert_eq!(only_in_the_clear, ["dns:unpredictable"]);
     let gone: Vec<&str> = claims
         .iter()
         .map(|claim| claim.id.as_str())
@@ -570,5 +571,117 @@ fn resolvers_asked_over_tls_are_claimed_asked_so_and_reached_so() {
             path: "/etc/unbound/unbound.conf".to_owned(),
             needle: "forward-addr: 9.9.9.9\n".to_owned(),
         }
+    );
+}
+
+/// Verifies: M3.384. Technique: partition. Oracle: specification.
+#[test]
+fn a_client_of_each_network_served_is_given_a_signed_address_and_dane_authenticated() {
+    // Technique: equivalence partitions of the resolver -- validating, and
+    // told to pass every answer on unchecked. Oracle: TR-03148-P's
+    // procedures TP.G.4.1 and TP.G.5.1, asked of each network the
+    // resolver serves.
+    use atomos_config::expectations::{Breaker, RecordKind, world};
+    let validating = claims_on(HOME, COHERENT);
+    let authenticated: Vec<&atomos_config::expectations::Expectation> = validating
+        .iter()
+        .filter(|claim| claim.id.starts_with("dns:authenticated/"))
+        .collect();
+    assert_eq!(
+        authenticated
+            .iter()
+            .map(|claim| claim.id.as_str())
+            .collect::<Vec<_>>(),
+        [
+            "dns:authenticated/private/A",
+            "dns:authenticated/private/TLSA"
+        ]
+    );
+    for (claim, (name, kind)) in authenticated.iter().zip([
+        (world::DANE.0, RecordKind::A),
+        (world::CERTIFIED, RecordKind::Tlsa),
+    ]) {
+        assert_eq!(
+            claim.check,
+            Check::Authenticated {
+                network: "private".to_owned(),
+                on: "private".to_owned(),
+                name: name.to_owned(),
+                kind,
+            }
+        );
+        // Broken as `dns:validates` is: the validator left out.
+        let Breaker::Commands { breaks, .. } = &claim.breaker else {
+            panic!("broken by commands: {:?}", claim.breaker);
+        };
+        assert!(
+            breaks.contains("module-config: \"respip iterator\""),
+            "{breaks}"
+        );
+    }
+    let unchecked = claims_on(
+        HOME,
+        &COHERENT.replace(
+            "  upstream: [9.9.9.9, 149.112.112.112]\n",
+            "  upstream: [9.9.9.9, 149.112.112.112]\n  dnssec: false\n",
+        ),
+    );
+    assert!(
+        !unchecked
+            .iter()
+            .any(|claim| claim.id.starts_with("dns:authenticated/")),
+        "nothing is authenticated where nothing is checked"
+    );
+}
+
+/// Verifies: M3.384. Technique: partition. Oracle: specification.
+#[test]
+fn questions_asked_in_the_clear_are_claimed_unpredictable_and_those_over_tls_are_not() {
+    // Technique: equivalence partitions of how the resolver asks -- over
+    // TLS, where nobody off the path sees a question, and in the clear.
+    // Oracle: RFC 5452's bounds, which TR-03148-P's procedure TP.G.3.1
+    // asks of a question in the clear alone.
+    use atomos_config::expectations::{Breaker, world};
+    let over_tls = claims_on(HOME, COHERENT);
+    assert!(
+        !over_tls.iter().any(|claim| claim.id == "dns:unpredictable"),
+        "a question over TLS is no forger's to guess"
+    );
+    let clear = claims_on(
+        HOME,
+        &COHERENT.replace(
+            "  upstream: [9.9.9.9, 149.112.112.112]\n",
+            "  upstream: [9.9.9.9, 149.112.112.112]\n  tls_name: none\n",
+        ),
+    );
+    let claim = clear
+        .iter()
+        .find(|claim| claim.id == "dns:unpredictable")
+        .expect("claimed in the clear");
+    assert_eq!(
+        claim.check,
+        Check::Unpredictable {
+            network: "private".to_owned(),
+            on: "private".to_owned(),
+            zone: world::UNSIGNED.0.to_owned(),
+            asked: 200,
+            ports: atomos_config::schema::dns::QUESTION_PORTS,
+        }
+    );
+    assert_eq!(claim.origin.field, "dns.tls_name");
+    // Broken by one source port alone, which the module's range starts at.
+    let Breaker::Commands { breaks, .. } = &claim.breaker else {
+        panic!("broken by commands: {:?}", claim.breaker);
+    };
+    assert!(
+        breaks.contains("outgoing-port-avoid: 0-65535")
+            && breaks.contains("outgoing-port-permit: 1025"),
+        "{breaks}"
+    );
+    // And the module's own line leaves out every port below the range the
+    // claim holds the ports to, and no other.
+    assert_eq!(
+        atomos_config::schema::dns::question_ports(),
+        "    outgoing-port-avoid: 0-1024"
     );
 }

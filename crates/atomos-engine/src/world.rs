@@ -15,6 +15,11 @@
 //! Everything a validator asks of a zone is here: the names' addresses, the
 //! zone's own SOA, NS and DNSKEY, and an NSEC chain over every name, so that a
 //! name or a type that is not there is proven not to be (RFC 4034, RFC 4035).
+//! One zone is delegated unsigned: its NS set at the cut, unsigned as a
+//! delegation's is, and the NSEC there that proves it has no DS (RFC 4035,
+//! 2.2 and 5.2) -- and beneath it the zone's own records, which the prober
+//! serves as that zone's server would, and which neither the chain nor a
+//! signature covers, nor the master file, which is the root zone's alone.
 //!
 //! And the world's clock (Q-150): the time servers a machine keeps time from
 //! are named in the zone where they are names, and served by the prober with
@@ -33,17 +38,18 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 /// default: where they stand in the real one.
 use atomos_config::expectations::world::CLOCKS;
 /// The names the claims ask about, and what the world answers each with:
-/// the claims' own, so that what they ask and what answers are one list.
-use atomos_config::expectations::world::NAMES;
+/// the claims' own, so that what they ask and what answers are one list --
+/// and the TLSA record of one of them, and the zone delegated unsigned.
+use atomos_config::expectations::world::{CERTIFIED, NAMES, UNSIGNED};
 use atomos_cryptography::certificate::{Certificate, Issuer};
 use atomos_cryptography::key::PrivateKey;
 use atomos_cryptography::policy::keys::KeyKind;
 use atomos_cryptography::tls::trust::Hashed;
 // The record types the zone holds, by the numbers DNS's one codec names
-// them by (RFC 1035, RFC 4034).
+// them by (RFC 1035, RFC 4034, RFC 6698).
 use atomos_dns::message::{
     TYPE_A as A, TYPE_DNSKEY as DNSKEY, TYPE_NS as NS, TYPE_NSEC as NSEC, TYPE_RRSIG as RRSIG,
-    TYPE_SOA as SOA,
+    TYPE_SOA as SOA, TYPE_TLSA as TLSA,
 };
 use atomos_dns::name::Name;
 use atomos_pki::profile::{self, Profile};
@@ -208,6 +214,7 @@ fn signed_with(
     let mut records = named(&dnskey, &public, clocks)?;
     chained(&mut records);
     signatures(&mut records, &key, tag, now)?;
+    let cuts = cuts(&records);
 
     let mut zone = String::new();
     let mut master = String::new();
@@ -231,6 +238,9 @@ fn signed_with(
             record.kind,
             atomos_hexadecimal::encode(&data)
         );
+        if beneath(&cuts, &record.owner) {
+            continue;
+        }
         let _ = writeln!(
             master,
             "{}\t{TTL}\tIN\t{}\t{}",
@@ -446,7 +456,61 @@ fn named(
             text: Ipv4Addr::from(address).to_string(),
         });
     }
+    // The TLSA record of the host DANE's names port 443 of: the world's
+    // authority, which issues every certificate the world serves, as a
+    // trust anchor of the host's own (usage 2, DANE-TA), by the SHA-256
+    // (matching type 1) of its key's SubjectPublicKeyInfo (selector 1) --
+    // the same digest of the same bytes as RFC 7469's pin of the key.
+    let authority = clock_key()?
+        .public()
+        .and_then(|public| public.der())
+        .map_err(failed("reading the world's authority's key"))?;
+    let pinned = atomos_cryptography::digest::standard(
+        atomos_cryptography::digest::Standard::SpkiPin,
+        &authority,
+    );
+    records.push(Record {
+        owner: name(CERTIFIED)?,
+        kind: TLSA,
+        data: [&[2u8, 1, 1][..], &pinned].concat(),
+        text: format!("2 1 1 {}", atomos_hexadecimal::encode_upper(pinned)),
+    });
+    // The zone delegated unsigned: its name server -- the world's, which
+    // answers for it too -- and beneath it every name at its one address,
+    // a wildcard (RFC 4592) of the zone's own, unsigned.
+    let unsigned = name(UNSIGNED.0)?;
+    records.push(Record {
+        owner: unsigned.clone(),
+        kind: NS,
+        data: server.canonical_wire(),
+        text: "a.root-servers.net.".to_owned(),
+    });
+    records.push(Record {
+        owner: name(&format!("*.{}", UNSIGNED.0))?,
+        kind: A,
+        data: UNSIGNED.1.to_vec(),
+        text: Ipv4Addr::from(UNSIGNED.1).to_string(),
+    });
     Ok(records)
+}
+
+/// The zone cuts among `records`: every owner but the root's that holds an
+/// NS set, below which the records are the delegated zone's own.
+fn cuts(records: &[Record]) -> Vec<Name> {
+    let mut cuts: Vec<Name> = records
+        .iter()
+        .filter(|record| record.kind == NS && !record.owner.is_root())
+        .map(|record| record.owner.clone())
+        .collect();
+    cuts.sort();
+    cuts.dedup();
+    cuts
+}
+
+/// Whether `owner` is beneath one of `cuts`: a name of a delegated zone's
+/// own, which the root zone neither chains nor signs.
+fn beneath(cuts: &[Name], owner: &Name) -> bool {
+    cuts.iter().any(|cut| owner != cut && owner.is_within(cut))
 }
 
 /// `text` as a DNS name, in lower case.
@@ -469,9 +533,15 @@ fn absolute(name: &Name) -> String {
 }
 
 /// The chain: every owner, in canonical order, says which comes next and
-/// which types it has -- the last naming the first again.
+/// which types it has -- the last naming the first again; none beneath a
+/// zone cut, which is the delegated zone's to chain.
 fn chained(records: &mut Vec<Record>) {
-    let mut owners: Vec<Name> = records.iter().map(|record| record.owner.clone()).collect();
+    let cuts = cuts(records);
+    let mut owners: Vec<Name> = records
+        .iter()
+        .map(|record| record.owner.clone())
+        .filter(|owner| !beneath(&cuts, owner))
+        .collect();
     owners.sort();
     owners.dedup();
     for (at, owner) in owners.iter().enumerate() {
@@ -503,7 +573,9 @@ fn chained(records: &mut Vec<Record>) {
 
 /// A signature over every set of records of one owner and one type (RFC
 /// 4034, 3.1.8.1): what the signature says of itself, and the set in
-/// canonical form, signed as one.
+/// canonical form, signed as one -- but the NS set at a zone cut, which is
+/// the delegated zone's and no signature of the parent's covers, and every
+/// set beneath it (RFC 4035, 2.2).
 fn signatures(
     records: &mut Vec<Record>,
     key: &PrivateKey,
@@ -519,8 +591,12 @@ fn signatures(
         .unwrap_or(u32::MAX)
     };
     let (inception, expiration) = (now - BEFORE, now + AFTER);
+    let cuts = cuts(records);
     let mut sets: Vec<(Name, u16)> = records
         .iter()
+        .filter(|record| {
+            !(beneath(&cuts, &record.owner) || (record.kind == NS && cuts.contains(&record.owner)))
+        })
         .map(|record| (record.owner.clone(), record.kind))
         .collect();
     sets.sort();
@@ -700,6 +776,7 @@ fn name_of(kind: u16) -> &'static str {
         SOA => "SOA",
         RRSIG => "RRSIG",
         NSEC => "NSEC",
+        TLSA => "TLSA",
         _ => "DNSKEY",
     }
 }
@@ -784,12 +861,17 @@ mod tests {
                 "a signature over {owner} {kind}"
             );
         }
-        // The chain, in canonical order, back to the root.
+        // The chain, in canonical order, back to the root: the TLSA's owner
+        // below its host, the cut of the zone delegated unsigned among the
+        // names, and nothing beneath that cut.
         for (owner, next) in [
             (".", "bogus.example."),
-            ("bogus.example.", "listed.example."),
+            ("bogus.example.", "dane.example."),
+            ("dane.example.", "_443._tcp.dane.example."),
+            ("_443._tcp.dane.example.", "listed.example."),
             ("listed.example.", "rebinding.example."),
-            ("rebinding.example.", "a.root-servers.net."),
+            ("rebinding.example.", "unsigned.example."),
+            ("unsigned.example.", "a.root-servers.net."),
             ("a.root-servers.net.", "."),
         ] {
             assert!(
@@ -818,8 +900,57 @@ mod tests {
             world.anchor
         );
         assert!(world.anchor.contains(" 15 2 "), "{}", world.anchor);
-        // What the prober is handed is the same records, a line each.
-        assert_eq!(world.zone.lines().count(), world.master.lines().count());
+    }
+
+    /// Verifies: M3.384. Technique: partition. Oracle: specification.
+    #[test]
+    fn the_zone_delegated_unsigned_is_cut_out_of_the_chain_and_dane_s_record_signed() {
+        // Technique: example-based over the master file and the prober's
+        // records. Oracle: RFC 4035, 5.2 -- an insecure delegation is its
+        // NS set unsigned and an NSEC at the cut without a DS -- and RFC
+        // 6698's TLSA record, signed as every set of the zone is.
+        let world = signed(std::time::SystemTime::now(), &[]).expect("signed");
+        // Each line of the master file that begins so, after the owner,
+        // its TTL and its class.
+        let lines = |owner: &str, begun: &str| -> Vec<&str> {
+            world
+                .master
+                .lines()
+                .filter(|line| line.starts_with(&format!("{owner}\t3600\tIN\t{begun}")))
+                .collect()
+        };
+        assert_eq!(
+            lines("unsigned.example.", "NS\t"),
+            ["unsigned.example.\t3600\tIN\tNS\ta.root-servers.net."]
+        );
+        assert_eq!(lines("unsigned.example.", "RRSIG\tNS "), Vec::<&str>::new());
+        assert_eq!(
+            lines("unsigned.example.", "NSEC\t"),
+            ["unsigned.example.\t3600\tIN\tNSEC\ta.root-servers.net. NS RRSIG NSEC"]
+        );
+        assert_eq!(
+            lines("_443._tcp.dane.example.", "TLSA\t2 1 1 ").len(),
+            1,
+            "{}",
+            world.master
+        );
+        assert_eq!(lines("_443._tcp.dane.example.", "RRSIG\tTLSA 15 ").len(), 1);
+        // What the prober is handed is the same records, a line each, and
+        // beneath the cut the delegated zone's own, which the master file
+        // of the root zone has not: every name there at its one address,
+        // unsigned.
+        let beneath: Vec<&str> = world
+            .zone
+            .lines()
+            .filter(|line| line.ends_with(".unsigned.example. 1 3600 c613fffe"))
+            .collect();
+        assert_eq!(
+            beneath,
+            ["*.unsigned.example. 1 3600 c613fffe"],
+            "{}",
+            world.zone
+        );
+        assert_eq!(world.zone.lines().count(), world.master.lines().count() + 1);
         assert!(
             world.zone.lines().all(|line| line.split(' ').count() == 4),
             "{}",
@@ -1111,7 +1242,8 @@ mod tests {
         let data = broken[0].rsplit(' ').next().expect("its data");
         let last = u8::from_str_radix(&data[data.len() - 2..], 16).expect("hex");
         assert_eq!(last, honest.last().expect("a signature") ^ 0xff);
-        assert_eq!(served.len(), world.master.lines().count());
+        // The root zone's records, and the delegated zone's one beside them.
+        assert_eq!(served.len(), world.master.lines().count() + 1);
         // And the record the signature covers, as it was.
         assert!(
             served.iter().any(|line| *line

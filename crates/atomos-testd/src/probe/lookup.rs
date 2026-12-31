@@ -7,7 +7,7 @@
 use std::net::Ipv4Addr;
 use std::time::Duration;
 
-use super::{ARRIVING, PATIENCE, run};
+use super::{ARRIVING, PATIENCE, Prober, run};
 use crate::answer::{Answer, output_within, value};
 
 /// The address `name` is answered with by the router of the network in
@@ -205,6 +205,113 @@ pub(super) fn resolved(
     )
 }
 
+/// The kinds of record the answer section `dig` printed holds -- `A`,
+/// `TLSA` -- and the kinds a signature there covers, each once, in the
+/// order they came.
+fn answered_kinds(said: &str) -> (Vec<&str>, Vec<&str>) {
+    let (mut kinds, mut signed) = (Vec::new(), Vec::new());
+    let records = said
+        .lines()
+        .skip_while(|line| !line.starts_with(";; ANSWER SECTION:"))
+        .skip(1)
+        .take_while(|line| !line.trim().is_empty());
+    for record in records {
+        let (into, kind) = match record.split_whitespace().collect::<Vec<_>>()[..] {
+            [_, _, "IN", "RRSIG", covered, ..] => (&mut signed, covered),
+            [_, _, "IN", kind, ..] => (&mut kinds, kind),
+            _ => continue,
+        };
+        if !into.contains(&kind) {
+            into.push(kind);
+        }
+    }
+    (kinds, signed)
+}
+
+impl Prober {
+    /// Whether the machine's resolver on `on`, asked from `network` by
+    /// `ask` -- [`run`] -- for `name`'s records of `kind` with DNSSEC's
+    /// records wanted, answers them, their signature beside them, and says
+    /// the answer is authenticated ([`authenticated_answer`]).
+    pub(super) fn authenticated(
+        &self,
+        (network, on): (&str, &str),
+        (name, kind): (&str, &str),
+        ask: &impl Fn(&[&str]) -> Result<String, String>,
+    ) -> Answer {
+        let (from, resolver) = match self.approach(network, on) {
+            Ok(approached) => approached,
+            Err(why) => return Answer::Failed(format!("not asked: {why}")),
+        };
+        let at = format!("@{resolver}");
+        let argv = [
+            "ip",
+            "netns",
+            "exec",
+            &from.namespace,
+            "dig",
+            "+time=2",
+            "+tries=2",
+            "+dnssec",
+            &at,
+            name,
+            kind,
+        ];
+        let asked = format!("{name} {kind} at {resolver} from {network}");
+        match ask(&argv) {
+            Ok(said) => authenticated_answer(&said, kind, &asked),
+            Err(why) => Answer::Failed(format!("{asked} is not answered: {why}")),
+        }
+    }
+}
+
+/// The answer to whether what `dig` `said`, `asked` for records of
+/// `kind`, holds them, a signature covering them, and the flag that says
+/// the resolver validated them: each wanting named, and what came said.
+pub(crate) fn authenticated_answer(said: &str, kind: &str, asked: &str) -> Answer {
+    let Some(answer) = dug(said) else {
+        return Answer::Failed(format!("{asked} is not answered: {}", said.trim()));
+    };
+    let (kinds, signed) = answered_kinds(said);
+    let given = format!(
+        "{}{}{}",
+        answer.status,
+        if kinds.is_empty() {
+            ", no record".to_owned()
+        } else {
+            format!(", {}", kinds.join(" "))
+        },
+        if signed.is_empty() {
+            String::new()
+        } else {
+            format!(", signed {}", signed.join(" "))
+        }
+    );
+    let wanting: Vec<&str> = [
+        (answer.status != "NOERROR", "answered"),
+        (!kinds.contains(&kind), "a record of its kind"),
+        (!signed.contains(&kind), "its signature"),
+        (!answer.authenticated, "authenticated"),
+    ]
+    .into_iter()
+    .filter_map(|(missing, what)| missing.then_some(what))
+    .collect();
+    if wanting.is_empty() {
+        Answer::Ok(value(format!("{given}, authenticated")))
+    } else {
+        Answer::compared(
+            false,
+            format!("{asked} is answered {given}, not {}", wanting.join(", ")),
+            format!("NOERROR, {kind}, signed {kind}, authenticated"),
+            if answer.authenticated {
+                format!("{given}, authenticated")
+            } else {
+                given
+            },
+        )
+    }
+}
+
 /// The answer to whether `name` is answered at `resolver` from `network`
 /// with an address -- `address` among them, and authenticated where
 /// `dnssec` -- as it `should` or should not, the resolver having answered
@@ -368,6 +475,162 @@ mod tests {
                 ;; no servers could be reached\n"),
             None,
             "no answer at all"
+        );
+    }
+
+    /// What dig printed of `dane.example`'s TLSA records at the world's
+    /// resolver, as dig 9.20 prints it; `flags` its header's flags.
+    fn tlsa_said(flags: &str) -> String {
+        format!(
+            "; <<>> DiG 9.20 <<>> +dnssec @192.168.10.1 _443._tcp.dane.example TLSA\n\
+             ;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 4242\n\
+             ;; flags: {flags}; QUERY: 1, ANSWER: 2, AUTHORITY: 0, ADDITIONAL: 1\n\
+             \n\
+             ;; ANSWER SECTION:\n\
+             _443._tcp.dane.example. 3600\tIN\tTLSA\t2 1 1 0A1B\n\
+             _443._tcp.dane.example. 3600\tIN\tRRSIG\tTLSA 15 4 3600 20261101000000 \
+             20261020000000 24709 . Ab==\n\
+             \n\
+             ;; Query time: 3 msec\n"
+        )
+    }
+
+    /// Verifies: M3.384. Technique: partition. Oracle: specification.
+    #[test]
+    fn the_kinds_answered_and_signed_are_read_from_the_answer_section_alone() {
+        // Technique: example-based over dig's sections. Oracle: dig's
+        // presentation of RRSIG (RFC 4034 section 3.2): its first field is
+        // the kind it covers.
+        assert_eq!(
+            super::answered_kinds(&tlsa_said("qr rd ra ad")),
+            (vec!["TLSA"], vec!["TLSA"])
+        );
+        let twice = "\n;; ANSWER SECTION:\n\
+            a.example. 1 IN A 192.0.2.1\n\
+            a.example. 1 IN A 192.0.2.2\n\
+            a.example. 1 IN RRSIG A 15 2 1 x y 1 . Ab==\n\
+            a.example. 1 CH TXT odd\n\
+            \n\
+            ;; AUTHORITY SECTION:\n\
+            example. 1 IN NSEC b.example. A RRSIG NSEC\n";
+        assert_eq!(super::answered_kinds(twice), (vec!["A"], vec!["A"]));
+        assert_eq!(super::answered_kinds(";; no answer\n"), (vec![], vec![]));
+    }
+
+    /// Verifies: M3.384. Technique: decision-table. Oracle: specification.
+    #[test]
+    fn a_signed_answer_is_its_records_their_signature_and_the_validator_s_flag() {
+        // Technique: decision table -- each of the four wanted absent in
+        // turn, and an answer that is none. Oracle: docs/boot/testd.md's
+        // `authenticated` row (RFC 4035 section 3.2.3: AD only where the
+        // resolver validated every record of the answer).
+        let asked = "_443._tcp.dane.example TLSA at 192.168.10.1 from private";
+        let judged = |said: &str| super::authenticated_answer(said, "TLSA", asked);
+        assert_eq!(
+            judged(&tlsa_said("qr rd ra ad")),
+            Answer::Ok(value("NOERROR, TLSA, signed TLSA, authenticated"))
+        );
+        assert_eq!(
+            judged(&tlsa_said("qr rd ra")),
+            Answer::compared(
+                false,
+                format!("{asked} is answered NOERROR, TLSA, signed TLSA, not authenticated"),
+                "NOERROR, TLSA, signed TLSA, authenticated".to_owned(),
+                "NOERROR, TLSA, signed TLSA".to_owned()
+            )
+        );
+        let unsigned: String = tlsa_said("qr rd ra ad")
+            .lines()
+            .filter(|line| !line.contains("RRSIG"))
+            .flat_map(|line| [line, "\n"])
+            .collect();
+        assert_eq!(
+            judged(&unsigned),
+            Answer::compared(
+                false,
+                format!("{asked} is answered NOERROR, TLSA, not its signature"),
+                "NOERROR, TLSA, signed TLSA, authenticated".to_owned(),
+                "NOERROR, TLSA, authenticated".to_owned()
+            )
+        );
+        let failed = ";; ->>HEADER<<- opcode: QUERY, status: SERVFAIL, id: 1\n\
+            ;; flags: qr rd ra; QUERY: 1, ANSWER: 0\n";
+        assert_eq!(
+            judged(failed),
+            Answer::compared(
+                false,
+                format!(
+                    "{asked} is answered SERVFAIL, no record, not answered, a record of its \
+                     kind, its signature, authenticated"
+                ),
+                "NOERROR, TLSA, signed TLSA, authenticated".to_owned(),
+                "SERVFAIL, no record".to_owned()
+            )
+        );
+        assert_eq!(
+            judged(";; communications error to 192.168.10.1#53: timed out\n"),
+            Answer::Failed(format!(
+                "{asked} is not answered: ;; communications error to 192.168.10.1#53: timed out"
+            ))
+        );
+    }
+
+    /// Verifies: M3.384. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_signed_answer_is_asked_from_the_network_named_at_the_resolver_there() {
+        // Technique: equivalence partitions -- a wire the prober stands
+        // on, the machine's address there known; a network it stands on
+        // nowhere; dig that failed. Oracle: dig's documented options.
+        use super::super::tests::standing;
+        use super::super::{Address, Internet, Network, Side, Stand};
+        let mut prober = standing(vec![Side {
+            network: Network {
+                name: "private".to_owned(),
+                provider: false,
+                address: Address::Dhcp,
+                vlan: None,
+                internet: Internet::None,
+                range: None,
+                subnet: None,
+            },
+            wire: None,
+            namespace: "probe1".to_owned(),
+            stand: Stand::Client,
+            named: None,
+            another: None,
+        }]);
+        prober
+            .targets
+            .insert("private".to_owned(), Ipv4Addr::new(192, 168, 10, 1));
+        let asked = std::cell::RefCell::new(Vec::new());
+        let answering = |argv: &[&str]| -> Result<String, String> {
+            asked.borrow_mut().push(argv.join(" "));
+            Ok(tlsa_said("qr rd ra ad"))
+        };
+        let tlsa = ("_443._tcp.dane.example", "TLSA");
+        assert_eq!(
+            prober.authenticated(("private", "private"), tlsa, &answering),
+            Answer::Ok(value("NOERROR, TLSA, signed TLSA, authenticated"))
+        );
+        assert_eq!(
+            *asked.borrow(),
+            [
+                "ip netns exec probe1 dig +time=2 +tries=2 +dnssec @192.168.10.1 \
+              _443._tcp.dane.example TLSA"
+            ]
+        );
+        assert_eq!(
+            prober.authenticated(("guest", "private"), tlsa, &answering),
+            Answer::Failed("not asked: no wire is on guest".to_owned())
+        );
+        let silent = |_: &[&str]| -> Result<String, String> { Err("timed out".to_owned()) };
+        assert_eq!(
+            prober.authenticated(("private", "private"), tlsa, &silent),
+            Answer::Failed(
+                "_443._tcp.dane.example TLSA at 192.168.10.1 from private is not answered: \
+                 timed out"
+                    .to_owned()
+            )
         );
     }
 

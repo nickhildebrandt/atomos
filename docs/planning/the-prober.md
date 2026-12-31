@@ -80,6 +80,18 @@ the prober's reports as one.
   address — on a network the prober is a client on, the address it took —
   and the rest by `nmap -sU`, which sends a well-known port a question of its
   own protocol, DNS and NTP among them, and counts only an answer as open.
+- `protocols`: `nmap -sO`, a packet of each of the 256 IP protocols at the
+  machine's address on the network, from the namespace; any answer -- in the
+  protocol, or an ICMP unreachable -- is one, silence is none, and TCP's and
+  UDP's are left to the scans of their ports.
+- `authenticated`: `dig +dnssec` for a name's records of one type at the
+  machine's resolver; held where the answer holds them, a signature over them
+  and the flag that it was validated.
+- `unpredictable`: `dig`, in bursts of 50 a quarter of a second apart, for
+  names never asked before beneath the world's zone that is delegated and not
+  signed; the world's resolver notes each question it is asked there, its source port and
+  ID, and the prober judges them by RFC 5452's bounds
+  (`atomos_dns::forgery`).
 - `routes`/`no-route`: a TCP listener in the `to` namespace, and a connection
   to it from the `from` namespace, through the machine as its gateway — on the
   echo port, or on a port a narrowed route lets through.

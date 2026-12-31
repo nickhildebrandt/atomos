@@ -266,6 +266,10 @@ mod woken;
 // through its own (M3.188).
 #[path = "qemu/resolving.rs"]
 mod resolving;
+// A router whose resolver asks the world in the clear asks it with source
+// ports and IDs nobody guesses (M3.384).
+#[path = "qemu/clear.rs"]
+mod clear;
 // A hub on real ZFS pulls the machine beside it, which restores from it
 // (Q-454) -- and carries out a restore order its next image brings across
 // its starts (Q-300, M10.43).

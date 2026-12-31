@@ -1209,17 +1209,21 @@ fn updating(arguments: &[String]) -> ExitCode {
 }
 
 /// `serve-dns <address> <zone> [<certificate> <key>]`: over TLS too where
-/// the world's certificate and its key are named.
+/// the world's certificate and its key are named; the questions beneath a
+/// zone cut noted beside the zone's file ([`dns::noted_beside`]).
 #[expect(
     clippy::print_stderr,
     reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
 )]
 fn answering(arguments: &[String]) -> ExitCode {
-    let Some((address, zone, certified)) = answering_told(arguments) else {
+    let Some((address, zone, questions, certified)) = answering_told(arguments) else {
         eprintln!("serve-dns <address> <the world's zone> [<the world's certificate> <its key>]");
         return ExitCode::FAILURE;
     };
-    exited("serve-dns", dns::serve(address, &zone, certified))
+    exited(
+        "serve-dns",
+        dns::serve(address, (&zone, &questions), certified),
+    )
 }
 
 /// The world's certificate's file and its key's, where a resolver is told
@@ -1227,17 +1231,31 @@ fn answering(arguments: &[String]) -> ExitCode {
 type Certified<'a> = Option<(&'a std::path::Path, &'a std::path::Path)>;
 
 /// What `serve-dns` is told: the address, the world's zone as its file
-/// holds it, and the certificate's and the key's files, where both are
-/// named -- or none, for arguments that are not these.
-fn answering_told(arguments: &[String]) -> Option<(std::net::Ipv4Addr, String, Certified<'_>)> {
+/// holds it, the file beside it its questions beneath a cut are noted in,
+/// and the certificate's and the key's files, where both are named -- or
+/// none, for arguments that are not these.
+fn answering_told(
+    arguments: &[String],
+) -> Option<(
+    std::net::Ipv4Addr,
+    String,
+    std::path::PathBuf,
+    Certified<'_>,
+)> {
     let certified = match arguments.get(2..).unwrap_or_default() {
         [] => None,
         [certificate, key] => Some((std::path::Path::new(certificate), std::path::Path::new(key))),
         _ => return None,
     };
     let address = arguments.first()?.parse().ok()?;
-    let zone = std::fs::read_to_string(arguments.get(1)?).ok()?;
-    Some((address, zone, certified))
+    let written = std::path::Path::new(arguments.get(1)?);
+    let zone = std::fs::read_to_string(written).ok()?;
+    Some((
+        address,
+        zone,
+        dns::noted_beside(written, address),
+        certified,
+    ))
 }
 
 #[cfg(test)]
@@ -2028,8 +2046,9 @@ mod tests {
 
     #[test]
     fn the_world_s_resolver_is_told_its_certificate_and_key_together_or_neither() {
-        // The address and the zone, and the certificate's and key's paths.
-        type Told = Option<(String, String, Option<(String, String)>)>;
+        // The address, the zone and where its questions are noted -- beside
+        // the zone's file -- and the certificate's and key's paths.
+        type Told = Option<(String, String, String, Option<(String, String)>)>;
 
         let temporary = tempfile::Builder::new()
             .prefix("atomos-testd-serve-dns-")
@@ -2038,12 +2057,18 @@ mod tests {
         let zone = temporary.path().join("zone");
         std::fs::write(&zone, ". 6 3600 00\n").expect("written");
         let zone = zone.to_string_lossy().into_owned();
+        let noted = temporary
+            .path()
+            .join("questions-9.9.9.9")
+            .display()
+            .to_string();
         let told = |words: &[&str]| -> Told {
             let arguments: Vec<String> = words.iter().map(|word| (*word).to_owned()).collect();
-            super::answering_told(&arguments).map(|(address, zone, certified)| {
+            super::answering_told(&arguments).map(|(address, zone, questions, certified)| {
                 (
                     address.to_string(),
                     zone,
+                    questions.display().to_string(),
                     certified.map(|(certificate, key)| {
                         (certificate.display().to_string(), key.display().to_string())
                     }),
@@ -2053,13 +2078,19 @@ mod tests {
         // In the clear, and over TLS with both files named.
         assert_eq!(
             told(&["9.9.9.9", &zone]),
-            Some(("9.9.9.9".to_owned(), ". 6 3600 00\n".to_owned(), None))
+            Some((
+                "9.9.9.9".to_owned(),
+                ". 6 3600 00\n".to_owned(),
+                noted.clone(),
+                None
+            ))
         );
         assert_eq!(
             told(&["9.9.9.9", &zone, "/run/c.pem", "/run/k.pem"]),
             Some((
                 "9.9.9.9".to_owned(),
                 ". 6 3600 00\n".to_owned(),
+                noted,
                 Some(("/run/c.pem".to_owned(), "/run/k.pem".to_owned()))
             ))
         );
@@ -2074,23 +2105,32 @@ mod tests {
         ] {
             assert_eq!(told(words), None, "{words:?}");
         }
-        // And told it, but unable to read the certificate: a failure.
+        // And told it, but unable to read the certificate, or to note its
+        // questions beside its zone -- a directory there: a failure each.
         let exit = |code: std::process::ExitCode| format!("{code:?}");
-        let arguments: Vec<String> = [
-            "atomos-testd",
-            "serve-dns",
-            "192.0.2.1",
-            &zone,
-            "/nonexistent/c.pem",
-            "/nonexistent/k.pem",
-        ]
-        .iter()
-        .map(|word| (*word).to_owned())
-        .collect();
-        assert_eq!(
-            super::subcommand(&arguments).map(exit),
-            Some(exit(std::process::ExitCode::FAILURE))
-        );
+        let unnoted = temporary.path().join("unnoted");
+        std::fs::create_dir_all(unnoted.join("questions-127.0.0.1")).expect("a directory");
+        std::fs::write(unnoted.join("zone"), ". 6 3600 00\n").expect("written");
+        let unnoted = unnoted.join("zone").display().to_string();
+        for words in [
+            [
+                "192.0.2.1",
+                &zone,
+                "/nonexistent/c.pem",
+                "/nonexistent/k.pem",
+            ]
+            .as_slice(),
+            &["127.0.0.1", &unnoted],
+        ] {
+            let mut arguments: Vec<String> =
+                vec!["atomos-testd".to_owned(), "serve-dns".to_owned()];
+            arguments.extend(words.iter().map(|word| (*word).to_owned()));
+            assert_eq!(
+                super::subcommand(&arguments).map(exit),
+                Some(exit(std::process::ExitCode::FAILURE)),
+                "{words:?}"
+            );
+        }
     }
 
     #[test]

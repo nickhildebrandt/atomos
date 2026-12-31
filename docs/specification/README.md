@@ -1222,6 +1222,7 @@ at the rates that measurement assumes.
 | crates/atomos-diagram/ | major | REQ-DIAGRAM-17 to REQ-DIAGRAM-31, REQ-DIAGRAM-33 to REQ-DIAGRAM-40 ([0314](../decisions/0314-the-release-document-a-signed-archive-of-json-and-html.md)) | the one diagram engine: a figure drawn from a project's own model, a fault a figure refused or drawn wrongly, visibly |
 | crates/atomos-display-scale/ | major | REQ-DISPLAY-12 | the one type of a monitor's scale and the arithmetic it is drawn by; a fault draws a monitor at a wrong size or a pixel off, visible |
 | crates/atomos-dns/ | major | [0271](../decisions/0271-dns-s-wire-format-read-once.md) | DNS's wire format read once, from any bytes |
+| crates/atomos-dns/src/forgery.rs | major | RFC 5452; M3.384 | a resolver's questions judged by the IDs and source ports a server saw of them; a wrong bound passes questions a forger off the path could guess, or fails a resolver that draws well |
 | crates/atomos-dns/src/lib.rs | major | [0271](../decisions/0271-dns-s-wire-format-read-once.md) | the crate's surface |
 | crates/atomos-dns/src/message.rs | major | [0271](../decisions/0271-dns-s-wire-format-read-once.md) | a message read totally from outside bytes and written whole; a misread is refused |
 | crates/atomos-dns/src/name.rs | major | [0271](../decisions/0271-dns-s-wire-format-read-once.md) | a name and its compression pointers held to RFC 1035's and RFC 9267's bounds; a misread is refused |

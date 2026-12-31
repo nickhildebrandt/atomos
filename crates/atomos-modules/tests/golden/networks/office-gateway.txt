@@ -693,6 +693,11 @@ server:
     # it is said no, so that no default moves it.
     ede: yes
     dns-error-reporting: no
+    # A question in the clear leaves from a port of its own, drawn from those
+    # above 1024 that IANA has not assigned, so that a forger must guess it
+    # beside the question's ID (RFC 5452, 9.2): the ports below, said so
+    # that no default moves them.
+    outgoing-port-avoid: 0-1024
     # Answers held to the response policy zones of /etc/unbound/atomos.d/20-threats.conf, before
     # their signatures are checked (decision 0089).
     module-config: "respip validator iterator"

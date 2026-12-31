@@ -2184,6 +2184,30 @@ fn met_from_outside() -> Vec<Check> {
     ]
 }
 
+/// One of every kind TR-03148-P's procedures ask of a router's resolver
+/// and of its IP layer (roadmap M3.384).
+fn of_the_resolver_and_the_ip_layer() -> Vec<Check> {
+    vec![
+        Check::ProtocolsAnswer {
+            network: String::new(),
+            protocols: Vec::new(),
+        },
+        Check::Authenticated {
+            network: String::new(),
+            on: String::new(),
+            name: String::new(),
+            kind: super::super::RecordKind::A,
+        },
+        Check::Unpredictable {
+            network: String::new(),
+            on: String::new(),
+            zone: String::new(),
+            asked: 0,
+            ports: 0..=0,
+        },
+    ]
+}
+
 /// One of every kind that is about the networks around it.
 fn around_it() -> Vec<Check> {
     vec![
@@ -2401,6 +2425,7 @@ fn every_kind_has_a_name_and_they_are_all_different() {
         .chain(of_the_desktop())
         .chain(around_it())
         .chain(beside_it())
+        .chain(of_the_resolver_and_the_ip_layer())
         .chain(met_from_outside())
         .chain(asked_by_the_operator())
         .collect();
@@ -2412,4 +2437,64 @@ fn every_kind_has_a_name_and_they_are_all_different() {
     names.sort();
     names.dedup();
     assert_eq!(names.len(), seen, "two kinds share a name: {names:?}");
+}
+
+/// Verifies: M3.384. Technique: partition. Oracle: specification.
+#[test]
+fn the_resolver_s_and_the_ip_layer_s_claims_are_written_as_the_prober_reads_them() {
+    // Technique: example-based, one of each kind and of each of its
+    // forms. Oracle: the rows of docs/boot/testd.md the prober reads.
+    for (check, written) in [
+        (
+            Check::ProtocolsAnswer {
+                network: "private".to_owned(),
+                protocols: vec![1],
+            },
+            "protocols\tprivate\t1",
+        ),
+        (
+            Check::ProtocolsAnswer {
+                network: "uplink".to_owned(),
+                protocols: Vec::new(),
+            },
+            "protocols\tuplink\t-",
+        ),
+        (
+            Check::ProtocolsAnswer {
+                network: "lab".to_owned(),
+                protocols: vec![1, 2],
+            },
+            "protocols\tlab\t1,2",
+        ),
+        (
+            Check::Authenticated {
+                network: "private".to_owned(),
+                on: "private".to_owned(),
+                name: "dane.example".to_owned(),
+                kind: super::super::RecordKind::A,
+            },
+            "authenticated\tprivate\tprivate\tdane.example\tA",
+        ),
+        (
+            Check::Authenticated {
+                network: "private".to_owned(),
+                on: "private".to_owned(),
+                name: "_443._tcp.dane.example".to_owned(),
+                kind: super::super::RecordKind::Tlsa,
+            },
+            "authenticated\tprivate\tprivate\t_443._tcp.dane.example\tTLSA",
+        ),
+        (
+            Check::Unpredictable {
+                network: "private".to_owned(),
+                on: "private".to_owned(),
+                zone: "unsigned.example".to_owned(),
+                asked: 200,
+                ports: 1025..=65535,
+            },
+            "unpredictable\tprivate\tprivate\tunsigned.example\t200\t1025-65535",
+        ),
+    ] {
+        assert_eq!(super::check(&check).join("\t"), written, "{check:?}");
+    }
 }
