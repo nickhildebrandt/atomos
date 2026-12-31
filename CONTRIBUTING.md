@@ -525,7 +525,10 @@ What each row holds beyond the table:
   pages locked (`mlock`) and which of them are in memory (`mincore`),
   reading none of its bytes -- is asked there too (SC-19; [decision
   0400](docs/decisions/0400-the-way-to-sleep-and-back-held-in-memory.md),
-  the coordinator's grant of 2026-12-31).
+  the coordinator's grant of 2026-12-31). A crate above lays its type over
+  a kind, as `atomos-syscall`'s `SharedMapping` does over the shared kind's
+  areas for the memory PipeWire's graph shares with a node, of a file
+  sealed against shrinking and within its size (roadmap M22.81).
 - **`atomos-pam`** (`src/raw/`, PAM-1 to PAM-6): Linux-PAM, the login
   daemon's binding (desktop-quality DQ-12), beside `atomos-syscall` rather
   than in it, so that the login daemon alone links libpam ([decision

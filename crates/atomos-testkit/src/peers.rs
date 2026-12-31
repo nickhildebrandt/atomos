@@ -39,7 +39,7 @@
 //! of the test's processes at the root, `0::/` -- outside every person's
 //! service manager, the host --, wherever the runner stands.
 
-use std::os::fd::{AsFd, OwnedFd};
+use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -387,6 +387,22 @@ pub fn writable_within(descriptor: &impl AsFd, within: Duration) -> bool {
     .contains(PollFlags::OUT)
 }
 
+/// Which of `descriptors` are readable, waited on within `within` until
+/// one of them is: a test that turns several peers at once -- a producer
+/// and its consumer, each woken by its own descriptor -- waits on all of
+/// them in one look, each in the order given.
+///
+/// # Panics
+///
+/// Where the wait itself fails.
+#[must_use]
+pub fn readable_among(descriptors: &[BorrowedFd<'_>], within: Duration) -> Vec<bool> {
+    told_among(descriptors, PollFlags::IN, &Timespec::from(within))
+        .into_iter()
+        .map(|told| told.contains(PollFlags::IN))
+        .collect()
+}
+
 /// Whether `descriptor` is readable now, asked without a wait: what a
 /// thread, the kernel or a peer told it before the look.
 ///
@@ -423,10 +439,24 @@ pub fn hung_up(descriptor: &impl AsFd, within: Timeout) -> bool {
     clippy::disallowed_methods,
     reason = "a wait of its own over poll(2), standing when the row came, granted until 05-programpolls takes it onto `poll_until`, by 2027-03-26 (ci/owners.tsv, decision 0149)"
 )]
-fn told(descriptor: &impl AsFd, events: PollFlags, bound: &Timespec) -> PollFlags {
-    let mut watched = [PollFd::new(descriptor, events)];
+fn told_among(
+    descriptors: &[BorrowedFd<'_>],
+    events: PollFlags,
+    bound: &Timespec,
+) -> Vec<PollFlags> {
+    let mut watched: Vec<PollFd<'_>> = descriptors
+        .iter()
+        .map(|descriptor| PollFd::new(descriptor, events))
+        .collect();
     atomos_syscall::event::poll(&mut watched, Some(bound)).expect("waited");
-    watched[0].revents()
+    watched.iter().map(PollFd::revents).collect()
+}
+
+/// What `poll(2)` says of `descriptor` alone ([`told_among`]).
+fn told(descriptor: &impl AsFd, events: PollFlags, bound: &Timespec) -> PollFlags {
+    told_among(&[descriptor.as_fd()], events, bound)
+        .pop()
+        .unwrap_or_else(PollFlags::empty)
 }
 
 #[cfg(test)]
@@ -436,8 +466,8 @@ mod tests {
 
     use super::{
         Unrooted, Written, connected_and_ended, hand_over_where_asked, handed_over, hung_up,
-        own_uid, placed, readable, readable_now, readable_within, rooted, waiting, writable_within,
-        written,
+        own_uid, placed, readable, readable_among, readable_now, readable_within, rooted, waiting,
+        writable_within, written,
     };
     use crate::timeout::Timeout;
 
@@ -647,6 +677,21 @@ mod tests {
         let (mut ours, theirs) = UnixStream::pair().expect("a pair");
         ours.write_all(b"x").expect("written");
         assert!(readable_within(&theirs, Timeout::Answer.duration()));
+    }
+
+    #[test]
+    fn of_several_descriptors_those_with_something_to_read_are_readable() {
+        use std::os::fd::AsFd as _;
+        let (mut ours, theirs) = UnixStream::pair().expect("a pair");
+        let (_quiet, silent) = UnixStream::pair().expect("a pair");
+        ours.write_all(b"x").expect("written");
+        assert_eq!(
+            readable_among(
+                &[silent.as_fd(), theirs.as_fd()],
+                Timeout::Answer.duration()
+            ),
+            [false, true]
+        );
     }
 
     #[test]

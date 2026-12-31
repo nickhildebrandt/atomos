@@ -2,7 +2,8 @@
 
 //! The session's own loop, for a test that serves a session in its own
 //! thread: the compositor's event loop over the clients' sockets
-//! ([`serve_clients`]) and over what the test watches beside them -- a
+//! ([`serve_clients`]), over its captures' read backs
+//! ([`watch_read_backs`]) and over what the test watches beside them -- a
 //! listening socket, a counter its peers in other threads add to once they
 //! said something the test waits on -- waited on as the compositor waits
 //! ([`atomos_compositor::session::turn`]): blocked until one of them has
@@ -14,7 +15,7 @@ use std::io::Read as _;
 use std::os::fd::OwnedFd;
 use std::time::{Duration, Instant};
 
-use atomos_compositor::session::{Screen, Session, serve_clients};
+use atomos_compositor::session::{Screen, Session, serve_clients, watch_read_backs};
 use atomos_event_loop::{EventLoop, Generic, PostAction};
 
 /// The session's loop of a test.
@@ -23,11 +24,13 @@ pub(crate) struct SessionLoop<S: Screen> {
 }
 
 impl<S: Screen + 'static> SessionLoop<S> {
-    /// The loop over `session`'s clients' sockets and the room of their
-    /// connections, as the compositor's own watches them.
+    /// The loop over `session`'s clients' sockets, the room of their
+    /// connections and its captures' read backs, as the compositor's own
+    /// watches them.
     pub(crate) fn new(session: &mut Session<S>) -> Self {
         let event_loop = EventLoop::new().expect("an event loop");
         serve_clients(&event_loop.handle(), session).expect("the clients' sockets watched");
+        watch_read_backs(&event_loop.handle(), session).expect("the read backs watched");
         Self { event_loop }
     }
 }
@@ -65,7 +68,8 @@ impl<S: Screen> SessionLoop<S> {
     }
 
     /// Waits until one of the loop's sources has something -- a client's
-    /// request, which is read then, a connection's room, a peer's count --
+    /// request, which is read then, a connection's room, a read back's
+    /// step, which is taken on then, a peer's count --
     /// or the session's deadline on its clock comes, but not past `until`.
     /// Nothing else of a turn is done: the test does that as it does it.
     pub(crate) fn wait(&mut self, session: &mut Session<S>, until: Instant) {

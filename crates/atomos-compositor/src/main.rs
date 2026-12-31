@@ -708,7 +708,7 @@ fn serve<S: session::Screen + 'static>(
         );
         None
     });
-    serve_interfaces(&event_loop.handle(), bus.clone(), &profile)?;
+    serve_interfaces(&event_loop.handle(), bus.clone(), &profile, &locations)?;
     observe_a_desktop(&event_loop.handle(), &mut session, &profile, &locations)?;
     say_charging(session.machine());
     // Said at once: what starts the compositor waits for this entry, or
@@ -987,14 +987,17 @@ struct NotHers {
 }
 
 /// Serves the privileged interfaces on the session's bus at `address`, in
-/// the loop of `handle`, once a thread of their own opened them. A
-/// greeter's compositor (`profile`) serves nobody but its greeter: no
-/// interface either. Without a bus -- a headless run outside a session --
-/// the compositor runs without them. Either way it says so.
+/// the loop of `handle`, once a thread of their own opened them, the screen
+/// casts streamed to the person's PipeWire, whose socket the unit binds
+/// into its runtime directory (`locations`), beside the bus's. A greeter's
+/// compositor (`profile`) serves nobody but its greeter: no interface
+/// either. Without a bus -- a headless run outside a session -- the
+/// compositor runs without them. Either way it says so.
 fn serve_interfaces<S: session::Screen + 'static>(
     handle: &LoopHandle<Session<S>>,
     address: Option<String>,
     profile: &Profile,
+    locations: &SessionLocations,
 ) -> Result<(), Error> {
     if *profile == Profile::Greeter {
         record(&journal::interfaces_not_served(
@@ -1014,7 +1017,13 @@ fn serve_interfaces<S: session::Screen + 'static>(
     // asks PID 1 on the system bus at its fixed place, never where a
     // variable of the environment says.
     let system = atomos_dbus::address::SYSTEM_BUS.to_owned();
-    interfaces::start(handle, (address, system), Callers::machine(), record)?;
+    interfaces::start(
+        handle,
+        (address, system),
+        Callers::machine(),
+        Some(locations.runtime_directory.clone()),
+        record,
+    )?;
     Ok(())
 }
 
