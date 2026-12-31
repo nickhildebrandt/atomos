@@ -27,7 +27,15 @@
 //! **Nothing read is left unanswered.** The loop waits on the bus only
 //! once its connection holds no message read already -- one that came
 //! while a call waited, or in the bytes last read -- which its descriptor
-//! would never say again.
+//! would never say again: the connection is a source of the loop that the
+//! loop asks before it waits ([`atomos_dbus::waiting`]).
+//!
+//! **Its end.** The session bus gone ends it, as the session ends; and
+//! systemd's word to stop, `SIGTERM`, which the person's service manager
+//! sends it as the session ends, before the bus it is ordered after: read
+//! by the loop's own source of signals, between two rounds, so that a call
+//! in hand is answered and a change kept whole before it ends, said, and
+//! the manager told it stops.
 //!
 //! **What it leaves.** The provider makes itself undumpable at its start:
 //! no core of its memory is written, and no other process of the person's
@@ -35,11 +43,11 @@
 //! it in the machine's user namespace: in one of the person's own she would
 //! hold the capability the kernel asks of a tracer.
 
+use std::cell::RefCell;
 use std::collections::BTreeMap;
-use std::convert::Infallible;
 use std::ffi::OsString;
-use std::os::fd::AsFd as _;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 use std::time::{Duration, SystemTime};
 
 use atomos_dbus::address::{self, Bus};
@@ -48,18 +56,21 @@ use atomos_dbus::matching::{self, MatchRule};
 use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::specified::{BUS, BUS_PATH};
 use atomos_dbus::value::Value;
+use atomos_dbus::waiting::Source;
 use atomos_directories::{Base, Directories};
 use atomos_error::said;
-use atomos_event_loop::{Generic, PostAction};
+use atomos_event_loop::PostAction;
 use atomos_journal::entry::Entry;
 use atomos_journal::message::secret_service::{
-    SECRET_SERVICE_CHANGE_UNDONE, SECRET_SERVICE_ENDED, SECRET_SERVICE_SERVING, SECRET_STORE_LOST,
+    SECRET_SERVICE_CHANGE_UNDONE, SECRET_SERVICE_SERVING, SECRET_STORE_LOST,
 };
 use atomos_journal::notify::Supervisor;
 use atomos_journal::{Journal, Priority};
 use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_peer::unit::Placement;
+use atomos_serving::Ended;
 use atomos_syscall_process::kept::Directory;
+use atomos_syscall_process::process::Signal;
 
 use crate::service::{Caller, Outcome, Program, Service};
 use crate::store;
@@ -153,9 +164,13 @@ pub enum Error {
     /// The bus's signals could not be asked for.
     #[error("the bus's signals could not be asked for")]
     Unmatched(#[source] connection::Error),
-    /// The bus's descriptor could not be duplicated for the loop.
+    /// The bus could not be made a source of the loop.
     #[error("the bus could not be waited for")]
-    Unwaited(#[source] std::io::Error),
+    Unwaited(#[source] atomos_dbus::waiting::Error),
+    /// The serving loop, with its source of the stop signals, could not be
+    /// made: another thread runs, among the causes.
+    #[error("the provider's loop could not be made")]
+    Unmade(#[source] atomos_serving::Error),
     /// The serving loop failed.
     #[error(transparent)]
     Loop(#[from] atomos_serving::Error),
@@ -253,10 +268,11 @@ fn now() -> u64 {
         .map_or(0, |since| since.as_secs())
 }
 
-/// Serves the person's secrets until the session bus goes away: the exit
-/// code then, 1, as where the store or the bus could not be had at the
-/// start -- either said. `supervisor` is told it is ready once it serves,
-/// and that it stops.
+/// Serves the person's secrets until the session bus goes away or one of
+/// `stop_on` comes -- `SIGTERM`, the service manager's word to stop --:
+/// 0 where a stop signal ended it, said; 1 where the bus went, as where
+/// the store or the bus could not be had at the start -- either said.
+/// `supervisor` is told it is ready once it serves, and that it stops.
 ///
 /// Every caller's process is read under `processes`: `/proc` on a machine.
 pub fn serve(
@@ -264,8 +280,19 @@ pub fn serve(
     processes: &Path,
     supervisor: &mut dyn Supervisor,
     journal: &mut dyn Journal,
+    stop_on: &[Signal],
 ) -> u8 {
-    let Err(why) = serving(places, processes, supervisor, journal);
+    let why = match serving(places, processes, supervisor, journal, stop_on) {
+        Ok(signal) => {
+            crate::journal::ended(
+                journal,
+                Priority::Notice,
+                format!("ends, as {signal} asked"),
+            );
+            return 0;
+        }
+        Err(why) => why,
+    };
     // The session bus gone is how the provider ends at the session's end,
     // and a loop that cannot go on ends it too; anything else kept it from
     // starting.
@@ -273,7 +300,7 @@ pub fn serve(
         why,
         Error::Gone(_) | Error::Unwaited(_) | Error::Loop(_) | Error::Ended
     ) {
-        journal.say(Priority::Error, &SECRET_SERVICE_ENDED, said(&why));
+        crate::journal::ended(journal, Priority::Error, said(&why));
     } else if matches!(why, Error::Store(store::Error::Lost)) {
         // What the person kept is lost: said as such, never an empty store.
         journal.say(Priority::Error, &SECRET_STORE_LOST, said(&why));
@@ -287,7 +314,8 @@ pub fn serve(
 struct Provider {
     processes: PathBuf,
     service: Service,
-    bus: Connection,
+    /// The session bus, shared with its source in the loop.
+    bus: Rc<RefCell<Connection>>,
     changes: MatchRule,
     /// The senders on the bus told, by their unique names.
     known: BTreeMap<String, Program>,
@@ -299,13 +327,18 @@ struct Provider {
     failed: Option<Error>,
 }
 
-/// The start, and the loop: why it ended, or never began.
+/// The start, and the loop: the stop signal that ended it, or why it
+/// ended, or never began.
 fn serving(
     places: &Places,
     processes: &Path,
     supervisor: &mut dyn Supervisor,
     journal: &mut dyn Journal,
-) -> Result<Infallible, Error> {
+    stop_on: &[Signal],
+) -> Result<Signal, Error> {
+    // The stop signals blocked first, while the program runs its one
+    // thread: one that comes while the store opens waits for the loop.
+    let serving = atomos_serving::Service::new(stop_on).map_err(Error::Unmade)?;
     // No core of the person's secrets is ever written, and no other process
     // of the person's may trace the provider or read its memory.
     atomos_syscall::process::set_dumpable(false)
@@ -343,7 +376,7 @@ fn serving(
     let provider = Provider {
         processes: processes.to_owned(),
         service: Service::new(store, sealing, keep),
-        bus,
+        bus: Rc::new(RefCell::new(bus)),
         changes,
         known: BTreeMap::new(),
         uid: atomos_syscall::process::getuid().as_raw(),
@@ -360,7 +393,7 @@ fn serving(
             store.collections.len(),
         ),
     );
-    provider.run(supervisor, journal)
+    provider.run(serving, supervisor, journal)
 }
 
 /// How the store in `data`, the kept place `kept`, is kept under `key`:
@@ -390,27 +423,24 @@ fn made(directory: &Path, role: &'static str) -> Result<Directory, Error> {
 }
 
 impl Provider {
-    /// The loop: every message on the bus answered, until the bus goes.
+    /// The loop, `serving`: every message on the bus answered, until the
+    /// bus goes or a stop signal comes -- which one.
     fn run(
         mut self,
+        mut serving: atomos_serving::Service<Self>,
         supervisor: &mut dyn Supervisor,
         journal: &mut dyn Journal,
-    ) -> Result<Infallible, Error> {
-        // No stop signal ends it: the session's bus does.
-        let mut serving = atomos_serving::Service::new(&[])?;
+    ) -> Result<Signal, Error> {
         let handle = serving.handle();
-        let bus = self.bus.as_fd().try_clone_to_owned();
+        let bus = Source::new(Rc::clone(&self.bus)).map_err(Error::Unwaited)?;
         handle
-            .insert_source(
-                Generic::new(bus.map_err(Error::Unwaited)?),
-                |_, provider: &mut Self| {
-                    provider.bus_ready = true;
-                    Ok::<_, Infallible>(PostAction::Continue)
-                },
-            )
+            .insert_source(bus, |(), provider: &mut Self| {
+                provider.bus_ready = true;
+                PostAction::Continue
+            })
             .map_err(atomos_serving::Error::from)?;
         let stop = serving.stop();
-        serving.serve(&mut self, supervisor, |provider| {
+        let ended = serving.serve(&mut self, supervisor, |provider| {
             let turned = provider.round(journal);
             provider.failed = provider.failed.take().or(turned.err());
             if provider.failed.is_some() {
@@ -418,18 +448,19 @@ impl Provider {
             }
             None
         })?;
-        Err(self.failed.take().unwrap_or(Error::Ended))
+        // A failure of the dispatch the signal came in is the run's end.
+        match ended {
+            Ended::Signalled(signal) if self.failed.is_none() => Ok(signal),
+            _ => Err(self.failed.take().unwrap_or(Error::Ended)),
+        }
     }
 
-    /// One round before each wait: what came on the bus answered; then
-    /// what is read already -- what came on the bus while a call waited,
-    /// or in the bytes last read --, which its socket shows nothing of, so
-    /// that no wait begins while a message is held.
+    /// One round before each wait: the next message that came on the bus
+    /// answered. A connection that still holds a message read already --
+    /// what came on the bus while a call waited, or in the bytes last read
+    /// -- has the loop look rather than wait, and is told again at once.
     fn round(&mut self, journal: &mut dyn Journal) -> Result<(), Error> {
         if std::mem::take(&mut self.bus_ready) {
-            self.heard_on_the_bus(journal)?;
-        }
-        while self.bus.pending() {
             self.heard_on_the_bus(journal)?;
         }
         Ok(())
@@ -438,7 +469,9 @@ impl Provider {
     /// The next message on the bus, handled: the end where the bus went.
     fn heard_on_the_bus(&mut self, journal: &mut dyn Journal) -> Result<(), Error> {
         // Nothing whole yet, where the bus has written part of a message.
-        let received = self.bus.receive(Duration::ZERO).map_err(Error::Gone)?;
+        let received = (self.bus.borrow_mut())
+            .receive(Duration::ZERO)
+            .map_err(Error::Gone)?;
         received.map_or(Ok(()), |message| {
             self.on_the_bus(&message, journal).map_err(Error::Gone)
         })
@@ -479,7 +512,9 @@ impl Provider {
                 let outcome = self.service.answer(message, &caller, now());
                 said_of(&outcome, journal);
                 let reply = outcome.reply.as_ref();
-                reply.map_or(Ok(()), |reply| self.bus.send(reply, PATIENCE).map(drop))?;
+                reply.map_or(Ok(()), |reply| {
+                    self.bus.borrow_mut().send(reply, PATIENCE).map(drop)
+                })?;
                 self.signalled(&outcome)
             }
             _ => Ok(()),
@@ -489,7 +524,7 @@ impl Provider {
     /// The signals an answer causes, on the bus once it is sent.
     fn signalled(&mut self, outcome: &Outcome) -> Result<(), connection::Error> {
         for signal in &outcome.signals {
-            self.bus.send(signal, PATIENCE)?;
+            self.bus.borrow_mut().send(signal, PATIENCE)?;
         }
         Ok(())
     }
@@ -501,7 +536,7 @@ impl Provider {
             return program.clone();
         }
         let program = told(
-            self.bus
+            (self.bus.borrow_mut())
                 .credentials(sender, PATIENCE)
                 .map_err(Unidentified::Unasked)
                 .and_then(|credentials| identified(&credentials, self.uid, &self.processes)),

@@ -198,6 +198,7 @@ fn ended_by_sigterm_telling_its_stop(
         text_of(&ending, 6, &LOGIN_ENDING).ends_with(" 15"),
         "{ending}"
     );
+    // Told it stops as it ends, and nothing between: no watchdog asked.
     notified.set_nonblocking(true).expect("not waiting");
     let mut told = [0; 64];
     let count = notified.recv(&mut told).expect("told it stops");

@@ -29,6 +29,7 @@ use std::time::{Duration, Instant};
 use atomos_confinement::layers::{self, Confinement};
 use atomos_confinement::system_calls::AllowList;
 use atomos_journal::Priority;
+use atomos_monotonic::{Monotonic, Now};
 use atomos_network_pppoe::{Established, Fact, Settings, Watch};
 use atomos_pppoe::header;
 use atomos_syscall::event::{PollFd, PollFlags, poll};
@@ -106,9 +107,9 @@ enum Unserved {
     /// The call cannot be served; the reconciler was answered why.
     #[error("the reconciler's call is refused")]
     Refused(#[source] Failure),
-    /// None came in time.
-    #[error("no call came within {CALL_WAITED:?}")]
-    Late,
+    /// None came in time: how long it was waited for.
+    #[error("no call came within {0:?}")]
+    Late(Duration),
     /// The connection ended first.
     #[error("the connection ended before a call")]
     Ended,
@@ -117,14 +118,29 @@ enum Unserved {
     Connection(#[source] atomos_varlink::connection::Error),
 }
 
-/// The call read from `connection` within [`CALL_WAITED`], with its
-/// descriptors.
+/// Waits until `connection` is readable or `left` has passed: the
+/// engine's wait for the reconciler's call. Whatever the wait answers, the
+/// connection is read again, and the deadline bounds the reading.
 #[expect(
     clippy::disallowed_methods,
     reason = "a wait of its own over poll(2), standing when the row came, granted until 08-onebackoff takes it onto `poll_until`, by 2027-03-26 (ci/owners.tsv, decision 0149)"
 )]
-fn called(connection: &mut Connection) -> Result<(interface::Serve, Vec<OwnedFd>), Unserved> {
-    let deadline = Instant::now() + CALL_WAITED;
+fn readable(connection: &Connection, left: Duration) {
+    let file = connection.as_fd();
+    let mut ready = [PollFd::new(&file, PollFlags::IN)];
+    let _ = poll(&mut ready, Some(&Timespec::from(left)));
+}
+
+/// The call read from `connection` within `within` -- [`CALL_WAITED`] --
+/// on `clock` -- the kernel's monotonic clock, or a test's own --, with
+/// its descriptors: between reads, `wait` waits for the connection until
+/// what is left of `within` has passed ([`readable`]).
+fn called(
+    connection: &mut Connection,
+    (within, clock): (Duration, &dyn Now),
+    wait: &mut dyn FnMut(&Connection, Duration),
+) -> Result<(interface::Serve, Vec<OwnedFd>), Unserved> {
+    let deadline = clock.now() + within;
     loop {
         if let Some(received) = connection.received().map_err(Unserved::Connection)? {
             let Message::Call(call) = received.message else {
@@ -140,15 +156,11 @@ fn called(connection: &mut Connection) -> Result<(interface::Serve, Vec<OwnedFd>
                     Unserved::Refused(failure)
                 });
         }
-        let left = deadline.saturating_duration_since(Instant::now());
+        let left = deadline.saturating_duration_since(clock.now());
         if left.is_zero() {
-            return Err(Unserved::Late);
+            return Err(Unserved::Late(within));
         }
-        let file = connection.as_fd();
-        let mut ready = [PollFd::new(&file, PollFlags::IN)];
-        // Whatever the wait answers, the connection is read again, and the
-        // deadline bounds the loop.
-        let _ = poll(&mut ready, Some(&Timespec::from(left)));
+        wait(connection, left);
         if connection.fill().map_err(Unserved::Connection)? == Filled::Ended {
             return Err(Unserved::Ended);
         }
@@ -206,7 +218,7 @@ pub fn serve(connection: OwnedFd, journal: &mut dyn atomos_journal::Journal) -> 
         LONGEST_CALL,
         Descriptors::Taken,
     );
-    let (serve, handed) = match called(&mut connection) {
+    let (serve, handed) = match called(&mut connection, (CALL_WAITED, &Monotonic), &mut readable) {
         Ok(called) => called,
         Err(unserved) => {
             let _ = connection.flush();
@@ -765,17 +777,20 @@ fn lined(
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;
-    use std::io::Read as _;
+    use std::io::{Read as _, Write as _};
     use std::ops::ControlFlow;
     use std::os::unix::net::UnixStream;
+    use std::time::{Duration, Instant};
 
     use atomos_confinement::system_calls::Restricted;
+    use atomos_monotonic::{Monotonic, Moved};
     use atomos_syscall::net::{self, AddressFamily, SocketType};
     use atomos_syscall_process::Errno;
     use atomos_varlink::connection::{Connection, Descriptors, Error, Filled};
 
     use super::{
-        Engine, FRAMES_A_TURN, UNSENT, from_reconciler, lined, listed, placed, sent, unread, waited,
+        CALL_WAITED, Engine, FRAMES_A_TURN, UNSENT, Unserved, called, from_reconciler, lined,
+        listed, placed, readable, sent, unread, waited,
     };
     use crate::engine::confinement::{self, allow_list};
     use crate::engine::interface::LONGEST_CALL;
@@ -808,6 +823,54 @@ mod tests {
         let (flow, journal) = said(|journal| lined(Ok(Vec::new()), journal));
         assert_eq!(flow, std::ops::ControlFlow::Continue(Vec::new()));
         assert!(journal.is_empty(), "{journal}");
+    }
+
+    /// Verifies: REQ-NET-10. Technique: boundary, on a clock of the
+    /// test's own. Oracle: specification.
+    ///
+    /// The reconciler's call is waited for as long as the engine waits and
+    /// no longer: none by the end of the wait is late, said with how long
+    /// it was waited for; a message that comes while the engine waits is
+    /// read -- here a reply, where the call is awaited.
+    #[test]
+    fn the_reconciler_s_call_is_waited_for_its_time_and_no_longer() {
+        let clock = Moved::new();
+        let (ours, mut reconciler) = UnixStream::pair().expect("a pair");
+        let mut connection = Connection::new(ours, LONGEST_CALL, Descriptors::Taken);
+        let mut waits = Vec::new();
+        let late = called(&mut connection, (CALL_WAITED, &clock), &mut |_, left| {
+            waits.push(left);
+            clock.advance(left);
+        });
+        assert!(
+            matches!(late, Err(Unserved::Late(within)) if within == CALL_WAITED),
+            "{late:?}"
+        );
+        assert_eq!(waits, [CALL_WAITED]);
+        let mut woken = 0;
+        let replied = called(&mut connection, (CALL_WAITED, &clock), &mut |_, _| {
+            woken += 1;
+            reconciler
+                .write_all(b"{\"parameters\":{}}\0")
+                .expect("sent");
+        });
+        assert!(matches!(replied, Err(Unserved::Reply)), "{replied:?}");
+        assert_eq!(woken, 1);
+    }
+
+    /// Verifies: REQ-NET-10. Technique: boundary. Oracle: specification.
+    ///
+    /// The engine's own wait, on the kernel's clock: a call that never
+    /// comes is late once the time given has passed, and not before.
+    #[test]
+    fn the_reconciler_s_call_is_waited_for_on_the_kernel_s_clock() {
+        let (ours, _reconciler) = UnixStream::pair().expect("a pair");
+        let mut connection = Connection::new(ours, LONGEST_CALL, Descriptors::Taken);
+        let within = Duration::from_millis(50);
+        let started = Instant::now();
+        let late = called(&mut connection, (within, &Monotonic), &mut readable);
+        assert!(matches!(late, Err(Unserved::Late(_))), "{late:?}");
+        assert!(started.elapsed() >= within);
     }
 
     #[test]

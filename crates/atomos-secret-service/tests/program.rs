@@ -41,6 +41,7 @@ use atomos_secret_service::program::{self, NAME, Places, Unidentified, identifie
 use atomos_secret_service::service::Program;
 use atomos_secret_service::store::{FILE, MAGIC};
 use atomos_secret_service::transfer::{byte_array, bytes_value};
+use atomos_syscall_process::process::Signal;
 use atomos_testkit::peers::own_uid;
 
 use common::{
@@ -193,11 +194,14 @@ impl Provider {
         let mut journal = Sending(saying);
         let (sender, ended) = mpsc::channel();
         std::thread::spawn(move || {
+            // No stop signal ends it, on a thread beside the test's: the
+            // session's bus does (tests/stop.rs stops it).
             let _ = sender.send(serve(
                 &places,
                 &processes,
                 &mut Systemd::default(),
                 &mut journal,
+                &[],
             ));
         });
         monitor.provider_named();
@@ -460,7 +464,8 @@ fn the_secrets_are_kept_sealed_across_a_restart_and_one_provider_serves_at_a_tim
                 &places(&other, &bus),
                 &machine(),
                 &mut Systemd::default(),
-                &mut journal
+                &mut journal,
+                &[],
             ),
             1
         );
@@ -766,7 +771,8 @@ fn a_store_lost_beside_its_key_is_said_and_nothing_is_served_in_its_place() {
             &places(directory.path(), &bus),
             &machine(),
             &mut Systemd::default(),
-            &mut journal
+            &mut journal,
+            &[]
         ),
         1
     );
@@ -813,6 +819,62 @@ fn a_store_lost_beside_its_key_is_said_and_nothing_is_served_in_its_place() {
     assert_eq!(owned[0].boolean(), Some(false), "{owned:?}");
 }
 
+/// Verifies: REQ-SEC-250. Technique: partition. Oracle: the journal's
+/// content rule (CONTRIBUTING §12d).
+///
+/// A stop signal's source made beside another thread -- libtest's -- is
+/// refused before anything else: one sent to the process could reach a
+/// thread that does not block it. Nothing of the provider's is made.
+#[test]
+fn a_stop_signal_beside_another_thread_is_refused_before_anything() {
+    let directory = atomos_testkit::shallow::directory("secrets").expect("a directory");
+    let base = directory.path();
+    let mut journal = Recording::default();
+    let unbussed = Places {
+        data: base.join("data"),
+        bus: "unix:path=/nonexistent".to_owned(),
+    };
+    let stoppable = serve(
+        &unbussed,
+        &machine(),
+        &mut Systemd::default(),
+        &mut journal,
+        &[Signal::TERM],
+    );
+    assert_eq!(stoppable, 1);
+    assert_eq!(journal.said(), [SECRET_SERVICE_NOT_STARTED.id]);
+    let text = &journal.entries[0].text;
+    assert!(
+        text.starts_with("the provider's loop could not be made: ")
+            && text.contains("the signals cannot be blocked in every thread"),
+        "{journal:?}"
+    );
+    assert!(!base.join("data").exists());
+}
+
+/// What a start at `places` that cannot be says: said once, as the start's
+/// failure, at the priority of an error, naming what failed.
+fn started(places: &Places) -> String {
+    let mut journal = Recording::default();
+    assert_eq!(
+        serve(
+            places,
+            &machine(),
+            &mut Systemd::default(),
+            &mut journal,
+            &[]
+        ),
+        1
+    );
+    assert_eq!(
+        journal.said(),
+        [SECRET_SERVICE_NOT_STARTED.id],
+        "{journal:?}"
+    );
+    assert_eq!(journal.entries[0].priority, Priority::Error);
+    journal.entries[0].text.clone()
+}
+
 /// Verifies: REQ-SEC-250. Technique: partition -- a data directory below a
 /// file, a bus not there, a short key and a foreign store. Oracle: the
 /// journal's content rule (CONTRIBUTING §12d): each is said, the provider's
@@ -822,21 +884,6 @@ fn a_store_lost_beside_its_key_is_said_and_nothing_is_served_in_its_place() {
 fn a_start_that_cannot_be_says_why() {
     let directory = atomos_testkit::shallow::directory("secrets").expect("a directory");
     let base = directory.path();
-    // Each said once, as the start's failure, naming what failed.
-    let started = |places: &Places| {
-        let mut journal = Recording::default();
-        assert_eq!(
-            serve(places, &machine(), &mut Systemd::default(), &mut journal),
-            1
-        );
-        assert_eq!(
-            journal.said(),
-            [SECRET_SERVICE_NOT_STARTED.id],
-            "{journal:?}"
-        );
-        assert_eq!(journal.entries[0].priority, Priority::Error);
-        journal.entries[0].text.clone()
-    };
     let names = |text: String, path: &Path| text.contains(&path.display().to_string());
     std::fs::write(base.join("file"), "a file").expect("a file");
     let nowhere = Places {
@@ -907,7 +954,13 @@ fn a_directory_of_the_provider_s_opened_to_others_is_refused_as_it_is_found() {
     let started = |places: &Places| {
         let mut journal = Recording::default();
         assert_eq!(
-            serve(places, &machine(), &mut Systemd::default(), &mut journal),
+            serve(
+                places,
+                &machine(),
+                &mut Systemd::default(),
+                &mut journal,
+                &[]
+            ),
             1
         );
         assert_eq!(
