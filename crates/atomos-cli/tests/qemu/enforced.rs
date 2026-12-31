@@ -1003,26 +1003,13 @@ fn berlin_started(
     })
 }
 
-/// What the paired boots lay for the boot with the observer unenforced:
-/// the one loader of the enforced profiles running nothing, and the unit
-/// naming no profile -- as [`unenforced`] lays them for the ARC's sizing
-/// unit.
+/// What the paired boots lay for the boot with the observer unenforced. One
+/// loader loads every enforced profile of the machine (D-20261230-1133 as
+/// amended, the one loader), so the observer's loading cannot be taken out
+/// alone: as [`unenforced`] lays it, the loader runs nothing and no
+/// enforced unit names a profile, the observer among them.
 fn overlap_unenforced() -> Vec<Laid> {
-    let loader = atomos_config::expectations::profiles_loader_unit();
-    vec![
-        Laid::file(
-            &format!("/etc/systemd/system/{loader}.d/50-atomos-measured.conf"),
-            0o644,
-            b"[Service]\nExecStart=\nExecStart=/bin/true\n".to_vec(),
-        )
-        .expect("a place"),
-        Laid::file(
-            &format!("/etc/systemd/system/{OVERLAP}.d/50-atomos-measured.conf"),
-            0o644,
-            b"[Service]\nAppArmorProfile=\n".to_vec(),
-        )
-        .expect("a place"),
-    ]
+    unenforced()
 }
 
 /// Measures: what loading the observer of overlaps' enforced profile costs
@@ -1042,7 +1029,7 @@ fn what_the_observer_of_overlaps_profile_costs_the_start_is_measured_in_a_pair()
     let (project, own) = berlin_built(&at);
     let configuration = project.join(BERLIN);
     let unenforced = overlap_unenforced();
-    let loader = atomos_config::expectations::profiles_loader_unit();
+    let loader = loader();
     let profile = OVERLAP.trim_end_matches(".service");
     let claims = [
         format!("hardening:apparmor/enforced/{profile}"),
