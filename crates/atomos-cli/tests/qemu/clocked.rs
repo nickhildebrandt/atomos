@@ -277,8 +277,10 @@ fn set_once_and_slewed_after(at: &Path, off: Off) {
         port,
         &root,
         &format!(
-            "journalctl --boot --no-pager --output=short-monotonic {UNITS}; echo \"time-sync.target \
-             $(systemctl show -P ActiveEnterTimestampMonotonic time-sync.target)\"; \
+            "journalctl --boot --no-pager --output=short-monotonic {UNITS}; echo \"time-sync.target of the boot \
+             $(systemctl show -P ActiveEnterTimestampMonotonic time-sync.target)\"; echo \
+             \"time-sync.target of the day $(date -d \"$(systemctl show -P ActiveEnterTimestamp \
+             --timestamp=us+utc time-sync.target)\" +%s%6N)\"; \
              /usr/lib/atomos/atomos-time status; /usr/lib/atomos/atomos-time wait 0 && echo \
              'marked synchronised'"
         ),
@@ -296,16 +298,29 @@ fn set_once_and_slewed_after(at: &Path, off: Off) {
         entries_read_by_root(port, &root, "--boot", &CLOCK_STEP_REFUSED).is_empty(),
         "a second step was asked for:\n{journal}"
     );
-    // `time-sync.target` reached after the step, not before.
-    let reached = journal
-        .lines()
-        .find_map(|line| line.strip_prefix("time-sync.target "))
-        .and_then(|microseconds| microseconds.trim().parse::<u64>().ok())
-        .filter(|&microseconds| microseconds > 0)
-        .unwrap_or_else(|| panic!("time-sync.target was never reached:\n{journal}"));
+    // `time-sync.target` reached after the step, not before: by the
+    // clock of the day as set, the moment PID 1 reached it against the
+    // moment the steerer said the step -- its datagram's arrival, never
+    // journald's own stamp, which trails it by as long as journald takes to
+    // catch up (1.7 s of a backlog on 2026-12-31, a red of cut 4's base).
+    // The steerer says the step before it applies the status the wait
+    // before the target waits for, so the step said is a moment after the
+    // step and before the target.
+    let read = |name: &str| {
+        journal
+            .lines()
+            .find_map(|line| line.strip_prefix(name))
+            .and_then(|microseconds| microseconds.trim().parse::<u64>().ok())
+            .filter(|&microseconds| microseconds > 0)
+            .unwrap_or_else(|| panic!("time-sync.target was never reached:\n{journal}"))
+    };
+    // Reached at all: PID 1 says a target it never reached at 0 us.
+    read("time-sync.target of the boot ");
+    let (reached, sent) = (read("time-sync.target of the day "), steps[0].sent());
     assert!(
-        stepped_at <= reached,
-        "time-sync.target reached at {reached} us, before the step at {stepped_at} us"
+        sent <= reached,
+        "time-sync.target reached at {reached} us of the day, before the step was said at \
+         {sent} us (journald took it in at {stepped_at} us of the boot)"
     );
     // The kernel marks it set, the time service says so, and the hypervisor's
     // clock -- its one source -- is the one it follows.
