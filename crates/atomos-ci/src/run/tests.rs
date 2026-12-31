@@ -13,8 +13,8 @@ use atomos_output::Output;
 use atomos_testkit::timeout::Timeout;
 
 use super::{
-    Done, Name, Outcome, Overrun, Places, SAID, Setting, Slot, Supervised, closed, divided,
-    ended, event, judging, let_go, outcome_of, placed, places, program, pruned, relay, start,
+    Done, Name, Outcome, Overrun, Places, SAID, Setting, Slot, Supervised, closed, divided, ended,
+    event, judging, let_go, outcome_of, placed, places, program, pruned, relay, start,
 };
 use crate::allotment::{Allotment, Tokens};
 use crate::deadline::{Basis, Deadline};

@@ -1879,6 +1879,10 @@ mod tests {
                     program: "window".to_owned(),
                     test: Some((*test).to_owned()),
                     unrepeated: None,
+                    repeat: crate::verdict::rerun::Repeat::Command(format!(
+                        "cargo xtask rerun {} {test} --job affected/legacy",
+                        run.display()
+                    )),
                 })
                 .collect(),
             foreign: Vec::new(),

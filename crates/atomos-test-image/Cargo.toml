@@ -56,6 +56,8 @@ atomos-journal = { workspace = true }
 # direction alone: the build knows what runs on the target, never the other
 # way round.
 atomos-keyring = { workspace = true }
+# What the world's clock's certificate says: its profile (decision 0346).
+atomos-pki = { workspace = true }
 # The baseline every unit atomos writes carries (§12), which the test's
 # hand-over of the journal carries in full (coretech-r15 Q4).
 atomos-program-manifest = { workspace = true }

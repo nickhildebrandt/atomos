@@ -738,7 +738,7 @@ fn a_failed_test_is_carried_beside_its_failed_job_with_its_command() {
         test: Some("closes".to_owned()),
         unrepeated: None,
         repeat: Repeat::Command(
-            "cargo xtask rerun /t/ci/1-2 closes --job affected/legacy".to_owned(),
+            "cargo xtask rerun /t/ci/1-2 closes --job coverage/legacy".to_owned(),
         ),
     };
     let judgement = Judgement {
@@ -748,7 +748,7 @@ fn a_failed_test_is_carried_beside_its_failed_job_with_its_command() {
         foreign: Vec::new(),
         not_started: Vec::new(),
     };
-    let (_directory, _run, done) = affected_judged(
+    let (_directory, _run, done) = coverage_judged(
         &atomos_json::to_string(&judgement).expect("said"),
         true,
         Timeout::Start.duration(),

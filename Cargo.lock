@@ -5640,6 +5640,7 @@ dependencies = [
  "atomos-journal",
  "atomos-keyring",
  "atomos-modulekit",
+ "atomos-pki",
  "atomos-program-manifest",
  "atomos-secret",
  "atomos-settings",
