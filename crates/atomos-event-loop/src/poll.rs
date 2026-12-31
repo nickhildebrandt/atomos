@@ -253,11 +253,40 @@ impl Poll {
         timeout: Option<Duration>,
         ready: &mut Vec<(Token, Readiness)>,
     ) -> Result<(), Error> {
-        ready.clear();
         let now = self.timers.now();
-        let due = self.timers.deadlines().borrow().next_deadline();
         // A timeout past what an `Instant` holds is none.
         let until = timeout.and_then(|timeout| now.checked_add(timeout));
+        self.waited(now, until, ready)
+    }
+
+    /// [`Poll::wait`] until the moment `until` of the loop's clock rather
+    /// than for a timeout: a holder whose next deadline is a moment hands
+    /// it as it is, so that the end of its waits moves only where that
+    /// deadline does -- one reckoned again from now at each wait moves by
+    /// the time between two readings of the clock, and the timer
+    /// descriptor is armed anew at each (measurement 0568).
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Kernel`] of the call refused, `ready` then empty.
+    pub(crate) fn wait_until(
+        &mut self,
+        until: Option<Instant>,
+        ready: &mut Vec<(Token, Readiness)>,
+    ) -> Result<(), Error> {
+        let now = self.timers.now();
+        self.waited(now, until, ready)
+    }
+
+    /// The wait of [`Poll::wait`], begun at `now`, ending at `until`.
+    fn waited(
+        &mut self,
+        now: Instant,
+        until: Option<Instant>,
+        ready: &mut Vec<(Token, Readiness)>,
+    ) -> Result<(), Error> {
+        ready.clear();
+        let due = self.timers.deadlines().borrow().next_deadline();
         let end = match (until, due) {
             (Some(until), Some(due)) => Some(until.min(due)),
             (until, due) => until.or(due),
@@ -342,6 +371,7 @@ mod tests {
     use std::rc::Rc;
     use std::time::{Duration, Instant};
 
+    use atomos_monotonic::Now as _;
     use atomos_syscall_process::Errno;
     use atomos_testkit::timeout::Timeout;
 
@@ -421,6 +451,41 @@ mod tests {
             .insert(Instant::now(), Token::first(2, 0));
         poll.wait(Some(Duration::MAX), &mut ready).expect("waited");
         assert_eq!(ready, [(Token::first(2, 0), Readiness::EMPTY)]);
+    }
+
+    /// Verifies: decision 0149 §4 (the timer descriptor armed only when the
+    /// end of the wait changes) as amended 2026-12-31 (a wait's end handed
+    /// as a moment). Technique: scenario, on a test's clock. Oracle:
+    /// specification.
+    ///
+    /// With a descriptor always ready, each wait returns at once and the
+    /// moment armed says what it was armed for: the moment handed, the same
+    /// while the clock moves -- not reckoned again from now -- and another
+    /// once another is handed. That the same moment is not armed again is
+    /// counted in a trace (`tests/cost.rs`).
+    #[test]
+    fn a_wait_until_a_moment_is_armed_for_that_moment_however_the_clock_moves() {
+        let clock = Rc::new(atomos_monotonic::Moved::new());
+        let mut poll = Poll::on(Box::new(Rc::clone(&clock))).expect("a poll");
+        let (reader, mut writer) = std::io::pipe().expect("a pipe");
+        poll.add(&reader, Token::first(1, 0), Interest::READ)
+            .expect("watched");
+        writer.write_all(b"x").expect("written");
+        let mut ready = Vec::new();
+        let mut armed_after = |poll: &mut Poll, until: Option<Instant>| {
+            poll.wait_until(until, &mut ready).expect("waited");
+            assert_eq!(ready, [(Token::first(1, 0), READABLE)]);
+            poll.armed
+        };
+        // Hours away: no moment armed rings in real time while the test
+        // runs.
+        let far = Timeout::Acceptance.duration();
+        let at = Some(clock.now() + far);
+        assert_eq!(armed_after(&mut poll, at), at);
+        clock.advance(far / 2);
+        assert_eq!(armed_after(&mut poll, at), at);
+        let later = at.map(|at| at + far);
+        assert_eq!(armed_after(&mut poll, later), later);
     }
 
     #[test]

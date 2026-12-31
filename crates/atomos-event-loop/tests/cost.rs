@@ -49,6 +49,24 @@ fn ready() -> (OwnedFd, std::io::PipeWriter) {
     (reader.into(), writer)
 }
 
+/// A loop whose one source is a descriptor always ready, each event of
+/// it counted, and the writing end that keeps it so.
+fn always_ready() -> (EventLoop<u32>, std::io::PipeWriter) {
+    let (reader, writer) = ready();
+    let event_loop = EventLoop::<u32>::new().expect("a loop");
+    event_loop
+        .handle()
+        .insert_source(
+            Generic::<_, std::convert::Infallible>::new(reader),
+            |_, told: &mut u32| {
+                *told += 1;
+                Ok(PostAction::Continue)
+            },
+        )
+        .expect("inserted");
+    (event_loop, writer)
+}
+
 /// The workloads of the child, each `dispatches` dispatches of one loop.
 fn workload(name: &str, dispatches: u32) {
     match name {
@@ -56,22 +74,24 @@ fn workload(name: &str, dispatches: u32) {
         // dispatch with a timeout of its own -- an hour, so that the end of
         // the wait moves at every dispatch and is never reached.
         "ready" => {
-            let (reader, _writer) = ready();
-            let mut event_loop = EventLoop::<u32>::new().expect("a loop");
-            event_loop
-                .handle()
-                .insert_source(
-                    Generic::<_, std::convert::Infallible>::new(reader),
-                    |_, told: &mut u32| {
-                        *told += 1;
-                        Ok(PostAction::Continue)
-                    },
-                )
-                .expect("inserted");
+            let (mut event_loop, _writer) = always_ready();
             let mut told = 0;
             for _ in 0..dispatches {
                 event_loop
                     .dispatch(Some(AN_HOUR), &mut told)
+                    .expect("dispatched");
+            }
+            assert_eq!(told, dispatches);
+        }
+        // The same, each dispatch until one moment an hour away, as a
+        // server hands its next deadline: the end of the wait never moves.
+        "until" => {
+            let (mut event_loop, _writer) = always_ready();
+            let until = Instant::now() + AN_HOUR;
+            let mut told = 0;
+            for _ in 0..dispatches {
+                event_loop
+                    .dispatch_until(Some(until), &mut told)
                     .expect("dispatched");
             }
             assert_eq!(told, dispatches);
@@ -235,6 +255,25 @@ fn a_dispatch_whose_wait_ends_where_the_last_did_arms_nothing_in_a_trace() {
     let made = hundred(
         "a_dispatch_whose_wait_ends_where_the_last_did_arms_nothing_in_a_trace",
         "unchanged",
+    );
+    assert_eq!(made, counts([1, 0, 0, 0]));
+}
+
+/// Verifies: decision 0149 §4 as amended 2026-12-31 (a wait's end handed
+/// as a moment), measurement 0568. Technique: metamorphic, two numbers of
+/// dispatches. Oracle: reference, strace's count.
+///
+/// Its breaker is the `ready` count: the same dispatches, each with a
+/// timeout reckoned again from now, arm the descriptor at each.
+#[test]
+#[ignore = "an oracle: needs strace, and the mechanism stage runs it"]
+fn a_dispatch_until_a_moment_that_stays_arms_nothing_in_a_trace() {
+    if in_the_child() {
+        return;
+    }
+    let made = hundred(
+        "a_dispatch_until_a_moment_that_stays_arms_nothing_in_a_trace",
+        "until",
     );
     assert_eq!(made, counts([1, 0, 0, 0]));
 }

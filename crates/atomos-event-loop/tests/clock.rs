@@ -109,3 +109,36 @@ fn timers_the_clock_passes_at_once_fire_by_deadline_then_insertion() {
     clock.advance(Duration::from_secs(1));
     assert_eq!(looked(&mut event_loop), [("one", at(65))]);
 }
+
+/// Verifies: decision 0149 §4 as amended 2026-12-31 (a wait's end handed
+/// as a moment). Technique: boundary, the moment a nanosecond before the
+/// timer's deadline and at it. Oracle: specification.
+///
+/// A dispatch until a moment the clock has passed only looks, and fires
+/// the timers due by that moment alone: not one due a nanosecond after it,
+/// though the clock stands an hour past both.
+#[test]
+fn a_dispatch_until_a_moment_passed_fires_the_timers_due_by_that_moment() {
+    let (mut event_loop, clock) = on_a_moved_clock();
+    let deadline = clock.now() + Duration::from_secs(3_600);
+    event_loop
+        .handle()
+        .insert_source(
+            Timer::from_duration(Duration::from_secs(3_600)),
+            |fired_for, told: &mut Told| {
+                told.push(("hour", fired_for));
+                TimeoutAction::Drop
+            },
+        )
+        .expect("inserted");
+    clock.advance(Duration::from_secs(3_600) * 2);
+    let mut told = Vec::new();
+    event_loop
+        .dispatch_until(deadline.checked_sub(Duration::from_nanos(1)), &mut told)
+        .expect("dispatched");
+    assert_eq!(told, []);
+    event_loop
+        .dispatch_until(Some(deadline), &mut told)
+        .expect("dispatched");
+    assert_eq!(told, [("hour", deadline)]);
+}

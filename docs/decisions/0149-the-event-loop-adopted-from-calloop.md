@@ -18,7 +18,10 @@ refusal of tracing's `log` feature ends); block oneserving, 2026-12-29
 (one kind of source for a descriptor: the `Duplex` source made
 `Generic`'s holder's end); block oneserving, 2026-12-29 (one store of
 deadlines, and now read on one clock;
-[measurement 0524](../measurements/0524-the-one-store-of-deadlines.md))
+[measurement 0524](../measurements/0524-the-one-store-of-deadlines.md));
+block reactorbar, 2026-12-31 (a wait's end handed as a moment, and an
+entry's deadline moved in one step;
+[measurement 0568](../measurements/0568-the-reactor-s-cost-a-request-against-bare-epoll.md))
 
 ## Context
 
@@ -102,7 +105,11 @@ upstream's code and calls it ours.
      `WallWake::Due` once the clock reads the moment and `WallWake::Set`
      whenever the clock is set while it is armed, after which it arms
      itself again for the same moment -- and usable without a loop, by its
-     descriptor and one read.
+     descriptor and one read. **Amended 2026-12-31** (block reactorbar,
+     measurement 0568): a wait's end may be handed as a moment
+     (`EventLoop::dispatch_until`), so that a holder whose next deadline
+     stays arms nothing again, and a dispatch of a ready descriptor makes
+     one system call (the amendment of 2026-12-31 below).
    - **Read interest alone, level-triggered**, with no interest or mode to
      choose: every source of atomos reads. **Amended 2026-12-26** (block
      servingloop, archreview-r27 R27-7): read and write interest, still
@@ -256,7 +263,8 @@ construction, and each by a test:
   two numbers of dispatches): one `epoll_pwait2` and one
   `timerfd_settime` for a ready descriptor, none of the latter where the
   wait ends where the last did, and a read of the timer descriptor besides
-  for a timer. Its timings are an ignored measurement test of the same
+  for a timer. *(Amended 2026-12-31, block reactorbar: none of the latter
+  for a dispatch until a moment that stays.)* Its timings are an ignored measurement test of the same
   file, run by hand on a quiet machine.
 
 A closed descriptor cannot be inserted: `Generic` holds a value that owns
@@ -531,3 +539,47 @@ coordinator ruled one store, chosen by measurement (block oneserving).
   wait, and its timers fire with no real time passing. The fuzz target `drive_event_loop` runs its loop on a
   clock its case moves (code 15), and holds each timer to the exact
   deadline the case reckons, fired at the first dispatch that reaches it.
+
+## Amendment of 2026-12-31: a wait's end handed as a moment, and an entry moved in one step
+
+Decision 0381's bar -- atomos-reactor under 3 % of requests a processor
+second behind a bare level-triggered epoll loop -- stood open after
+measurements 0395 and 0525 (-3.93 % at the median there). Measurement
+0568 looked for the distance and found two parts of it in this crate.
+The reactor handed each dispatch the time left to its next deadline, a
+timeout reckoned from its own reading of the clock, which the loop
+reckoned into a moment again from its own: the end of every wait moved
+by the time between the two readings, and the loop armed its timer
+descriptor anew at every dispatch -- a `timerfd_settime` the bare loop
+does not make, 0.4 µs of system time of a request's 15 where a turn
+serves one request. And
+a connection's deadline moved at each request was a cancellation and an
+insertion, two passes of the heap's height. (The rest of the distance
+is the reactor's own, measurement 0568; the bar against a bare loop is
+a claim of its own before 1.0, roadmap M4.328.)
+
+- **`EventLoop::dispatch_until`**: a dispatch whose wait ends at a
+  moment of the loop's clock, `None` never, beside `dispatch` and its
+  timeout. A holder whose next deadline is a moment -- the reactor's
+  store of deadlines -- hands it as it is, and the end of its waits moves
+  only where that deadline does: where a turn serves one request of
+  sixteen connections served in turn, once in sixteen turns rather than
+  at each; where a turn serves most of them, as case A's 12 to 14 on a
+  build VM, the one served longest ago is nearly always among them and
+  the descriptor is armed at each turn still, a fourteenth of it a
+  request (measurement 0568). §4's rule stands
+  as it was -- the descriptor armed only when the end of the wait changes
+  --, and with it its precision and its one wake a timed wait. The
+  alternative §4 refused, the descriptor armed lazily and a later end left
+  to a spurious wake, was tried first in this block and dropped: it woke
+  a loop where nothing was due whenever a wait ended by a descriptor
+  before its timeout and the next wait asked for a later end, the
+  compositor's and every bus service's common case. `tests/cost.rs`
+  counts it in a trace: a ready dispatch until a moment that stays makes
+  one `epoll_pwait2` and no `timerfd_settime`; its breaker, the same
+  dispatch with a timeout, one of each.
+- **`Deadlines::reschedule`** moves an entry to another deadline in one
+  pass up or down the heap (Johnson's update, 1975), where a cancellation
+  and an insertion made two: its key is renewed, and it is ordered after
+  every entry inserted before, as the two would have ordered it. The
+  reactor moves a connection's deadline so at each phase it begins.
