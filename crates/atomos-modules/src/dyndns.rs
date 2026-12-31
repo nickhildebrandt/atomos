@@ -184,8 +184,7 @@ impl Legacy for Dyndns {
                 ),
                 packages,
             )
-            .declared("dyndns.protocol", at(&dyndns.protocol))
-            .with("installs", packages.join(" ")),
+            .declared("dyndns.protocol", at(&dyndns.protocol)),
             step,
         ])
     }

@@ -25,12 +25,6 @@ use crate::apt::{self, Request};
 /// The name the configuration and the build log use.
 pub const ID: ModuleId = ModuleId::new("packages");
 
-/// What separates the names in the step's input, which carries them into its
-/// key -- the step installs what it declared ([`Request::declared`]). A
-/// package name cannot contain one — Debian policy allows letters, digits and
-/// `+ - .` — so this cannot collide with a name.
-const SEPARATOR: char = ' ';
-
 /// The module.
 #[derive(Debug)]
 pub struct Packages;
@@ -55,9 +49,9 @@ impl Legacy for Packages {
             return Ok(Vec::new());
         };
 
-        // Sorted here rather than in the module that installs them, so that
-        // two configurations listing the same packages in different orders
-        // produce the same step and therefore the same key (§13).
+        // Sorted and each once, so that two configurations listing the same
+        // packages in different orders say the same step in the build log, as
+        // they have the same key (§13).
         let mut names: Vec<&str> = config
             .packages
             .iter()
@@ -75,7 +69,6 @@ impl Legacy for Packages {
                 ),
                 names.iter().copied(),
             )
-            .with("packages", names.join(&SEPARATOR.to_string()))
             .declared("packages", at(first)),
         ])
     }

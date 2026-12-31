@@ -1281,7 +1281,6 @@ fn a_person_s_unit_whose_start_cannot_be_linked_is_refused_saying_so() {
         atomos_modulekit::limit::Limit::minutes(1),
     )
     .with("person", "ada")
-    .with("packages", "")
     .with("part", "secrets");
     let error = atomos_modules::desktop::Desktop
         .run(
@@ -1361,13 +1360,13 @@ fn a_desktop_session_carries_the_person_s_secret_service() {
     let registry = atomos_modules::registry().expect("it registers");
     let plan =
         plan::derive(&common::alone(&desktop("")), &registry, &Auxiliary::new()).expect("a plan");
-    let installs: Vec<Option<&str>> = plan
+    let installs: Vec<&Vec<String>> = plan
         .steps
         .iter()
         .filter(|planned| planned.step.summary == "Install ada's Secret Service")
-        .map(|planned| planned.step.inputs.get("packages").map(String::as_str))
+        .map(|planned| &planned.step.installs)
         .collect();
-    assert_eq!(installs, [Some("libssl3t64 dbus-user-session")]);
+    assert_eq!(installs, [&["libssl3t64", "dbus-user-session"]]);
     let sandbox = Recording::default();
     let image = build(&desktop(""), &sandbox);
     let asked = sandbox.installed();
@@ -2215,9 +2214,10 @@ fn a_desktop_carries_the_applications_its_configuration_chooses_said_either_way(
         let asked: BTreeSet<&str> = steps
             .iter()
             .find(|step| step.inputs.contains_key("programs"))
-            .and_then(|step| step.inputs.get("packages"))
-            .expect("the session's step and its packages")
-            .split_whitespace()
+            .expect("the session's step")
+            .installs
+            .iter()
+            .map(String::as_str)
             .collect();
         assert_eq!(
             declared

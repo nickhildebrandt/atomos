@@ -26,8 +26,9 @@ one stream of bytes and no step's key is ever a block's.
 ## What it is stored under
 
 The step's [key](plan.md#the-cache-key), which covers the key before it, the
-module's epoch, the step's inputs and what the step read. So an entry is only
-ever served to a step that would have produced it.
+module's epoch, the step's inputs, what the step read, the packages it
+installs and the paths it takes over. So an entry is only ever served to a
+step that would have produced it.
 
 The **epoch is computed, not maintained**: at compile time, from the module's
 own source, every module in the standard library it reaches, the crates

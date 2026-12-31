@@ -65,7 +65,6 @@ pub(super) fn scans_step(person: &str, declared: Location) -> Step {
         .declared("desktop", declared)
         .with("person", person.to_owned())
         .with(PART, SCANS_PART)
-        .with("packages", SCAN_PACKAGES.join(" "))
 }
 
 /// The scan service (decision 0224): an account of its own, which owns the
