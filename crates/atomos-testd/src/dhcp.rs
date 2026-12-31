@@ -26,6 +26,7 @@ use std::net::{Ipv4Addr, SocketAddrV4, UdpSocket};
 use atomos_dhcp::message::{self, CLIENT_PORT, Kind, Message, Op, SERVER_PORT};
 use atomos_dhcp::option;
 use atomos_error::said;
+use atomos_interface_name::InterfaceName;
 use atomos_ip_address::Prefix;
 
 /// How long an address is handed out for: a minute, which a client renews
@@ -380,10 +381,14 @@ fn served(
 fn bound(device: &str, port: u16) -> Result<UdpSocket, String> {
     use atomos_syscall::net::{self, AddressFamily, SocketType, sockopt};
 
+    // A name no device can have is refused as a device that is not there
+    // is: the port and the name, and why.
+    let card = InterfaceName::read(device.as_bytes())
+        .map_err(|error| format!("port {port} on {device}: {}", said(&error)))?;
     let refused =
         |error: atomos_syscall_process::Errno| format!("port {port} on {device}: {}", said(&error));
     let socket = net::socket(AddressFamily::INET, SocketType::DGRAM, None).map_err(refused)?;
-    sockopt::set_socket_bindtodevice(&socket, Some(device)).map_err(refused)?;
+    sockopt::set_socket_bindtodevice(&socket, Some(&card)).map_err(refused)?;
     sockopt::set_socket_broadcast(&socket, true).map_err(refused)?;
     net::bind(&socket, &SocketAddrV4::new(Ipv4Addr::UNSPECIFIED, port)).map_err(refused)?;
     Ok(UdpSocket::from(socket))
@@ -548,6 +553,12 @@ mod tests {
     fn a_device_or_a_port_that_cannot_be_had_is_refused_saying_which() {
         let why = super::bound("atomos-none0", 0).expect_err("no such device");
         assert!(why.starts_with("port 0 on atomos-none0: "), "{why}");
+        // A name no device can have is refused before a socket is asked.
+        let why = super::bound("wan/0", 0).expect_err("no name");
+        assert!(
+            why.starts_with("port 0 on wan/0: `/` at offset 3 "),
+            "{why}"
+        );
         // A port another socket holds is refused too.
         let held = std::net::UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)).expect("held");
         let port = held.local_addr().expect("a port").port();

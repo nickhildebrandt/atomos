@@ -46,7 +46,9 @@ pub fn interfaces() -> Result<Vec<Interface>, Errno> {
 #[cfg(test)]
 mod tests {
     use std::ffi::OsStr;
+    use std::os::unix::ffi::OsStrExt as _;
 
+    use atomos_interface_name::InterfaceName;
     use atomos_syscall_process::netdevice::name_to_index;
 
     use crate::net::{AddressFamily, SocketType};
@@ -70,8 +72,8 @@ mod tests {
             "by index, each once: {listed:?}"
         );
         for card in &listed {
-            let name = card.name.to_str().expect("a name of text");
-            assert_eq!(name_to_index(&socket, name), Ok(card.index));
+            let name = InterfaceName::read(card.name.as_bytes()).expect("a card's name");
+            assert_eq!(name_to_index(&socket, &name), Ok(card.index));
         }
     }
 }

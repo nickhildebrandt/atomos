@@ -36,6 +36,7 @@ use std::collections::{HashMap, HashSet};
 use std::net::{Ipv4Addr, SocketAddrV4};
 use std::time::{Duration, Instant};
 
+use atomos_interface_name::InterfaceName;
 use atomos_reflect::ssdp::{
     GATEWAY_TYPES, Ignored, Kind, MOST_DEVICES, Message, PORT, Reflector, Sent, Subtype, read,
 };
@@ -99,8 +100,8 @@ fn tcp(number: u16) -> Port {
 
 /// The fixed table.
 fn table() -> Table {
-    let network = |name: &str, address: Ipv4Addr| Network {
-        name: name.to_owned(),
+    let network = |name: &'static str, address: Ipv4Addr| Network {
+        name: InterfaceName::new(name),
         address,
         prefix: 24,
         routers: Vec::new(),

@@ -567,6 +567,29 @@ fn a_link_is_refused_at_its_line_where_it_cannot_be_one() {
 }
 
 #[test]
+fn a_link_named_as_the_kernel_keeps_a_word_is_refused_at_its_name() {
+    // Requirement (M3.388): a link's tunnel is an interface of its name on
+    // both ends, and the kernel keeps `default` for a new interface's
+    // settings, which the grammar of names lets through.
+    let Err(Error::Invalid(invalid)) = two_sites(
+        &LINKED.replace("ber-ham", "default"),
+        &router("lan-ber", "uplink-ber", "dhcp"),
+        &router(
+            "lan-ham",
+            "uplink-ham",
+            "198.51.100.20/24\n    gateway: 198.51.100.1",
+        ),
+    ) else {
+        panic!("a link named as the kernel keeps a word");
+    };
+    assert_eq!(invalid.field, "links.name", "{invalid}");
+    assert!(
+        invalid.problem.contains("`default` is no interface's name"),
+        "{invalid}"
+    );
+}
+
+#[test]
 fn a_link_named_as_a_pod_s_interface_is_refused_at_its_name() {
     // Requirement (decision 0309, amended 2026-12-24): every interface whose
     // name begins `veth` is a pod's to a cluster member's firewall, so a

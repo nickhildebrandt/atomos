@@ -22,6 +22,7 @@ use std::ops::ControlFlow;
 use std::os::fd::{AsFd as _, OwnedFd};
 use std::time::Duration;
 
+use atomos_interface_name::InterfaceName;
 use atomos_netlink::route::KernelNeighbour;
 use atomos_netlink::{Answer, Heard, NLM_F_DUMP, NeighbourMessage, Requests, RouteNetlinkMessage};
 use atomos_syscall::event::{PollFd, PollFlags};
@@ -200,7 +201,7 @@ pub fn read(
 /// # Errors
 ///
 /// What the kernel refused, but that there is no such interface.
-pub fn link(name: &str) -> Result<Option<u32>, Error> {
+pub fn link(name: &InterfaceName) -> Result<Option<u32>, Error> {
     let socket =
         atomos_syscall::net::netlink::socket(atomos_syscall::net::netlink::ROUTE, Waiting::Returns)
             .map_err(refused("a route netlink socket"))?;
@@ -334,6 +335,7 @@ mod tests {
     use std::ops::ControlFlow;
     use std::time::Duration;
 
+    use atomos_interface_name::InterfaceName;
     use atomos_netlink::{
         AddressFamily, DoneMessage, LinkMessage, NLM_F_DUMP, NLM_F_MULTIPART, NeighbourAddress,
         NeighbourAttribute, NeighbourMessage, NeighbourState, NetlinkHeader, NetlinkMessage,
@@ -411,7 +413,7 @@ mod tests {
     #[test]
     fn the_kernel_s_table_is_dumped_without_privilege() {
         let table = neighbours().expect("the kernel's neighbour table");
-        let lo = super::link("lo").expect("the loopback's index");
+        let lo = super::link(&InterfaceName::LOOPBACK).expect("the loopback's index");
         assert!(lo.is_some());
         assert!(
             table
@@ -420,7 +422,10 @@ mod tests {
                 .all(|neighbour| !crate::isolation::evidence::confirmed(neighbour.state)),
             "{table:?}"
         );
-        assert_eq!(super::link("atomos-none").expect("asked"), None);
+        assert_eq!(
+            super::link(&InterfaceName::new("atomos-none")).expect("asked"),
+            None
+        );
     }
 
     /// Verifies: each answer of the kernel's to the observer's calls is

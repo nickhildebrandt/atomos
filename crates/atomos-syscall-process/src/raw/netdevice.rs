@@ -7,28 +7,27 @@
 
 use std::os::fd::{AsRawFd as _, BorrowedFd};
 
+use atomos_interface_name::InterfaceName;
+
 use super::{checked, zeroed};
 use crate::Errno;
 
-/// A `struct ifreq` that names a network card, the rest of it zero:
-/// [`Errno::NODEV`] for a name no card can have -- 16 bytes or more, or
-/// with a NUL.
-fn interface_request(name: &[u8]) -> Result<libc::ifreq, Errno> {
+/// A `struct ifreq` that names a network card, the name's field as
+/// [`InterfaceName::field`] lays it -- at most fifteen bytes, then NULs --
+/// and the rest of it zero.
+fn interface_request(name: &InterfaceName) -> libc::ifreq {
     let mut request: libc::ifreq = zeroed();
-    if name.len() >= request.ifr_name.len() || name.contains(&0) {
-        return Err(Errno::NODEV);
-    }
-    for (to, from) in request.ifr_name.iter_mut().zip(name) {
+    for (to, from) in request.ifr_name.iter_mut().zip(name.field()) {
         *to = from.cast_signed();
     }
-    Ok(request)
+    request
 }
 
 /// `ioctl(SIOCGIFINDEX)`: a network card's index by its name.
-pub(crate) fn interface_index(socket: BorrowedFd<'_>, name: &[u8]) -> Result<u32, Errno> {
-    let mut request = interface_request(name)?;
+pub(crate) fn interface_index(socket: BorrowedFd<'_>, name: &InterfaceName) -> Result<u32, Errno> {
+    let mut request = interface_request(name);
     // SAFETY: SC-2; SC-7 -- `SIOCGIFINDEX` is defined with a `struct ifreq`
-    // whose name the kernel reads, ended by a NUL within its field (checked
+    // whose name the kernel reads, ended by a NUL within its field (laid
     // by `interface_request`), and whose index it writes.
     checked(unsafe { libc::ioctl(socket.as_raw_fd(), libc::SIOCGIFINDEX, &raw mut request) })?;
     // SAFETY: SC-4 -- the call succeeded, so the union's index is what it
@@ -39,10 +38,10 @@ pub(crate) fn interface_index(socket: BorrowedFd<'_>, name: &[u8]) -> Result<u32
 
 /// `ioctl(SIOCGIFFLAGS)`: a network card's flags by its name, the
 /// `short` the kernel writes taken as its bits.
-pub(crate) fn interface_flags(socket: BorrowedFd<'_>, name: &[u8]) -> Result<u16, Errno> {
-    let mut request = interface_request(name)?;
+pub(crate) fn interface_flags(socket: BorrowedFd<'_>, name: &InterfaceName) -> Result<u16, Errno> {
+    let mut request = interface_request(name);
     // SAFETY: SC-2; SC-7 -- `SIOCGIFFLAGS` is defined with a `struct ifreq`
-    // whose name the kernel reads, ended by a NUL within its field (checked
+    // whose name the kernel reads, ended by a NUL within its field (laid
     // by `interface_request`), and whose flags it writes.
     checked(unsafe { libc::ioctl(socket.as_raw_fd(), libc::SIOCGIFFLAGS, &raw mut request) })?;
     // SAFETY: SC-4 -- the call succeeded, so the union's flags are what it
@@ -55,13 +54,13 @@ pub(crate) fn interface_flags(socket: BorrowedFd<'_>, name: &[u8]) -> Result<u16
 /// handed to the kernel as the `short` it reads.
 pub(crate) fn set_interface_flags(
     socket: BorrowedFd<'_>,
-    name: &[u8],
+    name: &InterfaceName,
     flags: u16,
 ) -> Result<(), Errno> {
-    let mut request = interface_request(name)?;
+    let mut request = interface_request(name);
     request.ifr_ifru.ifru_flags = flags.cast_signed();
     // SAFETY: SC-2; SC-7 -- `SIOCSIFFLAGS` is defined with a `struct ifreq`
-    // whose name the kernel reads, ended by a NUL within its field (checked
+    // whose name the kernel reads, ended by a NUL within its field (laid
     // by `interface_request`), and whose flags it reads, written above.
     checked(unsafe { libc::ioctl(socket.as_raw_fd(), libc::SIOCSIFFLAGS, &raw mut request) })
         .map(drop)
