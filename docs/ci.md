@@ -48,6 +48,7 @@ cargo xtask __after-landing bisect --repository CLONE --develop RECORD --spool S
 cargo xtask __bisect TEST --good REVISION --bad REVISION --repository CLONE --develop RECORD --into TARGET  # the one bisect engine: a red's culprit over the landed batches
 cargo xtask build binding atomos-pam  # a C library's binding written again from its headers; every one where none is named
 cargo xtask __deadlines --history HISTORY --tier release --floor 60 --unmeasured 600 --counted ok  # the deadline of each name on standard input
+cargo xtask __deadlines --history HISTORY --tier release --floor 900 --unmeasured 28800 --counted ok --tree-times ci/effect-times.tsv --release-target atomos-cli/qemu  # a test never run here by the tree's record
 cargo xtask deadline verify HISTORY...  # stage histories replayed against the deadlines of the jobs
 cargo xtask history show HISTORY...  # stage 1's processor figure over the runs kept since its bound stepped
 cargo xtask history add HISTORY --tier feature --tree TREE --elapsed 12.3 --result ok --name build  # a run the shell script timed, kept as a row of the history
@@ -1429,10 +1430,12 @@ lowest part on a tie, so that no part holds more than the mean of the parts
 and the longest test (Graham, 1969). The times are the tree's own,
 [`ci/effect-times.tsv`](../ci/effect-times.tsv): each test's median of its
 last five passed runs in the tier, the same statistic the stage orders its
-tests by, written by `cargo xtask build part-times --history HISTORY --tier
-release CRATE/TARGET` (a target or more) from a machine's history -- that of the machine that
-ran the most of the tier's effect runs, its rows copied as written -- and
-never read from the machine a part runs on. So two machines given the same tree and the same count reach
+tests by, its `seconds` column written by `cargo xtask build part-times
+--history HISTORY --tier release CRATE/TARGET` (a target or more) from a
+machine's history -- that of the machine that ran the most of the tier's
+effect runs, its rows copied as written, the file's `release` column kept
+as it was (below, "Each acceptance test's deadline") -- and never read from
+the machine a part runs on. So two machines given the same tree and the same count reach
 the same division without asking each other. A test the file does not hold
 weighs as the longest of its target, since it may be the slowest. Every test
 is in exactly one part by construction, and the driver checks that before a
@@ -1522,6 +1525,49 @@ test alone took 2562 s, beside a sum of 36,656 s, 1,745 s per machine where
 21 run at once. Two parts halve the sum, not that test. Until the longest
 tests are shortened or split (the block after classtestcost), landing
 lines run the stage whole; the parts are its groundwork.
+
+### Each acceptance test's deadline
+
+Each acceptance test runs to a deadline of its own, the CI's one rule
+(decision 0144, point 4): three times the most it took in its last five
+passing runs on this machine in the tier, a quarter of an hour at the
+least. Where none passed here, a merge gives it an hour. The release tier
+asks of each test what a merge leaves out (Q-189) -- every disturbance,
+every claim broken -- and so takes some tests several times as long; it
+runs on one host, which on 2026-12-30 held no passing run of any of its
+tests, so that every one of them had the bound of the never measured,
+eight hours, and one test of 2.6 hours left the stage running five more
+with the host idle (archreview-r147 E-1). Since roadmap M0.693 a test the
+release tier never ran here is held to **three times what the tree
+recorded it took there**: the `release` column of
+[`ci/effect-times.tsv`](../ci/effect-times.tsv), the median of its last
+five passed runs on the release host, written there by `cargo xtask build
+part-times --release-tier --history HISTORY --tier release
+CRATE/TARGET` (a target or more) as the `seconds` column is written from a
+build machine's history. One the column does not
+hold is given three times the longest it holds; where the column holds
+nothing at all, the eight hours stand, and neither is ever given more:
+each test the column does not hold is named in the stage's log with what
+it was given. Three times is the rule's own factor, and it is measured for
+the record too
+([measurement 0560](measurements/0560-the-margin-of-a-release-test-s-deadline.md)):
+of 231 pairs of one test's passing times in two release-tier runs on
+atomos-build4, the later took at most 2.55 times the earlier. The
+machine's own runs, once it has any, decide alone.
+
+**Past its time.** At its deadline the runner (`cargo xtask __acceptance`,
+`atomos_ci::admission`) ends the test by its scope, its machines first:
+each QEMU and TPM emulator among its processes is asked to end
+(`SIGTERM`). QEMU so asked exits at once ("terminating on signal 15"):
+its guest is stopped where it stood, not shut down, and its console is in
+its file already, written as it came. The test's waits on them end, it
+fails as it would, and keeps its record -- its machines' consoles and
+journals among it (atomos-testkit's `evidence`). The test itself is given
+two minutes for that (measurement 0560: two tests so stopped ended 1.2 s
+and 3.5 s after their machines); then it is asked to end (`TERM`) and
+ten seconds later killed (`KILL`), as a test with no machine is at once.
+It is written `124`, said "past its time" in the stage's log, red, and
+the run goes on with the next test.
 
 ## A test that asks the pinned environment, run by name
 

@@ -149,6 +149,7 @@ use std::time::{Duration, Instant};
 use atomos_arguments::Invocation;
 use atomos_output::Output;
 use atomos_syscall_process::control_group::Group;
+use atomos_syscall_process::process::{Pid, Signal, kill_process};
 use atomos_syscall_process::supervision::Started;
 
 use crate::control_groups;
@@ -165,6 +166,16 @@ pub const LOOK: Duration = Duration::from_secs(2);
 
 /// The status a test ended at its deadline is written with: `timeout(1)`'s.
 pub const OVERRAN: i32 = 124;
+
+/// How long a test past its deadline is given to end by itself once its
+/// machines were ended at the runner's look, before its group is: its
+/// waits on them end as they do, and it fails and keeps its record, its
+/// machines' consoles among it, which a test whose group is ended at once
+/// never writes (roadmap M0.693). Measurement 0560 saw two tests so ended
+/// end 1.2 s and 3.5 s after their machines, four consoles each kept: two
+/// minutes is some thirty times the longer, for the consoles of a test
+/// that ran for hours, and costs a test that ends by itself nothing.
+pub const RECORDED_WITHIN: Duration = Duration::from_mins(2);
 
 /// The status a test whose program could not be started is written with:
 /// a shell's for a program it cannot run.
@@ -439,6 +450,9 @@ struct Running {
     /// reservations to end ([`Ledger::within_declarations`]), each with
     /// since when: none waits there longer than its deadline.
     within: BTreeMap<Ticket, Instant>,
+    /// Whether its machines were ended as it ran past its deadline, so
+    /// that it ends by itself and keeps its record ([`RECORDED_WITHIN`]).
+    past: bool,
 }
 
 impl Running {
@@ -767,6 +781,7 @@ impl Runner<'_> {
                 waited: Duration::ZERO,
                 unspared: Duration::ZERO,
                 within: BTreeMap::new(),
+                past: false,
             },
         );
         self.most = self.most.max(self.running.len());
@@ -1008,13 +1023,22 @@ impl Runner<'_> {
             ));
         }
         self.others = others;
+        let host = &self.run.host;
         for running in self.running.values_mut() {
             running.measured();
             if others && running.waiting > 0 {
                 running.unspared += since;
             }
             let within = (running.deadline + running.waited(now)).saturating_sub(running.unspared);
-            unwaited(running.started.hold_to(within), &running.name)?;
+            if !running.past && unwaited(running.started.due(within), &running.name)? {
+                running.past = machines_ended(running, host, within, self.output);
+            }
+            let held = if running.past {
+                within + RECORDED_WITHIN
+            } else {
+                within
+            };
+            unwaited(running.started.hold_to(held), &running.name)?;
         }
         Ok(())
     }
@@ -1246,6 +1270,38 @@ fn processes(groups: Option<&[PathBuf; 2]>, pid: Option<u32>, host: &room::Host)
             .collect(),
         None => pid.map_or_else(Vec::new, |pid| host.descendants(pid)),
     }
+}
+
+/// The machines of `running`, past its deadline `within`, ended
+/// (`SIGTERM`): the test past its time ends by its scope, its machines
+/// first -- a QEMU so asked exits at once ("terminating on signal 15"),
+/// its guest stopped where it stood, not shut down, its console already in
+/// its file as it came -- so that the test's waits on them end, it fails
+/// as it would, and keeps its record with their consoles, which the test's
+/// own end by a signal would not (roadmap M0.693); said through `output`.
+/// Whether any was: a test with none is ended at its deadline, as before.
+fn machines_ended(running: &Running, host: &room::Host, within: Duration, output: &Output) -> bool {
+    let machines = host.machines_among(&running.processes(host));
+    for pid in machines.iter().copied().filter_map(Pid::from_child) {
+        // One that ended meanwhile has nothing left to end.
+        let _ = kill_process(pid, Signal::TERM);
+    }
+    output.note(&format!(
+        "{}: past its time: its deadline of {} passed{}",
+        running.name,
+        atomos_output::duration(within),
+        if machines.is_empty() {
+            ", and it runs no machine: it is ended now".to_owned()
+        } else {
+            format!(
+                "; its {} machine process(es) ended first, so that it keeps its record with \
+                 their consoles, and it is ended {} later if it has not ended by then",
+                machines.len(),
+                atomos_output::duration(RECORDED_WITHIN)
+            )
+        }
+    ));
+    !machines.is_empty()
 }
 
 /// Within what the kernel kills for want of memory: the tightest bound

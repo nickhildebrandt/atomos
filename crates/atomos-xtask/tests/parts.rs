@@ -18,8 +18,8 @@ use common::Said;
 const PROGRAM: &str = env!("CARGO_BIN_EXE_atomos-xtask");
 
 /// The times of `t/q`'s tests a, b and c, as the file declares them.
-const TIMES: &str = "# kind: data\n# columns:\ttarget\ttest\tseconds\n\
-                     t/q\ta\t9\nt/q\tb\t7\nt/q\tc\t5\n";
+const TIMES: &str = "# kind: data\n# columns:\ttarget\ttest\tseconds\trelease\n\
+                     t/q\ta\t9\t-\nt/q\tb\t7\t-\nt/q\tc\t5\t-\n";
 
 /// The driver run with `arguments`, `input` on its standard input, and the
 /// variable that names where a division goes set to `division`, where one
@@ -75,6 +75,19 @@ fn a_misused_command_of_the_parts_ends_in_three_and_says_why() {
             &[
                 "build",
                 "part-times",
+                "--history",
+                "history",
+                "--tier",
+                "release",
+            ][..],
+            "missing target operand",
+            "build part-times",
+        ),
+        (
+            &[
+                "build",
+                "part-times",
+                "--release-tier",
                 "--history",
                 "history",
                 "--tier",
@@ -432,14 +445,47 @@ fn the_verdict_over_the_parts_is_one_exit_code() {
     );
 }
 
-// Requirement: M0.306, the times' file is written from a machine's
-// history of the targets named, the median of each test's last passed
-// runs in the tier. Technique: state, a history of two targets, one
-// missing; misuse. Oracle: the file's form and the median by hand.
+/// `build part-times` of the histories in `history`, the release tier's
+/// runs, run with `arguments` in the checkout `checkout`, whose
+/// `ci/effect-times.tsv` holds the column it does not write.
+fn times_in(checkout: &Path, history: &str, arguments: &[&str]) -> Said {
+    let asked = [
+        "build",
+        "part-times",
+        "--history",
+        history,
+        "--tier",
+        "release",
+    ];
+    Said::from(
+        Run::new(PROGRAM)
+            .args(asked.iter().chain(arguments))
+            .current_dir(checkout)
+            .timeout(Timeout::Start)
+            .output()
+            .expect("the driver ran"),
+    )
+}
+
+// Requirement: M0.306 and M0.693, the times' file is written from a
+// machine's history of the targets named, the median of each test's last
+// passed runs in the tier, into the merge's column or with `--release-tier` the
+// release tier's, the tree's file keeping the other. Technique: state, a
+// history of two targets, one missing, and a tree's file; misuse. Oracle:
+// the file's form and the median by hand.
 #[test]
 fn the_times_are_written_from_a_machine_s_history() {
     let directory = tempfile::tempdir().expect("a directory of the test's own");
-    let history = directory.path();
+    let history = directory.path().join("history");
+    let checkout = directory.path().join("checkout");
+    std::fs::create_dir_all(checkout.join("ci")).expect("made");
+    std::fs::create_dir(&history).expect("made");
+    std::fs::write(
+        checkout.join(atomos_ci::partition::TIMES),
+        "# kind: data\n# columns:\ttarget\ttest\tseconds\trelease\n\
+         atomos-cli/qemu\tslow\t99\t600\natomos-cli/qemu\tgone\t1\t-\n",
+    )
+    .expect("written");
     std::fs::write(
         history.join("acceptance-atomos-cli-qemu.tsv"),
         format!(
@@ -455,29 +501,35 @@ fn the_times_are_written_from_a_machine_s_history() {
     )
     .expect("written");
     let place = history.display().to_string();
-    let update = |targets: &[&str]| {
-        let words = [
-            "build",
-            "part-times",
-            "--history",
-            place.as_str(),
-            "--tier",
-            "release",
-        ];
-        parts(&[&words[..], targets].concat(), b"", None)
-    };
-    let said = update(&["atomos-cli/qemu", "atomos-testkit/qemu"]);
+    let said = times_in(
+        &checkout,
+        &place,
+        &["atomos-cli/qemu", "atomos-testkit/qemu"],
+    );
     assert_eq!(said.code, Some(0), "{said:?}");
     assert!(
         said.output.starts_with("# The measured time of each"),
         "{said:?}"
     );
+    // The merge's measured anew, the release tier's as the tree held it.
     assert!(
-        said.output
-            .ends_with("# kind: data\n# columns:\ttarget\ttest\tseconds\natomos-cli/qemu\tquick\t2.5\natomos-cli/qemu\tslow\t20.0\n"),
+        said.output.ends_with(
+            "# kind: data\n# columns:\ttarget\ttest\tseconds\trelease\n\
+             atomos-cli/qemu\tquick\t2.5\t-\natomos-cli/qemu\tslow\t20.0\t600.0\n"
+        ),
         "{said:?}"
     );
-    let said = update(&["atomos-cli"]);
+    // The release tier's measured anew, the merge's as the tree held it.
+    let said = times_in(&checkout, &place, &["--release-tier", "atomos-cli/qemu"]);
+    assert_eq!(said.code, Some(0), "{said:?}");
+    assert!(
+        said.output.ends_with(
+            "atomos-cli/qemu\tgone\t1.0\t-\natomos-cli/qemu\tquick\t-\t2.5\n\
+             atomos-cli/qemu\tslow\t99.0\t20.0\n"
+        ),
+        "{said:?}"
+    );
+    let said = times_in(&checkout, &place, &["atomos-cli"]);
     assert_eq!(said.code, Some(1), "{said:?}");
     assert!(
         said.errors
@@ -485,6 +537,21 @@ fn the_times_are_written_from_a_machine_s_history() {
         "{said:?}"
     );
     std::fs::create_dir(history.join("acceptance-a-b.tsv")).expect("made");
-    let said = update(&["a/b"]);
+    let said = times_in(&checkout, &place, &["a/b"]);
     assert_eq!(said.code, Some(1), "{said:?}");
+    // A tree's file out of its form keeps nothing of it, and is named.
+    let elsewhere = checkout.join("elsewhere");
+    std::fs::create_dir_all(elsewhere.join("ci")).expect("made");
+    std::fs::write(elsewhere.join("ci/effect-times.tsv"), "no table\n").expect("written");
+    let said = times_in(&elsewhere, &place, &["atomos-cli/qemu"]);
+    assert_eq!(said.code, Some(1), "{said:?}");
+    assert!(said.errors.contains("ci/effect-times.tsv"), "{said:?}");
+    // Asked outside a checkout, it has no other column to keep, and says so.
+    let said = times_in(&history, &place, &["atomos-cli/qemu"]);
+    assert_eq!(said.code, Some(1), "{said:?}");
+    assert!(
+        said.errors
+            .contains("ci/effect-times.tsv could not be read"),
+        "{said:?}"
+    );
 }
