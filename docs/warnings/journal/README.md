@@ -783,6 +783,8 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`dns-over-tls-client-ended`](#dns-over-tls-client-ended) | `atomos-resolver-tls` | A connection over TLS ended on its client's side |
 | [`dns-over-tls-unanswered`](#dns-over-tls-unanswered) | `atomos-resolver-tls` | A query over TLS was not answered by Unbound |
 | [`dns-over-tls-threadless`](#dns-over-tls-threadless) | `atomos-resolver-tls` | A connection over TLS was closed at once, no thread made |
+| [`dns-over-tls-no-valid-certificate`](#dns-over-tls-no-valid-certificate) | `atomos-resolver-tls` | The router's DNS over TLS serves nothing, no certificate valid now |
+| [`dns-over-tls-serving-again`](#dns-over-tls-serving-again) | `atomos-resolver-tls` | The router's DNS over TLS serves again |
 | [`search-not-serving`](#search-not-serving) | `atomos-search` | The search service ended for a failure |
 | [`search-serving`](#search-serving) | `atomos-search` | The search service serves the person's home |
 | [`search-kept-index-unread`](#search-kept-index-unread) | `atomos-search` | The search index kept at the last session was not read |
@@ -960,6 +962,9 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`nts-keys-agreed-again`](#nts-keys-agreed-again) | `atomos-time` | Keys are agreed with a time server again |
 | [`server-certificate-provisional`](#server-certificate-provisional) | `atomos-time` | A time server's certificate was judged before the clock is set |
 | [`server-certificate-lapsed`](#server-certificate-lapsed) | `atomos-time` | A time server's certificate ended before the clock's time |
+| [`project-resolver-certificate-ending`](#project-resolver-certificate-ending) | `atomos-time` | A project's resolver presents a certificate that ends within thirty days |
+| [`project-resolver-certificate-ended`](#project-resolver-certificate-ended) | `atomos-time` | A project's resolver presents a certificate that ended |
+| [`project-resolver-certificate-unseen`](#project-resolver-certificate-unseen) | `atomos-time` | A project's resolver closes before its handshake |
 | [`time-server-refused-client`](#time-server-refused-client) | `atomos-time` | A time server refused this machine |
 | [`time-server-loop`](#time-server-loop) | `atomos-time` | A time server takes its time from this machine |
 | [`time-answer-not-taken`](#time-answer-not-taken) | `atomos-time` | A time server's answer was not taken |
@@ -10412,7 +10417,7 @@ Nothing. Many over a budget mean a client floods its network; many past what a d
 
 ### What it says
 
-atomos-resolver-tls took the sockets systemd binds for it on port 853, its certificate and key, and Unbound's account from the account database, and serves DNS over TLS: each query is asked of Unbound on the loopback, over a connection whose other end Unbound's account holds, as many connections at once as the entry says, shared among the served networks it names.
+atomos-resolver-tls took the sockets systemd binds for it on port 853 and Unbound's account from the account database, and serves DNS over TLS: each query is asked of Unbound on the loopback, over a connection whose other end Unbound's account holds, as many connections at once as the entry says, shared among the served networks it names. It serves while it holds a certificate valid by the machine's clock; where it holds none, it says so apart, as dns-over-tls-no-valid-certificate.
 
 ### What to do
 
@@ -10424,11 +10429,11 @@ Nothing.
 
 ### What it says
 
-atomos-resolver-tls ended with status 1, for the reason the entry gives: systemd handed it no socket, its certificate or key was not given or not one, Unbound's account is not in the account database, a socket's thread could not be made, or a socket accepts no more. Clients that ask over TLS are not answered until it starts again; systemd starts it again, and port 53 answers meanwhile.
+atomos-resolver-tls ended with status 1, for the reason the entry gives: systemd handed it no socket, Unbound's account is not in the account database, a socket's thread could not be made, or a socket accepts no more. Clients that ask over TLS are not answered until it starts again; systemd starts it again, and port 53 answers meanwhile. A certificate not given, or not valid now, ends nothing: the front stays up and says it as dns-over-tls-no-valid-certificate.
 
 ### What to do
 
-Read the reason. A certificate not given is the keyring's: see its entries of the same start, and whether the vault is open. A socket that accepts no more, again and again, lacks a resource of the kernel's.
+Read the reason. A socket that accepts no more, again and again, lacks a resource of the kernel's.
 
 ## dns-over-tls-crowded
 
@@ -10489,6 +10494,30 @@ A client's connection to port 853 was closed before its handshake: the thread th
 ### What to do
 
 The machine or the service lacks memory or threads: see its other entries, and the unit's limits.
+
+## dns-over-tls-no-valid-certificate
+
+**The router's DNS over TLS serves nothing, no certificate valid now.** · Said by `atomos-resolver-tls` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=ea6f645edfdd4561b8f5247ee931d9a2`
+
+### What it says
+
+atomos-resolver-tls holds no certificate valid by the machine's clock: the one the keyring gave it has ended or has not begun yet, by the dates the entry gives against what the clock says -- or none was given, or none a server could be made of. It presents no certificate outside its validity, and it does not end: it closes each connection to port 853 before its handshake, judges again at each connection and at each certificate it is given, and says once when it serves again (dns-over-tls-serving-again). A clock that is wrong -- a dead battery, or not synchronised yet -- makes a good certificate look ended or not begun; it is served again once the clock is set right. Clients that ask over TLS are not answered meanwhile; port 53 answers.
+
+### What to do
+
+See the clock first (`timedatectl`): once the time service sets it right, the front serves again by itself. Where the certificate has ended by a clock that is right, see the keyring's entries: it issues nothing once the machine's issuing intermediate has ended, and an update that delivers a new one is wanted (decision 0392). A certificate not given is the keyring's too: see its entries of the same start, and whether the vault is open.
+
+## dns-over-tls-serving-again
+
+**The router's DNS over TLS serves again.** · Said by `atomos-resolver-tls` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=b38998043e3b4a87876f0c554b4001d9`
+
+### What it says
+
+atomos-resolver-tls, which served no connection for want of a certificate valid by the machine's clock (dns-over-tls-no-valid-certificate), holds one again -- a new certificate given, or the clock set right -- and serves each connection to port 853 again, under the certificate whose dates the entry gives.
+
+### What to do
+
+Nothing.
 
 ## search-not-serving
 
@@ -12613,6 +12642,42 @@ A time server's certificate ended after the image's date and before the clock as
 ### What to do
 
 Where the clock is right, the server's certificate has expired: its operator renews it. Where the clock is ahead, nothing: the servers that agree set it back.
+
+## project-resolver-certificate-ending
+
+**A project's resolver presents a certificate that ends within thirty days.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=942ce9259ea54873b7b84835e0332d46`
+
+### What it says
+
+The synchronising process looks once a day at each of the project's resolvers this machine asks every name of over TLS -- the handshake alone -- and its router's certificate, or the router's issuing intermediate above it, ends within thirty days: the router was not updated for two months, and its intermediate lasts ninety days from its last image (decision 0392). The entry names the resolver, its address and both days; it is said every day until the router is updated.
+
+### What to do
+
+Update the router before the earlier day: build it where the project's vault is, which issues another intermediate, and deliver the update. After that day this machine is answered no name over TLS until the router is updated.
+
+## project-resolver-certificate-ended
+
+**A project's resolver presents a certificate that ended.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=07094519df494d7dac7ce0d0ef292ea7`
+
+### What it says
+
+A project's resolver this machine asks every name of over TLS presents a certificate that ended -- its own, or its router's issuing intermediate, which ends ninety days after the router's last image (decision 0392) -- or closes before its handshake, as a router's front does once its certificate is out of its time, and the certificate this machine's last good look saw ended. No name is answered over TLS, and none is asked in the clear instead (D-20261224-0545): it is why every name fails. Said once a day, by the daily look or by a key exchange whose server's name could not be asked; the entry names the resolver and the day it ended.
+
+### What to do
+
+Update the router: build it where the project's vault is, which issues another intermediate, and deliver the update -- by a medium where the site is cut off. Names are answered again from its next start.
+
+## project-resolver-certificate-unseen
+
+**A project's resolver closes before its handshake.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=4c5e708c3b114e369b47bc153ed7519f`
+
+### What it says
+
+A project's resolver this machine asks every name of over TLS takes the connection and closes it before its handshake, and this machine kept no look at its certificate while it was in its time: the synchronising process keeps the last good look's days in its memory alone, which a restart forgets. A router's front closes so once its certificate is out of its time, when the router was not updated for ninety days (decision 0392), and no name is answered over TLS then. Said once a day.
+
+### What to do
+
+See the router's own journal, which says once why its front serves no certificate. Where the router was not updated for ninety days, update it -- by a medium where the site is cut off.
 
 ## time-server-refused-client
 

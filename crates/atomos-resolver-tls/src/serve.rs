@@ -17,6 +17,28 @@
 //!
 //! The firewall's limit of new connections per source is the one rate
 //! limit (Q-634's opening): the service bounds those at once.
+//!
+//! No certificate is presented outside its validity (decision 0392, the
+//! coordinator's ruling D-20261231-2226): each connection is judged as it
+//! is taken, before a byte of TLS, by the machine's wall clock against the
+//! times every certificate the server shows is valid at
+//! ([`ResolverServer::window`]), and one taken outside them -- or while the
+//! front was given no certificate a server could be made of -- is closed at
+//! once, its handshake never begun. The front does not end for it: a clock
+//! wrong at its start -- a dead battery, or not synchronised yet -- makes a
+//! good certificate look ended or not begun, and the clock set right serves
+//! it again at the next connection. It says so once at critical as it stops
+//! serving, and once more as it serves again, never between
+//! ([`Front::given`]). Judged at each connection, a step of the wall clock
+//! the loop's monotonic timers never see is judged as soon as it matters.
+//!
+//! A certificate reaches the front at its start alone: systemd's
+//! credentials are read once, from a directory systemd fixes as it starts
+//! the unit, and the keyring, which issues another as the one given nears
+//! its end, restarts every unit it gave one to, this one among them. So in
+//! production a new certificate given while it runs is a start anew;
+//! within the process it is [`Front::given`], which the start calls and
+//! which judges the certificate given at once.
 
 use std::collections::HashMap;
 use std::fmt;
@@ -24,19 +46,20 @@ use std::net::{IpAddr, SocketAddr, TcpListener, TcpStream};
 use std::os::fd::OwnedFd;
 use std::path::Path;
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use atomos_accounts::Database;
-use atomos_cryptography::tls::{self, ResolverServer, Stream, Uninterrupted};
+use atomos_cryptography::tls::{self, ResolverServer, Stream, Uninterrupted, Window};
 use atomos_error::said;
 use atomos_event_loop::{EventLoop, Ping, Stop, make_ping};
 use atomos_ip_address::Prefix;
-use atomos_journal::Priority;
 use atomos_journal::message::Message;
 use atomos_journal::message::resolver_tls::{
     DNS_OVER_TLS_CLIENT_ENDED, DNS_OVER_TLS_CROWDED, DNS_OVER_TLS_GIVEN_WAY,
-    DNS_OVER_TLS_THREADLESS, DNS_OVER_TLS_UNANSWERED,
+    DNS_OVER_TLS_NO_VALID_CERTIFICATE, DNS_OVER_TLS_SERVING_AGAIN, DNS_OVER_TLS_THREADLESS,
+    DNS_OVER_TLS_UNANSWERED,
 };
+use atomos_journal::{Journal, Priority};
 use atomos_secret::credential;
 use atomos_serving::accepting::{Accepted, Accepting, Listener};
 use atomos_syscall::event::{PollFd, PollFlags, poll};
@@ -81,7 +104,9 @@ pub const ANSWERED_WITHIN: Duration = Duration::from_secs(120);
 /// How long a connection to Unbound over the loopback may take to be made.
 pub const CONNECTED_WITHIN: Duration = Duration::from_secs(5);
 
-/// Why the service does not start, or ends.
+/// Why the service does not start, or ends -- or, of its certificate and
+/// key ([`Unserved::Credential`], [`Unserved::Tls`]), why it serves no
+/// connection while it runs ([`Front::ungiven`]).
 #[derive(Debug, thiserror::Error)]
 pub enum Unserved {
     /// systemd handed it no socket.
@@ -99,6 +124,11 @@ pub enum Unserved {
     /// Its certificate or key, systemd's credentials, could not be read.
     #[error("its certificate and key are systemd's credentials")]
     Credential(#[from] credential::Error),
+    /// The keyring gave it no certificate or no key at this start: systemd
+    /// handed the words it hands for a credential whose source gave nothing
+    /// ([`credential::NOT_GIVEN`]).
+    #[error("the keyring gave it no certificate and key at this start")]
+    Ungiven,
     /// No TLS server could be made of them.
     #[error("no server of DNS over TLS could be made of its certificate and key")]
     Tls(#[source] tls::Error),
@@ -227,22 +257,32 @@ fn listener(socket: OwnedFd) -> Result<TcpListener, Unserved> {
 ///
 /// # Errors
 ///
-/// [`Unserved::Credential`] or [`Unserved::Tls`].
+/// [`Unserved::Credential`], [`Unserved::Ungiven`] where either is the
+/// words systemd hands for a credential not given, or [`Unserved::Tls`].
 pub fn credentialed(directory: Option<&Path>) -> Result<ResolverServer, Unserved> {
-    let certificate = credential::bytes(directory, crate::CERTIFICATE)?;
-    let key = credential::bytes(directory, crate::KEY)?;
+    let read = |name: &str| -> Result<_, Unserved> {
+        credential::given_bytes(directory, name)?.ok_or(Unserved::Ungiven)
+    };
+    let certificate = read(crate::CERTIFICATE)?;
+    let key = read(crate::KEY)?;
     ResolverServer::presenting(certificate.expose_secret(), key.expose_secret())
         .map_err(Unserved::Tls)
 }
 
-/// What every connection is served with: the TLS server, where Unbound
-/// takes the connections, each served network's share of them, and the
-/// connections at once -- each given back said to whoever waits for one
+/// What every connection is served with: the TLS server it was given and
+/// whether it serves under it now, where Unbound takes the connections,
+/// each served network's share of them, and the connections at once --
+/// each given back said to whoever waits for one
 /// ([`Front::waited_for_a_slot`]), and to the loop that accepts
 /// ([`serve`]).
 #[derive(Debug)]
 pub struct Front {
-    server: ResolverServer,
+    /// The server of the certificate given last, and whether the front
+    /// said it serves nothing: judged at each connection and at each
+    /// certificate given.
+    presenting: Mutex<Presenting>,
+    /// The clock that judges it, and the journal it says its judgement in.
+    judge: Judge,
     unbound: SocketAddr,
     /// Unbound's account, by its uid: the one whose end of a connection
     /// to [`Self::unbound`] is sent a byte ([`crate::peer`]).
@@ -257,6 +297,81 @@ pub struct Front {
     /// given back, where one runs: a socket a failure paused accepts again
     /// at once.
     woken: Mutex<Option<Ping>>,
+}
+
+/// The certificate a front presents, as it was last judged.
+#[derive(Debug, Default)]
+struct Presenting {
+    /// The server of the certificate given last, where one was.
+    server: Option<Arc<ResolverServer>>,
+    /// Whether the front said it serves no connection
+    /// ([`DNS_OVER_TLS_NO_VALID_CERTIFICATE`]) and has not said since that
+    /// it serves again ([`DNS_OVER_TLS_SERVING_AGAIN`]).
+    refusing: bool,
+}
+
+/// The wall clock a front judges its certificate by, and the journal it
+/// says its judgement in: the machine's and the process's -- or a test's,
+/// whose clock it sets and whose journal it reads.
+struct Judge {
+    /// What the time is.
+    clock: Box<dyn Fn() -> SystemTime + Send + Sync>,
+    /// Where the front says it stops serving and serves again.
+    journal: Mutex<Box<dyn Journal + Send>>,
+}
+
+impl Default for Judge {
+    /// The machine's clock, and the process's journal.
+    fn default() -> Self {
+        Self {
+            clock: Box::new(SystemTime::now),
+            journal: Mutex::new(Box::new(atomos_journal::Process)),
+        }
+    }
+}
+
+impl fmt::Debug for Judge {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.debug_struct("Judge").finish_non_exhaustive()
+    }
+}
+
+impl Judge {
+    /// `text`, an instance of `message`, said at `priority` in its journal.
+    fn say(&self, priority: Priority, message: &'static Message, text: &str) {
+        self.journal
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .say(priority, message, text);
+    }
+
+    /// What the clock says, in whole seconds since 1970 -- before it,
+    /// below none.
+    fn now(&self) -> i64 {
+        let whole = |seconds: u64| i64::try_from(seconds).unwrap_or(i64::MAX);
+        match (self.clock)().duration_since(UNIX_EPOCH) {
+            Ok(since) => whole(since.as_secs()),
+            Err(before) => -whole(before.duration().as_secs()),
+        }
+    }
+}
+
+/// `at`, seconds since 1970, as a certificate's times are written for a
+/// person to read: `Dec 19 10:00:00 2036 GMT`.
+fn written(at: i64) -> String {
+    atomos_cryptography::certificate::written(at)
+        .unwrap_or_else(|_| format!("{at} seconds after 1970"))
+}
+
+/// Why `window` holds no `now`, or that it does, as a front says it: the
+/// certificate's dates against what the clock says.
+fn dates(window: Window, now: i64) -> String {
+    format!(
+        "its certificate is valid from {} until {}, and the clock says {}",
+        written(window.begins),
+        written(window.ends),
+        written(now)
+    )
 }
 
 /// A served network's share of the connections at once: as many of its
@@ -289,22 +404,23 @@ pub fn shares(connections: usize, networks: &[Prefix]) -> Vec<Share> {
 }
 
 impl Front {
-    /// Connections served under `server`, carried to Unbound at `unbound`,
-    /// at most `connections` at once, every client's together: as many as
-    /// Unbound takes there (`incoming-num-tcp`), which its unit says from
-    /// the number Unbound's configuration is written with
+    /// Connections carried to Unbound at `unbound`, at most `connections`
+    /// at once, every client's together: as many as Unbound takes there
+    /// (`incoming-num-tcp`), which its unit says from the number Unbound's
+    /// configuration is written with
     /// (`atomos_config::schema::dns::SERVED_CONNECTIONS`), so that none
     /// waits on Unbound for a place -- shared among the served `networks`
-    /// ([`shares`]).
+    /// ([`shares`]). None is served until it is given a certificate
+    /// ([`Front::given`]); every connection is closed at once until then.
     #[must_use]
     pub fn new(
-        server: ResolverServer,
         (unbound, owner): (SocketAddr, u32),
         connections: usize,
         networks: &[Prefix],
     ) -> Self {
         Self {
-            server,
+            presenting: Mutex::new(Presenting::default()),
+            judge: Judge::default(),
             unbound,
             owner,
             shares: shares(connections, networks),
@@ -322,6 +438,118 @@ impl Front {
     const fn handshaking_within(mut self, within: Duration) -> Self {
         self.handshaken_within = within;
         self
+    }
+
+    /// The same front, its certificate judged by `clock` and its judgement
+    /// said in `journal`: a test's, which sets the clock and reads what was
+    /// said.
+    #[cfg(test)]
+    fn judged_by(
+        mut self,
+        clock: impl Fn() -> SystemTime + Send + Sync + 'static,
+        journal: impl Journal + Send + 'static,
+    ) -> Self {
+        self.judge = Judge {
+            clock: Box::new(clock),
+            journal: Mutex::new(Box::new(journal)),
+        };
+        self
+    }
+
+    /// `server` given: every connection from now on is served under its
+    /// certificate while the clock says a time inside its window
+    /// ([`ResolverServer::window`]), and closed before its handshake
+    /// outside it. Judged at once, as at each connection: where the
+    /// certificate given is not valid now and the front has not said so
+    /// yet, it says at critical that it serves nothing
+    /// ([`DNS_OVER_TLS_NO_VALID_CERTIFICATE`]); where it said so and this
+    /// one is valid, that it serves again ([`DNS_OVER_TLS_SERVING_AGAIN`]).
+    /// A connection already served keeps the server its handshake was done
+    /// under.
+    ///
+    /// The certificate a front starts with is given so; one the keyring
+    /// issues anew reaches the front by its start anew, which the keyring
+    /// asks systemd for.
+    pub fn given(&self, server: ResolverServer) {
+        let mut presenting = self
+            .presenting
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        presenting.server = Some(Arc::new(server));
+        // Said as it is judged; the server is the connections' to take.
+        self.judged(&mut presenting);
+    }
+
+    /// No certificate given, for `why`: none of systemd's credentials, or
+    /// none a server could be made of. The front serves no connection --
+    /// each closed before its handshake, as one outside a certificate's
+    /// window is -- and says so once at critical
+    /// ([`DNS_OVER_TLS_NO_VALID_CERTIFICATE`]), until a certificate valid
+    /// now is given ([`Front::given`]): at its start anew, once the keyring
+    /// gives one.
+    pub fn ungiven(&self, why: &Unserved) {
+        let mut presenting = self
+            .presenting
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        presenting.server = None;
+        if !presenting.refusing {
+            presenting.refusing = true;
+            self.judge.say(
+                Priority::Critical,
+                &DNS_OVER_TLS_NO_VALID_CERTIFICATE,
+                &format!(
+                    "no certificate was given: {}: no connection is served until a certificate \
+                     valid now is given (decision 0392)",
+                    said(why)
+                ),
+            );
+        }
+    }
+
+    /// The server a connection taken now is served under: the one given
+    /// last, where the clock says a time inside its window -- none
+    /// otherwise, and none where none was given.
+    fn presented(&self) -> Option<Arc<ResolverServer>> {
+        let mut presenting = self
+            .presenting
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        self.judged(&mut presenting)
+    }
+
+    /// The server of `presenting`, judged by the clock now: where it is
+    /// valid, the server, and said once as the front serves again after it
+    /// served nothing; where it is not, none, and said once at critical as
+    /// the front stops serving. A time inside the window is at its start or
+    /// after, and before its end ([`Window::holds`]'s rule).
+    fn judged(&self, presenting: &mut Presenting) -> Option<Arc<ResolverServer>> {
+        let server = Arc::clone(presenting.server.as_ref()?);
+        let (window, now) = (server.window(), self.judge.now());
+        if window.begins <= now && now < window.ends {
+            if presenting.refusing {
+                presenting.refusing = false;
+                self.judge.say(
+                    Priority::Notice,
+                    &DNS_OVER_TLS_SERVING_AGAIN,
+                    &format!("{}: connections are served again", dates(window, now)),
+                );
+            }
+            return Some(server);
+        }
+        if !presenting.refusing {
+            presenting.refusing = true;
+            self.judge.say(
+                Priority::Critical,
+                &DNS_OVER_TLS_NO_VALID_CERTIFICATE,
+                &format!(
+                    "{}: no connection is served until a certificate valid now is given or the \
+                     clock is set right (decision 0392)",
+                    dates(window, now)
+                ),
+            );
+        }
+        None
     }
 
     /// How many connections were given back so far: what
@@ -347,23 +575,24 @@ impl Front {
     }
 }
 
-/// The connection `stream`, served in `slot`: its handshake, Unbound asked
-/// with its client's address, and its queries carried until it closes --
-/// how many were.
+/// The connection `stream`, served in `slot` under `server`, the one its
+/// front presented as it was taken: its handshake, Unbound asked with its
+/// client's address, and its queries carried until it closes -- how many
+/// were.
 ///
 /// # Errors
 ///
 /// [`Unconnected`] for what ended it first.
-pub fn connection(slot: &Slot, stream: TcpStream) -> Result<u64, Unconnected> {
+pub fn connection(
+    slot: &Slot,
+    server: &ResolverServer,
+    stream: TcpStream,
+) -> Result<u64, Unconnected> {
     let front = &slot.front;
     let client = stream.peer_addr().map_err(Unconnected::Unaddressed)?;
     let local = stream.local_addr().map_err(Unconnected::Unaddressed)?;
-    let mut tls = handshaken(
-        &front.server,
-        stream,
-        Instant::now() + front.handshaken_within,
-    )
-    .map_err(Unconnected::Handshake)?;
+    let mut tls = handshaken(server, stream, Instant::now() + front.handshaken_within)
+        .map_err(Unconnected::Handshake)?;
     // A connection to Unbound, begun with the client's address: the first,
     // and the one more a query is asked again on (`crate::relay`).
     // Its other end proven Unbound's account's before a byte is sent
@@ -658,9 +887,17 @@ pub fn say(priority: Priority, message: &'static Message, text: &str) {
     atomos_journal::say(priority, message, text);
 }
 
-/// `stream` served on a thread of its own, where a slot is free and a
-/// thread can be made: closed at once otherwise, and said.
+/// `stream` served on a thread of its own, where its front presents a
+/// certificate valid now ([`Front::given`]), a slot is free and a thread can
+/// be made: closed at once otherwise -- before a byte of TLS where no
+/// certificate valid now is there -- and said.
 fn answered(front: &Arc<Front>, stream: TcpStream) {
+    // Judged as it is taken, before its handshake: where the front holds no
+    // certificate valid by the clock now, the connection is closed with
+    // nothing sent, and the front's turn to serving nothing said once.
+    let Some(server) = front.presented() else {
+        return;
+    };
     let Ok(peer) = stream.peer_addr() else {
         return;
     };
@@ -694,7 +931,7 @@ fn answered(front: &Arc<Front>, stream: TcpStream) {
         }
     };
     let work = move || {
-        let outcome = connection(&slot, stream);
+        let outcome = connection(&slot, &server, stream);
         let given_way = slot.given_way();
         // Its place free before its end is said.
         drop(slot);
@@ -869,6 +1106,10 @@ mod tests {
     //! else, a socket handed that is none of IP's streams refused, and the
     //! sockets on one loop: one a failure paused accepting again once a
     //! connection is given back, and one failing beside one that accepts.
+    //! And no certificate presented outside its window (technique: state
+    //! transitions of the clock and of the certificate given -- the clock
+    //! past its end and set right, before its start and set right, a new
+    //! certificate given), the front's turn said once each way.
 
     use std::cell::Cell;
     use std::io;
@@ -876,14 +1117,18 @@ mod tests {
     use std::os::fd::{AsFd, BorrowedFd};
     use std::os::unix::net::UnixStream;
     use std::rc::Rc;
-    use std::sync::Arc;
-    use std::time::{Duration, Instant};
+    use std::sync::{Arc, Mutex, PoisonError, mpsc};
+    use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
     use atomos_config::schema::dns::SERVED_CONNECTIONS;
-    use atomos_cryptography::tls::{Client, ResolverServer, Uninterrupted};
+    use atomos_cryptography::tls::{Client, ResolverServer, Stream, Uninterrupted};
     use atomos_dns::tcp;
     use atomos_event_loop::EventLoop;
     use atomos_ip_address::Prefix;
+    use atomos_journal::message::resolver_tls::{
+        DNS_OVER_TLS_NO_VALID_CERTIFICATE, DNS_OVER_TLS_SERVING_AGAIN,
+    };
+    use atomos_journal::{Priority, Recorded, Sending};
     use atomos_serving::accepting::{Accepted, Accepting, Listener};
     use atomos_syscall::net::{self, Shutdown};
     use atomos_syscall_process::Errno;
@@ -892,7 +1137,7 @@ mod tests {
 
     use super::{
         Crowded, FRAMED_WITHIN, Front, HANDSHAKEN_WITHIN, IDLE, PER_PEER, Peer, Share, Slot,
-        Unconnected, handshaken, on_one_loop, owner, serve, shares,
+        Unconnected, Unserved, handshaken, on_one_loop, owner, serve, shares,
     };
     use crate::peer;
     use crate::relay::{Unrelayed, Ways};
@@ -1014,15 +1259,24 @@ mod tests {
         written.parse().expect("a prefix")
     }
 
+    /// `front`, given `server` -- valid by the machine's clock, as
+    /// [`server`]'s is -- and shared.
+    fn given(front: Front, server: ResolverServer) -> Arc<Front> {
+        front.given(server);
+        Arc::new(front)
+    }
+
     /// A front serving `networks`, every client's connections Unbound takes
     /// shared among them.
     fn front_of(networks: &[Prefix]) -> Arc<Front> {
-        Arc::new(Front::new(
+        given(
+            Front::new(
+                (SocketAddr::from((Ipv4Addr::LOCALHOST, 8853)), UNBOUND),
+                SERVED_CONNECTIONS,
+                networks,
+            ),
             server().0,
-            (SocketAddr::from((Ipv4Addr::LOCALHOST, 8853)), UNBOUND),
-            SERVED_CONNECTIONS,
-            networks,
-        ))
+        )
     }
 
     /// A front serving a network of IPv4 and one of IPv6.
@@ -1056,14 +1310,14 @@ mod tests {
     #[test]
     fn a_peer_s_connection_past_its_bound_is_closed_at_once_and_a_silent_one_at_its_deadline() {
         const SILENT_FOR: Duration = Duration::from_secs(3);
-        let front = Arc::new(
+        let front = given(
             Front::new(
-                server().0,
                 (SocketAddr::from((Ipv4Addr::LOCALHOST, 8853)), UNBOUND),
                 SERVED_CONNECTIONS,
                 &[prefix("127.0.0.0/8")],
             )
             .handshaking_within(SILENT_FOR),
+            server().0,
         );
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port");
         let at = listener.local_addr().expect("its address");
@@ -1411,12 +1665,14 @@ mod tests {
         let (server, certificate) = server();
         // Unbound's port held bound and never listening: refused.
         let (_held, closed) = listening::refusing();
-        let front = Arc::new(Front::new(
+        let front = given(
+            Front::new(
+                (SocketAddr::V4(closed), UNBOUND),
+                SERVED_CONNECTIONS,
+                &[prefix("127.0.0.0/8")],
+            ),
             server,
-            (SocketAddr::V4(closed), UNBOUND),
-            SERVED_CONNECTIONS,
-            &[prefix("127.0.0.0/8")],
-        ));
+        );
         let (failing, _) = counted(0);
         let (accepting, at) = counted(0);
         net::shutdown(&failing.listener, Shutdown::Read).expect("shut for reading");
@@ -1462,7 +1718,7 @@ mod tests {
         // deadline all the same is the deadline's own test,
         // atomos-cryptography's
         // `a_deadline_ends_an_exchange_whose_every_read_is_within_its_bound`.
-        let front = front();
+        let (server, _) = server();
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port");
         let mut client =
             TcpStream::connect(listener.local_addr().expect("its address")).expect("connected");
@@ -1470,7 +1726,7 @@ mod tests {
         // A handshake record's header, TLS 1.0 as a hello's says, and no more.
         std::io::Write::write_all(&mut client, &[0x16, 0x03, 0x01]).expect("sent");
         let started = Instant::now();
-        let ended = handshaken(&front.server, accepted, started);
+        let ended = handshaken(&server, accepted, started);
         let took = started.elapsed();
         assert!(ended.is_err(), "no handshake of three bytes");
         assert!(
@@ -1544,12 +1800,14 @@ mod tests {
         // and taken by nobody else while the test runs.
         let (_held, closed) = listening::refusing();
         let closed = SocketAddr::V4(closed);
-        let front = Arc::new(Front::new(
+        let front = given(
+            Front::new(
+                (closed, UNBOUND),
+                SERVED_CONNECTIONS,
+                &[prefix("127.0.0.0/8")],
+            ),
             server,
-            (closed, UNBOUND),
-            SERVED_CONNECTIONS,
-            &[prefix("127.0.0.0/8")],
-        ));
+        );
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port");
         let at = listener.local_addr().expect("its address");
         let client = std::thread::spawn(move || {
@@ -1568,7 +1826,8 @@ mod tests {
         });
         let accepted = accepted_by(&listener);
         let slot = Slot::taken(&front, IpAddr::V4(Ipv4Addr::LOCALHOST), None).expect("its slot");
-        let ended = super::connection(&slot, accepted).expect_err("Unbound refused");
+        let presented = front.presented().expect("a certificate valid now");
+        let ended = super::connection(&slot, &presented, accepted).expect_err("Unbound refused");
         assert!(
             matches!(&ended, Unconnected::Unreached { at, .. } if *at == closed),
             "{}",
@@ -1661,5 +1920,246 @@ mod tests {
             "Unbound could not be reached at 127.0.0.1:8853: refused"
         );
         assert!(!Unconnected::Relayed(Unrelayed::Unanswered).the_client_s());
+    }
+
+    /// A day, in the seconds a certificate's dates are counted in.
+    const DAY: i64 = 86_400;
+
+    /// The moment `seconds` after 1970, as a clock says it.
+    fn moment(seconds: i64) -> SystemTime {
+        UNIX_EPOCH + Duration::from_secs(u64::try_from(seconds).expect("after 1970"))
+    }
+
+    /// What the machine's clock says, in seconds since 1970.
+    fn today() -> i64 {
+        let since = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .expect("after 1970");
+        i64::try_from(since.as_secs()).expect("seconds since 1970")
+    }
+
+    /// A front of the loopback's, serving on a loop of its own for as long
+    /// as the test runs, its certificate judged by a clock the test sets
+    /// and its judgement said to the test.
+    struct Judged {
+        /// The front.
+        front: Arc<Front>,
+        /// Where it listens.
+        at: SocketAddr,
+        /// What its clock says.
+        clock: Arc<Mutex<SystemTime>>,
+        /// What it said of its certificate, as it said it.
+        heard: mpsc::Receiver<Recorded>,
+        /// Unbound's port, held bound and never listening: refused.
+        _unbound: std::os::fd::OwnedFd,
+    }
+
+    impl Judged {
+        /// A front whose clock says `now`, given nothing yet.
+        fn at(now: SystemTime) -> Self {
+            let clock = Arc::new(Mutex::new(now));
+            let read = Arc::clone(&clock);
+            let (said, heard) = mpsc::channel();
+            let (unbound, closed) = listening::refusing();
+            let front = Arc::new(
+                Front::new(
+                    (SocketAddr::V4(closed), UNBOUND),
+                    SERVED_CONNECTIONS,
+                    &[prefix("127.0.0.0/8")],
+                )
+                .judged_by(
+                    move || *read.lock().unwrap_or_else(PoisonError::into_inner),
+                    Sending(said),
+                ),
+            );
+            let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port");
+            let at = listener.local_addr().expect("its address");
+            let serving = Arc::clone(&front);
+            std::thread::spawn(move || serve(vec![listener], &serving));
+            Self {
+                front,
+                at,
+                clock,
+                heard,
+                _unbound: unbound,
+            }
+        }
+
+        /// Its clock set to say `now`.
+        fn set(&self, now: SystemTime) {
+            *self.clock.lock().unwrap_or_else(PoisonError::into_inner) = now;
+        }
+
+        /// What it said of its certificate since it was last asked: each
+        /// message by its name, with its priority.
+        fn said(&self) -> Vec<(&'static str, Priority)> {
+            let named = |entry: Recorded| {
+                let name = entry.message.map_or("-", |message| message.name);
+                (name, entry.priority)
+            };
+            self.heard.try_iter().map(named).collect()
+        }
+
+        /// Whether a client that trusts `authority` alone, and judges the
+        /// certificate by the machine's clock -- which says it is valid --
+        /// has its handshake for `gw.test` done. A connection the front
+        /// closes before its handshake is none: the client's hello is
+        /// answered by the connection's end, never by a certificate.
+        fn shaken(&self, authority: &str) -> bool {
+            let client = Client::trusting_only(authority.as_bytes()).expect("a client");
+            let socket = TcpStream::connect(self.at).expect("connected");
+            client
+                .connect(
+                    "gw.test",
+                    Uninterrupted::new(socket, Timeout::Answer.duration()),
+                )
+                .map(Stream::close)
+                .is_ok()
+        }
+    }
+
+    /// No word of the front's.
+    fn nothing() -> [(&'static str, Priority); 0] {
+        []
+    }
+
+    /// The front's word that it serves nothing, said once.
+    fn stopped() -> [(&'static str, Priority); 1] {
+        [(DNS_OVER_TLS_NO_VALID_CERTIFICATE.name, Priority::Critical)]
+    }
+
+    /// The front's word that it serves again, said once.
+    fn again() -> [(&'static str, Priority); 1] {
+        [(DNS_OVER_TLS_SERVING_AGAIN.name, Priority::Notice)]
+    }
+
+    /// Verifies: REQ-NET-881, REQ-NET-882. Technique: state-transition.
+    /// Oracle: a client's handshake, and the front's journal.
+    ///
+    /// A front serving under a certificate valid by its clock, its clock
+    /// then past the certificate's end -- the intermediate's last cycle, or
+    /// a clock run ahead: two connections closed before their handshakes
+    /// and the front up, said once at critical; the clock set right, served
+    /// again, said once. Breaker: the judgement at each connection taken
+    /// out, the front presents a certificate its clock says has ended, and
+    /// the client -- whose clock says it is valid -- has its handshake.
+    #[test]
+    fn a_clock_past_the_certificate_s_end_serves_no_connection_until_it_is_set_right() {
+        let (server, certificate) = server();
+        let window = server.window();
+        let judged = Judged::at(SystemTime::now());
+        judged.front.given(server);
+        assert!(judged.shaken(&certificate), "served while valid");
+        assert_eq!(judged.said(), nothing(), "nothing said while it serves");
+        judged.set(moment(window.ends));
+        assert!(!judged.shaken(&certificate), "served at its end");
+        assert!(!judged.shaken(&certificate), "served at its end");
+        assert_eq!(judged.said(), stopped(), "said once, for two connections");
+        judged.set(SystemTime::now());
+        assert!(judged.shaken(&certificate), "not served once set right");
+        assert!(judged.shaken(&certificate), "not served once set right");
+        assert_eq!(judged.said(), again(), "said once, for two connections");
+    }
+
+    /// Verifies: REQ-NET-881, REQ-NET-882. Technique: state-transition.
+    /// Oracle: a client's handshake, and the front's journal.
+    ///
+    /// A front started by a clock before its certificate's start -- a dead
+    /// battery, or a clock not synchronised yet: given its certificate, it
+    /// says at once, at critical, that it serves nothing, and stays up;
+    /// two connections closed before their handshakes, nothing said again;
+    /// the clock set right, served again, said once.
+    #[test]
+    fn a_clock_before_the_certificate_s_start_serves_no_connection_until_it_is_set_right() {
+        let (server, certificate) = server();
+        let window = server.window();
+        let judged = Judged::at(moment(window.begins - DAY));
+        judged.front.given(server);
+        assert_eq!(judged.said(), stopped(), "said as it was given");
+        assert!(!judged.shaken(&certificate), "served before its start");
+        assert!(!judged.shaken(&certificate), "served before its start");
+        assert_eq!(judged.said(), nothing(), "said again");
+        judged.set(SystemTime::now());
+        assert!(judged.shaken(&certificate), "not served once set right");
+        assert_eq!(judged.said(), again());
+        assert!(judged.shaken(&certificate), "not served once set right");
+        assert_eq!(judged.said(), nothing(), "said again");
+    }
+
+    /// A server of a certificate for `gw.test` the test world's authority
+    /// issued, valid from a little before `from` to well after it.
+    fn issued_from(from: i64) -> ResolverServer {
+        let signed =
+            atomos_engine::world::signed_naming(moment(from), &[], &[], &["gw.test".to_owned()])
+                .expect("a certificate, signed");
+        let key_at = signed
+            .clock
+            .find("-----BEGIN PRIVATE KEY-----")
+            .expect("the key after the certificate");
+        ResolverServer::presenting(
+            signed.clock[..key_at].as_bytes(),
+            signed.clock[key_at..].as_bytes(),
+        )
+        .expect("a server")
+    }
+
+    /// Verifies: REQ-NET-881, REQ-NET-882. Technique: state-transition.
+    /// Oracle: a client's handshake, and the front's journal.
+    ///
+    /// A front running with a certificate its clock says has ended, given
+    /// a new one valid then -- as the keyring gives one the next start --
+    /// serves under it, said once as it serves again. Both certificates are
+    /// valid by the client's clock, so only the front's judgement keeps the
+    /// first from being presented.
+    #[test]
+    fn a_new_certificate_valid_now_given_while_it_runs_is_served() {
+        let today = today();
+        let (ended, new) = (issued_from(today - 20 * DAY), issued_from(today));
+        let now = ended.window().ends;
+        assert!(
+            new.window().begins <= now && now < new.window().ends,
+            "the new one valid where the first ended"
+        );
+        let authority = atomos_engine::world::authority().expect("the world's authority");
+        let judged = Judged::at(moment(now));
+        judged.front.given(ended);
+        assert_eq!(judged.said(), stopped(), "said as it was given");
+        assert!(!judged.shaken(&authority), "an ended certificate served");
+        judged.front.given(new);
+        assert_eq!(judged.said(), again(), "said as the new one was given");
+        assert!(judged.shaken(&authority), "the new certificate not served");
+        assert_eq!(judged.said(), nothing(), "said again");
+    }
+
+    /// Verifies: REQ-NET-881, REQ-NET-882. Technique: state-transition.
+    /// Oracle: a client's handshake, and the front's journal.
+    ///
+    /// Started with no certificate -- systemd's words for a credential the
+    /// keyring did not give -- the front stays up, says so once at
+    /// critical, and closes each connection before its handshake; given a
+    /// certificate valid now, it serves, said once.
+    #[test]
+    fn a_front_given_no_certificate_stays_up_and_serves_once_given_one() {
+        let directory = tempfile::tempdir().expect("a directory");
+        for name in [crate::CERTIFICATE, crate::KEY] {
+            std::fs::write(
+                directory.path().join(name),
+                atomos_secret::credential::NOT_GIVEN,
+            )
+            .expect("written");
+        }
+        let why = super::credentialed(Some(directory.path())).map(drop);
+        assert!(matches!(why, Err(Unserved::Ungiven)), "{why:?}");
+        let judged = Judged::at(SystemTime::now());
+        let why = why.expect_err("none given");
+        judged.front.ungiven(&why);
+        judged.front.ungiven(&why);
+        assert_eq!(judged.said(), stopped(), "said once");
+        let (server, certificate) = server();
+        assert!(!judged.shaken(&certificate), "served with no certificate");
+        assert_eq!(judged.said(), nothing(), "said again");
+        judged.front.given(server);
+        assert_eq!(judged.said(), again());
+        assert!(judged.shaken(&certificate), "not served once given");
     }
 }
