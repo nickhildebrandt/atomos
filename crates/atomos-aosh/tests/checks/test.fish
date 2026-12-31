@@ -1,7 +1,7 @@
 # RUN: %fish --features test-require-arg %s
 # Modified for atomos (the atomos Shell, aosh) on 2026-12-31: the help a
-# message names is the command's --help, its page printed on standard output
-# (GPLv2 2(a) notice).
+# message names is `help test`, test taking --help as data, the page printed
+# on standard output (GPLv2 2(a) notice).
 #
 # Tests for the `test` builtin, aka `[`.
 test inf -gt 0
@@ -148,11 +148,11 @@ test
 #CHECKERR: {{.*}}test.fish (line {{\d+}}):
 #CHECKERR: {{^}}test
 #CHECKERR: {{^}}^
-#CHECKERR: (Type '__fish_print_help test' for related documentation)
+#CHECKERR: (Type 'help test' for related documentation)
 
 [ -z
 #CHECKERR: [: the last argument must be ']'
 #CHECKERR: {{.*}}test.fish (line {{\d+}}):
 #CHECKERR: {{^}}[ -z
 #CHECKERR: {{^}}^
-#CHECKERR: (Type '__fish_print_help [' for related documentation)
+#CHECKERR: (Type 'help [' for related documentation)

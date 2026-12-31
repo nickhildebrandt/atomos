@@ -1,0 +1,32 @@
+[package]
+name = "atomos-aosh-help"
+version.workspace = true
+edition.workspace = true
+license = "GPL-2.0-only"
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The atomos Shell's help converter: its reStructuredText pages written as the plain text the Shell compiles in and prints for --help"
+
+[package.metadata.atomos]
+domain = "commands/shell"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[dependencies]
+# A paragraph of the help broken at the terminal's width by atomos's one
+# word wrap, a shared part offered under MIT beside Apache-2.0 (decision
+# 0441; D-20261230-0011-4).
+atomos-terminal-text = { workspace = true }
+# A library's error, said once (§5d rule 22; MIT/Apache-2.0, the coordinator's ruling of 2026-12-30 for the Shell's sub-crates).
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# The temporary directory the program's test writes its pages and file in:
+# atomos's one maker of temporary files, a shared part offered under MIT
+# beside Apache-2.0 (D-20261230-0011).
+atomos-syscall-process = { workspace = true }
+
+[lints]
+workspace = true

@@ -352,6 +352,7 @@ atomos-aosh-colour	links: atomos-aosh-common atomos-aosh-widestring	The Shell's 
 atomos-aosh-common	links: atomos-aosh-feature-flags atomos-aosh-widestring atomos-syscall atomos-syscall-process	What the Shell's parts share: the Shell's own parts, and atomos's calls of the system and of the process, shared parts offered under MIT (D-20261230-0011).
 atomos-aosh-fallback	links: atomos-aosh-widecharwidth atomos-aosh-widestring	The Shell's widths and comparisons where the C library's are wrong for it: only the Shell's own parts.
 atomos-aosh-feature-flags	links: atomos-aosh-widestring	The Shell's feature flags: only the Shell's own text.
+atomos-aosh-help	links: atomos-terminal-text	The Shell's help converter, a program of the Shell's build that writes the file of pages the Shell compiles in: of atomos's only the shared part that wraps a paragraph (decision 0441; D-20261230-0011-4), and nothing links it.
 atomos-aosh-pcre2	The Shell's regular expressions over the base line's libpcre2-32, linked dynamically: a leaf of the Shell's.
 atomos-aosh-printf	links: atomos-terminal-text	The Shell's printf formatting: of atomos's only the shared part that says the columns a text takes, atomos's one width table (decision 0441; D-20261230-0011-4).
 atomos-aosh-sys	The Shell's unsafe calls of the system and of PCRE2: a leaf of the Shell's, on libc and nix alone as its blocks fill it.
