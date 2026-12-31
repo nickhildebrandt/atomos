@@ -94,6 +94,8 @@ pub(crate) const KEPT_CLAIMS: &[&str] = &[
     "ssh:host_key_kept",
     "ssh:host_key_agent",
     "ssh:host_key_withheld",
+    "ssh:host_key_made_apart",
+    "ssh:host_key_maker_run",
 ];
 
 /// The machine's port its sshd listens at, which [`with_ssh_forwarded`]

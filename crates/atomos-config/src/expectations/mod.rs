@@ -1368,6 +1368,23 @@ pub enum Check {
         declared: String,
     },
 
+    /// The service `unit` sees of `place` only what it is `shown`, as its
+    /// manager took its unit in, drop-ins and all -- which it says of a
+    /// unit that ran and ended as of one running: an empty file system
+    /// laid at `place` (`TemporaryFileSystem=`), no path of the machine's
+    /// bound writable (`BindPaths=`), and of those bound read-only
+    /// (`BindReadOnlyPaths=`) exactly `shown`, each where the machine has
+    /// it. Read by the test daemon itself, of the manager on its private
+    /// socket (`docs/boot/testd.md`, `sees-only`).
+    SeesOnly {
+        /// The unit, `<name>.service`.
+        unit: String,
+        /// The directory it sees empty but for what it is shown: `/run`.
+        place: String,
+        /// Each path of the machine's it sees there, read-only.
+        shown: Vec<String>,
+    },
+
     /// The kernel mounts UDF, read-only (Q-636): a disc image laid out as
     /// Windows' installation media are -- UDF 1.02 behind an ISO 9660
     /// bridge, its partition read-only, a file past 4 GiB -- written by the
