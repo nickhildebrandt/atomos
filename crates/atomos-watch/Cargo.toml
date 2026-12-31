@@ -55,6 +55,9 @@ atomos-intake = { workspace = true }
 atomos-json = { workspace = true }
 # How the watch says what it found, as every atomos tool does (§6b).
 atomos-output = { workspace = true }
+# The public test collections the watch reads for newer versions, by the
+# one reader of their table (decision 0442).
+atomos-suites = { workspace = true }
 # The watch's files, each replaced the one way, and the scratch an
 # upstream's archive is fetched into, removed when read (§5d rule 52).
 atomos-syscall-process = { workspace = true }
