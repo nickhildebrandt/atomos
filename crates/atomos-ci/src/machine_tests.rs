@@ -348,11 +348,12 @@ impl Change {
             .map(program)
             .collect();
         let taken: Vec<Sight> = match selection {
-            Selection::Every => Vec::new(),
+            Selection::Every(_) => Vec::new(),
             Selection::Crates(taken) => programs
                 .iter()
                 .filter(|program| {
-                    taken.contains(&program.package) && !crates.contains(program.package.as_str())
+                    taken.contains_key(&program.package)
+                        && !crates.contains(program.package.as_str())
                 })
                 .map(program)
                 .collect(),
@@ -370,7 +371,7 @@ impl Change {
         );
         sights.extend(changed.iter().map(|path| Sight::File(path.clone())));
         Self {
-            every: matches!(selection, Selection::Every),
+            every: matches!(selection, Selection::Every(_)),
             sights,
             wide,
         }
@@ -628,7 +629,7 @@ pub fn of_change(
     if !dirty.is_empty() {
         return Err(Error::Dirty(dirty));
     }
-    let (selection, changed) = affected::selected(root, &base)?;
+    let (selection, changed) = affected::selected(root, &base, &crate::flakes::target(root))?;
     let (tests, programs) = of_tree(root, cargo)?;
     let change = Change::of(&changed, &selection, &programs);
     Ok((base, head, reached(&tests, &change, &programs)))
@@ -824,6 +825,30 @@ mod tests {
         .expect("read")
     }
 
+    /// Every crate taken, as the lock's change takes them.
+    fn every() -> Selection {
+        Selection::Every(affected::Every {
+            path: "Cargo.lock".to_owned(),
+            why: affected::Why::Maker,
+        })
+    }
+
+    /// The crates `names` taken, each as holding the change.
+    fn crates_of(names: impl IntoIterator<Item = String>) -> Selection {
+        Selection::Crates(
+            names
+                .into_iter()
+                .map(|name| {
+                    let cause = affected::Cause {
+                        path: "crates/x".to_owned(),
+                        reach: affected::Reach::Holds,
+                    };
+                    (name, cause)
+                })
+                .collect(),
+        )
+    }
+
     /// The named tests and those reached through a shared part of what a
     /// change of `paths`, whose selection takes `crates`, reaches.
     fn tiers(
@@ -833,7 +858,7 @@ mod tests {
         crates: &[&str],
     ) -> [Vec<String>; 2] {
         let paths: Vec<String> = paths.iter().map(|path| (*path).to_owned()).collect();
-        let selection = Selection::Crates(crates.iter().map(|name| (*name).to_owned()).collect());
+        let selection = crates_of(crates.iter().map(|name| (*name).to_owned()));
         let change = Change::of(&paths, &selection, programs);
         let all = reached(tests, &change, programs);
         let of = |tier: Tier| {
@@ -931,7 +956,7 @@ mod tests {
             [vec!["sealed::seals".to_owned()], Vec::new()]
         );
         // What every build reads reaches every test, naming none.
-        let every = Change::of(&["Cargo.lock".to_owned()], &Selection::Every, &programs);
+        let every = Change::of(&["Cargo.lock".to_owned()], &every(), &programs);
         let all = reached(&tests, &every, &programs);
         assert_eq!(all.len(), tests.len());
         assert!(
@@ -988,7 +1013,7 @@ mod tests {
         // A crate's tests are no crate a test sees: only their files.
         let change = Change::of(
             &["crates/atomos-image/tests/x.rs".to_owned()],
-            &Selection::Crates(BTreeSet::new()),
+            &crates_of(Vec::new()),
             &programs,
         );
         assert_eq!(
@@ -1000,7 +1025,7 @@ mod tests {
                 "Cargo.lock".to_owned(),
                 "crates/atomos-files/src/lib.rs".to_owned(),
             ],
-            &Selection::Every,
+            &every(),
             &programs,
         );
         let all = reached(&tests, &both, &programs);
@@ -1027,7 +1052,7 @@ mod tests {
         let mut taken: BTreeSet<String> = libraries.iter().cloned().collect();
         taken.extend(["atomos-files".to_owned(), "atomos-shared".to_owned()]);
         let library = ["crates/atomos-shared/src/lib.rs".to_owned()];
-        let wide = Change::of(&library, &Selection::Crates(taken.clone()), &wider);
+        let wide = Change::of(&library, &crates_of(taken.clone()), &wider);
         assert_eq!(wide.wide.len(), SHARED_BY_AT_MOST + 1);
         assert_eq!(
             reached(&tests, &wide, &wider),
@@ -1039,7 +1064,7 @@ mod tests {
             }]
         );
         taken.retain(|name| name != "atomos-built-0");
-        let narrow = Change::of(&library, &Selection::Crates(taken), &wider);
+        let narrow = Change::of(&library, &crates_of(taken), &wider);
         assert_eq!(narrow.wide, Vec::new());
         assert_eq!(
             reached(&tests, &narrow, &wider)
