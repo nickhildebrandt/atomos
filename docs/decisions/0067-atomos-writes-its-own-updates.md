@@ -780,6 +780,16 @@ nothing while it is there, as no name says whose UKI it is. Naming such an
 alias needs the name the writer meant recorded before its rename, which is
 left open; systemd-boot's and `systemd-bless-boot`'s own renames carry the
 same exposure.
+*Amended 2026-12-30 (roadmap M0.547, measured on the update pass's disk,
+write by write):* on Linux's vfat a rename is **three writes**, not two:
+the new name's entries -- first cluster nought, length nought -- the old
+one's marked deleted, and the moved file's own entry given its first
+cluster and its length by the file's write-back. A cut before the third
+leaves the new name on an empty file: the brake ledger's checkpoint and
+tiles, renamed into place, were found so in up to 97 cuts of one pass. The
+one replacement syncs the file again once it is named (CONTRIBUTING.md §5d
+rule 52), which narrows that window and cannot close it through the
+kernel's driver.
 
 *Amended 2026-12-26 (block publishquorum, roadmap M5.244):* **a version
 written, ranked and never started is taken again** *(since 2026-12-27,
@@ -940,6 +950,26 @@ Seams the program names, each a check added where the others are:
   them (M9.1, part 4).
 
 ## Consequences
+
+- *Amended 2026-12-30* (the coordinator's ruling, roadmap M0.547):
+  **directories on the ESP are laid at installation, never made at run
+  time.** A version that needs a new one makes it once, in the same ordered
+  transaction as its first file (60-espcommit's). Linux's vfat names a
+  directory it makes before the table holds its cluster and before that
+  cluster holds `.` and `..`, whatever is synced after; a cut between
+  leaves a name over a free cluster, and the next start reads the
+  directory as an I/O error -- a cut of the update pass, started, could not
+  look at `/efi/EFI/atomos/brake`. The sites the cuts found or the code
+  shows: PID 1's `EFI/atomos` at the first start (atomos-init
+  machine_id.rs:734), the vault's `EFI/atomos/vault` (atomos-tpm
+  vault.rs:243), the update's directories (atomos-update esp.rs:832, :847
+  and :875, `EFI/atomos`, the UKIs' too; :956, `loader/entries`), the
+  brake ledger's (atomos-update ledger.rs:215 and :439; atomos-ledger
+  store.rs:149, :194 and :281, its tree), the SSH host key's
+  (atomos-modules ssh.rs:1232, a unit's `mkdir`) and systemd-boot's
+  `loader`. The judge of every cut is built
+  (REQ-TEST-897); the claim of the update pass that runs it lands with the
+  last of these writers it judges, 63-espwriter.
 
 - `systemd-sysupdate`, `systemd-container` and the interim directory
   `/var/lib/atomos/update` leave the image; `systemd-boot`'s package stays,
