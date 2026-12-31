@@ -54,35 +54,69 @@ test \"$held\" -ne \"$3\""
 );
 
 /// The certificate `$0` serves at `$1`, given `$2` seconds: served, and
-/// trusted for that name by the bundle `$4` -- or, `$3` 1, served and not.
-/// Where `$5` is not empty, a trusted certificate is held to that horizon
-/// too: valid that many seconds at least from now, as the test daemon `$6`
-/// reads its end (`horizon`).
+/// trusted for that name by the bundle `$4`, by its subject alternative
+/// names alone -- or, `$3` 1, served and not. Where `$5` is not empty, a
+/// trusted certificate is held to that horizon too: valid that many
+/// seconds at least from now, as the test daemon `$6` reads its end
+/// (`horizon`).
 ///
 /// Trusted is a handshake OpenSSL's client says it established, the line
 /// `-brief` writes on every handshake it completes: held to the bundle and
 /// the name, it completes none with a certificate they refuse -- whatever
 /// the server does after it, as an NTS key exchange closes at once on a
 /// client that asks it nothing it reads (RFC 8915 section 4), a race the
-/// client reports by its exit status, which so says nothing either way. Served and not trusted is a
-/// verify error it says. A server that closes before any handshake serves
-/// no certificate, and fails either: its client says it connected all the
-/// same, and `Verify return code: 0 (ok)` of the nothing it verified. Read
-/// by whole lines, a refusal first: a certificate that fails to verify is
-/// printed where it fails, and its subject may say anything. The prober
-/// judges its own `tls` so.
+/// client reports by its exit status, which so says nothing either way.
+/// Served and not trusted is a verify error it says. A server that closes
+/// before any handshake serves no certificate, and fails either: its client
+/// says it connected all the same, and `Verify return code: 0 (ok)` of the
+/// nothing it verified. Read by whole lines, a refusal first: a certificate
+/// that fails to verify is printed where it fails, and its subject may say
+/// anything. The prober judges its own `tls` so, and reads the names below
+/// from the same handshake's trace as well.
+///
+/// By its subject alternative names alone: OpenSSL's `-verify_hostname`
+/// consults the subject's Common Name exactly where the certificate carries
+/// no DNS name among its alternative names (`X509_check_host(3)`; no option
+/// of the client turns it off), never where it carries one, and RFC 9525
+/// forbids a client the Common Name (section 2 and Appendix A). So the
+/// certificate the same handshake verified is read too: `-trace` writes
+/// each certificate the server shows, the leaf first, with its PEM, on the
+/// client's standard output, which `-brief` leaves to it, apart from the
+/// verdict on its standard error; OpenSSL's `x509` reads the first PEM and
+/// prints its alternative names -- a line naming the extension, then each
+/// name as `<kind>:<value>`, `DNS:` a DNS name's, the first on a line of its
+/// own after four spaces, each other after `, ` -- and the rest is read to
+/// its end, so that the client is never stopped by a pipe nobody reads. A
+/// name verified where the leaf carries a DNS name was verified by its
+/// alternative names; one where it carries none, by its Common Name, and is
+/// not trusted. Where `x509` reads no certificate at all -- as where an
+/// OpenSSL built without its trace ignores `-trace` -- what names the
+/// certificate carries is not known, and the claim fails either way, as the
+/// prober's does. A certificate only a trusted authority could issue, and a
+/// public one issues a server none but DNS names and addresses, would
+/// mislead the reading: a name of another kind whose value says `, DNS:`,
+/// or one whose value holds a line and a PEM of its own before the leaf's.
 const CERTIFICATE: &str = concat!(
-    "said=$(echo | timeout \"$2\" openssl s_client -groups '",
+    "said=$( { names=$(echo | timeout \"$2\" openssl s_client -groups '",
     groups!(),
     "' -connect \"$0:$1\" \
 -servername \"$0\" -verify_return_error -verify_hostname \"$0\" -CAfile \"$4\" -no-CApath \
--no-CAstore -brief 2>&1)
+-no-CAstore -brief -trace 2>&3 | { openssl x509 -noout -ext subjectAltName 2>/dev/null; \
+ended=$?; cat >/dev/null; exit \"$ended\"; }) || exit 2
+case $names in *\"
+    DNS:\"*|*\", DNS:\"*) ;; *) exit 1 ;; esac; } 3>&1)
+named=$?
 nl='
 '
 case $nl$said$nl in
-*\"${nl}verify error:\"*) test \"$3\" -eq 1 ;;
-*\"${nl}CONNECTION ESTABLISHED${nl}\"*) test \"$3\" -eq 0 && \
+*\"${nl}verify error:\"*) test \"$3\" -eq 1; exit ;;
+*\"${nl}CONNECTION ESTABLISHED${nl}\"*) ;;
+*) exit 1 ;;
+esac
+case $named in
+0) test \"$3\" -eq 0 && \
 { test -z \"$5\" || exec \"$6\" horizon \"$0\" \"$1\" \"$0\" \"$4\" \"$5\"; } ;;
+1) test \"$3\" -eq 1 ;;
 *) exit 1 ;;
 esac"
 );
@@ -383,45 +417,104 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-CRYPTO-278. Technique: partition. Oracle: specification.
+    ///
+    /// The certificate whose names are read is the one the verdict's own
+    /// handshake verified: one client in the script that judges a
+    /// certificate, telling its trace (`-trace`), whose first PEM is the
+    /// leaf, to OpenSSL's `x509`, read to its end.
     #[test]
-    fn the_certificate_script_reads_whole_lines_and_lets_a_refusal_decide() {
-        // An `openssl` that says what it is given and ends as it is told,
-        // first on the script's PATH: the verdict alone is under test here
-        // (the oracle in atomos-modules' trust.rs asks real servers).
+    fn the_names_read_are_those_of_the_certificate_the_handshake_verified() {
+        assert_eq!(CERTIFICATE.matches(" -trace ").count(), 1, "{CERTIFICATE}");
+        assert_eq!(
+            CERTIFICATE
+                .matches("| { openssl x509 -noout -ext subjectAltName 2>/dev/null; ")
+                .count(),
+            1,
+            "{CERTIFICATE}"
+        );
+        // A certificate's own client tells one read with no DNS name from
+        // none read at all, which holds neither way.
+        assert!(
+            CERTIFICATE
+                .contains("2>/dev/null; ended=$?; cat >/dev/null; exit \"$ended\"; }) || exit 2\n")
+        );
+        assert!(CERTIFICATE.contains("-brief -trace 2>&3 |"));
+    }
+
+    /// An `openssl` that says what it is given and ends as it is told,
+    /// first on the PATH of the directory it is written in: its client
+    /// `$OUT` on its standard output and `$ERR` on its standard error,
+    /// ending `$ENDS`, and its `x509` the names `$NAMES`, ending `$READ` --
+    /// 1 where it read no certificate -- the scripts'
+    /// verdicts alone are under test (the oracles in atomos-modules'
+    /// trust.rs ask real servers). The directory, and the PATH.
+    fn told_openssl() -> (tempfile::TempDir, String) {
         let temporary = tempfile::Builder::new()
             .prefix("atomos-certificate-script-")
             .tempdir()
             .expect("a directory of the test's own");
-        let place = temporary.path();
         atomos_testkit::executable::write(
-            place.join("openssl"),
-            "#!/bin/sh\nprintf '%s' \"$SAID\"\nexit \"$ENDS\"\n",
+            temporary.path().join("openssl"),
+            "#!/bin/sh\ncase $1 in\nx509) printf '%s' \"$NAMES\"; exit \"$READ\" ;;\n\
+             *) printf '%s' \"$OUT\"; printf '%s' \"$ERR\" >&2; exit \"$ENDS\" ;;\nesac\n",
             0o755,
         );
         let path = format!(
             "{}:{}",
-            place.display(),
+            temporary.path().display(),
             std::env::var("PATH").unwrap_or_default()
         );
+        (temporary, path)
+    }
+
+    /// What OpenSSL's `x509` prints of alternative names that hold the
+    /// host's DNS name.
+    const NAMED: &str = "X509v3 Subject Alternative Name: \n    DNS:db.example\n";
+
+    /// What OpenSSL's client says, on its standard output and its standard
+    /// error, and how it ends.
+    type Said<'a> = (&'a str, &'a str, u8);
+
+    /// Whether `script` holds, run with `arguments` by [`told_openssl`]'s
+    /// PATH, its client saying `said`, its `x509` saying `names` and ending
+    /// `read`.
+    fn script_holds(
+        (script, arguments): (&str, &[&str]),
+        path: &str,
+        (printed, complained, ends): Said<'_>,
+        (names, read): (&str, u8),
+    ) -> bool {
+        atomos_testkit::run::command("sh")
+            .args(["-c", script])
+            .args(arguments)
+            .env("PATH", path)
+            .env("OUT", printed)
+            .env("ERR", complained)
+            .env("ENDS", ends.to_string())
+            .env("NAMES", names)
+            .env("READ", read.to_string())
+            .status()
+            .expect("sh runs")
+            .success()
+    }
+
+    #[test]
+    fn the_certificate_script_reads_whole_lines_and_lets_a_refusal_decide() {
+        let (_temporary, path) = told_openssl();
         // Whether the script holds, asked for a trusted certificate (`0`) or
-        // turned round (`1`), for what the client said and how it ended.
+        // turned round (`1`), for what the client said on its standard error
+        // and how it ended, of a certificate that carries the host's DNS
+        // name.
         let holds = |said: &str, ends: u8, turned: u8| {
-            atomos_testkit::run::command("sh")
-                .args([
-                    "-c",
-                    CERTIFICATE,
-                    "db.example",
-                    "4460",
-                    "5",
-                    &turned.to_string(),
-                    "/roots.crt",
-                ])
-                .env("PATH", &path)
-                .env("SAID", said)
-                .env("ENDS", ends.to_string())
-                .status()
-                .expect("sh runs")
-                .success()
+            let turned = turned.to_string();
+            let arguments = ["db.example", "4460", "5", &turned, "/roots.crt"];
+            script_holds(
+                (CERTIFICATE, &arguments),
+                &path,
+                ("", said, ends),
+                (NAMED, 0),
+            )
         };
         let established = "Connecting to 10.88.0.1\nCONNECTION ESTABLISHED\n\
                            Verification: OK\n40E7:error:unexpected eof while reading\n";
@@ -449,6 +542,54 @@ mod tests {
             !holds("", 0, 0) && !holds("", 0, 1),
             "an exit status is no handshake"
         );
+        // The verdict is its standard error's alone: its trace, on its
+        // standard output, says nothing of it.
+        let traced = |out: &str, turned: &str| {
+            let arguments = ["db.example", "4460", "5", turned, "/roots.crt"];
+            script_holds((CERTIFICATE, &arguments), &path, (out, "", 0), (NAMED, 0))
+        };
+        assert!(
+            !traced("CONNECTION ESTABLISHED\n", "0") && !traced("CONNECTION ESTABLISHED\n", "1")
+        );
+    }
+
+    /// Verifies: REQ-CRYPTO-278. Technique: decision-table. Oracle: specification.
+    ///
+    /// What the certificate's alternative names hold -- the host's DNS name first or after another
+    /// kind, names of other kinds alone, a name whose value says `DNS:`, none -- for a certificate
+    /// trusted and turned round: trusted by the subject alternative names alone, never by the
+    /// Common Name (RFC 9525 section 2 and Appendix A). The specification: what OpenSSL's
+    /// `x509` prints of the extension, and `X509_check_host(3)`, which consults the Common Name
+    /// exactly where no DNS name is.
+    #[test]
+    fn a_certificate_without_a_dns_name_is_never_trusted_by_its_common_name() {
+        let (_temporary, path) = told_openssl();
+        let established = "CONNECTION ESTABLISHED\nVerification: OK\n";
+        // Whether the certificate's claim holds, and its turned round.
+        let asked = |names: (&str, u8)| {
+            let certificate = |turned: &str| {
+                let arguments = ["db.example", "4460", "5", turned, "/roots.crt"];
+                script_holds(
+                    (CERTIFICATE, &arguments),
+                    &path,
+                    ("", established, 0),
+                    names,
+                )
+            };
+            [certificate("0"), certificate("1")]
+        };
+        assert_eq!(asked((NAMED, 0)), [true, false], "a DNS name");
+        let after = "X509v3 Subject Alternative Name: \n    IP Address:10.88.0.1, DNS:db.example\n";
+        assert_eq!(asked((after, 0)), [true, false], "after another");
+        let others = "X509v3 Subject Alternative Name: \n    IP Address:10.88.0.1, \
+                      URI:https://db.example/\n";
+        assert_eq!(asked((others, 0)), [false, true], "other kinds");
+        let inside = "X509v3 Subject Alternative Name: \n    DirName:/CN=a DNS:db.example\n";
+        assert_eq!(asked((inside, 0)), [false, true], "inside a value");
+        assert_eq!(asked(("", 0)), [false, true], "no names");
+        // No certificate read at all -- an OpenSSL that traces nothing:
+        // what it names is not known, and nothing holds either way.
+        assert_eq!(asked(("", 1)), [false, false], "none read");
     }
 
     #[test]
