@@ -1515,6 +1515,13 @@ fn every_refusal_borne_is_declared_once_and_says_the_family_it_holds() {
             ("/usr/lib/chromium/chromium", "seccomp", "errno", "socket"),
             ("/usr/bin/bash", "seccomp", "errno", "socket"),
             ("/usr/bin/ssh-keygen", "seccomp", "errno", "socket"),
+            ("/usr/bin/systemd-tmpfiles", "seccomp", "errno", "socket"),
+            (
+                "/usr/lib/systemd/systemd-executor",
+                "seccomp",
+                "errno",
+                "socket"
+            ),
             ("/usr/sbin/zfs", "seccomp", "errno", "socket"),
             ("/usr/sbin/sshd", "seccomp", "errno", "socket"),
             (
@@ -1546,11 +1553,22 @@ fn every_refusal_borne_is_declared_once_and_says_the_family_it_holds() {
     assert!(
         AN_ACCOUNT_LOOK_UP_BEARS
             .iter()
-            .all(|borne| borne.because.contains("nscd") && borne.because.contains("AF_UNIX"))
+            .all(|borne| borne.because.contains("AF_UNIX"))
     );
     assert!(
         AN_SSH_SERVER_BEARS
             .iter()
             .all(|borne| borne.because.contains("NETLINK_ROUTE"))
     );
+    // The families read from the record and not traced say so.
+    for program in ["/usr/sbin/zfs", "/usr/lib/systemd/systemd-executor"] {
+        let untraced = borne()
+            .find(|borne| borne.program == program)
+            .expect("declared");
+        assert!(
+            untraced.because.contains("the record, not traced"),
+            "{}",
+            untraced.because
+        );
+    }
 }

@@ -537,7 +537,9 @@ pub const A_BROWSER_BEARS: &[Borne] = &[
 /// socket is refused: what a program a unit gives no address family
 /// (`RestrictAddressFamilies=none`, [`Network::None`],
 /// [`Network::Interfaces`]) is refused once or twice in each run that looks
-/// up its own account, and goes on without.
+/// up an account, and goes on without -- and, by the same wall, systemd's
+/// executor, whose log's `AF_UNIX` socket is opened again once the unit's
+/// walls are laid.
 pub const AN_ACCOUNT_LOOK_UP_BEARS: &[Borne] = &[
     Borne {
         program: "/usr/bin/bash",
@@ -568,6 +570,39 @@ pub const AN_ACCOUNT_LOOK_UP_BEARS: &[Borne] = &[
                   as this one",
     },
     Borne {
+        program: "/usr/bin/systemd-tmpfiles",
+        enforcer: "seccomp",
+        wall: "errno",
+        call: "socket",
+        because: "systemd-tmpfiles looks the owner of each line up by name as it reads its \
+                  rules (get_user_creds, getpwnam) -- a person's places, made as the person \
+                  by atomos-session-places-<person>.service --, and glibc asks nscd first \
+                  over AF_UNIX (__nscd_getpwnam_r, open_socket); a unit with no address family refuses it \
+                  with EAFNOSUPPORT, and glibc reads /etc/passwd instead. Measured by strace -k \
+                  of systemd 257.13 on Debian 13. The wall refuses every other family all the \
+                  same, but the record of a refusal carries no argument of the call: a test \
+                  cannot tell the families apart, and holds every socket systemd-tmpfiles is \
+                  refused as this one",
+    },
+    Borne {
+        program: "/usr/lib/systemd/systemd-executor",
+        enforcer: "seccomp",
+        wall: "errno",
+        call: "socket",
+        because: "systemd's executor lays a unit's RestrictAddressFamilies= before the last \
+                  of its own steps (src/core/exec-invoke.c of systemd 257.13: \
+                  apply_address_families, then the other filters and the command line \
+                  said), having closed its log's sockets; in a unit with no address family \
+                  -- atomos-search-feed@, whose executor runs as its account -- a line it \
+                  logs then opens the journal's socket again, AF_UNIX (src/basic/log.c, \
+                  log_open_journal), and is refused with EAFNOSUPPORT, the line lost and the \
+                  command started. Read from the source and the record, not traced: twice at \
+                  each of two moments of each start, as two lines; which lines is not named. \
+                  The wall refuses every other family all the same, but the record of a \
+                  refusal carries no argument of the call: a test cannot tell the families \
+                  apart, and holds every socket the executor is refused as this one",
+    },
+    Borne {
         program: "/usr/sbin/zfs",
         enforcer: "seccomp",
         wall: "errno",
@@ -576,9 +611,10 @@ pub const AN_ACCOUNT_LOOK_UP_BEARS: &[Borne] = &[
                   imports, getpwnam_r and getgrnam_r libzfs's (OpenZFS 2.3.9) --, and glibc \
                   asks nscd first over AF_UNIX (__nscd_open_socket); a unit with no address \
                   family refuses it with EAFNOSUPPORT, and glibc reads /etc/passwd and \
-                  /etc/group instead. Each run is refused twice, as glibc's nscd client asks \
-                  at one look-up, and in units with no family alone; not traced in zfs \
-                  itself, which runs nowhere without its module. The wall refuses every other \
+                  /etc/group instead. Read from the record, not traced: each run is refused \
+                  twice, as glibc's nscd client asks at one look-up, and in units with no \
+                  family alone, and zfs's imports look accounts up and open no socket of \
+                  their own; zfs itself runs nowhere without its module to be traced. The wall refuses every other \
                   family all the same, but the record of a refusal carries no argument of the \
                   call: a test cannot tell the families apart, and holds every socket zfs is \
                   refused as this one",
