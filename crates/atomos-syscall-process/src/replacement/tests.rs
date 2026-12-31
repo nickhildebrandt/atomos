@@ -6,7 +6,8 @@
 //! the one way, a batch synced after, and what is said where the disk
 //! refuses.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
+use std::error::Error as _;
 use std::ffi::{OsStr, OsString};
 use std::fs::{self, File};
 use std::io::{self, Read as _, Seek as _, SeekFrom, Write as _};
@@ -1820,6 +1821,417 @@ fn a_move_across_directories_links_renames_within_and_leaves_no_moving_name() {
     let error = moved_across(&staged.join("gone"), &tree.join("file")).expect_err("refused");
     assert_eq!(error.kind(), io::ErrorKind::NotFound);
     assert_eq!(names(&tree), ["file", "link"]);
+}
+
+/// The call of a replacement the class test fails, and how.
+#[derive(Debug, Clone, Copy)]
+struct Fault {
+    /// Which call fails, counted from 1 in the order they are asked.
+    at: usize,
+    /// What it answers.
+    errno: Errno,
+    /// Whether every call after it fails alike: a disk full or gone for
+    /// good, rather than once.
+    persists: bool,
+}
+
+thread_local! {
+    /// The fault [`INJECTING`] makes for this thread's test, where it
+    /// makes one.
+    static FAULT: Cell<Option<Fault>> = const { Cell::new(None) };
+    /// The calls [`INJECTING`] was asked since the fault was set.
+    static ASKED: Cell<usize> = const { Cell::new(0) };
+    /// The call the fault was met at, where it was met.
+    static MET: Cell<Option<&'static str>> = const { Cell::new(None) };
+    /// The kernel [`INJECTING`] asks where it fails nothing: the file
+    /// system the test's replacement lies on.
+    static BENEATH: Cell<Kernel> = const { Cell::new(GIVING) };
+}
+
+/// The next call, `call`, counted, and failed where [`FAULT`] says.
+fn asked(call: &'static str) -> Result<(), Errno> {
+    let count = ASKED.get() + 1;
+    ASKED.set(count);
+    match FAULT.get() {
+        Some(fault) if count == fault.at => {
+            MET.set(Some(call));
+            Err(fault.errno)
+        }
+        Some(fault) if fault.persists && count > fault.at => Err(fault.errno),
+        _ => Ok(()),
+    }
+}
+
+/// A kernel whose every call is counted, and failed where [`FAULT`]
+/// says; one not failed is asked of [`BENEATH`].
+const INJECTING: Kernel = Kernel {
+    unnamed: |directory, mode| {
+        asked("open(O_TMPFILE)")?;
+        (BENEATH.get().unnamed)(directory, mode)
+    },
+    descriptors: KERNEL.descriptors,
+    renamed: |from_at, from, to_at, to, flags| {
+        asked(if flags & libc::RENAME_NOREPLACE == 0 {
+            "renameat2"
+        } else {
+            "renameat2(RENAME_NOREPLACE)"
+        })?;
+        (BENEATH.get().renamed)(from_at, from, to_at, to, flags)
+    },
+    unlinked: |at, path, flags| {
+        asked("unlinkat")?;
+        (BENEATH.get().unlinked)(at, path, flags)
+    },
+    synced: |file| {
+        asked(if file.metadata()?.is_dir() {
+            "fsync(directory)"
+        } else {
+            "fsync(file)"
+        })?;
+        (BENEATH.get().synced)(file)
+    },
+    synced_whole: |directory| {
+        asked("syncfs")?;
+        (BENEATH.get().synced_whole)(directory)
+    },
+    file_system: |directory| {
+        asked("fstatfs")?;
+        (BENEATH.get().file_system)(directory)
+    },
+    owned: |file, user, group| {
+        asked("fchown")?;
+        (BENEATH.get().owned)(file, user, group)
+    },
+};
+
+/// The kernel, answering the owner's call as it answers a writer that
+/// may give files away, without giving the file away: the call reached
+/// by a test that does not run as root.
+const GIVING: Kernel = Kernel {
+    owned: |_, _, _| Ok(()),
+    ..KERNEL
+};
+
+/// The file systems the class test's replacements lie on, each by how it
+/// stages, names and syncs: unnamed files; none, which stages under a
+/// name of its own; none and no `RENAME_NOREPLACE` either, which names by
+/// the fallback (NFS, 9p); FAT, which syncs the file again under its name;
+/// and FUSE, which names by the fallback and syncs each file of a batch.
+const LYING_ON: [(&str, Kernel); 5] = [
+    ("unnamed files", GIVING),
+    (
+        "no unnamed files",
+        Kernel {
+            unnamed: WITHOUT_UNNAMED_FILES.unnamed,
+            ..GIVING
+        },
+    ),
+    (
+        "no RENAME_NOREPLACE",
+        Kernel {
+            unnamed: WITHOUT_NOREPLACE.unnamed,
+            renamed: WITHOUT_NOREPLACE.renamed,
+            ..GIVING
+        },
+    ),
+    (
+        "FAT",
+        Kernel {
+            unnamed: WITHOUT_UNNAMED_FILES.unnamed,
+            file_system: |_| Ok(MSDOS_SUPER_MAGIC),
+            ..GIVING
+        },
+    ),
+    (
+        "FUSE",
+        Kernel {
+            unnamed: WITHOUT_NOREPLACE.unnamed,
+            renamed: WITHOUT_NOREPLACE.renamed,
+            file_system: |_| Ok(FUSE_SUPER_MAGIC),
+            ..GIVING
+        },
+    ),
+];
+
+/// What the class test's replacements in `directory` are given: a mode
+/// the umask would change, and the directory's user with a group the file
+/// is not made with, so that the owner's call and the mode's are each
+/// made.
+fn given(directory: &Path) -> Result<Attributes, io::Error> {
+    let status = fs::metadata(directory)?;
+    Ok(Attributes {
+        permissions: Permissions::Exactly(0o640),
+        owner: Owner::Of {
+            user: status.uid(),
+            group: status.gid().wrapping_add(1),
+        },
+    })
+}
+
+/// `content` written into `file` -- its first half, the write asked of
+/// [`INJECTING`] as a call of its own, and the rest -- so that a write
+/// failed leaves a file cut short.
+fn written_through(mut file: &File, content: &[u8]) -> Result<(), io::Error> {
+    let (first, rest) = content.split_at(content.len() / 2);
+    file.write_all(first)?;
+    asked("write")?;
+    file.write_all(rest)
+}
+
+/// `content` put at `target` through [`INJECTING`]: by itself, or as one
+/// of a batch, whose replacement a taken name hands back and which is
+/// then dropped.
+fn replaced_through(
+    target: &Path,
+    content: &[u8],
+    existing: Existing,
+    batched: bool,
+) -> Result<(), io::Error> {
+    let given = given(directory_of(target))?;
+    if !batched {
+        let replacement = staged(target, given, existing, INJECTING)?;
+        written_through(replacement.file(), content)?;
+        return replacement.commit();
+    }
+    let directory = File::open(directory_of(target))?;
+    let name = target.file_name().unwrap_or_default();
+    let mut batch = Batch::asking(INJECTING);
+    let replacement =
+        batch.replacement_in(directory.as_fd(), name, (given, existing), STAGING_PREFIX)?;
+    written_through(replacement.file(), content)?;
+    let synced = batch.synced()?;
+    match replacement.commit_in(&synced, name) {
+        Ok(()) => Ok(()),
+        Err(Uncommitted::Taken(replacement)) => {
+            drop(replacement);
+            Err(io::ErrorKind::AlreadyExists.into())
+        }
+        Err(Uncommitted::Failed(error)) => Err(error),
+    }
+}
+
+/// Whether `error` or a cause under it is the kernel's `errno`.
+fn carries(error: &io::Error, errno: Errno) -> bool {
+    let raw = Some(errno.raw_os_error());
+    let mut cause: Option<&(dyn std::error::Error + 'static)> = error.source();
+    let mut found = error.raw_os_error() == raw;
+    while let Some(inner) = cause {
+        found |= inner
+            .downcast_ref::<io::Error>()
+            .is_some_and(|inner| inner.raw_os_error() == raw);
+        cause = inner.source();
+    }
+    found
+}
+
+/// The most calls of one replacement the class test fails in turn: one
+/// that still meets its failure past it asks without end. The bound is
+/// some three times the nine calls of the longest case, one of a batch on
+/// FUSE.
+const CALLS_BOUND: usize = 32;
+
+/// The old content of the class test's target.
+const OLD: &[u8] = b"the old content, whole";
+
+/// The new content the class test's replacement writes.
+const NEW: &[u8] = b"the new content, whole, and longer than the old";
+
+/// The content of the replacement after it, the failure lifted.
+const NEXT: &[u8] = b"the next replacement's";
+
+/// One case of the class test.
+#[derive(Debug, Clone, Copy)]
+struct Case {
+    /// What the failed call answers.
+    errno: Errno,
+    /// Whether every call after it fails alike.
+    persists: bool,
+    /// Whether the target holds an old content.
+    old: bool,
+    /// What happens to a file at the target's name.
+    existing: Existing,
+    /// Whether the replacement is one of a batch.
+    batched: bool,
+}
+
+/// Every case of the class test on one file system.
+fn cases() -> impl Iterator<Item = Case> {
+    [Errno::NOSPC, Errno::IO].into_iter().flat_map(|errno| {
+        [false, true].into_iter().flat_map(move |persists| {
+            [true, false].into_iter().flat_map(move |old| {
+                [Existing::Replaced, Existing::Refused]
+                    .into_iter()
+                    .flat_map(move |existing| {
+                        [false, true].map(move |batched| Case {
+                            errno,
+                            persists,
+                            old,
+                            existing,
+                            batched,
+                        })
+                    })
+            })
+        })
+    })
+}
+
+/// The names in `directory` but the class test's target's, each taken
+/// away so that the next call failed starts from the target alone.
+fn others_cleared(directory: &Path) -> Vec<OsString> {
+    let others: Vec<OsString> = names(directory)
+        .into_iter()
+        .filter(|name| name != "kept")
+        .collect();
+    for name in &others {
+        fs::remove_file(directory.join(name)).expect("cleared");
+    }
+    others
+}
+
+/// The class test's `case` run in `directory` with its `at`-th call
+/// failed: what is wrong after it, and the call the failure was met at,
+/// where it was.
+fn failed_at(
+    directory: &Path,
+    at: usize,
+    Case {
+        errno,
+        persists,
+        old,
+        existing,
+        batched,
+    }: Case,
+) -> (Vec<String>, Option<&'static str>) {
+    let target = directory.join("kept");
+    if old {
+        fs::write(&target, OLD).expect("the old content");
+    } else if target.exists() {
+        fs::remove_file(&target).expect("no target");
+    }
+    FAULT.set(Some(Fault {
+        at,
+        errno,
+        persists,
+    }));
+    ASKED.set(0);
+    MET.set(None);
+    let result = replaced_through(&target, NEW, existing, batched);
+    FAULT.set(None);
+    let met = MET.take();
+    let held = fs::read(&target).ok();
+    let shown = held.as_deref().map(String::from_utf8_lossy);
+    let mut wrong = Vec::new();
+    match (&result, met) {
+        (Ok(()), Some(call)) => wrong.push(format!("{call} failed, and the commit succeeded")),
+        (Ok(()), None) => {
+            if held.as_deref() != Some(NEW) {
+                wrong.push(format!("committed, the target {shown:?}"));
+            }
+        }
+        (Err(error), met) => {
+            // The new content where the commit says it is in place, else
+            // the target as it was.
+            let in_place = Unflushed::is(error);
+            let expected = if in_place {
+                Some(NEW)
+            } else {
+                old.then_some(OLD)
+            };
+            if held.as_deref() != expected {
+                wrong.push(format!(
+                    "{error:?} (in place: {in_place}), the target {shown:?}"
+                ));
+            }
+            let taken = existing == Existing::Refused
+                && old
+                && error.kind() == io::ErrorKind::AlreadyExists;
+            match met {
+                Some(call) if !carries(error, errno) => {
+                    wrong.push(format!("{call} failed, said as {error:?}"));
+                }
+                None if !taken => wrong.push(format!("failed with nothing failed: {error:?}")),
+                _ => {}
+            }
+        }
+    }
+    // The new content, wherever it is in place, has its mode.
+    let mode = fs::metadata(&target)
+        .map(|status| status.mode() & 0o7777)
+        .ok();
+    if held.as_deref() == Some(NEW) && mode != Some(0o640) {
+        wrong.push(format!("the new content of mode {mode:?}"));
+    }
+    let left = others_cleared(directory);
+    if !left.is_empty() {
+        wrong.push(format!("left in the directory: {left:?}"));
+    }
+    match replaced_through(&target, NEXT, Existing::Replaced, batched) {
+        Ok(()) if fs::read(&target).ok().as_deref() == Some(NEXT) => {}
+        next => wrong.push(format!("the next replacement: {next:?}")),
+    }
+    let left = others_cleared(directory);
+    if !left.is_empty() {
+        wrong.push(format!("left after the next: {left:?}"));
+    }
+    (wrong, met)
+}
+
+/// Verifies: REQ-FILE-4, REQ-FILE-1. Technique: fault-injection -- each
+/// call of the replacement's [`Kernel`] seam and the content's write
+/// failed in turn, the n-th for n = 1, 2, ... until a replacement runs
+/// whole without meeting the failure (bounded by [`CALLS_BOUND`]): once,
+/// and from then on; `ENOSPC` and `EIO`; on each file system of
+/// [`LYING_ON`], the fallback of one without `RENAME_NOREPLACE` and the
+/// calls after it among them; over an old target and none; replaced and
+/// refused; by itself and batched. The calls outside the seam -- the named
+/// staging's `openat(2)`, the `linkat(2)` of an unnamed file and of the
+/// fallback, the `unlinkat(2)` of a dropped replacement's own name, and
+/// `fchmod(2)` and `fstat(2)` -- are failed by the N-th system call layer
+/// of the writers' tests (roadmap M0.702). Oracle: specification -- after
+/// each, the failure lifted: the target as it was, or the new content
+/// whole, with its mode, where the commit succeeded or says it in place
+/// ([`Unflushed`]); the error carrying what the kernel answered; no name
+/// of the replacement's own in the directory; the next replacement whole,
+/// leaving nothing; and every call of the seam failed. Escape: ESC-54.
+#[test]
+fn a_replacement_failed_at_any_call_leaves_the_target_whole_and_nothing_of_its_own() {
+    let mut wrong: Vec<String> = Vec::new();
+    let mut failed = std::collections::BTreeSet::new();
+    for (lying_on, beneath) in LYING_ON {
+        BENEATH.set(beneath);
+        for case in cases() {
+            let directory = scratch();
+            let ended =
+                (1..=CALLS_BOUND).find(|&at| {
+                    let (faults, met) = failed_at(directory.path(), at, case);
+                    wrong.extend(faults.into_iter().map(|fault| {
+                        format!("{lying_on}, {case:?}, call {at} ({met:?}): {fault}")
+                    }));
+                    failed.extend(met);
+                    met.is_none()
+                });
+            if ended.is_none() {
+                wrong.push(format!("{lying_on}, {case:?}: met at call {CALLS_BOUND}"));
+            }
+        }
+    }
+    BENEATH.set(GIVING);
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    assert_eq!(
+        failed.into_iter().collect::<Vec<_>>(),
+        [
+            "fchown",
+            "fstatfs",
+            "fsync(directory)",
+            "fsync(file)",
+            "open(O_TMPFILE)",
+            "renameat2",
+            "renameat2(RENAME_NOREPLACE)",
+            "syncfs",
+            "unlinkat",
+            "write",
+        ]
+    );
 }
 
 proptest! {
