@@ -1080,7 +1080,8 @@ it 0 with the exit enum.
 
 `cargo xtask` -- the CI's driver and every task of the repository, decision
 0200 -- follows this standard too (roadmap M3.221): its tree is declared as
-data in `atomos_ci::task::grammar`, read by `atomos-arguments`, and held by
+data in `atomos_task_grammar`, a crate of its own beside the driver (decision
+0200, amended 2026-12-31), read by `atomos-arguments`, and held by
 the same checks, `atomos_conformance::command_line::CHECKS`, which every
 program hands its tree and its own closed lists (`atomos_ci::task::standard`).
 `atomos-manual-build`, which links the product's parts the driver does not,
