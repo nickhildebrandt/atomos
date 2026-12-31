@@ -248,7 +248,7 @@ pub(crate) fn made_with(
             .context("opening the vault with the new key")?;
         crate::register::pended(logging.as_ref())?;
         put_in_place(project, (&original, changed), &sealed)?;
-        Ok((record, sealed.replacement(), logging))
+        Ok((record, sealed.replacements(), logging))
     })();
     let (record, written, logging) =
         taken_back(taken_back(done, (file, HELD_KEY)), (sheet, HELD_SHEET))?;
@@ -834,15 +834,13 @@ fn put_in_place(
     (original, changed): (&str, String),
     sealed: &vault::Prepared<'_>,
 ) -> Result<(), Error> {
-    let files = [
-        Replacement {
-            path: project.to_owned(),
-            before: Some(original.to_owned()),
-            after: Some(changed),
-            mode: READABLE,
-        },
-        sealed.replacement(),
-    ];
+    let mut files = vec![Replacement {
+        path: project.to_owned(),
+        before: Some(original.to_owned()),
+        after: Some(changed),
+        mode: READABLE,
+    }];
+    files.extend(sealed.replacements());
     applied(&files, MAKING)
 }
 

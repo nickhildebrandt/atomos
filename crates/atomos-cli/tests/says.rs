@@ -486,6 +486,10 @@ const UNATTENDED: &[&[&str]] = &[
     &["admin", "add", "gw.atomos.yaml", "anna", "--recovery"],
     &["vault", "verify", "gw.atomos.yaml"],
     &["vault", "show", "gw.atomos.yaml", "entry", "--reveal"],
+    // Each ends at the project, a machine of no project: a vault is put
+    // back from, and kept as, what a project's computer wrote last.
+    &["vault", "restore", "-p", "gw.atomos.yaml"],
+    &["vault", "accept", "-p", "gw.atomos.yaml"],
     // Each ends at the project, a machine of no project: a key is made,
     // replaced and retired for a project.
     &["key", "create", "recovery", "-p", "gw.atomos.yaml"],
