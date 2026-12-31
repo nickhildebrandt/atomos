@@ -183,6 +183,16 @@ const TESTS: &[common::Named] = &[
          standing while they wait for their packages",
         on_a_slow_line,
     ),
+    (
+        "a build packs its modules' container images beside its steps, records their digests \
+         and bills, and the next, in a run, takes them from the cache",
+        containers_packed,
+    ),
+    (
+        "a build from a record is refused where it packs a container image the record names \
+         otherwise, or not at all",
+        containers_held_to_the_record,
+    ),
 ];
 
 fn main() -> ExitCode {
@@ -258,6 +268,13 @@ struct Building {
     /// ([`atomos_engine::actions`]), each action in its turn: a run of it
     /// alone.
     in_a_run: bool,
+    /// The base layer the container images are packed on, where the build
+    /// packs [`Packing`]'s: none, and it packs none.
+    service_base: Option<atomos_oci::image::Layer>,
+    /// The container images, each a name and a manifest's digest, of the
+    /// record this build is built from (Q-328) -- a record of its own plan
+    /// that installed nothing -- or none, for a build from no record.
+    from_record: Option<Vec<(String, String)>>,
 }
 
 impl Building {
@@ -282,6 +299,8 @@ impl Building {
             limit: LIMIT,
             fetcher: None,
             in_a_run: false,
+            service_base: None,
+            from_record: None,
         }
     }
 }
@@ -327,6 +346,39 @@ impl Module for Keyring {
     }
 }
 
+/// The container image [`Packing`] packs: atomos-pools as its program, run
+/// as user and group 65532.
+const SERVICE: atomos_modulekit::module::Packs = atomos_modulekit::module::Packs {
+    name: "service",
+    program: &atomos_programs::POOLS,
+    arguments: &["--serve"],
+    user: std::num::NonZeroU32::new(65532).expect("not nought"),
+    group: 65532,
+};
+
+/// A module that packs a container image of atomos's own service
+/// ([`SERVICE`]), for every configuration -- built where the build is given
+/// a base to pack it on.
+struct Packing;
+
+impl Module for Packing {
+    fn id(&self) -> atomos_modulekit::module::ModuleId {
+        atomos_modulekit::module::ModuleId::new("packing")
+    }
+
+    fn images(&self) -> &'static [atomos_modulekit::module::Packs] {
+        &[SERVICE]
+    }
+
+    fn packs(
+        &self,
+        _: &atomos_config::schema::Config,
+        _: &atomos_modulekit::module::Packs,
+    ) -> bool {
+        true
+    }
+}
+
 /// The builder these builds record: a commit of a changed tree, built by
 /// a toolchain of its own.
 fn builder() -> atomos_engine::manifest::Builder {
@@ -353,16 +405,84 @@ fn a_run_of_one() -> (
     (run, atomos_engine::actions::Expectations::default())
 }
 
-/// Every program the configuration's modules run, as `program`: it needs
-/// nothing to start.
+/// Every program the configuration's modules run or pack into a container
+/// image, as `program`: it needs nothing to start.
 fn every_program_as(
     registry: &atomos_modulekit::registry::Registry,
     config: &atomos_config::schema::Config,
     program: &[u8],
 ) -> deliver::Programs {
-    (registry.runs(config).into_iter())
-        .map(|run| (run.program.name.to_owned(), program.to_vec()))
+    let runs = registry.runs(config).into_iter().map(|run| run.program);
+    let packs = registry
+        .images(config)
+        .into_iter()
+        .map(|image| image.program);
+    (runs.chain(packs))
+        .map(|row| (row.name.to_owned(), program.to_vec()))
         .collect()
+}
+
+/// `prepared`, fetching by `fetcher` where there is one, and from a record
+/// of its own plan of `config` naming the container images `from` where
+/// there is one: an earlier build's that installed nothing, by every
+/// step's key and the variable it was read with.
+fn taken_as(
+    prepared: build::Prepared,
+    fetcher: Option<atomos_oci::fetch::Fetcher>,
+    from: Option<Vec<(String, String)>>,
+    config: &atomos_config::schema::Config,
+) -> build::Prepared {
+    let prepared = match fetcher {
+        Some(fetcher) => prepared.fetching(fetcher),
+        None => prepared,
+    };
+    let Some(containers) = from else {
+        return prepared;
+    };
+    let configuration = config.name.value.to_string();
+    let steps = (prepared.plan().steps.iter())
+        .map(|planned| atomos_engine::recorded::Step {
+            module: planned.module.word().to_owned(),
+            summary: planned.step.summary.clone(),
+            key: planned.key.to_string(),
+            outcome: atomos_engine::miss::Outcome::Ran(atomos_engine::miss::Miss::FirstBuild),
+            recipes: Vec::new(),
+        })
+        .collect();
+    let recorded = atomos_engine::recorded::Recorded {
+        atomos: env!("CARGO_PKG_VERSION").to_owned(),
+        commit: None,
+        toolchain: None,
+        configuration: configuration.clone(),
+        archive: None,
+        variables: vec![site()],
+        steps,
+        packages: Vec::new(),
+        expected: atomos_engine::actions::Expectations::default(),
+        containers,
+    };
+    prepared
+        .from_record(recorded, &configuration, &[site()])
+        .unwrap_or_else(|refused| panic!("{}", atomos_error::said(&refused)))
+}
+
+/// The sandbox of a whole build in `work`, its packages kept there, each
+/// step's programs measured as `atomos build` measures them (roadmap
+/// M15.107).
+fn measured_in(
+    work: &Path,
+) -> (
+    Sandbox,
+    std::sync::Arc<atomos_engine::accounting::Accounting>,
+) {
+    Sandbox::with_helper(
+        work.join("sandbox"),
+        work.join("packages"),
+        std::env::current_exe().expect("this binary"),
+        SENTINEL,
+    )
+    .expect("a sandbox of its own")
+    .measured()
 }
 
 /// One whole build in `work`, on `cache` and with the sandbox's packages
@@ -391,18 +511,12 @@ fn a_whole_build(work: &Path, cache: &Cache, asked: Building) -> Outcome {
     }
     modules.push(Box::new(Writes { id: "marks", after }));
     modules.push(Box::new(Keyring));
+    if asked.service_base.is_some() {
+        modules.push(Box::new(Packing));
+    }
     let registry = common::registry(modules, &["installs"]);
     let sources = Sources::new(work);
-    // Each step's programs measured as `atomos build` measures them
-    // (roadmap M15.107).
-    let (sandbox, accounting) = Sandbox::with_helper(
-        work.join("sandbox"),
-        work.join("packages"),
-        std::env::current_exe().expect("this binary"),
-        SENTINEL,
-    )
-    .expect("a sandbox of its own")
-    .measured();
+    let (sandbox, accounting) = measured_in(work);
     let material = material::Material::produced(
         &material::Material::wanted(&config),
         &material::Given::new(),
@@ -420,10 +534,7 @@ fn a_whole_build(work: &Path, cache: &Cache, asked: Building) -> Outcome {
             named: [("debian".to_owned(), asked.root)].into(),
             country: None,
         });
-    let prepared = match asked.fetcher {
-        Some(fetcher) => prepared.fetching(fetcher),
-        None => prepared,
-    };
+    let prepared = taken_as(prepared, asked.fetcher, asked.from_record, &config);
     let stages = prepared.stages(&config).names().to_vec();
     let keys = (prepared.plan().steps.iter()).map(|planned| planned.key.to_string());
     let keys = keys.collect();
@@ -460,6 +571,7 @@ fn a_whole_build(work: &Path, cache: &Cache, asked: Building) -> Outcome {
             ends: None,
             accounting: &accounting,
             beside,
+            service_base: asked.service_base.as_ref(),
         },
         &mut Files(written),
     );
@@ -1974,5 +2086,131 @@ fn on_a_slow_line(work: &Path) {
         holds(built).iter().any(|(name, _, _)| name == "busybox"),
         "{:?}",
         holds(built)
+    );
+}
+
+/// Verifies: REQ-CONTAINER-5, REQ-BUILD-468, REQ-CONTAINER-105. Technique:
+/// scenario, a build and the build after it, alone and in a run. Oracle:
+/// specification -- the images packed beside the steps from the program
+/// handed and the base, their digests and their bills in the record and
+/// their layout a file the build wrote, and an unchanged input packing
+/// nothing the second time.
+fn containers_packed(work: &Path) {
+    let served = Served::start(&fixtures());
+    let (cache, lock) = empty_cache(work);
+    let base = || {
+        atomos_oci::image::Layer::of(&[atomos_oci::layer::Present {
+            path: "usr".to_owned(),
+            kind: atomos_oci::layer::Kind::Directory,
+            mode: 0o755,
+            uid: 0,
+            gid: 0,
+            xattrs: std::collections::BTreeMap::new(),
+        }])
+        .expect("a base layer")
+    };
+    let packing = |in_a_run| Building {
+        service_base: Some(base()),
+        in_a_run,
+        ..Building::of(served.root(), lock.clone())
+    };
+    let first = a_whole_build(work, &cache, packing(false));
+    let first = finished(&first);
+    let packed = first.containers.as_ref().expect("the images packed");
+    assert_eq!(packed.made, atomos_modulekit::facility::Made::Built);
+    let recorded = first.manifest.containers.as_ref().expect("recorded");
+    assert_eq!(recorded.base, base().digest().to_string());
+    let [image] = &recorded.images[..] else {
+        panic!("one image");
+    };
+    assert_eq!(image.name, "service");
+    assert_eq!(
+        image.manifest,
+        packed.archive.images[0].manifest.to_string()
+    );
+    assert_eq!(
+        image.program.files[0].sha256,
+        atomos_hexadecimal::encode(atomos_cryptography::digest::content(&common::init()))
+    );
+    // A bill of its own, named in the record by its bytes' SHA-256.
+    let bill = atomos_engine::sbom::container(&first.manifest, image);
+    assert_eq!(
+        image.bill,
+        atomos_hexadecimal::encode(atomos_cryptography::digest::content(bill.as_bytes()))
+    );
+    // Its layout a file the build wrote, by its SHA-256.
+    let layout = (first.outputs.iter())
+        .find(|output| output.format == build::CONTAINERS)
+        .expect("the layout among the files");
+    assert_eq!(
+        layout.sha256,
+        atomos_hexadecimal::encode(atomos_cryptography::digest::content(&packed.archive.bytes))
+    );
+    // The next build, in a run, takes them from the cache: the same images.
+    let again = a_whole_build(work, &cache, packing(true));
+    let again = finished(&again);
+    let kept = again.containers.as_ref().expect("the images");
+    assert_eq!(kept.made, atomos_modulekit::facility::Made::Kept);
+    assert_eq!(kept.archive, packed.archive);
+    // The same images by every digest; their bills, made of each build's
+    // own record, differ by when each was made.
+    let images = |built: &Built| {
+        (built.manifest.containers.iter())
+            .flat_map(|containers| &containers.images)
+            .map(|image| {
+                (
+                    image.name.clone(),
+                    image.manifest.clone(),
+                    image.layers.clone(),
+                )
+            })
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(images(again), images(first));
+}
+
+/// Verifies: REQ-CONTAINER-104. Technique: fault injection, a build from a
+/// record naming another digest of its image, and one naming none. Oracle:
+/// specification (Q-328) -- a build from a record is held to the container
+/// images the record names: one packed otherwise, or not named at all, is
+/// refused, naming the image, before the image is made.
+fn containers_held_to_the_record(work: &Path) {
+    let served = Served::start(&fixtures());
+    let (cache, lock) = empty_cache(work);
+    let base = atomos_oci::image::Layer::of(&[atomos_oci::layer::Present {
+        path: "usr".to_owned(),
+        kind: atomos_oci::layer::Kind::Directory,
+        mode: 0o755,
+        uid: 0,
+        gid: 0,
+        xattrs: std::collections::BTreeMap::new(),
+    }])
+    .expect("a base layer");
+    // A build that installs nothing, as the record's did: its record names
+    // no archive's state, and the images are held to it after the steps.
+    let building = |containers| Building {
+        names: None,
+        service_base: Some(base.clone()),
+        from_record: Some(containers),
+        ..Building::of(served.root(), lock.clone())
+    };
+    let other = format!("sha256:{}", "00".repeat(32));
+    let refused = |containers| {
+        let outcome = a_whole_build(work, &cache, building(containers));
+        match outcome.built {
+            Err(build::Error::Recorded(refusal)) => atomos_error::said(&refusal),
+            built => panic!("not refused by the record: {:?}", built.err()),
+        }
+    };
+    let said = refused(vec![("service".to_owned(), other.clone())]);
+    assert!(
+        said.starts_with("not as recorded: the container image service is sha256:")
+            && said.ends_with(&format!("and the record names {other}")),
+        "{said}"
+    );
+    let said = refused(Vec::new());
+    assert!(
+        said.contains("the container image service was packed, and the record names it not there"),
+        "{said}"
     );
 }

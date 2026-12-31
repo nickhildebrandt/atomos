@@ -4,11 +4,15 @@
 //!
 //! No root starts from one any more -- an image's and a build environment's
 //! are laid from Debian's packages (Q-375, Q-400). What stays is what a
-//! foreign image needs, taken by digest only, and a container image atomos
-//! makes (Q-377): what the reference names is asked of its registry on every
-//! build (§13, Q-260), with a `HEAD` a registry does not count as a pull; what
-//! that names is addressed by digest and kept like a layer, so a build that
-//! already holds it fetches nothing; every blob is held to its digest.
+//! foreign image needs, taken by digest only, to be called by the pinning
+//! of the lock list (roadmap M5.35, 47-imagedigests) and by its tests
+//! alone until then; a container image atomos makes of its
+//! own programs is written by [`atomos_oci::image`] and fetched from
+//! nowhere (roadmap M15.27). What the reference names is asked of its
+//! registry on every build (§13, Q-260), with a `HEAD` a registry does not
+//! count as a pull; what that names is addressed by digest and kept like a
+//! layer, so a build that already holds it fetches nothing; every blob is
+//! held to its digest.
 
 use std::collections::BTreeMap;
 

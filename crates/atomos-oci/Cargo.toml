@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "Fetching container images by digest from their registries (Q-377), and the one fetch scheduler every file a build takes from the network goes through (PF-3): the one place with network load (§14). No image starts from a base image (Q-375, Q-400)"
+description = "Fetching container images by digest from their registries (Q-377), and the one fetch scheduler every file a build takes from the network goes through (PF-3): the one place with network load (§14); and writing atomos's own service images, an ordered list of layers on atomos's own base layer (Q-401, D-20261225-0911). No system image starts from a base image (Q-375, Q-400)"
 
 [package.metadata.atomos]
 domain = "build"
@@ -15,8 +15,9 @@ domain = "build"
 kind = "own"
 
 [dependencies]
-# A member's kind, as atomos's own tar names it, and the tar writer the
-# tests make layers with (decision 0135).
+# A member's kind, as atomos's own tar names it, the checked name of
+# every member of a layer atomos writes, and the tar writer atomos's own
+# images' layers and layouts are written with (decision 0135).
 atomos-archive = { workspace = true }
 # Layers arrive as gzip-compressed tar, decoded by the one bounded decoder
 # (roadmap M4.80): Debian's zlib, which every tool on the machine trusts,
@@ -33,7 +34,8 @@ atomos-archive-read = { workspace = true }
 # the cache's own lock, which a collection takes part in: one holder of a
 # file's names, the scheduler or the collection, never both.
 atomos-cache = { workspace = true }
-# Every blob is held to its SHA-256 digest: the policy's (decision 0074);
+# Every blob is held to its SHA-256 digest, and every blob atomos writes
+# named by it: the policy's (decision 0074);
 # and the registry a test stands for, its TLS server as the policy says
 # one speaks, under a certificate of its own.
 atomos-cryptography = { workspace = true }

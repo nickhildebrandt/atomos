@@ -59,6 +59,13 @@ pub struct Manifest {
     pub image: Image,
     /// Every file the build wrote, one per format (Q-085).
     pub outputs: Vec<Output>,
+    /// The container images of atomos's own services the build packed
+    /// (roadmap M15.27): each by its digests and the program it was packed
+    /// from, their layout the file `outputs` names `containers` -- the lock
+    /// list's container digests (Q-328), which a build from the record is
+    /// held to ([`crate::recorded`]). None for a build that packed none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub containers: Option<Containers>,
     /// The Debian release its root was laid from, by its codename:
     /// [`atomos_config::debian::RELEASE`], trixie, the release whose number
     /// the image's `/etc/debian_version` says (the file `base-files` writes;
@@ -354,6 +361,70 @@ pub struct Output {
     pub bytes: u64,
     /// Its SHA-256: what `sha256sum` says of the file.
     pub sha256: String,
+}
+
+/// The container images of atomos's own services a build packed into one
+/// image layout (roadmap M15.27; decision 0371 points 1 and 8).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Containers {
+    /// The release's base layer every image is packed on, by its digest
+    /// (roadmap M15.132).
+    pub base: String,
+    /// Each image, in the layout's order.
+    pub images: Vec<Container>,
+}
+
+/// One container image a build packed, by what names it and what it was
+/// packed from.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Container {
+    /// Its reference name in the layout's index.
+    pub name: String,
+    /// Its manifest's digest, `sha256:` and the hash: what names the image.
+    pub manifest: String,
+    /// Its configuration's digest.
+    pub configuration: String,
+    /// Its layers' digests, the base first.
+    pub layers: Vec<String>,
+    /// The program it was packed from: its one file by its place in the
+    /// image and the SHA-256 of its bytes, and the crates it is built from.
+    pub program: Laid,
+    /// Its bill of materials (decision 0046), by the SHA-256 of the bytes
+    /// [`crate::sbom::container`] makes of it: filled once made from the
+    /// rest of the record ([`Manifest::writing`]).
+    pub bill: String,
+}
+
+impl Containers {
+    /// The images `packed` holds, each program with the crates `lists`
+    /// names it built from.
+    #[must_use]
+    pub fn of(packed: &crate::containers::Packed, lists: &crate::sbom::crates::Lists) -> Self {
+        let images = (packed.archive.images.iter())
+            .zip(packed.images.iter().zip(&packed.programs))
+            .map(|(image, (declared, sha256))| Container {
+                name: image.name.clone(),
+                manifest: image.manifest.to_string(),
+                configuration: image.configuration.to_string(),
+                layers: image.layers.iter().map(ToString::to_string).collect(),
+                program: Laid {
+                    name: declared.program.name.to_owned(),
+                    kind: Kind::Program,
+                    part: None,
+                    files: vec![LaidFile {
+                        path: declared.program.path.trim_start_matches('/').to_owned(),
+                        sha256: sha256.clone(),
+                    }],
+                    crates: lists.get(declared.program.name).cloned(),
+                },
+                bill: String::new(),
+            })
+            .collect();
+        Self {
+            base: packed.base.to_string(),
+            images,
+        }
+    }
 }
 
 /// What a build knew about the archive (Q-079).
@@ -703,7 +774,8 @@ pub struct Written {
 pub const BILL_OF_MATERIALS: &str = "bill-of-materials";
 
 /// The SHA-256 of each bill of materials the record `text` names as its
-/// build wrote it ([`Manifest::documents`]), as the record writes it: what
+/// build wrote it -- the image's ([`Manifest::documents`]) and each
+/// container image's ([`Container::bill`]) -- as the record writes it: what
 /// a bill is read as atomos's by, and only by (roadmap M4.105). A record
 /// that names none names none.
 ///
@@ -716,6 +788,8 @@ pub fn bills_written(text: &[u8]) -> Result<Vec<String>, atomos_json::Error> {
     struct Record {
         #[serde(default)]
         documents: Vec<Document>,
+        #[serde(default)]
+        containers: Option<Images>,
     }
     /// A document it names.
     #[derive(Deserialize)]
@@ -723,11 +797,22 @@ pub fn bills_written(text: &[u8]) -> Result<Vec<String>, atomos_json::Error> {
         document: String,
         sha256: String,
     }
-    Ok(atomos_json::from_slice::<Record>(text)?
-        .documents
-        .into_iter()
+    /// The container images it names.
+    #[derive(Deserialize)]
+    struct Images {
+        images: Vec<Image>,
+    }
+    /// A container image, by its bill.
+    #[derive(Deserialize)]
+    struct Image {
+        bill: String,
+    }
+    let record = atomos_json::from_slice::<Record>(text)?;
+    let images = (record.containers.into_iter()).flat_map(|containers| containers.images);
+    Ok((record.documents.into_iter())
         .filter(|written| written.document == BILL_OF_MATERIALS)
         .map(|written| written.sha256)
+        .chain(images.map(|image| image.bill))
         .collect())
 }
 
@@ -788,6 +873,17 @@ impl Manifest {
             document: BILL_OF_MATERIALS,
             sha256: digest(bill.as_bytes()),
         }];
+        // Each container image's bill, of which nothing of a bill goes in,
+        // as whoever writes the bill of this record makes it.
+        let bills: Vec<String> = (self.containers.iter())
+            .flat_map(|containers| &containers.images)
+            .map(|image| digest(crate::sbom::container(&self, image).as_bytes()))
+            .collect();
+        if let Some(containers) = &mut self.containers {
+            for (image, bill) in containers.images.iter_mut().zip(bills) {
+                image.bill = bill;
+            }
+        }
         self
     }
 
@@ -836,6 +932,7 @@ impl Manifest {
                 .map_or_else(String::new, |declared| declared.lines()),
             image,
             outputs,
+            containers: None,
             release: String::new(),
             archive: None,
             variables: Vec::new(),

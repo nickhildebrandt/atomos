@@ -46,6 +46,9 @@ use crate::manifest::{self, Copied, Laid, Manifest};
 /// The `bom-ref` of the image, which the document describes.
 const IMAGE: &str = "image";
 
+/// The `bom-ref` of the base layer a container image is packed on.
+const BASE_LAYER: &str = "base-layer";
+
 /// The property naming the commit atomos was built from (decision 0068):
 /// of the `atomos` that built the image, and of each of its programs the
 /// image holds. CycloneDX has no field of its own for a revision.
@@ -165,6 +168,65 @@ pub fn cyclonedx(record: &Manifest) -> String {
         services: Some(services(record)),
         dependencies,
         formulation,
+        ..Document::new(metadata, components)
+    }
+    .written()
+}
+
+/// The bill of materials of one container image of atomos's own the
+/// build `record` describes packed (decision 0046; roadmap M15.27), as
+/// JSON: the image, by the SHA-256 of its manifest; the program it runs,
+/// as [`cyclonedx`] names a program atomos laid, with the crates it is
+/// built from; and the base layer it is packed on, by its digest (roadmap
+/// M15.132) -- what the base holds is the base's own bill's to say. Made
+/// from the record and nothing else, its serial number from the image's
+/// manifest; nothing of `image`'s bill goes into it.
+#[must_use]
+pub fn container(record: &Manifest, image: &manifest::Container) -> String {
+    let hex = |digest: &str| digest.trim_start_matches("sha256:").to_owned();
+    let manifest = hex(&image.manifest);
+    let program = format!("program-{}", identifier(&image.program.name));
+    let base = record
+        .containers
+        .as_ref()
+        .map_or_else(String::new, |containers| hex(&containers.base));
+    let components = vec![
+        own(&program, &image.program, record),
+        Component {
+            reference: Some(BASE_LAYER.to_owned()),
+            supplier: Some(Entity::named("atomos")),
+            hashes: sha256(&base),
+            ..Component::new(Kind::File, "the release's base layer")
+        },
+    ];
+    let dependencies = vec![Dependency {
+        reference: IMAGE.to_owned(),
+        depends_on: vec![BASE_LAYER.to_owned(), program],
+    }];
+    let tool = Component {
+        version: Some(record.atomos.to_owned()),
+        properties: committed(record),
+        ..Component::new(Kind::Application, "atomos")
+    };
+    let metadata = Metadata {
+        timestamp: Some(record.built.clone()),
+        lifecycles: vec![Lifecycle::Phase {
+            phase: "build".to_owned(),
+        }],
+        tools: Some(Tools {
+            components: vec![tool],
+        }),
+        component: Some(Component {
+            reference: Some(IMAGE.to_owned()),
+            supplier: Some(Entity::named("atomos")),
+            hashes: sha256(&manifest),
+            ..Component::new(Kind::Container, image.name.clone())
+        }),
+        ..Metadata::default()
+    };
+    Document {
+        serial_number: Some(serial_number(&manifest, &[])),
+        dependencies,
         ..Document::new(metadata, components)
     }
     .written()
@@ -629,6 +691,84 @@ mod tests {
                 "{flow:?}"
             );
         }
+    }
+
+    /// Verifies: REQ-CONTAINER-105. Technique: specification-based, one
+    /// image of a record. Oracle: specification -- CycloneDX's container
+    /// component, named by the image's manifest digest, made of the
+    /// program packed and the release's base layer, each by its SHA-256,
+    /// and the record naming the bill by the SHA-256 of its bytes among the
+    /// bills it names as its build's (roadmap M4.105).
+    #[test]
+    fn a_container_image_s_bill_names_its_program_and_its_base_layer() {
+        use atomos_concordance::Kind;
+
+        use crate::manifest::{Container, Containers, Laid, LaidFile};
+
+        let image = Container {
+            name: "pools".to_owned(),
+            manifest: format!("sha256:{}", "ab".repeat(32)),
+            configuration: format!("sha256:{}", "ef".repeat(32)),
+            layers: vec![format!("sha256:{}", "cd".repeat(32))],
+            program: Laid {
+                name: "atomos-pools".to_owned(),
+                kind: Kind::Program,
+                part: None,
+                files: vec![LaidFile {
+                    path: "usr/bin/atomos-pools".to_owned(),
+                    sha256: "01".repeat(32),
+                }],
+                crates: None,
+            },
+            bill: String::new(),
+        };
+        let mut record = crate::manifest::tests::a_record();
+        record.containers = Some(Containers {
+            base: format!("sha256:{}", "cd".repeat(32)),
+            images: vec![image.clone()],
+        });
+        let record = record.writing();
+        let bill = super::container(&record, &image);
+        let named = record
+            .containers
+            .as_ref()
+            .map(|containers| &containers.images[0].bill);
+        assert_eq!(named, Some(&crate::manifest::digest(bill.as_bytes())));
+        // Read as atomos's by the record's naming it, beside the image's.
+        let written = crate::manifest::bills_written(record.json().as_bytes()).expect("a record");
+        assert_eq!(written.len(), 2);
+        assert_eq!(written[1], crate::manifest::digest(bill.as_bytes()));
+        let read: atomos_json::Value = atomos_json::from_str(&bill).expect("JSON");
+        let component = &read["metadata"]["component"];
+        assert_eq!(component["type"], "container");
+        assert_eq!(component["name"], "pools");
+        assert_eq!(component["hashes"][0]["content"], "ab".repeat(32).as_str());
+        let components = read["components"].as_array().expect("components");
+        let hashed: Vec<(&str, &str)> = (components.iter())
+            .map(|component| {
+                (
+                    component["bom-ref"].as_str().unwrap_or_default(),
+                    component["hashes"][0]["content"]
+                        .as_str()
+                        .unwrap_or_default(),
+                )
+            })
+            .collect();
+        let (program, base) = ("01".repeat(32), "cd".repeat(32));
+        assert_eq!(
+            hashed,
+            [
+                ("program-atomos-pools", program.as_str()),
+                (super::BASE_LAYER, base.as_str())
+            ]
+        );
+        assert_eq!(
+            read["dependencies"],
+            atomos_json::json!([{
+                "ref": super::IMAGE,
+                "dependsOn": [super::BASE_LAYER, "program-atomos-pools"],
+            }])
+        );
     }
 
     #[test]

@@ -220,6 +220,178 @@ fn a_key_two_machines_share_is_taken_by_one_and_landed_for_the_other() {
     );
 }
 
+/// Verifies: REQ-CONTAINER-5. Technique: specification-based, one machine.
+/// Oracle: the scheduler's dependency order -- an action beside the chain
+/// requires none of it, so the list starts it with the first step, and the
+/// two run at once within the run's cores.
+#[test]
+fn an_action_beside_the_chain_runs_while_its_first_step_runs() {
+    let run = Run::new(
+        1,
+        Budget {
+            cores: 2,
+            memory_bytes: 1 << 40,
+        },
+    );
+    let seat = run.seat(0);
+    seat.said(Said {
+        beside: vec![(Some("images".to_owned()), UNKNOWN)],
+        ..said(&["a", "b"], UNKNOWN)
+    });
+    let Turn::Take(step) = seat.turn(0) else {
+        panic!("the first step is the machine's to take");
+    };
+    // Taken while the first step's lease is held: started beside it, not
+    // after it.
+    let Turn::Take(images) = seat.turn_beside(0) else {
+        panic!("the images are the machine's to take");
+    };
+    images.ended(false);
+    step.ended(false);
+    let Turn::Take(second) = seat.turn(1) else {
+        panic!("the second step is the machine's to take");
+    };
+    second.ended(false);
+    seat.ended();
+}
+
+/// Verifies: REQ-CONTAINER-5. Technique: boundary, one core. Oracle:
+/// specification -- as a build takes them: the images packed on a thread
+/// of their own beside the steps, which the machine waits for before its
+/// image's actions; the images start before any step, so the one core is
+/// never held by an action whose machine waits for them.
+#[test]
+fn on_one_core_an_action_beside_the_chain_comes_before_the_steps() {
+    let run = Run::new(
+        1,
+        Budget {
+            cores: 1,
+            memory_bytes: 1 << 40,
+        },
+    );
+    let seat = run.seat(0);
+    seat.said(Said {
+        beside: vec![(Some("images".to_owned()), UNKNOWN)],
+        ..said(&["a", "verdict"], UNKNOWN)
+    });
+    let order = Mutex::new(Vec::new());
+    std::thread::scope(|threads| {
+        let packing = threads.spawn(|| {
+            let Turn::Take(images) = seat.turn_beside(0) else {
+                panic!("the images are the machine's to take");
+            };
+            order.lock().expect("held by nobody else").push("images");
+            images.ended(false);
+        });
+        let Turn::Take(step) = seat.turn(0) else {
+            panic!("the step is the machine's to take");
+        };
+        order.lock().expect("held by nobody else").push("a");
+        step.ended(false);
+        packing.join().expect("the images packed");
+        let Turn::Take(verdict) = seat.turn(1) else {
+            panic!("the verdict is the machine's to take");
+        };
+        order.lock().expect("held by nobody else").push("verdict");
+        verdict.ended(false);
+    });
+    seat.ended();
+    assert_eq!(
+        order.into_inner().expect("held by nobody else"),
+        ["images", "a", "verdict"]
+    );
+}
+
+/// Verifies: REQ-CONTAINER-5. Technique: boundary, the memory for one tree.
+/// Oracle: specification -- an action beside a chain holds no tree, so it
+/// starts while the memory a machine's tree needs is another's.
+#[test]
+fn an_action_beside_the_chain_holds_no_tree_and_waits_for_none() {
+    let budget = Budget {
+        cores: 4,
+        memory_bytes: 100,
+    };
+    let run = Run::new(2, budget);
+    let (first, second) = (run.seat(0), run.seat(1));
+    let tree = |keys: &[&str], beside: &[&str]| Said {
+        tree_bytes: 100,
+        beside: (beside.iter())
+            .map(|key| (Some((*key).to_owned()), UNKNOWN))
+            .collect(),
+        ..said(keys, UNKNOWN)
+    };
+    let holding = std::sync::Barrier::new(2);
+    let packed = AtomicBool::new(false);
+    std::thread::scope(|threads| {
+        threads.spawn(|| {
+            first.said(tree(&["a"], &[]));
+            let Turn::Take(step) = first.turn(0) else {
+                panic!("the first machine's step is its to take");
+            };
+            // Its tree holds all the memory now, until the second machine's
+            // images are packed.
+            holding.wait();
+            holding.wait();
+            step.ended(false);
+            first.ended();
+        });
+        threads.spawn(|| {
+            second.said(tree(&["b"], &["images"]));
+            holding.wait();
+            let Turn::Take(images) = second.turn_beside(0) else {
+                panic!("the images are the second machine's to take");
+            };
+            packed.store(true, Ordering::Relaxed);
+            images.ended(false);
+            holding.wait();
+            let Turn::Take(step) = second.turn(0) else {
+                panic!("the second machine's step is its to take");
+            };
+            step.ended(false);
+            second.ended();
+        });
+    });
+    assert!(packed.into_inner());
+}
+
+/// Verifies: REQ-CONTAINER-5. Technique: partition, a key two machines
+/// share. Oracle: specification -- one node per key: the images two
+/// machines pack alike are taken by one and landed for the other.
+#[test]
+fn an_action_beside_two_chains_under_one_key_is_taken_once() {
+    let run = Run::new(2, PLENTY);
+    let seats = [run.seat(0), run.seat(1)];
+    let taken = AtomicU64::new(0);
+    std::thread::scope(|threads| {
+        for (machine, seat) in seats.iter().enumerate() {
+            let taken = &taken;
+            threads.spawn(move || {
+                let own = format!("{machine}");
+                seat.said(Said {
+                    beside: vec![(Some("images".to_owned()), UNKNOWN)],
+                    ..said(&[&own], UNKNOWN)
+                });
+                match seat.turn_beside(0) {
+                    Turn::Take(images) => {
+                        taken.fetch_add(1, Ordering::Relaxed);
+                        images.ended(false);
+                    }
+                    Turn::Landed { .. } => {}
+                    Turn::Stopped => panic!("nothing failed"),
+                }
+                let Turn::Take(step) = seat.turn(0) else {
+                    panic!("each machine's own step is its own");
+                };
+                step.ended(false);
+            });
+        }
+    });
+    for seat in seats {
+        seat.ended();
+    }
+    assert_eq!(taken.into_inner(), 1);
+}
+
 /// Verifies: REQ-BUILD-742. Technique: boundary. Oracle: specification.
 ///
 /// Expected memory one byte past the budget: given all the memory, never refused.
@@ -427,6 +599,7 @@ fn a_key_after_an_action_no_other_machine_shares_is_shared_by_none() {
         actions: vec![(None, UNKNOWN), (Some("after".to_owned()), UNKNOWN)],
         tree_bytes: 600,
         packed: Some(1),
+        beside: Vec::new(),
     };
     let taken = ran(&[machine.clone(), machine], PLENTY, &Watch::of(PLENTY));
     for (at, actions) in taken.iter().enumerate() {
@@ -498,6 +671,7 @@ fn machines() -> impl Strategy<Value = Vec<Said>> {
                     actions,
                     tree_bytes,
                     packed,
+                    beside: Vec::new(),
                 }
             })
             .collect()
@@ -535,6 +709,7 @@ fn eight_machines_under_memory_for_two_trees_hold_two_at_most() {
             ],
             tree_bytes: 400,
             packed: Some(2),
+            beside: Vec::new(),
         })
         .collect();
     let watch = Watch::of(budget);

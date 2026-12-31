@@ -2,9 +2,11 @@
 
 //! What is inside a layer, as data.
 //!
-//! A layer is a gzip-compressed tar, and applying several of them in order is
-//! what makes a root filesystem. This module reads one and hands back what it
-//! contains; it writes nothing, so what a caller does with the ownership, the
+//! A layer is a tar, gzip-compressed as registries serve it ([`read`]) or as
+//! it is, as atomos writes its own ([`read_tar`]; [`crate::image`] writes
+//! them), and applying several of them in order is what makes a root
+//! filesystem. This module reads one and hands back what it contains; it
+//! writes nothing, so what a caller does with the ownership, the
 //! modes and the extended attributes is the caller's decision rather than a
 //! decision hidden in an unpacker.
 //!
@@ -268,6 +270,44 @@ pub fn read(compressed: &[u8], allowance: &mut Allowance) -> Result<Vec<Entry>, 
     Ok(entries)
 }
 
+/// Read one layer that is a tar as it is, uncompressed
+/// (`application/vnd.oci.image.layer.v1.tar`) -- the form atomos writes its
+/// own images' layers in ([`crate::image`]) -- out of what the image may
+/// still unpack to.
+///
+/// # Errors
+///
+/// As [`read`]: [`Error`], naming the path where the layer contains
+/// something that cannot be carried, and [`Error::TooLarge`] when it takes
+/// the image past its allowance.
+pub fn read_tar(tar: &[u8], allowance: &mut Allowance) -> Result<Vec<Entry>, Error> {
+    tar_read(tar, allowance, true)
+}
+
+/// [`read_tar`] by the headers alone: every entry as it reads it, but each
+/// file's contents left unread and empty -- what a layer lays where, not
+/// what it lays there -- held to the same bounds, its count, its names'
+/// lengths and depths, and out of what the image may still unpack to.
+///
+/// # Errors
+///
+/// As [`read_tar`].
+pub fn read_tar_headers(tar: &[u8], allowance: &mut Allowance) -> Result<Vec<Entry>, Error> {
+    tar_read(tar, allowance, false)
+}
+
+/// The entries of `tar`, each file's contents among them where `contents`
+/// asks them, counted against `allowance`.
+fn tar_read(tar: &[u8], allowance: &mut Allowance, contents: bool) -> Result<Vec<Entry>, Error> {
+    let size = tar.len() as u64;
+    if size > allowance.left {
+        return Err(Error::TooLarge);
+    }
+    let read = entries(tar, contents)?;
+    allowance.left -= size;
+    Ok(read)
+}
+
 /// [`read`], refusing a layer whose tar passes `ceiling` bytes, and saying
 /// how many it was.
 ///
@@ -288,7 +328,7 @@ fn within_ceiling(compressed: &[u8], ceiling: u64) -> Result<(Vec<Entry>, u64), 
         DECODED_AT_ONCE,
         Decoder::new(Gzip::default(), compressed, bounds),
     );
-    let read = entries(&mut stream).and_then(|out| {
+    let read = entries(&mut stream, true).and_then(|out| {
         // What follows the archive's end counts too: the ceiling is on the
         // whole stream.
         std::io::copy(&mut stream, &mut std::io::sink()).map_err(tar::Error::Read)?;
@@ -304,8 +344,9 @@ fn within_ceiling(compressed: &[u8], ceiling: u64) -> Result<(Vec<Entry>, u64), 
     Ok((read?, decoder.expanded()))
 }
 
-/// The entries of a tar, as they come.
-fn entries(bytes: impl Read) -> Result<Vec<Entry>, Error> {
+/// The entries of a tar, as they come: each file with its contents where
+/// `contents` asks them, and else empty, its contents skipped unread.
+fn entries(bytes: impl Read, contents: bool) -> Result<Vec<Entry>, Error> {
     let mut out = Vec::new();
     // A pax header or a long name of a megabyte at most: a name is at most
     // `PATH_MAX`, and no header of extended attributes a root filesystem
@@ -338,7 +379,10 @@ fn entries(bytes: impl Read) -> Result<Vec<Entry>, Error> {
             TarKind::HardLink => Kind::HardLink(normalised(&member.link, "link's target")?),
             // A sparse file is refused with the kinds below: its holes would
             // be zeros the ceiling never counted.
-            TarKind::Regular if !member.sparse => Kind::File(archive.contents(u64::MAX)?),
+            TarKind::Regular if !member.sparse && contents => {
+                Kind::File(archive.contents(u64::MAX)?)
+            }
+            TarKind::Regular if !member.sparse => Kind::File(Vec::new()),
             // A PAX header for one entry never arrives here: the reader applies
             // it to the entry that follows and hands that one over. A global
             // one does arrive, and is refused by name.
@@ -612,7 +656,7 @@ mod tests {
     use atomos_archive_encoder::{Encoder, Encoding};
     use atomos_archive_methods::Gzip;
 
-    use super::{Allowance, Error, read, within_ceiling};
+    use super::{Allowance, Error, read, read_tar, read_tar_headers, within_ceiling};
 
     /// What a few kilobytes of gzip can say: two thousand zeros.
     fn zeros() -> Vec<u8> {
@@ -645,6 +689,70 @@ mod tests {
         assert_eq!(allowance.left, 1000);
         assert!(matches!(
             read(&zeros(), &mut allowance),
+            Err(Error::TooLarge)
+        ));
+    }
+
+    /// Verifies: REQ-CONTAINER-70. Technique: boundary, a tar as large as
+    /// what is left and one byte more. Oracle: specification -- the tar of
+    /// an image atomos wrote counts against what one image may unpack to,
+    /// as a fetched layer's does.
+    #[test]
+    fn a_tar_counts_against_what_the_image_may_unpack_to() {
+        // Two thousand zeros: an empty tar and the padding after it.
+        let tar = [0u8; 2000];
+        let mut allowance = Allowance {
+            left: 3999,
+            fetching: 0,
+        };
+        assert_eq!(read_tar(&tar, &mut allowance).expect("the first fits"), []);
+        assert_eq!(allowance.left, 1999);
+        assert!(matches!(
+            read_tar(&tar, &mut allowance),
+            Err(Error::TooLarge)
+        ));
+        assert_eq!(allowance.left, 1999, "nothing counted of a tar refused");
+    }
+
+    /// Verifies: REQ-CONTAINER-70, REQ-CONTAINER-106. Technique: partition,
+    /// a file, a directory and a link, read whole and by the headers alone.
+    /// Oracle: the entries read whole -- the same paths, kinds, modes and
+    /// owners, each file's contents alone left out -- and the same bound
+    /// counted.
+    #[test]
+    fn a_tar_read_by_its_headers_is_its_entries_without_their_contents() {
+        use atomos_archive::tar::{Format, Header, Writer};
+
+        use super::{Entry, Kind};
+
+        let mut writer = Writer::new(Vec::new(), Format::Pax);
+        let put = |writer: &mut Writer<Vec<u8>>, header: Header<'_>, contents: &[u8]| {
+            writer.put(&header, &mut { contents }).expect("in memory");
+        };
+        put(&mut writer, Header::directory(b"usr/"), b"");
+        put(&mut writer, Header::file(b"usr/a", 5), b"bytes");
+        put(&mut writer, Header::symlink(b"usr/b", b"a"), b"");
+        let tar = writer.finish().expect("in memory");
+        let (mut whole, mut headers) = (Allowance::whole(), Allowance::whole());
+        let read = read_tar(&tar, &mut whole).expect("a tar");
+        let headed = read_tar_headers(&tar, &mut headers).expect("a tar");
+        let mut emptied = read;
+        for entry in &mut emptied {
+            if let Entry::Present(present) = entry
+                && let Kind::File(contents) = &mut present.kind
+            {
+                assert_eq!(contents, b"bytes");
+                contents.clear();
+            }
+        }
+        assert_eq!(headed, emptied);
+        assert_eq!(headers.left, whole.left);
+        let mut none = Allowance {
+            left: 0,
+            fetching: 0,
+        };
+        assert!(matches!(
+            read_tar_headers(&tar, &mut none),
             Err(Error::TooLarge)
         ));
     }
