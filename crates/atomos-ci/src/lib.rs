@@ -160,6 +160,7 @@ pub mod hardware;
 pub mod history;
 pub mod inputs;
 pub mod job_places;
+pub mod job_units;
 pub mod json;
 pub mod judge;
 pub mod judging;

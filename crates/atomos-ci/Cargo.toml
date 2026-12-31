@@ -148,6 +148,11 @@ atomos-toolchain-file = { workspace = true }
 # leaf of thiserror, so that the driver still builds while the product
 # does not.
 atomos-tsv = { workspace = true }
+# The CI's scheduled jobs' units written from the one typed form of a
+# systemd unit and its one rendering (roadmap M3.340, M0.707): a leaf on the
+# place type of its refusals alone, so that the driver still builds while
+# the product does not.
+atomos-unit-file = { workspace = true }
 # The address the bench's archive is asked for, read by the one reader of
 # URI references (RFC 3986): a pure leaf of thiserror, so that the driver
 # still builds while the product does not.
