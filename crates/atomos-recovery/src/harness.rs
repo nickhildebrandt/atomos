@@ -5,7 +5,8 @@
 //! any 24 words, under a kind's header and a language's, as a ceremony
 //! writes them, so that the reader is reached behind its check -- the kind's
 //! byte, a correction and the key. Behind the feature `harness`, which no
-//! program enables, as `atomos-archive-read`'s.
+//! build root of the main workspace turns on (`fuzzing-only`, C-CRYPTO-3),
+//! as `atomos-archive-read`'s.
 
 use crate::check::{self, DATA, WORDS};
 use crate::{Kind, Language};

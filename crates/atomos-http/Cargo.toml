@@ -10,6 +10,10 @@ description = "HTTP/1.1's messages (RFC 9112) read and written without any input
 
 [package.metadata.atomos]
 domain = "foundation"
+# The features only the fuzz targets may turn on: no build root of the
+# main workspace turns one on, which the `deps` stage's rule C-CRYPTO-3
+# holds over what cargo resolves.
+fuzzing-only = ["harness"]
 
 [package.metadata.atomos.origin]
 kind = "adopted"
