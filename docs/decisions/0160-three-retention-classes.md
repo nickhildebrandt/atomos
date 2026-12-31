@@ -1,8 +1,13 @@
 # 0160 -- Three retention classes, and no consumer outlives its class
 
-**Date:** 2026-12-20 · **Status:** accepted 2026-12-15 by the owner's voice
-(about 23:40 to 23:50, gap-audit question Q10), recorded 2026-12-20 by the
-reconciliation of that day (R-03); not built (roadmap M7.51) ·
+**Date:** 2026-12-20 · **Status:** amended; accepted 2026-12-15 by the
+owner's voice (about 23:40 to 23:50, gap-audit question Q10), recorded
+2026-12-20 by the reconciliation of that day (R-03); built 2026-12-23 by
+roadmap M7.51; amended 2026-12-31 by the privacy concept
+([below](#amendment-of-2026-12-31-start-points-the-deleted-person-and-a-persons-own-logs)) ·
+**Amended by:** [0445](0445-one-privacy-concept-every-kind-of-data-about-a-person-declared-once.md)
+(each class a start point; the period `after_deletion`; a person's own
+program logs personal detail; an acknowledgement above the European range) ·
 **Amends:** [decision 0089](0089-dns-threat-feeds.md)'s refusal lines kept
 for the journal's ninety days, [Q-136](../QUESTIONS.md#settled)'s ninety
 days as the one figure for everything the journal holds · **Q-row:** Q-562 ·
@@ -177,3 +182,44 @@ record:
   class. Not built by M7.51: today the hub keeps a journal's copy for the
   backup's `keep`. Its carrier is M3.180, which settles the backup's
   `keep`.
+
+## Amendment of 2026-12-31: start points, the deleted person, and a person's own logs
+
+By [decision 0445](0445-one-privacy-concept-every-kind-of-data-about-a-person-declared-once.md)
+§3 (the privacy concept; the coordinator's ruling D-20261229-2306 on the
+study privacyconcept's points, and the answers named below), built by
+roadmap M7.117:
+
+- **Each class's period runs from a start point**, declared with each kind
+  (ISO/IEC 27555's and DIN 66398's deletion classes, as the study read
+  them): `recorded`, from when the item was written, this record's meaning
+  until now; `event_ended`, from when its event ended, as an incident's hold
+  already works; and `deleted`, from the day a person's account is deleted,
+  never from the day it is deactivated. The classes stay three; a start
+  point is no class, and "a new class needs a decision of its own" stands.
+- **The period `after_deletion`** runs from `deleted`: 30 days by default,
+  a period of this record's `retention` block like the three others, which a
+  project may change, above 30 days only with the acknowledgement below
+  (D-20261229-2343-5 as the coordinator amended it on 2026-12-30, his reading
+  of the owner's D-20261229-2343-4, told to him); a site may write it
+  shorter, never longer (D-20261229-2152-14, the owner's: retention is set
+  per project). The kinds that take it are the person's own content -- her
+  home, synchronised settings, personal drive folder, consent table, network
+  profiles and caches. Never her account's pseudonymous number, which stays
+  and is never given again; and never her name where a record must be kept
+  by law or by its owner's rule: there the name stays for that record's own
+  period, and nowhere else (D-20261229-2343-5; GDPR Art. 5(1)(e), 17(3)).
+  In backups her data age out with the backup's `keep`, and every restore
+  applies the erasure before anything is given back.
+- **A person's own program logs** (`user-<uid>.journal`, the journal's
+  files per person, Q-557) are personal detail, 7 days by default, as
+  evening item 7.5's answer (b) classes an application's logs; the rest of
+  the journal stays security evidence (D-20261229-2306). This is a forensic
+  trade-off, stated: a person's own programs' lines older than a week are
+  gone, while what security needs about her -- logins, elevations, access
+  decisions -- stays in the system journal for the evidence's period.
+- **An acknowledgement above the European range**: `personal_detail` or
+  `after_deletion` above 30 days, or `security_evidence` above 365 days, is
+  a warning the project acknowledges with its reason, in Q-585's form (the
+  French authority's six months to a year for access logs, the BSI's 90
+  days) (D-20261229-2306).

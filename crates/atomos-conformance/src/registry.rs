@@ -58,10 +58,13 @@ use crate::{CHANGE_RULES, RULES};
 /// §5d rule 27's, a journal entry an instance of a message of the
 /// journal's catalogue (C-HELPERS-2), which atomos-journal's types and
 /// Clippy's `disallowed-methods` hold by construction (decision 0256 as
-/// amended 2026-12-25); and §12's, a value a reader keeps from signed or
+/// amended 2026-12-25); §12's, a value a reader keeps from signed or
 /// peer input bounded where it is taken or kept per authority (C-KEPT-1),
 /// which each site's state-based property and review hold -- what a value
-/// is kept from is no form a rule of the tree reads.
+/// is kept from is no form a rule of the tree reads; and §12d's, every
+/// store of data about a person naming its `DataKind` (C-PRIVACY-1,
+/// decision 0445 §2), held by review until roadmap M7.117's conformance
+/// rule and image check hold it and its id moves to [`crate::RULES`].
 pub(crate) const STATED: &[&str] = &[
     "C-COMPOSITION-1",
     "C-COMPOSITION-2",
@@ -84,6 +87,7 @@ pub(crate) const STATED: &[&str] = &[
     "C-RECIPES-3",
     "C-HELPERS-2",
     "C-KEPT-1",
+    "C-PRIVACY-1",
 ];
 
 /// The ids of the registry: the rules over one tree, the rules over a
