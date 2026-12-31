@@ -31,7 +31,7 @@ fn exercise(data: &[u8]) {
         name: "atomos".to_owned(),
     };
     let mut answer = Requests::default()
-        .framed(Sets::of(&table).expect("a name"), 0)
+        .framed(&Sets::of(&table).expect("a name"), 0)
         .answer();
     let mut read: Vec<Read> = Vec::new();
     if answer.read(data, |message| read.push(message)).is_ok() {
@@ -48,7 +48,7 @@ fn exercise(data: &[u8]) {
         }
     }
     let mut answer = Requests::default()
-        .framed(SetElements::of(&table, "listed").expect("names"), 0)
+        .framed(&SetElements::of(&table, "listed").expect("names"), 0)
         .answer();
     let mut lists: Vec<Elements> = Vec::new();
     if answer.read(data, |message| lists.push(message)).is_err() {

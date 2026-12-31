@@ -1271,7 +1271,7 @@ fn a_route_made_has_a_server_waiting_after_a_failure_asked_without_its_wait() {
     // A local route says no way: the wait stands.
     atomos_syscall::net::send(
         &announcing,
-        &super::routes::tests::announced(super::routes::tests::made(super::routes::tests::LOCAL)),
+        &super::routes::tests::announced(&super::routes::tests::made(super::routes::tests::LOCAL)),
     )
     .expect("announced");
     let mut journal = Recording::default();
@@ -1289,7 +1289,7 @@ fn a_route_made_has_a_server_waiting_after_a_failure_asked_without_its_wait() {
     synchroniser.servers[0].standing = Standing::Waiting(begun + LAST_RETRY);
     atomos_syscall::net::send(
         &announcing,
-        &super::routes::tests::announced(super::routes::tests::made(
+        &super::routes::tests::announced(&super::routes::tests::made(
             atomos_netlink::route::UNICAST,
         )),
     )
@@ -1320,7 +1320,7 @@ fn a_route_made_has_a_server_waiting_after_a_failure_asked_without_its_wait() {
     let first = synchroniser.routed;
     atomos_syscall::net::send(
         &announcing,
-        &super::routes::tests::announced(super::routes::tests::made(
+        &super::routes::tests::announced(&super::routes::tests::made(
             atomos_netlink::route::UNICAST,
         )),
     )
@@ -1339,7 +1339,7 @@ fn a_route_made_has_a_server_waiting_after_a_failure_asked_without_its_wait() {
     synchroniser.servers[0].standing = Standing::Waiting(Instant::now() + LAST_RETRY);
     atomos_syscall::net::send(
         &announcing,
-        &super::routes::tests::announced(super::routes::tests::made(
+        &super::routes::tests::announced(&super::routes::tests::made(
             atomos_netlink::route::UNICAST,
         )),
     )
@@ -1361,7 +1361,7 @@ fn a_route_made_has_a_server_waiting_after_a_failure_asked_without_its_wait() {
     };
     atomos_syscall::net::send(
         &announcing,
-        &super::routes::tests::announced(super::routes::tests::made(
+        &super::routes::tests::announced(&super::routes::tests::made(
             atomos_netlink::route::UNICAST,
         )),
     )

@@ -23,7 +23,7 @@ use atomos_netlink::diagnostics::{Asked, Diagnostics, KernelSocket};
 /// request, each dump in turn -- the seeds' messages answer them.
 fn exercise(data: &[u8]) {
     for asked in Asked::EVERY {
-        let mut answer = Requests::default().framed(asked.request(), 0).answer();
+        let mut answer = Requests::default().framed(&asked.request(), 0).answer();
         let mut found = Vec::new();
         if answer
             .read(data, |message: Diagnostics| {

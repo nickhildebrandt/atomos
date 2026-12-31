@@ -926,8 +926,6 @@ dependencies = [
  "atomos-syscall-process",
  "atomos-uri",
  "atomos-version",
- "netlink-packet-core",
- "netlink-packet-route",
  "thiserror",
 ]
 
@@ -1175,7 +1173,6 @@ dependencies = [
  "atomos-uri",
  "atomos-version",
  "jiff",
- "netlink-packet-core",
  "thiserror",
 ]
 
@@ -1588,7 +1585,6 @@ dependencies = [
  "bytes",
  "http",
  "jiff",
- "netlink-packet-route",
  "serde",
  "syn 3.0.10",
 ]
@@ -2317,8 +2313,6 @@ dependencies = [
  "atomos-ip-address",
  "atomos-network-plan",
  "atomos-secret",
- "netlink-packet-core",
- "netlink-packet-route",
  "thiserror",
 ]
 
@@ -2354,8 +2348,6 @@ dependencies = [
  "atomos-uri",
  "atomos-varlink",
  "atomos-version",
- "netlink-packet-core",
- "netlink-packet-route",
  "serde",
  "thiserror",
 ]
@@ -3816,8 +3808,6 @@ dependencies = [
  "atomos-uri",
  "atomos-version",
  "jiff",
- "netlink-packet-core",
- "netlink-packet-route",
  "proptest",
  "tempfile",
  "thiserror",
@@ -5071,25 +5061,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "netlink-packet-core"
-version = "0.9.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2d6e2daf9a8c2e21302714706860a0e6be02e03d17294ecc66b354ea7d4059dd"
-
-[[package]]
-name = "netlink-packet-route"
-version = "0.34.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d3c407d8e95c0128ee5729728482a369f3ba9a0d9ba8335c20949a8d8989cf6b"
-dependencies = [
- "bitflags",
- "libc",
- "log",
- "netlink-packet-core",
- "zerocopy",
-]
-
-[[package]]
 name = "num-derive"
 version = "0.4.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5961,26 +5932,6 @@ dependencies = [
  "quote",
  "syn 3.0.10",
  "synstructure",
-]
-
-[[package]]
-name = "zerocopy"
-version = "0.8.66"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "cba8a86aee14fc8cc6c208af60854b3d4ab7185a9a369a12c648faa2716ff42a"
-dependencies = [
- "zerocopy-derive",
-]
-
-[[package]]
-name = "zerocopy-derive"
-version = "0.8.66"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f89bca3b96ceb3cfcb4572790402f977442270d252b9a8504ebc258760c55f94"
-dependencies = [
- "proc-macro2",
- "quote",
- "syn 2.0.119",
 ]
 
 [[package]]

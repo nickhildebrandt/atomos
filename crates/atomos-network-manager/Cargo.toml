@@ -117,10 +117,6 @@ atomos-varlink = { workspace = true }
 # What the program says to `--version`, as every atomos program says it
 # (decision 0068), and which version wrote the model it keeps.
 atomos-version = { workspace = true }
-# The route netlink family's messages, the reconciler's writes built in
-# them (decision 0121); the socket is atomos-syscall's.
-netlink-packet-core = { workspace = true }
-netlink-packet-route = { workspace = true }
 # The model's objects, as the interface carries them and the
 # file-descriptor store keeps them (decision 0136).
 serde = { features = ["derive"], workspace = true }
