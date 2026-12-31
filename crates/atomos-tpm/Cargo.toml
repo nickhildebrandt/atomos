@@ -52,6 +52,10 @@ serde = { features = ["derive"], workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# The tests' own TPM, `swtpm` on the loopback (`tpm::Device::Emulator`):
+# a feature for the tests alone, which no program is built with
+# (C-CRYPTO-3's `testing-only`).
+atomos-cryptography = { features = ["tpm-emulator"], workspace = true }
 # The policy of PCR 11 the build signs, which the moment's first step is
 # held to.
 atomos-image = { workspace = true }

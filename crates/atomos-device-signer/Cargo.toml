@@ -57,6 +57,10 @@ thiserror = { workspace = true }
 # A quote the signer answered read and its signature verified by the one
 # reader of the TPM's structures (roadmap M18.4).
 atomos-attestation = { workspace = true }
+# The tests' own TPM, `swtpm` on the loopback (`tpm::Device::Emulator`):
+# a feature for the tests alone, which no program is built with
+# (C-CRYPTO-3's `testing-only`).
+atomos-cryptography = { features = ["tpm-emulator"], workspace = true }
 # A checkpoint the signer signed read as the brake log's reader reads it,
 # by the one log engine (decision 0307).
 atomos-ledger = { workspace = true }

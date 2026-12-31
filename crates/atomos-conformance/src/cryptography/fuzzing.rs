@@ -32,7 +32,9 @@
 //!
 //! The same fence holds a seam a crate opens for tests alone -- the
 //! replacement's crashes, `atomos-syscall-process`'s `fault-injection`
-//! (CONTRIBUTING.md §5d rule 52) -- which its manifest names
+//! (CONTRIBUTING.md §5d rule 52), and the tests' own TPM on the loopback,
+//! `atomos-tss2`'s and `atomos-cryptography`'s `tpm-emulator` -- which its
+//! manifest names
 //! `testing-only = [...]`: one mechanism, never a second, every build root
 //! leaving it off but the workspace with its tests' dependencies, where the
 //! tests that inject through it are built.
@@ -257,11 +259,18 @@ const THE_SEAM: (&str, &str) = (
     "[package]\nname = \"atomos-syscall-process\"\n\n[package.metadata.atomos]\ntesting-only = [\"fault-injection\"]\n\n[features]\nfault-injection = []\n",
 );
 
+/// The cryptography crate, naming its TPM on the loopback, `tpm-emulator`,
+/// only the tests may turn on, beside the TPM a program reaches.
+const THE_EMULATOR: (&str, &str) = (
+    "crates/atomos-cryptography/Cargo.toml",
+    "[package]\nname = \"atomos-cryptography\"\n\n[package.metadata.atomos]\ntesting-only = [\"tpm-emulator\"]\n\n[features]\ntpm = []\ntpm-emulator = [\"tpm\"]\n",
+);
+
 /// The rule.
 pub(crate) const FUZZING: Rule = Rule {
     id: ID,
     paragraph: ID,
-    holds: "every build root of the main workspace leaves off each feature a crate's manifest names fuzzing-only in [package.metadata.atomos] -- atomos-cryptography's harness, which opens the link's binder for the fuzz targets -- and each it names testing-only but the tests' own -- atomos-syscall-process's fault-injection -- as the resolved features cargo unifies say",
+    holds: "every build root of the main workspace leaves off each feature a crate's manifest names fuzzing-only in [package.metadata.atomos] -- atomos-cryptography's harness, which opens the link's binder for the fuzz targets -- and each it names testing-only but the tests' own -- atomos-syscall-process's fault-injection, the tests' TPM emulator -- as the resolved features cargo unifies say",
     // The absence is the security property itself: a build of a product
     // that holds what the crate exists to keep (decision 0279, class S).
     class: Class::Security,
@@ -351,6 +360,17 @@ pub(crate) const FUZZING: Rule = Rule {
             links: &[],
         },
         Case {
+            name: "a program's build that turns on the tests' TPM emulator",
+            files: &[
+                THE_EMULATOR,
+                (
+                    "crates/atomos-epoch/data/resolved-features.tsv",
+                    "inputs\t0123456789abcdef\nworkspace\tatomos-cryptography 0.1.0\ttpm\nworkspace-tests\tatomos-cryptography 0.1.0\ttpm,tpm-emulator\natomos-update\tatomos-cryptography 0.1.0\ttpm,tpm-emulator\n",
+                ),
+            ],
+            links: &[],
+        },
+        Case {
             name: "a testing-only fence that is no list",
             files: &[
                 (
@@ -414,7 +434,10 @@ mod tests {
     /// fences `fault-injection`, which only the tests' build turns on; and
     /// the ruling of fuzzsecretfork's fix, 2026-12-29 -- `atomos-ntp`'s
     /// fixed key set and cookie nonce, behind its `harness`, reachable from
-    /// no build of the workspace.
+    /// no build of the workspace; and the ruling of coretech-r104 A-5b,
+    /// 2026-12-30 -- the tests' TPM emulator, `atomos-tss2`'s and
+    /// `atomos-cryptography`'s `tpm-emulator`, turned on by the tests'
+    /// build alone.
     #[test]
     fn atomos_s_own_workspace_fences_each_harness_and_leaves_it_off() {
         // The resolution, named beneath the repository as it is read.
@@ -442,7 +465,19 @@ mod tests {
             fenced
                 .get("atomos-cryptography")
                 .map(|(_, features)| features.as_slice()),
-            Some([("harness".to_owned(), super::KEY)].as_slice())
+            Some(
+                [
+                    ("harness".to_owned(), super::KEY),
+                    ("tpm-emulator".to_owned(), super::TESTING)
+                ]
+                .as_slice()
+            )
+        );
+        assert_eq!(
+            fenced
+                .get("atomos-tss2")
+                .map(|(_, features)| features.as_slice()),
+            Some([("tpm-emulator".to_owned(), super::TESTING)].as_slice())
         );
         assert_eq!(
             fenced
