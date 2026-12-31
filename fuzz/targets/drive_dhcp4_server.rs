@@ -32,6 +32,10 @@
 //! probes with is its card's probe; the model is told of no address leased
 //! to two cards at once.
 //!
+//! Its seeds are a discovery and its request, a decline, and a start from
+//! memory with its place back. Its input comes from: any client on the
+//! segment, or anybody who answers its probes.
+//!
 //! Checksums: none.
 
 use std::collections::BTreeMap;

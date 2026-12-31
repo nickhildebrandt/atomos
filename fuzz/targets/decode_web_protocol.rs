@@ -13,6 +13,10 @@
 //!
 //! Verifies: REQ-WEBPROTOCOL-4, REQ-WEBPROTOCOL-5. Technique: fuzz. Oracle: invariant, relation.
 //!
+//! Its seeds are messages of ten kinds as the differential test's vectors hold
+//! them, and four of the vectors the Rust codec refuses, each breaking the
+//! schema one way.
+//!
 //! Checksums: none.
 
 use atomos_web_protocol::wire::{Item, decode, encode};

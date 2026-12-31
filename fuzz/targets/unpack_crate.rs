@@ -15,6 +15,9 @@
 //! checksum the bytes were held to. Bytes held to another checksum unpack
 //! nothing.
 //!
+//! Its seeds are a real crate of crates.io's and a tar of every kind of
+//! member a crate holds.
+//!
 //! Verifies: REQ-ECOSYSTEM-11. Technique: fuzz. Oracle: invariant.
 //!
 //! Checksums: the checksum of every tar header, and the CRC32 and the

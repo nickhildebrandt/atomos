@@ -2,10 +2,15 @@
 
 //! Base64 as atomos-cryptography reads it (§7: every parser boundary;
 //! archreview-r35 R35-9 (3)): standard base64, padded and unpadded, held to
-//! the one writing RFC 4648 allows in front of OpenSSL's decoder in
+//! the one writing RFC 4648 allows (sections 3.3, 3.5 and 4) in front of OpenSSL's decoder in
 //! atomos-openssl's binding. What reads is written again and must be the
 //! text it was read from, padded and unpadded alike, and read as the same
 //! bytes once more.
+//!
+//! Its seeds are RFC 4648's examples, padded and unpadded, and two texts
+//! OpenSSL alone reads: too much padding and pad bits set. Its input is a
+//! key, a signature or a certificate in base64 in a configuration, a
+//! vault, a ledger or a provider's answer.
 //!
 //! Checksums: none.
 

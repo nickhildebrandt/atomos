@@ -8,8 +8,9 @@
 //! by atomos-http's one reader of heads within its limits, the body to its
 //! length, its last chunk or the connection's end, the connection kept for
 //! the next request and asked again. `frame_link_response` reads the same
-//! over a device's links. The input's first byte says how the connection
-//! is made; the rest is what the server sends:
+//! over a device's links. The server is any HTTP server or forward proxy
+//! atomos asks. The input's first byte says how the connection is made;
+//! the rest is what the server sends:
 //!
 //! - bit 0: whether the stream is TLS's, whose end without its closure
 //!   cuts what came before it short (`Incomplete`), or plain TCP's, whose

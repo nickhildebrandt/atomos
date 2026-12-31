@@ -5,22 +5,22 @@ replicate themselves ([decision
 0127](../decisions/0127-volumes-replicated-by-atomos.md) as amended
 2026-12-30, the crate `atomos-replication`), each once, with a stable
 identifier that is never reused (decision 0259: the test strategy's
-specification, a page per area). A test names the requirement it verifies
-in the first line of its doc comment, as `Verifies: REQ-REPLICATION-<n>`.
-REQ-REPLICATION-1, 4, 5, 6 and 9, and 24, are the properties the planned
-move's model check holds the shipped decisions to
+specification, a page per area). Each row is written as [the
+specification's README](README.md) says; this page's ids are
+`REQ-REPLICATION-<n>`. REQ-REPLICATION-1, 4, 5, 6 and 9, and 24, are the
+properties the planned move's model check holds the shipped decisions to
 (`crates/atomos-replication/tests/model.rs`, decision 0127 rule 12 as
-amended 2026-12-30): one home at every moment, nothing lost, one generation
-more with each new home, pulls from the home alone, no copy received over
-writes no snapshot holds, and a move that cannot go on saying where it
-stands; a failure of any can lose or silently corrupt a volume's data, so
-each is critical (decision 0259, section 6). REQ-REPLICATION-2, 3, 7 and 8
-were the in-site Lease's takeover's and are superseded with it
-(D-20261226-1644, D-20261227-2253). The rest are what the crate's own
-modules decide beneath them -- the timing a Lease is held by, kept for the
-stores' Lease of the sites' agreement (D-20261229-2152-7), the
-generation's written form, the thinning grid, the interval and the pull's
-plan.
+amended 2026-12-30): one home at every moment, nothing lost, one
+generation more with each new home, pulls from the home alone, no copy
+received over writes no snapshot holds, and a move that cannot go on
+saying where it stands; a failure of any can lose or silently corrupt a
+volume's data, so each is critical (decision 0259, section 6).
+REQ-REPLICATION-2, 3, 7 and 8 were the in-site Lease's takeover's and are
+superseded with it (D-20261226-1644, D-20261227-2253). The rest are what
+the crate's own modules decide beneath them -- the timing a Lease is held
+by, kept for the stores' Lease of the sites' agreement
+(D-20261229-2152-7), the generation's written form, the thinning grid, the
+interval and the pull's plan.
 
 | ID | Requirement | Source | Status | Quality | Level | Verified by |
 | --- | --- | --- | --- | --- | --- | --- |

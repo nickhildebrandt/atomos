@@ -4,19 +4,19 @@ The requirements of the machine's one reader of revocation --
 `atomos-revocation` and the clubcard query `atomos-clubcard` adopts,
 decision 0415 -- and of the list's fetcher, a program's signed collections
 taken as a row of the one form every program's data takes (record 0428),
-each once, with a stable identifier that is never reused
-(decision 0259: the test strategy's specification, a page per area). A test
-names the requirement it verifies in the first line of its doc comment, as
-`Verifies: REQ-REVOCATION-<n>`. The reader decides whether every program of
-atomos refuses a certificate whose key was stolen, so a fault in it lets a
-forged peer through: its integrity level is critical (decision 0259,
-section 6). Each of its three formats is fuzzed by its target
-(`read_crlite_filter`, `read_revocation_list`, `read_revocation_project`,
-CONTRIBUTING §7), and the reader and the query are held to Mozilla's own
-clubcard-crlite by `tests/differential.rs`. The numbers below 8 of this area
-were never given; 25 and 26 were claimed for the module that lays the
-fetcher on every image, which the program-data module's block
-(04-programdata) writes.
+each once, with a stable identifier that is never reused (decision 0259:
+the test strategy's specification, a page per area). Each row is written
+as [the specification's README](README.md) says; this page's ids are
+`REQ-REVOCATION-<n>`. The reader decides whether every program of atomos
+refuses a certificate whose key was stolen, so a fault in it lets a forged
+peer through: its integrity level is critical (decision 0259, section 6).
+Each of its three formats is fuzzed by its target (`read_crlite_filter`,
+`read_revocation_list`, `read_revocation_project`, CONTRIBUTING §7), and
+the reader and the query are held to Mozilla's own clubcard-crlite by
+`tests/differential.rs`. The numbers below 8 of this area were never
+given; 25 and 26 were claimed for the module that lays the fetcher on
+every image, which the program-data module's block (04-programdata)
+writes.
 
 | ID | Requirement | Source | Status | Quality | Level | Verified by |
 | --- | --- | --- | --- | --- | --- | --- |

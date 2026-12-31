@@ -17,7 +17,7 @@
 //! made once: FAT16, a directory 10,001 deep below its root -- deeper than
 //! any input of AFL's mebibyte could make one, a cluster a directory -- so
 //! that the walk's depth past what a recursion of this stack survives is
-//! fuzzed.
+//! fuzzed. Its input, seeds and deep volume are `read_fat_volume`'s.
 //!
 //! Each run is made twice: on the bytes as they are, which fuzzes the check
 //! of a long name's checksum itself, and on the bytes with every long name's

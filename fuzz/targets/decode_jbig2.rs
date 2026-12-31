@@ -15,6 +15,13 @@
 //! space limited so; and every byte drawn from the budget comes back once
 //! everything is dropped.
 //!
+//! Its seeds include the streams archreview r82's AFL run found: text
+//! regions refining a billion instances, each with its first adaptive pixel
+//! where no pixel is decoded yet, one such region off its page, and a
+//! halftone grid of 21 million cells. Its work is 2^13 units, at most about
+//! 8 us each shipped and some 15 us in the fuzz build, so that a run stays
+//! within the 250 ms a seed is given.
+//!
 //! Checksums: none.
 
 use atomos_budget::{Budget, Limits, Resource};

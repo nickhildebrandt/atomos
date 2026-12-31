@@ -395,7 +395,7 @@ machines:
   its old name, as the cluster holds its node's password and its etcd
   member: remove it first (`k3s kubectl --kubeconfig=/run/k3s/k3s.yaml
   delete node <name>`), then start
-  it; `atomos machine replace` will do it (M19.38).
+  it; a replacement of the machine with its disks carried will do it (M19.38).
 - **A founder that lost its data while every other member is down** founds
   a second cluster: replace a server with the others up.
 
