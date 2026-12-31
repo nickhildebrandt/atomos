@@ -20,12 +20,67 @@ use atomos_modulekit::rootfs::{Content, Entry};
 use common::{built, built_assembled, built_example, built_on};
 
 /// Every module that writes something for `built`, each held to its golden
-/// copy as the case `<module>/<case>`.
-fn every_writer(built: &common::Built, case: &str) {
-    for module in built.writers() {
-        built.golden(module, &format!("{module}/{case}"));
+/// copy as the case `<module>/<case>` -- but each module `alike` names,
+/// whose text is asserted to be what it wrote for the case it is equal to
+/// by design, which that case's test holds to its golden copy once.
+fn every_writer(built: &common::Built, case: &str, alike: &[Alike<'_>]) {
+    let writers = built.writers();
+    for same in alike {
+        assert!(
+            writers.contains(&same.module),
+            "{} writes nothing for {case}, which it writes as {} does",
+            same.module,
+            same.case
+        );
+    }
+    for module in writers {
+        match alike.iter().find(|same| same.module == module) {
+            Some(same) => assert_eq!(
+                built.written_by(module),
+                same.built.written_by(module),
+                "{module} writes for {case} what it writes for {}: {}",
+                same.case,
+                same.because
+            ),
+            None => built.golden(module, &format!("{module}/{case}")),
+        }
     }
 }
+
+/// A module whose text for a case is by design its text for another case,
+/// `<module>/<case>`, which is held to its golden copy: asserted equal to
+/// it, never pinned as a copy of it.
+struct Alike<'a> {
+    /// The module.
+    module: &'static str,
+    /// The other case's build.
+    built: &'a common::Built,
+    /// The other case's golden copy, `<module>/<case>`.
+    case: &'static str,
+    /// Why the two are equal.
+    because: &'static str,
+}
+
+/// The memory module, as every image without a seat session has it (Q-229):
+/// its compressed swap and its bounds on a login, each a share of the
+/// machine's memory.
+fn memory_as_every_image_has_it(every_image: &common::Built) -> Alike<'_> {
+    Alike {
+        module: "memory",
+        built: every_image,
+        case: "memory/every-image",
+        because: "an image without a seat session bounds its memory by shares, the same on every one",
+    }
+}
+
+/// Every image: nothing declared but what each has.
+const EVERY_IMAGE: &str = "";
+
+/// A site in Berlin: its machines' clocks on Europe/Berlin.
+const BERLIN: &str = "sites:\n  - name: berlin\n    timezone: Europe/Berlin\n";
+
+/// A machine that speaks German.
+const GERMAN: &str = "locale: de_DE.UTF-8\n";
 
 /// A gateway's start: its name, `gate`, and the domain of its project.
 const NAMED: &str =
@@ -45,6 +100,24 @@ pools:
         path: /srv
 ";
 
+/// Each file a golden copy names by its source in place of its text
+/// (`common::TAKEN_WHOLE`) is laid by the module the table names, on every
+/// image: a row whose file nobody lays any more names nothing. Technique:
+/// every row of the table. Oracle: the build's record of which module's
+/// steps wrote a path.
+#[test]
+fn every_file_a_golden_copy_names_by_its_source_is_laid_by_its_module() {
+    let every_image = built(EVERY_IMAGE);
+    for taken in &common::TAKEN_WHOLE {
+        assert_eq!(
+            every_image.writers_of(taken.path),
+            [taken.module],
+            "/{}",
+            taken.path
+        );
+    }
+}
+
 #[test]
 fn storage_writes_an_early_key_s_goldens() {
     built(ENCRYPTED_FIRST).golden("storage", "storage/encrypted-first");
@@ -59,11 +132,7 @@ fn hostname_writes_its_goldens() {
 
 #[test]
 fn timezone_writes_its_goldens() {
-    built_on(
-        "sites:\n  - name: berlin\n    timezone: Europe/Berlin\n",
-        "",
-    )
-    .golden("timezone", "timezone/berlin");
+    built_on(BERLIN, "").golden("timezone", "timezone/berlin");
 }
 
 #[test]
@@ -75,12 +144,12 @@ fn time_writes_its_goldens() {
 
 #[test]
 fn layers_writes_its_goldens() {
-    built("").golden("layers", "layers/every-image");
+    built(EVERY_IMAGE).golden("layers", "layers/every-image");
 }
 
 #[test]
 fn memory_writes_its_goldens() {
-    built("").golden("memory", "memory/every-image");
+    built(EVERY_IMAGE).golden("memory", "memory/every-image");
     // A seat session's machine: its logins hold all but the services'
     // floor, and the services are guaranteed their share of it -- one memory
     // model, the same files for a desktop session and for a kiosk.
@@ -97,12 +166,12 @@ fn memory_writes_its_goldens() {
 #[test]
 fn setup_writes_its_goldens() {
     // atomos Setup's target, the same in every image (decision 0260).
-    built("").golden("setup", "setup/every-image");
+    built(EVERY_IMAGE).golden("setup", "setup/every-image");
 }
 
 #[test]
 fn locale_writes_its_goldens() {
-    built("locale: de_DE.UTF-8\n").golden("locale", "locale/german");
+    built(GERMAN).golden("locale", "locale/german");
 }
 
 #[test]
@@ -822,7 +891,31 @@ fn the_office_gateway() {
     // Everything the example declares: a router with a network of its own, an
     // uplink by PPPoE, SSH, accounts, a file copied, packages, the firewall
     // -- and what every image has, the hardening, the journal, the kernel.
-    every_writer(&built_example("office/gw01.atomos.yaml"), "office-gateway");
+    // Its memory is every image's; its layers are its own, since a
+    // workload's bound counts its compressed memory; it is a machine of the
+    // office's one site, in Berlin, as the example's project declares, and
+    // speaks German, as its own file says.
+    let every_image = built(EVERY_IMAGE);
+    let (berlin, german) = (built_on(BERLIN, ""), built(GERMAN));
+    every_writer(
+        &built_example("office/gw01.atomos.yaml"),
+        "office-gateway",
+        &[
+            memory_as_every_image_has_it(&every_image),
+            Alike {
+                module: "timezone",
+                built: &berlin,
+                case: "timezone/berlin",
+                because: "the office's one site is in Berlin, as its project declares, and the zone is all the module writes",
+            },
+            Alike {
+                module: "locale",
+                built: &german,
+                case: "locale/german",
+                because: "the gateway's own file speaks German, and the language is all the module writes",
+            },
+        ],
+    );
 }
 
 #[test]
@@ -830,9 +923,12 @@ fn a_member_of_a_site_s_cluster() {
     // The founder of a cluster of three (decision 0148): k3s, its units and
     // its settings, the openings to the other two, the kernel's settings
     // the kubelet needs, and k3s's dataset on its pool.
+    // Its memory is every image's; its layers are its own.
+    let every_image = built(EVERY_IMAGE);
     every_writer(
         &built_assembled(common::cluster().swap_remove(0)),
         "cluster-member",
+        &[memory_as_every_image_has_it(&every_image)],
     );
 }
 

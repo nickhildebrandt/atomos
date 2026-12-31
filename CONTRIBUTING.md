@@ -6691,7 +6691,17 @@ again to write it (`atomos_syscall_process::file::openat2`,
     records -- a recording the same conversation in another process, a
     signature that verifies the same chain -- never alike whatever the
     golden holds: a golden that differs in it is written by blessing and
-    fails a run that does not bless. A reference picture
+    fails a run that does not bless. A golden pins what its subject writes,
+    once: a file the subject takes whole from one function of another crate is
+    that crate's to pin, so its golden entry names the function in place of
+    the text (a line `body: atomos_journal::message::catalogue()`,
+    atomos-modules' `TAKEN_WHOLE`), the laid bytes asserted to be atomos's
+    header (`atomos_composition::header`) and that function's output; a case
+    equal to another by design is asserted equal to that case's output, naming
+    why, and that case alone is held to a golden; and outputs alike for many
+    inputs share one golden named for what it serves in one index of the
+    test's (the examples' bus policies, `APPROVED`), each asserted to be the
+    first's, which alone is handed to `held`. A reference picture
     that a drawing does not match keeps the drawing, its reference and
     where they differ in the CI driver's run (`atomos-pictures/` of
     `ATOMOS_CI_RUN`, `atomos_desktop_testkit::picture::Kept`), each test
