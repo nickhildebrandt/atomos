@@ -357,7 +357,10 @@ fn read(
     out
 }
 
-/// `refusal` said, at warning, as the catalogue's message.
+/// `refusal` said, at warning, as the catalogue's message: the client's
+/// name, hardware address and address in their fields alone, the text
+/// naming the refusal's kind and nothing of the client, as a record's text
+/// never names what its fields carry of a person (coretech-r48 L-10).
 fn refused(journal: &mut dyn Journal, refusal: &Refusal) {
     let name = refusal.name.to_string();
     let hardware = refusal.hardware.as_ref().map_or_else(
@@ -365,7 +368,10 @@ fn refused(journal: &mut dyn Journal, refusal: &Refusal) {
         atomos_ingress_definition::leases::written,
     );
     let address = refusal.address.to_string();
-    let text = refusal.to_string();
+    let text = format!(
+        "refused a lease the name its client asked for: {}",
+        refusal.reason.said()
+    );
     let fields = [
         (NAME, name.as_str()),
         (HARDWARE, hardware.as_str()),
