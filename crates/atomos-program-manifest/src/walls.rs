@@ -515,7 +515,7 @@ pub const A_BROWSER_BEARS: &[Borne] = &[
                   renderer's memory measurement (base::trace_event::ProcessMemoryDump::\
                   CountResidentBytes), which counts nothing then and goes on; and Mesa's EGL, \
                   which the browser's drawing loads, as for every program that draws with it \
-                  (A_KIOSK_PROGRAM_BEARS). Read from the source, not traced in the browser: \
+                  (AN_EGL_PROGRAM_BEARS). Read from the source, not traced in the browser: \
                   a run under weston of the browser on Wayland asked none",
     },
     Borne {
@@ -535,11 +535,14 @@ pub const A_BROWSER_BEARS: &[Borne] = &[
 ];
 
 /// Mesa's EGL asks `mincore(2)` whether a pointer it is handed may be read
-/// (`_eglPointerIsDereferenceable`, `src/egl/main/eglglobals.c`), and takes
-/// a failure for no: what a kiosk's program that draws with OpenGL is
-/// refused by `@system-service`, which leaves the call out, and goes on
-/// without.
-pub const A_KIOSK_PROGRAM_BEARS: &[Borne] = &[Borne {
+/// as it detects the display it draws on (`_eglPointerIsDereferenceable`,
+/// `src/egl/main/eglglobals.c`), and takes a failure for no: what every
+/// program that starts EGL under a filter leaving the call out --
+/// `@system-service` leaves it out -- is refused, and goes on without,
+/// whatever unit it runs in. Declared program by program, each one
+/// measured to start EGL where its unit refuses the call, and no other:
+/// the call is Mesa's, but the record names the program, never the library.
+pub const AN_EGL_PROGRAM_BEARS: &[Borne] = &[Borne {
     program: "/usr/bin/zenity",
     enforcer: "seccomp",
     wall: "errno",
@@ -547,10 +550,10 @@ pub const A_KIOSK_PROGRAM_BEARS: &[Borne] = &[Borne {
     because: "GTK 4 draws its window with Mesa's EGL (gsk_renderer_render), and EGL asks \
               mincore whether the display it detects may be read (_eglPointerIsDereferenceable, \
               src/egl/main/eglglobals.c:156 of Mesa 25.0.7), taking a failure for no; the \
-              filter refuses it with an error, and zenity draws all the same. Measured by \
-              strace -k of zenity 4.1.90 with the kiosk's GALLIUM_DRIVER=softpipe under \
-              weston: mincore(NULL, 4096) once a window, which unrefused fails with ENOMEM, \
-              the same no",
+              filter refuses it with an error, and zenity draws all the same -- in any unit \
+              that starts it, the kiosk's program among them. Measured by strace -k of zenity \
+              4.1.90 with the kiosk's GALLIUM_DRIVER=softpipe under weston: mincore(NULL, \
+              4096) once a window, which unrefused fails with ENOMEM, the same no",
 }];
 
 /// glibc's name service asks the name service cache daemon first, over an
@@ -680,7 +683,7 @@ const fn an_ssh_server_bears(program: &'static str) -> Borne {
 /// line's judge read alike. A refusal no list names fails them.
 pub const BORNE: &[&[Borne]] = &[
     A_BROWSER_BEARS,
-    A_KIOSK_PROGRAM_BEARS,
+    AN_EGL_PROGRAM_BEARS,
     AN_ACCOUNT_LOOK_UP_BEARS,
     AN_SSH_SERVER_BEARS,
 ];
