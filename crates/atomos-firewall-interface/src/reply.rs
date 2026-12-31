@@ -3,9 +3,17 @@
 //! A reply of `de.ts13.atomos.Firewall`: the change held, which says
 //! nothing more ([`held`]), or one of the interface's three refusals
 //! ([`Refusal`], read by [`refusal`]) -- written by the owner and read by
-//! its callers, by this one definition.
+//! its callers, by this one definition, and said to a person by its
+//! `Display`: an element's place counted from one, as a person counts it;
+//! a set's name, which the caller wrote, quoted in atomos's one form
+//! ([`atomos_terminal_text::Foreign::quoted`]); the kernel's errno by its
+//! name, its number and its meaning (CONTRIBUTING §6).
+
+use std::fmt;
 
 use atomos_json::{Map, Value};
+use atomos_syscall_process::Errno;
+use atomos_terminal_text::Foreign;
 use atomos_varlink::message::Reply;
 
 use crate::{INTERFACE, NO_SUCH_SET, NOT_APPLIED, VALUE_REFUSED};
@@ -61,6 +69,44 @@ impl Refusal {
             }
         }
         Reply::failed(self.error(), parameters)
+    }
+}
+
+impl fmt::Display for Refusal {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::NoSuchSet(set) => write!(
+                formatter,
+                "the build declares no set {}",
+                Foreign::new(set.as_bytes()).quoted()
+            ),
+            Self::ValueRefused {
+                element,
+                value: Some(value),
+            } => write!(
+                formatter,
+                "value {} of element {} is no value of the set's key",
+                value.saturating_add(1),
+                element.saturating_add(1)
+            ),
+            Self::ValueRefused {
+                element,
+                value: None,
+            } => write!(
+                formatter,
+                "element {} asks for a timeout the set does not take",
+                element.saturating_add(1)
+            ),
+            Self::NotApplied(Some(number)) => match Errno::new(*number) {
+                Some(errno) => write!(formatter, "the kernel did not take the change: {errno:?}"),
+                None => write!(
+                    formatter,
+                    "the kernel did not take the change: error number {number}, which is no errno"
+                ),
+            },
+            Self::NotApplied(None) => formatter
+                .write_str("the kernel took the change but did not hold it when it was read back"),
+        }
     }
 }
 
@@ -175,6 +221,63 @@ mod tests {
             refusal("org.varlink.service.PermissionDenied", &Map::new()),
             Ok(None)
         );
+    }
+
+    /// Verifies: REQ-FIREWALL-228. Technique: partition, each refusal and
+    /// each form of its parameters. Oracle: specification, CONTRIBUTING
+    /// §6 (a foreign code by its name, its number and its meaning; a
+    /// foreign text quoted) and errno(3)'s table.
+    /// Each refusal is said as a sentence: a place counted from one, the
+    /// caller's set name quoted with what a terminal must not be handed
+    /// escaped, the kernel's errno by its name, and a number that is no
+    /// errno, or none, said as such.
+    #[test]
+    fn each_refusal_is_said_as_a_sentence() {
+        for (refusal, said) in [
+            (
+                Refusal::NoSuchSet("stear".to_owned()),
+                "the build declares no set \"stear\"",
+            ),
+            (
+                Refusal::NoSuchSet("a\u{1b}]0;x".to_owned()),
+                "the build declares no set \"a\\x1b]0;x\"",
+            ),
+            (
+                Refusal::ValueRefused {
+                    element: 0,
+                    value: Some(0),
+                },
+                "value 1 of element 1 is no value of the set's key",
+            ),
+            (
+                Refusal::ValueRefused {
+                    element: 3,
+                    value: Some(1),
+                },
+                "value 2 of element 4 is no value of the set's key",
+            ),
+            (
+                Refusal::ValueRefused {
+                    element: 2,
+                    value: None,
+                },
+                "element 3 asks for a timeout the set does not take",
+            ),
+            (
+                Refusal::NotApplied(Some(23)),
+                "the kernel did not take the change: ENFILE (23): Too many open files in system",
+            ),
+            (
+                Refusal::NotApplied(Some(0)),
+                "the kernel did not take the change: error number 0, which is no errno",
+            ),
+            (
+                Refusal::NotApplied(None),
+                "the kernel took the change but did not hold it when it was read back",
+            ),
+        ] {
+            assert_eq!(refusal.to_string(), said);
+        }
     }
 
     /// Verifies: REQ-FIREWALL-228. Technique: partition. Oracle:
