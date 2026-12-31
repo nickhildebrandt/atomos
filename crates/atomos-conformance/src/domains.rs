@@ -346,6 +346,11 @@ pub const NAMED_EDGES: &[NamedEdge] = &[
         to: "atomos-pdf-syntax",
         why: "the papers' file says the day it was made as PDF's date, by the one reader's type of it, which the one writer takes (decision 0254 section 6; roadmap M18.28)",
     },
+    NamedEdge {
+        from: "atomos-qemu",
+        to: "atomos-sysroot",
+        why: "every machine starts on atomos's own OVMF, which atomos's sysroot lays and pins, held to that pin by the one reader of it before QEMU is told the firmware (decision 0300 point 12 and §1's exception of 2026-12-30; roadmap M24.100)",
+    },
 ];
 
 /// The domain of the table named `name`.

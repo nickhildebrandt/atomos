@@ -8,6 +8,8 @@
 //! `crates/atomos-modules/tests/golden/` -- each a name, not hidden, that
 //! ends in `.txt`, directly in the module's directory -- which the golden
 //! test writes with `ATOMOS_BLESS=1` and compares every build's plan with.
+//! A builder the build facility alone runs, its `ID`
+//! `ModuleId::builder("<id>")`, composes into no image and needs neither.
 //! A module that writes nothing of its own is named instead in the test's
 //! `WRITE_NOTHING`, an array whose each element is the module's id as a
 //! string literal, or a tuple whose first is -- `("kernel", "why")` -- and
@@ -140,8 +142,13 @@ pub(crate) const RULE: Rule = Rule {
         },
     ],
     passers: &[Case {
-        name: "a module with cases, one listed by a tuple and one by its id",
+        name: "a module with cases, one listed by a tuple and one by its id, and a builder the \
+               facility alone runs without any",
         files: &[
+            (
+                "crates/atomos-modules/src/ovmf.rs",
+                "pub const ID: ModuleId = ModuleId::builder(\"ovmf\");\n",
+            ),
             (
                 GOLDEN_TEST,
                 "#[test]\nfn f() {\n    const WRITE_NOTHING: &[&str] = &[\"kernel\", \"bus\"];\n}\n",
@@ -200,7 +207,9 @@ fn check(tree: &Tree) -> Vec<Finding> {
         .map(|(id, _)| id)
         .collect();
     for module in modules {
-        if cased.contains(module.id.as_str()) || listed.contains(&module.id) {
+        // A builder the build facility alone runs writes nothing into any
+        // image: it has no cases, and needs no word that it writes none.
+        if module.builder || cased.contains(module.id.as_str()) || listed.contains(&module.id) {
             continue;
         }
         let (line, column) = module.place;
