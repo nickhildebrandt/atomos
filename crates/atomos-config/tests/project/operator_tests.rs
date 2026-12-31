@@ -151,9 +151,15 @@ fn a_project_s_test_asked_from_a_machine_is_that_machine_s_claim() {
             atomos_config::expectations::reading::TESTD,
         ]
     );
+    // A page, asked by the test daemon's own client rather than a script.
+    let Check::CommandSucceeds { argv } = &claim("tests:wiki-answers").check else {
+        panic!("a command: {:?}", claim("tests:wiki-answers").check);
+    };
     assert_eq!(
-        asked("tests:wiki-answers"),
-        [
+        argv,
+        &[
+            atomos_config::expectations::reading::TESTD,
+            "ask-https",
             "wiki.office.example.com",
             "8443",
             "/status?full",
@@ -233,8 +239,15 @@ fn a_project_s_test_turned_round_is_asked_so_and_broken_as_it_can_be() {
         "{:?}",
         claim("tests:untrusted").breaker
     );
-    // A page asked by its query alone is asked at the root.
-    assert_eq!(asked("tests:queried")[2], "/?full");
+    // A page asked by its query alone is asked at the root, by the test
+    // daemon's own client.
+    let Check::CommandSucceeds { argv } = &claim("tests:queried").check else {
+        panic!("a command: {:?}", claim("tests:queried").check);
+    };
+    assert_eq!(
+        argv[1..5],
+        ["ask-https", "wiki.office.example.com", "443", "/?full"]
+    );
 }
 
 /// Requirement M3.150 (`tls` with `valid_for`, asked by a machine): the

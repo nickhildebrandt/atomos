@@ -152,6 +152,7 @@ pub fn stood_still(error: &(dyn std::error::Error + 'static)) -> Option<std::tim
 
 #[cfg(test)]
 mod tests {
+    use std::io::BufReader;
     use std::net::TcpStream;
     use std::time::{Duration, Instant};
 
@@ -183,8 +184,9 @@ mod tests {
     }
 
     /// The head of the request `stream` carries next, written as the one
-    /// reader of heads read it; empty where none came.
-    pub(crate) fn head_of(stream: &mut impl std::io::Read) -> String {
+    /// reader of heads read it; empty where none came. What follows the
+    /// head stays in `stream`'s buffer for the next reading.
+    pub(crate) fn head_of(stream: &mut impl std::io::BufRead) -> String {
         atomos_http::receive::<Request>(stream, &Limits::STANDARD)
             .ok()
             .flatten()
@@ -195,6 +197,14 @@ mod tests {
     /// `Uninterrupted` within the harness's bound (§5d rule 38).
     pub(crate) fn served(stream: TcpStream) -> Uninterrupted<TcpStream> {
         Uninterrupted::new(stream, Timeout::Answer.duration())
+    }
+
+    /// `stream`, a test server's end, as [`served`] makes it, buffered for
+    /// its life: its heads read through the buffer, so that a request that
+    /// came after one is kept for the next reading, and its answers
+    /// written through `get_mut`.
+    pub(crate) fn heard(stream: TcpStream) -> BufReader<Uninterrupted<TcpStream>> {
+        BufReader::new(served(stream))
     }
 
     /// A test's stream: plain TCP through `Uninterrupted`, each wait ended

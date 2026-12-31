@@ -13,6 +13,7 @@ use std::process::Stdio;
 use std::sync::mpsc;
 
 use atomos_cryptography::tls::Uninterrupted;
+use atomos_http::{Head as _, Limits, Request, RequestLine, Response};
 use atomos_ipp::message::{self, Attribute, Group, Message, Tag, Value};
 use atomos_journal::message::journal::{ACCEPTING_AGAIN, CONNECTION_NOT_ACCEPTED};
 use atomos_journal::message::printd::{PRINT_SERVICE_NOT_STARTED, PRINT_SOCKET_LOST};
@@ -163,12 +164,11 @@ fn the_program_serves_its_socket_until_it_is_shut_down() {
         connection.write_all(&cups_get_printers()).expect("sent");
         let mut answer = Vec::new();
         connection.read_to_end(&mut answer).expect("answered");
-        let at = answer
-            .windows(4)
-            .position(|window| window == b"\r\n\r\n")
-            .expect("a head");
-        assert!(answer.starts_with(b"HTTP/1.1 200 OK\r\n"));
-        let read = message::read(&answer[at + 4..]).expect("an IPP answer");
+        let head = Response::read(&answer, &Limits::STANDARD)
+            .expect("a head that reads")
+            .expect("a whole head");
+        assert_eq!(head.head.status(), 200);
+        let read = message::read(&answer[head.length..]).expect("an IPP answer");
         assert_eq!(read.code, 0x0000);
         assert_eq!(read.request, 1);
     };
@@ -223,8 +223,8 @@ fn the_program_serves_its_socket_until_it_is_shut_down() {
     );
 }
 
-/// CUPS-Get-Printers posted as libcups posts it, the connection closed
-/// after its answer.
+/// CUPS-Get-Printers posted as libcups posts it, its head written by
+/// atomos-http's writer of heads, the connection closed after its answer.
 fn cups_get_printers() -> Vec<u8> {
     let mut request = Message::new(0x4002, 1);
     request.groups.push(Group {
@@ -241,11 +241,12 @@ fn cups_get_printers() -> Vec<u8> {
         ],
     });
     let bytes = request.bytes().expect("a request");
-    let mut sent = format!(
-        "POST / HTTP/1.1\r\nContent-Type: application/ipp\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
-        bytes.len()
-    )
-    .into_bytes();
+    let mut sent = Request::new(RequestLine::new("POST", "/").expect("a request line"))
+        .with("Content-Type", "application/ipp")
+        .and_then(|request| request.with("Content-Length", bytes.len().to_string()))
+        .and_then(|request| request.with("Connection", "close"))
+        .expect("a request's fields")
+        .written();
     sent.extend_from_slice(&bytes);
     sent
 }

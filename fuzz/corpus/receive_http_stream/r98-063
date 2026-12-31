@@ -1,0 +1,5 @@
+RGET /pool/a.de-2.b?x=1 HTTP/1.1
+HosHost:::::::::::::::::::::::::::t:443 HT:: ECT a.test:443 HTTP/1.1
+HONNa.test:443
+HTTt: arcP/1.1
+HosH0

@@ -100,7 +100,9 @@ atomos-http = { workspace = true }
 # its failures, which the HTTPS client below asks with (decision 0405).
 atomos-http-agent = { workspace = true }
 # The one HTTPS client (Q-237): a page the prober asks by curl read again
-# by it, the two held to read it alike (`ask-page`, decision 0405). Its
+# by it, the two held to read it alike (`ask-page`, decision 0405), and a
+# page a project's test has this machine ask of another, as any client of
+# the machine asks it (`ask-https`). Its
 # tests ask with it too: the provider's, under atomos-dyndns' policy, as
 # the program that keeps a domain asks.
 atomos-https = { workspace = true }

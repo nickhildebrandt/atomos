@@ -124,7 +124,7 @@ pub(crate) const TRAILER_SIGNATURE: &str = "x-amz-trailer-signature";
 /// one predicate of a declaration, which [`Trailers::read`] reads the
 /// header by and the decoder holds the names it is given to.
 pub(crate) fn declarable(name: &str) -> bool {
-    !name.is_empty() && name != TRAILER_SIGNATURE && name.bytes().all(super::token_in_lower_case)
+    name != TRAILER_SIGNATURE && super::lower_case_token(name)
 }
 
 /// The names `x-amz-trailer` declares an `aws-chunked` body's trailer

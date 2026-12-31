@@ -1031,18 +1031,31 @@ mod tests {
     /// for its next request.
     fn kept(hosted: &Hosted, path: &str, length: usize) -> TcpStream {
         let connection = TcpStream::connect(hosted.server.address()).expect("the host is there");
-        let mut reading = bounded(&connection, Instant::now() + Timeout::Answer.duration());
+        let mut reading = std::io::BufReader::new(bounded(
+            &connection,
+            Instant::now() + Timeout::Answer.duration(),
+        ));
+        // Asked as atomos-http writes a request.
+        let request = atomos_http::Request::new(
+            atomos_http::RequestLine::new("GET", path).expect("a request line"),
+        )
+        .with("Host", "localhost")
+        .expect("a field");
         reading
-            .write_all(format!("GET {path} HTTP/1.1\r\nHost: localhost\r\n\r\n").as_bytes())
+            .get_mut()
+            .write_all(&atomos_http::Head::written(&request))
             .expect("asked");
         // Its head taken by the one reader of heads, which leaves the body
-        // where it is.
+        // in the buffer it reads through, read from there.
         let answer = atomos_http::receive::<Response>(&mut reading, &Limits::STANDARD)
             .expect("its head reads")
             .expect("its head whole");
         assert_eq!(answer.status(), 200);
         let mut body = vec![0u8; length];
         reading.read_exact(&mut body).expect("its body");
+        // Nothing past the body was sent, so nothing is left in the buffer.
+        assert_eq!(reading.buffer(), b"");
+        drop(reading);
         connection
     }
 

@@ -8,7 +8,7 @@
 # its tests' dependencies, the release -- every program of release-set.tsv
 # beside this file, built in one cargo invocation -- and each program whose
 # build works out a cache epoch.
-inputs	f46b81e41941e644
+inputs	f1d9fd42e0d4b265
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -493,7 +493,6 @@ workspace	heck 0.5.0	-
 workspace	hex 0.4.3	alloc,default,std
 workspace	hostname-validator 1.1.1	-
 workspace	html5ever 0.39.0	-
-workspace	http 1.5.0	std
 workspace	hybrid-array 0.4.15	-
 workspace	icu_collections 2.4.0	-
 workspace	icu_locale_core 2.4.0	alloc,zerovec
@@ -1183,7 +1182,6 @@ workspace-tests	heck 0.5.0	-
 workspace-tests	hex 0.4.3	alloc,default,std
 workspace-tests	hostname-validator 1.1.1	-
 workspace-tests	html5ever 0.39.0	-
-workspace-tests	http 1.5.0	std
 workspace-tests	httparse 1.10.1	default,std
 workspace-tests	hybrid-array 0.4.15	-
 workspace-tests	icu_collections 2.4.0	-

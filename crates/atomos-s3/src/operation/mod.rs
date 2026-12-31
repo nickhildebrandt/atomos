@@ -35,7 +35,7 @@ mod codes;
 #[rustfmt::skip]
 pub mod enumerations;
 
-use http::{HeaderMap, Method};
+use atomos_http::{Fields, Request};
 
 pub use catalogue::Operation;
 pub use codes::Code;
@@ -69,23 +69,18 @@ pub enum Routed {
     Unrouted,
 }
 
-/// The operation a request asks for: its `method`, the `shape` of its
-/// path, its `query` decoded into its parameters (one given without a
-/// value as an empty one) and its `headers`.
+/// The operation the request `head` asks for: its method and its fields,
+/// the `shape` of its path, and its `query` decoded into its parameters
+/// (one given without a value as an empty one).
 #[must_use]
-pub fn route(
-    method: &Method,
-    shape: Shape<'_>,
-    query: &[(&str, &str)],
-    headers: &HeaderMap,
-) -> Routed {
+pub fn route(head: &Request, shape: Shape<'_>, query: &[(&str, &str)]) -> Routed {
     let mut best: Vec<&Rule> = Vec::new();
     let mut rank = None;
     for rule in catalogue::RULES
         .iter()
-        .filter(|rule| rule.method == *method && rule.path.holds(shape))
+        .filter(|rule| rule.method == head.method() && rule.path.holds(shape))
     {
-        let Some(this) = rule.rank(query, headers) else {
+        let Some(this) = rule.rank(query, head.fields()) else {
             continue;
         };
         if rank < Some(this) {
@@ -213,8 +208,8 @@ impl Unknown {
 /// An operation's rule: what tells it apart, and where it goes.
 #[derive(Debug)]
 struct Rule {
-    /// Its method.
-    method: Method,
+    /// Its method, a token as RFC 9110 section 9 names it.
+    method: &'static str,
     /// The shape of its path.
     path: Path,
     /// The query parameter its URI gives without a value.
@@ -268,7 +263,7 @@ impl Rule {
     /// of its tag and patterns it carries, then how many members its input
     /// requires, where all of them are there; `None` where it does not
     /// hold.
-    fn rank(&self, query: &[(&str, &str)], headers: &HeaderMap) -> Option<(usize, Option<usize>)> {
+    fn rank(&self, query: &[(&str, &str)], headers: &Fields) -> Option<(usize, Option<usize>)> {
         let given = |key: &str| query.iter().any(|(name, _)| *name == key);
         let tagged = self.tag.map_or(0, |tag| usize::from(given(tag)));
         let patterned = self
@@ -281,7 +276,7 @@ impl Rule {
             return None;
         }
         let required = (self.query.iter().all(|key| given(key))
-            && self.headers.iter().all(|name| headers.contains_key(*name)))
+            && self.headers.iter().all(|name| headers.get(name).is_some()))
         .then_some(self.query.len() + self.headers.len());
         if markers == 0 && required.is_none() {
             return None;

@@ -264,6 +264,8 @@ crates/atomos-testd/src/answer/tests.rs	Duration::from_millis(2)	how long asking
 crates/atomos-testd/src/answer/tests.rs	Duration::from_millis(7)	how long asking a claim took, which its line says
 crates/atomos-testd/src/answer/tests.rs	Duration::from_secs(1)	a limit handed to the code under test
 crates/atomos-testd/src/answer/tests.rs	Duration::from_secs(10)	until: 2027-01-31	row: M0.162	the claim: a command past its limit is stopped within it
+crates/atomos-testd/src/page_asked.rs	Duration::from_secs(10)	the seconds a question is given, which the verb reads from its words and the asking is bounded by
+crates/atomos-testd/src/page_asked.rs	Duration::from_secs(5)	the seconds a question is given, which the verb reads from its words and the asking is bounded by
 crates/atomos-testd/src/profiles.rs	Duration::from_millis(7)	how long the parser's run took, which its line says
 crates/atomos-testd/src/profiles.rs	Duration::from_millis(1234)	how long the parser's run took, which its line says
 crates/atomos-test-harness/src/report.rs	Duration::from_millis(1_234)	how long a run took, which its summary says in seconds to two places

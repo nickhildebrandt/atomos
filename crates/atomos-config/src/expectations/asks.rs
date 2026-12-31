@@ -7,7 +7,8 @@
 //!
 //! What every image has is enough: OpenSSL's client, which connects to a
 //! port and, over TLS, checks the chain against the bundle every client
-//! reads, and the C library's `getent`. Each script takes what it asks as
+//! reads, the C library's `getent`, and the test daemon, which asks a page
+//! by atomos's one client (`ask-https`). Each takes what it asks as
 //! arguments, never as a line read again, and whether it is turned round
 //! last: a port that answers, a certificate trusted, a page answered so, a
 //! name answered -- or, turned round, a port that is reached by its name and
@@ -85,27 +86,6 @@ case $nl$said$nl in
 esac"
 );
 
-/// The page `$2` of `$0` at `$1`, given `$3` seconds, over TLS with the
-/// certificate trusted where OpenSSL looks by default: answered at all, and
-/// so -- with the status `$4`, and holding `$5` -- or, `$6` 1, otherwise.
-/// Debian's OpenSSL looks in the bundle of the machine's roots, which its
-/// default file is a link to, and in the directory beside it --
-/// which `SSL_CERT_DIR` names instead where it is set: in a test image, with
-/// the authority of the world that stands for the page beside it (M1.7).
-const PAGE: &str = concat!(
-    "said=$(printf 'GET %s HTTP/1.1\\r\\nHost: %s\\r\\nConnection: close\\r\\n\\r\\n' \
-\"$2\" \"$0\" | timeout \"$3\" openssl s_client -quiet -groups '",
-    groups!(),
-    "' -connect \"$0:$1\" -servername \"$0\" \
--verify_return_error -verify_hostname \"$0\" 2>/dev/null)
-line=$(printf '%s\\n' \"$said\" | head -n 1 | tr -d '\\r')
-case $line in 'HTTP/1.'[01]' '*) ;; *) exit 1 ;; esac
-held=1
-case $line in 'HTTP/1.'[01]\" $4 \"*|'HTTP/1.'[01]\" $4\") ;; *) held=0 ;; esac
-case $said in *\"$5\"*) ;; *) held=0 ;; esac
-test \"$held\" -ne \"$6\""
-);
-
 /// The name `$0`, given `$2` seconds: answered -- with `$1`, where it is
 /// not empty, among its addresses -- or, `$3` 1, not so.
 const NAME: &str = "said=$(timeout \"$2\" getent ahostsv4 \"$0\")
@@ -132,19 +112,20 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
 }
 
 /// A claim as a kind asked from a machine makes it: the field it is written
-/// under and its line, how much it proves, the script and its arguments,
-/// and how it is broken.
-type Made = (
-    &'static str,
-    u64,
-    Level,
-    (&'static str, Vec<String>),
-    Breaker,
-);
+/// under and its line, how much it proves, the command that asks it, and
+/// how it is broken.
+type Made = (&'static str, u64, Level, Vec<String>, Breaker);
+
+/// The command that runs `script` with `arguments`, `$0` the first.
+fn scripted(script: &str, arguments: Vec<String>) -> Vec<String> {
+    let mut argv = vec!["sh".to_owned(), "-c".to_owned(), script.to_owned()];
+    argv.extend(arguments);
+    argv
+}
 
 /// One test's claim, asked on this machine.
 fn asked(config: &Config, test: &Test) -> Option<Expectation> {
-    let (field, line, level, (script, arguments), breaker) = match test.kind()? {
+    let (field, line, level, argv, breaker) = match test.kind()? {
         Kind::Port(written) => port(config, test, written)?,
         Kind::Tls(site) => certificate(test, site),
         Kind::Http(url, contains) => browsed(test, url, contains)?,
@@ -174,8 +155,6 @@ fn asked(config: &Config, test: &Test) -> Option<Expectation> {
         | Kind::Latency(..)
         | Kind::Journal(_) => return None,
     };
-    let mut argv = vec!["sh".to_owned(), "-c".to_owned(), script.to_owned()];
-    argv.extend(arguments);
     let origin = Origin::in_the_project(field, Some(line));
     Some(Expectation {
         id: super::operators_test(&test.name.value),
@@ -204,7 +183,7 @@ fn port(config: &Config, test: &Test, written: &Spanned<String>) -> Option<Made>
         "tests.port",
         written.defined.line(),
         Level::Three,
-        (PORT, vec![host, number.to_string(), seconds, flag]),
+        scripted(PORT, vec![host, number.to_string(), seconds, flag]),
         if test.negated() {
             Breaker::Unbreakable(
                 Why::TurnedRound,
@@ -225,7 +204,7 @@ fn certificate(test: &Test, site: &Spanned<String>) -> Made {
         "tests.tls",
         site.defined.line(),
         Level::Four,
-        (
+        scripted(
             CERTIFICATE,
             vec![
                 name.clone(),
@@ -247,7 +226,11 @@ fn certificate(test: &Test, site: &Spanned<String>) -> Made {
     )
 }
 
-/// A page over TLS.
+/// A page over TLS, asked by the test daemon as atomos's one client asks
+/// it (`ask-https`): its certificate trusted by the machine's store -- in a
+/// test image, with the authority of the world that stands for the page
+/// beside it (M1.7) -- answered at all, and so -- with the status, and
+/// holding the text -- or, turned round, otherwise.
 fn browsed(test: &Test, url: &Spanned<String>, contains: Option<&Spanned<String>>) -> Option<Made> {
     let (host, port, path) = page(&url.value)?;
     let (seconds, flag) = given(test);
@@ -255,18 +238,17 @@ fn browsed(test: &Test, url: &Spanned<String>, contains: Option<&Spanned<String>
         "tests.http",
         url.defined.line(),
         Level::Four,
-        (
-            PAGE,
-            vec![
-                host.clone(),
-                port.to_string(),
-                path,
-                seconds,
-                test.status_or_default().to_string(),
-                contains.map_or_else(String::new, |text| text.value.clone()),
-                flag,
-            ],
-        ),
+        vec![
+            super::reading::TESTD.to_owned(),
+            "ask-https".to_owned(),
+            host.clone(),
+            port.to_string(),
+            path,
+            seconds,
+            test.status_or_default().to_string(),
+            contains.map_or_else(String::new, |text| text.value.clone()),
+            flag,
+        ],
         pointed_unless_turned(
             &host,
             test.negated(),
@@ -299,7 +281,7 @@ fn named(test: &Test, name: &Spanned<String>) -> Made {
         "tests.resolves",
         name.defined.line(),
         Level::Four,
-        (NAME, vec![name.value.clone(), address, seconds, flag]),
+        scripted(NAME, vec![name.value.clone(), address, seconds, flag]),
         breaker,
     )
 }
@@ -355,7 +337,7 @@ fn pointed(host: &str, address: &str) -> Breaker {
 
 #[cfg(test)]
 mod tests {
-    use super::{CERTIFICATE, PAGE, PORT, asked, page, whole_name};
+    use super::{CERTIFICATE, PORT, asked, page, whole_name};
     use crate::schema::operator_tests::Test;
 
     /// Requirement: a page a test asks is its URL's host, port and target,
@@ -387,7 +369,7 @@ mod tests {
         // OpenSSL's client in each script, every one of it told the one
         // list (decision 0066), and never left to its default.
         let told = format!("-groups '{}' ", atomos_cryptography::tls::GROUPS);
-        for script in [PORT, CERTIFICATE, PAGE] {
+        for script in [PORT, CERTIFICATE] {
             assert_eq!(script.matches("openssl s_client").count(), 1, "{script}");
             assert_eq!(script.matches(&told).count(), 1, "{script}");
         }
@@ -497,6 +479,41 @@ mod tests {
                 "{site}"
             );
         }
+    }
+
+    /// Requirement: a page a machine asks of another is asked by the test
+    /// daemon's own client (`ask-https`) with the test's host, port and
+    /// target, its seconds, status and text and whether it is turned, as
+    /// words of their own -- no shell and no request written by hand.
+    /// Technique: one test of every word, an IPv6 literal its host. Oracle:
+    /// the daemon's usage, `ask-https: <host> <port> <target> <seconds>
+    /// <status> <text> <turned>`.
+    #[test]
+    fn a_page_a_machine_asks_is_asked_by_the_test_daemon_s_own_client() {
+        let config = crate::recommended::alone("desk.atomos.yaml", "desk", "").expect("a machine");
+        let test: Test = atomos_yaml::read(
+            "name: t\nhttp: 'https://[2001:db8::1]:8443/health?full'\nstatus: 204\ncontains: all \
+             well\nholds: false\nby: desk\n",
+        )
+        .expect("a test");
+        assert_eq!(
+            asked(&config, &test).map(|expectation| expectation.check),
+            Some(crate::expectations::Check::CommandSucceeds {
+                argv: [
+                    crate::expectations::reading::TESTD,
+                    "ask-https",
+                    "2001:db8::1",
+                    "8443",
+                    "/health?full",
+                    "10",
+                    "204",
+                    "all well",
+                    "1",
+                ]
+                .map(str::to_owned)
+                .to_vec()
+            })
+        );
     }
 
     #[test]

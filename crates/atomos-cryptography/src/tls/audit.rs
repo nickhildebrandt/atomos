@@ -34,7 +34,7 @@ use atomos_openssl::x509::{X509, X509Ref};
 use super::{GROUPS, Uninterrupted};
 use crate::Refused;
 
-/// Why there was no handshake, or no answer over one.
+/// Why there was no handshake.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     /// OpenSSL's client would not take what is offered.
@@ -55,18 +55,6 @@ pub enum Error {
     Unmet {
         /// What OpenSSL said.
         why: String,
-    },
-    /// The request could not be written.
-    #[error("asking for /: {why}")]
-    Unasked {
-        /// What the system said.
-        why: std::io::Error,
-    },
-    /// The answer could not be read.
-    #[error("reading the answer to /: {why}")]
-    Unanswered {
-        /// What the system said.
-        why: std::io::Error,
     },
 }
 
@@ -131,7 +119,8 @@ impl Offer<'_> {
     }
 }
 
-/// What a completed handshake met, and the connection it made.
+/// What a completed handshake met, and the connection it made
+/// ([`Met::connection`]).
 #[derive(Debug)]
 pub struct Met {
     /// The version agreed.
@@ -144,7 +133,7 @@ pub struct Met {
     chain: Vec<Shown>,
     /// Whether the chain verified, where roots were given.
     verified: Option<Result<(), Unverified>>,
-    /// The connection, for what is asked over it.
+    /// The connection, for what the caller asks over it.
     stream: SslStream<Uninterrupted<TcpStream>>,
 }
 
@@ -409,6 +398,13 @@ fn named(kind: Id) -> String {
 }
 
 impl Met {
+    /// The connection the handshake made, read and written as the
+    /// caller's: what is asked over it and how its answer is read the
+    /// caller's to say -- this module speaks TLS, and no protocol over it.
+    pub fn connection(&mut self) -> &mut (impl Read + Write + use<>) {
+        &mut self.stream
+    }
+
     /// The version agreed, as OpenSSL names it: `TLSv1.3`.
     #[must_use]
     pub fn version(&self) -> &'static str {
@@ -447,36 +443,6 @@ impl Met {
     #[must_use]
     pub fn verified(&self) -> Option<Result<(), Unverified>> {
         self.verified
-    }
-
-    /// What `name` answers `/` with, asked once with the connection closed
-    /// after: what was read of the answer, up to the end of its head -- the
-    /// blank line after its headers -- or 64 KiB, whichever comes first.
-    /// Whether it is HTTP is the caller's to read.
-    ///
-    /// # Errors
-    ///
-    /// [`Error::Unasked`] where the request cannot be written,
-    /// [`Error::Unanswered`] where the answer cannot be read.
-    pub fn headers(&mut self, name: &str) -> Result<Vec<u8>, Error> {
-        let request = format!("GET / HTTP/1.1\r\nHost: {name}\r\nConnection: close\r\n\r\n");
-        self.stream
-            .write_all(request.as_bytes())
-            .map_err(|why| Error::Unasked { why })?;
-        let mut read = Vec::new();
-        let mut buffer = [0_u8; 4096];
-        // Looked for in what each read added, and the three bytes before it,
-        // where the end can begin: not in the whole answer again every time.
-        let mut looked = 0;
-        while !read[looked..].windows(4).any(|end| end == b"\r\n\r\n") && read.len() < 65536 {
-            looked = read.len().saturating_sub(3);
-            match self.stream.read(&mut buffer) {
-                Ok(0) => break,
-                Ok(count) => read.extend_from_slice(&buffer[..count]),
-                Err(why) => return Err(Error::Unanswered { why }),
-            }
-        }
-        Ok(read)
     }
 }
 
@@ -571,16 +537,16 @@ mod tests {
         );
     }
 
-    /// `openssl s_server` with `server.crt`, answering a page, with what
-    /// more it is told, on the port it says it listens on -- killed when it
-    /// goes.
+    /// `openssl s_server` with `server.crt`, sending each line it is sent
+    /// back reversed (`-rev`), with what more it is told, on the port it
+    /// says it listens on -- killed when it goes.
     struct Server(Child, u16);
 
     impl Server {
         fn start(at: &Path, more: &[&str]) -> Self {
             let mut child = atomos_testkit::run::command("openssl")
                 .args(["s_server", "-accept", "127.0.0.1:0"])
-                .args(["-cert", "server.crt", "-key", "server.key", "-www"])
+                .args(["-cert", "server.crt", "-key", "server.key", "-rev"])
                 .args(more)
                 .current_dir(at)
                 .stdin(Stdio::null())
@@ -710,9 +676,15 @@ mod tests {
         assert_eq!(leaf.signature.digest, SignedDigest::Other);
         assert!(!leaf.lifetime.not_yet && !leaf.lifetime.over);
         assert_eq!(met.verified(), Some(Ok(())));
-        let head = met.headers("site.test").expect("an answer");
-        assert!(head.starts_with(b"HTTP/1."), "{head:?}");
-        assert!(head.windows(4).any(|end| end == b"\r\n\r\n"), "{head:?}");
+        // The connection is the caller's: a line written over it reaches the
+        // server, and its answer, the line reversed, is read back.
+        met.connection().write_all(b"asked\n").expect("written");
+        met.connection().flush().expect("flushed");
+        let mut answer = String::new();
+        std::io::BufReader::new(met.connection())
+            .read_line(&mut answer)
+            .expect("an answer");
+        assert_eq!(answer.trim_end(), "deksa");
         // The server answers one connection at a time.
         drop(met);
         // Another name: met all the same, and said not to verify.
@@ -739,33 +711,33 @@ mod tests {
     }
 
     #[test]
-    fn an_answer_refused_after_the_handshake_is_said_not_read() {
+    fn an_answer_refused_after_the_handshake_is_a_failed_read() {
         // A server that requires a certificate of its clients meets the
-        // handshake in TLS 1.3 and refuses at the first request of a client
-        // that showed none: what `headers` reads is the refusal, said.
+        // handshake in TLS 1.3 and refuses at the first line of a client
+        // that showed none: what is read over the connection is the
+        // refusal, a failed read, never an answer.
         let temporary = directory("refused");
         let at = temporary.path();
         certificates(at, "site.test");
         let server = Server::start(at, &["-tls1_3", "-Verify", "1", "-CAfile", "root.crt"]);
         let mut met =
             handshake(connected(server.port()), "site.test", &Offer::tls13()).expect("a handshake");
-        let refused = met.headers("site.test").expect_err("refused");
+        // Written before the server's refusal comes; read after it.
+        let _ = met.connection().write_all(b"asked\n");
+        let refused = met.connection().read(&mut [0_u8; 64]).expect_err("refused");
+        // OpenSSL's words for the server's alert (RFC 8446 section 6.2).
         assert!(
-            matches!(refused, Error::Unanswered { .. }),
-            "{}",
-            atomos_error::said(&refused)
-        );
-        assert!(
-            atomos_error::said(&refused).starts_with("reading the answer to /: "),
+            atomos_error::said(&refused).contains("certificate required"),
             "{}",
             atomos_error::said(&refused)
         );
     }
 
     #[test]
-    fn a_request_that_cannot_be_written_is_said_unasked() {
-        // The connection's deadline passed before the request: the write is
-        // refused, and nothing is read.
+    fn a_write_past_the_connection_s_deadline_fails() {
+        // The connection's deadline passed before anything was written:
+        // the write is refused, and OpenSSL says so with the system's
+        // timeout under it.
         let temporary = directory("unasked");
         let at = temporary.path();
         certificates(at, "site.test");
@@ -775,15 +747,14 @@ mod tests {
         met.stream
             .get_mut()
             .set_deadline(Some(std::time::Instant::now()));
-        let unasked = met.headers("site.test").expect_err("unasked");
-        // OpenSSL says the write failed, the system's timeout under it.
-        assert!(
-            matches!(unasked, Error::Unasked { .. }),
-            "{}",
-            atomos_error::said(&unasked)
-        );
-        assert!(
-            atomos_error::said(&unasked).starts_with("asking for /: "),
+        let unasked = met
+            .connection()
+            .write_all(b"asked\n")
+            .expect_err("past the deadline");
+        // The deadline's own failure, handed on through OpenSSL.
+        assert_eq!(
+            unasked.kind(),
+            std::io::ErrorKind::TimedOut,
             "{}",
             atomos_error::said(&unasked)
         );
@@ -794,29 +765,31 @@ mod tests {
         clippy::disallowed_methods,
         reason = "a test's own server accepts its own client (decision 0381)"
     )]
-    fn an_answer_that_ends_before_its_head_does_is_what_was_read() {
-        // A server of the policy's own that answers with a status line and
-        // closes, as TLS closes, before its headers end: what it sent is
-        // what is read, and whether it is an answer is the caller's to say.
+    fn what_a_server_sends_before_it_closes_is_read_to_its_end() {
+        // A server of the policy's own that answers and closes, as TLS
+        // closes: what it sent is what is read, then the connection's end,
+        // and what it is is the caller's to say.
         let server = crate::tls::Server::self_certified("site.test").expect("a server");
         let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).expect("a port");
         let port = listener.local_addr().expect("its address").port();
         let serving = std::thread::spawn(move || {
             let (stream, _) = listener.accept().expect("a client");
             let mut tls = server.accept(stream).expect("a handshake");
-            let mut request = [0_u8; 16];
-            tls.read_exact(&mut request).expect("the request begins");
-            tls.write_all(b"HTTP/1.1 200 OK\r\nServer: x\r\n")
-                .expect("written");
+            let mut asked = [0_u8; 6];
+            tls.read_exact(&mut asked).expect("what was asked");
+            tls.write_all(b"answered, then closed").expect("written");
             tls.close();
+            asked
         });
         let mut met =
             handshake(connected(port), "site.test", &Offer::tls13()).expect("a handshake");
-        assert_eq!(
-            met.headers("site.test").expect("what was read"),
-            b"HTTP/1.1 200 OK\r\nServer: x\r\n"
-        );
-        serving.join().expect("the server ends");
+        met.connection().write_all(b"asked\n").expect("written");
+        let mut read = Vec::new();
+        met.connection()
+            .read_to_end(&mut read)
+            .expect("what was sent, to its end");
+        assert_eq!(read, b"answered, then closed");
+        assert_eq!(&serving.join().expect("the server ends"), b"asked\n");
     }
 
     /// Set in the test run again, for the part of it that runs there.

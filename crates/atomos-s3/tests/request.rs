@@ -9,9 +9,10 @@
 //! signature and the three chunk signatures it publishes, each also
 //! recomputed by Python's hmac and hashlib before it was written here.
 
+use atomos_http::{Head, Request};
+use atomos_s3::Timestamp;
 use atomos_s3::chunked::{Decoder, Error, Limits};
 use atomos_s3::signature::{Body, Keys, Streaming, Verified, verify};
-use atomos_s3::{Parts, Timestamp};
 use atomos_secret::SecretString;
 
 /// AWS's examples' access key.
@@ -35,28 +36,28 @@ const CHUNKS: [&str; 3] = [
     "b6c6ea8a5354eaf15b3cb7646744f4275b71ea724fed81ceb9323e279d449df9",
 ];
 
-/// The example's head, as its client sends it.
-fn head() -> Parts {
-    let request = http::Request::builder()
-        .method("PUT")
-        .uri("/examplebucket/chunkObject.txt")
-        .header("host", "s3.amazonaws.com")
-        .header("x-amz-date", "20130524T000000Z")
-        .header("x-amz-storage-class", "REDUCED_REDUNDANCY")
-        .header("x-amz-content-sha256", "STREAMING-AWS4-HMAC-SHA256-PAYLOAD")
-        .header("content-encoding", "aws-chunked")
-        .header("x-amz-decoded-content-length", "66560")
-        .header("content-length", "66824")
-        .header(
-            "authorization",
-            "AWS4-HMAC-SHA256 Credential=AKIAIOSFODNN7EXAMPLE/20130524/us-east-1/s3/aws4_request,\
-             SignedHeaders=content-encoding;content-length;host;x-amz-content-sha256;x-amz-date;\
-             x-amz-decoded-content-length;x-amz-storage-class,\
-             Signature=4f232c4386841ef735655705268965c44a0e4690baa4adea153f7db9fa80a0a9",
-        )
-        .body(())
-        .expect("a request");
-    request.into_parts().0
+/// The example's head, as its client sends it, read by the one reader of
+/// HTTP/1.1's heads as the service layer reads it off its connection.
+fn head() -> Request {
+    let sent = "PUT /examplebucket/chunkObject.txt HTTP/1.1\r\n\
+                host: s3.amazonaws.com\r\n\
+                x-amz-date: 20130524T000000Z\r\n\
+                x-amz-storage-class: REDUCED_REDUNDANCY\r\n\
+                x-amz-content-sha256: STREAMING-AWS4-HMAC-SHA256-PAYLOAD\r\n\
+                content-encoding: aws-chunked\r\n\
+                x-amz-decoded-content-length: 66560\r\n\
+                content-length: 66824\r\n\
+                authorization: AWS4-HMAC-SHA256 \
+                Credential=AKIAIOSFODNN7EXAMPLE/20130524/us-east-1/s3/aws4_request,\
+                SignedHeaders=content-encoding;content-length;host;x-amz-content-sha256;x-amz-date;\
+                x-amz-decoded-content-length;x-amz-storage-class,\
+                Signature=4f232c4386841ef735655705268965c44a0e4690baa4adea153f7db9fa80a0a9\r\n\
+                \r\n";
+    let read = Request::read(sent.as_bytes(), &atomos_http::Limits::STANDARD)
+        .expect("a head")
+        .expect("whole");
+    assert_eq!(read.length, sent.len());
+    read.head
 }
 
 /// The example's body, its chunks signed by `signatures`.

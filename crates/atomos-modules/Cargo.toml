@@ -323,9 +323,6 @@ atomos-cryptography = { features = ["probe"], workspace = true }
 # built by the bus's one codec.
 atomos-dbus = { workspace = true }
 atomos-engine = { workspace = true }
-# The kiosk oracle's request head read by the one reader of HTTP/1.1's
-# heads (decision 0336).
-atomos-http = { workspace = true }
 # PID 1 and the generator's names for the drop-ins of a version on trial and
 # the ESP's places, which the updates and keyring modules write for: the two
 # held together, as the dyndns module's are.
@@ -370,9 +367,6 @@ atomos-recipe = { workspace = true }
 # name: written again in the module and held equal to the feed's interface
 # here, so that the build links nothing of the feed's (decision 0205).
 atomos-search-feed-interface = { workspace = true }
-# atomos-serving's accepting path: a connection that could not be accepted waited
-# out and said (atomos_serving::accepting).
-atomos-serving = { workspace = true }
 # The one definition of a median the measured layings of an environment
 # are said in (decision 0343).
 atomos-statistics = { workspace = true }

@@ -15,7 +15,7 @@
 use std::collections::BTreeSet;
 use std::str::FromStr;
 
-use http::{HeaderMap, HeaderName, HeaderValue, Method};
+use atomos_http::{Request, RequestLine};
 use proptest::strategy::{Just, Strategy};
 
 use super::enumerations::{
@@ -28,11 +28,19 @@ use super::enumerations::{
 };
 use super::{Binding, Code, Disposition, Location, Operation, Routed, Shape, Unknown, route};
 
+/// The request of `method` for `path` that carries the headers `names`,
+/// each with an object's address for its value.
+fn head<'name>(method: &str, path: &str, names: impl IntoIterator<Item = &'name str>) -> Request {
+    names.into_iter().fold(
+        Request::new(RequestLine::new(method, path).expect("a request line")),
+        |head, name| head.with(name, "/source-bucket/key").expect("a header"),
+    )
+}
+
 /// Where the request `line` goes.
 fn routed(line: &str) -> Routed {
     let mut fields = line.split(' ');
-    let method =
-        Method::from_bytes(fields.next().unwrap_or_default().as_bytes()).expect("a method");
+    let method = fields.next().unwrap_or_default();
     let path = fields.next().expect("a path");
     let shape = match path {
         "/" => Shape::Service,
@@ -46,12 +54,8 @@ fn routed(line: &str) -> Routed {
             .map(|parameter| parameter.split_once('=').unwrap_or((parameter, "")))
             .collect(),
     };
-    let mut headers = HeaderMap::new();
-    for name in fields.next().iter().flat_map(|names| names.split(',')) {
-        let name = HeaderName::from_bytes(name.as_bytes()).expect("a header's name");
-        headers.insert(name, HeaderValue::from_static("/source-bucket/key"));
-    }
-    route(&method, shape, &query, &headers)
+    let names = fields.next().into_iter().flat_map(|names| names.split(','));
+    route(&head(method, path, names), shape, &query)
 }
 
 /// Each served operation's request as the API Reference writes its
@@ -173,6 +177,24 @@ fn the_rules_of_one_path_are_told_apart_by_what_their_inputs_require() {
         ("GetObjectAttributes", "GET /bucket/key attributes"),
     ] {
         assert_eq!(routed(line), served(expected), "{line}");
+    }
+}
+
+/// A header an input requires is found by its name in any case, as RFC
+/// 9110 section 5.1 matches a field's name: the model's lower-case name
+/// and a client's capitals route alike.
+#[test]
+fn a_required_header_is_found_by_its_name_in_any_case() {
+    for written in [
+        "x-amz-copy-source",
+        "X-Amz-Copy-Source",
+        "X-AMZ-COPY-SOURCE",
+    ] {
+        assert_eq!(
+            route(&head("PUT", "/bucket/key", [written]), Shape::Object, &[]),
+            served("CopyObject"),
+            "{written}"
+        );
     }
 }
 
@@ -554,18 +576,15 @@ proptest::proptest! {
     fn the_order_of_a_query_s_parameters_changes_nothing(
         chosen in proptest::sample::subsequence(VOCABULARY.to_vec(), 0..=VOCABULARY.len())
             .prop_flat_map(|chosen| (Just(chosen.clone()), Just(chosen).prop_shuffle())),
-        method in proptest::sample::select(vec![Method::GET, Method::PUT, Method::POST, Method::DELETE, Method::HEAD]),
+        method in proptest::sample::select(vec!["GET", "PUT", "POST", "DELETE", "HEAD"]),
         shape in proptest::sample::select(vec![Shape::Service, Shape::Bucket("bucket"), Shape::Object]),
         copied in proptest::bool::ANY,
     ) {
         let (written, shuffled) = chosen;
-        let mut headers = HeaderMap::new();
-        if copied {
-            headers.insert("x-amz-copy-source", HeaderValue::from_static("/b/k"));
-        }
+        let head = head(method, "/bucket/key", copied.then_some("x-amz-copy-source"));
         proptest::prop_assert_eq!(
-            route(&method, shape, &written, &headers),
-            route(&method, shape, &shuffled, &headers)
+            route(&head, shape, &written),
+            route(&head, shape, &shuffled)
         );
     }
 }

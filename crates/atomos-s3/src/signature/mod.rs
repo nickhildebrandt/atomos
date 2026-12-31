@@ -42,19 +42,19 @@ mod key;
 mod payload;
 mod presigned;
 
+use atomos_http::{Fields, Request};
 use atomos_secret::SecretString;
 use atomos_uri::Query;
-use http::request::Parts;
 use jiff::Timestamp;
 
 use crate::operation::Code;
 
 pub use self::authorization::{Authorization, Malformed as AuthorizationMalformed};
+pub(crate) use self::canonical::lower_case_token;
 pub use self::canonical::{
     ALGORITHM, Request as CanonicalRequest, SignedHeaders, Slash, Unlisted, canonical_request,
     header_line, string_to_sign, uri_encoded,
 };
-pub(crate) use self::canonical::{token, token_in_lower_case};
 pub use self::credential::{
     Credential, LONGEST_ACCESS_KEY, Malformed as CredentialMalformed, Scope,
 };
@@ -180,9 +180,11 @@ pub enum Error {
     /// The path holds a `%` not followed by two hexadecimal digits.
     #[error("the request's path is not percent-encoded")]
     Path(#[source] atomos_uri::percent::Error),
-    /// A request's target in absolute form, `https://host/path`: its
-    /// authority would stand beside `Host`, which is the one signed.
-    #[error("a request's target is its path, never an absolute URI")]
+    /// A request's target in another form than the origin form,
+    /// `/path?query` (RFC 9112 section 3.2): an absolute form's authority
+    /// would stand beside `Host`, which is the one signed, and the
+    /// authority and asterisk forms ask no object.
+    #[error("a request's target is its path and query, never an absolute URI")]
     AbsoluteTarget,
     /// `x-amz-decoded-content-length` is missing from an `aws-chunked`
     /// request, or is no number of bytes.
@@ -278,6 +280,15 @@ impl Error {
     }
 }
 
+/// The header that carries the request's signature.
+const AUTHORIZATION: &str = "authorization";
+
+/// The header that names whom the request asks.
+const HOST: &str = "host";
+
+/// The header that names the media type of the request's body.
+const CONTENT_TYPE: &str = "content-type";
+
 /// The header that carries the request's time.
 const DATE: &str = "x-amz-date";
 
@@ -299,41 +310,39 @@ const SECURITY_TOKEN: &str = "x-amz-security-token";
 /// # Errors
 ///
 /// [`Error`], naming why it is refused.
-pub fn verify(request: &Parts, keys: &impl Keys, now: Timestamp) -> Result<Verified, Error> {
-    let headers = &request.headers;
-    if request.uri.scheme().is_some() || request.uri.authority().is_some() {
-        return Err(Error::AbsoluteTarget);
-    }
-    let query = Query::read(request.uri.query().unwrap_or("")).map_err(Error::Query)?;
-    let mut given = headers.get_all(http::header::AUTHORIZATION).iter();
+pub fn verify(request: &Request, keys: &impl Keys, now: Timestamp) -> Result<Verified, Error> {
+    let fields = request.fields();
+    let (path, query) = request.line().origin().ok_or(Error::AbsoluteTarget)?;
+    let target = Target {
+        path,
+        query: Query::read(query.unwrap_or("")).map_err(Error::Query)?,
+    };
+    let mut given = fields.all(AUTHORIZATION);
     let authorization = given.next();
     if given.next().is_some() {
         return Err(Error::RepeatedAuthorization);
     }
+    let query = &target.query;
     if query.has("AWSAccessKeyId") || query.has("Signature") {
         return Err(Error::SignatureVersion2);
     }
-    if request.method == http::Method::POST
-        && headers
-            .get(http::header::CONTENT_TYPE)
-            .is_some_and(|value| {
-                value
-                    .as_bytes()
-                    .to_ascii_lowercase()
-                    .starts_with(b"multipart/form-data")
-            })
+    if request.method() == "POST"
+        && fields.get(CONTENT_TYPE).is_some_and(|value| {
+            value
+                .to_ascii_lowercase()
+                .starts_with(b"multipart/form-data")
+        })
     {
         return Err(Error::PostPolicy);
     }
-    if headers.contains_key(SECURITY_TOKEN) || query.has("X-Amz-Security-Token") {
+    if fields.get(SECURITY_TOKEN).is_some() || query.has("X-Amz-Security-Token") {
         return Err(Error::SessionToken);
     }
-    let presigned = Presigned::read(&query);
+    let presigned = Presigned::read(query);
     match (authorization, presigned) {
         (Some(_), Ok(Some(_)) | Err(_)) => Err(Error::TwoWays),
         (Some(value), Ok(None)) => {
-            let text =
-                std::str::from_utf8(value.as_bytes()).map_err(|_| Error::AuthorizationText)?;
+            let text = std::str::from_utf8(value).map_err(|_| Error::AuthorizationText)?;
             if text.starts_with("AWS ") {
                 return Err(Error::SignatureVersion2);
             }
@@ -341,24 +350,33 @@ pub fn verify(request: &Parts, keys: &impl Keys, now: Timestamp) -> Result<Verif
                 return Err(Error::Algorithm);
             }
             let read = Authorization::read(text).map_err(Error::Authorization)?;
-            by_header(request, &query, &read, keys, now)
+            by_header(request, &target, &read, keys, now)
         }
         (None, Err(PresignedMalformed::Algorithm(_))) => Err(Error::Algorithm),
         (None, Err(malformed)) => Err(Error::Presigned(malformed)),
-        (None, Ok(Some(read))) => by_query(request, &query, &read, keys, now),
-        (None, Ok(None)) => anonymous(request),
+        (None, Ok(Some(read))) => by_query(request, &target, &read, keys, now),
+        (None, Ok(None)) => anonymous(fields),
     }
+}
+
+/// A request's target in the origin form: its path as it came, and its
+/// query read.
+struct Target<'request> {
+    /// The path, percent-encoded as it came.
+    path: &'request str,
+    /// The query, its names and values decoded.
+    query: Query,
 }
 
 /// A request signed in its `Authorization` header.
 fn by_header(
-    request: &Parts,
-    query: &Query,
+    request: &Request,
+    target: &Target<'_>,
     read: &Authorization,
     keys: &impl Keys,
     now: Timestamp,
 ) -> Result<Verified, Error> {
-    let headers = &request.headers;
+    let headers = request.fields();
     let date = unique(headers, DATE)?.ok_or(Error::MissingDate)?;
     let date = AmzDate::read(date).map_err(Error::Date)?;
     scoped(&read.credential, date)?;
@@ -374,7 +392,7 @@ fn by_header(
     let payload_line = String::from_utf8_lossy(payload);
     let (key, signature) = signed(
         request,
-        query,
+        target,
         &read.credential,
         &read.signed_headers,
         None,
@@ -410,8 +428,8 @@ fn by_header(
 
 /// A request signed in its query, a presigned URL.
 fn by_query(
-    request: &Parts,
-    query: &Query,
+    request: &Request,
+    target: &Target<'_>,
     read: &Presigned,
     keys: &impl Keys,
     now: Timestamp,
@@ -427,7 +445,7 @@ fn by_query(
     // S3 signs the header's value where the request carries one, and
     // `UNSIGNED-PAYLOAD` where it does not (s3s pull request 923): the
     // value is bound either way.
-    let payload = unique(&request.headers, CONTENT_SHA256)?;
+    let payload = unique(request.fields(), CONTENT_SHA256)?;
     let content = payload
         .map(ContentSha256::read)
         .transpose()
@@ -444,7 +462,7 @@ fn by_query(
     );
     let (_, signature) = signed(
         request,
-        query,
+        target,
         &read.credential,
         &read.signed_headers,
         Some(presigned::SIGNATURE_PARAMETER),
@@ -457,10 +475,10 @@ fn by_query(
     }
     let body = match content {
         Some(ContentSha256::Digest(expected)) => {
-            unchunked(&request.headers)?;
+            unchunked(request.fields())?;
             Body::Digest(DigestCheck::new(expected))
         }
-        _ => unchunked(&request.headers)?,
+        _ => unchunked(request.fields())?,
     };
     Ok(Verified::Signed {
         access_key: read.credential.access_key().to_owned(),
@@ -470,7 +488,7 @@ fn by_query(
 
 /// The body of a request in the `aws-chunked` `form`: its decoded length
 /// and its trailer's names, each read from the header that declares it.
-fn chunked(headers: &http::HeaderMap, form: Streaming, seed: Option<Seed>) -> Result<Body, Error> {
+fn chunked(headers: &Fields, form: Streaming, seed: Option<Seed>) -> Result<Body, Error> {
     let length = unique(headers, DECODED_LENGTH)?.ok_or(Error::DecodedLength)?;
     let decoded_length = decimal(length).ok_or(Error::DecodedLength)?;
     let trailers = match unique(headers, TRAILER)? {
@@ -494,8 +512,8 @@ fn chunked(headers: &http::HeaderMap, form: Streaming, seed: Option<Seed>) -> Re
 /// The body of a request in no `aws-chunked` form, which declares no
 /// trailer: one that does is refused, a trailer no body of its form
 /// carries.
-fn unchunked(headers: &http::HeaderMap) -> Result<Body, Error> {
-    if headers.contains_key(TRAILER) {
+fn unchunked(headers: &Fields) -> Result<Body, Error> {
+    if headers.get(TRAILER).is_some() {
         return Err(Error::Trailers);
     }
     Ok(Body::Unsigned)
@@ -511,21 +529,21 @@ fn decimal(text: &[u8]) -> Option<u64> {
 }
 
 /// A request signed in no way.
-fn anonymous(request: &Parts) -> Result<Verified, Error> {
-    let content = unique(&request.headers, CONTENT_SHA256)?
+fn anonymous(headers: &Fields) -> Result<Verified, Error> {
+    let content = unique(headers, CONTENT_SHA256)?
         .map(ContentSha256::read)
         .transpose()
         .map_err(Error::ContentSha256)?;
     let body = match content {
-        None | Some(ContentSha256::Unsigned) => unchunked(&request.headers)?,
+        None | Some(ContentSha256::Unsigned) => unchunked(headers)?,
         Some(ContentSha256::Digest(expected)) => {
-            unchunked(&request.headers)?;
+            unchunked(headers)?;
             Body::Digest(DigestCheck::new(expected))
         }
         // Read as s3s pull request 953 reads it: an unsigned body needs no
         // signature.
         Some(ContentSha256::Streaming(Streaming::UnsignedChunksAndTrailer)) => {
-            chunked(&request.headers, Streaming::UnsignedChunksAndTrailer, None)?
+            chunked(headers, Streaming::UnsignedChunksAndTrailer, None)?
         }
         Some(ContentSha256::Streaming(_) | ContentSha256::Ecdsa) => return Err(Error::Streaming),
     };
@@ -555,8 +573,8 @@ fn scoped(credential: &Credential, date: AmzDate) -> Result<(), Error> {
     reason = "the parts of one canonical request, each from its own place"
 )]
 fn signed(
-    request: &Parts,
-    query: &Query,
+    request: &Request,
+    target: &Target<'_>,
     credential: &Credential,
     signed_headers: &SignedHeaders,
     unsigned_parameter: Option<&str>,
@@ -564,27 +582,27 @@ fn signed(
     date: AmzDate,
     keys: &impl Keys,
 ) -> Result<(SigningKey, Signature), Error> {
-    let headers = &request.headers;
-    if headers.get_all(http::header::HOST).iter().nth(1).is_some() {
+    let headers = request.fields();
+    if headers.count(HOST) > 1 {
         return Err(Error::RepeatedHeader("Host"));
     }
-    for name in headers.keys() {
-        let name = name.as_str();
-        let covered = name == http::header::HOST.as_str()
-            || (name.starts_with("x-amz-") && name != CONTENT_SHA256);
-        if covered && !signed_headers.contains(name) {
-            return Err(Error::Unsigned(name.to_owned()));
+    for field in headers {
+        // A name is matched without regard to case, and signed in lower
+        // case (RFC 9110 section 5.1; SigV4's canonical headers).
+        let name = field.name().to_ascii_lowercase();
+        let covered = name == HOST || (name.starts_with("x-amz-") && name != CONTENT_SHA256);
+        if covered && !signed_headers.contains(&name) {
+            return Err(Error::Unsigned(name));
         }
     }
-    if !signed_headers.contains(http::header::HOST.as_str()) {
-        return Err(Error::Unsigned(http::header::HOST.as_str().to_owned()));
+    if !signed_headers.contains(HOST) {
+        return Err(Error::Unsigned(HOST.to_owned()));
     }
     let mut lines = Vec::new();
     for name in signed_headers.names() {
         let values: Vec<&str> = headers
-            .get_all(name)
-            .iter()
-            .map(|value| std::str::from_utf8(value.as_bytes()))
+            .all(name)
+            .map(std::str::from_utf8)
             .collect::<Result<_, _>>()
             .map_err(|_| Error::SignedHeader(name.to_owned()))?;
         if values.is_empty() {
@@ -593,9 +611,9 @@ fn signed(
         lines.push((name, header_line(values.into_iter())));
     }
     let canonical = canonical_request(&CanonicalRequest {
-        method: request.method.as_str(),
-        path: request.uri.path(),
-        query,
+        method: request.method(),
+        path: target.path,
+        query: &target.query,
         unsigned_parameter,
         headers: &lines,
         payload: payload_line,
@@ -612,13 +630,13 @@ fn signed(
 }
 
 /// The one value of the header `name`, if the request carries it.
-fn unique<'a>(headers: &'a http::HeaderMap, name: &'static str) -> Result<Option<&'a [u8]>, Error> {
-    let mut values = headers.get_all(name).iter();
+fn unique<'a>(headers: &'a Fields, name: &'static str) -> Result<Option<&'a [u8]>, Error> {
+    let mut values = headers.all(name);
     let first = values.next();
     if values.next().is_some() {
         return Err(Error::RepeatedHeader(name));
     }
-    Ok(first.map(http::HeaderValue::as_bytes))
+    Ok(first)
 }
 
 #[cfg(test)]

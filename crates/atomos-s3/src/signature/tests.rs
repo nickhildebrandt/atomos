@@ -6,8 +6,8 @@
 //! oracle of what is signed, and one request per refusal, each the
 //! example changed in the one way the refusal is about.
 
+use atomos_http::{Request, RequestLine};
 use atomos_secret::SecretString;
-use http::request::Parts;
 use jiff::Timestamp;
 
 use super::{Body, Error, Keys, Streaming, Unkeyed, Verified, verify};
@@ -36,18 +36,42 @@ fn signed_at() -> Timestamp {
     Timestamp::from_second(1_369_353_600).expect("an instant")
 }
 
-/// A request of `method` to `uri` with `headers`, as its head.
-fn request(method: &str, uri: &str, headers: &[(&str, &str)]) -> Parts {
-    let mut builder = http::Request::builder().method(method).uri(uri);
-    for (name, value) in headers {
-        builder = builder.header(*name, *value);
-    }
-    builder.body(()).expect("a request").into_parts().0
+/// A request of `method` to `target` with `headers`, as its head.
+fn request(method: &str, target: &str, headers: &[(&str, &str)]) -> Request {
+    headers.iter().fold(
+        Request::new(RequestLine::new(method, target).expect("a request line")),
+        |request, (name, value)| request.with(name, value).expect("a field"),
+    )
+}
+
+/// `request` asking `target` instead, its fields as they were.
+fn retargeted(request: &Request, target: &str) -> Request {
+    let line = request.line().clone().targeting(target).expect("a target");
+    request
+        .fields()
+        .iter()
+        .fold(Request::new(line), |kept, field| {
+            kept.with(field.name(), field.value()).expect("a field")
+        })
+}
+
+/// `request` with the field `name` set to `value`: every field so named
+/// left out, in any case, and the one given after the others.
+fn set(request: &Request, name: &str, value: impl AsRef<[u8]>) -> Request {
+    request
+        .fields()
+        .iter()
+        .filter(|field| !field.named(name))
+        .fold(Request::new(request.line().clone()), |kept, field| {
+            kept.with(field.name(), field.value()).expect("a field")
+        })
+        .with(name, value)
+        .expect("a field")
 }
 
 /// The S3 API reference's "Example: GET Object" (header signing), with
 /// `change` applied to its headers.
-fn get_object(change: impl FnOnce(&mut Vec<(&'static str, String)>)) -> Parts {
+fn get_object(change: impl FnOnce(&mut Vec<(&'static str, String)>)) -> Request {
     let mut headers = vec![
         ("host", "examplebucket.s3.amazonaws.com".to_owned()),
         ("range", "bytes=0-9".to_owned()),
@@ -68,7 +92,7 @@ fn get_object(change: impl FnOnce(&mut Vec<(&'static str, String)>)) -> Parts {
 
 /// The S3 API reference's presigned-URL example, its query changed by
 /// `change`.
-fn presigned(change: impl FnOnce(String) -> String) -> Parts {
+fn presigned(change: impl FnOnce(String) -> String) -> Request {
     let query = change(
         "X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=AKIAIOSFODNN7EXAMPLE%2F20130524%2Fus-east-1%2Fs3%2Faws4_request&X-Amz-Date=20130524T000000Z&X-Amz-Expires=86400&X-Amz-SignedHeaders=host&X-Amz-Signature=aeeed9bbccd4d02ee5c0109b86d86835f995330da4c265957d157751f604d404".to_owned(),
     );
@@ -80,7 +104,7 @@ fn presigned(change: impl FnOnce(String) -> String) -> Parts {
 }
 
 /// What `request` is refused for, at the examples' time.
-fn refusal(request: &Parts) -> Error {
+fn refusal(request: &Request) -> Error {
     verify(request, &Example, signed_at()).expect_err("refused")
 }
 
@@ -290,6 +314,56 @@ fn an_authorization_header_given_twice_is_refused_never_anonymous() {
     let request =
         get_object(|headers| headers.push(("authorization", "AWS4-HMAC-SHA256 x".to_owned())));
     assert!(matches!(refusal(&request), Error::RepeatedAuthorization));
+    // The same name in another case is the same field (RFC 9110 section
+    // 5.1): still given twice.
+    let cased =
+        get_object(|headers| headers.push(("AUTHORIZATION", "AWS4-HMAC-SHA256 x".to_owned())));
+    assert!(matches!(refusal(&cased), Error::RepeatedAuthorization));
+}
+
+#[test]
+fn header_names_in_any_case_are_signed_as_aws_s_canonical_request_writes_them() {
+    // Oracle: the S3 API reference's "Example: GET Object", whose
+    // canonical request writes every name in lower case: the same request
+    // with its names as a client may write them -- capitals, upper case --
+    // is signed by the same published signature.
+    let request = get_object(|headers| {
+        for ((name, _), written) in headers.iter_mut().zip([
+            "Host",
+            "RANGE",
+            "X-Amz-Content-Sha256",
+            "X-AMZ-DATE",
+            "Authorization",
+        ]) {
+            *name = written;
+        }
+    });
+    assert!(matches!(
+        verify(&request, &Example, signed_at()),
+        Ok(Verified::Signed { access_key, .. }) if access_key == ACCESS_KEY
+    ));
+}
+
+#[test]
+fn a_signed_header_given_twice_is_signed_with_its_values_in_order() {
+    // Oracle: SigV4's canonical headers, as AWS's test suite's
+    // `get-header-key-duplicate` writes them -- a name given more than
+    // once is one line of its values in the order sent, apart by commas:
+    // the GET Object example with `x-amz-meta-a` given as `one` and then
+    // `two`, signed by Python's hmac and hashlib over that canonical
+    // request (which reproduces the example's published signature without
+    // the header). The values in the other order are another request.
+    let signed = |values: [&'static str; 2]| {
+        get_object(|headers| {
+            headers[4].1 = "AWS4-HMAC-SHA256 Credential=AKIAIOSFODNN7EXAMPLE/20130524/us-east-1/s3/aws4_request,SignedHeaders=host;range;x-amz-content-sha256;x-amz-date;x-amz-meta-a,Signature=76c430762aff63a7e757e80cd6756e0ec20d8f2dc395cf4b7d4226faab439508".to_owned();
+            headers.extend(values.map(|value| ("x-amz-meta-a", value.to_owned())));
+        })
+    };
+    assert!(matches!(
+        verify(&signed(["one", "two"]), &Example, signed_at()),
+        Ok(Verified::Signed { .. })
+    ));
+    assert!(matches!(refusal(&signed(["two", "one"])), Error::Mismatch));
 }
 
 #[test]
@@ -432,22 +506,15 @@ fn a_presigned_url_binds_the_content_header_it_comes_with() {
     // request carries one (s3s pull request 923): with the header the
     // example's signature no longer matches, and a streaming form is not
     // served.
-    let mut with_digest = presigned(|query| query);
-    with_digest.headers.insert(
-        "x-amz-content-sha256",
-        http::HeaderValue::from_static(EMPTY),
-    );
+    let with_digest = set(&presigned(|query| query), "x-amz-content-sha256", EMPTY);
     assert!(matches!(refusal(&with_digest), Error::Mismatch));
-    let mut streaming = presigned(|query| query);
-    streaming.headers.insert(
+    let streaming = set(
+        &presigned(|query| query),
         "x-amz-content-sha256",
-        http::HeaderValue::from_static("STREAMING-UNSIGNED-PAYLOAD-TRAILER"),
+        "STREAMING-UNSIGNED-PAYLOAD-TRAILER",
     );
     assert!(matches!(refusal(&streaming), Error::Streaming));
-    let mut malformed = presigned(|query| query);
-    malformed
-        .headers
-        .insert("x-amz-content-sha256", http::HeaderValue::from_static("x"));
+    let malformed = set(&presigned(|query| query), "x-amz-content-sha256", "x");
     assert!(matches!(refusal(&malformed), Error::ContentSha256(_)));
 }
 
@@ -480,17 +547,9 @@ fn a_header_signed_request_without_its_parts_is_refused() {
     assert!(matches!(refusal(&no_range), Error::SignedHeader(name) if name == "range"));
     let malformed = get_object(|headers| headers[4].1 = "AWS4-HMAC-SHA256 nothing".to_owned());
     assert!(matches!(refusal(&malformed), Error::Authorization(_)));
-    let mut not_text = get_object(|_| {});
-    not_text.headers.insert(
-        http::header::AUTHORIZATION,
-        http::HeaderValue::from_bytes(b"\xff").expect("a value"),
-    );
+    let not_text = set(&get_object(|_| {}), "Authorization", b"\xff");
     assert!(matches!(refusal(&not_text), Error::AuthorizationText));
-    let mut range_not_text = get_object(|_| {});
-    range_not_text.headers.insert(
-        http::header::RANGE,
-        http::HeaderValue::from_bytes(b"bytes=\xff").expect("a value"),
-    );
+    let range_not_text = set(&get_object(|_| {}), "Range", b"bytes=\xff");
     assert!(matches!(refusal(&range_not_text), Error::SignedHeader(name) if name == "range"));
 }
 
@@ -503,8 +562,7 @@ fn a_signature_of_another_request_or_key_is_refused() {
     let unknown =
         get_object(|headers| headers[4].1 = headers[4].1.replace(ACCESS_KEY, "AKIDOTHER"));
     assert!(matches!(refusal(&unknown), Error::UnknownAccessKey));
-    let mut bad_path = get_object(|_| {});
-    bad_path.uri = "/test%zz.txt".parse().expect("a uri");
+    let bad_path = retargeted(&get_object(|_| {}), "/test%zz.txt");
     assert!(matches!(refusal(&bad_path), Error::Path(error) if error.offset == 5));
     let bad_query = request("GET", "/test.txt?a=%ff", &[]);
     assert!(matches!(refusal(&bad_query), Error::Query(error) if error.offset == 2));
@@ -628,7 +686,7 @@ fn every_refusal_is_answered_with_s3_s_code_for_it() {
 /// crate's own canonical request and key: the other side of what
 /// [`verify`] checks, which AWS's examples hold to their documents above.
 fn client_signature(
-    request: &Parts,
+    request: &Request,
     signed: &str,
     payload: &str,
     unsigned_parameter: Option<&str>,
@@ -637,21 +695,21 @@ fn client_signature(
         AmzDate, CanonicalRequest, Scope, SigningKey, canonical_request, header_line,
         string_to_sign,
     };
-    let query = atomos_uri::Query::read(request.uri.query().unwrap_or("")).expect("a query");
+    let (path, query) = request.line().origin().expect("the origin form");
+    let query = atomos_uri::Query::read(query.unwrap_or("")).expect("a query");
     let lines: Vec<(&str, String)> = signed
         .split(';')
         .map(|name| {
             let values = request
-                .headers
-                .get_all(name)
-                .iter()
-                .map(|value| value.to_str().expect("text"));
+                .fields()
+                .all(name)
+                .map(|value| std::str::from_utf8(value).expect("text"));
             (name, header_line(values))
         })
         .collect();
     let canonical = canonical_request(&CanonicalRequest {
-        method: request.method.as_str(),
-        path: request.uri.path(),
+        method: request.method(),
+        path,
         query: &query,
         unsigned_parameter,
         headers: &lines,
@@ -671,7 +729,7 @@ fn a_header_signed_request_that_commits_to_no_body_reads_its_body_unsigned() {
     // Partition: UNSIGNED-PAYLOAD in a header-signed request. Oracle:
     // SigV4 (the payload line is the header's value), signed as a client
     // signs.
-    let mut request = request(
+    let request = request(
         "PUT",
         "/bucket/key",
         &[
@@ -685,10 +743,9 @@ fn a_header_signed_request_that_commits_to_no_body_reads_its_body_unsigned() {
     let authorization = format!(
         "AWS4-HMAC-SHA256 Credential={ACCESS_KEY}/20130524/us-east-1/s3/aws4_request, SignedHeaders={signed}, Signature={signature}"
     );
-    request.headers.insert(
-        http::header::AUTHORIZATION,
-        authorization.parse().expect("a value"),
-    );
+    let request = request
+        .with("Authorization", authorization)
+        .expect("a field");
     let verified = verify(&request, &Example, signed_at()).expect("verified");
     assert!(matches!(
         verified,
@@ -767,10 +824,10 @@ fn an_aws_chunked_body_is_bound_to_the_length_and_trailer_it_declares() {
         ("x-amz-trailer", "x-amz-trailer-signature"),
     ]);
     assert!(matches!(refusal(&signature), Error::Trailers));
-    let mut not_text = chunked(&[("x-amz-decoded-content-length", "0")]);
-    not_text.headers.insert(
+    let not_text = set(
+        &chunked(&[("x-amz-decoded-content-length", "0")]),
         "x-amz-trailer",
-        http::HeaderValue::from_bytes(b"\xff").expect("a value"),
+        b"\xff",
     );
     assert!(matches!(refusal(&not_text), Error::Trailers));
     let none = chunked(&[("x-amz-decoded-content-length", "0")]);
@@ -787,10 +844,10 @@ fn an_aws_chunked_body_is_bound_to_the_length_and_trailer_it_declares() {
             "{content:?}"
         );
     }
-    let mut presigned_trailer = presigned(|query| query);
-    presigned_trailer.headers.insert(
+    let presigned_trailer = set(
+        &presigned(|query| query),
         "x-amz-trailer",
-        http::HeaderValue::from_static("x-amz-checksum-crc32"),
+        "x-amz-checksum-crc32",
     );
     // Behind a presigned URL, which signs no x-amz-trailer, the header is
     // refused first as an x-amz-* header its signature does not cover.
@@ -804,7 +861,7 @@ fn an_aws_chunked_body_is_bound_to_the_length_and_trailer_it_declares() {
 fn a_signed_form_without_a_trailer_refuses_a_declared_one() {
     // Partition: x-amz-trailer beside STREAMING-AWS4-HMAC-SHA256-PAYLOAD,
     // signed as a client signs, so that only the declaration is wrong.
-    let mut request = request(
+    let request = request(
         "PUT",
         "/bucket/key",
         &[
@@ -820,10 +877,9 @@ fn a_signed_form_without_a_trailer_refuses_a_declared_one() {
     let authorization = format!(
         "AWS4-HMAC-SHA256 Credential={ACCESS_KEY}/20130524/us-east-1/s3/aws4_request, SignedHeaders={signed}, Signature={signature}"
     );
-    request.headers.insert(
-        http::header::AUTHORIZATION,
-        authorization.parse().expect("a value"),
-    );
+    let request = request
+        .with("Authorization", authorization)
+        .expect("a field");
     assert!(matches!(refusal(&request), Error::Trailers));
 }
 
@@ -831,12 +887,27 @@ fn a_signed_form_without_a_trailer_refuses_a_declared_one() {
 fn a_target_in_absolute_form_is_refused() {
     // Partition: an absolute URI, whose authority would stand beside the
     // signed Host (RFC 9112 section 3.2.2).
-    let request = request(
-        "GET",
-        "http://other.example/bucket/key",
-        &[("host", "examplebucket.s3.amazonaws.com")],
-    );
-    assert!(matches!(refusal(&request), Error::AbsoluteTarget));
+    // The authority and asterisk forms ask no object (section 3.2.3,
+    // 3.2.4). A path whose first segment is empty is the origin form all
+    // the same, never an authority: verified, and refused only for its
+    // signature.
+    for (method, target) in [
+        ("GET", "http://other.example/bucket/key"),
+        ("CONNECT", "other.example:443"),
+        ("OPTIONS", "*"),
+    ] {
+        let request = request(
+            method,
+            target,
+            &[("host", "examplebucket.s3.amazonaws.com")],
+        );
+        assert!(
+            matches!(refusal(&request), Error::AbsoluteTarget),
+            "{target}"
+        );
+    }
+    let empty_segment = retargeted(&get_object(|_| {}), "//test.txt");
+    assert!(matches!(refusal(&empty_segment), Error::Mismatch));
     assert_eq!(Error::AbsoluteTarget.code(), Code::InvalidRequest);
     assert_eq!(Error::DecodedLength.code(), Code::InvalidRequest);
     assert_eq!(Error::Trailers.code(), Code::InvalidRequest);
@@ -875,6 +946,47 @@ fn test_suite_signature(query: &str, headers: &[(&str, &[&str])]) -> String {
         .and_then(|key| key.sign(super::string_to_sign(date, &scope, &canonical).as_bytes()))
         .expect("a signature")
         .to_string()
+}
+
+#[test]
+fn aws_s_suite_s_repeated_header_cases_are_signed_from_the_fields_as_sent() {
+    // Oracle: AWS's SigV4 test suite's `get-header-key-duplicate` and
+    // `get-header-value-order` (aws-sig-v4-test-suite): a name given more
+    // than once -- here in its capitals, as the suite's requests write it --
+    // is one canonical line of its values in the order sent, read off the
+    // request's fields; each published signature also recomputed by
+    // Python's hmac and hashlib before it was written here.
+    for (values, published) in [
+        (
+            &["value2", "value2", "value1"][..],
+            "c9d5ea9f3f72853aea855b47ea873832890dbdd183b4468f858259531a5138ea",
+        ),
+        (
+            &["value4", "value1", "value3", "value2"][..],
+            "08c7e5a9acfcfeb3ab6b2185e75ce8b1deb5e634ec47601a50643f830c755c01",
+        ),
+    ] {
+        let mut headers = vec![("Host", "example.amazonaws.com")];
+        headers.extend(values.iter().map(|value| ("My-Header1", *value)));
+        headers.push(("X-Amz-Date", "20150830T123600Z"));
+        let sent = request("GET", "/", &headers);
+        let repeated: Vec<&str> = sent
+            .fields()
+            .all("my-header1")
+            .map(|value| std::str::from_utf8(value).expect("text"))
+            .collect();
+        assert_eq!(
+            test_suite_signature(
+                "",
+                &[
+                    ("host", &["example.amazonaws.com"][..]),
+                    ("my-header1", &repeated[..]),
+                    ("x-amz-date", &["20150830T123600Z"][..]),
+                ],
+            ),
+            published
+        );
+    }
 }
 
 #[test]
