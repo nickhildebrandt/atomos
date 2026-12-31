@@ -33,7 +33,7 @@ fn read(table: Result<&'static Table, TableError>) -> Option<&'static Table> {
                 &WEATHER_PLACES_UNREAD,
                 format_args!(
                     "the table of places could not be read: {}",
-                    atomos_error::said(error)
+                    atomos_desktop_kit::journal::said(error)
                 ),
             );
         })

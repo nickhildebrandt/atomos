@@ -611,10 +611,11 @@ fn a_file_that_cannot_be_read_stops_the_start_and_is_left_alone() {
     );
     assert_eq!(
         error.map(|error| said(&error)),
-        Some(format!(
-            "the alarms and timers kept could not be read: \"{}\" could not be read: Is a directory (os error 21)",
-            file.display()
-        ))
+        Some(
+            "the alarms and timers kept could not be read: the alarms' store could not be read: \
+             Is a directory (os error 21)"
+                .to_owned()
+        )
     );
     assert!(file.is_dir(), "left alone");
     // A file not in its normal form is written anew.

@@ -86,7 +86,7 @@ fn draft_store() -> Store {
             &atomos_journal::message::document_scanner::DOCUMENT_SCANNER_DRAFT_UNPLACED,
             format_args!(
                 "the draft could not be placed: {}",
-                atomos_error::said(&*error)
+                atomos_desktop_kit::journal::said(&*error)
             ),
         );
         Store::nowhere()

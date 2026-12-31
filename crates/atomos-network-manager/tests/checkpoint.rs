@@ -666,10 +666,7 @@ fn a_card_with_a_carrier_is_brought_up_and_joined_by_itself() {
     let advanced = bench.advance(Some(CauseKind::Kernel));
     assert_eq!(
         advanced.told,
-        [
-            "the card enx0 has a carrier, and the profile \"enx0\" of everyone is joined on it by \
-          itself"
-        ]
+        ["the card enx0 has a carrier, and the profile made for it is joined on it by itself"]
     );
     assert!(advanced.retained);
     assert!(advanced.stored.is_empty(), "kept nowhere");

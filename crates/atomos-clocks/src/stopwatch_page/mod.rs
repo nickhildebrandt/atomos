@@ -278,7 +278,7 @@ impl StopwatchPage {
                             &CLOCKS_LAPS_NOT_EXPORTED,
                             format_args!(
                                 "no file to export the laps to: {}",
-                                atomos_error::said(&error)
+                                atomos_desktop_kit::journal::said(&error)
                             ),
                         );
                     }
@@ -308,7 +308,7 @@ impl StopwatchPage {
                 &CLOCKS_LAPS_NOT_EXPORTED,
                 format_args!(
                     "the laps could not be written: {}",
-                    atomos_error::said(&error)
+                    atomos_desktop_kit::journal::said(&error)
                 ),
             );
             self.toast(messages::LAPS_NOT_WRITTEN);

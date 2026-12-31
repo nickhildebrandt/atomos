@@ -20,8 +20,8 @@ messages! {
         subject: "The login daemon serves its socket",
         explanation: "The login daemon bound its socket and answers the greeter, the \
                       lock screens and the machine's services that ask a person's \
-                      password through PAM. The entry names the interface and the \
-                      socket.",
+                      password through PAM. The entry names the interface; the \
+                      socket is the one its unit hands it.",
         remedy: "Nothing.",
         finding: None,
     };
@@ -67,7 +67,7 @@ messages! {
                       throttle fails closed: every account waits the longest wait, an \
                       hour, from now, and the file was written anew so, so that the \
                       machine opens again an hour later rather than at no start. The \
-                      entry names the file.",
+                      file is the one the daemon's unit hands it.",
         remedy: "Wait the hour, or log in through another way an administrator has. \
                  Where it comes again, the state directory's disk is failing: look \
                  at the kernel's messages about it.",
@@ -85,7 +85,8 @@ messages! {
                       every account at the longest wait, an hour, from now; the file \
                       could not be written anew either, so every start of the daemon \
                       holds every account again, and no attempt can be counted. The \
-                      entry names the file and why it could not be written.",
+                      entry says why it could not be written; the file is the one \
+                      the daemon's unit hands it.",
         remedy: "Mend the daemon's state directory -- its disk, its room, its \
                  owner -- and start the daemon's unit again.",
         finding: None,
