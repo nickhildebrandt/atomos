@@ -22,7 +22,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::io::Read;
 use std::path::Path;
 
-use super::Error;
+use super::{Error, Offered, lacked, side};
 use crate::approved::{APPROVED, Need, under};
 use crate::policy::{Allowance, DeclaredException, Named};
 
@@ -247,6 +247,42 @@ impl Exceptions {
             .copied()
             .collect()
     }
+}
+
+/// What a refusal of an older offer says: whom, what it offered, and the
+/// declared exception to write where it is wanted.
+pub(super) fn refusal(named: &Named, offered: Offered) -> String {
+    let whom = side(named);
+    // A server's exception says the protocol it is for -- a site's is TLS
+    // alone -- so that one for a server's TLS never opens its SSH.
+    let (field, name, protocol, form) = match named {
+        Named::Server(host) => (
+            "server",
+            host,
+            ", protocol: tls",
+            "a server by its host name or its IPv4 address",
+        ),
+        Named::Site(site) => (
+            "served",
+            site,
+            "",
+            "a site by the host name its certificate is for",
+        ),
+    };
+    let lacked = lacked(named, offered);
+    if !Exceptions::nameable(name) {
+        return format!(
+            "{whom}: {lacked}. atomos agrees nothing older with it but by a declared exception \
+             named for it and acknowledged, which names {form}: this one is not, so none can be \
+             declared for it (D-20261227-2253-12)"
+        );
+    }
+    format!(
+        "{whom}: {lacked}. atomos agrees nothing older with it but by a declared exception named \
+         for it and acknowledged: `cryptographic_exceptions: [{{{field}: {name}{protocol}, \
+         allows: {}}}]` in the project's file (D-20261227-2253-12)",
+        offered.allowance().word()
+    )
 }
 
 #[cfg(test)]
