@@ -964,6 +964,10 @@ atomos-release-index = { path = "../crates/atomos-release-index" }
 # decision 0349).
 atomos-statement = { path = "../crates/atomos-statement" }
 atomos-project-ledger = { path = "../crates/atomos-project-ledger" }
+# An entry of a drive space's log and an epoch's opening read
+# (`read_drive_entry`), and the drive's server over any acts
+# (`fold_drive`; drivestudy-report.md §4.14).
+atomos-drive-model = { path = "../crates/atomos-drive-model" }
 # A record on the wake broker's socket (`read_wake_request`, decision
 # 0138).
 atomos-wake-interface = { path = "../crates/atomos-wake-interface" }
@@ -3293,6 +3297,14 @@ path = "targets/read_statement.rs"
 [[bin]]
 name = "read_project_entry"
 path = "targets/read_project_entry.rs"
+
+[[bin]]
+name = "read_drive_entry"
+path = "targets/read_drive_entry.rs"
+
+[[bin]]
+name = "fold_drive"
+path = "targets/fold_drive.rs"
 
 [[bin]]
 name = "read_realtime_files"

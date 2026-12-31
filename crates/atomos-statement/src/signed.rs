@@ -11,7 +11,7 @@ use crate::statement::{Malformed, Statement};
 /// bytes (`atomos_ledger::bundle::LONGEST`).
 pub const LONGEST: usize = 65_535;
 
-/// Why bytes are no signed statement.
+/// Why bytes are no statement, or no signed one.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     /// Longer than a ledger's entry is.
@@ -160,18 +160,13 @@ impl Signed {
     }
 }
 
-/// The signed statement `bytes` write, in the one way [`Signed::bytes`]
-/// writes it: the statement's lines, then one signature or more.
+/// `bytes` as the text of a statement's lines: no longer than a ledger's
+/// entry, printable ASCII and newlines, every line ended.
 ///
 /// # Errors
 ///
-/// [`Error::Long`], [`Error::Text`] for what is no text of its lines,
-/// [`Error::Line`] for a line that is not the form's, [`Error::Unsigned`]
-/// for no signature, [`Error::Signatures`] for signatures that do not
-/// read, and [`Error::Written`] for signatures written another way than
-/// [`Signed::bytes`] writes them. Whether they hold is
-/// [`Signed::signers`]'s.
-pub fn read(bytes: &[u8]) -> Result<Signed, Error> {
+/// [`Error::Long`], and [`Error::Text`] for what is no such text.
+pub(crate) fn text(bytes: &[u8]) -> Result<&str, Error> {
     if bytes.len() > LONGEST {
         return Err(Error::Long {
             length: bytes.len(),
@@ -184,6 +179,22 @@ pub fn read(bytes: &[u8]) -> Result<Signed, Error> {
     if !printable || !text.ends_with('\n') {
         return Err(Error::Text);
     }
+    Ok(text)
+}
+
+/// The signed statement `bytes` write, in the one way [`Signed::bytes`]
+/// writes it: the statement's lines, then one signature or more.
+///
+/// # Errors
+///
+/// [`Error::Long`], [`Error::Text`] for what is no text of its lines,
+/// [`Error::Line`] for a line that is not the form's, [`Error::Unsigned`]
+/// for no signature, [`Error::Signatures`] for signatures that do not
+/// read, and [`Error::Written`] for signatures written another way than
+/// [`Signed::bytes`] writes them. Whether they hold is
+/// [`Signed::signers`]'s.
+pub fn read(bytes: &[u8]) -> Result<Signed, Error> {
+    let text = text(bytes)?;
     // The statement ends where the first signature begins: no field's key
     // is `signature`.
     let ends = text
@@ -193,7 +204,7 @@ pub fn read(bytes: &[u8]) -> Result<Signed, Error> {
         .unwrap_or(text.len());
     let (lines, signatures) = text.split_at(ends);
     let statement =
-        Statement::read(lines.lines()).map_err(|(line, why)| Error::Line { line, why })?;
+        Statement::read_lines(lines.lines()).map_err(|(line, why)| Error::Line { line, why })?;
     if signatures.is_empty() {
         return Err(Error::Unsigned);
     }

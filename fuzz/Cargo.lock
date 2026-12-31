@@ -847,6 +847,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-drive-model"
+version = "0.1.0"
+dependencies = [
+ "atomos-hexadecimal",
+ "atomos-ledger",
+ "atomos-statement",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-dyndns"
 version = "0.1.0"
 dependencies = [
@@ -1305,6 +1315,7 @@ dependencies = [
  "atomos-doc-model",
  "atomos-document-scanner-model",
  "atomos-document-store",
+ "atomos-drive-model",
  "atomos-dyndns",
  "atomos-ecmascript-pattern",
  "atomos-ecosystem",
