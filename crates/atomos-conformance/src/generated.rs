@@ -649,6 +649,28 @@ pub(crate) fn paid(tree: &Tree, text: &str, line: usize) -> bool {
     files.peek().is_some() && files.all(|(_, bytes)| marking(&row, bytes).is_none())
 }
 
+/// What of the file `path`, whose text is `text`, a person writes, by the
+/// registry `registry`: all of it where no row names it; nothing where a row
+/// names it whole; and where a row names it in part (`part:`), the lines
+/// before the one its mark is on -- the rules that hold what a person
+/// wrote read that part, and the generator's test the rest.
+pub(crate) fn hand_written<'a>(registry: &str, path: &str, text: &'a str) -> &'a str {
+    match read(registry).into_iter().find(|row| row.names(path)) {
+        None => text,
+        Some(row) if row.keys.contains_key("part") => {
+            let mut begins = 0;
+            for line in text.split_inclusive('\n') {
+                if has_mark(line.as_bytes()) {
+                    return &text[..begins];
+                }
+                begins += line.len();
+            }
+            text
+        }
+        Some(_) => "",
+    }
+}
+
 /// A row of the registry, as the driver's `cargo xtask generate` reads it:
 /// the path it names and the command that writes it.
 #[derive(Debug, Clone, PartialEq, Eq)]

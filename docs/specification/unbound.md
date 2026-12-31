@@ -1,19 +1,18 @@
 # Specification: Unbound's control
 
 The requirements of atomos's own client of Unbound's remote control
-(`atomos-unbound-control`, decision 0313), of the threat feeds' loader
-that tells Unbound through it (`atomos-feeds reload`, decision 0089), and
-of the resolver's own configuration where it keeps the machine's names
-from leaving in the clear (roadmap M4.214), a cluster's pods' among them
-(roadmap M5.245), each once, with a stable identifier that is never
-reused (decision 0259). A test names the
-requirement it verifies in the first line of its doc comment, as
-`Verifies: REQ-UNBOUND-<n>`. The client writes into the process that
-answers every name the machine asks, over a socket its group reaches: a
-command written otherwise than meant changes what the resolver holds, so
-its writing is critical; so is what the resolver may send in the clear,
-which can tell anybody on the way what the machine's people ask; the rest
-is major.
+(`atomos-unbound-control`, decision 0313), of the threat feeds' loader that
+tells Unbound through it (`atomos-feeds reload`, decision 0089), and of the
+resolver's own configuration where it keeps the machine's names from leaving
+in the clear (roadmap M4.214), a cluster's pods' among them (roadmap
+M5.245), each once, with a stable identifier that is never reused (decision
+0259). Each row is written as [the specification's README](README.md) says;
+this page's ids are `REQ-UNBOUND-<n>`. The client writes into the process
+that answers every name the machine asks, over a socket its group reaches: a
+command written otherwise than meant changes what the resolver holds, so its
+writing is critical; so is what the resolver may send in the clear, which
+can tell anybody on the way what the machine's people ask; the rest is
+major.
 
 | ID | Requirement | Source | Status | Quality | Level | Verified by |
 | --- | --- | --- | --- | --- | --- | --- |

@@ -178,13 +178,14 @@ Stage 1's are the driver's own since CI-3 (M0.82): `commit/messages` judges
 the commit messages and the languages a change drops
 (`atomos_conformance::commits`, read with git), `format/rustfmt` is
 `cargo fmt -- --check` -- in the commit tier over the packages the
-change touched since `develop` (below), elsewhere `--all` -- `lint/rules`, `unsafe/rules` and `docs/rules`
+change touched since `develop` (below), elsewhere `--all` -- the `rules`
+jobs of the stages `lint`, `unsafe` and `docs`
 hold the index to the repository's rules, each stage its own set of them
 -- `lint`'s and `deps`' since CI-5c (M0.86) also the rules of the
 `contract` stage that read only the tree, the manifests read from the index
 rather than by `cargo metadata` over the working tree --
 `secrets/scan` reads the scope's files and every version its commits wrote,
-and `docs/style` runs Vale over the manual. `lint/rules` runs its rules
+and the `docs` stage's `style` job runs Vale over the manual. `lint/rules` runs its rules
 on two threads, a core each: the rules that parse Rust on one, and those
 that read a file's tokens or its text on whichever is free. Each file is
 read once a run, when a rule first asks for it: its tokens lexed once,
@@ -2729,7 +2730,7 @@ pure function with its inverse (decemberplan §3.4.2).
   library -- is left where it is and said.
 - **S, the structure.** Every member moves to the place its
   `[package.metadata.atomos]` declares, renamed where the declaration
-  says; the fuzz targets' folder becomes cargo-fuzz's `fuzz/fuzz_targets`; the root
+  says; the fuzz targets' folder takes cargo-fuzz's name, `fuzz_targets`; the root
   lists its members by globs; both locks have the renamed names; the
   declarations of the place go -- `domain` and `renamed`, the program's
   facts beside them staying -- since the path then says the place. Every path a text

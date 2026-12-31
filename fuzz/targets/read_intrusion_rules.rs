@@ -7,7 +7,10 @@
 //! normal form, reads back as itself. The same bytes are read as
 //! `classification.config` and `reference.config` too. Its seeds are
 //! rules of the pinned ET Open set, its dictionary the rule language's
-//! keywords, so that the inputs keep the rules' structure.
+//! keywords, so that the inputs keep the rules' structure; one seed is a
+//! rule file of each kind of buffer and keyword. The rules come from
+//! whoever publishes a rule set atomos takes, or a rule file a person
+//! writes.
 //!
 //! Verifies: REQ-IDS-1, REQ-IDS-8, REQ-IDS-9. Technique: fuzz. Oracle: invariant, relation.
 //!

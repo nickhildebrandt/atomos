@@ -17,6 +17,7 @@
 //! alone.
 
 mod audit;
+pub(crate) mod checking;
 mod claims;
 pub(crate) mod facts;
 mod figures;
@@ -276,6 +277,8 @@ struct Inputs {
     pictures: BTreeMap<String, Vec<pictures::Made>>,
     /// The release key's halves.
     halves: Vec<release::Half>,
+    /// How a release is checked, as `docs/releases.md` says it.
+    checking: checking::Checking,
     /// The release, where one is given.
     release: Option<release::Release>,
 }
@@ -341,6 +344,12 @@ fn inputs(workspace: &Path, release: Option<&Path>) -> Result<Inputs, Error> {
         terminals,
         pictures: made,
         halves: release::halves(workspace)?,
+        checking: checking::read(&read(&workspace.join(release::RELEASES))?).map_err(|why| {
+            Error::Malformed {
+                path: workspace.join(release::RELEASES),
+                why,
+            }
+        })?,
         release: release.map(release::release).transpose()?,
         site,
         templates,
@@ -865,6 +874,35 @@ fn written(
                 ])
             })
             .collect();
+        // How a release is checked: the paragraphs as the page of releases
+        // writes them, each step's commands in the page's own frame.
+        let checking = object([
+            (
+                "before",
+                Value::from(inputs.checking.before.as_str().to_owned()),
+            ),
+            (
+                "steps",
+                inputs
+                    .checking
+                    .steps
+                    .iter()
+                    .map(|step| {
+                        step.iter()
+                            .map(|part| match part {
+                                checking::Part::Said(html) => {
+                                    object([("said", Value::from(html.clone()))])
+                                }
+                                checking::Part::Run(commands) => {
+                                    object([("run", Value::from(commands.clone()))])
+                                }
+                            })
+                            .collect::<Value>()
+                    })
+                    .collect::<Value>(),
+            ),
+            ("after", Value::from(inputs.checking.after.clone())),
+        ]);
         // The files of a release: the one the site is built with, or those
         // every release holds, by their names with the version left open.
         let holds: Vec<Value> = match &inputs.release {
@@ -1027,6 +1065,7 @@ fn written(
             ),
             ("verity", pages::verity()),
             ("halves", Value::from(halves)),
+            ("checking", checking),
             ("release", release),
             ("holds", Value::from(holds)),
             (
@@ -2506,6 +2545,90 @@ pub(crate) mod tests {
                 "it is no PNG: it does not begin with PNG's signature"
             )
         );
+    }
+
+    /// Verifies: REQ-RELEASE-119. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_page_of_releases_without_its_checks_is_refused_naming_it() {
+        let workspace = workspace();
+        let root = workspace.path();
+        let page = std::fs::read_to_string(root.join(release::RELEASES)).expect("its page");
+        put(
+            root,
+            release::RELEASES,
+            &page.replace("## Checking a release", "## Checking"),
+        );
+        assert!(matches!(
+            inputs(root, None),
+            Err(Error::Malformed { path, why })
+                if path == root.join(release::RELEASES)
+                    && why == "it has no section \"Checking a release\""
+        ));
+    }
+
+    /// Verifies: REQ-RELEASE-118. Technique: scenario. Oracle: specification.
+    ///
+    /// The repository's download page, built from the repository's page of
+    /// releases, shows each command of its checks in the page's frame and
+    /// each thing a step says, and no step of its own before the install.
+    #[test]
+    fn the_download_page_shows_the_checks_the_page_of_releases_writes() {
+        let workspace = workspace();
+        let root = workspace.path();
+        let site = std::fs::read_to_string(root.join("site/site.yaml")).expect("the site");
+        put(
+            root,
+            "site/site.yaml",
+            &site.replacen(
+                "missing: 404.html\n",
+                "\x20 - {template: download.html, address: download/, title: t, description: d}\n\
+                 missing: 404.html\n",
+                1,
+            ),
+        );
+        // The claims the page makes are the site's to hold to its rows
+        // (`claims`), not this test's: taken off.
+        let unclaimed: String = include_str!("../../../../site/templates/download.html")
+            .split(" data-claim=\"")
+            .enumerate()
+            .map(|(at, part)| match at {
+                0 => part,
+                _ => part.split_once('"').map_or(part, |(_, rest)| rest),
+            })
+            .collect();
+        put(root, "site/templates/download.html", &unclaimed);
+        let into = root.join("target/site");
+        let manual = copied_into(root, &into);
+        let read = inputs(root, None).expect("read");
+        written(&read, &settings(), &into, &manual).expect("written");
+        let page = std::fs::read_to_string(into.join("public/download/index.html"))
+            .expect("the download page");
+        for step in &read.checking.steps {
+            for part in step {
+                let shown = match part {
+                    // Escaped by the site's own engine, as the page is.
+                    super::checking::Part::Run(commands) => super::pages::rendered(
+                        "run.html",
+                        "<pre class=\"shell\" tabindex=\"0\"><code>{{ run }}</code></pre>",
+                        super::pages::object([(
+                            "run",
+                            atomos_jinja::Value::from(commands.clone()),
+                        )]),
+                    )
+                    .expect("the commands rendered"),
+                    super::checking::Part::Said(html) => html.trim_end().to_owned(),
+                };
+                assert!(page.contains(&shown), "{shown}\n{page}");
+            }
+        }
+        assert!(page.contains(read.checking.before.trim_end()), "{page}");
+        let steps = page
+            .split_once("<ol class=\"steps\">")
+            .and_then(|(_, after)| after.split_once("</ol>"))
+            .map(|(steps, _)| steps)
+            .expect("the page's steps");
+        // Its checks, and the install after them.
+        assert_eq!(steps.matches("<li>").count(), read.checking.steps.len() + 1);
     }
 
     #[test]

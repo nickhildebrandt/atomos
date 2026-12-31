@@ -10,7 +10,8 @@
 //! header or its name, a name without its NUL), at a byte within them,
 //! never a panic, no event shorter than its header and no name with a NUL
 //! in it; and the events read, written again as the kernel writes them,
-//! read as the same events.
+//! read as the same events. None is read past the bytes. The events are
+//! the kernel's, writing names anybody who can make a file may choose.
 //!
 //! Checksums: none.
 

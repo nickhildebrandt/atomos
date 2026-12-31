@@ -12,6 +12,8 @@
 //! read has one parent, and a path named is a clean path of the repository
 //! outside the crates' trees.
 //!
+//! Its seeds are an input of each reader's.
+//!
 //! Checksums: none.
 
 use atomos_ci::mutation::recorded::{self, Recorded};

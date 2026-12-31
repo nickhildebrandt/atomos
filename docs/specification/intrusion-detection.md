@@ -3,15 +3,15 @@
 The requirements of atomos's intrusion detection (decision
 [0402](../decisions/0402-atomos-s-own-intrusion-detection-engine-replaces-suricata.md)),
 each once, with a stable identifier that is never reused (decision 0259:
-the test strategy's specification, a page per area). A test names the
-requirement it verifies in the first line of its doc comment, as
-`Verifies: REQ-IDS-<n>`. The first part is the reader of Suricata 8's
-rule language, `atomos-intrusion-rules`: the rules it reads come from
-whoever publishes a rule set or writes a rule file, and what it reads is
-what the engine looks for in every network's traffic, so a rule read
-otherwise than Suricata reads it -- or read in part -- is a missed attack
-or a false alarm, and its integrity level is critical where that is at
-stake, major where only what is said of a refusal is. The second is the engine's packet path,
+the test strategy's specification, a page per area). Each row is written as
+[the specification's README](README.md) says; this page's ids are
+`REQ-IDS-<n>`. The first part is the reader of Suricata 8's rule language,
+`atomos-intrusion-rules`: the rules it reads come from whoever publishes a
+rule set or writes a rule file, and what it reads is what the engine looks
+for in every network's traffic, so a rule read otherwise than Suricata
+reads it -- or read in part -- is a missed attack or a false alarm, and its
+integrity level is critical where that is at stake, major where only what
+is said of a refusal is. The second is the engine's packet path,
 `atomos-intrusion-detection` (roadmap M5.256): the frames of every served
 network read from the sockets the reconciler hands the engine, decoded,
 their fragments joined and their flows followed. What it reads is whoever

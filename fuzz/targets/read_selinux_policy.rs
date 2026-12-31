@@ -7,6 +7,8 @@
 //! texts are one policy. The seeds are policies as atomos prints them, one
 //! at the depth bound, and texts written otherwise.
 //!
+//! Its input is a program's CIL as the program manifest prints it.
+//!
 //! Verifies: M4.311. Technique: fuzz. Oracle: invariant, relation.
 //!
 //! Checksums: none.

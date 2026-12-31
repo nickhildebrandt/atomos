@@ -15,6 +15,15 @@
 //! was. The last choice reads the rest as a packed list and hands it to
 //! every reader, which reads or refuses it and never panics.
 //!
+//! Read, the bookmarks come oldest first and the holds by tag, atomos's
+//! permission words as permissions and the rest as foreign, and the user
+//! properties by name with their values; a header is read as its parts
+//! within 4096 characters and a list of at most 16384 bytes, any text
+//! read or refused within them. The answers are the kernel's, which cross
+//! the binding, and a resume token a sender reads is a hub's or a site's.
+//! Its seeds are one answer of each, a token's header built and as text,
+//! and a packed list.
+//!
 //! Checksums: none: the lists are packed in XDR and hold no checksum, and
 //! a resume token's header names its payload's Fletcher-4 checksum, which
 //! atomos reads as a number and leaves to libzfs to check.

@@ -1,18 +1,18 @@
 # Specification: the diagram engine
 
-The requirements of atomos's one diagram engine -- `atomos-diagram`, and
-the faces it measures every text in, `atomos-font` (decision
+The requirements of atomos's one diagram engine -- `atomos-diagram`, and the
+faces it measures every text in, `atomos-font` (decision
 [0314](../decisions/0314-the-release-document-a-signed-archive-of-json-and-html.md)
 section 7, roadmap M14.52) -- each once, with a stable identifier that is
-never reused (decision 0259: the test strategy's specification, a page
-per area). A test names the requirement it verifies in the first line of
-its doc comment, as `Verifies: REQ-DIAGRAM-<n>`. A figure is drawn from a
-project's own model, inside its trust boundary, and a faulty figure is
-refused visibly and recoverably, so every requirement is major; none
-reaches a secret or a machine's state, so none is critical. This page
-holds part 1 of the engine's row -- the drawing model, the measurement,
-the check and the writer -- and part 2, the network plan's bus layout
-(REQ-DIAGRAM-33 to REQ-DIAGRAM-40); the other layouts add their own rows.
+never reused (decision 0259: the test strategy's specification, a page per
+area). Each row is written as [the specification's README](README.md) says;
+this page's ids are `REQ-DIAGRAM-<n>`. A figure is drawn from a project's
+own model, inside its trust boundary, and a faulty figure is refused visibly
+and recoverably, so every requirement is major; none reaches a secret or a
+machine's state, so none is critical. This page holds part 1 of the engine's
+row -- the drawing model, the measurement, the check and the writer -- and
+part 2, the network plan's bus layout (REQ-DIAGRAM-33 to REQ-DIAGRAM-40);
+the other layouts add their own rows.
 
 | ID | Requirement | Source | Status | Quality | Level | Verified by |
 | --- | --- | --- | --- | --- | --- | --- |

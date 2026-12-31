@@ -711,7 +711,7 @@ messages! {
                       are given none, and fail where they need it; later, the one issued \
                       before is given until it ends, which the entry names.",
         remedy: "Mend what the entry names -- a root the vault does not hold is made \
-                 by `atomos vault rotate ca_root` where the configuration is -- and \
+                 by `atomos key rotate ca-root` where the configuration is -- and \
                  build the image again.",
         finding: None,
     };
@@ -808,8 +808,9 @@ messages! {
                       two months: the entry names it, the day and how many days are \
                       left, and is said every day until another is made. What is issued \
                       from it ends with it, and nothing issued again outlives it.",
-        remedy: "Make another as the entry says -- `atomos vault rotate` and the \
-                 entry's name where the configuration is -- build the images with it, \
+        remedy: "Make another as the entry says -- `atomos key rotate` and the \
+                 root the entry names, where the configuration is -- build the \
+                 images with it, \
                  and give every device that trusts the old one the new one, before the \
                  day the entry names.",
         finding: None,
@@ -824,8 +825,9 @@ messages! {
                       day the entry names: no device trusts what is served with the \
                       internal CA's certificates, or neither member of the router pair \
                       takes the other's. Said every day until another is made.",
-        remedy: "Make another as the entry says -- `atomos vault rotate` and the \
-                 entry's name where the configuration is -- build the images with it, \
+        remedy: "Make another as the entry says -- `atomos key rotate` and the \
+                 root the entry names, where the configuration is -- build the \
+                 images with it, \
                  and give every device that trusted the old one the new one.",
         finding: None,
     };

@@ -52,29 +52,26 @@
 
   <section aria-labelledby="check-title">
     <h2 id="check-title">Check it, then install it</h2>
-    <p data-claim="post_quantum">A release carries two signatures of its list of sums: Ed25519, which every tool has checked for a decade, and ML-DSA-87 (FIPS&nbsp;204), which a quantum computer is not known to break. Take it only where both hold. That is the release key of today; for 1.0 it is made again to sign as everything atomos signs, ML-DSA-87 and ECDSA P-384 in one composite signature (RFC&nbsp;10073), and this page then shows the new key. You need OpenSSL&nbsp;3.5 or newer, which Debian&nbsp;13 has, in a directory with the release's files and both keys.</p>
+    <p data-claim="post_quantum">A release carries two signatures of its list of sums: Ed25519, which every tool has checked for a decade, and ML-DSA-87 (FIPS&nbsp;204), which a quantum computer is not known to break. Take it only where both hold. That is the release key of today; for 1.0 it is made again to sign as everything atomos signs, ML-DSA-87 and ECDSA P-384 in one composite signature (RFC&nbsp;10073), and this page then shows the new key.</p>
+    {{ checking.before|safe }}
     <ol class="steps">
+      {%- for step in checking.steps %}
       <li>
-        <p><strong>The keys are the release key's.</strong> Each command prints a fingerprint; they must be the two below, in this order.</p>
-        <pre class="shell" tabindex="0"><code>openssl pkey -pubin -in release-key-ed25519.pem -outform DER | sha256sum
-openssl pkey -pubin -in release-key-mldsa87.pem -outform DER | sha256sum</code></pre>
+        {%- for part in step %}
+        {%- if part.run is defined %}
+        <pre class="shell" tabindex="0"><code>{{ part.run }}</code></pre>
+        {%- else %}
+        {{ part.said|safe }}
+        {%- endif %}
+        {%- endfor %}
       </li>
-      <li>
-        <p><strong>Both signatures hold.</strong> Each must say <code>Signature Verified Successfully</code>. If either does not, or either is missing, it is not a release: do not use it.</p>
-        <pre class="shell" tabindex="0"><code>openssl pkeyutl -verify -rawin -pubin -inkey release-key-ed25519.pem \
-    -in SHA256SUMS -sigfile SHA256SUMS.ed25519.sig
-openssl pkeyutl -verify -rawin -pubin -inkey release-key-mldsa87.pem \
-    -in SHA256SUMS -sigfile SHA256SUMS.mldsa87.sig</code></pre>
-      </li>
-      <li>
-        <p><strong>Every file is the one signed.</strong> Every line must end in <code>OK</code>.</p>
-        <pre class="shell" tabindex="0"><code>sha256sum -c SHA256SUMS</code></pre>
-      </li>
+      {%- endfor %}
       <li>
         <p><strong>Install it with apt</strong>, which fetches what it depends on from Debian.</p>
         <pre class="shell" tabindex="0"><code>sudo apt install ./{{ package }}</code></pre>
       </li>
     </ol>
+    {{ checking.after|safe }}
   </section>
 
   <section aria-labelledby="key-title">

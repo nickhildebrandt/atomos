@@ -5,7 +5,10 @@
 //! ships is read with atomos's own, and every unit a package ships is read
 //! for the links enabling it makes: whatever a package wrote there, the
 //! reading ends in rules or in a refusal naming its line, and applying them
-//! ends in links or in a refusal -- never in a panic.
+//! ends in links or in a refusal -- never in a panic. The presets are
+//! applied as `systemctl preset` would apply them, and a unit is refused
+//! exactly where the one reader of systemd's unit files refuses it
+//! (roadmap M3.340).
 //!
 //! Checksums: none.
 
