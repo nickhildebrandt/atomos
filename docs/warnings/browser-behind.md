@@ -44,8 +44,9 @@ it, and one a week past it is behind by the rule above (the coordinator's
 ruling of 2026-12-28, point 1).
 
 The listing does not say which release mends which vulnerability: an
-urgent one of the browser's package makes every release the browser lacks
-due at once. It is its own finding as well,
+urgent one of the browser's package, rated so by a source other than its
+maker (KEV, NVD, a numbering authority not Google's), makes every release
+the browser lacks due at once. It is its own finding as well,
 [`known-vulnerability`](known-vulnerability.md); this one is the
 browser's distance from its maker.
 

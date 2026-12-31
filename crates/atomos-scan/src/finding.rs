@@ -23,6 +23,7 @@
 use std::collections::BTreeSet;
 
 use atomos_catalogue::Severity;
+use atomos_intake::rule::Rater;
 use atomos_security_documents::osv;
 use serde::{Serialize, Serializer};
 
@@ -207,7 +208,27 @@ pub struct Cvss {
     /// numbering authority -- or the record of another database it is
     /// scored from: `GHSA-43w2-9j62-hq99`.
     pub source: String,
+    /// Whether NVD made it itself (`Primary`), rather than taking a
+    /// numbering authority's or scoring another database's: what the
+    /// intake's rule 2 weighs it by ([`Cvss::rater`]), and in a report
+    /// said by its source.
+    #[serde(skip)]
+    pub primary: bool,
 }
+
+/// The domain NVD's own analysts' assessments name as their source.
+const NVD: &str = "nist.gov";
+
+/// The domains of the numbering authorities of the forges that host
+/// projects, as NVD names their source: GitHub and GitLab each assign a
+/// CVE for a hosted project's advisory as its maintainers publish it,
+/// rated by them.
+const FORGES: [&str; 2] = ["github.com", "gitlab.com"];
+
+/// The database a record of malicious code is of, as a rater: OpenSSF's
+/// malicious packages (`MAL-...`) or RustSec's category `malicious`
+/// ([`Advisory::malicious`]).
+const MALICIOUS: &str = "OpenSSF's or RustSec's record of malicious code";
 
 impl Cvss {
     /// The assessment a finding gives of `assessments`: of the newest
@@ -227,12 +248,32 @@ impl Cvss {
             .clone()
             .find(|assessment| assessment.primary)
             .or_else(|| made.next())?;
-        Some(Self {
-            version: chosen.version.clone(),
-            vector: chosen.vector.clone(),
-            score: chosen.score,
-            source: chosen.source.clone(),
-        })
+        Some(Self::made(chosen))
+    }
+
+    /// NVD's own assessment of `assessments` -- marked `Primary` and of
+    /// NVD's source ([`Cvss::rater`]) -- of the newest version of CVSS NVD
+    /// made one in, whatever the one [`Cvss::of`] chooses: what the
+    /// intake's rule 2 reads as NVD's rating where a newer version's
+    /// assessment of another rates the finding. None where NVD made none.
+    #[must_use]
+    pub fn of_nvd(assessments: &[nvd::Assessment]) -> Option<Self> {
+        assessments
+            .iter()
+            .map(Self::made)
+            .filter(|cvss| cvss.rater() == Rater::Nvd)
+            .max_by(|one, other| one.version.cmp(&other.version))
+    }
+
+    /// `assessment`, as a finding gives it.
+    fn made(assessment: &nvd::Assessment) -> Self {
+        Self {
+            version: assessment.version.clone(),
+            vector: assessment.vector.clone(),
+            score: assessment.score,
+            source: assessment.source.clone(),
+            primary: assessment.primary,
+        }
     }
 
     /// The assessment `record`, of GitHub's, gives as its vector, scored
@@ -256,9 +297,43 @@ impl Cvss {
                     vector: scoring.vector.clone(),
                     score: scored.score,
                     source: record.id.clone(),
+                    primary: false,
                 })
             })
             .max_by(|one, other| one.version.cmp(&other.version))
+    }
+
+    /// Who made it, as the intake's rule 2 weighs a rating: NVD for its own
+    /// assessment -- marked `Primary` and of NVD's own source, both, so
+    /// that no other's assessment NVD's feed marks so is taken for its own;
+    /// a numbering authority by the organisation its source names -- the
+    /// domain after the `@`, or the identifier whole where it names none;
+    /// another database by its record. A forge's numbering authority,
+    /// GitHub's or GitLab's, is the project itself: it takes a hosted
+    /// project's maintainers' rating as they publish it, and so a
+    /// maintainer who rates their own release a critical fix there would open
+    /// the fast lane for it (the study intakecare, finding 10). GitHub's
+    /// database's score of a record (`GHSA-...`) is a database's, which
+    /// opens none either.
+    #[must_use]
+    pub fn rater(&self) -> Rater {
+        if self.source.starts_with("GHSA-") {
+            return Rater::Database(format!("GitHub's {}", self.source));
+        }
+        let organisation = self
+            .source
+            .rsplit_once('@')
+            .map_or(self.source.as_str(), |(_, domain)| domain);
+        let of_nvd = organisation
+            .strip_suffix(NVD)
+            .is_some_and(|host| host.is_empty() || host.ends_with('.'));
+        if self.primary && of_nvd {
+            Rater::Nvd
+        } else if FORGES.contains(&organisation) {
+            Rater::Project
+        } else {
+            Rater::Authority(organisation.to_owned())
+        }
     }
 
     /// Its qualitative rating, as its version of CVSS rates a score:
@@ -387,6 +462,13 @@ pub struct Vulnerability {
     /// numbering authority's.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cvss: Option<Cvss>,
+    /// NVD's own assessment, where NVD made one ([`Cvss::of_nvd`]), kept
+    /// beside the one that rates it: where a newer version's assessment of
+    /// another rates it, the intake's rule 2 still reads NVD's own rating
+    /// ([`Self::urgent_by`]). In a report it is said by `cvss` where it is
+    /// that one.
+    #[serde(skip)]
+    pub nvd: Option<Cvss>,
     /// Whether, and since when, it is known to be exploited in the wild
     /// (CISA's KEV).
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -479,12 +561,44 @@ impl Vulnerability {
     /// on whoever builds with it, and no distribution's record speaks of a
     /// crate of `crates.io`.
     ///
-    /// The thresholds live here and nowhere else.
+    /// The thresholds live here and nowhere else ([`Self::urgent_by`]).
     #[must_use]
     pub fn urgent(&self) -> bool {
-        self.malicious()
-            || ((self.exploited.is_some() || self.urgent_score().is_some())
-                && self.distribution_exception().is_none())
+        !self.urgent_by().is_empty()
+    }
+
+    /// Who makes it urgent ([`Self::urgent`]), each by the source of its
+    /// rating, as the intake's rule 2 weighs a rating
+    /// ([`atomos_intake::rule::Line::independent`]): CISA for a KEV
+    /// listing; for a score of [`URGENT_SCORE`] or more, the maker of the
+    /// assessment that rates it ([`Cvss::rater`]) and NVD besides where its
+    /// own assessment scores so too ([`Self::nvd`]); and the database that
+    /// records malicious code for that. None where it is not urgent: who
+    /// rates it is asked only of what is urgent, so that `urgent()` stays
+    /// the one predicate.
+    #[must_use]
+    pub fn urgent_by(&self) -> Vec<Rater> {
+        let mut by = Vec::new();
+        if self.distribution_exception().is_none() {
+            if self.exploited.is_some() {
+                by.push(Rater::Kev);
+            }
+            if let Some(cvss) = self.urgent_score() {
+                let rater = cvss.rater();
+                let by_nvd = self
+                    .nvd
+                    .as_ref()
+                    .is_some_and(|nvd| nvd.score >= URGENT_SCORE);
+                if by_nvd && rater != Rater::Nvd {
+                    by.push(Rater::Nvd);
+                }
+                by.push(rater);
+            }
+        }
+        if self.malicious() {
+            by.push(Rater::MaliciousCode(MALICIOUS.to_owned()));
+        }
+        by
     }
 
     /// Why it is not urgent though a KEV listing or a CVSS score of
@@ -564,14 +678,17 @@ impl Vulnerability {
 /// [`Vulnerability::urgent`] says -- a KEV listing or a CVSS score of
 /// [`URGENT_SCORE`] or more that no distribution's word outweighs, or
 /// malicious code -- so that the rule holds no threshold of its own and a
-/// caller none of its.
+/// caller none of its; each by the source of its rating
+/// ([`Vulnerability::urgent_by`]), so that the rule takes at once only
+/// what a source other than the project rates severe (rule 2 as amended
+/// 2026-12-30, the owner's D-20261230-0003).
 impl atomos_intake::rule::Finding for Vulnerability {
     fn id(&self) -> &str {
         &self.id
     }
 
-    fn urgent(&self) -> bool {
-        Self::urgent(self)
+    fn severe_by(&self) -> Vec<Rater> {
+        self.urgent_by()
     }
 }
 
@@ -665,6 +782,8 @@ fn likelihood<S: Serializer>(
 pub(crate) mod tests {
     use std::collections::BTreeSet;
 
+    use atomos_intake::rule::Rater;
+
     use super::{
         Advisory, Affected, Cvss, Debian, Maintenance, Rating, Status, URGENT_SCORE, Vulnerability,
     };
@@ -688,15 +807,20 @@ pub(crate) mod tests {
         }
     }
 
-    /// Verifies: REQ-DEP-15. A release that fixes a vulnerability is taken
-    /// at once where the scan's own rule calls it urgent -- a KEV listing,
-    /// a CVSS score of 9.0 -- and held its week where it does not, at 8.9
-    /// (roadmap M24.9; archreview of onewatch, finding 6). Technique:
-    /// boundary values of the score, and the KEV partition. Oracle: the
-    /// intake's rules 1 and 2.
+    /// Verifies: REQ-DEP-15, REQ-DEP-16. A release that fixes a
+    /// vulnerability is taken at once where the scan's own rule calls it
+    /// urgent by a source other than the project -- a KEV listing, NVD's
+    /// score of 9.0, another numbering authority's -- and held its week
+    /// where it does not, at 8.9, and where the score of 9.0 is the
+    /// project's own: by its own numbering authority, by GitHub's, which
+    /// publishes a repository's maintainers' rating as it stands, or by
+    /// GitHub's database (roadmap M24.9; archreview of onewatch, finding 6;
+    /// rule 2 as amended 2026-12-30, the study intakecare's finding 10).
+    /// Technique: boundary values of the score; partition by the source of
+    /// the rating. Oracle: the intake's rules 1 and 2.
     #[test]
-    fn the_intake_takes_a_fix_at_once_exactly_where_the_scan_calls_it_urgent() {
-        use atomos_intake::rule::{Cadence, Finding, Intake, Line, Profile, Release, due};
+    fn the_intake_takes_a_fix_at_once_where_a_source_other_than_the_project_rates_it_urgent() {
+        use atomos_intake::rule::{Cadence, Finding, Intake, Line, Release, due};
         use atomos_intake::version::{Depth, read};
         use jiff::civil::date;
 
@@ -706,6 +830,7 @@ pub(crate) mod tests {
             depth: Depth::TWO,
             odd_minors: false,
             ceiling: None,
+            authorities: ["openssh.example".to_owned()].into(),
         };
         let release = Release {
             version: read("9.3").expect("a version"),
@@ -713,29 +838,243 @@ pub(crate) mod tests {
             series_opened: date(2026, 12, 1),
         };
         let today = date(2026, 12, 2);
+        let scored = |source: &str, score| {
+            let mut found = vulnerability();
+            found.cvss = Cvss::of(&[Assessment {
+                source: source.to_owned(),
+                ..assessment("3.1", score, false)
+            }]);
+            found
+        };
         let mut kev = vulnerability();
         kev.exploited = Some(listed());
         let mut critical = vulnerability();
         critical.cvss = Cvss::of(&[assessment("3.1", URGENT_SCORE, true)]);
-        let mut high = vulnerability();
-        high.cvss = Cvss::of(&[assessment("3.1", URGENT_SCORE - 1, true)]);
-        for fixed in [&kev, &critical] {
+        let another = scored("secalert@redhat.example", URGENT_SCORE);
+        for (fixed, rater) in [
+            (&kev, Rater::Kev),
+            (&critical, Rater::Nvd),
+            (&another, Rater::Authority("redhat.example".to_owned())),
+        ] {
             assert_eq!(fixed.id(), "CVE-2024-6387");
             assert_eq!(
                 due(&line, &release, &[fixed as &dyn Finding], today),
                 Intake::Take {
-                    profile: Profile::Emergency,
                     due: date(2026, 12, 1),
+                    fast_lane: Some(rater),
                 },
                 "{fixed:?}"
             );
         }
-        assert_eq!(
-            due(&line, &release, &[&high as &dyn Finding], today),
-            Intake::Hold {
-                until: date(2026, 12, 8),
+        let mut high = vulnerability();
+        high.cvss = Cvss::of(&[assessment("3.1", URGENT_SCORE - 1, true)]);
+        let own = scored("security@openssh.example", URGENT_SCORE);
+        let github = scored("github.com", URGENT_SCORE);
+        let mut database = vulnerability();
+        database.advisory = Some(Advisory {
+            cvss: Some(Cvss {
+                version: "3.1".to_owned(),
+                vector: "CVSS:3.1/x".to_owned(),
+                score: URGENT_SCORE,
+                source: "GHSA-1".to_owned(),
+                primary: false,
+            }),
+            ..Advisory::default()
+        });
+        for (held, urgent) in [
+            (&high, false),
+            (&own, true),
+            (&github, true),
+            (&database, true),
+        ] {
+            assert_eq!(held.urgent(), urgent, "{held:?}");
+            assert_eq!(
+                due(&line, &release, &[held as &dyn Finding], today),
+                Intake::Hold {
+                    until: date(2026, 12, 8),
+                },
+                "{held:?}"
+            );
+        }
+    }
+
+    /// Verifies: REQ-DEP-16. NVD's own rating is read beside the one that
+    /// rates a finding: GitHub's advisory scores it CVSS 4.0 at 9.3 and NVD
+    /// 3.1 at 9.8, or the project's own numbering authority 4.0 at 9.3 and
+    /// NVD 3.1 at 9.8 -- the newer version's assessment rates it, and NVD,
+    /// a source other than the project, takes the release at once; where
+    /// NVD's own scores 8.9 the release waits its week. Technique:
+    /// partition by who scored which version; boundary of NVD's score.
+    /// Oracle: rule 2 as amended 2026-12-30; the review of fastlane,
+    /// finding 1.
+    #[test]
+    fn nvd_s_own_rating_is_read_beside_a_newer_one_of_another() {
+        use atomos_intake::rule::{Cadence, Finding, Intake, Line, Release, due};
+        use atomos_intake::version::{Depth, read};
+        use jiff::civil::date;
+
+        let line = Line {
+            cadence: Cadence::Series,
+            pinned: read("9.2").expect("a version"),
+            depth: Depth::TWO,
+            odd_minors: false,
+            ceiling: None,
+            authorities: ["openssh.example".to_owned()].into(),
+        };
+        let release = Release {
+            version: read("9.3").expect("a version"),
+            published: date(2026, 12, 1),
+            series_opened: date(2026, 12, 1),
+        };
+        let today = date(2026, 12, 2);
+        let nvd = |score| assessment("3.1", score, true);
+        let project = Assessment {
+            source: "security@openssh.example".to_owned(),
+            ..assessment("4.0", 93, false)
+        };
+        let github = |found: &mut Vulnerability| {
+            found.advisory = Some(Advisory {
+                cvss: Some(Cvss {
+                    version: "4.0".to_owned(),
+                    vector: "CVSS:4.0/x".to_owned(),
+                    score: 93,
+                    source: "GHSA-1".to_owned(),
+                    primary: false,
+                }),
+                ..Advisory::default()
+            });
+        };
+        for (score, taken) in [(URGENT_SCORE + 8, true), (URGENT_SCORE - 1, false)] {
+            let assessments = [nvd(score), project.clone()];
+            let mut by_the_project = vulnerability();
+            by_the_project.cvss = Cvss::of(&assessments);
+            by_the_project.nvd = Cvss::of_nvd(&assessments);
+            assert_eq!(
+                by_the_project.cvss.as_ref().map(Cvss::rater),
+                Some(Rater::Authority("openssh.example".to_owned()))
+            );
+            let mut by_github = vulnerability();
+            by_github.cvss = Cvss::of(&[nvd(score)]);
+            by_github.nvd = Cvss::of_nvd(&[nvd(score)]);
+            github(&mut by_github);
+            for found in [&by_the_project, &by_github] {
+                assert!(found.urgent(), "{found:?}");
+                let said = due(&line, &release, &[found as &dyn Finding], today);
+                if taken {
+                    assert_eq!(
+                        said,
+                        Intake::Take {
+                            due: date(2026, 12, 1),
+                            fast_lane: Some(Rater::Nvd),
+                        },
+                        "{found:?}"
+                    );
+                } else {
+                    assert_eq!(
+                        said,
+                        Intake::Hold {
+                            until: date(2026, 12, 8),
+                        },
+                        "{found:?}"
+                    );
+                }
             }
+        }
+        // NVD's own of the newest version it made one in; another's marked
+        // `Primary`, and none at all, give none.
+        let older = assessment("3.0", 50, true);
+        assert_eq!(
+            Cvss::of_nvd(&[older, nvd(98), project.clone()]).map(|cvss| cvss.version),
+            Some("3.1".to_owned())
         );
+        let marked = Assessment {
+            primary: true,
+            ..project
+        };
+        assert_eq!(Cvss::of_nvd(&[marked]), None);
+        assert_eq!(Cvss::of_nvd(&[]), None);
+    }
+
+    /// Verifies: REQ-DEP-16. Who made an assessment, as the intake weighs
+    /// it: NVD by its own (`Primary` and of NVD's source), a numbering
+    /// authority by the domain its source names or the identifier whole --
+    /// one the feed marks `Primary` among them -- a forge's authority as the
+    /// project itself, GitHub's database by its record; and who makes a
+    /// vulnerability urgent: KEV, the assessment's maker, the record of
+    /// malicious code -- KEV and the score not where Debian holds it
+    /// unimportant, malicious code whatever is said. Technique: partition.
+    /// Oracle: rule 2 as amended 2026-12-30; [`Vulnerability::urgent`].
+    #[test]
+    fn each_rating_is_said_by_its_source() {
+        let cvss = |source: &str, primary| Cvss {
+            version: "3.1".to_owned(),
+            vector: "CVSS:3.1/x".to_owned(),
+            score: URGENT_SCORE,
+            source: source.to_owned(),
+            primary,
+        };
+        for (source, primary, rater) in [
+            ("nvd.nist.gov", true, Rater::Nvd),
+            ("nist.gov", true, Rater::Nvd),
+            // Marked `Primary` of another's source: the source decides.
+            (
+                "psirt@vendor.example",
+                true,
+                Rater::Authority("vendor.example".to_owned()),
+            ),
+            (
+                "nvd.nist.gov",
+                false,
+                Rater::Authority("nvd.nist.gov".to_owned()),
+            ),
+            ("gitlab.com", false, Rater::Project),
+            (
+                "psirt@vendor.example",
+                false,
+                Rater::Authority("vendor.example".to_owned()),
+            ),
+            (
+                "416baaa9-dc9f-4396-8d5f-8c081fb06d67",
+                false,
+                Rater::Authority("416baaa9-dc9f-4396-8d5f-8c081fb06d67".to_owned()),
+            ),
+            ("github.com", false, Rater::Project),
+            (
+                "GHSA-43w2-9j62-hq99",
+                false,
+                Rater::Database("GitHub's GHSA-43w2-9j62-hq99".to_owned()),
+            ),
+        ] {
+            assert_eq!(cvss(source, primary).rater(), rater, "{source}");
+        }
+        let mut found = vulnerability();
+        assert_eq!(found.urgent_by(), []);
+        found.exploited = Some(listed());
+        found.cvss = Some(cvss("nvd.nist.gov", true));
+        found.advisory = Some(Advisory {
+            malicious: true,
+            ..Advisory::default()
+        });
+        assert_eq!(
+            found.urgent_by(),
+            [
+                Rater::Kev,
+                Rater::Nvd,
+                Rater::MaliciousCode("OpenSSF's or RustSec's record of malicious code".to_owned()),
+            ]
+        );
+        found.debian = Some(Debian {
+            urgency: Urgency::Unimportant,
+            scope: None,
+            no_advisory: None,
+        });
+        assert_eq!(
+            found.urgent_by(),
+            [Rater::MaliciousCode(
+                "OpenSSF's or RustSec's record of malicious code".to_owned()
+            )]
+        );
+        assert!(found.urgent());
     }
 
     pub(crate) fn vulnerability() -> Vulnerability {
@@ -755,6 +1094,7 @@ pub(crate) mod tests {
             fixed: Some("1:9.7p1-7".to_owned()),
             rating: Rating::Unknown,
             cvss: None,
+            nvd: None,
             exploited: None,
             epss: None,
             debian: None,
@@ -859,6 +1199,7 @@ pub(crate) mod tests {
             vector: "CVSS:3.1/AV:N".to_owned(),
             score: 75,
             source: "nvd.nist.gov".to_owned(),
+            primary: true,
         });
         assert_eq!(found.judged(), Rating::High, "NVD's before GitHub's");
         found.advisory = Some(advised(None, true, false));
@@ -941,6 +1282,7 @@ pub(crate) mod tests {
                 vector: critical.to_owned(),
                 score: 98,
                 source: "GHSA-1".to_owned(),
+                primary: false,
             })
         );
         let newest = Cvss::of_github(&github("GHSA-2", &[four, critical])).expect("scored");
@@ -976,6 +1318,7 @@ pub(crate) mod tests {
                 vector: String::new(),
                 score,
                 source: "GHSA-1".to_owned(),
+                primary: false,
             }),
             ..Advisory::default()
         };

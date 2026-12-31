@@ -12,8 +12,9 @@
 //! decides ([`rule::intake`]):
 //!
 //! - **taken** -- after a week in the line's own series, after eight weeks
-//!   for a new series of a project that maintains its series, at once with
-//!   the emergency profile where it fixes a severe advisory;
+//!   for a new series of a project that maintains its series, at once where
+//!   it fixes an advisory a source other than the project rates severe
+//!   (the fast lane, which skips the waiting alone);
 //! - **held** until a day, or while its series is above the line's
 //!   ceiling (the kernel's, by `OpenZFS`'s `Linux-Maximum`);
 //! - **a person's**, with an alarm, where its signature did not hold;
@@ -33,7 +34,8 @@
 //! of a JSON fault: the CI's driver, which links nothing of the product
 //! (decision 0200), and the product's own readers of advisories decide by
 //! the same function. Severe is no word of this crate's: it asks the
-//! finding ([`rule::Finding::urgent`]).
+//! finding who rates it so ([`rule::Finding::severe_by`]), and weighs only
+//! a source other than the project ([`rule::Line::independent`]).
 
 #![forbid(unsafe_code)]
 

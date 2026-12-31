@@ -33,7 +33,11 @@ work item says where a change lands, and a crates.io upstream is read on
 its branch too; and 2026-12-27 (block syscallcommands, roadmap M24.31): the
 file-system calls atomos's own commands make; and 2026-12-29 by
 [0422](0422-one-standard-for-binding-a-c-library.md): a hand declaration's
-oracle is the header probe, and glibc's `vsnprintf` a generated row ·
+oracle is the header probe, and glibc's `vsnprintf` a generated row; and
+2026-12-30 (block fastlane, roadmap M4.2; the coordinator's ruling
+attack-r23 D2): a line that speaks of security is the project's own word,
+its item urgent, to be read within 2 days and said read, and its release
+held its week ·
 **Supersedes:**
 [0090](0090-socket2-for-a-socket-bound-to-its-device.md) (`socket2` leaves
 the workspace, atomos-syscall binding a socket to its device, roadmap
@@ -587,6 +591,11 @@ in Rust), and every kind of upstream a manifest declares is watched:
   (the coordinator's ruling on the review of 2026-12-26). A version
   followed that is yanked, unlisted, not the file recorded or recorded
   with files not its own is urgent and due the day it is found.
+  *Amended 2026-12-30 (below): a line that speaks of security makes the
+  item urgent, opened the day it is first found, and its release due a
+  week after it came out as every release; it is to be read within 2 days
+  of the day it is found, a person saying it read, and its deadline is 2
+  days after the later of that due day and the day first found.*
 - **Both locks too.** Each crates.io crate `Cargo.lock` or
   `fuzz/Cargo.lock` pins is an item once its newest stable release is past
   the intake's week, said with its age (D-20261223-0713: the newest stable
@@ -691,3 +700,29 @@ origin before the offer; rustix's `COPYRIGHT` and `LICENSE-MIT` and the Rust
 standard library's statement for the three passages that follow it travel
 word for word in each crate's `ATTRIBUTION.md`, and every adopted file's
 header says both licences. Nothing else of this decision changes.
+
+## Amendment of 2026-12-30 (block fastlane; roadmap M4.2; the coordinator's ruling attack-r23 D2)
+
+The watch's own predicate of a severe fix -- a line a release changes in a
+file followed or in its changelog that speaks of security or is a safety
+comment -- is the releasing project's own word about its release. The
+intake's rule 2 now takes a release at once only where a source other than
+the project rates a fix of it severe (the owner's D-20261230-0003; the
+study intakecare, finding 10; [decision
+0412](0412-upkeep-the-record-beside-every-part-one-watch-one-runbook-per-kind.md)'s
+amendment of the same day), so the watch's evidence names the project as
+its source and opens no fast lane. As the coordinator ruled on attack-r23
+D2 (2026-12-30: "the owner's two days are for reading;
+no word of a project's own makes a release due to be taken without its
+hold"), such an item is still urgent: it is opened and said the day it
+is first found, so that no security fix upstream makes is missed, and its
+due day is the intake rule's, a week after the release came out. Its
+deadline stays 2 days, and every other item's 14, after the later of its
+due day and the day first found. As the coordinator ruled on the review
+of the block (2026-12-30 20:55, its finding 2, choice (a)), the two days
+to read are a second deadline of their own: an urgent item records the
+day it is to be read by, 2 days after the day it is found or raised
+urgent, and the day a person said it read (`cargo xtask schedule
+read-item <directory> <upstream> <release>`, the items file's columns
+`read-by` and `read`); one unread past its read-by day is said once,
+`READ-OVERDUE`, and its deadline is said overdue as before.

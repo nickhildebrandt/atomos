@@ -38,7 +38,7 @@ use std::fmt::Write as _;
 use atomos_cargo_workspace::origin::{Kind, Source};
 use atomos_conformance::origin::Mapped;
 use atomos_conformance::origin::items::declared;
-use atomos_intake::rule::{Cadence, Finding, Intake, Line, Release, due};
+use atomos_intake::rule::{Cadence, Finding, Intake, Line, Rater, Release, due};
 use atomos_intake::version::{self, Depth, Version};
 use jiff::civil::Date;
 use serde::Deserialize;
@@ -138,10 +138,16 @@ pub struct Surveyed {
 }
 
 /// Evidence that a release fixes something of security: the line that
-/// says it. Severe by the watch's own predicate, the finding's (rule 2 of
-/// the intake): a changed line of code the crate follows that speaks of
-/// security, or a changed safety comment, is a fix nobody may have filed
-/// an advisory for (measurement 0178).
+/// says it. Severe by the watch's own predicate, the finding's: a changed
+/// line of code the crate follows that speaks of security, or a changed
+/// safety comment, is a fix nobody may have filed an advisory for
+/// (measurement 0178). Its source is the releasing project's own words,
+/// so the intake's rule 2 weighs it as the project's rating: its item is
+/// urgent, opened and said the day it is first found, its deadline two
+/// days after the later of its due day and that day, as decision 0125 §6
+/// has it -- and the release held as every release is, never taken
+/// without its hold (the coordinator's ruling attack-r23 D2, 2026-12-30;
+/// the owner's D-20261230-0003).
 struct Evidence;
 
 impl Finding for Evidence {
@@ -149,16 +155,17 @@ impl Finding for Evidence {
         "a changed line that speaks of security"
     }
 
-    fn urgent(&self) -> bool {
-        true
+    fn severe_by(&self) -> Vec<Rater> {
+        vec![Rater::Project]
     }
 }
 
 /// When a release published on `published` is due for the line that
 /// follows `follows`, as of `today`, with or without `evidence`: the
 /// intake's rule, a project whose fixes ship in its next release (Rust's
-/// crates, libwayland, hayro: `series`). Where the rule passes it over, as
-/// no update, none.
+/// crates, libwayland, hayro: `series`) -- held its week with evidence or
+/// without, the evidence the project's own words. Where the rule passes
+/// it over, as no update, none.
 #[must_use]
 pub fn due_of(
     follows: &Version,
@@ -173,6 +180,7 @@ pub fn due_of(
         depth: Depth::TWO,
         odd_minors: false,
         ceiling: None,
+        authorities: BTreeSet::new(),
     };
     let release = Release {
         version: release.clone(),
@@ -1287,7 +1295,7 @@ mod tests {
 
     use atomos_cargo_workspace::origin::{Kind, Source};
     use atomos_conformance::origin::Mapped;
-    use atomos_intake::rule::Finding as _;
+    use atomos_intake::rule::{Finding as _, Rater};
     use jiff::civil::{Date, date};
 
     use super::{
@@ -1472,7 +1480,9 @@ mod tests {
     /// Verifies: REQ-DEP-269, REQ-DEP-271.
     /// Technique: scenario -- the Python watch's registry `lib`, each release
     /// read against the one before it: 1.1.0's followed file speaks of
-    /// soundness (urgent, due at once), 1.2.0's changelog of a CVE (urgent),
+    /// soundness (urgent, and due a week after it came out as every
+    /// release is: the project's own word opens no fast lane, the ruling
+    /// attack-r23 D2), 1.2.0's changelog of a CVE (urgent, its week too),
     /// 1.3.0 keeps that entry and changes nothing followed, its changelog
     /// below `docs/` no changelog of the crate's (routine, held its week
     /// from the day it came out), 1.4.0 yanked (no item), a pre-release
@@ -1551,8 +1561,8 @@ mod tests {
         assert_eq!(
             key_of(&surveyed.found),
             [
-                ("1.1.0".to_owned(), Urgency::Urgent, day(30)),
-                ("1.2.0".to_owned(), Urgency::Urgent, day(20)),
+                ("1.1.0".to_owned(), Urgency::Urgent, day(23)),
+                ("1.2.0".to_owned(), Urgency::Urgent, day(13)),
                 (
                     "1.3.0".to_owned(),
                     Urgency::Routine,
@@ -1575,6 +1585,34 @@ mod tests {
             "lib 1.2.0 changes no file crates/atomos-lib follows: follow it (the crate's manifest and \
              ci/adopted/lib.sha256); it speaks of security (CHANGES.md: Fixes CVE-2099-0001.)"
         );
+    }
+
+    /// Verifies: REQ-DEP-271.
+    /// Technique: partition -- a release with and without a line that
+    /// speaks of security, in its hold and past it. Oracle: the
+    /// coordinator's ruling attack-r23 D2 (2026-12-30): the line is the
+    /// releasing project's own word, rated so as the intake's finding, and
+    /// a project's own word never makes its release due without its hold;
+    /// its item is urgent all the same, opened the day it is found.
+    #[test]
+    fn the_project_s_own_word_of_security_leaves_its_release_held() {
+        assert_eq!(Evidence.severe_by(), [Rater::Project]);
+        let pinned = release_of("1.0.0").expect("a version");
+        let next = release_of("1.1.0").expect("a version");
+        let week_after = |published: Date| {
+            published
+                .checked_add(jiff::Span::new().days(7))
+                .expect("a day")
+        };
+        for published in [day(3), day(30)] {
+            for evidence in [false, true] {
+                assert_eq!(
+                    due_of(&pinned, &next, published, evidence, TODAY),
+                    Some(week_after(published)),
+                    "{published} {evidence}"
+                );
+            }
+        }
     }
 
     /// Verifies: REQ-DEP-272.
@@ -1926,7 +1964,7 @@ mod tests {
         assert_eq!(surveyed.unread, None);
         assert_eq!(
             key_of(&surveyed.found),
-            [("v1.1".to_owned(), Urgency::Urgent, day(20))]
+            [("v1.1".to_owned(), Urgency::Urgent, day(13))]
         );
         assert!(
             surveyed.found[0]
@@ -2105,7 +2143,7 @@ mod tests {
         let surveyed = survey(&watched, &registry, TODAY);
         assert_eq!(
             key_of(&surveyed.found),
-            [(follows.clone(), Urgency::Urgent, day(9))]
+            [(follows.clone(), Urgency::Urgent, day(2))]
         );
         assert!(surveyed.found[0].what.ends_with(
             "it speaks of security (222222222222: hayro-syntax: fix an out-of-bounds read)"
@@ -2733,9 +2771,10 @@ mod tests {
     /// branch too). Technique: partition -- a crate in a directory of its
     /// repository's workspace, read there and not at the root; more commits
     /// than an item names, the newest's subject speaking of security where
-    /// the diff does not (urgent, due when the first came); a file followed
-    /// changed in its last line's end alone, its name kept (no line
-    /// quoted); commits whose change is taken back (no file changed, no
+    /// the diff does not (urgent, and due a week after the first came, held
+    /// as every release is: the project's own word opens no fast lane); a
+    /// file followed changed in its last line's end alone, its name kept (no
+    /// line quoted); commits whose change is taken back (no file changed, no
     /// diff); commits that change no file followed (no item); a repository
     /// not reached by `https://` (not read). Oracle: specification.
     #[test]
@@ -2763,7 +2802,7 @@ mod tests {
         );
         assert_eq!(
             key_of(&found),
-            [("1.0.0@666666666666".to_owned(), Urgency::Urgent, day(7))]
+            [("1.0.0@666666666666".to_owned(), Urgency::Urgent, TODAY)]
         );
         assert_eq!(
             found[0].what,
