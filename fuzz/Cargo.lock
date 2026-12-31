@@ -1425,6 +1425,7 @@ dependencies = [
  "atomos-printd",
  "atomos-printer-raster",
  "atomos-project-ledger",
+ "atomos-project-store",
  "atomos-protobuf",
  "atomos-publicsuffix",
  "atomos-pulseaudio",
@@ -2865,6 +2866,19 @@ dependencies = [
  "atomos-register",
  "atomos-statement",
  "atomos-vault",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-project-store"
+version = "0.1.0"
+dependencies = [
+ "atomos-config",
+ "atomos-error",
+ "atomos-ledger",
+ "atomos-modulekit",
+ "atomos-statement",
+ "atomos-syscall-process",
  "thiserror",
 ]
 

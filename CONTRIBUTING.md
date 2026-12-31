@@ -2474,6 +2474,7 @@ can test.
 | `atomos-machine-ledger` | The ledger per machine (roadmap M16.2, update-compatibility §2.5): the path a machine took -- each version written with its manifest's digest, its leaving service, its trial, its blessing or fallback, each conversion with its snapshot and result -- one line an event in one form, appended to a log of the one engine (decision 0307) only where the path takes it, read back by the planner and the plane; nothing from the build side, so that the machine's updater writes it |
 | `atomos-statement` | The one statement form of every atomos ledger (IR-15, decision 0349): canonical bytes under a namespace per kind, the signature list of the update manifest's form, a statement named by its SHA-512, and the one reader and verifier of each |
 | `atomos-project-ledger` | The project ledger (Q-491, decision 0349): the project's acts as entries of a log of the one engine, a closed catalogue of kinds, verification at a position as a pure function of the ledger and of the admission register at the head each entry names, which alone says who may sign (decision 0379), and a replica that refuses a rollback and a fork |
+| `atomos-project-store` | The project store's objects (Q-491, decision 0375): blobs and trees named by the SHA-512 of their bytes under their kind's domain and kept once, a tree's one encoding and reader, the snapshot of exactly what the build reads, and checkout that overwrites nothing a person changed |
 | `atomos-replication` | The decisions of atomos's own replication of the volumes that do not replicate themselves (decision 0127): the fencing token, the volume's one home its record names, the planned move from one home to another without loss, whom a copy is pulled from and how, the snapshots' thinning grid and the interval a recovery point asks, and the Lease's timing on the boot clock the stores' Lease keeps; the move model-checked against every fault of its machines and executors |
 | `atomos-kubernetes` | The one client of Kubernetes' API (decision 0389): synchronous, over the one HTTPS client by its caller's policy, with the cluster's servers' authority as its only anchor and a client certificate the cluster's clients' authority issued, no redirect followed and every request bounded; the API's Status read as the refusal it is, and the objects atomos reads -- a Lease, a node, a pod, a Secret -- each a view of its own on the one reader, an object written back whole as it was read, and a Secret written by server-side apply and deleted by name |
 | `atomos-pgwire` | PostgreSQL's frontend and backend protocol as the atomos pooler speaks it (decision 0158): the messages of protocols 3.0 and 3.2 read and written without any input or output, the startup packets and cancel keys, and the SQL a client sends lexed and classified by what it leaves behind in a session |
@@ -2954,6 +2955,18 @@ inherited from the workspace, each by the crate it is:
   reaches nothing from the build side, so that the command line, the
   Management Server and a device verify a project's acts by one function
   (decision 0349 as amended 2026-12-27).
+- `atomos-project-store` depends on `atomos-ledger`, whose store of
+  write-once keys keeps its objects, on `atomos-statement`, whose digest
+  names a tree as it names every body a statement points at, and on
+  `atomos-modulekit`, whose reader of sources is the build's: a version is
+  taken by the reader the build copies its sources with, so that the two
+  cannot disagree about what a source is. It depends on `atomos-config`,
+  whose `links` follows a link as the kernel does, the rule the check
+  step holds a copied link to as well, and on `atomos-syscall-process`,
+  whose `replacement` is the one way a file is replaced, and on
+  `atomos-error`, by which a checkout says an error whole. It is of the
+  build side: a version is taken and written out where a project is built
+  (decision 0375).
 - `atomos-replication` depends on nothing of this project. It decides and
   does nothing -- no process, no file, no clock read, no Kubernetes client
   -- so that the program that carries a planned move out, the program a

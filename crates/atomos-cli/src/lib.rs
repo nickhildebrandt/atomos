@@ -45,6 +45,7 @@ mod material;
 mod module;
 mod peers;
 mod placing;
+mod project_store;
 mod protection;
 mod publish;
 mod reading;

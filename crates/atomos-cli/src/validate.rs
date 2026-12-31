@@ -153,6 +153,11 @@ pub(crate) fn every(
     crate::sarif::said_all(findings);
     answered.extend(answered_here);
     crate::reading::remind(output, &reminders);
+    // What of the project's directory nothing reads, said of every machine
+    // of it alone, beside its file (decision 0375).
+    if let Some(project) = &project {
+        crate::project_store::unreferenced(project, output);
+    }
     // Each machine held, said as it is with what it was read as; the last
     // is what the command fails with. What the project acknowledges is
     // answered by its machines' findings, which one held has not said all

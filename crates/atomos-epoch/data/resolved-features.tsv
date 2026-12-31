@@ -8,7 +8,7 @@
 # its tests' dependencies, the release -- every program of release-set.tsv
 # beside this file, built in one cargo invocation -- and each program whose
 # build works out a cache epoch.
-inputs	f46b81e41941e644
+inputs	443c63159660a6a2
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -251,6 +251,7 @@ workspace	atomos-printer-raster 0.1.0	-
 workspace	atomos-program-manifest 0.1.0	-
 workspace	atomos-programs 0.1.0	-
 workspace	atomos-project-ledger 0.1.0	-
+workspace	atomos-project-store 0.1.0	-
 workspace	atomos-protobuf 0.1.0	-
 workspace	atomos-provider-simulator 0.1.0	-
 workspace	atomos-publicsuffix 0.1.0	-
@@ -940,6 +941,7 @@ workspace-tests	atomos-printer-raster 0.1.0	-
 workspace-tests	atomos-program-manifest 0.1.0	-
 workspace-tests	atomos-programs 0.1.0	-
 workspace-tests	atomos-project-ledger 0.1.0	-
+workspace-tests	atomos-project-store 0.1.0	-
 workspace-tests	atomos-protobuf 0.1.0	-
 workspace-tests	atomos-provider-simulator 0.1.0	-
 workspace-tests	atomos-publicsuffix 0.1.0	-
@@ -1564,6 +1566,7 @@ release	atomos-pppoe 0.1.0	-
 release	atomos-program-manifest 0.1.0	-
 release	atomos-programs 0.1.0	-
 release	atomos-project-ledger 0.1.0	-
+release	atomos-project-store 0.1.0	-
 release	atomos-protobuf 0.1.0	-
 release	atomos-provider-simulator 0.1.0	-
 release	atomos-publicsuffix 0.1.0	-
@@ -2028,6 +2031,7 @@ atomos-cli	atomos-pppoe 0.1.0	-
 atomos-cli	atomos-program-manifest 0.1.0	-
 atomos-cli	atomos-programs 0.1.0	-
 atomos-cli	atomos-project-ledger 0.1.0	-
+atomos-cli	atomos-project-store 0.1.0	-
 atomos-cli	atomos-protobuf 0.1.0	-
 atomos-cli	atomos-provider-simulator 0.1.0	-
 atomos-cli	atomos-publicsuffix 0.1.0	-
@@ -2299,6 +2303,7 @@ atomos-manual-build	atomos-pppoe 0.1.0	-
 atomos-manual-build	atomos-program-manifest 0.1.0	-
 atomos-manual-build	atomos-programs 0.1.0	-
 atomos-manual-build	atomos-project-ledger 0.1.0	-
+atomos-manual-build	atomos-project-store 0.1.0	-
 atomos-manual-build	atomos-protobuf 0.1.0	-
 atomos-manual-build	atomos-provider-simulator 0.1.0	-
 atomos-manual-build	atomos-publicsuffix 0.1.0	-

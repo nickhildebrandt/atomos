@@ -45,6 +45,10 @@ mod told;
 // golden copies.
 #[path = "validate/plane.rs"]
 mod plane;
+// What of a project's directory nothing the build reads, a seam of its own
+// (decision 0375).
+#[path = "validate/unreferenced.rs"]
+mod unreferenced;
 
 /// `atomos` as the shared administrator, within [`Timeout::Start`]: what
 /// opens the administrator's key derives it first, an Argon2id derivation.
@@ -2926,6 +2930,10 @@ const TESTS: &[Test] = &[
     Test {
         name: "one_machine_validated_reads_every_machine_and_each_says_its_own_fault",
         body: one_machine_validated_reads_every_machine_and_each_says_its_own_fault,
+    },
+    Test {
+        name: "the_files_of_a_project_nothing_reads_are_said_once_as_a_note",
+        body: unreferenced::the_files_of_a_project_nothing_reads_are_said_once_as_a_note,
     },
     Test {
         name: "a_machine_s_file_is_read_as_its_project_reads_it",

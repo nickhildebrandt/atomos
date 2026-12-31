@@ -7,7 +7,7 @@
 //! it when it is dropped -- the one temporary directory of atomos's
 //! programs; a test's is a `tempfile::TempDir` (CONTRIBUTING §5d rule 31).
 
-use std::ffi::{CString, OsString};
+use std::ffi::{CString, OsStr, OsString};
 use std::io;
 use std::os::unix::ffi::OsStrExt as _;
 use std::path::{Path, PathBuf};
@@ -77,13 +77,30 @@ pub fn random_name(prefix: &str) -> Result<OsString, Errno> {
     Ok(OsString::from(format!("{prefix}{number:016x}")))
 }
 
+/// Whether `name` is of the form [`random_name`] gives with `prefix`:
+/// `prefix` and exactly 16 lowercase hexadecimal digits -- what a sweep of
+/// a writer's own names may take away, and no name of anyone else's that
+/// merely begins alike.
+#[must_use]
+pub fn is_random_name(name: &OsStr, prefix: &str) -> bool {
+    name.to_str()
+        .and_then(|name| name.strip_prefix(prefix))
+        .is_some_and(|digits| {
+            digits.len() == 16
+                && digits
+                    .bytes()
+                    .all(|digit| matches!(digit, b'0'..=b'9' | b'a'..=b'f'))
+        })
+}
+
 #[cfg(test)]
 mod tests {
     use std::fs;
     use std::io;
+    use std::os::unix::ffi::OsStrExt as _;
     use std::os::unix::fs::PermissionsExt as _;
 
-    use super::TemporaryDirectory;
+    use super::{TemporaryDirectory, is_random_name, random_name};
 
     /// A directory of the test's own.
     fn scratch() -> tempfile::TempDir {
@@ -118,6 +135,36 @@ mod tests {
         drop(made);
         assert!(!path.exists());
         assert!(other.path().is_dir());
+    }
+
+    /// Verifies: REQ-FILE-5. Technique: equivalence partitioning and
+    /// boundary values -- a name `random_name` made; one digit fewer and
+    /// one more; an uppercase digit and a letter past `f`; another prefix;
+    /// a name that is no UTF-8. Oracle: specification -- a sweep knows a
+    /// writer's own name by its form, exactly, and no other.
+    #[test]
+    fn a_random_name_is_known_by_its_exact_form_alone() {
+        let made = random_name(".replacing-").expect("a name");
+        assert!(is_random_name(&made, ".replacing-"));
+        for (name, taken) in [
+            (".replacing-0123456789abcdef", true),
+            (".replacing-0123456789abcde", false),
+            (".replacing-0123456789abcdef0", false),
+            (".replacing-0123456789ABCDEF", false),
+            (".replacing-0123456789abcdeg", false),
+            (".moving-0123456789abcdef", false),
+            (".replacing-l", false),
+        ] {
+            assert_eq!(
+                is_random_name(std::ffi::OsStr::new(name), ".replacing-"),
+                taken,
+                "{name}"
+            );
+        }
+        assert!(!is_random_name(
+            std::ffi::OsStr::from_bytes(b".replacing-0123456789abcd\xff\xff"),
+            ".replacing-"
+        ));
     }
 
     /// Verifies: REQ-FILE-5. Technique: state transition -- kept, then
