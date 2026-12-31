@@ -2,16 +2,21 @@
 
 //! GNU gettext's message catalogues: a PO file read, held complete against
 //! its template and written, and the MO file the C library looks a
-//! translation up in, written and read; the directories the C library looks
-//! a locale's catalogue up in ([`lookup_order`]); a catalogue's plural rule
-//! read and evaluated as the C library does ([`plural`]), and the form it
-//! gives a count ([`Catalogue::plural_form`]); the apps' lists of messages
-//! not translated yet read ([`pending`]); the desktop's one list of
-//! languages, which every program's `po/LINGUAS` names, and the reader of
-//! such a list ([`languages`]); the one [`Message`] type the desktop's code
-//! names its messages by, the template's source; and the one lookup of a
-//! message, [`Translation`], a shared library -- the writer of times, the
-//! writer of quantities -- is handed (coretech-r9, R9-1).
+//! translation up in, written and read; a program's messages looked up in
+//! Rust, in the MO files of its domain mapped in place ([`translation`],
+//! [`mo::Lookup`]); the one reader of a locale's name, and the directories
+//! the C library looks its catalogues up in ([`locale`]); a catalogue's
+//! plural rule read, laid out as a small program, checked for every count
+//! up to a million at build and evaluated as the C library does
+//! ([`plural`]), and the form it gives a count
+//! ([`Catalogue::plural_form`]); the apps' lists of messages not translated
+//! yet read ([`pending`]); the desktop's one list of languages, which every
+//! program's `po/LINGUAS` names, and the reader of such a list
+//! ([`languages`]); the one [`Message`] type the desktop's code names its
+//! messages by, the template's source; the one translatable text, a
+//! message with its typed, named values ([`text`], [`tr!`]); and the one
+//! lookup of a message, [`Translation`], a shared library -- the writer of
+//! times, the writer of quantities -- is handed (coretech-r9, R9-1).
 //!
 //! ## Why it is a crate of its own
 //!
@@ -29,9 +34,14 @@
 //! read back here too ([`mo::read`]), the one reader of the format: by the
 //! claim that a desktop session's toolkit speaks its person's language
 //! (`atomos-testd`'s `translated`, roadmap M12.36), which asks the catalogue
-//! the machine carries as the C library would. It depends on nothing of
-//! this project: a file format both sides write, and the build's side and
-//! the machine's both read.
+//! the machine carries as the C library would. And a program looks its
+//! messages up here, in Rust ([`translation::Domain`]): the format stays
+//! GNOME's, the GNU runtime goes (decision 0393; the owner's question F4,
+//! settled 2026-12-26). It depends on nothing of this project but the
+//! process's own calls, whose one mapping of a file of the verified layer
+//! a catalogue is read through (`atomos_syscall_process::mapping`): a file
+//! format both sides write, and the build's side and the machine's both
+//! read.
 //!
 //! `polib`, the PO crate of crates.io, was not taken (decision 0105): it
 //! reads from a path or a line reader of its own, writes an MO file only to
@@ -59,19 +69,19 @@
 mod ellipsis;
 mod filling;
 pub mod languages;
-mod locale;
+pub mod locale;
 mod message;
 pub mod mo;
 pub mod pending;
 pub mod plural;
 mod pseudolocale;
 mod reading;
-mod translation;
+pub mod text;
+pub mod translation;
 mod writing;
 
 pub use ellipsis::{ends_in_ellipsis, without_ellipsis};
 pub use filling::filled;
-pub use locale::lookup_order;
 pub use message::Message;
 pub use pseudolocale::Pseudolocale;
 pub use reading::{Error, read};
@@ -154,11 +164,20 @@ impl Catalogue {
         })
     }
 
-    /// The header's plural rule (`Plural-Forms`), read as the C library
-    /// reads it; `None` where the header has none.
+    /// The header's plural rule (`Plural-Forms`), as the build takes it
+    /// ([`plural::Rule::compiled`]): read as the C library reads it, held
+    /// to be the one the C library reads in the whole header, and checked
+    /// for every count up to [`plural::CHECKED`]; `None` where the header
+    /// names no rule.
     #[must_use]
     pub fn plural_rule(&self) -> Option<Result<plural::Rule, plural::Error>> {
-        self.header("Plural-Forms").map(plural::Rule::read)
+        let header = self
+            .find(None, "")
+            .and_then(|header| header.translations.first())?;
+        match plural::Rule::compiled(header) {
+            Err(plural::Error::Absent) => None,
+            taken => Some(taken),
+        }
     }
 
     /// The message of `context` and `identifier`, as the C library looks
@@ -317,6 +336,28 @@ mod tests {
             Some(Err(plural::Error::Syntax { at: 4 }))
         );
         assert_eq!(Catalogue::default().plural_rule(), None);
+        assert_eq!(
+            catalogue
+                .plural_rule()
+                .map(|rule| rule.map(|rule| rule.forms())),
+            Some(Ok(2))
+        );
+        let unnamed = Catalogue {
+            entries: vec![header("Language: de\n")],
+        };
+        assert_eq!(unnamed.plural_rule(), None);
+        // A line before the field that the C library would read instead.
+        let noted = Catalogue {
+            entries: vec![header(
+                "X-Note: nplurals=1; plural=0;\nPlural-Forms: nplurals=2; plural=(n != 1);\n",
+            )],
+        };
+        assert_eq!(
+            noted.plural_rule(),
+            Some(Err(plural::Error::Elsewhere {
+                line: "X-Note: nplurals=1; plural=0;".to_owned()
+            }))
+        );
         let headerless = Catalogue {
             entries: vec![message("", &[])],
         };

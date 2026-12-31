@@ -33,13 +33,31 @@ use std::borrow::Cow;
 
 /// The widest a `0`-flagged placeholder pads its value: wider than any
 /// number a message writes.
-const WIDEST: usize = 32;
+pub(crate) const WIDEST: usize = 32;
+
+/// The first strong isolate of Unicode's bidirectional algorithm (UAX 9,
+/// FIRST STRONG ISOLATE): what follows it, up to [`POP`], takes its
+/// direction from its own first strong character and leaves the text
+/// around it as it was.
+pub(crate) const ISOLATE: char = '\u{2068}';
+
+/// The end of an isolate (POP DIRECTIONAL ISOLATE).
+pub(crate) const POP: char = '\u{2069}';
 
 /// `template` with each placeholder replaced by its value, in one pass: a
 /// value is never read for placeholders itself, so text a person typed
 /// cannot become one.
 #[must_use]
 pub fn filled<S: AsRef<str>>(template: &str, values: &[S]) -> String {
+    fill(template, values, false)
+}
+
+/// [`filled`], each value set between [`ISOLATE`] and [`POP`] where
+/// `isolated` -- after its padding, which counts the value's characters
+/// alone -- so that a value of one direction keeps its order inside text of
+/// the other: a Latin file name inside Arabic, or a Hebrew one inside
+/// English, which plain gettext output gets wrong (UAX 9, section 2.7).
+pub(crate) fn fill<S: AsRef<str>>(template: &str, values: &[S], isolated: bool) -> String {
     let mut written = String::with_capacity(template.len());
     let mut next = values.iter();
     let mut rest = template;
@@ -48,13 +66,27 @@ pub fn filled<S: AsRef<str>>(template: &str, values: &[S]) -> String {
         let after = &rest[start + 1..];
         let (value, length) = placeholder(after, values, &mut next);
         match value {
-            Some(value) => written.push_str(&value),
+            Some(Filled::Value(value)) if isolated => {
+                written.push(ISOLATE);
+                written.push_str(&value);
+                written.push(POP);
+            }
+            Some(Filled::Value(value)) => written.push_str(&value),
+            Some(Filled::Percent) => written.push('%'),
             None => written.push_str(&rest[start..=start + length]),
         }
         rest = &after[length..];
     }
     written.push_str(rest);
     written
+}
+
+/// What a placeholder is replaced by: a value, or a percent sign.
+enum Filled<'a> {
+    /// A value, padded where the placeholder asks.
+    Value(Cow<'a, str>),
+    /// `%%`'s percent sign, no value and never isolated.
+    Percent,
 }
 
 /// What the placeholder `%` + `after` stands for, and how many bytes of
@@ -64,9 +96,9 @@ fn placeholder<'a, S: AsRef<str>>(
     after: &str,
     values: &'a [S],
     next: &mut std::slice::Iter<'a, S>,
-) -> (Option<Cow<'a, str>>, usize) {
+) -> (Option<Filled<'a>>, usize) {
     if after.starts_with('%') {
-        return (Some(Cow::Borrowed("%")), 1);
+        return (Some(Filled::Percent), 1);
     }
     let bytes = after.as_bytes();
     let digits = bytes
@@ -117,8 +149,14 @@ fn placeholder<'a, S: AsRef<str>>(
         None => next.next(),
     };
     match value {
-        Some(value) if integer => (Some(padded(value.as_ref(), width)), conversion + 1),
-        Some(value) => (Some(Cow::Borrowed(value.as_ref())), conversion + 1),
+        Some(value) if integer => (
+            Some(Filled::Value(padded(value.as_ref(), width))),
+            conversion + 1,
+        ),
+        Some(value) => (
+            Some(Filled::Value(Cow::Borrowed(value.as_ref()))),
+            conversion + 1,
+        ),
         None => (None, 0),
     }
 }
@@ -210,6 +248,38 @@ mod tests {
         ];
         for (template, values, expected) in rows {
             assert_eq!(filled(template, values), expected, "{template}");
+        }
+    }
+
+    /// Verifies: R9.2. Technique: equivalence partitioning -- a value of
+    /// each direction in text of the other, a padded number, a percent
+    /// sign and a placeholder without a value. Oracle: UAX 9's isolates,
+    /// FSI and PDI around each value and nothing else.
+    #[test]
+    fn each_value_is_isolated_where_it_is_laid_out_and_nothing_else_is() {
+        let rows: [(&str, &[&str], &str); 5] = [
+            // A Latin file name inside Arabic, a Hebrew one inside English.
+            (
+                "\u{62a}\u{645} \u{62d}\u{630}\u{641} %s.",
+                &["notes.txt"],
+                "\u{62a}\u{645} \u{62d}\u{630}\u{641} \u{2068}notes.txt\u{2069}.",
+            ),
+            (
+                "Deleted \u{201c}%s\u{201d}",
+                &["\u{5e7}\u{5d5}\u{5d1}\u{5e5}"],
+                "Deleted \u{201c}\u{2068}\u{5e7}\u{5d5}\u{5d1}\u{5e5}\u{2069}\u{201d}",
+            ),
+            // The padding counts the value's characters, not the isolates.
+            (
+                "%u:%02u",
+                &["1", "5"],
+                "\u{2068}1\u{2069}:\u{2068}05\u{2069}",
+            ),
+            ("100%%", &[], "100%"),
+            ("%s and %s", &["a"], "\u{2068}a\u{2069} and %s"),
+        ];
+        for (template, values, expected) in rows {
+            assert_eq!(super::fill(template, values, true), expected, "{template}");
         }
     }
 
