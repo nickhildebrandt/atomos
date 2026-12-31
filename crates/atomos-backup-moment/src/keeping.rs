@@ -23,10 +23,14 @@
 //! configuration and its modules, which write the backup's files, units
 //! and claims on the build side, and `atomos-backup`, the program on the
 //! machine that reads them -- the files it reads, the user properties it
-//! sets and reads, the datasets it works in and the words its claims find.
-//! Here, and not in the configuration, so that the program links none of
-//! the configuration and none of the services the configuration names (§5
-//! shipping), and every name and figure of the backup's is said once.
+//! sets and reads, the datasets it works in and the words its claims find
+//! -- and `atomos-pools`, whose pool key reads a restore order and the
+//! pool's marks of it ([`ORDERS`], [`ORDERED`], [`RESTORED`]) before it
+//! loads anything (`atomos-pools-model`'s `restoring`), by these names and
+//! no copy of them. Here, and not in the configuration, so that the
+//! programs on the machine link none of the configuration and none of the
+//! services the configuration names (§5 shipping), and every name and
+//! figure of the backup's is said once.
 
 use std::path::{Path, PathBuf};
 use std::{fs, io};

@@ -1375,12 +1375,8 @@ mod tests {
     /// each kind of order, the moment named and the newest.
     #[test]
     fn the_key_reads_the_restore_order_by_the_backup_s_names_and_form() {
-        use atomos_backup_moment::keeping::{ORDERED, ORDERS, RESTORED};
         use atomos_config::schema::backup::{Order, REPLACED};
         use atomos_pools_model::restoring::{self, Carried};
-        assert_eq!(restoring::ORDERS, ORDERS);
-        assert_eq!(restoring::ORDERED, ORDERED);
-        assert_eq!(restoring::RESTORED, RESTORED);
         assert_eq!(restoring::REPLACED, REPLACED);
         for (line, read) in [
             (

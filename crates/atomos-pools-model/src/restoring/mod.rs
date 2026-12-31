@@ -57,30 +57,27 @@
 //! the restore of the root's mark made and was cut before it marked, below
 //! which nothing is moved yet.
 //!
-//! The names are the backup's, as `atomos_backup_moment::keeping` and
-//! `atomos_config::schema::backup` name them, held equal by atomos-modules'
+//! The names of the order's file and of the pool's marks -- [`ORDERS`],
+//! [`ORDERED`], [`RESTORED`] -- are read from the leaf that holds the
+//! backup's names for every side ([`atomos_backup_moment::keeping`]), never
+//! copied. [`REPLACED`] is the configuration's, as
+//! `atomos_config::schema::backup` names it, held equal by atomos-modules'
 //! tests, which see both: this crate links neither the configuration nor
 //! the backup's programs.
+//!
+//! [`ORDERED`]: atomos_backup_moment::keeping::ORDERED
+//! [`RESTORED`]: atomos_backup_moment::keeping::RESTORED
 
 use std::io;
 use std::path::Path;
 
-/// Where the image carries each pool's restore order, a file named for the
-/// pool, as `atomos_backup_moment::keeping::ORDERS` names it.
-pub const ORDERS: &str = "/etc/atomos/backup/restore";
-
-/// The user property of a pool's root in which the check marks the order
-/// it fetched and checked for -- `<order> <moment> <name>=<guid>...` --, as
-/// `atomos_backup_moment::keeping::ORDERED` names it.
-pub const ORDERED: &str = "atomos:restore-order";
-
-/// The user property of a pool's root that records the restore order it
-/// carried out last, as `atomos_backup_moment::keeping::RESTORED` names it.
-pub const RESTORED: &str = "atomos:restored";
+use atomos_backup_moment::keeping::ORDERS;
 
 /// The dataset below a pool's root a restore moves the live datasets aside
 /// into, and marks with the order ([`ORDERED`]) as it begins, as
 /// `atomos_config::schema::backup::REPLACED` names it.
+///
+/// [`ORDERED`]: atomos_backup_moment::keeping::ORDERED
 pub const REPLACED: &str = "atomos-replaced";
 
 /// The restore order of a pool its image carries, as the key reads it.
@@ -187,6 +184,9 @@ pub fn moved_aside(pool: &str, datasets: &[String]) -> Vec<String> {
 /// # Errors
 ///
 /// [`Unordered`] for an order's file that says no order.
+///
+/// [`ORDERED`]: atomos_backup_moment::keeping::ORDERED
+/// [`RESTORED`]: atomos_backup_moment::keeping::RESTORED
 pub fn due(
     pool: &str,
     carried: Option<&str>,
