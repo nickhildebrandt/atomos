@@ -283,10 +283,10 @@ fn connected(
                 alone,
             )
         }
-        // Who is at a socket's other end and its process's descriptor
-        // are the event loop's to have; the broker refuses by its limits
-        // alone.
-        Err(why @ (Unadmitted::ProcessDescriptor { .. } | Unadmitted::Credentials(_))) => panic!(
+        // Who is at a socket's other end, its process's descriptor and the
+        // watch of its socket are the event loop's to have; the broker
+        // refuses by its limits alone.
+        Err(why @ (Unadmitted::Untold(_) | Unadmitted::Unwatched { .. })) => panic!(
             "the broker refused for what only its event loop reads: {}",
             atomos_error::said(&why)
         ),

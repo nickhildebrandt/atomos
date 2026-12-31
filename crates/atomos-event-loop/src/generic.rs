@@ -388,6 +388,7 @@ mod tests {
     const READABLE: Readiness = Readiness {
         readable: true,
         writable: false,
+        hung_up: false,
     };
 
     #[test]
@@ -454,6 +455,7 @@ mod tests {
         let writable = Readiness {
             readable: false,
             writable: true,
+            hung_up: false,
         };
         assert_eq!(told(&mut poll), [(Token::first(1, 0), writable)]);
         let mut handed = None;
@@ -476,6 +478,7 @@ mod tests {
         let ended = Readiness {
             readable: true,
             writable: true,
+            hung_up: true,
         };
         assert_eq!(told(&mut poll), [(Token::first(1, 0), ended)]);
         // Neither asked: the hang-up alone, told as both.
@@ -593,6 +596,7 @@ mod tests {
     const WRITABLE: Readiness = Readiness {
         readable: false,
         writable: true,
+        hung_up: false,
     };
 
     /// Verifies: REQ-SERVING-1. Technique: state-transition. Oracle:
@@ -680,6 +684,7 @@ mod tests {
         let both = Readiness {
             readable: true,
             writable: true,
+            hung_up: false,
         };
         assert_eq!(told(&mut poll), [(Token::first(2, 0), both)]);
         drop(source);
