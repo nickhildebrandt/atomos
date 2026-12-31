@@ -65,15 +65,20 @@
 //!
 //! **The names** ([`Names`]). A record's file is named by HMAC-SHA-256 of
 //! the person's user id under the machine's naming key -- 32 random bytes
-//! made once, the first time a record is, and sealed by this TPM to the
-//! same [`Sealing`] with an empty authorization value, which never fails
-//! and so is never counted --, so that a disk's holder learns from the
-//! names neither who has a record nor whose a record is.
+//! made once, the first time a record is, and sealed by this TPM to a
+//! [`Sealing`] of its own ([`naming_sealing`]) with an empty authorization
+//! value --, so that a disk's holder learns from the names neither who has
+//! a record nor whose a record is. Its object is `noDA` (attack-r46, item
+//! 2): an empty authorization never fails, so the TPM's dictionary-attack
+//! protection guards nothing there, and under it a TPM in lockout would
+//! refuse the naming key, and with it every person's sign-in, for want of
+//! a record's name.
 //!
 //! What a disk's holder writes in a record's place opens nothing: the TPM's
 //! object is held to this kind, these attributes and this policy before it
-//! is asked ([`check`]), and the record is sealed under a key the TPM's
-//! secret is part of.
+//! is asked ([`check`]) -- a record's never `noDA`, so that no planted
+//! object takes guesses the TPM does not count --, and the record is sealed
+//! under a key the TPM's secret is part of.
 
 use atomos_cryptography::base64::{decode_unpadded, encode_unpadded};
 use atomos_cryptography::password::{Cost, Header, SealedKey};
@@ -93,6 +98,11 @@ use crate::parent::StorageParent;
 /// presented as a password.
 pub const ATTRIBUTES: u32 =
     attribute::FIXED_TPM | attribute::FIXED_PARENT | attribute::ADMIN_WITH_POLICY;
+
+/// The machine's naming key's object's `TPMA_OBJECT`: a record's, and
+/// `noDA`, as its empty authorization value never fails and so nothing is
+/// counted against it, and a TPM in lockout still opens it.
+pub const NAMES_ATTRIBUTES: u32 = ATTRIBUTES | attribute::NO_DA;
 
 /// The TCG's identifier of a `keyedHash` object, a sealed data object's
 /// type (TPM 2.0 Part 2, §6.3, `TPM_ALG_KEYEDHASH`).
@@ -136,11 +146,21 @@ pub fn policy() -> [u8; 32] {
     atomos_cryptography::tpm_policy::auth_value(&[0u8; 32])
 }
 
-/// What a person's record's object is made to, and the naming key's.
+/// What a person's record's object is made to.
 #[must_use]
 pub fn sealing() -> Sealing {
     Sealing {
         attributes: ATTRIBUTES,
+        policy: policy(),
+    }
+}
+
+/// What the machine's naming key's object is made to: a record's policy,
+/// and [`NAMES_ATTRIBUTES`].
+#[must_use]
+pub fn naming_sealing() -> Sealing {
+    Sealing {
+        attributes: NAMES_ATTRIBUTES,
         policy: policy(),
     }
 }
@@ -454,7 +474,7 @@ pub fn record_name(naming: &Key, uid: u32) -> Result<String, Error> {
 }
 
 /// `naming`, the machine's naming key -- made once, by [`new_key`] --,
-/// sealed by `tpm` under `parent` to [`sealing`] with an empty
+/// sealed by `tpm` under `parent` to [`naming_sealing`] with an empty
 /// authorization value: its object as it is kept.
 ///
 /// # Errors
@@ -462,21 +482,29 @@ pub fn record_name(naming: &Key, uid: u32) -> Result<String, Error> {
 /// As [`seal`].
 pub fn names(tpm: &mut Tpm, parent: &StorageParent, naming: &Key) -> Result<Names, Error> {
     crate::vault::agreed(policy(), tpm.trial(parent.handle(), &[Trial::AuthValue])?)?;
-    let pair = tpm.seal(parent.handle(), &sealing(), naming.expose_secret(), None)?;
+    let pair = tpm.seal(
+        parent.handle(),
+        &naming_sealing(),
+        naming.expose_secret(),
+        None,
+    )?;
     Ok(Names { pair })
 }
 
 /// The naming key `names` holds, opened by `tpm` under `parent` with the
-/// empty authorization value it was sealed with, which the TPM never counts
-/// as a failure.
+/// empty authorization value it was sealed with, once its object is held
+/// to the naming key's ([`check_names`]): `noDA`, so that a TPM in lockout
+/// opens it too.
 ///
 /// # Errors
 ///
 /// As [`open`]: `Foreign` where its object is not this TPM's;
-/// [`Error::NotAPersonsKey`] for an object atomos does not seal so, or a
+/// [`Error::NotAPersonsKey`] for an object atomos does not seal so -- a
+/// naming key sealed under the TPM's dictionary-attack protection among
+/// them, which no version reads (no compatibility before 1.0) --, or a
 /// secret of another length.
 pub fn naming(tpm: &mut Tpm, parent: &StorageParent, names: &Names) -> Result<Key, Error> {
-    check(tpm, parent, &names.pair)?;
+    check_names(tpm, parent, &names.pair)?;
     let opened = tpm.unseal(parent.handle(), &names.pair, &[Step::AuthValue], None)?;
     let opened = opened.expose_secret();
     let opened = <&[u8; KEY]>::try_from(opened).map_err(|_| missized(opened.len()))?;
@@ -497,21 +525,31 @@ pub fn naming(tpm: &mut Tpm, parent: &StorageParent, names: &Names) -> Result<Ke
 /// [`Error::Tpm`] where it does not load -- with `Foreign` where it is not
 /// this TPM's; [`Error::NotAPersonsKey`] naming what differs.
 pub fn check(tpm: &mut Tpm, parent: &StorageParent, pair: &KeyPair) -> Result<(), Error> {
-    held(&tpm.loaded(parent.handle(), pair)?)
+    held(&tpm.loaded(parent.handle(), pair)?, ATTRIBUTES)
 }
 
-/// `loaded`, the public area an object loaded with, held to a person's
-/// record's.
-fn held(loaded: &ObjectPublic) -> Result<(), Error> {
+/// `pair` held to the machine's naming key's object, as [`check`] holds a
+/// record's: its attributes exactly [`NAMES_ATTRIBUTES`].
+///
+/// # Errors
+///
+/// As [`check`].
+pub fn check_names(tpm: &mut Tpm, parent: &StorageParent, pair: &KeyPair) -> Result<(), Error> {
+    held(&tpm.loaded(parent.handle(), pair)?, NAMES_ATTRIBUTES)
+}
+
+/// `loaded`, the public area an object loaded with, held to a sealed data
+/// object of `attributes` and the policy of [`policy`].
+fn held(loaded: &ObjectPublic, attributes: u32) -> Result<(), Error> {
     if loaded.kind != Kind::Other(KEYED_HASH) {
         return Err(Error::NotAPersonsKey(format!(
             "its object is a {:?} object, not a sealed data object",
             loaded.kind
         )));
     }
-    if loaded.attributes != ATTRIBUTES {
+    if loaded.attributes != attributes {
         return Err(Error::NotAPersonsKey(format!(
-            "its object's attributes are {:#010x}, not {ATTRIBUTES:#010x}",
+            "its object's attributes are {:#010x}, not {attributes:#010x}",
             loaded.attributes
         )));
     }
@@ -571,8 +609,8 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{
-        ATTRIBUTES, HOME_KEY, Kept, Names, STORE_KEY, authorisation, derived_under, held, keys,
-        new_key, policy, record_name, sealing, wrapping,
+        ATTRIBUTES, HOME_KEY, Kept, NAMES_ATTRIBUTES, Names, STORE_KEY, authorisation,
+        derived_under, held, keys, naming_sealing, new_key, policy, record_name, sealing, wrapping,
     };
     use crate::Error;
 
@@ -623,6 +661,10 @@ mod tests {
         let (one, two) = (new_key().expect("a key"), new_key().expect("a key"));
         assert_ne!(one.expose_secret(), two.expose_secret());
         assert_eq!(ATTRIBUTES & atomos_cryptography::tpm::attribute::NO_DA, 0);
+        // The naming key's: the same policy, and noDA beside a record's.
+        assert_eq!(NAMES_ATTRIBUTES, 0x0000_0492);
+        assert_eq!(naming_sealing().attributes, NAMES_ATTRIBUTES);
+        assert_eq!(naming_sealing().policy, policy());
     }
 
     /// Verifies: REQ-SECRETS-79. Technique: partition. Oracle: specification.
@@ -638,8 +680,21 @@ mod tests {
             policy: Vec::from(policy),
             name: vec![1; 34],
         };
-        assert_eq!(held(&object(Kind::Other(8), ATTRIBUTES, policy())), Ok(()));
+        assert_eq!(
+            held(&object(Kind::Other(8), ATTRIBUTES, policy()), ATTRIBUTES),
+            Ok(())
+        );
         let no_da = ATTRIBUTES | atomos_cryptography::tpm::attribute::NO_DA;
+        // The naming key's object is noDA, and held to it alone: a naming
+        // key under the protection is refused, a record's object as well.
+        assert_eq!(
+            held(&object(Kind::Other(8), no_da, policy()), NAMES_ATTRIBUTES),
+            Ok(())
+        );
+        assert!(matches!(
+            held(&object(Kind::Other(8), ATTRIBUTES, policy()), NAMES_ATTRIBUTES),
+            Err(Error::NotAPersonsKey(what)) if what.contains("are 0x00000092, not 0x00000492")
+        ));
         for (planted, said) in [
             (
                 object(Kind::Rsa, ATTRIBUTES, policy()),
@@ -655,7 +710,7 @@ mod tests {
             ),
         ] {
             assert!(
-                matches!(held(&planted), Err(Error::NotAPersonsKey(what)) if what.contains(said)),
+                matches!(held(&planted, ATTRIBUTES), Err(Error::NotAPersonsKey(what)) if what.contains(said)),
                 "{said}"
             );
         }

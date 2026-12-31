@@ -167,9 +167,6 @@ crates/atomos-login/tests/daemon.rs	Duration::from_millis(50)	until: 2027-01-31	
 crates/atomos-login/tests/daemon.rs	Duration::from_millis(200)	until: 2027-01-31	row: M0.162	the bound under test: how long the daemon waits for a person's answer, which the test's pause of a second outlasts
 crates/atomos-login/src/authentication.rs	Duration::from_millis(10)	until: 2027-01-31	row: M0.162	the bound under test: how long the conversation waits for an answer, and the transaction for a step, that never comes
 crates/atomos-login/src/store_key.rs	Duration::from_mins(15)	the TPM's recovery interval as its stand-in says it, the subject: the wait an offline guess held is told, one interval for each failure past the limit
-crates/atomos-login/src/store_key.rs	Duration::from_mins(1)	another system's TPM's recovery interval, the subject: the wait said by that TPM's own figures
-crates/atomos-login/tests/machine.rs	Duration::from_mins(15)	the recovery interval the test sets the software TPM to, the subject: the figures a held guess says
-crates/atomos-login/tests/machine.rs	Duration::from_mins(1)	another system's recovery interval the test sets the software TPM to, the subject: the figures a held guess says
 crates/atomos-login/tests/common/mod.rs	Duration::from_mins(15)	the stand-in TPM's recovery interval, the subject: the wait the daemon tells the greeter
 crates/atomos-keyring/tests/watch.rs	Duration::from_hours(3)	how far a clock ran ahead of the time it is set back to, a moment the watch is told
 crates/atomos-keyring/tests/watch.rs	Duration::from_mins(1)	the watch's next look, a moment it is told

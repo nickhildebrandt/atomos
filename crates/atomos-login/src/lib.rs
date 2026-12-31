@@ -16,7 +16,8 @@
 //! helper; nobody else is answered (`caller`). The password the greeter
 //! or a lock screen was answered for opens the person's store key with the
 //! machine's TPM, which goes to the person's store (`store_key`, decision
-//! 0316 point 4). The interface is Varlink,
+//! 0316 point 4), each try at the TPM weighed by the machine's gate and the
+//! person's own wait first (`offline`). The interface is Varlink,
 //! `de.ts13.atomos.Login` (`protocol`).
 //!
 //! A library beside the program so that the fuzz target reads calls as the
@@ -30,6 +31,7 @@
 pub mod authentication;
 pub mod caller;
 pub mod command_line;
+pub mod offline;
 pub mod people;
 pub mod places;
 pub mod program;
