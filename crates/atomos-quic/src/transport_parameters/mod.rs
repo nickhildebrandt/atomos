@@ -1,9 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! Follows `quinn-proto`: `src/transport_parameters.rs`; the parameters
-//! declared plainly in place of the `apply_params` macro, randomness
-//! `atomos-cryptography`'s, `validate_resumption_from`, `min_ack_delay`,
-//! `max_datagram_frame_size` and the preferred address gone.
+//! declared plainly in place of the `apply_params` macro, every parameter read
+//! a bit of one integer (`TransportParameterId::bit`), and the skipped
+//! `preferred_address` a flag of its own, in place of upstream's flags of
+//! `read`'s `ParamState` for the integer parameters and its tests of a value
+//! already set for most others, so that a `grease_quic_bit` given twice, which
+//! upstream takes, is refused too, randomness `atomos-cryptography`'s,
+//! `validate_resumption_from`, `min_ack_delay`, `max_datagram_frame_size` and
+//! the preferred address gone.
 //!
 //! QUIC's transport parameters (RFC 9000 section 18 and RFC 9287): what
 //! each end declares of itself in the handshake, their reader and their
