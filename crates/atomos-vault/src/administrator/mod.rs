@@ -43,8 +43,8 @@ pub use authorisation::{Admitted, Refusal, signing_administrator};
 pub use day::Day;
 pub use key::{PrivateKey, PublicKey};
 pub use recovery::{
-    Confirmation, RECOVERY_CONFIRMATION, RECOVERY_KEY, RECOVERY_ROTATION, RECOVERY_USE, Recovery,
-    RecoveryKey, RecoveryUse, Rotation, Typed, carried, covered,
+    Confirmation, RECOVERY_CONFIRMATION, RECOVERY_KEY, RECOVERY_ROTATION, RECOVERY_SHEET,
+    RECOVERY_USE, Recovery, RecoveryKey, RecoveryUse, Rotation, Sheet, Typed, carried, covered,
 };
 pub use schemed::{MARK, Malformed, Schemed, Separated};
 pub use signature::Signature;

@@ -4,8 +4,8 @@
 //! by the one reader of PDF, by nothing the session already read. In the
 //! Document Viewer it is a fresh confined helper's (decision 0254 §4,
 //! wired by the viewer); a program that edits no hostile document -- the
-//! Document Scanner's new files -- opens it in its own process
-//! ([`InProcess`]).
+//! Document Scanner's new files, the command line's papers -- opens it in
+//! its own process ([`InProcess`], [`OWN`]).
 
 use atomos_budget::{Budget, Limits as BudgetLimits};
 use atomos_pdf_syntax::Bytes;
@@ -35,6 +35,14 @@ pub struct InProcess {
     /// The budget each read is held to.
     pub budget: BudgetLimits,
 }
+
+/// The fresh read of a file a program made of its own data alone, no
+/// document of anyone else's among it -- the emergency sheet, the
+/// cold-start card: in its own process, held to no budget but the reader's
+/// limits.
+pub const OWN: InProcess = InProcess {
+    budget: BudgetLimits::UNLIMITED,
+};
 
 impl Reopen for InProcess {
     fn open(&self, bytes: Bytes) -> Result<Document, Unopened> {

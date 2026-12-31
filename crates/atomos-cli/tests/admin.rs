@@ -21,6 +21,8 @@ mod machine_vault;
 mod reference;
 #[path = "admin/seeded.rs"]
 mod seeded;
+#[path = "admin/sheet.rs"]
+mod sheet;
 
 use std::path::Path;
 
@@ -1934,12 +1936,12 @@ fn a_replacement_and_a_first_key_stopped_before_their_words_are_typed_back_chang
             code != Some(0) && said.contains("nothing was typed back"),
             "{said}"
         );
-        // The blank sheet written first goes with the key that was not
+        // The emergency sheet written first goes with the key that was not
         // made: nothing is left in the way of the run after.
         if arguments.contains(&"--blank-sheet-output") {
             assert!(
-                said.contains("Blank sheet written")
-                    && said.contains("the blank sheet of a key that was not made"),
+                said.contains("Emergency sheet written")
+                    && said.contains("the emergency sheet of a key that was not made"),
                 "{said}"
             );
         }
@@ -1971,151 +1973,6 @@ fn a_replacement_and_a_first_key_stopped_before_their_words_are_typed_back_chang
     for made in ["atomos.project.yaml", "atomos.project.vault"] {
         assert!(!fresh.join(made).exists(), "{made}: {said}");
     }
-}
-
-#[test]
-fn the_blank_sheet_is_written_first_for_any_printer_and_holds_no_word() {
-    use std::os::unix::fs::PermissionsExt as _;
-
-    let at = project_with("recovery-blank-sheet", "");
-    founded(&at);
-    let sheet = at.join("sheet.txt");
-    let sheet_text = sheet.display().to_string();
-    let (ok, said) = run(
-        &at,
-        &[
-            "key",
-            "create",
-            "recovery",
-            "--blank-sheet-output",
-            &sheet_text,
-        ],
-        &[PHRASE],
-    );
-    assert!(
-        ok && said.contains("Blank sheet written")
-            && says_whole(&said, "now, on any printer")
-            && said.contains("Recovery key made"),
-        "{said}"
-    );
-    // Written before the words are shown, so that they go onto it.
-    assert!(
-        said.find("Blank sheet written") < said.find(common::recovery::SHOWN),
-        "{said}"
-    );
-    let made = key_of(
-        &at,
-        &common::recovery::shown_words(&said).expect("the words shown"),
-    );
-    assert!(opens(&at, made.key()));
-    let written = std::fs::read_to_string(&sheet).expect("written");
-    let permissions = std::fs::metadata(&sheet)
-        .expect("there")
-        .permissions()
-        .mode()
-        & 0o777;
-    assert_eq!(permissions, 0o644, "any printer may print it");
-    // The title, and nine rows of three numbered boxes, empty: no word.
-    assert!(written.contains("PROJECT RECOVERY KEY"), "{written}");
-    let rows: Vec<&str> = written
-        .lines()
-        .filter(|line| line.contains("_________"))
-        .collect();
-    assert_eq!(rows.len(), 9, "{written}");
-    for row in rows {
-        assert!(
-            row.split_whitespace()
-                .all(|cell| cell == "_________" || cell.bytes().all(|byte| byte.is_ascii_digit())),
-            "{written}"
-        );
-    }
-    // Never over a file that is there: refused before anything is asked or
-    // made, the sheet and every file as they were.
-    let before = files_of(&at);
-    let (ok, said) = run(
-        &at,
-        &[
-            "key",
-            "rotate",
-            "recovery",
-            "--blank-sheet-output",
-            &sheet_text,
-        ],
-        &[PHRASE],
-    );
-    assert!(
-        !ok && said.contains("is there already") && !said.contains("Blank sheet written"),
-        "{said}"
-    );
-    assert_eq!(files_of(&at), before, "{said}");
-    assert_eq!(
-        std::fs::read_to_string(&sheet).expect("still there"),
-        written
-    );
-}
-
-#[test]
-fn a_project_renamed_after_its_recovery_key_was_made_is_recovered_with_the_same_paper() {
-    let at = Workspace::new("recovery-renamed");
-    let (ok, said) = run(
-        &at,
-        &[
-            "--yes",
-            "init",
-            "--people=4",
-            "--mail=ada@example.org",
-            "--administrator",
-            "ada",
-        ],
-        &[PHRASE, PHRASE],
-    );
-    assert!(ok, "{said}");
-    let words = printed_words(&said);
-    let scope = recovery_scope(&at);
-    // The project renamed: its recovery key is derived under the scope its
-    // block records, not under its name.
-    let file = at.join("atomos.project.yaml");
-    let project = std::fs::read_to_string(&file).expect("the project");
-    let renamed = project.replacen(&format!("name: {scope}\n"), "name: moved\n", 1);
-    assert_ne!(renamed, project);
-    std::fs::write(&file, &renamed).expect("renamed");
-    assert_eq!(recovery_scope(&at), scope);
-    // Ada's key is lost; bert asks, and the paper admits him.
-    std::fs::remove_file(common::administrator_key(&at)).expect("lost");
-    let bert = at.join("bert/id_atomos");
-    common::asks(&at, &bert, "bert", PHRASE);
-    let (ok, said) = recovered(&at, (&bert, "bert"), "--right=full", &words);
-    assert!(
-        ok && said.contains("Administrator admitted by the recovery key"),
-        "{said}"
-    );
-    assert!(opens(&at, &opened(&bert)));
-    // Replaced, the new key is derived under the name the project has now,
-    // and its blank sheet, written first, is titled for it.
-    let sheet = at.join("sheet.txt");
-    let (ok, said) = run_as(
-        &at,
-        &bert,
-        &[
-            "key",
-            "rotate",
-            "recovery",
-            "--blank-sheet-output",
-            &sheet.display().to_string(),
-        ],
-        &[PHRASE],
-    );
-    assert!(
-        ok && said.contains("Blank sheet written") && said.contains("Recovery key replaced"),
-        "{said}"
-    );
-    assert_eq!(recovery_scope(&at), "moved");
-    let written = std::fs::read_to_string(&sheet).expect("written");
-    assert!(
-        written.contains("opens moved's machines")
-            && !written.contains(&format!("opens {scope}'s")),
-        "{written}"
-    );
 }
 
 #[test]

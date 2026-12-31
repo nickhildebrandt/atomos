@@ -144,7 +144,7 @@ fn recovery_flags(writing: &RecoveryWriting) -> [(&'static str, bool); 2] {
     ]
 }
 
-/// Where a new recovery key's words go, and its blank sheet.
+/// Where a new recovery key's words go, and its emergency sheet.
 fn written(writing: &RecoveryWriting) -> (Option<&Path>, Option<&Path>) {
     (
         writing.recovery_key_file.as_deref(),

@@ -267,6 +267,12 @@ atomos-output = { workspace = true }
 # The password policy an administrator's passphrase is held to (decision
 # 0270).
 atomos-password-policy = { workspace = true }
+# The day the emergency sheet's file was made, as PDF says a date, by the one
+# reader's type of it, which the one writer takes (roadmap M18.28).
+atomos-pdf-syntax = { workspace = true }
+# The emergency sheet and the cold-start card, set as PDF by the one writer
+# of PDF (decision 0254 section 6, roadmap M18.28).
+atomos-pdf-write = { workspace = true }
 # The project's CA (Q-485): its root made and kept in the vault's
 # compartment, each machine's issuing intermediate and the telemetry
 # certificates issued from it at a build -- the root's ceremony; in its
@@ -318,6 +324,9 @@ atomos-secret = { workspace = true }
 # finding of (decision 0281).
 atomos-security-documents = { workspace = true }
 atomos-settings = { workspace = true }
+# Where the paper of the project's recovery key is kept, said wherever its
+# words are shown, as the cold-start card says it (roadmap M18.28).
+atomos-status = { workspace = true }
 # The kernel's calls the standard library does not make: a disk opened
 # past the page cache and alone, its data and holes, a named pipe, the
 # effective IDs (decision 0125).
