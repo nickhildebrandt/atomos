@@ -54,6 +54,18 @@ const MESSAGE_BYTES: usize = 4096;
 /// a message.
 const ARGUMENT_BYTES: usize = 300;
 
+/// The ids of each side the display of a fuzz driver keeps for one client
+/// -- this driver's, `drive_compositor`'s and `read_wire_message`'s -- in
+/// place of the compositor's [`crate::quota::IDS`], whose 131,072 no input
+/// of a fuzzer's size reaches: few enough that a seed of fresh ids meets
+/// the bound -- in 2 KiB of this driver's records, 12 KiB of
+/// `read_wire_message`'s raw syncs -- and twice what the corpora's inputs
+/// take besides: those of every target this driver drives 486 ids at most
+/// (measured 2026-12-31, block waylandidbound), and those of
+/// `drive_compositor` and `read_wire_message` fewer than their bytes allow
+/// at three and twelve bytes an id, 210 and 273.
+pub const IDS: usize = 1024;
+
 /// Every global the reference compositor serves, by its interface.
 #[must_use]
 pub fn globals() -> Vec<&'static Interface> {
@@ -192,7 +204,7 @@ impl Driver {
     /// Where the display, its sockets or its seat's keymap cannot be made:
     /// resources the kernel refuses, which no input changes.
     pub fn new(access: Access, globals: &[&str]) -> Result<Self, std::io::Error> {
-        let display = Display::<Harness>::new().map_err(std::io::Error::other)?;
+        let display = Display::<Harness>::new(IDS).map_err(std::io::Error::other)?;
         let harness = Harness::new(&display.handle())?;
         let (theirs, ours) = UnixStream::pair()?;
         ours.set_nonblocking(true)?;
@@ -671,7 +683,7 @@ mod tests {
     use atomos_wayland_server::Resource as _;
     use atomos_wayland_server::protocol::{AllowNull, ArgumentType};
 
-    use super::{ACT_BASE, Bytes, Driver, Ending, Held, frame, globals_of, new_ids};
+    use super::{ACT_BASE, Bytes, Driver, Ending, Held, IDS, frame, globals_of, new_ids};
     use crate::access::Access;
     use crate::activation::{ActivationHandler as _, TokenData};
     use crate::compositor::IMPLEMENTATION;
@@ -1271,6 +1283,36 @@ mod tests {
             driver.harness().toplevels[0].tag().map(|tag| tag.len()),
             Some(crate::quota::TAG_BYTES)
         );
+    }
+
+    /// Verifies: R22.33. Technique: boundary -- `drive_xdg_shell`'s seed
+    /// of regions made at ever new ids, past the driver's bound of ids.
+    /// Oracle: specification -- every id up to [`IDS`] is taken, the next
+    /// ends the client with `wl_display.no_memory` in words that name the
+    /// bound, and the neighbour is served on (archreview-r168-2).
+    #[test]
+    fn the_fresh_ids_seed_meets_the_bound_of_ids() {
+        let seed = std::fs::read(format!(
+            "{}/../../fuzz/corpus/drive_xdg_shell/fresh-ids-past-the-bound.bin",
+            env!("CARGO_MANIFEST_DIR")
+        ))
+        .expect("the seed");
+        let mut driver = Driver::new(Access::Public, &["wl_compositor", "wl_shm", "xdg_wm_base"])
+            .expect("the harness");
+        assert_eq!(
+            driver.run(&seed),
+            Ending::Ended(Some(("wl_display".to_owned(), 2)))
+        );
+        let past = u32::try_from(IDS).expect("ids") + 1;
+        // The id past the bound was the last the client named.
+        assert_eq!(driver.next_id, past + 1);
+        assert_eq!(
+            driver.access.protocol_error().map(|error| error.message),
+            Some(format!(
+                "wl_compositor#3.create_region: new id {past} is past the ids one client may take"
+            ))
+        );
+        assert!(driver.is_still_serving());
     }
 
     /// The seeds of `drive_viewporter`, `drive_presentation` and

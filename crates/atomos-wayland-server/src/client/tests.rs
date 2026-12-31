@@ -17,6 +17,7 @@ use wayland_backend::protocol::Argument;
 use super::{ClientState, ERROR_BYTES, Misnamed, Next, Wrong, subject, told as told_of};
 use crate::bounds::{EXHAUSTED, NAMES_BYTES, VERSIONS};
 use crate::core::{DISPLAY_GET_REGISTRY, DISPLAY_SYNC, WL_REGISTRY_INTERFACE};
+use crate::display::tests::IDS;
 use crate::registry::{Registry, Unbindable};
 use crate::wire::Malformed;
 use crate::{ClientId, ObjectId};
@@ -31,7 +32,7 @@ fn client() -> (ClientState<()>, UnixStream) {
         index: 0,
         serial: 1,
     };
-    (ClientState::new(theirs, id, Arc::new(())), ours)
+    (ClientState::new(theirs, id, Arc::new(()), IDS), ours)
 }
 
 /// An object of `client`'s at `protocol_id`, of `wl_registry`.
@@ -164,6 +165,7 @@ fn every_refusal_of_the_server_s_stays_within_the_words_the_wire_carries() {
             Misnamed::Absent(widest),
             Misnamed::Other(widest),
             Misnamed::NewId(widest),
+            Misnamed::PastBound(widest),
         ]
         .iter()
         .map(|misnamed| told_of(&longest, misnamed)),
@@ -175,6 +177,7 @@ fn every_refusal_of_the_server_s_stays_within_the_words_the_wire_carries() {
     );
     said.push(told_of(&display, &Wrong::Truncated));
     said.push(told_of(&display, &EXHAUSTED));
+    said.push(told_of(&display, &Wrong::ServerIds));
     for words in said {
         assert!(words.len() <= ERROR_BYTES, "{} bytes: {words}", words.len());
     }

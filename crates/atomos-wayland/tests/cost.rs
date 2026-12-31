@@ -49,7 +49,7 @@ const CALLBACK: u32 = 2;
 /// workload `name` write a `wl_display.sync` at each of `turns` turns, and
 /// read its answer.
 fn workload(name: &str, connected: usize, turns: u32) {
-    let mut display = Display::<()>::new().expect("a display");
+    let mut display = Display::<()>::new(atomos_wayland::quota::IDS).expect("a display");
     // A machine that takes nothing, none of its sources there.
     let none = Path::new("/nonexistent/atomos-wayland-test");
     let machine = Machine::at(none.join("stat"), none.join("task"), None);

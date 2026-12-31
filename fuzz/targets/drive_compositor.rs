@@ -16,7 +16,10 @@
 //! virtual keyboard's for a client served in the input method's role; the
 //! launcher's security contexts are `drive_security_context`'s. The client
 //! is any program the person runs, and every app, which a sandbox does not
-//! make honest.
+//! make honest. A seed of `wl_display.sync`s at ever new ids, the compositor
+//! dispatching after every fifty, meets the display's bound of ids
+//! (`atomos_wayland::harness::wire::IDS`) and ends the client with
+//! `wl_display.no_memory` (archreview-r168-2).
 //!
 //! What must hold, whatever the input: **no handler panics** (each is caught
 //! at the client's boundary, which keeps a session alive, but every one is
@@ -353,9 +356,12 @@ fn carried(text: &str) -> WireString {
 
 impl Driven {
     /// A compositor whose pointer shows `pointer` and whose keys are read by
-    /// `keyboard`, and a client connected.
+    /// `keyboard`, and a client connected: its display keeps the fuzz
+    /// drivers' bound of ids for a client, which a seed of fresh ids meets,
+    /// in place of the session's.
     fn new(pointer: Option<&cursor::Theme>, keyboard: &Keyboard) -> Self {
-        let display = Display::<Desktop>::new().expect("a display");
+        let display =
+            Display::<Desktop>::new(atomos_wayland::harness::wire::IDS).expect("a display");
         let output = Output::new(
             Identity {
                 name: carried("FUZZ-1"),
