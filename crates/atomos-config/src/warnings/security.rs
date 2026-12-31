@@ -406,18 +406,23 @@ note: what each means and what to do: https://atomos.ts13.de/manual/reference/wa
         "A limit of the velocity brake is raised past atomos's default",
         says: "The project's `brake` block writes a rate higher than atomos's default for its \
                class: how many acts of one class one administrator may make in an hour or a day \
-               before the next is blocked ([decision \
-               0097](../decisions/0097-the-velocity-brake.md)). Said at the rate's line, naming \
+               before the next is past it -- blocked where its administrator holds no `full`, and \
+               where they hold `full` done all the same, recorded as exceeded and said at the \
+               highest priority, as no count blocks an owner ([decision \
+               0097](../decisions/0097-the-velocity-brake.md), [decision \
+               0418](../decisions/0418-every-act-on-its-actor-s-permission-alone.md)). Said at \
+               the rate's line, naming \
                the class, the window, the rate written and the default, by every command that \
                reads a machine of the project -- once for each limit raised, whose subject is its \
                field and its window, `brake.device_admissions per hour` say: a field writes a rate \
                for each window, each a limit of its own, and a reason for the hour's never answers \
                the day's.",
-        matters: "The brake is what stops a stolen administrator key, or a script gone wrong, \
-                  before it adds fifty administrators or deletes every backup: the limits are how \
-                  much damage is done before anything stops it. A limit raised lets that much more \
-                  through, on every machine that counts the class. Lowering a limit is never \
-                  warned of.",
+        matters: "The brake is what stops a stolen key of narrower rights, or a script gone \
+                  wrong, before it adds fifty administrators or deletes every backup, and what \
+                  raises the alarm when an owner's key does the same: the limits are how much is \
+                  done before anything stops it or every administrator is alarmed. A limit raised \
+                  lets that much more through unseen, on every machine that counts the class. \
+                  Lowering a limit is never warned of.",
         remedy: "Leave the default where the project's ordinary work stays under it: the brake \
                  stops a burst past it, and nothing else. A raised limit takes effect on a machine \
                  only once the version raising it was admitted under the old limits. Where the \
@@ -768,11 +773,11 @@ note: what each means and what to do: https://atomos.ts13.de/manual/reference/wa
         remedy: "Run `atomos key rotate administrator` in the project, then in every other project \
                  you administer, and commit each.\n\nIt goes when you renew the key.";
 
-    /// The project's recovery key was used, and no administrator admitted
-    /// independently of the use has confirmed it yet (Q-384): an operational
-    /// event, said for each use until another administrator confirms it in
-    /// the use's own record -- with one administrator, said and blocking
-    /// nothing.
+    /// The project's recovery key was used, and no administrator who holds
+    /// `full` has confirmed it yet (Q-384; decision 0418 item 4): an
+    /// operational event, said for each use until one who holds `full` --
+    /// the one it admitted too -- confirms it in the use's own record, said
+    /// and blocking nothing.
     // The read and the devices are said as the product does them today
     // (attack-r61-1): where the answer to attack-r61 D1 or to esc-1 changes
     // what the paper reaches, or 04-escrowrotation renews the devices'
@@ -787,13 +792,18 @@ note: what each means and what to do: https://atomos.ts13.de/manual/reference/wa
                nobody confirmed ([the recovery \
                key](../planning/administrators.md#the-recovery-key), Q-384). It stops no command \
                by itself.\n\nIt is never acknowledged: each use is confirmed in its own record, by \
-               another owner admitted independently of it.",
+               one owner -- the one it admitted too.",
         matters: "The recovery key stands in for every administrator: whoever holds the paper \
                   admits whom they like, and opens the vault. An admission with it is right where \
                   every administrator was gone, and it is how a stolen paper takes the project. So \
                   no admission passes unseen: it is said to everybody who builds the project until \
-                  another administrator has looked at it and written down why it was \
-                  right.\n\nThis warning sees the admissions the paper signs, never a read. \
+                  an owner has looked at it and written down, signed, why it was right; the \
+                  confirmation stays in the use's record, beside who gave it and why, for every \
+                  other administrator to read. Confirmed, the use is still said once on each \
+                  computer, at its next command, as \
+                  [`recovery-key-use-confirmed`](recovery-key-use-confirmed.md), with who \
+                  confirmed it and why: the one it admitted may confirm it, and nobody closes the \
+                  alarm about their own admission unseen.\n\nThis warning sees the admissions the paper signs, never a read. \
                   Whoever sees its words opens the vault with them, and with a device's disk or a \
                   copy of its ESP that device's unlock key, and so its vault and pools: offline, a \
                   computation on a copy that writes nothing, which nothing records and no warning \
@@ -803,19 +813,18 @@ note: what each means and what to do: https://atomos.ts13.de/manual/reference/wa
                   by the finding's identifier would silence the next use as well, unread. Each use \
                   is confirmed in its own record instead, where the confirmation names the one use \
                   it answers and is signed by the administrator who gives it.",
-        remedy: "An administrator who knows the use was right, and was admitted independently of \
-                 it -- not the one it admitted, nor by way of them, nor of another use nobody \
-                 confirmed -- confirms it, naming whom the use admitted and why the recovery key \
-                 was used; for `bert`, admitted after ada's laptop was wiped:\n\n```\n$ atomos \
+        remedy: "An administrator who holds `full` and knows the use was right -- any owner, the \
+                 one it admitted too: no independence is asked ([decision \
+                 0418](../decisions/0418-every-act-on-its-actor-s-permission-alone.md)) -- \
+                 confirms it, naming whom the use admitted and why the recovery key was used; for `bert`, admitted after ada's laptop was wiped:\n\n```\n$ atomos \
                  admin confirm bert --because \"ada's laptop was wiped, and nobody else \
                  administered it\"\n```\n\nwhich writes the confirmation under that use -- \
                  `confirmed`, with their name, the reason and their signature over both -- and \
                  commits it, signed. One written by hand is refused, as the project is \
                  read.\n\nWhere the project has one administrator, or every administrator came by \
-                 the recovery key -- those from before are gone -- nobody can confirm it, and the \
-                 warning says so. Nothing blocks: the use stays said, in every command that reads \
-                 the project, until an administrator admitted independently of it signs a \
-                 confirmation.\n\nWhere nobody knows the use -- the paper was taken -- the \
+                 the recovery key -- those from before are gone -- the one it admitted confirms \
+                 it. Nothing blocks: the use stays said, in every command that reads the project, \
+                 until an owner signs a confirmation.\n\nWhere nobody knows the use -- the paper was taken -- the \
                  administrator admitted by it is removed (`atomos admin remove`), the key is \
                  replaced (`atomos key rotate recovery`), and the vault's entries are changed as \
                  `remove` lists them: the recovery key could open every one. The same is done \
@@ -919,6 +928,42 @@ note: what each means and what to do: https://atomos.ts13.de/manual/reference/wa
                  register holds the right and the project file does not name it.\n\nIt goes when \
                  the command line is updated to a version that knows the right, when a scope takes \
                  the right from the key, or when the key is removed.";
+
+    /// A use of the project's recovery key that an owner confirmed, said
+    /// with who confirmed it and why once on each computer, at its next
+    /// command (decision 0418 item 4): every other administrator is told of
+    /// the use, closed or not, so that nobody closes the alarm about their
+    /// own admission unseen.
+    RECOVERY_KEY_USE_CONFIRMED = "recovery-key-use-confirmed", Security, Information, Configuration, None,
+        "The recovery key was used, and an owner confirmed it",
+        says: "The project's recovery key admitted an administrator -- named, with their key's \
+               fingerprint and the day -- and an administrator who holds `full` confirmed the use \
+               under its `confirmed`: who, and why. Said at the use's `on` by the next command on \
+               each computer that reads the project -- `validate`, `build`, `test`, `diff` (among \
+               the findings of its `--json` answer too), `dns`, `protection` or `coverage` -- once \
+               there, however long after the use or its confirmation; the commands after it there \
+               say it no more:\n\n```text\nnote[recovery-key-use-confirmed]: the recovery key was \
+               used on 2027-01-10: it admitted bert, whose key is SHA256:..., and bert confirmed \
+               it: ada lost her key. Said once on each computer, at its next command, for every \
+               other administrator to read\n```\n\nEach computer keeps the uses it has said in \
+               `atomos/closings-said`, in the person's state directory (`$XDG_STATE_HOME`, or \
+               `$HOME/.local/state`), and says each use once. Where that list cannot be kept, the \
+               command says why, and says the use again at its next run.\n\nUntil the use is \
+               confirmed, [`recovery-key-used`](recovery-key-used.md) is said in its place, on \
+               every run, however old the use.",
+        matters: "Any owner confirms a use, the one it admitted too: no independence is asked \
+                  ([decision 0418](../decisions/0418-every-act-on-its-actor-s-permission-alone.md) \
+                  item 4). So the confirmation ends the warning, never the telling: every other \
+                  administrator is told of the use, closed or not, with who closed it and why, at \
+                  their next run, so that nobody closes the alarm about their own admission \
+                  unseen. No time decides it: the use's day is written by whoever holds the \
+                  recovery key, so a use dated weeks back is told as one of today. The use and its \
+                  confirmation stay in the project's file after it, for anyone to read.",
+        remedy: "Read who confirmed the use and why. Where it was right, nothing. Where nobody \
+                 knows it -- the paper was taken, and whoever took it confirmed their own \
+                 admission -- remove the administrator it admitted (`atomos admin remove`), \
+                 replace the key (`atomos key rotate recovery`), and change the vault's entries as \
+                 `remove` lists them, as [`recovery-key-used`](recovery-key-used.md) says.";
 
     /// A machine's SSH host certificate ends within
     /// `atomos_vault::ssh::RENEWED_DAYS`, or has ended -- or a build no
