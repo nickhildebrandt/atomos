@@ -1243,7 +1243,7 @@
           "x-atomos-absent": "Refused: a project of no machine builds nothing"
         },
         "plane": {
-          "description": "The machine the project's atomos Management Plane runs on, whole: a single machine of `machines`, by its name -- written in a managed project, and making one of a project that writes it (Q-511, Q-621).",
+          "description": "The machine the project's atomos Management Plane runs on, whole: a single machine of `machines`, or one member of a router pair (`<pair>-a`, `<pair>-b`), by its name -- written in a managed project, and making one of a project that writes it (Q-511, Q-621, Q-622).",
           "type": "string",
           "x-atomos-value": "text",
           "x-atomos-kind": "choice",

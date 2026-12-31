@@ -5,15 +5,17 @@
 //! per managed project, written), Q-621 (the boundary's list),
 //! D-20261229-2348-3 (a network served is no reason: a router alone, or
 //! with the machines it serves, has no plane), D-20261227-1526-31
-//! (administrators, however many, are no reason) and
-//! Q-622/Q-345 with D-20261223-0828 (the perimeter, by facts) -- its
-//! technique named.
+//! (administrators, however many, are no reason), Q-622/Q-345 with
+//! D-20261223-0828 (a desktop session first, then the perimeter, by facts)
+//! and the coordinator's ruling of 2026-12-29 on Q-622 (the plane on one
+//! named member of a router pair, never moved by itself: D-20261226-1644,
+//! D-20261227-2253) -- its technique named.
 
 use std::fmt::Write as _;
 
 use atomos_config::error::Error;
 use atomos_config::project::placement::{self, Placement};
-use atomos_config::project::plane::{self, Kind, Management, Trigger, Unmanaged};
+use atomos_config::project::plane::{self, Builds, Kind, Management, Trigger, Unmanaged};
 use atomos_config::project::{self, Entry, ImageFile, Project};
 use proptest::prelude::*;
 
@@ -585,11 +587,12 @@ fn best(machines: &[(&str, &str)]) -> Option<String> {
 
 /// Verifies: REQ-PLANE-12. Technique: partition. Oracle: specification.
 #[test]
-fn the_plane_goes_off_the_perimeter_before_anything_else_counts() {
-    // Partition of the model's first fact (Q-345's precedent without kinds
-    // of machine, D-20261223-0828): serving a network and being reached
-    // from the internet each put a machine behind one that is neither,
-    // whatever else the first has.
+fn among_machines_with_no_desktop_session_the_plane_goes_off_the_perimeter() {
+    // Partition of the model's second fact (Q-345's precedent without kinds
+    // of machine, D-20261223-0828): between machines with no desktop
+    // session, serving a network and being reached from the internet each
+    // put a machine behind one that is neither, whatever else the first
+    // has.
     assert_eq!(
         best(&[("gw", ROUTER), ("nas", SLEEPS)]).as_deref(),
         Some("nas")
@@ -623,6 +626,25 @@ fn a_desktop_session_then_an_unmirrored_pool_then_sleep_count_against_a_machine(
     assert_eq!(
         best(&[("desk", DESK), ("plain", SLEEPS)]).as_deref(),
         Some("plain")
+    );
+    // A desktop session counts first, the perimeter after it (Q-622: "only
+    // a desktop should not carry them"): a router, or a machine the
+    // internet reaches, before the laptop behind it -- the old order, the
+    // perimeter first, put the plane on the laptop.
+    assert_eq!(
+        best(&[("desk", DESK), ("gw", ROUTER)]).as_deref(),
+        Some("gw")
+    );
+    assert_eq!(
+        best(&[("desk", DESK), ("edge", EXPOSED)]).as_deref(),
+        Some("edge")
+    );
+    // Among machines that all carry a desktop session, the perimeter
+    // decides again.
+    let exposed_desk = "networks:\n  - network: wan\ndesktop:\n  users: [ada]\n";
+    assert_eq!(
+        best(&[("out", exposed_desk), ("desk", DESK)]).as_deref(),
+        Some("desk")
     );
     assert_eq!(
         best(&[("plain", BEHIND), ("mirrored", MIRRORED)]).as_deref(),
@@ -680,7 +702,10 @@ fn every_machine_is_told_what_it_is_to_the_plane() {
             Management::Consumer {
                 plane: "beta".to_owned()
             },
-            Management::Plane { perimeter: None },
+            Management::Plane {
+                perimeter: None,
+                builds: Some(Builds::ByAnAdministrator),
+            },
             Management::Consumer {
                 plane: "beta".to_owned()
             },
@@ -703,6 +728,7 @@ fn a_plane_on_the_perimeter_where_another_machine_is_not_says_which() {
     let said = plane::managed(&read.project, &read.files());
     let Management::Plane {
         perimeter: Some(perimeter),
+        ..
     } = &said[0]
     else {
         panic!("{said:?}");
@@ -717,8 +743,51 @@ fn a_plane_on_the_perimeter_where_another_machine_is_not_says_which() {
     let alone = placing_on(&[("gw", ROUTER)], Some("gw"));
     assert_eq!(
         plane::managed(&alone.project, &alone.files())[0],
-        Management::Plane { perimeter: None }
+        Management::Plane {
+            perimeter: None,
+            builds: Some(Builds::ByAnAdministrator),
+        }
     );
+    // Nor where every machine off it has a desktop session (Q-622 first):
+    // a router and the laptop it serves, and a machine the internet reaches
+    // that has a desktop session itself, beside another behind it.
+    for (machines, plane) in [
+        (&[("gw", ROUTER), ("desk", DESK)][..], "gw"),
+        (
+            &[
+                (
+                    "out",
+                    "networks:\n  - network: wan\ndesktop:\n  users: [ada]\n",
+                ),
+                ("desk", DESK),
+            ][..],
+            "out",
+        ),
+    ] {
+        let read = placing_on(machines, Some(plane));
+        assert_eq!(
+            plane::managed(&read.project, &read.files())[0],
+            Management::Plane {
+                perimeter: None,
+                builds: Some(Builds::ByAnAdministrator),
+            },
+            "{machines:?}"
+        );
+    }
+    // A machine with no desktop session behind the router, beside the
+    // laptop, is the one named.
+    let read = placing_on(
+        &[("gw", ROUTER), ("desk", DESK), ("nas", BEHIND)],
+        Some("gw"),
+    );
+    let Management::Plane {
+        perimeter: Some(perimeter),
+        ..
+    } = &plane::managed(&read.project, &read.files())[0]
+    else {
+        panic!("not said");
+    };
+    assert_eq!(perimeter.instead, "nas");
 }
 
 /// The refusal of `source` as a project file, as a person reads it.
@@ -731,24 +800,48 @@ fn read_refused(source: &str) -> String {
 
 /// Verifies: REQ-PLANE-11. Technique: partition. Oracle: specification.
 #[test]
-fn the_plane_names_a_single_machine_of_the_project() {
-    // Partition of what `plane` may name: a single machine is read;
-    // an unknown name, a class and a router pair are refused at the line.
+fn the_plane_names_a_single_machine_or_one_member_of_a_pair() {
+    // Partition of what `plane` may name: a single machine and either
+    // member of a router pair by its own name are read; an unknown name --
+    // a third member among them --, a class and the pair by its own name
+    // are refused at the line, the pair's refusal naming both members.
+    let paired = |plane: &str| {
+        project_text(&[], Some(plane)).replace(
+            "  - name: desks\n    instances: many\n",
+            "  - name: pair\n    instances: pair\n",
+        )
+    };
     assert!(project::read(project::FILE, &project_text(&[], Some("alpha"))).is_ok());
-    let unknown = read_refused(&project_text(&[], Some("gamma")));
-    assert!(
-        unknown.contains("plane: a machine the project does not have"),
-        "{unknown}"
-    );
+    for member in ["pair-a", "pair-b"] {
+        let read = project::read(project::FILE, &paired(member))
+            .unwrap_or_else(|error| panic!("{member}: {}", atomos_error::said(&error)));
+        assert_eq!(
+            read.plane.as_ref().map(|plane| plane.value.as_str()),
+            Some(member)
+        );
+    }
+    for unknown in [
+        read_refused(&project_text(&[], Some("gamma"))),
+        read_refused(&paired("pair-c")),
+    ] {
+        assert!(
+            unknown.contains("plane: a machine the project does not have"),
+            "{unknown}"
+        );
+    }
     let class = read_refused(&project_text(&[], Some("desks")));
-    assert!(class.contains("a class as the plane's machine"), "{class}");
-    let paired = project_text(&[], Some("pair")).replace(
-        "  - name: desks\n    instances: many\n",
-        "  - name: pair\n    instances: pair\n",
-    );
-    let pair = read_refused(&paired);
     assert!(
-        pair.contains("a router pair as the plane's machine"),
+        class.contains("a class as the plane's machine")
+            && class.contains(
+                "expected: a single machine, `instances: one`, or one member of a router pair"
+            ),
+        "{class}"
+    );
+    let pair = read_refused(&paired("pair"));
+    assert!(
+        pair.contains("a router pair as the plane's machine")
+            && pair.contains("expected: one member of the pair, pair-a or pair-b")
+            && pair.contains("the plane runs on one member of the pair: name it, pair-a or pair-b"),
         "{pair}"
     );
 }
@@ -945,4 +1038,505 @@ fn a_machine_of_no_project_is_never_managed_whatever_it_provides() {
         ),
         Kind::Managed(_)
     ));
+}
+
+// The plane on a router pair's member (the coordinator's ruling of
+// 2026-12-29 on Q-622, decisions-r7 item 7): one member named, its partner
+// a consumer built from the same file, never the plane by itself.
+
+/// A laptop's file on `lan`, by DHCP, with a desktop session of its
+/// person's.
+const LAPTOP_ON_LAN: &str = "networks:\n  - network: lan\n    role: consumer\n    address: dhcp\nusers:\n  \
+                      - name: ada\n    service: false\n    shell: /bin/bash\ndesktop:\n  users: \
+                      [ada]\n";
+
+/// [`super::pair::PAIRED`] -- the pair `gw` and the server `files` -- with
+/// `plane` written where it is given.
+fn paired_office(plane: Option<&str>) -> String {
+    let mut text = super::pair::PAIRED.to_owned();
+    if let Some(machine) = plane {
+        writeln!(text, "plane: {machine}").expect("a string takes every write");
+    }
+    text
+}
+
+/// A site whose only machines that serve others are the pair `gw`: its
+/// server `files` taken out, a laptop `desk` in its place, and `plane`
+/// written where it is given.
+fn pair_only_site(plane: Option<&str>) -> String {
+    paired_office(plane).replace(
+        "  - name: files\n    instances: one\n",
+        "  - name: desk\n    instances: one\n",
+    )
+}
+
+/// The pair office's machines assembled, every choice it leaves out written
+/// as recommended: `gw-a`, `gw-b` and `files`.
+fn paired_configs(plane: &str) -> Vec<atomos_config::schema::Config> {
+    paired_configs_with(plane, super::pair::FILES)
+}
+
+/// [`super::pair::FILES`] with a pool: a single machine that can build.
+const POOLED_FILES: &str = "networks:\n  - network: lan\n    role: consumer\npools:\n  - name: \
+                            tank\n    disks: 2\n    datasets:\n      - name: srv\n        path: \
+                            /srv\n";
+
+/// [`paired_configs`], `files`'s file `files`.
+fn paired_configs_with(plane: &str, files: &str) -> Vec<atomos_config::schema::Config> {
+    super::office_of(
+        &paired_office(Some(plane)),
+        &[
+            ("gw-a", super::pair::PAIR),
+            ("gw-b", super::pair::PAIR),
+            ("files", files),
+        ],
+    )
+    .unwrap_or_else(|error| panic!("{plane}: {}", atomos_error::said(&error)))
+}
+
+/// The line `validate` asks for the plane of the project `source`, each of
+/// its machines' files by its name in `files`, before any choice is
+/// filled: the machine it recommends, and why.
+fn plane_asked(source: &str, files: &[(&str, &str)]) -> (String, String) {
+    let project = project::read(project::FILE, source)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let read: Vec<(&Entry, String, ImageFile)> = project
+        .machines
+        .iter()
+        .map(|entry| {
+            let name = entry.name.value.to_string();
+            let text = files
+                .iter()
+                .find_map(|(named, text)| (*named == name).then_some(*text))
+                .unwrap_or_default();
+            let path = entry.file();
+            let file = project::image(&path, text)
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+            (entry, path, file)
+        })
+        .collect();
+    let Err(Error::Unwritten(unwritten)) = project::assemble_every(&project, project::FILE, read)
+    else {
+        panic!("not asked");
+    };
+    let plane = unwritten
+        .missing
+        .iter()
+        .find(|missing| missing.field == "plane")
+        .expect("the plane asked");
+    (
+        plane.recommended.clone().expect("a machine recommended"),
+        plane.why.clone(),
+    )
+}
+
+/// Verifies: REQ-PLANE-12, REQ-PLANE-17. Technique: partition. Oracle: specification.
+#[test]
+fn at_a_site_whose_only_servers_are_a_pair_its_first_member_is_recommended() {
+    // Partition over what else the site has: a server off the perimeter
+    // with no desktop session is recommended before the pair; with only a
+    // laptop beside it, the pair's member `a` -- listed before `b`, its
+    // equal -- before the laptop (Q-622: "only a desktop should not carry
+    // them"), the reason naming the desktop session first.
+    let pair = super::pair::PAIR;
+    let (machine, _) = plane_asked(
+        &paired_office(None),
+        &[
+            ("gw-a", pair),
+            ("gw-b", pair),
+            ("files", super::pair::FILES),
+        ],
+    );
+    assert_eq!(machine, "files");
+    let (machine, why) = plane_asked(
+        &pair_only_site(None),
+        &[("gw-a", pair), ("gw-b", pair), ("desk", LAPTOP_ON_LAN)],
+    );
+    assert_eq!(machine, "gw-a");
+    assert!(
+        why.contains(
+            "gw-a suits it best: nobody works at it in a desktop session; no machine of the \
+             project with no desktop session that could carry it stands off the perimeter, and \
+             on it it serves lan, it serves voice"
+        ),
+        "{why}"
+    );
+}
+
+/// Verifies: REQ-PLANE-23, REQ-PLANE-13, REQ-PLANE-14. Technique: partition. Oracle: specification.
+#[test]
+fn the_member_named_runs_the_plane_and_its_partner_consumes_it() {
+    // Partition over the member named, a and b, and a single machine: the
+    // one named is the plane's machine, held to its floor, and every other
+    // -- the partner among them -- a consumer naming it, held to none of it.
+    // The plane on a member on the perimeter, where `files` stands off it
+    // with no desktop session, is told so, naming `files`.
+    for (plane, at) in [("gw-a", 0), ("gw-b", 1), ("files", 2)] {
+        let configs = paired_configs(plane);
+        for (index, config) in configs.iter().enumerate() {
+            let floor = atomos_config::requirements::floor(config);
+            if index == at {
+                let Management::Plane { perimeter, builds } = &config.management else {
+                    panic!("{plane}: {:?}", config.management);
+                };
+                // No single machine has a pool: `files` has none.
+                assert_eq!(*builds, Some(Builds::ByAnAdministrator), "{plane}");
+                assert_eq!(
+                    perimeter
+                        .as_ref()
+                        .map(|perimeter| perimeter.instead.as_str()),
+                    (plane != "files").then_some("files"),
+                    "{plane}"
+                );
+                assert_eq!(
+                    (floor.memory, floor.nvme),
+                    (
+                        atomos_config::requirements::PLANE_MEMORY,
+                        atomos_config::requirements::PLANE_NVME
+                    ),
+                    "{plane}"
+                );
+            } else {
+                assert_eq!(
+                    config.management,
+                    Management::Consumer {
+                        plane: plane.to_owned()
+                    },
+                    "{plane}: {}",
+                    config.name.value
+                );
+                assert_eq!(floor.nvme, 0, "{plane}: {}", config.name.value);
+                assert!(
+                    floor.memory < atomos_config::requirements::PLANE_MEMORY,
+                    "{plane}: {}",
+                    config.name.value
+                );
+            }
+        }
+    }
+}
+
+/// The derived decision about `about` of `config`, as `validate` says it.
+fn derived_about(config: &atomos_config::schema::Config, about: &str) -> Option<(String, String)> {
+    atomos_config::decisions::derive(config)
+        .into_iter()
+        .find(|decision| decision.about == about)
+        .map(|decision| (decision.decided, decision.because))
+}
+
+/// Verifies: REQ-PLANE-32, REQ-PLANE-33. Technique: partition. Oracle: specification.
+#[test]
+fn each_member_says_which_of_them_runs_the_plane_and_where_the_images_are_built() {
+    // Partition over what a machine is to the plane on `gw-a`: its member,
+    // its partner, and a machine of no pair; over where the images are
+    // built: `files` without a pool and with one; and over the plane on
+    // `files`, where a member is a consumer like any other.
+    let configs = paired_configs("gw-a");
+    let (member_says, member_reason) = derived_about(&configs[0], "plane").expect("said on gw-a");
+    assert!(
+        member_says.contains(
+            "runs here, whole, on this member of the pair alone; gw-b, built from the same \
+             file, consumes it and runs none of it"
+        ),
+        "{member_says}"
+    );
+    assert!(
+        member_reason.contains("gw-b serves the pair's networks on by VRRP")
+            && member_reason.contains("the plane is down until it is back")
+            && member_reason.contains("nothing moves the plane by itself after a failure")
+            && member_reason.contains("roadmap M9.58"),
+        "{member_reason}"
+    );
+    let (builds, why) = derived_about(&configs[0], "builds").expect("said on gw-a");
+    assert_eq!(
+        builds,
+        "the project's images are never built on this member: no single machine of the project \
+         has a pool to build on, so an administrator builds the project's signed version with \
+         the plane's own atomos version and hands it to the plane, which checks the signature \
+         and rolls it out in its own order"
+    );
+    assert!(
+        why.contains("gw-b's too")
+            && why.contains("D-20261229-1147-11")
+            && why.contains("the administrator's computer builds every project"),
+        "{why}"
+    );
+    let pooled = paired_configs_with("gw-a", POOLED_FILES);
+    assert_eq!(
+        derived_about(&pooled[0], "builds").map(|(builds, _)| builds),
+        Some(
+            "the project's images are never built on this member: on the pool of a single \
+             machine that holds `builds`, which the files are asked for once the plane's \
+             scheduler is built (roadmap M9.24)"
+                .to_owned()
+        )
+    );
+    let (partner_says, partner_reason) = derived_about(&configs[1], "plane").expect("said on gw-b");
+    assert!(
+        partner_says.contains("runs on gw-a, this pair's other member, and never here"),
+        "{partner_says}"
+    );
+    assert!(
+        partner_reason.contains("where gw-a is lost, this member serves the pair's networks on")
+            && partner_reason.contains("the plane is down until gw-a is back"),
+        "{partner_reason}"
+    );
+    assert_eq!(derived_about(&configs[1], "builds"), None);
+    assert_eq!(
+        derived_about(&configs[2], "plane").map(|(decided, _)| decided),
+        Some("the project's Management Plane runs on gw-a".to_owned())
+    );
+    // The plane on `files`: each member a consumer as any machine is, and
+    // the plane's machine one of no pair, which says where the images are
+    // built only where no single machine has a pool.
+    assert_eq!(
+        derived_about(&paired_configs_with("files", POOLED_FILES)[2], "builds"),
+        None
+    );
+    let configs = paired_configs("files");
+    for member in &configs[..2] {
+        assert_eq!(
+            derived_about(member, "plane").map(|(decided, _)| decided),
+            Some("the project's Management Plane runs on files".to_owned())
+        );
+    }
+    assert_eq!(
+        derived_about(&configs[2], "plane").map(|(decided, _)| decided),
+        Some("the project's Management Plane runs here, whole".to_owned())
+    );
+    assert_eq!(
+        derived_about(&configs[2], "builds").map(|(builds, _)| builds),
+        Some(
+            "the project's images are not built in its management: no single machine of the \
+             project has a pool to build on, so an administrator builds the project's signed \
+             version with the plane's own atomos version and hands it to the plane, which \
+             checks the signature and rolls it out in its own order"
+                .to_owned()
+        )
+    );
+}
+
+/// Verifies: REQ-PLANE-23, REQ-PLANE-32. Technique: partition. Oracle: specification.
+#[test]
+fn the_plane_moves_between_the_members_only_where_its_line_is_written_anew() {
+    // Partition over the line written: the plane on `gw-a`, on `gw-b`, and
+    // on `gw-a` again. The plane's machine follows the line a person writes
+    // (the plane's signed move, roadmap M9.58, carries it), each member
+    // saying what follows its partner's loss. A member's loss is no input
+    // of the configuration: the transition itself -- a member powered off,
+    // the partner serving on, the plane not started there -- is the QEMU
+    // claim 47-planepairclaim's.
+    let state = |plane: &str| -> Vec<(Management, String)> {
+        paired_configs(plane)
+            .iter()
+            .take(2)
+            .map(|config| {
+                (
+                    config.management.clone(),
+                    derived_about(config, "plane").expect("said").0,
+                )
+            })
+            .collect()
+    };
+    let on_a = state("gw-a");
+    let on_b = state("gw-b");
+    assert!(matches!(on_a[0].0, Management::Plane { .. }));
+    assert_eq!(
+        on_a[1].0,
+        Management::Consumer {
+            plane: "gw-a".to_owned()
+        }
+    );
+    assert_eq!(
+        on_b[0].0,
+        Management::Consumer {
+            plane: "gw-b".to_owned()
+        }
+    );
+    assert!(matches!(on_b[1].0, Management::Plane { .. }));
+    assert!(
+        on_b[0].1.contains("runs on gw-b, this pair's other member"),
+        "{}",
+        on_b[0].1
+    );
+    assert!(
+        on_b[1]
+            .1
+            .contains("gw-a, built from the same file, consumes it"),
+        "{}",
+        on_b[1].1
+    );
+    // Back: the very state of before, the same files read again.
+    assert_eq!(state("gw-a"), on_a);
+}
+
+/// The single machines' files the property draws from, each a fact the
+/// model reads.
+const SINGLES: [&str; 4] = [BEHIND, DESK, EXPOSED, MIRRORED];
+
+/// The pair's file in the property: [`ROUTER`], on the perimeter, with a
+/// pool, which a pair's member may never hold builds on.
+const POOLED_PAIR: &str = "networks:\n  - network: wan\n  - network: lan\n    role: provider\n\
+                           pools:\n  - name: tank\n    disks: 2\n";
+
+/// A project of the pair `gw` -- on the perimeter, serving `lan`, with a
+/// pool -- and of single machines `m<index>` of `facts`, `plane` naming one
+/// of them.
+fn paired_on(facts: &[usize], plane: &str) -> Read {
+    let mut text = "name: plant\nsites:\n  - name: here\n    timezone: UTC\n    people: 3\n\
+                    networks:\n  - name: wan\n    internet: exposed\n  - name: up\n    internet: \
+                    outbound\n  - name: lan\n    range: 192.168.10.0/24\nmachines:\n  - name: gw\n    \
+                    instances: pair\n"
+        .to_owned();
+    for index in 0..facts.len() {
+        writeln!(text, "  - name: m{index}\n    instances: one")
+            .expect("a string takes every write");
+    }
+    writeln!(text, "plane: {plane}").expect("a string takes every write");
+    let project = project::read(project::FILE, &text)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let mut files: Vec<(String, ImageFile)> = ["gw-a", "gw-b"]
+        .iter()
+        .map(|_| {
+            (
+                "gw.atomos.yaml".to_owned(),
+                project::image("gw.atomos.yaml", POOLED_PAIR).expect("the pair's file"),
+            )
+        })
+        .collect();
+    for (index, fact) in facts.iter().enumerate() {
+        let path = format!("m{index}.atomos.yaml");
+        let file = project::image(&path, SINGLES[*fact])
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        files.push((path, file));
+    }
+    Read { project, files }
+}
+
+proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
+    /// Verifies: REQ-PLANE-23, REQ-PLANE-12. Technique: property. Oracle: specification.
+    #[test]
+    fn in_every_project_one_machine_runs_the_plane_and_a_member_s_partner_none_of_it(
+        facts in proptest::collection::vec(0..SINGLES.len(), 0..4),
+        chosen in 0..6_usize,
+    ) {
+        // Whatever the single machines beside the pair, and whichever
+        // member or single machine `plane` names: exactly one machine is the
+        // plane's, the one named; every other, the named member's partner
+        // among them, is a consumer naming it; and the model places the
+        // plane on a single machine or a member, builds never on a member,
+        // whose pool is its partner's too -- none where no single machine
+        // has a pool.
+        let names: Vec<String> = ["gw-a".to_owned(), "gw-b".to_owned()]
+            .into_iter()
+            .chain((0..facts.len()).map(|index| format!("m{index}")))
+            .collect();
+        let named = &names[chosen % names.len()];
+        let read = paired_on(&facts, named);
+        let told = plane::managed(&read.project, &read.files());
+        prop_assert_eq!(told.len(), names.len());
+        for (name, management) in names.iter().zip(&told) {
+            if name == named {
+                prop_assert!(matches!(management, Management::Plane { .. }), "{name}");
+            } else {
+                prop_assert_eq!(
+                    management,
+                    &Management::Consumer { plane: named.clone() }
+                );
+            }
+        }
+        let placed = placement::best(&read.project, &read.files(), Placement::Plane, None);
+        // The model's order, its oracle by the facts drawn: a mirrored
+        // pool off the perimeter first, then a machine merely off it, then
+        // the pair's member `a` -- before a machine the internet reaches
+        // and before a desktop session.
+        let first = |wanted: &str| {
+            facts
+                .iter()
+                .position(|fact| SINGLES[*fact] == wanted)
+                .map(|index| format!("m{index}"))
+        };
+        let expected = first(MIRRORED)
+            .or_else(|| first(BEHIND))
+            .unwrap_or_else(|| "gw-a".to_owned());
+        prop_assert_eq!(placed, Some(expected));
+        let builds = placement::best(&read.project, &read.files(), Placement::Builds, None);
+        let pooled = facts.iter().any(|fact| SINGLES[*fact] == MIRRORED);
+        prop_assert_eq!(builds.is_some(), pooled);
+        prop_assert!(builds.is_none_or(|builds| builds.starts_with('m')));
+    }
+}
+
+/// Verifies: REQ-PLANE-12, REQ-PLANE-17. Technique: partition. Oracle: specification.
+#[test]
+fn where_every_machine_has_a_desktop_session_the_reason_says_so() {
+    // Partition over the perimeter where every single machine carries a
+    // desktop session: one off it is recommended, and said to be; where
+    // none is, the first, said to stand on it with nothing better.
+    let serving = "desktop:\n  users: [ada]\nservices:\n  - name: web\n    package: nginx\n    \
+                   command: [/usr/sbin/nginx]\n";
+    let desks = "desktop:\n  users: [ada]\n";
+    for (alpha, beta, said) in [
+        (
+            "networks:\n  - network: lan\n",
+            "networks:\n  - network: wan\n",
+            "alpha suits it best: every machine of the project that could carry it has a desktop \
+             session; the internet reaches nothing of it and it serves no network",
+        ),
+        (
+            "networks:\n  - network: wan\n",
+            "networks:\n  - network: wan\n",
+            "alpha suits it best: every machine of the project that could carry it has a desktop \
+             session; no machine of the project that could carry it stands off the perimeter, and \
+             on it the internet reaches it on wan",
+        ),
+    ] {
+        let (machine, why) = plane_asked(
+            &project_text(&[], None),
+            &[
+                ("alpha", &format!("{alpha}{serving}")),
+                ("beta", &format!("{beta}{desks}")),
+                ("desks", desks),
+            ],
+        );
+        assert_eq!(machine, "alpha");
+        assert!(why.contains(said), "{why}");
+    }
+}
+
+/// Verifies: REQ-PLANE-13, REQ-PLANE-23. Technique: partition. Oracle: specification.
+#[test]
+fn at_a_site_whose_only_servers_are_a_pair_the_plane_on_a_member_raises_nothing() {
+    // Brief item 5: where no machine with no desktop session stands off the
+    // perimeter -- the pair and a laptop -- the plane on either member is
+    // where the model puts it, and `plane-on-the-perimeter` is not held;
+    // the laptop and the partner consume it.
+    for (plane, partner) in [("gw-a", "gw-b"), ("gw-b", "gw-a")] {
+        let configs = super::office_of(
+            &pair_only_site(Some(plane)),
+            &[
+                ("gw-a", super::pair::PAIR),
+                ("gw-b", super::pair::PAIR),
+                ("desk", LAPTOP_ON_LAN),
+            ],
+        )
+        .unwrap_or_else(|error| panic!("{plane}: {}", atomos_error::said(&error)));
+        let told: Vec<(&str, &Management)> = configs
+            .iter()
+            .map(|config| (config.name.value.as_reference(), &config.management))
+            .collect();
+        let consumer = Management::Consumer {
+            plane: plane.to_owned(),
+        };
+        let here = Management::Plane {
+            perimeter: None,
+            builds: Some(Builds::ByAnAdministrator),
+        };
+        let expected: Vec<(&str, &Management)> = ["gw-a", "gw-b", "desk"]
+            .into_iter()
+            .map(|name| (name, if name == plane { &here } else { &consumer }))
+            .collect();
+        assert_eq!(told, expected, "{plane}, {partner} its partner");
+    }
 }

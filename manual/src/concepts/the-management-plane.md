@@ -85,10 +85,12 @@ The project file names the machine the plane runs on:
 plane: gw
 ```
 
-The machine is a single machine of the project, `instances: one`. atomos
-refuses at the line a class, `instances: many`, whose devices are any
-number; a router pair, `instances: pair`, whose two members would be two
-planes; and a machine the project does not have. `plane` is one field
+The machine is a single machine of the project, `instances: one`, or one
+member of a router pair, named by its own name. atomos refuses at the line
+a class, `instances: many`, whose devices are any number; a router pair
+named by the pair's name, whose two members would be two planes, and the
+refusal names the two members to choose from; and a machine the project
+does not have. `plane` is one field
 that names one machine, and nothing is written beneath it: the plane is
 one module, indivisible (Q-511), so a block under it -- `grafana: false`,
 say, or a place for its data -- is refused at its line, as are `plane`
@@ -110,43 +112,80 @@ error[choice-not-written] atomos.project.yaml: `plane` is not written
 
 The refusal names every reason the project is managed, the machine the
 placement model below recommends and why, and the lines to copy. Where
-the project has no single machine at all, it refuses the files and asks
-for one: the plane needs a machine of its own to run on.
+the project has neither a single machine nor a router pair, only classes,
+it refuses the files and asks for a single machine: the plane needs a
+machine of its own to run on.
 
 ## Where it runs
 
 The plane holds the project's management key, its directory, its CA and
 its telemetry, so its machine is the most valuable of the project. The
-placement model is one ordered reading of the files, and it recommends
-the single machine that comes first by these facts, in this order:
+placement model is one ordered reading of the files. It recommends,
+among the single machines and the members of router pairs, the machine
+that comes first by these facts, in this order:
 
-1. **Off the perimeter.** The internet does not reach the machine -- no
+1. **No desktop session.** The people working at a machine are no place
+   for the project's management: "only a desktop should not carry them"
+   (Q-622). So a router ranks before the laptops it serves.
+2. **Off the perimeter.** The internet does not reach the machine -- no
    network of it is `internet: exposed`, and it holds no PPPoE session --
    and it serves no network to others. The perimeter is where an attack
    arrives first, and what reaches the plane's machine reaches the key,
    the directory and the CA at once. The precedent is the rule for the CA
    (Q-345): never on an internet-facing router where another machine
    could carry it.
-2. **No desktop session.** The people working at a machine are no place
-   for the project's management (Q-622).
 3. **A redundant pool**, mirrored over two disks or more, which repairs
    what it reads.
 4. **Never sleeps.**
 
-Ties go to the machine the project lists first. The model reads nothing
+Ties go to the machine the project lists first, and a pair's member `a`
+before `b`. The model reads nothing
 else: a machine's cores, its memory and whether only the administrators
 can reach it physically are not facts of the files before the machine is
 installed.
 
 The model recommends; the project decides. A plane written on the
-perimeter while another single machine stands off it raises the held
-finding `plane-on-the-perimeter`, which names the machine the model would
-choose. Acknowledge it where the perimeter is the right place: in a home
-whose router is the only machine that never sleeps, say. A router may host
-the plane, k3s and databases included (Q-622). Its routing,
-firewall, DHCP and DNS never depend on the plane: the upper layer runs in
-a limited slice of its own, and stopping it leaves the lower layers
-serving (Q-623).
+perimeter while another single machine with no desktop session stands off
+it raises the held finding `plane-on-the-perimeter`, which names the
+machine the model would choose. Acknowledge it where the perimeter is the
+right place: in a home whose router is the only machine that never
+sleeps, say. Where every machine off the perimeter has a desktop session
+-- a router, or a router pair, and the laptops and desktops it serves --
+the finding is not raised: the plane on the router is where the model
+puts it. A router may host the plane, k3s and databases included
+(Q-622). Its routing, firewall, DHCP and DNS never depend on the plane:
+the upper layer runs in a limited slice of its own, and stopping it
+leaves the lower layers serving (Q-623).
+
+### On a router pair
+
+A site whose only machines that serve others are a router pair -- a
+dental practice of two routers and six desktops, say -- puts the plane on
+one member of the pair, by the member's own name:
+
+```text
+plane: gw-a
+```
+
+Both members are built from the pair's one file, but the project reads
+the pair as its two members before it derives anything. The member
+`plane` names is the plane's machine: it alone is held to the floor
+below, the plane's keys are born in its TPM, and the plane's parts, k3s
+and its database included, are its alone. The other member is a consumer
+of the plane, like any other machine of the project, and starts none of
+its parts. Each member's derived decisions say so, and say where the
+project's images are built; `atomos validate` and `atomos build` print
+them once a pair can be built (below).
+
+Nothing moves the plane by itself. When the plane's member is lost, the
+other member serves the pair's networks on -- routing, DHCP, DNS and the
+firewall -- by VRRP, as it does for any failure of its partner, and the
+plane is down until its member is back. A person can move the plane
+elsewhere by the plane's signed move (roadmap M9.58). Builds and tests
+are never held on a pair's pool, which is both members' (below). The
+pair itself is not built yet: atomos refuses it where it would be built
+until the VRRP engine holds its addresses and the DHCP failover follows
+it (roadmap M21.11, M5.5).
 
 ## Where its builds and tests run
 
@@ -208,14 +247,19 @@ over several lines, a pool in braces -- with every word kept, what stands
 beside it on those lines, and its comments, ahead of the line's reason;
 where another choice proposes a line on the same pool, such as `state`,
 the two are one line. Where no single machine of the project has a pool,
-the files are refused, asking for one.
+nothing is asked: the plane cannot build, so an administrator builds the
+project's signed version with the plane's own atomos version and hands it
+to the plane, which checks the signature and rolls it out in its own
+order. The plane's machine says so among its derived decisions.
 
 **It is refused at its line** in three places. In an image project, which
 has no plane, the administrator's computer builds and tests, so the words
 would do nothing. On a class, `instances: many`, because a builder is
 enrolled and attested on its own, and a class's devices are any number.
-On a router pair, whose two machines are built from one file, as the
-plane is never placed on one.
+On a router pair, whose two machines are built from one file: a pool of
+it is both members', and the words would build or test on both, even
+where the plane runs on one of them. The plane's member says among its
+derived decisions where the images are built instead.
 
 An image project's machine whose pool says it holds builds:
 
@@ -327,7 +371,7 @@ error[value-refused]: pools.holds: builds on a router pair
    |             ^^^^^^
    = expected: builds and tests on a pool of a single machine of a managed project
    = found:    builds, on gw-a
-   = help: a machine that builds or tests is one, enrolled and attested on its own, and a router pair is two machines built from one file, as the plane is never placed on one: hold it on a pool of a single machine
+   = help: a router pair is two machines built from one file, whose pools are both members': the word would build or test on both, where the plane runs on one member at most. Hold it on a pool of a single machine; where none has one, an administrator builds the project's signed version with the plane's own atomos version and hands it to the plane, which checks the signature and rolls it out in its own order
 error: refused: 1 refusal above
 ```
 
@@ -404,7 +448,11 @@ its section *What a machine is held to at least*.
   field and its refusals, `atomos validate`'s refusal of a managed
   project without a plane and the machine it recommends, the finding
   `plane-on-the-perimeter`, the refusal of `sleep` on the plane's machine,
-  and the floor of the plane's machine, which the installer holds.
+  and the floor of the plane's machine, which the installer holds. The
+  plane on one member of a router pair, and what each member says of it,
+  are built in the configuration (amended 2026-12-30); the test that the
+  other member serves on and starts nothing of the plane when the plane's
+  member is powered off waits for a pair that builds.
 - **Not built**: the plane's parts themselves (roadmap M9.23 and the rows
   after it), and the claims a booted plane's machine proves of them (part
   2), the test that stopping the plane leaves routing serving among them.

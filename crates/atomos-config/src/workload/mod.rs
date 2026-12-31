@@ -240,8 +240,9 @@ impl<'a> Context<'a> {
     /// The machines that may hold a workload's data are its single
     /// machines that provide no network. A class's devices have no
     /// identity to place data on (rules.md, "Single machine or class"); a
-    /// router pair runs no workload; and a router never depends on the
-    /// cluster (F11, a hard rule), so a machine whose file provides a
+    /// router pair holds no workload's data, but for the plane's own on the
+    /// one member `plane` names (`of_the_plane`); and a router never depends
+    /// on the cluster (F11, a hard rule), so a machine whose file provides a
     /// network holds nothing -- known where its file is read, as `atomos
     /// validate` and a build read every machine's. Until the cluster's own
     /// declaration lands (roadmap M5.1), every other single machine is one;
