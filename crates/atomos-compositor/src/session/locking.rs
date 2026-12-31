@@ -1,17 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! The session locks itself: it carries out its screen lock's acts
-//! ([`crate::screen_lock`]) -- the lock on logind's `Lock`, before the
-//! machine sleeps and on Super+L, engaged by the compositor at once
+//! ([`crate::screen_lock`]) -- the lock on logind's `Lock`, before the machine
+//! sleeps, on Super+L and as the session leaves the front of its seat
+//! (D-20261230-0127: on logind's `Active` turning false, and before logind is
+//! asked to switch where a key asked it), engaged by the compositor at once
 //! ([`crate::desktop::Desktop::lock_now`]); the `delay` inhibitor of sleep,
-//! held while the session is in front and not shown locked and let go once
-//! a frame drawn since the lock engaged was presented on every output; and
-//! `LockedHint`, told logind once that frame was. logind's `Unlock` is said
-//! and refused (lock-screen.md F2): logind lets every process of the
-//! person's ask it. An unlock comes only through
-//! [`Session::person_authenticated`], the login daemon's word that the
-//! person is who the session is (roadmap M22.109; its caller is the
-//! protected dialog's unlock).
+//! held while the session is in front and not shown locked and let go once a
+//! frame drawn since the lock engaged was presented on every output; and
+//! `LockedHint`, told logind once that frame was. logind's `Unlock` is said and
+//! refused (lock-screen.md F2): logind lets every process of the person's ask
+//! it. An unlock comes only through [`Session::person_authenticated`], the
+//! login daemon's word that the person is who the session is (roadmap M22.109;
+//! its caller is the protected dialog's unlock).
 //!
 //! **Where.** Only a session that grants the lock role
 //! ([`crate::shell::grant::grants`]): the lock screen's unit among a
@@ -38,6 +39,7 @@ use atomos_journal::message::compositor::{
 };
 
 use super::{Error, Screen, Session};
+use crate::lock_record::Start;
 use crate::logind;
 use crate::screen_lock::{Act, Cause, ScreenLock};
 use crate::shell::HandedRole;
@@ -97,17 +99,24 @@ impl<S: Screen> Session<S> {
         self.locking.is_some()
     }
 
-    /// The session's own lock starts, where it grants the lock role: in
-    /// front, sleep is inhibited until the screen is shown locked; where
-    /// the desktop starts locked -- the compositor before this one left it
-    /// so --, the lock is the session's own from the start.
-    pub(super) fn start_locking(&mut self, now_us: i64) {
+    /// The session's own lock starts, as its record handed back said
+    /// (`start`), where it grants the lock role: in front, sleep is
+    /// inhibited until the screen is shown locked; where the desktop starts
+    /// locked -- the compositor before this one left it so --, the lock is
+    /// the session's own from the start. A compositor started again while
+    /// the session is away from the front locks a session its predecessor
+    /// left unlocked: it left the front while no compositor read logind
+    /// (D-20261230-0127). A session that opens away from the front -- a
+    /// person's, behind the login screen -- opens unlocked.
+    pub(super) fn start_locking(&mut self, start: Start, now_us: i64) {
         if !self.grants_lock_role() {
             return;
         }
         let (mut policy, mut acts) = ScreenLock::started(self.in_front);
         if self.desktop.is_locked() {
             acts.extend(policy.lock(Cause::Kept));
+        } else if start == Start::Unlocked && !self.in_front {
+            acts.extend(policy.lock(Cause::Left));
         }
         let mut locking = Locking {
             policy,
@@ -133,10 +142,11 @@ impl<S: Screen> Session<S> {
     /// so, for the unlock under way. The session unlocks once no lock
     /// client's lock holds it any more and logind holds an inhibitor of
     /// sleep for it ([`ScreenLock::unlocked`]); while the machine goes to
-    /// sleep the lock stays. Until a lock client's lock lets go, the policy
-    /// and logind are told nothing: the session is locked, and `LockedHint`
-    /// stays true (rules R22.36 as amended 2026-12-29). What logind said
-    /// before is read first, so that a sleep it announced is known.
+    /// sleep, or the session is away from the front, the lock stays. Until
+    /// a lock client's lock lets go, the policy and logind are told
+    /// nothing: the session is locked, and `LockedHint` stays true (rules
+    /// R22.36 as amended 2026-12-29). What logind said before is read
+    /// first, so that a sleep or a leaving it announced is known.
     ///
     /// # Errors
     ///
@@ -146,7 +156,10 @@ impl<S: Screen> Session<S> {
         let Some(locking) = self.locking.as_mut() else {
             return Ok(());
         };
-        if self.desktop.lock_client_holds() {
+        // Only a word the lock takes now waits for a lock client's lock:
+        // one during a sleep, or while the session is away from the front,
+        // is undone by the policy at once.
+        if self.desktop.lock_client_holds() && locking.policy.takes_unlock() {
             locking.authenticated = true;
             self.said.push((
                 Priority::Notice,
@@ -230,10 +243,35 @@ impl<S: Screen> Session<S> {
         ));
     }
 
-    /// The session came to the front of its seat, or left it.
+    /// The session came to the front of its seat, or left it: leaving
+    /// locks, the lock shown at once and logind told so
+    /// ([`ScreenLock::front`]).
     pub(super) fn lock_follows_front(&mut self, now_us: i64) {
         let in_front = self.in_front;
+        if let Some(locking) = self.locking.as_mut() {
+            // An authentication that waits for a lock client's lock does
+            // not outlast the leaving: the person authenticates again back
+            // in front.
+            locking.authenticated &= in_front;
+        }
         self.follow_lock(now_us, |policy| policy.front(in_front));
+    }
+
+    /// The person asked by a key to switch the virtual terminal: where the
+    /// session has a terminal of its own (`own`), it locks before logind is
+    /// asked (D-20261230-0127, decision 0269 point 5), so that it is locked
+    /// whether or not logind's word of the switch comes; a switch logind
+    /// refuses leaves it locked, in front. With none, logind is never asked,
+    /// and nothing locks.
+    pub(super) fn lock_before_switch(&mut self, own: Option<u32>, now_us: i64) {
+        if own.is_none() {
+            return;
+        }
+        if let Some(locking) = self.locking.as_mut() {
+            // Nor the switch's lock, whatever logind answers.
+            locking.authenticated = false;
+        }
+        self.follow_lock(now_us, |policy| policy.lock(Cause::Switch));
     }
 
     /// A frame drawn since the session locked itself was presented on every
@@ -275,8 +313,10 @@ impl<S: Screen> Session<S> {
                 ));
                 // Each output draws the lock from its next frame on: a
                 // screen always keeps an output (`kms`: the last monitors
-                // are kept where none can be shown), and a session away
-                // from the front wants no inhibitor, so the frame comes.
+                // are kept where none can be shown), so in front the frame
+                // comes. Away, none is drawn until the session is back, and
+                // its first frame then is the lock's; the policy took the
+                // lock as shown, none of the session's outputs being lit.
                 self.want_frames(now_us);
                 Vec::new()
             }

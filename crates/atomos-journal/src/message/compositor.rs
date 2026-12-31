@@ -802,11 +802,15 @@ messages! {
                       about to sleep, the person pressed Super+L, the \
                       compositor before this one left it locked, a lock \
                       client locked it -- the session then holds the lock as \
-                      its own as well -- or an unlock came as the machine \
-                      went to sleep. From the next frame \
-                      on nothing of the session is drawn and no client of it \
-                      takes input; a sleep waits until a frame of the lock was \
-                      shown on every monitor.",
+                      its own as well --, the person asked by a key to switch \
+                      the virtual terminal, the session left the front of its \
+                      seat, or an unlock came as the machine went to sleep or \
+                      while the session was away from the front. From the \
+                      next frame on nothing of the session is drawn and no \
+                      client of it takes input; a sleep waits until a frame \
+                      of the lock was shown on every monitor. Away from the \
+                      front nothing of the session is drawn at all, and its \
+                      first frame back in front is the lock's.",
         remedy: "Nothing; the person unlocks the session.",
         finding: None,
     };
