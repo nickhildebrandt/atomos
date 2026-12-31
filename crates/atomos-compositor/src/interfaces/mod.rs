@@ -9,9 +9,10 @@
 //! Mutter and gnome-shell serve the same part as `org.gnome.Mutter.*` and
 //! `org.gnome.Shell.*`; atomos's portal is its own (roadmap M22.42), and
 //! the interfaces are atomos's, under its names, each made safer where
-//! GNOME's is weak ([`screenshot`]). This slice serves the screenshot; the
-//! screen cast through `PipeWire` is M22.81, display configuration, global
-//! shortcuts, the service channel and introspection of windows M22.82.
+//! GNOME's is weak ([`screenshot`]). They serve the screenshot and the
+//! screen cast through `PipeWire` ([`screencast`], its streams on a thread
+//! of their own, [`crate::streams`]); display configuration, global
+//! shortcuts, the service channel and introspection of windows are M22.82.
 //!
 //! **Every privileged call is judged before it runs** (rulebook R22.35):
 //! its sender is asked of the bus and judged by its pidfd, and the unit it
@@ -46,41 +47,51 @@
 //! `org.freedesktop.DBus.Peer.GetMachineId` is not served.
 
 pub mod callers;
+pub mod screencast;
 pub mod screenshot;
 
 use std::cell::RefCell;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::net::Shutdown;
 use std::num::{NonZeroU32, NonZeroUsize};
 use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 use std::os::unix::net::UnixStream;
+use std::path::PathBuf;
 use std::rc::Rc;
-use std::sync::mpsc;
+use std::sync::{Arc, mpsc};
 use std::time::{Duration, Instant};
 
 use atomos_dbus::connection::{self, Connection, Credentials, REPLY_TIMEOUT};
-use atomos_dbus::message::{self, Kind, Message};
+use atomos_dbus::message::{self, Argument, Kind, Message};
 use atomos_dbus::names::BusName;
+use atomos_dbus::owner::{self, NAME_OWNER_CHANGED};
 use atomos_dbus::specified::{
-    ACCESS_DENIED, BUS, FAILED, INVALID_ARGS, LIMITS_EXCEEDED, UNKNOWN_INTERFACE, UNKNOWN_METHOD,
-    UNKNOWN_OBJECT,
+    ACCESS_DENIED, BUS, BUS_PATH, FAILED, INVALID_ARGS, LIMITS_EXCEEDED, UNKNOWN_INTERFACE,
+    UNKNOWN_METHOD, UNKNOWN_OBJECT,
 };
+use atomos_dbus::value::Value;
 use atomos_event_loop::{Generic, LoopHandle, Ping, PostAction, Received, make_ping};
 use atomos_graphics::Ticket;
 use atomos_journal::entry::{Entry, FieldName};
 use atomos_journal::message::compositor::{
-    CALLER, COMPOSITOR_CALL_REFUSED, COMPOSITOR_INTERFACES_NOT_SERVED,
-    COMPOSITOR_INTERFACES_SERVED, COMPOSITOR_INTERFACES_STOPPED, COMPOSITOR_SCREENSHOT_NOT_TAKEN,
-    COMPOSITOR_SCREENSHOT_TAKEN, PICTURE_SIZE, REFUSAL,
+    CALLER, CAST_NODE, COMPOSITOR_CALL_REFUSED, COMPOSITOR_CAST_ENDED, COMPOSITOR_CAST_NOT_STARTED,
+    COMPOSITOR_CAST_STARTED, COMPOSITOR_INTERFACES_NOT_SERVED, COMPOSITOR_INTERFACES_SERVED,
+    COMPOSITOR_INTERFACES_STOPPED, COMPOSITOR_SCREENSHOT_NOT_TAKEN, COMPOSITOR_SCREENSHOT_TAKEN,
+    PICTURE_SIZE, REFUSAL,
 };
 use atomos_journal::{Priority, Said};
 use atomos_namespace::ReverseDomainName;
+use atomos_pipewire::pod::Fraction;
 use atomos_systemd_client::Answer;
 use atomos_systemd_client::unit::Unit;
+use atomos_wayland_server::Resource as _;
 
-use crate::capture::{self, Asked, Delivery, Picture, Taken};
+use crate::capture::{self, Asked, Delivery, Mailbox, Picture, Taken};
+use crate::desktop::cast::{Cast, CastId, Ended};
 use crate::interfaces::callers::{Callers, Judged};
+use crate::interfaces::screencast::{Called, Recorded, Stopping};
 use crate::session::{self, Screen, Session};
+use crate::streams::{self, Streams, Told};
 
 /// The name the compositor holds on the session's bus.
 pub const NAME: ReverseDomainName = atomos_namespace::name!("Compositor");
@@ -148,6 +159,9 @@ pub enum Error {
     /// A message could not be made.
     #[error("a message could not be made")]
     Message(#[from] message::Error),
+    /// A rule of what the bus is to send could not be made.
+    #[error("a rule of what the bus is to send could not be made")]
+    Match(#[from] atomos_dbus::matching::Error),
     /// A question to the person's service manager could not be made.
     #[error("a question to the person's service manager could not be made")]
     Manager(#[from] atomos_systemd_client::Error),
@@ -185,18 +199,41 @@ impl Unanswered {
     /// The standard error the call is answered with.
     const fn error_name(&self) -> ReverseDomainName {
         match self {
-            Self::Taken(capture::Error::Outside { .. }) => INVALID_ARGS,
-            Self::Taken(capture::Error::TooSoon { .. }) => LIMITS_EXCEEDED,
-            // Refused for what the screen shows, not for who asks: a
-            // security restriction of the moment (M22.83).
-            Self::Taken(
-                capture::Error::Locked | capture::Error::LockedSince | capture::Error::Prompting,
-            ) => ACCESS_DENIED,
-            Self::Taken(capture::Error::Away | capture::Error::Graphics(_)) | Self::Handed(_) => {
-                FAILED
-            }
+            Self::Taken(error) => refused_as(error),
+            Self::Handed(_) => FAILED,
         }
     }
+}
+
+/// The standard error a call refused for `error` is answered with.
+const fn refused_as(error: &capture::Error) -> ReverseDomainName {
+    match error {
+        capture::Error::Outside { .. } | capture::Error::Unshown => INVALID_ARGS,
+        capture::Error::TooSoon { .. }
+        | capture::Error::Oversized { .. }
+        | capture::Error::TooManyPixels { .. } => LIMITS_EXCEEDED,
+        // Refused for what the screen shows, not for who asks: a security
+        // restriction of the moment (M22.83).
+        capture::Error::Locked | capture::Error::LockedSince | capture::Error::Prompting => {
+            ACCESS_DENIED
+        }
+        capture::Error::Away | capture::Error::Graphics(_) => FAILED,
+    }
+}
+
+/// What a privileged call asks for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Privileged {
+    /// A picture ([`screenshot`]).
+    Picture(Asked),
+    /// A stream ([`screencast`]): what it records, and whether the pointer
+    /// is drawn into it.
+    Cast {
+        /// What it records.
+        recorded: Recorded,
+        /// Whether the pointer is drawn into it.
+        cursor: bool,
+    },
 }
 
 /// A call judged and ready to run: the call, what it asks, and how long
@@ -206,7 +243,7 @@ pub struct Served {
     /// The call, to be answered.
     pub call: Message,
     /// What it asks for.
-    pub asked: Asked,
+    pub asked: Privileged,
     /// From the call read to its last answer read.
     pub judged_in: Duration,
 }
@@ -217,7 +254,7 @@ pub struct Served {
 struct Judging {
     call: Message,
     sender: String,
-    asked: Asked,
+    asked: Privileged,
     since_us: i64,
     question: Question,
     asked_us: i64,
@@ -284,6 +321,23 @@ pub struct Interfaces {
     /// are taken from: once the interfaces end, a picture still on its way
     /// is dropped with the send that fails.
     delivered: (mpsc::Sender<Taken>, mpsc::Receiver<Taken>),
+    /// The directory the person's PipeWire's socket is in, where casts are
+    /// streamed.
+    pipewire: Option<PathBuf>,
+    /// The streams' thread, from the first cast on.
+    streams: Option<Streams>,
+    /// Each cast, by its number.
+    casts: BTreeMap<u64, Casting>,
+    /// The callers whose leaving the bus is watched, a cast of theirs
+    /// ending with them.
+    watched: BTreeSet<String>,
+    /// The callers whose owner of their name is asked of the bus, by the
+    /// question's serial: one that left before its watch began.
+    owners: BTreeMap<NonZeroU32, String>,
+    /// The callers that left the bus since the last turn.
+    gone: Vec<String>,
+    /// The calls of `Stop` read since the last turn, and their nodes.
+    stops: Vec<(Message, u32)>,
     said: Vec<Noted>,
 }
 
@@ -298,6 +352,18 @@ fn record_noted(record: &mut impl FnMut(&Entry<'_>), ((priority, message, line),
         .map(|(name, value)| (name.clone(), value.as_str()))
         .collect();
     record(&Entry::new(*priority, message, line).with(&fields));
+}
+
+/// A cast a caller made: its call until its node is in the graph, and
+/// then its node.
+#[derive(Debug)]
+struct Casting {
+    id: CastId,
+    sender: String,
+    /// The call, answered once the node is in the graph; how long its
+    /// judgment took, and when its stream was asked for.
+    call: Option<(Message, Duration, i64)>,
+    node: Option<u32>,
 }
 
 impl Interfaces {
@@ -331,8 +397,30 @@ impl Interfaces {
             capturing: BTreeMap::new(),
             woken: None,
             delivered: mpsc::channel(),
+            pipewire: None,
+            streams: None,
+            casts: BTreeMap::new(),
+            watched: BTreeSet::new(),
+            owners: BTreeMap::new(),
+            gone: Vec::new(),
+            stops: Vec::new(),
             said: Vec::new(),
         })
+    }
+
+    /// The interfaces streaming each cast through the person's PipeWire,
+    /// whose socket ([`atomos_pipewire::connection::SOCKET`]) is in
+    /// `directory`. Without one, every cast is refused.
+    #[must_use]
+    pub fn with_pipewire(mut self, directory: PathBuf) -> Self {
+        self.pipewire = Some(directory);
+        self
+    }
+
+    /// How many casts run, or wait for their node.
+    #[must_use]
+    pub fn casting(&self) -> usize {
+        self.casts.len()
     }
 
     /// The entries said since the last call, with their fields, taken.
@@ -381,6 +469,9 @@ impl Interfaces {
             match message.kind() {
                 Kind::MethodCall => self.called(message, now_us)?,
                 Kind::MethodReturn | Kind::Error => {
+                    if self.owned(&message) {
+                        continue;
+                    }
                     let judging = message
                         .reply_serial()
                         .filter(|serial| {
@@ -395,7 +486,7 @@ impl Interfaces {
                         served.extend(ready?);
                     }
                 }
-                Kind::Signal => {}
+                Kind::Signal => self.signalled(&message),
             }
         }
         Ok(served)
@@ -476,6 +567,13 @@ impl Interfaces {
             judged_in,
         } in self.read(now_us)?
         {
+            let asked = match asked {
+                Privileged::Picture(asked) => asked,
+                Privileged::Cast { recorded, cursor } => {
+                    self.record(session, call, judged_in, &recorded, cursor, now_us)?;
+                    continue;
+                }
+            };
             let delivery = Delivery {
                 to: self.delivered.0.clone(),
                 wake: self.woken.clone(),
@@ -510,7 +608,396 @@ impl Interfaces {
             let taken = capture::released(taken, taken_at, locks);
             self.answer(&call, judged_in, Some(read_in), taken)?;
         }
+        self.follow_casts(session, now_us)
+    }
+
+    /// Runs `call`, judged in `judged_in`, which asks for a stream of
+    /// `recorded` on `session` at `now_us`: the cast started and its
+    /// stream asked of the streams' thread, the call answered once its
+    /// node is in the graph ([`Interfaces::follow_casts`]); refused at once
+    /// where it cannot be.
+    fn record<S: Screen>(
+        &mut self,
+        session: &mut Session<S>,
+        call: Message,
+        judged_in: Duration,
+        recorded: &Recorded,
+        cursor: bool,
+        now_us: i64,
+    ) -> Result<(), Error> {
+        let sender = sender_of(&call);
+        let started = room(self.casts.len())
+            .and_then(|()| Self::cast_of(session, recorded))
+            .and_then(|cast| self.started(session, cast, cursor, now_us));
+        match started {
+            Ok(id) => {
+                self.casts.insert(
+                    id.number(),
+                    Casting {
+                        id,
+                        sender: sender.clone(),
+                        call: Some((call, judged_in, now_us)),
+                        node: None,
+                    },
+                );
+                self.watch(&sender)
+            }
+            Err((name, why)) => {
+                self.said.push((
+                    (
+                        Priority::Notice,
+                        &COMPOSITOR_CAST_NOT_STARTED,
+                        format!(
+                            "started no cast for {sender}, judged in {}: {why}",
+                            milliseconds(judged_in)
+                        ),
+                    ),
+                    vec![(CALLER, sender.clone())],
+                ));
+                let refusal = Message::error(&call, name, &why)?;
+                self.send(&refusal)
+            }
+        }
+    }
+
+    /// What `recorded` names on `session`'s desktop; the error and why
+    /// where it names nothing.
+    fn cast_of<S: Screen>(
+        session: &Session<S>,
+        recorded: &Recorded,
+    ) -> Result<Cast, (ReverseDomainName, String)> {
+        match recorded {
+            Recorded::Window(number) => session
+                .desktop()
+                .windows()
+                .iter()
+                .find(|window| {
+                    window.number.0 == *number && window.part.is_none() && window.location.is_some()
+                })
+                .map(|window| Cast::Window(window.toplevel.wl_surface().id()))
+                .ok_or_else(|| (INVALID_ARGS, format!("no window is numbered {number}"))),
+            Recorded::Output(name) => Ok(Cast::Output(name.clone())),
+            Recorded::Area(area) => Ok(Cast::Area(*area)),
+        }
+    }
+
+    /// The cast of `cast` started on `session` at `now_us`, the pointer in
+    /// its pictures where `cursor` says, and its stream asked of the
+    /// streams' thread -- started with the first; the error and why where
+    /// it was not.
+    fn started<S: Screen>(
+        &mut self,
+        session: &mut Session<S>,
+        cast: Cast,
+        cursor: bool,
+        now_us: i64,
+    ) -> Result<CastId, (ReverseDomainName, String)> {
+        let Some(directory) = self.pipewire.clone() else {
+            return Err((
+                FAILED,
+                "the compositor has no PipeWire to stream to".to_owned(),
+            ));
+        };
+        // Started with the first stream.
+        let streams = match self.streams.take() {
+            Some(streams) => streams,
+            None => streams_started(directory, self.woken.clone())?,
+        };
+        let streams = self.streams.insert(streams);
+        let mailbox = Arc::new(Mailbox::new(streams.pictures()));
+        // A cast whose window or output goes is ended at the next turn.
+        session.wake_once_casts_end(self.woken.clone());
+        let (id, size) = session
+            .start_cast(cast, cursor, Some(Arc::clone(&mailbox)), now_us)
+            .map_err(|error| (refused_as(&error), atomos_error::said(&error)))?;
+        // One the thread does not take is refused at its bound, as one
+        // whose node never comes.
+        streams.ask(streams::Asked::Start {
+            cast: id.number(),
+            width: size.width,
+            height: size.height,
+            // At most a picture a refresh of the primary output.
+            rate: Fraction {
+                numerator: 1_000_000,
+                denominator: u32::try_from(session.refresh_interval_us()).unwrap_or(u32::MAX),
+            },
+            mailbox,
+        });
+        Ok(id)
+    }
+
+    /// Asks the bus to say when `sender` leaves it, once: its casts end
+    /// with it. Then asks whether it is still on it -- one that left
+    /// before the match was added is said by no signal --, as GLib's
+    /// `g_bus_watch_name` does.
+    fn watch(&mut self, sender: &str) -> Result<(), Error> {
+        if !self.watched.insert(sender.to_owned()) {
+            return Ok(());
+        }
+        // Its answer is passed over, as no judgment waits for it.
+        self.send(&leaving_matched("AddMatch", sender)?)?;
+        let owner = Message::method_call(BUS_PATH, "GetNameOwner")
+            .and_then(|call| call.with_interface(BUS))
+            .and_then(|call| call.with_destination(BUS.word()))
+            .and_then(|call| call.with_body(vec![Value::String(sender.to_owned())]))?;
+        let serial = self.send_returning(&owner)?;
+        self.owners.insert(serial, sender.to_owned());
         Ok(())
+    }
+
+    /// Asks the bus no more to say when `sender` leaves it, its last cast
+    /// ended -- by its leaving, too, for the rule stays the compositor's
+    /// until it is taken off: the rule of [`Interfaces::watch`] taken off.
+    fn unwatch(&mut self, sender: &str) -> Result<(), Error> {
+        self.watched.remove(sender);
+        // Its answer is passed over, as the watch's is.
+        self.send(&leaving_matched("RemoveMatch", sender)?)
+    }
+
+    /// Whether `answer` is the bus's to a question of [`Interfaces::watch`]:
+    /// taken, its caller gone where the bus knows no owner of its name.
+    fn owned(&mut self, answer: &Message) -> bool {
+        let Some(sender) = answer
+            .reply_serial()
+            .filter(|_| from_the_bus(answer))
+            .and_then(|serial| self.owners.remove(&serial))
+        else {
+            return false;
+        };
+        if answer.kind() == Kind::Error {
+            self.gone.push(sender);
+        }
+        true
+    }
+
+    /// A signal the bus sent: a caller watched that left it is kept for
+    /// the turn, which ends its casts.
+    fn signalled(&mut self, signal: &Message) {
+        if !from_the_bus(signal)
+            || signal
+                .member()
+                .is_none_or(|member| member != NAME_OWNER_CHANGED)
+        {
+            return;
+        }
+        // The rule asks for a watched caller's leaving alone.
+        self.gone.extend(left(signal));
+    }
+
+    /// Follows the casts on `session` at `now_us`: each node in the graph
+    /// answered to its call; each stream that ended, or whose window or
+    /// output went, or whose caller left the bus, or asked to stop, ended;
+    /// a stream still not in the graph past [`JUDGED_WITHIN`] refused.
+    ///
+    /// # Errors
+    ///
+    /// [`Error`] where an answer cannot be made or sent.
+    fn follow_casts<S: Screen>(
+        &mut self,
+        session: &mut Session<S>,
+        now_us: i64,
+    ) -> Result<(), Error> {
+        let told = self.streams.as_ref().map_or_default(Streams::take_told);
+        for told in told {
+            match told {
+                Told::Started { cast, node } => self.answer_started(cast, node, now_us)?,
+                // Of a cast ended meanwhile, passed over.
+                Told::Streaming { cast, streaming } => self
+                    .casts
+                    .get(&cast)
+                    .iter()
+                    .for_each(|casting| session.stream_cast(casting.id, streaming)),
+                Told::Ended { cast, why } => {
+                    let ending = (why.as_str(), Some(Stopping::Failed));
+                    self.end_cast(session, cast, ending, now_us)?;
+                }
+            }
+        }
+        for (id, ended) in session.take_casts_ended() {
+            let why = match ended {
+                Ended::Gone => "what it showed is gone",
+                Ended::Locked => "the session locked",
+            };
+            let ending = (why, Some(Stopping::from(ended)));
+            self.end_cast(session, id.number(), ending, now_us)?;
+        }
+        let late: Vec<u64> = self
+            .casts
+            .iter()
+            .filter(|(_, casting)| {
+                casting
+                    .call
+                    .as_ref()
+                    .is_some_and(|(_, _, asked_us)| between(*asked_us, now_us) > JUDGED_WITHIN)
+            })
+            .map(|(cast, _)| *cast)
+            .collect();
+        for cast in late {
+            let why = format!(
+                "its node was not in the graph {} after it was asked for",
+                milliseconds(JUDGED_WITHIN)
+            );
+            self.end_cast(session, cast, (&why, None), now_us)?;
+        }
+        for sender in std::mem::take(&mut self.gone) {
+            let theirs: Vec<u64> = self
+                .casts
+                .iter()
+                .filter(|(_, casting)| casting.sender == sender)
+                .map(|(cast, _)| *cast)
+                .collect();
+            for cast in theirs {
+                // Told to nobody: it left.
+                let why = format!("{sender} left the bus");
+                self.end_cast(session, cast, (&why, None), now_us)?;
+            }
+        }
+        for (call, node) in std::mem::take(&mut self.stops) {
+            let sender = sender_of(&call);
+            let theirs = self
+                .casts
+                .iter()
+                .find(|(_, casting)| casting.sender == sender && casting.node == Some(node))
+                .map(|(cast, _)| *cast);
+            let answer = match theirs {
+                Some(cast) => {
+                    let why = format!("{sender} stopped it");
+                    let ending = (why.as_str(), Some(Stopping::Stopped));
+                    self.end_cast(session, cast, ending, now_us)?;
+                    Message::method_return(&call)?
+                }
+                None => Message::error(
+                    &call,
+                    INVALID_ARGS,
+                    &format!("{sender} streams no node {node}"),
+                )?,
+            };
+            self.send(&answer)?;
+        }
+        // A caller whose last cast ended is watched no more.
+        let unwatched: Vec<String> = self
+            .watched
+            .iter()
+            .filter(|sender| {
+                !self
+                    .casts
+                    .values()
+                    .any(|casting| casting.sender == **sender)
+            })
+            .cloned()
+            .collect();
+        for sender in unwatched {
+            self.unwatch(&sender)?;
+        }
+        Ok(())
+    }
+
+    /// Ends the cast `cast` on `session` at `now_us` for `why`: its stream
+    /// ended, its call refused where it still waits, and said; once its
+    /// node was answered, its caller told by [`screencast::STOPPED`] where
+    /// `stopping` names a reason it is told.
+    fn end_cast<S: Screen>(
+        &mut self,
+        session: &mut Session<S>,
+        cast: u64,
+        (why, stopping): (&str, Option<Stopping>),
+        now_us: i64,
+    ) -> Result<(), Error> {
+        // A cast ended already -- its stream's end told after its call was
+        // refused -- is ended once.
+        self.casts
+            .remove(&cast)
+            .map(|casting| self.ended(session, (cast, casting), (why, stopping), now_us))
+            .transpose()
+            .map(drop)
+    }
+
+    /// Ends `casting`, the cast `cast`, on `session` at `now_us` for `why`,
+    /// its caller told where `stopping` says.
+    ///
+    /// # Errors
+    ///
+    /// As [`Interfaces::end_cast`].
+    fn ended<S: Screen>(
+        &mut self,
+        session: &mut Session<S>,
+        (cast, casting): (u64, Casting),
+        (why, stopping): (&str, Option<Stopping>),
+        now_us: i64,
+    ) -> Result<(), Error> {
+        session.end_cast(casting.id, now_us);
+        // Its stream asked to end: a cast runs only once its thread does.
+        self.streams.iter().for_each(|streams| streams.stop(cast));
+        self.said.push((
+            (
+                Priority::Info,
+                &COMPOSITOR_CAST_ENDED,
+                format!("cast {cast} of {} ended: {why}", casting.sender),
+            ),
+            vec![(CALLER, casting.sender.clone())],
+        ));
+        // A call still waiting is refused; a node answered is said to have
+        // stopped, to its caller alone.
+        let told = match (casting.call, casting.node.zip(stopping)) {
+            (Some((call, _, _)), _) => Some(Message::error(&call, FAILED, why)?),
+            (None, Some((node, stopping))) => Some(stopped(&casting.sender, node, stopping)?),
+            (None, None) => None,
+        };
+        told.map(|told| self.send(&told)).transpose().map(drop)
+    }
+
+    /// Answers the call of the cast `cast`, whose node `node` is in the
+    /// graph, where it still waits -- not where the cast ended first.
+    ///
+    /// # Errors
+    ///
+    /// [`Error`] where the answer cannot be made or sent.
+    fn answer_started(&mut self, cast: u64, node: u32, now_us: i64) -> Result<(), Error> {
+        let waiting = self.casts.get_mut(&cast).and_then(|casting| {
+            casting.node = Some(node);
+            casting
+                .call
+                .take()
+                .map(|call| (casting.sender.clone(), call))
+        });
+        waiting
+            .map(|(sender, (call, judged_in, asked_us))| {
+                self.said.push((
+                    (
+                        Priority::Info,
+                        &COMPOSITOR_CAST_STARTED,
+                        format!(
+                            "started cast {cast} as node {node} for {sender}, judged in {}, \
+                             in the graph {} after",
+                            milliseconds(judged_in),
+                            milliseconds(between(asked_us, now_us))
+                        ),
+                    ),
+                    vec![(CALLER, sender.clone()), (CAST_NODE, node.to_string())],
+                ));
+                let answer = Message::method_return(&call)?.with_body(vec![Value::Uint32(node)])?;
+                self.send(&answer)
+            })
+            .transpose()
+            .map(drop)
+    }
+
+    /// Ends every cast on `session` at `now_us`, said: the interfaces stop,
+    /// and nobody could stop them any more.
+    fn end_casts<S: Screen>(&mut self, session: &mut Session<S>, now_us: i64) {
+        // No call is refused: the bus failed, and a refusal would wait on
+        // the compositor's thread for nobody.
+        for casting in self.casts.values_mut() {
+            casting.call = None;
+        }
+        // Nothing is woken for them any more.
+        session.wake_once_casts_end(None);
+        let casts: Vec<u64> = self.casts.keys().copied().collect();
+        for cast in casts {
+            // The bus failed: the casts end all the same.
+            let ending = ("the privileged interfaces stop", None);
+            let _ended = self.end_cast(session, cast, ending, now_us);
+        }
     }
 
     /// A call to the connection: answered at once where it needs no
@@ -521,6 +1008,12 @@ impl Interfaces {
         let interface = call.interface().map(ToString::to_string);
         let member = call.member().map_or_default(ToString::to_string);
         let signature = call.signature().to_string();
+        // A call of no interface is the screen cast's where it names one
+        // of its methods, else the screenshot's.
+        let of_screencast = match interface.as_deref() {
+            Some(interface) => interface == screencast::INTERFACE.word(),
+            None => screencast::METHODS.contains(&member.as_str()),
+        };
         let of_screenshot = interface
             .as_deref()
             .is_none_or(|interface| interface == screenshot::INTERFACE.word());
@@ -535,11 +1028,32 @@ impl Interfaces {
                 UNKNOWN_METHOD,
                 &format!("the interface {standard} has no method {member}"),
             )?,
+            _ if of_screencast && path == PATH => {
+                // A body that does not decode is of no method's signature.
+                let body = call.body().unwrap_or(&[]);
+                match screencast::asked(&member, &signature, body) {
+                    Ok(Called::Record { recorded, cursor }) => {
+                        return self.judge(call, Privileged::Cast { recorded, cursor }, now_us);
+                    }
+                    Ok(Called::Stop { node }) => {
+                        // Answered at the turn, which ends the stream.
+                        self.stops.push((call, node));
+                        return Ok(());
+                    }
+                    Err(error) => {
+                        let name = match error {
+                            screencast::Error::UnknownMethod(_) => UNKNOWN_METHOD,
+                            screencast::Error::InvalidArgs { .. } => INVALID_ARGS,
+                        };
+                        Message::error(&call, name, &atomos_error::said(&error))?
+                    }
+                }
+            }
             _ if of_screenshot && path == PATH => {
                 // A body that does not decode is of no method's signature.
                 let body = call.body().unwrap_or(&[]);
                 match screenshot::asked(&member, &signature, body) {
-                    Ok(asked) => return self.judge(call, asked, now_us),
+                    Ok(asked) => return self.judge(call, Privileged::Picture(asked), now_us),
                     Err(error) => {
                         let name = match error {
                             screenshot::Error::UnknownMethod(_) => UNKNOWN_METHOD,
@@ -562,7 +1076,7 @@ impl Interfaces {
     /// Asks the bus who sent `call`, which asks for `asked` at `now_us`,
     /// and keeps it until the answer comes: refused at once past the
     /// bounds.
-    fn judge(&mut self, call: Message, asked: Asked, now_us: i64) -> Result<(), Error> {
+    fn judge(&mut self, call: Message, asked: Privileged, now_us: i64) -> Result<(), Error> {
         let sender = sender_of(&call);
         if let Some(why) = busy(&self.judging, &sender) {
             self.said.push((
@@ -766,6 +1280,7 @@ pub fn start<S: Screen + 'static>(
     handle: &LoopHandle<Session<S>>,
     address: String,
     callers: Callers,
+    pipewire: Option<PathBuf>,
     mut record: impl FnMut(&Entry<'_>) + Clone + 'static,
 ) -> Result<(), session::Error> {
     // The thread sends what it opened, once, into a channel of one; its
@@ -783,7 +1298,11 @@ pub fn start<S: Screen + 'static>(
         .spawn(move || {
             // The one value of a channel of one is never refused as full;
             // the loop may be gone by then, and nobody is left to tell.
-            let _sent = sender.send(Interfaces::open(&address, callers));
+            let opened = Interfaces::open(&address, callers).map(|interfaces| match pipewire {
+                Some(directory) => interfaces.with_pipewire(directory),
+                None => interfaces,
+            });
+            let _sent = sender.send(opened);
         })?;
     Ok(())
 }
@@ -892,6 +1411,10 @@ impl<F: FnMut(&Entry<'_>)> Turn<F> {
             return PostAction::Remove;
         };
         let served = interfaces.serve(session, now_us);
+        // Failed, they stop: every cast ends with them, and is said.
+        if served.is_err() {
+            interfaces.end_casts(session, now_us);
+        }
         for noted in interfaces.take_said() {
             record_noted(&mut self.record, &noted);
         }
@@ -921,6 +1444,19 @@ impl<F: FnMut(&Entry<'_>)> Turn<F> {
             }
         }
     }
+}
+
+/// Whether a cast more has room beside the `casting` that run: no more
+/// than [`streams::MOST_STREAMS`] run at once; the error and why where
+/// none has.
+fn room(casting: usize) -> Result<(), (ReverseDomainName, String)> {
+    if casting < streams::MOST_STREAMS {
+        return Ok(());
+    }
+    Err((
+        LIMITS_EXCEEDED,
+        format!("{} streams run already", streams::MOST_STREAMS),
+    ))
 }
 
 /// `time` as the journal says it: milliseconds, to the microsecond.
@@ -985,6 +1521,60 @@ fn unknown_object(call: &Message, path: &str) -> Result<Message, message::Error>
     Message::error(call, UNKNOWN_OBJECT, &format!("no object is at {path}"))
 }
 
+/// The call `member` -- `AddMatch` or `RemoveMatch` -- of the rule that
+/// has the bus say when `sender` leaves it: the one follower's rule of a
+/// name's owner ([`owner::rule`]), its `NameOwnerChanged` of the name, with
+/// no new owner.
+fn leaving_matched(member: &str, sender: &str) -> Result<Message, Error> {
+    // Its leaving alone: no new owner.
+    let rule = owner::rule(sender).and_then(|rule| rule.argument(2, ""))?;
+    let call = Message::method_call(BUS_PATH, member)
+        .and_then(|call| call.with_interface(BUS))
+        .and_then(|call| call.with_destination(BUS.word()))
+        .and_then(|call| call.with_body(vec![Value::String(rule.to_string())]))?;
+    Ok(call)
+}
+
+/// The signal [`screencast::STOPPED`] to `caller` alone: its stream of
+/// `node` ended, for `stopping`.
+fn stopped(caller: &str, node: u32, stopping: Stopping) -> Result<Message, message::Error> {
+    Message::signal(PATH, screencast::INTERFACE, screencast::STOPPED)?
+        .with_destination(caller)?
+        .with_body(vec![
+            Value::Uint32(node),
+            Value::String(stopping.word().to_owned()),
+        ])
+}
+
+/// The name a bus's `NameOwnerChanged` says the owner of: its first
+/// argument, where it is one.
+fn left(signal: &Message) -> Option<String> {
+    match signal.argument(0) {
+        Some(Argument::Text(name)) => Some(name.to_owned()),
+        Some(Argument::Path(_) | Argument::Other) | None => None,
+    }
+}
+
+/// The streams' thread started, streaming to the PipeWire whose socket is
+/// in `directory` and pinging `woken` as it tells; the error and why where
+/// it was not.
+fn streams_started(
+    directory: PathBuf,
+    woken: Option<Ping>,
+) -> Result<Streams, (ReverseDomainName, String)> {
+    Streams::start(directory, woken).map_err(|error| not_started(&error))
+}
+
+/// Why a cast was refused, its streams' thread not started for `error`.
+fn not_started(error: &std::io::Error) -> (ReverseDomainName, String) {
+    (
+        FAILED,
+        format!(
+            "the streams' thread could not be started: {}",
+            atomos_error::said(error)
+        ),
+    )
+}
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;
@@ -1000,9 +1590,10 @@ mod tests {
     use atomos_wayland::geometry::{Point, Rectangle, Size};
 
     use super::{
-        ACCESS_DENIED, Error, FAILED, INVALID_ARGS, Interfaces, JUDGED_WITHIN, JUDGING, Judged,
-        Judging, LIMITS_EXCEEDED, OPENING, Question, Unanswered, between, busy, from_the_bus,
-        introspected, milliseconds,
+        ACCESS_DENIED, BUS, BUS_PATH, Error, FAILED, INVALID_ARGS, Interfaces, JUDGED_WITHIN,
+        JUDGING, Judged, Judging, LIMITS_EXCEEDED, NAME_OWNER_CHANGED, OPENING, Privileged,
+        Question, Unanswered, between, busy, from_the_bus, introspected, left, milliseconds,
+        not_started, room,
     };
     use crate::capture::{self, Asked};
     use crate::interfaces::callers::Callers;
@@ -1058,10 +1649,10 @@ mod tests {
         Judging {
             call: call_of(sender),
             sender: sender.to_owned(),
-            asked: Asked {
+            asked: Privileged::Picture(Asked {
                 area: None,
                 cursor: false,
-            },
+            }),
             since_us: 0,
             question: Question::Credentials,
             asked_us: 0,
@@ -1196,6 +1787,22 @@ mod tests {
                 Unanswered::Taken(capture::Error::TooSoon { since_us: 1 }),
                 LIMITS_EXCEEDED,
             ),
+            (
+                Unanswered::Taken(capture::Error::Oversized {
+                    width: 16_385,
+                    height: 1,
+                    most: 16_384,
+                }),
+                LIMITS_EXCEEDED,
+            ),
+            (
+                Unanswered::Taken(capture::Error::TooManyPixels {
+                    width: 601,
+                    height: 13_801,
+                    most: capture::LEAST_PIXEL_BUDGET,
+                }),
+                LIMITS_EXCEEDED,
+            ),
             (Unanswered::Taken(capture::Error::Away), FAILED),
             (Unanswered::Taken(capture::Error::Locked), ACCESS_DENIED),
             (
@@ -1240,5 +1847,43 @@ mod tests {
         assert!(introspected("/de/ts13").is_some_and(|xml| xml.contains("\"atomos\"")));
         assert_eq!(introspected("/de/ts"), None);
         assert_eq!(introspected("/de/ts13/atomos/Compositor/below"), None);
+    }
+
+    /// Verifies: REQ-COMPOSITOR-8. Technique: partition -- a signal naming
+    /// a name, one whose first argument is no text, and one with none; a
+    /// thread not started. Oracle: specification.
+    #[test]
+    fn a_leaving_is_read_from_the_name_alone_and_a_thread_not_started_is_a_failure() {
+        let signal = |body: Vec<atomos_dbus::value::Value>| {
+            Message::signal(BUS_PATH, BUS, NAME_OWNER_CHANGED)
+                .and_then(|signal| signal.with_body(body))
+                .expect("a signal")
+        };
+        let text = |text: &str| atomos_dbus::value::Value::String(text.to_owned());
+        assert_eq!(
+            left(&signal(vec![text(":1.5"), text(":1.5"), text("")])),
+            Some(":1.5".to_owned())
+        );
+        assert_eq!(
+            left(&signal(vec![atomos_dbus::value::Value::Uint32(5)])),
+            None
+        );
+        assert_eq!(left(&signal(Vec::new())), None);
+        let error = std::io::Error::other("no thread");
+        let why = format!("the streams' thread could not be started: {}", said(&error));
+        assert_eq!(not_started(&error), (FAILED, why));
+    }
+
+    /// Verifies: REQ-COMPOSITOR-8. Technique: boundary -- one cast below
+    /// the bound, and at it. Oracle: specification
+    /// ([`crate::streams::MOST_STREAMS`]: no more streams at once).
+    #[test]
+    fn a_cast_more_than_the_streams_carry_is_refused_as_beyond_the_limits() {
+        let most = crate::streams::MOST_STREAMS;
+        assert_eq!(room(most - 1), Ok(()));
+        assert_eq!(
+            room(most),
+            Err((LIMITS_EXCEEDED, format!("{most} streams run already")))
+        );
     }
 }

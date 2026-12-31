@@ -17,7 +17,7 @@ use std::num::NonZeroU8;
 
 use atomos_program_manifest::{
     ABI, Access, AddressFamily, Capability, Class, Command, Device, Enforcement, Exception, Grant,
-    Handed, Kind, Mounting, Network, Observed, PersonBus, PersonsOwn, Pids, Preserved, Profile,
+    Handed, Kind, Mounting, Network, Observed, PersonSockets, PersonsOwn, Pids, Preserved, Profile,
     ProgramManifest, Root, Rule, Screen, Session, Shown, Slice, SocketType, User,
 };
 
@@ -987,9 +987,10 @@ fn a_program_s_class_is_the_browser_s_the_container_host_s_a_session_s_or_a_syst
             ..plain()
         },
         ProgramManifest {
-            person_bus: Some(PersonBus {
+            person_sockets: Some(PersonSockets {
                 uid: 1000,
-                at: "/run/thing/bus".to_owned(),
+                bus: "/run/thing/bus".to_owned(),
+                pipewire: None,
             }),
             ..plain()
         },

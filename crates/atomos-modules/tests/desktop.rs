@@ -325,10 +325,14 @@ fn a_desktop_session_opens_at_boot_for_its_person_with_the_compositor_under_the_
         // PAM's runtime directory and bus, hidden here, taken out again once
         // PAM has set them.
         "UnsetEnvironment=XDG_RUNTIME_DIR DBUS_SESSION_BUS_ADDRESS\n",
-        // Of ada's runtime directory, the socket of her bus alone, by her
-        // account's id: what the compositor's privileged interfaces are
-        // served on (decision 0219).
-        &format!("BindReadOnlyPaths=-/run/user/{uid}/bus:/run/atomos-desktop/bus\n"),
+        // Of ada's runtime directory, the sockets of her bus and of her
+        // PipeWire alone, by her account's id: what the compositor's
+        // privileged interfaces are served on (decision 0219), and what its
+        // screen casts stream to (roadmap M22.81).
+        &format!(
+            "BindReadOnlyPaths=-/run/user/{uid}/bus:/run/atomos-desktop/bus \
+             -/run/user/{uid}/pipewire-0:/run/atomos-desktop/pipewire-0\n"
+        ),
         // Of the person's home, the directory of the compositor's state
         // alone (decision 0361), a place the person owns, once the home is
         // mounted.

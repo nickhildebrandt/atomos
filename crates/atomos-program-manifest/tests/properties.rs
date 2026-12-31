@@ -14,7 +14,7 @@ use std::net::{IpAddr, Ipv4Addr};
 use atomos_ip_address::Prefix;
 use atomos_program_manifest::{
     Access, AddressFamily, Capability, ClockAccess, Device, Exception, Group, GroupAccess, Handed,
-    Helpers, Kind, Mounting, Network, Observed, PersonBus, ProgramManifest, Root, Rule, Screen,
+    Helpers, Kind, Mounting, Network, Observed, PersonSockets, ProgramManifest, Root, Rule, Screen,
     Session, SocketType, SystemCalls, User, facts,
 };
 use proptest::prelude::*;
@@ -145,9 +145,10 @@ fn any_program() -> impl Strategy<Value = ProgramManifest> {
                         console: 3,
                         screen,
                     }),
-                    person_bus: screen.map(|_| PersonBus {
+                    person_sockets: screen.map(|_| PersonSockets {
                         uid: 1000,
-                        at: "/run/thing/bus".to_owned(),
+                        bus: "/run/thing/bus".to_owned(),
+                        pipewire: None,
                     }),
                     ..ProgramManifest::new("thing", "A thing that runs")
                 };

@@ -17,9 +17,9 @@ use std::time::{Duration, Instant};
 
 use atomos_compositor::capture::{self, Asked, Delivery};
 use atomos_compositor::compose::{Check, Composer, Target};
-use atomos_compositor::desktop::Desktop;
+use atomos_compositor::desktop::{Desktop, cast::Cast};
 use atomos_compositor::frame_clock::{State, extrapolate_next_interval_boundary};
-use atomos_compositor::headless::Headless;
+use atomos_compositor::headless::{Headless, NAME};
 use atomos_compositor::kiosk::Kiosk;
 use atomos_compositor::kms::plan::{commit_point, hold_point};
 use atomos_compositor::logind::Logind;
@@ -1542,7 +1542,7 @@ fn starts_away(seat: Seat, stand_in: &LogindStandIn, played: &Rc<RefCell<Played>
     session.dispatch_clients(now).expect("no clients");
     session.advance(now + 100_000).expect("nothing drawn");
     assert_eq!(session.screen().renders, 0);
-    // What the screen shows is another session's: no picture of it.
+    // What the screen shows is another session's: no picture, nor a cast (decision 0219).
     assert!(matches!(
         session.capture(
             Asked {
@@ -1557,6 +1557,8 @@ fn starts_away(seat: Seat, stand_in: &LogindStandIn, played: &Rc<RefCell<Played>
         ),
         Err(capture::Error::Away)
     ));
+    let refused = session.start_cast(Cast::Output(NAME.to_owned()), false, None, now);
+    assert!(matches!(refused, Err(capture::Error::Away)));
     stand_in.say(Say::Active(true, true));
     assert_eq!(
         named(said_by_logind(&mut session)),

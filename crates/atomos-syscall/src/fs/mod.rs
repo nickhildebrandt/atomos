@@ -410,6 +410,27 @@ pub const fn device_number(major: u32, minor: u32) -> u64 {
     libc::makedev(major, minor)
 }
 
+/// A memory file of `length` bytes, all nought, sealed as PipeWire seals
+/// what it shares -- against growing, shrinking and further seals -- for
+/// the tests of `mapping`: seals are added by hand only where
+/// `ci/owners.tsv` names the file (archreview-r113 R113-8), this one for
+/// the seals' own tests.
+#[cfg(test)]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the seals' own tests: sealed by hand as PipeWire's daemon seals what it shares"
+)]
+pub(crate) fn sealed_as_pipewire_seals(length: u64) -> OwnedFd {
+    let memory = memfd_create(c"shared", MemfdFlags::ALLOW_SEALING).expect("a memory file");
+    fallocate(&memory, FallocateFlags::empty(), 0, length).expect("its room");
+    fcntl_add_seals(
+        &memory,
+        SealFlags::GROW | SealFlags::SHRINK | SealFlags::SEAL,
+    )
+    .expect("sealed");
+    memory
+}
+
 #[cfg(test)]
 mod tests {
     use std::os::fd::{AsFd as _, AsRawFd as _};

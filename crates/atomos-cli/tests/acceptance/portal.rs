@@ -4,7 +4,8 @@
 //! as the portal and everybody else finds them on the person's bus (decision
 //! 0219): served and said; a call from a login refused, and the portal's name
 //! from a unit file in the home; and the portal's installed unit given its
-//! picture, which flashes on the screen and is gone.
+//! picture, which flashes on the screen and is gone, and a screen cast: a
+//! node of the person's own PipeWire, which ends as its caller leaves.
 
 #![expect(
     clippy::print_stdout,
@@ -16,7 +17,8 @@ use std::time::{Duration, Instant};
 
 use atomos_journal::message::Message;
 use atomos_journal::message::compositor::{
-    CALLER, COMPOSITOR_CALL_REFUSED, COMPOSITOR_INTERFACES_SERVED, COMPOSITOR_SCREENSHOT_TAKEN,
+    CALLER, CAST_NODE, COMPOSITOR_CALL_REFUSED, COMPOSITOR_CAST_ENDED, COMPOSITOR_CAST_NOT_STARTED,
+    COMPOSITOR_CAST_STARTED, COMPOSITOR_INTERFACES_SERVED, COMPOSITOR_SCREENSHOT_TAKEN,
     PICTURE_SIZE, REFUSAL,
 };
 use atomos_modules::systemd::person;
@@ -61,6 +63,21 @@ fn portal_unit() -> String {
 /// The name the compositor's privileged interfaces are served as, which its
 /// entry of their being served names.
 const INTERFACES_NAME: &str = "de.ts13.atomos.Compositor";
+/// The portal's unit as it asks for a screen cast of the screen's top left
+/// quarter ([`PORTAL`]'s stand-in): the node of its stream written to the
+/// person's runtime directory. `busctl` leaves the bus once answered, and
+/// the stream ends with it.
+const PORTAL_CASTING: &str = "[Unit]\n\
+     Description=A stand-in for the atomos portal: one screen cast of the top left quarter\n\
+     \n\
+     [Service]\n\
+     Type=oneshot\n\
+     Slice=session.slice\n\
+     ExecStart=/usr/bin/busctl --user call de.ts13.atomos.Compositor /de/ts13/atomos/Compositor \
+     de.ts13.atomos.Compositor.ScreenCast RecordArea iiuub 0 0 640 400 false\n\
+     SuccessExitStatus=1\n\
+     StandardOutput=truncate:%t/atomos-portal.said\n\
+     StandardError=inherit\n";
 
 /// The portal's call, as `ada` makes it from a login of hers: in no unit.
 const ASKED: &str = "busctl --user call de.ts13.atomos.Compositor /de/ts13/atomos/Compositor \
@@ -259,6 +276,54 @@ pub(crate) fn only_the_portal_takes_a_picture(
     let before = every_app_stopped(machine, port, key);
 
     the_portal_s_picture_flashes(machine, port, (key, root), &before, pictures);
+    the_portal_s_cast_is_a_node_of_her_pipewire(machine, port, (key, root));
+}
+
+/// The portal's own unit asks for a screen cast (M22.81): answered with a
+/// node of `ada`'s own PipeWire, whose socket the session's unit is given
+/// beside the bus's -- the person's sound and video server took the
+/// compositor's stream into its graph -- and the cast ends as the portal's
+/// stand-in leaves the bus, each said by the compositor naming the caller.
+fn the_portal_s_cast_is_a_node_of_her_pipewire(
+    machine: &Machine,
+    port: u16,
+    (key, root): (&Path, &Path),
+) {
+    let (laid, said) = logged_in_as(
+        "root",
+        port,
+        root,
+        &format!("printf '%s' '{PORTAL_CASTING}' > {}", portal_unit()),
+    );
+    assert!(laid, "the portal's casting unit could not be laid: {said}");
+    let answered = as_ada(
+        port,
+        key,
+        "systemctl --user daemon-reload && systemctl --user start atomos-portal.service; \
+         cat \"$XDG_RUNTIME_DIR/atomos-portal.said\"",
+        "the portal's unit could not ask for a cast",
+    );
+    println!("the portal's cast: {answered}");
+    let node = answered
+        .trim()
+        .strip_prefix("u ")
+        .and_then(|node| node.parse::<u32>().ok())
+        .unwrap_or_else(|| {
+            panic!(
+                "the portal's unit was given no node: {answered}\nthe compositor said:\n{}",
+                compositor::Listing(&compositor_said(port, root, &COMPOSITOR_CAST_NOT_STARTED))
+            )
+        });
+    let node = node.to_string();
+    let started = compositor_entry(machine, (port, root), &COMPOSITOR_CAST_STARTED, |entry| {
+        entry.field(&CAST_NODE) == [node.as_str()] && names_its_caller(entry)
+    });
+    println!("{started:?}");
+    let caller = started.field(&CALLER).concat();
+    let ended = compositor_entry(machine, (port, root), &COMPOSITOR_CAST_ENDED, |entry| {
+        entry.field(&CALLER) == [caller.as_str()] && entry.text.ends_with(" left the bus")
+    });
+    println!("{ended:?}");
 }
 
 /// The portal's own unit asks for its picture, as `ada`, while pictures of

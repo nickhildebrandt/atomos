@@ -110,6 +110,9 @@ atomos-palette = { workspace = true }
 # A privileged call's sender judged by the pidfd its bus hands over
 # (decision 0216): the unit of the person's own manager, still there.
 atomos-peer = { workspace = true }
+# The screen casts' streams, each a video node of the person's PipeWire,
+# through atomos's own client of its native protocol (roadmap M22.81).
+atomos-pipewire = { workspace = true }
 # atomos's own programs, each where its role puts it, from the one
 # table derived from the workspace's manifests (decision 0264).
 atomos-programs = { workspace = true }

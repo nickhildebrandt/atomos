@@ -2,11 +2,12 @@
 
 //! A capture of a session's screen, as a taker without a loop takes it.
 
-use std::sync::mpsc;
+use std::sync::{Arc, mpsc};
 
-use atomos_compositor::capture::{Asked, Delivery, Picture, Taken};
+use atomos_compositor::capture::{Asked, Delivery, Elements, Mailbox, Picture, Taken, Wake};
+use atomos_compositor::desktop::cast::{Cast, CastId};
 use atomos_compositor::paint::View;
-use atomos_compositor::scene::{Content, Element};
+use atomos_compositor::scene::Content;
 use atomos_compositor::session::Screen;
 use atomos_display_scale::Scale;
 use atomos_syscall::event::{PollFd, PollFlags, poll};
@@ -14,7 +15,7 @@ use atomos_syscall::time::Timespec;
 use atomos_testkit::timeout::Timeout;
 use atomos_wayland::geometry::Point;
 
-use super::world::{HEIGHT, WIDTH, World, pixel};
+use super::world::{HEIGHT, WIDTH, World, near, pixel};
 
 /// The tests' one output, [`WIDTH`] x [`HEIGHT`] at scale one, as a
 /// capture of the whole screen draws it.
@@ -83,8 +84,9 @@ pub(crate) fn delivered<S: Screen>(
 
 /// What a capture's `elements` draw, each by what it shows, where, inside
 /// what and how opaque: a texture by its identity and the part of it shown.
-pub(crate) fn drawn_by(elements: &[Element<'_>]) -> Vec<String> {
+pub(crate) fn drawn_by(elements: &Elements<'_>) -> Vec<String> {
     elements
+        .as_slice()
         .iter()
         .map(|element| {
             let content = match element.content {
@@ -99,4 +101,102 @@ pub(crate) fn drawn_by(elements: &[Element<'_>]) -> Vec<String> {
             )
         })
         .collect()
+}
+
+/// The next picture `world`'s session puts in `mailbox` for its cast
+/// `cast`, each read back taken on as the loop takes it on and the clock
+/// moved on to each deadline, at most as long as a thread's answer is
+/// waited for.
+pub(crate) fn next_picture<S: Screen>(
+    world: &mut World<S>,
+    mailbox: &Mailbox,
+    cast: CastId,
+) -> Picture {
+    let start = std::time::Instant::now();
+    let drawn = world.session.cast_pictures(cast);
+    loop {
+        world.pump();
+        world.session.read_back();
+        if let Some(picture) = mailbox.take() {
+            return picture;
+        }
+        let left = Timeout::Answer.duration().saturating_sub(start.elapsed());
+        assert!(
+            !left.is_zero(),
+            "no picture read back, {:?} drawn; the session said {:?}",
+            world.session.cast_pictures(cast),
+            world.session.take_said()
+        );
+        if world.session.cast_pictures(cast) == drawn {
+            // None drawn yet: the session's next deadline reached, the
+            // cast's next picture among them.
+            world.rest();
+            continue;
+        }
+        // Drawn: its read back waited for, as the loop waits for it, on
+        // the read backs' descriptor.
+        let readbacks = world.session.readbacks();
+        let mut asked = [PollFd::new(&readbacks, PollFlags::IN)];
+        poll(&mut asked, Some(&Timespec::from(left))).expect("polled");
+    }
+}
+
+/// Whether every pixel of `picture` is near `pixel`, as read back.
+pub(crate) fn all_near(picture: &Picture, pixel: [u8; 4]) -> bool {
+    picture
+        .pixels
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .all(|read| near(*read, pixel))
+}
+
+/// Whether no pixel of `picture` is near `pixel`, as read back.
+pub(crate) fn none_near(picture: &Picture, pixel: [u8; 4]) -> bool {
+    picture
+        .pixels
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .all(|read| !near(*read, pixel))
+}
+
+/// A cast of `cast` started on `world`'s session, streamed -- as a
+/// consumer linked to its node streams it --, its pictures put in a
+/// mailbox of its own: the cast and the mailbox.
+pub(crate) fn cast_started<S: Screen>(world: &mut World<S>, cast: Cast) -> (CastId, Arc<Mailbox>) {
+    let mailbox = Arc::new(Mailbox::new(Wake::new().expect("an eventfd")));
+    let now = world.now_us();
+    let (cast, _) = world
+        .session
+        .start_cast(cast, false, Some(Arc::clone(&mailbox)), now)
+        .expect("a cast");
+    world.session.stream_cast(cast, true);
+    (cast, mailbox)
+}
+
+/// The pictures `world`'s session puts in `mailbox` for its cast `cast`,
+/// up to the first whose pixel at `at` is `shown` -- what a cast shows as
+/// a change settles, a fade drawn out among them --, at most as long as a
+/// thread's answer is waited for.
+pub(crate) fn pictures_until<S: Screen>(
+    world: &mut World<S>,
+    (mailbox, cast): (&Mailbox, CastId),
+    at: (u32, u32),
+    shown: [u8; 4],
+) -> Vec<Picture> {
+    let start = std::time::Instant::now();
+    let mut pictures = Vec::new();
+    loop {
+        let picture = next_picture(world, mailbox, cast);
+        let reached = pixel_of(&picture, at.0, at.1) == shown;
+        pictures.push(picture);
+        if reached {
+            return pictures;
+        }
+        assert!(
+            start.elapsed() < Timeout::Answer.duration(),
+            "no picture showed {shown:?} at {at:?} in time"
+        );
+    }
 }

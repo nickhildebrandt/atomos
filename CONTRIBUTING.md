@@ -455,7 +455,11 @@ What each row holds beyond the table:
   0393](docs/decisions/0393-atomos-s-own-user-interface-library-replaces-gtk-libadwaita-and-glib.md),
   the owner's F1; [decision
   0061](docs/decisions/0061-the-system-on-partitions-of-its-own.md),
-  amended 2026-12-27; the coordinator's ruling of 2026-12-27, 12:25).
+  amended 2026-12-27; the coordinator's ruling of 2026-12-27, 12:25). A
+  crate above lays its type over a kind, as `atomos-syscall`'s
+  `SharedMapping` does over the shared kind's areas for the memory
+  PipeWire's graph shares with a node, of a file sealed against shrinking
+  and within its size (roadmap M22.81).
 - **`atomos-pam`** (`src/raw/`, PAM-1 to PAM-6): Linux-PAM, the login
   daemon's binding (desktop-quality DQ-12), beside `atomos-syscall` rather
   than in it, so that the login daemon alone links libpam ([decision

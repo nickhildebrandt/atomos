@@ -409,3 +409,116 @@ before.
   "rare": two ways of one act, and the rare one still freezes every
   client's frame while it runs; a native fence's descriptor where the
   driver has it: a second way, and none on the machines the tests run on.
+
+## Amended 2026-12-27: the screen cast (M22.81, block screencast2)
+
+**The interface.** `de.ts13.atomos.Compositor.ScreenCast`, judged as the
+screenshot is (points 2 to 4): `RecordWindow(u window, b cursor)`,
+`RecordOutput(s output, b cursor)` and `RecordArea(i x, i y, u width, u
+height, b cursor)`, each answering `(u node)` -- the id of a video node of
+the person's PipeWire the compositor produces, once it is in the graph --
+and `Stop(u node)`, which ends a stream of the caller's own and needs no
+judgment. A window is named by the number the shell knows it by; an area
+lies wholly on the screen, as the screenshot's. Mutter's
+`org.gnome.Mutter.ScreenCast` makes a session, a stream in it and starts
+the session, and says the node by a signal of the stream's object: four
+calls and two objects a stream. Here one call makes the stream and its
+answer is the node; the portal's session is the portal's (M22.42). Once its
+node was answered, a stream's end is told to its caller alone by the
+signal `Stopped(u node, s reason)`, the reason a named value: `gone` (what
+it showed is gone: its window closed, its output unplugged), `locked` (the
+session locked), `stopped` (the caller stopped it, the person through the
+portal) or `failed` (the daemon ended it, or went); a stream that ends
+before its node was answered is refused its call instead, and a caller
+that left the bus is told nothing (the coordinator's ruling (a) of
+2026-12-28 on the block's second review). Mutter says a session's end by
+`Session.Closed` with no reason; the portal needs the reason to word the
+end of the share (`org.freedesktop.portal.Session::Closed`, 47-capturepicker).
+
+**The stream.** A node of `atomos-pipewire`'s producer (decision 0332,
+amended 2026-12-27) on a connection of its own, on the compositor's thread
+of the streams: making a node waits for the daemon, and the graph wakes a
+node at its own pace, neither of which the compositor's thread waits for
+(R22.45). The person's PipeWire socket is bound into the session's unit
+beside the bus's, read-only, `-/run/user/<uid>/pipewire-0` at
+`/run/atomos-desktop/pipewire-0`, and judged the person's before it is
+connected to, as the bus's is. Each picture is drawn anew for the cast --
+a window cast its window and its popups alone, wherever it is; an output's
+or an area's what the screen shows there -- compared with the last by a
+scene of its own, and drawn only where it changed, at most one a refresh
+of the primary output, and only while a consumer streams the node --
+linked to it, the graph running it, not paused -- as Mutter records only
+while its stream is `STREAMING` (`on_stream_state_changed`): the streams'
+thread tells the compositor as a stream starts or stops streaming, and a
+cast starting to stream draws its next picture whole, so that the first
+consumer linked gets one; read back as every capture is (amended
+2026-12-24) and put in the stream's mailbox, the newest alone. What the screen hides
+from the person's seat it hides from a stream: a cast is a capture, refused
+as one while the session is away from its seat, locked or shows a question
+of the protected dialog (`AccessDenied` for the last two, M22.83), never
+put off; a running cast ends as the session locks, its mailbox emptied and
+a picture read back after the lock dropped (the security list's L13); and
+every surface of a trusted role is left out of its pictures, its area drawn
+as the background beneath, as in every capture (M22.83). A cast wider or
+higher than 16,384 pixels (`atomos_pipewire::stream::MOST_SIDE`) is
+refused (`LimitsExceeded`): a client can make its window that large with a
+subsurface far off it. So is a cast of more pixels than the largest output
+shows, and never fewer than a 4K UHD screen's 3840 x 2160
+(`capture::LEAST_PIXEL_BUDGET`; the coordinator's ruling of 2026-12-27 on
+the block's review): each picture is drawn and read back at each change, so
+what one client's window may make the compositor draw and copy is held to
+what a screen of the seat shows. A consumer slower than the pictures drops
+them; none holds the compositor. A stream ends once its
+caller stops it or leaves the bus (`NameOwnerChanged`, a match rule added
+at its first stream, then the bus asked whether it is still there, as
+GLib's `g_bus_watch_name` does: one that left before the rule was added
+is said by no signal; the rule taken off again, `RemoveMatch`, once the
+caller's last stream ended), its window or output goes, the daemon ends it, or
+its node is not in the graph within half the caller's patience
+(`JUDGED_WITHIN`); each start and end is a journal line naming the caller.
+
+**What a cast shows is seen** (rulebook R22.29): Mutter keeps a window it
+streams from its obscured state (`meta_window_actor_is_streaming`, read by
+`meta_surface_actor_wayland_is_view_primary`). Here every surface a cast
+shows -- a window cast's whole window, an output's or an area's surfaces
+seen there, reckoned as the occlusion reckons an output -- has its frame
+callbacks answered and its window not suspended, also with every monitor
+dark, when the casts' own clock answers the callbacks at the primary
+output's refresh (`Desktop::is_cast`). Once the last cast showing it ends
+it is seen only as the screen sees it, and suspended after Mutter's delay.
+Mutter issue #3663 ("Compositor-side frame throttling on window being
+obscured breaks browser Screen Capture API usage", closed 2025-01-29, read
+through GitLab's API on 2026-12-27) is a browser capturing its own tab
+inside itself, which a compositor's stream does not see; it notes that a
+compositor's window cast works, as it does here.
+
+**The indicator** (R22.37): while any cast runs, every output shows a mark
+of libadwaita's red above every window, which no program can draw over.
+Its time and its click-to-stop (M22.81) belong in the top bar, which is
+GTK; they come with the bar's move onto atomos's own UI library, which no
+new GTK view precedes (the coordinator, 2026-12-26 16:05).
+
+**Not yet:** DMA-BUF buffers and their modifiers -- every stream is in
+shared memory, read back as the screenshot is --; the pointer as metadata
+-- it is drawn where asked --; a window's resize or a monitor's change of
+scale renegotiated (a stream keeps the size it started with); a window
+cast of a window on another workspace or minimised, which the screen
+uploads nothing of and so streams as it last showed; HDR; frames handed to
+a consumer in a booted guest (47-capturepicker, with the portal's picker);
+and who may consume a cast. A cast's node is an ordinary `Video/Source` on
+the person's `pipewire-0`, which any client of that socket may link to
+today, as any node of the person's graph: the restriction -- no cast node
+seen by, nor linked to, a client of the restricted socket, a QEMU claim
+with it -- is block 08-pipewireaccess's, roadmap M22.44's (the
+coordinator's ruling (a) of 2026-12-27 on the block's review). Each cast
+node carries what that block knows it by: `media.class` `Video/Source`,
+`media.role` `Screen`, and its name `atomos-cast-<n>`. Three limits of the
+streams themselves: one thread serves every stream, so a node being made
+-- up to twice `ANSWERED_WITHIN`, 6 s each -- holds every other stream's
+cycle that long; a second consumer linked to a node hands it buffers anew
+(`PortUseBuffers`), which take the place of the first consumer's and of
+what each of them holds, so a buffer one consumer still holds may be
+written for the other (decision 0332, block 03-pipewirestream); and a
+window mapped while every monitor is dark is not counted as cast until a
+frame of the screen runs, so it is suspended while an output's or an
+area's cast streams it. Each stays in M22.81's row.

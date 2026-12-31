@@ -66,5 +66,6 @@ pub mod session;
 pub mod shell;
 pub mod starting;
 pub mod statistics;
+pub mod streams;
 pub mod time;
 pub mod timing;

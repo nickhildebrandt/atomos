@@ -102,10 +102,12 @@ opens, and **the browser** it opens in, offline.
   `atomos-compositor` in it, as the person. logind starts the person's own
   service manager beside the session, and the session bus in it. The
   baseline hides the person's runtime directory, `/run/user/<uid>`, from
-  the session; of it, the session has the bus's socket alone, bound in
-  read-only at `/run/atomos-desktop/bus` by the account's id
-  (`BindReadOnlyPaths=`), which the compositor's privileged interfaces are
-  served on (decision 0219). Of the person's home, which the baseline
+  the session; of it, the session has the bus's socket and PipeWire's
+  alone, bound in read-only at `/run/atomos-desktop/bus` and
+  `/run/atomos-desktop/pipewire-0` by the account's id
+  (`BindReadOnlyPaths=`): the compositor's privileged interfaces are
+  served on the bus, and its screen casts stream to PipeWire (decision
+  0219). Of the person's home, which the baseline
   hides too, the session has one directory alone, writable: the
   compositor's state, `~/.local/state/atomos-compositor`, bound in at
   `/run/atomos-desktop/state/atomos-compositor` and named on its command

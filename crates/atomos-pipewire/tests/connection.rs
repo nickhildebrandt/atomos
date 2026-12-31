@@ -13,6 +13,7 @@ use std::fs::File;
 use std::os::fd::AsFd;
 use std::time::Duration;
 
+use atomos_pipewire::client_node::ClientNodeMethod;
 use atomos_pipewire::connection::{Connection, Error, MOST_DESCRIPTORS};
 use atomos_pipewire::message::Footer;
 use atomos_pipewire::permissions::{Permission, Permissions, Target};
@@ -780,6 +781,81 @@ fn a_name_that_is_no_one_name_in_the_directory_is_refused_before_a_connection() 
     );
 }
 
+/// Verifies: REQ-PIPEWIRE-14. Technique: fault-injection -- a daemon that
+/// refuses the node, a node the daemon took away, and one asked of a
+/// daemon closed already. Oracle: specification.
+#[test]
+fn a_client_node_refused_taken_away_or_asked_too_late_is_the_call_s_error() {
+    let fake = Fake::serve(|peer| {
+        peer.welcome(&[]);
+        // Refused, as a daemon without the factory answers (`impl-core.c`),
+        // and its id given back.
+        let create = peer.message();
+        assert_eq!((create.id, create.opcode), (0, 6));
+        let sync = peer.method(0, 2);
+        peer.send(&refusal_of(
+            3,
+            create.sequence,
+            -2,
+            "unknown factory client-node",
+        ));
+        peer.send(&event(0, 4, vec![Value::Int(3)]));
+        peer.send(&event(0, 1, sync));
+        // Made, then taken away.
+        assert_eq!(peer.method(0, 6)[4], Value::Int(3), "3 given back");
+        peer.synchronise(Footer::default());
+        let sync = peer.method(0, 2);
+        peer.send(&event(0, 4, vec![Value::Int(3)]));
+        peer.send(&event(0, 1, sync));
+        assert!(peer.closed());
+    });
+    let mut connection = fake.opened();
+    let refused = connection.create_client_node(&Properties::new(), ANSWER);
+    assert!(
+        matches!(&refused, Err(Error::Refused { refusal }) if refusal.result == -2 && refusal.id == 3),
+        "{refused:?}"
+    );
+    let node = connection
+        .create_client_node(&Properties::new(), ANSWER)
+        .expect("made");
+    connection.roundtrip(ANSWER).expect("synchronised");
+    let gone = connection.send_client_node(&node, &ClientNodeMethod::SetActive(true), ANSWER);
+    assert!(matches!(gone, Err(Error::Gone { global: 3 })), "{gone:?}");
+    drop(connection);
+    fake.ended();
+    // Asked of a daemon closed already: the write finds it.
+    let fake = Fake::serve(|peer| peer.welcome(&[]));
+    let mut connection = fake.opened();
+    fake.ended();
+    let closed = connection.create_client_node(&Properties::new(), ANSWER);
+    assert!(matches!(closed, Err(Error::Closed)), "{closed:?}");
+}
+
+/// Verifies: REQ-PIPEWIRE-8, REQ-PIPEWIRE-14. Technique: boundary -- a
+/// memory naming the descriptor one past those its message carried.
+/// Oracle: specification.
+#[test]
+fn memory_whose_descriptor_is_not_among_those_its_message_carried_ends_the_connection() {
+    let fake = Fake::serve(|peer| {
+        peer.welcome(&[]);
+        let null = File::open("/dev/null").expect("a file every Linux has");
+        let mut memory = event(
+            0,
+            6,
+            vec![Value::Int(1), Value::Id(1), Value::Fd(1), Value::Int(0)],
+        );
+        memory.descriptors = 1;
+        peer.method(0, 2);
+        peer.send_with(&memory, &[null.as_fd()]);
+        assert!(peer.closed());
+    });
+    let mut connection = fake.opened();
+    let broken = connection.roundtrip(ANSWER);
+    assert!(matches!(broken, Err(Error::Descriptors)), "{broken:?}");
+    drop(connection);
+    fake.ended();
+}
+
 /// Verifies: REQ-PIPEWIRE-5, REQ-PIPEWIRE-6. Technique: state-transition. Oracle: specification.
 #[test]
 fn a_bind_the_daemon_refuses_is_the_call_s_error_and_its_id_given_out_once_given_back() {
@@ -1073,6 +1149,45 @@ fn a_bind_not_written_in_time_leaves_its_id_free_for_the_next() {
     told.send(filled).expect("the fake waits");
     let client = connection.bind_client(36, ANSWER).expect("bound");
     assert_eq!(client.global(), 36);
+    drop(connection);
+    fake.ended();
+}
+
+/// Verifies: REQ-PIPEWIRE-8. Technique: boundary. Oracle: specification.
+#[test]
+fn a_message_read_whole_is_handed_on_past_the_deadline_after_one_passed_over() {
+    let fake = Fake::serve(|peer| {
+        peer.welcome(&graph());
+        // The sync's end, an event of an object the client never bound and
+        // a global, in one write: the client reads them in one read, and
+        // the socket has nothing more to say of them.
+        let sync = peer.method(0, 2);
+        let mut bytes = event(0, 1, vec![Value::Int(0), sync[1].clone()])
+            .encode()
+            .expect("short");
+        bytes.extend(event(99, 1, vec![Value::Int(40)]).encode().expect("short"));
+        bytes.extend(
+            global(40, "PipeWire:Interface:Node", &[])
+                .encode()
+                .expect("short"),
+        );
+        peer.send_bytes(&bytes);
+        assert!(peer.closed());
+    });
+    let mut connection = fake.opened();
+    while connection
+        .receive(Duration::ZERO)
+        .expect("received")
+        .is_some()
+    {}
+    connection.roundtrip(ANSWER).expect("synchronised");
+    // No time to wait: what was read is taken in all the same, past the
+    // one passed over.
+    let event = connection.receive(Duration::ZERO).expect("received");
+    assert!(
+        matches!(event, Some(Event::Global(ref global)) if global.id == 40),
+        "{event:?}"
+    );
     drop(connection);
     fake.ended();
 }

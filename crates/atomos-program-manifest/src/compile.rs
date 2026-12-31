@@ -50,7 +50,7 @@ impl Walls<'_> {
         if let Some(session) = &self.program.session {
             lines.extend(session.confined());
         }
-        if let Some(bus) = &self.program.person_bus {
+        if let Some(bus) = &self.program.person_sockets {
             lines.push(bus.binding());
         }
         if let Some(console) = self.program.console {
@@ -373,7 +373,7 @@ impl Walls<'_> {
             || !program.directories.runtime.is_empty()
             || program.persons_own.is_some()
             || program.session.is_some()
-            || program.person_bus.is_some()
+            || program.person_sockets.is_some()
             || program.exception == Some(Exception::OwnHome);
         writes.then_some(
             "it opens files beneath a directory with openat2(2), which RestrictSUIDSGID= answers \
