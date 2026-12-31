@@ -11,6 +11,7 @@
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
+use atomos_archive::name::Refusal as NameRefusal;
 use atomos_archive::tar::{Format, Header, Kind, Writer};
 use atomos_archive_encoder::{Encoder, Encoding};
 use atomos_archive_methods::Gzip;
@@ -429,17 +430,20 @@ fn a_crate_that_would_lay_a_file_outside_its_folder_is_refused_by_why() {
     );
     let error = unpacked_bytes(b"not gzip").expect_err("no gzip");
     assert!(matches!(error, Unpacked::Unreadable(_)));
-    for outside in [
-        "b-1.0.0/src/lib.rs",
-        "a-1.0.0/../x",
-        "a-1.0.0//x",
-        "a-1.0.0",
-        "/a-1.0.0/x",
-        "../a-1.0.0/x",
+    // Each refused by the one checked name of an archive's member, saying
+    // why.
+    for (outside, why) in [
+        ("b-1.0.0/src/lib.rs", NameRefusal::Outside),
+        ("a-1.0.0/../x", NameRefusal::Parent),
+        ("a-1.0.0//x", NameRefusal::NonCanonical),
+        ("a-1.0.0/./x", NameRefusal::NonCanonical),
+        ("a-1.0.0", NameRefusal::Empty),
+        ("/a-1.0.0/x", NameRefusal::Absolute),
+        ("../a-1.0.0/x", NameRefusal::Parent),
     ] {
         let error = unpacked_a(&[Packed::File(outside, b"")]).expect_err(outside);
         assert!(
-            matches!(&error, Unpacked::Outside { name, outer } if name == outside && outer == "a-1.0.0"),
+            matches!(&error, Unpacked::Outside { name, outer, refusal } if name == outside && outer == "a-1.0.0" && *refusal == why),
             "{outside}: {}",
             atomos_error::said(&error)
         );

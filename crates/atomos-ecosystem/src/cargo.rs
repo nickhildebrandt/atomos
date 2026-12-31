@@ -33,6 +33,7 @@
 
 use std::collections::BTreeMap;
 
+use atomos_archive::name::{Bounds as NameBounds, Form, Name, Refusal as NameRefusal};
 use atomos_archive::tar::Kind;
 use atomos_archive_decoder::{Bounds, Decoder, PRESET_MEMORY};
 use atomos_archive_methods::Gzip;
@@ -235,13 +236,18 @@ pub enum Unpacked {
     /// A member's name is not UTF-8.
     #[error("a name in it is not UTF-8")]
     NameNotText,
-    /// A member is not below the crate's folder, or would leave it.
+    /// A member is not below the crate's folder, or would leave it, by the
+    /// one checked name of an archive's member
+    /// ([`atomos_archive::name::Name::read_below_top`]).
     #[error("{name:?} is no path below {outer}")]
     Outside {
         /// The member.
         name: String,
         /// The crate's folder.
         outer: String,
+        /// Why its name is none below the folder.
+        #[source]
+        refusal: NameRefusal,
     },
     /// A member below a symbolic link the crate itself laid: written, it
     /// would land wherever the link points.
@@ -343,6 +349,17 @@ fn unpacked_within(
         });
     }
     let outer = folder(name, version);
+    let outside = |name: &str, refusal| Unpacked::Outside {
+        name: name.to_owned(),
+        outer: outer.clone(),
+        refusal,
+    };
+    // The folder every member lies in, named before any member is read, as
+    // a release's one top directory is by the one checked name.
+    let mut top = Some(
+        Name::read(outer.as_bytes(), Form::Canonical, NameBounds::default())
+            .map_err(|refusal| outside(&outer, refusal))?,
+    );
     // Its members to their bound, and a mebibyte for the tar's own records;
     // a crate that decodes past them is refused, never cut short.
     let bounds = Bounds {
@@ -358,18 +375,13 @@ fn unpacked_within(
         .map_err(|why| Unpacked::Unreadable(Box::new(why)))?
     {
         let name = String::from_utf8(member.name.clone()).map_err(|_| Unpacked::NameNotText)?;
-        let trimmed = name.trim_end_matches('/');
-        if trimmed == outer && member.kind == Kind::Directory {
+        let below = below_folder(&member.name, member.kind, &mut top)
+            .map_err(|refusal| outside(&name, refusal))?;
+        let Some(below) = below else {
             continue;
-        }
-        let path = trimmed
-            .strip_prefix(&outer)
-            .and_then(|path| path.strip_prefix('/'))
-            .filter(|path| path.split('/').all(|part| !["", ".", ".."].contains(&part)))
-            .ok_or_else(|| Unpacked::Outside {
-                name: name.clone(),
-                outer: outer.clone(),
-            })?;
+        };
+        // Text, as the whole name is.
+        let path = below.to_string();
         if path == atomos_cargo::vendored::CHECKSUM_FILE {
             return Err(Unpacked::Checksum(name));
         }
@@ -392,7 +404,7 @@ fn unpacked_within(
             Kind::Symlink => {
                 let target = String::from_utf8(member.link.clone())
                     .map_err(|_| Unpacked::LinkNotText { name: name.clone() })?;
-                if !within(path, &target) {
+                if !within(&path, &target) {
                     return Err(Unpacked::Leaving { name, target });
                 }
                 (0o777, Content::Symlink(target))
@@ -407,6 +419,29 @@ fn unpacked_within(
         Content::File(atomos_cargo::vendored::checksum_file(checksum)),
     )?;
     Ok(laid.members.into_values().collect())
+}
+
+/// The name of a crate's member, `raw`, of kind `kind`, below the crate's
+/// folder `top`, by the one checked name of an archive's member
+/// ([`Name::read_below_top`]): none for the folder itself.
+///
+/// # Errors
+///
+/// The [`NameRefusal`] of a name outside the folder or that climbs out of
+/// it, absolute, holding a zero byte, an empty or `.` component, or past
+/// Linux's bounds; and [`NameRefusal::Empty`] for the folder's own name on
+/// a member that is no folder, which names nothing below it.
+fn below_folder(
+    raw: &[u8],
+    kind: Kind,
+    top: &mut Option<Name>,
+) -> Result<Option<Name>, NameRefusal> {
+    let below = Name::read_below_top(raw, top)?;
+    match (below.is_root(), kind) {
+        (false, _) => Ok(Some(below)),
+        (true, Kind::Directory) => Ok(None),
+        (true, _) => Err(NameRefusal::Empty),
+    }
 }
 
 /// Whether a link at `path`, below a crate's folder, pointing at `target`
@@ -515,12 +550,54 @@ impl Laid {
 mod tests {
     use std::io::Write as _;
 
-    use atomos_archive::tar::{Format, Header, Writer};
+    use atomos_archive::name::{Bounds, Form, Name, Refusal as NameRefusal};
+    use atomos_archive::tar::{Format, Header, Kind, Writer};
     use atomos_archive_encoder::{Encoder, Encoding};
     use atomos_archive_methods::Gzip;
 
-    use super::{Unpacked, published, sha256, unpacked_within, within};
+    use super::{Unpacked, below_folder, published, sha256, unpacked_within, within};
     use crate::Refusal;
+
+    /// Verifies: REQ-ECOSYSTEM-11. Technique: partition -- a member's name
+    /// below the crate's folder, the folder's own as a folder and as a file,
+    /// and each way a name is none below it: a zero byte in it, another
+    /// folder, a climb, an empty or `.` component, an absolute name, and one
+    /// past Linux's bounds. Oracle: specification -- decision 0135 §7: a
+    /// member's name is read by the one checked name of an archive's
+    /// member, which refuses a zero byte, a `..` and an absolute name.
+    #[test]
+    fn a_member_s_name_is_read_below_the_crate_s_folder_by_the_one_checked_name() {
+        let folder =
+            || Some(Name::read(b"a-1.0.0", Form::Canonical, Bounds::default()).expect("a folder"));
+        let below = below_folder(b"a-1.0.0/src/lib.rs", Kind::Regular, &mut folder())
+            .expect("below")
+            .expect("a member");
+        assert_eq!(below.to_string(), "src/lib.rs");
+        assert_eq!(
+            below_folder(b"a-1.0.0/", Kind::Directory, &mut folder()),
+            Ok(None)
+        );
+        let long = format!("a-1.0.0/{}", "x".repeat(4096));
+        for (raw, why) in [
+            (&b"a-1.0.0/src/lib.rs\0../../x"[..], NameRefusal::Nul),
+            (b"a-1.0.0/x\0", NameRefusal::Nul),
+            (b"a-1.0.0", NameRefusal::Empty),
+            (b"b-1.0.0/x", NameRefusal::Outside),
+            (b"a-1.0.0/../x", NameRefusal::Parent),
+            (b"a-1.0.0/src/../../x", NameRefusal::Parent),
+            (b"a-1.0.0//x", NameRefusal::NonCanonical),
+            (b"a-1.0.0/./x", NameRefusal::NonCanonical),
+            (b"/a-1.0.0/x", NameRefusal::Absolute),
+            (long.as_bytes(), NameRefusal::TooLong),
+        ] {
+            assert_eq!(
+                below_folder(raw, Kind::Regular, &mut folder()),
+                Err(why),
+                "{}",
+                String::from_utf8_lossy(raw)
+            );
+        }
+    }
 
     /// Verifies: REQ-ECOSYSTEM-11. Technique: boundary -- a crate of two
     /// files of three bytes, unpacked within six bytes and within five.
