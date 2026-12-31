@@ -3,7 +3,7 @@
 //! What invalidates a kept test image, worked out rather than typed.
 //!
 //! `atomos test` keeps the image a test boots in the cache, named by the
-//! image it is made from and the test daemon (Q-184) -- and by the code
+//! image it is made from and the whole test fitting (Q-184) -- and by the code
 //! that fits it for a test, this crate's, so that a change to that code is
 //! a test image made again, never one of the old code served (§13). So the
 //! epoch is worked out here, as the engine's and the modules' are
@@ -28,7 +28,7 @@ fn main() {
     let generated = format!(
         "{}\
          /// What a kept test image is named by besides the image it is made\n\
-         /// from and the test daemon: the code that fits it for a test.\n\
+         /// from and its test fitting: the code that fits it for a test.\n\
          pub(crate) const TESTED: [u8; 32] = {};\n",
         derived.comments("TESTED"),
         atomos_epoch::literal(&derived.epoch)
