@@ -14,8 +14,15 @@
 //!   into a Pike machine; neither backtracks, and every step either takes is
 //!   granted by the caller ([`Steps`]); a search goes on across a stream's
 //!   segments ([`Stream`]).
+//! - [`held`]: the fast runner, regex-automata's lazy DFAs of a
+//!   [`query`], forwards and backwards, for a person's own text held in
+//!   memory alone -- never a stream, never a foreign pattern -- where it
+//!   reads faster than the stepped runner (decision 0425 as amended
+//!   2026-12-31, measurement 0587).
 //! - The dialects, each read into the one program form ([`Expression`]):
-//!   [`pcre`], as Suricata's and CRS's rules write it.
+//!   [`pcre`], as Suricata's and CRS's rules write it; [`query`], as a
+//!   person types it into a find bar, a literal or regex's grammar with
+//!   its case (decision 0453).
 //!
 //! ```
 //! use atomos_patterns::{Limits, Program, Searched, pcre};
@@ -40,7 +47,9 @@ pub use crate::literals::{Case, Literal, Literals, Occurrence, Scan, Seen};
 pub use crate::program::{Cache, Captures, Expression, Limits, Program, Searched, Stream};
 pub use crate::steps::Steps;
 
+pub mod held;
 pub mod pcre;
+pub mod query;
 
 mod error;
 mod literals;
