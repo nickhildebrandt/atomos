@@ -1545,6 +1545,67 @@ fn a_ported_crate_attributed_and_licensed_passes_the_rule() {
     );
 }
 
+/// Verifies: REQ-DEP-298. Technique: scenario. Oracle: specification (the
+/// coordinator's ruling of 2026-12-31 under D-20261223-0532, and
+/// CONTRIBUTING §11: each licence a member is under has its text in
+/// `LICENSES/`) -- the graph passes and names the crate, and the text's
+/// absence is its one finding.
+/// A library of the atomos Shell under the Library GPL of GNU's code it
+/// adopts, attributed, its origin declaring that code's upstream under it,
+/// passes with the licence's text, and is found without it.
+#[test]
+fn a_crate_of_the_shell_under_the_library_gpl_passes_with_its_text() {
+    let repository = Repository::new();
+    repository.write(
+        "Cargo.toml",
+        &root(
+            "\"crates/atomos-alpha\", \"crates/atomos-aosh-alpha\", \"crates/atomos-cli\"",
+            "",
+        ),
+    );
+    repository.write(
+        "CONTRIBUTING.md",
+        "# Contributing\n\n## §5 Workspace\n\n| Crate | Responsibility |\n| --- | --- |\n| `atomos-alpha` | The library. |\n| `atomos-aosh-alpha` | The Shell's reader of options. |\n| `atomos-cli` | The program. |\n\n## §6 Next\n",
+    );
+    repository.write(
+        "crates/atomos-aosh-alpha/Cargo.toml",
+        "[package]\nname = \"atomos-aosh-alpha\"\nedition.workspace = true\nlicense = \"LGPL-2.0-or-later\"\npublish.workspace = true\nversion.workspace = true\n\n[package.metadata.atomos.origin]\nkind = \"adopted\"\n\n[[package.metadata.atomos.origin.upstream]]\nchecksum = \"78fc28619c8989d5a51b5e9d2aa50debdfbb0ede0659b117f31a1bf800072f51\"\nfollows = \"1.1.7\"\nlicence = \"LGPL-2.0-or-later\"\nname = \"getopt\"\nsource = \"crates.io\"\nversion = \"1.1.6\"\n",
+    );
+    repository.write("crates/atomos-aosh-alpha/src/lib.rs", "");
+    repository.write(
+        "crates/atomos-aosh-alpha/ATTRIBUTION.md",
+        "# What it adopts\n",
+    );
+    repository.write("LICENSES/LGPL-2.0-or-later.txt", "the licence\n");
+    repository.lock(".");
+    repository.git(&["add", "."]);
+    let cargo = repository.cargo(&[]);
+    let graph = || {
+        judged(&repository, |root, log| {
+            deps::graph(root, &Program::new(&cargo), log)
+        })
+    };
+    let passed = graph();
+    assert_eq!(passed.outcome, Outcome::Passed, "{}", passed.log);
+    assert!(
+        passed.log.contains(
+            "1 crate(s) of the atomos Shell licensed LGPL-2.0-or-later, the licence of code each adopts (atomos-aosh-alpha)"
+        ),
+        "{}",
+        passed.log
+    );
+    repository.git(&["rm", "-q", "--cached", "LICENSES/LGPL-2.0-or-later.txt"]);
+    let untexted = graph();
+    assert_eq!(
+        untexted.failed,
+        [
+            "LICENSES/LGPL-2.0-or-later.txt is missing, and 1 crate(s) or program(s) are under it: atomos-aosh-alpha (§11)"
+        ],
+        "{}",
+        untexted.log
+    );
+}
+
 /// A shared part's manifest: `atomos-alpha` offered under MIT beside
 /// Apache-2.0, adopted from rustix's release under `licence`.
 fn shared(licence: &str) -> String {

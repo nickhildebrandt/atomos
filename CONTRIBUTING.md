@@ -13797,29 +13797,33 @@ program's module.
 Every licence is classed by how far its terms reach into the program it is
 part of, in one table -- `atomos-ci`'s `deps::licences`, which
 `deny.toml`'s list is word for word, and which excepts no crate but the
-atomos Shell's, each by name for GPL-2.0-only alone (below):
+atomos Shell's, each by name for GPL-2.0-only alone; a crate of the Shell's
+under the licence of code it adopts needs none, that licence being on the
+list (below):
 
 | Class | What it asks of the program | Licences |
 | --- | --- | --- |
 | permissive | its notice kept | 0BSD, Apache-2.0 (with or without the LLVM exception), BSD-2-Clause, BSD-3-Clause, BSL-1.0, bzip2-1.0.6, CC-BY-4.0, CC0-1.0, ISC, MIT, MIT-0, NCSA, Unicode-3.0, Unicode-DFS-2016, Unlicense, Zlib |
-| weak copyleft | the source of its own files or library, and, linked statically, what relinking it takes; the program keeps its licence | CDDL-1.0, EPL-2.0, LGPL-2.1 and LGPL-3.0 (`-only`, `-or-later`), MPL-2.0 |
+| weak copyleft | the source of its own files or library, and, linked statically, what relinking it takes; the program keeps its licence | CDDL-1.0, EPL-2.0, LGPL-2.0, LGPL-2.1 and LGPL-3.0 (`-only`, `-or-later`), MPL-2.0 |
 | strong copyleft | the program as a whole is conveyed under it, with its corresponding source | AGPL-3.0 and GPL-3.0 (`-only`, `-or-later`), GPL-2.0-or-later, CC-BY-SA-4.0 (whose ShareAlike reaches every adaptation, and which joins the GPL, version 3, alone) |
 | incompatible | none can carry it | GPL-2.0-only and CC-BY-SA-3.0: neither Apache-2.0 nor the GPL, version 3, can be joined with them |
 
 The table says too whether the GPL, version 2, takes each licence in, as
 the Free Software Foundation's list says: of the permissive ones all but
 Apache-2.0, whose patent terms it does not have, and CC-BY-4.0; of the
-others the LGPL of version 2.1, MPL-2.0, whose secondary licences name it,
-and the GPL of version 2 itself. Apache-2.0 with the LLVM exception is
-not counted among them: the list does not name it, and the exception's
-own words set a section of the licence aside for software combined with
-the GPL, version 2, only "if a court of competent jurisdiction determines
-that the patent provision (Section 3), the indemnity provision (Section 9)
-or other Section of the License conflicts with the conditions of the
-GPLv2" -- whether it does is unclear, and an unclear case is left out
-(D-20261230-0011-3; the coordinator, 2026-12-30). A package that offers
-MIT beside it, as rustix does, is taken by MIT. A shared part's graph is
-held to it (below).
+others the GNU Library GPL, version 2 (LGPL-2.0), and the Lesser GPL,
+version 2.1 -- each by its section 3, which lets a copy be put under the
+ordinary GPL, version 2 or any later version --, MPL-2.0, whose secondary
+licences name it, and the GPL of version 2 itself. Apache-2.0 with the LLVM
+exception is not counted among them: the list does not name it, and the
+exception's own words set a section of the licence aside for software
+combined with the GPL, version 2, only "if a court of competent
+jurisdiction determines that the patent provision (Section 3), the
+indemnity provision (Section 9) or other Section of the License conflicts
+with the conditions of the GPLv2" -- whether it does is unclear, and an
+unclear case is left out (D-20261230-0011-3; the coordinator, 2026-12-30).
+A package that offers MIT beside it, as rustix does, is taken by MIT. A
+shared part's graph is held to it (below).
 
 A licence missing from the table is added with its class, whether the GPL,
 version 3, takes it in (the Free Software Foundation's list of
@@ -14013,17 +14017,32 @@ licence.
 
 ### The atomos Shell's licence boundary
 
-**The atomos Shell, aosh, is GPL-2.0-only**, fish's licence, which it
-keeps (the owner, 2026-12-23, D-20261223-0532; roadmap M24.47): its crates,
+**The atomos Shell, aosh, is GPL-2.0-only**, fish's licence, which it keeps
+(the owner, 2026-12-23, D-20261223-0532; roadmap M24.47): its crates,
 `atomos-aosh` and every `atomos-aosh-<part>`, and they alone, are licensed
 `GPL-2.0-only`, each excepted for that licence by name in `deny.toml`, and
-no other crate of either graph may be. GPL-2.0-only joins no Apache-2.0
-code -- the GPL, version 2, takes in no licence with Apache-2.0's patent
-terms -- so the boundary is closed but for the shared parts (the owner,
-2026-12-30, D-20261230-0011-4, which amends D-20261223-0532) and, for the
-Shell's tests alone, atomos's test parts (the coordinator's ruling of
-2026-12-30 03:40, D-20261230-0340, which amends D-20261223-0532 for
-development edges):
+no other crate of either graph may be. The one other licence a crate of the
+Shell's may have is that of code it adopts, where that licence is weak
+copyleft the GPL, version 2, takes in -- the licence table's column
+`joins_gpl2` --, stated by its manifest, with its `ATTRIBUTION.md`, for a
+library alone, never a program's crate, and only where an upstream its
+origin declares (C-ORIGIN-1) is under that same licence, the code it adopts
+(the coordinator's ruling of 2026-12-31, under D-20261223-0532):
+`atomos-aosh-wgetopt` follows fish's `wgetopt`, a Rust rewrite of GNU
+getopt whose notice it keeps word for word, declares GNU getopt's code as
+an upstream under that code's licence, and keeps it, the GNU Library
+General Public License, version 2 or any later version
+(`LGPL-2.0-or-later`, its text `LICENSES/LGPL-2.0-or-later.txt`), without
+taking that licence's one-way change to the GPL (its section 3). By that
+same section the GPL, version 2, takes the crate in, so the Shell's program
+is conveyed under GPL-2.0-only as before; and the crate needs no exception
+in `deny.toml`, its licence being on the list. GPL-2.0-only joins no
+Apache-2.0 code -- the GPL, version 2, takes in no licence with
+Apache-2.0's patent terms -- so the boundary is closed but for the shared
+parts (the owner, 2026-12-30, D-20261230-0011-4, which amends
+D-20261223-0532) and, for the Shell's tests alone, atomos's test parts (the
+coordinator's ruling of 2026-12-30 03:40, D-20261230-0340, which amends
+D-20261223-0532 for development edges):
 
 - **No crate of atomos links one of the Shell's, and the Shell links of
   atomos's only its shared parts** ("A shared part offered under MIT as
@@ -14040,11 +14059,11 @@ development edges):
   reads `ci/release-identity.ere` -- or across a process.
 - **What the Shell links from crates.io has an alternative its licence
   takes in**: one of the permissive licences but Apache-2.0 and CC-BY-4.0,
-  LGPL-2.1 (`-only`, `-or-later`), MPL-2.0, GPL-2.0 (`-only`,
+  LGPL-2.0 and LGPL-2.1 (`-only`, `-or-later`), MPL-2.0, GPL-2.0 (`-only`,
   `-or-later`) -- the licence table's column `joins_gpl2`
   (`atomos_ci::deps::licences`), which leaves out Apache-2.0 with the LLVM
-  exception alone (D-20261230-0011-3). Which crates it
-  keeps, and why each, [decision 0441](docs/decisions/0441-the-atomos-shell-s-crates-io-dependencies.md)
+  exception alone (D-20261230-0011-3). Which crates it keeps, and why each,
+  [decision 0441](docs/decisions/0441-the-atomos-shell-s-crates-io-dependencies.md)
   says, under the coordinator's ruling 3 of 2026-12-29: one whose work std
   or a crate already in the lock does goes.
 - **What the Shell links from the system** is the C library (`libc`,
@@ -14057,24 +14076,28 @@ development edges):
   follows on the line below; its build script states no revision of its
   own.
 - **Every file of the Shell says where it comes from**, as §4's rule 47
-  asks of adopted code: `SPDX-License-Identifier: GPL-2.0-only`, its
-  crate's `ATTRIBUTION.md` and the notice of what was changed, and when,
-  that the GPL, version 2, section 2(a), asks.
+  asks of adopted code: `SPDX-License-Identifier: GPL-2.0-only`, or its
+  crate's licence where that is the licence of the code it adopts (above),
+  its crate's `ATTRIBUTION.md` and the notice of what was changed, and
+  when, that the GPL, version 2, section 2(a), asks -- for a crate under
+  the Library GPL, version 2, its section 2(b).
 
 **Enforcement:** the `deps` stage's graph job (`atomos-ci`'s
-`deps::licences`): a Shell crate under another licence, a crate outside it
-under GPL-2.0-only, an exception in `deny.toml` for another crate or
-licence, an edge across the boundary but the Shell's to a shared part, or
-its development edge alone to a test part, and a package the Shell links
-with no alternative its licence takes in. The libraries the built Shell
-needs are held by its own test, `atomos-aosh`'s
-`tests/linked_libraries.rs`. The ruling's condition on the test parts --
-no test binary, and no test image that carries one, leaves the project
--- is held where the project gives anything away, in the release's
-publish step, which proves of each file it publishes that it is no
-program built as a test and of each image that it carries no test
-section (the queued block publishedset; roadmap M24.114). A test image
-on the project's own test laptop does not leave the project.
+`deps::licences`): a Shell crate under another licence than `GPL-2.0-only`
+or a weak copyleft licence the GPL, version 2, takes in, and one under the
+latter without its `ATTRIBUTION.md`, that builds a program, or whose origin
+declares no upstream under that licence, a crate outside it under
+GPL-2.0-only, an exception in `deny.toml` for another crate or licence, an
+edge across the boundary but the Shell's to a shared part, or its
+development edge alone to a test part, and a package the Shell links with
+no alternative its licence takes in. The libraries the built Shell needs
+are held by its own test, `atomos-aosh`'s `tests/linked_libraries.rs`. The
+ruling's condition on the test parts -- no test binary, and no test image
+that carries one, leaves the project -- is held where the project gives
+anything away, in the release's publish step, which proves of each file it
+publishes that it is no program built as a test and of each image that it
+carries no test section (the queued block publishedset; roadmap M24.114). A
+test image on the project's own test laptop does not leave the project.
 
 ## §11a What ranks above what
 

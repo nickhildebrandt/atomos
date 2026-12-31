@@ -174,3 +174,30 @@ character's class atomos-terminal-text does not say yet: the
 coordinator's ruling of 2026-12-31 (03:2x, through the Shell's lead)
 keeps both variables, queues that class as 03-widthclass, and the table
 goes once it lands.
+
+## Amended 2026-12-31: GNU's library code keeps the Library GPL
+
+(The coordinator's ruling of 2026-12-31, 16:4x, to the Shell's lead, under
+D-20261223-0532; carried by 00-shelllgpl.) `atomos-aosh-wgetopt` follows
+fish's `wgetopt`, a Rust rewrite of GNU getopt whose notice it keeps word
+for word: "Copyright (C) 1989, 90, 91, 92, 93, 94 Free Software Foundation,
+Inc. This file is part of the GNU C Library", under the GNU Library General
+Public License, version 2 or any later version. The crate keeps that
+licence -- its manifest says `LGPL-2.0-or-later`, and the licence's text is
+`LICENSES/LGPL-2.0-or-later.txt`, Debian's copy -- and does not take that
+licence's section 3, its one-way change to the GPL. By that same section
+the GPL, version 2, takes the crate in, as the Free Software Foundation's
+list of GPL-compatible licences says of the Library GPL, so the Shell's
+program is conveyed under GPL-2.0-only as before.
+
+So the `deps` stage's licence rule admits one licence for a crate of the
+Shell's beside GPL-2.0-only: a weak copyleft licence of its table that the
+GPL, version 2, takes in, which the manifest of a library of the Shell's,
+never a program's crate, states for code it adopts under it, an upstream
+its origin declares being under that same licence, with its
+`ATTRIBUTION.md` beside the manifest -- so wgetopt's record declares GNU
+getopt's code as its upstream under `LGPL-2.0-or-later` (CONTRIBUTING §11,
+"The atomos Shell's licence boundary"). Any other licence on a crate of the
+Shell's stays a finding, an atomos crate under the Library GPL is one too,
+and such a crate of the Shell's needs no exception in `deny.toml`, the
+Library GPL, version 2 (`-only`, `-or-later`), being on its list.

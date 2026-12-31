@@ -37,11 +37,14 @@ ignore = []
 # of atomos's carries one of -- the graph job names them with the way out
 # -- and every licence whose source is not open. No crate is excepted but
 # the atomos Shell's, each by name for GPL-2.0-only, fish's licence, which
-# it keeps (D-20261223-0532; the coordinator's ruling of 2026-12-29, 3):
-# the deps stage's graph job holds them to that, keeps every crate of
-# atomos's and of the Shell's apart, and the Shell's programs to code its
-# licence takes in. A crate whose manifest states no expression has the
-# one its licence files say in a [[licenses.clarify]] entry.
+# it keeps (D-20261223-0532; the coordinator's ruling of 2026-12-29, 3): a
+# crate of the Shell's under the licence of code it adopts -- GNU's library
+# code under the Library GPL, LGPL-2.0-or-later (the coordinator's ruling
+# of 2026-12-31) -- needs none, that licence being on the list. The deps
+# stage's graph job holds them to that, keeps every crate of atomos's and
+# of the Shell's apart, and the Shell's programs to code its licence takes
+# in. A crate whose manifest states no expression has the one its licence
+# files say in a [[licenses.clarify]] entry.
 allow = [
     # Permissive.
     "0BSD",
@@ -65,6 +68,8 @@ allow = [
     # program conveyed under it links neither.
     "CDDL-1.0",
     "EPL-2.0",
+    "LGPL-2.0-only",
+    "LGPL-2.0-or-later",
     "LGPL-2.1-only",
     "LGPL-2.1-or-later",
     "LGPL-3.0-only",

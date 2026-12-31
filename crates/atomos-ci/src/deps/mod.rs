@@ -564,6 +564,7 @@ fn licence_rule(tree: &Tree, root: &Path, graphs: &[(&str, Metadata)], said: &mu
     let held = licences::held(&workspaces, &policy, &beside(tree, root));
     let members = [licences::DESKTOP, licences::SHELL]
         .map(|licence| (licence, licences::members_under(&workspaces, licence)));
+    let adopted = licences::adopted_by_shell(&workspaces);
     let shared = licences::members_under(&workspaces, licences::SHARED);
     let offered: Vec<String> = licences::alternatives(licences::SHARED)
         .into_iter()
@@ -572,10 +573,10 @@ fn licence_rule(tree: &Tree, root: &Path, graphs: &[(&str, Metadata)], said: &mu
         .collect();
     // Each licence a member or a program is under has its text in
     // LICENSES/: the ports' GPL-3.0-or-later, the atomos Shell's
-    // GPL-2.0-only, each a shared part is offered under, and each a
-    // program is conveyed under.
+    // GPL-2.0-only and each of code a crate of the Shell's adopts, each a
+    // shared part is offered under, and each a program is conveyed under.
     let mut texts: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
-    for (licence, under) in &members {
+    for (licence, under) in members.iter().chain(&adopted) {
         if !under.is_empty() {
             texts
                 .entry(licence)
@@ -619,6 +620,13 @@ fn licence_rule(tree: &Tree, root: &Path, graphs: &[(&str, Metadata)], said: &mu
     for (licence, under) in members {
         said.note(format!(
             "{} member(s) licensed {licence} ({})",
+            under.len(),
+            list(under)
+        ));
+    }
+    for (licence, under) in adopted {
+        said.note(format!(
+            "{} crate(s) of the atomos Shell licensed {licence}, the licence of code each adopts ({})",
             under.len(),
             list(under)
         ));

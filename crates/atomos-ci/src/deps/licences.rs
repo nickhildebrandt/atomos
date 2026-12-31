@@ -15,14 +15,24 @@
 //!    copyleft of the file, so that every file the crate follows keeps it
 //!    (decision 0415), with an `ATTRIBUTION.md` beside its manifest;
 //!    `MIT OR Apache-2.0`, a shared part that a program under another
-//!    licence links, offered under MIT beside Apache-2.0 (D-20261230-0011-4),
-//!    with an `ATTRIBUTION.md` beside its manifest that says its every
-//!    file's origin, read before the offer (D-20261230-0011-3); or
-//!    `Apache-2.0 AND GPL-3.0-or-later`, a package that holds files under
-//!    each -- the fuzz targets, of which one feeds a port. The one exception
-//!    is by name: the atomos Shell's crates ([`is_shell`]), fish adopted,
-//!    are `GPL-2.0-only` and nothing else (D-20261223-0532; the
-//!    coordinator's ruling of 2026-12-29, 3).
+//!    licence links, offered under MIT beside Apache-2.0
+//!    (D-20261230-0011-4), with an `ATTRIBUTION.md` beside its manifest
+//!    that says its every file's origin, read before the offer
+//!    (D-20261230-0011-3); or `Apache-2.0 AND GPL-3.0-or-later`, a package
+//!    that holds files under each -- the fuzz targets, of which one feeds a
+//!    port. The one exception is by name: the atomos Shell's crates
+//!    ([`is_shell`]), fish adopted, are `GPL-2.0-only` (D-20261223-0532;
+//!    the coordinator's ruling of 2026-12-29, 3), and the one other licence
+//!    one of them may have is a weak copyleft licence of the table that the
+//!    GPL, version 2, takes in ([`Licence::joins_gpl2`]), which a library
+//!    of the Shell's, no program, states by its manifest for code it adopts
+//!    under it -- an upstream its origin declares is under that same
+//!    licence --, with an `ATTRIBUTION.md` beside the manifest
+//!    ([`adoptable_by_shell`]): GNU's library code keeps its Library GPL,
+//!    `LGPL-2.0-or-later`, rather than take that licence's one-way change
+//!    to the GPL (its section 3), by which the Shell's programs, conveyed
+//!    under GPL-2.0-only, take it in all the same (the coordinator's ruling
+//!    of 2026-12-31, under D-20261223-0532).
 //! 2. **Every licence is classed** in [`LICENCES`] by how far its terms
 //!    reach into the program it is part of -- permissive, weak copyleft
 //!    (the file or the library), strong copyleft (the whole program) -- and
@@ -62,16 +72,18 @@
 //!    Shell's, by any edge -- normal, build or development --, and a crate
 //!    of the Shell's on one of atomos's only where it is a shared part
 //!    (rule 4; D-20261230-0011-4 amends D-20261223-0532), by any edge, or
-//!    one of atomos's test parts ([`TEST_PARTS`]), by a development edge
-//!    alone: a development dependency is linked into the crate's tests,
-//!    benchmarks and examples alone, none of which an image ships, and a
-//!    test binary is conveyed to nobody (the coordinator's ruling
-//!    D-20261230-0340). A program of the Shell links only code whose
-//!    licence has an alternative GPL-2.0-only can take in ([`joins_shell`],
-//!    the table's column): Apache-2.0 joins no GPL before version 3, so a
-//!    crate under `MIT OR Apache-2.0` is taken under MIT. `deny.toml`
-//!    excepts the Shell's crates from its list for GPL-2.0-only alone, by
-//!    name, and nothing else.
+//!    one of atomos's test parts, `atomos-test-harness` and
+//!    `atomos-testkit`, by a development edge alone: a development
+//!    dependency is linked into the crate's tests, benchmarks and examples
+//!    alone, none of which an image ships, and a test binary is conveyed to
+//!    nobody (the coordinator's ruling D-20261230-0340). A program of the
+//!    Shell links only code whose licence has an alternative GPL-2.0-only
+//!    can take in ([`Licence::joins_gpl2`], the table's column): Apache-2.0
+//!    joins no GPL before version 3, so a crate under `MIT OR Apache-2.0`
+//!    is taken under MIT. `deny.toml` excepts the Shell's crates from its
+//!    list for GPL-2.0-only alone, by name, and nothing else: a crate of
+//!    the Shell's under the licence of code it adopts (rule 1) needs no
+//!    exception, that licence being on the list.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -117,6 +129,14 @@ pub const SHELL: &str = "GPL-2.0-only";
 /// The decision the Shell's licence and boundary are under.
 const BOUNDARY: &str = "D-20261223-0532";
 
+/// The ruling a crate of the Shell's under the licence of code it adopts is
+/// under ([`adoptable_by_shell`]), the coordinator's of 2026-12-31: GNU's
+/// library code, which a crate of the Shell's follows, keeps its Library
+/// GPL, version 2 or any later version, rather than take that licence's
+/// one-way change to the GPL (its section 3), by which the Shell's
+/// programs, conveyed under GPL-2.0-only, take it in all the same.
+const KEPT: &str = "the coordinator's ruling of 2026-12-31";
+
 /// atomos's test parts, which any crate's tests may build on: a crate of
 /// the Shell's depends on them by a development edge alone ([`boundary`]).
 const TEST_PARTS: [&str; 2] = ["atomos-test-harness", "atomos-testkit"];
@@ -138,6 +158,22 @@ fn joins_shell(licence: &str) -> bool {
     LICENCES
         .iter()
         .any(|row| row.joins_gpl2 && row.id == licence)
+}
+
+/// Whether a crate of the atomos Shell's may be under `licence`, the one
+/// licence its manifest states for code it adopts under it, beside
+/// [`SHELL`], fish's (D-20261223-0532): a weak copyleft licence of the
+/// table that the GPL, version 2, takes in ([`Licence::joins_gpl2`]) --
+/// the Library GPL of GNU's library code among them, which such code keeps
+/// (the coordinator's ruling of 2026-12-31). The licence is written as the
+/// table writes it, as [`SHELL`] is: an expression of two is none. The
+/// crate is a library, its origin declaring the code's upstream under that
+/// licence, held where it is judged.
+#[must_use]
+pub fn adoptable_by_shell(licence: &str) -> bool {
+    LICENCES
+        .iter()
+        .any(|row| row.id == licence && row.class == Class::Weak && row.joins_gpl2)
 }
 
 /// Whether the package `name` is a crate of the atomos Shell: the program
@@ -211,15 +247,17 @@ pub struct Licence {
 /// licences it does not name (0BSD, MIT-0, bzip2-1.0.6) their terms, which
 /// ask for a notice at most. Version 2 takes in fewer: not Apache-2.0,
 /// whose patent terms it does not have, nor Apache-2.0 with the LLVM
-/// exception, whose words set a section aside only "if a court of
-/// competent jurisdiction determines" that it conflicts with the GPL,
-/// version 2, and which the list does not name -- a case the owner's
-/// reading calls unclear and leaves out (D-20261230-0011-3; the
-/// coordinator, 2026-12-30): a package that offers MIT beside it is taken
-/// by MIT; not
-/// CC-BY-4.0, CDDL-1.0, EPL-2.0 without its secondary licence, nor a
-/// licence of version 3; MPL-2.0 joins it as one of its secondary
-/// licences. The Creative Commons licences with share-alike reach every
+/// exception, whose words set a section aside only "if a court of competent
+/// jurisdiction determines" that it conflicts with the GPL, version 2, and
+/// which the list does not name -- a case the owner's reading calls unclear
+/// and leaves out (D-20261230-0011-3; the coordinator, 2026-12-30): a
+/// package that offers MIT beside it is taken by MIT; not CC-BY-4.0,
+/// CDDL-1.0, EPL-2.0 without its secondary licence, nor a licence of
+/// version 3; MPL-2.0 joins it as one of its secondary licences; the GNU
+/// Library GPL, version 2 (LGPL-2.0), joins the GPL of either version by
+/// its section 3, which lets a copy be put under the ordinary GPL, version
+/// 2 or any later version, as the GNU Lesser GPL, version 2.1, does by its
+/// own. The Creative Commons licences with share-alike reach every
 /// adaptation, and code compiled into a program is one: CC-BY-SA-4.0 joins
 /// the GPL, version 3, alone (Creative Commons' one-way compatibility of
 /// 2015), CC-BY-SA-3.0 joins neither it nor Apache-2.0.
@@ -337,6 +375,23 @@ pub const LICENCES: &[Licence] = &[
         class: Class::Weak,
         joins_gpl: false,
         joins_gpl2: false,
+    },
+    // The Library GPL, version 2: GPL-compatible by its section 3, which
+    // lets whoever conveys a copy put it under the ordinary GPL, version 2
+    // or any later version, as the Free Software Foundation's list of
+    // GPL-compatible licences says of it (the coordinator's ruling of
+    // 2026-12-31).
+    Licence {
+        id: "LGPL-2.0-only",
+        class: Class::Weak,
+        joins_gpl: true,
+        joins_gpl2: true,
+    },
+    Licence {
+        id: "LGPL-2.0-or-later",
+        class: Class::Weak,
+        joins_gpl: true,
+        joins_gpl2: true,
     },
     Licence {
         id: "LGPL-2.1-only",
@@ -615,8 +670,9 @@ impl Policy {
 
     /// Every way it departs from the table: a licence the table lists and
     /// it does not, one it lists and the table does not class or classes
-    /// incompatible, and every exception but a Shell crate's for its
-    /// licence.
+    /// incompatible, and every exception but a Shell crate's for
+    /// GPL-2.0-only, fish's licence (a crate of the Shell's under the
+    /// licence of code it adopts needs none, that licence being listed).
     #[must_use]
     pub fn departures(&self) -> Vec<String> {
         let mut found = Vec::new();
@@ -638,7 +694,7 @@ impl Policy {
             }
         }
         for (name, allowed) in &self.exceptions {
-            // The one exception: a crate of the Shell, for its licence.
+            // The one exception: a crate of the Shell, for GPL-2.0-only.
             if is_shell(name) && allowed.len() == 1 && allowed.contains(SHELL) {
                 continue;
             }
@@ -742,7 +798,7 @@ pub fn held(workspaces: &[(&str, &Metadata)], policy: &Policy, beside: &Beside) 
                 metadata,
                 package,
                 policy,
-                &beside.attributed,
+                beside,
                 &mut held.found,
             ) {
                 read.insert(package.id.as_str(), licence);
@@ -797,9 +853,10 @@ fn judged(
     metadata: &Metadata,
     package: &Package,
     policy: &Policy,
-    attributed: &BTreeSet<String>,
+    beside: &Beside,
     found: &mut Vec<String>,
 ) -> Option<Read> {
+    let attributed = &beside.attributed;
     let name = &package.name;
     let stated = package
         .license
@@ -808,11 +865,20 @@ fn judged(
     if metadata.is_member(&package.id) {
         let licence = stated.unwrap_or_default();
         if is_shell(name) {
-            if licence != SHELL {
+            if licence != SHELL && !adoptable_by_shell(licence) {
+                let adoptable: Vec<&str> = LICENCES
+                    .iter()
+                    .map(|row| row.id)
+                    .filter(|id| adoptable_by_shell(id))
+                    .collect();
                 found.push(format!(
-                    "{workspace}: {name} is licensed {licence:?}: a crate of the atomos Shell is {SHELL}, fish's licence, which the Shell keeps ({BOUNDARY})"
+                    "{workspace}: {name} is licensed {licence:?}: a crate of the atomos Shell is {SHELL}, fish's licence, which the Shell keeps ({BOUNDARY}), or, for code it adopts, that code's licence where it is weak copyleft the GPL, version 2, takes in: one of {} ({KEPT})",
+                    adoptable.join(", ")
                 ));
                 return None;
+            }
+            if licence != SHELL {
+                adopted_in_shell(workspace, package, licence, beside, found);
             }
             return alternatives(licence)
                 .ok()
@@ -862,6 +928,52 @@ fn judged(
     }
     found.push(refusal(workspace, name, licence, &alternatives));
     None
+}
+
+/// The crate of the Shell's `package`, under `licence`, the licence of code
+/// it adopts ([`adoptable_by_shell`]), held to what makes it that code's
+/// licence (the coordinator's ruling of 2026-12-31): an `ATTRIBUTION.md`
+/// beside its manifest; a library, no program -- the Library GPL asks that
+/// a work based on the library be a library itself (its section 2(a)), and
+/// a program of the Shell's is fish's, GPL-2.0-only --; and an upstream its
+/// origin declares code of (C-ORIGIN-1) under that same licence, the code
+/// it adopts. Each that fails into `found`.
+fn adopted_in_shell(
+    workspace: &str,
+    package: &Package,
+    licence: &str,
+    beside: &Beside,
+    found: &mut Vec<String>,
+) {
+    let name = &package.name;
+    if !beside.attributed.contains(&package.manifest_path) {
+        found.push(format!(
+            "{workspace}: {name} is licensed {licence}, a crate of the atomos Shell under the licence of code it adopts, and has no ATTRIBUTION.md beside its manifest naming what it adopts ({BOUNDARY}, {KEPT})"
+        ));
+    }
+    if package.is_program() {
+        found.push(format!(
+            "{workspace}: {name} is licensed {licence}, a crate of the atomos Shell under the licence of code it adopts, and builds a program: only a library of the Shell's keeps the licence of code it adopts, a program's crate is {SHELL} ({BOUNDARY}, {KEPT})"
+        ));
+    }
+    let declared = beside
+        .upstreams
+        .get(&package.manifest_path)
+        .into_iter()
+        .flatten()
+        .any(|(_, upstream)| {
+            alternatives(upstream).is_ok_and(|read| {
+                read.len() == 1
+                    && read
+                        .iter()
+                        .all(|alternative| alternative.len() == 1 && alternative.contains(licence))
+            })
+        });
+    if !declared {
+        found.push(format!(
+            "{workspace}: {name} is licensed {licence}, a crate of the atomos Shell under the licence of code it adopts, and its origin declares no upstream under {licence}: declare the upstream whose code it adopts, with that licence, in its [package.metadata.atomos.origin] (C-ORIGIN-1), or license it {SHELL} ({BOUNDARY}, {KEPT})"
+        ));
+    }
 }
 
 /// Why no program can take `licence`, the licence of the package `name`,
@@ -1254,6 +1366,25 @@ impl Program<'_> {
     }
 }
 
+/// The members of `workspaces` of the atomos Shell under a licence of code
+/// they adopt ([`adoptable_by_shell`]): each such licence any is under, in
+/// the table's order, with its members by name, in order.
+#[must_use]
+pub fn adopted_by_shell(workspaces: &[(&str, &Metadata)]) -> Vec<(&'static str, Vec<String>)> {
+    LICENCES
+        .iter()
+        .filter(|row| adoptable_by_shell(row.id))
+        .map(|row| {
+            let under: Vec<String> = members_under(workspaces, row.id)
+                .into_iter()
+                .filter(|name| is_shell(name))
+                .collect();
+            (row.id, under)
+        })
+        .filter(|(_, under)| !under.is_empty())
+        .collect()
+}
+
 /// The members of `workspaces` licensed `licence` -- [`DESKTOP`], the
 /// ports', [`SHARED`], the shared parts', or [`SHELL`], the atomos
 /// Shell's --, by name, in order.
@@ -1283,8 +1414,8 @@ mod tests {
 
     use super::{
         ADOPTED, ATOMOS, BOTH, Beside, Class, Computed, DESKTOP, Held, LICENCES, Policy, SHARED,
-        SHELL, Unread, alternatives, chosen, classed, conveyed, held, is_shell, joins_shell,
-        listed, members_under, sharable,
+        SHELL, Unread, adoptable_by_shell, adopted_by_shell, alternatives, chosen, classed,
+        conveyed, held, is_shell, joins_shell, listed, members_under, sharable,
     };
     use crate::deps::metadata::{
         Declared, Edge, Facts, Metadata, Node, Package, Resolve, Target, Tools,
@@ -1866,14 +1997,25 @@ mod tests {
             &[],
         ),
         (
-            "a crate of the Shell under another licence than fish's",
-            &[("atomos-aosh-part", "MIT", "lib", None)],
+            "the Library GPL for a crate that is not the Shell's",
+            &[("tool", "LGPL-2.0-or-later", "lib", None)],
             &[],
-            &["atomos-aosh-part"],
+            &["tool"],
             &[
-                "case: atomos-aosh-part is licensed \"MIT\": a crate of the atomos Shell is GPL-2.0-only, fish's licence, which the Shell keeps (D-20261223-0532)",
+                "case: tool is licensed \"LGPL-2.0-or-later\", none of Apache-2.0, GPL-3.0-or-later, Apache-2.0 AND GPL-3.0-or-later, MPL-2.0, MIT OR Apache-2.0: what atomos writes is Apache-2.0, a port of GNOME GPL-3.0-or-later, an adoption of code under MPL-2.0, a shared part a program under another licence links MIT OR Apache-2.0 (CONTRIBUTING section 11, decisions 0103 and 0415, D-20261230-0011-4)",
             ],
             &[],
+        ),
+        (
+            "a program of atomos's linking code of crates.io under the Library GPL, which leaves it its licence",
+            &[
+                ("tool", ATOMOS, "bin", None),
+                ("library", "LGPL-2.0-only", "lib", None),
+            ],
+            &[("tool", "library", None)],
+            &["tool"],
+            &[],
+            &[("tool", ATOMOS)],
         ),
         (
             "the Shell linking code under Apache-2.0 alone",
@@ -2000,7 +2142,7 @@ mod tests {
             &[("tool", "atomos-aosh-part", None)],
             &["tool", "atomos-aosh-part"],
             &[
-                "case: atomos-aosh-part is licensed \"MIT OR Apache-2.0\": a crate of the atomos Shell is GPL-2.0-only, fish's licence, which the Shell keeps (D-20261223-0532)",
+                "case: atomos-aosh-part is licensed \"MIT OR Apache-2.0\": a crate of the atomos Shell is GPL-2.0-only, fish's licence, which the Shell keeps (D-20261223-0532), or, for code it adopts, that code's licence where it is weak copyleft the GPL, version 2, takes in: one of LGPL-2.0-only, LGPL-2.0-or-later, LGPL-2.1-only, LGPL-2.1-or-later, MPL-2.0 (the coordinator's ruling of 2026-12-31)",
                 "case: tool depends on atomos-aosh-part, across the atomos Shell's licence boundary: no crate of atomos links one of the Shell's, and the Shell of atomos's only its shared parts, offered under MIT OR Apache-2.0, and, for its tests, atomos's test parts, atomos-test-harness and atomos-testkit, as development dependencies alone; share what else both need as data or across a process (D-20261223-0532, D-20261230-0011-4, D-20261230-0340)",
             ],
             &[],
@@ -2017,6 +2159,131 @@ mod tests {
             &[],
         ),
     ];
+
+    /// The partition of the licences a crate of the atomos Shell may be
+    /// under, each crate attributed and its origin declaring an upstream
+    /// under its own licence: fish's, the licence of code it adopts, and
+    /// every other kind of licence (REQ-DEP-298).
+    const SHELL_CASES: &[Case<'static>] = &[
+        (
+            "a crate of the Shell under MIT, a permissive licence, neither fish's nor weak copyleft",
+            &[("atomos-aosh-part", "MIT", "lib", None)],
+            &[],
+            &["atomos-aosh-part"],
+            &[
+                "case: atomos-aosh-part is licensed \"MIT\": a crate of the atomos Shell is GPL-2.0-only, fish's licence, which the Shell keeps (D-20261223-0532), or, for code it adopts, that code's licence where it is weak copyleft the GPL, version 2, takes in: one of LGPL-2.0-only, LGPL-2.0-or-later, LGPL-2.1-only, LGPL-2.1-or-later, MPL-2.0 (the coordinator's ruling of 2026-12-31)",
+            ],
+            &[],
+        ),
+        (
+            "a crate of the Shell under Apache-2.0, which the GPL, version 2, does not take in",
+            &[("atomos-aosh-part", "Apache-2.0", "lib", None)],
+            &[],
+            &["atomos-aosh-part"],
+            &[
+                "case: atomos-aosh-part is licensed \"Apache-2.0\": a crate of the atomos Shell is GPL-2.0-only, fish's licence, which the Shell keeps (D-20261223-0532), or, for code it adopts, that code's licence where it is weak copyleft the GPL, version 2, takes in: one of LGPL-2.0-only, LGPL-2.0-or-later, LGPL-2.1-only, LGPL-2.1-or-later, MPL-2.0 (the coordinator's ruling of 2026-12-31)",
+            ],
+            &[],
+        ),
+        (
+            "a crate of the Shell under the Lesser GPL, version 3, weak copyleft the GPL, version 2, does not take in",
+            &[("atomos-aosh-part", "LGPL-3.0-or-later", "lib", None)],
+            &[],
+            &["atomos-aosh-part"],
+            &[
+                "case: atomos-aosh-part is licensed \"LGPL-3.0-or-later\": a crate of the atomos Shell is GPL-2.0-only, fish's licence, which the Shell keeps (D-20261223-0532), or, for code it adopts, that code's licence where it is weak copyleft the GPL, version 2, takes in: one of LGPL-2.0-only, LGPL-2.0-or-later, LGPL-2.1-only, LGPL-2.1-or-later, MPL-2.0 (the coordinator's ruling of 2026-12-31)",
+            ],
+            &[],
+        ),
+        (
+            "a crate of the Shell under GPL-2.0-or-later, strong copyleft, not the Shell's own",
+            &[("atomos-aosh-part", "GPL-2.0-or-later", "lib", None)],
+            &[],
+            &["atomos-aosh-part"],
+            &[
+                "case: atomos-aosh-part is licensed \"GPL-2.0-or-later\": a crate of the atomos Shell is GPL-2.0-only, fish's licence, which the Shell keeps (D-20261223-0532), or, for code it adopts, that code's licence where it is weak copyleft the GPL, version 2, takes in: one of LGPL-2.0-only, LGPL-2.0-or-later, LGPL-2.1-only, LGPL-2.1-or-later, MPL-2.0 (the coordinator's ruling of 2026-12-31)",
+            ],
+            &[],
+        ),
+        (
+            "a crate of the Shell under the Library GPL with an alternative, an expression of two",
+            &[("atomos-aosh-part", "LGPL-2.0-or-later OR MIT", "lib", None)],
+            &[],
+            &["atomos-aosh-part"],
+            &[
+                "case: atomos-aosh-part is licensed \"LGPL-2.0-or-later OR MIT\": a crate of the atomos Shell is GPL-2.0-only, fish's licence, which the Shell keeps (D-20261223-0532), or, for code it adopts, that code's licence where it is weak copyleft the GPL, version 2, takes in: one of LGPL-2.0-only, LGPL-2.0-or-later, LGPL-2.1-only, LGPL-2.1-or-later, MPL-2.0 (the coordinator's ruling of 2026-12-31)",
+            ],
+            &[],
+        ),
+        (
+            "a crate of the Shell under the Library GPL written in another case than the table's",
+            &[("atomos-aosh-part", "lgpl-2.0-or-later", "lib", None)],
+            &[],
+            &["atomos-aosh-part"],
+            &[
+                "case: atomos-aosh-part is licensed \"lgpl-2.0-or-later\": a crate of the atomos Shell is GPL-2.0-only, fish's licence, which the Shell keeps (D-20261223-0532), or, for code it adopts, that code's licence where it is weak copyleft the GPL, version 2, takes in: one of LGPL-2.0-only, LGPL-2.0-or-later, LGPL-2.1-only, LGPL-2.1-or-later, MPL-2.0 (the coordinator's ruling of 2026-12-31)",
+            ],
+            &[],
+        ),
+        (
+            "the Shell: a crate of it under the Library GPL of GNU's code it adopts, linked by its program, which stays GPL-2.0-only",
+            &[
+                ("atomos-aosh", SHELL, "bin", None),
+                ("atomos-aosh-options", "LGPL-2.0-or-later", "lib", None),
+                ("atomos-aosh-lesser", "LGPL-2.1-only", "lib", None),
+            ],
+            &[
+                ("atomos-aosh", "atomos-aosh-options", None),
+                ("atomos-aosh", "atomos-aosh-lesser", None),
+            ],
+            &["atomos-aosh", "atomos-aosh-options", "atomos-aosh-lesser"],
+            &[],
+            &[],
+        ),
+    ];
+
+    /// What lies beside `members`' manifests where each adopts code under
+    /// its own licence: its `ATTRIBUTION.md`, and an upstream `up` its
+    /// origin declares under the licence it is under.
+    fn adopting(packages: &[Of<'_>], members: &[&str]) -> Beside {
+        let mut beside = attributed(members);
+        for (name, licence, ..) in packages.iter().filter(|(name, ..)| members.contains(name)) {
+            beside.upstreams.insert(
+                format!("/{name}/Cargo.toml"),
+                vec![("up".to_owned(), (*licence).to_owned())],
+            );
+        }
+        beside
+    }
+
+    /// Verifies: REQ-DEP-298. Technique: partition. Oracle: reference (the
+    /// Free Software Foundation's list of GPL-compatible licences: the GPL,
+    /// version 2, takes in the Library GPL, version 2, and the Lesser GPL,
+    /// version 2.1, by their section 3, and MPL-2.0 by its secondary
+    /// licences, and not Apache-2.0 nor the Lesser GPL, version 3) and
+    /// specification (D-20261223-0532: the Shell is GPL-2.0-only, fish's
+    /// licence; the coordinator's ruling of 2026-12-31: a crate of it keeps
+    /// the weak copyleft licence of code it adopts, stated alone).
+    /// A crate of the Shell's is fish's licence or that of code it adopts,
+    /// and any other licence on it is found.
+    #[test]
+    fn a_crate_of_the_shell_is_under_fish_s_licence_or_that_of_code_it_adopts() {
+        for (what, packages, edges, members, findings, linking) in SHELL_CASES {
+            let metadata = graph(packages, edges, members);
+            let held = held(
+                &[("case", &metadata)],
+                &policy(),
+                &adopting(packages, members),
+            );
+            assert_eq!(held.found, *findings, "{what}");
+            let conveyed: Vec<(&str, &str)> = held
+                .linking
+                .iter()
+                .map(|computed| (computed.program.as_str(), computed.conveyed.as_str()))
+                .collect();
+            assert_eq!(conveyed, *linking, "{what}");
+        }
+    }
 
     #[test]
     fn each_class_of_licence_is_taken_or_refused_as_section_11_says() {
@@ -2236,6 +2503,8 @@ mod tests {
                 "Unicode-DFS-2016",
                 "Unlicense",
                 "Zlib",
+                "LGPL-2.0-only",
+                "LGPL-2.0-or-later",
                 "LGPL-2.1-only",
                 "LGPL-2.1-or-later",
                 "MPL-2.0",
@@ -2339,6 +2608,135 @@ mod tests {
                 licence.id
             );
         }
+    }
+
+    /// Verifies: REQ-DEP-298, REQ-CI-529. Technique: partition. Oracle:
+    /// specification (the coordinator's ruling of 2026-12-31 under
+    /// D-20261223-0532: a library of the Shell's is GPL-2.0-only, or under
+    /// the licence of code it adopts where that is weak copyleft the GPL,
+    /// version 2, takes in, attributed, its upstream declared under that
+    /// licence) and reference (the Free Software
+    /// Foundation's list of GPL-compatible licences: the Library GPL,
+    /// version 2, compatible with the GPL by its section 3).
+    /// A library of the Shell's keeps the Library GPL of GNU's code it
+    /// adopts, attributed, its origin declaring that code's upstream under
+    /// it, and the Shell's program stays GPL-2.0-only; without its
+    /// attribution, without such an upstream, or as a program it is found.
+    #[test]
+    fn a_crate_of_the_shell_keeps_the_library_gpl_of_code_it_adopts() {
+        for id in ["LGPL-2.0-only", "LGPL-2.0-or-later"] {
+            let licence =
+                classed(id).map(|licence| (licence.class, licence.joins_gpl, licence.joins_gpl2));
+            assert_eq!(licence, Some((Class::Weak, true, true)), "{id}");
+        }
+        let adoptable: Vec<&str> = LICENCES
+            .iter()
+            .map(|licence| licence.id)
+            .filter(|id| adoptable_by_shell(id))
+            .collect();
+        assert_eq!(
+            adoptable,
+            [
+                "LGPL-2.0-only",
+                "LGPL-2.0-or-later",
+                "LGPL-2.1-only",
+                "LGPL-2.1-or-later",
+                "MPL-2.0",
+            ]
+        );
+        assert!(!adoptable_by_shell(SHELL));
+        let packages: &[Of<'_>] = &[
+            ("atomos-aosh", SHELL, "bin", None),
+            ("atomos-aosh-options", "LGPL-2.0-or-later", "lib", None),
+            ("atomos-aosh-tree", ADOPTED, "lib", None),
+            ("query", ADOPTED, "lib", None),
+        ];
+        let edges: &[To<'_>] = &[
+            ("atomos-aosh", "atomos-aosh-options", None),
+            ("atomos-aosh", "atomos-aosh-tree", None),
+        ];
+        let every = [
+            "atomos-aosh",
+            "atomos-aosh-options",
+            "atomos-aosh-tree",
+            "query",
+        ];
+        let metadata = graph(packages, edges, &every);
+        let workspaces = [("case", &metadata)];
+        let adopted = adopting(packages, &every);
+        assert_eq!(held(&workspaces, &policy(), &adopted), Held::default());
+        assert_eq!(members_under(&workspaces, SHELL), ["atomos-aosh"]);
+        assert_eq!(
+            adopted_by_shell(&workspaces),
+            [
+                ("LGPL-2.0-or-later", vec!["atomos-aosh-options".to_owned()]),
+                ("MPL-2.0", vec!["atomos-aosh-tree".to_owned()]),
+            ]
+        );
+        // The upstream's licence in cargo's old form is the same licence.
+        let mut old_form = adopted.clone();
+        old_form.upstreams.insert(
+            "/atomos-aosh-options/Cargo.toml".to_owned(),
+            vec![("getopt".to_owned(), "LGPL-2.0+".to_owned())],
+        );
+        assert_eq!(held(&workspaces, &policy(), &old_form), Held::default());
+        // Breakers: without its attribution; with no upstream; with only
+        // an upstream under another licence -- fish's own code relicensed.
+        let mut unattributed = adopted.clone();
+        unattributed
+            .attributed
+            .remove("/atomos-aosh-options/Cargo.toml");
+        let mut undeclared = adopted.clone();
+        undeclared
+            .upstreams
+            .remove("/atomos-aosh-options/Cargo.toml");
+        let mut fish_s = adopted.clone();
+        fish_s.upstreams.insert(
+            "/atomos-aosh-options/Cargo.toml".to_owned(),
+            vec![
+                ("fish".to_owned(), SHELL.to_owned()),
+                ("either".to_owned(), "LGPL-2.0-or-later OR MIT".to_owned()),
+            ],
+        );
+        let unread = "case: atomos-aosh-options is licensed LGPL-2.0-or-later, a crate of the atomos Shell under the licence of code it adopts, and its origin declares no upstream under LGPL-2.0-or-later: declare the upstream whose code it adopts, with that licence, in its [package.metadata.atomos.origin] (C-ORIGIN-1), or license it GPL-2.0-only (D-20261223-0532, the coordinator's ruling of 2026-12-31)";
+        for (beside, finding) in [
+            (
+                unattributed,
+                "case: atomos-aosh-options is licensed LGPL-2.0-or-later, a crate of the atomos Shell under the licence of code it adopts, and has no ATTRIBUTION.md beside its manifest naming what it adopts (D-20261223-0532, the coordinator's ruling of 2026-12-31)",
+            ),
+            (undeclared, unread),
+            (fish_s, unread),
+        ] {
+            assert_eq!(held(&workspaces, &policy(), &beside).found, [finding]);
+        }
+        // Breaker: the program's own crate under the adopted licence.
+        let program: &[Of<'_>] = &[("atomos-aosh", "LGPL-2.0-or-later", "bin", None)];
+        let shell = graph(program, &[], &["atomos-aosh"]);
+        assert_eq!(
+            held(
+                &[("case", &shell)],
+                &policy(),
+                &adopting(program, &["atomos-aosh"])
+            )
+            .found,
+            [
+                "case: atomos-aosh is licensed LGPL-2.0-or-later, a crate of the atomos Shell under the licence of code it adopts, and builds a program: only a library of the Shell's keeps the licence of code it adopts, a program's crate is GPL-2.0-only (D-20261223-0532, the coordinator's ruling of 2026-12-31)"
+            ]
+        );
+        // A crate of the Shell's under fish's own licence needs none.
+        let fish = graph(
+            &[("atomos-aosh", SHELL, "bin", None)],
+            &[],
+            &["atomos-aosh"],
+        );
+        assert_eq!(
+            held(&[("case", &fish)], &policy(), &Beside::default()),
+            Held::default()
+        );
+        assert_eq!(
+            adopted_by_shell(&[("case", &fish)]),
+            Vec::<(&str, Vec<String>)>::new()
+        );
     }
 
     #[test]
