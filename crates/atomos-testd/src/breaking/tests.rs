@@ -357,7 +357,7 @@ fn a_breaker_that_breaks_nothing_fails_the_run_and_its_kind_s_passes_it() {
         !run_over(
             claims,
             &[true],
-            &breakers,
+            (&breakers, ""),
             manager.machine(),
             &crate::transcript::Transcript::default()
         ),
@@ -371,12 +371,52 @@ fn a_breaker_that_breaks_nothing_fails_the_run_and_its_kind_s_passes_it() {
     assert!(run_over(
         claims,
         &[true],
-        "",
+        ("", ""),
         manager.machine(),
         &crate::transcript::Transcript::default()
     ));
     assert_eq!(std::fs::read_to_string(&path).expect("there"), "gw\n");
     assert_eq!(manager.times_asked(), 4);
+}
+
+/// Verifies: REQ-TEST-783. Technique: partition -- a claim the run leaves
+/// unbroken, and the same claim where it leaves another. Oracle:
+/// specification: answered already, it is neither broken nor asked again,
+/// and the run passes, where its breaker, run, would leave its mark and the
+/// claim holding while broken would fail the run.
+#[test]
+fn a_claim_the_run_leaves_unbroken_is_not_broken() {
+    let temporary = scratch("left-unbroken");
+    let at = temporary.path();
+    let path = at.join("hostname");
+    std::fs::write(&path, "gw\n").expect("written");
+    let marked = at.join("broke");
+    let held = claim("file-equals", &[&path.display().to_string(), "gw"]);
+    let breakers = format!(
+        "{}\tcommands\ttouch {}\ttrue\totherwise\n",
+        held.id,
+        marked.display()
+    );
+    let claims = std::slice::from_ref(&held);
+    let manager = Manager::forgetting();
+    assert!(run_over(
+        claims,
+        &[true],
+        (&breakers, "base:hostname\na:b\n"),
+        manager.machine(),
+        &crate::transcript::Transcript::default()
+    ));
+    assert!(!marked.exists(), "not broken");
+    assert_eq!(manager.times_asked(), 0, "not asked again");
+    // Where the run leaves another unbroken, it is broken.
+    assert!(!run_over(
+        claims,
+        &[true],
+        (&breakers, "base:hostname\n"),
+        manager.machine(),
+        &crate::transcript::Transcript::default()
+    ));
+    assert!(marked.exists());
 }
 
 /// Verifies: M4.97 (a declared refusal is excused only while its breaker
@@ -1381,7 +1421,7 @@ fn a_claim_unbreakable_or_not_its_own_again_once_mended_is_said_so() {
     assert!(run_over(
         std::slice::from_ref(&unbroken),
         &[true],
-        "",
+        ("", ""),
         manager.machine(),
         &crate::transcript::Transcript::default()
     ));

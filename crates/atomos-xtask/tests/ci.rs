@@ -1880,15 +1880,9 @@ fn borrowed(owned: &[String]) -> Vec<&str> {
     owned.iter().map(String::as_str).collect()
 }
 
-// Requirement: decision 0144's point 4 held by one rule (decision 0200):
-// the shell script's test steps and acceptance tests ask the driver for
-// their deadlines, a line a name, as `deadlines_of` printed them.
-// Technique: partition (measured, never measured, a misused command line,
-// a history and names that cannot be read). Oracle: the decision's text
-// and the script's form of the answer.
-#[test]
-fn the_script_s_deadlines_are_drawn_by_the_driver_s_one_rule() {
-    let fixture = Fixture::new(TOOLS);
+/// A history of steps in `fixture`'s directory: runs of `t`, one failed,
+/// and of two names that are no UTF-8; its path.
+fn with_steps(fixture: &Fixture) -> String {
     let history = fixture.directory.path().join("steps.tsv");
     let rows: &[u8] = b"1\tfeature\tc1\t200.0\tok\tt\t-\t-\t-\t-\n\
                         2\tfeature\tc2\t900.0\tfailed\tt\t-\t-\t-\t-\n\
@@ -1899,7 +1893,19 @@ fn the_script_s_deadlines_are_drawn_by_the_driver_s_one_rule() {
         [format!("{}\n", atomos_ci::history::HEADER).as_bytes(), rows].concat(),
     )
     .expect("written");
-    let path = history.display().to_string();
+    history.display().to_string()
+}
+
+// Requirement: decision 0144's point 4 held by one rule (decision 0200):
+// the shell script's test steps and acceptance tests ask the driver for
+// their deadlines, a line a name, as `deadlines_of` printed them.
+// Technique: partition (measured, never measured, below the floor, a
+// misused command line, a history and names that cannot be read). Oracle:
+// the decision's text and the script's form of the answer.
+#[test]
+fn the_script_s_deadlines_are_drawn_by_the_driver_s_one_rule() {
+    let fixture = Fixture::new(TOOLS);
+    let path = with_steps(&fixture);
     let answered = |arguments: &[&str], names: &[u8]| {
         fixture
             .command(&[&["__deadlines"], arguments].concat())
@@ -1952,6 +1958,14 @@ fn the_script_s_deadlines_are_drawn_by_the_driver_s_one_rule() {
             "300",
         ][..],
         &borrowed(&whole(&path, "five minutes")),
+        &borrowed(
+            &[
+                whole(&path, "300"),
+                vec!["--tree-times".to_owned(), "effect-times.tsv".to_owned()],
+            ]
+            .concat(),
+        ),
+        &borrowed(&[whole(&path, "300"), vec!["--release-target=t/q".to_owned()]].concat()),
     ] {
         let said = asked(misused, b"t\n");
         assert_eq!(said.code, Some(3), "{misused:?}: {said:?}");
@@ -1988,6 +2002,117 @@ fn the_script_s_deadlines_are_drawn_by_the_driver_s_one_rule() {
     assert_eq!(said.code, Some(1), "{said:?}");
     assert!(
         said.errors.contains("the names could not be read"),
+        "{said:?}"
+    );
+}
+
+/// Verifies: REQ-CI-6213. Technique: partition, fault-injection. Oracle: specification.
+/// The shell script's release-tier deadlines through the driver: run here,
+/// recorded, unrecorded, beyond the never measured's bound, below the
+/// floor, times that cannot be read; the script's form of the answer.
+#[test]
+fn the_script_s_release_deadlines_are_drawn_from_the_tree_s_record() {
+    let fixture = Fixture::new(TOOLS);
+    let path = with_steps(&fixture);
+    let asked = |arguments: &[&str], names: &[u8]| {
+        Said::from(
+            fixture
+                .command(&[&["__deadlines"], arguments].concat())
+                .current_dir(fixture.root())
+                .stdin(names)
+                .output()
+                .expect("ran"),
+        )
+    };
+    // A test run here keeps its own runs' deadline; one never run here
+    // three times what the tree recorded of it, or -- named -- three times
+    // the longest it recorded, no more than the never measured's bound; one
+    // below the floor the floor.
+    let times = fixture.directory.path().join("effect-times.tsv");
+    std::fs::write(
+        &times,
+        "# kind: data\n# columns:\ttarget\ttest\tseconds\trelease\n\
+         t/q\tt\t1\t5000\nt/q\trecorded\t1\t700.5\nt/q\tquick\t1\t10\n\
+         other/q\tlongest\t-\t2000\n",
+    )
+    .expect("written");
+    let times = times.display().to_string();
+    let said = asked(
+        &[
+            "--history",
+            &path,
+            "--tier",
+            "feature",
+            "--floor",
+            "300",
+            "--unmeasured",
+            "28800",
+            "--counted",
+            "ok",
+            "--tree-times",
+            &times,
+            "--release-target",
+            "t/q",
+        ],
+        b"t\nrecorded\nnew\nquick\n",
+    );
+    assert_eq!(said.code, Some(0), "{said:?}");
+    assert_eq!(
+        said.output,
+        "600\tt\n2101\trecorded\n15000\tnew\n300\tquick\n"
+    );
+    assert!(
+        said.errors.contains(
+            "new: no time of it in the release tier recorded in the tree, and none run here: \
+             given 250 min 00 s (never measured here, nor recorded;"
+        ) && !said.errors.contains("recorded: no time"),
+        "{said:?}"
+    );
+    let said = asked(
+        &[
+            "--history",
+            &path,
+            "--tier",
+            "feature",
+            "--floor",
+            "300",
+            "--unmeasured",
+            "9000",
+            "--counted",
+            "ok",
+            "--tree-times",
+            &times,
+            "--release-target",
+            "t/q",
+        ],
+        b"t\nrecorded\nnew\n",
+    );
+    assert_eq!(said.code, Some(0), "{said:?}");
+    assert_eq!(said.output, "600\tt\n2101\trecorded\n9000\tnew\n");
+    // A times' file that cannot be read is no deadline drawn from it.
+    let said = asked(
+        &[
+            "--history",
+            &path,
+            "--tier",
+            "feature",
+            "--floor",
+            "300",
+            "--unmeasured",
+            "28800",
+            "--counted",
+            "ok",
+            "--tree-times",
+            &fixture.directory.path().display().to_string(),
+            "--release-target",
+            "t/q",
+        ],
+        b"t\n",
+    );
+    assert_eq!(said.code, Some(1), "{said:?}");
+    assert!(
+        said.errors
+            .contains("the release tier's times could not be read from"),
         "{said:?}"
     );
 }

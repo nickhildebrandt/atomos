@@ -9,18 +9,260 @@
 //! per network and flow class, each held while whole and failing while
 //! broken.
 
-use std::collections::BTreeSet;
-use std::path::Path;
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
 
 use atomos_config::protection::{Built, Fixture, TOPOLOGIES};
+use atomos_config::schema::operator_tests::steps::DISTURBANCES;
 use atomos_qemu::machine::Display;
-use atomos_testkit::qemu::{self, Machines, workspace};
+use atomos_testkit::qemu::{self, Machines, Workspace, workspace};
 
 use crate::acceptance::atomos_test::{a_boot_of_atomos_test, prober};
 use crate::{
     LINKED, NEIGHBOURS, PASSPHRASE, UPLINKS, admitted, atomos_stored, atomos_test_narrowed,
-    atomos_test_told, atomos_typed, changed_in_its_project, with_its_vault,
+    atomos_test_run, atomos_typed, changed_in_its_project, release_tier, with_its_vault,
 };
+
+/// What each built topology of the matrix is disturbed by in the release
+/// tier (roadmap M0.693): every disturbance once over the matrix, not once
+/// a topology -- each does the same to any machine and asks every claim of
+/// it again, and the release tier gave all five topologies the whole round,
+/// one after another (9,275 s on atomos-build4, 2026-12-30). What a
+/// topology alone can show stays with it ([`ITS_OWN`]); the rest is spread
+/// where each applies -- a wire for a link's delay and loss, an address by
+/// DHCP for DHCP gone and the resolvers it is told of gone.
+const DISTURBED_ON: [(Fixture, &[&str]); 5] = [
+    (Fixture::Desk, &["cables", "delay"]),
+    (Fixture::Gateway, &["disk", "reboot"]),
+    (Fixture::Uplinks, &["uplink", "loss"]),
+    (Fixture::Dialling, &["provider", "reset"]),
+    (Fixture::Linked, &["dhcp", "dns"]),
+];
+
+/// The disturbances only one topology of the matrix can show, each on it:
+/// the first of several ways out gone (Q-272), and the provider it dials
+/// hanging up.
+const ITS_OWN: [(&str, Fixture); 2] = [
+    ("uplink", Fixture::Uplinks),
+    ("provider", Fixture::Dialling),
+];
+
+/// The step `atomos test` names each disturbance the matrix gives by, as
+/// its route lists it (`Disturbance::step` of atomos-cli's testing): a
+/// disturbance that does not apply to a machine is passed over without a
+/// word, so that the run's "Disturbing passed" alone would not show it
+/// done. A step is one line of the run's output, ticked once it passed;
+/// the summary's table wraps its words.
+const DONE: [(&str, &str); 10] = [
+    ("cables", "Pull every cable out and plug it back"),
+    ("delay", "Delay every frame on its wired segments"),
+    ("disk", "Fill its writable layer and each pool"),
+    ("reboot", "Reboot it, and ask every claim again"),
+    ("uplink", "Pull the cable of its first way out"),
+    ("loss", "Lose a frame in a hundred on its wired segments"),
+    ("provider", "Hang its provider up"),
+    ("reset", "Press its reset button"),
+    ("dhcp", "Take DHCP away for longer than a lease"),
+    ("dns", "Take the world's resolvers away a while"),
+];
+
+/// The disturbances no topology of the matrix is given, each with why and
+/// the test that gives it.
+const NOT_ON_THE_MATRIX: [(&str, &str); 4] = [
+    (
+        "time",
+        "the virtual clock's alone, which this test does not run: \
+         a_router_lives_some_eight_hours_on_the_virtual_clock_and_every_claim_holds (Q-266)",
+    ),
+    (
+        "air",
+        "no topology of the matrix joins a WLAN: \
+         a_machine_joins_its_wlan_through_an_access_point_the_test_stands_for",
+    ),
+    (
+        "member",
+        "no cluster of the matrix is built (M5.1): \
+         a_cluster_of_three_servers_is_healthy_and_keeps_its_quorum_when_one_is_gone",
+    ),
+    (
+        "alone",
+        "no cluster of the matrix is built (M5.1): \
+         a_cluster_of_three_servers_is_healthy_and_keeps_its_quorum_when_one_is_gone",
+    ),
+];
+
+/// What the matrix's test tells `atomos test` of `fixture`'s machine, in a
+/// run of the release tier where `release`: every claim asked, each broken
+/// and mended but those `unbroken` names -- broken on another topology
+/// ([`unbroken_over_the_matrix`]) -- and of the disturbances those [`DISTURBED_ON`]
+/// gives it alone, each other one another topology's; in any other run, as
+/// a merge, the claims alone -- what is done to the machine once they held
+/// is each topology's own test's (Q-189).
+fn told_of_the_matrix(fixture: Fixture, release: bool, unbroken: &BTreeSet<String>) -> Vec<&str> {
+    if !release {
+        return vec![
+            "--yes",
+            "--leave-out",
+            "disturbing",
+            "--leave-out",
+            "breaking",
+        ];
+    }
+    let its = DISTURBED_ON
+        .iter()
+        .find(|(on, _)| *on == fixture)
+        .map_or(&[][..], |(_, words)| *words);
+    let mut told = vec!["--yes"];
+    for word in DISTURBANCES {
+        if !its.contains(&word) {
+            told.extend(["--leave-out", word]);
+        }
+    }
+    for id in unbroken {
+        told.extend(["--unbroken", id.as_str()]);
+    }
+    told
+}
+
+/// What each topology's run leaves unbroken in the release tier, in the
+/// order of `carried` -- each topology with the claims its image carries,
+/// those its configuration derives, as `atomos validate --expectations`
+/// lists them, and each it carries as every image does (layers,
+/// exhaustion, hardening ...) among them; the image's daemon answers each
+/// left unbroken and does not break it (REQ-TEST-783):
+/// every claim an earlier topology of the matrix broke, and the claims of
+/// the gateway's cells, which their own test breaks
+/// ([`the_gateway_s_cells_each_fail_while_broken_and_hold_once_mended`]).
+/// Each such claim is so broken once over the matrix, as each
+/// disturbance is done once ([`DISTURBED_ON`]); every claim is still
+/// answered on every topology, broken or not.
+fn unbroken_over_the_matrix(
+    carried: &[(Fixture, BTreeSet<String>)],
+    cells: &BTreeSet<String>,
+) -> Vec<BTreeSet<String>> {
+    let mut broken = cells.clone();
+    carried
+        .iter()
+        .map(|(_, claims)| {
+            let elsewhere: BTreeSet<String> = claims.intersection(&broken).cloned().collect();
+            broken.extend(claims.iter().cloned());
+            elsewhere
+        })
+        .collect()
+}
+
+/// `fixture`'s project laid out in `at`, its directory of the matrix's
+/// workspace: the machine the matrix's test runs `atomos test` on, and the
+/// file of the machine whose claims that run breaks -- the desk's, whose
+/// router is booted beside it to serve it.
+fn topology_laid_out(fixture: Fixture, at: &Path) -> (PathBuf, PathBuf) {
+    // The fixture's machine, below the crate, and its file's name.
+    let machine = format!("data/machines/{}", fixture.path());
+    let file = Path::new(fixture.path())
+        .file_name()
+        .expect("a machine's file");
+    let tested = match fixture {
+        // Tested with its router booted beside it, which serves it.
+        Fixture::Desk => {
+            let project = with_its_vault(
+                NEIGHBOURS,
+                &[
+                    "atomos.project.yaml",
+                    "router.atomos.yaml",
+                    "desk.atomos.yaml",
+                ],
+                &at.join("neighbours"),
+            );
+            let desk = project.join("desk.atomos.yaml");
+            return (project, desk);
+        }
+        Fixture::Gateway => {
+            let gateway = changed_in_its_project(at, &machine, |shipped| shipped);
+            admitted(at.as_os_str());
+            gateway
+        }
+        Fixture::Uplinks => with_its_vault(
+            UPLINKS,
+            &["atomos.project.yaml", "router.atomos.yaml"],
+            &at.join("uplinks"),
+        )
+        .join(file),
+        Fixture::Dialling => {
+            let dialled = changed_in_its_project(at, &machine, |shipped| shipped);
+            admitted(dialled.as_os_str());
+            atomos_stored((dialled.as_os_str(), "isp"), "the ISP's password");
+            dialled
+        }
+        Fixture::Linked => {
+            let project = at.join("linked");
+            std::fs::create_dir_all(&project).expect("a directory for the project");
+            for file in [
+                "atomos.project.yaml",
+                "gw-berlin.atomos.yaml",
+                "gw-hamburg.atomos.yaml",
+                "gw-munich.atomos.yaml",
+            ] {
+                std::fs::copy(Path::new(LINKED).join(file), project.join(file))
+                    .expect("the fixture");
+            }
+            admitted(project.as_os_str());
+            project.join(file)
+        }
+    };
+    (tested.clone(), tested)
+}
+
+/// A built topology of the matrix, laid out for its run.
+struct LaidTopology {
+    /// The topology's name in the matrix.
+    name: &'static str,
+    /// Its fixture.
+    fixture: Fixture,
+    /// Its directory of the matrix's workspace.
+    at: PathBuf,
+    /// What `atomos test` is run on ([`topology_laid_out`]).
+    tested: PathBuf,
+    /// The file of the machine whose claims that run breaks.
+    breaks: PathBuf,
+}
+
+/// The built topologies of the matrix, each laid out in its directory of
+/// `whole`, the matrix's workspace, in the matrix's order.
+fn built_in(whole: &Workspace) -> Vec<LaidTopology> {
+    TOPOLOGIES
+        .iter()
+        .filter_map(|topology| match topology.built {
+            Built::Booted(fixture) => Some((topology.name, fixture)),
+            Built::Planned(_) => None,
+        })
+        .map(|(name, fixture)| {
+            let at = whole.directory(&format!("protection-{fixture:?}").to_lowercase());
+            let (tested, breaks) = topology_laid_out(fixture, &at);
+            LaidTopology {
+                name,
+                fixture,
+                at,
+                tested,
+                breaks,
+            }
+        })
+        .collect()
+}
+
+/// What each of `built`'s runs leaves unbroken in the release tier
+/// ([`unbroken_over_the_matrix`]), each topology's claims as its image carries them
+/// and the gateway's cells as `atomos protection show` says them.
+fn unbroken_of(built: &[LaidTopology]) -> Vec<BTreeSet<String>> {
+    let carried: Vec<(Fixture, BTreeSet<String>)> = built
+        .iter()
+        .map(|laid| (laid.fixture, carried_claims(&laid.breaks)))
+        .collect();
+    let cells = built
+        .iter()
+        .find(|laid| laid.fixture == Fixture::Gateway)
+        .map_or_else(BTreeSet::new, |laid| cell_claims(&laid.tested));
+    unbroken_over_the_matrix(&carried, &cells)
+}
 
 #[test]
 fn every_built_topology_of_the_protection_matrix_holds_every_claim_its_image_carries() {
@@ -29,10 +271,12 @@ fn every_built_topology_of_the_protection_matrix_holds_every_claim_its_image_car
     // The protection matrix (Q-494, M5.69): its cells are read off the
     // claims each built topology's machine derives, and each of those
     // machines is booted here, by construction -- `TOPOLOGIES` iterated, and
-    // a fixture the match below has no way to boot a match that does not
+    // a fixture `topology_laid_out`'s match has no way to boot a match that does not
     // compile -- and every claim its image carries answered. A merge leaves
     // out what is done to the machine once its claims held, which each
-    // topology's own test does (Q-189); the release tier does it here too.
+    // topology's own test does (Q-189); the release tier breaks each claim
+    // once over the matrix (`unbroken_over_the_matrix`) and does each disturbance once,
+    // spread over its topologies (`DISTURBED_ON`, roadmap M0.693).
     // Technique: exhaustive over the matrix's topologies (oracle: the
     // daemon's and the prober's answers to each claim).
     // One topology's boot at a time, the largest a plane's machine beside
@@ -48,80 +292,179 @@ fn every_built_topology_of_the_protection_matrix_holds_every_claim_its_image_car
     );
     // One workspace for the test, a directory of it for each topology.
     let whole = workspace();
-    for topology in TOPOLOGIES {
-        let Built::Booted(fixture) = topology.built else {
-            continue;
-        };
-        let at = whole.directory(&format!("protection-{fixture:?}").to_lowercase());
-        // The fixture's machine, below the crate, and its file's name.
-        let machine = format!("data/machines/{}", fixture.path());
-        let file = Path::new(fixture.path())
-            .file_name()
-            .expect("a machine's file");
-        let tested = match fixture {
-            // Tested with its router booted beside it, which serves it.
-            Fixture::Desk => with_its_vault(
-                NEIGHBOURS,
-                &[
-                    "atomos.project.yaml",
-                    "router.atomos.yaml",
-                    "desk.atomos.yaml",
-                ],
-                &at.join("neighbours"),
+    let built = built_in(&whole);
+    let release = release_tier();
+    let unbroken = if release {
+        unbroken_of(&built)
+    } else {
+        vec![BTreeSet::new(); built.len()]
+    };
+    for (laid, unbroken) in built.iter().zip(&unbroken) {
+        let (name, fixture) = (laid.name, laid.fixture);
+        // The gateway's cells are broken in the test below.
+        let (said, passed) = atomos_test_run(
+            &laid.tested,
+            &laid.at,
+            (
+                &told_of_the_matrix(fixture, release, unbroken),
+                &[PASSPHRASE],
             ),
-            Fixture::Gateway => {
-                let gateway = changed_in_its_project(&at, &machine, |shipped| shipped);
-                admitted(at.as_os_str());
-                gateway
-            }
-            Fixture::Uplinks => with_its_vault(
-                UPLINKS,
-                &["atomos.project.yaml", "router.atomos.yaml"],
-                &at.join("uplinks"),
-            )
-            .join(file),
-            Fixture::Dialling => {
-                let dialled = changed_in_its_project(&at, &machine, |shipped| shipped);
-                admitted(dialled.as_os_str());
-                atomos_stored((dialled.as_os_str(), "isp"), "the ISP's password");
-                dialled
-            }
-            Fixture::Linked => {
-                let project = at.join("linked");
-                std::fs::create_dir_all(&project).expect("a directory for the project");
-                for file in [
-                    "atomos.project.yaml",
-                    "gw-berlin.atomos.yaml",
-                    "gw-hamburg.atomos.yaml",
-                    "gw-munich.atomos.yaml",
-                ] {
-                    std::fs::copy(Path::new(LINKED).join(file), project.join(file))
-                        .expect("the fixture");
-                }
-                admitted(project.as_os_str());
-                project.join(file)
-            }
-        };
-        // Each topology's breaking run is its own test's; the gateway's
-        // cells are broken in the test below.
-        let (said, passed) = atomos_test_told(
-            &tested,
-            &at,
-            &[
-                "--yes",
-                "--leave-out",
-                "disturbing",
-                "--leave-out",
-                "breaking",
-            ],
-            &[PASSPHRASE],
+            "real",
         );
         assert!(
             passed && said.contains("Test passed"),
-            "{}: the claims did not all hold:\n{said}",
-            topology.name
+            "{name}: the claims did not all hold:\n{said}"
         );
+        if release {
+            assert!(
+                said.contains("Breaking passed") && said.contains("Disturbing passed"),
+                "{name}: not broken and disturbed as the release tier asks:\n{said}"
+            );
+            let (_, words) = DISTURBED_ON
+                .iter()
+                .find(|(on, _)| *on == fixture)
+                .expect("a row of each built topology");
+            for word in *words {
+                let (_, done) = DONE
+                    .iter()
+                    .find(|(its, _)| its == word)
+                    .expect("what each disturbance says done");
+                assert!(
+                    said.lines().any(|line| {
+                        line.trim_start().starts_with('\u{2713}') && line.contains(done)
+                    }),
+                    "{name}: {word} was not done, which no other topology does:\n{said}"
+                );
+            }
+        }
     }
+}
+
+/// Verifies: REQ-CI-6215. Technique: exhaustive. Oracle: specification.
+/// Every disturbance `atomos test` does is done once over the built
+/// topologies of the matrix in the release tier, or named with the test
+/// that does it, and the matrix's test knows what each says done; what a
+/// topology alone can show is done to it; each topology is broken there,
+/// and a merge neither breaks nor disturbs. Nothing is laid out, built or
+/// booted: the configuration's list of disturbances (the words `atomos test
+/// --leave-out` takes) and the matrix's topologies.
+#[test]
+fn the_release_tier_disturbs_the_protection_matrix_once_by_each_disturbance() {
+    /// The words `told` leaves out.
+    fn left_out<'a>(told: &[&'a str]) -> Vec<&'a str> {
+        told.windows(2)
+            .filter(|pair| pair[0] == "--leave-out")
+            .map(|pair| pair[1])
+            .collect()
+    }
+    let built: Vec<Fixture> = TOPOLOGIES
+        .iter()
+        .filter_map(|topology| match topology.built {
+            Built::Booted(fixture) => Some(fixture),
+            Built::Planned(_) => None,
+        })
+        .collect();
+    let rows: Vec<Fixture> = DISTURBED_ON.iter().map(|(fixture, _)| *fixture).collect();
+    assert_eq!(
+        rows, built,
+        "a row for each built topology, in the matrix's order"
+    );
+    let none = BTreeSet::new();
+    // The matrix's test knows what each disturbance it gives says done.
+    let given: BTreeSet<&str> = DISTURBED_ON
+        .iter()
+        .flat_map(|(_, words)| words.iter().copied())
+        .collect();
+    let said: BTreeSet<&str> = DONE.iter().map(|(word, _)| *word).collect();
+    assert_eq!(given, said, "what each disturbance given says done");
+    for word in DISTURBANCES {
+        let done_on: Vec<Fixture> = built
+            .iter()
+            .copied()
+            .filter(|fixture| !left_out(&told_of_the_matrix(*fixture, true, &none)).contains(&word))
+            .collect();
+        let named = NOT_ON_THE_MATRIX.iter().any(|(not, _)| *not == word);
+        assert_eq!(
+            (done_on.len(), named),
+            (usize::from(!named), named),
+            "{word}: done on {done_on:?} in the release tier, where once over the matrix, or \
+             named apart"
+        );
+        if let Some((_, own)) = ITS_OWN.iter().find(|(its, _)| *its == word) {
+            assert_eq!(done_on, [*own], "{word} is its topology's own");
+        }
+    }
+    for (word, why) in NOT_ON_THE_MATRIX {
+        assert!(DISTURBANCES.contains(&word) && !why.is_empty(), "{word}");
+    }
+    for fixture in built {
+        let release = told_of_the_matrix(fixture, true, &none);
+        assert!(
+            !left_out(&release)
+                .iter()
+                .any(|word| ["breaking", "disturbing"].contains(word)),
+            "{fixture:?}: broken and disturbed in the release tier: {release:?}"
+        );
+        let merge = left_out(&told_of_the_matrix(fixture, false, &none));
+        assert_eq!(merge, ["disturbing", "breaking"], "{fixture:?}");
+    }
+}
+
+/// Verifies: REQ-CI-6215. Technique: exhaustive. Oracle: specification.
+/// Every claim the images of the matrix's built topologies carry -- each
+/// their configurations derive, the claims every image carries among them
+/// -- is broken in the release tier by exactly one of the matrix's runs -- a cell of the
+/// gateway's by the cells' own test -- and none is left unbroken by all of
+/// them: each topology laid out as the matrix's test lays it out and its
+/// claims listed by `atomos validate --expectations`, nothing built or
+/// booted; each claim left unbroken by its whole id, never a family.
+#[test]
+fn the_release_tier_breaks_each_claim_of_the_protection_matrix_once() {
+    let whole = workspace();
+    let built = built_in(&whole);
+    let carried: Vec<(Fixture, BTreeSet<String>)> = built
+        .iter()
+        .map(|laid| (laid.fixture, carried_claims(&laid.breaks)))
+        .collect();
+    let cells = built
+        .iter()
+        .find(|laid| laid.fixture == Fixture::Gateway)
+        .map(|laid| cell_claims(&laid.tested))
+        .expect("the gateway is built");
+    let unbroken = unbroken_over_the_matrix(&carried, &cells);
+    let mut breakers: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+    for id in &cells {
+        breakers
+            .entry(id.as_str())
+            .or_default()
+            .push("the cells' own test");
+    }
+    for ((laid, (_, claims)), unbroken) in built.iter().zip(&carried).zip(&unbroken) {
+        assert!(
+            unbroken.is_subset(claims),
+            "{}: left unbroken what its image does not carry",
+            laid.name
+        );
+        for id in unbroken {
+            assert!(
+                !id.ends_with([':', '/']),
+                "{id}: a claim's id that would leave unbroken every claim it begins"
+            );
+        }
+        for id in claims.difference(unbroken) {
+            breakers.entry(id.as_str()).or_default().push(laid.name);
+        }
+    }
+    for (_, claims) in &carried {
+        for id in claims {
+            let by = &breakers[id.as_str()];
+            assert_eq!(by.len(), 1, "{id}: broken by {by:?}");
+        }
+    }
+    assert!(
+        unbroken.iter().any(|left| !left.is_empty()),
+        "no claim is carried by two topologies of the matrix: nothing is spared"
+    );
 }
 
 #[test]

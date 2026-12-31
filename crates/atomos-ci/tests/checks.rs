@@ -835,7 +835,13 @@ fn a_slow_acceptance_test_runs_again_in_the_directory_of_its_first_run() {
     let first: Vec<&str> = tests
         .iter()
         .filter(|line| line.trim_start().starts_with("run_acceptance "))
-        .filter_map(|line| quoted_after(line, "run_acceptance ").first().copied())
+        .filter_map(|line| {
+            // The release tier's record of the target, where it is handed
+            // on, comes first (roadmap M0.693): the directory after it.
+            quoted_after(line, "run_acceptance ")
+                .into_iter()
+                .find(|word| *word != "\"${recorded[@]}\"")
+        })
         .collect();
     let again: Vec<&str> = tests
         .iter()
@@ -957,4 +963,119 @@ fn the_target_directory_is_read_in_one_place_that_fails_where_cargo_cannot_say_i
     std::fs::write(&answer, "").expect("emptied");
     let said = bashed(&body, place.path(), &environment);
     assert!(said.ends_with("returned 1\n"), "{said}");
+}
+
+/// Verifies: REQ-CI-6213, REQ-CI-6214. Technique: scenario, on the lines of
+/// `acceptance_tests` that choose and hand on the tree's record and say a
+/// test's end, and on `run_acceptance` and `deadlines_of` as they stand,
+/// beside a driver of the test's own that writes down what it is asked.
+/// Oracle: the driver's `__deadlines` usage (`[--tree-times <FILE>
+/// --release-target <TARGET>]` after the history's five flags) and roadmap
+/// M0.693 -- the release tier alone hands the tree's record of the target
+/// on, through `run_acceptance` to `deadlines_of` and so to the driver,
+/// last; a merge hands nothing; a test ended at its deadline (124) is said
+/// past its time, any other red failed.
+#[test]
+fn the_release_tier_alone_draws_deadlines_from_the_tree_s_record_and_says_a_test_past_its_time() {
+    let script = std::fs::read_to_string(LEGACY).expect("ci/legacy.sh read");
+    let bodies = bodies(&script);
+    let tests = &bodies["acceptance_tests"];
+    let line = |needle: &str| {
+        *tests
+            .iter()
+            .find(|line| line.contains(needle))
+            .unwrap_or_else(|| panic!("acceptance_tests holds no {needle:?}"))
+    };
+    let place = tempfile::Builder::new()
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory");
+    let asked = place.path().join("asked");
+    let driver = place.path().join("driver");
+    atomos_testkit::executable::write(
+        &driver,
+        format!(
+            "#!/bin/sh\nprintf '%s\\n' \"$*\" >>'{}'\nwhile read -r name; do printf '60\\t%s\\n' \"$name\"; done\n",
+            asked.display()
+        ),
+        0o755,
+    );
+    let environment = |tier: &str| {
+        [
+            ("ATOMOS_CI_DRIVER", driver.display().to_string()),
+            ("REPO_ROOT", "/tree".to_owned()),
+            ("KEPT", "kept".to_owned()),
+            ("TIER", tier.to_owned()),
+        ]
+    };
+    // What acceptance_tests hands run_acceptance, by its own two lines.
+    let handed = format!(
+        "run_acceptance() {{ printf '<%s>' \"$@\"; echo; }}\n\
+         handed() {{\n    local crate=atomos-cli name=qemu directory=crates/atomos-cli \
+         binary=/b results=/r memory=4 history=/h tests=(t)\n{}\n{}\n}}\nhanded",
+        line("local recorded=()"),
+        line("run_acceptance \"${recorded[@]}\""),
+    );
+    assert_eq!(
+        bashed(&handed, place.path(), &environment("release")),
+        "<--recorded><atomos-cli/qemu></tree/crates/atomos-cli></b></r><4></h><t>\n"
+    );
+    assert_eq!(
+        bashed(&handed, place.path(), &environment("merge")),
+        "</tree/crates/atomos-cli></b></r><4></h><t>\n"
+    );
+    // What the driver is asked, through run_acceptance and deadlines_of;
+    // the run stops at the scope, which the test stands in for.
+    let history = place.path().join("history");
+    std::fs::write(&history, "").expect("written");
+    let run = format!(
+        "fail() {{ echo \"FAIL $1\"; }}\naction() {{ :; }}\nuser_scope_bound() {{ echo held; }}\n\
+         {}run_acceptance $1 /dir /binary /results 4 {} first second",
+        defined(&["deadlines_of", "run_acceptance"]),
+        history.display()
+    );
+    for (tier, given, asked_for) in [
+        (
+            "release",
+            "--recorded atomos-cli/qemu",
+            "kept --floor 900 --unmeasured 28800 --counted ok high moved --tree-times \
+             /tree/ci/effect-times.tsv --release-target atomos-cli/qemu",
+        ),
+        (
+            "merge",
+            "",
+            "kept --floor 900 --unmeasured 3600 --counted ok high moved",
+        ),
+    ] {
+        let _ = std::fs::remove_file(&asked);
+        let said = bashed(
+            &format!("set -- '{given}'; {run}"),
+            place.path(),
+            &environment(tier),
+        );
+        assert!(said.starts_with("FAIL acceptance: a scope"), "{said}");
+        assert_eq!(
+            std::fs::read_to_string(&asked).expect("asked"),
+            format!(
+                "__deadlines --history {} --tier {asked_for}\n",
+                history.display()
+            ),
+            "{tier}"
+        );
+    }
+    // How a test's red is said, by the line that says it.
+    let said = line("past its time: ended at its deadline");
+    for (status, words) in [
+        (124, "past its time: ended at its deadline"),
+        (101, "failed"),
+    ] {
+        let told = bashed(
+            &format!(
+                "fail() {{ echo \"FAIL $1\"; }}\nwhat=effect test=t seconds=61.34 \
+                 status={status}\n{said}"
+            ),
+            place.path(),
+            &[],
+        );
+        assert_eq!(told, format!("FAIL effect: t {words} after 61.3 s\n"));
+    }
 }

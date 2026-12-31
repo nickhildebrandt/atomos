@@ -456,12 +456,19 @@ Exit status:
 Usage: cargo xtask build part-times [OPTION]... TARGET...
 Write the times parts are divided by from a machine's history
 
-Answers the file ci/effect-times.tsv on standard output, from the histories of
-the targets named -- the effect stage's, as cargo xtask suite list lists them
--- in the directory --history, acceptance-<crate>-<target>.tsv as the stage
-keeps them, each test's time the median of its last five passed runs in --tier.
-A target with no history yet has no times.
+Answers the file ci/effect-times.tsv on standard output, one of its columns
+from the histories of the targets named -- the effect stage's, as cargo xtask
+suite list lists them -- in the directory --history,
+acceptance-<crate>-<target>.tsv as the stage keeps them, each test's time the
+median of its last five passed runs in --tier: the merge's, which divides the
+stage into parts, or with --release-tier the release tier's, measured on the
+release host, which bounds each acceptance test there; the other column as the
+tree's file in the checkout holds it. A target with no history yet has no
+times.
 
+      --release-tier          write the release tier's column, from the release
+                              host's history, and keep the merge's as
+                              ci/effect-times.tsv holds it
       --history=FILE          the machine's history of times, a file of the
                               CI's
       --tier=TIER             the tier meant: commit, feature, after-landing,
@@ -486,6 +493,9 @@ Exit status:
 Examples:
   $ cargo xtask build part-times --history target/times --tier release atomos-cli/qemu
       the times of the QEMU tests of atomos-cli, from the release tier's runs
+  $ cargo xtask build part-times --release-tier --history target/times --tier release atomos-cli/qemu
+      the release column of the QEMU tests of atomos-cli, from the release
+      host's runs
 
 ==> cargo xtask build programs <==
 Usage: cargo xtask build programs [OPTION]...
@@ -3561,6 +3571,14 @@ Say the deadline of each name on standard input
       --unmeasured=SECONDS    the deadline of a name no run counts for, in
                               whole seconds
       --counted=RESULTS       the results whose runs count, a space between
+      --tree-times=FILE       the tree's times of the tests,
+                              ci/effect-times.tsv: a name no run counts for is
+                              given three times its release column's time as a
+                              test of --release-target, else three times the
+                              column's longest, never above --unmeasured
+      --release-target=TARGET
+                              the target the names are tests of,
+                              <crate>/<target>, as --tree-times names it
   -v, --verbose               say everything every step logs, between the steps
       --json                  answer as one JSON document on standard output
       --help                  display this help and exit
