@@ -85,7 +85,7 @@ pub(crate) const TRANSCRIPTS: &str = "transcripts";
 /// (atomos-testkit's `evidence::ENDED_BY_THE_TEST`, held equal by a test):
 /// a line each, the transcript's number, a tab and the word
 /// (`atomos_test_world::lost::numbered`).
-pub const ENDED_BY_THE_TEST: &str = "ended";
+pub(crate) const ENDED_BY_THE_TEST: &str = "ended";
 
 /// What a failed case's record set aside is named by, after its test's.
 const FAILED_ASIDE: &str = ".failed";

@@ -246,6 +246,10 @@ pub fn words_beside(transcript: &Path) -> Result<Vec<Ended>, std::io::Error> {
 /// # Errors
 ///
 /// The transcript or the file beside it that could not be read or written.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test harness's word beside a test's transcript, a line appended at a time: no state of a machine (§5d rule 52)"
+)]
 pub fn ended_by_the_test(transcript: &Path) -> Result<(), std::io::Error> {
     let bytes = match std::fs::read(transcript) {
         Ok(bytes) => bytes,
