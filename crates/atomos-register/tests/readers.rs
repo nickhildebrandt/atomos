@@ -1184,7 +1184,7 @@ fn a_name_validate_refuses_is_refused_in_an_act_at_its_line() {
     // equivalence classes of a name -- a digit first, a hyphen last -- in
     // each place an act carries one: its project, a machine's name, a
     // right's sites; a name of the grammar with a hyphen and a digit
-    // within it beside them. Oracle: `atomos_brake::kept::is_name`, and the
+    // within it beside them. Oracle: `atomos_dns::name::is_name`, and the
     // line the reader names.
     let acts = every_kind();
     let admit = signed(acts[0].clone(), &[&key()]).text();
@@ -1223,7 +1223,7 @@ fn a_name_validate_refuses_is_refused_in_an_act_at_its_line() {
     ];
     for (text, name, line, expected) in cases {
         assert!(
-            !atomos_brake::kept::is_name(name, atomos_brake::kept::NAME),
+            !atomos_dns::name::is_name(name, atomos_brake::kept::NAME),
             "{name}"
         );
         let refused = act::read(text.as_bytes()).expect_err(name);
@@ -1362,7 +1362,7 @@ fn an_unknown_kind_s_values_and_fields_are_held_to_their_bounds() {
 #[test]
 fn names_kinds_ids_and_persons_read_only_in_their_one_writing() {
     // A kind this reader does not know is a name by the one grammar every
-    // name the operator gives follows (`atomos_brake::kept::is_name`): a
+    // name the operator gives follows (`atomos_dns::name::is_name`): a
     // letter first, no hyphen last, at most 63 bytes.
     let name = atomos_brake::kept::NAME;
     for word in ["quarantine", "gw-2", &"a".repeat(name)] {

@@ -101,7 +101,7 @@ impl Published {
         };
         let statement = atomos_update_interface::sha256(statement)?;
         let at: i64 = written.parse().ok()?;
-        let well_written = atomos_brake::names::is_token(by)
+        let well_written = atomos_dns::name::is_name(by, atomos_dns::name::LONGEST_LABEL)
             && atomos_update_interface::is_version(version)
             && at.to_string() == written;
         well_written.then(|| Self {
