@@ -662,29 +662,32 @@ mod tests {
     /// and their spellings, by [`Rule::ALL`] in turn.
     const SPELLINGS: [(&[u8], [Option<&str>; 5]); 20] = [
         // read: Nvme, Attribute, Ata, Usb, Scsi.
-        (b"hogehoge", [Some("hogehoge"); 5]),
+        // Spaces at the end alone, a long run inside, a single space and
+        // nothing else, runs of three lengths at the start, inside and at
+        // the end, and no white space at all.
+        (b"HX40RC1   ", [Some("HX40RC1"); 5]),
         (
-            b"hoge  hoge",
+            b"3TB0    9XYV",
             [
-                Some("hoge__hoge"),
-                Some("hoge_hoge"),
-                Some("hoge_hoge"),
-                Some("hoge_hoge"),
-                Some("hoge_hoge"),
+                Some("3TB0____9XYV"),
+                Some("3TB0_9XYV"),
+                Some("3TB0_9XYV"),
+                Some("3TB0_9XYV"),
+                Some("3TB0_9XYV"),
             ],
         ),
+        (b" ", [None; 5]),
         (
-            b"  hoge  hoge  ",
+            b" P9DW   73LX0Q    ",
             [
-                Some("__hoge__hoge"),
-                Some("hoge_hoge"),
-                Some("hoge_hoge"),
-                Some("hoge_hoge"),
-                Some("_hoge_hoge"),
+                Some("_P9DW___73LX0Q"),
+                Some("P9DW_73LX0Q"),
+                Some("P9DW_73LX0Q"),
+                Some("P9DW_73LX0Q"),
+                Some("_P9DW_73LX0Q"),
             ],
         ),
-        (b"     ", [None, None, None, None, None]),
-        (b"hoge ", [Some("hoge"); 5]),
+        (b"2203E5F8A1C7Z", [Some("2203E5F8A1C7Z"); 5]),
         (
             b"WD-WCC4 E1",
             [
@@ -809,18 +812,14 @@ mod tests {
         );
     }
 
-    /// Verifies: M19.67, REQ-STORAGE-348. Technique: partition, boundary. Oracle: reference (systemd 257.13's source; test-udev-util.c's cases).
+    /// Verifies: M19.67, REQ-STORAGE-348. Technique: partition, boundary. Oracle: specification (udev's rules as each [`Rule`] states them; Debian 13's udev's own by-id names to come).
     #[test]
     fn a_serial_is_spelled_as_udev_writes_it_by_each_rule() {
         // Partition over what a serial holds, each class on every rule: a
         // space inside, two, leading and trailing spaces, a tab, a slash,
         // a character beyond ASCII and a byte of no UTF-8, `\v` at the
         // start, a non-character systemd refuses, an empty serial, a
-        // comma; and systemd's own cases of `udev_replace_whitespace`
-        // (src/test/test-udev-util.c) on `ata_id`'s rule. Oracle: systemd
-        // 257.13 (the Debian archive's `systemd_257.13.orig.tar.gz`,
-        // SHA-256 1eb7d5f9ff8a426f...), each rule's lines as its doc
-        // names them.
+        // comma.
         for (read, written) in SPELLINGS {
             for (rule, written) in Rule::ALL.into_iter().zip(written) {
                 assert_eq!(
@@ -836,7 +835,7 @@ mod tests {
         // A byte of 0x7f passes `usb_id`'s test and is no device's name.
         assert_eq!(spelled(b"A\x7fB", Rule::Usb).as_deref(), Some("A_B"));
         assert!(is_spelled("S5GXNJ0XA07678R") && is_spelled("Gr\u{fc}\u{df}e_\u{fffd}"));
-        assert!(is_spelled("__hoge__hoge") && is_spelled("a\\x41_b"));
+        assert!(is_spelled("_P9DW___73LX0Q") && is_spelled("a\\x41_b"));
         for unspelled in ["", "a b", "a/b", "[vda]", " S1", "a\\b", "\u{fffe}"] {
             assert!(!is_spelled(unspelled), "{unspelled:?}");
         }
