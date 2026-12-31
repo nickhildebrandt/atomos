@@ -23,10 +23,18 @@
 
 use std::path::Path;
 
+use atomos_uefi_variables::{EFIVARS, Variable, Variables};
+
 /// Where efivarfs shows the variable systemd-stub sets, below the root:
 /// the partition's GUID as UTF-16 text, behind four bytes of attributes.
-pub const LOADER_DEVICE_PART_UUID: &str =
-    "sys/firmware/efi/efivars/LoaderDevicePartUUID-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f";
+#[must_use]
+pub fn loader_device_part_uuid() -> String {
+    format!(
+        "{}/{}",
+        EFIVARS.trim_start_matches('/'),
+        Variable::LOADER_DEVICE_PART_UUID
+    )
+}
 
 /// The name the device-mapper gives the verity device the running root is
 /// read through, as systemd names it and `atomos-init` makes it.
@@ -189,19 +197,13 @@ impl Carrier {
     }
 }
 
-/// The GUID `LoaderDevicePartUUID` holds under `root`: its UTF-16 text up
-/// to the first nought, behind the variable's four bytes of attributes.
+/// The GUID `LoaderDevicePartUUID` holds under `root`, by the one reader
+/// of the firmware's variables: its text ([`atomos_uefi_variables::Value::text`]).
 fn loader_partition(root: &Path) -> Option<String> {
-    let bytes = std::fs::read(root.join(LOADER_DEVICE_PART_UUID)).ok()?;
-    let units: Vec<u16> = bytes
-        .get(4..)?
-        .as_chunks::<2>()
-        .0
-        .iter()
-        .map(|&unit| u16::from_le_bytes(unit))
-        .take_while(|&unit| unit != 0)
-        .collect();
-    let text = String::from_utf16_lossy(&units);
+    let text = Variables::under(root)
+        .read(&Variable::LOADER_DEVICE_PART_UUID)
+        .ok()??
+        .text()?;
     (!text.is_empty()).then_some(text)
 }
 
@@ -285,7 +287,7 @@ fn root_disks(root: &Path) -> Vec<String> {
 mod tests {
     use std::path::Path;
 
-    use super::{LOADER_DEVICE_PART_UUID, Started, Unknown, started};
+    use super::{Started, Unknown, loader_device_part_uuid, started};
     use crate::disk::tests::{link, put};
 
     /// The GUID the boot loader names, as it writes it.
@@ -298,7 +300,7 @@ mod tests {
     fn loader(root: &Path, text: &str) {
         let mut bytes = vec![6, 0, 0, 0];
         bytes.extend(text.encode_utf16().chain([0]).flat_map(u16::to_le_bytes));
-        put(root, LOADER_DEVICE_PART_UUID, &bytes);
+        put(root, &loader_device_part_uuid(), &bytes);
     }
 
     /// The block device `name` of `disk`, behind `device`'s path, as the
@@ -420,13 +422,13 @@ mod tests {
         };
         assert_eq!(
             unknown(
-                |root| std::fs::remove_file(root.join(LOADER_DEVICE_PART_UUID)).expect("removed")
+                |root| std::fs::remove_file(root.join(loader_device_part_uuid())).expect("removed")
             ),
             Unknown::Unsaid
         );
         assert_eq!(unknown(|root| loader(root, "")), Unknown::Unsaid);
         assert_eq!(
-            unknown(|root| put(root, LOADER_DEVICE_PART_UUID, [6, 0])),
+            unknown(|root| put(root, &loader_device_part_uuid(), [6, 0])),
             Unknown::Unsaid
         );
         assert_eq!(

@@ -440,7 +440,7 @@ fn atomos_s_entry() -> atomos_image::load_option::LoadOption {
 /// entry there, and it not started -- it says so and stops, as it stops
 /// where the installation failed.
 fn beside_guest() -> String {
-    let vendor = atomos_image::boot_order::VENDOR;
+    let vendor = atomos_uefi_variables::Vendor::GLOBAL.word();
     let tail = atomos_s_tail().len();
     format!(
         r#"#!/bin/busybox sh
@@ -564,7 +564,10 @@ fn beside_guest_image(parts: &Parts) -> Vec<u8> {
         ],
     );
     with_the_finished_build(parts, &mut fs);
-    let mut theirs = atomos_image::load_option::ATTRIBUTES.to_le_bytes().to_vec();
+    let mut theirs = atomos_uefi_variables::Attributes::PERSISTENT_RUNTIME
+        .bits()
+        .to_le_bytes()
+        .to_vec();
     theirs.extend(their_entry().bytes().expect("small"));
     fs.add("their-entry", 0o644, Entry::File(theirs)).unwrap();
     fs.add("atomos-tail", 0o644, Entry::File(atomos_s_tail()))
@@ -593,7 +596,7 @@ fn started_by_its_entry(
     // order: as unsigned sixteen-bit numbers, the attributes' two, then its.
     let number = probe
         .get("entry")
-        .and_then(|name| atomos_image::boot_order::number(name))
+        .and_then(|name| atomos_uefi_variables::Name::boot_entry_number(name))
         .unwrap_or_else(|| panic!("no entry holds atomos's bytes:\n{said}"));
     let order = probe.get("order").copied().unwrap_or_default();
     // Two numbers of the attributes, then the entries, first to last.
@@ -657,7 +660,7 @@ fn named_as_the_firmware_names_the_disk(pieces: &probe_data::Pieces, number: u16
     for (name, entry) in &entries {
         eprintln!("{name}: {entry}, optional data {:02x?}", entry.optional);
     }
-    let name = atomos_image::boot_order::entry(number);
+    let name = atomos_uefi_variables::Name::boot_entry(number);
     let ours = entries.get(name.as_str()).unwrap_or_else(|| {
         let sent: Vec<&str> = pieces.every().map(|(piece, _)| piece).collect();
         panic!("{name} was not handed over, the probe sent {sent:?}:\n{said}")
