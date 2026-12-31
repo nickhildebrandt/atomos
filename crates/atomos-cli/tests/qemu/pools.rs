@@ -39,6 +39,7 @@ use crate::acceptance::building::{
     signing_keys, started_from,
 };
 use crate::acceptance::device_vault_lost::never_makes_anew_a_device_vault_it_lost;
+use crate::acceptance::device_vault_remade::makes_no_device_vault_where_its_file_went_missing;
 use crate::acceptance::kept::{KEPT_CLAIMS, kept_in_its_project, machine_own, with_ssh_forwarded};
 use crate::acceptance::login::logged_in_as;
 use crate::acceptance::mirrored::a_mirror_absent_a_member_and_back;
@@ -359,6 +360,18 @@ fn a_device_vault_its_pool_lost_holds_ssh_and_is_never_made_anew() {
     // under their AppArmor profiles, enforced, and nothing is refused
     // (roadmap M4.9).
     never_makes_anew_a_device_vault_it_lost(&workspace());
+}
+
+/// Verifies: REQ-VAULT-342. Technique: state-transition. Oracle: observation.
+#[test]
+fn a_device_vault_whose_file_went_missing_is_not_said_made_at_the_next_start() {
+    // Roadmap M19.79, the owner's D-20261225-0413-3: the device vault said
+    // made once at the first start; its file removed as it runs, the next
+    // start says it made not once and fails its claim
+    // `vault:device_vault_kept`, read on the console alone -- no login and
+    // no claim held at that start -- so that the same test runs on the
+    // tree before the refusal (the parent of 6e6968e05e6) and is red there.
+    makes_no_device_vault_where_its_file_went_missing(&workspace());
 }
 
 #[test]
