@@ -251,7 +251,12 @@ pub(crate) fn image(
 pub(crate) fn install(
     assigned: Assigned<'_>,
     asked: &Where<'_>,
-    (named, yes, another, files): (&[String], bool, bool, Option<atomos_image::sector::Size>),
+    (named, yes, another, files): (
+        &[String],
+        bool,
+        bool,
+        Option<atomos_boot_disk::sector::Size>,
+    ),
     given: Option<&Path>,
     output: &Output,
 ) -> Result<Installed, Error> {
@@ -735,12 +740,12 @@ mod tests {
         atomos_installer::install::Target {
             pool: "data".to_owned(),
             member: 1,
-            partition: atomos_image::gpt::Guid::from_bytes([1; 16]),
+            partition: atomos_boot_disk::gpt::Guid::from_bytes([1; 16]),
             serial: "S1".to_owned(),
             identification: atomos_installer::serial::Identification::BySerial,
             path: std::path::PathBuf::from("/dev/sdx"),
             bytes: 64 << 30,
-            sector: atomos_image::sector::Size::Bytes512,
+            sector: atomos_boot_disk::sector::Size::Bytes512,
             device,
             numbers: (8, 0),
             said: "a test's, 64.0 GiB".to_owned(),
@@ -972,12 +977,12 @@ mod tests {
         let target = |member: u32, identification| atomos_installer::install::Target {
             pool: "data".to_owned(),
             member,
-            partition: atomos_image::gpt::Guid::from_bytes([0; 16]),
+            partition: atomos_boot_disk::gpt::Guid::from_bytes([0; 16]),
             serial: format!("S{member}"),
             identification,
             path: std::path::PathBuf::from(format!("/dev/vd{member}")),
             bytes: 1 << 30,
-            sector: atomos_image::sector::Size::Bytes512,
+            sector: atomos_boot_disk::sector::Size::Bytes512,
             device: true,
             numbers: (254, 16 * member),
             said: format!("vd{member}: 1.0\u{a0}GB"),
@@ -1228,7 +1233,7 @@ mod tests {
         let image = vec![7; 3 * atomos_image::verity::BLOCK];
         let held = atomos_image::verity::write(&image, [1; 32]).expect("held");
         let uki = crate::slot::tests::a_uki_of(
-            atomos_image::uki::Section::Cmdline,
+            atomos_boot_disk::uki::Section::Cmdline,
             &held.verity.cmdline(),
         );
         let system = [
@@ -1341,7 +1346,7 @@ mod tests {
         let image = vec![7; 3 * atomos_image::verity::BLOCK];
         let held = atomos_image::verity::write(&image, [1; 32]).expect("held");
         let uki = crate::slot::tests::a_uki_of(
-            atomos_image::uki::Section::Cmdline,
+            atomos_boot_disk::uki::Section::Cmdline,
             &held.verity.cmdline(),
         );
         let system = [

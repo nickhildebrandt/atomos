@@ -21,8 +21,8 @@ use atomos_attestation::event_log::variable::Variable;
 use atomos_attestation::event_log::{
     DEBUG_MODE, DEVICE_DATABASE, DEVICE_SECURITY_DATABASE, Kind, MEASUREMENT_ERROR,
 };
+use atomos_boot_disk::gpt::Guid;
 use atomos_cryptography::digest::Sha2;
-use atomos_image::gpt::Guid;
 use atomos_image::signature_list::{
     self, GLOBAL_VARIABLE, IMAGE_SECURITY_DATABASE, List, SHA256, Signature, X509,
 };

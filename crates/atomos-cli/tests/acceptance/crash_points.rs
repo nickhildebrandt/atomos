@@ -647,7 +647,7 @@ pub(crate) fn flipped(disk: &Path, at: u64) {
 /// The directories of an ESP the firmware and systemd-boot read a start
 /// from: the UKIs, the loader's own and its entries, and the fallback.
 pub(crate) const STARTED_FROM: [&str; 4] = [
-    atomos_image::disk::BOOT_IMAGES,
+    atomos_boot_disk::esp::BOOT_IMAGES,
     "loader",
     atomos_image::entries::ENTRIES,
     "EFI/BOOT",
@@ -815,12 +815,12 @@ pub(crate) fn chain_cut(disk: &Path, (at, length): (u64, u64), path: &str) -> u3
 /// Where its table does not read or holds no two slots.
 pub(crate) fn slots_of(disk: &Path) -> [(u64, u64); 2] {
     let sector = atomos_image::read::sector(disk).expect("its sector");
-    let mut front = vec![0; atomos_image::gpt::front_bytes(sector)];
+    let mut front = vec![0; atomos_boot_disk::gpt::front_bytes(sector)];
     std::fs::File::open(disk)
         .and_then(|file| file.read_exact_at(&mut front, 0))
         .expect("its table");
-    let found = atomos_image::gpt::read(&front, sector).expect("a table");
-    let slots = atomos_image::disk::slots(&found).expect("two slots");
+    let found = atomos_boot_disk::gpt::read(&front, sector).expect("a table");
+    let slots = atomos_boot_disk::disk::slots(&found).expect("two slots");
     slots.map(|slot| {
         (
             slot.system.extent.first() * sector.bytes(),

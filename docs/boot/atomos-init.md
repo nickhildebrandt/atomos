@@ -231,7 +231,7 @@ command line carries the root hash and every parameter, in the words
 and names no partition: a version lies in whichever slot an update wrote it
 into ([decision 0067](../decisions/0067-atomos-writes-its-own-updates.md)).
 atomos-init reads the words itself, as no systemd runs in the initramfs
-(`atomos_init::verity`). A line that names a root hash and says the rest
+(`atomos_boot_disk::verity::read`). A line that names a root hash and says the rest
 wrong, or with an option atomos does not write, stops the boot: a root is
 never believed in part, and the superblock on the disk is never read.
 
@@ -341,7 +341,7 @@ refused before it is read.
 ## The slot it booted from
 
 A machine started from a slot knows its version from its own image, and is
-told two things of the slot before systemd starts (`atomos_init::slot`), as
+told two things of the slot before systemd starts (`atomos_boot_disk::slot`), as
 [updates](../modules/updates.md) need them.
 
 **Its version is the image's own**, and `atomos-init` tells nothing of it:
@@ -954,7 +954,7 @@ the boot good -- or bad, or an update renamed its file -- and a reload
 runs it again, nor where no version on the ESP has a try left, as the init
 does not start the machine again then. PID 1, the generator and the
 updater read the boot's state on trial by one type and one reader,
-`atomos_init::esp::trial::Trial::of`, over the names each lists in
+`atomos_boot_disk::esp::trial::Trial::of`, over the names each lists in
 `loader/entries` -- PID 1 by its own FAT reader before the ESP is mounted, the
 others through the mount -- so that one listing gives one answer. A
 counted boot whose state is not known is on trial for PID 1 and the
@@ -973,7 +973,7 @@ carries no count: systemd-boot renames nothing for its start and sets no
 trial goes on as it was. Setup's boot is not on trial either: no drop-in of
 a trial is laid over its units.
 
-The count is one state machine, `atomos_init::esp::boot_count`, which every
+The count is one state machine, `atomos_boot_disk::esp::boot_count`, which every
 reader of a count in atomos reads it through -- the init, the update's
 writer and the disk reader of `atomos test` -- each transition the rename
 of the party that makes it, on the version's system entry:

@@ -4,7 +4,7 @@
 //!
 //! A unified kernel image as atomos reads it, from its first byte (C-FUZZ-2,
 //! the outermost reader fed raw): `atomos installer` reads the command line
-//! of the UKI it is handed by `atomos_image::uki::carried` before anything
+//! of the UKI it is handed by `atomos_boot_disk::uki::carried` before anything
 //! else of it -- after its signature where the project's db certificate is
 //! there to check one, first where it is not -- and the updater the command
 //! line and the `.osrel` of an update's UKI once the signed manifest's
@@ -52,8 +52,8 @@
 //! manifest names for an update's UKI, each held before a section of it is
 //! read; the reader behind it called directly, `carried`.
 
-use atomos_image::pe;
-use atomos_image::uki::{self, Error, Payload, Profile, Section};
+use atomos_boot_disk::pe;
+use atomos_boot_disk::uki::{self, Error, Payload, Profile, Section};
 
 /// The profiles a run reads and lays out again: a build's image carries
 /// two, and every one past them is read as they are.

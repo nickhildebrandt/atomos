@@ -407,7 +407,7 @@ pub(crate) mod tests {
             std::fs::write(path.with_extension(ending), bytes).expect("written");
             outputs.push(output(format, bytes));
         }
-        let cmdline = atomos_image::uki::carried(uki, atomos_image::uki::Section::Cmdline)
+        let cmdline = atomos_boot_disk::uki::carried(uki, atomos_boot_disk::uki::Section::Cmdline)
             .expect("a UKI with a command line");
         let verity = atomos_image::verity::named(&String::from_utf8_lossy(cmdline), beside[1])
             .expect("a command line that holds the system");
