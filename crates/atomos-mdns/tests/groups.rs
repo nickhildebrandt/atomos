@@ -17,6 +17,7 @@ use std::time::Instant;
 
 use atomos_dns::message::{Message, TYPE_PTR};
 use atomos_error::said;
+use atomos_interface_name::InterfaceName;
 use atomos_mdns::browse::{Browse, MULTICAST, MULTICAST_V6, Unasked, WINDOW};
 use atomos_syscall_process::netdevice;
 use atomos_testkit::timeout::Timeout;
@@ -174,7 +175,8 @@ fn inside() {
     for name in ["atomos0", "atomos1"] {
         run(&["link", "add", name, "type", "dummy"]);
         run(&["link", "set", name, "multicast", "on", "up"]);
-        let index = netdevice::name_to_index(&probe, name)
+        let card = InterfaceName::read(name.as_bytes()).expect("a card's name");
+        let index = netdevice::name_to_index(&probe, &card)
             .unwrap_or_else(|error| panic!("{name}'s index: {}", said(&error)));
         let address = Ipv4Addr::new(10, 0, u8::try_from(index).expect("a card of few"), 1);
         run(&["address", "add", &format!("{address}/24"), "dev", name]);

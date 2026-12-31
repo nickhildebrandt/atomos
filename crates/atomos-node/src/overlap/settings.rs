@@ -17,16 +17,16 @@
 //! A way out is named as its interface is on the machine: the network's
 //! name, which the networks module gives the interface it is on. A tunnel
 //! is named by its interface, and each prefix it carries is its network's,
-//! as the build writes it. A line that is empty or begins with `#` is no
-//! setting: the build's header. A line ends at its line feed alone, as
-//! [`Settings::written`] ends it, and holds no control character, so that
-//! no value reads back other than it was written.
+//! as the build writes it. Each name is read by the one reader of a
+//! network card's name ([`InterfaceName::read`]). A line that is empty or
+//! begins with `#` is no setting: the build's header. A line ends at its
+//! line feed alone, as [`Settings::written`] ends it, and holds no control
+//! character, so that no value reads back other than it was written.
 
 use std::fmt::Write as _;
 
+use atomos_interface_name::InterfaceName;
 use atomos_ip_address::Prefix;
-
-use crate::isolation::settings::interface_name;
 
 /// Where the settings are.
 pub const FILE: &str = "/etc/atomos/overlap";
@@ -35,7 +35,7 @@ pub const FILE: &str = "/etc/atomos/overlap";
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Carried<'a> {
     /// The tunnel's interface.
-    pub tunnel: &'a str,
+    pub tunnel: &'a InterfaceName,
     /// The prefix, its network's.
     pub prefix: Prefix,
 }
@@ -45,10 +45,10 @@ pub struct Carried<'a> {
 pub struct Settings {
     /// The ways out whose address a lease hands them, each once, in the
     /// order the build wrote them.
-    pub ways: Vec<String>,
+    pub ways: Vec<InterfaceName>,
     /// Each tunnel's interface and a prefix it carries, each pair once, in
     /// the order the build wrote them.
-    pub carried: Vec<(String, Prefix)>,
+    pub carried: Vec<(InterfaceName, Prefix)>,
 }
 
 /// Why a settings file is not one.
@@ -68,13 +68,16 @@ pub enum Malformed {
         /// The key.
         key: String,
     },
-    /// A way out or a tunnel whose name is no interface's.
-    #[error("line {line}: {name:?} is no interface's name")]
+    /// A way out or a tunnel whose name is no interface's, as the one
+    /// reader of a network card's name refuses it.
+    #[error("line {line}: {name:?} is no interface's name: {refused}")]
     Unnamed {
         /// Its number, from one.
         line: usize,
         /// What was said.
         name: String,
+        /// Why it is none.
+        refused: atomos_interface_name::Error,
     },
     /// A prefix that is none, or not its network's.
     #[error("line {line}: {prefix:?} is no network's prefix")]
@@ -142,14 +145,11 @@ impl Settings {
         let key = words.next().unwrap_or_default();
         let name = |word: Option<&str>| {
             let word = word.unwrap_or_default();
-            if interface_name(word) {
-                Ok(word.to_owned())
-            } else {
-                Err(Malformed::Unnamed {
-                    line: number,
-                    name: word.to_owned(),
-                })
-            }
+            InterfaceName::read(word.as_bytes()).map_err(|refused| Malformed::Unnamed {
+                line: number,
+                name: word.to_owned(),
+                refused,
+            })
         };
         match key {
             "way" => {
@@ -157,7 +157,7 @@ impl Settings {
                 if self.ways.contains(&way) {
                     return Err(Malformed::Twice {
                         line: number,
-                        what: way,
+                        what: way.to_string(),
                     });
                 }
                 self.ways.push(way);
@@ -222,6 +222,7 @@ impl Settings {
 
 #[cfg(test)]
 mod tests {
+    use atomos_interface_name::InterfaceName;
     use atomos_ip_address::Prefix;
     use proptest::prelude::{any, prop, proptest};
 
@@ -231,13 +232,18 @@ mod tests {
         text.parse().expect("a prefix")
     }
 
+    /// The interface `name` names, a name the generator draws.
+    fn interface(name: &str) -> InterfaceName {
+        InterfaceName::read(name.as_bytes()).expect("a name, as assumed")
+    }
+
     fn linked() -> Settings {
         Settings {
-            ways: vec!["uplink".to_owned(), "lte".to_owned()],
+            ways: vec![InterfaceName::new("uplink"), InterfaceName::new("lte")],
             carried: vec![
-                ("ber-ham".to_owned(), prefix("192.168.39.0/24")),
-                ("ber-ham".to_owned(), prefix("192.168.40.0/24")),
-                ("vpn".to_owned(), prefix("10.8.0.0/24")),
+                (InterfaceName::new("ber-ham"), prefix("192.168.39.0/24")),
+                (InterfaceName::new("ber-ham"), prefix("192.168.40.0/24")),
+                (InterfaceName::new("vpn"), prefix("10.8.0.0/24")),
             ],
         }
     }
@@ -262,8 +268,9 @@ mod tests {
     }
 
     /// Verifies: a file that is not one is refused at its line, naming
-    /// why. Technique: partition over every refusal. Oracle: [`Malformed`]'s
-    /// variants, one each.
+    /// why -- a name as the one reader of a card's name refuses it.
+    /// Technique: partition over every refusal. Oracle: [`Malformed`]'s
+    /// variants, one each, and `atomos_interface_name::Error`'s.
     #[test]
     fn a_line_that_is_no_setting_is_refused_at_its_line_saying_why() {
         let carried = "carried ber-ham 192.168.39.0/24\n";
@@ -284,6 +291,10 @@ mod tests {
                 Malformed::Unnamed {
                     line: 1,
                     name: "up/link".to_owned(),
+                    refused: atomos_interface_name::Error::Byte {
+                        byte: b'/',
+                        offset: 2,
+                    },
                 },
             ),
             (
@@ -291,6 +302,26 @@ mod tests {
                 Malformed::Unnamed {
                     line: 2,
                     name: "192.168.39.0/24".to_owned(),
+                    refused: atomos_interface_name::Error::Byte {
+                        byte: b'/',
+                        offset: 12,
+                    },
+                },
+            ),
+            (
+                format!("way all\n{carried}"),
+                Malformed::Unnamed {
+                    line: 1,
+                    name: "all".to_owned(),
+                    refused: atomos_interface_name::Error::Reserved { word: "all" },
+                },
+            ),
+            (
+                format!("way\n{carried}"),
+                Malformed::Unnamed {
+                    line: 1,
+                    name: String::new(),
+                    refused: atomos_interface_name::Error::Empty,
                 },
             ),
             (
@@ -350,14 +381,19 @@ mod tests {
             ),
             text in any::<String>(),
         ) {
+            // `all` and `default` are words, not names.
+            let named = |name: &String| InterfaceName::read(name.as_bytes()).is_ok();
+            proptest::prop_assume!(
+                ways.iter().all(named) && carried.iter().all(|(tunnel, ..)| named(tunnel))
+            );
             let settings = Settings {
-                ways: ways.into_iter().collect(),
+                ways: ways.iter().map(|way| interface(way)).collect(),
                 carried: carried
                     .into_iter()
                     .map(|(tunnel, address, length)| {
                         let address = std::net::Ipv4Addr::from(address).into();
                         let prefix = Prefix::new(address, length).expect("a length of IPv4");
-                        (tunnel, prefix.network())
+                        (interface(&tunnel), prefix.network())
                     })
                     .fold(Vec::new(), |mut kept, pair| {
                         if !kept.contains(&pair) {

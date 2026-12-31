@@ -175,9 +175,9 @@ fn derived(config: &Config) -> Result<Option<Table>, Error> {
 ///
 /// # Errors
 ///
-/// [`Error::Unsupported`] where a host is no IPv4 address ([`reach_of`]),
-/// or the table is one the program's own reader refuses
-/// ([`held_to_the_reader`]).
+/// [`Error::Unsupported`] where a network's name is no interface's, a
+/// host no IPv4 address ([`reach_of`]), or the table one the program's own
+/// reader refuses ([`held_to_the_reader`]).
 fn tabled(
     pairs: Vec<reflection::Pair>,
     networks_of: impl FnOnce(&[reflection::Pair]) -> Vec<reflection::Reflected>,
@@ -187,13 +187,19 @@ fn tabled(
     }
     let networks = networks_of(&pairs)
         .into_iter()
-        .map(|network| table::Network {
-            name: network.name,
-            address: network.address.into(),
-            prefix: network.prefix,
-            routers: network.routers.into_iter().map(Into::into).collect(),
+        .map(|network| {
+            // Read as the program reads it, by the one reader of a network
+            // card's name: the table holds the name read.
+            let name =
+                systemfile::interface(ID, &network.name, "a network the reflector reflects on")?;
+            Ok(table::Network {
+                name,
+                address: network.address.into(),
+                prefix: network.prefix,
+                routers: network.routers.into_iter().map(Into::into).collect(),
+            })
         })
-        .collect();
+        .collect::<Result<_, Error>>()?;
     let mut written = Vec::new();
     for pair in pairs {
         let reach = pair
@@ -402,6 +408,7 @@ mod tests {
 
     use atomos_config::reflection::{Pair, Reach};
     use atomos_config::schema::firewall::Protocol;
+    use atomos_interface_name::InterfaceName;
     use atomos_modulekit::module::Error;
     use atomos_reflect::table::{self, Table};
 
@@ -421,7 +428,7 @@ mod tests {
         Table {
             search_port: atomos_config::openings::REFLECTOR_SEARCH_PORT,
             networks: vec![table::Network {
-                name: "lan".to_owned(),
+                name: InterfaceName::new("lan"),
                 address: Ipv4Addr::new(192, 168, 10, 1),
                 prefix,
                 routers: Vec::new(),
@@ -514,6 +521,37 @@ mod tests {
         assert_eq!(
             problem(refused),
             "\"fe80::1\", reached from office on printers, is no IPv4 address"
+        );
+    }
+
+    #[test]
+    fn a_network_whose_name_is_no_interface_s_makes_no_table() {
+        // Technique: error guessing -- a network the derivation never names
+        // so, whose name a tool would read as an interface's index. Oracle:
+        // the one reader of a network card's name, whose refusal the step
+        // says with the name, rather than writing a table without it.
+        let pair = Pair {
+            announcer: "1234".to_owned(),
+            listener: "1234".to_owned(),
+            reach: vec![Reach {
+                host: Some("192.168.10.5".to_owned()),
+                ports: None,
+            }],
+            because: "a server on 1234".to_owned(),
+        };
+        let network = atomos_config::reflection::Reflected {
+            name: "1234".to_owned(),
+            address: [192, 168, 10, 1],
+            prefix: 24,
+            routers: Vec::new(),
+            entered: atomos_text_location::Location::default(),
+        };
+        let refused = problem(tabled(vec![pair], |_| vec![network]).expect_err("no table"));
+        assert!(
+            refused.starts_with(
+                "\"1234\", a network the reflector reflects on, is no interface's name: a number"
+            ),
+            "{refused}"
         );
     }
 

@@ -7,6 +7,7 @@
 
 use std::collections::BTreeSet;
 
+use atomos_interface_name::InterfaceName;
 use atomos_ip_address::Prefix;
 use atomos_netlink::route::KernelAddress;
 
@@ -16,11 +17,11 @@ use super::settings::Carried;
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Overlap {
     /// The way out, by its interface's name.
-    pub way: String,
+    pub way: InterfaceName,
     /// Its network, as the address the kernel holds on it says it.
     pub network: Prefix,
     /// The tunnel, by its interface's name.
-    pub tunnel: String,
+    pub tunnel: InterfaceName,
     /// The prefix it carries.
     pub carried: Prefix,
 }
@@ -33,7 +34,7 @@ pub struct Overlap {
 /// overlaps nothing of it.
 #[must_use]
 pub fn overlaps(
-    ways: &[(&str, Option<u32>)],
+    ways: &[(&InterfaceName, Option<u32>)],
     addresses: &[KernelAddress],
     carried: &[Carried<'_>],
 ) -> BTreeSet<Overlap> {
@@ -50,9 +51,9 @@ pub fn overlaps(
             for carried in carried {
                 if network.family() == carried.prefix.family() && network.overlaps(carried.prefix) {
                     found.insert(Overlap {
-                        way: (*way).to_owned(),
+                        way: (*way).clone(),
                         network,
-                        tunnel: carried.tunnel.to_owned(),
+                        tunnel: carried.tunnel.clone(),
                         carried: carried.prefix,
                     });
                 }
@@ -102,6 +103,7 @@ mod tests {
     use std::collections::BTreeSet;
     use std::net::{IpAddr, Ipv4Addr};
 
+    use atomos_interface_name::InterfaceName;
     use atomos_ip_address::Prefix;
     use atomos_netlink::route::KernelAddress;
     use proptest::prelude::{any, prop, proptest};
@@ -111,6 +113,18 @@ mod tests {
 
     /// The way out's interface.
     const UPLINK: u32 = 2;
+
+    /// The way out's name.
+    static WAY: InterfaceName = InterfaceName::new("uplink");
+
+    /// Another way out's, not there.
+    static LTE: InterfaceName = InterfaceName::new("lte");
+
+    /// The tunnel that carries the other site's network.
+    static BER_HAM: InterfaceName = InterfaceName::new("ber-ham");
+
+    /// Another tunnel.
+    static VPN: InterfaceName = InterfaceName::new("vpn");
 
     fn prefix(text: &str) -> Prefix {
         text.parse().expect("a prefix")
@@ -128,21 +142,21 @@ mod tests {
     fn carried() -> [Carried<'static>; 2] {
         [
             Carried {
-                tunnel: "ber-ham",
+                tunnel: &BER_HAM,
                 prefix: prefix("192.168.39.0/24"),
             },
             Carried {
-                tunnel: "vpn",
+                tunnel: &VPN,
                 prefix: prefix("10.8.0.0/24"),
             },
         ]
     }
 
-    fn overlap(network: &str, tunnel: &str, carried: &str) -> Overlap {
+    fn overlap(network: &str, tunnel: &InterfaceName, carried: &str) -> Overlap {
         Overlap {
-            way: "uplink".to_owned(),
+            way: WAY.clone(),
             network: prefix(network),
-            tunnel: tunnel.to_owned(),
+            tunnel: tunnel.clone(),
             carried: prefix(carried),
         }
     }
@@ -157,27 +171,27 @@ mod tests {
     /// other).
     #[test]
     fn a_way_out_s_network_overlaps_where_either_covers_the_other() {
-        let ways = [("uplink", Some(UPLINK)), ("lte", None)];
+        let ways = [(&WAY, Some(UPLINK)), (&LTE, None)];
         for (on, held, found) in [
             // The same network as the other site's.
             (
                 UPLINK,
                 "192.168.39.10/24",
-                vec![overlap("192.168.39.0/24", "ber-ham", "192.168.39.0/24")],
+                vec![overlap("192.168.39.0/24", &BER_HAM, "192.168.39.0/24")],
             ),
             // A narrower network inside it.
             (
                 UPLINK,
                 "192.168.39.130/25",
-                vec![overlap("192.168.39.128/25", "ber-ham", "192.168.39.0/24")],
+                vec![overlap("192.168.39.128/25", &BER_HAM, "192.168.39.0/24")],
             ),
             // A wider one around both tunnels' prefixes.
             (
                 UPLINK,
                 "0.0.0.1/0",
                 vec![
-                    overlap("0.0.0.0/0", "ber-ham", "192.168.39.0/24"),
-                    overlap("0.0.0.0/0", "vpn", "10.8.0.0/24"),
+                    overlap("0.0.0.0/0", &BER_HAM, "192.168.39.0/24"),
+                    overlap("0.0.0.0/0", &VPN, "10.8.0.0/24"),
                 ],
             ),
             // Its neighbour, which only touches it.
@@ -200,7 +214,7 @@ mod tests {
         let mut failed = address(UPLINK, "192.168.39.10/24");
         failed.failed = true;
         assert!(overlaps(&ways, &[failed], &carried()).is_empty());
-        let gone = [("uplink", None)];
+        let gone = [(&WAY, None)];
         assert!(overlaps(&gone, &[address(UPLINK, "192.168.39.10/24")], &carried()).is_empty());
     }
 
@@ -212,8 +226,8 @@ mod tests {
     /// (once per change).
     #[test]
     fn an_overlap_is_raised_once_and_cleared_once() {
-        let whole = overlap("192.168.39.0/24", "ber-ham", "192.168.39.0/24");
-        let half = overlap("192.168.39.128/25", "ber-ham", "192.168.39.0/24");
+        let whole = overlap("192.168.39.0/24", &BER_HAM, "192.168.39.0/24");
+        let half = overlap("192.168.39.128/25", &BER_HAM, "192.168.39.0/24");
         let mut findings = Findings::default();
         assert_eq!(
             findings.moved([whole.clone()].into()),
@@ -253,9 +267,9 @@ mod tests {
             let shared = number(network.address()) <= number(prefix.last())
                 && number(prefix.address()) <= number(network.last());
             let found = overlaps(
-                &[("uplink", Some(UPLINK))],
+                &[(&WAY, Some(UPLINK))],
                 &[KernelAddress { link: UPLINK, local: held, protocol: 0, failed: false }],
-                &[Carried { tunnel: "ber-ham", prefix }],
+                &[Carried { tunnel: &BER_HAM, prefix }],
             );
             assert_eq!(!found.is_empty(), shared, "{held} and {prefix}");
         }
@@ -270,7 +284,7 @@ mod tests {
         ) {
             let pair = |at: u8| overlap(
                 &format!("192.168.39.{at}/32"),
-                "ber-ham",
+                &BER_HAM,
                 "192.168.39.0/24",
             );
             let mut findings = Findings::default();
