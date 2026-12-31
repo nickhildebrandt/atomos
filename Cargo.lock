@@ -6088,6 +6088,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-terminal-emulator"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-hexadecimal",
+ "atomos-terminal-text",
+ "atomos-testkit",
+ "atomos-text",
+ "atomos-uri",
+ "proptest",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-terminal-input"
 version = "0.1.0"
 dependencies = [

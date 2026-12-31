@@ -1,0 +1,15 @@
+# The files of other projects the emulator's generated tables are made from
+# (REQ-TERMINAL-5): VTE 0.80.1's lists of its sequences and of its modes,
+# which src/parser/commands.rs and src/modes/table.rs are made from, and
+# X.Org's rgb.txt of rgb 1.1.1, which src/colour/names.rs is made from --
+# each by `cargo xtask format` (atomos_conformance::terminal_tables), which
+# the lint stage's rule C-TERMINAL-1 holds them to. Each file was taken by
+# hand on 2026-12-28 from the release archive the second column names, whose
+# SHA-256 as published is the third, from where in it the fourth says, and
+# is carried byte for byte; its SHA-256 is the fifth, which tests/sources.rs
+# holds the file to.
+# Tab-separated: the file, under data/; the release archive; its SHA-256 as
+# published; the file's path in the archive; the file's SHA-256.
+vte/parser-seq.py	https://download.gnome.org/sources/vte/0.80/vte-0.80.1.tar.xz	0cdbd0e983afd9d22e065e323a743160072bf64b453e00b15edbe6f2dcdda46c	vte-0.80.1/src/parser-seq.py	603f6411b9f4f9d463a799446f30a6270307e2659d64bbd0194df85c72a87adb
+vte/modes.py	https://download.gnome.org/sources/vte/0.80/vte-0.80.1.tar.xz	0cdbd0e983afd9d22e065e323a743160072bf64b453e00b15edbe6f2dcdda46c	vte-0.80.1/src/modes.py	c95d2c27099579f5b4a5bd16d4ae50082f991dd41c02c660873fcb6b6e35b266
+x11/rgb.txt	https://www.x.org/releases/individual/app/rgb-1.1.1.tar.xz	c80ff280a02f56c30fadc2dfa210fc6979c4ab968afa315278cb97768b64ecab	rgb-1.1.1/rgb.txt	f8e3a7bea17acc0b91e6285c5d32001db27d84c4461c655afdbce9dbeb4fb6f0

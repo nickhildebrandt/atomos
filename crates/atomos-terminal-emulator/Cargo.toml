@@ -1,0 +1,56 @@
+[package]
+name = "atomos-terminal-emulator"
+version.workspace = true
+edition.workspace = true
+license = "GPL-3.0-or-later"
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The terminal's emulator: GNOME's VTE 0.80.1 translated into Rust, its parser of control functions, its handlers, modes and screen, bounded in time and memory per byte, with no GLib and no toolkit"
+
+[package.metadata.atomos]
+# What the terminal's daemon and its view both read (decisions D-20261224-1333
+# and D-20261224-1340): a library of the desktop, named for what it holds.
+domain = "desktop/libraries"
+
+[package.metadata.atomos.origin]
+kind = "adopted"
+
+[[package.metadata.atomos.origin.upstream]]
+follows = "0.80.1"
+licence = "LGPL-3.0-or-later"
+name = "vte"
+source = "git+https://gitlab.gnome.org/GNOME/vte"
+version = "0.80.1"
+
+[dependencies]
+# A termprop of type data is base64 (VTE: g_base64_decode_step), read by
+# atomos's one base64 (map: atomos_cryptography::base64, Q-205).
+atomos-cryptography = { workspace = true }
+# A UUID written as hexadecimal by the one codec (decision 0053, amended
+# 2026-12-27).
+atomos-hexadecimal = { workspace = true }
+# The columns a character takes, from the one width table generated from the
+# Unicode Character Database, which the programs inside the terminal are
+# measured by too (archreview R26-9; the study rustterminal, section 8).
+atomos-terminal-text = { workspace = true }
+# Where a grapheme cluster begins, which mode 2027 joins into one cell: the
+# one segmenter, on the tree's one version of Unicode (decision 0426).
+atomos-text = { workspace = true }
+# A termprop of type URI, and the working directory and file (OSC 7, OSC 6),
+# read by the one RFC 3986 reader (VTE: g_uri_parse).
+atomos-uri = { workspace = true }
+# The errors of the property registry, each a variant saying its cause
+# (section 5d rule 22).
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# The configuration every property test runs by, its failing cases kept
+# beside the test (§5d rule 51).
+atomos-testkit = { workspace = true }
+# Any input fed to the emulator, held to its bounds and to never a panic
+# (§7).
+proptest = { workspace = true }
+
+[lints]
+workspace = true
