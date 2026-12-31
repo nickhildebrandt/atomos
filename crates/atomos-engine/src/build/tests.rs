@@ -996,6 +996,7 @@ mod programs {
         profile: "release",
         undumpable: false,
         opens_beneath: false,
+        session: None,
     };
 
     /// A module that runs [`PLANE_PART`] on every machine: the breaker
@@ -1074,7 +1075,10 @@ mod programs {
             );
             assert_eq!(rootfs.entries().len(), 0, "nothing laid");
         }
-        config.management = Management::Plane { perimeter: None };
+        config.management = Management::Plane {
+            perimeter: None,
+            builds: None,
+        };
         let mut rootfs = Rootfs::new();
         programs_laid(&config, &registry, &mut rootfs, &handed).expect("the plane's machine");
         assert_eq!(rootfs.read(PLANE_PART.path), Some(&program()[..]));
