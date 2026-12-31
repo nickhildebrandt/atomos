@@ -71,14 +71,15 @@ fn said(output: &Output) -> String {
 }
 
 /// Verifies: a key's line as OpenSSH's `ssh-keygen` wrote it -- a real
-/// sample, the fixtures' signer -- is read by the one canonical reader of
-/// base64, as the line of a host's key and as an administrator's alike.
+/// sample, `ssh-keygen -t ed25519`'s public half, its type and key -- is
+/// read by the one canonical reader of base64, as the line of a host's key
+/// and as an administrator's alike.
 /// Technique: specification-based, on a captured sample. Oracle: the line
 /// itself, written back the same.
 #[test]
 fn a_key_line_ssh_keygen_wrote_is_read_and_written_back_the_same() {
     let line = std::fs::read_to_string(
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/commits/signer.pub"),
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/ssh/ed25519.pub"),
     )
     .expect("the sample");
     let key = atomos_vault::ssh::host_key(&line).expect("an Ed25519 key");

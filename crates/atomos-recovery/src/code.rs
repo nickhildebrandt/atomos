@@ -16,10 +16,11 @@
 //! the kind, the scope -- the project's name, the person's account, the
 //! release's -- and the key's name, each ended by a naught byte: a code
 //! opens only the thing of its kind and scope it was made for, and each
-//! key it makes is another. Until adminseed (M4.19) gives the composite
-//! signer and the HPKE recipient their construction, the one key is
-//! today's Ed25519 seed ([`KeyName::SshEd25519`]); adminseed adds its keys'
-//! names here and nothing else changes.
+//! key it makes is another: the Ed25519 seed of the vault's recovery
+//! recipient ([`KeyName::SshEd25519`]), and the seed of an identity
+//! ([`KeyName::Identity`]), which makes the composite signer, the HPKE
+//! recipient and the SSH login key by `atomos_cryptography::identity`'s one
+//! construction (roadmap M4.19).
 //!
 //! **Verified by its public half.** A code is checked by deriving its key
 //! and comparing the public half with the one its record holds
@@ -256,9 +257,15 @@ impl std::fmt::Display for Scope {
 /// The key a code's seed is derived for, named in the label.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum KeyName {
-    /// An Ed25519 key (RFC 8032), its 32-byte seed: today's project
-    /// recovery key, until adminseed (M4.19).
+    /// An Ed25519 key (RFC 8032), its 32-byte seed: the project recovery
+    /// key's vault recipient and admitter, until their uses move to its
+    /// identity (roadmap M4.18, M4.20).
     SshEd25519,
+    /// The seed of every key of an identity
+    /// (`atomos_cryptography::identity`, roadmap M4.19): the composite
+    /// signing key, the HPKE recipient key and the SSH login key, each by
+    /// its own label after the code's kind and scope.
+    Identity,
 }
 
 impl KeyName {
@@ -267,13 +274,14 @@ impl KeyName {
     pub fn word(self) -> &'static str {
         match self {
             Self::SshEd25519 => "ssh-ed25519",
+            Self::Identity => "identity",
         }
     }
 }
 
 /// The construction a code's seed is made into a key by, and its public
-/// half: the caller's -- the vault's Ed25519 key today, adminseed's
-/// composite signer and HPKE recipient after it -- so that a code is
+/// half: the vault's Ed25519 key, and every key of an identity
+/// ([`atomos_cryptography::identity::Identity`]) -- so that a code is
 /// verified by the one comparison of [`Code::verify`].
 pub trait Construction {
     /// The key it makes.
@@ -289,6 +297,18 @@ pub trait Construction {
     ///
     /// Where the key cannot be made.
     fn public(seed: &Key) -> Result<Self::Public, Self::Error>;
+}
+
+/// A code's identity: every key one seed makes, its public halves what a
+/// code is verified against.
+impl Construction for atomos_cryptography::identity::Identity {
+    const KEY: KeyName = KeyName::Identity;
+    type Public = atomos_cryptography::identity::Public;
+    type Error = atomos_cryptography::identity::Unmade;
+
+    fn public(seed: &Key) -> Result<Self::Public, Self::Error> {
+        Self::from_seed(seed)?.public()
+    }
 }
 
 /// A code that did not verify.
@@ -539,6 +559,40 @@ pub(crate) mod tests {
             .seed(&Scope::named("home").expect("a name"), KeyName::SshEd25519)
             .expect("derived");
         assert_ne!(elsewhere.expose_secret(), seed.expose_secret());
+    }
+
+    /// Verifies: REQ-VAULT-207. Technique: known answer, property.
+    /// Oracle: RFC 5869 by Python's `hmac` (the same oracle as above) and
+    /// the identity's own known answers -- a code's identity seed is HKDF
+    /// under its kind, scope and `identity`, apart from its Ed25519 seed,
+    /// and the code verifies against that identity's public halves alone.
+    #[test]
+    fn a_code_makes_an_identity_under_its_kind_and_scope_and_verifies_by_it() {
+        use atomos_cryptography::identity::Identity;
+
+        let code = code_of::<ProjectRecoveryKey>([1; 32]);
+        let office = Scope::named("office").expect("a name");
+        let seed = code.seed(&office, KeyName::Identity).expect("derived");
+        assert_eq!(
+            *seed.expose_secret(),
+            [
+                0x5d, 0xb3, 0x74, 0x5f, 0xd4, 0xe4, 0x85, 0x1e, 0x29, 0x72, 0xa2, 0x61, 0xc7, 0xd7,
+                0xa3, 0x62, 0x38, 0x45, 0xe9, 0xb1, 0x22, 0xb3, 0x11, 0x31, 0x15, 0x63, 0x40, 0x09,
+                0xba, 0xd1, 0x69, 0x0f,
+            ]
+        );
+        assert_eq!(KeyName::Identity.word(), "identity");
+        let ed25519 = code.seed(&office, KeyName::SshEd25519).expect("derived");
+        assert_ne!(seed.expose_secret(), ed25519.expose_secret());
+        let public = Identity::from_seed(&seed)
+            .and_then(|identity| identity.public())
+            .expect("an identity");
+        code.verify::<Identity>(&office, &public).expect("its own");
+        let home = Scope::named("home").expect("a name");
+        assert!(matches!(
+            code.verify::<Identity>(&home, &public),
+            Err(Unverified::Other { .. })
+        ));
     }
 
     #[test]

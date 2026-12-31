@@ -1293,6 +1293,29 @@ fn filled(name: &str) -> Workspace {
     at
 }
 
+/// `text`, a project's file, with the keys of `name`'s seed and their
+/// proof taken out of `name`'s entry: an entry listed by its key alone.
+fn unseeded(text: &str, name: &str) -> String {
+    let mut entry = "";
+    let mut in_proof = false;
+    let mut kept = String::new();
+    for line in text.split_inclusive('\n') {
+        if let Some(listed) = line.trim_end().strip_prefix("  - name: ") {
+            entry = listed;
+        }
+        let field = line.trim_start();
+        in_proof = (in_proof && line.starts_with("      ")) || field.starts_with("proof: ");
+        let seeded = ["signing: ", "recipient: ", "login: "]
+            .iter()
+            .any(|key| field.starts_with(key));
+        if entry == name && (seeded || in_proof) {
+            continue;
+        }
+        kept.push_str(line);
+    }
+    kept
+}
+
 /// The fingerprint of the administrator key at `key`, as its `.pub` says it.
 fn fingerprint_of(key: &Path) -> String {
     let mut public = key.as_os_str().to_owned();
@@ -2361,34 +2384,6 @@ fn two_commands_that_write_the_vault_at_once_each_keep_what_the_other_wrote() {
     assert_eq!(sealed.names().collect::<Vec<_>>(), ["other"]);
 }
 
-fn admin_init_tells_the_repository_to_sign_with_the_key() {
-    // A repository of the test's own: the workspace is inside this one's
-    // tree, whose configuration is never written by a test.
-    let at = project_of_gw("signing");
-    std::fs::create_dir(at.join(".git")).expect("a repository");
-    let (ok, said) = run(
-        &at,
-        &[
-            "admin",
-            "init",
-            "ada",
-            "--mail=ada@example.org",
-            "--sign-commits",
-        ],
-        &[PHRASE, PHRASE],
-    );
-    assert!(ok && said.contains("Git signs with it"), "{said}");
-    let config = std::fs::read_to_string(at.join(".git/config")).expect("its configuration");
-    assert!(
-        config.contains("\tformat = ssh\n")
-            && config.contains(&format!(
-                "\tsigningKey = {}\n",
-                common::administrator_key(&at).display()
-            )),
-        "{config}"
-    );
-}
-
 fn a_key_swapped_into_a_pending_entry_is_refused_and_the_one_vouched_for_admitted() {
     let at = filled("swapped-key");
     let anna = at.join("anna/id_atomos");
@@ -2406,27 +2401,28 @@ fn a_key_swapped_into_a_pending_entry_is_refused_and_the_one_vouched_for_admitte
     );
     assert!(!ok && said.contains("--fingerprint"), "{said}");
 
-    // Eve's key put into Anna's entry: Anna's fingerprint does not match.
+    // Eve's key put into Anna's entry: the keys of Anna's seed are vouched
+    // for by Anna's key, which the entry no longer names (decision 0452).
     common::asks(&at, &eve, "eve", PHRASE);
     let eve_s = std::fs::read_to_string(eve.with_extension("pub")).expect("eve's key");
     let anna_s = std::fs::read_to_string(anna.with_extension("pub")).expect("anna's key");
-    std::fs::write(
-        at.join("atomos.project.yaml"),
-        asked.replace(anna_s.trim(), eve_s.trim()),
-    )
-    .expect("the key swapped");
-    let (ok, said) = run(
-        &at,
-        &[
-            "admin",
-            "add",
-            "anna",
-            "--right=full",
-            "--fingerprint",
-            &fingerprint_of(&anna),
-        ],
-        &[PHRASE],
-    );
+    let swapped = asked.replace(anna_s.trim(), eve_s.trim());
+    std::fs::write(at.join("atomos.project.yaml"), &swapped).expect("the key swapped");
+    let add = [
+        "admin",
+        "add",
+        "anna",
+        "--right=full",
+        "--fingerprint",
+        &fingerprint_of(&anna),
+    ];
+    let (ok, said) = run(&at, &add, &[PHRASE]);
+    assert!(!ok && said.contains("administrators.proof"), "{said}");
+    // And with the keys of her seed taken out, an entry by its key alone:
+    // Anna's fingerprint does not match.
+    std::fs::write(at.join("atomos.project.yaml"), unseeded(&swapped, "anna"))
+        .expect("the key swapped, the seed's keys gone");
+    let (ok, said) = run(&at, &add, &[PHRASE]);
     assert!(!ok && said.contains("none of those given"), "{said}");
     let (ok, said) = common::run_as(&at, &eve, &["vault", "verify"], &[PHRASE]);
     assert!(!ok && said.contains("not encrypted to the key"), "{said}");
@@ -2771,10 +2767,6 @@ const TESTS: &[Test] = &[
     Test {
         name: "two_commands_that_write_the_vault_at_once_each_keep_what_the_other_wrote",
         body: two_commands_that_write_the_vault_at_once_each_keep_what_the_other_wrote,
-    },
-    Test {
-        name: "admin_init_tells_the_repository_to_sign_with_the_key",
-        body: admin_init_tells_the_repository_to_sign_with_the_key,
     },
     Test {
         name: "a_key_swapped_into_a_pending_entry_is_refused_and_the_one_vouched_for_admitted",

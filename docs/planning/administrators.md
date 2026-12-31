@@ -48,9 +48,10 @@ One key for the person, whatever project they administer: `atomos admin
 init` makes it the first time, at `~/.ssh/id_atomos` or `ATOMOS_ADMIN_KEY`,
 under a passphrase asked twice, and opens it every time after. It is an
 Ed25519 key that OpenSSH reads as it is: `ssh-keygen -y` prints its public
-half, `ssh-keygen -Y sign` signs with it, and Git signs commits with it
-once `gpg.format` is `ssh` -- which `atomos admin init --sign-commits`
-writes into the project's repository.
+half, and `ssh-keygen -Y sign` signs with it. It signs no Git commit:
+administrators never use Git (Q-491). What they publish, `atomos publish`
+writes, signs and hands over, as signed entries of the project store's
+ledger (M9.43); the commit signing built before went with M18.45.
 
 ## Joining and leaving
 
@@ -83,8 +84,7 @@ themselves, at once.
 ## Renewing a key
 
 A key expires a year after it was made (Q-389). Expired, it signs nothing
-new -- `Commit::signer` refuses a commit it signed on a day past its
-`expires`, `admin add` and `remove` refuse it as the admitter, and a publish
+new -- `admin add` and `remove` refuse it as the admitter, and a publish
 will (M9.21) -- and what it signed before stays valid, judged by the list of
 its day. Its holder renews it with `atomos key rotate administrator`:
 
@@ -95,8 +95,8 @@ ada$  atomos key rotate administrator         # a new key, signed by the old
 - **A new key, under the same passphrase**, signs nothing until the old one
   has signed its entry: the entry takes the new key, today and a year on,
   and keeps the old key under `renewed` with the old key's signature over the
-  new entry, in the namespace `atomos-administrator-renewal` -- neither an
-  admission's nor a commit's.
+  new entry, in the namespace `atomos-administrator-renewal` -- not an
+  admission's.
   The admission stays as it was, over the entry as it was admitted, the
   first of `renewed`, so that the chain from it to the key held now is
   checked link by link as the project is read: each renewal the key
@@ -112,8 +112,6 @@ ada$  atomos key rotate administrator         # a new key, signed by the old
   recipients must be the file's list first, as for `add` and `remove`. The
   person renewing their own key vouches for no fingerprint: it is the key
   they just made, and nobody else's is changed.
-- **Git** goes on signing with the key's file; where the repository was told
-  to by `--sign-commits` and names another file, it is told anew.
 
 **What a renewal is held to**, as the project is read, and by `Administrator`
 in `atomos-vault` for whatever else checks one:
@@ -193,7 +191,7 @@ written.
 
 | | What | Effect | Handling |
 | --- | --- | --- | --- |
-| R1 | A renewal's day is its renewer's word: the signature carries no time, and without a Management Server nothing with a clock of its own sees the renewal before it is in the list | An old key that leaks -- from a backup, a machine given away -- can be chained forward: a renewal backdated into its month of grace, signed by it, then another by the new key the same way, a year at a time, to today; the chain reads | Bounded: a year at most per key, no day to come, forward only, one successor per key, each refused where the project is read and tested (`a_backdated_chain_is_held_to_a_year_a_link_and_to_today`, `a_key_renewed_twice_or_a_link_rewritten_is_refused_naming_both_places`); every renewal is a signed commit in a history the other administrators pull and see; `atomos admin remove` takes the person's whole chain out at once. Closed where there is a Management Server: its push hook is the clock, and refuses a renewal dated more than a day from it and a link rewritten (M9.21), and devices take only what it let in (M18.27). Recommended for every project where a leaked old key matters, by the risk analysis; accepted without one, the owner's decision pending (Q-389) |
+| R1 | A renewal's day is its renewer's word: the signature carries no time, and without a Management Server nothing with a clock of its own sees the renewal before it is in the list | An old key that leaks -- from a backup, a machine given away -- can be chained forward: a renewal backdated into its month of grace, signed by it, then another by the new key the same way, a year at a time, to today; the chain reads | Bounded: a year at most per key, no day to come, forward only, one successor per key, each refused where the project is read and tested (`a_backdated_chain_is_held_to_a_year_a_link_and_to_today`, `a_key_renewed_twice_or_a_link_rewritten_is_refused_naming_both_places`); every renewal is a commit in a history the other administrators pull and see; `atomos admin remove` takes the person's whole chain out at once. Closed where there is a Management Server: its push hook is the clock, and refuses a renewal dated more than a day from it and a link rewritten (M9.21), and devices take only what it let in (M18.27). Recommended for every project where a leaked old key matters, by the risk analysis; accepted without one, the owner's decision pending (Q-389) |
 | R2 | The recovery key's paper is a bearer token, and its uses are dated by their user | Whoever holds a current paper admits whom they like and opens the vault, and dates the use as they like; a paper copied while it was current stays a secret of that day's vault | Bounded: every use is recorded, signed and said by every build until an administrator who holds `full` signs that it was right, and told to every other administrator with who signed it and why; the paper is replaced with `atomos key rotate recovery`, after which what the old key signs is refused unless its replacement covers it -- a leaked old paper admits nobody, whatever day it writes -- and the vault is encrypted anew; removing the administrator who vouched for the key is refused without replacing it. What stays: a paper copied before it was replaced opens the vault as it was then, as a removed administrator's key does; and the day of a use is its user's word. Closed where there is a Management Server: its push hook is the clock a use is dated by (M9.21) |
 | R3 | The project's file and its vault put back together, to a state both had | The vault's anchor holds the file to who the administrators were when a holder of its key last wrote it -- and a vault and file put back as a pair agree: a recovery block from before a rotation, with the vault of that day, opens and builds; so does a list from before a removal. Only Git's history shows it, or a Management Server that keeps what it let in | Bounded: the pair is a commit, signed, that the other administrators pull and see going back; a vault put back is the vault of that day, encrypted to its recipients then and to no one admitted since, so whoever puts it back loses what was set after; what was rotated since is no secret of it. Closed where there is a Management Server: its revocation list and the signed history it keeps refuse a list, a recovery key or a vault older than the last they let in (M18.27) |
 
@@ -381,21 +379,12 @@ is opened: every project's vault atomos writes keeps one, and none of an
 atomos before is read (decision 0082). What stays -- the file and the vault put back
 together -- is [R3](#residual-risk).
 
-## A commit's signature
-
-`atomos_vault::administrator::Commit` reads a commit object as `git
-cat-file commit` gives it and says which administrator of a list signed
-it: the signature over the commit without its `gpgsig` header, by a key the
-project admitted, on a day that key signed. It is tested against commits
-Git signed with `ssh-keygen`'s key and with the key atomos made. The push
-hook of M9.21 and the publish step call it.
-
 ## Left
 
 - The key on a FIDO2 key, optionally (Q-349; never in a TPM, as amended
   2026-12-24: a key in a TPM is the machine's, not the person's).
-- Plans and publishes signed and checked, the push hook calling the commit
-  check (M9.21).
+- Plans and publishes signed and checked, as signed entries of the project
+  store's ledger (M9.16, M9.39, M9.43).
 - Reads of the vault through a Management Server logged (Q-350).
 - What atomos generated changed by itself when an administrator leaves,
   rather than listed (M18.23).

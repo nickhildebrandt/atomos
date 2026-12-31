@@ -32,7 +32,7 @@ use atomos_ledger::hash::{self, Frontier, Hash};
 use atomos_ledger::key::{Signer, Verifier};
 use atomos_ledger::log::{self, Log, Reader};
 use atomos_ledger::store::{Directory, HEAD, Store};
-use atomos_vault::administrator::{Day, GRACE, Schemed};
+use atomos_vault::administrator::{Day, GRACE, Schemed, Signature};
 
 use crate::act::{Body, Kind, Signed};
 use crate::brake::{self, Alarm, Braked, Counted, Made, Weighed};
@@ -540,8 +540,7 @@ impl<G: Signer> Kept<G> {
         let (Some(device), Some(first)) = (&admission.device, signed.signatures.first()) else {
             return Ok(());
         };
-        // Every scheme named, so that one added is judged here too.
-        let Schemed::Ed25519(first) = first;
+        let first = named(first)?;
         let entry = self.read.register.key_id(first.signer());
         if entry != device.under {
             return Err(Error::Under {
@@ -597,6 +596,20 @@ impl<G: Signer> Kept<G> {
     }
 }
 
+/// The Ed25519 signature `first` is, whose signer the device's entry is
+/// held to; every scheme named, so that one added is judged here too. A
+/// composite names no signer (decision 0353 item 4) and no act takes one
+/// yet (decision 0452 item 7): refused by its scheme, as the rule refuses
+/// it.
+fn named(first: &Schemed) -> Result<&Signature, Error> {
+    match first {
+        Schemed::Ed25519(signature) => Ok(signature),
+        Schemed::Composite(_) => Err(Error::Refused(Refusal::Scheme {
+            scheme: first.scheme(),
+        })),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::path::Path;
@@ -604,7 +617,12 @@ mod tests {
     use atomos_ledger::log;
     use atomos_ledger::store::HEAD;
 
-    use super::{Error, unheaded};
+    use atomos_cryptography::signature::Namespace;
+    use atomos_vault::administrator::seed::Seed;
+    use atomos_vault::administrator::{PrivateKey, Schemed, Signature};
+
+    use super::{Error, named, unheaded};
+    use crate::standing::Refusal;
 
     /// Verifies: D-20261225-0413-3. Technique: partition. Oracle:
     /// specification.
@@ -634,5 +652,38 @@ mod tests {
             let said = unheaded(root, error);
             assert!(matches!(said, Error::Log(_)), "{said:?}");
         }
+    }
+
+    /// Verifies: D-20261225-0413-3. Technique: partition. Oracle: decision
+    /// 0452 item 7 and decision 0353 item 4.
+    ///
+    /// The act's first signature names the key the device's entry is held
+    /// to where it is Ed25519's; a composite, which names no signer and no
+    /// act takes yet, is refused by its scheme.
+    #[test]
+    fn the_first_signature_names_its_signer_and_a_composite_is_refused_by_its_scheme() {
+        let key = PrivateKey::generate().expect("a key");
+        let signature = Signature::made(&key, "atomos-register", b"an act").expect("signed");
+        let first = Schemed::Ed25519(signature.clone());
+        assert_eq!(named(&first).expect("its signer"), &signature);
+        let composite = Schemed::Composite(
+            Seed::generate()
+                .expect("a seed")
+                .identity()
+                .expect("its keys")
+                .signing()
+                .sign(Namespace::Ledger, b"an act")
+                .expect("signed"),
+        );
+        assert!(
+            matches!(
+                named(&composite),
+                Err(Error::Refused(Refusal::Scheme {
+                    scheme: "composite"
+                }))
+            ),
+            "{:?}",
+            named(&composite)
+        );
     }
 }

@@ -21,7 +21,6 @@ OneTimeAead	until: 2027-03-22	row: M4.18	phase 2, item 3: AES-256-GCM, inside HP
 DiskEncryption	until: 2027-03-22	row: M8.4	no item of the phase-2 plan: ZFS's native aes-256-gcm, keyformat=raw
 SignedDigest	until: 2027-03-22	row: M4.20	phase 2, items 5, 7 and 8: SHA-512
 SchemeHashes	until: 2027-03-22	row: M4.31	phase 2, item 3: SHA-384, SHAKE256, SHA3-256, SHA-512
-Passphrases	until: 2027-03-22	row: M4.19	phase 2, item 4: 10 words of the recovery engine's list of the person's language (BIP-39 English, dys2p de-2048), generated
 KeyDerivation	until: 2027-03-22	row: M4.31	phase 2, item 3: HKDF-SHA-256
 InternalCertificates	until: 2027-03-22	row: M4.31	phase 2, item 18: ECDSA P-384 with SHA-384
 SecureBoot	until: 2027-03-22	row: M4.26	phase 2, item 13: RSA-4096; RSA-3072 for a machine whose firmware refuses 4096; never RSA-2048

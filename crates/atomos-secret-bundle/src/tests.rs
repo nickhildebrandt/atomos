@@ -96,6 +96,11 @@ fn granted(register: &Register, key: &PrivateKey, person: Person, rights: Grants
         Body::Grant {
             person,
             key,
+            seeded: atomos_vault::administrator::seed::Seed::generate()
+                .expect("a seed")
+                .identity()
+                .and_then(|identity| identity.public())
+                .expect("its keys"),
             expires: "2027-12-25".parse().expect("a day"),
             rights,
         },
