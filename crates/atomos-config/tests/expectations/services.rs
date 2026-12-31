@@ -45,25 +45,15 @@ fn every_daemon_is_measured_where_it_runs() {
     // (D-20270101-0213; roadmap M4.9): each held under its ceiling, and
     // running -- smartd where it runs, real hardware, which its own claim
     // knows, and the two that run once and end not at all.
-    let confined = |blocks: &str, source: &str| -> Vec<String> {
-        claims_on(blocks, source)
-            .into_iter()
-            .filter_map(|expectation| {
-                expectation
-                    .id
-                    .strip_prefix("hardening:confined/")
-                    .map(str::to_owned)
-            })
-            .collect()
-    };
     assert_eq!(
-        confined(HOME, COHERENT),
+        confined_on(HOME, COHERENT),
         [
             "atomos-time-steer.service",
             "atomos-time.service",
             "atomos-time-retain-journal.service",
             "atomos-time-wait.service",
             "atomos-time-serve.service",
+            "atomos-authority.service",
             "smartmontools.service",
             "atomos-power.service",
             "atomos-keyring.service",
@@ -84,13 +74,14 @@ fn every_daemon_is_measured_where_it_runs() {
         "    range: 192.168.10.0/24\n    dhcp: 192.168.10.100-192.168.10.200\n",
     );
     assert_eq!(
-        confined(&pooled, COHERENT),
+        confined_on(&pooled, COHERENT),
         [
             "atomos-time-steer.service",
             "atomos-time.service",
             "atomos-time-retain-journal.service",
             "atomos-time-wait.service",
             "atomos-time-serve.service",
+            "atomos-authority.service",
             "smartmontools.service",
             "atomos-power.service",
             "atomos-keyring.service",
@@ -123,7 +114,7 @@ fn every_daemon_is_measured_where_it_runs() {
     assert!(!running("atomos-ingress.service"));
     assert!(!running("atomos-ingress@private.service"));
     assert_eq!(
-        confined(
+        confined_on(
             "networks:\n  - name: lan\n    internet: none\n",
             "networks:\n  - network: lan\n"
         ),
@@ -134,6 +125,7 @@ fn every_daemon_is_measured_where_it_runs() {
             "atomos-time-steer.service",
             "atomos-time.service",
             "atomos-time-retain-journal.service",
+            "atomos-authority.service",
             "smartmontools.service",
             "atomos-power.service",
             "atomos-ingress.service",
@@ -150,6 +142,20 @@ fn every_daemon_is_measured_where_it_runs() {
             .any(|expectation| expectation.id == "hardening:running/unbound.service"),
         "and running"
     );
+}
+
+/// The units whose ceilings the claims of the machine `blocks` and the
+/// project `source` hold: what each `hardening:confined/` claim names.
+fn confined_on(blocks: &str, source: &str) -> Vec<String> {
+    claims_on(blocks, source)
+        .into_iter()
+        .filter_map(|expectation| {
+            expectation
+                .id
+                .strip_prefix("hardening:confined/")
+                .map(str::to_owned)
+        })
+        .collect()
 }
 
 #[test]
@@ -182,29 +188,20 @@ fn the_time_service_s_units_are_measured_and_its_steerer_not_stopped() {
     // and whether it runs is `time:steerer_alone`'s. The wait for the
     // clock where anything can set it (a virtual machine reads its
     // hypervisor's): on a real machine that reaches no server, none. The
-    // journal's retention, which runs once a boot, under its own ceiling.
-    let confined = |blocks: &str, source: &str| -> Vec<String> {
-        claims_on(blocks, source)
-            .into_iter()
-            .filter_map(|expectation| {
-                expectation
-                    .id
-                    .strip_prefix("hardening:confined/")
-                    .map(str::to_owned)
-            })
-            .collect()
-    };
+    // journal's retention, which runs once a boot, under its own ceiling;
+    // and the one loader of the enforced profiles, the authority's.
     // Hardware that may sleep -- what is recommended where the file says
     // nothing -- holds the way to sleep and back in memory (decision 0400),
     // under its own profile, loaded before it by the one loader; hardware that never sleeps
     // holds none, nor does a virtual machine: it has no lid, and its disk is
     // its hypervisor's (decision 0400, item 12).
     assert_eq!(
-        confined("", ""),
+        confined_on("", ""),
         [
             "atomos-time-steer.service",
             "atomos-time.service",
             "atomos-time-retain-journal.service",
+            "atomos-authority.service",
             "smartmontools.service",
             "atomos-power.service",
             "atomos-resident.service",
@@ -213,11 +210,12 @@ fn the_time_service_s_units_are_measured_and_its_steerer_not_stopped() {
         ]
     );
     assert_eq!(
-        confined("", "sleep: never\n"),
+        confined_on("", "sleep: never\n"),
         [
             "atomos-time-steer.service",
             "atomos-time.service",
             "atomos-time-retain-journal.service",
+            "atomos-authority.service",
             "smartmontools.service",
             "atomos-power.service",
             "atomos-node-status.service",
@@ -225,12 +223,13 @@ fn the_time_service_s_units_are_measured_and_its_steerer_not_stopped() {
         ]
     );
     assert_eq!(
-        confined("", "sleep: allowed\ntarget: vm\n"),
+        confined_on("", "sleep: allowed\ntarget: vm\n"),
         [
             "atomos-time-steer.service",
             "atomos-time.service",
             "atomos-time-retain-journal.service",
             "atomos-time-wait.service",
+            "atomos-authority.service",
             "smartmontools.service",
             "atomos-power.service",
             "atomos-node-status.service",

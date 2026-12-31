@@ -60,7 +60,19 @@ Each cache has one maker, in this order:
    round the image's links refuses the build, naming the path and the
    links, as every other walk of them does. A catalogue file systemd would
    refuse refuses the build, naming the file and the line.
-3. **The stamps**, last: `/etc/.updated` and `/var/.updated`, as
+3. **The authority's table**, where the image holds atomos's own polkit
+   (`/usr/lib/atomos/atomos-authority`): made the same way, from a view
+   of the image's actions' files (`/usr/share/polkit-1/actions`), its
+   packages' rules files (`/usr/share/polkit-1/rules.d`,
+   `/etc/polkit-1/rules.d`), its `/etc/passwd` and `/etc/group` and the
+   names its mechanisms answer under, with the project's administrators
+   who hold `full` and its persons, by the authority's model into
+   `/usr/lib/atomos-authority/table.json`, which the program reads at its
+   start; an actions' file of a mechanism the image does not hold, and
+   systemd-networkd's rules, left out of it. Actions the model refuses
+   refuse the build, naming the file (the [authority](../modules/authority.md)
+   module's page says what).
+4. **The stamps**, last: `/etc/.updated` and `/var/.updated`, as
    `systemd-update-done` writes them, `TIMESTAMP_NSEC` of `/usr`, the
    image's one time.
 
