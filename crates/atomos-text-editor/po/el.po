@@ -113,11 +113,8 @@ msgstr "_Απόρριψη τις αλλαγών και επαναφόρτωση"
 msgid "Save a _Copy"
 msgstr "Απο_θήκευση αντιγράφου"
 
-msgid "Document Restored"
-msgstr "Επαναφέρθηκε το έγγραφο"
-
-msgid "Unsaved document has been restored."
-msgstr "Έγινε επαναφορά του μη αποθηκευμένου εγγράφου."
+msgid "Draft Restored"
+msgstr ""
 
 msgid "Save _As"
 msgstr "Αποθή_κευση ως"
@@ -125,12 +122,6 @@ msgstr "Αποθή_κευση ως"
 # Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Close"
 msgstr "Κλείσιμο"
-
-msgid "Draft Changes Restored"
-msgstr "Επαναφορά αλλαγών προχείρου"
-
-msgid "Unsaved changes to the document have been restored."
-msgstr "Οι μη αποθηκευμένες αλλαγές στο έγγραφο έχουν αποκατασταθεί."
 
 msgid "_Discard"
 msgstr "_Απόρριψη"
@@ -226,8 +217,8 @@ msgstr "Αποθήκευση των εγγράφων που έχουν αρχε�
 msgid "_Restore Session"
 msgstr "_Επαναφορά συνεδρίας"
 
-msgid "Return to your previous session when Text Editor is started"
-msgstr "Επιστροφή στην προηγούμενη συνεδρία σας όταν ξεκινήσει το πρόγραμμα επεξεργασίας κειμένου"
+msgid "Return to your previous session when Text Editor is started. When off, drafts are kept all the same and listed under Open"
+msgstr ""
 
 msgid "_Clear History"
 msgstr "_Εκκαθάριση ιστορικού"
@@ -267,9 +258,6 @@ msgstr "Χαρακτήρες, χωρίς κενά"
 
 msgid "All Characters"
 msgstr "Όλοι οι χαρακτήρες"
-
-msgid "Remove"
-msgstr "Αφαίρεση"
 
 msgid "Replace"
 msgstr "Αντικατάσταση"
@@ -576,6 +564,10 @@ msgstr "Περίπου ένα χρόνο πριν"
 msgid "An hour ago"
 msgstr "Πριν μια ώρα"
 
+#. translators: %s is replaced with when the unsaved changes were last made, a date and a time as the locale writes them
+msgid "Changes from %s, not saved to the file yet."
+msgstr ""
+
 msgid "Clear File History?"
 msgstr "Εκκαθάριση ιστορικού αρχείων;"
 
@@ -587,6 +579,13 @@ msgstr "Διαβάστηκε μόνο εν μέρει και δεν υπάρχε
 #. translators: %s is what an app offers to do with a file, such as Open in Console
 msgid "Could not run “%s”"
 msgstr "Αδυναμία εκτέλεσης του «%s»"
+
+msgid "Delete Draft"
+msgstr ""
+
+#. translators: %s is replaced with the document title
+msgid "Delete “%s”?"
+msgstr ""
 
 #. translators: %s is replaced with the document title
 msgid "Discard Changes to “%s”?"
@@ -624,8 +623,15 @@ msgstr "Η επισήμανση είναι ανενεργή για τις πολ
 msgid "Highlighting is off for this large document"
 msgstr "Η επισήμανση είναι ανενεργή για αυτό το μεγάλο έγγραφο"
 
+msgid "Its text is lost."
+msgstr ""
+
 msgid "Just now"
 msgstr "Μόλις τώρα"
+
+#. translators: %s is replaced with when the draft was last changed, a date and a time as the locale writes them
+msgid "Last changed %s. Not saved yet."
+msgstr ""
 
 #. translators: the first %u is the line, the second %u the column
 msgid "Ln %u, Col %u"
@@ -640,6 +646,9 @@ msgstr "Νέο Έγγραφο"
 # Taken from GNOME's evince catalogue (main, b35c4777bd3d).
 msgid "Next Page"
 msgstr "Επόμενη σελίδα"
+
+msgid "Not saved yet"
+msgstr ""
 
 msgid "Open documents contain unsaved changes. Changes which are not saved will be permanently lost."
 msgstr "Τα ανοιχτά έγγραφα περιέχουν μη αποθηκευμένες αλλαγές. Οι αλλαγές που δεν αποθηκεύονται θα χαθούν οριστικά."
@@ -674,6 +683,12 @@ msgstr "Προεπισκόπηση εκτύπωσης"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Print settings not kept"
 msgstr "Οι ρυθμίσεις εκτύπωσης δεν διατηρήθηκαν"
+
+msgid "Recent files are removed from the list. Drafts are kept."
+msgstr ""
+
+msgid "Remove From List"
+msgstr ""
 
 msgid "Reset Zoom"
 msgstr "Επαναφορά εστίασης"
@@ -738,9 +753,6 @@ msgstr "Δεν ήταν δυνατή η διατήρηση των μη αποθ�
 msgid "There are unsaved documents"
 msgstr "Υπάρχουν μη αποθηκευμένα έγγραφα"
 
-msgid "This action cannot be undone"
-msgstr "Αυτή η ενέργεια δεν μπορεί να αναιρεθεί"
-
 # Taken from GNOME's baobab catalogue (main, 529d679d1ffc).
 msgid "Today"
 msgstr "Σήμερα"
@@ -784,6 +796,9 @@ msgstr "_Ακύρωση"
 
 msgid "_Clear All"
 msgstr "_Εκκαθάριση όλων"
+
+msgid "_Delete Draft"
+msgstr ""
 
 msgid "_Discard All"
 msgstr "_Απόρριψη όλων"

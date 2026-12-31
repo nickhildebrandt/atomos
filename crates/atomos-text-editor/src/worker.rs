@@ -4,16 +4,16 @@
 //! to, its panic an error like the work's own; the one way such work
 //! reads a small file a document's settings or a folder's ignore rules
 //! come from ([`regular_file`]); and the program's own files -- its
-//! drafts, its session, its print settings -- replaced whole there.
+//! session, its print settings -- replaced whole there. The drafts are
+//! the store of unsaved work's ([`crate::drafts`]).
 
 use std::io::Write as _;
 use std::path::PathBuf;
 
 use atomos_syscall_process::replacement::{Attributes, Existing, Replacement};
-use atomos_text_editor_model::session::DRAFT_STAGING;
 
 /// The mode of every file the program keeps for itself: its owner's alone
-/// (upstream's drafts were not, #44).
+/// (upstream's were not, #44).
 const PRIVATE: u32 = 0o600;
 
 /// What a piece of work on GIO's pool came to, as `gio::spawn_blocking`
@@ -85,9 +85,7 @@ pub fn regular_file(
 /// `contents` made the whole content of the file at `path`, on GIO's pool,
 /// readable and writable by its owner alone: a reader finds the old
 /// content or the new, never part of one, and the new survives a power cut
-/// once this answers ([`Replacement`]). Where it is written under a name of
-/// its own first, that name begins with the model's [`DRAFT_STAGING`],
-/// which the drafts' sweep deletes where a crash left it.
+/// once this answers ([`Replacement`]).
 ///
 /// # Errors
 ///
@@ -95,12 +93,8 @@ pub fn regular_file(
 /// that the worker panicked.
 pub async fn replaced_privately(path: PathBuf, contents: Vec<u8>) -> Result<(), std::io::Error> {
     let replaced = gio::spawn_blocking(move || {
-        let replacement = Replacement::beside_with_prefix(
-            &path,
-            Attributes::mode(PRIVATE),
-            Existing::Replaced,
-            DRAFT_STAGING,
-        )?;
+        let replacement =
+            Replacement::beside(&path, Attributes::mode(PRIVATE), Existing::Replaced)?;
         replacement.file().write_all(&contents)?;
         replacement.commit()
     })

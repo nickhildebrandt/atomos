@@ -8,8 +8,8 @@ Group AtomosTextEditorPage
         TabPanel AdwViewStackPage
           Generic AdwWrapBox [named]
             Generic GtkBox
-              Label GtkLabel "Document Restored" [named]
-              Label GtkLabel "Unsaved document has been restored." [named]
+              Label GtkLabel "Draft Restored" [named]
+              Label GtkLabel "Last changed <last change>. Not saved yet." [named]
             Generic AdwWrapBox
               Button GtkButton [named]
                 Label GtkLabel "Save _As" [named]
