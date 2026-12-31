@@ -904,7 +904,7 @@ fn a_partition_table_that_is_none_is_said_to_be_none() {
     patch(&sized, 512 + 84, &100u32.to_le_bytes());
     says(&refused(&sized), "entries of 100 bytes");
     // Boundary values of the ESP's entry against the header's usable
-    // sectors and the disk (the UEFI Specification 2.10, 5.3.2 and 5.3.3):
+    // sectors and the disk (the UEFI Specification 2.11, 5.3.2 and 5.3.3):
     // ending before it begins, ending on the last usable sector -- read --
     // and on the one after it, each refused naming the entry.
     let backwards = disk_file(at, Format::Raw, &uki);

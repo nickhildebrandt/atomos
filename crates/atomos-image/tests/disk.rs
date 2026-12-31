@@ -1106,7 +1106,7 @@ fn planned_and_added(found: &atomos_image::gpt::Found) -> Result<[(u64, u64); 4]
 #[test]
 fn the_slots_are_planned_inside_the_sectors_the_table_lets_a_partition_use() {
     // Boundary values of the header's FirstUsableLBA and LastUsableLBA
-    // (the UEFI Specification 2.10, 5.3.2): the plan of `install --beside`
+    // (the UEFI Specification 2.11, 5.3.2): the plan of `install --beside`
     // and the one check `Found::with` holds it to agree, so a plan is never
     // refused after it was written (gptbound's review, finding 1).
     let sectors = 64 * (1 << 30) / 512;
