@@ -19,6 +19,10 @@ role = "service"
 kind = "own"
 
 [dependencies]
+# The backup's names of a restore order -- its file and the pool's marks of
+# it -- which the pool's key reads before it loads anything, from the leaf
+# that holds them for every side (atomos-backup-moment's `keeping`).
+atomos-backup-moment = { workspace = true }
 atomos-error = { workspace = true }
 # A stop held off while a pool is created: SIGTERM blocked and read where
 # the act may end, by the one source of signals (atomos-event-loop's
