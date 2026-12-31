@@ -140,7 +140,14 @@ impl Legacy for Services {
             })
             .collect();
         steps.extend(own_groups(config));
-        steps.extend(config.services.iter().map(step));
+        // Each started only where its state's dataset and what it reads
+        // are mounted, where a key opens them (Q-499).
+        steps.extend(
+            config
+                .services
+                .iter()
+                .map(|service| systemd::Keyed::carried(step(service), config)),
+        );
         Ok(steps)
     }
 
@@ -182,17 +189,15 @@ impl Legacy for Services {
         its_devices_groups_are_the_image_s(build.image, name, &devices)?;
         // Its own account, which owns what it keeps (§12b).
         account::install(build.image, &Account::declared_service(name))?;
-        systemd::install(
-            build.image,
-            ID,
-            &unit(
-                name,
-                command,
-                privileged,
-                reads,
-                Granted { devices, requires },
-            ),
-        )
+        let mut service = unit(
+            name,
+            command,
+            privileged,
+            reads,
+            Granted { devices, requires },
+        );
+        service.keyed = systemd::Keyed::declared(step)?;
+        systemd::install(build.image, ID, &service)
     }
 }
 

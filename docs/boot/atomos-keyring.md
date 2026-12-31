@@ -331,21 +331,27 @@ never a halt:
   certificate than the one the seal was made under, which moves PCR 7 too
   (open; draft brief `vaultcertificate`).
 - **The early key** (Q-399) has an outcome of its own: one that does not
-  open is said the same way, and its unit ends without giving it and halts
-  the machine, as an early key given that does not load does -- decision
-  0152 §7: the journal's dataset left unmounted, journald would write
-  beneath it; the early key's halt is storage's own failure, not an upper
-  layer's. The one exception is the machine's measured state, where the
-  early unit ends with 69, declared its success, and halts nothing: the
+  open is said the same way, and its unit ends without giving it and fails
+  as the vault's gate does -- a version on trial falls back to the one
+  before, one that ran well runs on without what the key opens -- as an
+  early key given that does not load does: never a halt (decision 0152 §7
+  as amended 2026-12-30, citing Q-499). The one exception is the
+  machine's measured state, where the early unit says it is ready and ends
+  with 69, declared its success -- ready first, by the keyring's one way
+  out with that status, since systemd fails a notify unit `protocol` whose
+  process ends before it said so (attack-r20-1) -- and fails nothing: the
   device vault's and the journal's datasets stay shut -- no device vault
   held, and the journal in `/run` for that start, the alarm on the
   console and in that journal -- as `atomos-early-key.service` starts only
   where the early unit's socket is there
   (`ConditionPathExists=/run/atomos-early/give`).
   Its datasets wait for the early unit alone, never for the gate, which
-  needs them first. Open: their mounts still fail where the early key is
-  not loaded, which fails a trial on an encrypted first pool in that case
-  too (roadmap M7.34).
+  needs them first. Their mounts are skipped, never failed, where the key
+  was not loaded -- each conditioned on the start of the act that loads it
+  ([storage](../modules/storage.md)) -- and what keeps its state there is
+  skipped where its dataset is not mounted, by the unit module's one rule,
+  but Kea and the threat feeds' fetcher, which run on in memory for that
+  start; the journal stays in `/run`.
 
 What fails once the vault is open -- the device vault, a table, a socket --
 ends the keyring with its reason at the critical priority. At boot the gate,
