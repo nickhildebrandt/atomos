@@ -132,6 +132,22 @@ no copy of the algorithm it holds the code to.
   calendar ends with 9999, and clamping would write another moment; and
   `atomos-textdomain`'s first-weekday test keeps `days_from_civil` inside
   `#[cfg(test)]` as its independent oracle, which this amendment allows.
+  *Noted 2026-12-30 (block onecalendar, roadmap M3.376):* the calendars
+  written by hand since -- the trusted lists' writer of instants by
+  400-year periods, the vault's day of a moment, the CI's days of commits
+  and of today, the backup's, the threat feeds', the HTTP dates' and the
+  forecasts' seconds of a date and time, the FAT stamps' month table, the
+  test kit's days of a listing -- count by jiff now; the trusted lists
+  write an instant beyond the four-digit years as its count, which no
+  reader takes for a date, and the vault's day of a moment beyond them is
+  before or after every day of the calendar (the coordinator's ruling of
+  2026-12-30). jiff so enters PID 1, `atomos-init`, through `atomos-fat`,
+  at no cost measured: its release build is 903,584 bytes against the
+  base's 903,600 (build5, 2026-12-30). The textdomain oracle counts a year
+  and a month at a time instead of Hinnant's algorithm. One difference
+  stays, the engine's `moment`, and it is the one place the rule
+  C-CALENDAR-1 (CONTRIBUTING §4, "One calendar, jiff's") declares; that
+  rule finds the next calendar written by hand.
 - **The HTTP date** is read once, in `atomos-http` since 2026-12-28 (in
   `atomos-https`, then `atomos-http-agent`, before; roadmap M3.326,
   decision 0385's amendment) -- `http_date`, all three forms of RFC 9110
@@ -142,9 +158,11 @@ no copy of the algorithm it holds the code to.
   offsets an HTTP date never has, reads none.
 - **Dates are counted as dates:** a reader that turns a date into seconds
   since 1970 counts the days between it and 1970-01-01 (`Date - Date`),
-  never through an instant, since jiff's last instant, 9999-12-30T22:00Z,
-  ends a day before its calendar so that every offset holds it, and
-  9999-12-31 is a date every reader here takes.
+  or a date and time the seconds from 1970-01-01T00:00
+  (`civil::DateTime::duration_since`), never through an instant, since
+  jiff's last instant, 9999-12-30T22:00Z, ends a day before its calendar
+  so that every offset holds it, and 9999-12-31 is a date every reader
+  here takes.
 - **What changed at the edges:** where a moment is made an instant -- a
   release's provenance, the archive manager's clock -- one past jiff's
   last is held there or is none, where the hand copies wrote a five-digit

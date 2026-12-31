@@ -16,9 +16,6 @@ use jiff::civil::DateTime;
 /// its seconds from. The arithmetic is civil, `civil::DateTime`, never
 /// jiff's `Timestamp`, whose range ends a day short of 9999's last second.
 const EPOCH: DateTime = jiff::civil::date(1970, 1, 1).at(0, 0, 0, 0);
-/// The seconds of 400 years of the Gregorian calendar, 146,097 days: its
-/// period, after which every date recurs.
-const PERIOD: i64 = 146_097 * 86_400;
 /// The first instant written with a year of four digits: 0000-01-01T00:00:00Z.
 const FIRST: i64 = -62_167_219_200;
 /// The last: 9999-12-31T23:59:59Z.
@@ -104,22 +101,25 @@ impl Instant {
 }
 
 impl fmt::Display for Instant {
-    /// RFC 3339 in UTC: `YYYY-MM-DDThh:mm:ssZ`.
+    /// RFC 3339 in UTC, `YYYY-MM-DDThh:mm:ssZ`, by jiff's calendar, the
+    /// one calendar (decision 0107), for an instant whose year has four
+    /// digits: every instant a list writes, and every one its signers'
+    /// certificates hold, whose times have four digits of a year too.
     ///
-    /// Any `i64` of seconds is written, the four-digit years' and those
-    /// beyond jiff's calendar alike: the instant is read whole `PERIOD`s
-    /// later or earlier, within the 400 years from 1970, and its year that
-    /// many periods earlier or later -- the calendar repeats itself so.
+    /// Any other `i64` of seconds is written as the count it is, `{n} s
+    /// from 1970-01-01T00:00:00Z`: RFC 3339 has no year of five digits
+    /// and none before 0000, and writing one would take a calendar of this
+    /// crate's own beyond jiff's, or a moment written as another.
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let periods = self.0.div_euclid(PERIOD);
-        // From 1970 to 2369, which jiff's calendar has: never an error.
-        let civil = EPOCH
-            .checked_add(SignedDuration::from_secs(self.0.rem_euclid(PERIOD)))
-            .map_err(|_| fmt::Error)?;
+        if !(FIRST..=LAST).contains(&self.0) {
+            return write!(formatter, "{} s from 1970-01-01T00:00:00Z", self.0);
+        }
+        // From 0000 to 9999, which jiff's calendar has: nothing saturates.
+        let civil = EPOCH.saturating_add(SignedDuration::from_secs(self.0));
         write!(
             formatter,
             "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}Z",
-            i64::from(civil.year()) + periods * 400,
+            civil.year(),
             civil.month(),
             civil.day(),
             civil.hour(),

@@ -128,7 +128,7 @@ entered by the block that adds it.
 | [0104](../decisions/0104-gtk-4-and-libadwaita-through-gtk-rs.md) | amended 2026-12-22 | in force in part; superseded in part by [0109](../decisions/0109-an-app-s-own-icons-and-sounds-are-a-compiled-gresource.md), [0120](../decisions/0120-the-c-library-s-text-domains-bound-by-atomos-s-own-binding.md) | REQ-DEP-92, REQ-DEP-93, REQ-DEP-94, REQ-DEP-95, REQ-DEP-96, REQ-DEP-97, REQ-DEP-98, REQ-DEP-99, R1.5, R2.1, R2.2, R2.3, R4.7, R5.1, R5.2, R5.3, R5.5, R5.6, R6.1, R6.2, R6.3, R7.4, R9.1, R9.6, R10.1, R11.1, R11.2, R11.5, R12.1, R12.2, R12.5, R15.2, R15.3, R15.4, R16.2, R20.1, R22.3 |
 | [0105](../decisions/0105-the-message-catalogues-are-ours.md) | - | in force | REQ-BUILD-245, REQ-FORMAT-1, REQ-FORMAT-2, REQ-FORMAT-3, REQ-FORMAT-4, REQ-FORMAT-5, REQ-IMAGE-133, R1.3, R5.4, R9.4, R9.5 |
 | [0106](../decisions/0106-the-calculator-counts-with-mpfr.md) | amended 2026-12-22 | in force in part; superseded in part by [0131](../decisions/0131-multiprecision-adopted-from-rug.md) | REQ-DEP-100, REQ-DEP-101, REQ-NUM-7, REQ-NUM-8, REQ-NUM-9, REQ-NUM-10, REQ-NUM-12 |
-| [0107](../decisions/0107-the-clocks-count-time-with-jiff.md) | - | in force | none: a port's own time library |
+| [0107](../decisions/0107-the-clocks-count-time-with-jiff.md) | amended 2026-12-25 | in force | REQ-CI-6209 |
 | [0108](../decisions/0108-the-clocks-places-are-libgweather-s.md) | amended by [0206](../decisions/0206-the-weather-app-and-its-forecast-service.md) | in force | R18.3 |
 | [0109](../decisions/0109-an-app-s-own-icons-and-sounds-are-a-compiled-gresource.md) | - | in force | REQ-BUILD-246, REQ-BUILD-247, REQ-BUILD-248, REQ-DEP-102, R3.4, R5.2, R10.3 |
 | [0110](../decisions/0110-the-clocks-clock-is-the-kernel-s-timers.md) | amended by [0138](../decisions/0138-alarms-ring-in-a-service-of-the-person-s-and-the-machine-wakes-by-a-broker.md) | in force in part; superseded in part by [0125](../decisions/0125-atomos-syscall.md) | REQ-SYSCALL-11, REQ-SYSCALL-12, REQ-SYSCALL-13, R21.1, R22.4, R22.5 |
@@ -2588,6 +2588,7 @@ entered by the block that adds it.
 | M0.616 | - | in force | none: the part before a landing until 1.0 as a job of the repository, not built; its refusal from 1.0 is its own requirement once it is |
 | M0.634 | - | in force | REQ-COMPOSITOR-24, REQ-NET-843, REQ-SEC-258, REQ-SEC-259 |
 | M3.357 | - | in force | REQ-BUILD-770 |
+| M3.376 | - | in force | REQ-CI-6209 |
 | M22.701 | - | in force | REQ-WEBPROTOCOL-1, REQ-WEBPROTOCOL-2, REQ-WEBPROTOCOL-3, REQ-WEBPROTOCOL-4, REQ-WEBPROTOCOL-5, REQ-WEBPROTOCOL-6, REQ-WEBPROTOCOL-7, REQ-WEBPROTOCOL-8, REQ-WEBPROTOCOL-9, REQ-WEBPROTOCOL-10, REQ-WEBPROTOCOL-11, REQ-WEBPROTOCOL-12 |
 | M22.739 | - | in force | REQ-COMPOSITOR-23, R23.4, R23.18 |
 | M0.665 | - | in force | REQ-CI-6199, REQ-CI-6200 |
@@ -2608,7 +2609,7 @@ entered by the block that adds it.
 | CONTRIBUTING §3 "C libraries may be linked. External commands may not be called." | amended 2026-09-20 | in force | REQ-BUILD-603, REQ-CI-349 |
 | CONTRIBUTING §3 "Linked dynamically, against Debian's" | amended by [0300](../decisions/0300-the-exit-from-debian.md) | in force | REQ-BUILD-132, REQ-BUILD-135, REQ-BUILD-209, REQ-BUILD-604, REQ-BUILD-605, REQ-DEP-61, REQ-DEP-158 |
 | CONTRIBUTING §3 "What the ban is about, and the one module it does not reach" | amended 2026-12-20 | in force | REQ-BUILD-86, REQ-BUILD-459, REQ-BUILD-567, REQ-BUILD-606, REQ-BUILD-607, REQ-BUILD-608, REQ-MODULE-165, REQ-MODULE-166, REQ-MODULE-167, REQ-MODULE-168, REQ-MODULE-169, R3.1, R22.16, R22.34 |
-| CONTRIBUTING §4 | - | in force | REQ-CI-39, REQ-CI-57, REQ-CI-6188, REQ-CRYPTO-21, REQ-CRYPTO-61, REQ-CRYPTO-112, REQ-DEP-38, REQ-DEP-159, REQ-DEP-165, REQ-DEP-225, REQ-DEP-226, REQ-DEP-227, REQ-DEP-228, REQ-DEP-229, REQ-SIGN-59, REQ-SIGN-93, REQ-SIGN-138, REQ-SIGN-173 |
+| CONTRIBUTING §4 | - | in force | REQ-CI-39, REQ-CI-57, REQ-CI-6188, REQ-CI-6209, REQ-CRYPTO-21, REQ-CRYPTO-61, REQ-CRYPTO-112, REQ-DEP-38, REQ-DEP-159, REQ-DEP-165, REQ-DEP-225, REQ-DEP-226, REQ-DEP-227, REQ-DEP-228, REQ-DEP-229, REQ-SIGN-59, REQ-SIGN-93, REQ-SIGN-138, REQ-SIGN-173 |
 | CONTRIBUTING §4 "Cryptography: one library, the standard, never our own" | amended by [0300](../decisions/0300-the-exit-from-debian.md) | in force | REQ-CRYPTO-16, REQ-CRYPTO-21, REQ-CRYPTO-26, REQ-CRYPTO-29, REQ-CRYPTO-38, REQ-CRYPTO-46, REQ-CRYPTO-113, REQ-CRYPTO-123, REQ-CRYPTO-214, REQ-CRYPTO-215, REQ-CRYPTO-216, REQ-CRYPTO-217, REQ-CRYPTO-224, REQ-DEP-170 |
 | CONTRIBUTING §4 "The one cryptography crate" | amended by [0300](../decisions/0300-the-exit-from-debian.md) | in force | REQ-CRYPTO-21, REQ-CRYPTO-38, REQ-CRYPTO-39, REQ-CRYPTO-40, REQ-CRYPTO-68, REQ-CRYPTO-69, REQ-CRYPTO-119, REQ-CRYPTO-218, REQ-TIME-1, REQ-TIME-234 |
 | CONTRIBUTING §4 "Own Rust for control logic, established implementations for cryptographic protocols" | - | in force | REQ-CRYPTO-113, REQ-CRYPTO-138, REQ-NET-508, REQ-NET-516, REQ-NET-734, REQ-NET-735 |

@@ -948,6 +948,30 @@ pub(crate) fn is_test(attributes: &[syn::Attribute]) -> bool {
         .any(|attribute| is_test_meta(&attribute.meta))
 }
 
+/// Whether the item of an `impl`, `item`, is a test's ([`is_test`]).
+pub(crate) fn is_test_impl_item(item: &syn::ImplItem) -> bool {
+    let attributes: &[syn::Attribute] = match item {
+        syn::ImplItem::Const(item) => &item.attrs,
+        syn::ImplItem::Fn(item) => &item.attrs,
+        syn::ImplItem::Type(item) => &item.attrs,
+        syn::ImplItem::Macro(item) => &item.attrs,
+        _ => &[],
+    };
+    is_test(attributes)
+}
+
+/// Whether the item of a `trait`, `item`, is a test's ([`is_test`]).
+pub(crate) fn is_test_trait_item(item: &syn::TraitItem) -> bool {
+    let attributes: &[syn::Attribute] = match item {
+        syn::TraitItem::Const(item) => &item.attrs,
+        syn::TraitItem::Fn(item) => &item.attrs,
+        syn::TraitItem::Type(item) => &item.attrs,
+        syn::TraitItem::Macro(item) => &item.attrs,
+        _ => &[],
+    };
+    is_test(attributes)
+}
+
 /// Whether `attributes` make the function they are on a test: `#[test]`,
 /// as [`is_test`] without the `cfg` a test module carries.
 pub(crate) fn is_test_function(attributes: &[syn::Attribute]) -> bool {

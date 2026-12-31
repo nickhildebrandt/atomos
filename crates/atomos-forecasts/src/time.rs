@@ -73,14 +73,11 @@ pub fn moment(text: &str) -> Option<i64> {
         0,
     )
     .ok()?;
-    // Days between two dates of jiff's calendar (decision 0107): a moment's
-    // own range ends on 9999-12-30, a day before the calendar's.
-    let days = i64::from((at.date() - jiff::civil::date(1970, 1, 1)).get_days());
+    // Counted by jiff's civil calendar (decision 0107) -- civil, since a
+    // moment's own range ends on 9999-12-30, a day before the calendar's.
     Some(
-        days * 86_400
-            + i64::from(at.hour()) * 3_600
-            + i64::from(at.minute()) * 60
-            + i64::from(at.second()),
+        at.duration_since(jiff::civil::date(1970, 1, 1).at(0, 0, 0, 0))
+            .as_secs(),
     )
 }
 

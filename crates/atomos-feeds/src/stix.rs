@@ -557,17 +557,21 @@ pub fn timestamp(text: &str) -> Option<u64> {
     if hour > 23 || minute > 59 || second > 60 {
         return None;
     }
-    let date = jiff::civil::Date::new(
+    let start = jiff::civil::DateTime::new(
         i16::try_from(digits(0..4)?).ok()?,
         i8::try_from(digits(5..7)?).ok()?,
         i8::try_from(digits(8..10)?).ok()?,
+        i8::try_from(hour).ok()?,
+        i8::try_from(minute).ok()?,
+        0,
+        0,
     )
     .ok()?;
-    // Days counted by jiff's calendar (decision 0107) -- between two dates,
-    // so that 9999-12-31 is one -- a leap second's `:60` the next minute's
-    // first; none before 1970.
-    let days = u64::try_from((date - jiff::civil::date(1970, 1, 1)).get_days()).ok()?;
-    Some(days * 86_400 + hour * 3600 + minute * 60 + second)
+    // The minute's first second counted by jiff's civil calendar (decision
+    // 0107) -- civil, so that 9999-12-31 is a date -- and its seconds after
+    // it, a leap second's `:60` the next minute's first; none before 1970.
+    let since = start.duration_since(jiff::civil::date(1970, 1, 1).at(0, 0, 0, 0));
+    Some(u64::try_from(since.as_secs()).ok()? + second)
 }
 
 #[cfg(test)]

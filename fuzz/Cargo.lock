@@ -1154,6 +1154,7 @@ name = "atomos-fat"
 version = "0.1.0"
 dependencies = [
  "atomos-syscall-process",
+ "jiff",
  "thiserror",
 ]
 

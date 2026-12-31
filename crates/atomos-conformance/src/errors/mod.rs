@@ -53,7 +53,7 @@ mod strings;
 use syn::visit::Visit;
 
 use crate::secrets::is_tests;
-use crate::syntax::{self, is_rust, is_test, unraw, within_crate};
+use crate::syntax::{self, is_rust, unraw, within_crate};
 use crate::test_code::{CRATES, TestCode};
 use crate::unsafety::links;
 use crate::{Finding, Tree};
@@ -158,27 +158,13 @@ impl<'ast> Visit<'ast> for Declared<'ast> {
     }
 
     fn visit_impl_item(&mut self, item: &'ast syn::ImplItem) {
-        let attributes: &[syn::Attribute] = match item {
-            syn::ImplItem::Const(item) => &item.attrs,
-            syn::ImplItem::Fn(item) => &item.attrs,
-            syn::ImplItem::Type(item) => &item.attrs,
-            syn::ImplItem::Macro(item) => &item.attrs,
-            _ => &[],
-        };
-        if !is_test(attributes) {
+        if !syntax::is_test_impl_item(item) {
             syn::visit::visit_impl_item(self, item);
         }
     }
 
     fn visit_trait_item(&mut self, item: &'ast syn::TraitItem) {
-        let attributes: &[syn::Attribute] = match item {
-            syn::TraitItem::Const(item) => &item.attrs,
-            syn::TraitItem::Fn(item) => &item.attrs,
-            syn::TraitItem::Type(item) => &item.attrs,
-            syn::TraitItem::Macro(item) => &item.attrs,
-            _ => &[],
-        };
-        if !is_test(attributes) {
+        if !syntax::is_test_trait_item(item) {
             syn::visit::visit_trait_item(self, item);
         }
     }

@@ -731,7 +731,9 @@ fn every_module_the_schedule_s_code_reaches_is_of_it_or_named_shared() {
         "crates/atomos-ci/src/toolchain",
         "crates/atomos-ci/src/json",
         "crates/atomos-ci/src/repository",
-        "crates/atomos-ci/src/rules",
+        // The CI's one today (the verdicts' `today`), which the looks
+        // of the register are counted from.
+        "crates/atomos-ci/src/verdict",
         // So does the check of the absolute budgets' record (`cargo
         // xtask schedule run budgets-judged` on the release VM).
         "crates/atomos-ci/src/budgets",
