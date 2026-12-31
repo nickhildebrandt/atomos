@@ -672,6 +672,10 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`portal-trash-caller-unknown`](#portal-trash-caller-unknown) | `atomos-portal` | A file was not trashed, as the caller could not be told |
 | [`portal-file-trashed`](#portal-file-trashed) | `atomos-portal` | A file was moved to the trash |
 | [`portal-file-not-trashed`](#portal-file-not-trashed) | `atomos-portal` | A file an app asked to be trashed was not |
+| [`preference-not-understood`](#preference-not-understood) | `atomos-preferences` | A setting of the person's preferences is not used |
+| [`preferences-set-aside`](#preferences-set-aside) | `atomos-preferences` | The person's preferences of a program were set aside |
+| [`preferences-not-written`](#preferences-not-written) | `atomos-preferences` | A change of the person's preferences was not kept |
+| [`preference-not-in-force`](#preference-not-in-force) | `atomos-preferences` | A person's setting is kept but not in force |
 | [`print-service-not-started`](#print-service-not-started) | `atomos-printd` | The print service could not start |
 | [`print-socket-lost`](#print-socket-lost) | `atomos-printd` | The print service lost its socket |
 | [`print-connection-turned-away`](#print-connection-turned-away) | `atomos-printd` | A connection to the print service was turned away |
@@ -9057,6 +9061,54 @@ The app the entry names handed the portal a file to move to the trash, and it wa
 ### What to do
 
 Where the trash is on another file system, delete the file instead, or move it to that disk's own trash. Otherwise read the reason: a file the app may not write is not the app's to trash.
+
+## preference-not-understood
+
+**A setting of the person's preferences is not used.** · Said by `atomos-preferences` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=a5aa3ac984f3c39c15c83f62248f389c`
+
+### What it says
+
+A program read the person's preferences file and found an entry it does not understand, for the reason the entry says: a setting it does not have -- one a newer version of the program wrote, or one an older version had --, a value of another type, or one outside the setting's bounds. The program uses the setting's preset or initial value in its place, keeps the entry in the file as it was, and says this once for each entry while it runs.
+
+### What to do
+
+Nothing, where another version of the program wrote it: that version reads it again. Otherwise set the setting again in the Settings, which replaces the entry.
+
+## preferences-set-aside
+
+**The person's preferences of a program were set aside.** · Said by `atomos-preferences` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=4b4a4305b719b6e74535596f22281abe`
+
+### What it says
+
+A program's preferences file was no file of preferences -- damaged, cut short, or a link or a pipe in its place --, so the program set it aside beside itself under the name the entry says, dated, and began anew: every setting is at its preset or initial value until the person sets it again. Nothing was written over the file set aside.
+
+### What to do
+
+Set the settings again, or, where the file set aside was the person's own and is whole, move it back to `preferences` while the program does not run.
+
+## preferences-not-written
+
+**A change of the person's preferences was not kept.** · Said by `atomos-preferences` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=4dfa48b3418929868681c764ea3edfd5`
+
+### What it says
+
+A program could not write the person's preferences file, for the reason the entry says -- the file system full, or the folder not writable. The file keeps what it held before; the program keeps the change while it runs, and writes it again with the next change.
+
+### What to do
+
+Free room on the file system of the person's home, then change the setting again.
+
+## preference-not-in-force
+
+**A person's setting is kept but not in force.** · Said by `atomos-preferences` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=f1f4deb058f2880f9c3bddcaf7b08c75`
+
+### What it says
+
+The person set a value of a setting that the project now locks, or that lies outside what the image offers -- an update narrowed the list, or the settings of another device brought it. The program uses the project's value, keeps the person's in the file, and uses it again once the lock goes or the image offers it.
+
+### What to do
+
+Nothing, or choose one of the values the image offers.
 
 ## print-service-not-started
 

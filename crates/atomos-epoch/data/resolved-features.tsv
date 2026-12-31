@@ -8,7 +8,7 @@
 # its tests' dependencies, the release -- every program of release-set.tsv
 # beside this file, built in one cargo invocation -- and each program whose
 # build works out a cache epoch.
-inputs	f5fea15bb8ac4e57
+inputs	d8fc4a3c679ce4d9
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -236,6 +236,8 @@ workspace	atomos-port-access 0.1.0	-
 workspace	atomos-portal 0.1.0	-
 workspace	atomos-power 0.1.0	-
 workspace	atomos-pppoe 0.1.0	-
+workspace	atomos-preferences 0.1.0	-
+workspace	atomos-preferences-model 0.1.0	-
 workspace	atomos-printd 0.1.0	-
 workspace	atomos-printer-raster 0.1.0	-
 workspace	atomos-program-manifest 0.1.0	-
@@ -904,6 +906,8 @@ workspace-tests	atomos-port-access 0.1.0	-
 workspace-tests	atomos-portal 0.1.0	-
 workspace-tests	atomos-power 0.1.0	-
 workspace-tests	atomos-pppoe 0.1.0	-
+workspace-tests	atomos-preferences 0.1.0	-
+workspace-tests	atomos-preferences-model 0.1.0	-
 workspace-tests	atomos-printd 0.1.0	-
 workspace-tests	atomos-printer-raster 0.1.0	-
 workspace-tests	atomos-program-manifest 0.1.0	-
@@ -1386,6 +1390,7 @@ release	atomos-camera-model 0.1.0	-
 release	atomos-cargo 0.1.0	-
 release	atomos-cargo-workspace 0.1.0	-
 release	atomos-catalogue 0.1.0	-
+release	atomos-cbor 0.1.0	-
 release	atomos-checksum 0.1.0	-
 release	atomos-cli 0.1.0	-
 release	atomos-clipboard-history 0.1.0	-
@@ -1516,6 +1521,7 @@ release	atomos-pools 0.1.0	-
 release	atomos-pools-model 0.1.0	-
 release	atomos-power 0.1.0	-
 release	atomos-pppoe 0.1.0	-
+release	atomos-preferences-model 0.1.0	-
 release	atomos-program-manifest 0.1.0	-
 release	atomos-programs 0.1.0	-
 release	atomos-project-ledger 0.1.0	-
@@ -1892,6 +1898,7 @@ atomos-cli	atomos-cache 0.1.0	-
 atomos-cli	atomos-cargo 0.1.0	-
 atomos-cli	atomos-cargo-workspace 0.1.0	-
 atomos-cli	atomos-catalogue 0.1.0	-
+atomos-cli	atomos-cbor 0.1.0	-
 atomos-cli	atomos-checksum 0.1.0	-
 atomos-cli	atomos-cli 0.1.0	-
 atomos-cli	atomos-code-coverage 0.1.0	-
@@ -1973,6 +1980,7 @@ atomos-cli	atomos-peer 0.1.0	-
 atomos-cli	atomos-pools-model 0.1.0	-
 atomos-cli	atomos-power 0.1.0	-
 atomos-cli	atomos-pppoe 0.1.0	-
+atomos-cli	atomos-preferences-model 0.1.0	-
 atomos-cli	atomos-program-manifest 0.1.0	-
 atomos-cli	atomos-programs 0.1.0	-
 atomos-cli	atomos-project-ledger 0.1.0	-
@@ -2144,6 +2152,7 @@ atomos-manual-build	atomos-cache 0.1.0	-
 atomos-manual-build	atomos-cargo 0.1.0	-
 atomos-manual-build	atomos-cargo-workspace 0.1.0	-
 atomos-manual-build	atomos-catalogue 0.1.0	-
+atomos-manual-build	atomos-cbor 0.1.0	-
 atomos-manual-build	atomos-checksum 0.1.0	-
 atomos-manual-build	atomos-cli 0.1.0	-
 atomos-manual-build	atomos-code-coverage 0.1.0	-
@@ -2236,6 +2245,7 @@ atomos-manual-build	atomos-png 0.1.0	-
 atomos-manual-build	atomos-pools-model 0.1.0	-
 atomos-manual-build	atomos-power 0.1.0	-
 atomos-manual-build	atomos-pppoe 0.1.0	-
+atomos-manual-build	atomos-preferences-model 0.1.0	-
 atomos-manual-build	atomos-program-manifest 0.1.0	-
 atomos-manual-build	atomos-programs 0.1.0	-
 atomos-manual-build	atomos-project-ledger 0.1.0	-

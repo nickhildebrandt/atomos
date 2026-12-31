@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "atomos's own programs, each declared once with its crate (`[package.metadata.atomos]`): the role that starts each and so where it lives, the kinds of data it carries, the programs it needs, the Debian packages of what it links, an app's set, whether an image carries it yet and whether it opens files beneath a directory with `openat2(2)` -- the one table, derived from the workspace's manifests by its test and never typed by hand, and the sets the Desktop root and the release derive from it; systemd's escape of a string or a path into a unit's name, the one a program names a unit by; and the words of the one command that builds every program, read by one reader"
+description = "atomos's own programs, each declared once with its crate (`[package.metadata.atomos]`): the role that starts each and so where it lives, the kinds of data it carries, the programs it needs, the Debian packages of what it links, an app's set, whether an image carries it yet and whether it opens files beneath a directory with `openat2(2)` -- the one table, derived from the workspace's manifests by its test and never typed by hand, and the sets the Desktop root and the release derive from it; systemd's escape of a string or a path into a unit's name, the one a program names a unit by; and the words of the one command that builds every program, read by one reader; and each program's settings, declared beside it by the one model of settings and held by its table test (decision 0410)"
 
 [package.metadata.atomos]
 domain = "foundation"
@@ -18,6 +18,11 @@ kind = "own"
 # The namespace an app's identifier is built from in the generated table
 # (decision 0319): a leaf.
 atomos-namespace = { workspace = true }
+# Each program's settings, declared beside it, typed by the one model of
+# settings (decision 0410): a leaf on the CBOR codec and the
+# catalogue's message type, with no input or output.
+atomos-preferences-model = { workspace = true }
+thiserror = { workspace = true }
 
 [dev-dependencies]
 # The workspace's manifests read by the one reader of them, from which the
@@ -29,6 +34,8 @@ atomos-cargo-workspace = { workspace = true }
 atomos-desktop-entry = { workspace = true }
 # An error a test reports, said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
+# A setting's summary in the fixture's declarations.
+atomos-gettext = { workspace = true }
 # Whether the run compares with its golden files or blesses them: the one
 # reading of `ATOMOS_BLESS` (§5d rule 32).
 # The configuration every property test runs by, its failing cases kept

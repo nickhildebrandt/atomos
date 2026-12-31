@@ -983,6 +983,10 @@ atomos-desktop-entry = { path = "../crates/atomos-desktop-entry" }
 # A person's user-dirs.dirs, read as the user directories of xdg-user-dirs
 # (`read_user_directories`, roadmap M22.621).
 atomos-directories = { path = "../crates/atomos-directories" }
+# A person's preferences file and the image's settings file, read against
+# their definitions (`read_preferences_file`, `read_image_settings_file`,
+# roadmap M22.617).
+atomos-preferences-model = { path = "../crates/atomos-preferences-model" }
 # The moment a snapshot's stamp is judged at (`read_deps_inputs`), as the
 # workspace takes it.
 jiff = { version = "1.1.1", default-features = false, features = ["std"] }
@@ -3795,3 +3799,11 @@ path = "targets/read_selinux_policy.rs"
 [[bin]]
 name = "decode_hexadecimal"
 path = "targets/decode_hexadecimal.rs"
+
+[[bin]]
+name = "read_preferences_file"
+path = "targets/read_preferences_file.rs"
+
+[[bin]]
+name = "read_image_settings_file"
+path = "targets/read_image_settings_file.rs"
