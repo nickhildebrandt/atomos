@@ -85,6 +85,7 @@ pub const AGAIN: &[Stage] = &[
     Stage::Replay,
     Stage::Coverage,
     Stage::Flakes,
+    Stage::Counts,
     Stage::Mutation,
 ];
 
