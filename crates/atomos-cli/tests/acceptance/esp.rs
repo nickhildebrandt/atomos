@@ -5,7 +5,7 @@
 
 use std::path::Path;
 
-use atomos_image::gpt::{self, Kind};
+use atomos_boot_disk::gpt::{self, Kind};
 
 /// `change` done to `disk`'s ESP, where the partition table says it lies:
 /// handed the disk read out raw with `qemu-img`, the ESP's first byte in

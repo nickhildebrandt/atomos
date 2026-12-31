@@ -3,7 +3,7 @@
 //! The test's own device on a network of the machine's own (Q-251), as the
 //! test's layer lets it in: by the tunnel's profile, laid over the image's.
 
-use atomos_image::uki::{Section, carried};
+use atomos_boot_disk::uki::{Section, carried};
 use atomos_test_image::fitting::TestFitting;
 
 use super::{CAPABLE, bootable, moded_entries_of, uki_of, unlaid};

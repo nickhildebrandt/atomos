@@ -13,7 +13,7 @@
 //! held before its `.osrel` is read; the reader behind it called directly,
 //! `read`.
 
-use atomos_init::slot::VERSION;
+use atomos_boot_disk::slot::VERSION;
 use atomos_update::release::Stated;
 
 /// One run: read the text, and hold what is read to what it says.
