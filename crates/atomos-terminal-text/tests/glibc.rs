@@ -20,6 +20,9 @@ use std::collections::BTreeMap;
 use atomos_archive_decoder::{Bounds, PRESET_MEMORY, decode};
 use atomos_archive_methods::Gzip;
 
+#[path = "common/database.rs"]
+mod database;
+
 /// Where glibc's UTF-8 character map is.
 const CHARACTER_MAP: &str = "/usr/share/i18n/charmaps/UTF-8.gz";
 
@@ -84,22 +87,10 @@ fn glibc() -> BTreeMap<u32, usize> {
 /// The General Category of every code point by this crate's
 /// `DerivedGeneralCategory.txt`: `Cn`, unassigned, where it names none.
 fn categories() -> BTreeMap<u32, String> {
-    let path = concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/data/character-database/DerivedGeneralCategory.txt"
-    );
-    let text = std::fs::read_to_string(path).expect("the categories");
     let mut categories = BTreeMap::new();
-    for line in text.lines() {
-        let data = line.split('#').next().unwrap_or_default().trim();
-        let Some((range, category)) = data.split_once(';') else {
-            continue;
-        };
-        let range = range.trim();
-        let (first, last) = range.split_once("..").unwrap_or((range, range));
-        let hexadecimal = |text: &str| u32::from_str_radix(text, 16).expect("a code point");
-        for code in hexadecimal(first)..=hexadecimal(last) {
-            categories.insert(code, category.trim().to_owned());
+    for (first, last, category) in database::ranges("DerivedGeneralCategory.txt") {
+        for code in first..=last {
+            categories.insert(code, category.clone());
         }
     }
     categories
