@@ -38,8 +38,10 @@ fn walk(scene: &Scene, items: &[Item], depth: u32, counted: &mut (usize, usize))
                 counted.1 += run.masks.len();
                 continue;
             }
-            Item::Node(node) => {
-                let child = scene.fragment(*node).expect("a node drawn has a fragment");
+            Item::Node(reference) => {
+                let child = scene
+                    .fragment(reference.node)
+                    .expect("a node drawn has a fragment");
                 let deeper = walk(scene, child.items(), 0, &mut (0, 0));
                 height = height.max(depth + 1 + deeper);
                 continue;
