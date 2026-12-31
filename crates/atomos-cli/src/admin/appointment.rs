@@ -149,8 +149,16 @@ pub(crate) fn rights(
         _ => None,
     };
     // A register that takes no act now refuses the scope before anything
-    // is asked, in a rehearsal too (D-20261225-0413-3).
-    crate::register::writable(project, output)?;
+    // is asked, in a rehearsal too (D-20261225-0413-3). A rehearsal never
+    // asks for the key, so no read from the opened vault follows it: it is
+    // held to `writable_unasked`, which refuses a register directory the
+    // vault's names keep no seed for, and says where the names cannot tell
+    // whether a register was begun. The path that asks reads again, from
+    // the opened vault, in `pending`.
+    match performance {
+        Performance::Rehearsed { .. } => crate::register::writable_unasked(project, output)?,
+        Performance::Performed(_) => crate::register::writable(project, output)?,
+    }
     performance.ready(&vault::opening_asks(project))?;
     let asking = match performance {
         Performance::Rehearsed { .. } => {
@@ -214,10 +222,10 @@ pub(crate) fn rights(
     together(
         project,
         (&original, changed),
-        (&guard, &written),
+        (&mut guard, &written),
         APPOINTING,
     )?;
-    crate::register::listed(project, logging, output)?;
+    crate::register::listed((&mut guard, &mut written), logging, output)?;
     output.summary(&summary);
     Ok(())
 }
