@@ -1,0 +1,14 @@
+# DerivedGeneralCategory-18.0.0.txt
+# @missing: 0000..10FFFF; Cn
+0000..001F ; Cc
+0020 ; Zs
+0030..0039 ; Nd
+0041 ; Lu
+005F ; Pc
+00B2 ; No
+# DerivedBidiClass-18.0.0.txt
+# @missing: 0000..10FFFF; Left_To_Right
+0009 ; S
+000A ; B
+000C ; WS
+0020 ; WS

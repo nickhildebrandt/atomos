@@ -8,7 +8,11 @@ statistics count when Pango's attributes are read as Pango gives them --
 one for each character, white space counted wherever it stands -- and
 `upstream`, what src/editor-document-statistics.c's worker counts, its
 array sized and read by bytes and its line ends counted by the byte after
-the line. Each holds `characters`, `lines`, `spaces` and `words`.
+the line. Each holds `characters`, `lines`, `spaces` and `words`. A
+request that is a JSON object `{"unassigned": [code points]}` is answered
+`{"unassigned": [...]}`: those of its code points GLib's Unicode leaves
+unassigned (`g_unichar_type`), where the tree's newer version may class a
+character Pango cannot.
 
 The libraries are Debian's: GLib 2.84 and Pango 1.56, asked through ctypes.
 make-fixtures.py beside it loads it to write rows.tsv.
@@ -30,6 +34,11 @@ PANGO.pango_get_log_attrs.argtypes = [
     ctypes.c_int,
 ]
 LANGUAGE = PANGO.pango_language_from_string(b"en")
+GLIB = ctypes.CDLL("libglib-2.0.so.0")
+GLIB.g_unichar_type.restype = ctypes.c_int
+GLIB.g_unichar_type.argtypes = [ctypes.c_uint32]
+# G_UNICODE_UNASSIGNED of GLib's GUnicodeType.
+UNASSIGNED = 2
 # PangoLogAttr is one guint32 of bit fields; is_white is its fourth bit and
 # is_word_start its sixth.
 IS_WHITE = 1 << 3
@@ -100,7 +109,15 @@ def upstream(text):
     return counts
 
 
+def unassigned(codes):
+    """The code points of `codes` GLib's Unicode leaves unassigned."""
+    return [code for code in codes if GLIB.g_unichar_type(code) == UNASSIGNED]
+
+
 if __name__ == "__main__":
     for request in sys.stdin:
-        text = json.loads(request)
-        print(json.dumps({"port": port(text), "upstream": upstream(text)}), flush=True)
+        asked = json.loads(request)
+        if isinstance(asked, dict):
+            print(json.dumps({"unassigned": unassigned(asked["unassigned"])}), flush=True)
+        else:
+            print(json.dumps({"port": port(asked), "upstream": upstream(asked)}), flush=True)
