@@ -62,6 +62,7 @@ fn every_daemon_is_measured_where_it_runs() {
             "atomos-time-retain-journal.service",
             "atomos-time-wait.service",
             "atomos-time-serve.service",
+            "atomos-authority.service",
             "smartmontools.service",
             "atomos-power.service",
             "atomos-keyring.service",
@@ -88,6 +89,7 @@ fn every_daemon_is_measured_where_it_runs() {
             "atomos-time-retain-journal.service",
             "atomos-time-wait.service",
             "atomos-time-serve.service",
+            "atomos-authority.service",
             "smartmontools.service",
             "atomos-power.service",
             "atomos-keyring.service",
@@ -130,6 +132,7 @@ fn every_daemon_is_measured_where_it_runs() {
             "atomos-time-steer.service",
             "atomos-time.service",
             "atomos-time-retain-journal.service",
+            "atomos-authority.service",
             "smartmontools.service",
             "atomos-power.service",
             "atomos-ingress.service",
@@ -177,7 +180,8 @@ fn the_time_service_s_units_are_measured_and_its_steerer_not_stopped() {
     // and whether it runs is `time:steerer_alone`'s. The wait for the
     // clock where anything can set it (a virtual machine reads its
     // hypervisor's): on a real machine that reaches no server, none. The
-    // journal's retention, which runs once a boot, under its own ceiling.
+    // journal's retention, which runs once a boot, under its own ceiling;
+    // and the one loader of the enforced profiles, the authority's.
     let confined = |blocks: &str, source: &str| -> Vec<String> {
         claims_on(blocks, source)
             .into_iter()
@@ -200,6 +204,7 @@ fn the_time_service_s_units_are_measured_and_its_steerer_not_stopped() {
             "atomos-time-steer.service",
             "atomos-time.service",
             "atomos-time-retain-journal.service",
+            "atomos-authority.service",
             "smartmontools.service",
             "atomos-power.service",
             "atomos-resident.service",
@@ -212,8 +217,10 @@ fn the_time_service_s_units_are_measured_and_its_steerer_not_stopped() {
             "atomos-time-steer.service",
             "atomos-time.service",
             "atomos-time-retain-journal.service",
+            "atomos-authority.service",
             "smartmontools.service",
-            "atomos-power.service"
+            "atomos-power.service",
+            "atomos-apparmor-profiles.service"
         ]
     );
     assert_eq!(
@@ -223,8 +230,10 @@ fn the_time_service_s_units_are_measured_and_its_steerer_not_stopped() {
             "atomos-time.service",
             "atomos-time-retain-journal.service",
             "atomos-time-wait.service",
+            "atomos-authority.service",
             "smartmontools.service",
-            "atomos-power.service"
+            "atomos-power.service",
+            "atomos-apparmor-profiles.service"
         ]
     );
     let minimal = claims("target: vm\n");

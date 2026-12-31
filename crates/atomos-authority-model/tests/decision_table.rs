@@ -2,14 +2,15 @@
 
 //! The authority's verdict judged whole: the build's classification and
 //! the decision, each rule held to an answer written from the
-//! specification (REQ-SEC-7, REQ-SEC-254, decision 0297 point 4 and its
-//! amendments, polkit(8)), never from the code. One table crosses an
+//! specification (REQ-SEC-7, REQ-SEC-241, REQ-SEC-254, decision 0297
+//! point 4 and its amendments, D-20261231-0133, polkit(8)), never from the
+//! code. One table crosses an
 //! action checked with an action that implies it -- whether each grants
 //! root, its implicit authorisation, a package's rule for it, a row that
 //! classifies it -- and the subject and what is kept for it; the other
 //! crosses one action's implicit authorisation in each standing with every
 //! kind of package rule -- for a person, a declared group, a group the
-//! project does not declare, the administrators -- and the standing it
+//! project does not declare, an administrative group -- and the standing it
 //! asks, and every subject in every standing.
 
 mod common;
@@ -52,8 +53,8 @@ const IMPLICIT: [&str; 6] = [
 ];
 
 /// A package's rule for the action checked: none, one for the person
-/// `bob`, or one for the administrative group `sudo`, answering each
-/// implicit authorisation.
+/// `bob`, or one for the administrative group `sudo`, which grants nobody
+/// (D-20261231-0133), answering each implicit authorisation.
 const TARGET_RULES: [&str; 13] = [
     "none",
     "person:no",
@@ -81,9 +82,10 @@ const IMPLYING_RULES: [&str; 7] = [
     "person:auth_admin_keep",
 ];
 
-/// Who is checked: root, the administrator `ada`, the person `bob`, the
-/// member `carol` of the declared group `example`, and `dave`, whom the
-/// image's `/etc/group` puts in `sudo` and the signed list does not name.
+/// Who is checked: root, `ada`, whom a project would list as its
+/// administrator -- no list reaches the authority (D-20261231-0133) -- the
+/// person `bob`, the member `carol` of the declared group `example`, and
+/// `dave`, whom the image's `/etc/group` puts in `sudo`.
 const SUBJECTS: [&str; 5] = [
     "root",
     "administrator",
@@ -213,7 +215,7 @@ enum Build {
     /// A package's rule keyed on a group the project does not declare.
     Group,
     /// A package's rule authorising an action that grants root for
-    /// anybody but the administrators.
+    /// anybody but an administrative group.
     RootGranting,
     /// An ordinary row naming an action that grants root.
     Twice,
@@ -260,8 +262,8 @@ enum Whom {
     Declared,
     /// The members of `staff`, a group the project does not declare.
     Undeclared,
-    /// The administrative group, which the signed list's administrators
-    /// alone meet.
+    /// The administrative group, whose rule grants nobody
+    /// (D-20261231-0133).
     Administrators,
 }
 
@@ -340,7 +342,7 @@ fn package_rules(actions: &[Declared]) -> String {
 
 /// The table the build compiles from `actions` -- each after the first
 /// naming the first in `org.freedesktop.policykit.imply` -- their rules
-/// and their rows, `ada` the machine's administrator.
+/// and their rows.
 fn compiled(actions: &[Declared]) -> Result<Table, Error> {
     let checked = [actions[0].identifier];
     let declarations: Vec<(&str, [Implicit; 3], &[&str])> = actions
@@ -367,7 +369,6 @@ fn compiled(actions: &[Declared]) -> Result<Table, Error> {
         scripts: &[("10-table.rules", rules.as_bytes())],
         passwd: &passwd,
         group: &group,
-        administrators: &["ada"],
         ordinary: &ordinary,
         ..bare()
     })
@@ -421,36 +422,33 @@ fn kept_or_compiled(
     }
 }
 
-/// What an implicit authorisation answers a subject who is an
-/// administrator or not, from `source`: polkit(8)'s words, with atomos's
-/// `auth_admin` -- an administrator authenticates as themselves, anybody
-/// else is refused (decision 0297, the owner's open question answered as
-/// recommended).
-fn implicitly(implicit: Implicit, administrator: bool, source: Source) -> Outcome {
-    let asked = |authenticates, keep| {
+/// What an implicit authorisation answers a subject from `source`:
+/// polkit(8)'s words, with atomos's `auth_admin` refused to everybody --
+/// no administrator is asked until the certificate check at the screen
+/// stands (D-20261231-0133).
+fn implicitly(implicit: Implicit, source: Source) -> Outcome {
+    let asked = |keep| {
         Outcome::Challenged(
             Challenge {
-                authenticates,
+                authenticates: Authenticates::Itself,
                 keep,
             },
             source,
         )
     };
-    match (implicit, administrator) {
-        (Implicit::No, _) => Outcome::Refused(Refusal::Implicit),
-        (Implicit::Yes, _) => Outcome::Authorised(source),
-        (Implicit::AuthSelf, _) => asked(Authenticates::Itself, false),
-        (Implicit::AuthSelfKeep, _) => asked(Authenticates::Itself, true),
-        (Implicit::AuthAdmin, true) => asked(Authenticates::Administrator, false),
-        (Implicit::AuthAdminKeep, true) => asked(Authenticates::Administrator, true),
-        (Implicit::AuthAdmin | Implicit::AuthAdminKeep, false) => {
-            Outcome::Refused(Refusal::Administrator)
+    match implicit {
+        Implicit::No => Outcome::Refused(Refusal::Implicit, source),
+        Implicit::Yes => Outcome::Authorised(source),
+        Implicit::AuthSelf => asked(false),
+        Implicit::AuthSelfKeep => asked(true),
+        Implicit::AuthAdmin | Implicit::AuthAdminKeep => {
+            Outcome::Refused(Refusal::Administrator, source)
         }
     }
 }
 
-/// Whether an implicit authorisation grants a person who is no
-/// administrator the action or asks them for it: `yes` or `auth_self`, as
+/// Whether an implicit authorisation grants a person the action or asks
+/// them for it: `yes` or `auth_self`, as
 /// the coordinator's ruling of 2026-12-24 01:35 words it.
 fn grants(implicit: Implicit) -> bool {
     matches!(
@@ -459,9 +457,9 @@ fn grants(implicit: Implicit) -> bool {
     )
 }
 
-/// Whether a person who is no administrator could be granted `action`, or
-/// asked for it, by its defaults in any standing or by a rule not for the
-/// administrators alone (a rule the build refuses grants nobody); never an
+/// Whether a person could be granted `action`, or asked for it, by its
+/// defaults in any standing or by a rule not for an administrative group,
+/// which grants nobody (a rule the build refuses grants nobody); never an
 /// action that grants root, which is refused them unless a rule
 /// authorises it -- and such a rule fails the build.
 fn granted_directly(action: &Declared) -> bool {
@@ -475,8 +473,8 @@ fn granted_directly(action: &Declared) -> bool {
 /// the action checked, the rest implying it -- all that apply (REQ-SEC-7;
 /// decision 0297 point 4, the review's round and impliedaction): a
 /// package's rule keyed on a group the project does not declare; one
-/// authorising an action that grants root for anybody but the
-/// administrators; an ordinary row naming an action that grants root; an
+/// authorising an action that grants root for anybody but an
+/// administrative group; an ordinary row naming an action that grants root; an
 /// action on no row a person could be granted directly, or through an
 /// action that implies it, one step.
 fn build_refuses(actions: &[Declared]) -> Reasons {
@@ -505,23 +503,20 @@ fn build_refuses(actions: &[Declared]) -> Reasons {
 }
 
 /// Steps 3 and 4 of decision 0297's decision for a subject who is not
-/// root, an administrator or not, in `standing`, checked for `action`: the
-/// rule that applies answers by its implicit authorisation, from the
-/// package -- a person's rule `bob` alone, a group's its members by
-/// `/etc/group`, the administrators' the signed list's alone, each where
-/// the subject stands at least as the rule asks; where none does, an
-/// action that grants root is refused to whoever is no administrator, any
-/// other answered by its own implicit authorisation for the standing;
-/// and a challenge is met by a temporary authorisation of its action.
-/// With the answer, whether a rule gave it.
+/// root, in `standing`, checked for `action`: the rule that applies
+/// answers by its implicit authorisation, from the package -- a person's
+/// rule `bob` alone, a group's its members by `/etc/group`, an
+/// administrative group's nobody (D-20261231-0133), each where the subject
+/// stands at least as the rule asks; where none does, an action that
+/// grants root is refused, any other answered by its own implicit
+/// authorisation for the standing; and a challenge is met by a temporary
+/// authorisation of its action. With the answer, whether a rule gave it.
 fn steps_three_and_four(action: &Declared, who: usize, standing: Standing) -> (Outcome, bool) {
-    let administrator = who == 1;
     let applies = action.rule.filter(|ruled| {
         let whom = match ruled.whom {
             Whom::Person => who == 2,
             Whom::Declared => who == 3,
-            Whom::Undeclared => false,
-            Whom::Administrators => administrator,
+            Whom::Undeclared | Whom::Administrators => false,
         };
         whom && ruled.least.is_none_or(|least| standing >= least)
     });
@@ -531,9 +526,9 @@ fn steps_three_and_four(action: &Declared, who: usize, standing: Standing) -> (O
         Standing::Active => 2,
     };
     let outcome = match applies {
-        Some(ruled) => implicitly(ruled.implicit, administrator, Source::Package),
-        None if action.root && !administrator => Outcome::Refused(Refusal::Root),
-        None => implicitly(action.defaults[column], administrator, Source::Default),
+        Some(ruled) => implicitly(ruled.implicit, Source::Package),
+        None if action.root => Outcome::Refused(Refusal::Root, Source::Project),
+        None => implicitly(action.defaults[column], Source::Default),
     };
     match outcome {
         Outcome::Challenged(..) if action.kept => {
@@ -549,8 +544,7 @@ fn steps_three_and_four(action: &Declared, who: usize, standing: Standing) -> (O
 /// steps 3 and 4, then REQ-SEC-254: a challenge, or a refusal by the
 /// action's own implicit authorisation and not by a rule, met by an
 /// implying action authorised without a question, from where that
-/// authorisation came -- never where the action grants root and the
-/// subject is no administrator.
+/// authorisation came -- never where the action grants root.
 fn specified(actions: &[Declared], who: usize, standing: Standing) -> Answered<Reasons> {
     let refused = build_refuses(actions);
     if !refused.is_empty() {
@@ -563,16 +557,16 @@ fn specified(actions: &[Declared], who: usize, standing: Standing) -> Answered<R
     let (own, ruled) = steps_three_and_four(target, who, standing);
     let open = match own {
         Outcome::Challenged(..) => true,
-        Outcome::Refused(Refusal::Implicit | Refusal::Administrator) => !ruled,
-        Outcome::Authorised(_) | Outcome::Refused(_) => false,
+        Outcome::Refused(Refusal::Implicit | Refusal::Administrator, _) => !ruled,
+        Outcome::Authorised(_) | Outcome::Refused(..) => false,
     };
-    let barred = target.root && who != 1;
+    let barred = target.root;
     let implied = actions[1..]
         .iter()
         .find_map(
             |implying| match steps_three_and_four(implying, who, standing).0 {
                 Outcome::Authorised(source) => Some(source),
-                Outcome::Refused(_) | Outcome::Challenged(..) => None,
+                Outcome::Refused(..) | Outcome::Challenged(..) => None,
             },
         )
         .filter(|_| open && !barred);
@@ -658,12 +652,13 @@ fn standing_of(rule: &[usize]) -> Standing {
     [Standing::Any, Standing::Inactive, Standing::Active][rule[8]]
 }
 
-/// Verifies: REQ-SEC-7, REQ-SEC-254. Technique: decision-table, exhaustive. Oracle: specification.
+/// Verifies: REQ-SEC-7, REQ-SEC-241, REQ-SEC-254. Technique: decision-table, exhaustive.
+/// Oracle: specification.
 /// The build's classification and the decision over every combination of
 /// an action and one that implies it -- each ordinary or granting root,
 /// each implicit authorisation, no rule or a package's for the person or
-/// the administrators, on a row or not -- for root, an administrator, a
-/// person and one in `sudo` by `/etc/group` alone, each action kept for
+/// an administrative group, on a row or not -- for root, the would-be
+/// administrator, a person and one in `sudo` by `/etc/group` alone, each action kept for
 /// them or not: every rule as REQ-SEC-7, REQ-SEC-254 and polkit(8) answer
 /// it -- a refusal of the build for one of the reasons that apply -- and
 /// every condition turning a pair of rules. An action a person reaches
@@ -711,17 +706,18 @@ fn every_action_a_person_reaches_is_classified_and_an_implying_action_answers_on
     }
 }
 
-/// Verifies: REQ-SEC-7. Technique: decision-table, exhaustive. Oracle: specification.
+/// Verifies: REQ-SEC-7, REQ-SEC-241. Technique: decision-table, exhaustive.
+/// Oracle: specification.
 /// One action's implicit authorisation in every standing or one alone,
 /// ordinary or granting root, on a row or not, with no package rule or one
 /// for the person, a declared group, a group the project does not declare
-/// or the administrators, answering each implicit authorisation and asking
-/// any session, a local or the active one -- for root, an administrator, a
-/// person, a member of the declared group and one in `sudo` by
+/// or an administrative group, answering each implicit authorisation and
+/// asking any session, a local or the active one -- for root, the would-be
+/// administrator, a person, a member of the declared group and one in `sudo` by
 /// `/etc/group` alone, in each standing, kept for them or not: every rule
 /// as REQ-SEC-7 and polkit(8) answer it, and every condition turning a
-/// pair of rules. A member of an administrative group by `/etc/group` is
-/// never met by the administrators' rule (Q-364).
+/// pair of rules. An administrative group's rule meets nobody, a member of
+/// it by `/etc/group` neither (Q-364; D-20261231-0133).
 #[test]
 fn each_standing_and_rule_answers_its_subjects_alone_and_the_build_refuses_what_reaches_further() {
     let mut built = None;

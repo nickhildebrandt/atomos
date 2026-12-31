@@ -14,14 +14,20 @@ fn the_image_s_caches_are_built_only_in_their_stage() {
 
     // A plan that installs nothing has no stage: nothing is laid.
     let mut none = Rootfs::new();
-    super::caches_built(&Refusing, (&mut none, None), None, &crate::progress::Silent)
-        .expect("no stage");
+    let declared = crate::image_caches::authority::Declared::default();
+    super::caches_built(
+        (&Refusing, &declared),
+        (&mut none, None),
+        None,
+        &crate::progress::Silent,
+    )
+    .expect("no stage");
     assert!(none.is_empty());
     // In its stage, over a tree that holds none of the seven builders,
     // the stamps are laid and no sandbox is asked.
     let mut tree = Rootfs::new();
     super::caches_built(
-        &Refusing,
+        (&Refusing, &declared),
         (&mut tree, None),
         Some(0),
         &crate::progress::Silent,

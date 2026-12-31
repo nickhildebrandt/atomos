@@ -255,10 +255,10 @@ fn the_subsystem_changes_the_backend_s_step_and_what_the_firewall_holds_back_and
     // inputs and its packages too, but for the unit the firewall holds
     // back until its ruleset is loaded (O3) and the memory module keeps
     // (the review's finding 1), the atomos Network Manager's profile,
-    // enforced, which the one loader loads (roadmap M4.9), and its account,
-    // which the networks module declares under the preview alone (roadmap
-    // M3.207). Oracle: the relation itself, and the decision's words for
-    // what differs.
+    // enforced, which the one loader loads beside the authority's (roadmap
+    // M4.9), and its account, which the networks module declares under the
+    // preview alone (roadmap M3.207). Oracle: the relation itself, and the
+    // decision's words for what differs.
     let (networkmanager, named, mut others) =
         backend_apart(planned_steps(&bound_for(Subsystem::NetworkManager)));
     let (preview, previewed_named, mut previewed) =
@@ -272,23 +272,27 @@ fn the_subsystem_changes_the_backend_s_step_and_what_the_firewall_holds_back_and
     assert_eq!(differ, [], "the steps that differ, by the inputs that do");
     // The firewall holds back the service that owns the links; the memory
     // module keeps it as the network that must survive, and says so only
-    // under the preview, its step otherwise today's; and the one loader
-    // loads its enforced profile under the preview alone, beside the
-    // profile of the resolver's front of DNS over TLS, which the gateway
-    // serves either way, as the parser that loads them is installed.
+    // under the preview, its step otherwise today's; and the one loader,
+    // which every image has for the authority's enforced profile (decision
+    // 0297 point 4), loads the service's beside it under the preview alone,
+    // and the profile of the resolver's front of DNS over TLS, which the
+    // gateway serves either way.
     assert_eq!(
         (named, previewed_named),
         (
             BTreeMap::from([
                 ("firewall", "NetworkManager.service".to_owned()),
                 ("hardening", APPARMOR.to_owned()),
-                ("loader", FRONT.to_owned()),
+                ("loader", format!("atomos-authority {FRONT}")),
             ]),
             BTreeMap::from([
                 ("account", DECLARED.to_owned()),
                 ("firewall", NETWORK_MANAGER_UNIT.to_owned()),
                 ("hardening", APPARMOR.to_owned()),
-                ("loader", format!("atomos-network-manager {FRONT}")),
+                (
+                    "loader",
+                    format!("atomos-authority atomos-network-manager {FRONT}")
+                ),
                 ("memory", NETWORK_MANAGER_UNIT.to_owned()),
             ])
         )
@@ -537,22 +541,28 @@ fn the_preview_s_atomos_network_manager_runs_under_its_profile_enforced_loaded_b
         );
     }
     let loading = directives(&text(&image, &format!("/etc/systemd/system/{loader}")));
+    // Beside the authority's, which every image enforces (decision 0297
+    // point 4), in the order of their names.
     let both = format!(
         "/usr/sbin/apparmor_parser --replace --skip-cache -- \
-         /etc/apparmor.d/atomos-network-manager /etc/apparmor.d/{FRONT}"
+         /etc/apparmor.d/atomos-authority /etc/apparmor.d/atomos-network-manager \
+         /etc/apparmor.d/{FRONT}"
     );
     assert_eq!(loading.get("ExecStart"), Some(&both));
-    // Where NetworkManager owns the links, the one loader loads the
-    // front's profile alone.
+    // Where NetworkManager owns the links, no profile of the atomos Network
+    // Manager: the one loader loads the authority's and the front's.
     let mut shipped = common::image();
     common::build_into(
         &mut shipped,
         &bound_for(Subsystem::NetworkManager),
         &Nothing,
     );
+    assert!(!shipped.exists("/etc/apparmor.d/atomos-network-manager"));
     let loading = directives(&text(&shipped, &format!("/etc/systemd/system/{loader}")));
-    let front =
-        format!("/usr/sbin/apparmor_parser --replace --skip-cache -- /etc/apparmor.d/{FRONT}");
+    let front = format!(
+        "/usr/sbin/apparmor_parser --replace --skip-cache -- /etc/apparmor.d/atomos-authority \
+         /etc/apparmor.d/{FRONT}"
+    );
     assert_eq!(loading.get("ExecStart"), Some(&front));
 }
 

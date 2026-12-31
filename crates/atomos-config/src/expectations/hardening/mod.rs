@@ -223,6 +223,10 @@ fn retention_unit() -> String {
 /// desktop module lays on every machine with a desktop session.
 pub const REALTIME_UNIT: &str = "atomos-realtime.service";
 
+/// The authority's unit (decision 0297 point 4), which the authority module
+/// lays on every machine.
+pub const AUTHORITY_UNIT: &str = super::authority::AUTHORITY_UNIT;
+
 /// The unit that finds what a desktop machine draws with before each start
 /// of its person's session (the coordinator's ruling of 2026-12-24), which
 /// the desktop module lays wherever a desktop opens a session: ready once
@@ -267,9 +271,9 @@ pub const CEILING: &str = "X-AtomosExposure";
 /// decision 0323 as amended 2026-12-29) -- the ARC's sizing, the device
 /// vault's two units (D-20261225-0413-3), the observer of overlaps, the
 /// barrier before the pools (decision 0065 as amended 2026-12-29), the
-/// shipper of the security events (decision 0356), units that came after
-/// the rule that a new unit brings its own profile (D-20261230-0038-3), the
-/// atomos Network Manager, which holds
+/// shipper of the security events (decision 0356), atomos's own authority,
+/// units that came after the rule that a new unit brings its own profile
+/// (D-20261230-0038-3), the atomos Network Manager, which holds
 /// `CAP_NET_ADMIN` and reads what strangers send, where it owns the links
 /// (decision 0338; the coordinator's ruling of 2026-12-30 that it gets no
 /// debt row), the watch of a cluster member's pods' tasks (decision
@@ -312,21 +316,24 @@ pub const ENFORCED: &[&str] = &[
     CONSOLES_HALTED_UNIT,
     crate::schema::telemetry::SECURITY_UNIT,
     crate::schema::dns::SERVED_UNIT,
+    AUTHORITY_UNIT,
 ];
 
 /// The units of [`ENFORCED`] a machine of `config` runs, in the order
 /// `confined_daemons` lists them: of the parts of that list an enforced
-/// unit comes from -- the device vault's, the holder of the way to sleep,
-/// the shipper of the security events, the observer of overlaps, the watch
-/// of the pods' tasks, what owns the links, the consoles' unit of a halting
-/// desktop, the resolver's front over TLS, the sizing units and the
-/// restart's wait -- and not the whole list, which every machine's claims
-/// and its hardening module's packages ask this of. On a cluster's member,
-/// also the unit of the founding's answers, started by a connection k3s's
-/// unit makes, which no daemon's claim asks.
+/// unit comes from -- atomos's own authority, the device vault's, the
+/// holder of the way to sleep, the shipper of the security events, the
+/// observer of overlaps, the watch of the pods' tasks, what owns the links,
+/// the consoles' unit of a halting desktop, the resolver's front over TLS,
+/// the sizing units and the restart's wait -- and not the whole list, which
+/// every machine's claims and its hardening module's packages ask this of.
+/// On a cluster's member, also the unit of the founding's answers, started
+/// by a connection k3s's unit makes, which no daemon's claim asks.
 #[must_use]
 pub fn enforced_on(config: &Config) -> Vec<String> {
-    let mut units = device_vault(config);
+    // atomos's own authority, on every machine (decision 0297 point 4).
+    let mut units = vec![AUTHORITY_UNIT.to_owned()];
+    units.extend(device_vault(config));
     units.extend(resident(config));
     units.extend(shippers(config).into_iter().map(str::to_owned));
     units.extend(overlap_observer(config));
@@ -1882,7 +1889,9 @@ fn confinement_of(units: Vec<String>, logged_in: &[String]) -> Vec<Expectation> 
         // and ends is not running after, and what it did is its own claims'
         // (`dns:threats/`, `ingress:`); the grant of realtime scheduling is
         // started by the bus for its name's first call, whenever that comes,
-        // and serves the calls its own tests make; the time service's
+        // and serves the calls its own tests make, and so is the authority,
+        // whose claim asks it over the bus (`authority:answers`); the time
+        // service's
         // steerer starts once a boot, by its socket, which a stop would end
         // for the boot -- whether it runs is `time:steerer_alone`'s; the
         // login screen and its compositor are laid, and started only by
@@ -1894,6 +1903,7 @@ fn confinement_of(units: Vec<String>, logged_in: &[String]) -> Vec<Expectation> 
         if unit == super::health::UNIT
             || unit == BLUETOOTH
             || unit == REALTIME_UNIT
+            || unit == AUTHORITY_UNIT
             || once(unit)
             || unit == crate::schema::time::STEERER_UNIT
             || unit == GREETER_SESSION_UNIT
@@ -2141,6 +2151,8 @@ fn confined(config: &Config) -> Vec<String> {
 /// [`confined`]'s daemons but the loaders of their profiles.
 fn confined_daemons(config: &Config) -> Vec<String> {
     let mut daemons = timekeeping(config);
+    // atomos's own polkit, on every machine (decision 0297 point 4).
+    daemons.push(AUTHORITY_UNIT.to_owned());
     daemons.push(super::health::UNIT.to_owned());
     // The power service, on every machine as the sleep module lays it
     // (Q-631, roadmap M12.104).

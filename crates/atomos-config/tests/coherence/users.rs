@@ -176,7 +176,7 @@ fn an_account_is_not_named_like_one_atomos_makes_for_itself() {
                      atomos-time-steer, atomos-time-serve, atomos-resolver-tls, atomos-wpa-supplicant, \
                      atomos-bluetoothd, atomos-realtime, \
                      atomos-search-feed, atomos-drawing, atomos-greeter, atomos-scand, atomos-signer, \
-                     atomos-network, atomos-sites-member is, \
+                     atomos-network, atomos-sites-member, atomos-authority is, \
                      nor one beginning with atomos-receive-"
                 ),
                 "{}",
