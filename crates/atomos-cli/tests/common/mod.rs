@@ -281,6 +281,7 @@ pub(crate) fn at_a_terminal_in(
     environment: &[(&str, Option<&Path>)],
 ) -> AtATerminal {
     use std::io::Read as _;
+    use std::os::fd::OwnedFd;
     use std::process::Stdio;
 
     use atomos_syscall::fs::{Mode, OFlags};
@@ -306,7 +307,7 @@ pub(crate) fn at_a_terminal_in(
             None => command.env_remove(name),
         };
     }
-    let child = command
+    let mut child = command
         .current_dir(at)
         .args(arguments)
         .stdin(Stdio::from(side()))
@@ -314,8 +315,32 @@ pub(crate) fn at_a_terminal_in(
         .stderr(Stdio::from(side()))
         .spawn()
         .expect("started");
+    drop(command);
     let ended = atomos_testkit::run::ended(&child, Timeout::Start).expect("waited");
-    let out = child.wait_with_output().expect("its end");
+    // A run that did not end was killed with its descendants; whatever else
+    // still holds its output or the terminal open is not waited for: its
+    // output is what had come, and the controller reads what is there now.
+    let out = if ended {
+        child.wait_with_output().expect("its end")
+    } else {
+        let mut said = Vec::new();
+        if let Some(stdout) = child.stdout.take() {
+            atomos_syscall::fs::fcntl_setfl(&stdout, OFlags::NONBLOCK).expect("not blocking");
+            let _ = std::io::Read::read_to_end(
+                &mut std::fs::File::from(OwnedFd::from(stdout)),
+                &mut said,
+            );
+        }
+        std::process::Output {
+            status: child.wait().expect("its end"),
+            stdout: said,
+            stderr: Vec::new(),
+        }
+    };
+    if !ended {
+        atomos_syscall::fs::fcntl_setfl(&terminal.controller, OFlags::NONBLOCK)
+            .expect("not blocking");
+    }
     // The terminal side closed with the run: the controller reads what is
     // left, then fails.
     let mut shown = Vec::new();
