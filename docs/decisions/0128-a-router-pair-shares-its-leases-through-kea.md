@@ -186,7 +186,8 @@ read, assembled and tested, and refused where it would be built.**
   coordinator's decision of 2026-12-20 on Q6). Each member's certificate,
   key and authority certificate are kept in the machine's runtime vault
   (decision 0033's kept store, Q-128) each time the keyring issues them
-  (`atomos_keyring::issue::issued_or_kept`, each kept as `peer_` and its
+  (`atomos_keyring::issue::issued_at_start` and, once the device vault is
+  placed, `issue::kept_as_placed`, each kept as `peer_` and its
   entry's name escaped, `issue::kept_as`). Where they cannot be issued --
   the vault lacks `pair_<name>`, or it does not issue -- the ones kept from
   the last issue are given instead, said as critical ("`<unit>` is given the
