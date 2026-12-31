@@ -24,16 +24,25 @@
 //! **The orphan's window.** Between the owner's exit and its adoption the
 //! kernel guards the table no more: another socket may change it or adopt
 //! it first. A take that finds the table owned by another socket says so,
-//! with that socket's port ([`Failed::Adopted`]); the socket kept across a
-//! restart closes the window (M21.59).
+//! with that socket's port ([`Failed::Adopted`]). The program closes the
+//! window: it keeps its socket in systemd's file-descriptor store and
+//! takes the table on it again at its next start ([`Owner::take_on`]), so
+//! that the socket that owns the table never closes while the machine
+//! runs (M21.59).
+//!
+//! **Drift, said.** Beside the declared table and its sets ([`drift`]),
+//! every other table of the namespace is drift ([`undeclared`]): a program
+//! with `CAP_NET_ADMIN` may make a table of its own beside the owner's,
+//! which the kernel's ownership does not refuse ([`Owner::report`]).
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::os::fd::OwnedFd;
+use std::fmt;
+use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 use std::time::Duration;
 
 use atomos_netlink::nftables::batch::{Batch, Ownership, Refused, Room, Transaction, Unwritable};
 use atomos_netlink::nftables::sets::{Elements, Held, Read, SetElements, Sets};
-use atomos_netlink::nftables::{NfTables, Table, Tables};
+use atomos_netlink::nftables::{NfTables, Table, TableName, Tables};
 use atomos_netlink::{
     Answer, Heard, Interrupted, NLM_F_DUMP, NetlinkDeserializable, NetlinkSerializable, Requests,
 };
@@ -41,6 +50,7 @@ use atomos_syscall::net::netlink::{NETFILTER, SocketAddrNetlink, Switch};
 use atomos_syscall::net::sockopt;
 use atomos_syscall::net::{RecvFlags, Waiting};
 use atomos_syscall_process::Errno;
+use atomos_terminal_text::Foreign;
 
 use crate::admission::Admitted;
 use crate::declaration::Declaration;
@@ -50,7 +60,14 @@ use crate::declaration::Declaration;
 /// echoes its request's header alone.
 const DATAGRAM: usize = 64 * 1024;
 
-/// How the kernel's table differs from the declaration.
+/// How the kernel's packet filter differs from the declaration: the
+/// declared table and its sets ([`drift`]), and a table of the namespace
+/// no one declared ([`undeclared`]).
+///
+/// Said to a person by its `Display`, a sentence of its own; a name the
+/// kernel holds -- which another socket may have written -- quoted in
+/// atomos's one form ([`Foreign::quoted`]); several joined by a semicolon
+/// ([`said`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Drift {
     /// The table is not there.
@@ -65,6 +82,65 @@ pub enum Drift {
     Otherwise(String),
     /// A set is there that the build did not declare.
     Undeclared(String),
+    /// A table of the namespace that the build did not declare: made by
+    /// another program with `CAP_NET_ADMIN`, which the owner's table does
+    /// not keep from making its own.
+    Table {
+        /// The table.
+        table: TableName,
+        /// The netlink port of the socket that owns it, where one does.
+        owner: Option<u32>,
+    },
+}
+
+impl fmt::Display for Drift {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let quoted = |name: &str| Foreign::new(name.as_bytes()).quoted();
+        match self {
+            Self::NoTable => formatter.write_str("the declared table is not there"),
+            Self::NotOwned => formatter
+                .write_str("the declared table is not owned by the owner's socket and persistent"),
+            Self::Dormant => {
+                formatter.write_str("the declared table is dormant: its chains see no packet")
+            }
+            Self::Missing(set) => {
+                write!(formatter, "the declared set {} is not there", quoted(set))
+            }
+            Self::Otherwise(set) => write!(
+                formatter,
+                "set {} is there declared otherwise than the build declares it",
+                quoted(set)
+            ),
+            Self::Undeclared(set) => write!(
+                formatter,
+                "set {} is there and the build does not declare it",
+                quoted(set)
+            ),
+            Self::Table { table, owner } => {
+                write!(
+                    formatter,
+                    "table {} {} is there and the build does not declare it",
+                    table.family.word(),
+                    quoted(&table.name)
+                )?;
+                match owner {
+                    Some(port) => write!(formatter, ", owned by the socket of port {port}"),
+                    None => Ok(()),
+                }
+            }
+        }
+    }
+}
+
+/// `drift` said as one text: each difference's sentence, joined by a
+/// semicolon.
+#[must_use]
+pub fn said(drift: &[Drift]) -> String {
+    drift
+        .iter()
+        .map(ToString::to_string)
+        .collect::<Vec<_>>()
+        .join("; ")
 }
 
 /// Why the owner could not do what it was asked.
@@ -105,13 +181,16 @@ pub enum Failed {
     /// An admitted change of a set the owner's declaration does not hold
     /// as it was admitted: no such set, no writers, or elements not of its
     /// key.
-    #[error("set {0:?} is not declared as the change was admitted")]
+    #[error(
+        "set {} is not declared as the change was admitted",
+        Foreign::new(.0.as_bytes()).quoted()
+    )]
     Undeclared(String),
     /// What the kernel holds after the take is not the declaration.
-    #[error("the kernel's table is not the declaration: {0:?}")]
+    #[error("the kernel's table is not the declaration: {}", said(.0))]
     NotHeld(Vec<Drift>),
     /// What the set holds after a change is not what it was to hold.
-    #[error("set {0:?} does not hold what was committed")]
+    #[error("set {} does not hold what was committed", Foreign::new(.0.as_bytes()).quoted())]
     NotApplied(String),
 }
 
@@ -121,6 +200,8 @@ pub struct Owner {
     socket: OwnedFd,
     requests: Requests,
     declaration: Declaration,
+    /// The port of the socket that owned the table as the take found it.
+    found: Option<u32>,
 }
 
 impl Owner {
@@ -137,10 +218,58 @@ impl Owner {
     /// declared otherwise --; and [`Failed::NotHeld`] where the read-back
     /// differs from the declaration.
     pub fn take(declaration: Declaration) -> Result<Self, Failed> {
+        Self::take_on(Self::opened()?, declaration)
+    }
+
+    /// A new socket of `nf_tables`, bound to a port the kernel chooses:
+    /// the socket [`Owner::take_on`] takes the table on, and which the
+    /// program keeps in systemd's file-descriptor store, so that its next
+    /// start takes the table on the same socket.
+    ///
+    /// # Errors
+    ///
+    /// [`Failed::Socket`] where the socket cannot be made or bound.
+    pub fn opened() -> Result<OwnedFd, Failed> {
         let socket = atomos_syscall::net::netlink::socket(NETFILTER, Waiting::Returns)
             .map_err(Failed::Socket)?;
         atomos_syscall::net::bind(&socket, &SocketAddrNetlink::new(0, 0))
             .map_err(Failed::Socket)?;
+        Ok(socket)
+    }
+
+    /// The table of `declaration` taken on `socket`, a socket of
+    /// `nf_tables` bound already -- one [`Owner::opened`] made, kept across
+    /// a restart in systemd's file-descriptor store --: as
+    /// [`Owner::take`] takes it on a new one. A socket that owns the table
+    /// already declares it again, and holds it throughout: the table is
+    /// never an orphan between the two owners.
+    ///
+    /// # Errors
+    ///
+    /// As [`Owner::take`]; [`Failed::Socket`] where `socket` is no socket
+    /// of `nf_tables`, or what it holds unread cannot be taken away.
+    pub fn take_on(socket: OwnedFd, declaration: Declaration) -> Result<Self, Failed> {
+        if sockopt::socket_protocol(&socket).map_err(Failed::Socket)? != Some(NETFILTER) {
+            return Err(Failed::Socket(Errno::PROTONOSUPPORT));
+        }
+        let address = atomos_syscall::net::getsockname(&socket).map_err(Failed::Socket)?;
+        SocketAddrNetlink::try_from(address).map_err(Failed::Socket)?;
+        // What an earlier owner on the socket left unread -- it ended
+        // between a request and its answer -- would be read as the answer
+        // to a request of the same number: taken away first.
+        let mut buffer = vec![0; DATAGRAM];
+        let ended = loop {
+            if let Err(errno) = atomos_syscall::net::recv(&socket, &mut buffer, RecvFlags::DONTWAIT)
+            {
+                break errno;
+            }
+        };
+        // Nothing more queued; any other answer -- an overrun of the
+        // queue (`ENOBUFS`) -- is the socket's, said, and the next start
+        // finds it cleared.
+        (ended == Errno::AGAIN)
+            .then_some(())
+            .ok_or(Failed::Socket(ended))?;
         for switch in [
             Switch::ExtendedAcknowledgement,
             Switch::CappedAcknowledgement,
@@ -152,7 +281,9 @@ impl Owner {
             socket,
             requests: Requests::default(),
             declaration,
+            found: None,
         };
+        owner.found = owner.table()?.and_then(|held| held.owner);
         let table = owner.declaration.table().clone();
         let sets = owner
             .declaration
@@ -184,6 +315,15 @@ impl Owner {
         }
     }
 
+    /// The port of the socket that owned the table as the take found it,
+    /// before it was declared: the owner's own where a socket kept across
+    /// a restart held it throughout; none where the table was not there or
+    /// was an orphan.
+    #[must_use]
+    pub const fn found(&self) -> Option<u32> {
+        self.found
+    }
+
     /// The netlink port of the owner's socket: the table's owner as the
     /// kernel names it.
     ///
@@ -195,6 +335,18 @@ impl Owner {
         SocketAddrNetlink::try_from(address)
             .map(|address| address.port())
             .map_err(Failed::Socket)
+    }
+
+    /// The owner's socket, which the program hands systemd to keep.
+    #[must_use]
+    pub fn socket(&self) -> BorrowedFd<'_> {
+        self.socket.as_fd()
+    }
+
+    /// The declaration the owner holds the table to.
+    #[must_use]
+    pub fn declaration(&self) -> &Declaration {
+        &self.declaration
     }
 
     /// How the kernel's table differs from the declaration ([`drift`]).
@@ -270,13 +422,40 @@ impl Owner {
         Ok(lists.into_iter().flat_map(|list| list.elements).collect())
     }
 
-    /// The declared table as the kernel's dump says it, where it is there.
-    fn table(&mut self) -> Result<Option<Table>, Failed> {
-        let table = self.declaration.table().clone();
+    /// How the kernel's packet filter differs from the declaration: the
+    /// declared table's drift ([`Owner::drift`]), then every table of the
+    /// namespace no one declared ([`undeclared`]).
+    ///
+    /// # Errors
+    ///
+    /// [`Failed`] where the socket or the kernel's dumps fail.
+    pub fn report(&mut self) -> Result<Vec<Drift>, Failed> {
+        let mut drift = self.drift()?;
+        let tables = self.tables()?;
+        drift.extend(undeclared(&self.declaration, &tables));
+        Ok(drift)
+    }
+
+    /// Every table of the namespace, of every family, as the kernel's dump
+    /// says it.
+    ///
+    /// # Errors
+    ///
+    /// [`Failed`] where the socket or the kernel's dump fails.
+    pub fn tables(&mut self) -> Result<Vec<Table>, Failed> {
         let tables: Vec<NfTables> = self.dumped(&Tables)?;
         Ok(tables
             .into_iter()
             .map(|NfTables::Table(held)| held)
+            .collect())
+    }
+
+    /// The declared table as the kernel's dump says it, where it is there.
+    fn table(&mut self) -> Result<Option<Table>, Failed> {
+        let table = self.declaration.table().clone();
+        Ok(self
+            .tables()?
+            .into_iter()
             .find(|held| held.family == table.family && held.name == table.name))
     }
 
@@ -466,6 +645,24 @@ pub fn drift(
     drift
 }
 
+/// Every table of `tables`, the namespace's as the kernel's dump says
+/// them, that is not `declaration`'s, said as drift with its owner's port.
+#[must_use]
+pub fn undeclared(declaration: &Declaration, tables: &[Table]) -> Vec<Drift> {
+    let declared = declaration.table();
+    tables
+        .iter()
+        .filter(|held| !(held.family == declared.family && held.name == declared.name))
+        .map(|held| Drift::Table {
+            table: TableName {
+                family: held.family,
+                name: held.name.clone(),
+            },
+            owner: held.owner,
+        })
+        .collect()
+}
+
 /// Whether `held`, the elements a set holds after `admitted` was
 /// committed, is what it was to hold: every key added there, with the
 /// timeout it was added with -- the last asked for a key added twice --,
@@ -506,7 +703,7 @@ mod tests {
     use atomos_netlink::nftables::{Table, TableFamily, TableName};
     use atomos_syscall_process::Errno;
 
-    use super::{Drift, Failed, answered, applied, drift, unread, widened};
+    use super::{Drift, Failed, answered, applied, drift, undeclared, unread, widened};
     use crate::admission::admitted;
     use crate::declaration::{Declaration, Declared};
 
@@ -653,6 +850,116 @@ mod tests {
                 Drift::Undeclared("map".to_owned())
             ]
         );
+    }
+
+    /// Verifies: REQ-FIREWALL-156. Technique: partition, each kind of
+    /// drift and a list of several. Oracle: specification, CONTRIBUTING §6
+    /// (a name another wrote quoted) and docs/cli/standard.md CLI-132
+    /// (parts joined by a semicolon).
+    /// Each difference is said as a sentence of its own, a name the kernel
+    /// holds quoted with what a terminal must not be handed escaped, a
+    /// table's owner by its port where it has one; several are joined by
+    /// a semicolon, and a failed take says them so.
+    #[test]
+    fn each_drift_is_said_as_a_sentence_and_several_joined() {
+        let table = |name: &str| TableName {
+            family: TableFamily::Ipv4,
+            name: name.to_owned(),
+        };
+        for (drift, said) in [
+            (Drift::NoTable, "the declared table is not there"),
+            (
+                Drift::NotOwned,
+                "the declared table is not owned by the owner's socket and persistent",
+            ),
+            (
+                Drift::Dormant,
+                "the declared table is dormant: its chains see no packet",
+            ),
+            (
+                Drift::Missing("steer".to_owned()),
+                "the declared set \"steer\" is not there",
+            ),
+            (
+                Drift::Otherwise("admin".to_owned()),
+                "set \"admin\" is there declared otherwise than the build declares it",
+            ),
+            (
+                Drift::Undeclared("x\u{202e}".to_owned()),
+                "set \"x\\u{202e}\" is there and the build does not declare it",
+            ),
+            (
+                Drift::Table {
+                    table: table("filter"),
+                    owner: None,
+                },
+                "table ip \"filter\" is there and the build does not declare it",
+            ),
+            (
+                Drift::Table {
+                    table: table("kube-proxy"),
+                    owner: Some(4242),
+                },
+                "table ip \"kube-proxy\" is there and the build does not declare it, owned by \
+                 the socket of port 4242",
+            ),
+        ] {
+            assert_eq!(drift.to_string(), said);
+        }
+        let several = vec![
+            Drift::NotOwned,
+            Drift::Missing("steer".to_owned()),
+            Drift::Undeclared("x".to_owned()),
+        ];
+        assert_eq!(
+            Failed::NotHeld(several).to_string(),
+            "the kernel's table is not the declaration: the declared table is not owned by the \
+             owner's socket and persistent; the declared set \"steer\" is not there; set \"x\" \
+             is there and the build does not declare it"
+        );
+        assert_eq!(super::said(&[]), "");
+    }
+
+    /// Verifies: REQ-FIREWALL-156. Technique: partition, the declared
+    /// table, one of its name in another family, and others. Oracle:
+    /// specification, decision 0450 (a table no one declared is drift).
+    /// Every table of the namespace but the declared one is drift, with
+    /// its owner's port where it has one; the declared table is none, and
+    /// one of its name in another family is another table.
+    #[test]
+    fn every_table_but_the_declared_one_is_drift() {
+        let other = |family, name: &str, owner| Table {
+            family,
+            name: name.to_owned(),
+            owner,
+            owned: owner.is_some(),
+            ..held(7)
+        };
+        let tables = [
+            held(7),
+            other(TableFamily::Ipv4, "atomos", None),
+            other(TableFamily::Inet, "kube-proxy", Some(9)),
+        ];
+        assert_eq!(
+            undeclared(&declaration(), &tables),
+            [
+                Drift::Table {
+                    table: TableName {
+                        family: TableFamily::Ipv4,
+                        name: "atomos".to_owned()
+                    },
+                    owner: None
+                },
+                Drift::Table {
+                    table: TableName {
+                        family: TableFamily::Inet,
+                        name: "kube-proxy".to_owned()
+                    },
+                    owner: Some(9)
+                },
+            ]
+        );
+        assert_eq!(undeclared(&declaration(), &[held(7)]), []);
     }
 
     /// The elements of the keys `held`, each with the timeout beside it,
