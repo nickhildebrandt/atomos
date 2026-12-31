@@ -64,6 +64,8 @@ mod panels;
 mod print_preview;
 #[path = "window/restoring.rs"]
 mod restoring;
+#[path = "common/second_writer.rs"]
+mod second_writer;
 #[path = "window/shell.rs"]
 mod shell;
 #[path = "window/views.rs"]

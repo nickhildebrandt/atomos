@@ -1300,6 +1300,11 @@ impl Document {
             }
             (_, Ok(Elsewhere::Unchanged)) | (Saving::ByHand, Ok(Elsewhere::Gone) | Err(_)) => false,
         };
+        // Only a save neither refused nor stopped by its question of the
+        // file writes, and so may leave the file other than it was.
+        let writes = !refused && elsewhere.is_ok();
+        // A file gone since is made anew by the write.
+        let anew = matches!(elsewhere, Ok(Elsewhere::Gone));
         // A text whose read failed is written as it stands: its edits are
         // locked (`Self::is_locked`). A save that writes makes the text as
         // the settings ask once the file is known to be the one it read: a
@@ -1307,7 +1312,7 @@ impl Document {
         // byte order mark put or taken; by itself every line is trimmed but
         // those the cursor and the selection occupy, which a person may be
         // typing on.
-        if !refused && elsewhere.is_ok() && !failed {
+        if writes && !failed {
             match saving {
                 Saving::ByHand => {
                     if self.trim_trailing_whitespace() {
@@ -1365,8 +1370,40 @@ impl Document {
             }
             self.watch(stamp(file).await);
         }
+        if writes
+            && written.as_ref().is_err_and(|error| !wrote_nothing(error))
+            && self.file().is_some_and(|file| file.equal(&target))
+        {
+            self.failed_on_own_file(&target, anew).await;
+        }
         self.unmark_busy();
         written.map(|_| ())
+    }
+
+    /// After a write of `file`, the document's own, that failed -- made
+    /// `anew` where the save found it gone: the stamp the file then has is
+    /// kept and watched from where it is still the file the document wrote
+    /// into ([`stamp_after_failure`]). GIO writes a file in place where it is
+    /// reached through a symbolic link, has a second hard link, or lies in a
+    /// folder the person may not write in, so that a write that fails part
+    /// way -- a full disk -- leaves it cut, and one that makes a file anew
+    /// leaves what it wrote: that is the editor's own change, and neither the
+    /// next save nor the watch takes it for another program's (clarity round
+    /// 68, V68-2), nor is a change told before it -- a file gone, which the
+    /// write made anew -- still said. The next save writes the whole text,
+    /// and a change another program makes after it is told as any. Where
+    /// the stamp cannot be read, or another file stands in the place, the
+    /// stamp kept before stays, the text unsaved, and the save's error is
+    /// the write's.
+    async fn failed_on_own_file(&self, file: &gio::File, anew: bool) {
+        let before = if anew { None } else { self.stamp() };
+        let now = stamp(file).await;
+        if let Some(now) = stamp_after_failure(before.as_deref(), now) {
+            // What the file was told before -- changed, or gone -- the
+            // write has replaced, as a save that succeeds does.
+            self.set_externally_modified(false);
+            self.watch(Some(now));
+        }
     }
 
     /// The lines the cursor and the selection occupy
@@ -1934,6 +1971,51 @@ fn stamp_of(info: &gio::FileInfo) -> Option<String> {
     })
 }
 
+/// Whether a write that failed with `error` wrote nothing into its file:
+/// one refused before it began -- by the file's permissions, by the person
+/// cancelling the administrator's password, or cancelled --, after which
+/// the file is as the save found it, or as another program made it since.
+/// The administrator's password may be asked for minutes: a change another
+/// program makes then is no change of the editor's, and its stamp is not
+/// taken ([`Document::failed_on_own_file`]).
+fn wrote_nothing(error: &glib::Error) -> bool {
+    error.matches(gio::IOErrorEnum::PermissionDenied)
+        || error.matches(gio::IOErrorEnum::Cancelled)
+        || error.matches(gio::IOErrorEnum::FailedHandled)
+}
+
+/// The identity a stamp of [`stamp_of`] tells of its file -- a local file's
+/// device and inode, its last word --, `None` where it tells none: the
+/// last word is then the size, which holds no colon.
+fn identity(stamp: &str) -> Option<&str> {
+    stamp
+        .rsplit_once(' ')
+        .map(|(_, last)| last)
+        .filter(|last| last.contains(':'))
+}
+
+/// The stamp a document takes of its own file after a write of it failed
+/// ([`Document::failed_on_own_file`]), from `before`, the file's stamp as
+/// the save found it before it wrote (`None` where it was not there), and
+/// `now`, its stamp asked after the failure (`None` where it cannot be read
+/// or tells none): `now` where the file is still the one the document wrote
+/// into -- the identity of `before` -- or where the write made it; `None`
+/// where the document keeps the stamp it kept: the stamp cannot be read,
+/// another file stands in the place, or neither stamp tells an identity to
+/// hold the file to. What remains is another program writing into the same
+/// file while the failed write runs, the window a save that succeeds has as
+/// well.
+fn stamp_after_failure(before: Option<&str>, now: Option<String>) -> Option<String> {
+    let now = now?;
+    match before {
+        None => Some(now),
+        Some(before) => {
+            let same = identity(before).is_some_and(|before| identity(&now) == Some(before));
+            same.then_some(now)
+        }
+    }
+}
+
 /// The stamp of `file` as it is now -- its entity tag, its size, and a
 /// local file's device and inode --, `None` where it cannot be asked or
 /// tells none: what a document keeps of its file as it reads or writes it
@@ -2128,7 +2210,7 @@ pub(crate) async fn private_directory(directory: &Path) -> Result<(), glib::Erro
 #[cfg(test)]
 mod tests {
     mod stamps {
-        use super::super::stamp_of;
+        use super::super::{identity, stamp_after_failure, stamp_of, wrote_nothing};
 
         /// A file's description as GIO gives it of a local file, of
         /// `inode`, where given.
@@ -2162,6 +2244,69 @@ mod tests {
                 Some("\"5f3a\" 42")
             );
             assert_eq!(stamp_of(&described(None, Some(131))), None);
+        }
+
+        /// Verifies: roadmap M22.785 (clarity round 68, V68-2), the stamp a
+        /// document takes of its own file after a write of it failed.
+        /// Technique: decision table over the stamp before the write (one with
+        /// an identity, one without, the file not there) and the stamp read
+        /// after the failure (the same file cut, another file in its place, one
+        /// without an identity, none). Oracle: specification of
+        /// `stamp_after_failure` -- the file the document wrote into is taken
+        /// as it stands, anything else leaves the stamp kept.
+        #[test]
+        fn a_failed_write_takes_the_stamp_of_the_file_it_wrote_into_alone() {
+            let before = Some("1765000000:0 204800 2049:131");
+            let cut = || Some("1765000060:5 204800 2049:131".to_owned());
+            let replaced = || Some("1765000060:5 204800 2049:132".to_owned());
+            assert_eq!(stamp_after_failure(before, cut()), cut());
+            assert_eq!(stamp_after_failure(before, replaced()), None);
+            assert_eq!(stamp_after_failure(before, None), None);
+            assert_eq!(
+                stamp_after_failure(before, Some("\"5f3a\" 204800".to_owned())),
+                None
+            );
+            assert_eq!(
+                stamp_after_failure(Some("\"5f3a\" 42"), Some("\"5f3b\" 42".to_owned())),
+                None
+            );
+            // A file the failed write made: gone, or never there.
+            assert_eq!(stamp_after_failure(None, cut()), cut());
+            assert_eq!(stamp_after_failure(None, None), None);
+        }
+
+        /// Verifies: roadmap M22.785, the identity a failed write's stamp is
+        /// held to: a stamp's device and inode, and none where it holds
+        /// none, whatever its entity tag holds.
+        /// Technique: equivalence partitioning over the stamps `stamp_of`
+        /// writes. Oracle: specification.
+        #[test]
+        fn a_stamp_s_identity_is_its_device_and_inode() {
+            let local = stamp_of(&described(Some("1765000000:0"), Some(131)));
+            assert_eq!(local.as_deref().and_then(identity), Some("2049:131"));
+            let remote = stamp_of(&described(Some("\"a:b c\""), None));
+            assert_eq!(remote.as_deref().and_then(identity), None);
+            assert_eq!(identity("unspaced"), None);
+        }
+
+        /// Verifies: roadmap M22.785, the failures after which no stamp is
+        /// taken. Technique: equivalence partitioning -- refused before the
+        /// write (permissions, the administrator's password cancelled, a
+        /// cancellation) and failed as it wrote (a full disk, an error of
+        /// the device). Oracle: specification of `wrote_nothing`.
+        #[test]
+        fn a_write_refused_before_it_began_wrote_nothing() {
+            let failed = |kind| glib::Error::new(kind, "failed");
+            for refused in [
+                gio::IOErrorEnum::PermissionDenied,
+                gio::IOErrorEnum::Cancelled,
+                gio::IOErrorEnum::FailedHandled,
+            ] {
+                assert!(wrote_nothing(&failed(refused)), "{refused:?}");
+            }
+            for written in [gio::IOErrorEnum::NoSpace, gio::IOErrorEnum::Failed] {
+                assert!(!wrote_nothing(&failed(written)), "{written:?}");
+            }
         }
     }
 
