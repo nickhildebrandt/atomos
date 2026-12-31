@@ -214,8 +214,12 @@ fn the_anchor_key_is_refused_once_the_moment_has_ended() {
 ///
 /// On the booted machine, of every service systemd loaded: the signer's
 /// unit is given `/dev/tpmrm0` and no other device, through its role; the
-/// test's callers none; and every other unit given it is one decision
-/// 0065's amendment names role-less -- here SSH's sealing units.
+/// time service's steerer through its role of the clock's floor
+/// (`TpmRole::ClockFloor`, decision 0207 as amended 2026-12-29), while the
+/// time service's unit that talks to the network is loaded and given
+/// none -- the reason the two are split; the test's callers none; and
+/// every other unit given it is one decision 0065's amendment names
+/// role-less -- here SSH's sealing units.
 #[test]
 fn the_tpm_s_device_is_given_to_the_signer_through_its_role() {
     let said = console();
@@ -227,8 +231,10 @@ fn the_tpm_s_device_is_given_to_the_signer_through_its_role() {
     // `DeviceAllow` among them -- before the unit's, `Id` among them.
     let mut allowed: Vec<String> = Vec::new();
     let mut given = Vec::new();
+    let mut loaded = Vec::new();
     for line in listed.lines() {
         if let Some((_, id)) = line.split_once(": Id=") {
+            loaded.push(id.trim().to_owned());
             for device in allowed.drain(..) {
                 given.push((id.trim().to_owned(), device));
             }
@@ -248,10 +254,66 @@ fn the_tpm_s_device_is_given_to_the_signer_through_its_role() {
         )),
         "{given:?}"
     );
+    assert!(
+        given.contains(&(STEERER.to_owned(), "/dev/tpmrm0 rw".to_owned())),
+        "{given:?}"
+    );
+    assert!(
+        loaded.iter().any(|unit| unit == SYNCHRONISER),
+        "{SYNCHRONISER} loaded:\n{head}"
+    );
+    assert!(
+        given.iter().all(|(unit, _)| unit != SYNCHRONISER),
+        "{SYNCHRONISER}, which talks to the network, is given the TPM: {given:?}"
+    );
     for (unit, allowed) in &given {
-        assert!(
-            unit == "atomos-device-signer.service" || unit.starts_with("atomos-ssh-host-key-"),
+        given_through_a_role(unit, allowed).unwrap_or_else(|why| panic!("{why}"));
+    }
+}
+
+/// The time service's steerer, given the TPM in the role of the clock's
+/// floor (`TpmRole::ClockFloor`).
+const STEERER: &str = "atomos-time-steer.service";
+
+/// The time service's unit that talks to the network, given no TPM.
+const SYNCHRONISER: &str = "atomos-time.service";
+
+/// Whether `unit`, given `/dev/tpmrm0` as `allowed`, is given it through a
+/// role of the closed list -- the signer's, the clock's floor's, each with
+/// the device read and written -- or is one decision 0065's amendment
+/// names role-less; otherwise why not, naming the unit.
+fn given_through_a_role(unit: &str, allowed: &str) -> Result<(), String> {
+    let in_role =
+        (unit == "atomos-device-signer.service" || unit == STEERER) && allowed == "/dev/tpmrm0 rw";
+    if in_role || unit.starts_with("atomos-ssh-host-key-") {
+        Ok(())
+    } else {
+        Err(format!(
             "{unit} is given {allowed}, in no role and named role-less nowhere"
+        ))
+    }
+}
+
+/// Verifies: REQ-TPM-13. Technique: partition. Oracle: specification.
+///
+/// The judge of the list above: the signer and the steerer in their roles
+/// pass; the time service's unit that talks to the network, a stranger,
+/// and the steerer given the device otherwise than in its role are each
+/// refused by name.
+#[test]
+fn a_unit_outside_the_tpm_s_roles_is_refused_by_name() {
+    for unit in ["atomos-device-signer.service", STEERER] {
+        assert_eq!(given_through_a_role(unit, "/dev/tpmrm0 rw"), Ok(()));
+    }
+    for (unit, allowed) in [
+        (SYNCHRONISER, "/dev/tpmrm0 rw"),
+        ("atomos-time-steer-stranger.service", "/dev/tpmrm0 rw"),
+        (STEERER, "/dev/tpmrm0 r"),
+    ] {
+        let why = given_through_a_role(unit, allowed).expect_err(unit);
+        assert!(
+            why.starts_with(&format!("{unit} is given {allowed},")),
+            "{why}"
         );
     }
 }
