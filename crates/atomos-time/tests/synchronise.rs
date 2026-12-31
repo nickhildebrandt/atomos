@@ -10,13 +10,14 @@
 mod common;
 
 use std::io::{Read, Write};
-use std::net::{SocketAddr, TcpListener, UdpSocket};
+use std::net::{Ipv4Addr, SocketAddr, TcpListener, UdpSocket};
 use std::path::PathBuf;
 use std::thread::JoinHandle;
 use std::time::Instant;
 
 use atomos_cryptography::nts::{Algorithm, Key};
 use atomos_cryptography::tls::{NTS_PROTOCOL, NtsClient, Server, Uninterrupted};
+use atomos_dns::message::{self, CLASS_IN, Data, Flag, Message, Record, TYPE_A};
 use atomos_journal::message::time::NTS_KEYS_AGREED;
 use atomos_journal::{Priority, Recording};
 use atomos_ntp::identifiers::ReferenceId;
@@ -44,16 +45,21 @@ fn naming_the_loopback() -> SocketAddr {
         let mut question = [0_u8; 512];
         let mut bounded = Uninterrupted::new(&socket, Timeout::Answer.duration());
         while let Ok((length, from)) = bounded.received(|socket| socket.recv_from(&mut question)) {
-            let asked = &question[..length];
-            let mut answer = asked.to_vec();
-            answer[2] = 0x81;
-            answer[3] = 0x80;
-            let wanted = u16::from_be_bytes([asked[length - 4], asked[length - 3]]);
-            if wanted == 1 {
-                answer[7] = 1;
-                answer.extend_from_slice(&[0xc0, 12, 0, 1, 0, 1, 0, 0, 0, 60, 0, 4, 127, 0, 0, 1]);
+            let asked = message::read(&question[..length]).expect("a query");
+            let mut answer = Message::reply_to(&asked);
+            answer.flags = answer.flags.with(Flag::RecursionAvailable, true);
+            let wanted = &asked.questions[0];
+            if wanted.kind == TYPE_A {
+                answer.answers.push(Record {
+                    name: wanted.name.clone(),
+                    class: CLASS_IN,
+                    ttl: 60,
+                    data: Data::Address4(Ipv4Addr::LOCALHOST),
+                });
             }
-            socket.send_to(&answer, from).expect("answered");
+            socket
+                .send_to(&answer.bytes().expect("an answer"), from)
+                .expect("answered");
         }
     });
     address
