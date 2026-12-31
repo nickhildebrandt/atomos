@@ -113,7 +113,12 @@ which names the document alone. A name that is there already -- a file,
 a link, anything -- is refused; the app hands over the file's own
 descriptor instead (`Add`) and is granted no more than that descriptor
 proves. The host's `AddNamed`, and the file chooser's, which speaks for
-the person, stay as they were.
+the person, stay as they were. A confined app's `AddNamed` whose
+directory's `/proc` path does not lead to the directory it handed is not
+refused: the document reaches the directory by its descriptor alone,
+`Lookup` finds no document by that path, and `Info` and `List` show the
+host the path as it was read (what a host may do with it is
+03-docstoreperson's).
 
 **A caller's descriptors are told by a worker, bounded by a deadline.**
 What a descriptor is -- its status, the path its link names, its
