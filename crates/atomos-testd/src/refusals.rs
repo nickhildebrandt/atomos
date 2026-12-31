@@ -1839,6 +1839,33 @@ pub(crate) mod tests {
         );
     }
 
+    /// Verifies: open-reds bc1cd99fdb, the coordinator's ruling of
+    /// 2027-01-01 that the serial check stays as strict once the claim reads
+    /// before each attack. Technique: fault injection -- the journal read
+    /// before an attack (records 1 to 3), records 4 and 5 written and pushed
+    /// out of it by the attack, then read again holding 6 alone. Oracle:
+    /// every part kept is judged together, so a gap between two reads is a
+    /// gap: what was read between them is all that counts, and records 4 and
+    /// 5 no read saw.
+    #[test]
+    fn a_gap_between_two_reads_before_and_after_an_attack_is_still_a_gap() {
+        let mut read = Kept::new();
+        let asked =
+            |entries: &[String], read: &mut Kept| judged(&reading(entries), &BTreeSet::new(), read);
+        assert!(matches!(asked(&quiet(), &mut read), Answer::Measured(_)));
+        let sixth =
+            "audit: type=1807 audit(1798123974.597:6): action=measure func=FILE_CHECK res=1";
+        assert_eq!(
+            failed(asked(&[kernel(sixth)], &mut read)),
+            "the kernel's audit records 4 to 5 of this boot are in no entry of the journal: \
+             lost before journald stored them, or removed from the journal since"
+        );
+        assert!(
+            failed(asked(&[], &mut read)).starts_with("the kernel's audit records 4 to 5 "),
+            "every ask after it fails the same, the journal then empty"
+        );
+    }
+
     /// Verifies: M4.97 (refusals grouped by wall, said once each).
     /// Technique: partition over transports (kernel only, audit only, both)
     /// and over the records of one event. Oracle: a record is its stamp,
