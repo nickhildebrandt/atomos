@@ -81,7 +81,9 @@ fn a_resolver_that_asks_only_the_internet_is_claimed_to_pass_on_no_private_addre
     let Check::CommandSucceeds { argv: asked } = check_of(&gateway, "dns:refuses_rebinding") else {
         panic!("a command that succeeds");
     };
-    let script = &asked[2];
+    // The script `sh -c` runs, under the bound of its wait for the clock.
+    assert_eq!(asked[..4], ["timeout", "260", "sh", "-c"]);
+    let script = &asked[4];
     assert!(
         script.contains("said=$(dig +cd +time=3 +tries=1 rebinding.example); "),
         "{script}"
@@ -551,16 +553,20 @@ fn resolvers_asked_over_tls_are_claimed_asked_so_and_reached_so() {
     let Check::CommandOutputContains { argv, .. } = &reached.check else {
         panic!("{:?}", reached.check);
     };
+    // Asked once the boot's wait for the clock is over, which a
+    // certificate is checked by, under a bound as long as the wait and a
+    // minute past it.
+    assert_eq!(argv[..4], ["timeout", "260", "sh", "-c"]);
+    assert_eq!(argv.len(), 5);
     assert_eq!(
-        argv[4..],
-        [
-            "+tls",
-            "+tls-ca",
-            "+tls-hostname=dns.quad9.net",
-            "@149.112.112.112",
-            "a.root-servers.net"
-        ]
-        .map(str::to_owned)
+        argv[4],
+        format!(
+            "{}exec dig +time=3 +tries=1 +short +tls +tls-ca '+tls-hostname=dns.quad9.net' \
+             '@149.112.112.112' 'a.root-servers.net'",
+            atomos_config::schema::time::started_after_the_clock(
+                atomos_config::schema::time::WAITER_UNIT
+            )
+        )
     );
     let Breaker::Commands {
         breaks, outcome, ..

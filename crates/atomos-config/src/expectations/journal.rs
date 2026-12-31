@@ -49,15 +49,16 @@ const LOGS: &str = "/var/log";
 /// earlier ones -- held to `held`: a script that fails where it does not hold.
 fn in_effect(key: &str, held: &str) -> Check {
     Check::CommandSucceeds {
-        argv: vec![
-            "sh".to_owned(),
-            "-c".to_owned(),
-            format!(
-                "value=$(systemd-analyze cat-config systemd/journald.conf | sed -n 's/^{key}=//p' \
-                 | tail -n 1) && {held}"
-            ),
-        ],
+        argv: vec!["sh".to_owned(), "-c".to_owned(), in_effect_read(key, held)],
     }
+}
+
+/// The script of [`in_effect`].
+fn in_effect_read(key: &str, held: &str) -> String {
+    format!(
+        "value=$(systemd-analyze cat-config systemd/journald.conf | sed -n 's/^{key}=//p' | \
+         tail -n 1) && {held}"
+    )
 }
 
 /// The value in effect for `key` is `value`.
@@ -199,8 +200,13 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
 /// counted the run done -- by a run that then ended well -- carries no
 /// `_SYSTEMD_INVOCATION_ID` (seen 2026-12-30, two of five starts of a
 /// unit with `PrivatePIDs=yes` on one machine). Started here, as the timer
-/// starts it only at its hour and the claim is asked from the boot on. Broken by journald told to keep the days itself
-/// again, mended by taking that away.
+/// starts it only at its hour and the claim is asked from the boot on; the
+/// timer judged once its start is done, which waits for `time-sync.target`
+/// as every timer on the calendar does
+/// ([`crate::schema::time::started_after_the_clock`]): asked
+/// before, it was inactive, and held only as the settling asked it again
+/// (QA's protection matrix on 1e482aeb1c7). Broken by journald told to keep
+/// the days itself again, mended by taking that away.
 fn kept_for(config: &Config) -> Expectation {
     let days = config.journal_keeps();
     let program = crate::schema::time::PROGRAM;
@@ -208,11 +214,12 @@ fn kept_for(config: &Config) -> Expectation {
     // come before the operands, as GNU reads them.
     let held = format!(
         "test \"$value\" = 0 && systemctl show -P ExecStart {RETENTION}.service | grep -qE \
-         {} && systemctl is-active --quiet {RETENTION}.timer && cursor=$({}) && systemctl start \
-         {RETENTION}.service && {}",
+         {} && {{ {}}} && systemctl is-active --quiet {RETENTION}.timer && cursor=$({}) && \
+         systemctl start {RETENTION}.service && {}",
         quoted(&format!(
             "argv\\[\\]={program} retain-journal (-[^ ]+ )*{days} "
         )),
+        crate::schema::time::started_after_the_clock(&format!("{RETENTION}.timer")),
         reading::cursor(),
         reading::says_line(
             &format!(
@@ -230,7 +237,13 @@ fn kept_for(config: &Config) -> Expectation {
             "retention.security_evidence",
             Some(config.retention.security_evidence.at),
         ),
-        check: in_effect("MaxRetentionSec", &held),
+        // Bounded by the wait for the timer's start ([`super::waiting`]).
+        check: Check::CommandSucceeds {
+            argv: super::reading::waiting(
+                crate::schema::time::WAITER_AT_MOST,
+                in_effect_read("MaxRetentionSec", &held),
+            ),
+        },
     }
 }
 
