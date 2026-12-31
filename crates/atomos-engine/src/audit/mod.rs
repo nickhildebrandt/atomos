@@ -135,7 +135,7 @@
 //! `atomos-pool-create-data` on d28b778dd4c). The kernel's FAT driver finds
 //! atomos's directory on the ESP in any case, but names it -- in
 //! the kernel's mount table and to `AppArmor` -- as PID 1 looked it up, by its
-//! one spelling ([`atomos_init::esp::DIRECTORY`]); systemd compares a unit's
+//! one spelling ([`atomos_boot_disk::esp::DIRECTORY`]); systemd compares a unit's
 //! `ReadWritePaths=` with that name byte for byte and leaves a place spelt
 //! otherwise read-only. So no unit file or drop-in in systemd's directories
 //! and no `AppArmor` profile -- of any writer's -- names the directory in
@@ -617,9 +617,9 @@ pub enum Carries {
         "{path} in the finished image names atomos's directory on the ESP {named}, which the \
          kernel names {}/{} as PID 1 looked it up: systemd compares a unit's places with that \
          name byte for byte, so a place spelt otherwise is left read-only and every write there \
-         fails as on a read-only file system; spell it as atomos_init::esp::DIRECTORY does",
-        atomos_init::esp::RUNNING_AT,
-        atomos_init::esp::DIRECTORY
+         fails as on a read-only file system; spell it as atomos_boot_disk::esp::DIRECTORY does",
+        atomos_boot_disk::esp::RUNNING_AT,
+        atomos_boot_disk::esp::DIRECTORY
     )]
     EspPlaceMisspelt {
         /// The file, from the root.
@@ -1165,7 +1165,7 @@ const PROFILES: &str = "etc/apparmor.d/";
 /// The rule of a place on the ESP, alone: no unit file or drop-in in
 /// systemd's directories, and no `AppArmor` profile, names atomos's
 /// directory on the running machine's ESP otherwise than by its one
-/// spelling ([`atomos_init::esp::named_otherwise`]). What [`fit_to_ship`]
+/// spelling ([`atomos_boot_disk::esp::named_otherwise`]). What [`fit_to_ship`]
 /// asks of the finished image.
 ///
 /// # Errors
@@ -1180,7 +1180,9 @@ pub fn every_esp_place_is_spelt_as_its_owner(image: &Rootfs) -> Result<(), Carri
         let Content::File(contents) = &entry.content else {
             continue;
         };
-        if let Some(named) = atomos_init::esp::named_otherwise(&String::from_utf8_lossy(contents)) {
+        if let Some(named) =
+            atomos_boot_disk::esp::named_otherwise(&String::from_utf8_lossy(contents))
+        {
             return Err(Carries::EspPlaceMisspelt {
                 path: format!("/{path}"),
                 named,

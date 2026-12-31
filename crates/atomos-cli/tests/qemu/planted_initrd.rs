@@ -27,8 +27,8 @@
 use std::num::NonZeroU64;
 use std::path::Path;
 
+use atomos_boot_disk::uki::{Payload, Section};
 use atomos_image::initramfs::{Content, Initramfs};
-use atomos_image::uki::{Payload, Section};
 use atomos_init::boot::{ATOMOS_CANNOT_START, TEST_LAID};
 use atomos_qemu::machine::{self, Display};
 use atomos_qemu::variables::{BOOT, LOADER};
@@ -219,7 +219,7 @@ fn ahead_of_its_own(shipped: &[u8], planted: &[u8]) -> Vec<u8> {
         })
         .collect();
     deliver::laid_out(
-        &atomos_image::uki::stub_of(shipped).expect("its stub"),
+        &atomos_boot_disk::uki::stub_of(shipped).expect("its stub"),
         &measured,
         (
             (section(Section::Linux), &initrd),

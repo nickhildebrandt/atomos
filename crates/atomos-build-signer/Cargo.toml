@@ -15,6 +15,9 @@ domain = "build"
 kind = "own"
 
 [dependencies]
+# A UKI's sections, read and laid by the boot disk's one definition of
+# them (repo-structure R1).
+atomos-boot-disk = { workspace = true }
 # Keys made, read and used, certificates issued, digests: the policy's
 # (decision 0074).
 atomos-cryptography = { workspace = true }
