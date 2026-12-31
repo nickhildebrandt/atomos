@@ -32,8 +32,6 @@ use libc::{
 };
 use nix::{
     errno::Errno,
-    fcntl::OFlag,
-    sys::stat,
     unistd::{getpgrp, getpid},
 };
 
@@ -405,8 +403,11 @@ pub fn is_thompson_shell_script(path: &CStr) -> bool {
     if path.to_bytes().ends_with(".fish".as_bytes()) {
         return false;
     }
-    let Ok(mut file) = open_cloexec(path, OFlag::O_RDONLY | OFlag::O_NOCTTY, stat::Mode::empty())
-    else {
+    let Ok(mut file) = open_cloexec(
+        path,
+        atomos_syscall::fs::OFlags::RDONLY | atomos_syscall::fs::OFlags::NOCTTY,
+        atomos_syscall::fs::Mode::empty(),
+    ) else {
         return false;
     };
     let mut head = [b'\0'; 256];

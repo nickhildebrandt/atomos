@@ -2,7 +2,8 @@
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-31 (GPLv2 2(a) notice).
 //! Follows `fish-shell`: `src/env_dispatch.rs`; the process environment left
 //! unchanged, the time zone's handler, the message catalogue's update and
-//! the numeric and time locale variables' handling cut, the table's handlers
+//! every locale variable's handler cut (the C library's locale is never
+//! set, D-20261224-0545-3), the table's handlers
 //! typed in place of its macro, and its names, documentation and lints by
 //! atomos's rules.
 //!
@@ -12,20 +13,17 @@
 //! once at the start ([`env_dispatch_init`]).
 
 use std::collections::HashMap;
+use std::sync::LazyLock;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{LazyLock, PoisonError};
 
 use atomos_aosh_wcstringutil::{bool_from_string, string_prefixes_string};
 
 use crate::common::init_special_chars_once;
 use crate::complete::complete_invalidate_path;
-use crate::env::{
-    DEFAULT_READ_BYTE_LIMIT, EnvMode, EnvStack, EnvVar, Environment as _, READ_BYTE_LIMIT,
-};
+use crate::env::{DEFAULT_READ_BYTE_LIMIT, EnvStack, EnvVar, Environment as _, READ_BYTE_LIMIT};
 use crate::flog::flog;
 use crate::function;
 use crate::input::{update_wait_on_escape_ms, update_wait_on_sequence_key_ms};
-use crate::locale::{LOCALE_LOCK, set_libc_locales};
 use crate::prelude::*;
 use crate::reader::{
     CursorEndMode, CursorSelectionMode, reader_change_cursor_end_mode,
@@ -36,30 +34,16 @@ use crate::screen::{IS_DUMB, ONLY_GRAYSCALE, screen_set_midnight_commander_hack}
 use crate::terminal::ColourSupport;
 use crate::wutil::fish_wcstoi;
 
-/// The locale variables whose change sets the C library's locale again:
-/// those that choose the categories the Shell sets (`LC_CTYPE`,
-/// `LC_MESSAGES`, through `LC_ALL` and `LANG`), and the C library's own
-/// (`LANGUAGE`, `LOCPATH`). `LC_NUMERIC` and `LC_TIME` are none of them:
-/// nothing of the Shell's reads those categories (`locale.rs`).
-const LOCALE_VARIABLES: [&wstr; 6] = [
-    L!("LANG"),
-    L!("LANGUAGE"),
-    L!("LC_ALL"),
-    L!("LC_CTYPE"),
-    L!("LC_MESSAGES"),
-    L!("LOCPATH"),
-];
-
 /// Whether to use `posix_spawn()` when possible.
 static USE_POSIX_SPAWN: AtomicBool = AtomicBool::new(false);
 
 /// The variable dispatch table.
-static VAR_DISPATCH_TABLE: LazyLock<VarDispatchTable> = LazyLock::new(|| {
-    let mut table = VarDispatchTable::default();
+static VAR_DISPATCH_TABLE: LazyLock<VarDispatchTable> = LazyLock::new(watched_variables_table);
 
-    for name in LOCALE_VARIABLES {
-        table.add(name, Handler::Plain(handle_locale_change));
-    }
+/// A new table of each watched variable's handler: what
+/// [`VAR_DISPATCH_TABLE`] holds once it is initialised.
+fn watched_variables_table() -> VarDispatchTable {
+    let mut table = VarDispatchTable::default();
 
     table.add(L!("TERM"), Handler::Repainting(handle_term_change));
 
@@ -129,7 +113,7 @@ static VAR_DISPATCH_TABLE: LazyLock<VarDispatchTable> = LazyLock::new(|| {
     );
 
     table
-});
+}
 
 /// What the change of one watched variable calls.
 #[derive(Debug, Clone, Copy)]
@@ -318,11 +302,6 @@ fn handle_complete_path_change(_: &EnvStack) {
     complete_invalidate_path();
 }
 
-/// Sets the C library's locale again from the locale variables.
-fn handle_locale_change(vars: &EnvStack) {
-    init_locale(vars);
-}
-
 /// Takes the terminal's kind from `$TERM` and repaints the prompt where
 /// that is not suppressed.
 fn handle_term_change(vars: &EnvStack, suppress_repaint: bool) {
@@ -389,7 +368,6 @@ pub fn env_dispatch_init(vars: &EnvStack) {
 
 /// Runs the subset of dispatch functions that need to be called at startup.
 fn run_inits(vars: &EnvStack) {
-    init_locale(vars);
     init_special_chars_once();
     init_terminal(vars);
     handle_emoji_width(vars);
@@ -513,33 +491,6 @@ fn init_terminal(vars: &EnvStack) {
     update_colour_support(vars);
 }
 
-/// Sets the C library's locale from the locale variables, under
-/// [`LOCALE_LOCK`].
-fn init_locale(vars: &EnvStack) {
-    let _guard = LOCALE_LOCK.lock().unwrap_or_else(PoisonError::into_inner);
-
-    for var_name in LOCALE_VARIABLES {
-        let var = vars
-            .getf_unless_empty(var_name, EnvMode::EXPORTED)
-            .map(|v| v.as_string());
-        // The process environment is not changed (the coordinator's ruling
-        // 3 of 2026-12-29 on aoshm7): an exported locale variable reaches a
-        // child through `envp`, and the Shell's own messages are English.
-        if let Some(value) = var {
-            flog!(env_locale, "locale var", var_name, "=", value);
-        } else {
-            flog!(env_locale, "locale var", var_name, "is missing or empty");
-        }
-    }
-
-    // SAFETY: the precondition of `set_libc_locales`: LOCALE_LOCK is held.
-    if !unsafe {
-        set_libc_locales(/*log_ok=*/ true)
-    } {
-        flog!(env_locale, "user has an invalid locale configured");
-    }
-}
-
 /// Whether the Shell starts a process by `posix_spawn()` where it can
 /// (`$fish_use_posix_spawn`); the executor asks it for each process.
 #[must_use]
@@ -549,22 +500,537 @@ pub fn use_posix_spawn() -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{LOCALE_VARIABLES, VAR_DISPATCH_TABLE};
-    use crate::prelude::*;
+    use std::os::fd::AsRawFd as _;
+    use std::sync::atomic::Ordering;
 
-    /// Verifies: REQ-SHELL-466. Technique: partition. Oracle: specification.
-    ///
-    /// A change of a variable that names the character classification or
-    /// the messages' locale sets the locale anew; one of `LC_NUMERIC` or
-    /// `LC_TIME`, whose categories nothing of the Shell's reads, does not.
-    #[test]
-    fn the_locale_is_set_anew_for_its_character_and_message_variables_alone() {
-        let watched = |name: &wstr| VAR_DISPATCH_TABLE.table.contains_key(name);
-        for name in LOCALE_VARIABLES {
-            assert!(watched(name), "{name}");
+    use atomos_aosh_fallback::{FISH_AMBIGUOUS_WIDTH, FISH_EMOJI_WIDTH};
+
+    use super::{
+        USE_POSIX_SPAWN, handle_change_ambiguous_width, handle_emoji_width,
+        handle_fish_use_posix_spawn_change, handle_read_limit_change, init_terminal,
+        supports_24bit, update_colour_support, use_posix_spawn, watched_variables_table,
+    };
+    use crate::builtins::tests::ran;
+    use crate::env::{
+        DEFAULT_READ_BYTE_LIMIT, EnvMode, EnvSetMode, EnvStack, EnvStackSetResult, READ_BYTE_LIMIT,
+    };
+    use crate::flog::{categories, get_flog_file_fd, set_flog_file_fd};
+    use crate::prelude::*;
+    use crate::reader::reader_in_interactive_read;
+    use crate::screen::{IS_DUMB, ONLY_GRAYSCALE, screen_clear_midnight_commander_hack};
+    use crate::terminal::{ColourSupport, colour_support, set_colour_support};
+    use crate::termsize::{Termsize, termsize_last};
+    use crate::tests::prelude::{serial, test_init};
+
+    /// The variables of a case, as `(name, value)`.
+    type Pairs = &'static [(&'static str, &'static str)];
+
+    /// What a case asks of the Shell after its variable changed.
+    type Probe = fn() -> bool;
+
+    /// A stack whose local scope holds each of `pairs`, a variable's name
+    /// and its one value; its globals are the process's.
+    fn variables(pairs: &[(&str, &str)]) -> EnvStack {
+        let stack = EnvStack::new();
+        let local = EnvSetMode::new(EnvMode::LOCAL, false);
+        for (name, value) in pairs {
+            let result = stack.set_one(&WString::from_str(name), local, WString::from_str(value));
+            assert_eq!(result, EnvStackSetResult::Ok, "{name}");
         }
-        for name in [L!("LC_NUMERIC"), L!("LC_TIME")] {
-            assert!(!watched(name), "{name}");
+        stack
+    }
+
+    /// Whether no interactive reader reads: what a handler of the reader
+    /// leaves, as none reads in a test.
+    fn no_reader_runs() -> bool {
+        !reader_in_interactive_read()
+    }
+
+    /// The process-wide settings the handlers change, kept when made and
+    /// given back when dropped, so that no other test sees a test's.
+    struct SettingsKept {
+        /// The width of an emoji.
+        emoji_width: usize,
+        /// The width of an ambiguous-width character.
+        ambiguous_width: usize,
+        /// The limit of what `read` takes.
+        read_byte_limit: usize,
+        /// Whether processes start by `posix_spawn()`.
+        posix_spawn: bool,
+        /// The colours the terminal draws.
+        colour_support: ColourSupport,
+        /// Whether the terminal is dumb.
+        dumb: bool,
+        /// Whether the terminal draws greys alone.
+        monochrome: bool,
+    }
+
+    impl SettingsKept {
+        /// Keeps the settings as they stand.
+        fn now() -> Self {
+            Self {
+                emoji_width: FISH_EMOJI_WIDTH.load(Ordering::Relaxed),
+                ambiguous_width: FISH_AMBIGUOUS_WIDTH.load(Ordering::Relaxed),
+                read_byte_limit: READ_BYTE_LIMIT.load(Ordering::Relaxed),
+                posix_spawn: USE_POSIX_SPAWN.load(Ordering::Relaxed),
+                colour_support: colour_support(),
+                dumb: IS_DUMB.load(),
+                monochrome: ONLY_GRAYSCALE.load(),
+            }
+        }
+    }
+
+    impl Drop for SettingsKept {
+        fn drop(&mut self) {
+            FISH_EMOJI_WIDTH.store(self.emoji_width, Ordering::Relaxed);
+            FISH_AMBIGUOUS_WIDTH.store(self.ambiguous_width, Ordering::Relaxed);
+            READ_BYTE_LIMIT.store(self.read_byte_limit, Ordering::Relaxed);
+            USE_POSIX_SPAWN.store(self.posix_spawn, Ordering::Relaxed);
+            set_colour_support(self.colour_support);
+            IS_DUMB.store(self.dumb);
+            ONLY_GRAYSCALE.store(self.monochrome);
+            // No test runs inside Midnight Commander: a test that names `MC_SID` turned the
+            // screen's workaround on.
+            screen_clear_midnight_commander_hack();
+        }
+    }
+
+    /// The terminal support's log on and the log written to a file, while
+    /// held; the log's place and whether the category was on restored after.
+    struct TerminalSupportLogged {
+        /// The log.
+        file: crate::tests::prelude::ScratchFile,
+        /// The log's descriptor before.
+        before: i32,
+        /// Whether the category was on before.
+        was_on: bool,
+    }
+
+    impl TerminalSupportLogged {
+        /// Starts logging the terminal support to a file.
+        fn start() -> Self {
+            let file = crate::tests::prelude::ScratchFile::new();
+            let before = get_flog_file_fd();
+            set_flog_file_fd(file.file().as_raw_fd());
+            let was_on = categories::term_support
+                .enabled
+                .swap(true, Ordering::Relaxed);
+            Self {
+                file,
+                before,
+                was_on,
+            }
+        }
+
+        /// What was logged.
+        fn text(&self) -> String {
+            std::fs::read_to_string(self.file.path()).expect("the log")
+        }
+    }
+
+    impl Drop for TerminalSupportLogged {
+        fn drop(&mut self) {
+            categories::term_support
+                .enabled
+                .store(self.was_on, Ordering::Relaxed);
+            set_flog_file_fd(self.before);
+        }
+    }
+
+    /// Verifies: REQ-SHELL-493. Technique: partition (each watched
+    /// variable, of a plain handler and of one that repaints, the repaint
+    /// suppressed and not). Oracle: fish 4.10.0's behaviour (its
+    /// `env_dispatch.rs` table: the variables REQ-SHELL-493 names, with
+    /// REQ-SHELL-60's `fish_trace` and REQ-SHELL-122's two delays, are the
+    /// table's; each variable's handler takes the change, and a handler of
+    /// the reader changes nothing while no reader runs).
+    #[test]
+    fn a_change_of_a_watched_variable_reaches_its_handler_through_the_table() {
+        let _serial = serial();
+        test_init();
+        let _kept = SettingsKept::now();
+        let table = watched_variables_table();
+        let mut watched: Vec<String> = table.table.keys().map(ToString::to_string).collect();
+        watched.sort();
+        let mut named = [
+            "fish_emoji_width",
+            "fish_ambiguous_width",
+            "COLUMNS",
+            "LINES",
+            "fish_history",
+            "fish_cursor_selection_mode",
+            "fish_cursor_end_mode",
+            "fish_autosuggestion_enabled",
+            "fish_transient_prompt",
+            "fish_function_path",
+            "fish_complete_path",
+            "TERM",
+            "fish_term24bit",
+            "fish_term256",
+            "COLORTERM",
+            "fish_use_posix_spawn",
+            "fish_read_limit",
+            "fish_trace",
+            "fish_escape_delay_ms",
+            "fish_sequence_key_delay_ms",
+        ];
+        named.sort_unstable();
+        assert_eq!(watched, named);
+        let cases: [(&str, &str, Probe); 16] = [
+            ("fish_emoji_width", "1", || {
+                FISH_EMOJI_WIDTH.load(Ordering::Relaxed) == 1
+            }),
+            ("fish_ambiguous_width", "2", || {
+                FISH_AMBIGUOUS_WIDTH.load(Ordering::Relaxed) == 2
+            }),
+            ("fish_read_limit", "7", || {
+                READ_BYTE_LIMIT.load(Ordering::Relaxed) == 7
+            }),
+            ("fish_use_posix_spawn", "0", || !use_posix_spawn()),
+            ("TERM", "dumb", || IS_DUMB.load() && !ONLY_GRAYSCALE.load()),
+            ("fish_term256", "0", || !colour_support().term_256color),
+            ("fish_term24bit", "1", || colour_support().term_24bit),
+            ("COLORTERM", "truecolor", || colour_support().term_24bit),
+            ("fish_history", "dispatched", no_reader_runs),
+            ("fish_cursor_selection_mode", "inclusive", no_reader_runs),
+            ("fish_cursor_end_mode", "inclusive", no_reader_runs),
+            ("fish_autosuggestion_enabled", "0", no_reader_runs),
+            ("fish_transient_prompt", "1", no_reader_runs),
+            ("fish_function_path", "/nonexistent", no_reader_runs),
+            ("fish_complete_path", "/nonexistent", no_reader_runs),
+            ("no_watched_variable", "1", no_reader_runs),
+        ];
+        for suppress_repaint in [true, false] {
+            for (name, value, took) in cases {
+                let changed = variables(&[(name, value)]);
+                table.dispatch(&WString::from_str(name), &changed, suppress_repaint);
+                assert!(
+                    took(),
+                    "{name} {value} (repaint suppressed: {suppress_repaint})"
+                );
+            }
+        }
+    }
+
+    /// Verifies: REQ-SHELL-493. Technique: state transition (`$COLUMNS`
+    /// and `$LINES` set as globals, then erased, each change dispatched
+    /// through the table). Oracle: fish 4.10.0's documentation of the two
+    /// variables (the terminal's size is taken from them while they are set,
+    /// 80 by 24 where they are not and no terminal answers).
+    #[test]
+    fn the_terminal_s_size_follows_columns_and_lines_through_the_table() {
+        let _serial = serial();
+        test_init();
+        let table = watched_variables_table();
+        let stack = EnvStack::new();
+        let global = EnvSetMode::new(EnvMode::GLOBAL, false);
+        for (name, value) in [("COLUMNS", "90"), ("LINES", "30")] {
+            let result = stack.set_one(&WString::from_str(name), global, WString::from_str(value));
+            assert_eq!(result, EnvStackSetResult::Ok, "{name}");
+            table.dispatch(&WString::from_str(name), &stack, true);
+        }
+        let set = termsize_last();
+        for name in ["COLUMNS", "LINES"] {
+            let result = stack.remove(&WString::from_str(name), global);
+            assert_eq!(result, EnvStackSetResult::Ok, "{name}");
+            table.dispatch(&WString::from_str(name), &stack, true);
+        }
+        assert_eq!((set.width(), set.height()), (90, 30));
+        assert_eq!(termsize_last(), Termsize::defaults());
+    }
+
+    /// Verifies: REQ-SHELL-493. Technique: boundary (`fish_emoji_width`
+    /// unset, below 1, 1, 2, above 2, and no number). Oracle: fish 4.10.0's
+    /// behaviour (an emoji is 1 or 2 columns wide, 1 for a value that is no
+    /// number, 2 where the variable is unset; the choice logged under
+    /// `term-support`).
+    #[test]
+    fn an_emoji_is_one_or_two_columns_wide_as_fish_emoji_width_says() {
+        let _serial = serial();
+        test_init();
+        let _kept = SettingsKept::now();
+        let cases: [(Pairs, usize, &str); 7] = [
+            (&[], 2, "term-support: default emoji width: 2"),
+            (&[("fish_emoji_width", "-4")], 1, "w/ 1"),
+            (&[("fish_emoji_width", "0")], 1, "w/ 1"),
+            (&[("fish_emoji_width", "1")], 1, "w/ 1"),
+            (&[("fish_emoji_width", "2")], 2, "w/ 2"),
+            (&[("fish_emoji_width", "3")], 2, "w/ 2"),
+            (&[("fish_emoji_width", "wide")], 1, "w/ 1"),
+        ];
+        for (pairs, width, logged) in cases {
+            let log = TerminalSupportLogged::start();
+            handle_emoji_width(&variables(pairs));
+            let text = log.text();
+            drop(log);
+            assert_eq!(FISH_EMOJI_WIDTH.load(Ordering::Relaxed), width, "{pairs:?}");
+            assert!(text.contains(logged), "{pairs:?}: {text}");
+        }
+    }
+
+    /// Verifies: REQ-SHELL-493. Technique: boundary (`fish_ambiguous_width`
+    /// unset, negative, 1, 2 and no number). Oracle: fish 4.10.0's
+    /// behaviour (the value taken as it is, 1 where it is unset or no
+    /// number, a negative one brought to 0).
+    #[test]
+    fn an_ambiguous_width_character_is_as_wide_as_fish_ambiguous_width_says() {
+        let _serial = serial();
+        test_init();
+        let _kept = SettingsKept::now();
+        let cases: [(&[(&str, &str)], usize); 5] = [
+            (&[], 1),
+            (&[("fish_ambiguous_width", "-1")], 0),
+            (&[("fish_ambiguous_width", "1")], 1),
+            (&[("fish_ambiguous_width", "2")], 2),
+            (&[("fish_ambiguous_width", "narrow")], 1),
+        ];
+        for (pairs, width) in cases {
+            handle_change_ambiguous_width(&variables(pairs));
+            assert_eq!(
+                FISH_AMBIGUOUS_WIDTH.load(Ordering::Relaxed),
+                width,
+                "{pairs:?}"
+            );
+        }
+    }
+
+    /// Verifies: REQ-SHELL-74. Technique: partition (`fish_read_limit`
+    /// unset, a number, and no number). Oracle: fish 4.10.0's behaviour
+    /// (the limit the number given, else the default of 1 GiB, a value
+    /// that is no number warned of).
+    #[test]
+    fn the_read_limit_is_fish_read_limit_or_the_default_with_a_warning_for_no_number() {
+        let _serial = serial();
+        test_init();
+        let _kept = SettingsKept::now();
+        let cases: [(Pairs, usize, bool); 3] = [
+            (&[], DEFAULT_READ_BYTE_LIMIT, false),
+            (&[("fish_read_limit", "100")], 100, false),
+            (
+                &[("fish_read_limit", "many")],
+                DEFAULT_READ_BYTE_LIMIT,
+                true,
+            ),
+        ];
+        for (pairs, limit, warned) in cases {
+            let log = TerminalSupportLogged::start();
+            handle_read_limit_change(&variables(pairs));
+            let text = log.text();
+            drop(log);
+            assert_eq!(READ_BYTE_LIMIT.load(Ordering::Relaxed), limit, "{pairs:?}");
+            assert_eq!(
+                text.contains("warning: Ignoring invalid $fish_read_limit"),
+                warned,
+                "{pairs:?}: {text}"
+            );
+        }
+    }
+
+    /// Verifies: REQ-SHELL-493. Technique: partition
+    /// (`fish_use_posix_spawn` unset, true, false). Oracle: fish 4.10.0's
+    /// behaviour (`posix_spawn()` used where the variable is unset, empty
+    /// or true).
+    #[test]
+    fn processes_start_by_posix_spawn_unless_fish_use_posix_spawn_is_false() {
+        let _serial = serial();
+        test_init();
+        let _kept = SettingsKept::now();
+        let cases: [(&[(&str, &str)], bool); 4] = [
+            (&[], true),
+            (&[("fish_use_posix_spawn", "yes")], true),
+            (&[("fish_use_posix_spawn", "1")], true),
+            (&[("fish_use_posix_spawn", "0")], false),
+        ];
+        for (pairs, spawns) in cases {
+            handle_fish_use_posix_spawn_change(&variables(pairs));
+            assert_eq!(use_posix_spawn(), spawns, "{pairs:?}");
+        }
+    }
+
+    /// Verifies: REQ-SHELL-106. Technique: decision table
+    /// (`fish_term24bit` true and false, `STY`, `COLORTERM` truecolor,
+    /// 24bit and other, `TERM_PROGRAM` Apple's Terminal and another, and
+    /// `xterm-16color`). Oracle: fish 4.10.0's behaviour (its precedence:
+    /// `fish_term24bit`, then GNU screen, then `COLORTERM`, then every
+    /// terminal but `xterm-16color` and Apple's Terminal; each decision
+    /// logged under `term-support`).
+    #[test]
+    fn the_terminal_takes_24_bit_colour_as_its_variables_say_in_their_order() {
+        let _serial = serial();
+        test_init();
+        let cases: [(Pairs, bool, bool, &str); 10] = [
+            (
+                &[("fish_term24bit", "1"), ("STY", "screen")],
+                false,
+                true,
+                "term-support: $fish_term24bit preference: 24-bit color enabled",
+            ),
+            (
+                &[("fish_term24bit", "0"), ("COLORTERM", "truecolor")],
+                false,
+                false,
+                "term-support: $fish_term24bit preference: 24-bit color disabled",
+            ),
+            (
+                &[("STY", "screen"), ("COLORTERM", "truecolor")],
+                false,
+                false,
+                "term-support: True-color support: disabled for screen",
+            ),
+            (
+                &[("COLORTERM", "truecolor")],
+                true,
+                true,
+                "term-support: True-color support enabled per $COLORTERM truecolor",
+            ),
+            (
+                &[("COLORTERM", "24bit")],
+                false,
+                true,
+                "term-support: True-color support enabled per $COLORTERM 24bit",
+            ),
+            (
+                &[("COLORTERM", "256")],
+                false,
+                false,
+                "term-support: True-color support disabled per $COLORTERM 256",
+            ),
+            (
+                &[("TERM_PROGRAM", "Apple_Terminal")],
+                false,
+                false,
+                "term-support: True-color support disabled",
+            ),
+            (
+                &[("TERM_PROGRAM", "iTerm.app")],
+                false,
+                true,
+                "term-support: True-color support enabled",
+            ),
+            (&[], false, true, "term-support: True-color support enabled"),
+            (
+                &[],
+                true,
+                false,
+                "term-support: True-color support disabled",
+            ),
+        ];
+        for (pairs, is_xterm_16_colour, takes, logged) in cases {
+            let log = TerminalSupportLogged::start();
+            let taken = supports_24bit(&variables(pairs), is_xterm_16_colour);
+            let text = log.text();
+            drop(log);
+            assert_eq!(taken, takes, "{pairs:?} {is_xterm_16_colour}");
+            assert!(text.contains(logged), "{pairs:?}: {text}");
+        }
+    }
+
+    /// Verifies: REQ-SHELL-106. Technique: decision table (`fish_term256`
+    /// true and false, and unset with `TERM` `xterm-16color` and another).
+    /// Oracle: fish 4.10.0's behaviour (`fish_term256` decides the
+    /// 256-colour palette where it is set, else every terminal but
+    /// `xterm-16color` has it; the decision logged under `term-support`).
+    #[test]
+    fn the_terminal_takes_256_colours_as_fish_term256_or_term_says() {
+        let _serial = serial();
+        test_init();
+        let _kept = SettingsKept::now();
+        let cases: [(Pairs, (bool, bool), &str); 4] = [
+            (
+                &[("fish_term256", "1"), ("COLORTERM", "truecolor")],
+                (true, true),
+                "term-support: 256-color support determined by $fish_term256: true",
+            ),
+            (
+                &[("fish_term256", "0"), ("fish_term24bit", "0")],
+                (false, false),
+                "term-support: 256-color support determined by $fish_term256: false",
+            ),
+            (
+                &[("TERM", "xterm-16color")],
+                (false, false),
+                "term-support: True-color support disabled",
+            ),
+            (
+                &[("TERM", "xterm-256color")],
+                (true, true),
+                "term-support: True-color support enabled",
+            ),
+        ];
+        for (pairs, colours, logged) in cases {
+            let log = TerminalSupportLogged::start();
+            update_colour_support(&variables(pairs));
+            let text = log.text();
+            drop(log);
+            let support = colour_support();
+            assert_eq!(
+                (support.term_256color, support.term_24bit),
+                colours,
+                "{pairs:?}"
+            );
+            assert!(text.contains(logged), "{pairs:?}: {text}");
+        }
+    }
+
+    /// Verifies: REQ-SHELL-106. Technique: partition (`TERM` unset, dumb,
+    /// each monochrome terminal, and a colour one, inside Midnight Commander
+    /// too). Oracle: fish 4.10.0's behaviour (`dumb` is a dumb terminal;
+    /// `ansi-m`, `linux-m` and `xterm-mono` draw greys alone; `MC_SID` turns
+    /// on the screen's workaround, whose drawing the screen's own test shows,
+    /// and changes neither).
+    #[test]
+    fn term_says_whether_the_terminal_is_dumb_or_draws_greys_alone() {
+        let _serial = serial();
+        test_init();
+        let _kept = SettingsKept::now();
+        let cases: [(Pairs, bool, bool); 7] = [
+            (&[], false, false),
+            (&[("TERM", "dumb")], true, false),
+            (&[("TERM", "xterm-256color"), ("MC_SID", "1")], false, false),
+            (&[("TERM", "ansi-m")], false, true),
+            (&[("TERM", "linux-m")], false, true),
+            (&[("TERM", "xterm-mono")], false, true),
+            (&[("TERM", "xterm-256color")], false, false),
+        ];
+        for (pairs, dumb, monochrome) in cases {
+            init_terminal(&variables(pairs));
+            assert_eq!(
+                (IS_DUMB.load(), ONLY_GRAYSCALE.load()),
+                (dumb, monochrome),
+                "{pairs:?}"
+            );
+        }
+    }
+
+    /// Verifies: REQ-SHELL-465. Technique: partition (no locale variable,
+    /// and each one that could choose the numeric form, named a locale whose
+    /// numbers differ from the English form: `de_DE.UTF-8` writes 1.234 and
+    /// 2,5). Oracle: specification (D-20261227-1936-3; the coordinator's
+    /// ruling of 2026-12-30 on D-20261229-2100-4: the decimal sign is the
+    /// point, digits grouped by three with a comma where the `'` flag asks).
+    ///
+    /// No locale variable has a handler, so what `printf` writes stays in
+    /// the one English form whatever they say.
+    #[test]
+    fn printf_writes_its_numbers_in_the_english_form_whatever_a_locale_variable_says() {
+        for variable in ["", "LC_NUMERIC", "LC_ALL", "LANG"] {
+            let (set, unset) = if variable.is_empty() {
+                (String::new(), String::new())
+            } else {
+                (
+                    format!("set -gx {variable} de_DE.UTF-8; "),
+                    format!("; set -eg {variable}"),
+                )
+            };
+            let script = format!(
+                "{set}printf \"%'d|%d|%'.1f|%.2f|%e\" 1234567 1234567 1234567.5 3.5 4.56{unset}"
+            );
+            let ran = ran(&script);
+            assert_eq!(
+                (ran.output.as_str(), ran.errors.as_str(), ran.status),
+                ("1,234,567|1234567|1,234,567.5|3.50|4.560000e+00", "", 0),
+                "{script}"
+            );
         }
     }
 }

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-30 (GPLv2 2(a) notice).
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-31 (GPLv2 2(a) notice).
 //! Follows `fish-shell`: `src/wutil/wcstoi.rs`; its names, errors,
 //! documentation and tests by atomos's rules.
 
@@ -50,9 +50,7 @@ impl<Iter: Iterator<Item = char>> CharsIterator<Iter> {
     /// Get the next char, incrementing self.consumed.
     fn next(&mut self) -> Option<char> {
         let next = self.chars.next();
-        if next.is_some() {
-            self.consumed += 1;
-        }
+        self.consumed += <usize as From<bool>>::from(next.is_some());
         next
     }
 }
@@ -392,6 +390,9 @@ mod tests {
         assert_eq!(wcstoi(max.to_string().chars()), Ok(max));
     }
 
+    /// Verifies: REQ-SHELL-496. Technique: partition (each radix prefix and sign, each type's least
+    /// and greatest value). Oracle: specification (C's `strtod`, `strtol` and `strtoul`, ISO C17
+    /// 7.22.1).
     #[test]
     fn signed_integers_read_with_their_radix_prefix_and_sign() {
         let run1 = |s: &str| -> Result<i32, Error> { wcstoi(s.chars()) };
@@ -436,6 +437,15 @@ mod tests {
         assert_eq!(run1("-99999999999999999999999"), Err(Error::Overflow));
         // This is subtle. "567" in base 8 is "375" in base 10. The final "8" is not converted.
         assert_eq!(run1_rad("5678", 8), Ok(375));
+        let wrapped_narrow = Options {
+            wrap_negatives: true,
+            mradix: None,
+        };
+        assert_eq!(wcstoi_opts::<u8, _>("-255", wrapped_narrow), Ok(1));
+        assert_eq!(
+            wcstoi_opts::<u8, _>("-300", wrapped_narrow),
+            Err(Error::Overflow)
+        );
 
         min_and_max_read_back(i8::MIN, i8::MAX);
         min_and_max_read_back(i16::MIN, i16::MAX);
@@ -447,6 +457,8 @@ mod tests {
         min_and_max_read_back(u64::MIN, u64::MAX);
     }
 
+    /// Verifies: REQ-SHELL-496. Technique: partition (signs and radixes read as unsigned, wrapped).
+    /// Oracle: specification (C's `strtod`, `strtol` and `strtoul`, ISO C17 7.22.1).
     #[test]
     fn a_negative_unsigned_integer_wraps_when_asked() {
         let run1 = |s: &str| -> Result<u64, Error> {
@@ -502,6 +514,8 @@ mod tests {
         assert_eq!(run1_rad("5678", 8), Ok(375));
     }
 
+    /// Verifies: REQ-SHELL-496. Technique: partition (a minus with and without wrapping). Oracle:
+    /// specification (C's `strtod`, `strtol` and `strtoul`, ISO C17 7.22.1).
     #[test]
     fn a_negative_unsigned_integer_is_refused_unless_wrapping_is_asked() {
         let run1 = |s: &str, opts: Options| -> Result<u64, Error> { wcstoi_opts(s, opts) };
@@ -516,6 +530,8 @@ mod tests {
         assert_eq!(run1("-0", opts), Ok(0));
     }
 
+    /// Verifies: REQ-SHELL-496. Technique: partition (a number followed by other text). Oracle:
+    /// specification (C's `strtod`, `strtol` and `strtoul`, ISO C17 7.22.1).
     #[test]
     fn a_partial_read_says_how_many_characters_it_took() {
         let run1 = |s: &str| -> (i32, usize) {
@@ -541,6 +557,8 @@ mod tests {
         assert_eq!(run1("0xx"), (0, 1));
     }
 
+    /// Verifies: REQ-SHELL-496. Technique: partition (space around a number, text after it).
+    /// Oracle: specification (C's `strtod`, `strtol` and `strtoul`, ISO C17 7.22.1).
     #[test]
     fn fish_wcstol_takes_surrounding_space_and_refuses_trailing_text() {
         assert_eq!(fish_wcstol(L!("0")), Ok(0));
@@ -554,9 +572,13 @@ mod tests {
         assert_eq!(fish_wcstol(L!("10   x  ")), Err(Error::InvalidChar));
     }
 
+    /// Verifies: REQ-SHELL-496. Technique: boundary (the values just past `i32`'s range). Oracle:
+    /// specification (C's `strtod`, `strtol` and `strtoul`, ISO C17 7.22.1).
     #[test]
     fn fish_wcstoi_refuses_a_value_beyond_i32() {
         assert_eq!(fish_wcstoi(L!("0")), Ok(0));
+        assert_eq!(wcstoi::<i8, _>("127"), Ok(127));
+        assert_eq!(wcstoi::<i8, _>("300"), Err(Error::Overflow));
         assert_eq!(fish_wcstoi(L!("10")), Ok(10));
         assert_eq!(fish_wcstoi(L!("  10")), Ok(10));
         assert_eq!(fish_wcstoi(L!("  10  ")), Ok(10));
@@ -571,6 +593,8 @@ mod tests {
         assert_eq!(fish_wcstoi(L!("10.5")), Err(Error::InvalidChar));
     }
 
+    /// Verifies: REQ-SHELL-496. Technique: error guessing (a minus, text after the number). Oracle:
+    /// specification (C's `strtod`, `strtol` and `strtoul`, ISO C17 7.22.1).
     #[test]
     fn fish_wcstoul_refuses_a_minus_and_trailing_text() {
         assert_eq!(fish_wcstoul(L!("0")), Ok(0));

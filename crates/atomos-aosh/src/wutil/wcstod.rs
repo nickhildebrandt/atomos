@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-30 (GPLv2 2(a) notice).
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-31 (GPLv2 2(a) notice).
 //! Follows `fish-shell`: `src/wutil/wcstod.rs`; its crate paths renamed to
 //! atomos's crates; the test's x87 exemption cut; its names, errors,
 //! documentation and tests by atomos's rules, the tests' cases laid out as
@@ -150,16 +150,13 @@ where
 
     // Rust's float parsing does not return overflow errors; instead it just returns +/- infinity.
     // Check to see if the first character is a digit or the decimal; if so that indicates overflow.
-    if val.is_infinite() {
-        for c in chars {
-            if c.is_whitespace() {
-                continue;
-            }
-            if c.is_ascii_digit() || c == decimal_separator {
-                return Err(Error::Overflow);
-            }
-            break;
-        }
+    // The leading white space is skipped above: the first character is the number's.
+    if val.is_infinite()
+        && chars
+            .next()
+            .is_some_and(|c| c.is_ascii_digit() || c == decimal_separator)
+    {
+        return Err(Error::Overflow);
     }
     *consumed += whitespace_skipped;
     Ok(val)
@@ -638,8 +635,10 @@ mod tests {
     ];
 
     /// Inputs a float is read from the start of, with what it reads and how many characters it took.
-    const PREFIXES: [(&str, Result<f64, Error>, usize); 25] = [
+    const PREFIXES: [(&str, Result<f64, Error>, usize); 27] = [
         ("12.345", Ok(12.345), 6),
+        ("5e+", Ok(5.0), 1),
+        ("0x", Ok(0.0), 1),
         ("  12.345", Ok(12.345), 8),
         ("  12.345  ", Ok(12.345), 8),
         ("12.345    ", Ok(12.345), 6),
@@ -684,32 +683,54 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-SHELL-496. Technique: partition (decimal numbers within and past the
+    /// precision). Oracle: specification (C's `strtod`, `strtol` and `strtoul`, ISO C17 7.22.1).
     #[test]
     fn each_number_reads_as_the_nearest_float() {
         assert_whole(&NEAREST, '.');
         assert_whole(&NEAREST_PAST_PRECISION, '.');
     }
 
+    /// Verifies: REQ-SHELL-496. Technique: boundary (zeros and numbers below the smallest float).
+    /// Oracle: specification (C's `strtod`, `strtol` and `strtoul`, ISO C17 7.22.1).
     #[test]
     fn a_zero_or_a_number_too_small_reads_as_a_zero_of_its_sign() {
         assert_whole(&ZEROS, '.');
     }
 
+    /// Verifies: REQ-SHELL-496. Technique: boundary (numbers past the largest float). Oracle:
+    /// specification (C's `strtod`, `strtol` and `strtoul`, ISO C17 7.22.1).
     #[test]
     fn a_number_beyond_the_largest_float_overflows() {
         assert_whole(&OVERFLOWS, '.');
     }
 
+    /// Verifies: REQ-SHELL-496. Technique: partition (empty input, `inf` and `nan` in each case and
+    /// sign). Oracle: specification (C's `strtod`, `strtol` and `strtoul`, ISO C17 7.22.1).
     #[test]
     fn an_empty_input_is_refused_and_infinity_reads_in_any_case() {
         assert_whole(&SPECIAL, '.');
+        for (input, negative) in [("nan", false), ("-NaN", true)] {
+            let mut consumed = 0;
+            let value = wcstod(input, '.', &mut consumed).expect("a NaN is read");
+            assert!(value.is_nan(), "{input}");
+            assert_eq!(
+                (value.is_sign_negative(), consumed),
+                (negative, input.len())
+            );
+        }
     }
 
+    /// Verifies: REQ-SHELL-496. Technique: partition (a comma as the separator). Oracle:
+    /// specification (C's `strtod`, `strtol` and `strtoul`, ISO C17 7.22.1).
     #[test]
     fn the_given_decimal_separator_stands_for_the_point() {
         assert_whole(&[("1,1e1", Ok(1.1e1))], ',');
     }
 
+    /// Verifies: REQ-SHELL-496. Technique: partition (a number followed by other text, an exponent
+    /// mark without digits, `0x` without digits). Oracle: specification (C's `strtod`, `strtol` and
+    /// `strtoul`, ISO C17 7.22.1).
     #[test]
     fn a_number_ends_before_the_first_character_it_cannot_take() {
         for &(input, expected, expected_consumed) in &PREFIXES {
@@ -720,6 +741,8 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-SHELL-496. Technique: partition (underscores between digits, around the point
+    /// and the exponent). Oracle: specification (fish 4.10.0's `math`: underscores as separators).
     #[test]
     fn underscores_may_stand_between_digits_and_after_a_number() {
         let test = |s| {
@@ -770,6 +793,8 @@ mod tests {
         assert_eq!(test(" Also none"), Err(Error::InvalidChar));
     }
 
+    /// Verifies: REQ-SHELL-496. Technique: boundary (a long run of underscores). Oracle:
+    /// specification (reading time linear in the length).
     #[test]
     fn many_numbers_with_underscores_are_read_in_linear_time() {
         // A test inspired by fish-shell issue 9984.

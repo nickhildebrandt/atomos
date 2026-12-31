@@ -117,7 +117,6 @@ dependencies = [
  "atomos-aosh-pcre2",
  "atomos-aosh-printf",
  "atomos-aosh-sys",
- "atomos-aosh-tempfile",
  "atomos-aosh-util",
  "atomos-aosh-wcstringutil",
  "atomos-aosh-wgetopt",

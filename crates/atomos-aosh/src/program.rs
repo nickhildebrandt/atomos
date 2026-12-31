@@ -42,11 +42,12 @@ use std::sync::atomic::Ordering;
 use atomos_aosh_common::{escape, save_term_foreground_process_group};
 use atomos_aosh_wgetopt::{ArgType, WGetopter, WOption, wopt};
 use atomos_aosh_widestring::{osstr2wcstring, wcs2bytes};
+use atomos_syscall::fs::Access;
 use libc::{STDERR_FILENO, STDIN_FILENO};
 use nix::sys::resource::{UsageWho, getrusage};
 use nix::sys::signal::{Signal, raise};
 use nix::sys::time::TimeVal;
-use nix::unistd::{AccessFlags, getpid};
+use nix::unistd::getpid;
 
 use crate::builtins::{
     Error, Page, STATUS_CMD_ERROR, STATUS_CMD_OK, STATUS_CMD_UNKNOWN, page, version_string,
@@ -60,7 +61,6 @@ use crate::fds::heightenise_fd;
 use crate::flog::{self, activate_flog_categories_by_pattern, flog, flogf, set_flog_file_fd};
 use crate::history::{self, start_private_mode};
 use crate::io::{FdOutputStream, IoChain, OutputStream};
-use crate::locale::set_libc_locales;
 use crate::nix::isatty;
 use crate::panic::panic_handler;
 use crate::parse_constants::{ParseErrorList, ParseTreeFlags};
@@ -146,7 +146,7 @@ fn source_config_in_directory(parser: &mut Parser, directory: &wstr) -> bool {
     // security question here, as the file is read with the person's rights.
     let config_pathname = directory.to_owned() + L!("/config.fish");
     let escaped_pathname = escape(directory) + L!("/config.fish");
-    if waccess(&config_pathname, AccessFlags::R_OK).is_err() {
+    if waccess(&config_pathname, Access::READ_OK).is_err() {
         flogf!(
             config,
             "not sourcing %s (not readable or does not exist)",
@@ -442,12 +442,6 @@ fn throwing_main() -> i32 {
     signal_unblock_all();
     topic_monitor::init();
     threads::init();
-
-    // SAFETY: the program's start, before any thread of its own runs (the
-    // precondition of `set_libc_locales`, locale.rs).
-    unsafe {
-        set_libc_locales(/*log_ok=*/ false)
-    };
 
     // `$FISH_DEBUG` names debug categories beside the ones `--debug` names.
     if let Some(debug_categories) = env::var_os("FISH_DEBUG") {

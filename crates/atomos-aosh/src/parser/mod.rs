@@ -44,7 +44,7 @@ use crate::{
     proc::{InternalJobId, Job, Pid, ProcStatus},
     signal::signal_check_cancel,
     wait_handle::WaitHandleStore,
-    wutil::perror_nix,
+    wutil::perror,
 };
 
 mod eval;
@@ -649,7 +649,7 @@ impl Parser {
                 result.libdata_mut().cwd_fd = Some(Arc::new(fd));
             }
             Err(error) => {
-                perror_nix("Unable to open the current working directory", error);
+                perror("Unable to open the current working directory", error);
             }
         }
 

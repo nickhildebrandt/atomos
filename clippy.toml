@@ -60,6 +60,15 @@ disallowed-methods = [
     { path = "libc::vfork", reason = "makes the process an exec turns into another program, sharing this one's memory until it does (§3)", allow-invalid = true },
     { path = "libc::forkpty", reason = "makes the process an exec turns into another program, on a terminal of its own (§3)", allow-invalid = true },
     { path = "libc::clone", reason = "makes the process an exec turns into another program (§3)", allow-invalid = true },
+    # The process's locale is set by no code of atomos's. setlocale(3) and
+    # uselocale(3) change what every thread's C library reads, undefined while
+    # other threads run; GTK sets it in gtk_init, in C, for the desktop's
+    # programs (decision 0104), and atomos-textdomain reads a locale's
+    # conventions by a locale object of its own (CONTRIBUTING.md §3,
+    # D-20261224-0545-3). The atomos Shell keeps the C locale, so that what it
+    # prints of the C library's messages is English (D-20261227-1936-3).
+    { path = "libc::setlocale", reason = "atomos's code never sets the process's locale: setlocale(3) changes what every thread's C library reads, undefined beside other threads; atomos-textdomain reads a locale's conventions by an object of its own (D-20261224-0545-3), and the atomos Shell keeps the C locale, so that the C library's messages it prints are English (D-20261227-1936-3)", allow-invalid = true },
+    { path = "libc::uselocale", reason = "atomos's code never sets the process's locale: setlocale(3) changes what every thread's C library reads, undefined beside other threads; atomos-textdomain reads a locale's conventions by an object of its own (D-20261224-0545-3), and the atomos Shell keeps the C locale, so that the C library's messages it prints are English (D-20261227-1936-3)", allow-invalid = true },
     # atomos-syscall's own: the handover's `execv` (decision 0009), atomos-init's
     # last act, which becomes the real init by its absolute path; and
     # `pidfd_spawn`, the one primitive that starts a program of the image's own
