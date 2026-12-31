@@ -32,8 +32,8 @@
 //! seat's screen is kept, and judged again -- by the same rules, the
 //! person's place read afresh -- whenever logind saves one of the records
 //! the judgment reads, of a session or of a person, as inotify(7) tells it
-//! ([`Records`]): granted once the records say the person is at a seat's
-//! screen, with no call of the sound server's ([`Kept::wait`]). The sound
+//! (`Records`): granted once the records say the person is at a seat's
+//! screen, with no call of the sound server's (`Kept::wait`). The sound
 //! server asks once, as it starts, and it starts with the person's first
 //! login, before their session reaches the screen; a person who comes back
 //! to the screen, or another who comes to it, is in the same place.
@@ -125,7 +125,7 @@ pub fn policy(account: &str) -> String {
 const IDLE: Duration = Duration::from_secs(3600);
 
 /// The most asks kept waiting at once, of every person together
-/// ([`Kept::wait`]): each person's sound server keeps at most as many as it
+/// (`Kept::wait`): each person's sound server keeps at most as many as it
 /// is granted threads, and past this bound a new ask is refused as it is
 /// and not kept -- never one kept before let go for it.
 pub const MOST_KEPT: usize = 32;
