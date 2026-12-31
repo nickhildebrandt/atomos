@@ -45,6 +45,13 @@ use crate::acceptance::vaulted::PASSPHRASE;
 use crate::common::administrator::acknowledging;
 use crate::common::fixtures::{SEALED_ACKNOWLEDGES, kept_encrypted, kept_unlocked_by};
 
+// The same machine where its early key does not open -- another Secure
+// Boot state, another TPM, on trial -- and where plain datasets were put
+// under its encrypted ones' names: it runs on, nothing of the pool mounted
+// (Q-499, decision 0152 §7 as amended 2026-12-30, attack-r20).
+#[path = "unsealed.rs"]
+mod unsealed;
+
 /// What the stand-in for atomos Setup says once the seal is on the ESP, by
 /// its message's name.
 static SEALED_BY_THE_STAND_IN: LazyLock<String> =
@@ -74,8 +81,30 @@ const HELD_HANDED: [&str; 7] = [
     "vault:closed_before_the_pools",
 ];
 
-/// What the kernel says where the machine halts.
+/// What the kernel says where the machine halts, as an early key given and
+/// not loaded made it until decision 0152 §7 was amended on 2026-12-30.
 const HALTED: &str = "reboot: System halted";
+
+/// What a start whose early key was given and refused by its pool -- the
+/// pool another installation's -- said: the key's act failed, said, and
+/// the machine ran on, nothing of the pool mounted and never halted
+/// (Q-499; decision 0152 §7 as amended 2026-12-30). Its daemon sums up.
+fn refused_and_running_on(said: &Said, lines: &[&str]) {
+    for line in lines
+        .iter()
+        .chain(&["Failed to start atomos-early-key.service"])
+    {
+        assert!(said.contains(line), "{line}:\n{}", tail(said));
+    }
+    assert!(!said.contains(HALTED), "{}", tail(said));
+    for claim in OPENED_ONLY_WITH_ITS_KEY {
+        assert!(
+            !claim_held(said, claim),
+            "{claim} held under another's key:\n{}",
+            tail(said)
+        );
+    }
+}
 
 /// What `machine` -- started where atomos Setup's stand-in seals or wraps
 /// the device's key -- said once the start that holds the key had its
@@ -542,20 +571,6 @@ impl Installation {
         said
     }
 
-    /// Started as [`Self::started`] starts it, until it halts: what it
-    /// said, its console in its words and its daemon's transcript. The
-    /// machine halted is ended as it is dropped.
-    fn halted(
-        &self,
-        firmware: &atomos_testkit::qemu::Firmware,
-        handed: &[machine::Credential],
-        patience: std::time::Duration,
-    ) -> Said {
-        self.machine(firmware, handed)
-            .until(&[HALTED], patience)
-            .plain()
-    }
-
     /// The machine of [`Self::started`], started.
     fn machine(
         &self,
@@ -707,9 +722,9 @@ fn two_installations_of_one_image_each_make_a_key_of_their_own_and_open_no_pool_
     // opened by the first's TPM -- the second's disk given the first's
     // key: the first's seal opens, and the early key derived from it is
     // given, and the second's pool -- its early datasets made under the
-    // second's key -- refuses it. An early key given and not loaded halts
-    // the machine (decision 0152 §7), so the crossed start ends there,
-    // never summed up.
+    // second's key -- refuses it. An early key given and not loaded fails
+    // its act, said, and the machine runs on without the pool (decision
+    // 0152 §7 as amended 2026-12-30), so the crossed start is summed up.
     let crossed = Installation {
         directory: one.directory.clone(),
         disk: two.disk.clone(),
@@ -717,27 +732,19 @@ fn two_installations_of_one_image_each_make_a_key_of_their_own_and_open_no_pool_
     for place in sealed_places() {
         crossed.written_on_the_esp(&place, &one.read_on_the_esp(&place));
     }
-    let said = crossed.halted(&firmware, handed, Timeout::Boot.duration());
-    for line in [
-        format!(
-            "the vault's unlock key is opened by the TPM from {}",
-            atomos_config::schema::vault::SEALED
-        ),
-        "atomos-early-key.service was given the early key".to_owned(),
-        // ZFS's answer to a wrong key, EACCES.
-        "loading the key of data/atomos-journal: Permission denied".to_owned(),
-        "Failed to start atomos-early-key.service".to_owned(),
-    ] {
-        assert!(said.contains(&line), "{line}:\n{}", tail(&said));
-    }
-    assert!(
-        !said
-            .transcript()
-            .lines()
-            .any(|line| line.starts_with("TESTD summary")),
-        "{}\nits daemon said:\n{}",
-        tail(&said),
-        tail(said.transcript())
+    let said = crossed.started(&firmware, handed, Timeout::Boot.duration());
+    let opened = format!(
+        "the vault's unlock key is opened by the TPM from {}",
+        atomos_config::schema::vault::SEALED
+    );
+    refused_and_running_on(
+        &said,
+        &[
+            &opened,
+            "atomos-early-key.service was given the early key",
+            // ZFS's answer to a wrong key, EACCES.
+            "loading the key of data/atomos-journal: Permission denied",
+        ],
     );
 }
 
@@ -877,13 +884,15 @@ fn a_pool_of_the_right_name_and_another_identity_or_a_changed_wrap_gets_no_key()
 
     // The master wrap beside the seal changed: the seal opens, the wrap
     // beside it does not, so nothing counts as opened and nothing is
-    // derived -- the machine stops before any key is given.
+    // derived -- the early unit fails before any key is given, and the
+    // machine runs on without what the key opens, never halted (Q-499;
+    // decision 0152 §7 as amended 2026-12-30).
     let [_, master] = sealed_places();
     let mut changed = one.read_on_the_esp(&master);
     let last = changed.last_mut().expect("a master wrap that is not empty");
     *last ^= 1;
     one.written_on_the_esp(&master, &changed);
-    let said = one.halted(&firmware, handed, Timeout::Boot.duration() * 2);
+    let said = one.started(&firmware, handed, Timeout::Boot.duration() * 2);
     for line in [
         "opened, and the vault's master wrap beside it does not read or open".to_owned(),
         "Failed to start atomos-early-unlock.service".to_owned(),
@@ -893,7 +902,7 @@ fn a_pool_of_the_right_name_and_another_identity_or_a_changed_wrap_gets_no_key()
     for line in [
         "atomos-early-key.service was given the early key",
         "loading the key of",
-        "TESTD summary",
+        HALTED,
     ] {
         assert!(!said.contains(line), "{line}:\n{}", tail(&said));
     }
@@ -1123,8 +1132,9 @@ fn two_installations_its_hypervisor_opens_each_make_a_key_and_open_no_pool_of_th
     // opens the first's key wrap, the early key derived from the first's
     // key is given, and the second's pool -- its early datasets made under
     // the second's key -- refuses it. The stand-in installs nothing where a
-    // key wrap is. An early key given and not loaded halts the machine
-    // (decision 0152 §7), so the crossed start ends there, never summed up.
+    // key wrap is. An early key given and not loaded fails its act, said,
+    // and the machine runs on without the pool (decision 0152 §7 as amended
+    // 2026-12-30), so the crossed start is summed up.
     let crossed = Installation {
         directory: two.directory.clone(),
         disk: two.disk.clone(),
@@ -1132,29 +1142,20 @@ fn two_installations_its_hypervisor_opens_each_make_a_key_and_open_no_pool_of_th
     for place in wrapped_places() {
         crossed.written_on_the_esp(&place, &one.read_on_the_esp(&place));
     }
-    let said = crossed.halted(&firmware, &handed, Timeout::Boot.duration());
-    for line in [
-        "atomos-early-key.service was given the early key",
-        // ZFS's answer to a wrong key, EACCES.
-        "loading the key of data/atomos-journal: Permission denied",
-        "Failed to start atomos-early-key.service",
-    ] {
-        assert!(said.contains(line), "{line}:\n{}", tail(&said));
-    }
+    let said = crossed.started(&firmware, &handed, Timeout::Boot.duration());
+    refused_and_running_on(
+        &said,
+        &[
+            "atomos-early-key.service was given the early key",
+            // ZFS's answer to a wrong key, EACCES.
+            "loading the key of data/atomos-journal: Permission denied",
+        ],
+    );
     assert!(
         !said.contains(SEALED_BY_THE_STAND_IN.as_str()),
         "{}:\n{}",
         *SEALED_BY_THE_STAND_IN,
         tail(&said)
-    );
-    assert!(
-        !said
-            .transcript()
-            .lines()
-            .any(|line| line.starts_with("TESTD summary")),
-        "{}\nits daemon said:\n{}",
-        tail(&said),
-        tail(said.transcript())
     );
 }
 
