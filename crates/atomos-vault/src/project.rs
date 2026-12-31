@@ -1187,12 +1187,19 @@ fn new_key() -> Result<SecretBox<[u8; KEY]>, Error> {
     clippy::disallowed_methods,
     reason = "the format's own tests seal a vault to read it back, and write no file"
 )]
-mod tests {
+pub(crate) mod tests {
     use atomos_secret::{Buffer, SecretBox};
 
     use super::{Anchor, MAGIC, Vault, read, said, seal};
     use crate::Error;
     use crate::administrator::PrivateKey;
+
+    /// `vault` as it is written down, for this crate's tests that open it
+    /// again with a recipient's key (the deposit's, [`crate::deposit`]):
+    /// sealed to be read back, and written to no file.
+    pub(crate) fn sealed(vault: &Vault) -> String {
+        vault.written().expect("written")
+    }
 
     fn secret(text: &str) -> Buffer {
         Buffer::from(text.as_bytes())

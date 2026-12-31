@@ -49,6 +49,7 @@ fn site(files: &str, settings: &str) -> (Config, Config) {
                 hub.key = Some(PUBLIC.to_owned());
                 hub.host_key = Some(PUBLIC.to_owned());
                 backup.signer = Some(PUBLIC.to_owned());
+                backup.deposit = Some(PUBLIC.to_owned());
             }
             if let Some(holding) = backup.holding.as_mut() {
                 for source in &mut holding.sources {
@@ -120,6 +121,7 @@ fn the_endpoint_is_reached_from_its_hub_alone_and_never_through_the_syn_proxy() 
         }
         if let Some(backup) = config.backup.as_mut() {
             backup.signer = Some(PUBLIC.to_owned());
+            backup.deposit = Some(PUBLIC.to_owned());
         }
     }
     let ruleset = common::files::rules(&imaged(&machines[1]));

@@ -527,7 +527,7 @@ impl Confirmation {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use std::time::Duration;
 
     use atomos_cryptography::identity::Identity;
@@ -571,8 +571,8 @@ mod tests {
 
     /// A new code for the project `office`, carried through its ceremony
     /// -- shown, written down, typed back -- and committed: the code, and
-    /// its paper.
-    fn committed() -> (Committed<ProjectRecoveryKey>, String) {
+    /// its paper. The deposit's tests open the vault with it too.
+    pub(crate) fn committed() -> (Committed<ProjectRecoveryKey>, String) {
         let first = Unrooted::of(&Unheld).expect("no key yet");
         let mut ceremony = Ceremony::begin(&first, Language::English).expect("randomness");
         ceremony.show(Duration::ZERO);

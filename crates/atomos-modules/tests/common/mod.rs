@@ -452,6 +452,7 @@ pub(crate) fn assembled_as_built(example: &str) -> (atomos_config::schema::Confi
             hub.key = Some(BESIDE_THE_PROJECT.to_owned());
             hub.host_key = Some(BESIDE_THE_PROJECT.to_owned());
             backup.signer = Some(BESIDE_THE_PROJECT.to_owned());
+            backup.deposit = Some(BESIDE_THE_PROJECT.to_owned());
         }
         if let Some(holding) = backup.holding.as_mut() {
             for source in &mut holding.sources {
