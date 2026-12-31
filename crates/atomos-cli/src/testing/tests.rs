@@ -295,6 +295,97 @@ fn a_test_is_planned_at_what_its_boot_reserves() {
     }
 }
 
+/// Verifies: REQ-TEST-900. Technique: boundary. Oracle: specification.
+///
+/// A test of one machine says first what its machines need of what this
+/// machine has free, and is refused where they need more memory than is
+/// free, naming `--memory` (realuse-r2): the machine under test given
+/// memory that fits beside its neighbour and the prober, and a MiB more.
+#[test]
+fn a_test_of_one_machine_says_what_it_needs_and_is_refused_where_it_does_not_fit() {
+    use crate::command_line::arguments::LeftOut;
+
+    let directory = a_project_s_directory(&["gw"]);
+    let at = directory.path();
+    let gw = a_machine_beside(&at.join("gw"), &at.join("keys"), "gw");
+    let beside = std::slice::from_ref(&gw);
+    let asking = crate::vault::Asking::new(true);
+    let files = wired("", "a:1\n", vec![wire("52:54:00:00:00:02", "lan")]);
+    let ran = std::sync::atomic::AtomicUsize::new(0);
+    let test = || {
+        ran.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        Ok(())
+    };
+    let given = |memory| super::Asked {
+        memory: std::num::NonZeroU64::new(memory),
+        left_out: &[LeftOut::Disturbing],
+        ..asked_plainly(&asking)
+    };
+    // The host has free exactly what the machines need with 1024 MiB given
+    // the machine under test.
+    let free = super::needed(&files, beside, &given(1024))
+        .expect("needed")
+        .memory;
+    let room = || {
+        Ok(super::concurrency::Room {
+            memory: free,
+            processors: Some(64),
+            there: 64,
+            brokered: false,
+        })
+    };
+    let (output, kept) = atomos_output::Output::kept(false);
+    super::alone_in(
+        ("files", &files, beside),
+        (&given(1024), room),
+        &output,
+        test,
+    )
+    .expect("it fits");
+    assert_eq!(ran.load(std::sync::atomic::Ordering::SeqCst), 1);
+    let needs = format!(
+        "note: The test of files needs {} of the {} free",
+        atomos_output::size(free),
+        atomos_output::size(free)
+    );
+    assert!(kept.status().contains(&needs), "{}", kept.status());
+    // A MiB more: refused, nothing started, its error the command's.
+    let (output, kept) = atomos_output::Output::kept(false);
+    let refused = super::alone_in(
+        ("files", &files, beside),
+        (&given(1025), room),
+        &output,
+        test,
+    )
+    .expect_err("refused");
+    let refusal = format!(
+        "files: not tested: its machines need {} together, QEMU's own beside each, and {} is \
+         free -- a machine given memory the host does not have is swapped or killed, and its \
+         claims fail for that. Free memory -- or, where the machine under test's own is what \
+         does not fit, give it less with --memory <MiB>",
+        atomos_output::size(free + (1 << 20)),
+        atomos_output::size(free)
+    );
+    assert_eq!(refused.to_string(), refusal);
+    assert_eq!(
+        ran.load(std::sync::atomic::Ordering::SeqCst),
+        1,
+        "not started"
+    );
+    // Said once, as the command's error: the run's output stays as it was.
+    assert_eq!(kept.status(), "", "nothing planned, nothing noted");
+    // And on what this machine has free now, as `atomos test` asks: the
+    // machine under test given 64 MiB fits any host the tests run on.
+    let (output, kept) = atomos_output::Output::kept(false);
+    super::alone(("files", &files, beside), &given(64), &output, test).expect("it fits here");
+    assert_eq!(ran.load(std::sync::atomic::Ordering::SeqCst), 2);
+    assert!(
+        kept.status().contains("note: The test of files needs "),
+        "{}",
+        kept.status()
+    );
+}
+
 /// The machine `name` of a project as one booted beside the machine
 /// under test has it ([`super::Built::beside`]), of its build in
 /// `directory` with its project's db key in `keys`: an image that carries no

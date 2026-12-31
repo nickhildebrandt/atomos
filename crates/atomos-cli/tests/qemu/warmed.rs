@@ -791,6 +791,21 @@ impl Atomos for AsAdministrator<'_> {
     }
 }
 
+/// The example `name`, which is built as a project, checked out under `at`
+/// as a person takes it from the checkout: operated first where it builds
+/// only with an administrator ([`repository`]), and its machines given
+/// their keys by its README's steps ([`checked_out`]) -- what a test of its
+/// machines starts from, its directory.
+pub(crate) fn checked_out_example(at: &Path, name: &'static str) -> PathBuf {
+    let example = Example {
+        name,
+        invocation: Invocation::Project,
+    };
+    let at = at.join(name);
+    let repository = repository(&at, example);
+    checked_out(&at.join("checkout"), (example, &repository), None)
+}
+
 /// The example `example` whose repository holds its files at `repository`
 /// checked out into `at`: its files, the settings its row binds a machine
 /// with where it names one, and from `kept` -- an earlier checkout -- what

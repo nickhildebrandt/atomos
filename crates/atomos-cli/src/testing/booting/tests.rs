@@ -328,17 +328,28 @@ fn a_way_out_is_a_consumer_network_with_an_address_of_its_own() {
     let networks = "fibre\tconsumer\t192.0.2.2/24\t-\texposed\t-\t-\t-\t-\t-\n\
                         lte\tconsumer\t198.51.100.2/24\t-\toutbound\t-\t-\t-\t-\t-\n\
                         dsl\tconsumer\tpppoe\t-\texposed\t-\t-\t-\t-\t-\n";
-    let out = |network| super::way_out(networks, network).expect("networks");
+    let out = |network| super::super::neighbouring::way_out(networks, network).expect("networks");
     assert_eq!(
-        out("fibre").as_deref(),
-        Some("fibre\tconsumer\t192.0.2.2/24\t-\texposed\t-\t-\t-\t-\t-")
+        out("fibre"),
+        Some((
+            "fibre\tconsumer\t192.0.2.2/24\t-\texposed\t-\t-\t-\t-\t-".to_owned(),
+            false
+        ))
     );
     assert!(out("lte").is_some());
-    assert_eq!(out("dsl"), None);
+    assert_eq!(
+        out("dsl"),
+        Some((
+            "dsl\tconsumer\tpppoe\t-\texposed\t-\t-\t-\t-\t-".to_owned(),
+            true
+        )),
+        "dialled"
+    );
     assert_eq!(out("lan"), None);
     // A line of another form is said by its number, never passed over.
     let refused =
-        super::way_out(&format!("{networks}lan\tprovider\n"), "fibre").expect_err("no network");
+        super::super::neighbouring::way_out(&format!("{networks}lan\tprovider\n"), "fibre")
+            .expect_err("no network");
     assert_eq!(
         atomos_error::said(&*refused),
         "line 4 has no column `address`: write it, a tab before it"
@@ -1058,120 +1069,54 @@ fn the_image_and_the_prober_are_told_to_qemu_as_their_golden_copies_say() {
     );
 }
 
+/// Verifies: REQ-TEST-901. Technique: partition. Oracle: specification.
+///
+/// The prober stood as the world behind a neighbour's way out: the
+/// network's line and its wire handed it, untagged, and its card at the
+/// end it is given -- a card that is no hardware address refused.
 #[test]
-fn a_neighbour_s_way_out_is_a_network_the_internet_is_behind_that_it_joins() {
-    let networks = "lan\tprovider\t192.168.42.1/24\t42\t-\t-\t52:54:00:00:42:03\ttagged\t-\t-\n\
-                        fibre\tconsumer\tdhcp\t-\texposed\t-\t52:54:00:00:41:01\tuntagged\t-\t1\n\
-                        dsl\tconsumer\tpppoe\t-\texposed\t-\t52:54:00:00:41:02\tuntagged\t-\t2\n\
-                        office\tconsumer\tdhcp\t-\t-\t-\t52:54:00:00:41:03\tuntagged\t-\t-\n";
+fn the_prober_stands_as_the_world_behind_a_neighbour_s_way_out_on_the_end_it_is_given() {
+    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let switch = super::switch::Switch::start(
+        directory.path(),
+        "fibre",
+        &[super::switch::Port::Card],
+        std::sync::Arc::default(),
+    )
+    .expect("a switch");
+    let segment = super::plan::Segment {
+        name: "fibre".to_owned(),
+        carries: vec![("fibre".to_owned(), false)],
+        ports: vec![(1, 0)],
+        prober: "52:54:00:0a:00:09".to_owned(),
+    };
+    let mut besides = super::Besides::default();
+    besides
+        .stood_beyond("fibre\tconsumer\tdhcp", &segment, switch.network(0))
+        .expect("stood");
+    assert_eq!(besides.world_networks, "fibre\tconsumer\tdhcp\n");
+    assert_eq!(besides.world_wires, "fibre\t52:54:00:0a:00:09\tuntagged\n");
     assert_eq!(
-        super::way_out(networks, "fibre")
-            .expect("networks")
-            .as_deref(),
-        networks.lines().nth(1),
-        "joined by DHCP"
+        besides.world_cards,
+        [Card {
+            address: super::address("52:54:00:0a:00:09").expect("an address"),
+            slot: None,
+            network: switch.network(0),
+            capture: None,
+        }]
     );
-    // A session it dials is not stood for beside it; a network the
-    // internet is not behind is no way out; a network it runs neither.
-    for network in ["dsl", "office", "lan", "lte"] {
-        assert_eq!(
-            super::way_out(networks, network).expect("networks"),
-            None,
-            "{network}"
-        );
-    }
-}
-
-/// Verifies: REQ-CI-6087. Technique: partition over the machines beside
-/// the image -- none, one whose networks file reads, one with a line of
-/// another form. Oracle: specification (docs/boot/testd.md, "The
-/// networks beside it": a provider's network is the machine's own; a
-/// line of another form is said with its machine and number, never
-/// passed over).
-#[test]
-fn the_networks_beside_it_are_those_its_neighbours_run_and_a_wrong_line_is_said() {
-    let directory = crate::testing::tests::a_project_s_directory(&["db2"]);
-    let at = directory.path();
-    let mut neighbour =
-        crate::testing::tests::a_machine_beside(&at.join("db2"), &at.join("keys"), "db2");
+    let unaddressed = super::plan::Segment {
+        prober: "the prober".to_owned(),
+        ..segment
+    };
+    besides
+        .stood_beyond("fibre", &unaddressed, switch.network(0))
+        .expect_err("no hardware address");
     assert_eq!(
-        super::run_beside(&[]).expect("none beside"),
-        std::collections::BTreeSet::new()
+        (besides.world_networks.as_str(), besides.world_cards.len()),
+        ("fibre\tconsumer\tdhcp\n", 1),
+        "nothing stood"
     );
-    neighbour.carried.networks = "lan\tprovider\t192.168.42.1/24\t-\t-\t-\t-\t-\t-\t-\n\
-                                      fibre\tconsumer\tdhcp\t-\texposed\t-\t-\t-\t-\t1\n"
-        .to_owned();
-    assert_eq!(
-        super::run_beside(std::slice::from_ref(&neighbour)).expect("read"),
-        std::collections::BTreeSet::from(["lan"])
-    );
-    neighbour.carried.networks.push_str("lte\tconsumer\tdhcp\n");
-    let refused = super::run_beside(std::slice::from_ref(&neighbour)).expect_err("a wrong line");
-    assert_eq!(
-        refused.to_string(),
-        "db2: its networks, line 3 has no column `vlan`: write it, a tab before it"
-    );
-}
-
-#[test]
-fn the_world_answers_what_its_neighbours_ask_of_it_once_and_certifies_their_servers() {
-    // The desk behind the router: its clocks and its page, beside the
-    // router's own world; the vault and the keeper are the desk's own
-    // test's to stand for, and a line the router's world has is its.
-    let own = "resolver\t9.9.9.9\tdns.quad9.net\nclock\tptbtime1.ptb.de\n";
-    let desk = "resolver\t9.9.9.9\tdns.quad9.net\nclock\tptbtime1.ptb.de\nclock\tsth1.nts.netnod.se\n\
-                    page\tstatus.example.net\t443\t/health\t200\tall well\n\
-                    gateway\tuplink\t198.51.100.1\nvault\thypervisor\n";
-    let other = "clock\tsth1.nts.netnod.se\npage\tstatus.example.net\t8443\t/\t204\t\n";
-    let (world, certified) = super::beside_worlds(own, [desk, other].into_iter());
-    assert_eq!(
-        world,
-        "clock\tsth1.nts.netnod.se\npage\tstatus.example.net\t443\t/health\t200\tall well\n\
-             gateway\tuplink\t198.51.100.1\npage\tstatus.example.net\t8443\t/\t204\t\n"
-    );
-    assert_eq!(certified, ["sth1.nts.netnod.se", "status.example.net"]);
-    assert_eq!(
-        super::beside_worlds(own, std::iter::empty()),
-        (String::new(), Vec::new())
-    );
-}
-
-#[test]
-fn a_neighbour_s_threat_feed_without_a_key_is_served_as_a_page_of_the_world() {
-    // Decision 0089: Feodo Tracker needs no key, and the world serves it
-    // for the router behind the image; URLhaus's key is in the
-    // neighbour's vault, which is not the test's to open. Its TAXII 2.1
-    // collection (roadmap M5.175) is served too: the world asks no
-    // credentials, so none of the vault's is needed.
-    let url = "https://cti.example.org/taxii2/api1/collections/\
-                   91a7b528-80eb-42ed-a74d-c6fbd5a26116/";
-    let router = format!(
-        "resolver\t9.9.9.9\tdns.quad9.net\nfeed\tfeodo\t-\t-\nfeed\turlhaus\tabuse-ch\t-\n\
-             feed\tcollection\tcti\t{url}\n"
-    );
-    let (world, certified) = super::beside_worlds("", [router.as_str()].into_iter());
-    let collected = atomos_config::expectations::wire::Fed {
-        feed: atomos_feeds::feed::Feed::Collection,
-        entry: Some("cti".to_owned()),
-        collection: Some(url.to_owned()),
-    }
-    .page("");
-    assert!(
-        collected.starts_with(
-            "page\tcti.example.org\t443\t/taxii2/api1/collections/\
-                 91a7b528-80eb-42ed-a74d-c6fbd5a26116/objects/?match%5Btype%5D=indicator\t200\t{"
-        ),
-        "{collected}"
-    );
-    assert_eq!(
-        world,
-        format!(
-            "page\tfeodotracker.abuse.ch\t443\t/downloads/ipblocklist_recommended.txt\t200\t\
-                 # The test world's list.\\n192.88.99.66\\n\n{collected}\
-                 resolver\t9.9.9.9\tdns.quad9.net\n"
-        )
-    );
-    assert_eq!(certified, ["feodotracker.abuse.ch", "cti.example.org"]);
 }
 
 #[test]
@@ -1258,6 +1203,15 @@ fn a_provider_stands_alone_on_a_wire_with_a_password_the_test_opens() {
     );
     assert!(temporary.path().join("provider0").is_dir());
     drop(stood);
+    // A run whose directory is a file: no provider stands, said why.
+    let file = temporary.path().join("a-file");
+    std::fs::write(&file, "").expect("written");
+    let unlaid = super::providers(&carried, Some(&shadow), &file).expect_err("no directory");
+    assert!(
+        atomos_error::said(unlaid.as_ref()).starts_with("standing a provider in front of wan: "),
+        "{}",
+        atomos_error::said(unlaid.as_ref())
+    );
     carried.wires[0].carries.push(("lan".to_owned(), false));
     assert!(
         refused(&carried).contains("on a wire that carries 1 more network:"),

@@ -379,12 +379,12 @@ impl super::Carried {
         };
         let member = self.cluster.iter().any(beside);
         let alone = !self.cluster.is_empty() && self.cluster.iter().all(beside);
-        let theirs = super::booting::run_beside(neighbours)?;
+        let theirs = super::neighbouring::run_beside(neighbours)?;
         let mut networks = String::new();
         for network in Network::all(&self.networks)
             .map_err(|why| anyhow::anyhow!("its networks, {why}"))?
             .into_iter()
-            .filter(|network| !theirs.contains(network.name))
+            .filter(|network| !theirs.contains_key(network.name))
         {
             let row = NETWORKS.write(network.columns())?;
             networks.push_str(&row);

@@ -57,7 +57,7 @@ use std::time::{Duration, SystemTime};
 
 use self::crossing::answering;
 use self::forged::source_port;
-use self::layout::{at_the_gateways, network_of, networks, plan, provided, wires};
+use self::layout::{network_of, networks, plan, provided, wires};
 use self::lookup::resolved;
 use self::provider::kept;
 use self::tunnels::devices;
@@ -198,8 +198,9 @@ pub(crate) enum Stand {
     Client,
     /// A client of another machine of the project, which runs the network
     /// the machine under test joins: it takes an address from that one, and
-    /// finds the machine under test by its name, which that one's resolver
-    /// answers (docs/planning/the-project-test-world.md).
+    /// finds the machine under test at the address it is written with, or
+    /// by its name, which that one's resolver answers -- never standing at
+    /// the router's own address (docs/planning/the-project-test-world.md).
     Leased,
     /// The network itself: it hands the machine `target` and is the way out,
     /// at `own`, both of a network of `prefix`.
@@ -250,6 +251,15 @@ pub(crate) struct Provided {
     pub(crate) found_by: String,
     /// Another device of its class beside it, by its card there.
     pub(crate) another: Option<String>,
+    /// The address the machine that runs the network has there: the
+    /// router of whoever is on it, which the prober never stands at.
+    pub(crate) router: Ipv4Addr,
+    /// Whether that machine hands addresses out there: where it does, a
+    /// client of it takes one.
+    pub(crate) hands_out: bool,
+    /// The addresses the project's other machines beside are written with
+    /// there, none of which the prober stands at either.
+    pub(crate) taken: Vec<Ipv4Addr>,
 }
 
 impl Side {
@@ -307,8 +317,9 @@ pub(crate) struct Handed {
     /// where it leaves out none.
     pub(crate) left_out: String,
     /// The networks another machine of the project runs, each with the name
-    /// the machine under test is answered by there: a network and a name a
-    /// line, tab-separated; empty where the machine is tested alone.
+    /// the machine under test is answered by there, that machine's address
+    /// and the addresses it hands out: a line each, tab-separated, as
+    /// docs/boot/testd.md says it; empty where the machine is tested alone.
     pub(crate) provided: String,
     /// That it asks no round of its own, only what it is asked on its line:
     /// the boot that breaks what the machine claims, which the first boot's
@@ -1449,8 +1460,8 @@ pub(crate) fn run_handed(handed: &Handed, transcript: &crate::transcript::Transc
         .and_then(|()| networks(&handed.networks))
         .and_then(|networks| Ok((networks, wires(&handed.wires)?, world(&handed.world)?)))
         .and_then(|(networks, wires, beyond)| {
-            let mut sides = plan(&networks, &wires, &provided(&handed.provided)?)?;
-            at_the_gateways(&mut sides, &beyond.gateways);
+            let beside = provided(&handed.provided)?;
+            let sides = plan(&networks, &wires, &beside, &beyond.gateways)?;
             Ok((networks, sides, beyond))
         })
         .and_then(|(networks, sides, beyond)| {
@@ -1908,7 +1919,7 @@ mod tests {
             mac: "52:54:00:00:00:01".to_owned(),
             tagged: false,
         };
-        let sides = plan(&networks(ROUTER).expect("read"), &[wire], &[]).expect("planned");
+        let sides = plan(&networks(ROUTER).expect("read"), &[wire], &[], &[]).expect("planned");
         let mut prober = standing(sides);
         let machine = Ipv4Addr::new(192, 168, 10, 1);
         prober.targets.insert("private".to_owned(), machine);
@@ -1946,7 +1957,7 @@ mod tests {
             mac: "52:54:00:00:00:01".to_owned(),
             tagged: false,
         };
-        let sides = plan(&networks(ROUTER).expect("read"), &[wire], &[]).expect("planned");
+        let sides = plan(&networks(ROUTER).expect("read"), &[wire], &[], &[]).expect("planned");
         let mut prober = standing(sides);
         prober
             .targets
@@ -2032,7 +2043,7 @@ mod tests {
             mac: "52:54:00:00:00:01".to_owned(),
             tagged: false,
         };
-        let sides = plan(&networks(ROUTER).expect("read"), &[wire], &[]).expect("planned");
+        let sides = plan(&networks(ROUTER).expect("read"), &[wire], &[], &[]).expect("planned");
         let mut prober = standing(sides);
         let machine = Ipv4Addr::new(192, 168, 10, 1);
         prober.targets.insert("private".to_owned(), machine);
@@ -2548,7 +2559,7 @@ mod tests {
             mac: "52:54:00:00:00:01".to_owned(),
             tagged: false,
         };
-        let mut sides = plan(&networks, &[wire("uplink"), wire("isp")], &[]).expect("planned");
+        let mut sides = plan(&networks, &[wire("uplink"), wire("isp")], &[], &[]).expect("planned");
         sides[1].network.internet = Internet::Exposed;
         let dialled = Ipv4Addr::new(203, 0, 113, 2);
         let mut prober = standing(sides);

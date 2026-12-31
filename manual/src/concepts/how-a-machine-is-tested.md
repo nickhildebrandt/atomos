@@ -66,11 +66,16 @@ of your administrator key once for all of them. Then it tests each machine
   joins that machine's card, the card of the machine under test and the
   prober's.
 - On a network that another machine runs, the prober does not stand for
-  it. The machine under test takes its address from that machine. The
-  prober takes an address there too, finds the machine under test by its
-  name, and stands for nothing that machine provides.
+  it. That machine is the router there, and the prober one of its clients:
+  it takes an address from it, or, where it hands out none, stands at a
+  free address of its own beside it, never at the router's or another
+  machine's. It finds the machine under test at the address its file
+  writes, or by its name where the machine takes its address from the
+  router too, and stands for nothing that machine provides.
 - On a network that another machine reaches the internet by, the prober
   stands as the world behind it, with that machine's resolvers and clocks.
+  Where that machine dials its line, the test stands a provider in front
+  of it, as in front of a machine tested alone, and the prober beyond.
   A desk asks its names and its time through the router it goes out by, as
   it does in the office, and the world serves the pages the project's
   tests ask it for, as they are to be answered.
@@ -101,7 +106,13 @@ note: The machines' tests run one at a time, the longest first: router, then des
 ```
 
 Where all fit, it says `all at once`, and what they need of what is free
-and idle. `--parallel <count>` lowers the number, never raises it. Whatever
+and idle. A single test says what it needs of what is free in the same way.
+A test whose machines together need more memory than is free is not
+started: a machine given memory your machine does not have is swapped or
+killed, and its claims would fail for that. Before anything boots, the test
+says what its machines need and what is free, and names `--memory`, which
+gives the machine under test less; the other tests run. `--parallel <count>`
+lowers the number, never raises it. Whatever
 runs at once, each test asks the same claims of the same machines, the
 record keeps each machine's entries together, a test that fails stops none
 of the others, and the first failure in the project's order is the

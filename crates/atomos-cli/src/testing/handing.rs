@@ -771,7 +771,7 @@ mod tests {
             logins: Some("root\tkey\n"),
             stood: Some(&stood),
             left_out: Some("disturbing:x\n"),
-            provided: Some("lan\tgw\n"),
+            provided: Some("lan\tgw\t-\t192.168.10.1/24\t-\t-\n"),
             besides: Some(&besides),
             unasked: true,
         };
@@ -814,7 +814,7 @@ mod tests {
             holds("unasked"),
             "asked a claim at a time, as the breaking run asks it\n"
         );
-        assert_eq!(holds("provided"), "lan\tgw\n");
+        assert_eq!(holds("provided"), "lan\tgw\t-\t192.168.10.1/24\t-\t-\n");
         // The world's certificate is for the provider's host, the
         // neighbours' and the feed's: each a name the zone signs.
         let zone = holds("zone");

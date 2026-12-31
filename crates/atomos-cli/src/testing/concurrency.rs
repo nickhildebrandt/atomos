@@ -29,12 +29,17 @@
 //!   each takes longer, its claims bounded by time with less of them
 //!   (measurement 0426). Where how busy they are cannot be read, the tests
 //!   run one at a time.
+//! - **What does not fit is refused** ([`refused`]): a test whose machines
+//!   need more memory together than is free is not started -- a guest the
+//!   host cannot give its memory is swapped or killed, and its claims fail
+//!   for the host's want, not the machine's -- and says so before the first
+//!   boot, with what it needs, what is free and `--memory`, which gives the
+//!   machine under test less. The others are tested.
 //! - **How many at once** ([`planned`]): the most such that *any* so many
 //!   of the tests fit together, the largest needs added up -- so that no
 //!   order the tests end in can overcommit the host -- and never more than
 //!   a person asks for (`--parallel`), who can lower it and need not raise
-//!   it. At least one, as before: a test that needs more than is free runs
-//!   alone, as it always did.
+//!   it. At least one: a test that fits alone runs alone.
 //! - **Which first**: the longest, by the claims it asks, each as often as
 //!   it is asked -- once, twice again for each disturbance, while degraded
 //!   and once clear, and once more where it is broken -- so that the longest does
@@ -44,8 +49,9 @@
 //! What runs at once never changes what is found: each test asks the same
 //! claims of the same machines whichever runs beside it, its record is its
 //! machine's, and a test that fails stops none of the others. The plan is
-//! said before the first boot ([`Plan::said`]): which tests run beside
-//! which, and why no more.
+//! said before the first boot ([`Plan::said`]), of one test too: what it
+//! needs of what is free, and of several which run beside which, and why no
+//! more.
 
 use std::num::{NonZeroU64, NonZeroUsize};
 use std::path::Path;
@@ -116,6 +122,11 @@ pub(super) struct Room {
     pub(super) processors: Option<u64>,
     /// The processors this process may run on.
     pub(super) there: u64,
+    /// Whether a broker of the host's memory is named for the run
+    /// (`atomos_qemu::reservation::BROKER`), which admits each test's
+    /// machines as their memory comes free: a test waits there for what the
+    /// tests beside it hold, rather than being refused for it.
+    pub(super) brokered: bool,
 }
 
 impl Room {
@@ -126,7 +137,7 @@ impl Room {
     ///
     /// Where the kernel's files of its memory cannot be read.
     pub(super) fn here() -> Result<Self, Error> {
-        Self::under(Path::new("/"), || {
+        let window = || {
             #[expect(
                 clippy::disallowed_methods,
                 reason = "the window the processors' idle share is measured over: the kernel \
@@ -134,13 +145,19 @@ impl Room {
                           measurement's own span is waited, once before the first boot"
             )]
             std::thread::sleep(WINDOW);
-        })
+        };
+        Self::under(Path::new("/"), window, |name| std::env::var_os(name))
     }
 
     /// What the machine whose kernel's files are under `root` has free,
     /// its processors' ticks read before and after `window` is waited, of
-    /// the processors this process may run on.
-    fn under(root: &Path, window: impl FnOnce()) -> Result<Self, Error> {
+    /// the processors this process may run on; brokered where `variable`
+    /// names a broker of its memory, set and not empty.
+    fn under(
+        root: &Path,
+        window: impl FnOnce(),
+        variable: impl Fn(&str) -> Option<std::ffi::OsString>,
+    ) -> Result<Self, Error> {
         let memory = atomos_hardware::free::memory(root)
             .context("reading the memory this machine has free, which the tests are sized by")?;
         let there = std::thread::available_parallelism().map_or(1, NonZeroUsize::get);
@@ -153,6 +170,7 @@ impl Room {
             memory,
             processors: idle.map(|idle| idle.min(there)),
             there,
+            brokered: atomos_qemu::reservation::brokered(variable),
         })
     }
 }
@@ -243,6 +261,22 @@ impl Plan {
     /// `needs`, on a host with `room`: which start at once and which as one
     /// ends, and why no more run at once.
     pub(super) fn said(&self, names: &[&str], needs: &[Need], room: Room) -> String {
+        if let &[only] = self.order.as_slice() {
+            let need = needs[only];
+            let processors = match room.processors {
+                Some(idle) => format!("{} of the {idle} processors idle", need.processors),
+                None => format!(
+                    "{} processors, and how busy this machine's are could not be read",
+                    need.processors
+                ),
+            };
+            return format!(
+                "The test of {} needs {} of the {} free and {processors}",
+                names[only],
+                atomos_output::size(need.memory),
+                atomos_output::size(room.memory)
+            );
+        }
         let width = self.width.get();
         let listed = |indices: &[usize]| {
             let mut names: Vec<&str> = indices.iter().map(|&index| names[index]).collect();
@@ -294,40 +328,79 @@ impl Plan {
     }
 }
 
+/// Why a test that needs `need` is not started on a host with `room`,
+/// where its machines need more memory together than is free; none where
+/// they fit, or where a broker admits them as the memory comes free
+/// ([`Room::brokered`]) -- it refuses only what never fits.
+pub(super) fn refused(need: Need, room: Room) -> Option<String> {
+    (!room.brokered && need.memory > room.memory).then(|| {
+        format!(
+            "not tested: its machines need {} together, QEMU's own beside each, and {} is \
+             free -- a machine given memory the host does not have is swapped or killed, and \
+             its claims fail for that. Free memory -- or, where the machine under test's own \
+             is what does not fit, give it less with --memory <MiB>",
+            atomos_output::size(need.memory),
+            atomos_output::size(room.memory)
+        )
+    })
+}
+
 /// Each of `tests` -- a name, what `test` tests, and what it needs --
 /// tested by `test`, at most `parallel` at once, as [`planned`] plans them
-/// on what this machine has free ([`Room::here`]), which is measured only
-/// where there is more than one: the plan said first, each failure said as
-/// it comes, and each tested whether another failed or not.
+/// on what this machine has free ([`Room::here`]): each that does not fit
+/// refused and said first ([`refused`]), the plan of the rest said next,
+/// each failure of several said as it comes, and each tested whether
+/// another failed or not.
 ///
 /// # Errors
 ///
 /// What kept this machine's free memory from being read; the first
-/// failure in the order of `tests`, whatever order they ended in.
+/// failure in the order of `tests`, a refusal among them, whatever order
+/// they ended in.
 pub(super) fn tested<T: Sync>(
     tests: &[(&str, T, Need)],
     (parallel, room): (Option<NonZeroUsize>, impl FnOnce() -> Result<Room, Error>),
     output: &Output,
     test: impl Fn(&T) -> Result<(), Error> + Sync,
 ) -> Result<(), Error> {
-    let together = tests.len() > 1;
-    let room = if together { room()? } else { Room::default() };
-    let needs: Vec<Need> = tests.iter().map(|(.., need)| *need).collect();
+    let room = room()?;
+    // Of several, each failure said as it comes; one alone's is the
+    // command's, said once.
+    let said = |name: &str, why: &str| {
+        if tests.len() > 1 {
+            output.note(&format!("{name}: {why}"));
+        }
+    };
+    let mut ended: Vec<Option<Result<(), Error>>> = tests.iter().map(|_| None).collect();
+    let mut fitting = Vec::with_capacity(tests.len());
+    for (index, (name, _, need)) in tests.iter().enumerate() {
+        match refused(*need, room) {
+            Some(why) => {
+                said(name, &why);
+                ended[index] = Some(Err(anyhow::anyhow!("{name}: {why}")));
+            }
+            None => fitting.push(index),
+        }
+    }
+    let needs: Vec<Need> = fitting.iter().map(|&index| tests[index].2).collect();
     let plan = planned(&needs, room, parallel);
-    if together {
-        let names: Vec<&str> = tests.iter().map(|(name, ..)| *name).collect();
+    if !fitting.is_empty() {
+        let names: Vec<&str> = fitting.iter().map(|&index| tests[index].0).collect();
         output.note(&plan.said(&names, &needs, room));
     }
-    let came = run(&plan, |index| {
-        let (name, under, _) = &tests[index];
+    let came = run(&plan, |planned| {
+        let (name, under, _) = &tests[fitting[planned]];
         let tested = test(under);
         if let Err(error) = &tested {
-            output.note(&format!("{name}: {}", atomos_error::said(error.as_ref())));
+            said(name, &atomos_error::said(error.as_ref()));
         }
         tested
     });
+    for (index, came) in fitting.into_iter().zip(came) {
+        ended[index] = Some(came);
+    }
     // The first failure in their order, as collecting the results stops there.
-    came.into_iter().collect()
+    ended.into_iter().flatten().collect()
 }
 
 /// `work` done for each test of `plan`, by its index: as many at once as
@@ -417,6 +490,7 @@ mod tests {
             memory: 64 * GIB,
             processors: Some(64),
             there: 64,
+            brokered: false,
         };
         // Every one at once, the longest first.
         assert_eq!(
@@ -434,6 +508,7 @@ mod tests {
                 memory: 18 * GIB,
                 processors: Some(64),
                 there: 64,
+                brokered: false,
             },
             None,
         );
@@ -446,6 +521,7 @@ mod tests {
                 memory: 15 * GIB,
                 processors: Some(64),
                 there: 64,
+                brokered: false,
             },
             None,
         );
@@ -457,6 +533,7 @@ mod tests {
                 memory: 64 * GIB,
                 processors: Some(7),
                 there: 64,
+                brokered: false,
             },
             None,
         );
@@ -469,6 +546,7 @@ mod tests {
                     memory,
                     processors: Some(processors),
                     there: 64,
+                    brokered: false,
                 },
                 None,
             );
@@ -490,6 +568,7 @@ mod tests {
                 memory: GIB,
                 processors: Some(1),
                 there: 64,
+                brokered: false,
             },
             None,
         );
@@ -511,6 +590,7 @@ mod tests {
             memory,
             processors: Some(64),
             there: 64,
+            brokered: false,
         };
         // The host carries two, and so many are asked: the person's word.
         let plan = planned(&needs, room(18 * GIB), at_most(2));
@@ -537,6 +617,7 @@ mod tests {
             memory: 64 * GIB,
             processors: None,
             there: 64,
+            brokered: false,
         };
         // One at a time, whatever the memory, and whatever a person asks
         // that lowers nothing; a person's one is said as theirs.
@@ -578,6 +659,7 @@ mod tests {
             memory,
             processors: Some(processors),
             there: 64,
+            brokered: false,
         };
         let said = |memory, processors, asked| {
             planned(&needs, room(memory, processors), asked).said(
@@ -610,11 +692,26 @@ mod tests {
             memory: 64 * GIB,
             processors: None,
             there: 64,
+            brokered: false,
         };
         assert_eq!(
             planned(&needs, unread, None).said(&names, &needs, unread),
             "The machines' tests run one at a time, the longest first: router, then desk, then \
              kiosk -- how busy this machine's processors are could not be read"
+        );
+        // One test: what it needs of what is free, the processors where read.
+        assert_eq!(
+            planned(&needs[1..2], unread, None).said(&names[1..2], &needs[1..2], unread),
+            "The test of desk needs 6.0 GiB of the 64.0 GiB free and 2 processors, and how busy \
+             this machine's are could not be read"
+        );
+        assert_eq!(
+            planned(&needs[..1], room(64 * GIB, 12), None).said(
+                &names[..1],
+                &needs[..1],
+                room(64 * GIB, 12)
+            ),
+            "The test of router needs 10.0 GiB of the 64.0 GiB free and 4 of the 12 processors idle"
         );
     }
 
@@ -626,6 +723,7 @@ mod tests {
             memory: 64 * GIB,
             processors: Some(64),
             there: 64,
+            brokered: false,
         };
         let alone = run(&planned(&needs, room, at_most(1)), |index| index * 10);
         for width in 1..=8 {
@@ -644,6 +742,7 @@ mod tests {
             memory: 64 * GIB,
             processors: Some(64),
             there: 64,
+            brokered: false,
         };
         for width in 1..=6 {
             let plan = planned(&needs, room, at_most(width));
@@ -712,35 +811,142 @@ mod tests {
             ("kiosk", 2, need(GIB, 1, 2)),
         ];
         let tested = Mutex::new(Vec::new());
-        let ended = super::tested(&tests, (None, Room::here), &output, |&index| {
+        let test = |&index: &usize| {
             tested.lock().expect("not poisoned").push(index);
             match index {
                 1 => Ok(()),
                 _ => Err(anyhow::anyhow!("test {index} failed")),
             }
-        });
+        };
+        let ended = super::tested(&tests, (None, Room::here), &output, test);
         assert_eq!(
             ended.map_err(|error| error.to_string()),
             Err("test 0 failed".to_owned())
         );
+        // Where the memory free cannot be said, one alone or several: none
+        // tested, as none could be told it fits.
+        let unread = || Err(anyhow::anyhow!("no memory said"));
+        for some in [&tests[1..2], &tests[..]] {
+            let refused = super::tested(some, (None, unread), &output, test);
+            assert_eq!(
+                refused.map_err(|error| error.to_string()),
+                Err("no memory said".to_owned())
+            );
+        }
         let mut tested = tested.into_inner().expect("not poisoned");
         tested.sort_unstable();
         assert_eq!(
             tested,
             [0, 1, 2],
-            "each tested whether another failed or not"
+            "each tested whether another failed or not, and none where the memory was not said"
         );
-        // One alone, the machine's memory not asked for.
-        let unread = || Err(anyhow::anyhow!("no memory said"));
-        let alone = super::tested(&tests[1..2], (None, unread), &output, |_| Ok(()));
-        assert!(alone.is_ok());
-        // Several, where it cannot be said: none tested.
-        let refused = super::tested(&tests, (None, unread), &output, |_| {
-            Err(anyhow::anyhow!("tested"))
-        });
+    }
+
+    /// Verifies: REQ-TEST-900. Technique: decision-table, boundary. Oracle: specification.
+    ///
+    /// The run says first what its guests need, and refuses a test whose
+    /// machines need more memory than is free, naming --memory (realuse-r2:
+    /// four guests held 20 GiB): one test that fits; of several, the first
+    /// in the project's order refused, the others fitting; every one
+    /// refused; and exactly what is free, and a byte more.
+    #[test]
+    fn a_test_whose_machines_need_more_memory_than_is_free_is_refused_before_any_boots() {
+        let room = || {
+            Ok(Room {
+                memory: 12 * GIB,
+                processors: Some(16),
+                there: 16,
+                brokered: false,
+            })
+        };
+        let started = Mutex::new(Vec::new());
+        let start = |index: &usize| -> Result<(), anyhow::Error> {
+            started.lock().expect("not poisoned").push(*index);
+            Ok(())
+        };
+        let taken = || std::mem::take(&mut *started.lock().expect("not poisoned"));
+        // One alone that fits: its need said of what is free, and tested.
+        let (output, kept) = atomos_output::Output::kept(false);
+        let alone = [("files", 0_usize, need(11 * GIB, 9, 300))];
+        assert!(super::tested(&alone, (None, room), &output, start).is_ok());
+        assert_eq!(taken(), [0]);
+        assert!(
+            kept.status().contains(
+                "The test of files needs 11.0 GiB of the 12.0 GiB free and 9 of the 16 \
+                 processors idle"
+            ),
+            "{}",
+            kept.status()
+        );
+        // The office's file server with its router and the prober beside
+        // it: more than is free, refused before anything boots, and the
+        // others tested.
+        let (output, kept) = atomos_output::Output::kept(false);
+        let tests = [
+            ("files", 0_usize, need(20 * GIB, 9, 300)),
+            ("gw01", 1, need(5 * GIB, 3, 200)),
+            ("desk", 2, need(4 * GIB, 3, 100)),
+        ];
+        let ended = super::tested(&tests, (None, room), &output, start);
+        let refusal = "not tested: its machines need 20.0 GiB together, QEMU's own beside each, \
+                       and 12.0 GiB is free -- a machine given memory the host does not have is \
+                       swapped or killed, and its claims fail for that. Free memory -- or, where \
+                       the machine under test's own is what does not fit, give it less with \
+                       --memory <MiB>";
         assert_eq!(
-            refused.map_err(|error| error.to_string()),
-            Err("no memory said".to_owned())
+            ended.map_err(|error| error.to_string()),
+            Err(format!("files: {refusal}"))
+        );
+        let mut others = taken();
+        others.sort_unstable();
+        assert_eq!(others, [1, 2], "the others tested");
+        let said = kept.status();
+        let (refused, planned) = (
+            said.find(&format!("files: {refusal}")).expect("refused"),
+            said.find("The machines' tests run").expect("planned"),
+        );
+        assert!(refused < planned, "the refusal said first:\n{said}");
+        assert!(
+            said.contains("all at once, the longest first: gw01 and desk"),
+            "{said}"
+        );
+        // Every one too large: each refused, none started, nothing planned.
+        let (output, kept) = atomos_output::Output::kept(false);
+        let large = [
+            ("files", 0_usize, need(13 * GIB, 9, 300)),
+            ("gw01", 1, need(16 * GIB, 3, 200)),
+        ];
+        assert!(super::tested(&large, (None, room), &output, start).is_err());
+        assert_eq!(taken(), Vec::<usize>::new());
+        let said = kept.status();
+        assert!(!said.contains("The machines' tests run"), "{said}");
+        assert_eq!(said.matches("not tested:").count(), 2, "{said}");
+        // Exactly what is free fits.
+        let free = room().expect("a room");
+        assert_eq!(super::refused(need(12 * GIB, 1, 1), free), None);
+        assert!(super::refused(need(12 * GIB + 1, 1, 1), free).is_some());
+        // Where a broker admits the machines as their memory comes free,
+        // the test waits there for what others hold: refused by it alone,
+        // where it never fits, and so tested here.
+        let brokered = Room {
+            brokered: true,
+            ..free
+        };
+        assert_eq!(super::refused(need(12 * GIB + 1, 1, 1), brokered), None);
+        let (output, kept) = atomos_output::Output::kept(false);
+        let room = || Ok(brokered);
+        assert!(super::tested(&large, (None, room), &output, start).is_ok());
+        assert_eq!(
+            taken(),
+            [0, 1],
+            "both tested, one at a time, the longest first"
+        );
+        assert!(
+            kept.status().contains(
+                "The machines' tests run one at a time, the longest first: files, then gw01"
+            ),
+            "planned, none refused: {}",
+            kept.status()
         );
     }
 
@@ -758,7 +964,7 @@ mod tests {
         assert!(idle <= there, "{room:?}");
         // A machine whose memory the kernel's files do not say.
         let nothing = tempfile::tempdir().expect("a directory of the test's own");
-        let unread = Room::under(nothing.path(), || ()).expect_err("no /proc/meminfo");
+        let unread = Room::under(nothing.path(), || (), |_| None).expect_err("no /proc/meminfo");
         assert_eq!(
             unread.to_string(),
             "reading the memory this machine has free, which the tests are sized by"
@@ -782,22 +988,34 @@ mod tests {
         let window = || {
             std::fs::write(&stat, "cpu  200 0 0 600 0 0 0 0\ncpu0 1\ncpu1 1\n").expect("written");
         };
-        let room = Room::under(machine.path(), window).expect("read");
+        let room = Room::under(machine.path(), window, |_| None).expect("read");
         assert_eq!(
             room,
             Room {
                 memory: 64 * GIB,
                 processors: Some(1.min(there)),
                 there,
+                brokered: false,
             }
         );
         // The same reading at both ends, and none at all: unread, so one
         // at a time.
-        let still = Room::under(machine.path(), || ()).expect("read");
+        let still = Room::under(machine.path(), || (), |_| None).expect("read");
         assert_eq!(still.processors, None);
         std::fs::remove_file(&stat).expect("removed");
-        let gone = Room::under(machine.path(), || ()).expect("its memory read");
+        let gone = Room::under(machine.path(), || (), |_| None).expect("its memory read");
         assert_eq!(gone.processors, None);
+        // A broker of the host's memory named for the run, and named empty,
+        // which names none.
+        let broker = |value: &'static str| {
+            move |name: &str| {
+                (name == atomos_qemu::reservation::BROKER).then(|| std::ffi::OsString::from(value))
+            }
+        };
+        for (value, brokered) in [("/run/broker.socket", true), ("", false)] {
+            let room = Room::under(machine.path(), || (), broker(value)).expect("read");
+            assert_eq!(room.brokered, brokered, "{value:?}");
+        }
     }
 
     proptest! {
@@ -822,7 +1040,12 @@ mod tests {
                 .into_iter()
                 .map(|(memory, processors, rounds)| need(memory, processors, rounds))
                 .collect();
-            let room = Room { memory, processors, there: 128 };
+            let room = Room {
+                memory,
+                processors,
+                there: 128,
+                brokered: false,
+            };
             let plan = planned(&needs, room, at_most(asked));
             let width = plan.width.get();
             prop_assert!(width <= needs.len());
