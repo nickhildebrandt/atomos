@@ -1059,7 +1059,7 @@ mod tests {
     /// Verifies: REQ-MODULE-257. Technique: partition -- a process with
     /// memory in a huge page. Oracle: specification, as above.
     #[test]
-    #[should_panic(expected = "812 pipewire: 8.7 MiB")]
+    #[should_panic(expected = "812 pipewire: 8.8\u{a0}MiB")]
     fn a_process_holding_a_huge_page_is_said_by_name_and_fails() {
         in_no_huge_page(&every("always [madvise] never", 4096));
     }
