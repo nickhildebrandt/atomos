@@ -106,8 +106,9 @@ each later release. No release of s3s, s3s-sigv4 or s3s-rfc2047 comes after
 
 What the crate guarantees beyond s3s, each where it is made:
 
-- **No input or output.** The crate reads a request's head as the `http`
-  crate's types and a body pushed to it in pieces; the service layer above
+- **No input or output.** The crate reads a request's head as atomos-http's
+  `Request` -- its line and its fields, the one model of HTTP's messages
+  (D-20261226-1648) -- and a body pushed to it in pieces; the service layer above
   it (roadmap row M23.1, part 2) chooses how bytes arrive. s3s's service,
   its asynchronous streams and its hooks are not taken (`## Not taken`).
 - **Nothing to switch.** What s3s lets a service switch off -- `SigV2`,
@@ -928,7 +929,7 @@ answers, a partition of every refusal, properties over any input).
 - `s3s-chunked:crates/s3s-chunked/src/decoder.rs` `a_declared_length_longer_than_the_payload_is_incomplete` -> `src/chunked/tests.rs` `a_body_outside_its_form_is_refused_by_its_own_refusal` -- atomos refuses it at the completion chunk as shorter than declared
 - `s3s-chunked:crates/s3s-chunked/src/decoder.rs` `a_missing_trailer_block_is_fine_by_default` -> `src/chunked/tests.rs` `a_trailer_outside_its_form_is_refused_by_its_own_refusal` -- a trailer form whose request declares none ends at its completion chunk
 - `s3s-chunked:crates/s3s-chunked/src/decoder.rs` `a_short_payload_publishes_no_trailers` -> `src/chunked/tests.rs` `a_body_outside_its_form_is_refused_by_its_own_refusal` -- atomos refuses at the completion chunk, before the trailer is read, and a refusal gives out no headers
-- `s3s-chunked:crates/s3s-chunked/src/decoder.rs` `a_complete_payload_publishes_trailers` -> `src/chunked/tests.rs` `aws_s_example_with_a_trailer_is_decoded_and_its_checksum_given_out`, `src/chunked/tests.rs` `the_last_empty_line_may_be_left_out_at_the_input_s_end` -- the trailer is the HeaderMap `finish` returns once the body holds
+- `s3s-chunked:crates/s3s-chunked/src/decoder.rs` `a_complete_payload_publishes_trailers` -> `src/chunked/tests.rs` `aws_s_example_with_a_trailer_is_decoded_and_its_checksum_given_out`, `src/chunked/tests.rs` `the_last_empty_line_may_be_left_out_at_the_input_s_end` -- the trailer is the `Fields` `finish` returns once the body holds
 - `s3s-chunked:crates/s3s-chunked/src/decoder.rs` `the_empty_fragment_limit_is_a_boundary` -- not ported: the bound on empty fragments of a polled body stream; atomos's decoder is pushed bytes, no async, and has no such bound
 - `s3s-chunked:crates/s3s-chunked/src/error.rs` `display_messages_are_stable` -> `src/chunked/tests.rs` `every_refusal_of_a_chunk_says_what_it_refused`, `src/chunked/tests.rs` `every_refusal_of_a_trailer_says_what_it_refused` -- atomos's own refusals, each a sentence
 - `s3s-chunked:crates/s3s-chunked/src/error.rs` `underlying_error_keeps_its_source` -- not ported: the error of the polled body stream; atomos's decoder does no input or output and has no underlying stream to fail
@@ -949,7 +950,7 @@ answers, a partition of every refusal, properties over any input).
 - `s3s-chunked:crates/s3s-chunked/src/stream.rs` `decodes_a_simple_body` -> `src/chunked/tests.rs` `a_trailer_outside_its_form_is_refused_by_its_own_refusal` -- an unsigned body whose request declares no trailer
 - `s3s-chunked:crates/s3s-chunked/src/stream.rs` `decodes_with_arbitrary_fragmentation` -> `src/chunked/tests.rs` -- the property `any_fragmentation_decodes_as_one_push`
 - `s3s-chunked:crates/s3s-chunked/src/stream.rs` `accepts_an_empty_trailer_block` -> `src/chunked/tests.rs` `a_trailer_outside_its_form_is_refused_by_its_own_refusal` -- both inputs, with and without the closing empty line
-- `s3s-chunked:crates/s3s-chunked/src/stream.rs` `exposes_trailing_headers_one_shot` -> `src/chunked/tests.rs` `the_last_empty_line_may_be_left_out_at_the_input_s_end` -- the trailer is the HeaderMap `finish` returns, once, as it takes the decoder; no handle
+- `s3s-chunked:crates/s3s-chunked/src/stream.rs` `exposes_trailing_headers_one_shot` -> `src/chunked/tests.rs` `the_last_empty_line_may_be_left_out_at_the_input_s_end` -- the trailer is the `Fields` `finish` returns, once, as it takes the decoder; no handle
 - `s3s-chunked:crates/s3s-chunked/src/stream.rs` `preserves_duplicate_trailer_names` -> `src/chunked/trailer.rs` `a_name_given_twice_is_refused` -- atomos refuses a name given twice
 - `s3s-chunked:crates/s3s-chunked/src/stream.rs` `rejects_a_trailer_signature_in_unsigned_mode` -> `src/chunked/tests.rs` `a_trailer_outside_its_form_is_refused_by_its_own_refusal`
 - `s3s-chunked:crates/s3s-chunked/src/stream.rs` `reports_malformed_framing` -> `src/chunked/tests.rs` `a_body_outside_its_form_is_refused_by_its_own_refusal`, `src/chunked/line.rs` `a_line_outside_the_grammar_is_refused` -- each a refusal of its own
@@ -983,9 +984,9 @@ answers, a partition of every refusal, properties over any input).
 - `s3s-chunked:crates/s3s-chunked/src/stream.rs` `accepts_the_signed_chunk_limit_at_the_boundary` -> `src/chunked/tests.rs` `a_signed_chunk_of_the_limit_is_decoded_and_one_byte_more_refused_at_its_size_line` -- at atomos's limits of 8 and 16 MiB
 - `s3s-chunked:crates/s3s-chunked/src/stream.rs` `reports_an_overrun_decoded_length` -> `src/chunked/tests.rs` `a_body_outside_its_form_is_refused_by_its_own_refusal` -- held there for an unsigned body only; atomos refuses the chunk at its size line
 - `s3s-chunked:crates/s3s-chunked/src/stream.rs` `dispatches_unsigned_and_signed_modes` -> `src/chunked/tests.rs` `a_form_is_decoded_along_a_chain_exactly_where_it_is_signed` -- the form and its seed choose the mode; no remaining length is exposed
-- `s3s-chunked:crates/s3s-chunked/src/trailer.rs` `empty_handle_is_not_ready` -- not ported: upstream's shared TrailerHandle; atomos's `finish` takes the decoder and returns the HeaderMap, there is no handle to be ready
-- `s3s-chunked:crates/s3s-chunked/src/trailer.rs` `ready_handle_is_one_shot` -- not ported: upstream's shared TrailerHandle; `finish` takes the decoder, so the HeaderMap is given once by its type
-- `s3s-chunked:crates/s3s-chunked/src/trailer.rs` `clone_shares_the_slot` -- not ported: the shared slot of upstream's TrailerHandle; atomos's `finish` returns the HeaderMap, nothing is shared
+- `s3s-chunked:crates/s3s-chunked/src/trailer.rs` `empty_handle_is_not_ready` -- not ported: upstream's shared TrailerHandle; atomos's `finish` takes the decoder and returns the trailer's `Fields`, there is no handle to be ready
+- `s3s-chunked:crates/s3s-chunked/src/trailer.rs` `ready_handle_is_one_shot` -- not ported: upstream's shared TrailerHandle; `finish` takes the decoder, so the trailer's `Fields` are given once by its type
+- `s3s-chunked:crates/s3s-chunked/src/trailer.rs` `clone_shares_the_slot` -- not ported: the shared slot of upstream's TrailerHandle; atomos's `finish` returns the trailer's `Fields`, nothing is shared
 - `s3s-chunked:crates/s3s-chunked/src/trailer.rs` `canonical_size_is_enforced_by_the_parser` -> `src/chunked/tests.rs` `a_trailer_outside_its_form_is_refused_by_its_own_refusal` -- atomos bounds the section as it arrives, its CRLF counted, at a fixed 4 KiB
 - `s3s-chunked:crates/s3s-chunked/src/trailer.rs` `debug_reports_readiness_only` -- not ported: the Debug of upstream's TrailerHandle; atomos has no handle
 - `s3s-chunked:crates/s3s-chunked/tests/differential_fixtures.rs` `frozen_legacy_expectations_hold` -> `src/chunked/tests.rs` `a_trailer_outside_its_form_is_refused_by_its_own_refusal`, `src/chunked/tests.rs` `a_body_outside_its_form_is_refused_by_its_own_refusal`, `src/chunked/tests.rs` `aws_s_streaming_example_is_decoded_whole_and_a_byte_at_a_time`, `src/chunked/trailer.rs` `a_name_given_twice_is_refused` -- the table's inputs; atomos refuses duplicate names and exposes no remaining length
@@ -1015,8 +1016,8 @@ answers, a partition of every refusal, properties over any input).
 - `s3s-chunked:crates/s3s-chunked/tests/protocol/shapes.rs` `signed_1mib_chunk` -> `src/chunked/tests.rs` `a_signed_chunk_of_the_limit_is_decoded_and_one_byte_more_refused_at_its_size_line` -- signed chunks of 8 and 16 MiB, atomos's limits
 - `s3s-chunked:crates/s3s-chunked/tests/protocol/shapes.rs` `signed_small_chunks_with_signed_trailers` -> `src/chunked/tests.rs` `aws_s_example_with_a_trailer_is_decoded_and_its_checksum_given_out` -- and the property `any_fragmentation_decodes_as_one_push`, signed chunks and a signed checksum trailer
 - `s3s-chunked:crates/s3s-chunked/tests/protocol/shapes.rs` `unsigned_https_trailer_shape` -> `src/chunked/tests.rs` -- the property `any_fragmentation_decodes_as_one_push`, unsigned chunks and an x-amz-checksum-sha256 trailer
-- `s3s-chunked:crates/s3s-chunked/tests/protocol/trailer_handle.rs` `handle_becomes_ready_after_consumption` -> `src/chunked/tests.rs` `the_last_empty_line_may_be_left_out_at_the_input_s_end` -- the trailer is the HeaderMap `finish` returns, once, as it takes the decoder
-- `s3s-chunked:crates/s3s-chunked/tests/protocol/trailer_handle.rs` `handle_stays_empty_without_trailers` -> `src/chunked/tests.rs` `a_trailer_outside_its_form_is_refused_by_its_own_refusal` -- `finish` returns an empty HeaderMap where the request declares no trailer
+- `s3s-chunked:crates/s3s-chunked/tests/protocol/trailer_handle.rs` `handle_becomes_ready_after_consumption` -> `src/chunked/tests.rs` `the_last_empty_line_may_be_left_out_at_the_input_s_end` -- the trailer is the `Fields` `finish` returns, once, as it takes the decoder
+- `s3s-chunked:crates/s3s-chunked/tests/protocol/trailer_handle.rs` `handle_stays_empty_without_trailers` -> `src/chunked/tests.rs` `a_trailer_outside_its_form_is_refused_by_its_own_refusal` -- `finish` returns empty `Fields` where the request declares no trailer
 - `s3s-chunked:crates/s3s-chunked/tests/protocol/trailer_handle.rs` `duplicate_trailer_names_are_preserved` -> `src/chunked/trailer.rs` `a_name_given_twice_is_refused` -- atomos refuses a name given twice
 - `s3s-chunked:crates/s3s-chunked/tests/protocol/trailer_handle.rs` `trailer_values_are_trimmed` -> `src/chunked/trailer.rs` `names_are_folded_values_trimmed_and_the_canonical_form_sorted`
 - `s3s-chunked:crates/s3s-chunked/tests/protocol/trailer_handle.rs` `signed_trailer_handle_is_exposed_after_verification` -> `src/chunked/tests.rs` `aws_s_example_with_a_trailer_is_decoded_and_its_checksum_given_out` -- given out by `finish` once its signature held
@@ -1152,7 +1153,7 @@ part.
 - `s3s:crates/s3s/src/header/` -- the generated header names, which the operations' bindings carry
 - `s3s:crates/s3s/src/lib.rs` -- the crate's root and its re-exports; the crate's root is atomos's own
 - `s3s:crates/s3s/src/post_policy.rs` -- POST policy, which atomos refuses (`SigV2` and browser uploads are not served, roadmap M23.5)
-- `s3s:crates/s3s/src/protocol.rs` -- the HTTP request and response types of s3s's asynchronous service; the crate reads the `http` crate's types (decision 0348)
+- `s3s:crates/s3s/src/protocol.rs` -- the HTTP request and response types of s3s's asynchronous service; the crate reads atomos-http's `Request` (decision 0348, amended 2026-12-30)
 - `s3s:crates/s3s/src/region.rs` -- the typed region; the region is the credential's scope (`signature`, one region) and the bucket's configuration (`bodies`)
 - `s3s:crates/s3s/src/route.rs` -- custom routes beside S3's, which atomos never serves: what is not S3 is refused (own-s3-gateway Part I section 2)
 - `s3s:crates/s3s/src/s3_op.rs` -- the operation's name handed to s3s's hooks; the operations are `operation`'s, generated

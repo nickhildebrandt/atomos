@@ -58,6 +58,10 @@ atomos-cryptography = { workspace = true }
 # A signature and a digest written as SigV4 writes them, in lower-case
 # hexadecimal (§5d rule 28).
 atomos-hexadecimal = { workspace = true }
+# A request's head -- its line and its fields -- and an aws-chunked body's
+# trailer, as the one model of HTTP's messages holds them (decision 0348,
+# amended 2026-12-30; D-20261226-1648).
+atomos-http = { workspace = true }
 # The secret access key, held where it is wiped and never printed
 # (decision 0156).
 atomos-secret = { workspace = true }
@@ -68,9 +72,6 @@ atomos-secret = { workspace = true }
 atomos-uri = { workspace = true }
 # The XML bodies a client sends, read by the one XML reader (decision 0348).
 atomos-xml = { workspace = true }
-# A request's head as the types the workspace reads HTTP with (decision
-# 0348).
-http = { workspace = true }
 # A request's time and a presigned URL's expiry, counted as the workspace
 # counts time (decision 0107).
 jiff = { workspace = true }

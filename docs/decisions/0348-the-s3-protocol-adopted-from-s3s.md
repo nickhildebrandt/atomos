@@ -26,7 +26,9 @@ memory-exhaustion through a one-byte-fragment signed chunk stream (#895)
 is fixed only on `main`; `host` need not be signed; a repeated
 `Authorization` header made a request anonymous; an unsigned `x-amz-*`
 header could change a signed request (GHSA-94jf-pgr5-43m6, in no advisory
-database cargo-audit reads); HMAC, the streamed SHA-256 and the
+database cargo-audit reads; *corrected 2026-12-30*, block httpleftovers:
+patched in 0.16.1, after which 0.17.0 refuses such a header unless a
+service fills an allow-list setting, empty by default, that permits it); HMAC, the streamed SHA-256 and the
 constant-time comparison are RustCrypto's and `subtle`'s; 27 `unwrap`, 8
 `expect` and 2 `panic!` sit outside its tests; its service, its bodies and
 its router are asynchronous on tokio and hyper, which §14 allows nowhere
@@ -46,7 +48,8 @@ outside `atomos-oci`; and SigV2 and POST policy are served.
    the units of each `src/` that the crate's `## Not taken` says why it
    left.
 2. **It does no input or output.** Every part is a function of bytes or
-   of a request's head -- `http`'s `Parts` -- and nothing is asynchronous:
+   of a request's head -- atomos-http's `Request` since item 8's
+   amendment -- and nothing is asynchronous:
    the service layer that reads a connection is roadmap M23.1's second
    part, which makes s3s's asynchronous service synchronous on threads as
    §14 requires, and chooses nothing here.
@@ -159,7 +162,23 @@ outside `atomos-oci`; and SigV2 and POST policy are served.
    holds no input or output of its own. The alternative was a head type
    of atomos's own; httpheads (queued) writes the HTTP/1.1 head reader and
    may read into these types. To drop it would cost one type for the head
-   and its use in `signature` and `address`.
+   and its use in `signature` and `address`. *Amended 2026-12-30* (block
+   httpleftovers, roadmap M3.311; the owner's one HTTP library of
+   D-20261225-0902 and one message model of D-20261226-1648): the head is
+   atomos-http's `Request` -- its request line and its `Fields`, names
+   matched without regard to case and a field given more than once kept
+   as such (`Fields::all`, `Fields::count`), which is what refusing a
+   repeated `Authorization` needs -- and its method atomos-http's, a token
+   (`operation::route` and the generated catalogue name methods so); the
+   target is read in the origin form by atomos-http's `RequestLine::origin`
+   (RFC 9112 section 3.2.1: the path to the first `?`, never a URI
+   reference, so that `//key` is a path and no authority), every other form
+   refused; an `aws-chunked` body's trailer is atomos-http's `Fields`, each
+   line read by its one grammar of a field line (`Field::read`); and a
+   header's name in SigV4 is a token by atomos-http's `token`. The `http`
+   crate leaves the workspace's and the fuzz project's dependencies, its
+   row leaves `ci/dependencies.tsv`, and the crate re-exports no type of
+   it.
 
 ## Consequences
 

@@ -36,14 +36,6 @@ pub mod operation;
 pub mod range;
 pub mod signature;
 
-// A request's head as the `http` crate holds it, which
-// `signature::verify` reads: a caller hands it in as it was received.
-pub use http::request::Parts;
-// A request's headers, which `address::host` and the `chunked` decoder's
-// trailer are given as: a caller reads them through this crate.
-pub use http::HeaderMap;
-// A request's method, which `operation::route` is given.
-pub use http::Method;
 // An instant as the workspace counts time (decision 0107), which
 // `signature::verify` judges a request's time against.
 pub use jiff::Timestamp;
