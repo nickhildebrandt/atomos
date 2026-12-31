@@ -38,13 +38,14 @@ use atomos_shell::wall_clock;
 use atomos_shell_interface::interface::Interface;
 use atomos_shell_interface::serving::Served;
 use atomos_shell_model::clock::Format;
-use atomos_shell_model::desktop::{Client, Event};
+use atomos_shell_model::desktop::Client;
 use atomos_shell_model::provided::{Action, Button, Item, Kind, Meta, SEARCH, Time};
 
 use crate::launching::bus;
 use crate::panel::{opened, panel};
 use crate::{
-    descendants, drained, looks, registered, said, state, test, texts, told, until_undrained,
+    descendants, drained, looks, overview_told, registered, said, state, test, texts, told,
+    until_undrained,
 };
 
 pub(crate) fn providers_tests() -> Vec<Test> {
@@ -997,7 +998,7 @@ fn a_return_before_the_answer_opens_the_folder_marked_first() {
     // Typed before the shell hears the overview opened, then after.
     typed_into(&overview.search(), "files");
     let mut client = Client::new();
-    told(&state, &mut client, vec![Event::Overview { shown: 1 }]);
+    told(&state, &mut client, vec![overview_told(1)]);
     typed_into(&overview.search(), "grid");
     assert_eq!(overview.search().text(), "filesgrid");
     // Return before the Files answered: nothing opens yet, and the

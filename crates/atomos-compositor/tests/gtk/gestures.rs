@@ -248,9 +248,12 @@ fn touchpad_said(session: &mut Session<Headless>, events: &[Event]) {
                 gesture,
                 fingers,
             },
-            Event::GestureUpdate { update, .. } => Event::GestureUpdate {
+            Event::GestureUpdate {
+                update, fingers, ..
+            } => Event::GestureUpdate {
                 time_us: now,
                 update,
+                fingers,
             },
             Event::GestureEnd { cancelled, .. } => Event::GestureEnd {
                 time_us: now,
@@ -311,6 +314,7 @@ fn a_gtk_window_zooms_by_a_pinch_and_a_hold_stops_its_kinetic_scroll() {
             scale,
             rotation: 0.0,
         },
+        fingers: None,
     };
     if ready {
         touchpad_said(

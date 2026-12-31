@@ -28,7 +28,9 @@ use glib::translate::IntoGlib;
 use gtk::gdk;
 
 use crate::launching::{MUSIC_FAILED, told_at_once};
-use crate::{descendants, drained, registered, said, state, test, told, until_undrained};
+use crate::{
+    descendants, drained, overview_told, registered, said, state, test, told, until_undrained,
+};
 
 pub(crate) fn leaving_tests() -> Vec<Test> {
     vec![
@@ -168,9 +170,10 @@ fn overview_on_three_workspaces(state: &State, client: &mut Client) -> Overview 
             Event::Workspaces {
                 count: 3,
                 active: 0,
+                position: 0,
             },
             Event::Focus { window: 2 },
-            Event::Overview { shown: 1 },
+            overview_told(1),
         ],
     );
     until_undrained("the overview shown", || {
@@ -378,13 +381,13 @@ fn a_failed_launch_holds_nothing_open_and_is_shown_again_at_the_next_opening() {
     until_undrained("the failure said", || music_failure_shown(&overview));
     assert!(key_handed_on(&overview, gdk::Key::Escape));
     assert_eq!(openings(&asked), [Request::SetOverview(false)]);
-    told(&state, &mut client, vec![Event::Overview { shown: 0 }]);
+    told(&state, &mut client, vec![overview_told(0)]);
     assert!(music_failure_shown(&overview), "kept for the next opening");
-    told(&state, &mut client, vec![Event::Overview { shown: 1 }]);
+    told(&state, &mut client, vec![overview_told(1)]);
     assert!(music_failure_shown(&overview), "said at the next opening");
-    told(&state, &mut client, vec![Event::Overview { shown: 0 }]);
+    told(&state, &mut client, vec![overview_told(0)]);
     assert!(!overview.launch_failure().is_visible());
-    told(&state, &mut client, vec![Event::Overview { shown: 1 }]);
+    told(&state, &mut client, vec![overview_told(1)]);
     assert!(
         !overview.launch_failure().is_visible(),
         "said once more, no more"
@@ -407,8 +410,8 @@ fn a_failure_goes_once_its_app_came_up() {
     music_clicked(&state, &overview);
     until_undrained("the failure said", || music_failure_shown(&overview));
     assert!(key_handed_on(&overview, gdk::Key::Escape));
-    told(&state, &mut client, vec![Event::Overview { shown: 0 }]);
-    told(&state, &mut client, vec![Event::Overview { shown: 1 }]);
+    told(&state, &mut client, vec![overview_told(0)]);
+    told(&state, &mut client, vec![overview_told(1)]);
     assert!(music_failure_shown(&overview));
     app.refuse(false);
     asked.borrow_mut().clear();
@@ -417,8 +420,8 @@ fn a_failure_goes_once_its_app_came_up() {
         openings(&asked) == [Request::SetOverview(false)]
     });
     assert!(!overview.launch_failure().is_visible());
-    told(&state, &mut client, vec![Event::Overview { shown: 0 }]);
-    told(&state, &mut client, vec![Event::Overview { shown: 1 }]);
+    told(&state, &mut client, vec![overview_told(0)]);
+    told(&state, &mut client, vec![overview_told(1)]);
     assert!(!overview.launch_failure().is_visible());
     overview.destroy();
 }
@@ -447,8 +450,8 @@ fn a_failure_seen_goes_with_a_launch_that_leaves() {
     });
     assert_eq!(clocks.activated().len(), 1);
     assert!(!overview.launch_failure().is_visible());
-    told(&state, &mut client, vec![Event::Overview { shown: 0 }]);
-    told(&state, &mut client, vec![Event::Overview { shown: 1 }]);
+    told(&state, &mut client, vec![overview_told(0)]);
+    told(&state, &mut client, vec![overview_told(1)]);
     assert!(!overview.launch_failure().is_visible());
     overview.destroy();
 }
@@ -474,7 +477,7 @@ fn a_kept_failure_goes_once_its_app_came_up_after_the_leaving() {
         !overview.launch_failure().is_visible()
     });
     assert_eq!(app.activated().len(), 2);
-    told(&state, &mut client, vec![Event::Overview { shown: 1 }]);
+    told(&state, &mut client, vec![overview_told(1)]);
     assert!(
         !overview.launch_failure().is_visible(),
         "gone at the next opening"
@@ -519,7 +522,7 @@ fn a_kept_failure_stays_where_another_app_came_up_after_the_leaving() {
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     drained();
     assert_eq!(clocks.activated().len(), 2);
-    told(&state, &mut client, vec![Event::Overview { shown: 1 }]);
+    told(&state, &mut client, vec![overview_told(1)]);
     assert!(music_failure_shown(&overview), "shown at the next opening");
     overview.destroy();
 }
@@ -541,10 +544,10 @@ fn a_failure_that_comes_once_the_overview_is_left_is_shown_at_the_next_opening()
     let failure = journal::awaited(Sought::Message(&SHELL_APP_NOT_STARTED));
     assert!(failure.text.contains(MUSIC), "{}", failure.text);
     until_undrained("the failure kept", || music_failure_shown(&overview));
-    told(&state, &mut client, vec![Event::Overview { shown: 1 }]);
+    told(&state, &mut client, vec![overview_told(1)]);
     assert!(music_failure_shown(&overview), "said at the next opening");
-    told(&state, &mut client, vec![Event::Overview { shown: 0 }]);
-    told(&state, &mut client, vec![Event::Overview { shown: 1 }]);
+    told(&state, &mut client, vec![overview_told(0)]);
+    told(&state, &mut client, vec![overview_told(1)]);
     assert!(!overview.launch_failure().is_visible(), "said once");
     assert_eq!(openings(&asked), [Request::SetOverview(false)]);
     overview.destroy();

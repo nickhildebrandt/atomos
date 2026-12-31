@@ -116,7 +116,8 @@ commands:
   help               this
 
 claims: suspend, power, thermal, gpu, renderer, cursor-plane, pointer-latency,
-        touchpad-latency, gestures, clicks, overview, window-switcher, files-resize,
+        touchpad-latency, gestures, clicks, overview, window-switcher,
+        workspace-switch, workspace-swipe, files-resize,
         files-resize-reference (GNOME Files, opened by its operator over the folder
         the claim lays out; --samples: their runs, given 70 s each and fifteen
         minutes besides unless --within says), typed-at-once and clicked-at-once
@@ -164,7 +165,7 @@ pub const USAGE_STATUS: u8 = crate::task::USAGE;
 pub const AGAIN: u8 = 75;
 
 /// The claims the harness asks, by the words it takes them by.
-pub const CLAIMS: [&str; 37] = [
+pub const CLAIMS: [&str; 39] = [
     "suspend",
     "power",
     "thermal",
@@ -177,6 +178,8 @@ pub const CLAIMS: [&str; 37] = [
     "clicks",
     "overview",
     "window-switcher",
+    "workspace-switch",
+    "workspace-swipe",
     "files-resize",
     "files-resize-reference",
     "typed-at-once",
@@ -289,6 +292,8 @@ pub fn acts_in_the_session(asked: &[&str]) -> bool {
             | "touchpad-latency"
             | "overview"
             | "window-switcher"
+            | "workspace-switch"
+            | "workspace-swipe"
             | "app-motion"
             | "click-after-drag"
             | "lid"]
@@ -579,7 +584,7 @@ pub enum Error {
     AppUntaken(&'static str),
     /// A claim the harness does not ask.
     #[error(
-        "no claim is called {0:?} (suspend, power, thermal, gpu, renderer, cursor-plane, pointer-latency, touchpad-latency, gestures, clicks, overview, window-switcher, files-resize, files-resize-reference, typed-at-once, clicked-at-once, app-motion, click-after-drag, lid, camera, camera-path, camera-record, sound, wifi, idle-memory, rollback, idle-lit, idle-blanked, attack-surface, app-memory, boot-authority, unlock-policy, tpm-parameters, storm, seal-opening, restore-rate or undriven-graphics)"
+        "no claim is called {0:?} (suspend, power, thermal, gpu, renderer, cursor-plane, pointer-latency, touchpad-latency, gestures, clicks, overview, window-switcher, workspace-switch, workspace-swipe, files-resize, files-resize-reference, typed-at-once, clicked-at-once, app-motion, click-after-drag, lid, camera, camera-path, camera-record, sound, wifi, idle-memory, rollback, idle-lit, idle-blanked, attack-surface, app-memory, boot-authority, unlock-policy, tpm-parameters, storm, seal-opening, restore-rate or undriven-graphics)"
     )]
     Claim(String),
     /// A topic the harness does not capture.
@@ -2074,6 +2079,24 @@ mod tests {
             )));
             assert!(
                 matches!(read_back, Ok(Task::Run(Run { claim: read, .. })) if read == claim),
+                "{claim}"
+            );
+        }
+    }
+
+    /// The workspaces' two claims, the slide by a key and the swipe of
+    /// three fingers (roadmap M22.7, rule R20.3), are asked by their words
+    /// and act in the person's session, after a quiet seat.
+    #[test]
+    fn the_workspaces_claims_are_asked_by_their_words_and_wait_for_quiet() {
+        for claim in ["workspace-switch", "workspace-swipe"] {
+            assert!(CLAIMS.contains(&claim), "{claim}");
+            assert!(super::acts_in_the_session(&[claim]), "{claim}");
+            let asked = read(&words(&format!(
+                "run --machine laptop --program /p {claim}"
+            )));
+            assert!(
+                matches!(asked, Ok(Task::Run(Run { claim: read, .. })) if read == claim),
                 "{claim}"
             );
         }

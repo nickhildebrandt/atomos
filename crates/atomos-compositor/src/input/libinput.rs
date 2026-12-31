@@ -57,6 +57,7 @@ use input::{ClickMethod, DeviceCapability, Led, Libinput, LibinputInterface, Scr
 use super::keyboard::Leds;
 use super::reader::{Opening, Source};
 use super::{Error, Event};
+use crate::desktop::Fingers;
 use crate::journal;
 use crate::logind::{self, DeviceNumber};
 
@@ -183,14 +184,30 @@ pub fn begun(time_us: i64, gesture: Gesture, fingers: i32) -> Event {
     }
 }
 
-/// A swipe's step at `time_us`: its centre moved by `dx`, `dy`, the
-/// accelerated motion Mutter tells clients.
+/// A swipe's step at `time_us`: its centre moved by `delta`, the
+/// accelerated motion Mutter tells clients, and by `fingers`, the fingers'
+/// own motion the desktop's swipes go by.
 #[must_use]
-pub const fn swiped(time_us: i64, dx: f64, dy: f64) -> Event {
+pub const fn swiped(time_us: i64, delta: (f64, f64), fingers: Fingers) -> Event {
     Event::GestureUpdate {
         time_us,
-        update: GestureUpdate::Swipe { dx, dy },
+        update: GestureUpdate::Swipe {
+            dx: delta.0,
+            dy: delta.1,
+        },
+        fingers: Some(fingers),
     }
+}
+
+/// `value` in single precision, as the desktop's swipes take a step of
+/// the fingers (`desktop::Fingers`).
+fn single(value: f64) -> f32 {
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "a step of the fingers, a few units, which single precision holds"
+    )]
+    let single = value as f32;
+    single
 }
 
 /// A pinch's step at `time_us`: its centre moved by `delta`, the fingers'
@@ -206,6 +223,7 @@ pub const fn pinched(time_us: i64, delta: (f64, f64), scale: f64, rotation: f64)
             scale,
             rotation,
         },
+        fingers: None,
     }
 }
 
@@ -441,9 +459,15 @@ fn gesture_event(event: &GestureEvent) -> Option<Event> {
     let fingers = event.finger_count();
     Some(match event {
         GestureEvent::Swipe(GestureSwipeEvent::Begin(_)) => begun(time_us, Gesture::Swipe, fingers),
-        GestureEvent::Swipe(GestureSwipeEvent::Update(step)) => {
-            swiped(time_us, step.dx(), step.dy())
-        }
+        GestureEvent::Swipe(GestureSwipeEvent::Update(step)) => swiped(
+            time_us,
+            (step.dx(), step.dy()),
+            Fingers {
+                dx: single(step.dx_unaccelerated()),
+                dy: single(step.dy_unaccelerated()),
+                natural: step.device().config_scroll_natural_scroll_enabled(),
+            },
+        ),
         GestureEvent::Swipe(GestureSwipeEvent::End(end)) => ended(time_us, end.cancelled()),
         GestureEvent::Pinch(GesturePinchEvent::Begin(_)) => begun(time_us, Gesture::Pinch, fingers),
         GestureEvent::Pinch(GesturePinchEvent::Update(step)) => pinched(
@@ -610,7 +634,7 @@ mod tests {
     fn a_gesture_s_begin_steps_and_end_are_the_desktop_s_events() {
         use atomos_wayland::seat::{Gesture, GestureUpdate};
 
-        use super::{Event, begun, ended, pinched, swiped};
+        use super::{Event, Fingers, begun, ended, pinched, swiped};
         assert_eq!(
             begun(7, Gesture::Pinch, 2),
             Event::GestureBegin {
@@ -624,11 +648,17 @@ mod tests {
             begun(7, Gesture::Hold, -1),
             Event::GestureBegin { fingers: 0, .. }
         ));
+        let fingers = Fingers {
+            dx: 1.0,
+            dy: -1.25,
+            natural: true,
+        };
         assert_eq!(
-            swiped(8, 1.5, -2.0),
+            swiped(8, (1.5, -2.0), fingers),
             Event::GestureUpdate {
                 time_us: 8,
                 update: GestureUpdate::Swipe { dx: 1.5, dy: -2.0 },
+                fingers: Some(fingers),
             }
         );
         assert_eq!(
@@ -641,6 +671,7 @@ mod tests {
                     scale: 1.25,
                     rotation: -3.0,
                 },
+                fingers: None,
             }
         );
         assert_eq!(
@@ -659,5 +690,14 @@ mod tests {
         assert!(moving.inverted && !moving.stop);
         assert!(glide(Some(0.0), false).stop);
         assert_eq!(glide(None, false), super::AxisValue::default());
+    }
+
+    #[test]
+    fn a_step_of_the_fingers_is_held_in_single_precision_as_near_as_it_goes() {
+        use super::single;
+        assert_eq!(single(-12.5), -12.5_f32);
+        // A third has no exact form in either: the nearest single.
+        assert_eq!(single(1.0 / 3.0), 1.0_f32 / 3.0);
+        assert_eq!(single(0.0), 0.0_f32);
     }
 }

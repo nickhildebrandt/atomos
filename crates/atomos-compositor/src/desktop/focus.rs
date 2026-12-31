@@ -206,9 +206,13 @@ impl Desktop {
             self.changed = Changed::Places;
             self.pointer.stale = true;
         }
+        // A window on another display than the primary shows the
+        // workspace shown, and switches none (`super::slide`).
+        self.hold_on_active(index);
         let workspace = self.windows[index].workspace;
         if workspace != self.management.workspaces.active() {
             self.management.workspaces.show(workspace);
+            self.slide_to(workspace);
             self.changed = Changed::Places;
             self.pointer.stale = true;
             // Settling renumbers workspaces, never moves a window in the

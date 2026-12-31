@@ -178,7 +178,7 @@ pub static ATOMOS_DESKTOP_SHELL_V1_INTERFACE: Interface = Interface {
         },
         MessageDesc {
             name: "overview",
-            signature: &[ArgumentType::Uint],
+            signature: &[ArgumentType::Uint, ArgumentType::Fixed],
             since: 1u32,
             is_destructor: false,
             child_interface: None,
@@ -186,7 +186,7 @@ pub static ATOMOS_DESKTOP_SHELL_V1_INTERFACE: Interface = Interface {
         },
         MessageDesc {
             name: "workspaces",
-            signature: &[ArgumentType::Uint, ArgumentType::Uint],
+            signature: &[ArgumentType::Uint, ArgumentType::Uint, ArgumentType::Fixed],
             since: 1u32,
             is_destructor: false,
             child_interface: None,

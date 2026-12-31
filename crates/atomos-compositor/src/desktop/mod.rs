@@ -64,6 +64,7 @@ mod dock;
 mod expose;
 mod focus;
 mod globals;
+mod grip;
 pub mod handover;
 mod input_method;
 mod liveness;
@@ -84,6 +85,8 @@ mod restore;
 mod sandbox;
 mod shell;
 mod single_pixel;
+mod slide;
+mod swipe;
 mod switcher;
 mod termination;
 mod transfer;
@@ -157,7 +160,7 @@ use crate::input::composition::TextComposer;
 use crate::input::keyboard::TypedBack;
 use crate::scene::Opaque;
 use crate::scene::region::Region as Covered;
-use overview::{between, close_place, miniature, scaled};
+use overview::scaled;
 use pointer::Pointer;
 
 pub use bar::BAR_AWAITED_US;
@@ -172,6 +175,8 @@ pub use popup::Popup;
 pub use reads::READ_RATE;
 pub use ready::OVERVIEW_AWAITED_US;
 pub use shell::{OutOfRange, ShellChange, ShellSurface, WindowNumber};
+pub use slide::SPACING as WORKSPACE_SPACING;
+pub use swipe::Fingers;
 pub use switcher::{POPUP_DELAY_US, POPUP_FADE_US, SwitcherView};
 pub use termination::Placing;
 pub(crate) use transition::Transition;
@@ -1220,6 +1225,8 @@ impl Desktop {
             || self.overview_moving()
             || self.switcher_fading()
             || self.handover_moving()
+            || self.slide_moving()
+            || self.grip_moving()
     }
 
     /// Where something moves ([`Self::is_animating`]), none while nothing
@@ -1274,6 +1281,7 @@ impl Desktop {
     pub fn set_frame_time(&mut self, frame: FrameTime, area: Rectangle<Logical>) {
         let at_us = frame.at_us;
         let was_moving = self.overview_moving_parts(self.management.frame_us);
+        let was_sliding = self.is_sliding();
         self.management.frame_us = at_us;
         self.start_motions(frame, area);
         if area.intersection(self.output_rect()).is_some() {
@@ -1281,12 +1289,19 @@ impl Desktop {
             self.start_overview_motion(frame);
             self.start_switcher_fade(frame);
             self.set_handover_time(frame);
+            self.start_slide(frame);
+            self.start_grip(frame);
+            self.tell_position();
+            self.tell_progress();
         }
         // The passage or the dock come to rest: what is under a pointer that
         // rested meanwhile is picked anew, the dock taking it only at rest.
         let moving = self.overview_moving_parts(at_us);
         if (was_moving.0 && !moving.0) || (was_moving.1 && !moving.1) {
             self.pointer.stale = true;
+        }
+        if was_sliding && !self.is_sliding() {
+            self.rest_slide();
         }
         self.end_captions(at_us);
     }
@@ -1539,11 +1554,14 @@ impl Desktop {
         } else {
             self.place_desktop(&mut placed);
         }
-        // The overview's component, its dock as far as it is in (`dock`);
-        // then each part, whether it is hidden, and its opacity; the close
-        // dialog is placed directly above the window it is shown over,
-        // there alone (`place_desktop`), and the protected dialog's windows
-        // are its own layer's, above all (`Desktop::placed_prompt`).
+        // The overview's component, its dock as far as it is in (`dock`)
+        // and the rest of it as far as the overview is open, which its
+        // shell is told too (`overview`'s `progress`), so that its search
+        // and its strip come and go with the passage, under the fingers
+        // too; then each part, whether it is hidden, and its opacity; the
+        // close dialog is placed directly above the window it is shown
+        // over, there alone (`place_desktop`), and the protected dialog's
+        // windows are its own layer's, above all (`Desktop::placed_prompt`).
         self.place_overview_component(&mut placed);
         for (part, hidden, opacity) in [
             (ShellSurface::Panel, self.fullscreen_shown(), 1.0),
@@ -1575,18 +1593,63 @@ impl Desktop {
                 self.place_with_popups(window, opacity, &mut placed);
             }
         }
+        if progress > 0.0 {
+            // A window dragged in the overview, above all of it.
+            self.place_dragged(&mut placed);
+        }
         placed
     }
 
     /// The applications' windows of the workspace shown, as stacked, and
-    /// the place a dragged window would go beneath it.
+    /// the place a dragged window would go beneath it. While the desktop
+    /// slides between workspaces (`slide`), the primary display shows each
+    /// workspace it passes where the slide puts it, its background beneath
+    /// its windows and the overview's colour between them; the windows on
+    /// the other displays, and a window carried along, stay where they are.
     fn place_desktop(&self, placed: &mut Vec<Placed>) {
         let active = self.management.workspaces.active();
+        if !self.is_sliding() {
+            self.place_workspace(active, placed, |_| true);
+            return;
+        }
+        let display = self.output_rect();
+        let carried = self.carried();
+        let primary = |window: &Window| {
+            carried != Some(&window.toplevel.wl_surface().id()) && self.is_on_primary(window)
+        };
+        placed.push(Placed::Fill {
+            rect: display,
+            colour: BACKDROP,
+        });
+        for (number, dx) in self.shown_bands() {
+            let mut band = vec![Placed::Fill {
+                rect: display,
+                colour: crate::paint::BACKGROUND,
+            }];
+            self.place_workspace(number, &mut band, primary);
+            placed.extend(
+                band.into_iter()
+                    .filter_map(|drawn| drawn.shifted(dx, display)),
+            );
+        }
+        self.place_workspace(active, placed, |window| !primary(window));
+    }
+
+    /// The applications' windows of the workspace numbered `number` that
+    /// `which` takes, as stacked, each with its popups and its dimming
+    /// while its client does not answer, and the place a dragged window
+    /// would go beneath it.
+    fn place_workspace(
+        &self,
+        number: usize,
+        placed: &mut Vec<Placed>,
+        which: impl Fn(&Window) -> bool,
+    ) {
         let moving = self.moving_window();
         for window in self
             .windows
             .iter()
-            .filter(|window| window.is_shown_on(active))
+            .filter(|window| window.is_shown_on(number) && which(window))
         {
             if moving.as_ref() == Some(&window.toplevel.wl_surface().id()) {
                 self.place_snap(placed);
@@ -1596,6 +1659,21 @@ impl Desktop {
                 self.place_unanswered(window, placed);
             }
         }
+    }
+
+    /// Whether `window` lies on the primary display, whose workspaces
+    /// slide: the display its middle is on, or nearest to, is the primary
+    /// -- so that with one display every window placed does, partly off
+    /// it too. A window placed nowhere does not.
+    pub(super) fn is_on_primary(&self, window: &Window) -> bool {
+        window.location.is_some_and(|at| {
+            let size = self.geometry(window.toplevel.wl_surface()).size;
+            let middle = (
+                f64::from(at.x) + f64::from(size.width) / 2.0,
+                f64::from(at.y) + f64::from(size.height) / 2.0,
+            );
+            self.area_at(middle) == self.output_rect()
+        })
     }
 
     /// `window` and its popups, at `opacity`.
@@ -1655,144 +1733,6 @@ impl Desktop {
             colour: translucent(ACCENT, 0.5),
         });
         placed.extend(border(rect, 1, ACCENT));
-    }
-
-    /// The overview at `progress`: its colour, the workspace shown with its
-    /// windows moving to their slots, and the strip of workspaces.
-    fn place_overview(&self, progress: f64, placed: &mut Vec<Placed>) {
-        let output = self.output_rect();
-        placed.push(Placed::Fill {
-            rect: output,
-            colour: translucent(BACKDROP, progress),
-        });
-        // The workspace grows from the work area, as gnome-shell's from its
-        // box in the hidden state (`_computeWorkspacesBoxForState`).
-        let card = between(self.work_area(), self.overview_card(), progress);
-        placed.push(Placed::Fill {
-            rect: card,
-            colour: crate::paint::BACKGROUND,
-        });
-        let active = self.management.workspaces.active();
-        let highlighted = self.management.overview.highlighted.as_ref();
-        let is_highlighted =
-            |window: &&Window| highlighted == Some(&window.toplevel.wl_surface().id());
-        // The window highlighted is drawn above its neighbours, as
-        // gnome-shell raises a preview showing its overlay.
-        let windows = self
-            .windows
-            .iter()
-            .filter(|window| window.part.is_none() && window.workspace == active)
-            .filter(|window| !is_highlighted(window))
-            .chain(
-                self.windows
-                    .iter()
-                    .filter(|window| window.part.is_none() && window.workspace == active)
-                    .filter(is_highlighted),
-            )
-            .filter_map(|window| Some((window, window.location?)));
-        for (window, at) in windows {
-            let root = window.toplevel.wl_surface();
-            let into = self.overview_place(window, at, progress);
-            let opacity = self.overview_opacity(&root.id());
-            if opacity <= 0.0 {
-                // Faded out, asked to close: nothing of it is drawn.
-                continue;
-            }
-            placed.push(Placed::Surface {
-                root: root.clone(),
-                at,
-                clip: None,
-                shadow: false,
-                into: Some(into),
-                opacity,
-            });
-            // Its icon, with it, grown as far as the overview is open.
-            if let Some((icon, place)) = self.caption_icon(&root.id(), into, progress) {
-                placed.push(Placed::Surface {
-                    root: icon,
-                    at: place.location,
-                    clip: None,
-                    shadow: false,
-                    into: Some(place),
-                    opacity,
-                });
-            }
-            let overlay = self.lift_of(&root.id()).1;
-            if overlay > 0.0 {
-                // Its close button fades in as it lifts.
-                placed.push(Placed::Close {
-                    of: root.clone(),
-                    place: close_place(into),
-                    hovered: self.management.overview.on_close && highlighted == Some(&root.id()),
-                    opacity: overlay,
-                });
-            }
-        }
-        if progress < 1.0 {
-            return;
-        }
-        for (index, thumbnail) in self.thumbnails().into_iter().enumerate() {
-            // A workspace shows the background, as the desktop does.
-            placed.push(Placed::Fill {
-                rect: thumbnail,
-                colour: crate::paint::BACKGROUND,
-            });
-            let shown = self
-                .windows
-                .iter()
-                .filter(|window| window.is_shown_on(index))
-                .filter_map(|window| Some((window, window.location?)));
-            for (window, at) in shown {
-                let root = window.toplevel.wl_surface();
-                let real = Rectangle::new(at, self.geometry(root).size);
-                placed.push(Placed::Surface {
-                    root: root.clone(),
-                    at,
-                    clip: Some(thumbnail),
-                    shadow: false,
-                    into: Some(miniature(real, output, thumbnail)),
-                    opacity: 1.0,
-                });
-            }
-            if index == active {
-                placed.extend(border(thumbnail, overview::INDICATOR_WIDTH, ACCENT));
-            }
-        }
-    }
-
-    /// The title of the overview's window highlighted -- or of the one
-    /// settling after it, while its close button still fades -- above the
-    /// overview's, the top bar's and the dock's surfaces, fading with its
-    /// close button.
-    fn place_overview_titles(&self, progress: f64, placed: &mut Vec<Placed>) {
-        let active = self.management.workspaces.active();
-        for window in self
-            .windows
-            .iter()
-            .filter(|window| window.part.is_none() && window.workspace == active)
-        {
-            let root = window.toplevel.wl_surface();
-            let id = root.id();
-            let overlay = self.lift_of(&id).1;
-            let opacity = overlay * self.overview_opacity(&id);
-            let Some(at) = window.location else {
-                continue;
-            };
-            if opacity <= 0.0 {
-                continue;
-            }
-            let into = self.overview_place(window, at, progress);
-            if let Some((title, place)) = self.caption_title(&id, into) {
-                placed.push(Placed::Surface {
-                    root: title,
-                    at: place.location,
-                    clip: None,
-                    shadow: false,
-                    into: Some(place),
-                    opacity,
-                });
-            }
-        }
     }
 
     /// Every surface and colour to draw on `area` of the logical space --

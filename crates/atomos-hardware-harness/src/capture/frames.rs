@@ -34,7 +34,9 @@ use crate::claims::animation::{self, Animation, Desktop};
 use crate::claims::latency as latency_claim;
 use crate::claims::motion::{self, Manager, Restarting};
 use crate::command::Settings;
-use crate::injection::{self, Blanks, Device, Drive, Hardware, Pointing, Recording, Typing};
+use crate::injection::{
+    self, Blanks, Device, Drive, Hardware, Pointing, Recording, Timing, Touching, Typing,
+};
 use crate::input::Uinput;
 use crate::machine::Machine;
 use crate::pace::Wall;
@@ -82,6 +84,16 @@ impl<D: Pointing> Pointing for Kept<D> {
     }
 }
 
+impl<D: Touching> Touching for Kept<D> {
+    fn attach_touchpad(&mut self) -> Result<String, injection::Error> {
+        self.drive.attach_touchpad()
+    }
+
+    fn touch(&mut self, events: &[atomos_syscall::uinput::Event]) -> Result<(), injection::Error> {
+        self.drive.touch(events)
+    }
+}
+
 impl<D: Typing> Typing for Kept<D> {
     fn attach_keyboard(&mut self) -> Result<String, injection::Error> {
         self.drive.attach_keyboard()
@@ -108,6 +120,20 @@ impl<D: Recording> Recording for Kept<D> {
     }
 }
 
+impl<D: Timing> Timing for Kept<D> {
+    fn so_far(&mut self) -> Result<String, injection::Error> {
+        self.drive.so_far()
+    }
+
+    fn monotonic_ns(&mut self) -> Result<i64, injection::Error> {
+        self.drive.monotonic_ns()
+    }
+
+    fn wait_until(&mut self, at_ns: i64) -> Result<(), injection::Error> {
+        self.drive.wait_until(at_ns)
+    }
+}
+
 /// The frames captured on the machine.
 #[must_use]
 pub fn captured(machine: &Machine, settings: &Settings) -> Captured {
@@ -125,7 +151,7 @@ pub fn captured(machine: &Machine, settings: &Settings) -> Captured {
 /// The five claims asked through `drive`, their phases drawn from `fill`,
 /// the animations' of `desktop` where the claims know it, the apps started
 /// anew by `manager`: what the capture holds of each.
-pub fn measured<D: Pointing + Typing + Recording>(
+pub fn measured<D: Pointing + Typing + Touching + Timing>(
     drive: &mut Kept<D>,
     settings: &Settings,
     desktop: Result<&Desktop, &animation::Error>,
@@ -213,7 +239,9 @@ mod tests {
     use crate::claims::animation::ATOMOS;
     use crate::claims::motion::{APPS, Restarting};
     use crate::command::Settings;
-    use crate::injection::{self, Blanks, Device, Drive, Pointing, Recording, Typing};
+    use crate::injection::{
+        self, Blanks, Device, Drive, Pointing, Recording, Timing, Touching, Typing,
+    };
 
     /// The person's apps, none of which is on the machine: every call
     /// noted.
@@ -256,6 +284,38 @@ mod tests {
         }
     }
 
+    impl Touching for Scripted {
+        fn attach_touchpad(&mut self) -> Result<String, injection::Error> {
+            self.asked.push("attach touchpad".to_owned());
+            Ok("/dev/input/event32".to_owned())
+        }
+
+        fn touch(
+            &mut self,
+            events: &[atomos_syscall::uinput::Event],
+        ) -> Result<(), injection::Error> {
+            self.asked.push(format!("touch {}", events.len()));
+            Ok(())
+        }
+    }
+
+    /// The touchpad's acts reach the drive kept: the capture's drive is
+    /// every claim's that plays a touchpad too.
+    #[test]
+    fn a_kept_drive_plays_the_touchpad_through() {
+        let mut drive = Kept::new(Scripted {
+            traces: Vec::new(),
+            keyboards_refused: 0,
+            asked: Vec::new(),
+        });
+        assert_eq!(
+            drive.attach_touchpad().ok().as_deref(),
+            Some("/dev/input/event32")
+        );
+        assert!(drive.touch(&crate::input::fingers_up(3)).is_ok());
+        assert_eq!(drive.drive.asked, ["attach touchpad", "touch 8"]);
+    }
+
     impl Typing for Scripted {
         fn attach_keyboard(&mut self) -> Result<String, injection::Error> {
             self.asked.push("attach keyboard".to_owned());
@@ -287,6 +347,38 @@ mod tests {
             }
             Ok(self.traces.remove(0))
         }
+    }
+
+    impl Timing for Scripted {
+        fn so_far(&mut self) -> Result<String, injection::Error> {
+            self.asked.push("so far".to_owned());
+            Ok(idle())
+        }
+
+        fn monotonic_ns(&mut self) -> Result<i64, injection::Error> {
+            self.asked.push("monotonic".to_owned());
+            Ok(7)
+        }
+
+        fn wait_until(&mut self, at_ns: i64) -> Result<(), injection::Error> {
+            self.asked.push(format!("until {at_ns}"));
+            Ok(())
+        }
+    }
+
+    /// The display's timing reaches the drive kept: the capture's drive is
+    /// every claim's that times its steps by the blanks too.
+    #[test]
+    fn a_kept_drive_times_by_the_drive_it_keeps() {
+        let mut drive = Kept::new(Scripted {
+            traces: Vec::new(),
+            keyboards_refused: 0,
+            asked: Vec::new(),
+        });
+        assert_eq!(drive.so_far().ok(), Some(idle()));
+        assert_eq!(drive.monotonic_ns().ok(), Some(7));
+        assert!(drive.wait_until(9).is_ok());
+        assert_eq!(drive.drive.asked, ["so far", "monotonic", "until 9"]);
     }
 
     /// A trace of an idle display: the start, blanks, the stop.

@@ -966,6 +966,12 @@ impl Desktop {
     /// The passage starts towards `shown` with the next frame drawn, from
     /// where the last one showed it.
     fn start_passage(&mut self, shown: bool) {
+        // Held by a swipe's fingers, the passage is where they put it, and
+        // goes on where they let it go (`super::slide`).
+        if self.fingers_hold(super::swipe::Axis::Along) {
+            self.changed = Changed::Places;
+            return;
+        }
         let passage_us = self.animated(ANIMATION_US);
         let at_us = self.management.frame_us;
         self.management

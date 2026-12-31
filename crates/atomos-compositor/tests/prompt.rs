@@ -894,6 +894,56 @@ fn the_pointer_is_the_compositor_s_own_while_a_question_shows_and_a_cursor_is_he
     );
 }
 
+/// Verifies: R18.6, M22.7. Technique: state transition.
+///
+/// Three fingers across beneath a question shown move the desktop to no
+/// other workspace: the swipe, begun beneath it, ends at its first step,
+/// cancelled, the desktop where it was.
+#[test]
+fn three_fingers_across_beneath_a_question_move_no_workspace() {
+    use atomos_compositor::desktop::Fingers;
+    use atomos_wayland::seat::{Gesture, GestureUpdate};
+
+    let mut world = World::new(60_000);
+    let _seat = world.seat();
+    // A window on the first workspace, and the empty one after it.
+    let _app = world.shown(100, 80, GREEN);
+    let mut daemon = Daemon::attended(&mut world);
+    let stream = daemon.open(&mut world, "q1");
+    let (_dialog, _window) = question(&mut world, stream);
+    world.pump();
+    assert!(world.session.desktop().is_prompting());
+    let start_us = world.now_us();
+    world.input(Event::GestureBegin {
+        time_us: start_us,
+        gesture: Gesture::Swipe,
+        fingers: 3,
+    });
+    for (step, dx) in [-16.0_f32, -200.0].into_iter().enumerate() {
+        let step = i64::try_from(step).expect("a step");
+        world.input(Event::GestureUpdate {
+            time_us: start_us + (step + 1) * 10_000,
+            update: GestureUpdate::Swipe {
+                dx: f64::from(dx),
+                dy: 0.0,
+            },
+            fingers: Some(Fingers {
+                dx,
+                dy: 0.0,
+                natural: true,
+            }),
+        });
+    }
+    assert!(!world.session.desktop().is_sliding());
+    assert!(world.session.desktop().workspace_position().abs() < f64::EPSILON);
+    world.input(Event::GestureEnd {
+        time_us: start_us + 40_000,
+        cancelled: false,
+    });
+    assert_eq!(world.session.desktop().workspaces().active(), 0);
+    assert!(!world.session.desktop().is_sliding());
+}
+
 /// Verifies: M22.373. Technique: state-transition. Oracle: the brief --
 /// a lock of the pointer ends at a question, as the keyboard's focus and
 /// the pointer are the question's alone (promptlayer's rule).

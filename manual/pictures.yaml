@@ -49,6 +49,10 @@ pictures:
     source: crates/atomos-shell/tests/golden/overview-search/window.png
     alt: "The overview searched for cl, as the shell draws it: the search entry holds cl, Clocks is the one result below it, and the dock lies at the bottom."
     caption: "Typing narrows the results to the apps whose names match, and Enter starts the first, here Clocks. The picture shows the shell's layer alone: on the screen, the dock has slid out below while you search."
+  - id: shell-workspaces-under-the-fingers
+    source: crates/atomos-compositor/tests/golden/windows/workspaces-under-the-fingers.png
+    alt: "The desktop held between two workspaces: the first slid left, its red window at the left edge, a dark gap, then the second one coming in."
+    caption: "Three fingers moved left on a touchpad hold the desktop where they put it; let go past half way, it goes on to the next workspace, and before, it goes back."
   - id: shell-switcher
     source: crates/atomos-shell/tests/golden/switcher/window.png
     alt: "The window switcher: the icons of Music, Clocks and Files in a row, each named below it, Clocks highlighted."

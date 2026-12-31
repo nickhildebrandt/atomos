@@ -29,10 +29,10 @@
 //! fingers it has, and keeps that route to its end: a swipe of three
 //! fingers or more on the desktop, unlocked, is the desktop's own, as
 //! gnome-shell's `TouchpadSwipeGesture` takes it in the modes it allows it
-//! in, and reaches no client -- the workspace and overview swipes of roadmap
-//! M22.7 are to act on it, and until they are built it moves nothing --;
-//! every other swipe, every pinch and every hold goes to the surface under
-//! the pointer ([`is_desktop_gesture`]).
+//! in, and reaches no client -- across it moves between the workspaces,
+//! along between the desktop and the overview, under the fingers (roadmap
+//! M22.7; `desktop::Fingers`) --; every other swipe, every pinch and every
+//! hold goes to the surface under the pointer ([`is_desktop_gesture`]).
 
 pub mod bindings;
 pub mod capabilities;
@@ -55,7 +55,7 @@ use atomos_wayland_server::ObjectId;
 use atomos_wayland_server::Resource as _;
 use xkbcommon::xkb;
 
-use crate::desktop::{Desktop, Direction, Ground, Mode, SwitcherView, Workspaces};
+use crate::desktop::{Desktop, Direction, Fingers, Ground, Mode, SwitcherView, Workspaces};
 use bindings::{
     ABOVE_TAB, Action, Keys, WindowAction, WorkspaceTarget, binding, greeter_binding, kiosk_binding,
 };
@@ -132,6 +132,9 @@ pub enum Event {
         time_us: i64,
         /// Its step.
         update: GestureUpdate,
+        /// A swipe's fingers' own motion, as the desktop's swipes read it
+        /// (`desktop::Fingers`); none for a pinch.
+        fingers: Option<Fingers>,
     },
     /// The gesture under way ended: its fingers lifted, or cancelled where
     /// they did something else instead.
@@ -448,20 +451,29 @@ impl Input {
             } => {
                 self.gesture_taken =
                     is_desktop_gesture(gesture, fingers, self.keys, desktop.is_locked());
-                // The desktop's own reaches no client. What acts on it is
-                // the workspace and overview swipes of roadmap M22.7, not
-                // built yet: until then such a swipe moves nothing.
-                if !self.gesture_taken {
+                // The desktop's own reaches no client: it moves between
+                // the workspaces, and between the desktop and the overview.
+                if self.gesture_taken {
+                    desktop.swipe_begin();
+                } else {
                     desktop.gesture_begin(milliseconds(time_us), gesture, fingers);
                 }
             }
-            Event::GestureUpdate { time_us, update } => {
+            Event::GestureUpdate {
+                time_us,
+                update,
+                fingers,
+            } => {
                 if !self.gesture_taken {
                     desktop.gesture_update(milliseconds(time_us), update);
+                } else if let Some(fingers) = fingers {
+                    desktop.swipe_update(time_us, fingers);
                 }
             }
             Event::GestureEnd { time_us, cancelled } => {
-                if !std::mem::take(&mut self.gesture_taken) {
+                if std::mem::take(&mut self.gesture_taken) {
+                    desktop.swipe_end(time_us, cancelled);
+                } else {
                     desktop.gesture_end(milliseconds(time_us), cancelled);
                 }
             }

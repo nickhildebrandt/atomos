@@ -525,6 +525,189 @@ fn a_window_opens_on_the_monitor_the_pointer_is_on() {
     assert_eq!(world.told.bounds, Some((320, 240)));
 }
 
+/// The workspaces are the primary monitor's alone: a window on the
+/// second shows whichever workspace is shown, there and in what the shell
+/// is told, while the primary's windows stay on theirs.
+///
+/// Verifies: M22.7. Technique: state transition. Oracle: GNOME's present
+/// default, `workspaces-only-on-primary` (gnome-shell 51.0
+/// `data/00_org.gnome.shell.gschema.override:5`).
+#[test]
+fn a_window_on_the_second_monitor_shows_on_every_workspace() {
+    let mut world = pair();
+    world.point(100.0, 100.0);
+    let _left = world.shown(40, 30, 0xffff_0000);
+    world.point(480.0, 100.0);
+    let _right = world.shown(40, 30, 0xff00_00ff);
+    let workspace_of =
+        |world: &World<Pair>, index: usize| world.session.desktop().windows()[index].workspace;
+    let workspaces = |world: &World<Pair>| {
+        let workspaces = world.session.desktop().workspaces();
+        (workspaces.count(), workspaces.active())
+    };
+    world.session.desktop_mut().show_workspace(1);
+    common::desktop::settled(&mut world);
+    assert_eq!((workspace_of(&world, 0), workspace_of(&world, 1)), (0, 1));
+    // The second monitor's window holds no workspace: the one shown is
+    // as empty as before, and no new one follows it.
+    assert_eq!(workspaces(&world), (2, 1));
+    world.session.desktop_mut().show_workspace(0);
+    common::desktop::settled(&mut world);
+    assert_eq!((workspace_of(&world, 0), workspace_of(&world, 1)), (0, 0));
+    assert_eq!(workspaces(&world), (2, 0));
+}
+
+/// The desktop's window of the surface numbered `protocol_id`.
+fn window_of_surface(world: &World<Pair>, protocol_id: u32) -> &atomos_compositor::desktop::Window {
+    use atomos_wayland_server::Resource as _;
+    world
+        .session
+        .desktop()
+        .windows()
+        .iter()
+        .find(|window| window.toplevel.wl_surface().id().protocol_id() == protocol_id)
+        .expect("the window of the surface")
+}
+
+/// A window given back on the second monitor, kept on a workspace the
+/// primary does not show, shows the one shown there and switches none as
+/// it takes the focus; moved to another workspace by the shell, it stays
+/// shown; moved by the person and followed, it is shown with the
+/// workspace it was moved to. The workspaces are the primary's alone
+/// (`workspaces-only-on-primary`, as above).
+#[test]
+fn a_window_given_back_or_moved_on_the_second_monitor_shows_the_workspace_shown() {
+    use atomos_compositor::restoration::{Arrangement, Display, Identity, Layout, Record};
+    use atomos_wayland_protocols::xdg_shell::client::xdg_wm_base;
+    use atomos_wayland_server::Resource as _;
+    use wayland_client::protocol::wl_compositor;
+
+    let mut world = pair();
+    let workspaces = |world: &World<Pair>| {
+        let workspaces = world.session.desktop().workspaces();
+        (workspaces.count(), workspaces.active())
+    };
+    // The primary's first two workspaces hold a window each: three.
+    world.point(100.0, 100.0);
+    let _first = world.shown(40, 30, 0xffff_0000);
+    let _second = world.shown(40, 30, 0xff00_ff00);
+    let second = world.session.desktop().windows()[1]
+        .toplevel
+        .wl_surface()
+        .id();
+    world.session.desktop_mut().carry_to_workspace(&second, 1);
+    world.session.desktop_mut().show_workspace(0);
+    common::desktop::settled(&mut world);
+    assert_eq!(workspaces(&world), (3, 0));
+    let notes = Identity::application("org.example.Notes", None).expect("an identity");
+    let mut record = Record::default();
+    let on_the_right = Layout {
+        display: Display {
+            connector: "RIGHT-1".to_owned(),
+            make: "atomos".to_owned(),
+            model: atomos_compositor::headless::NAME.to_owned(),
+        },
+        x: 30,
+        y: 20,
+        width: 100,
+        height: 80,
+        arrangement: Arrangement::Floating,
+        fullscreen: false,
+        workspace: 2,
+    };
+    assert!(record.keep(&notes, 0, on_the_right));
+    world.session.desktop_mut().restore_from(record);
+    let compositor: wl_compositor::WlCompositor = world.bind(
+        "wl_compositor",
+        atomos_wayland::compositor::COMPOSITOR_VERSION,
+    );
+    let wm_base: xdg_wm_base::XdgWmBase = world.bind("xdg_wm_base", 6);
+    let handle = world.handle();
+    let surface = compositor.create_surface(&handle, ());
+    let xdg_surface = wm_base.get_xdg_surface(&surface, &handle, ());
+    let toplevel = xdg_surface.get_toplevel(&handle, ());
+    toplevel.set_app_id(common::wire("org.example.Notes"));
+    world.told.configure = None;
+    surface.commit();
+    world.until(|told| told.configure.is_some(), "the first configure");
+    let serial = world.told.configure.take().expect("a serial");
+    xdg_surface.ack_configure(serial);
+    world.show(&surface, 100, 80, 0xff00_00ff);
+    common::desktop::settled(&mut world);
+    let protocol_id = id(&surface);
+    assert!(
+        window_of_surface(&world, protocol_id)
+            .location
+            .is_some_and(|at| at.x >= 320)
+    );
+    assert_eq!(window_of_surface(&world, protocol_id).workspace, 0);
+    assert_eq!(workspaces(&world), (3, 0));
+    // Moved by the shell to the second workspace: it shows the first still.
+    let (number, right) = (
+        window_of_surface(&world, protocol_id).number,
+        window_of_surface(&world, protocol_id)
+            .toplevel
+            .wl_surface()
+            .id(),
+    );
+    world
+        .session
+        .desktop_mut()
+        .move_window_to_workspace(number, 1)
+        .expect("a workspace there is");
+    common::desktop::settled(&mut world);
+    assert_eq!(window_of_surface(&world, protocol_id).workspace, 0);
+    assert_eq!(workspaces(&world), (3, 0));
+    // Moved by the person, followed: the second shown, and it with it.
+    world.session.desktop_mut().carry_to_workspace(&right, 1);
+    common::desktop::settled(&mut world);
+    assert_eq!(workspaces(&world), (3, 1));
+    assert_eq!(window_of_surface(&world, protocol_id).workspace, 1);
+}
+
+/// A window of the second monitor, dragged in the overview onto a
+/// workspace of the strip, goes there on the primary, whose workspaces
+/// they are: left on the second monitor it would show on every one.
+///
+/// Verifies: M22.7. Technique: state transition. Oracle: gnome-shell 51.0
+/// `ThumbnailsBox.acceptDrop`, `moveWindowToMonitorAndWorkspace`.
+#[test]
+fn a_window_of_the_second_monitor_dragged_onto_a_workspace_goes_there_on_the_primary() {
+    use atomos_wayland_server::Resource as _;
+
+    let mut world = pair();
+    world.point(100.0, 100.0);
+    let _left = world.shown(40, 30, 0xffff_0000);
+    world.point(480.0, 100.0);
+    let right = world.shown(40, 30, 0xff00_00ff);
+    let protocol_id = id(&right.surface);
+    let thumbnails = common::desktop::overview_with_a_strip(&mut world);
+    assert_eq!(thumbnails.len(), 2);
+    let window = window_of_surface(&world, protocol_id)
+        .toplevel
+        .wl_surface()
+        .id();
+    let slot = world
+        .session
+        .desktop()
+        .overview_slot(&window)
+        .expect("a slot on the primary");
+    let (x, y) = common::desktop::middle(slot);
+    world.point(x, y);
+    world.button(BTN_LEFT, true);
+    let (x, y) = common::desktop::middle(thumbnails[1]);
+    world.point(x, y);
+    assert!(world.session.desktop().is_window_dragged());
+    world.button(BTN_LEFT, false);
+    let moved = window_of_surface(&world, protocol_id);
+    assert_eq!(moved.workspace, 1);
+    assert!(
+        moved.location.is_some_and(|at| at.x + 40 <= 320),
+        "{:?}",
+        moved.location
+    );
+}
+
 /// A window shown on the second monitor, lit, is seen there though the
 /// primary shows nothing of it: never hidden, never suspended.
 #[test]
