@@ -43,6 +43,7 @@ use std::ffi::OsString;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
+use atomos_interface_name::InterfaceName;
 use atomos_output::Output;
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::jobserver;
@@ -378,8 +379,9 @@ fn entered(conditions: &Conditions) -> Result<(), Error> {
         // Any socket of the namespace asks for its cards; one bound to no
         // address, as the loopback has none while it is down.
         let socket = std::net::UdpSocket::bind("0.0.0.0:0").map_err(Error::Socket)?;
-        let flags = interface_flags(&socket, "lo").map_err(Error::Flags)?;
-        set_interface_flags(&socket, "lo", flags | InterfaceFlags::UP).map_err(Error::Up)?;
+        let loopback = InterfaceName::LOOPBACK;
+        let flags = interface_flags(&socket, &loopback).map_err(Error::Flags)?;
+        set_interface_flags(&socket, &loopback, flags | InterfaceFlags::UP).map_err(Error::Up)?;
     }
     // Last, so that nothing set above hands on what it opened either.
     close_on_exec_from(3).map_err(Error::Inherited)

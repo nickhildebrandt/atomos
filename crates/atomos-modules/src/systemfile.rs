@@ -441,6 +441,31 @@ pub fn replace(rootfs: &mut Rootfs, link: &SystemLink) -> Result<(), Error> {
         .map_err(|source| Error::tree(ID, format!("linking {}", link.path), source))
 }
 
+/// The interface `name` names, read as the program a file of settings is
+/// for reads it, by the one reader of a network card's name (M3.388):
+/// `what` it is, said where it names none.
+///
+/// # Errors
+///
+/// [`Error::Unsupported`] of `module` where `name` is no interface's: a
+/// mistake of the project's assembly, whose networks', links' and tunnels'
+/// names are their interfaces'.
+pub(crate) fn interface(
+    module: ModuleId,
+    name: &str,
+    what: &str,
+) -> Result<atomos_interface_name::InterfaceName, Error> {
+    atomos_interface_name::InterfaceName::read(name.as_bytes()).map_err(|refused| {
+        Error::Unsupported {
+            module,
+            problem: format!(
+                "{name:?}, {what}, is no interface's name: {}",
+                atomos_error::said(&refused)
+            ),
+        }
+    })
+}
+
 /// What `module` says of a file of settings it cannot write, as a
 /// conversion of the writer's error, the value no line of it holds
 /// (decision 0367): a configuration its check let through that the file

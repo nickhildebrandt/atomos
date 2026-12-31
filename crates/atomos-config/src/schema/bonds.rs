@@ -210,6 +210,7 @@ pub(super) fn validate(path: &str, bonds: &[Bond]) -> Result<(), Error> {
             "becomes an interface's name, and a network's `socket` names the bond by it",
         )?;
         super::units::not_a_pod_s(path, "bonds.name", &bond.name)?;
+        super::units::an_interface_s(path, "bonds.name", &bond.name)?;
         if seen.contains(&name.as_str()) {
             return Err(invalid(
                 path,

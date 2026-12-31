@@ -155,6 +155,12 @@ fn a_bond_is_named_once_and_bundles_sockets() {
             "bonds.name",
             "as a pod's interface's name does",
         ),
+        // A word the kernel keeps for every interface's settings (M3.388).
+        (
+            "bonds:\n  - name: all\n    mode: lacp\n    sockets: [a4:bb:6d:00:1f:01, a4:bb:6d:00:1f:02]\n",
+            "bonds.name",
+            "`all` is no interface's name",
+        ),
     ] {
         let invalid = expect_invalid(bonds);
         assert_eq!(invalid.field, field, "{bonds}");

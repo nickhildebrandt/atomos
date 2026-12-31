@@ -13,6 +13,7 @@ use std::os::fd::{AsFd, OwnedFd};
 use std::os::unix::net::UnixStream;
 use std::time::{Duration, Instant};
 
+use atomos_interface_name::InterfaceName;
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::process::Pid;
 
@@ -363,10 +364,6 @@ pub fn set_socket_broadcast(socket: impl AsFd, broadcast: bool) -> Result<(), Er
     )
 }
 
-/// The longest name of a network card, its NUL not counted: `IFNAMSIZ`
-/// less one.
-const LONGEST_CARD_NAME: usize = 15;
-
 /// `setsockopt(SO_BINDTODEVICE)`: the socket bound to the network card
 /// named `card` -- an IP socket hears only what arrives by that card, and
 /// what it sends leaves by it, whatever the routes say -- or, for `None`,
@@ -374,29 +371,21 @@ const LONGEST_CARD_NAME: usize = 15;
 /// and keeps its index. A packet socket's receive does not heed it: a
 /// packet socket is bound to its card by [`packet_socket`](super::packet_socket).
 ///
-/// A name the kernel would cut short to its fifteen bytes, and so read as
-/// another card's, is refused before the call, as is one with a NUL.
-///
 /// # Errors
 ///
-/// [`Errno::NODEV`] for a name no card can have -- none, 16 bytes or more,
-/// or with a NUL -- and for one no card of the socket's network namespace
+/// [`Errno::NODEV`] for a name no card of the socket's network namespace
 /// has; [`Errno::PERM`] where the socket is bound to a card already and
 /// the caller lacks `CAP_NET_RAW` in that namespace.
-pub fn set_socket_bindtodevice(socket: impl AsFd, card: Option<&str>) -> Result<(), Errno> {
+pub fn set_socket_bindtodevice(
+    socket: impl AsFd,
+    card: Option<&InterfaceName>,
+) -> Result<(), Errno> {
     // No name at all is what the kernel reads as no card.
-    let name = match card {
-        None => &[][..],
-        Some(name) if name.is_empty() || name.len() > LONGEST_CARD_NAME || name.contains('\0') => {
-            return Err(Errno::NODEV);
-        }
-        Some(name) => name.as_bytes(),
-    };
     raw::net::setsockopt_bytes(
         socket.as_fd(),
         libc::SOL_SOCKET,
         libc::SO_BINDTODEVICE,
-        name,
+        card.map_or(&[][..], InterfaceName::as_bytes),
     )
 }
 
@@ -882,6 +871,7 @@ mod tests {
     use std::os::unix::net::UnixStream;
     use std::time::Duration;
 
+    use atomos_interface_name::InterfaceName;
     use atomos_syscall_process::Errno;
 
     use super::Timeout;
@@ -1277,23 +1267,17 @@ mod tests {
         .expect("read back")
     }
 
-    /// Verifies: REQ-SYSCALL-1. Technique: partition. Oracle: observation.
+    /// Verifies: REQ-SYSCALL-1, REQ-NET-871. Technique: partition.
+    /// Oracle: observation.
     #[test]
-    fn a_name_no_card_has_is_refused_before_the_kernel_is_asked() {
+    fn a_socket_is_bound_to_the_card_named_and_to_none_no_card_has() {
         let socket =
             crate::net::socket(AddressFamily::INET, SocketType::DGRAM, None).expect("made");
-        for (name, why) in [
-            ("", "no name"),
-            ("l\0o", "a NUL"),
-            ("abcdefghijklmnop", "sixteen bytes"),
-            ("atomos-none", "no such card"),
-        ] {
-            assert_eq!(
-                super::set_socket_bindtodevice(&socket, Some(name)),
-                Err(Errno::NODEV),
-                "{why}"
-            );
-        }
+        let none = InterfaceName::read(b"atomos-none").expect("a name");
+        assert_eq!(
+            super::set_socket_bindtodevice(&socket, Some(&none)),
+            Err(Errno::NODEV),
+        );
         assert_eq!(bound_index(&socket), 0, "no refused name bound the socket");
         // A first binding needs no privilege (Linux 5.7), read back as the
         // card's index. That a second binding, or none, needs CAP_NET_RAW
@@ -1302,13 +1286,13 @@ mod tests {
         let loopback =
             crate::net::socket(AddressFamily::INET, SocketType::DGRAM, None).expect("made");
         assert_eq!(
-            super::set_socket_bindtodevice(&loopback, Some("lo")),
+            super::set_socket_bindtodevice(&loopback, Some(&InterfaceName::LOOPBACK)),
             Ok(())
         );
         assert_eq!(bound_index(&loopback), 1);
         let pipe = std::io::pipe().expect("a pipe").0;
         assert_eq!(
-            super::set_socket_bindtodevice(&pipe, Some("lo")),
+            super::set_socket_bindtodevice(&pipe, Some(&InterfaceName::LOOPBACK)),
             Err(Errno::NOTSOCK)
         );
     }

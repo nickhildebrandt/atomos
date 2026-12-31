@@ -841,6 +841,38 @@ pub fn not_a_pod_s(
     .at())
 }
 
+/// That `name`, which becomes an interface's, is one the kernel names a
+/// card by, as the one reader of a network card's name reads it
+/// ([`atomos_interface_name::InterfaceName::read`]): the grammar of
+/// [`named`] lets through words the kernel keeps for the settings of every
+/// interface and of a new one, `all` and `default`.
+///
+/// # Errors
+///
+/// [`crate::error::Error`] at `name`, saying why no card can be called so.
+pub fn an_interface_s(
+    path: &str,
+    field: &str,
+    name: &atomos_yaml::Spanned<String>,
+) -> Result<(), crate::error::Error> {
+    match atomos_interface_name::InterfaceName::read(name.value.as_bytes()) {
+        Ok(_) => Ok(()),
+        Err(refused) => Err(crate::error::Invalid {
+            path: path.to_owned(),
+            location: super::at(name),
+            field: field.to_owned(),
+            problem: atomos_error::said(&refused),
+            expected: "a name the kernel gives a network card: neither `all` nor `default`"
+                .to_owned(),
+            found: format!("{:?}", name.value),
+            remedy: "name it by what it is; the kernel keeps `all` and `default` for the \
+                     settings of every interface and of a new one"
+                .to_owned(),
+        }
+        .at()),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::num::NonZeroU64;

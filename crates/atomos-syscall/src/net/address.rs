@@ -19,6 +19,7 @@ use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr, SocketAddrV4, SocketAddrV6};
 use std::num::NonZeroU16;
 use std::path::Path;
 
+use atomos_interface_name::{FIELD, InterfaceName};
 use atomos_syscall_process::Errno;
 
 use super::{AddressFamily, Protocol};
@@ -407,9 +408,6 @@ impl SocketAddress for SocketAddrLink {
     }
 }
 
-/// The bytes of a network card's name, its NUL included: `IFNAMSIZ`.
-const CARD_NAME: usize = 16;
-
 /// `PX_PROTO_OE`: PPPoE, the protocol of `AF_PPPOX` this address is of.
 const PPPOE: u32 = 0;
 
@@ -423,30 +421,20 @@ const PPPOE: u32 = 0;
 pub struct SocketAddrPppoe {
     session: NonZeroU16,
     concentrator: [u8; 6],
-    card: [u8; CARD_NAME],
+    card: [u8; FIELD],
 }
 
 impl SocketAddrPppoe {
     /// The session `session` with the access concentrator `concentrator`
     /// on the card named `card`. Session nought is none: the kernel reads
     /// a connect to it as the end of the socket's session.
-    ///
-    /// # Errors
-    ///
-    /// [`Errno::NODEV`] for a name no card can have: empty, 16 bytes or
-    /// more, or with a NUL.
-    pub fn new(session: NonZeroU16, concentrator: [u8; 6], card: &str) -> Result<Self, Errno> {
-        let name = card.as_bytes();
-        if name.is_empty() || name.len() >= CARD_NAME || name.contains(&0) {
-            return Err(Errno::NODEV);
-        }
-        let mut address = Self {
+    #[must_use]
+    pub fn new(session: NonZeroU16, concentrator: [u8; 6], card: &InterfaceName) -> Self {
+        Self {
             session,
             concentrator,
-            card: [0; CARD_NAME],
-        };
-        address.card[..name.len()].copy_from_slice(name);
-        Ok(address)
+            card: card.field(),
+        }
     }
 }
 
@@ -577,6 +565,7 @@ mod tests {
     use std::mem::{offset_of, size_of};
     use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr, SocketAddrV4, SocketAddrV6};
 
+    use atomos_interface_name::InterfaceName;
     use atomos_syscall_process::Errno;
     use proptest::prelude::{any, prop, proptest};
 
@@ -665,7 +654,8 @@ mod tests {
         // of it is the QEMU test of `ppp` (atomos-testkit).
         let session = std::num::NonZeroU16::new(0x1234).expect("a session");
         let concentrator = [0x02, 0, 0, 0, 0, 0x0a];
-        let address = SocketAddrPppoe::new(session, concentrator, "eth0").expect("a card's name");
+        let card = InterfaceName::read(b"eth0").expect("a card's name");
+        let address = SocketAddrPppoe::new(session, concentrator, &card);
         let encoded = address.encoded();
         let bytes = encoded.bytes();
         assert_eq!(bytes.len(), 30);
@@ -675,16 +665,11 @@ mod tests {
         assert_eq!(&bytes[8..14], &concentrator);
         assert_eq!(&bytes[14..18], b"eth0");
         assert_eq!(&bytes[18..], &[0; 12]);
-        // The longest name a card has, fifteen bytes, and none longer or
-        // shorter: the kernel reads the field up to its NUL.
-        assert!(SocketAddrPppoe::new(session, concentrator, &"c".repeat(15)).is_ok());
-        for refused in ["", "c".repeat(16).as_str(), "e\0th"] {
-            assert_eq!(
-                SocketAddrPppoe::new(session, concentrator, refused),
-                Err(Errno::NODEV),
-                "{refused:?}"
-            );
-        }
+        // The longest name a card has, fifteen bytes, its NUL after it:
+        // the kernel reads the field up to its NUL.
+        let longest = InterfaceName::read(&[b'c'; 15]).expect("a card's name");
+        let longest = SocketAddrPppoe::new(session, concentrator, &longest);
+        assert_eq!(&longest.encoded().bytes()[14..], b"ccccccccccccccc\0");
         assert_eq!(
             AddressFamily::PPPOX.raw(),
             u16::try_from(linux_raw_sys::net::AF_PPPOX).expect("small")
