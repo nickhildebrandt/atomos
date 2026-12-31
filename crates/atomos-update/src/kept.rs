@@ -5,7 +5,7 @@
 //! ([`NvIndex::Minimum`]) and the record of the last version marked good
 //! beside it ([`NvIndex::Proven`]), each held to its Name before anything
 //! is asked of it. Read once a start into
-//! [`atomos_image::floor::DIRECTORY`] ([`left`]), where the writer and the
+//! [`atomos_version_floor::DIRECTORY`] ([`left`]), where the writer and the
 //! reporter, which reach no TPM, read it; counted up to the version marked
 //! good ([`Kept::raise`]) and recorded ([`Kept::record`]) by the raise's
 //! unit. atomos Setup defines both as it installs the machine
@@ -29,13 +29,13 @@
 use std::path::Path;
 
 use atomos_cryptography::tpm::{Device, Tpm};
-use atomos_image::floor::Floor;
 use atomos_ledger::anchor::{Asked, Reading};
 use atomos_tpm::anchor::{Anchor, Unanchored};
 use atomos_tpm::nv::{self, Held};
 use atomos_tpm::parent::StorageParent;
 use atomos_tpm_model::{Counter, NvIndex};
 use atomos_vault::administrator::Day;
+use atomos_version_floor::Floor;
 
 use crate::floor::{Lost, Proven};
 
@@ -145,7 +145,7 @@ impl Kept {
         let policy = nv::proven_policy(&self.pcr_7()?);
         Ok(
             match nv::held(&mut self.tpm, &self.parent, NvIndex::Proven, &policy)? {
-                Held::Written(count) => atomos_image::floor::proven::Record { count }
+                Held::Written(count) => atomos_version_floor::proven::Record { count }
                     .day()
                     .map_or(Proven::Lost(Lost::Empty), |day| {
                         Proven::Of(Day::at(0).days_later(day))
@@ -190,7 +190,7 @@ impl Kept {
             &mut self.tpm,
             &self.parent,
             &pcr_7,
-            atomos_image::floor::count(day.number()),
+            atomos_version_floor::count(day.number()),
         )?;
         Ok(())
     }
@@ -242,10 +242,10 @@ impl Kept {
 /// What was read of the TPM, `minimum` and `proven`, left in `directory`
 /// for the writer and the reporter, which reach no TPM -- each file there
 /// before taken away first, so that what is there is this reading's: the
-/// counter's eight bytes ([`atomos_image::floor::COUNT`]) or why it was not
-/// read ([`atomos_image::floor::FAILED`]); the record's eight bytes, the
+/// counter's eight bytes ([`atomos_version_floor::COUNT`]) or why it was not
+/// read ([`atomos_version_floor::FAILED`]); the record's eight bytes, the
 /// mark of why there is none, or why it was not read
-/// ([`atomos_image::floor::proven`]).
+/// ([`atomos_version_floor::proven`]).
 ///
 /// # Errors
 ///
@@ -283,7 +283,7 @@ fn taken_away(directory: &Path, files: &[&str]) -> Result<(), std::io::Error> {
 }
 
 /// The check's pass taken away from `directory`
-/// ([`atomos_image::floor::HELD`]), where there: what the check does
+/// ([`atomos_version_floor::HELD`]), where there: what the check does
 /// before it reads anything, so that a pass an earlier run left never
 /// stands for this one's.
 ///
@@ -291,10 +291,10 @@ fn taken_away(directory: &Path, files: &[&str]) -> Result<(), std::io::Error> {
 ///
 /// What the file system said.
 pub fn unheld(directory: &Path) -> Result<(), std::io::Error> {
-    taken_away(directory, &[atomos_image::floor::HELD])
+    taken_away(directory, &[atomos_version_floor::HELD])
 }
 
-/// The check's pass left in `directory` ([`atomos_image::floor::HELD`]),
+/// The check's pass left in `directory` ([`atomos_version_floor::HELD`]),
 /// whole: `running`, the version held to the minimum, and a line's end --
 /// what `boot-complete.target` asserts, left on a passing verdict alone.
 ///
@@ -304,7 +304,7 @@ pub fn unheld(directory: &Path) -> Result<(), std::io::Error> {
 pub fn held(directory: &Path, running: &str) -> Result<(), std::io::Error> {
     std::fs::create_dir_all(directory)?;
     written_whole(
-        &directory.join(atomos_image::floor::HELD),
+        &directory.join(atomos_version_floor::HELD),
         format!("{running}\n").as_bytes(),
     )
 }
@@ -318,7 +318,7 @@ pub fn left_minimum(
     directory: &Path,
     minimum: &Result<Floor, Unkept>,
 ) -> Result<(), std::io::Error> {
-    use atomos_image::floor::{COUNT, FAILED};
+    use atomos_version_floor::{COUNT, FAILED};
     std::fs::create_dir_all(directory)?;
     taken_away(directory, &[COUNT, FAILED])?;
     match minimum {
@@ -337,14 +337,14 @@ pub fn left_proven(
     directory: &Path,
     proven: &Result<Proven, Unkept>,
 ) -> Result<(), std::io::Error> {
-    use atomos_image::floor::proven::{ABSENT, FAILED, UNBOUND, UNWRITTEN, VALUE};
+    use atomos_version_floor::proven::{ABSENT, FAILED, UNBOUND, UNWRITTEN, VALUE};
     std::fs::create_dir_all(directory)?;
     taken_away(directory, &[VALUE, ABSENT, UNWRITTEN, UNBOUND, FAILED])?;
     let at = |file: &str| directory.join(file);
     match proven {
         Ok(Proven::Of(day)) => written_whole(
             &at(VALUE),
-            &atomos_image::floor::count(day.number()).to_be_bytes(),
+            &atomos_version_floor::count(day.number()).to_be_bytes(),
         ),
         Ok(Proven::Lost(Lost::Absent)) => written_whole(&at(ABSENT), b""),
         Ok(Proven::Lost(Lost::Empty)) => written_whole(&at(UNWRITTEN), b""),
@@ -438,8 +438,8 @@ pub fn anchor_left(reading: Option<&str>, failed: Option<&str>) -> Result<Readin
 
 #[cfg(test)]
 mod tests {
-    use atomos_image::floor::proven::{ABSENT, FAILED, UNBOUND, UNWRITTEN, VALUE};
     use atomos_ledger::anchor::Reading;
+    use atomos_version_floor::proven::{ABSENT, FAILED, UNBOUND, UNWRITTEN, VALUE};
 
     use super::{
         ANCHOR_FAILED, ANCHOR_READING, Lost, Proven, Unkept, Unleft, anchor_left,

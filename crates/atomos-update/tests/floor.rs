@@ -25,7 +25,6 @@ use std::path::Path;
 use std::process::{Child, Output, Stdio};
 
 use atomos_cryptography::tpm::{Device, NvWriter, Tpm};
-use atomos_image::floor::{Floor, count};
 use atomos_ledger::anchor::{Anchor as _, Asked, Reading};
 use atomos_syscall_process::replacement::{Existing, Name, moved};
 use atomos_testkit::timeout::Timeout;
@@ -41,15 +40,16 @@ use atomos_update::kept::{ANCHOR_FAILED, ANCHOR_READING, Kept, Unkept};
 use atomos_update::machine::Machine as Updater;
 use atomos_update::program::Context;
 use atomos_vault::administrator::Day;
+use atomos_version_floor::{Floor, count};
 
 use common::{Machine, RUNNING, ran, today};
 
 /// Whether the check of the minimum left its pass on `machine`
-/// ([`atomos_image::floor::HELD`]).
+/// ([`atomos_version_floor::HELD`]).
 fn pass_left(machine: &Machine) -> bool {
     Updater::under(machine.root())
         .floor_directory()
-        .join(atomos_image::floor::HELD)
+        .join(atomos_version_floor::HELD)
         .is_file()
 }
 
@@ -220,7 +220,7 @@ fn the_minimum_and_the_record_are_read_raised_and_written_as_the_units_ask() {
     assert_eq!(
         ran(
             &context,
-            &["floor", "check", atomos_image::floor::UNSETTABLE]
+            &["floor", "check", atomos_version_floor::UNSETTABLE]
         ),
         0
     );
@@ -238,7 +238,7 @@ fn the_minimum_and_the_record_are_read_raised_and_written_as_the_units_ask() {
     assert_eq!(
         ran(
             &context,
-            &["floor", "held", atomos_image::floor::UNSETTABLE]
+            &["floor", "held", atomos_version_floor::UNSETTABLE]
         ),
         0
     );
@@ -380,7 +380,7 @@ fn what_setup_did_not_define_is_said_and_never_defined() {
     assert_eq!(
         ran(
             &context,
-            &["floor", "check", atomos_image::floor::UNSETTABLE]
+            &["floor", "check", atomos_version_floor::UNSETTABLE]
         ),
         1
     );
@@ -448,7 +448,7 @@ fn an_index_of_another_program_s_at_atomos_s_handle_is_refused_and_left() {
     assert_eq!(
         ran(
             &context,
-            &["floor", "check", atomos_image::floor::UNSETTABLE]
+            &["floor", "check", atomos_version_floor::UNSETTABLE]
         ),
         1
     );
@@ -481,7 +481,7 @@ fn the_record_after_a_secure_boot_change_is_left_as_it_is() {
     assert_eq!(
         ran(
             &context,
-            &["floor", "check", atomos_image::floor::UNSETTABLE]
+            &["floor", "check", atomos_version_floor::UNSETTABLE]
         ),
         0
     );
@@ -529,7 +529,7 @@ fn a_counter_another_counter_ran_ahead_of_is_ahead_and_locks_nothing_out() {
         emulator.tool("tpm2_nvincrement", &["-C", other, other]);
     }
     emulator.tool("tpm2_nvundefine", &[other, "-C", "o"]);
-    let installed = Day::at(0).days_later(atomos_image::floor::EPOCH_DAY + 1);
+    let installed = Day::at(0).days_later(atomos_version_floor::EPOCH_DAY + 1);
     let pumped = Floor {
         count: provisioned(&emulator, installed).minimum,
     };
@@ -834,10 +834,10 @@ fn a_unit_that_cannot_leave_what_it_read_fails_and_says_so() {
     assert_eq!(unleft, 1);
     // The same of the minimum's reading, which the check makes itself: a
     // check that cannot leave it fails, and passes nothing.
-    let held = ["floor", "check", atomos_image::floor::UNSETTABLE];
+    let held = ["floor", "check", atomos_version_floor::UNSETTABLE];
     assert_eq!(ran(&context, &held), 0);
     let floor = Updater::under(machine.root()).floor_directory();
-    std::fs::remove_file(floor.join(atomos_image::floor::HELD)).expect("taken away");
+    std::fs::remove_file(floor.join(atomos_version_floor::HELD)).expect("taken away");
     mode(&floor, 0o500);
     let unleft = ran(&context, &held);
     mode(&floor, 0o755);
@@ -848,9 +848,9 @@ fn a_unit_that_cannot_leave_what_it_read_fails_and_says_so() {
     );
     // A pass an earlier run left that cannot be taken away: the check
     // fails before it reads anything.
-    std::fs::create_dir_all(floor.join(atomos_image::floor::HELD).join("held")).expect("made");
+    std::fs::create_dir_all(floor.join(atomos_version_floor::HELD).join("held")).expect("made");
     assert_eq!(ran(&context, &held), 1);
-    std::fs::remove_dir_all(floor.join(atomos_image::floor::HELD)).expect("taken away");
+    std::fs::remove_dir_all(floor.join(atomos_version_floor::HELD)).expect("taken away");
     // No version the machine runs: nothing recorded, and never raised to.
     std::fs::remove_file(machine.path(atomos_update::release::FILE)).expect("taken away");
     assert_eq!(ran(&context, &["floor", "record"]), 0);

@@ -296,7 +296,7 @@ fn slot_writer(slot: &'static str, clustered: bool) -> Service {
     // which makes it as it starts and keeps it past its run, is required
     // (decision 0327 as amended 2026-12-28).
     program.own_run = Some(vec![
-        Shown::read(atomos_image::floor::DIRECTORY),
+        Shown::read(atomos_version_floor::DIRECTORY),
         Shown::read(HARDWARE_RECORDED),
         Shown {
             needed: true,
@@ -605,7 +605,7 @@ fn reporter(clustered: bool) -> Service {
     // wait's last words may be before journald moved onto the pool.
     program.own_run = Some(
         [
-            atomos_image::floor::DIRECTORY,
+            atomos_version_floor::DIRECTORY,
             RESTART,
             directory_of(WAITING),
             atomos_config::schema::journal::VOLATILE_DIRECTORY,
@@ -861,9 +861,9 @@ fn fallback() -> Service {
 }
 
 /// What the minimum's units share (decision 0078): the TPM's, their
-/// directory [`atomos_image::floor::DIRECTORY`].
+/// directory [`atomos_version_floor::DIRECTORY`].
 fn of_the_minimum(name: &str, description: &str) -> ProgramManifest {
-    reaching_the_tpm(of_root(name, description), atomos_image::floor::DIRECTORY)
+    reaching_the_tpm(of_root(name, description), atomos_version_floor::DIRECTORY)
 }
 
 /// The unit that reads the minimum version from the TPM (decision 0078)
@@ -878,7 +878,7 @@ fn of_the_minimum(name: &str, description: &str) -> ProgramManifest {
 /// M9.101), the clock waited for by the program itself where its verdict
 /// needs it and only there -- a version of an earlier day
 /// than the minimum, two minutes at most
-/// ([`atomos_image::floor::CLOCK_PATIENCE`]), asked once where nothing can
+/// ([`atomos_version_floor::CLOCK_PATIENCE`]), asked once where nothing can
 /// set it (`settable`, [`clock_said`]) -- so that a version of the
 /// minimum's day or later is held at once and its trial completes without
 /// a clock (decision 0078, as amended 2026-12-26); a version on trial
@@ -929,7 +929,7 @@ const TIME_RECORDS: &str = "/run/atomos-time";
 
 /// The unit that raises the minimum version to the version marked good
 /// (decision 0078), the clock set -- five minutes for the clock
-/// ([`atomos_image::floor::RAISE_CLOCK_PATIENCE`], asked once where nothing
+/// ([`atomos_version_floor::RAISE_CLOCK_PATIENCE`], asked once where nothing
 /// can set it, `settable`), waited for inside the sandbox, a pass skipped
 /// where it is not set -- after `boot-complete.target`, so that no trial
 /// waits for it -- and the rest of its time to spare: the record of the
@@ -966,7 +966,7 @@ const TIME_RECORDS: &str = "/run/atomos-time";
 /// `systemd-boot-check-no-failures`, after the default target, on every
 /// counted start. After `basic.target` through the minimum's read.
 fn raise(settable: bool) -> Service {
-    use atomos_image::floor::RAISE_CLOCK_PATIENCE;
+    use atomos_version_floor::RAISE_CLOCK_PATIENCE;
     let mut program = of_the_minimum(
         RAISE,
         "Raise this machine's minimum version to the version marked good",
@@ -1106,12 +1106,12 @@ pub(super) fn networks(networks: &str) -> Service {
 /// `floor outstanding` whether something can set the machine's clock, as
 /// the configuration has it (`settable`,
 /// [`atomos_config::schema::time::settable`]):
-/// [`atomos_image::floor::SETTABLE`] or [`atomos_image::floor::UNSETTABLE`].
+/// [`atomos_version_floor::SETTABLE`] or [`atomos_version_floor::UNSETTABLE`].
 fn clock_said(settable: bool) -> &'static str {
     if settable {
-        atomos_image::floor::SETTABLE
+        atomos_version_floor::SETTABLE
     } else {
-        atomos_image::floor::UNSETTABLE
+        atomos_version_floor::UNSETTABLE
     }
 }
 
