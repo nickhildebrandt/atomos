@@ -200,8 +200,8 @@ fn said_of<K>(etcd: &Result<K, Unmade>, context: &Context) -> Said {
 /// so a file it has not made by then is a fault. A clock that does not
 /// read counts as past it.
 fn past_one_start_of_k3s(context: &Context) -> bool {
-    match (context.clocks)() {
-        Ok(clocks) => std::time::Duration::from_millis(clocks.boottime) > WITHIN,
+    match (context.boottime)() {
+        Ok(boottime) => std::time::Duration::from_millis(boottime) > WITHIN,
         Err(_) => true,
     }
 }
@@ -1226,6 +1226,7 @@ mod tests {
             idle: Duration::from_secs(1),
             credentials,
             clocks: crate::braked::Clocks::read,
+            boottime: crate::braked::boottime,
             peak: crate::program::own_peak,
             wait_for_the_clock: never_waited,
             tpm: atomos_cryptography::tpm::Device::Emulator { port: 1 },
@@ -1246,15 +1247,6 @@ mod tests {
             )),
             "{why}"
         );
-    }
-
-    /// The clocks of a machine started `since` milliseconds ago.
-    fn started_ago(since: u64) -> crate::braked::Clocks {
-        crate::braked::Clocks {
-            wall: 0,
-            boottime: since,
-            synchronised: true,
-        }
     }
 
     /// One start of k3s, in milliseconds.
@@ -1281,15 +1273,13 @@ mod tests {
             }
         };
         let (_root, machine) = machine(&[]);
-        let context = |clocks: fn() -> Result<
-            crate::braked::Clocks,
-            atomos_syscall_process::Errno,
-        >| Context {
+        let context = |boottime: fn() -> Result<u64, atomos_syscall_process::Errno>| Context {
             root: machine.path(""),
             today: atomos_vault::administrator::Day::at(0),
             idle: Duration::from_secs(1),
             credentials: Some(credentials.clone()),
-            clocks,
+            clocks: crate::braked::Clocks::read,
+            boottime,
             peak: crate::program::own_peak,
             wait_for_the_clock: never_waited,
             tpm: atomos_cryptography::tpm::Device::Emulator { port: 1 },
@@ -1300,7 +1290,7 @@ mod tests {
         handed(["no authority", "no certificate", not_made]);
         // One millisecond short of one start of k3s since the machine
         // started, and one past it.
-        let early = context(|| Ok(started_ago(one_start() - 1)));
+        let early = context(|| Ok(one_start() - 1));
         let unmade = client(&early);
         assert_eq!(
             unmade.as_ref().expect_err("not made").to_string(),
@@ -1310,7 +1300,7 @@ mod tests {
         let said = said_of(&unmade, &early);
         assert_eq!(said.at, Some(atomos_journal::Priority::Notice));
         assert_eq!(said.unhad().why, unmade.expect_err("not made").to_string());
-        let late = context(|| Ok(started_ago(one_start() + 1)));
+        let late = context(|| Ok(one_start() + 1));
         assert_eq!(
             said_of(&client(&late), &late).at,
             Some(atomos_journal::Priority::Error)
@@ -1363,6 +1353,7 @@ mod tests {
             idle: Duration::from_secs(1),
             credentials: None,
             clocks: crate::braked::Clocks::read,
+            boottime: crate::braked::boottime,
             peak: crate::program::own_peak,
             wait_for_the_clock: never_waited,
             tpm: atomos_cryptography::tpm::Device::Emulator { port: 1 },
@@ -1469,6 +1460,7 @@ mod tests {
             idle: Duration::from_secs(1),
             credentials: None,
             clocks: crate::braked::Clocks::read,
+            boottime: crate::braked::boottime,
             peak: crate::program::own_peak,
             wait_for_the_clock: never_waited,
             tpm: atomos_cryptography::tpm::Device::Emulator { port: 1 },
