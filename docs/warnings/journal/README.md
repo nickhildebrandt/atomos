@@ -778,6 +778,9 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`printer-key-changed`](#printer-key-changed) | `atomos-printd` | A printer showed another key than the one confirmed for it |
 | [`print-job-taken`](#print-job-taken) | `atomos-printd` | A print job was taken by its printer |
 | [`print-job-waiting`](#print-job-waiting) | `atomos-printd` | A print job waits for its printer |
+| [`print-job-unanswered`](#print-job-unanswered) | `atomos-printd` | A print job's printer did not answer whether it took it |
+| [`print-job-sent-again`](#print-job-sent-again) | `atomos-printd` | A print job is sent again: its printer printed none of it |
+| [`print-job-held`](#print-job-held) | `atomos-printd` | A print job is held: its printer may have printed it |
 | [`print-job-over`](#print-job-over) | `atomos-printd` | A print job is over |
 | [`realtime-granted`](#realtime-granted) | `atomos-realtime` | A thread is granted realtime scheduling |
 | [`realtime-caller-not-entitled`](#realtime-caller-not-entitled) | `atomos-realtime` | Realtime scheduling refused to a program that may not ask |
@@ -10456,6 +10459,42 @@ The print service could not send a job now: its printer did not answer, was busy
 ### What to do
 
 Nothing, where the printer was off or busy. Where jobs for one printer wait often, see to the printer: on, on the network, with paper.
+
+## print-job-unanswered
+
+**A print job's printer did not answer whether it took it.** · Said by `atomos-printd` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=7836f31f250e4082ae410d49ac4b12fe`
+
+### What it says
+
+The print service sent a job to its printer, and the printer's answer was lost: the connection broke, or the answer came late or cut short, after the job may have reached the printer. Nothing is sent to that printer again until it says what it has of the job: the job is followed where the printer has it, sent again only where the printer says it printed none of it, and held for its owner where the printer may have printed it.
+
+### What to do
+
+Nothing: the service asks the printer by itself. Where it happens often, see to the printer's network and power.
+
+## print-job-sent-again
+
+**A print job is sent again: its printer printed none of it.** · Said by `atomos-printd` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=96f573b850ca4e79aef0389fd3327708`
+
+### What it says
+
+A job's printer's answer was lost, and the printer said since that it printed none of the job: it ended the job before it began to print it, or held it waiting for a document it had not begun, which the service cancelled. The job is sent again, whole, as a new job; the entry names the printer's number of the first sending where it had one.
+
+### What to do
+
+Nothing.
+
+## print-job-held
+
+**A print job is held: its printer may have printed it.** · Said by `atomos-printd` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=b483a88fecdc4180acb0e934e6daff8b`
+
+### What it says
+
+A job's printer's answer was lost, and the printer could not say since that it printed none of it: it ended the job after it began to print it, says not whether it began, knows no such job -- it may have printed it and forgotten it, or lost it with its power -- or could not be asked for as long as the service waits for a printer. The service does not send it a second time by guess: it holds the job, and its owner is told, to print it again (IPP's Release-Job) or to drop it (Cancel-Job). A job its owner leaves held as long as the service waits for a stopped printer, a day, is aborted, never sent again.
+
+### What to do
+
+Look at the printer's tray: where the job came out whole, drop it; otherwise print it again.
 
 ## print-job-over
 

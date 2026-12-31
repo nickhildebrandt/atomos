@@ -4,8 +4,10 @@
 //! (`atomos_testkit::ipp`) over TLS, through the one HTTPS client for a
 //! device: a printer described, a job validated, printed with its
 //! document streamed, followed and cancelled; a printer whose key nobody
-//! confirmed, an impostor and a printer without TLS never sent a job; and
-//! each fault real printers show said by what it is.
+//! confirmed, an impostor and a printer without TLS never sent a job; a
+//! job created and its document sent after it, and a person's jobs
+//! listed; each fault real printers show said by what it is, and whether a
+//! request whose answer was lost may have been taken.
 
 mod common;
 
@@ -15,13 +17,13 @@ use std::time::Duration;
 use atomos_cryptography::tls::{self, Fingerprint};
 use atomos_http_agent::{Failure, Unread};
 use atomos_ipp::Unusable;
-use atomos_ipp::client::{Error, LONGEST_ANSWER, Printer};
+use atomos_ipp::client::{Error, LONGEST_ANSWER, Printer, Which};
 use atomos_ipp::job::State as JobState;
 use atomos_ipp::operation::Operation;
 use atomos_ipp::printer::State;
 use atomos_ipp::status::Status;
 use atomos_ipp::ticket::{Ticket, Unsupported};
-use atomos_testkit::ipp::{self as simulator, Device, Faults};
+use atomos_testkit::ipp::{self as simulator, Device, Faults, Interruption, Point};
 
 use common::ticket;
 
@@ -183,8 +185,8 @@ fn a_printer_whose_key_nobody_confirmed_is_shown_and_never_sent_a_request() {
     let error = client(&simulated, None)
         .describe("person")
         .expect_err("unconfirmed");
-    let Error::Unreachable(error) = &error else {
-        panic!("unreachable: {}", atomos_error::said(&error));
+    let Error::Unsent(error) = &error else {
+        panic!("unsent: {}", atomos_error::said(&error));
     };
     let Some(tls::Error::Unconfirmed { presented, .. }) = atomos_https::device_refusal(error)
     else {
@@ -207,8 +209,8 @@ fn an_impostor_at_the_printer_s_address_is_refused_before_a_byte_is_sent() {
     let error = client(&simulated, key)
         .print(&ticket(), &mut &PAGE[..])
         .expect_err("an impostor");
-    let Error::Unreachable(error) = &error else {
-        panic!("unreachable: {}", atomos_error::said(&error));
+    let Error::Unsent(error) = &error else {
+        panic!("unsent: {}", atomos_error::said(&error));
     };
     assert!(matches!(
         atomos_https::device_refusal(error),
@@ -454,10 +456,7 @@ fn a_printer_that_never_answers_is_given_up_within_the_bound() {
     let short = Duration::from_millis(200);
     let printer = confirmed(&simulated).with_bounds(short, short);
     let started = std::time::Instant::now();
-    assert!(matches!(
-        printer.describe("person"),
-        Err(Error::Unreachable(_))
-    ));
+    assert!(matches!(printer.describe("person"), Err(Error::Unsent(_))));
     // Half the default bound, 30 seconds, which a bound not set would wait
     // out: ample for a loaded machine, and short of the default.
     assert!(started.elapsed() < atomos_testkit::timeout::Timeout::Answer.duration() / 2);
@@ -484,4 +483,109 @@ fn a_document_that_cannot_be_read_is_said_as_the_document_s_failure() {
     };
     assert_eq!(cause.to_string(), "the disk failed");
     assert_eq!(simulated.jobs(), []);
+}
+
+/// Verifies: RFC 8011 sections 4.2.4, 4.3.1 and 4.2.6 (a job created, its
+/// one document sent after it as the last, by its number; a person's jobs
+/// listed, those not over and the completed apart, each by its name and
+/// whether it began). Technique: state transition, created -> processing
+/// -> completed. Oracle: the simulator's record and the RFC's states.
+#[test]
+fn a_job_is_created_then_sent_its_document_and_listed_among_its_owner_s_jobs() {
+    let simulated = simulated(Device::office(), Faults::default());
+    let printer = confirmed(&simulated);
+    let created = printer.create(&ticket()).expect("created");
+    assert_eq!(created.state, JobState::Held);
+    assert_eq!(created.reasons, ["job-incoming", "job-data-insufficient"]);
+    assert_eq!(created.began, Some(false));
+    assert_eq!(created.name.as_deref(), Some("A page"));
+    let waiting = printer.jobs("person", Which::NotCompleted).expect("listed");
+    assert_eq!(waiting.len(), 1);
+    assert_eq!(waiting[0].id, created.id);
+    assert_eq!(waiting[0].began, Some(false));
+    let sent = printer
+        .send_document(created.id, &ticket(), &mut &PAGE[..])
+        .expect("sent");
+    assert_eq!(sent.state, JobState::Processing);
+    assert_eq!(sent.began, Some(true));
+    let taken = &simulated.jobs()[0];
+    assert_eq!(taken.document, PAGE);
+    // Create-Job names no document's format; Send-Document does (RFC 8011
+    // section 4.2.4).
+    assert_eq!(
+        taken.values("document-format"),
+        Some(&["application/pdf".to_owned()][..])
+    );
+    assert_eq!(
+        printer.job(created.id, "person").expect("its state").state,
+        JobState::Completed
+    );
+    assert_eq!(
+        printer.jobs("person", Which::NotCompleted).expect("listed"),
+        []
+    );
+    let completed = printer.jobs("person", Which::Completed).expect("listed");
+    assert_eq!(completed.len(), 1);
+    assert_eq!(completed[0].state, JobState::Completed);
+    assert_eq!(
+        printer.jobs("another", Which::Completed).expect("listed"),
+        []
+    );
+    // Its document is sent once.
+    assert_eq!(
+        refused(
+            printer
+                .send_document(created.id, &ticket(), &mut &PAGE[..])
+                .expect_err("sent already")
+        ),
+        Status(0x0404)
+    );
+    assert_eq!(
+        simulated.operations(),
+        [
+            0x0005, 0x000A, 0x0006, 0x0009, 0x000A, 0x000A, 0x000A, 0x0006
+        ]
+    );
+    assert!(Operation::of(0x0005).is_some_and(|operation| operation.word() == "Create-Job"));
+}
+
+/// Verifies: REQ-PRINT-123 (a request whose message was handed to the
+/// connection may have been taken, whatever came of its answer: none at
+/// all, a head alone, half a body; one never sent took nothing). Technique:
+/// fault injection, each point of the answer, and a printer gone. Oracle:
+/// [`Error::took_nothing`] against what the simulator took.
+#[test]
+fn a_request_whose_answer_was_lost_may_have_been_taken_and_one_never_sent_took_nothing() {
+    for at in [Point::Answer, Point::Head, Point::Body] {
+        let simulated = simulated(
+            Device::office(),
+            Faults {
+                interrupted: vec![Interruption {
+                    operation: 0x0002,
+                    at,
+                }],
+                ..Faults::default()
+            },
+        );
+        let error = confirmed(&simulated)
+            .print(&ticket(), &mut &PAGE[..])
+            .expect_err("its answer lost");
+        assert!(
+            !error.took_nothing(),
+            "{at:?}: {}",
+            atomos_error::said(&error)
+        );
+        assert_eq!(simulated.jobs().len(), 1, "{at:?}: taken all the same");
+    }
+    let simulated = simulated(Device::office(), Faults::default());
+    let printer = confirmed(&simulated);
+    let _kept = simulated.gone();
+    let error = printer
+        .print(&ticket(), &mut &PAGE[..])
+        .expect_err("nobody there");
+    assert!(
+        matches!(error, Error::Unsent(_)) && error.took_nothing(),
+        "{}",
+        atomos_error::said(&error)
+    );
 }
