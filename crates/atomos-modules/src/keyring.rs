@@ -390,17 +390,17 @@ fn halts(early: Option<&str>, device_vault: Option<&str>) -> bool {
 /// the layout `keyboard`, which the question names.
 ///
 /// None of the vault's own units starts in atomos Setup, which runs no
-/// keyring and no vault (decision 0260 point 4), nor the early unit, a unit
-/// of the pool's (Q-370): each is kept out by its own condition
+/// keyring and no vault (decision 0260 point 4), nor the early unit or the
+/// barrier before the pools: each is kept out by its own condition
 /// ([`systemd::outside_setup`]). The conditions of the units that pull them
 /// in would not keep them out: an encrypted pool's early key unit, which
 /// Setup's local filesystems pull in, requires the early unit, and its key
 /// unit the vault's gate, which wants the keyring -- the early unit bound to
-/// the keyring where it hands the unlock key on --; and systemd starts what
-/// a unit requires, wants or is bound to whether or not that unit's own
-/// condition then skips it (systemd.unit(5), Conditions). The early unit
-/// would find no seal it opens there and halt Setup, the gate fail, and
-/// with it every unit that requires it.
+/// the keyring --; and systemd starts what a unit requires, wants or is bound
+/// to whether or not that unit's own condition then skips it
+/// (systemd.unit(5), Conditions). The early unit would find no seal it opens
+/// there and halt Setup, the gate fail, and with it every unit that requires
+/// it.
 fn services(
     way: Unlock,
     device_vault: Option<&str>,
