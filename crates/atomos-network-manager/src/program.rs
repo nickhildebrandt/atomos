@@ -2,8 +2,9 @@
 
 //! The service: the plan read once, the kernel driven towards it pass by
 //! pass, each pass started by the kernel's announcements or by a retry,
-//! and systemd told -- ready once the kernel holds the plan whole, alive at
-//! every half of its watchdog's time, and how the network stands
+//! and systemd told -- ready once the kernel holds the plan whole, alive
+//! while it works and at rest while nothing comes
+//! ([`atomos_journal::notify::Watch`]), and how the network stands
 //! (research atomos-network-manager, sections 4.5 and 4.11).
 //!
 //! What it says goes to the journal, each entry an instance of the
@@ -55,8 +56,8 @@
 //! A pass that did not converge is made again after a second, then after
 //! twice as long each time, a minute at most, or sooner where the kernel
 //! announces a change; one that converged waits for the next announcement
-//! alone, and the watchdog's time passing makes no pass: systemd is told
-//! the service is alive, and nothing else is done.
+//! alone, and the watchdog's half passing makes no pass: systemd is told
+//! the service rests, and nothing else is done until something comes.
 //!
 //! **The model's socket and its transactions** (research sections 4.7 to
 //! 4.9, decision 0136). Each round of the loop first reads every call the
@@ -113,7 +114,7 @@ use atomos_journal::message::network_manager::{
     NETWORK_MANAGER_WAITING, NETWORK_MANAGER_WRITE_REFUSED, NETWORK_MANAGER_WRITTEN,
     NETWORK_MANAGER_WRITTEN_AGAIN,
 };
-use atomos_journal::notify::Supervisor;
+use atomos_journal::notify::{Supervisor, Watch};
 use atomos_json::{Map, Value};
 use atomos_monotonic::{Monotonic, Now as _};
 use atomos_netlink::route::Congestion;
@@ -131,7 +132,7 @@ use crate::kernel::Kernel;
 use crate::model::{CauseKind, Delta, Kind, Model, lineage_after};
 use crate::netlink::devices::DeviceFamilies;
 use crate::netlink::netfilter::protection;
-use crate::netlink::{DEVICES, Error, GROUPS, Rtnetlink, Socket};
+use crate::netlink::{DEVICES, Error, GROUPS, Rtnetlink, Socket, Waited};
 use crate::profile;
 use crate::profile::layer::{Layer, Retained, Stored};
 use crate::profile::store::Profiles;
@@ -179,12 +180,12 @@ pub trait Waiting {
     /// Waits until the kernel announces something, or udev a card, one of
     /// `watched` is ready, or `longest` has passed where it says a time;
     /// says whether a reason to look at the kernel came, every announcement
-    /// read.
+    /// read, and whether anything was ready.
     ///
     /// # Errors
     ///
     /// Where the announcements cannot be waited for.
-    fn wait(&mut self, watched: &[PollFd<'_>], longest: Option<Duration>) -> Result<bool, Error>;
+    fn wait(&mut self, watched: &[PollFd<'_>], longest: Option<Duration>) -> Result<Waited, Error>;
 
     /// The links the kernel announced administratively down since the
     /// last call, by index.
@@ -291,12 +292,15 @@ impl CardEvents {
 }
 
 impl Waiting for Announcements {
-    fn wait(&mut self, watched: &[PollFd<'_>], longest: Option<Duration>) -> Result<bool, Error> {
+    fn wait(&mut self, watched: &[PollFd<'_>], longest: Option<Duration>) -> Result<Waited, Error> {
         let mut beside = vec![PollFd::new(&self.cards, PollFlags::IN)];
         beside.extend_from_slice(watched);
-        let announced = self.kernel.wait(&beside, longest)?;
+        let waited = self.kernel.wait(&beside, longest)?;
         let changed = self.heard.read(&self.cards)?;
-        Ok(announced || changed)
+        Ok(Waited {
+            announced: waited.announced || changed,
+            ready: waited.ready,
+        })
     }
 
     fn notes(&mut self) -> Vec<String> {
@@ -967,7 +971,8 @@ struct Looping {
     /// Why the next round looks at the kernel, where it does.
     look: Option<CauseKind>,
     retry_at: Option<Instant>,
-    beat_at: Option<Instant>,
+    /// systemd's watch of the loop.
+    watch: Watch,
     /// Whether the engines, steered after the advance, told facts the
     /// next advance applies -- an engine's neighbours gone with its link.
     steered: bool,
@@ -1156,20 +1161,17 @@ impl Looping {
     }
 
     /// The wait until the next round: for the kernel's announcements, the
-    /// socket's connections, a retry, the watchdog, a transaction's
-    /// deadline, or the end of the socket's rest after a failure to accept;
-    /// then why the next round looks, and systemd told the service is alive
-    /// where its watchdog's time has come.
+    /// socket's connections, a retry, a transaction's deadline, the end of
+    /// the socket's rest after a failure to accept, or the watchdog's half
+    /// ([`Watch`]); then, first, systemd's watch kept -- watched again
+    /// where something is due, at rest where the half passed with nothing
+    /// --, and why the next round looks.
     fn wait(
         &mut self,
         transactions: &Transactions,
         around: &mut Surroundings<'_>,
     ) -> Result<(), Error> {
         let now = around.waiting.now();
-        let beat = around.supervisor.watchdog().map(|watchdog| watchdog / 2);
-        if let Some(beat) = beat {
-            self.beat_at.get_or_insert(now + beat);
-        }
         // A call read whole and not yet made -- past a round's share, or
         // behind one just answered --, an engine's reply read whole and not
         // yet taken, and the facts the engines' steering told, are taken
@@ -1180,9 +1182,8 @@ impl Looping {
         // The rest's end makes no descriptor ready: it bounds the wait, on
         // the waiting's clock.
         let rested = around.server.resting().map(|left| now + left);
-        let longest = [
+        let own = [
             self.retry_at,
-            self.beat_at,
             transactions.due(now, around.waiting.wall()),
             ready,
             around.engines.due(),
@@ -1190,8 +1191,13 @@ impl Looping {
         ]
         .into_iter()
         .flatten()
-        .min()
-        .map(|at| at.saturating_duration_since(now));
+        .min();
+        let bound = self.watch.until(around.supervisor, now, own);
+        let longest = own
+            .into_iter()
+            .chain(bound)
+            .min()
+            .map(|at| at.saturating_duration_since(now));
         let watched = around.server.watched();
         let engines = around.engines.watched();
         let devices = around.kernel.watched();
@@ -1209,30 +1215,28 @@ impl Looping {
                     .map(|(descriptor, events)| PollFd::new(descriptor, *events)),
             )
             .collect();
-        let announced = around.waiting.wait(&polled, longest)?;
+        let waited = around.waiting.wait(&polled, longest)?;
         drop(polled);
         drop(devices);
+        // Before anything is read or done: something ready, or a deadline
+        // of the loop's own come, is due.
+        let woken = around.waiting.now();
+        let due = waited.ready || own.is_some_and(|own| own <= woken);
+        self.watch.woken(around.supervisor, woken, due);
         // What the devices' families told -- an offload, the regulatory
         // domain, a radio's switch changed -- is a look as the route
         // family's announcements are; taken in here, so that a pass that
         // fails before it reads them does not wake the next wait at once.
-        let told = around.kernel.heard()? | announced;
-        let now = around.waiting.now();
+        let told = around.kernel.heard()? | waited.announced;
         // Converged and nothing announced: the watchdog's time alone
         // passed, and no look is made for it.
         self.look = if told {
             Some(CauseKind::Kernel)
         } else {
             self.retry_at
-                .is_some_and(|at| at <= now)
+                .is_some_and(|at| at <= woken)
                 .then_some(CauseKind::Retry)
         };
-        if let (Some(beat), Some(at)) = (beat, self.beat_at)
-            && at <= now
-        {
-            around.supervisor.tell("WATCHDOG=1");
-            self.beat_at = Some(now + beat);
-        }
         Ok(())
     }
 }
@@ -1256,7 +1260,7 @@ pub fn run(
         unreadable: 0,
         look: Some(CauseKind::Start),
         retry_at: None,
-        beat_at: None,
+        watch: Watch::of(around.supervisor, around.waiting.now()),
         steered: false,
     };
     let mut round = 0;

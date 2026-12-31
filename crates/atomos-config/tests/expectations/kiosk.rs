@@ -217,19 +217,13 @@ fn a_graphical_kiosk_s_program_is_claimed_apart_from_the_compositor_and_its_devi
     // The compositor watched: killed and started again when its loop falls
     // silent.
     let watched = said("kiosk:watched");
-    let Check::CommandOutputContains { argv, needle } = &watched.check else {
-        panic!("systemd asked: {:?}", watched.check);
-    };
     assert_eq!(
-        argv,
-        &[
-            "systemctl",
-            "show",
-            "--property=WatchdogUSec",
-            "atomos-kiosk.service"
-        ]
+        watched.check,
+        Check::RunWatched {
+            unit: "atomos-kiosk.service".to_owned(),
+            micros: 10_000_000,
+        }
     );
-    assert_eq!(needle, "WatchdogUSec=10s");
     assert_eq!(watched.level, Level::Three);
 }
 

@@ -49,9 +49,13 @@ freely:
   compositor keeps the screen, says that the program left and that it
   connected again, and the screen is not set up anew. The compositor's unit is
   started again the same way, and the program's with it -- and by **systemd's
-  watchdog** too: the compositor's loop says it is alive every five seconds
-  (`WATCHDOG=1`), and one silent for ten (`WatchdogSec=10s`), stopped by a
-  signal or caught in a loop, is killed and started again. A program on the
+  watchdog** too: while it works, the compositor's loop says it is alive
+  every five seconds (`WATCHDOG=1`), and one silent for ten
+  (`WatchdogSec=10s`), stopped by a signal or caught in a loop, is killed
+  and started again; at rest it tells systemd once that it rests and is not
+  woken for the watchdog until something wakes it, whose first act gives
+  the unit's time back (the desktop's module page says what that does not
+  find). A program on the
   console is started again by its unit the same way.
 - **No way out by keys**: every key reaches the program — no switch of the
   console, no window switcher, no overview, no closing shortcut, no logout —
@@ -291,8 +295,10 @@ program's unit. It says, as messages of the journal's catalogue (decision
 connected, and `compositor-kiosk-first-frame`, with the milliseconds since
 the program connected, the first time each connection shows on the screen:
 what the time from power-on to the program is measured by. From its
-loop it tells systemd it is alive every half of `WATCHDOG_USEC`, so that a
-loop that stands still falls silent and is started again.
+loop it tells systemd it is alive every half of `WATCHDOG_USEC` while it
+works, so that a loop that stands still falls silent and is started again,
+and that it rests once it waited half of it with nothing due
+(`WATCHDOG_USEC=0`), watched again in the unit's time as it next wakes.
 
 ### Where the page may go
 
@@ -461,8 +467,9 @@ console with no session of PAM's. The compositor's
 own tests (`crates/atomos-compositor/tests`) hold the kiosk profile itself:
 one socket, one client at a time and a second refused, full screen, the keys,
 the administrator's chord, the blanking, the program leaving and connecting
-again, the socket opened to its group alone (mode 0660), and `WATCHDOG=1`
-every half of the watchdog's time, never as late as the whole. The chord's
+again, the socket opened to its group alone (mode 0660), and its rest:
+told once, the compositor unwoken for longer than the watchdog's time, and
+watched again in the unit's time first as a client comes. The chord's
 grammar and the blanking's longest time are `atomos-kiosk-options`'s alone,
 read by the configuration and by the compositor's command line alike; its
 tests and its fuzz target, `read_key_chord`, hold that a chord written reads
@@ -477,7 +484,7 @@ back as itself and nothing else is read.
 | `kiosk:as` | L3 | `systemctl show --property=User` names each unit's account: on a graphical display `atomos-kiosk-screen` for the kiosk's unit, the compositor's, and the block's account for the program's; on the console the block's account for the one unit |
 | `kiosk:display` | L3 | On a graphical display: an `atomos-compositor` of `atomos-kiosk-screen`'s runs, with `--kiosk` among its words. On the console: the program's process, the account's, has `/dev/tty1` as its standard input |
 | `kiosk:apart` | L3 | On a graphical display: the program's unit's main process is the account's, its parent is the service manager, not the compositor, which starts nothing; it is in a PID namespace other than PID 1's, number 1 there; and `atomos-kiosk-screen`'s group is among its groups. Broken by stopping the program's unit |
-| `kiosk:watched` | L3 | On a graphical display: `systemctl show --property=WatchdogUSec atomos-kiosk.service` says `10s`, so a compositor whose loop falls silent is killed and started again. Broken by a drop-in with `WatchdogSec=0` and a restart of the unit, as systemd fixes a run's watchdog time as it starts |
+| `kiosk:watched` | L3 | On a graphical display: `run-watched atomos-kiosk.service 10000000`, the unit's main process started with `WATCHDOG_USEC=10000000` (`WatchdogUSec` says `0` while it rests), so a compositor whose loop falls silent is killed and started again. Broken by a drop-in with `WatchdogSec=0` and a restart of the unit, as systemd fixes a run's watchdog time as it starts |
 | `kiosk:compositor/as-shipped` | L2 | On a graphical display: `systemctl show --property=ExecStart atomos-kiosk.service` says no `--frame-records`: the compositor starts as it ships, its debug detail asked for only by a test image's drop-in (`desktop:compositor/as-shipped`). Broken by a drop-in that starts it with `--frame-records` |
 | `kiosk:administrator-key` | L3 | Where `administrator_key` is written: the compositor, `atomos-kiosk-screen`'s, has the chord right after `--administrator-key` on its command line. Broken by stopping the kiosk |
 | `kiosk:blank-after` | L3 | Where `blank_after` is written: the compositor has the seconds right after `--blank-after`. Broken by stopping the kiosk |
@@ -593,7 +600,8 @@ prints nothing, with `administrator_key: Ctrl+Alt+F12` and `blank_after:
   new compositor and a new program run within the backoff's longest wait
   and fill the screen; the kiosk's unit says `Scheduled restart job`;
 - **a compositor stopped comes back**: `kill -STOP` of the compositor, by
-  root, and systemd says `Watchdog timeout`, kills it and starts it again
+  root, right after it refused a second client -- a wake that watches it
+  again, for at rest it is not --, and systemd says `Watchdog timeout`, kills it and starts it again
   with a new program, filling the screen;
 - **the screen blanks, and wakes**: left alone, the screen goes dark no
   sooner than its minute; `Shift` lights it again with the same compositor

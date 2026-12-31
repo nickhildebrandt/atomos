@@ -822,6 +822,13 @@ impl Clients {
         self.connections.overdue(now)
     }
 
+    /// When [`Clients::refusals_overdue`] next has refusals to say
+    /// ([`Connections::overdue_at`]).
+    #[must_use]
+    pub fn refusals_due(&self) -> Option<Instant> {
+        self.connections.overdue_at()
+    }
+
     /// The clients disconnected for what they did since the last call.
     pub fn take_dropped(&mut self) -> Vec<Dropped> {
         std::mem::take(&mut self.dropped)

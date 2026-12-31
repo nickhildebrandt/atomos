@@ -72,7 +72,10 @@ sensor and no memory controller -- a virtual one -- runs no timer at all.
 Measured ([measurement
 0373](../measurements/0373-what-wakes-the-health-watch.md)): on the idle
 router on QEMU, which has neither, the watch woke 40 times an hour -- the
-watchdog told every 90 seconds -- and took 7 ms of the processor; with
+watchdog told every 90 seconds -- and took 7 ms of the processor; it now
+rests there (REQ-OBSERVE-392, block watchdogatrest): once half the
+watchdog's time after its last work it tells systemd so, and wakes again
+only as the kernel announces a device; with
 memory controllers, sensors or both it wakes 60 times an hour, the
 watchdog told on the minute's round, and the memory's counters cost no
 wake of their own where there are sensors; a round that read two
@@ -179,7 +182,9 @@ every network namespace of the first user namespace (`lib/kobject_uevent.c`).
 systemd waits for it to say it is ready -- once it has read the machine --
 and starts it again where it says for three minutes that it is alive no more
 (`WatchdogSec=3min`); it says so each round and each half of that while it
-waits. A machine with no memory controller EDAC knows -- a virtual one -- has
+works -- a machine with sensors, whose round comes each minute, never rests
+--, and where nothing of its own comes, once that it rests, watched again
+as the next announcement wakes it (REQ-OBSERVE-392). A machine with no memory controller EDAC knows -- a virtual one -- has
 nothing to count, and its verdict says no error counted.
 
 **Cost (3.4).** `smartd` asks each disk every half hour, and starts nothing

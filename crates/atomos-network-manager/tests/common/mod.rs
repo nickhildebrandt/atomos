@@ -50,7 +50,7 @@ use atomos_network_manager::kernel::{Action, Devices, Kernel, MAIN, Made};
 use atomos_network_manager::model::{Kind, Model};
 use atomos_network_manager::netlink::devices::DeviceFamilies;
 use atomos_network_manager::netlink::netfilter::protection;
-use atomos_network_manager::netlink::{DEVICES, Error, Rtnetlink, Socket};
+use atomos_network_manager::netlink::{DEVICES, Error, Rtnetlink, Socket, Waited};
 use atomos_network_manager::profile::layer::Layer;
 use atomos_network_manager::profile::store::Profiles;
 use atomos_network_manager::program::{FIELDS, Keeper, Surroundings, Waiting, run};
@@ -1050,13 +1050,16 @@ impl Heard {
 }
 
 impl Waiting for Heard {
-    fn wait(&mut self, _: &[PollFd<'_>], longest: Option<Duration>) -> Result<bool, Error> {
+    fn wait(&mut self, _: &[PollFd<'_>], longest: Option<Duration>) -> Result<Waited, Error> {
         self.longest.push(longest);
         if self.failing {
             return Err(Error::Socket(io::Error::from_raw_os_error(9)));
         }
         self.clock.advance(longest.unwrap_or_default());
-        Ok(!self.quiet)
+        Ok(Waited {
+            announced: !self.quiet,
+            ready: !self.quiet,
+        })
     }
 
     fn downs(&mut self) -> BTreeSet<u32> {

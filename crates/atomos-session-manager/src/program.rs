@@ -5,7 +5,12 @@
 //! that waits on both in `poll(2)` and answers what comes.
 //!
 //! **Idle means silent** (rulebook R22.5): with nothing asked, it wakes
-//! only for systemd's watchdog, at half its time.
+//! once half systemd's watchdog's time after its last work, to tell systemd
+//! that it rests, and not again until something comes; the first act of
+//! that wake is to have systemd watch it again
+//! ([`atomos_journal::notify::Watch`], REQ-OBSERVE-392). A service stopped
+//! while it rests is not found by the watchdog, but by the apps whose calls
+//! it leaves unanswered.
 //!
 //! **An inhibition** asked by an app is held, and forwarded to logind as a
 //! `block` inhibitor in the app's name ([`crate::logind`]), whose descriptor
@@ -72,7 +77,7 @@ use atomos_journal::message::session_manager::{
     SESSION_INHIBITION_NOT_FORWARDED, SESSION_INHIBITION_REFUSED, SESSION_INHIBITION_RELEASED,
     SESSION_MANAGER_SERVING, SESSION_SUSPEND_MADE, SESSION_SUSPEND_NOT_MADE,
 };
-use atomos_journal::notify::Supervisor;
+use atomos_journal::notify::{Supervisor, Watch};
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::time::Timespec;
 
@@ -216,8 +221,8 @@ pub struct Service {
     asking: Option<Asking>,
     /// How long the person is asked at most.
     asked_at_most: Duration,
-    /// When systemd is next told the service is alive, where it watches.
-    beat_at: Option<Instant>,
+    /// systemd's watch of the loop, from its first wait on.
+    watched: Option<Watch>,
     /// What the journal was told last of each `Can` question logind did
     /// not answer, by logind's method: said again only once it changes, so
     /// that a refusal known and documented -- each opening of the power
@@ -272,13 +277,16 @@ impl Service {
             forwarded: BTreeMap::new(),
             asking: None,
             asked_at_most: places.asked_at_most,
-            beat_at: None,
+            watched: None,
             unanswered: BTreeMap::new(),
         })
     }
 
-    /// Waits for what comes next and answers it; tells `supervisor` the
-    /// service is alive where its watchdog's half has passed.
+    /// Waits for what comes next and answers it, keeping `supervisor`'s
+    /// watch ([`Watch`]): the wake told before any work, alive at each
+    /// half of the watchdog's time while it works -- calls that keep coming
+    /// do not starve systemd's watchdog --, and at rest once a wait ran a
+    /// half out with nothing to do.
     ///
     /// # Errors
     ///
@@ -288,62 +296,67 @@ impl Service {
         journal: &mut dyn atomos_journal::Journal,
         supervisor: &mut dyn Supervisor,
     ) -> Result<(), Error> {
-        let beat = supervisor.watchdog().map(|watchdog| watchdog / 2);
-        if let Some(beat) = beat {
-            self.beat_at.get_or_insert_with(|| Instant::now() + beat);
-        }
-        self.wait()?;
-        if let Some(asking) = self.asking.take_if(|asking| asking.until <= Instant::now()) {
+        let mut watched = self
+            .watched
+            .take()
+            .unwrap_or_else(|| Watch::of(supervisor, Instant::now()));
+        let served = self.served(journal, supervisor, &mut watched);
+        self.watched = Some(watched);
+        served
+    }
+
+    /// [`Service::serve_once`] with its watch.
+    fn served(
+        &mut self,
+        journal: &mut dyn atomos_journal::Journal,
+        supervisor: &mut dyn Supervisor,
+        watched: &mut Watch,
+    ) -> Result<(), Error> {
+        let asked_until = self.asking.as_ref().map(|asking| asking.until);
+        let bound = watched.until(supervisor, Instant::now(), asked_until);
+        let came = self.wait(bound)?;
+        let now = Instant::now();
+        let closing = self.asking.take_if(|asking| asking.until <= now);
+        watched.woken(supervisor, now, came || closing.is_some());
+        if let Some(asking) = closing {
             self.closed(&asking, journal);
         }
+        // Alive after each message, work that may be long -- never after a
+        // turn with none, which would end the rest a wait with nothing due
+        // began.
         while let Some(message) = self.session.receive(Duration::ZERO).map_err(session_bus)? {
             self.heard(&message, journal)?;
-            // Calls that keep coming do not starve systemd's watchdog.
-            self.beat(beat, supervisor);
+            watched.alive(supervisor, Instant::now());
         }
         while self
             .system
             .receive(Duration::ZERO)
             .map_err(system_bus)?
             .is_some()
-        {}
-        self.beat(beat, supervisor);
+        {
+            watched.alive(supervisor, Instant::now());
+        }
         Ok(())
     }
 
-    /// systemd told the service is alive, where its beat is due.
-    fn beat(&mut self, beat: Option<Duration>, supervisor: &mut dyn Supervisor) {
-        let now = Instant::now();
-        if let (Some(beat), Some(at)) = (beat, self.beat_at)
-            && at <= now
-        {
-            supervisor.tell("WATCHDOG=1");
-            self.beat_at = Some(now + beat);
-        }
-    }
-
-    /// Waits until a bus has something, the watchdog's beat is due or the
+    /// Waits until a bus has something, the watch's `bound` comes or the
     /// question to the person ends -- not at all where a connection has a
     /// message read already ([`Connection::pending`]), which its socket
-    /// will never say again.
-    fn wait(&self) -> Result<(), Error> {
+    /// will never say again: whether a bus has something.
+    fn wait(&self, bound: Option<Instant>) -> Result<bool, Error> {
         if self.session.pending() || self.system.pending() {
-            return Ok(());
+            return Ok(true);
         }
-        let longest = [
-            self.beat_at,
-            self.asking.as_ref().map(|asking| asking.until),
-        ]
-        .into_iter()
-        .flatten()
-        .min()
-        .map(|at| Timespec::from(at.saturating_duration_since(Instant::now())));
+        let longest = [bound, self.asking.as_ref().map(|asking| asking.until)]
+            .into_iter()
+            .flatten()
+            .min()
+            .map(|at| Timespec::from(at.saturating_duration_since(Instant::now())));
         let mut watched = [
             PollFd::new(&self.system, PollFlags::IN),
             PollFd::new(&self.session, PollFlags::IN),
         ];
-        atomos_syscall::event::poll(&mut watched, longest.as_ref())?;
-        Ok(())
+        Ok(atomos_syscall::event::poll(&mut watched, longest.as_ref())? > 0)
     }
 
     /// What `message`, from the session bus, asks or tells.

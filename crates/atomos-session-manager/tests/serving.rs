@@ -21,7 +21,7 @@ use atomos_dbus::specified::{self, BUS};
 use atomos_dbus::value::Value;
 use atomos_journal::Recording;
 use atomos_journal::message::session_manager::SESSION_MANAGER_SERVING;
-use atomos_journal::notify::Told;
+use atomos_journal::notify::{RESTING, Told};
 use atomos_session_manager::ending::ASKED_AT_MOST;
 use atomos_session_manager::interface::{INTERFACE, NAME, PATH};
 use atomos_session_manager::program::{Error, Places, Service};
@@ -268,16 +268,38 @@ fn every_object_answers_the_standard_interfaces_and_refuses_what_it_has_not() {
     );
 }
 
-/// Verifies: R23.15. Technique: fault-injection. Oracle: specification.
+/// Verifies: REQ-OBSERVE-392, R22.5. Technique: state-transition.
+/// Oracle: specification, `sd_notify(3)`'s `WATCHDOG_USEC=`.
+///
+/// Asked nothing, the service tells systemd once, half its watchdog's time
+/// after its start, that it rests, and nothing more while nothing comes;
+/// an app's call has it watched again with its unit's time first, before
+/// the call's answer. The breaker, a beat at each half at rest: more than
+/// the one word in the rest.
 #[test]
-fn systemd_is_told_the_service_lives_at_half_its_watchdog_s_time() {
-    let session = Session::watched(&Said::desktop(), Some(Duration::from_millis(100)));
+fn an_idle_service_rests_and_an_app_s_call_has_it_watched_again_first() {
+    let mut session = Session::watched(&Said::desktop(), Some(Duration::from_millis(100)));
     session
         .told
-        .awaited_where("three beats", Timeout::Answer.duration(), |states| {
-            states.iter().filter(|told| *told == "WATCHDOG=1").count() >= 3
+        .awaited_where("its rest", Timeout::Answer.duration(), |states| {
+            states.iter().any(|told| told == RESTING)
         })
-        .expect("three beats");
+        .expect("its rest");
+    // Four halves of the rest: nothing told in them.
+    let rested = session.told.awaited_where(
+        "a word after the rest",
+        Duration::from_millis(100) * 2,
+        |states| states.len() > 1,
+    );
+    assert_eq!(
+        rested.map_err(|unsaid| unsaid.states),
+        Err(vec![RESTING.to_owned()])
+    );
+    assert_eq!(
+        value(session.call("IsInhibited", vec![LOGOUT.into()])),
+        Value::Boolean(false)
+    );
+    assert_eq!(session.told.states(), [RESTING, "WATCHDOG_USEC=100000"]);
 }
 
 /// The session bus's part of the service's start, as a bus says it: the

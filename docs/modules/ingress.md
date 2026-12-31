@@ -201,7 +201,11 @@ What the build writes:
     lease, per network, into the program's table of known clients. It
     tells systemd it is ready once it wrote the table the first time
     (`Type=notify`) and that it is alive at every turn after, at least
-    every half of its watchdog's minute; hung or failed, it is started
+    every half of its watchdog's minute while it works; at rest -- a
+    wait that ran that half out with nothing written and no lease's end
+    within a fresh half -- it says so once and is not woken for the
+    watchdog, and the next wake has systemd watch it again before any work
+    (REQ-OBSERVE-392); hung or failed, it is started
     again after a wait growing from a second to a minute, with no start
     limit. Kea's configuration and runtime are hidden from it.
 

@@ -1218,6 +1218,14 @@ impl<S: Screen> Session<S> {
         }
     }
 
+    /// When the apps' refusals of a connection left unsaid are to be said
+    /// ([`Session::say_refusals_overdue`]): a time the loop wakes by, at
+    /// rest too. `None` where none waits.
+    #[must_use]
+    pub fn refusals_due(&self) -> Option<Instant> {
+        self.clients.refusals_due()
+    }
+
     /// Says the apps' refusals of a connection left unsaid, once their
     /// interval has passed at `now`, though no refusal followed to carry
     /// them: each turn asks.

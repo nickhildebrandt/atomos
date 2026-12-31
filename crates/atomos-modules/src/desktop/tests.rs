@@ -250,16 +250,13 @@ fn every_unit_the_compositor_serves_clients_in_is_handed_the_processors_times() 
 /// `systemd.service(5)` (`WatchdogSec=` watches a unit of
 /// `Type=notify` whose main process notifies). A hung compositor of a
 /// person's session is found by systemd's watchdog as the kiosk's is --
-/// one program, one loop, one time (`COMPOSITOR_WATCHDOG`) -- and its
+/// one program, one loop, one time (`compositor_watchdog_span`) -- and its
 /// unit's own restart policy acts on it.
 #[test]
 fn the_session_s_compositor_is_watched_as_the_kiosk_s_is() {
     let session = unit("ada", Some(1000));
     assert_eq!(session.program.kind, Kind::Notify);
-    assert_eq!(
-        session.program.watchdog.as_deref(),
-        Some(atomos_config::schema::desktop::COMPOSITOR_WATCHDOG)
-    );
+    assert_eq!(session.program.watchdog.as_deref(), Some("10s"));
     assert_eq!(session.program.restart, Restart::Always);
     // As the plan writes it, before the account's id is known: watched
     // alike.

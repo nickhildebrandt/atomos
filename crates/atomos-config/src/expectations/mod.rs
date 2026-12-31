@@ -812,6 +812,19 @@ pub enum Check {
         /// The most bytes it may have taken.
         most: u64,
     },
+    /// The run of the service `unit` was started watched by systemd's
+    /// watchdog with `micros` microseconds: the unit's `WatchdogSec=` as
+    /// systemd handed it to the run's main process (`WATCHDOG_USEC`,
+    /// `sd_watchdog_enabled(3)`), the time it fixes as the run starts.
+    /// Asked of the run, never of `systemctl show --property=WatchdogUSec`,
+    /// which says nought while the service rests
+    /// (`atomos_journal::notify::Watch`).
+    RunWatched {
+        /// The service, as systemd names its unit.
+        unit: String,
+        /// The watchdog's time, in microseconds.
+        micros: u64,
+    },
     /// A flood of DHCP discoveries for made-up hardware addresses, sent on
     /// `network` as `flood` says, is answered within the newcomers' budgets,
     /// while a client asking at the same time gets its lease.

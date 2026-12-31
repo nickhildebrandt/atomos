@@ -105,12 +105,23 @@ pub const CONSOLES_WORD: &str = "consoles-onto-the-screen";
 pub const CONSOLES_UNIT: &str = "atomos-consoles.service";
 
 /// How long the atomos Desktop's compositor may go without telling systemd
-/// it is alive (`WatchdogSec=`) -- a person's session's and a graphical
-/// kiosk's alike, one program with one loop: past it, systemd takes it for
-/// hung -- stopped by a signal, or caught in a loop -- and ends it, and the
-/// unit's own `Restart=` decides what follows. Its loop tells systemd every
-/// half of it.
-pub const COMPOSITOR_WATCHDOG: &str = "10s";
+/// it is alive while it works (`WatchdogSec=`) -- a person's session's and
+/// a graphical kiosk's alike, one program with one loop: past it, systemd
+/// takes it for hung -- stopped by a signal, or caught in a turn -- and
+/// ends it, and the unit's own `Restart=` decides what follows. Its loop
+/// tells systemd every half of it while it works, and that it rests once
+/// half of it passed with nothing to do (`atomos_journal::notify::Watch`).
+pub const COMPOSITOR_WATCHDOG: std::time::Duration = std::time::Duration::from_secs(10);
+
+// Whole seconds, as [`compositor_watchdog_span`] writes it.
+const _: () = assert!(COMPOSITOR_WATCHDOG.subsec_nanos() == 0);
+
+/// [`COMPOSITOR_WATCHDOG`] as the unit writes it (`WatchdogSec=`) and
+/// systemd says it (`Watchdog timeout (limit 10s)!`): whole seconds.
+#[must_use]
+pub fn compositor_watchdog_span() -> String {
+    format!("{}s", COMPOSITOR_WATCHDOG.as_secs())
+}
 
 /// The units systemd's emergency and rescue modes run in, over each of
 /// which the desktop's module lays a drop-in that starts [`CONSOLES_UNIT`]
@@ -520,5 +531,14 @@ mod tests {
         // Not carried until block 02-scanaddress holds its reach.
         assert!(!scans(&desktop));
         assert!(!scans(&config("target: vm\n")));
+    }
+
+    /// Requirement: the compositor's watchdog is written as the unit's
+    /// `WatchdogSec=` reads it and as systemd says it when it ends the
+    /// compositor, in whole seconds (roadmap M22.634). Technique: example.
+    /// Oracle: `systemd.time(7)`'s span, `Watchdog timeout (limit 10s)!`.
+    #[test]
+    fn the_compositor_s_watchdog_is_written_in_whole_seconds() {
+        assert_eq!(super::compositor_watchdog_span(), "10s");
     }
 }
