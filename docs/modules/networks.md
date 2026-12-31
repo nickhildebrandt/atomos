@@ -24,7 +24,7 @@ project says of each network and of the domain:
   | The machine | It asks | What follows |
   | --- | --- | --- |
   | Provides a network, a `WireGuard` network of its own among them | Its own resolver | `/etc/resolv.conf` says `nameserver 127.0.0.1`, [`unbound`](unbound.md) also listens on the loopback, NetworkManager is told the file is not its to write |
-  | Provides none, and its `dns` block names its resolvers -- a server behind somebody else's router, or a machine on any network at all | Its own resolver, as well | The same: Unbound asks the block's resolvers over TLS and checks every answer, as the block says, which a resolver named to NetworkManager would be asked in the clear and unchecked (the coordinator's decision of 2026-12-22 on item 11.8, open with the owner against his Q-242, amending Q-053). On a network the project's machine runs, the project's names -- the instance's domain, and the network's reverse zones -- are asked of that machine's resolver, which alone knows them, over TLS under its name there ([`unbound`](unbound.md#dns-over-tls-for-the-projects-machines), M5.132) |
+  | Provides none, and its `dns` block names its resolvers -- a server behind somebody else's router, or a machine on any network at all | Its own resolver, as well | The same: Unbound asks the block's resolvers over TLS and checks every answer, as the block says, which a resolver named to NetworkManager would be asked in the clear and unchecked (the coordinator's decision of 2026-12-22 on item 11.8, which the owner's answer to cp-1 confirmed (D-20261231-1858-2), amending Q-053). On a network the project's machine runs, the project's names -- the instance's domain, and the network's reverse zones -- are asked of that machine's resolver, which alone knows them, over TLS under its name there ([`unbound`](unbound.md#dns-over-tls-for-the-projects-machines), M5.132) |
   | Provides none and has no `dns` block, but is on a network the project's machine runs -- at a fixed address or by DHCP -- and every network that tells it a resolver is the project's | Its own resolver, as well | The same, and Unbound asks every name of the project's resolvers over TLS under their names there, and of nobody else (`Forwarding::Project`; D-20261224-0545, M3.196's first sentence); its profiles name no resolver |
   | Has no `dns` block and joins a network nobody here runs by DHCP or PPPoE -- alone, or beside a network the project's machine runs | What its networks name | `/etc/resolv.conf` is a link to the file NetworkManager writes under `/run`, so that NetworkManager, confined, never writes into `/etc`. No resolver of its own runs: a resolver a foreign network hands out, learned and authenticated, is M3.196's |
   | Holds fixed addresses on networks nobody here runs, none its way out, and has no `dns` block | Nobody | The same link, and nothing in the file it points at |
@@ -817,9 +817,9 @@ machines:
 ```
 
 **`dns` names where the machine's own resolver asks, on every machine that
-writes one** (the coordinator's decision of 2026-12-22 on item 11.8, open
-with the owner against his Q-242: the newest rules win, STD-SEC-59 and
-Q-634). A machine that serves, a server behind somebody
+writes one** (the coordinator's decision of 2026-12-22 on item 11.8,
+which the owner's answer to cp-1 confirmed, D-20261231-1858-2: the newest
+rules win, STD-SEC-59 and Q-634). A machine that serves, a server behind somebody
 else's router at a fixed address and a machine that only joins networks by
 DHCP or PPPoE alike run Unbound on the loopback and ask it: it asks the
 block's resolvers over TLS under the name they prove, and checks every answer,
