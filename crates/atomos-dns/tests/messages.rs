@@ -589,8 +589,11 @@ fn a_message_is_written_as_rfc_1035_lays_it_out() {
     .expect("written");
     let mut expected = header(0x0100, [1, 1, 0, 1]);
     expected.extend_from_slice(b"\x07Example\x03com\x00\x00\x10\x00\x01");
+    // The answer's owner equals the question's but for case: its first
+    // label written as it is, its suffix `com` a pointer to the question's
+    // at byte 20 (RFC 1035 section 4.1.4).
     expected.extend_from_slice(&record(
-        b"\x07example\x03com\x00",
+        b"\x07example\xC0\x14",
         TYPE_TXT,
         CLASS_IN,
         3600,
@@ -672,9 +675,10 @@ fn a_message_is_written_no_longer_than_65535_bytes() {
         of(65_535 - 12 - 1 - 10 + 1).bytes(),
         Err(Error::new(65_535, Fault::MessageTooLong))
     );
-    // Compressed, a message may be read whose names, written whole, make
+    // Compressed, a message is read whose names, written whole, would make
     // it longer: 256 questions for one name of 255 bytes, each after the
-    // first a pointer to it -- 1,801 bytes read, 66,316 to write.
+    // first a pointer to it -- 1,801 bytes read, 66,316 written whole. The
+    // writer compresses them as they came, byte for byte.
     let mut longest_name = b"\x01a".repeat(127);
     longest_name.push(0);
     let mut compressed = header(0, [256, 0, 0, 0]);
@@ -686,11 +690,7 @@ fn a_message_is_written_no_longer_than_65535_bytes() {
     assert_eq!(compressed.len(), 1_801);
     let read = message::read(&compressed).expect("a message");
     assert_eq!(read.questions.len(), 256);
-    assert_eq!(
-        read.bytes(),
-        Err(Error::new(65_535, Fault::MessageTooLong)),
-        "refused as the reader would refuse it"
-    );
+    assert_eq!(read.bytes(), Ok(compressed), "written as it was read");
 }
 
 #[test]

@@ -445,6 +445,25 @@ impl Ord for Name {
     }
 }
 
+/// How many bytes the name at `at` in `input` takes, where it is written
+/// whole there -- labels of at most [`LONGEST_LABEL`] bytes, no pointer, its
+/// root's zero within `input`, and [`LONGEST`] bytes at most; none where it
+/// is not: how the writer finds the names in the data of a type kept as
+/// its bytes.
+pub(crate) fn whole_length(input: &[u8], at: usize) -> Option<usize> {
+    let mut end = at;
+    loop {
+        let length = usize::from(*input.get(end)?);
+        if length > LONGEST_LABEL || end + 1 + length - at > LONGEST {
+            return None;
+        }
+        end += 1 + length;
+        if length == 0 {
+            return Some(end - at);
+        }
+    }
+}
+
 /// The name at `at` in `input`, its compression pointers followed (RFC
 /// 1035 section 4.1.4), and where what follows it begins: past its root, or
 /// past the first pointer it ended in.

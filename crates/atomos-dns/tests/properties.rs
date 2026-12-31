@@ -20,6 +20,7 @@ use atomos_dns::message::{
 };
 use atomos_dns::name::{self, Name};
 use atomos_dns::tsig::{self, Signature, Signed};
+use atomos_dns::writer::{Compression, Section, Writer};
 use proptest::collection::vec;
 use proptest::prelude::*;
 
@@ -31,9 +32,19 @@ fn label() -> impl Strategy<Value = Vec<u8>> {
     vec(any::<u8>(), 1..=20)
 }
 
-/// A name of up to 8 such labels: at most 169 bytes on the wire.
+/// A name of up to 8 such labels, at most 169 bytes on the wire; or of up
+/// to 5 of a few labels, so that a message's names share suffixes for the
+/// writer to compress, in two spellings of one label among them.
 fn a_name() -> impl Strategy<Value = Name> {
-    vec(label(), 0..=8).prop_map(|labels| Name::from_labels(labels).expect("within 255 bytes"))
+    let few = prop::sample::select(vec![
+        b"local".to_vec(),
+        b"_tcp".to_vec(),
+        b"_ipp".to_vec(),
+        b"Laser".to_vec(),
+        b"laser".to_vec(),
+    ]);
+    prop_oneof![vec(label(), 0..=8), vec(few, 0..=5),]
+        .prop_map(|labels| Name::from_labels(labels).expect("within 255 bytes"))
 }
 
 /// Data of every kind the crate reads, as written uncompressed; an
@@ -198,18 +209,37 @@ fn flipped(name: &Name, flips: &[bool]) -> Name {
 }
 
 /// How many bytes `message`'s questions and records each end at, written
-/// as its writer writes it: the header's twelve, then each in its order --
-/// one written alone is as long as it is among others, its names whole.
+/// as its writer writes it: the header's twelve, then each in its order,
+/// its names compressed against those before it.
 fn ends(message: &Message) -> Vec<usize> {
-    let alone = |message: Message| message.bytes().expect("written").len() - message::HEADER;
-    let mut at = message::HEADER;
+    let mut writer = Writer::new(message.id, message.flags, Compression::Unicast);
     let mut out = Vec::new();
     for question in &message.questions {
-        at += alone(Message {
-            questions: vec![question.clone()],
-            ..Message::default()
-        });
-        out.push(at);
+        writer.question(question).expect("written");
+        out.push(writer.size());
+    }
+    for (section, records) in [
+        (Section::Answer, &message.answers),
+        (Section::Authority, &message.authorities),
+        (Section::Additional, &message.additionals),
+    ] {
+        for record in records {
+            writer.record(section, record).expect("written");
+            out.push(writer.size());
+        }
+    }
+    out
+}
+
+/// How many bytes `message` takes with each question and record written as
+/// if it were the message's only one: no name compressed against another
+/// item's.
+fn apart(message: &Message, compression: Compression) -> usize {
+    let mut length = message::HEADER;
+    for question in &message.questions {
+        let mut writer = Writer::new(0, Flags::default(), compression);
+        writer.question(question).expect("written");
+        length += writer.size() - message::HEADER;
     }
     for record in message
         .answers
@@ -217,13 +247,11 @@ fn ends(message: &Message) -> Vec<usize> {
         .chain(&message.authorities)
         .chain(&message.additionals)
     {
-        at += alone(Message {
-            answers: vec![record.clone()],
-            ..Message::default()
-        });
-        out.push(at);
+        let mut writer = Writer::new(0, Flags::default(), compression);
+        writer.record(Section::Answer, record).expect("written");
+        length += writer.size() - message::HEADER;
     }
-    out
+    length
 }
 
 /// `message` with only its first `kept` questions and records, in order.
@@ -310,10 +338,23 @@ proptest! {
 
     #[test]
     fn a_message_written_reads_back_as_it_was(message in a_message()) {
-        let bytes = message.bytes().expect("written");
-        let read = message::read(&bytes);
-        prop_assert_eq!(&read, &Ok(message));
-        prop_assert_eq!(read.and_then(|read| read.bytes()), Ok(bytes), "byte for byte");
+        // Verifies: REQ-FORMAT-289; decision 0271 as amended 2026-12-30 -- the writer
+        // compresses (RFC 1035 section 4.1.4) by unicast DNS's rules and by
+        // multicast DNS's. Oracle: the one reader, which refuses a pointer
+        // that does not point back (RFC 9267 section 2); the message
+        // written again, the same bytes; and the items written apart, never
+        // shorter than written together.
+        for compression in [Compression::Unicast, Compression::Multicast] {
+            let write = |message: &Message| match compression {
+                Compression::Unicast => message.bytes(),
+                Compression::Multicast => message.multicast_bytes(),
+            };
+            let bytes = write(&message).expect("written");
+            let read = message::read(&bytes);
+            prop_assert_eq!(&read, &Ok(message.clone()));
+            prop_assert_eq!(read.and_then(|read| write(&read)), Ok(bytes.clone()), "byte for byte");
+            prop_assert!(bytes.len() <= apart(&message, compression));
+        }
     }
 
     #[test]

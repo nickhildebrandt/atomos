@@ -1354,7 +1354,7 @@ mod tests {
     /// The lists the lint rules read beside the records, each declared and
     /// of no row but the one a breaker lays (\u{a7}10), and the fuzz
     /// targets' project of no target, holding the baseline's guard.
-    const DECLARED: [(&str, &str); 12] = [
+    const DECLARED: [(&str, &str); 13] = [
         // The fuzz targets' project, of no target, which links the crate of
         // the baseline's guard (C-PROCESSOR-2), the debts of the checksummed
         // formats' rule and of the libraries' examples, and the outermost
@@ -1371,6 +1371,10 @@ mod tests {
         (
             "ci/outermost-readers.tsv",
             "# kind: data\n# columns:\treader\traw\tbeside\twhy\n",
+        ),
+        (
+            "ci/datagram-answers.tsv",
+            "# kind: data\n# columns:\tbound\tfactor\twhy\n",
         ),
         (
             "ci/root-examples.tsv",
