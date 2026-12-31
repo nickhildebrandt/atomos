@@ -1,6 +1,6 @@
 # 0256 -- One standard of logging and diagnosis: structured entries, a catalogue of messages, checks that say what is wrong
 
-**Date:** 2026-12-22 · **Status:** amended; accepted 2026-12-22, amended 2026-12-25 (every entry a message; the two catalogues ruled, [below](#amended-2026-12-25-every-entry-a-message-the-two-catalogues-ruled-one-say)), amended 2026-12-26 (the unit decides how its processes reach the journal, [below](#amended-2026-12-26-the-unit-decides-how-its-processes-reach-the-journal)), amended 2026-12-28 (what the build says, [below](#amended-2026-12-28-what-the-build-says-messages-of-the-one-catalogue)): the standard as
+**Date:** 2026-12-22 · **Status:** amended; accepted 2026-12-22, amended 2026-12-25 (every entry a message; the two catalogues ruled, [below](#amended-2026-12-25-every-entry-a-message-the-two-catalogues-ruled-one-say)), amended 2026-12-26 (the unit decides how its processes reach the journal, [below](#amended-2026-12-26-the-unit-decides-how-its-processes-reach-the-journal)), amended 2026-12-28 (what the build says, [below](#amended-2026-12-28-what-the-build-says-messages-of-the-one-catalogue)), amended 2026-12-31 (point 5: the journal split by person, `SplitMode=uid`, D-20261222-2155-2): the standard as
 such, its reach (every component, read centrally through atomos's own
 tools, the desktop telling its person) by the owner's voice (~09:05, the
 laptop's desktop drawn in software without a word); the facade, the
@@ -14,7 +14,10 @@ for everywhere, speed beside security), carried by roadmap M15.102 on
 2026-12-25: "Stated openly" of point 2, the catalogue compiled in the build;
 D-20261227-1953-2 (the owner, 2026-12-27 19:53: `tracing` replaced by
 atomos's own library), carried by roadmap M0.553 on 2026-12-28: the Context
-and point 1, the build side's events messages of the one catalogue
+and point 1, the build side's events messages of the one catalogue;
+D-20261222-2155-2 (the owner, voice, 2026-12-22 21:55: Q-557 changed back,
+each person reads their own programs' journal, `SplitMode=uid`), written into
+point 5 on 2026-12-31 by the block of decision 0445
 
 **Amended 2026-12-25 (D-20261224-0545-5; roadmap M15.102, the block
 imagecaches), in "Stated openly" of point 2:** no start compiles the catalogue any more. The build
@@ -269,6 +272,20 @@ default. A switch per component in the project file is not built: see
   service that filters by `_UID` (the owner, ~10:55: no home-made read
   path). An administrator reads everything, through `atomos doctor` or
   `journalctl`.
+  *Amended 2026-12-31* (D-20261222-2155-2; the owner, voice, 2026-12-22
+  ~21:55; [Q-557](../QUESTIONS.md) changed back): the one file for
+  everybody was made only for journald's sealing, which is switched off
+  (Q-439 as amended), so the journal is split by person as systemd's
+  standard has it (`SplitMode=uid`, [the journal](../modules/journal.md)):
+  each person reads the entries of their own programs, in the file journald
+  keeps for them, and neither another person's nor the system's; the rest
+  is the administrators', through `adm`. Still no wrapper and no service
+  filters by `_UID`; the person reads with journald's own reader. Her own
+  file becomes personal detail, 7 days, once roadmap M7.117 ages it so
+  ([decision
+  0445](0445-one-privacy-concept-every-kind-of-data-about-a-person-declared-once.md)
+  §3); until then it is kept as security evidence, as the rest of the
+  journal is.
 - **The person at the seat is told findings, not entries.** A read-only
   Varlink service of `atomos-node` (one agent per device, Q-366; one
   protocol per layer, the owner 2026-12-20; the "read-only status socket"
