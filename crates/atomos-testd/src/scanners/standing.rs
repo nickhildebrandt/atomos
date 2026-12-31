@@ -305,7 +305,7 @@ fn sent(voice: &UdpSocket, due: &Due) {
     std::thread::sleep(due.delay);
     let sent = due
         .response
-        .bytes()
+        .multicast_bytes()
         .map_err(said_of)
         .and_then(|bytes| voice.send_to(&bytes, due.to).map_err(said_of));
     say(&responder::sent(
