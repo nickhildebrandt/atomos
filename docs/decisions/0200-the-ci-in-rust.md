@@ -73,7 +73,7 @@ stage names, the tiers and the exit codes stay; what runs them changes.
 | Crate | Holds | Links |
 | --- | --- | --- |
 | `atomos-xtask` | the one entry, `cargo xtask <task>`: `ci`, `judge`, `adopted`, `setup`, and `manual`, `desktop`, `site`, `oracles` and `claims` handed on | `atomos-ci` |
-| `atomos-ci` | the driver: the model of stages and tiers, the planner, the ledger, the supervision of programs, the reaper, the history, the judge, the report, the host's tools, the fold, the resolved features' generator; and the checks written new since CI-2 that a legacy stage asks, as tasks (adopted code's record and advisories, decision 0125) | `atomos-accounts`, `atomos-cargo`, `atomos-cargo-workspace`, `atomos-checksum`, `atomos-concordance`, `atomos-conformance`, `atomos-cryptography`, `atomos-debian`, `atomos-diff`, `atomos-directories`, `atomos-dns`, `atomos-elf`, `atomos-error`, `atomos-example-operation`, `atomos-frametrace`, `atomos-gettext`, `atomos-hexadecimal`, `atomos-image-names`, `atomos-intake`, `atomos-json`, `atomos-lexical-path`, `atomos-output`, `atomos-programs`, `atomos-secret-patterns`, `atomos-statistics`, `atomos-synthetic`, `atomos-syscall-process`, `atomos-test-world`, `atomos-text-location`, `atomos-toolchain-file`, `atomos-tsv`, `atomos-uri`; `jiff`, `jobserver`, `serde`, `tempfile`, `thiserror`, `toml` |
+| `atomos-ci` | the driver: the model of stages and tiers, the planner, the ledger, the supervision of programs, the reaper, the history, the judge, the report, the host's tools, the fold, the resolved features' generator; and the checks written new since CI-2 that a legacy stage asks, as tasks (adopted code's record and advisories, decision 0125) | `atomos-accounts`, `atomos-cargo`, `atomos-cargo-workspace`, `atomos-checksum`, `atomos-concordance`, `atomos-conformance`, `atomos-cryptography`, `atomos-debian`, `atomos-diff`, `atomos-directories`, `atomos-dns`, `atomos-elf`, `atomos-error`, `atomos-example-operation`, `atomos-frametrace`, `atomos-gettext`, `atomos-hexadecimal`, `atomos-image-names`, `atomos-intake`, `atomos-json`, `atomos-lexical-path`, `atomos-output`, `atomos-programs`, `atomos-secret-patterns`, `atomos-statistics`, `atomos-synthetic`, `atomos-syscall-process`, `atomos-test-world`, `atomos-text-location`, `atomos-toolchain-file`, `atomos-tsv`, `atomos-unit-file`, `atomos-uri`; `jiff`, `jobserver`, `serde`, `tempfile`, `thiserror`, `toml` |
 | `atomos-accounts` | the one reader of the account databases' lines ([decision 0290](0290-one-reader-of-the-account-databases.md)): subuid(5), subgid(5) and nsswitch's `subid:` read as `newuidmap` reads them, which the host's check of the build sandbox's range asks; atomos-accounts is a leaf with thiserror alone, so the driver still builds while the product does not, which is what the rule protects; one reader is right (amendment of 2026-12-28) | `thiserror` |
 | `atomos-cargo` | Cargo's files read -- the resolved features, Cargo's configuration (amendment of 2026-12-24) -- the resolved features written (FNV-1a moved to `atomos-checksum`, amendment of 2026-12-26); a manifest moved to `atomos-cargo-workspace` (amendment of 2026-12-28); the lock read strictly, line by line as cargo writes it, its one reader, which a shipped program's build of a project reads too (amended the same day) | `atomos-checksum`, `atomos-json`, `atomos-tsv`; `thiserror` |
 | `atomos-cargo-workspace` | a manifest and the members read on the `toml` crate's document, which no shipped program links (amendment of 2026-12-28); the origin a manifest declares (amendment of 2026-12-30), its repository's URL read by the one reader of URI references | `atomos-cargo`, `atomos-uri`; `thiserror`, `toml` |
@@ -1310,6 +1310,22 @@ column (CONTRIBUTING §6, C-REFUSALS-1). The place is the one type,
 `atomos-text-location`'s `Location`, which the driver linked already
 through `atomos-json`: the driver now links it itself, a leaf of no
 dependency, so that nothing more is built or linked than before.
+
+## Amendment of 2026-12-30: the CI's scheduled jobs' units from the one typed form (M0.707, block harnessbounds)
+
+The driver writes the systemd user units of the scheduled jobs it defines
+(`atomos_ci::schedule`) -- the gate machines' jobs, which `cargo xtask
+schedule install` lays, and the router's, which `cargo xtask schedule
+units` lays for its place -- from `atomos-unit-file`'s typed form and its
+one rendering, where it filled two templates by text replacement and two
+more units stood written by hand beside them. `atomos-ci` links the leaf,
+which the repository's rules link already: a leaf on `atomos-text-location`
+and `thiserror`, so that the driver still links nothing of the product.
+Each unit carries its job's bounds, `TimeoutStartSec=` and `MemoryMax=`,
+from its job's measured run (measurement 0569). The repository's rule of
+the one unit writer (C-HARDENING-2) excepts the file that writes them,
+`crates/atomos-ci/src/job_units.rs`: the CI's units are user units of its
+own machines, which no image carries and §12's baseline does not reach.
 
 ## Amendment of 2026-12-31: the reference grown by desks, read by atomos's YAML reader (M15.144, block countownpart)
 

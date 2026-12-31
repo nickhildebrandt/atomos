@@ -685,6 +685,7 @@ dependencies = [
  "atomos-text-location",
  "atomos-toolchain-file",
  "atomos-tsv",
+ "atomos-unit-file",
  "atomos-uri",
  "jiff",
  "jobserver",

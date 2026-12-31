@@ -5039,11 +5039,13 @@ inherited from the workspace, each by the crate it is:
   and written once (systemd.syntax(7)) -- the engine's reading of an
   image's units, the module kit's of a unit's `[Install]`, the modules'
   check of what they write and the typed form they write it from, the
-  program manifest's lines of a unit, typed as that form's, and the
+  program manifest's lines of a unit, typed as that form's, the CI's
+  scheduled jobs' units, which the schedule writes from it, and the
   repository's rule that finds a unit's writer (C-HARDENING-2). A leaf, so
-  that `atomos-conformance` may link it (decision 0200) and the product's
-  crates read the format by the same rules; a Desktop Entry's key file is
-  another dialect, `atomos-desktop-entry`'s (decision 0342).
+  that `atomos-conformance` and the CI's driver may link it (decision
+  0200) and the product's crates read the format by the same rules; a
+  Desktop Entry's key file is another dialect, `atomos-desktop-entry`'s
+  (decision 0342).
 - `atomos-selinux-policy` depends of this project on `atomos-text-location`
   alone, the one place type its refusals name: the SELinux policy atomos
   writes as a typed model, printed as one canonical CIL text and read back
