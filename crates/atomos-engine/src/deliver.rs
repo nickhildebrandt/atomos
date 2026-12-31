@@ -1684,7 +1684,7 @@ mod tests {
     /// `_dl_get_origin`.
     #[test]
     fn a_program_s_origin_is_where_it_really_is() {
-        use atomos_testkit::elf::Builder;
+        use atomos_testkit_programs::elf::Builder;
 
         let mut program = Builder::new();
         program

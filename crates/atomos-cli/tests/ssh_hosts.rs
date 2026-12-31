@@ -812,7 +812,7 @@ fn openssh_reads_the_settings_trust_writes_for_the_project_s_names_alone() {
     // image installs, Debian's, pinned and laid over the machine's own in a
     // namespace of the test's own (decision 0077).
     let settled = |host: &str| -> String {
-        let produced = atomos_testkit::run::pinned("ssh")
+        let produced = atomos_testkit_oracles::oracle::pinned("ssh")
             .arg("-G")
             .arg("-F")
             .arg(at.join("ssh/config"))

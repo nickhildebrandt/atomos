@@ -522,7 +522,7 @@ mod tests {
         );
         server.join().expect("the server ends");
         // A port held by nobody who listens: refused.
-        let (_held, at) = atomos_testkit::listening::refusing();
+        let (_held, at) = atomos_testkit_network::listening::refusing();
         let why = offered(at).expect_err("nobody answers");
         assert!(why.starts_with(&format!("{at}: ")), "{why}");
     }
@@ -612,7 +612,7 @@ mod tests {
         server.join().expect("the server ends");
         // A port that turns the connection away: no audit -- the line the
         // prober reads as a refusal is said (M3.226).
-        let (_held, at) = atomos_testkit::listening::refusing();
+        let (_held, at) = atomos_testkit_network::listening::refusing();
         assert_eq!(called(at), exit(std::process::ExitCode::FAILURE));
         let refused = super::connected(at).expect_err("turned away");
         assert_eq!(

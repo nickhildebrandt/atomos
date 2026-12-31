@@ -8,8 +8,8 @@
 //! kiosk of a page, which Chromium zooms as the fingers part
 //! (`acceptance::gestures` says how each is read).
 
-use atomos_testkit::qemu::workspace;
-use atomos_testkit::served::Served;
+use atomos_testkit_machines::qemu::workspace;
+use atomos_testkit_servers::served::Served;
 
 use crate::acceptance::gestures::{
     PINCHED_PAGE, a_kiosk_of_a_gtk_window, a_kiosk_of_the_page, a_pinch_zooms_a_kiosk_s_page,

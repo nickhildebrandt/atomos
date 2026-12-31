@@ -308,10 +308,10 @@ pub(crate) mod tests {
 
     /// `starts`, the daemon's own words of each, held to this crate's
     /// golden of `place` for the daemon's own tests to read by its tree
-    /// (`atomos_testkit::command_line::held_starts`, REQ-ARG-17): this
+    /// (`atomos_testkit_programs::command_line::held_starts`, REQ-ARG-17): this
     /// crate links no program's library (C-DEPS-3).
     pub(crate) fn held_by_the_daemon(place: &str, starts: &[Vec<String>]) {
-        atomos_testkit::command_line::held_starts(
+        atomos_testkit_programs::command_line::held_starts(
             std::path::Path::new(env!("CARGO_MANIFEST_DIR")),
             atomos_programs::TESTD.name,
             place,
@@ -322,7 +322,7 @@ pub(crate) mod tests {
     /// The daemon's own words of a script's journal command, as the shell
     /// splits them -- quoted alike by systemd and `sh` here.
     fn reached(script: &str) -> Vec<String> {
-        let commands = atomos_testkit::command_line::unit_command(script)
+        let commands = atomos_testkit_programs::command_line::unit_command(script)
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let [(_, words)] = commands.as_slice() else {
             panic!("{script} is not one command: {commands:?}");

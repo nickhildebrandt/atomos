@@ -52,6 +52,8 @@ atomos-test-harness = { workspace = true }
 # The configuration every property test runs by, its failing cases kept
 # beside the test (§5d rule 51).
 atomos-testkit = { workspace = true }
+# The programs a test writes, reads and measures: `told` (§5d rule 3).
+atomos-testkit-programs = { workspace = true }
 proptest = { workspace = true }
 # A test's directory (§5d rule 31).
 tempfile = { workspace = true }

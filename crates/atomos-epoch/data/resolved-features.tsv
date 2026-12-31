@@ -8,7 +8,7 @@
 # its tests' dependencies, the release -- every program of release-set.tsv
 # beside this file, built in one cargo invocation -- and each program whose
 # build works out a cache epoch.
-inputs	b7a1a497ae3f5c66
+inputs	c52fcce4fa0e8c92
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -350,6 +350,13 @@ workspace	atomos-test-setup 0.1.0	-
 workspace	atomos-test-world 0.1.0	-
 workspace	atomos-testd 0.1.0	-
 workspace	atomos-testkit 0.1.0	-
+workspace	atomos-testkit-bus 0.1.0	-
+workspace	atomos-testkit-machines 0.1.0	-
+workspace	atomos-testkit-network 0.1.0	-
+workspace	atomos-testkit-oracles 0.1.0	-
+workspace	atomos-testkit-programs 0.1.0	-
+workspace	atomos-testkit-servers 0.1.0	-
+workspace	atomos-testkit-simulation 0.1.0	-
 workspace	atomos-text 0.1.0	-
 workspace	atomos-text-editor 0.1.0	-
 workspace	atomos-text-editor-model 0.1.0	-
@@ -1064,6 +1071,13 @@ workspace-tests	atomos-test-setup 0.1.0	-
 workspace-tests	atomos-test-world 0.1.0	-
 workspace-tests	atomos-testd 0.1.0	-
 workspace-tests	atomos-testkit 0.1.0	-
+workspace-tests	atomos-testkit-bus 0.1.0	-
+workspace-tests	atomos-testkit-machines 0.1.0	-
+workspace-tests	atomos-testkit-network 0.1.0	-
+workspace-tests	atomos-testkit-oracles 0.1.0	-
+workspace-tests	atomos-testkit-programs 0.1.0	-
+workspace-tests	atomos-testkit-servers 0.1.0	-
+workspace-tests	atomos-testkit-simulation 0.1.0	-
 workspace-tests	atomos-text 0.1.0	-
 workspace-tests	atomos-text-editor 0.1.0	-
 workspace-tests	atomos-text-editor-model 0.1.0	-
@@ -1297,6 +1311,7 @@ workspace-tests	num-modular 0.6.5	-
 workspace-tests	num-order 1.2.0	default
 workspace-tests	num-rational 0.4.2	-
 workspace-tests	num-traits 0.2.19	default,i128,std
+workspace-tests	num-traits 0.2.19	default,std
 workspace-tests	object 0.39.1	archive,coff,elf,macho,pe,read,read_core,std,xcoff
 workspace-tests	oid 0.2.1	default,serde,serde_support,std
 workspace-tests	once_cell 1.21.4	alloc,default,race,std

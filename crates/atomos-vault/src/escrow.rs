@@ -411,7 +411,7 @@ mod tests {
     /// is, and whole again it opens to the device's key.
     #[test]
     fn an_escrow_whose_recipient_line_is_damaged_opens_nothing() {
-        use atomos_testkit::faults::changed;
+        use atomos_testkit_programs::faults::changed;
 
         let recovery = PrivateKey::generate().expect("a key");
         let fingerprint = recovery.public().expect("public").fingerprint();

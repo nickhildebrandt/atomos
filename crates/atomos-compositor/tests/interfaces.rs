@@ -61,9 +61,9 @@ use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::time::Timespec;
 use atomos_syscall_process::Errno;
 use atomos_systemd_client::unit::UnitPath;
-use atomos_testkit::peers::{own_uid, written};
-use atomos_testkit::pipewire::daemon::{CLIENTS, Clients, Daemon, MANAGER, text};
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_bus::peers::{own_uid, written};
+use atomos_testkit_oracles::pipewire::daemon::{CLIENTS, Clients, Daemon, MANAGER, text};
 use atomos_wayland_protocols::role::ShellRole;
 
 use common::logind::Bus;
@@ -243,7 +243,7 @@ impl Place {
         // compositor asks of the bus.
         let bus = Bus::configured(
             "compositor-interfaces",
-            atomos_testkit::bus::Configuration::session().monitored(),
+            atomos_testkit_bus::bus::Configuration::session().monitored(),
         );
         let interfaces = Interfaces::open(bus.address(), Callers::new(uid, roots, ALLOWED))
             .unwrap_or_else(|error| panic!("served: {}", atomos_error::said(&error)));

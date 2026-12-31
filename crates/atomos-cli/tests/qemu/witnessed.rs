@@ -7,7 +7,7 @@
 //! in the program's own words -- while the right program holds all three
 //! claims through the whole run (REQ-SERVICES-35 to 37).
 
-use atomos_testkit::qemu::workspace;
+use atomos_testkit_machines::qemu::workspace;
 
 use crate::acceptance::atomos_test::{atomos_test_told, broken_because};
 use crate::acceptance::vm::changed_in_its_project;

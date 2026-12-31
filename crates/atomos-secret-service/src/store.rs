@@ -1149,8 +1149,10 @@ mod tests {
     #[test]
     fn a_store_the_world_fails_is_the_one_before_or_the_one_kept_whole() {
         use atomos_syscall_process::replacement::{STAGING_PREFIX, Step, injected};
-        use atomos_testkit::faults::{Placed, Tree, changed, cores_refused, holding, placed};
         use atomos_testkit::read_only::ReadOnly;
+        use atomos_testkit_programs::faults::{
+            Placed, Tree, changed, cores_refused, holding, placed,
+        };
 
         assert_eq!(cores_refused().current, Some(0));
         let (old, new) = (Store::first(1), full());

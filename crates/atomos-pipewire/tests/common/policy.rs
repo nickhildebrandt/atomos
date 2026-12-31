@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! What a session policy's tests run against: PipeWire's own daemon
-//! (`atomos_testkit::pipewire::daemon::Daemon`) of the configuration
+//! (`atomos_testkit_oracles::pipewire::daemon::Daemon`) of the configuration
 //! [`POLICY`], or the person's own daemon of the session a QEMU test runs
 //! them in ([`Session`]) -- each a daemon whose words a failed step says
 //! ([`Logged`]).
@@ -10,8 +10,8 @@ use std::fs::File;
 use std::os::fd::AsFd;
 
 use atomos_pipewire::connection::Connection;
-use atomos_testkit::pipewire::daemon::{CLIENTS, Daemon, named};
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_oracles::pipewire::daemon::{CLIENTS, Daemon, named};
 
 /// The daemon's configuration for a session policy's tests: the native
 /// protocol on both sockets, and the factories a policy makes its objects

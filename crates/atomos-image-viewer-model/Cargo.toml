@@ -62,6 +62,9 @@ atomos-syscall-process = { workspace = true }
 # The configuration every property test runs by, its failing cases kept
 # beside the test (§5d rule 51).
 atomos-testkit = { workspace = true }
+# A thread's own time on a processor, which a measurement's pace is read by
+# (`budget::held`, §5d rule 3).
+atomos-testkit-programs = { workspace = true }
 proptest = { workspace = true }
 # The folders the view's tests list pictures in (§5d rule 31).
 tempfile = { workspace = true }

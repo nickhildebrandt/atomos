@@ -73,6 +73,9 @@ atomos-test-harness = { workspace = true }
 # A whole disk of the machine a test runs on, which a test that is not root
 # is refused writing onto.
 atomos-testkit = { workspace = true }
+# The machines a test boots under QEMU: `disks`, `secure_boot`, `uki` (§5d
+# rule 3).
+atomos-testkit-machines = { workspace = true }
 # The firmware's variables the boot entries are written into, held to the
 # kernel's rules of efivarfs.
 atomos-uefi-variables = { features = ["stand-in"], workspace = true }

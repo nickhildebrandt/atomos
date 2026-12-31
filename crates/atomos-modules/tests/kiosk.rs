@@ -11,7 +11,7 @@ mod common;
 
 use atomos_modulekit::packages::Packages as _;
 use atomos_modulekit::sources::Sources;
-use atomos_testkit::http::{Answer, Asked, Server, Settings};
+use atomos_testkit_servers::http::{Answer, Asked, Server, Settings};
 
 use common::build;
 use common::files::text;
@@ -860,9 +860,9 @@ fn asked_of_chromium(policy: &str, port: u16, addresses: &[&str]) -> Vec<String>
            esac\n\
          done\n\
          rm -rf \"$home\"\n",
-        laid = atomos_testkit::oracle::laid_over_with(&[layer.path()]),
+        laid = atomos_testkit_oracles::oracle::laid_over_with(&[layer.path()]),
         policy = at.display(),
-        flags = atomos_testkit::oracle::path("/etc/chromium.d").display(),
+        flags = atomos_testkit_oracles::oracle::path("/etc/chromium.d").display(),
     );
     let out = atomos_testkit::run::command("unshare")
         .args([

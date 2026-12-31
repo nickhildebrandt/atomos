@@ -107,7 +107,7 @@ fn namespaced(name: &str, inside: fn()) {
         .arg(format!(
             "PATH=/usr/sbin:/usr/bin:/sbin:/bin; set -e; {}; mount -t tmpfs tmpfs /run; \
              exec \"$0\" --exact {name} --ignored --nocapture --test-threads=1",
-            atomos_testkit::oracle::laid_over()
+            atomos_testkit_oracles::oracle::laid_over()
         ))
         .arg(std::env::current_exe().expect("the test's own binary"))
         .env(INSIDE, "1")
@@ -160,7 +160,7 @@ fn switch() {
     run("ip", &["link", "set", "segment", "up"]);
     run("ip", &["address", "add", "192.0.2.1/24", "dev", "kea"]);
     for card in ["kea", "client", "router"] {
-        atomos_testkit::card::transmitting(card)
+        atomos_testkit_network::card::transmitting(card)
             .unwrap_or_else(|error| panic!("{card}: {}", atomos_error::said(&error)));
     }
 }

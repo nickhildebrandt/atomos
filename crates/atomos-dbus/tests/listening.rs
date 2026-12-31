@@ -20,8 +20,8 @@ use atomos_dbus::connection::{Connection, Error};
 use atomos_syscall::fs::{AtFlags, CWD, Timestamps};
 use atomos_syscall::net::{AddressFamily, SocketAddrUnix, SocketType};
 use atomos_syscall::time::Timespec;
-use atomos_testkit::bus::{Bus, Configuration};
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_bus::bus::{Bus, Configuration};
 
 /// How long an answer, and a connection once its bus listens, is waited
 /// for.

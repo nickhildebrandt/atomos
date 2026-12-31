@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! What a connection's registry holds of the tests' daemon
-//! (`atomos_testkit::pipewire::daemon`): a client by its application's
+//! (`atomos_testkit_oracles::pipewire::daemon`): a client by its application's
 //! name, waited for as it comes, and the node standing in for a camera.
 
 use std::time::Instant;
@@ -9,8 +9,8 @@ use std::time::Instant;
 use atomos_pipewire::connection::Connection;
 use atomos_pipewire::protocol::Interface;
 use atomos_pipewire::registry::Global;
-use atomos_testkit::pipewire::daemon::{CAMERA, text};
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_oracles::pipewire::daemon::{CAMERA, text};
 
 /// The global of the client whose application is `application`, as
 /// `connection` sees it, waited for: the events that bring it read.

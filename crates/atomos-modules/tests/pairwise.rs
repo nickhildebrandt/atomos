@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The configuration's pairwise variants ([`atomos_testkit::variants`]),
+//! The configuration's pairwise variants ([`atomos_testkit_machines::variants`]),
 //! each read as a build reads it and planned, built in process against the
 //! recording sandbox -- every check of the boot's assessment it makes with
 //! the drop-in its module declares -- and its claims derived, the same
@@ -14,7 +14,7 @@ mod common;
 use std::collections::BTreeSet;
 use std::fmt::Write as _;
 
-use atomos_testkit::variants;
+use atomos_testkit_machines::variants;
 
 /// What a row came to.
 #[derive(Debug, PartialEq, Eq)]

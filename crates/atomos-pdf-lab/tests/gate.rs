@@ -16,8 +16,8 @@ use std::path::Path;
 use atomos_pdf_lab::gate::{Reading, Sorted, Unheld, read_laid};
 use atomos_pdf_lab::manifest::{Digest, Manifest, Reach};
 use atomos_pdf_lab::store::{Error, LAY, Laid, Store};
-use atomos_testkit::network_namespace::isolated;
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_network::network_namespace::isolated;
 
 use common::directory;
 

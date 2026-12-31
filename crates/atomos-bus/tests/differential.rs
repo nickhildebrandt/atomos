@@ -81,8 +81,8 @@ use atomos_syscall::net::{RecvFlags, SendFlags};
 use atomos_syscall::time::Timespec;
 use atomos_syscall_process::Errno;
 use atomos_testkit::run::{Run, SETPRIV};
-use atomos_testkit::simulation::{Draws, Seed};
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_simulation::{Draws, Seed};
 
 use common::bus::{Bus, PATIENCE, options, started};
 use common::reference::Reference;
@@ -1677,7 +1677,7 @@ impl PartiesProgram {
         // (CONTRIBUTING.md §5d rule 36).
         let contents = std::fs::read(&own)
             .unwrap_or_else(|error| panic!("{}: {}", own.display(), atomos_error::said(&error)));
-        atomos_testkit::executable::write(laid.path(), contents, 0o755);
+        atomos_testkit_programs::executable::write(laid.path(), contents, 0o755);
         laid
     }
 

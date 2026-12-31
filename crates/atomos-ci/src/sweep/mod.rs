@@ -858,7 +858,7 @@ mod tests {
         let real = directory.path().canonicalize().expect("real");
         let pointed = real.join("target").display().to_string();
         let running = real.join("running");
-        atomos_testkit::told::pipe(&running);
+        atomos_testkit_programs::told::pipe(&running);
         // A program that reads the named pipe its argument names: it opens
         // it once it runs, after the kernel has set its command line and
         // environment -- which the end of the close-on-exec pipe the

@@ -580,7 +580,7 @@ mod tests {
         let words: Vec<&str> = line.split(' ').collect();
         assert_eq!(words.first(), Some(&super::PROGRAM), "{script}");
         assert_eq!(words.get(1), Some(&"status"), "{script}");
-        atomos_testkit::command_line::held_starts(
+        atomos_testkit_programs::command_line::held_starts(
             std::path::Path::new(env!("CARGO_MANIFEST_DIR")),
             atomos_programs::TIME.name,
             "status",

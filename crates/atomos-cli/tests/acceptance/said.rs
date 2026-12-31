@@ -7,7 +7,7 @@
 
 use std::time::Duration;
 
-use atomos_testkit::qemu::{Machine, Said, Transcript};
+use atomos_testkit_machines::qemu::{Machine, Said, Transcript};
 
 use super::booted::{reported, tail};
 

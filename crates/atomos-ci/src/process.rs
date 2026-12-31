@@ -2437,7 +2437,7 @@ mod tests {
 
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let running = directory.path().join("running");
-        atomos_testkit::told::pipe(&running);
+        atomos_testkit_programs::told::pipe(&running);
         let stop = Arc::new(AtomicBool::new(false));
         let raised = Arc::clone(&stop);
         let started = std::time::Instant::now();
@@ -2446,8 +2446,11 @@ mod tests {
         let raising = std::thread::spawn({
             let running = running.clone();
             move || {
-                let said =
-                    atomos_testkit::told::told("its word that it runs", &running, Timeout::Start);
+                let said = atomos_testkit_programs::told::told(
+                    "its word that it runs",
+                    &running,
+                    Timeout::Start,
+                );
                 raised.store(true, Ordering::SeqCst);
                 said
             }

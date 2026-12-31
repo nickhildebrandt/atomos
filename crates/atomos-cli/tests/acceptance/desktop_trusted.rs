@@ -18,8 +18,8 @@ use std::path::Path;
 use atomos_journal::message::compositor::{COMPOSITOR_STARTS_LOCKED, COMPOSITOR_STARTS_UNLOCKED};
 use atomos_program_manifest::{COMPOSITOR_OWN, COMPOSITOR_TOLD, HANDED_BACK};
 use atomos_test_image::fitting::Laid;
-use atomos_testkit::qemu::Machine;
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::qemu::Machine;
 
 use super::compositor;
 use super::desktop::instances_of;

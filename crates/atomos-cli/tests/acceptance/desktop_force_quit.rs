@@ -15,8 +15,8 @@
 use std::path::Path;
 use std::time::Instant;
 
-use atomos_testkit::qemu::{Machine, plain};
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::qemu::{Machine, plain};
 
 use super::booted::tail;
 use super::desktop::{

@@ -499,7 +499,7 @@ fn an_attacker_of_the_files_that_holds_more_than_a_service_may_fails_at_once() {
         }
         std::fs::write(at.join(file), text).expect("a file of the stand-in");
     }
-    atomos_testkit::executable::write(at.join("systemctl"), "#!/bin/sh\necho 7\n", 0o755);
+    atomos_testkit_programs::executable::write(at.join("systemctl"), "#!/bin/sh\necho 7\n", 0o755);
     let harness = format!(
         "set -u; work='{at}'; PATH='{at}':\"$PATH\"; \
          fail() {{ echo \"$*\"; exit 1; }}; spawns() {{ :; }}; sized() {{ echo sized; }}; \
@@ -887,7 +887,7 @@ fn the_grant_held(found: &Found<'_>) -> (bool, String, String) {
         std::fs::write(at.join("proc/639/cgroup"), format!("{}\n", found.group))
             .expect("the grant's group");
     }
-    atomos_testkit::executable::write(
+    atomos_testkit_programs::executable::write(
         at.join("busctl"),
         format!(
             "#!/bin/bash\necho \"$*\" >> '{at}/asked'\ncall=$(grep -c -- --timeout=750ms \
@@ -898,7 +898,7 @@ fn the_grant_held(found: &Found<'_>) -> (bool, String, String) {
         ),
         0o755,
     );
-    atomos_testkit::executable::write(
+    atomos_testkit_programs::executable::write(
         at.join("systemctl"),
         format!(
             "#!/bin/bash\ncase \"$*\" in\n'show -P InvocationID atomos-realtime.service') \
@@ -913,7 +913,7 @@ fn the_grant_held(found: &Found<'_>) -> (bool, String, String) {
         ),
         0o755,
     );
-    atomos_testkit::executable::write(
+    atomos_testkit_programs::executable::write(
         at.join("atomos-testd"),
         format!(
             "#!/bin/bash\n[ \"$*\" = 'read-journal -- --since @7 -u atomos-realtime.service -o \
@@ -1463,7 +1463,7 @@ fn the_claim_s_timeout_ends_a_write_held_on_the_full_pool() {
         std::fs::create_dir(&tools).expect("a directory for the stand-ins");
         // `rm` as found after the stand-ins' own directory, two seconds slow
         // to take a writer's file in the making away.
-        atomos_testkit::executable::write(
+        atomos_testkit_programs::executable::write(
             tools.join("rm"),
             "#!/bin/sh\nfor word in \"$@\"; do case $word in *.atomos-attack-probe.new) sleep 2 \
              ;; esac; done\nPATH=${PATH#*:} exec rm \"$@\"\n",
@@ -1472,7 +1472,7 @@ fn the_claim_s_timeout_ends_a_write_held_on_the_full_pool() {
         if held {
             // `dd` as found after the stand-in's own directory, ignoring the
             // `TERM` as a write OpenZFS holds does.
-            atomos_testkit::executable::write(
+            atomos_testkit_programs::executable::write(
                 tools.join("dd"),
                 "#!/bin/sh\ntrap '' TERM\nPATH=${PATH#*:} exec dd \"$@\"\n",
                 0o755,

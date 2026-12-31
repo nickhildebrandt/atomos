@@ -625,13 +625,18 @@ mod tests {
 
     /// The certificates of the test project's keys.
     fn signers() -> atomos_image::signed_data::Vouching {
-        atomos_image::signed_data::Vouching::read_pem(&atomos_testkit::secure_boot::PROJECT.pem())
-            .expect("the project's certificate")
+        atomos_image::signed_data::Vouching::read_pem(
+            &atomos_testkit_machines::secure_boot::PROJECT.pem(),
+        )
+        .expect("the project's certificate")
     }
 
     /// A UKI of `20261229t1000z`, the test project's.
     fn signed_uki() -> Vec<u8> {
-        crate::contents::tests::uki_of("20261229t1000z", &atomos_testkit::secure_boot::PROJECT)
+        crate::contents::tests::uki_of(
+            "20261229t1000z",
+            &atomos_testkit_machines::secure_boot::PROJECT,
+        )
     }
 
     proptest! {

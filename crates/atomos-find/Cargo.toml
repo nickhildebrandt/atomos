@@ -35,9 +35,12 @@ atomos-error = { workspace = true }
 # The workspace's one seeded stream, which the budget's history is drawn
 # from (§5d rule 28).
 atomos-syscall-process = { workspace = true }
-# The one absolute budget's judgement of the first match over a million
-# lines (§5d rule 45), and the properties' configuration (§5d rule 51).
+# The properties' configuration (§5d rule 51).
 atomos-testkit = { workspace = true }
+# The programs a test writes, reads and measures: `budget`, the one
+# absolute budget's judgement of the first match over a million lines
+# (§5d rule 45, rule 3).
+atomos-testkit-programs = { workspace = true }
 # Every chunking and pattern held to a search of the flattened text (§7).
 proptest = { workspace = true }
 # The reference the properties hold the search to: regex-automata's meta

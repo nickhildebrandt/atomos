@@ -1,0 +1,75 @@
+[package]
+name = "atomos-testkit-programs"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The test harness's programs: an executable a test puts in place, the ELF objects it writes and reads, what a program tells and says, what it keeps of repeated work and spends of its budget, and a page's transcript held to what it printed"
+
+[package.metadata.atomos]
+domain = "test"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[dependencies]
+# A program's start lines read by its command line's tree, and its answers
+# to `--help` and `--version` held to it (the command_line module,
+# D-20261223-0659-4).
+atomos-arguments = { workspace = true }
+# What of a caller's environment a build never inherits, the release's one
+# list, held to by a program of the workspace a test builds (the workspace
+# module): a leaf, which the CI's driver reads it from too, since the driver
+# may not link the harness (§5d rule 3).
+atomos-cargo = { workspace = true }
+# The digest an executable is written under, so that two writes of the same
+# bytes are one file (the executable module).
+atomos-cryptography = { workspace = true }
+# What a program is linked against, from its ELF header, and what the
+# loader loads to start one a test's initramfs lays, by the one reader of
+# ELF (atomos-elf, a leaf); and the one writer of a test's ELF files, which
+# that reader's own tests read back.
+atomos-elf = { workspace = true }
+atomos-error = { workspace = true }
+# The build side's events, which a test hears through its one capture,
+# `heard`.
+atomos-journal = { workspace = true }
+# What a program keeps of repeated work, said in the one form `atomos`
+# says its own (the retained module).
+atomos-output = { workspace = true }
+# atomos's one table of programs: a program's start lines found by its
+# path (command_line).
+atomos-programs = { workspace = true }
+# The one definition of a quantile an absolute budget's percentile is
+# taken by, Hyndman and Fan's eighth (decision 0343).
+atomos-statistics = { workspace = true }
+# A program a test started telling it through a named pipe (told), its
+# address space bounded (address_space), and a budget's runs held to one
+# processor (budget).
+atomos-syscall = { workspace = true }
+atomos-syscall-process = { workspace = true }
+# The documentation's transcript notation, its markers read where its
+# rendering for readers reads them (the transcript module, CONTRIBUTING §8).
+atomos-terminal-text = { workspace = true }
+# A performance budget's trial, a `harness = false` target's.
+atomos-test-harness = { workspace = true }
+# The run, the timeouts and the shallow directory every module here builds on.
+atomos-testkit = { workspace = true }
+# A unit's start lines read as the words its program receives, by the one
+# reader of unit files (command_line, REQ-ARG-17).
+atomos-unit-file = { workspace = true }
+# The identity line every program of atomos answers `--version` with
+# (command_line, decision 0068).
+atomos-version = { workspace = true }
+# An executable written in a directory of its own, and a retained run's.
+tempfile = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# The draws a property of a heard event's fields is held to.
+proptest = { workspace = true }
+
+[lints]
+workspace = true

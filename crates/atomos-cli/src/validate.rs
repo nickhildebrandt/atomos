@@ -872,7 +872,7 @@ mod tests {
                 );
                 let command = read();
                 let project = command.project.clone().expect("a project");
-                let heard = atomos_testkit::heard::listen();
+                let heard = atomos_testkit_programs::heard::listen();
                 let proofs = Kept::new();
                 super::super::every_located(
                     command,

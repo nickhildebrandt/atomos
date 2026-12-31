@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! What a session policy of atomos's own does in place of WirePlumber's,
-//! against PipeWire's own daemon (`atomos_testkit::pipewire::daemon`, of
+//! against PipeWire's own daemon (`atomos_testkit_oracles::pipewire::daemon`, of
 //! the configuration [`POLICY`]): a device a plugin of the daemon's
 //! hosts, made through `spa-device-factory` and gone with its proxy or its
 //! global; a node's ports laid out, its volumes set and read back, and it
@@ -23,9 +23,9 @@ use atomos_pipewire::pod::{Text, Value};
 use atomos_pipewire::properties::Properties;
 use atomos_pipewire::protocol::{Direction, Event, Interface, LinkState, NodeState};
 use atomos_pipewire::registry::Global;
-use atomos_testkit::pipewire::daemon::{Daemon, MANAGER, text};
 use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_oracles::pipewire::daemon::{Daemon, MANAGER, text};
 
 use common::policy::{Logged, POLICY, Session};
 

@@ -9,7 +9,7 @@
 //! write: each round it writes the session, records a visit, and writes the
 //! bookmarks, the sites' settings, the downloads and the search engines,
 //! then says the round through a named pipe the test made
-//! (`atomos_testkit::told::pipe`), a line a round. The test kills it once it has said a
+//! (`atomos_testkit_programs::told::pipe`), a line a round. The test kills it once it has said a
 //! given round, while it writes the next ones -- the session alone is a
 //! few hundred kibibytes a round, so the kill often lands inside a write --
 //! and reads the profile back. Where a kill lands is not asserted, as the
@@ -228,7 +228,7 @@ fn a_profile_killed_while_it_is_written_reads_back_whole() {
         let directory = tempfile::tempdir().unwrap();
         let told = tempfile::tempdir().unwrap();
         let rounds = told.path().join("rounds");
-        atomos_testkit::told::pipe(&rounds);
+        atomos_testkit_programs::told::pipe(&rounds);
         let mut child = atomos_testkit::run::command(std::env::current_exe().unwrap())
             .args(["--exact", NAME, "--test-threads=1", "--quiet"])
             .env(CHILD, directory.path())

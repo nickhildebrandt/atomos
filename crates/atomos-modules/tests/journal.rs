@@ -67,7 +67,7 @@ fn kept_by_the_retention(image: &Rootfs, days: u32, keeper: &str, directories: &
     // Read by the time service's tree as one invocation in GNU's order and
     // in POSIX's (`POSIXLY_CORRECT`): the first operand ends the options in
     // the second, so an option after the operands would be a directory.
-    let commands = atomos_testkit::command_line::unit_commands(&unit, "ExecStart")
+    let commands = atomos_testkit_programs::command_line::unit_commands(&unit, "ExecStart")
         .unwrap_or_else(|why| panic!("{why}:\n{unit}"));
     let [(_, words)] = commands.as_slice() else {
         panic!("one start line in:\n{unit}");
@@ -445,7 +445,7 @@ fn journald_reads_the_drop_ins_this_build_writes_without_a_word_about_them() {
                  tmpfs atomos /etc/systemd && mkdir /etc/systemd/journald.conf.d && cp \
                  \"$1\"/*.conf /etc/systemd/journald.conf.d/ && {{ \
                  /usr/lib/systemd/systemd-journald 2>&1 & sleep 2; kill $!; wait; }}",
-                atomos_testkit::oracle::laid_over()
+                atomos_testkit_oracles::oracle::laid_over()
             ))
             .arg("sh")
             .arg(directory)

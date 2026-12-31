@@ -17,7 +17,7 @@ use std::time::Instant;
 
 use atomos_config::schema::storage::role::Role;
 use atomos_config::schema::storage::{MODELLED_OPENZFS, POOL_PROPERTIES, ROOT_PROPERTIES};
-use atomos_testkit::qemu::workspace;
+use atomos_testkit_machines::qemu::workspace;
 
 use crate::acceptance::login::logged_in_as;
 use crate::acceptance::pooled::{as_root, started_on_its_pool};

@@ -21,7 +21,7 @@ use atomos_image_viewer_model::pipeline::{Renderer, Source};
 use atomos_metadata::Orientation;
 use atomos_metadata::allowed::Record;
 use atomos_statistics::Sample;
-use atomos_testkit::budget::held::thread_time;
+use atomos_testkit_programs::budget::held::thread_time;
 
 use common::photo::{PUPILS, photo};
 

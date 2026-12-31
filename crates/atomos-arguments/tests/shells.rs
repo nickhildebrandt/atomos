@@ -215,7 +215,7 @@ fn bash_hands_the_words_whole_and_offers_what_the_tree_answers() {
 fn pinned(program: &str, arguments: &[&str], folder: &Path) -> String {
     let laid = format!(
         "PATH=/usr/sbin:/usr/bin:/sbin:/bin; {}; exec \"$@\"",
-        atomos_testkit::oracle::laid_over()
+        atomos_testkit_oracles::oracle::laid_over()
     );
     let output = atomos_testkit::run::command("unshare")
         .args([

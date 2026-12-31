@@ -18,9 +18,10 @@ use atomos_dbus::message::Message;
 use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_search_interface::{NAME, PATH};
 use atomos_syscall_process::process::{Pid, Signal, kill_process};
-use atomos_testkit::bus::{Bus, SESSION_BUS};
+use atomos_testkit::run::SESSION_BUS;
 use atomos_testkit::run::{Run, command, ended};
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_bus::bus::Bus;
 
 use common::strings;
 
@@ -35,7 +36,7 @@ const PROGRAM: &str = env!("CARGO_BIN_EXE_atomos-search");
 #[test]
 fn the_program_answers_its_command_line_as_its_tree_says() {
     assert_eq!(
-        atomos_testkit::command_line::unanswered_at(
+        atomos_testkit_programs::command_line::unanswered_at(
             Path::new(PROGRAM),
             &atomos_search::command_line::COMMAND_LINE,
             Some(atomos_journal::Priority::Error)

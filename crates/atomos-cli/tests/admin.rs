@@ -748,7 +748,7 @@ fn ssh_keygen_verifies_a_renewal_for_its_own_namespace_and_no_other() {
     std::fs::write(at.join("renewal.sig"), armoured).expect("written");
     std::fs::write(at.join("statement"), after[0].statement()).expect("written");
     let check = |namespace: &str| {
-        let out = atomos_testkit::run::pinned("ssh-keygen")
+        let out = atomos_testkit_oracles::oracle::pinned("ssh-keygen")
             .args([
                 "-Y",
                 "check-novalidate",

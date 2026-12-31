@@ -235,7 +235,7 @@ mod tests {
     fn journalctl(at: &std::path::Path, kept: &str) -> String {
         let program = at.join("journalctl");
         std::fs::write(at.join("kept"), kept).expect("the journal written");
-        atomos_testkit::executable::write(
+        atomos_testkit_programs::executable::write(
             &program,
             format!(
                 "#!/bin/sh\necho run >> {runs}\ncat {kept}\n",

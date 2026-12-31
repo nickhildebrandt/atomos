@@ -659,8 +659,8 @@ pub(in crate::launcher) mod tests {
     use atomos_monotonic::{Moved, Now};
     use atomos_namespace::{ReverseDomainName, Standard};
     use atomos_systemd_client::manager::{self, Mode};
-    use atomos_testkit::bus::{Client, Scripted};
     use atomos_testkit::timeout::Timeout;
+    use atomos_testkit_bus::bus::{Client, Scripted};
 
     use super::{Activator, Failure, Outcome, RETURN, Starting, Starts, compiled};
     use crate::broker::Failed;
@@ -854,7 +854,7 @@ pub(in crate::launcher) mod tests {
     /// system bus.
     #[test]
     fn a_start_the_manager_cannot_be_asked_for_fails_and_backs_off() {
-        let mut activator = Activator::new(atomos_testkit::bus::CLOSED.to_owned());
+        let mut activator = Activator::new(atomos_testkit::run::CLOSED.to_owned());
         assert!(!activator.pending());
         activator.start("org.example.A", "a@1000.service");
         assert!(activator.pending(), "the failure is to be handled at once");
@@ -1102,7 +1102,7 @@ pub(in crate::launcher) mod tests {
     /// reaches the manager anew; with none, nothing is given up.
     #[test]
     fn a_manager_whose_answers_cannot_be_waited_for_is_given_up_with_its_starts() {
-        let mut activator = Activator::new(atomos_testkit::bus::CLOSED.to_owned());
+        let mut activator = Activator::new(atomos_testkit::run::CLOSED.to_owned());
         activator.give_up("nothing reached");
         assert_eq!(activator.outcomes(), Vec::<Outcome>::new());
         let bus = Scripted::serve(|client| {

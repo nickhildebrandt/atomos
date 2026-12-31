@@ -43,6 +43,8 @@ atomos-error = { workspace = true }
 # How long a test waits before it fails (§5d rule 35); and the IPP
 # Everywhere printer a test stands up, over HTTP and over TLS.
 atomos-testkit = { workspace = true }
+# The servers a test stands up on the loopback: `bound`, `ipp` (§5d rule 3).
+atomos-testkit-servers = { workspace = true }
 # The readers of a printer's answers held to any input (§7); the afl
 # targets are fuzz/targets/read_ipp_*.rs.
 proptest = { workspace = true }

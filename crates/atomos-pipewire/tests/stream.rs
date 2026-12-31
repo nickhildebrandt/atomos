@@ -17,9 +17,9 @@ use atomos_pipewire::protocol::{Event, Interface};
 use atomos_pipewire::stream::{Cycle, Producer};
 use atomos_syscall::event::{PollFd, PollFlags, poll};
 use atomos_syscall::time::Timespec;
-use atomos_testkit::pipewire::Viewer;
-use atomos_testkit::pipewire::daemon::{Clients, Daemon, LOG, MANAGER, text};
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_oracles::pipewire::Viewer;
+use atomos_testkit_oracles::pipewire::daemon::{Clients, Daemon, LOG, MANAGER, text};
 
 /// The frame's width and height: small, so that a frame is a few pages.
 const WIDTH: u32 = 64;

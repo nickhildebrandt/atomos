@@ -28,10 +28,11 @@ thiserror = { workspace = true }
 [dev-dependencies]
 # What a test says of an error, whole (§5d rule 39).
 atomos-error = { workspace = true }
-# The configuration every property test runs by, and the exhaustive
-# exploration of small histories on every core (decision 0259, §5d rule
-# 51).
+# The configuration every property test runs by (§5d rule 51).
 atomos-testkit = { workspace = true }
+# The exhaustive exploration of small histories on every core (decision
+# 0259, §5d rule 3).
+atomos-testkit-simulation = { workspace = true }
 # The fold's laws over long logs (§7); the afl targets are
 # fuzz/targets/read_drive_entry.rs and fold_drive.rs.
 proptest = { workspace = true }

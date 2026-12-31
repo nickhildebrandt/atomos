@@ -466,7 +466,7 @@ fn the_times_are_written_from_a_machine_s_history() {
         ];
         parts(&[&words[..], targets].concat(), b"", None)
     };
-    let said = update(&["atomos-cli/qemu", "atomos-testkit/qemu"]);
+    let said = update(&["atomos-cli/qemu", "atomos-testkit-machines/qemu"]);
     assert_eq!(said.code, Some(0), "{said:?}");
     assert!(
         said.output.starts_with("# The measured time of each"),

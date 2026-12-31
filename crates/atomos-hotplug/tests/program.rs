@@ -39,7 +39,7 @@ use common::{KEYBOARD, Machine, STICK, is, said};
 #[test]
 fn the_program_answers_its_command_line_as_its_tree_says() {
     assert_eq!(
-        atomos_testkit::command_line::unanswered_at(
+        atomos_testkit_programs::command_line::unanswered_at(
             std::path::Path::new(env!("CARGO_BIN_EXE_atomos-hotplug")),
             &atomos_hotplug::command_line::COMMAND_LINE,
             Some(atomos_journal::Priority::Error)
@@ -72,7 +72,7 @@ fn words_it_does_not_take_are_refused_with_its_usage() {
 
 /// The invocation `words` start the program with, as its tree reads them.
 fn invoked(words: &[&str]) -> Invocation {
-    atomos_testkit::command_line::started(&COMMAND_LINE, words)
+    atomos_testkit_programs::command_line::started(&COMMAND_LINE, words)
         .unwrap_or_else(|why| panic!("{why}"))
 }
 
@@ -161,7 +161,7 @@ fn places(machine: &Machine) -> Places {
         sys: machine.sys(),
         runtime: machine.runtime(),
         modules: machine.modules(),
-        bus: atomos_testkit::bus::CLOSED.to_owned(),
+        bus: atomos_testkit::run::CLOSED.to_owned(),
     }
 }
 
@@ -232,7 +232,7 @@ fn a_run_decides_what_it_started_with_and_each_device_announced() {
 /// unlocked machine admits at once; where logind cannot be heard, nobody is present.
 #[test]
 fn a_run_on_a_seat_admits_at_once_while_unlocked_and_nothing_once_logind_is_gone() {
-    use atomos_testkit::bus::{Bus, Configuration};
+    use atomos_testkit_bus::bus::{Bus, Configuration};
     let bus = Bus::configured(
         "hotplug-run",
         Configuration::system().owning(atomos_hotplug::presence::logind::LOGIND),
@@ -333,7 +333,7 @@ fn serving(
 fn a_restart_keeps_the_latch_as_it_was() {
     use std::sync::atomic::Ordering;
 
-    use atomos_testkit::bus::{Bus, Configuration};
+    use atomos_testkit_bus::bus::{Bus, Configuration};
     let bus = Bus::configured(
         "hotplug-again",
         Configuration::system().owning(atomos_hotplug::presence::logind::LOGIND),
@@ -408,7 +408,7 @@ fn a_restart_keeps_the_latch_as_it_was() {
 fn a_run_lets_the_sleep_wait_until_it_remembered_what_was_there() {
     use std::sync::atomic::Ordering;
 
-    use atomos_testkit::bus::{Bus, Configuration};
+    use atomos_testkit_bus::bus::{Bus, Configuration};
     let bus = Bus::configured(
         "hotplug-sleep",
         Configuration::system().owning(atomos_hotplug::presence::logind::LOGIND),
@@ -468,7 +468,7 @@ fn a_run_lets_the_sleep_wait_until_it_remembered_what_was_there() {
 /// said once, and the run goes on.
 #[test]
 fn a_refused_inhibitor_is_said_once() {
-    use atomos_testkit::bus::{Bus, Configuration};
+    use atomos_testkit_bus::bus::{Bus, Configuration};
     for garbled in ["Inhibit", "Inhibit's answer"] {
         let bus = Bus::configured(
             "hotplug-refused",
@@ -553,7 +553,7 @@ fn a_latch_that_cannot_be_kept_is_said_once() {
 /// which is said, and nobody counts as present; the run goes on.
 #[test]
 fn a_bus_gone_while_the_run_waits_is_said_and_nobody_is_present() {
-    use atomos_testkit::bus::{Bus, Configuration};
+    use atomos_testkit_bus::bus::{Bus, Configuration};
     let mut bus = Bus::configured(
         "hotplug-gone",
         Configuration::system().owning(atomos_hotplug::presence::logind::LOGIND),
@@ -683,7 +683,7 @@ fn kernel_tables_of_another_form_or_unread_are_said_and_match_nothing() {
 fn a_sleep_said_while_the_inhibitor_is_asked_for_is_heard_at_once() {
     use std::sync::atomic::Ordering;
 
-    use atomos_testkit::bus::{Bus, Configuration};
+    use atomos_testkit_bus::bus::{Bus, Configuration};
     let bus = Bus::configured(
         "hotplug-midcall",
         Configuration::system().owning(atomos_hotplug::presence::logind::LOGIND),
@@ -718,7 +718,7 @@ fn a_sleep_said_while_the_inhibitor_is_asked_for_is_heard_at_once() {
 /// asked at once, and the unlocked machine admits again.
 #[test]
 fn logind_reached_again_is_asked_at_once() {
-    use atomos_testkit::bus::{Bus, Configuration};
+    use atomos_testkit_bus::bus::{Bus, Configuration};
     let bus = Bus::configured(
         "hotplug-again-reached",
         Configuration::system().owning(atomos_hotplug::presence::logind::LOGIND),

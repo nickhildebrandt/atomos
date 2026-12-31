@@ -6,8 +6,8 @@
 //! own daemon ([`registry`]), and what a session policy's tests run
 //! against ([`policy`]). That daemon, on a runtime directory of the
 //! test's, and the consumer of a video stream are the testkit's
-//! (`atomos_testkit::pipewire::daemon::Daemon`,
-//! `atomos_testkit::pipewire::Viewer`), shared with the compositor's
+//! (`atomos_testkit_oracles::pipewire::daemon::Daemon`,
+//! `atomos_testkit_oracles::pipewire::Viewer`), shared with the compositor's
 //! tests.
 
 #![expect(

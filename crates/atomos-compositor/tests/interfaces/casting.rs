@@ -13,8 +13,8 @@ use atomos_compositor::session::Session;
 use atomos_event_loop::{Generic, PostAction};
 use atomos_syscall::process::PidfdFlags;
 use atomos_syscall_process::process::Pid;
-use atomos_testkit::pipewire::Viewer;
-use atomos_testkit::pipewire::daemon::{CLIENTS, Daemon, port_of};
+use atomos_testkit_oracles::pipewire::Viewer;
+use atomos_testkit_oracles::pipewire::daemon::{CLIENTS, Daemon, port_of};
 
 use super::Casting;
 

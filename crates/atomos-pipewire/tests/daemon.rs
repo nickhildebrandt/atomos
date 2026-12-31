@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The connection against PipeWire's own daemon
-//! (`atomos_testkit::pipewire::daemon`): the
+//! (`atomos_testkit_oracles::pipewire::daemon`): the
 //! registry read whole, a client's permissions set and taken back as the
 //! daemon makes them take effect -- read through the other client's own
 //! view, which this connection does not control -- a client on the
@@ -19,9 +19,9 @@ use std::os::fd::AsFd;
 use atomos_pipewire::connection::{Connection, Error};
 use atomos_pipewire::permissions::{Permission, Permissions, Target};
 use atomos_pipewire::protocol::Interface;
-use atomos_testkit::pipewire::daemon::{CLIENTS, Clients, Daemon, MANAGER, named};
 use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_oracles::pipewire::daemon::{CLIENTS, Clients, Daemon, MANAGER, named};
 
 use common::registry::{camera, client_named};
 

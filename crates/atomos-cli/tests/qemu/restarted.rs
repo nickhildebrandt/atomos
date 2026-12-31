@@ -33,8 +33,8 @@ use std::path::Path;
 use std::time::Duration;
 
 use atomos_config::schema::update::RESTARTER;
-use atomos_testkit::qemu::{Machine, Said, plain, workspace};
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::qemu::{Machine, Said, plain, workspace};
 use jiff::Timestamp;
 
 use crate::acceptance::booted::tail;

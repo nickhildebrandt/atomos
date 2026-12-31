@@ -26,6 +26,8 @@ atomos-error = { workspace = true }
 # The configuration every property test runs by, its failing cases kept
 # beside the test (§5d rule 51), and the pinned systemd the oracle asks.
 atomos-testkit = { workspace = true }
+# Debian's programs a test asks as its oracles: `oracle` (§5d rule 3).
+atomos-testkit-oracles = { workspace = true }
 # Unit files drawn from every class of line systemd.syntax(7) names (§7).
 proptest = { workspace = true }
 # The oracle's directory of units, removed when the test ends (§5d rule 31,

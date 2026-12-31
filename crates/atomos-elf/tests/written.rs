@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The one reader of ELF held to the one writer of a test's ELF files
-//! (`atomos_testkit::elf`): what the reader reads of any file the writer
+//! (`atomos_testkit_programs::elf`): what the reader reads of any file the writer
 //! wrote is what was written -- the sections by their names, of an object,
 //! a program and a library, numbered either way, and what a program or a
 //! library asks of the loader -- and what it refuses of any file the writer
 //! wrote and a fault broke, every reader refuses alike.
 
 use atomos_elf::Error;
-use atomos_testkit::elf::{Builder, SHT_NOBITS, SHT_PROGBITS};
+use atomos_testkit_programs::elf::{Builder, SHT_NOBITS, SHT_PROGBITS};
 use proptest::prelude::*;
 use proptest::sample::Index;
 use proptest::test_runner::{Config, TestError, TestRunner};

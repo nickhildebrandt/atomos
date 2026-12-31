@@ -146,7 +146,7 @@ mod tests {
 
     use atomos_dbus::address::Unnamed;
     use atomos_search_interface::find::{self, Find, Found};
-    use atomos_testkit::bus::Scripted;
+    use atomos_testkit_bus::bus::Scripted;
     use tempfile::TempDir;
 
     use super::{searched, session_bus};

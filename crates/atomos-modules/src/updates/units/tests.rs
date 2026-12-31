@@ -230,7 +230,7 @@ fn values<'a>(text: &'a str, directive: &str) -> Vec<&'a str> {
 /// The command lines of `directive` in `text`, each its prefixes and the
 /// words the program receives, as systemd.service(5) reads them.
 fn commands(text: &str, directive: &str) -> Vec<(String, Vec<String>)> {
-    atomos_testkit::command_line::unit_commands(text, directive)
+    atomos_testkit_programs::command_line::unit_commands(text, directive)
         .unwrap_or_else(|why| panic!("{why}"))
 }
 
@@ -1398,7 +1398,7 @@ fn unread_settings(units: &[(String, String)]) -> Vec<String> {
             path
         })
         .collect();
-    let argv = atomos_testkit::systemd::verify(&paths);
+    let argv = atomos_testkit_oracles::systemd::verify(&paths);
     let out = atomos_testkit::run::command(&argv[0])
         .args(&argv[1..])
         .output()
@@ -1555,7 +1555,7 @@ fn systemd_verifies_what_is_laid_over_emergency_and_rescue_mode() {
         .map(|name| {
             let unit = directory.join(name);
             std::fs::copy(
-                std::path::Path::new(atomos_testkit::systemd::VENDOR_UNITS).join(name),
+                std::path::Path::new(atomos_testkit_oracles::systemd::VENDOR_UNITS).join(name),
                 &unit,
             )
             .expect("Debian's unit");
@@ -1566,7 +1566,7 @@ fn systemd_verifies_what_is_laid_over_emergency_and_rescue_mode() {
         })
         .collect();
     let verified = |units: &[std::path::PathBuf]| {
-        let argv = atomos_testkit::systemd::verify(units);
+        let argv = atomos_testkit_oracles::systemd::verify(units);
         let out = atomos_testkit::run::command(&argv[0])
             .args(&argv[1..])
             .output()

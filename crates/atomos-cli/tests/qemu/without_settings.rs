@@ -4,7 +4,7 @@
 //! claims it cannot hold and why, which its daemon never asks, and those it
 //! holds untrue, as `starts_holding_every_claim_it_can_unbound` judges them.
 
-use atomos_testkit::qemu::Transcript;
+use atomos_testkit_machines::qemu::Transcript;
 
 use crate::acceptance::booted::{every_claim_it_makes_about_itself, reported, tail};
 

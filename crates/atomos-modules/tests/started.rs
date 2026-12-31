@@ -20,14 +20,14 @@
 //! own crate -- is linked here and reads its program's lines here
 //! ([`LINES`]). A program's own library is linked by its own targets alone
 //! (C-DEPS-3): its own tests read its start lines in the same golden copies
-//! (`atomos_testkit::command_line::unread_shipped`), and this holds the
+//! (`atomos_testkit_programs::command_line::unread_shipped`), and this holds the
 //! list of those programs both ways ([`OWN`]).
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use atomos_arguments::Program as Line;
-use atomos_testkit::command_line::{shipped, started};
+use atomos_testkit_programs::command_line::{shipped, started};
 
 /// The tree, in a library that is no program's, of every program of
 /// atomos's a module starts by a command line, each its own -- `atomos-init`'s among them, whose start line,
@@ -57,7 +57,7 @@ const LINES: [&Line; 19] = [
 
 /// The programs whose own tests read every start line the modules write
 /// of them, by their trees in their own libraries
-/// (`atomos_testkit::command_line::unread_shipped`), which nothing but
+/// (`atomos_testkit_programs::command_line::unread_shipped`), which nothing but
 /// their own targets links (C-DEPS-3). Held both ways: each has a tree and
 /// such a test, and every crate with such a test is listed. The device
 /// signer is not among them: no case's golden copy holds its unit, whose
@@ -177,7 +177,7 @@ fn crates() -> Vec<(String, PathBuf)> {
 const ASKED: &str = concat!("command_line::unread_", "shipped(");
 
 /// Whether a Rust source beneath `folder` asks
-/// `atomos_testkit::command_line::unread_shipped`.
+/// `atomos_testkit_programs::command_line::unread_shipped`.
 fn asks_its_own_start_lines(folder: &Path) -> bool {
     let Ok(entries) = std::fs::read_dir(folder) else {
         return false;

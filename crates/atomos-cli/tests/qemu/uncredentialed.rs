@@ -49,7 +49,7 @@ const OUTSIDE: (&str, &str) = (
 /// only with a client of its etcd made of k3s's own files.
 #[test]
 fn a_member_s_etcd_units_read_k3s_s_files_whatever_it_was_handed_and_a_default_is_named() {
-    let at = atomos_testkit::qemu::workspace();
+    let at = atomos_testkit_machines::qemu::workspace();
     let update = updated_braked(&at, (&MEMBER, Laying::ByTheInstaller), &Braking::default());
     let Started { mut machine, port } = update.started_on_its_line(&at, &[OUTSIDE]);
     let said = until_said(&machine, "TESTD summary", Timeout::Boot.duration());
@@ -58,7 +58,7 @@ fn a_member_s_etcd_units_read_k3s_s_files_whatever_it_was_handed_and_a_default_i
     held_with_the_updater(&said, &[CLAIM, "k3s:running", "k3s:ready", "k3s:voters"]);
     // What systemd said it received at the start, where its line reached
     // the console: for the record, beside the claim that held all the same.
-    let console = atomos_testkit::qemu::plain(&machine.said());
+    let console = atomos_testkit_machines::qemu::plain(&machine.said());
     println!(
         "handed at the start: {}",
         console
@@ -82,7 +82,7 @@ fn a_member_s_etcd_units_read_k3s_s_files_whatever_it_was_handed_and_a_default_i
                  atomos.etcd-client.key was handed its default, not its file"
             ),
         "{asked}\n{}",
-        tail(&atomos_testkit::qemu::plain(&machine.said()))
+        tail(&atomos_testkit_machines::qemu::plain(&machine.said()))
     );
     let mended = machine.mended(CLAIM, patience);
     assert_eq!(mended.trim_end(), format!("TESTD mended {CLAIM}"));
@@ -91,7 +91,7 @@ fn a_member_s_etcd_units_read_k3s_s_files_whatever_it_was_handed_and_a_default_i
     assert!(
         asked.starts_with(&format!("TESTD ok {CLAIM} [")),
         "{asked}\n{}",
-        tail(&atomos_testkit::qemu::plain(&machine.said()))
+        tail(&atomos_testkit_machines::qemu::plain(&machine.said()))
     );
     // The real rejoin of the boot, with what it was handed: back in its
     // cluster, its quorum whole, as the report reads its standing -- which
@@ -102,6 +102,6 @@ fn a_member_s_etcd_units_read_k3s_s_files_whatever_it_was_handed_and_a_default_i
         report.rejoin,
         Rejoin::Whole,
         "{}",
-        tail(&atomos_testkit::qemu::plain(&machine.said()))
+        tail(&atomos_testkit_machines::qemu::plain(&machine.said()))
     );
 }

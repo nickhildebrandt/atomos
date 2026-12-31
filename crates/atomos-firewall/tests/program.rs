@@ -17,7 +17,7 @@
 //! --map-current-user --keep-caps --net`, which makes the namespaces and
 //! hands every capability of them across its `exec` as an ambient one --
 //! to the test, and on to every program the test starts -- as
-//! `atomos_testkit::network_namespace::isolated` does for a test that
+//! `atomos_testkit_network::network_namespace::isolated` does for a test that
 //! gives them up.
 
 use std::io::{BufRead as _, BufReader, ErrorKind, Read as _, Write as _};

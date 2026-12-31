@@ -542,8 +542,8 @@ mod tests {
         TYPE_OPT,
     };
     use atomos_dns::name::Name;
-    use atomos_testkit::listening::{self, Transport};
     use atomos_testkit::timeout::Timeout;
+    use atomos_testkit_network::listening::{self, Transport};
 
     use super::{Carried, Zone, answer, serve};
 
@@ -1573,7 +1573,7 @@ mod tests {
             .arg(format!(
                 "{}; mount --bind {} /etc/unbound && mount -t tmpfs tmpfs /run && mkdir \
                  /run/unbound && exec /usr/sbin/unbound -d",
-                atomos_testkit::oracle::laid_over(),
+                atomos_testkit_oracles::oracle::laid_over(),
                 configuration.display()
             ))
             .stdout(std::process::Stdio::null())
@@ -1593,7 +1593,7 @@ mod tests {
             .args(["--user", "--map-root-user", "--mount", "sh", "-c"])
             .arg(format!(
                 "{}; exec dig @127.0.0.1 -p {port} +dnssec +tries=1 +time={} {query}",
-                atomos_testkit::oracle::laid_over(),
+                atomos_testkit_oracles::oracle::laid_over(),
                 Timeout::Start.duration().as_secs()
             ))
             .output()
@@ -1602,7 +1602,7 @@ mod tests {
     }
 
     /// [`validating`] on a port of its own, once its socket listens there
-    /// (`atomos_testkit::listening`): a port found free can be taken before
+    /// (`atomos_testkit_network::listening`): a port found free can be taken before
     /// Unbound binds it, and an answer from that port is then somebody
     /// else's. `unshare` without `--fork` and the shell's `exec` leave
     /// Unbound in the process `unshare` started, so the process proven to

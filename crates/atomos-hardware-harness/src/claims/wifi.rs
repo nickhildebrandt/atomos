@@ -216,8 +216,8 @@ mod tests {
     use atomos_dbus::specified::UNKNOWN_PROPERTY;
     use atomos_dbus::value::Value;
     use atomos_namespace::{ReverseDomainName, Standard};
-    use atomos_testkit::bus::{Bus, Configuration};
     use atomos_testkit::timeout::Timeout;
+    use atomos_testkit_bus::bus::{Bus, Configuration};
 
     use super::{BUS, INTERFACE, SUPPLICANT, judged, run, run_within};
     use crate::command::Settings;

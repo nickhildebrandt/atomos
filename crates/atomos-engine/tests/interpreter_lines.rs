@@ -642,7 +642,7 @@ fn the_kernel_runs_each_interpreter_line_as_its_golden_says() {
     std::fs::create_dir(&interpreters).expect("the interpreters' directory");
     std::fs::create_dir(&scripts).expect("the scripts' directory");
     let show = interpreters.join("show");
-    atomos_testkit::executable::write(&show, SHOW, 0o755);
+    atomos_testkit_programs::executable::write(&show, SHOW, 0o755);
     let names: BTreeSet<Vec<u8>> = (CASES.iter())
         .flat_map(|(_, parts)| interpreter_names(&bytes_of(parts)))
         .filter(|name| name.as_slice() != b"show")
@@ -661,7 +661,7 @@ fn the_kernel_runs_each_interpreter_line_as_its_golden_says() {
     for (name, parts) in CASES {
         let bytes = bytes_of(parts);
         let script = scripts.join(name);
-        atomos_testkit::executable::write(&script, &bytes, 0o755);
+        atomos_testkit_programs::executable::write(&script, &bytes, 0o755);
         let answer = kernel_s_answer(&script, &interpreters);
         if *name == "control-a-shell-script" {
             assert_eq!(

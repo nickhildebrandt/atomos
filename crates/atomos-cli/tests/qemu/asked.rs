@@ -18,7 +18,7 @@
 
 use std::path::Path;
 
-use atomos_testkit::qemu::workspace;
+use atomos_testkit_machines::qemu::workspace;
 
 use crate::acceptance::kept::said_times;
 use crate::acceptance::mirrored::{MirrorLaid, mirror_laid, started, typed_once_read};

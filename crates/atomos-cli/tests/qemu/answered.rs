@@ -5,7 +5,7 @@
 //! broken as a client on that network asks them: from the network's own
 //! view of the resolver, which answers it first.
 
-use atomos_testkit::qemu::workspace;
+use atomos_testkit_machines::qemu::workspace;
 
 use crate::common::fixtures::edited;
 use crate::{

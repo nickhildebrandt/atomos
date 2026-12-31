@@ -12,7 +12,7 @@
 //! reads it at every start that finds a sealed key, and leaves it as it
 //! read it for the unit that says why a key did not open (roadmap M4.276):
 //! the whole input read as one. Its seeds are credentials systemd 257
-//! sealed every way it seals one (`atomos_testkit::credentials`), each
+//! sealed every way it seals one (`atomos_testkit_oracles::credentials`), each
 //! beside the key, and a record.
 //!
 //! Checksums: none.

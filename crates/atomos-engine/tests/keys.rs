@@ -53,7 +53,7 @@ fn at(directory: &Path, contents: &str) -> PathBuf {
 
 /// The pinned `ssh-keygen` run with `arguments`, its output if it succeeds.
 fn ssh_keygen(arguments: &[&str]) -> String {
-    let produced = atomos_testkit::run::pinned("ssh-keygen")
+    let produced = atomos_testkit_oracles::oracle::pinned("ssh-keygen")
         .args(arguments)
         .output()
         .expect("unshare runs");

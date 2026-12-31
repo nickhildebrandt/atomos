@@ -27,8 +27,8 @@ use atomos_journal::message::backup::RESTORE_CHECKED_FOR_ORDER;
 use atomos_journal::message::pools::POOL_ACT_FAILED;
 use atomos_modules::backup::programs::RESTORE_PROGRAM;
 use atomos_test_world::answer::Said;
-use atomos_testkit::qemu::workspace;
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::qemu::workspace;
 
 use crate::acceptance::atomos_test::{
     atomos_test_told, broken_because, held_when_first_told, told_when_first_answered,

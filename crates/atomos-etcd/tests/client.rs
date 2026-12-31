@@ -18,7 +18,7 @@ use atomos_etcd::quorum::{Standing, looked};
 use atomos_etcd::{Error, Etcd, Expected, Keys, Then};
 use atomos_pki::authority::Root;
 use atomos_secret::credential::NOT_GIVEN;
-use atomos_testkit::http::{self, Answer, Asked, Greeting, Origin, Settings};
+use atomos_testkit_servers::http::{self, Answer, Asked, Greeting, Origin, Settings};
 
 /// An address nothing on the loopback listens at.
 const REFUSING: &str = "https://127.0.0.1:1";

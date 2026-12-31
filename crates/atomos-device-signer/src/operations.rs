@@ -315,7 +315,7 @@ mod tests {
             .expect("written");
             std::fs::write(handed.join(SIGNATURE), b"{}").expect("written");
         }
-        let (held, at) = atomos_testkit::listening::refusing();
+        let (held, at) = atomos_testkit_network::listening::refusing();
         let machine = Machine::new(
             Device::Emulator { port: at.port() },
             root.path().to_owned(),

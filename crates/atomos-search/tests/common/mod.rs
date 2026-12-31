@@ -22,7 +22,7 @@ use atomos_search::home::Home;
 use atomos_search::index::Index;
 use atomos_search::names::Names;
 use atomos_search::serving;
-use atomos_testkit::bus::Bus;
+use atomos_testkit_bus::bus::Bus;
 
 /// An `as` of `texts`, as the shell passes its terms.
 pub(crate) fn strings(texts: &[&str]) -> Value {

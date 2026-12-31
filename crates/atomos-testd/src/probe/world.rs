@@ -1371,8 +1371,9 @@ mod tests {
             .iter()
             .position(|word| word == super::TIME_SERVER)
             .unwrap_or_else(|| panic!("no time server in {argv:?}"));
-        let invocation = atomos_testkit::command_line::started(&COMMAND_LINE, &argv[at + 1..])
-            .unwrap_or_else(|why| panic!("{why}"));
+        let invocation =
+            atomos_testkit_programs::command_line::started(&COMMAND_LINE, &argv[at + 1..])
+                .unwrap_or_else(|why| panic!("{why}"));
         assert!(
             std::ptr::eq(invocation.command(), &raw const SERVE),
             "{argv:?}"

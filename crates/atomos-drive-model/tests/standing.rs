@@ -26,7 +26,6 @@ use atomos_drive_model::entry::{Based, Body, Entry, Form, Role};
 use atomos_drive_model::identifier::{Account, Device, Generation, Node, Seen, Space, Version};
 use atomos_drive_model::sealed::Testimony;
 use atomos_drive_model::tree::{Class, Tree};
-use atomos_testkit::simulation;
 
 use common::{digests_under, name, named_in};
 
@@ -538,12 +537,12 @@ fn standings_run(sequence: &[Told; 4], ruler: Ruler) -> Result<usize, String> {
 fn every_sequence_of_standings_does_to_the_spaces_what_the_members_ask() {
     let sequences = sequences();
     assert_eq!(sequences.len(), 9 * 9 * 9 * 9);
-    match simulation::explore(&sequences, &[], |sequence| {
+    match atomos_testkit_simulation::explore(&sequences, &[], |sequence| {
         standings_run(sequence, Ruler::Sound)
     }) {
         Ok(explored) => assert_eq!(
             explored.ran,
-            simulation::explored(sequences.len(), &[]).len()
+            atomos_testkit_simulation::explored(sequences.len(), &[]).len()
         ),
         Err((index, why)) => panic!("sequence {index}, {:?}: {why}", sequences[index]),
     }
@@ -552,7 +551,9 @@ fn every_sequence_of_standings_does_to_the_spaces_what_the_members_ask() {
 /// The first rule `ruler` breaks in `sequence`.
 fn ruler_breaks(sequence: [Told; 4], ruler: Ruler) -> String {
     let cases = [sequence];
-    match simulation::first_failure(&cases, |sequence| standings_run(sequence, ruler)) {
+    match atomos_testkit_simulation::first_failure(&cases, |sequence| {
+        standings_run(sequence, ruler)
+    }) {
         Err((_, why)) => why,
         Ok(_) => panic!("{ruler:?} broke no rule"),
     }

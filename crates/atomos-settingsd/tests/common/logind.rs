@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! logind and systemd played on the test's system bus: logind by
-//! atomos-testkit's stand-in (`atomos_testkit::logind`), which answers as
+//! atomos-testkit-bus' stand-in (`atomos_testkit_bus::logind`), which answers as
 //! systemd 257's does -- `SetBrightness` written to the backlight's file,
 //! as logind writes it -- over the person's user and graphical session;
 //! systemd's `Virtualization` by a service of its own. And the signals the
@@ -15,8 +15,8 @@ use atomos_dbus::message::{Flags, Message};
 use atomos_dbus::specified::{ACCESS_DENIED, BUS};
 use atomos_dbus::value::Value;
 use atomos_namespace::{ReverseDomainName, Standard};
-use atomos_testkit::bus::{Service, answer, refusal};
-use atomos_testkit::logind::{
+use atomos_testkit_bus::bus::{Service, answer, refusal};
+use atomos_testkit_bus::logind::{
     self as stand_in, Departure, Inhibitor, Logind, MANAGER as MANAGER_INTERFACE, PATH,
     SESSION as SESSION_INTERFACE, Session, State,
 };

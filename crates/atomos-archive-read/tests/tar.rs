@@ -1595,7 +1595,7 @@ fn what_gnu_tar_and_bsdtar_write_now_reads_as_the_tree_it_was_made_from() {
     let deep = tree.join(format!("{}/{}", "d".repeat(120), "e".repeat(110)));
     std::fs::create_dir_all(&deep).expect("made");
     std::fs::write(deep.join("deep.txt"), "deep\n").expect("written");
-    atomos_testkit::executable::write(tree.join("run.sh"), "#!/bin/sh\n", 0o755);
+    atomos_testkit_programs::executable::write(tree.join("run.sh"), "#!/bin/sh\n", 0o755);
     std::os::unix::fs::symlink("t/".repeat(80), tree.join("far")).expect("a link");
     atomos_testkit::links::hard(tree.join("run.sh"), tree.join("to-run")).expect("a link");
     let sparse = std::fs::File::create(tree.join("sparse.img")).expect("made");

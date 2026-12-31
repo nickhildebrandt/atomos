@@ -2600,7 +2600,7 @@ mod tests {
     fn the_keyring_is_ready_before_the_bus_its_agent_waits_for_is_there() {
         use atomos_keyring::networkmanager::Secrets;
         use atomos_namespace::{ReverseDomainName, Standard};
-        use atomos_testkit::bus::{Bus, Service, answer};
+        use atomos_testkit_bus::bus::{Bus, Service, answer};
         let at = directory();
         let table = at.path().join("secrets");
         std::fs::write(
@@ -2645,7 +2645,7 @@ mod tests {
         let network_manager = "org.freedesktop.NetworkManager";
         let bus = Bus::at(
             &socket,
-            atomos_testkit::bus::Configuration::system().owning(network_manager),
+            atomos_testkit_bus::bus::Configuration::system().owning(network_manager),
         );
         let _network_manager = Service::start(
             &bus,

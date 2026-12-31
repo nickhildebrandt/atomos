@@ -28,8 +28,8 @@ use atomos_modules::fonts::{
     ARABIC, DIRECTORY, DOCUMENT_FACES, EMOJI, FACES, Face, HAN, INTERFACE, MONOSPACE, ORDER,
 };
 use atomos_statistics::{BudgetSequence, Level, QuantileSequence, Sample, Standing};
-use atomos_testkit::qemu::PoweredOn;
-use atomos_testkit::screen::{Picture, Region};
+use atomos_testkit_machines::qemu::PoweredOn;
+use atomos_testkit_machines::screen::{Picture, Region};
 
 use super::desktop::{
     DesktopMachine, SCREEN, a_desktop_built_in, a_desktop_started, as_ada, every_app_stopped,
@@ -827,19 +827,23 @@ const ON_THE_TOP_BAR: (u32, u32) = (SCREEN.0 * 3 / 4, 8);
 /// The person's click at `at`, then the pointer put `away`, the same in
 /// every picture held against another: a window a program opened has the
 /// keyboard from her act alone (R22.88).
-fn clicked_then_away(machine: &atomos_testkit::qemu::Machine, at: (u32, u32), away: (u32, u32)) {
+fn clicked_then_away(
+    machine: &atomos_testkit_machines::qemu::Machine,
+    at: (u32, u32),
+    away: (u32, u32),
+) {
     let mut monitor = machine
         .monitor()
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    atomos_testkit::screen::click(
+    atomos_testkit_machines::screen::click(
         &mut monitor,
         at,
         SCREEN,
-        atomos_testkit::screen::Button::Left,
+        atomos_testkit_machines::screen::Button::Left,
         1,
     )
     .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    atomos_testkit::screen::point(&mut monitor, away, SCREEN)
+    atomos_testkit_machines::screen::point(&mut monitor, away, SCREEN)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
 }
 
@@ -885,7 +889,7 @@ fn header_bar_of(before: &Picture, shown: &Picture) -> (u32, u32) {
 /// left a character of undrawn before its faces
 /// ([`every_text_is_drawn_without_a_missing_glyph`]).
 pub(crate) fn a_page_of_every_script_is_drawn_by_chromium(
-    machine: &atomos_testkit::qemu::Machine,
+    machine: &atomos_testkit_machines::qemu::Machine,
     port: u16,
     (key, root): (&Path, &Path),
     undrawn: &BTreeSet<String>,
@@ -985,7 +989,7 @@ pub(crate) fn a_page_of_every_script_is_drawn_by_chromium(
 /// `what`: Chromium started for Ada, the page clicked over the top bar,
 /// and Chromium stopped again.
 fn the_page_in_chromium(
-    machine: &atomos_testkit::qemu::Machine,
+    machine: &atomos_testkit_machines::qemu::Machine,
     port: u16,
     key: &Path,
     (what, configuration): (&str, &str),
@@ -1100,7 +1104,7 @@ pub(crate) const HAN_LOCALES: [&str; 5] = [
 /// started for it with nothing of an earlier start kept, asked by its bus
 /// name as Files asks it, and stopped after.
 fn in_the_text_editor(
-    machine: &atomos_testkit::qemu::Machine,
+    machine: &atomos_testkit_machines::qemu::Machine,
     port: u16,
     key: &Path,
     what: &str,
@@ -1301,7 +1305,7 @@ fn coloured_ink(drawn: &Picture, empty: &Picture) -> Vec<(usize, usize)> {
 /// pictures without the faces and with them of the first document are
 /// returned for the reader.
 pub(crate) fn a_page_of_every_script_is_drawn_by_the_text_editor(
-    machine: &atomos_testkit::qemu::Machine,
+    machine: &atomos_testkit_machines::qemu::Machine,
     port: u16,
     (key, root): (&Path, &Path),
 ) -> (PathBuf, PathBuf) {
@@ -1427,7 +1431,7 @@ fn ink_of(drawn: &Picture, empty: &Picture, rows: (usize, usize)) -> Option<Pict
 /// the ink and the kept picture, for
 /// [`han_is_drawn_in_each_region_s_forms`].
 pub(crate) fn han_drawn_by_the_text_editor(
-    machine: &atomos_testkit::qemu::Machine,
+    machine: &atomos_testkit_machines::qemu::Machine,
     port: u16,
     key: &Path,
     locale: &str,
@@ -1865,7 +1869,7 @@ mod tests {
     use std::collections::{BTreeMap, BTreeSet};
 
     use atomos_statistics::Standing;
-    use atomos_testkit::screen::Picture;
+    use atomos_testkit_machines::screen::Picture;
 
     use super::{
         Listed, MARK, SCRIPTS, against_the_bound, catalogue_directory, cldr_samples, cldr_texts,

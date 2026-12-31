@@ -245,7 +245,7 @@ mod tests {
     /// A directory in `at` holding each of `programs` as a link to
     /// `/bin/true`, a program of this machine's, which stands for each.
     fn laid(at: &Path, programs: &[&Program]) -> std::path::PathBuf {
-        atomos_testkit::programs::laid(
+        atomos_testkit_machines::programs::laid(
             &at.join("programs"),
             programs
                 .iter()
@@ -457,7 +457,7 @@ mod tests {
         // nowhere is there, and says why it cannot be read. Technique:
         // partition -- a dangling link. Oracle: the refusal names the link.
         let at = tempfile::tempdir().expect("a directory of the test's own");
-        let directory = atomos_testkit::programs::laid(
+        let directory = atomos_testkit_machines::programs::laid(
             &at.path().join("programs"),
             [(INIT.name, at.path().join("gone").as_path())],
         );

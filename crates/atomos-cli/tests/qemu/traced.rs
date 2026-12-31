@@ -34,7 +34,7 @@
 //! runs (its stage 3 follows `atomos`, `mkdir` and `cd` alone): this test
 //! is what runs them, and the page links to it.
 
-use atomos_testkit::qemu::workspace;
+use atomos_testkit_machines::qemu::workspace;
 
 use crate::acceptance::alarms::{Desktop, a_desktop_with};
 use crate::acceptance::booted::claim_held;

@@ -4,8 +4,8 @@
 //! point 2) on a desktop machine: its environment told whole, a crash of it
 //! leaving no core, and a panic's evidence kept.
 
-use atomos_testkit::qemu::{plain, workspace};
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::qemu::{plain, workspace};
 
 use crate::acceptance;
 use crate::acceptance::booted::{it_handed_over, nothing_failed_to_start};

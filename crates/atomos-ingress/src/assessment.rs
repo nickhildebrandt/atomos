@@ -510,7 +510,7 @@ mod tests {
         let words: Vec<&str> = std::iter::once("assess")
             .chain(attachments.iter().copied())
             .collect();
-        atomos_testkit::command_line::started(&COMMAND_LINE, &words)
+        atomos_testkit_programs::command_line::started(&COMMAND_LINE, &words)
             .unwrap_or_else(|why| panic!("{why}"))
     }
 

@@ -1653,6 +1653,10 @@ dependencies = [
  "atomos-test-world",
  "atomos-testd",
  "atomos-testkit",
+ "atomos-testkit-machines",
+ "atomos-testkit-oracles",
+ "atomos-testkit-programs",
+ "atomos-testkit-servers",
  "atomos-text",
  "atomos-text-editor-model",
  "atomos-text-location",
@@ -4014,56 +4018,155 @@ dependencies = [
 name = "atomos-testkit"
 version = "0.1.0"
 dependencies = [
- "atomos-archive",
+ "atomos-diff",
+ "atomos-error",
+ "atomos-event-loop",
+ "atomos-journal",
+ "atomos-syscall",
+ "atomos-syscall-process",
+ "proptest",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-testkit-bus"
+version = "0.1.0"
+dependencies = [
+ "atomos-bus",
+ "atomos-bus-policy",
+ "atomos-dbus",
+ "atomos-error",
+ "atomos-namespace",
+ "atomos-syscall",
+ "atomos-syscall-process",
+ "atomos-testkit",
+ "atomos-testkit-network",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-testkit-machines"
+version = "0.1.0"
+dependencies = [
  "atomos-archive-decoder",
  "atomos-archive-encoder",
  "atomos-archive-methods",
- "atomos-arguments",
- "atomos-bus",
- "atomos-bus-policy",
- "atomos-cargo",
  "atomos-checksum",
  "atomos-cryptography",
  "atomos-dbus",
- "atomos-device-simulator",
- "atomos-diff",
- "atomos-dns",
- "atomos-elf",
  "atomos-error",
  "atomos-event-loop",
  "atomos-hexadecimal",
- "atomos-http",
  "atomos-image",
  "atomos-image-names",
- "atomos-intake",
- "atomos-journal",
  "atomos-journal-export",
  "atomos-namespace",
- "atomos-netlink",
  "atomos-output",
- "atomos-pgwire",
- "atomos-pipewire",
  "atomos-pki",
  "atomos-program-manifest",
  "atomos-programs",
  "atomos-qemu",
- "atomos-secret",
  "atomos-secret-patterns",
  "atomos-serving",
+ "atomos-syscall",
+ "atomos-syscall-process",
+ "atomos-test-world",
+ "atomos-testkit",
+ "atomos-testkit-bus",
+ "atomos-testkit-network",
+ "proptest",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-testkit-network"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-device-simulator",
+ "atomos-dns",
+ "atomos-error",
+ "atomos-netlink",
+ "atomos-qemu",
+ "atomos-syscall",
+ "atomos-syscall-process",
+ "atomos-test-harness",
+ "atomos-testkit",
+ "netlink-packet-core",
+ "netlink-packet-route",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-testkit-oracles"
+version = "0.1.0"
+dependencies = [
+ "atomos-archive-encoder",
+ "atomos-archive-methods",
+ "atomos-cryptography",
+ "atomos-dbus",
+ "atomos-error",
+ "atomos-journal-export",
+ "atomos-pgwire",
+ "atomos-pipewire",
+ "atomos-program-manifest",
+ "atomos-syscall",
+ "atomos-syscall-process",
+ "atomos-testkit",
+ "atomos-testkit-bus",
+ "atomos-testkit-network",
+ "atomos-testkit-programs",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-testkit-programs"
+version = "0.1.0"
+dependencies = [
+ "atomos-arguments",
+ "atomos-cargo",
+ "atomos-cryptography",
+ "atomos-elf",
+ "atomos-error",
+ "atomos-journal",
+ "atomos-output",
+ "atomos-programs",
  "atomos-statistics",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-terminal-text",
  "atomos-test-harness",
- "atomos-test-world",
+ "atomos-testkit",
  "atomos-unit-file",
- "atomos-uri",
  "atomos-version",
- "jiff",
- "netlink-packet-core",
- "netlink-packet-route",
- "proptest",
  "tempfile",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-testkit-servers"
+version = "0.1.0"
+dependencies = [
+ "atomos-archive",
+ "atomos-archive-decoder",
+ "atomos-archive-encoder",
+ "atomos-archive-methods",
+ "atomos-cryptography",
+ "atomos-device-simulator",
+ "atomos-error",
+ "atomos-http",
+ "atomos-intake",
+ "atomos-pki",
+ "atomos-secret",
+ "atomos-serving",
+ "atomos-syscall",
+ "atomos-testkit",
+ "atomos-testkit-network",
+ "atomos-uri",
+ "jiff",
  "thiserror",
 ]
 

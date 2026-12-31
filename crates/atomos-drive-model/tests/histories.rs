@@ -6,7 +6,7 @@
 //! create, change, move, rename, delete, restore, member, rotate or mount
 //! -- from what it saw: the world before any of them, as a device that
 //! was offline, or the server's tree when it appends, as one online. The
-//! three entries are appended in every order ([`simulation::orders`]), and
+//! three entries are appended in every order ([`atomos_testkit_simulation::orders`]), and
 //! every append is held to the oracle (`common::judged`): a second model
 //! that scans the accepted log and judges the entry by the rules in their
 //! order gives the same verdict, refusal for refusal -- an append refused
@@ -30,7 +30,6 @@ use atomos_drive_model::drive::{self, Drive};
 use atomos_drive_model::entry::{Body, Entry};
 use atomos_drive_model::identifier::{Node, Seen, Space, Version};
 use atomos_drive_model::tree::{Refused, Tree};
-use atomos_testkit::simulation;
 
 use common::{DEVICES, Intent, judged, refolded, seen_at, world, written};
 
@@ -152,7 +151,7 @@ fn histories() -> Vec<History> {
     for first in Intent::ALL {
         for second in Intent::ALL {
             for third in Intent::ALL {
-                for order in simulation::orders(3) {
+                for order in atomos_testkit_simulation::orders(3) {
                     for online in 0..8_u8 {
                         histories.push(History {
                             intents: [first, second, third],
@@ -176,14 +175,14 @@ fn every_small_history_keeps_the_tree_whole_and_refuses_only_by_its_rules() {
     let start = world();
     let histories = histories();
     assert_eq!(histories.len(), 17 * 17 * 17 * 6 * 8);
-    let explored = simulation::explore(&histories, &[], |history| {
+    let explored = atomos_testkit_simulation::explore(&histories, &[], |history| {
         run(history, &start, Server::Sound)
     });
     match explored {
         Ok(explored) => {
             assert_eq!(
                 explored.ran,
-                simulation::explored(histories.len(), &[]).len()
+                atomos_testkit_simulation::explored(histories.len(), &[]).len()
             );
             println!("{explored}");
         }
@@ -210,7 +209,8 @@ fn folder_of(tree: &Tree, body: &Body) -> Option<Node> {
 fn broken(history: History, server: Server) -> String {
     let start = world();
     let cases = [history];
-    let failed = simulation::first_failure(&cases, |history| run(history, &start, server));
+    let failed =
+        atomos_testkit_simulation::first_failure(&cases, |history| run(history, &start, server));
     match failed {
         Err((_, why)) => why,
         Ok(_) => panic!("{server:?} broke no rule"),
