@@ -41,6 +41,8 @@ pub mod variable;
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use atomos_image::gpt::Guid;
+
 /// The signature of the Specification ID event, `Spec ID Event03` and its
 /// nought (PFP table 33).
 pub const SPECIFICATION_ID: [u8; 16] = *b"Spec ID Event03\0";
@@ -48,6 +50,36 @@ pub const SPECIFICATION_ID: [u8; 16] = *b"Spec ID Event03\0";
 /// How many bytes the digest of the Specification ID event's old form
 /// takes: SHA-1's, all noughts (PFP table 10).
 const OLD_DIGEST: usize = 20;
+
+/// Where Linux hands on the firmware's event log of the machine's TPM, as
+/// the firmware recorded it ([`read`]).
+pub const KERNEL_LOG: &str = "/sys/kernel/security/tpm0/binary_bios_measurements";
+
+/// What a firmware that could not make a measurement extends into each of
+/// the PCRs 0 to 7 in its separator's place: the value `00000001h`,
+/// little-endian as every number of the log (PFP section 3.3.2.2 and table
+/// 27). Such a separator's data are the firmware's to choose -- a word of
+/// what failed --, and its digests are of this value in every bank.
+pub const MEASUREMENT_ERROR: [u8; 4] = 1u32.to_le_bytes();
+
+/// The text of the `EV_EFI_ACTION` a firmware measures into PCR 7 before
+/// it lets its debugger be used (PFP section 3.3.4.8 and table 30), as the
+/// log holds it: without quotes or a nought.
+pub const DEBUG_MODE: &[u8] = b"UEFI Debug Mode";
+
+/// `EFI_DEVICE_SECURITY_DATABASE_GUID`, the vendor of `devdb`, the
+/// signature database a firmware validates SPDM devices by (UEFI 2.11,
+/// section 32.7.2: `{0xb9c2b4f4, 0xbf5f, 0x462d, 0x8a, 0xdf, 0xc5, 0xc7,
+/// 0x0a, 0xc3, 0x5d, 0xad}`), as an event log holds it: what an
+/// `EV_EFI_SPDM_DEVICE_POLICY` and an `EV_EFI_SPDM_DEVICE_AUTHORITY` name
+/// as their variable (PFP section 3.3.4.8, items 4 and 5, and 10.a).
+pub const DEVICE_SECURITY_DATABASE: Guid = Guid::stored([
+    0xf4, 0xb4, 0xc2, 0xb9, 0x5f, 0xbf, 0x2d, 0x46, 0x8a, 0xdf, 0xc5, 0xc7, 0x0a, 0xc3, 0x5d, 0xad,
+]);
+
+/// `EFI_DEVICE_SECURITY_DATABASE`, the name of the device signature
+/// database (UEFI 2.11, section 32.7.2).
+pub const DEVICE_DATABASE: &str = "devdb";
 
 /// What can be wrong with bytes read as an event log, or with a log built:
 /// the rule of the PFP's layout broken, and the byte of the log it was
@@ -185,6 +217,41 @@ impl Event {
             .iter()
             .find(|digest| digest.algorithm == algorithm)
             .map(|digest| &digest.value[..])
+    }
+
+    /// Whether it is a separator in its error form: data other than the
+    /// value 0 or all ones, which the PFP gives the separator alone
+    /// (table 27), so that the firmware said it could not measure. An error
+    /// form whose data the firmware chose to be 0 or all ones is not told
+    /// apart: its digest, of the value 1, is then held to its data and
+    /// refused ([`Log::verify`]) -- the log not believed, never taken for
+    /// a measured start.
+    #[must_use]
+    pub fn is_measurement_error(&self) -> bool {
+        self.kind == Kind::Separator
+            && !matches!(&self.data[..], [0, 0, 0, 0] | [0xff, 0xff, 0xff, 0xff])
+    }
+
+    /// The bytes the PFP says its digest is of, in every bank, where they
+    /// are bytes the log holds or the PFP fixes (table 27): a variable's
+    /// and an action's data, an SPDM device's policy's and authority's data
+    /// ("the tagged hash of the Event", each a `UEFI_VARIABLE_DATA` of
+    /// `devdb`, PFP section 3.3.4.8, items 4 and 5), a separator's data
+    /// where they are 0 or all ones and [`MEASUREMENT_ERROR`] in its error
+    /// form. None for every other type: an image's or a blob's digest is of
+    /// what the data describe, and an image's authority's of its data or of
+    /// the entry within them, which [`Log::verify`] holds apart.
+    #[must_use]
+    pub fn measured(&self) -> Option<&[u8]> {
+        match self.kind {
+            Kind::Separator if self.is_measurement_error() => Some(&MEASUREMENT_ERROR),
+            Kind::VariableDriverConfiguration
+            | Kind::EfiAction
+            | Kind::Separator
+            | Kind::SpdmDevicePolicy
+            | Kind::SpdmDeviceAuthority => Some(&self.data),
+            _ => None,
+        }
     }
 }
 
@@ -660,7 +727,7 @@ impl<'a> Cursor<'a> {
 }
 
 /// The event log `input` is, as the firmware recorded it and Linux hands it
-/// on at `/sys/kernel/security/tpm0/binary_bios_measurements`: the
+/// on at [`KERNEL_LOG`]: the
 /// Specification ID event, then every event to the end of the bytes.
 ///
 /// # Errors

@@ -4,7 +4,7 @@
 //! decemberplan's #13, for M8.40's event-log fixture and seed and for
 //! checking PCR 11's prediction against the real stub (M4.27, M9.19).
 //!
-//! - the firmware's TCG event log ([`FIRMWARE_LOG`]) and systemd's measure
+//! - the firmware's TCG event log ([`KERNEL_LOG`]) and systemd's measure
 //!   log ([`MEASURE_LOG`]), each kept under its path with every identifier
 //!   of the machine written over in place ([`Check::scrubbed`]): a GPT's
 //!   disk and partition GUIDs, a boot entry's partition and network
@@ -28,6 +28,8 @@
 use std::io::{Read, Write};
 use std::path::Path;
 
+use atomos_attestation::event_log::KERNEL_LOG;
+
 use super::Captured;
 use super::archive::Archive;
 use super::privacy::{Check, places_said};
@@ -36,9 +38,6 @@ use crate::tpm::{DEVICE, Error, identity};
 
 /// The TPM's directory in sysfs.
 pub const CLASS: &str = "/sys/class/tpm/tpm0";
-
-/// The firmware's event log, as the kernel shows it.
-pub const FIRMWARE_LOG: &str = "/sys/kernel/security/tpm0/binary_bios_measurements";
 
 /// What systemd measured after the firmware, a JSON object a record.
 pub const MEASURE_LOG: &str = "/run/log/systemd/tpm2-measure.log";
@@ -72,7 +71,7 @@ pub fn captured_through<D: Read + Write>(
     let mut evidence = Vec::new();
     archive.copied_all(machine, CLASS, &["tpm_version_major"]);
     for (path, what) in [
-        (FIRMWARE_LOG, "the firmware's event log"),
+        (KERNEL_LOG, "the firmware's event log"),
         (MEASURE_LOG, "systemd's measure log"),
     ] {
         evidence.push(log(machine, check, &mut archive, path, what));
@@ -147,7 +146,9 @@ fn log(machine: &Machine, check: &Check, archive: &mut Archive, path: &str, what
 
 #[cfg(test)]
 mod tests {
-    use super::{CLASS, FIRMWARE_LOG, MEASURE_LOG, PROPERTIES, captured, captured_through};
+    use atomos_attestation::event_log::KERNEL_LOG;
+
+    use super::{CLASS, MEASURE_LOG, PROPERTIES, captured, captured_through};
     use crate::capture::privacy::{Check, Identifier, Kind, Value};
     use crate::machine::Machine;
     use crate::tpm::identity::tests::{Scripted, response};
@@ -210,7 +211,7 @@ mod tests {
         let directory = tempfile::tempdir().expect("a directory");
         let machine = with_a_tpm(
             directory.path(),
-            &[(FIRMWARE_LOG, &gpt), (MEASURE_LOG, measured.as_bytes())],
+            &[(KERNEL_LOG, &gpt), (MEASURE_LOG, measured.as_bytes())],
         );
         let mut body = vec![0];
         body.extend(6_u32.to_be_bytes());
@@ -237,7 +238,7 @@ mod tests {
         let mut scrubbed = b"EFI PART".to_vec();
         scrubbed.extend([0; 16]);
         scrubbed.extend(b" end");
-        assert_eq!(member(FIRMWARE_LOG.trim_start_matches('/')), Some(scrubbed));
+        assert_eq!(member(KERNEL_LOG.trim_start_matches('/')), Some(scrubbed));
         assert_eq!(
             member(MEASURE_LOG.trim_start_matches('/')),
             Some(
@@ -289,7 +290,7 @@ mod tests {
         // whose measure log holds nothing of the machine, and with no bank
         // and no device.
         std::fs::create_dir_all(machine.path(CLASS)).expect("laid out");
-        std::fs::create_dir_all(machine.path(FIRMWARE_LOG)).expect("laid out");
+        std::fs::create_dir_all(machine.path(KERNEL_LOG)).expect("laid out");
         std::fs::create_dir_all(machine.path("/run/log/systemd")).expect("laid out");
         machine
             .write(MEASURE_LOG, "\u{1e}{\"pcr\":11}\n")

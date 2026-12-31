@@ -61,13 +61,14 @@ use std::process::ExitCode;
 
 use atomos_cryptography::tpm::{Device, NvWriter, Tpm};
 use atomos_journal::message::test_setup::{
-    TEST_SETUP_ESCROWED_NOWHERE, TEST_SETUP_FAILED, TEST_SETUP_FOREIGN_INDEX,
-    TEST_SETUP_INDEX_RESTORED, TEST_SETUP_INDICES_DEFINED, TEST_SETUP_INDICES_FOUND,
-    TEST_SETUP_INSTALLED, TEST_SETUP_KEPT_UNWRITTEN, TEST_SETUP_KEPT_WRITTEN, TEST_SETUP_KEY_MADE,
+    TEST_SETUP_ESCROWED_NOWHERE, TEST_SETUP_FAILED, TEST_SETUP_FIRMWARE_DEBUG_MODE,
+    TEST_SETUP_FIRMWARE_UNJUDGED, TEST_SETUP_FOREIGN_INDEX, TEST_SETUP_INDEX_RESTORED,
+    TEST_SETUP_INDICES_DEFINED, TEST_SETUP_INDICES_FOUND, TEST_SETUP_INSTALLED,
+    TEST_SETUP_KEPT_UNWRITTEN, TEST_SETUP_KEPT_WRITTEN, TEST_SETUP_KEY_MADE,
     TEST_SETUP_RECORD_LOWERED, TEST_SETUP_RECORD_RESTORED, TEST_SETUP_RECORD_UNWRITTEN,
 };
 use atomos_journal::{Journal, Priority};
-use atomos_tpm::device::{Installed, Kept};
+use atomos_tpm::device::{Installed, Kept, Unjudged, firmware_debug_mode, firmware_log};
 use atomos_tpm::nv::Held;
 use atomos_tpm::policy::{Moment, PolicyKey};
 use atomos_tpm_model::{NvIndex, Record};
@@ -218,7 +219,13 @@ pub fn run(device: Device, words: &[String], journal: &mut dyn Journal) -> Resul
     // The next start's PCR 7: a test machine enrols nothing between.
     let (mut tpm, parent, secure_boot) = opened(device)?;
     let kept = match kept {
-        Some(key) => Kept::Sealed(Moment::new(key, secure_boot)),
+        Some(key) => {
+            firmware_said(
+                journal,
+                firmware_debug_mode(firmware_log(device), secure_boot),
+            );
+            Kept::Sealed(Moment::new(key, secure_boot))
+        }
         None => Kept::Wrapped,
     };
     // What keeps the key, and what it is lost with where nothing escrows
@@ -237,6 +244,32 @@ pub fn run(device: Device, words: &[String], journal: &mut dyn Journal) -> Resul
     let installed = begun.end(&mut tpm, &parent)?;
     installation_said(journal, &installed, (what, lost_with), recovery);
     Ok(())
+}
+
+/// What the firmware's event log said of the PCR 7 the seal binds,
+/// `debug_mode`, said to `journal` as a warning where the firmware measured
+/// its debug mode or the log could not be judged; the seal is made all the
+/// same (D-20261223-0423-2).
+fn firmware_said(journal: &mut dyn Journal, debug_mode: Result<Option<usize>, Unjudged>) {
+    match debug_mode {
+        Ok(None) => {}
+        Ok(Some(event)) => journal.say(
+            Priority::Warning,
+            &TEST_SETUP_FIRMWARE_DEBUG_MODE,
+            format!(
+                "the vault's seal binds a PCR 7 whose event {event} measured the firmware's debug \
+                 mode: its debugger could change what the firmware ran"
+            ),
+        ),
+        Err(why) => journal.say(
+            Priority::Warning,
+            &TEST_SETUP_FIRMWARE_UNJUDGED,
+            format!(
+                "whether the vault's seal binds the firmware's debug mode is not known: {}",
+                atomos_error::said(&why)
+            ),
+        ),
+    }
 }
 
 /// What the installation `installed` did with the device's key, said to
@@ -632,4 +665,82 @@ fn read(path: &Path, most: u64) -> Result<Vec<u8>, Failure> {
         .read_to_end(&mut bytes)
         .map_err(unread)?;
     Ok(bytes)
+}
+
+#[cfg(test)]
+mod tests {
+    use atomos_journal::message::test_setup::{
+        TEST_SETUP_FIRMWARE_DEBUG_MODE, TEST_SETUP_FIRMWARE_UNJUDGED,
+    };
+    use atomos_journal::{Priority, Recording};
+    use atomos_tpm::device::Unjudged;
+
+    use super::firmware_said;
+
+    /// Verifies: REQ-TPM-34. Technique: partition. Oracle: specification
+    /// (D-20261223-0423-2). The firmware's debug mode in the PCR 7 the seal
+    /// binds, and a log that says nothing of it, are each said as a
+    /// warning; a firmware without one says nothing.
+    #[test]
+    fn the_firmware_s_debug_mode_or_a_log_not_judged_is_said_as_a_warning() {
+        let mut journal = Recording::default();
+        firmware_said(&mut journal, Ok(None));
+        assert_eq!(journal.said(), Vec::<&str>::new());
+        firmware_said(&mut journal, Ok(Some(14)));
+        firmware_said(
+            &mut journal,
+            Err(Unjudged::Unread {
+                path: "/sys/kernel/security/tpm0/binary_bios_measurements".into(),
+                why: std::io::Error::from(std::io::ErrorKind::PermissionDenied),
+            }),
+        );
+        assert_eq!(
+            journal.said(),
+            [
+                TEST_SETUP_FIRMWARE_DEBUG_MODE.name,
+                TEST_SETUP_FIRMWARE_UNJUDGED.name
+            ]
+        );
+        let said: Vec<(Priority, &str)> = journal
+            .entries
+            .iter()
+            .map(|entry| (entry.priority, entry.text.as_str()))
+            .collect();
+        assert_eq!(
+            said,
+            [
+                (
+                    Priority::Warning,
+                    "the vault's seal binds a PCR 7 whose event 14 measured the firmware's debug \
+                     mode: its debugger could change what the firmware ran"
+                ),
+                (
+                    Priority::Warning,
+                    "whether the vault's seal binds the firmware's debug mode is not known: \
+                     /sys/kernel/security/tpm0/binary_bios_measurements could not be read: \
+                     permission denied"
+                ),
+            ]
+        );
+        // The entry's explanation names each way the log is not judged,
+        // the firmware's measurement error among them.
+        for case in [
+            "could not be read",
+            "is no event log",
+            "is not the record of the PCR 7 the TPM holds",
+            "its PCR 7 is not believed",
+            "the firmware's measurement error",
+            "an SPDM event of no variable of devdb",
+        ] {
+            assert!(
+                TEST_SETUP_FIRMWARE_UNJUDGED.explanation.contains(case),
+                "{case}"
+            );
+        }
+        assert!(
+            TEST_SETUP_FIRMWARE_UNJUDGED
+                .remedy
+                .contains("The firmware's measurement error")
+        );
+    }
 }
