@@ -1527,7 +1527,10 @@ mod tests {
                         cause,
                     },
             }) => {
-                assert_eq!(recipe, "dav1d");
+                // The line's own ninja, a run input of every meson recipe
+                // since de99f3dfbeb (roadmap M15.122), is made before
+                // dav1d, the first meson recipe of FFmpeg's line.
+                assert_eq!(recipe, "ninja");
                 assert!(
                     matches!(*cause, atomos_engine::line::Unmade::Releases(_)),
                     "{cause:?}"
