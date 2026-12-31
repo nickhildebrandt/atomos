@@ -17,7 +17,8 @@ to M0.133) are not built yet. The three questions it put to the owner
 (Q-642, Q-643, Q-644) are answered ([below](#the-owners-questions)); section
 9 as **amended 2026-12-22** by the owner's answer to Q-643; section 6
 **amended 2026-12-23** by the coordinator's reading of "persistent data" and
-"a gate" ·
+"a gate"; section 8 **amended 2026-12-31** by the reviews norms-r15 and
+assurance-r12 (roadmap M0.711) ·
 **Amends:** [0059](0059-the-test-strategy.md) and Q-516, as section 13
 lists: what each test must establish and the depth by integrity level are
 added to 0059's stages; sanitizer runs and bounded proofs would join
@@ -542,6 +543,21 @@ verifies, a missing partition, a weak oracle, an environment the tests do
 not model, a flaky test passed over, a gate that did not run), the gate
 that would have caught it and the gate added, in the same block. The
 strategy's own measure is escapes per month by class.
+
+> **Amended 2026-12-31** (block ledgerbackfill, roadmap M0.711; the
+> reviews norms-r15, finding 3, and assurance-r12, finding 3): a defect
+> escaped where what found it acts at a later place than the kind that
+> should have found it, by the ledger's places and kinds -- the one
+> definition the `commit` stage judges a fix by, of which the list above
+> is a part. An entry also gives its level, the integrity level of the
+> requirements it violated (section 6), or of the code mended where none
+> asked, standing in for an incident's severity (ISO/IEC/IEEE 29119-3:2021
+> section 8.11); where it was seen, a commit named, and what mended it;
+> its regression test and the commit it was red on, the mend's parent, or
+> the rows that carry that run; and, for an environment not modelled, the
+> rows of the ledger's table of the test environments' known differences
+> it fell through (29119-2:2021 section 8.3.4.2 c). CONTRIBUTING §7a rule
+> 14 and C-ESCAPES-2 hold it.
 
 ### 9. Flaky tests (Q-643, decided by the owner 2026-12-22)
 
