@@ -1370,7 +1370,16 @@ is one whose job said no count. Replayed over the gates' logs of
 0437](measurements/0437-a-stage-s-time-for-its-work.md), its histories
 beside it, which a test of the judge replays), one level said 257 of the
 commit stage's 1,475 runs of commits slow and this judgement 7; of the
-secrets stage's 5,188, 343 and 98. The machine's own spread is pooled
+secrets stage's 5,188, 343 and 98. **Since 2026-12-31 the secrets stage
+is held per unit above the most its runs did** (decision 0358 as amended
+that day): there its level lies on the steeper of that line and its held
+runs' own time a unit, the median of the slopes between every two of them,
+so that a cut is held to what its files take, never to a line flat over a
+lane's few; a scan more than twice as slow a file is slow from about 1,100
+files and versions on, the start being in its time. Three runs more than
+twice its level never move it; a wanted rise comes in only as the stage's
+accepted time a file, with why, in `Stage::counted`. The
+machine's own spread is pooled
 without these stages, whose spread about one median is their work's. Two
 stages that compile have work of the change's size too, `affected` and
 `flakes`, the tests the change adds or edits: their time is said and

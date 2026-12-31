@@ -106,6 +106,40 @@ landing);
 > level and 7 by the level for their work; the secrets stage's 5,188 runs
 > 343 and 98 times.
 
+> **Amended 2026-12-31** (the coordinator's ruling on row ec8433eb1b):
+> **the secrets stage is held per unit above the most its runs did, and
+> its level never moves past twice by itself.** Its cost is a start and a
+> time for each file and version it reads -- on atomos-build21's runs of
+> 2026-12-30 and 31 about 0.4 s and 1.8 ms; the line's cuts 3 and 4 on
+> atomos-build20 took 7.4 s for 4,369 and 13.0 s for 9,476 -- but above the
+> most its held runs did, its level lay on the line through its lowest and
+> its highest level, flat where a machine's runs before were a lane's: cut
+> 4 was held to 5.4 s and failed, and two such runs moved the level to
+> 13.5 s, a cut's, which the next small change was held to. Above the most,
+> its level now lies on the steeper of that line and its held runs' own
+> time a unit, the median of the slopes between every two of them that did
+> different work (Sen's estimator), so that a cut is held to what its files
+> take; within the held counts its levels stay as amended on 2026-12-26.
+> Judging the time beyond the start per file instead was measured and
+> refused: over measurement 0437's histories it said 1,878 runs slow where
+> the levels say 98, the start's own noise, 1.5 to 5 s, read as a time a
+> file; the levels with the steeper line above the most say as many as
+> before, and one level fewer moved, by runs more than twice it. More than
+> twice the level in two runs of one tree fails, the owner's rule
+> unchanged: a scan 2.2 times as slow a file is slow, and slow again on its
+> second run, at the most its runs did and at a cut's size, on every tree.
+> As the start is in the time, a scan twice as slow a file is more than
+> twice its level only where its files take about five times its start --
+> about 1,100 files and versions on atomos-build21's figures -- so a lane's
+> change of a few hundred cannot show it, and the next cut does. Three
+> runs more than twice the level, agreeing, never move it: a slower scan
+> stays slow at every run. A rise that is wanted -- a rule the scan is given
+> -- comes in one way, a line of the repository reviewed as any change is:
+> the time a file the scan is to take and why, the secrets stage's
+> `accepted` (`Stage::counted`, `crates/atomos-ci/src/model.rs`), beneath
+> which no level lies, never a history left behind or deleted. The commit
+> stage is held as before.
+
 ## Context
 
 Blocks waited for landing longer than they took to build
