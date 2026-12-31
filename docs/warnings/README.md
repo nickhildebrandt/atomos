@@ -496,6 +496,8 @@ space of the identifiers here.
 | [`control-plane-at-the-switch`](control-plane-at-the-switch.md) | security | A served network's link is guarded by the switch | operational | -- |
 | [`instance-root-not-made`](instance-root-not-made.md) | security | The project's machines are to trust a root that is not made yet | operational | -- |
 | [`ca-root-ending`](ca-root-ending.md) | security | The project's CA root ends within two months, or has ended | operational | -- |
+| [`issuing-intermediate-ending`](issuing-intermediate-ending.md) | security | A machine's issuing intermediate ends within thirty days | operational | -- |
+| [`issuing-intermediate-ended`](issuing-intermediate-ended.md) | security | A machine's issuing intermediate has ended | operational | -- |
 | [`vault-entry-unused`](vault-entry-unused.md) | security | The project's vault holds an entry no machine refers to | operational | -- |
 | [`zfs-device-open`](zfs-device-open.md) | security | ZFS's device stays open to every account where the backup acts on the pools | operational | -- |
 | [`external-administrator`](external-administrator.md) | security | An administrator is none of the organisation's staff | held until acknowledged | administrator |
