@@ -264,12 +264,12 @@ pub const SESSION_MANAGER_UNIT: &str = "atomos-session-manager.service";
 pub const CEILING: &str = "X-AtomosExposure";
 
 /// The system services whose `AppArmor` profile is enforced (roadmap M4.9;
-/// decision 0323 as amended 2026-12-29) -- the ARC's sizing, the device
-/// vault's two units (D-20261225-0413-3), the observer of overlaps, the
-/// barrier before the pools (decision 0065 as amended 2026-12-29), the
-/// shipper of the security events (decision 0356), units that came after
-/// the rule that a new unit brings its own profile (D-20261230-0038-3), the
-/// atomos Network Manager, which holds
+/// decision 0323 as amended 2026-12-29) -- the ARC's sizing and the host
+/// ID's writer, the device vault's two units (D-20261225-0413-3), the
+/// observer of overlaps, the barrier before the pools (decision 0065 as
+/// amended 2026-12-29), the shipper of the security events (decision 0356),
+/// units that came after the rule that a new unit brings its own profile
+/// (D-20261230-0038-3), the atomos Network Manager, which holds
 /// `CAP_NET_ADMIN` and reads what strangers send, where it owns the links
 /// (decision 0338; the coordinator's ruling of 2026-12-30 that it gets no
 /// debt row), the watch of a cluster member's pods' tasks (decision
@@ -300,6 +300,7 @@ pub const CEILING: &str = "X-AtomosExposure";
 /// `hardening:apparmor/every_process_profiled` finds them enforced.
 pub const ENFORCED: &[&str] = &[
     crate::schema::storage::ARC_UNIT,
+    crate::schema::storage::HOSTID_UNIT,
     crate::schema::vault::RECORD_UNIT,
     crate::schema::vault::KEPT_UNIT,
     crate::schema::networks::OVERLAP_UNIT,
@@ -319,11 +320,11 @@ pub const ENFORCED: &[&str] = &[
 /// unit comes from -- the device vault's, the holder of the way to sleep,
 /// the shipper of the security events, the observer of overlaps, the watch
 /// of the pods' tasks, what owns the links, the consoles' unit of a halting
-/// desktop, the resolver's front over TLS, the sizing units and the
-/// restart's wait -- and not the whole list, which every machine's claims
-/// and its hardening module's packages ask this of. On a cluster's member,
-/// also the unit of the founding's answers, started by a connection k3s's
-/// unit makes, which no daemon's claim asks.
+/// desktop, the resolver's front over TLS, the units that give the kernel a
+/// parameter and the restart's wait -- and not the whole list, which every
+/// machine's claims and its hardening module's packages ask this of. On a
+/// cluster's member, also the unit of the founding's answers, started by a
+/// connection k3s's unit makes, which no daemon's claim asks.
 #[must_use]
 pub fn enforced_on(config: &Config) -> Vec<String> {
     let mut units = device_vault(config);
@@ -334,7 +335,7 @@ pub fn enforced_on(config: &Config) -> Vec<String> {
     units.extend(links_owner(config));
     units.extend(consoles_halted(config));
     units.extend(resolver_front(config));
-    units.extend(sizing(config));
+    units.extend(kernel_parameters(config));
     units.extend(restart_wait(config));
     let mut enforced = enforced_among(&units);
     if config.cluster.is_some() {
@@ -2248,7 +2249,7 @@ fn confined_daemons(config: &Config) -> Vec<String> {
     if config.is_persistent() {
         daemons.push(crate::schema::storage::ZED.to_owned());
     }
-    daemons.extend(sizing(config));
+    daemons.extend(kernel_parameters(config));
     // And the updater's wait for the moment the machine starts again,
     // wherever versions are signed for it (M9.63), under its profile,
     // enforced.
@@ -2394,14 +2395,15 @@ fn shipping(config: &Config) -> Vec<String> {
     daemons
 }
 
-/// The units that size what the kernel holds by the machine's memory at
-/// every start, each with its ceiling: the ARC's most where there is a pool
-/// (decision 0054), the connection table where the machine carries other
-/// machines' connections (measurement 0097).
-fn sizing(config: &Config) -> Vec<String> {
+/// The units that give the kernel at every start a parameter only the
+/// running machine knows: the ARC's most and the host ID where there is a
+/// pool (decision 0054), the connection table where the machine carries
+/// other machines' connections (measurement 0097).
+fn kernel_parameters(config: &Config) -> Vec<String> {
     let mut units = Vec::new();
     if config.is_persistent() {
         units.push(crate::schema::storage::ARC_UNIT.to_owned());
+        units.push(crate::schema::storage::HOSTID_UNIT.to_owned());
     }
     if crate::filtering::connection_share(config).is_some() {
         units.push(crate::schema::firewall::TABLE_UNIT.to_owned());
