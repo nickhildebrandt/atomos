@@ -50,6 +50,8 @@ use atomos_journal::message::pools::{
 use super::{PROPERTY, Record, Stage, Store, key_of_the_pool, written};
 use crate::acts::Told;
 
+pub mod founding;
+
 /// The device vault's thing, in its dataset: the file the keyring makes
 /// it in (`atomos_keyring::device_vault::FILE`).
 pub const VAULT: &str = "vault";

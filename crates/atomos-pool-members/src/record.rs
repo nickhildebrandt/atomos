@@ -335,6 +335,30 @@ mod tests {
         assert_eq!(directory, atomos_syscall_process::kept::ESP);
         let (stem, extension) = FILE.split_once('.').expect("eight and three");
         assert!(stem.len() <= 8 && extension.len() <= 3, "{FILE}");
+        // Where PID 1 asks whether the machine ran (D-20261225-0413-3).
+        assert_eq!(FILE, atomos_init::esp::POOLS);
+        assert_eq!(
+            atomos_init::esp::POOLS_FILE,
+            format!("{}/{FILE}", atomos_syscall_process::kept::ESP)
+        );
+    }
+
+    /// Verifies: D-20261225-0413-3. Technique: differential, the record
+    /// this crate writes against PID 1's question of it. Oracle: the
+    /// format's own rule -- a pool recorded is a whole line; a record that
+    /// holds none names no pool.
+    #[test]
+    fn a_pool_recorded_is_what_pid_1_takes_for_a_machine_that_ran() {
+        let volume = tempfile::tempdir().expect("a directory");
+        let directory = volume.path().join(atomos_syscall_process::kept::ESP);
+        std::fs::create_dir_all(&directory).expect("made");
+        let esp = place(volume.path()).expect("its place");
+        assert!(!atomos_init::esp::names_a_pool(volume.path()).expect("asked"));
+        std::fs::write(directory.join(FILE), b"").expect("written");
+        assert!(!atomos_init::esp::names_a_pool(volume.path()).expect("asked"));
+        record(&esp, "data", 1234).expect("recorded");
+        assert!(atomos_init::esp::names_a_pool(volume.path()).expect("asked"));
+        assert_eq!(recorded(&esp, "data").expect("read"), Some(1234));
     }
 
     /// Requirement: a record refused as on a read-only file system says

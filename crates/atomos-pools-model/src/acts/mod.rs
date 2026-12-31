@@ -99,6 +99,15 @@ pub enum Act {
         /// Its datasets without a key of their own, each as ZFS names it
         /// and whether it holds people's files.
         plain: Vec<crate::datasets::Named>,
+        /// Those of [`Act::Import::plain`] made apart -- never mounted,
+        /// written by a receive alone ([`atomos_zfs_model::made::Made::Apart`]) --,
+        /// each written `<dataset>,apart`, which no dataset's name can
+        /// hold: a backup hub's tree.
+        apart: Vec<String>,
+        /// The things made in them, each `<dataset>#<thing>`, its dataset
+        /// among them: planned with their dataset, where it is new to the
+        /// record ([`crate::datasets::given`]).
+        things: Vec<String>,
     },
     /// The room each dataset keeps.
     Reserve {
@@ -152,6 +161,10 @@ pub enum Act {
         /// so that it loads and makes nothing while one is due
         /// ([`crate::restoring::due`]).
         restored: bool,
+        /// The things made in them, each `<dataset>#<thing>`, its dataset
+        /// among them: planned with their dataset, where it is new to the
+        /// record ([`crate::datasets::given`]).
+        things: Vec<String>,
     },
     /// The pool scrubbed.
     Scrub(String),
@@ -176,6 +189,67 @@ pub enum Act {
         /// The device vault's dataset, as ZFS names it.
         dataset: String,
     },
+    /// The question of k3s's unit on its standard input answered from
+    /// the entry of etcd's data in the pool's record, on its standard
+    /// output ([`crate::datasets::things::founding`]).
+    Founding {
+        /// The pool.
+        pool: String,
+        /// k3s's dataset, as ZFS names it.
+        dataset: String,
+        /// etcd's member directory, whose presence alone records the
+        /// founding: an absolute path.
+        member: String,
+    },
+}
+
+/// `named`, an act's words of the pool `pool`, as its datasets and then
+/// the things made in them, each `<dataset>#<thing>` -- one its record may
+/// plan ([`crate::datasets::Record::with_planned`]), its dataset among the
+/// datasets --; none where a thing comes before a dataset, or is none of
+/// theirs.
+fn with_things(pool: &str, mut named: Vec<String>) -> Option<(Vec<String>, Vec<String>)> {
+    let first = named
+        .iter()
+        .position(|word| word.contains('#'))
+        .unwrap_or(named.len());
+    let things = named.split_off(first);
+    let of_them = |thing: &String| {
+        named.iter().any(|dataset| {
+            thing.split_once('#').is_some_and(|(its, _)| {
+                its == dataset.trim_start_matches(crate::datasets::PEOPLE_S)
+            })
+        }) && crate::datasets::Record::begun(pool)
+            .with_planned(pool, thing)
+            .is_some()
+    };
+    things.iter().all(of_them).then_some((named, things))
+}
+
+/// The word that marks a dataset of an import made apart:
+/// `<dataset>,apart`.
+pub const APART: &str = ",apart";
+
+/// `named`, an import's datasets and things, each dataset as ZFS names it,
+/// and those of them marked [`APART`]; none where a word holds a comma
+/// otherwise, which no dataset's name can.
+fn held_apart(named: Vec<String>) -> Option<(Vec<String>, Vec<String>)> {
+    let mut apart = Vec::new();
+    let named = named
+        .into_iter()
+        .map(|word| match word.strip_suffix(APART) {
+            Some(dataset) if !dataset.contains(',') && !dataset.contains('#') => {
+                apart.push(
+                    dataset
+                        .trim_start_matches(crate::datasets::PEOPLE_S)
+                        .to_owned(),
+                );
+                Some(dataset.to_owned())
+            }
+            _ => (!word.contains(',')).then_some(word),
+        })
+        .collect::<Option<Vec<_>>>()?;
+    Some((named, apart))
 }
 
 /// `words` owned.
@@ -234,6 +308,43 @@ fn split(words: &[&str]) -> Option<(Vec<Property>, Vec<String>)> {
 }
 
 impl Act {
+    /// The import of the pool `pool`, `carried` whether its members may be
+    /// on a disk anybody can take out, `rest` its root's properties, its
+    /// datasets -- each made apart marked [`APART`] -- and their things;
+    /// none where they do not read.
+    fn import(pool: &str, (carried, share): (&str, &str), rest: &[&str]) -> Option<Self> {
+        let (root, words) = split(rest)?;
+        let (words, apart) = held_apart(words)?;
+        let (plain, things) = with_things(pool, words)?;
+        Some(Self::Import {
+            pool: pool.to_owned(),
+            external: crate::carried(carried)?,
+            headroom: crate::headroom::Share::of(share)?,
+            root,
+            plain: named(&plain)?,
+            apart,
+            things,
+        })
+    }
+
+    /// The key of the pool `pool`'s datasets `words` -- each beside its
+    /// things -- by `encryption`, `restored` whether a restore order puts
+    /// its datasets back (the pool's own key, not the early key); none where
+    /// they do not read or name no dataset.
+    fn key(pool: &str, encryption: &str, words: &[&str], restored: bool) -> Option<Self> {
+        let (datasets, things) = with_things(pool, owned(words))?;
+        if datasets.is_empty() {
+            return None;
+        }
+        Some(Self::Key {
+            pool: pool.to_owned(),
+            encryption: Encryption::named(encryption)?,
+            datasets: named(&datasets)?,
+            restored,
+            things,
+        })
+    }
+
     /// The act `arguments` -- the program's, after its name -- ask for;
     /// none where they ask for none of these.
     #[must_use]
@@ -264,14 +375,7 @@ impl Act {
                 }
             }
             ["import", pool, carried, share, rest @ ..] => {
-                let (root, plain) = split(rest)?;
-                Self::Import {
-                    pool: (*pool).to_owned(),
-                    external: crate::carried(carried)?,
-                    headroom: crate::headroom::Share::of(share)?,
-                    root,
-                    plain: named(&plain)?,
-                }
+                Self::import(pool, (carried, share), rest)?
             }
             ["reserve", pool, journals, room @ ..] => Self::Reserve {
                 pool: (*pool).to_owned(),
@@ -299,17 +403,9 @@ impl Act {
                 pool: (*pool).to_owned(),
                 datasets: owned(datasets),
             },
-            [
-                verb @ ("key" | "early-key"),
-                pool,
-                encryption,
-                datasets @ ..,
-            ] if !datasets.is_empty() => Self::Key {
-                pool: (*pool).to_owned(),
-                encryption: Encryption::named(encryption)?,
-                datasets: named(datasets)?,
-                restored: *verb == "key",
-            },
+            [verb @ ("key" | "early-key"), pool, encryption, words @ ..] => {
+                Self::key(pool, encryption, words, *verb == "key")?
+            }
             ["scrub", pool] => Self::Scrub((*pool).to_owned()),
             ["trim", pool] => Self::Trim((*pool).to_owned()),
             ["health", pool] => Self::Health((*pool).to_owned()),
@@ -325,6 +421,24 @@ impl Act {
                 Self::Vault {
                     pool: (*pool).to_owned(),
                     dataset: (*dataset).to_owned(),
+                }
+            }
+            ["founding", pool, dataset, member]
+                if member.starts_with('/')
+                    && crate::datasets::Record::begun(pool)
+                        .with_planned(
+                            pool,
+                            &crate::datasets::things::key(
+                                dataset,
+                                crate::datasets::things::founding::ETCD,
+                            ),
+                        )
+                        .is_some() =>
+            {
+                Self::Founding {
+                    pool: (*pool).to_owned(),
+                    dataset: (*dataset).to_owned(),
+                    member: (*member).to_owned(),
                 }
             }
             ["room", pool, full] => Self::Room {
@@ -510,6 +624,17 @@ mod tests {
         words.iter().map(|word| (*word).to_owned()).collect()
     }
 
+    /// The datasets `names` name, none of them people's files.
+    fn programs_held(names: &[&str]) -> Vec<crate::datasets::Named> {
+        names
+            .iter()
+            .map(|name| crate::datasets::Named {
+                name: (*name).to_owned(),
+                people_s: false,
+            })
+            .collect()
+    }
+
     /// Verifies: REQ-ZFS-11 and archreview r35 (the reserve unit hands the
     /// journals' count, and the act reckons the journal's room by the one
     /// function). Technique: equivalence partitioning, the reserve act and
@@ -590,6 +715,88 @@ mod tests {
         );
     }
 
+    /// Verifies: D-20261225-0413-3. Technique: equivalence partitioning
+    /// of the words madeonce added: a backup hub's tree marked to be made
+    /// apart, and etcd's member directory the founding is judged by.
+    /// Oracle: the acts' grammar -- a dataset marked `,apart`, a comma no
+    /// dataset's name holds otherwise; the directory named whole.
+    #[test]
+    fn a_hub_s_tree_made_apart_and_etcd_s_member_directory_are_read_from_their_words() {
+        // A backup hub's tree made apart, each of its datasets marked.
+        assert_eq!(
+            Act::of(&arguments(&[
+                "import",
+                "vault",
+                "internal",
+                "standard",
+                "vault/a",
+                "vault/atomos-backups,apart",
+                "vault/atomos-backups/office,apart"
+            ])),
+            Some(Act::Import {
+                pool: "vault".to_owned(),
+                external: false,
+                headroom: Share::Standard,
+                root: Vec::new(),
+                plain: programs_held(&[
+                    "vault/a",
+                    "vault/atomos-backups",
+                    "vault/atomos-backups/office"
+                ]),
+                apart: arguments(&["vault/atomos-backups", "vault/atomos-backups/office"]),
+                things: Vec::new(),
+            })
+        );
+        for refused in [
+            // A comma is no dataset's, marked or not; a thing is not made
+            // apart.
+            &["import", "vault", "internal", "standard", "vault/a,b"][..],
+            &["import", "vault", "internal", "standard", "vault/a,b,apart"],
+            &[
+                "import",
+                "vault",
+                "internal",
+                "standard",
+                "vault/a,together",
+            ],
+            &[
+                "import",
+                "vault",
+                "internal",
+                "standard",
+                "vault/a",
+                "vault/a#etcd,apart",
+            ],
+        ] {
+            assert_eq!(Act::of(&arguments(refused)), None, "{refused:?}");
+        }
+        assert_eq!(
+            Act::of(&arguments(&[
+                "founding",
+                "data",
+                "data/atomos-k3s",
+                "/var/lib/rancher/k3s/server/db/etcd/member"
+            ])),
+            Some(Act::Founding {
+                pool: "data".to_owned(),
+                dataset: "data/atomos-k3s".to_owned(),
+                member: "/var/lib/rancher/k3s/server/db/etcd/member".to_owned()
+            })
+        );
+        // etcd's member directory named, and named whole.
+        for refused in [
+            &["founding", "data", "data/atomos-k3s"][..],
+            &[
+                "founding",
+                "data",
+                "data/atomos-k3s",
+                "server/db/etcd/member",
+            ],
+        ] {
+            assert_eq!(Act::of(&arguments(refused)), None, "{refused:?}");
+        }
+    }
+
     /// Verifies: REQ-ZFS-9, REQ-ZFS-21. Technique: equivalence partitioning, each act
     /// in its full form. Oracle: specification (the units of
     /// atomos-modules' `storage`).
@@ -623,7 +830,9 @@ mod tests {
                         name: "data/b".to_owned(),
                         people_s: true
                     }
-                ]
+                ],
+                apart: Vec::new(),
+                things: Vec::new(),
             })
         );
         assert_eq!(
@@ -633,7 +842,9 @@ mod tests {
                 external: false,
                 headroom: Share::Written(3),
                 root: Vec::new(),
-                plain: Vec::new()
+                plain: Vec::new(),
+                apart: Vec::new(),
+                things: Vec::new(),
             })
         );
         // Every share from 1 to 100 per cent, as written.
@@ -643,6 +854,47 @@ mod tests {
                 Some(percent.to_string())
             );
         }
+    }
+
+    /// Verifies: REQ-ZFS-9, D-20261225-0413-3. Technique: equivalence
+    /// partitioning of the import's and the key's datasets and their
+    /// things. Oracle: specification (the units of atomos-modules'
+    /// `storage`; a thing is its dataset's, named after it).
+    #[test]
+    fn the_things_made_in_an_act_s_datasets_are_read_after_them() {
+        // A plain dataset's things after it, as a key's are.
+        assert_eq!(
+            Act::of(&arguments(&[
+                "import",
+                "data",
+                "internal",
+                "standard",
+                "+data/atomos-k3s",
+                "data/atomos-k3s#etcd"
+            ])),
+            Some(Act::Import {
+                pool: "data".to_owned(),
+                external: false,
+                headroom: Share::Standard,
+                root: Vec::new(),
+                plain: vec![crate::datasets::Named {
+                    name: "data/atomos-k3s".to_owned(),
+                    people_s: true
+                }],
+                apart: Vec::new(),
+                things: arguments(&["data/atomos-k3s#etcd"]),
+            })
+        );
+        assert_eq!(
+            Act::of(&arguments(&[
+                "import",
+                "data",
+                "internal",
+                "standard",
+                "data/b#etcd"
+            ])),
+            None
+        );
         assert_eq!(
             Share::of("standard").map(Share::word),
             Some("standard".to_owned())
@@ -657,6 +909,7 @@ mod tests {
                     people_s: true
                 }],
                 restored: true,
+                things: Vec::new(),
             })
         );
         // The early key's: its datasets are never put back by a restore.
@@ -670,8 +923,46 @@ mod tests {
                     people_s: false
                 }],
                 restored: false,
+                things: Vec::new(),
             })
         );
+        // The things made in them after the datasets, each its dataset's.
+        assert_eq!(
+            Act::of(&arguments(&[
+                "key",
+                "data",
+                "aes-256-gcm",
+                "data/h",
+                "data/atomos-k3s",
+                "data/atomos-k3s#etcd"
+            ])),
+            Some(Act::Key {
+                pool: "data".to_owned(),
+                encryption: Encryption::Aes256Gcm,
+                datasets: programs_held(&["data/h", "data/atomos-k3s"]),
+                restored: true,
+                things: arguments(&["data/atomos-k3s#etcd"]),
+            })
+        );
+        for refused in [
+            // A thing of no dataset named, before its dataset, of another
+            // pool, or none at all; and only things.
+            &["key", "data", "aes-256-gcm", "data/h", "data/k#etcd"][..],
+            &["key", "data", "aes-256-gcm", "data/k#etcd", "data/k"],
+            &["key", "data", "aes-256-gcm", "data/k", "other/k#etcd"],
+            &["key", "data", "aes-256-gcm", "data/k", "data/k#"],
+            &["key", "data", "aes-256-gcm", "data/k#etcd"],
+            &["key", "data", "aes-256-gcm"],
+        ] {
+            assert_eq!(Act::of(&arguments(refused)), None, "{refused:?}");
+        }
+    }
+
+    /// Verifies: REQ-ZFS-9. Technique: equivalence partitioning, each act
+    /// on a whole pool. Oracle: specification (the units of
+    /// atomos-modules' `storage`).
+    #[test]
+    fn each_act_on_a_whole_pool_is_read_from_its_words() {
         assert_eq!(
             Act::of(&arguments(&["scrub", "data"])),
             Some(Act::Scrub("data".to_owned()))
@@ -788,6 +1079,8 @@ mod tests {
             ][..],
             &["vault", "data", "other/atomos-keyring"][..],
             &["vault", "data"][..],
+            &["founding", "data", "other/atomos-k3s"][..],
+            &["founding", "data"][..],
         ] {
             assert_eq!(Act::of(&arguments(refused)), None, "{refused:?}");
         }
