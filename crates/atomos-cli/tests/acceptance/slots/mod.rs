@@ -2895,5 +2895,4 @@ mod copied;
 
 // A publication handed to the machine by hand, past `atomos publish` and
 // its read (split from this file, CONTRIBUTING.md §5d rule 10).
-#[path = "slots_by_hand.rs"]
 mod by_hand;
