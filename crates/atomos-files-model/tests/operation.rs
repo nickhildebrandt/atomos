@@ -859,11 +859,16 @@ fn a_rename_never_replaces_and_says_why_it_failed() {
             ("b", Node::File(b"b".to_vec(), 0o644)),
         ],
     );
+    // Each name given whole: no sync after it failed.
+    let whole = |given: operation::Given| given.unsynced.map_or(Ok(given.path), Err);
     let renamed = operation::rename(&root.path().join("a"), "c")
+        .and_then(whole)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     assert_eq!(renamed, root.path().join("c"));
     assert_eq!(fs::read(&renamed).ok(), Some(b"a".to_vec()));
-    let same = operation::rename(&renamed, "c").unwrap_or_else(|error| panic!("{}", said(&error)));
+    let same = operation::rename(&renamed, "c")
+        .and_then(whole)
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
     assert_eq!(same, renamed);
     let taken = operation::rename(&renamed, "b");
     let Err(error) = taken else {
