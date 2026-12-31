@@ -1495,12 +1495,14 @@ fn the_refusals_a_program_bears_are_the_browser_s_and_each_says_why() {
 #[test]
 fn every_refusal_borne_is_declared_once_and_says_the_family_it_holds() {
     use atomos_program_manifest::{
-        A_BROWSER_BEARS, AN_ACCOUNT_LOOK_UP_BEARS, AN_SSH_SERVER_BEARS, BORNE, borne,
+        A_BROWSER_BEARS, A_KIOSK_PROGRAM_BEARS, AN_ACCOUNT_LOOK_UP_BEARS, AN_SSH_SERVER_BEARS,
+        BORNE, borne,
     };
     assert_eq!(
         BORNE,
         [
             A_BROWSER_BEARS,
+            A_KIOSK_PROGRAM_BEARS,
             AN_ACCOUNT_LOOK_UP_BEARS,
             AN_SSH_SERVER_BEARS
         ]
@@ -1513,6 +1515,7 @@ fn every_refusal_borne_is_declared_once_and_says_the_family_it_holds() {
         [
             ("/usr/lib/chromium/chromium", "seccomp", "errno", "mincore"),
             ("/usr/lib/chromium/chromium", "seccomp", "errno", "socket"),
+            ("/usr/bin/zenity", "seccomp", "errno", "mincore"),
             ("/usr/bin/bash", "seccomp", "errno", "socket"),
             ("/usr/bin/ssh-keygen", "seccomp", "errno", "socket"),
             ("/usr/bin/systemd-tmpfiles", "seccomp", "errno", "socket"),
