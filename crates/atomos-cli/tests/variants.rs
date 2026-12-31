@@ -34,9 +34,14 @@ const PASSPHRASE: &str = "a passphrase for the variants' reading";
 
 /// This target's administrator key, made by the first variant that admits
 /// one and opened by every one after it.
+///
+/// Its directory is named for the key with its seed beside it, as the
+/// acceptance tests' is: a key made before an administrator's keys came from
+/// one sealed seed still lies in the targets of trees built then, and the
+/// variants' test met it there, beside a seed no key opened.
 const KEY: &str = concat!(
     env!("CARGO_TARGET_TMPDIR"),
-    "/variants-administrator/id_atomos"
+    "/variants-administrator-seeded/id_atomos"
 );
 
 fn every_variant_is_read_as_atomos_test_reads_it() {
