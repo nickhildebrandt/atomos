@@ -1064,6 +1064,19 @@ fn asked(
     }
 }
 
+/// What [`asked`] asks, and each file's lines reached said too, as the
+/// move's rehearsal asks it ([`super::REACHED`]).
+fn asked_reached(scope: &'static str, base: &str) -> impl Fn(&str) -> Option<String> + use<> {
+    let asked = asked(scope, None, base);
+    move |name: &str| {
+        if name == super::REACHED {
+            Some("1".to_owned())
+        } else {
+            asked(name)
+        }
+    }
+}
+
 /// Verifies: REQ-CI-778, REQ-CI-779. Technique: scenario over a repository
 /// -- a commit, then a line added that no test reaches -- judged by the
 /// driver as a landing and as the whole tree, and the gaps written. Oracle:
@@ -1148,7 +1161,7 @@ fn a_change_with_nothing_before_it_is_judged_as_the_whole_tree() {
 fn the_driver_says_what_it_reached_and_joins_the_left_out_passes() {
     let directory = tempfile::tempdir().expect("a directory of the test's own");
     let (made, base, exports) = repository(directory.path());
-    let said = super::judged_here(&exports, "host", &made, &asked("whole", Some("say"), &base))
+    let said = super::judged_here(&exports, "host", &made, &asked_reached("whole", &base))
         .expect("judged");
     let noted = notes(&said);
     assert!(

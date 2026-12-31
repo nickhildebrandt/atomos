@@ -10,10 +10,8 @@ description = "What the desktop shell, its providers and the apps that show file
 
 [package.metadata.atomos]
 # GPL: what the shell serves its providers -- the Clocks, the Weather --
-# stays with the shell (decision 0103), and they reach it there. Its name
-# from the repository's move says the desktop shell (roadmap M22.262).
+# stays with the shell (decision 0103), and they reach it there.
 domain = "desktop/session/shell"
-renamed = "atomos-desktop-shell-interface"
 
 [package.metadata.atomos.origin]
 kind = "studied"
