@@ -11,6 +11,10 @@ mod common;
 // the package.
 #[path = "ssh/packaging.rs"]
 mod packaging;
+// What a neighbour's silent connections leave of the main sshd's
+// connections that have not logged in, measured against Debian's own sshd.
+#[path = "ssh/startups.rs"]
+mod startups;
 
 use std::sync::Mutex;
 

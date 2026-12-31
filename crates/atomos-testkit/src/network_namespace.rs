@@ -310,29 +310,38 @@ fn namespaces() -> Vec<String> {
 ///
 /// The test's binary is run again by `unshare --map-current-user
 /// --keep-caps --net` -- told the test by its name, which libtest gives the
-/// thread it runs the test on, with `--exact` -- bounded by `within`, the
-/// caller's bound for the binary's start and its test's body together,
-/// sized by what the body waits for; and inside, before `test` runs, the loopback is brought up, the namespaces proven others than
-/// outside and the user mapped to itself alone, as [`entered`] maps it --
-/// a program the test starts runs as the user it is -- and every
-/// capability of the thread given up, its bounding set too: `test`, and
-/// every thread it starts, and every program they execute, holds no more
-/// than on the machine. The namespace's capabilities, which `--keep-caps`
-/// hands the binary across its `exec`, bring the loopback up and nothing
-/// else. The thread libtest runs its harness on inside keeps them, and
-/// starts nothing; the variables that tell the binary it runs inside reach
-/// what `test` starts, which is no test binary. An ignored test runs too,
-/// where libtest was asked to run it outside. Outside, the run passes where
-/// it ended 0 and libtest said that one test ran and passed; its whole
-/// output is said where not. What the calling test does before it calls
-/// this runs in both processes, so it does nothing else.
+/// thread it runs the test on, with `--exact`, its output not held back
+/// (`--nocapture`) -- bounded by `within`, the caller's bound for the
+/// binary's start and its test's body together, sized by what the body
+/// waits for; and inside, before `test` runs, the loopback is brought up,
+/// the namespaces proven others than outside and the user mapped to itself
+/// alone, as [`entered`] maps it -- a program the test starts runs as the
+/// user it is -- and every capability of the thread given up, its bounding
+/// set too: `test`, and every thread it starts, and every program they
+/// execute, holds no more than on the machine. The namespace's
+/// capabilities, which `--keep-caps` hands the binary across its `exec`,
+/// bring the loopback up and nothing else. The thread libtest runs its
+/// harness on inside keeps them, and starts nothing; the variables that
+/// tell the binary it runs inside reach what `test` starts, which is no
+/// test binary. An ignored test runs too, where libtest was asked to run it
+/// outside. Outside, the run passes where it ended 0 and libtest said that
+/// one test ran and passed; its whole output is said where not, and written
+/// to the calling test's own where it passed, which libtest shows as a
+/// passing test's output: with `--nocapture`, the figures of a measurement.
+/// What the calling test does before it calls this runs in both processes,
+/// so it does nothing else.
 ///
 /// # Panics
 ///
 /// Where the test is not run on a thread of libtest's, named after it;
 /// where the run cannot be started or does not pass within `within`; and
-/// inside, where the network cannot be made, the
-/// namespaces are not the ones `unshare` made, and where `test` panics.
+/// inside, where the network cannot be made, the namespaces are not the
+/// ones `unshare` made, and where `test` panics.
+#[expect(
+    clippy::print_stderr,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, \
+              are no tool's output (CONTRIBUTING.md §6b)"
+)]
 pub fn isolated(within: Timeout, test: impl FnOnce()) {
     let name = std::thread::current()
         .name()
@@ -349,7 +358,13 @@ pub fn isolated(within: Timeout, test: impl FnOnce()) {
     let ran = crate::run::Run::new("unshare")
         .args(["--map-current-user", "--keep-caps", "--net"])
         .args([std::env::current_exe().expect("the test's own binary")])
-        .args(["--exact", &name, "--include-ignored", "--test-threads=1"])
+        .args([
+            "--exact",
+            &name,
+            "--include-ignored",
+            "--test-threads=1",
+            "--nocapture",
+        ])
         .env(ISOLATED, &name)
         .env(OUTSIDE, namespaces().join(" "))
         .stderr_to_stdout()
@@ -362,6 +377,9 @@ pub fn isolated(within: Timeout, test: impl FnOnce()) {
         "{name}, in a network of its own, {}:\n{said}",
         ran.status
     );
+    // What the test said inside, where libtest shows a passing test's
+    // output: with `--nocapture`, a measurement's figures.
+    eprint!("{said}");
 }
 
 /// Inside [`isolated`]'s network, before its test: the loopback up, the
