@@ -200,10 +200,11 @@ impl PolicyKey {
         Ok(self.fingerprint)
     }
 
-    /// The policy of PCR 11 in `phase`, `measured` being its value as the
-    /// stub leaves it, signed with this key.
-    fn approved(&self, measured: &[u8; 32], phase: Phase) -> Result<pcr::Signed, Error> {
-        let policy = pcr::policy(&pcr::after(measured, phase.path()));
+    /// The policy of PCR 11 once the words of `path` are measured into it,
+    /// `measured` being its value as the stub leaves it, signed with this
+    /// key.
+    fn approved(&self, measured: &[u8; 32], path: &[&str]) -> Result<pcr::Signed, Error> {
+        let policy = pcr::policy(&pcr::after(measured, path));
         // RSA PKCS #1 v1.5 over SHA-256, the scheme of the key's kind.
         let signature = self.key.sign(&policy)?;
         Ok(pcr::Signed {
@@ -218,13 +219,18 @@ impl PolicyKey {
 /// [`Phase`]: the first, whose public half `.pcrpkey` carries and the
 /// vault's seal is sealed to, for PCR 11 as the stub leaves it; and the
 /// `ready` phase's, which a person's wraps are sealed to, for PCR 11 once
-/// `sysinit` and `ready` are measured. Two keys, never one twice.
+/// `sysinit` and `ready` are measured -- after `atomos-pools` where the
+/// machine's barrier measures it ([`Self::measuring_the_pools`]). Two keys,
+/// never one twice.
 #[derive(Debug)]
 pub struct PolicyKeys {
     /// The first key: [`Phase::Moment`]'s.
     moment: PolicyKey,
     /// The `ready` phase's key: [`Phase::Ready`]'s.
     ready: PolicyKey,
+    /// Whether the machine's barrier measures `atomos-pools` before
+    /// `sysinit`, so that the `ready` phase's path starts with it.
+    pools: bool,
 }
 
 impl PolicyKeys {
@@ -238,7 +244,35 @@ impl PolicyKeys {
         if moment.fingerprint == ready.fingerprint {
             return Err(Error::Shared);
         }
-        Ok(Self { moment, ready })
+        Ok(Self {
+            moment,
+            ready,
+            pools: false,
+        })
+    }
+
+    /// These keys for a machine whose barrier measures the phase word
+    /// `atomos-pools` into PCR 11 before any pool is read where `pools` --
+    /// one that keeps its device vault on a pool (decision 0065 as amended
+    /// 2026-12-29, roadmap M4.60): the `ready` phase's key then signs PCR
+    /// 11 with that word heading its path ([`pcr::POOLS_READY_PATH`]), as
+    /// the machine measures it. The first key's moment ends before any word
+    /// either way.
+    #[must_use]
+    pub fn measuring_the_pools(self, pools: bool) -> Self {
+        Self { pools, ..self }
+    }
+
+    /// The phase words measured into PCR 11 after the stub on this
+    /// machine's way to `phase`, in their order: [`Phase::path`], with
+    /// `atomos-pools` heading the `ready` phase's where the machine's
+    /// barrier measures it ([`Self::measuring_the_pools`]).
+    #[must_use]
+    pub fn path(&self, phase: Phase) -> &'static [&'static str] {
+        match phase {
+            Phase::Ready if self.pools => &pcr::POOLS_READY_PATH,
+            Phase::Moment | Phase::Ready => phase.path(),
+        }
     }
 
     /// Two keys nobody has seen: what a test signs with, a run's own.
@@ -305,7 +339,7 @@ impl PolicyKeys {
     fn approvals(&self, measured: &[u8; 32]) -> Result<Vec<pcr::Signed>, Error> {
         [Phase::Moment, Phase::Ready]
             .into_iter()
-            .map(|phase| self.key(phase).approved(measured, phase))
+            .map(|phase| self.key(phase).approved(measured, self.path(phase)))
             .collect()
     }
 }
@@ -409,7 +443,46 @@ mod tests {
         // Printed, nothing of either key.
         assert_eq!(
             format!("{pair:?}"),
-            "PolicyKeys { moment: PolicyKey { .. }, ready: PolicyKey { .. } }"
+            "PolicyKeys { moment: PolicyKey { .. }, ready: PolicyKey { .. }, pools: false }"
+        );
+    }
+
+    /// Verifies: REQ-BOOT-262, REQ-BOOT-124. Technique: partition -- a
+    /// machine whose barrier measures `atomos-pools` before any pool is
+    /// read, and one without. Oracle: specification (decision 0065 as
+    /// amended 2026-12-29 and 2026-12-30: that word heads the path the
+    /// `ready` phase's key signs, and the first key's moment ends before
+    /// any word either way).
+    #[test]
+    fn the_ready_key_signs_after_the_pools_word_where_the_barrier_measures_it() {
+        assert_eq!(
+            pcr::POOLS_READY_PATH[0],
+            atomos_config::schema::vault::POOLS_PHASE
+        );
+        assert_eq!(pcr::POOLS_READY_PATH[1..], pcr::READY_PATH);
+        let measured = [7u8; 32];
+        let pooled = PolicyKeys::generate()
+            .expect("two keys")
+            .measuring_the_pools(true);
+        assert_eq!(pooled.path(Phase::Ready), pcr::POOLS_READY_PATH);
+        assert_eq!(pooled.path(Phase::Moment), Phase::Moment.path());
+        let approvals = pooled.approvals(&measured).expect("signed");
+        assert_eq!(approvals[0].policy, pcr::policy(&measured));
+        assert_eq!(
+            approvals[1].policy,
+            pcr::policy(&pcr::after(&measured, &pcr::POOLS_READY_PATH))
+        );
+        // Signed without the word, the policy would be one PCR 11 never
+        // holds on that machine.
+        assert_ne!(
+            approvals[1].policy,
+            pcr::policy(&pcr::after(&measured, &pcr::READY_PATH))
+        );
+        let unpooled = pooled.measuring_the_pools(false);
+        assert_eq!(unpooled.path(Phase::Ready), pcr::READY_PATH);
+        assert_eq!(
+            unpooled.approvals(&measured).expect("signed")[1].policy,
+            pcr::policy(&pcr::after(&measured, &pcr::READY_PATH))
         );
     }
 

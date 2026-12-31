@@ -291,15 +291,23 @@ fn testable(wanted: Wanted, programs: Directory<'_>) -> Result<(), Error> {
 /// without it (Q-405, decision 0063), the command that makes it said where
 /// there is none -- and the machine's own two PCR policy keys (decision
 /// 0065), from `kept_in`, which `atomos key create pcr-policy` makes where
-/// they are not.
-fn signing(place: &Place, kept_in: &Path, display: &str) -> Result<Signing, Error> {
+/// they are not, the `ready` phase's signing after `atomos-pools` where the
+/// machine's barrier measures it -- where `config` keeps its device vault on
+/// a pool (roadmap M4.60).
+fn signing(
+    (place, config): (&Place, &atomos_config::schema::Config),
+    kept_in: &Path,
+    display: &str,
+) -> Result<Signing, Error> {
     let project = place.shared_keys();
     let (key, certificate) =
         material::secure_boot(&project, || crate::key::secure_boot_db_made_by(place))
             .with_context(|| display.to_owned())?;
     let db = atomos_engine::secure_boot::Signer::new(key.expose_secret(), &certificate)
         .with_context(|| format!("the Secure Boot db key in {}", project.display()))?;
-    let policy = material::pcr_policy_keys(kept_in).with_context(|| display.to_owned())?;
+    let policy = material::pcr_policy_keys(kept_in)
+        .with_context(|| display.to_owned())?
+        .measuring_the_pools(config.device_vault_pool().is_some());
     Ok(Signing { db, policy })
 }
 
@@ -486,7 +494,7 @@ fn ready(
         })?;
     started(&atomos_engine::host::at_the_build_start(root), output)?;
 
-    let keys = signing(place, &kept_in, &display)?;
+    let keys = signing((place, config), &kept_in, &display)?;
     let sources = crate::program::sources_beside(place.file());
     // The lock list's pins and identities are facts a module declares from
     // (roadmap M3.137), so the plan is derived with them.
