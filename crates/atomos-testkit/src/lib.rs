@@ -73,6 +73,9 @@
 //! the test starts tells the test as the host: [`peers::run_rooted`]; each
 //! a target's [`namespaces::Test`]s run once its namespaces are entered:
 //! [`namespaces`].
+//! And a neighbour's connections that say nothing, opened at a rate from
+//! many addresses of the loopback and held until the server ends them,
+//! with a client's beside them: [`silent`].
 //! And a kernel module's object, as far as its `.modinfo` is read:
 //! [`kernel_module`]; and a program's or a library's, as far as the loader
 //! reads it: [`elf`]; and a [`uki`] as small as systemd-boot takes for an
@@ -217,6 +220,7 @@ pub mod screen;
 pub mod secure_boot;
 pub mod served;
 pub mod shallow;
+pub mod silent;
 pub mod simulation;
 pub mod sockets;
 pub mod sparse;

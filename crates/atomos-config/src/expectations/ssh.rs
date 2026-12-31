@@ -1161,18 +1161,24 @@ fn first_said(lines: &str) -> Breaker {
 /// How an audit of the SSH server is broken: a weak MAC offered first --
 /// SHA-1's, which an auditor warns of -- and the running server told.
 pub(super) fn audit_broken() -> Breaker {
-    first_said_to_the_server("MACs hmac-sha2-256-etm@openssh.com,hmac-sha1\n")
+    sshd_told_first("MACs hmac-sha2-256-etm@openssh.com,hmac-sha1\n")
 }
 
 /// What breaks `ssh:identified/*`: Debian's default said first, so that the
 /// server's identification names Debian and its package's revision again.
 pub(super) fn identification_broken() -> Breaker {
-    first_said_to_the_server("DebianBanner yes\n")
+    sshd_told_first("DebianBanner yes\n")
 }
 
-/// [`first_said`], and the running server told, where what it offers a
-/// client is asked: it offers what it read when it started.
-fn first_said_to_the_server(lines: &str) -> Breaker {
+/// `lines` read by sshd before anything atomos wrote, and taken away
+/// again (Q-230), and the running server told, where what it does for a
+/// client is asked: it does what it read when it started, and its reload
+/// starts it anew, with nothing it held of the clients before -- their
+/// penalties among it. A claim's breaker, and the breaker of a QEMU test
+/// that asks the running server from outside: one way to break what
+/// `sshd` does.
+#[must_use]
+pub fn sshd_told_first(lines: &str) -> Breaker {
     let reloaded = format!("systemctl reload {SSH_UNIT}");
     Breaker::Commands {
         breaks: format!("printf %s {} > {FIRST} && {reloaded}", super::quoted(lines)),

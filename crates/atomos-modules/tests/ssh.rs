@@ -7,6 +7,9 @@
 //! behind looks exactly like one that did not.
 
 mod common;
+// A neighbour's silent connections against sshd, and Debian's own sshd.
+#[path = "ssh/startups.rs"]
+mod startups;
 
 use std::collections::BTreeMap;
 use std::sync::Mutex;

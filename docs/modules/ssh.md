@@ -229,6 +229,84 @@ key and what `sshd` starts after, and the keygen's is confined; none confines
 confine every session too. Every drop-in is written by
 [`systemd-unit`](systemd-unit.md), which renders all unit text (§5a).
 
+## Guesses, records and a neighbour's silent connections
+
+What the main part's limits on a connection that has not logged in hold,
+asked as BSI TR-03148-P's tester asks a router (roadmap M3.383), each on a
+running server:
+
+- **Guessing is penalised** (REQ-LOGIN-178, TR-03148-P's TP.D.11.1). Every
+  failed authentication costs its address `authfail` seconds of penalty
+  (`PerSourcePenalties`, OpenSSH's defaults said out loud: 5 seconds,
+  refused above 15, at most 600, a `/32` an address); once more than the
+  minimum is outstanding, `sshd` says `activating ipv4 penalty` and refuses
+  the address's next connection before it is a session, whatever key it
+  offers -- an administrator's own too, until the penalty has run out.
+- **Every attempt is on record** (REQ-LOGIN-179, TP.D.28.1). `LogLevel
+  VERBOSE` writes a refused key's `Failed publickey for <account> from
+  <address> port <port> ssh2: ED25519 SHA256:...` and an admitted one's
+  `Accepted publickey ...`, each in the journal with its time; at `INFO`
+  OpenSSH writes the admitted key's fingerprint and not the refused one's
+  (auth.c raises a failure to `INFO` only from half of `MaxAuthTries` on).
+  The client's hardware address is not recorded.
+- **A neighbour's silent connections** (acts-r7's measurement, below).
+
+### What a neighbour's silent connections leave
+
+`LoginGraceTime 20` and `MaxStartups 10:30:60`: from ten connections that
+have not logged in `sshd` refuses three in ten new ones, a share that grows
+to all of them at sixty. The per-source penalties count by address, and a
+connection that says nothing until the grace time ends it costs its address
+10 seconds (`grace-exceeded`), less than the minimum: a neighbour with many
+addresses, each holding one silent connection at a time, is never refused
+for a penalty -- an address's ten seconds have run out before the grace
+time of its next connection ends. By arithmetic, sixty connections each
+held twenty seconds are three new ones a second.
+
+Measured against Debian's `sshd` on these settings, in a network of the
+test's own, by the oracle
+`a_neighbour_s_silent_connections_from_many_addresses_make_sshd_refuse_an_administrator`
+of `crates/atomos-modules/tests/ssh/startups.rs`: a neighbour with a /24's
+addresses, each holding one silent connection at a time, and an
+administrator connecting once a second from an address of their own,
+judged once the first grace time has passed; the runs of 2026-12-30 and
+2026-12-31 whose figures were kept. The oracle runs four of the loads
+below and holds what its column says; the other three were measured once
+each, on 2026-12-30, by a copy of it with only its loads changed, and are
+held by nothing:
+
+| Load | Runs | The neighbour held at once | The administrator's 30 connections refused | The neighbour's own refused | What the oracle holds |
+| --- | --- | --- | --- | --- | --- |
+| 3 a second, `MaxStartups 10:30:60` | 5 | 31 to 41 | 16 to 22 | about half | some refused; fewer than 60 held |
+| 6 a second | 1 | 48 | 24 | two in three | -- (measured once) |
+| 10 a second | 5 | 56 to 60 | 21 to 26 | three in four | some refused; at least 54 held |
+| 15 a second | 1 | 60 | 28 | five in six | -- (measured once) |
+| 20 a second | 1 | 60 | 27 | six in seven | -- (measured once) |
+| 30 a second | 7 | 60 | 25 to 27 | nine in ten | some refused; all 60 held |
+| 3 a second, `MaxStartups` unchecked | 6 | 69 to 70 | none | none | none refused (its breaker) |
+
+So the arithmetic's three a second refuse an administrator about every
+other time, while the early drop, which refuses the neighbour's own
+connections as it refuses anybody's, keeps the neighbour short of the full
+sixty. About ten a second is where it comes to hold them: ten held 56 to
+60, and thirty all sixty in every run; from six a second on, four in five
+of an administrator's connections are refused. Every address of the
+neighbour's was penalised for its grace time alone (`deferred penalty of 10
+seconds for penalty: exceeded LoginGraceTime`), and none was refused for
+it. `sshd` says a refusal of its `MaxStartups` only now and then (ten lines
+for ninety refusals, four for 1,377), so its log is no count of them. No
+setting is changed for it: a larger `MaxStartups` gives the neighbour more
+processes, a shorter grace time takes from an administrator who touches a
+security key (`touch-required`), and neither was measured to keep an
+administrator's way in.
+
+What holds the rest is not `sshd`'s: the firewall's count of new SSH
+connections by sender, 30 a minute and a burst of 5 from an address
+([firewall](firewall.md); roadmap M4.303 counts a sender by what its address
+proved, after the handshake), so that three a second take six addresses and
+thirty take sixty; and the administrators' own way in over the WireGuard
+network, which no neighbour's connection reaches.
+
 ## The host key's lifecycle
 
 A server proves who it is by signing each key exchange with its host key
@@ -1182,6 +1260,23 @@ reports a named skip where it is not.
 scores `sshd-keygen.service` with its drop-ins at the ceiling Debian's unit
 and its hardening drop-in derive, and not a tenth under it, by
 `systemd-analyze security`'s own measure -- Debian's unit alone over it.
+
+**Guesses and records on a running machine (L4).** The QEMU test
+`a_right_held_on_a_machine_makes_no_login_there_and_its_people_log_in_as_declared`
+asks the [guesses and
+records](#guesses-records-and-a-neighbours-silent-connections) of its
+machine's `sshd` last, from the host: a refused and an admitted login in the
+journal as root reads it back, each by its source port, with the offered key's
+fingerprint, within the machine's clock -- broken by `LogLevel INFO`, which
+loses the refused key's line, and by `LogLevel ERROR` for the host's
+connections, which loses the admitted key's too; and refused keys until `sshd`
+says it penalises 10.0.2.2, for seconds within what `sshd -T` says of its
+penalties, and refuses the next connection, ada's own key, by its own line --
+broken by `PerSourcePenalties no`. Every breaker is the claims' own,
+`sshd_told_first`. The neighbour's silent connections are measured by the
+oracle
+`a_neighbour_s_silent_connections_from_many_addresses_make_sshd_refuse_an_administrator`,
+which the `mechanism` stage runs, its breaker `MaxStartups` unchecked.
 
 ## Pitfalls
 
