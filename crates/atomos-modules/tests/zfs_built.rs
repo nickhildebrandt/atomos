@@ -107,6 +107,7 @@ fn built(at: &Path, downloads: &Path, signer: &Signer, lock: Lock) -> Assembled 
     .expect("a sandbox");
     let locking = Locking {
         lock,
+        at: None,
         image: "pooled".to_owned(),
         mode: Mode::Kept,
     };
