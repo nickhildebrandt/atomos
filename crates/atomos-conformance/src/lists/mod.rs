@@ -484,6 +484,8 @@ pub(crate) const BASE: ChangeRule = ChangeRule {
         MANIFESTS,
         generated::PAID_PLACES[0],
         generated::PAID_PLACES[1],
+        generated::PAID_PLACES[2],
+        generated::PAID_PLACES[3],
         dependencies::PAID_PLACE,
     ],
     compared: Some(Compared {
@@ -494,6 +496,8 @@ pub(crate) const BASE: ChangeRule = ChangeRule {
             MANIFESTS,
             generated::PAID_PLACES[0],
             generated::PAID_PLACES[1],
+            generated::PAID_PLACES[2],
+            generated::PAID_PLACES[3],
         ],
         present: declares,
         reads,

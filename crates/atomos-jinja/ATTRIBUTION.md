@@ -43,6 +43,69 @@ documentation, the MiniJinja file it follows and how it is changed, the
 crate root naming decision 0030, and `## Files` below says each file's
 change and why.
 
+### WHATWG's list of character references
+
+`data/entities-2026-12-31.json` is WHATWG's list of the names HTML gives
+characters, <https://html.spec.whatwg.org/entities.json>, as fetched on
+2026-12-31 and held byte for byte, to its SHA-256
+`d741d877ac77c4194c4ad526b5b4a19aef8dfe411ab840a466891cdbb9f362e6`, which
+`tests/entities.rs` checks before it reads it: the list Python's
+`html.entities.html5` is made from. `src/entities.rs`'s table of names is
+generated from it by `tests/entities.rs` (`cargo xtask build golden --package
+atomos-jinja --test entities`). It is part
+of the HTML Living Standard, Copyright © WHATWG (Apple, Google, Mozilla,
+Microsoft), licensed under the Creative Commons Attribution 4.0
+International License (SPDX `CC-BY-4.0`, `LICENSES/CC-BY-4.0.txt`); the
+table of names is the list in another form, its names and characters
+unchanged.
+
+### Unicode's data
+
+The Unicode Character Database is licensed under the Unicode License v3
+(SPDX `Unicode-3.0`). Its notice, as the Unicode Consortium publishes it,
+the copyright's years those of `DerivedGeneralCategory-18.0.0.txt`,
+`DerivedBidiClass-18.0.0.txt` and `SpecialCasing-18.0.0.txt`:
+
+    UNICODE LICENSE V3
+
+    COPYRIGHT AND PERMISSION NOTICE
+
+    Copyright © 1991-2026 Unicode, Inc.
+
+    NOTICE TO USER: Carefully read the following legal agreement. BY
+    DOWNLOADING, INSTALLING, COPYING OR OTHERWISE USING DATA FILES, AND/OR
+    SOFTWARE, YOU UNEQUIVOCALLY ACCEPT, AND AGREE TO BE BOUND BY, ALL OF THE
+    TERMS AND CONDITIONS OF THIS AGREEMENT. IF YOU DO NOT AGREE, DO NOT
+    DOWNLOAD, INSTALL, COPY, DISTRIBUTE OR USE THE DATA FILES OR SOFTWARE.
+
+    Permission is hereby granted, free of charge, to any person obtaining a
+    copy of data files and any associated documentation (the "Data Files") or
+    software and any associated documentation (the "Software") to deal in the
+    Data Files or Software without restriction, including without limitation
+    the rights to use, copy, modify, merge, publish, distribute, and/or sell
+    copies of the Data Files or Software, and to permit persons to whom the
+    Data Files or Software are furnished to do so, provided that either (a)
+    this copyright and permission notice appear with all copies of the Data
+    Files or Software, or (b) this copyright and permission notice appear in
+    associated Documentation.
+
+    THE DATA FILES AND SOFTWARE ARE PROVIDED "AS IS", WITHOUT WARRANTY OF ANY
+    KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+    MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT OF
+    THIRD PARTY RIGHTS.
+
+    IN NO EVENT SHALL THE COPYRIGHT HOLDER OR HOLDERS INCLUDED IN THIS NOTICE
+    BE LIABLE FOR ANY CLAIM, OR ANY SPECIAL INDIRECT OR CONSEQUENTIAL DAMAGES,
+    OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS,
+    WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION,
+    ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THE DATA
+    FILES OR SOFTWARE.
+
+    Except as contained in this notice, the name of a copyright holder shall
+    not be used in advertising or otherwise to promote the sale, use or other
+    dealings in these Data Files or Software without prior written
+    authorization of the copyright holder.
+
 ## What atomos changed
 
 **atomos's own, from nothing of MiniJinja's:** `case` (titlecase as Python
@@ -52,9 +115,17 @@ writes it), `numeric` (every conversion between an integer and a float),
 `printf` (`|format` as Python's `%` formats, after CPython's
 `PyUnicode_Format`, in place of MiniJinja's `format_utils`, now its
 `formatting`), `repr` (text as Python's `repr()` writes it), `textwrap`
-(`wordwrap` as Python's `textwrap` wraps) and `unicode` (Python 3.13's
-Unicode tables), and the tests under `tests/`. Their headers say they are
-atomos's own.
+(`wordwrap` as Python's `textwrap` wraps) and `unicode` (what Python's
+`str` and `re` say of a character, by Python's definitions over the tree's
+one Unicode Character Database), and the tests under `tests/`. Their
+headers say they are atomos's own. `unicode`'s tables, `src/unicode/table.rs`,
+and `case`'s, `src/case/table.rs`, are generated from the Unicode Character
+Database's files `atomos-terminal-text` holds (`DerivedGeneralCategory.txt`
+and `DerivedBidiClass.txt`, `SpecialCasing.txt` and `UnicodeData.txt` of
+Unicode 18.0.0), by the lint stage's generator
+(`atomos_conformance::character_database`): data of Unicode's, licensed
+under the Unicode License v3 (SPDX `Unicode-3.0`), whose notice this
+file carries, under "Unicode's data" above.
 
 **Left out of the files followed,** as nothing of atomos reaches them
 (decision 0030): blocks and `super()`, macros and `caller`, byte values,
@@ -255,12 +326,14 @@ each, and why (CONTRIBUTING §5d rule 47); the units are those of
 - `minijinja:minijinja/src/vm/loop_object.rs` -> `src/vm/loop_object.rs` -- its length always known, and the items beside the current one kept only when asked for: Jinja2's `loop.length` is always there, and nothing is kept that no body asks for (decision 0030)
 - `minijinja:minijinja/src/vm/mod.rs` -> `src/vm/mod.rs` -- the fuel always counted, never optional; no blocks, macros or other templates: the work is bounded always, and a template stands alone (decision 0030)
 - `minijinja:minijinja/src/vm/state.rs` -> `src/vm/state.rs` -- no blocks, macros, temporaries, extensions or loaded templates: a template stands alone (decision 0030)
-- own -> `src/case.rs` -- titlecase as Python's `str.capitalize` has it
-- own -> `src/entities.rs` -- HTML's character references as Python's `html` module holds them
+- own -> `src/case/mod.rs` -- titlecase as Python's `str.capitalize` has it
+- own -> `src/case/table.rs` -- its table, generated from the tree's Unicode Character Database
+- own -> `src/entities.rs` -- HTML's character references as Python's `html` module holds them, generated by `tests/entities.rs` from WHATWG's list
 - own -> `src/html.rs` -- HTML's character references read as Python's `html.unescape` reads them
 - own -> `src/json.rs` -- `tojson` as Python's `json.dumps` writes it
 - own -> `src/numeric.rs` -- every conversion between an integer and a float
 - own -> `src/printf.rs` -- `|format` as Python's `%` formats
 - own -> `src/repr.rs` -- text as Python's `repr()` writes it
 - own -> `src/textwrap.rs` -- `wordwrap` as Python's `textwrap` wraps
-- own -> `src/unicode.rs` -- Python 3.13's Unicode tables
+- own -> `src/unicode/mod.rs` -- what Python's `str` and `re` say of a character
+- own -> `src/unicode/table.rs` -- its tables, generated from the tree's Unicode Character Database
