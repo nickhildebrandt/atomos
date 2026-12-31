@@ -8,7 +8,9 @@
 //! ([`atomos_authority::command_line`]); the table it reads at its start:
 //! no check is answered from anything else. It connects to the system
 //! bus, or to the one `DBUS_SYSTEM_BUS_ADDRESS` names, as every D-Bus
-//! client does; its unit names none.
+//! client does, read by the one reader of the bus's address
+//! (`atomos_dbus::address::of_the_process`), which refuses a value that is
+//! no text; its unit names none.
 
 #![forbid(unsafe_code)]
 
@@ -21,7 +23,7 @@ use atomos_authority::command_line::{COMMAND_LINE, table};
 use atomos_authority::resolve::Machine;
 use atomos_authority::service::{self, Bounds, Settings};
 use atomos_authority_model::temporary::Temporary;
-use atomos_dbus::address::SYSTEM_BUS;
+use atomos_dbus::address::{Bus, Unnamed};
 use atomos_dbus::connection::Connection;
 use atomos_journal::message::authority::{AUTHORITY_BUS_ENDED, AUTHORITY_NOT_SERVING};
 use atomos_journal::notify::{Supervisor as _, Systemd};
@@ -46,6 +48,10 @@ enum Error {
     /// The machine's accounts could not be read.
     #[error("the machine's accounts {PASSWD} could not be read")]
     Accounts(#[source] std::io::Error),
+    /// The system bus's address, as the process's environment names it,
+    /// does not read: no address is guessed in its place.
+    #[error("the system bus's address could not be read")]
+    Address(#[source] Unnamed),
     /// The service ended.
     #[error(transparent)]
     Served(Box<service::Error>),
@@ -85,9 +91,8 @@ fn main() -> ExitCode {
         ControlFlow::Break(status) => return ExitCode::from(status),
     };
     let journal = &mut Process;
-    let address =
-        std::env::var("DBUS_SYSTEM_BUS_ADDRESS").unwrap_or_else(|_| SYSTEM_BUS.to_owned());
     let served = settings(table(&invocation).as_deref()).and_then(|settings| {
+        let address = atomos_dbus::address::of_the_process(Bus::System).map_err(Error::Address)?;
         Connection::open(&address, PATIENCE)
             .map_err(service::Error::from)
             .and_then(|mut connection| {
