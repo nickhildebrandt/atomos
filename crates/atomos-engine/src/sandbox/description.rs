@@ -97,11 +97,14 @@ const SECURITY: [(&str, &str); 4] = [
     ("apparmor exec", "/proc/self/attr/apparmor/exec"),
 ];
 
-/// The kernel's settings a build sees and the sandbox cannot fix, by their
-/// path under `/proc/sys`: where it lays a program's memory out, how many
-/// bits of it are random, and what it refuses of links, named pipes and
-/// files in a directory others may write. A program that reads or meets
-/// them differs where they differ; so does the description.
+/// The kernel's settings a build reads, by their path under `/proc/sys`:
+/// where it lays a program's memory out, how many bits of it are random,
+/// and what it refuses of links, named pipes and files in a directory
+/// others may write. The sandbox shows each as one value of its own
+/// ([`super::hermetic::SETTINGS`], acts-r9 2026-12-30 07:42), so they are
+/// the same in every description; one shown again as the build machine's
+/// own is read here as such, and moves the description where machines
+/// differ in it.
 const SETTINGS: [&str; 7] = [
     "kernel/randomize_va_space",
     "vm/mmap_rnd_bits",
@@ -190,9 +193,8 @@ pub(super) fn describe(
             read_or_said(Path::new(path)).trim_ascii_end(),
         );
     }
-    for setting in SETTINGS {
-        let path = Path::new("/proc/sys").join(setting);
-        line("setting", setting, read_or_said(&path).trim_ascii_end());
+    for (setting, value) in settings(read_or_said) {
+        line("setting", setting, value.trim_ascii_end());
     }
     line(
         "filter",
@@ -210,6 +212,15 @@ pub(super) fn describe(
         line("device", &device.0, device.1.as_bytes());
     }
     record.into_bytes()
+}
+
+/// The kernel's settings of [`SETTINGS`], each as `read` reads it by its
+/// path.
+fn settings(read: impl Fn(&Path) -> Vec<u8>) -> Vec<(&'static str, Vec<u8>)> {
+    SETTINGS
+        .iter()
+        .map(|setting| (*setting, read(&Path::new("/proc/sys").join(setting))))
+        .collect()
 }
 
 /// The first line where `second` differs from `first`, as each says it:
@@ -456,14 +467,45 @@ impl super::Sandbox {
         Ok(described)
     }
 
+    /// What a plan's steps see in this sandbox, described by a plan of
+    /// `root` that runs no step, in the shape every plan of the line runs
+    /// in (`Shape::Realise`): the environment's description whose digest
+    /// every key of the line holds, so that the key holds what the steps
+    /// read (the coordinator's ruling of 2026-12-30 23:13 on linegrounds'
+    /// review, 1), and held by every plan after it ([`Self::realise`]).
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::realise`].
+    pub fn describe_plans(
+        &self,
+        root: &atomos_modulekit::rootfs::Rootfs,
+    ) -> Result<Description, Error> {
+        let nothing = atomos_recipe::plan::Plan {
+            environment: Vec::new(),
+            steps: Vec::new(),
+            outputs: atomos_recipe::outputs::Outputs::default(),
+            effective: None,
+        };
+        self.realised_and_described(&super::Realisation {
+            recipe: "the environment, described",
+            root,
+            plan: &nothing,
+            release: None,
+            releases: &[],
+            certificate: None,
+            crates: &[],
+            laid: &[],
+            jobs: 1,
+        })
+        .and_then(|(_, now)| held_to(&mut self.lock_described().plans, now))
+    }
+
     /// The description of what a recipe's build sees in this sandbox, as
     /// its first build wrote it; none before a recipe was built.
     #[must_use]
     pub fn described(&self) -> Option<Description> {
-        self.described
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .clone()
+        self.lock_described().recipes.clone()
     }
 
     /// The description the build that just ended wrote, kept where it is
@@ -471,16 +513,29 @@ impl super::Sandbox {
     /// is the sandbox's, and the same for every build of it.
     pub(super) fn note_the_description(&self) -> Result<Description, Error> {
         let now = written_at(&self.work.join(super::hermetic::DESCRIPTION))?;
-        let mut kept = self
-            .described
+        held_to(&mut self.lock_described().recipes, now)
+    }
+
+    /// The descriptions kept, locked.
+    fn lock_described(&self) -> std::sync::MutexGuard<'_, Described> {
+        self.described
             .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        held_to(&mut kept, now)
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 }
 
+/// What a sandbox's builds saw, as the first of each shape described it.
+#[derive(Debug, Default)]
+pub(super) struct Described {
+    /// A recipe's build's (`Shape::Recipe`).
+    recipes: Option<Description>,
+    /// A plan's steps' (`Shape::Realise`), as a plan of no step and no
+    /// place of its own describes them ([`super::Sandbox::describe_plans`]).
+    plans: Option<Description>,
+}
+
 /// The description a build wrote at `path`, read and taken away.
-fn written_at(path: &Path) -> Result<Description, Error> {
+pub(super) fn written_at(path: &Path) -> Result<Description, Error> {
     let record = std::fs::read(path).map_err(|source| Error::Io {
         path: path.display().to_string(),
         source,
@@ -507,7 +562,37 @@ fn held_to(kept: &mut Option<Description>, now: Description) -> Result<Descripti
 
 #[cfg(test)]
 mod tests {
-    use super::{Description, devices, first_difference, ids, inside, limits, mounts, status};
+    use super::{
+        Description, devices, first_difference, ids, inside, limits, mounts, settings, status,
+    };
+
+    /// Verifies: acts-r9's addendum of 2026-12-30 07:42 (the /proc/sys
+    /// values a build reads, masked). Technique: breaker -- one setting the
+    /// description reads and the sandbox does not show is one shown again as
+    /// the machine's own, which moves the key between machines. Oracle:
+    /// the two lists: every setting the description reads, the sandbox
+    /// shows, and reads through [`settings`] at its place.
+    #[test]
+    fn every_setting_the_description_reads_is_one_the_sandbox_shows() {
+        let shown: Vec<&str> = (super::super::hermetic::SETTINGS.iter())
+            .map(|(place, _)| *place)
+            .collect();
+        let laid = super::super::hermetic::files();
+        let read = settings(|path| {
+            let place = path.to_string_lossy();
+            (laid.iter())
+                .find(|(at, _)| Some(*at) == place.strip_prefix('/'))
+                .map_or_else(|| b"shown again".to_vec(), |(_, value)| value.clone())
+        });
+        for (setting, value) in &read {
+            assert!(
+                shown.contains(&format!("proc/sys/{setting}").as_str()),
+                "{setting} is read and not shown"
+            );
+            assert_ne!(value, b"shown again", "{setting}");
+        }
+        assert_eq!(read.len(), shown.len());
+    }
 
     /// Verifies: REQ-BUILD-724. Technique: partition -- a line
     /// changed, a line added, and none. Oracle: the two records themselves.

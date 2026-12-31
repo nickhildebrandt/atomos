@@ -779,6 +779,8 @@ pub struct Placement<'a> {
     pub compiler: bool,
     /// Variables it sees before the plan's own.
     pub environment: &'a [(&'a str, &'a str)],
+    /// What it is compiled and linked against besides its inputs.
+    pub against: Against,
     /// The root it is compiled and linked against; none for the
     /// environment's.
     pub root: Option<Root<'a>>,
@@ -798,8 +800,19 @@ impl Placement<'_> {
         profile: true,
         compiler: true,
         environment: &[],
+        against: Against::Root,
         root: None,
     };
+
+    /// What `recipe` of `line` is compiled and linked by against the
+    /// toolchain's root, where it is built against it; nothing where it
+    /// is built against its environment.
+    fn rooted(&self, recipe: &Recipe, line: &Line) -> Rooted {
+        match self.against {
+            Against::Root => against_the_root(recipe, line),
+            Against::Environment => Rooted::default(),
+        }
+    }
 
     /// Whether what it builds goes into [`DESTINATION`]: what a recipe's
     /// outputs declare.
@@ -812,6 +825,23 @@ impl Placement<'_> {
 #[must_use]
 pub fn plan(recipe: &Recipe, line: &Line) -> Plan {
     placed(recipe, line, &Placement::IMAGE)
+}
+
+/// The plan of `recipe` in `line`, for an image, compiled and linked
+/// against `against`: as [`plan`] against the toolchain's root; against
+/// the environment for a part of the line built without its toolchain,
+/// on an environment whose own compilers compile it
+/// ([`crate::key::Given::root`]).
+#[must_use]
+pub fn planned_against(recipe: &Recipe, line: &Line, against: Against) -> Plan {
+    placed(
+        recipe,
+        line,
+        &Placement {
+            against,
+            ..Placement::IMAGE
+        },
+    )
 }
 
 /// The plan of `recipe` in `line`, placed as `placement` says.
@@ -890,7 +920,7 @@ pub fn placed(recipe: &Recipe, line: &Line, placement: &Placement<'_>) -> Plan {
         }
         Build::Headers(_) => headers(&given),
         Build::Go(go) => {
-            environment.extend(go_environment(go, line));
+            environment.extend(go_environment(go, line, &placement.rooted(recipe, line)));
             go_steps(&given, go)
         }
         Build::Gn(gn) => {
@@ -1016,10 +1046,85 @@ fn searched(line: &Line, places: &[String]) -> Vec<(String, String)> {
     environment
 }
 
+/// Where the toolchain's destination -- the line's C library, its
+/// kernel's headers and its compiler's runtime -- is laid for every build
+/// of an image's recipe, read-only and nothing in it run: the system root
+/// its compile and link lines name, in place of the build environment's
+/// headers, start files and libraries (buildpath's hand-over 2 item 4).
+pub const ROOT: &str = "/sysroot";
+
+/// The words a build of `recipe` in `line` is compiled, linked and
+/// compiled as C++ by against the toolchain's root at [`ROOT`]: by Clang,
+/// for [`super::toolchain::TARGET`] with the root as its system root,
+/// linked by LLD with the root's runtime and unwinder
+/// ([`super::toolchain::linked_against`],
+/// [`super::toolchain::UNWINDER`]), C++ against its libc++
+/// ([`super::toolchain::compiled_against`]) -- as a proof's programs are
+/// against its system; by GCC, with the root as its system root, its own
+/// runtime being its installation's.
+#[must_use]
+pub fn against_the_root(recipe: &Recipe, line: &Line) -> Rooted {
+    let sysroot = format!("--sysroot={ROOT}");
+    match recipe.compiler {
+        super::compiler::Compiler::Clang => {
+            let target = format!("--target={}", super::toolchain::TARGET);
+            let mut linking = vec![target.clone(), sysroot.clone()];
+            linking.extend(super::toolchain::linked_against(ROOT, line.resources));
+            linking.push(super::toolchain::UNWINDER.to_owned());
+            Rooted {
+                compile: vec![target, sysroot],
+                link: linking,
+                cxx: super::toolchain::compiled_against(ROOT),
+            }
+        }
+        super::compiler::Compiler::Gcc(_) => Rooted {
+            compile: vec![sysroot.clone()],
+            link: vec![sysroot],
+            cxx: Vec::new(),
+        },
+    }
+}
+
+/// What a build is compiled and linked against besides its inputs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Against {
+    /// The toolchain's root laid at [`ROOT`] ([`against_the_root`]): an
+    /// image's recipe.
+    Root,
+    /// The build environment's headers and libraries, or the root its
+    /// placement names ([`Placement::root`]): a pass of the toolchain,
+    /// which builds the toolchain's root, and a part of the line built
+    /// without the toolchain ([`planned_against`]).
+    Environment,
+}
+
+/// `words`, each after a space: as a compile or a link line takes them
+/// after its own.
+fn spoken(words: &[String]) -> String {
+    words.iter().fold(String::new(), |mut said, word| {
+        // Writing into a String does not fail.
+        let _ = write!(said, " {word}");
+        said
+    })
+}
+
+/// What a build is compiled and linked by against a root: each a list of
+/// words after the line's own ([`against_the_root`]).
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Rooted {
+    /// After the compile line, C's and C++'s.
+    pub compile: Vec<String>,
+    /// After the link line.
+    pub link: Vec<String>,
+    /// After C++'s compile line.
+    pub cxx: Vec<String>,
+}
+
 /// The line's compile line for a C recipe, `applied` its profile as the
-/// recipe takes it: the compile and link variables -- the link line
-/// followed by the root's where the placement names one -- and `CMake`'s
-/// assembler's.
+/// recipe takes it: the compile and link variables -- each followed by the
+/// toolchain's root's words where the placement is against it
+/// ([`against_the_root`]), the link line by the root's where the placement
+/// names one -- and `CMake`'s assembler's.
 fn compile_line(
     recipe: &Recipe,
     line: &Line,
@@ -1027,32 +1132,41 @@ fn compile_line(
     places: &[String],
     placement: &Placement<'_>,
 ) -> Vec<(String, String)> {
+    // The toolchain's root's words, where the build is compiled against
+    // it, come first: each after the line's own and before the inputs'.
+    let against = placement.rooted(recipe, line);
     let mut included = String::new();
-    let mut linked = String::new();
+    let mut linked = spoken(&against.link);
     for place in places {
         // Writing into a String does not fail.
         let _ = write!(included, " -I{place}{}/include", line.layout.prefix);
         let _ = write!(linked, " -L{place}{}", line.layout.libraries);
     }
-    let compile = format!(
-        "-march={} {}{included}",
+    let level = format!(
+        "-march={} {}{}",
         line.baseline.word(),
-        joined(applied, Phase::Compile)
+        joined(applied, Phase::Compile),
+        spoken(&against.compile)
     );
+    let compile = format!("{level}{included}");
     // The root's link line after the profile's.
     for word in placement.root.iter().flat_map(|root| root.link) {
         let _ = write!(linked, " {word}");
     }
-    let mut cxx = compile.clone();
+    let mut cxx = format!("{level}{}{included}", spoken(&against.cxx));
     for word in placement.root.iter().flat_map(|root| root.cxx) {
         let _ = write!(cxx, " {word}");
     }
     let mut environment = vec![
         ("CFLAGS".to_owned(), compile.clone()),
         ("CXXFLAGS".to_owned(), cxx),
+        // Where the profile links by no flag, the line starts at the
+        // root's or the inputs' first word.
         (
             "LDFLAGS".to_owned(),
-            format!("{}{linked}", joined(applied, Phase::Link)),
+            format!("{}{linked}", joined(applied, Phase::Link))
+                .trim_start()
+                .to_owned(),
         ),
     ];
     // `CMake`'s assembler reads its own variable, and no other.
@@ -1707,11 +1821,12 @@ const CGO_RELEASE: &str = "-O2";
 
 /// What every command of a Go build sees: whether it builds with cgo, and
 /// where it does, the go command's own release flags and the C half of the
-/// profile for its C; the line's level;
+/// profile for its C, followed by `against`, the toolchain's root's words
+/// ([`against_the_root`]); the line's level;
 /// the modules from where they are laid, held by the release's `go.sum`
 /// alone; its Go and no other; no person's settings; and its caches in the
 /// build directory.
-fn go_environment(go: &super::system::Go, line: &Line) -> Vec<(String, String)> {
+fn go_environment(go: &super::system::Go, line: &Line, against: &Rooted) -> Vec<(String, String)> {
     let mut environment = Vec::new();
     let cgo = if go.cgo() { "1" } else { "0" };
     environment.push(("CGO_ENABLED".to_owned(), cgo.to_owned()));
@@ -1720,11 +1835,15 @@ fn go_environment(go: &super::system::Go, line: &Line) -> Vec<(String, String)> 
             .profile
             .applied(Language::C, &super::profile::Changes::default());
         let mut compile = format!(
-            "-march={} {CGO_RELEASE} {}",
+            "-march={} {CGO_RELEASE} {}{}",
             line.baseline.word(),
-            joined(&flags, Phase::Compile)
+            joined(&flags, Phase::Compile),
+            spoken(&against.compile)
         );
-        environment.push(("CGO_CXXFLAGS".to_owned(), compile.clone()));
+        environment.push((
+            "CGO_CXXFLAGS".to_owned(),
+            format!("{compile}{}", spoken(&against.cxx)),
+        ));
         if let Some(definitions) = go.definitions() {
             for definition in &definitions.definitions {
                 compile.push(' ');
@@ -1732,7 +1851,12 @@ fn go_environment(go: &super::system::Go, line: &Line) -> Vec<(String, String)> 
             }
         }
         environment.push(("CGO_CFLAGS".to_owned(), compile));
-        environment.push(("CGO_LDFLAGS".to_owned(), joined(&flags, Phase::Link)));
+        environment.push((
+            "CGO_LDFLAGS".to_owned(),
+            format!("{}{}", joined(&flags, Phase::Link), spoken(&against.link))
+                .trim_start()
+                .to_owned(),
+        ));
     }
     environment.extend(
         [
@@ -2118,6 +2242,7 @@ tag_tree:
             baseline: atomos_hardware::level::BASELINE,
             profile: PROFILE,
             layout: LAYOUT,
+            resources: "/usr/lib/clang/23",
         };
         let recipe = crate::read("gnt", GN).expect("a recipe");
         let planned = plan(&recipe, &line);
@@ -2219,6 +2344,7 @@ tag_tree:
             baseline: atomos_hardware::level::BASELINE,
             profile: PROFILE,
             layout: LAYOUT,
+            resources: "/usr/lib/clang/23",
         };
         let (head, rest) = GN.split_once("    linked:\n").expect("its link");
         let (_, tail) = rest.split_once("    switches:\n").expect("its switches");

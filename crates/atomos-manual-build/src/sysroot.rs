@@ -1636,6 +1636,7 @@ mod tests {
             under,
             digests: atomos_engine::line::artefact_of(&destination).digests(),
             made,
+            unmarked: Vec::new(),
             realised: std::sync::Arc::new(atomos_engine::sandbox::Realised {
                 destination,
                 debug: Rootfs::new(),

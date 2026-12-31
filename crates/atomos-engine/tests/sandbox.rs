@@ -243,6 +243,16 @@ const TESTS: &[common::Named] = &[
         realise::two_releases_of_one_name_are_refused,
     ),
     (
+        "a tree laid again is written once, and a plan sees none of the mount points of the \
+         one before",
+        realise::a_tree_laid_again_is_written_once,
+    ),
+    (
+        "a plan's steps read the machine its key holds: the kernel's settings the sandbox \
+         shows, on two sandboxes, whatever the machine's",
+        realise::a_plan_s_steps_read_the_machine_its_key_holds,
+    ),
+    (
         "a recipe of the closed list builds by its own commands, its output back and a failing \
          program refused by name",
         recipe::a_shipped_recipe_builds_by_its_own_commands,

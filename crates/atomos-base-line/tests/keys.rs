@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 use atomos_base_line::BASE;
 use atomos_recipe::input::{Undeclared, Use};
 use atomos_recipe::key::{
-    Change, Compilers, Digests, Environment, Given, Issued, Keyed, ModuleCertificate, Unkeyed,
+    Change, Compilers, Digests, Environment, Given, Issued, Keyed, ModuleCertificate, Tool, Unkeyed,
 };
 use atomos_recipe::plan::plan;
 use atomos_recipe::{Recipe, read};
@@ -42,6 +42,7 @@ fn xz_with(more: &str) -> Result<Recipe, atomos_recipe::Refused> {
 struct World {
     protocol: [u8; 32],
     environment: Environment,
+    root: [u8; 32],
     compilers: Compilers,
     inputs: BTreeMap<String, Digests>,
     module_certificate: Option<ModuleCertificate>,
@@ -57,10 +58,11 @@ impl World {
                 output: [2; 32],
                 description: [3; 32],
             },
+            root: [13; 32],
             compilers: Compilers {
                 clang: [4; 32],
                 gcc: [5; 32],
-                rust: [6; 32],
+                rust: Some([6; 32]),
             },
             inputs: BTreeMap::from([
                 ("zlib-rs".to_owned(), digests([7; 32], [8; 32])),
@@ -81,6 +83,7 @@ impl World {
             &Given {
                 protocol: &self.protocol,
                 environment: &self.environment,
+                root: Some(&self.root),
                 compilers: &self.compilers,
                 inputs: &self.inputs,
                 module_certificate: self.module_certificate.as_ref(),
@@ -247,7 +250,14 @@ fn a_build_is_laid_with_exactly_what_its_key_holds() {
             ("/inputs/expat", "expat", true, [9; 32]),
         ]
     );
-    assert_eq!(laid.compilers(), [("clang", [4; 32])]);
+    assert_eq!(
+        laid.tools(),
+        [Tool {
+            name: "llvm",
+            path: "/opt/llvm",
+            identity: [4; 32],
+        }]
+    );
     assert_eq!(laid.environment(), &world.environment);
     let parts: Vec<&str> = laid
         .key()
@@ -264,7 +274,8 @@ fn a_build_is_laid_with_exactly_what_its_key_holds() {
             "protocol",
             "environment",
             "description",
-            "compiler clang",
+            "root",
+            "tool llvm",
             "input zlib-rs",
             "input expat",
         ]
@@ -284,8 +295,10 @@ fn a_build_is_laid_with_exactly_what_its_key_holds() {
         ..World::new()
     };
     let laid = lone.keyed(&zlib).expect("keyed");
-    let compilers: Vec<&str> = laid.compilers().iter().map(|(name, _)| *name).collect();
-    assert_eq!(compilers, ["clang", "rust"]);
+    let tools: Vec<(&str, &str)> = (laid.tools().iter())
+        .map(|tool| (tool.name, tool.path))
+        .collect();
+    assert_eq!(tools, [("llvm", "/opt/llvm"), ("rust", "/opt/rust")]);
     // An input not built has no key yet; one given and not declared is
     // refused, never laid unkeyed.
     world.inputs.remove("expat");
@@ -362,13 +375,14 @@ proptest! {
 
     /// Verifies: REQ-BUILD-702. Requirement: everything outside the recipe
     /// that its build reads is in its key -- the code that carries a plan
-    /// out, the environment and its description, the compiler it is given
+    /// out, the environment and its description, the toolchain's root it is
+    /// built against, the compiler it is given
     /// -- and a compiler it is not given is not. Technique: metamorphic,
     /// each changed alone. Oracle: the table of a key's parts (`atomos_recipe::key`).
     #[test]
     fn what_a_build_reads_of_its_world_is_in_its_key_and_nothing_else(
         changed in any::<[u8; 32]>(),
-        which in 0..5_usize,
+        which in 0..6_usize,
     ) {
         let recipe = xz_with(INPUTS).expect("a recipe");
         let world = World::new();
@@ -379,14 +393,46 @@ proptest! {
             1 => &mut other.environment.output,
             2 => &mut other.environment.description,
             3 => &mut other.compilers.clang,
+            4 => &mut other.root,
             _ => &mut other.compilers.gcc,
         };
         let differs = *before != changed;
         *before = changed;
         let now = digest(&other.keyed(&recipe).expect("keyed"));
-        // GCC builds nothing of xz, which Clang builds.
-        prop_assert_eq!(now != key, differs && which != 4);
+        // GCC builds nothing of xz, which Clang builds against the root.
+        prop_assert_eq!(now != key, differs && which != 5);
     }
+}
+
+/// Verifies: REQ-BUILD-702 (buildspeed-r12-4). Technique: metamorphic --
+/// the official LLVM's identity changed alone, then GCC's, under a recipe
+/// GCC compiles. Oracle: the table of a key's parts -- LLVM is laid in
+/// every build, whose debug information its `llvm-objcopy` splits off, and
+/// so keys every build, GCC's too; and GCC keys the recipe it compiles.
+#[test]
+fn a_recipe_gcc_compiles_is_keyed_by_the_llvm_laid_for_it() {
+    let lone = World {
+        inputs: BTreeMap::new(),
+        ..World::new()
+    };
+    let key = |world: &World, recipe: &Recipe| digest(&world.keyed(recipe).expect("keyed"));
+    let gmp = read("gmp", &text_of("gmp")).expect("the line's gmp");
+    assert!(
+        matches!(gmp.compiler, atomos_recipe::compiler::Compiler::Gcc(_)),
+        "GCC compiles gmp"
+    );
+    let parts: Vec<String> = (lone.keyed(&gmp).expect("keyed").key().parts().iter())
+        .map(|part| part.name.clone())
+        .filter(|name| name.starts_with("compiler") || name.starts_with("tool"))
+        .collect();
+    assert_eq!(parts, ["compiler gcc", "tool llvm"]);
+    assert_eq!(key(&lone, &gmp), key(&lone.clone(), &gmp), "the same LLVM");
+    let mut llvm = lone.clone();
+    llvm.compilers.clang = [12; 32];
+    assert_ne!(key(&lone, &gmp), key(&llvm, &gmp), "another LLVM");
+    let mut gcc = lone.clone();
+    gcc.compilers.gcc = [12; 32];
+    assert_ne!(key(&lone, &gmp), key(&gcc, &gmp), "another GCC");
 }
 
 /// Verifies: REQ-BUILD-702. Technique: metamorphic -- Rust's release
@@ -400,12 +446,29 @@ fn rust_keys_a_cargo_build_alone() {
         ..World::new()
     };
     let mut other = lone.clone();
-    other.compilers.rust = [11; 32];
+    other.compilers.rust = Some([11; 32]);
     let key = |world: &World, recipe: &Recipe| digest(&world.keyed(recipe).expect("keyed"));
     let zlib = read("zlib-rs", &text_of("zlib-rs")).expect("the line's zlib-rs");
     assert_ne!(key(&lone, &zlib), key(&other, &zlib));
     let xz = xz_with("").expect("the line's xz");
     assert_eq!(key(&lone, &xz), key(&other, &xz));
+    // A line that holds no Rust release keys no cargo build: refused by
+    // its name, never keyed by a stand-in; a C build is keyed as before.
+    let mut unreleased = lone.clone();
+    unreleased.compilers.rust = None;
+    let refused = unreleased.keyed(&zlib).expect_err("no Rust release");
+    assert_eq!(
+        refused,
+        Unkeyed::Unreleased {
+            recipe: "zlib-rs".to_owned()
+        }
+    );
+    assert_eq!(
+        atomos_error::said(&refused),
+        "zlib-rs: cargo builds it, and the line holds no official Rust release to lay at \
+         /opt/rust: the line's Rust toolchain lays one (01-linerust)"
+    );
+    assert_eq!(key(&unreleased, &xz), key(&lone, &xz));
 }
 
 /// Verifies: REQ-BUILD-702. Technique: metamorphic -- an output's licence,

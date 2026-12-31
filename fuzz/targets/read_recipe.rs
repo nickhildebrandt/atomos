@@ -59,7 +59,7 @@ fn exercise(data: &[u8], lists: &[(&str, ComponentList)]) {
     let compilers = Compilers {
         clang: [3; 32],
         gcc: [4; 32],
-        rust: [5; 32],
+        rust: Some([5; 32]),
     };
     let inputs: BTreeMap<String, Digests> = recipe
         .inputs
@@ -79,6 +79,7 @@ fn exercise(data: &[u8], lists: &[(&str, ComponentList)]) {
     let given = |inputs, module_certificate| Given {
         protocol: &[0; 32],
         environment: &environment,
+        root: Some(&[11; 32]),
         compilers: &compilers,
         inputs,
         module_certificate,
