@@ -1,0 +1,566 @@
+bin/k3s: go1.26.12
+	path	github.com/k3s-io/k3s/cmd/server
+	mod	github.com/k3s-io/k3s	(devel)	
+	dep	cel.dev/expr	v0.25.2	h1:K6j46C81hXtZQfuX60cVWQFBJahKSE2gfRbNuvr5bFs=
+	dep	cloud.google.com/go/compute/metadata	v0.9.0	h1:pDUj4QMoPejqq20dK0Pg2N4yG9zIkYGdBtwLoEkH9Zs=
+	dep	dario.cat/mergo	v1.0.2	h1:85+piFYR1tMbRrLcDwR18y4UKJ3aH1Tbzi24VRW1TK8=
+	dep	filippo.io/bigmod	v0.1.1-0.20260103110540-f8a47775ebe5	h1:JA0fFr+kxpqTdxR9LOBiTWpGNchqmkcsgmdeJZRclZ0=
+	dep	filippo.io/edwards25519	v1.2.0	h1:crnVqOiS4jqYleHd9vaKZ+HKtHfllngJIiOpNpoJsjo=
+	dep	filippo.io/keygen	v1.0.0	h1:u0/Fhxlgz3uPv+XxhfgTq3BJt5VesIPM5ue/OuG7qjQ=
+	dep	github.com/DataDog/zstd	v1.5.7	h1:ybO8RBeh29qrxIhCA9E8gKY6xfONU9T6G6aP9DTKfLE=
+	dep	github.com/HdrHistogram/hdrhistogram-go	v1.4.0	h1:JdU0squ73hT0G45GVKzZ8KXS8ImiFuPHAA36aWaCfMM=
+	dep	github.com/MakeNowJust/heredoc	v1.0.0	h1:cXCdzVdstXyiTqTvfqk9SDHpKNjxuom+DOlyEeQ4pzQ=
+	dep	github.com/Masterminds/semver/v3	v3.5.0	h1:kQceYJfbupGfZOKZQg0kou0DgAKhzDg2NZPAwZ/2OOE=
+	dep	github.com/Microsoft/hcsshim	v0.15.0
+	=>	github.com/Microsoft/hcsshim	v0.15.0-rc.1	h1:FbbwtQmiD+BVHynGkx5S65JkLyhkEiiTP8nrpmg2SZw=
+	
+	dep	github.com/NYTimes/gziphandler	v1.1.1	h1:ZUDjpQae29j0ryrS0u/B8HZfJBtBQHjqw2rQ2cqUQ3I=
+	dep	github.com/ProtonMail/go-crypto	v1.4.1	h1:9RfcZHqEQUvP8RzecWEUafnZVtEvrBVL9BiF67IQOfM=
+	dep	github.com/Rican7/retry	v0.3.1	h1:scY4IbO8swckzoA/11HgBwaZRJEyY9vaNJshcdhp1Mc=
+	dep	github.com/antithesishq/antithesis-sdk-go	v0.9.0	h1:JQpWOgYSYBb9HqgPtaXBswHxZFmOnXRsPFDI0yeCJWM=
+	dep	github.com/antlr4-go/antlr/v4	v4.13.1	h1:SqQKkuVZ+zWkMMNkjy5FZe5mr5WURWnlpmOuzYWrPrQ=
+	dep	github.com/avast/retry-go/v5	v5.1.1	h1:xinK2CJs8zMswWeFFSYeqBbqx9RskWDDdzybrFrz4Q8=
+	dep	github.com/bahlo/generic-list-go	v0.2.0	h1:5sz/EEAK+ls5wF+NeqDpk5+iNdMDXrh3z3nPnH1Wvgk=
+	dep	github.com/benbjohnson/clock	v1.3.5	h1:VvXlSJBzZpA/zum6Sj74hxwYI2DIxRWuNIoXAzHZz5o=
+	dep	github.com/beorn7/perks	v1.0.1	h1:VlbKKnNfV8bJzeqoa4cOKqO6bYr3WgKZxO8Z16+hsOM=
+	dep	github.com/blang/semver/v4	v4.0.0	h1:1PFHFE6yCCTv8C1TeyNNarDzntLi7wMI5i/pzqYIsAM=
+	dep	github.com/bronze1man/goStrongswanVici	v0.0.0-20231128135937-211cef3b0b20	h1:JMoL5xJSYxo1QVJ3c+4FutWQnks3gZX9DYkgAnvg+5g=
+	dep	github.com/buger/jsonparser	v1.6.1	h1:I0phFv0PlbLHnM7TZAVjZ2MJ2/eWRTDyuO7GLR98IEs=
+	dep	github.com/cenkalti/backoff/v5	v5.0.3	h1:ZN+IMa753KfX5hd8vVaMixjnqRZ3y8CuJKRKj1xcsSM=
+	dep	github.com/cespare/xxhash/v2	v2.3.0	h1:UL815xU9SqsFlibzuggzjXhog7bL6oX9BbNZnL2UFvs=
+	dep	github.com/chai2010/gettext-go	v1.0.2	h1:1Lwwip6Q2QGsAdl/ZKPCwTe9fe0CjlUbqj5bFNSjIRk=
+	dep	github.com/checkpoint-restore/checkpointctl	v1.5.0	h1:Uu+D2cOf/GUyCMk23Y8L69P6YoATTe6pH+Au64O3y28=
+	dep	github.com/checkpoint-restore/go-criu/v7	v7.2.0	h1:qGiWA4App1gGlEfIJ68WR9jbezV9J7yZdjzglezcqKo=
+	dep	github.com/cilium/ebpf	v0.17.3
+	=>	github.com/cilium/ebpf	v0.12.3	h1:8ht6F9MquybnY97at+VDZb3eQQr8ev79RueWeVaEcG4=
+	
+	dep	github.com/cloudflare/circl	v1.6.3	h1:9GPOhQGF9MCYUeXyMYlqTR6a5gTrgR/fBLXvUgtVcg8=
+	dep	github.com/cloudnativelabs/kube-router/v2	v2.0.0-00010101000000-000000000000
+	=>	github.com/k3s-io/kube-router/v2	v2.12.1-k3s1	h1:T3OFVs12A+1xbLXnudrfg0DOgNlx4jWeqaAJeaMjWO8=
+	
+	dep	github.com/cockroachdb/errors	v1.11.3	h1:5bA+k2Y6r+oz/6Z/RFlNeVCesGARKuC6YymtcDrbC/I=
+	dep	github.com/cockroachdb/fifo	v0.0.0-20240606204812-0bbfbd93a7ce	h1:giXvy4KSc/6g/esnpM7Geqxka4WSqI1SZc7sMJFd3y4=
+	dep	github.com/cockroachdb/logtags	v0.0.0-20230118201751-21c54148d20b	h1:r6VH0faHjZeQy818SGhaone5OnYfxFR/+AzdY3sf5aE=
+	dep	github.com/cockroachdb/pebble	v1.1.5	h1:5AAWCBWbat0uE0blr8qzufZP5tBjkRyy/jWe1QWLnvw=
+	dep	github.com/cockroachdb/redact	v1.1.5	h1:u1PMllDkdFfPWaNGMyLD1+so+aq3uUItthCFqzwPJ30=
+	dep	github.com/cockroachdb/tokenbucket	v0.0.0-20230807174530-cc333fc44b06	h1:zuQyyAKVxetITBuuhv3BI9cMrmStnpT18zmgmTxunpo=
+	dep	github.com/container-storage-interface/spec	v1.12.1-0.20260720052920-cd9e7ad1ae09	h1:wmRsAxwkfle3i2KIubElYZIuz1rgN3vtkIlf8kAS/hA=
+	dep	github.com/containerd/btrfs/v2	v2.0.0	h1:FN4wsx7KQrYoLXN7uLP0vBV4oVWHOIKDRQ1G2Z0oL5M=
+	dep	github.com/containerd/cgroups/v3	v3.1.3	h1:eUNflyMddm18+yrDmZPn3jI7C5hJ9ahABE5q6dyLYXQ=
+	dep	github.com/containerd/console	v1.0.5	h1:R0ymNeydRqH2DmakFNdmjR2k0t7UPuiOV/N/27/qqsc=
+	dep	github.com/containerd/containerd/api	v1.12.0
+	=>	github.com/containerd/containerd/api	v1.11.1	h1:h8nfoDW9+fNsC/9TwiAHj8B1GzXKtR4eFtkhi/X5RLU=
+	
+	dep	github.com/containerd/containerd/v2	v2.4.2
+	=>	github.com/k3s-io/containerd/v2	v2.3.8-k3s1	h1:eY0fJSKCCaGO24zc1d+UPOjWM9rUezIA7b16X8PSva4=
+	
+	dep	github.com/containerd/continuity	v0.5.0	h1:7a85HZpCSs+1Zps0Ee3DPSuAWY+0SJM1JNM51nlEVDg=
+	dep	github.com/containerd/errdefs	v1.0.0	h1:tg5yIfIlQIrxYtu9ajqY42W3lpS19XqdxRQeEwYG8PI=
+	dep	github.com/containerd/errdefs/pkg	v0.3.0	h1:9IKJ06FvyNlexW690DXuQNx2KA2cUJXx151Xdx3ZPPE=
+	dep	github.com/containerd/fifo	v1.1.0	h1:4I2mbh5stb1u6ycIABlBw9zgtlK8viPI9QkQNRQEEmY=
+	dep	github.com/containerd/fuse-overlayfs-snapshotter/v2	v2.1.7	h1:pD+wZQE81lBgjiQRaDMJYd9k9k/Xc90eKNpZho1r2tI=
+	dep	github.com/containerd/go-cni	v1.1.13	h1:eFSGOKlhoYNxpJ51KRIMHZNlg5UgocXEIEBGkY7Hnis=
+	dep	github.com/containerd/go-dmverity	v0.1.0	h1:aqnpBRI6mmscya/XqvknZ4wQNJnXzx6lKxPa7Q71hDo=
+	dep	github.com/containerd/go-runc	v1.1.0	h1:OX4f+/i2y5sUT7LhmcJH7GYrjjhHa1QI4e8yO0gGleA=
+	dep	github.com/containerd/imgcrypt/v2	v2.0.3	h1:yM6//IOTtca9TpxPP8prJqLDuidbF/VhUQujLw7UQ3w=
+	dep	github.com/containerd/log	v0.2.0	h1:BewD/umNgVnoczglOpX8eRMyEy5t5iPlu5AIpnWDONc=
+	dep	github.com/containerd/nri	v0.12.5	h1:sPYUCT4fRbshF0ewiIaFXv2n6+tLIwY0kKII9ycMszY=
+	dep	github.com/containerd/otelttrpc	v0.1.0	h1:UOX68eVTE8H/T45JveIg+I22Ev2aFj4qPITCmXsskjw=
+	dep	github.com/containerd/platforms	v1.0.0-rc.5	h1:vXd569rDrz8LeMXzAnBsy6LADV5YtsD8oyaRarxdmSU=
+	dep	github.com/containerd/plugin	v1.1.0	h1:O+7lczNJVMy8rz0YNx3xGB8tTf5qY4i5abF041Ew19U=
+	dep	github.com/containerd/stargz-snapshotter	v0.18.2	h1:Ev/sxfQUjwzJQ9eqy3XzttcQ3osMIqkQgMYlcET+10M=
+	dep	github.com/containerd/stargz-snapshotter/estargz	v0.18.2	h1:yXkZFYIzz3eoLwlTUZKz2iQ4MrckBxJjkmD16ynUTrw=
+	dep	github.com/containerd/ttrpc	v1.2.9	h1:ha0ak962T0s3CA/RoZ6S6xiWZQF24GrBaEpiGX1uihg=
+	dep	github.com/containerd/typeurl/v2	v2.3.0	h1:HZHPhRWo5XMy3QGQoPrUzbW/2ckwjfweHmOwlkIrPAQ=
+	dep	github.com/containerd/zfs/v2	v2.0.0	h1:sI0wKwWNQXR9G4jnPPrXmMSetm6PGAwgqBRTQtFUY/o=
+	dep	github.com/containernetworking/cni	v1.3.1	h1:gnHlU/YC1bJcS+CSh+pYQKeuu4O4gsMGW1NMaLhkzW4=
+	dep	github.com/containernetworking/plugins	v1.10.0	h1:4lwzpgsn5NdIneXrag/EEfKzhNSriJc1zTxZxfdfPLQ=
+	dep	github.com/containers/ocicrypt	v1.3.2	h1:MuqHSfiPpGzoAQdgDSX85FgixSgIm9mSDXTLTgugY5E=
+	dep	github.com/coreos/go-iptables	v0.8.0	h1:MPc2P89IhuVpLI7ETL/2tx3XZ61VeICZjYqDEgNsPRc=
+	dep	github.com/coreos/go-oidc	v2.5.0+incompatible	h1:6W0vGJR3Tu0r0PwfmjOrRZSlfxeEln8dsejt3ZWIvwo=
+	dep	github.com/coreos/go-semver	v0.3.1	h1:yi21YpKnrx1gt5R+la8n5WgS0kCrsPp33dmEyHReZr4=
+	dep	github.com/coreos/go-systemd/v22	v22.7.0	h1:LAEzFkke61DFROc7zNLX/WA2i5J8gYqe0rSj9KI28KA=
+	dep	github.com/cyphar/filepath-securejoin	v0.7.0	h1:s0Y3ITPy6sQn5xt54DuYvTF8hu134ooYLUb58DX/HjE=
+	dep	github.com/davecgh/go-spew	v1.1.2-0.20180830191138-d8f796af33cc	h1:U9qPSI2PIWSS1VwoXQT9A3Wy9MM3WgvqSxFWenqJduM=
+	dep	github.com/davidlazar/go-crypto	v0.0.0-20200604182044-b73af7476f6c	h1:pFUpOrbxDR6AkioZ1ySsx5yxlDQZ8stG2b88gTPxgJU=
+	dep	github.com/decred/dcrd/dcrec/secp256k1/v4	v4.4.1	h1:5RVFMOWjMyRy8cARdy79nAmgYw3hK/4HUq48LQ6Wwqo=
+	dep	github.com/distribution/reference	v0.6.0	h1:0IXCQ5g4/QMHHkarYzh5l+u8T3t73zM5QvfrDyIgxBk=
+	dep	github.com/docker/cli	v29.2.0+incompatible	h1:9oBd9+YM7rxjZLfyMGxjraKBKE4/nVyvVfN4qNl9XRM=
+	dep	github.com/docker/distribution	v2.8.3+incompatible
+	=>	github.com/docker/distribution	v2.8.3+incompatible	h1:AtKxIZ36LoNK51+Z6RpzLpddBirtxJnzDrHLEKxTAYk=
+	
+	dep	github.com/docker/docker	v28.5.2+incompatible
+	=>	github.com/docker/docker	v25.0.15-0.20260325154711-d2dbc0547253+incompatible	h1:eiiprkmKrMssx6DeoDOY3jpoyjRG1cwdUJxSk4hZDew=
+	
+	dep	github.com/docker/docker-credential-helpers	v0.7.0	h1:xtCHsjxogADNZcdv1pKUHXryefjlVRqWqIhk/uXJp0A=
+	dep	github.com/docker/go-events	v0.0.0-20190806004212-e31b211e4f1c	h1:+pKlWGMw7gf6bQ+oDZB4KHQFypsfjYlq/C4rfL7D3g8=
+	dep	github.com/docker/go-metrics	v0.0.1	h1:AgB/0SvBxihN0X8OR4SjsblXkbMvalQ8cjmtKQ2rQV8=
+	dep	github.com/docker/go-units	v0.5.0	h1:69rxXcBk27SvSaaxTtLh/8llcHD8vYHT7WSdRZ/jvr4=
+	dep	github.com/dunglas/httpsfv	v1.1.2	h1:432E+FKy2DLMbVcZeAnOuM7nhyJ4vTiH7b9iXJ/Dkmc=
+	dep	github.com/dustin/go-humanize	v1.1.0	h1:dbKTrvD0klcbBV/h4AWJdMuZogJACoMlvWIWZ5b2xWg=
+	dep	github.com/emicklei/go-restful/v3	v3.13.0
+	=>	github.com/emicklei/go-restful/v3	v3.13.0	h1:C4Bl2xDndpU6nJ4bc1jXd+uTmYPVUwkD6bFY/oTyCes=
+	
+	dep	github.com/erikdubbelboer/gspt	v0.0.0-20210805194459-ce36a5128377	h1:gT+RM6gdTIAzMT7HUvmT5mL8SyG8Wx7iS3+L0V34Km4=
+	dep	github.com/erofs/go-erofs	v0.3.0	h1:o/W5ABAA3sHYl97WL93dacKEfeDpJhdFf3c2snAti7I=
+	dep	github.com/evanphx/json-patch	v5.9.11+incompatible	h1:ixHHqfcGvxhWkniF1tWxBHA0yb4Z+d1UQi45df52xW8=
+	dep	github.com/exponent-io/jsonpath	v0.0.0-20210407135951-1de76d718b3f	h1:Wl78ApPPB2Wvf/TIe2xdyJxTlb6obmF18d8QdkxNDu4=
+	dep	github.com/expr-lang/expr	v1.17.8	h1:W1loDTT+0PQf5YteHSTpju2qfUfNoBt4yw9+wOEU9VM=
+	dep	github.com/fatih/camelcase	v1.0.0	h1:hxNvNX/xYBp0ovncs8WyWZrOrpBNub/JfaMvbURyft8=
+	dep	github.com/felixge/httpsnoop	v1.1.0	h1:3YtUj32ZZkqZtt3sZZsClsymw/QDuVfpNhoA31zeORc=
+	dep	github.com/filecoin-project/go-clock	v0.1.0	h1:SFbYIM75M8NnFm1yMHhN9Ahy3W5bEZV9gd6MPfXbKVU=
+	dep	github.com/flannel-io/flannel	v0.28.11	h1:dCnSILFQRGSXojILlQT9Th+9lefUNAL/znZXK9UDNOA=
+	dep	github.com/flynn/noise	v1.1.0	h1:KjPQoQCEFdZDiP03phOvGi11+SVVhBG2wOWAorLsstg=
+	dep	github.com/fsnotify/fsnotify	v1.10.1	h1:b0/UzAf9yR5rhf3RPm9gf3ehBPpf0oZKIjtpKrx59Ho=
+	dep	github.com/fxamacker/cbor/v2	v2.10.0	h1:HVF3T5vYwLqO81ebPirWEPNv2SMrUMD3HLnKgEr6uWE=
+	dep	github.com/gammazero/deque	v1.2.3	h1:UZao0xTRHDtTPyOqRFPDqDWeyuc4NHds5v8W+I1Ms98=
+	dep	github.com/getsentry/sentry-go	v0.27.0	h1:Pv98CIbtB3LkMWmXi4Joa5OOcwbmnX88sF5qbK3r3Ps=
+	dep	github.com/ghodss/yaml	v1.0.0	h1:wQHKEahhL6wmXdzwWG11gIVCkOv05bNOh+Rxn0yngAk=
+	dep	github.com/go-errors/errors	v1.4.2	h1:J6MZopCL4uSllY1OfXM374weqZFFItUbrImctkmUxIA=
+	dep	github.com/go-jose/go-jose/v4	v4.1.7	h1:Nac/98uT5LPkfbiFuYa8ktf62a2VxwQ4xbq1GK8pV5E=
+	dep	github.com/go-logr/logr	v1.4.4	h1:tG4xh9yMsRCAiodLVTxyrkzSZ9+o0L1Kg/+cPVcbP/8=
+	dep	github.com/go-logr/stdr	v1.2.3-0.20220714215716-96bad1d688c5	h1:aj5xnNwNY2GCk38Vga4FMm4GSX1bDzu8Z5JcQQdmOqg=
+	dep	github.com/go-openapi/jsonpointer	v1.0.2	h1:NbW7xT2b+l7x+JefiPGDsZWsrLk1ogrz4AHK1TTzMt8=
+	dep	github.com/go-openapi/jsonreference	v1.0.3	h1:5rDbq+JsjCv6/nUDDJt83nLZoADI4w03uvHXer+4aYQ=
+	dep	github.com/go-openapi/swag	v0.28.0	h1:xkgbOSKj6DZziNpyqRRAOt3GJGtgjgsd2RoyT30VWuw=
+	dep	github.com/go-openapi/swag/cmdutils	v0.28.0	h1:7TOeNtkYru1SG8Y34tDh9WBbLsMqGnptuxWiHREPZ4Q=
+	dep	github.com/go-openapi/swag/conv	v0.29.2	h1:8c9shoB8l0QRSR6ymq1llHdBWDqpIgJfjTGHx3Vuhm0=
+	dep	github.com/go-openapi/swag/fileutils	v0.28.0	h1:Z04XWQD7R8Eq+7GnOrjovBxPPmZzsS4gt2H2GPGIViU=
+	dep	github.com/go-openapi/swag/jsonutils	v0.29.2	h1:uZNSD2/rJDYAfvsLYkykTzXuyxM3QpDKV9jhRHrMu6k=
+	dep	github.com/go-openapi/swag/loading	v0.28.0	h1:td8QZdZC9MIYGGSnSPKShKiK22I2tU5UQvuUhIBPRLU=
+	dep	github.com/go-openapi/swag/mangling	v0.28.0	h1:pH8eyeNO9SLYsTMWJrurnNfKmDa28XrlA+HePVD53VM=
+	dep	github.com/go-openapi/swag/netutils	v0.28.0	h1:YXN6TALEi2pzts8/8GNm6T61HTAZsieukGZidap989k=
+	dep	github.com/go-openapi/swag/pools	v0.29.2	h1:PlGoDRF8WtSyXkedZZkpW3f9wDhFf3u8KtaBcmgmh8c=
+	dep	github.com/go-openapi/swag/stringutils	v0.28.0	h1:ixsc9iYgDPubHL/8nSkbnryEHpD2VRlBMLKpQyPXcDU=
+	dep	github.com/go-openapi/swag/typeutils	v0.29.2	h1:O7aVvkTs3pXwikgtrPLenigEMdQFgONKRooQA9pgf2I=
+	dep	github.com/go-openapi/swag/yamlutils	v0.28.0	h1:TV3JXH6DS46KUroDtMLAYHGkdWf5VDq3wVWFirmzROY=
+	dep	github.com/go-sql-driver/mysql	v1.11.0	h1:0dFnuu2mR7g+8Smo/rL18y1WnTLgVrHttzSahf20Gb4=
+	dep	github.com/go-test/deep	v1.1.2	h1:JUuyv17rKrqYfLFnP9A4Yh6hw0635ugB93bMg2bwuDQ=
+	dep	github.com/goccy/go-yaml	v1.19.2	h1:PmFC1S6h8ljIz6gMRBopkjP1TVT7xuwrButHID66PoM=
+	dep	github.com/godbus/dbus/v5	v5.2.4	h1:F2gUCy++NMIxGmo9J+z5le/+ZC8W1OgeR51P4i9ZB/U=
+	dep	github.com/gofrs/flock	v0.13.1	h1:jjREztyBeSKBZYAC+mgc1laB+xsgy4kYMf3FbKF2UBo=
+	dep	github.com/gogo/protobuf	v1.3.2	h1:Ov1cvc58UF3b5XjBnZv7+opcTcQFZebYjWzi34vdm4Q=
+	dep	github.com/golang-jwt/jwt/v5	v5.3.1	h1:kYf81DTWFe7t+1VvL7eS+jKFVWaUnK9cB1qbwn63YCY=
+	dep	github.com/golang/groupcache	v0.0.0-20241129210726-2c02b8208cf8	h1:f+oWsMOmNPc8JmEHVZIycC7hBoQxHH9pNKQORJNozsQ=
+	dep	github.com/golang/protobuf	v1.5.4
+	=>	github.com/golang/protobuf	v1.5.4	h1:i7eJL8qZTpSEXOPTxNKhASYpMn+8e5Q6AdndVa1dWek=
+	
+	dep	github.com/golang/snappy	v0.0.5-0.20231225225746-43d5d4cd4e0e	h1:4bw4WeyTYPp0smaXiJZCNnLrvVBqirQVreixayXezGc=
+	dep	github.com/google/btree	v1.1.3	h1:CVpQJjYgC4VbzxeGVHfvZrv1ctoYCAI8vbl07Fcxlyg=
+	dep	github.com/google/cadvisor/lib	v0.60.5
+	=>	github.com/k3s-io/cadvisor/lib	v0.60.5-k3s1	h1:gioY2x/gAfFuXQoYAq1TVzmdyYhcDUM0FZoMNlWaeQc=
+	
+	dep	github.com/google/cel-go	v0.29.2	h1:ZtDxkeiMmz0mxbKDYiNkE5Lk7V5edMRcaaDf2jX002k=
+	dep	github.com/google/gnostic-models	v0.7.1	h1:SisTfuFKJSKM5CPZkffwi6coztzzeYUhc3v4yxLWH8c=
+	dep	github.com/google/go-cmp	v0.7.0	h1:wk8382ETsv4JYUZwIsn6YpYiWiBsYLSJiTsyBybVuN8=
+	dep	github.com/google/go-containerregistry	v0.20.2	h1:B1wPJ1SN/S7pB+ZAimcciVD+r+yV/l/DSArMxlbwseo=
+	dep	github.com/google/gopacket	v1.1.19	h1:ves8RnFZPGiFnTS0uPQStjwru6uO6h+nlr9j6fL7kF8=
+	dep	github.com/google/nftables	v0.3.0	h1:bkyZ0cbpVeMHXOrtlFc8ISmfVqq5gPJukoYieyVmITg=
+	dep	github.com/google/renameio/v2	v2.0.2	h1:qKZs+tfn+arruZZhQ7TKC/ergJunuJicWS6gLDt/dGw=
+	dep	github.com/google/uuid	v1.6.0	h1:NIvaJDMOsjHA8n1jAhLSgzrAzy1Hgr+hNrb57e+94F0=
+	dep	github.com/gorilla/mux	v1.8.1	h1:TuBL49tXwgrFYWhqrNgrUNEY92u81SPhu7sTdzQEiWY=
+	dep	github.com/gorilla/websocket	v1.5.4-0.20250319132907-e064f32e3674	h1:JeSE6pjso5THxAzdVpqr6/geYxZytqFMBCOtn/ujyeo=
+	dep	github.com/grpc-ecosystem/go-grpc-middleware/providers/prometheus	v1.1.0	h1:QGLs/O40yoNK9vmy4rhUGBVyMf1lISBGtXRpsu/Qu/o=
+	dep	github.com/grpc-ecosystem/go-grpc-middleware/v2	v2.3.3	h1:B+8ClL/kCQkRiU82d9xajRPKYMrB7E0MbtzWVi1K4ns=
+	dep	github.com/grpc-ecosystem/grpc-gateway/v2	v2.34.0	h1:vzlTzzi4tHLa/JQdIE5LeXw6SEX5EVVhq/VPqKHnKOk=
+	dep	github.com/guillaumemichel/reservedpool	v0.3.0	h1:eqqO/QvTllLBrit7LVtVJBqw4cD0WdV9ajUe7WNTajw=
+	dep	github.com/hanwen/go-fuse/v2	v2.9.0	h1:0AOGUkHtbOVeyGLr0tXupiid1Vg7QB7M6YUcdmVdC58=
+	dep	github.com/hashicorp/go-cleanhttp	v0.5.2	h1:035FKYIWjmULyFRBKPs8TBQoi0x6d9G4xc9neXJWAZQ=
+	dep	github.com/hashicorp/go-retryablehttp	v0.7.8	h1:ylXZWnqa7Lhqpk0L1P1LzDtGcCR0rPVUrx/c8Unxc48=
+	dep	github.com/hashicorp/go-version	v1.9.0	h1:CeOIz6k+LoN3qX9Z0tyQrPtiB1DFYRPfCIBtaXPSCnA=
+	dep	github.com/hashicorp/golang-lru	v1.0.2	h1:dV3g9Z/unq5DpblPpw+Oqcv4dU/1omnb4Ok8iPY6p1c=
+	dep	github.com/hashicorp/golang-lru/arc/v2	v2.0.7	h1:QxkVTxwColcduO+LP7eJO56r2hFiG8zEbfAAzRv52KQ=
+	dep	github.com/hashicorp/golang-lru/v2	v2.0.7	h1:a+bsQ5rvGLjzHuww6tVxozPZFVghXaHOwFs4luLUK2k=
+	dep	github.com/huin/goupnp	v1.3.1	h1:n8259zVoE4BU7dBCQEUlwZK1h0Z3pxZ58ov0xbJuIQU=
+	dep	github.com/inetaf/tcpproxy	v0.0.0-20260515195445-c159a6051109	h1:H3ztMPCBcyG60Ks0plTncU3Vs6jIrxhn3nEThpMEpo4=
+	dep	github.com/intel/goresctrl	v0.12.0	h1:F44m7jiVgOdqWfTTWaREF+5HTeX3i06qhvpuzpnrBko=
+	dep	github.com/invopop/jsonschema	v0.14.0	h1:MHQqLhvpNUZfw+hM3AZDYK7jxO8FZoQeQM77g8iyZjg=
+	dep	github.com/ipfs/boxo	v0.43.0	h1:nhIbfBBxgLoAxUi8upOIO5RATy++2WigMVWniRJFjnw=
+	dep	github.com/ipfs/go-cid	v0.6.2	h1:VuGwJd+KJTaMJ4S4d5EEf9SXc17YUblS5axCbocn9YE=
+	dep	github.com/ipfs/go-datastore	v0.9.2	h1:HJOgAmvWPRMHiwD8JHBzGZQNTKhuFGYfp8bNPwye28g=
+	dep	github.com/ipfs/go-ds-leveldb	v0.5.0	h1:s++MEBbD3ZKc9/8/njrn4flZLnCuY9I79v94gBUNumo=
+	dep	github.com/ipfs/go-libdht	v0.5.0	h1:ZN+eCqwahZvUeT0e4DsIxRtm78Mc9UR5tmZUiMsrGjQ=
+	dep	github.com/ipfs/go-log/v2	v2.9.2	h1:O/5BB0elpkRILvT24rCJ5976wWd7u0nJ436T3rdYdc4=
+	dep	github.com/ipld/go-ipld-prime	v0.24.0	h1:6th8Z6Peh5bCWuRAVZcDO1sHzZdVF6F2cCCDG3681tg=
+	dep	github.com/jackc/pgerrcode	v0.0.0-20240316143900-6e2875d9b438	h1:Dj0L5fhJ9F82ZJyVOmBx6msDp/kfd1t9GRfny/mfJA0=
+	dep	github.com/jackc/pgpassfile	v1.0.0	h1:/6Hmqy13Ss2zCq62VdNG8tM1wchn8zjSGOBJ6icpsIM=
+	dep	github.com/jackc/pgservicefile	v0.0.0-20240606120523-5a60cdf6a761	h1:iCEnooe7UlwOQYpKFhBabPMi4aNAfoODPEFNiAnClxo=
+	dep	github.com/jackc/pgx/v5	v5.13.0	h1:Hl08k64maU0nrRyVUEbwCnK6/gT0EhMrtAqBHz9/gA4=
+	dep	github.com/jackc/puddle/v2	v2.2.3	h1:f8HoREISb3l5eO9coPgK7U3hKLhWGokOFVcThl5jrao=
+	dep	github.com/jackpal/go-nat-pmp	v1.1.0	h1:UInMLPV1VQdP860ggNiz0YxGvJH/bWzxL099y+1EdCs=
+	dep	github.com/jbenet/go-temp-err-catcher	v0.1.0	h1:zpb3ZH6wIE8Shj2sKS+khgRvf7T7RABoLk/+KKHggpk=
+	dep	github.com/joho/godotenv	v1.5.1	h1:7eLL/+HRGLY0ldzfGMeQkb7vMd0as4CfYvUVzLqw0N0=
+	dep	github.com/jonboulle/clockwork	v0.5.0	h1:Hyh9A8u51kptdkR+cqRpT1EebBwTn1oK9YfGYbdFz6I=
+	dep	github.com/json-iterator/go	v1.1.12	h1:PV8peI4a0ysnczrg+LtxykD8LfKY9ML6u2jnxaEnrnM=
+	dep	github.com/k3s-io/api	v0.2.1	h1:ZYFsqUOgTlM1Se3vpX7cBDQWTE8eDD+9320rIqQOV50=
+	dep	github.com/k3s-io/helm-controller	v0.17.11	h1:c1Q2ADqppZ2dy6cJE2q9LdsD891HaLE0/Qaxm5rasRc=
+	dep	github.com/k3s-io/kine	v0.17.9	h1:x5rMyvxsDf/G9FTnEafPfsa8OgFvFKjLNjsRNHCjuJQ=
+	dep	github.com/klauspost/compress	v1.20.5	h1:rJj5VjH4xQxbnLphg6eqUcDxRFCw1jpMdDY9qXlrwSs=
+	dep	github.com/klauspost/cpuid/v2	v2.4.2	h1:xRw7IZEsAgVCp6trS/DgWbTAqpixhmywgVgBjYGg1bQ=
+	dep	github.com/klauspost/crc32	v1.3.0	h1:sSmTt3gUt81RP655XGZPElI0PelVTZ6YwCRnPSupoFM=
+	dep	github.com/knqyf263/go-plugin	v0.9.0	h1:CQs2+lOPIlkZVtcb835ZYDEoyyWJWLbSTWeCs0EwTwI=
+	dep	github.com/koron/go-ssdp	v0.9.2	h1:s7YOSyV2Sch54U4+JGtiT+qgyUUKqbHbelgAV5PBCu0=
+	dep	github.com/kr/pretty	v0.3.1	h1:flRD4NNwYAUpkphVc1HcthR4KEIFJ65n8Mw5qdRn3LE=
+	dep	github.com/kr/text	v0.2.0	h1:5Nx0Ya0ZqY2ygV366QzturHI13Jq95ApcVaJBhpS+AY=
+	dep	github.com/kvick-org/pkg/option	v0.0.0-20261012093513-132f0b122185	h1:BS54FPXdTRa35tzDNpGpO46UYfkZ/poQpHfxI6pZatU=
+	dep	github.com/kylelemons/godebug	v1.1.0	h1:RPNrshWIDI6G2gRW9EHilWtl7Z6Sb1BR0xunSBf0SNc=
+	dep	github.com/libp2p/go-buffer-pool	v0.1.0	h1:oK4mSFcQz7cTQIfqbe4MIj9gLW+mnanjyFtc6cdF0Y8=
+	dep	github.com/libp2p/go-cidranger	v1.1.0	h1:ewPN8EZ0dd1LSnrtuwd4709PXVcITVeuwbag38yPW7c=
+	dep	github.com/libp2p/go-flow-metrics	v0.3.0	h1:q31zcHUvHnwDO0SHaukewPYgwOBSxtt830uJtUx6784=
+	dep	github.com/libp2p/go-libp2p	v0.52.0	h1:jMnbVokEwR/XYnu7J9VCPClbtvlkWPvv4kFGO6r5aKY=
+	dep	github.com/libp2p/go-libp2p-asn-util	v0.4.1	h1:xqL7++IKD9TBFMgnLPZR6/6iYhawHKHl950SO9L6n94=
+	dep	github.com/libp2p/go-libp2p-kad-dht	v0.43.1	h1:VlWlNuX8fIek1p2Qfci89XAMqBGk0GTCkPKiQ9dgDsk=
+	dep	github.com/libp2p/go-libp2p-kbucket	v0.9.0	h1:9kTf74R8CHGIk3QK+gwEOnJ/t+JzuxqQSfAAASl1VhM=
+	dep	github.com/libp2p/go-libp2p-record	v0.3.1	h1:cly48Xi5GjNw5Wq+7gmjfBiG9HCzQVkiZOUZ8kUl+Fg=
+	dep	github.com/libp2p/go-libp2p-routing-helpers	v0.7.5	h1:HdwZj9NKovMx0vqq6YNPTh6aaNzey5zHD7HeLJtq6fI=
+	dep	github.com/libp2p/go-msgio	v0.3.0	h1:mf3Z8B1xcFN314sWX+2vOTShIE0Mmn2TXn3YCUQGNj0=
+	dep	github.com/libp2p/go-netroute	v0.4.0	h1:sZZx9hyANYUx9PZyqcgE/E1GUG3iEtTZHUEvdtXT7/Q=
+	dep	github.com/libp2p/go-reuseport	v0.4.0	h1:nR5KU7hD0WxXCJbmw7r2rhRYruNRl2koHw8fQscQm2s=
+	dep	github.com/libp2p/go-yamux/v5	v5.1.0	h1:8Qlxj4E9JGJAQVW6+uj2o7mqkqsIVlSUGmTWhlXzoHE=
+	dep	github.com/liggitt/tabwriter	v0.0.0-20181228230101-89fcab3d43de	h1:9TO3cAIGXtEhnIaL+V+BEER86oLrvS+kWobKpbJuye0=
+	dep	github.com/lithammer/dedent	v1.1.0	h1:VNzHMVCBNG1j0fh3OrsFRkVUwStdDArbgBWoPAffktY=
+	dep	github.com/marten-seemann/tcp	v0.0.0-20210406111302-dfbc87cc63fd	h1:br0buuQ854V8u83wA0rVZ8ttrq5CpaPZdvrK0LP2lOk=
+	dep	github.com/mattn/go-isatty	v0.0.24	h1:tGZZoVgT/KiqK1c8ocVLeDS8BSWMRd47J3Lbz7vsReI=
+	dep	github.com/mattn/go-sqlite3	v1.14.53	h1:mnTM0owzUMrKuLo+0w51NUiB0ir2Fo7kFXlPt/l3BGs=
+	dep	github.com/mdlayher/genetlink	v1.3.2	h1:KdrNKe+CTu+IbZnm/GVUMXSqBBLqcGpRDa0xkQy56gw=
+	dep	github.com/mdlayher/netlink	v1.11.2	h1:HKh2jqe+omdSWcQ88nrT7INE61B0NXfiSPFdgL4YbNI=
+	dep	github.com/mdlayher/socket	v0.8.0	h1:1lIVvHAs3sT623kPkPDa+I0nLVusskwnpWzp6ZUcNyc=
+	dep	github.com/mdlayher/vsock	v1.2.1	h1:pC1mTJTvjo1r9n9fbm7S1j04rCgCzhCOS5DY0zqHlnQ=
+	dep	github.com/miekg/pkcs11	v1.1.2	h1:/VxmeAX5qU6Q3EwafypogwWbYryHFmF2RpkJmw3m4MQ=
+	dep	github.com/mikioh/tcpinfo	v0.0.0-20190314235526-30a79bb1804b	h1:z78hV3sbSMAUoyUMM0I83AUIT6Hu17AWfgjzIbtrYFc=
+	dep	github.com/mikioh/tcpopt	v0.0.0-20190314235656-172688c1accc	h1:PTfri+PuQmWDqERdnNMiD9ZejrlswWrCpBEZgWOiTrc=
+	dep	github.com/minio/crc64nvme	v1.1.1	h1:8dwx/Pz49suywbO+auHCBpCtlW1OfpcLN7wYgVR6wAI=
+	dep	github.com/minio/highwayhash	v1.0.4	h1:asJizugGgchQod2ja9NJlGOWq4s7KsAWr5XUc9Clgl4=
+	dep	github.com/minio/md5-simd	v1.1.2	h1:Gdi1DZK69+ZVMoNHRXJyNcxrMA4dSxoYHZSQbirFg34=
+	dep	github.com/minio/minio-go/v7	v7.4.1	h1:PtU/zIOfQRWZ+QydXAZysc+xZYHdG+BBR4Z6TUvy73w=
+	dep	github.com/minio/sha256-simd	v1.0.1	h1:6kaan5IFmwTNynnKKpDHe6FWHohJOHhCPchzK49dzMM=
+	dep	github.com/mistifyio/go-zfs/v3	v3.0.1	h1:YaoXgBePoMA12+S1u/ddkv+QqxcfiZK4prI6HPnkFiU=
+	dep	github.com/mitchellh/go-homedir	v1.1.0	h1:lukF9ziXFxDFPkA1vsr5zpc1XuPDn/wFntq5mG+4E0Y=
+	dep	github.com/mitchellh/go-wordwrap	v1.0.1	h1:TLuKupo69TCn6TQSyGxwI1EblZZEsQ0vMlAFQflz0v0=
+	dep	github.com/moby/ipvs	v1.1.0	h1:ONN4pGaZQgAx+1Scz5RvWV4Q7Gb+mvfRh3NsPS+1XQQ=
+	dep	github.com/moby/locker	v1.0.1	h1:fOXqR41zeveg4fFODix+1Ch4mj/gT0NE1XJbp/epuBg=
+	dep	github.com/moby/spdystream	v0.5.1	h1:9sNYeYZUcci9R6/w7KDaFWEWeV4LStVG78Mpyq/Zm/Y=
+	dep	github.com/moby/sys/capability	v0.4.0	h1:4D4mI6KlNtWMCM1Z/K0i7RV1FkX+DBDHKVJpCndZoHk=
+	dep	github.com/moby/sys/mountinfo	v0.7.2	h1:1shs6aH5s4o5H2zQLn796ADW1wMrIwHsyJ2v9KouLrg=
+	dep	github.com/moby/sys/reexec	v0.1.0	h1:RrBi8e0EBTLEgfruBOFcxtElzRGTEUkeIFaVXgU7wok=
+	dep	github.com/moby/sys/signal	v0.7.1	h1:PrQxdvxcGijdo6UXXo/lU/TvHUWyPhj7UOpSo8tuvk0=
+	dep	github.com/moby/sys/symlink	v0.3.0	h1:GZX89mEZ9u53f97npBy4Rc3vJKj7JBDj/PN2I22GrNU=
+	dep	github.com/moby/sys/user	v0.5.1	h1:IMM/21OvpU2icUZczWBwLMf8iBEx1bOoiCQqcy1eKu0=
+	dep	github.com/moby/sys/userns	v0.2.1	h1:4OvdM7BcPkASbuouHsbW3aeMJSFlYDldBRnXVZhaRk8=
+	dep	github.com/moby/term	v0.5.2	h1:6qk3FJAFDs6i/q3W/pQ97SX192qKfZgGjCQqfCJkgzQ=
+	dep	github.com/modern-go/concurrent	v0.0.0-20180306012644-bacd9c7ef1dd	h1:TRLaZ9cD/w8PVh93nsPXa1VrQ6jlwL5oN8l14QlcNfg=
+	dep	github.com/modern-go/reflect2	v1.0.3-0.20250322232337-35a7c28c31ee	h1:W5t00kpgFdJifH4BDsTlE89Zl93FEloxaWZfGcifgq8=
+	dep	github.com/monochromegane/go-gitignore	v0.0.0-20200626010858-205db1a8cc00	h1:n6/2gBQ3RWajuToeY6ZtZTIKv2v7ThUy5KKusIT0yc0=
+	dep	github.com/mr-tron/base58	v1.3.0	h1:K6Y13R2h+dku0wOqKtecgRnBUBPrZzLZy5aIj8lCcJI=
+	dep	github.com/multiformats/go-base32	v0.1.0	h1:pVx9xoSPqEIQG8o+UbAe7DNi51oej1NtK+aGkbLYxPE=
+	dep	github.com/multiformats/go-base36	v0.2.0	h1:lFsAbNOGeKtuKozrtBsAkSVhv1p9D0/qedU9rQyccr0=
+	dep	github.com/multiformats/go-multiaddr	v0.16.1	h1:fgJ0Pitow+wWXzN9do+1b8Pyjmo8m5WhGfzpL82MpCw=
+	dep	github.com/multiformats/go-multiaddr-dns	v0.6.0	h1:yKIW08WJHSPJ8bDAT2O/5fypCaUu9Bjl8r/1eJ4XAW8=
+	dep	github.com/multiformats/go-multiaddr-fmt	v0.1.0	h1:WLEFClPycPkp4fnIzoFoV9FVd49/eQsuaL3/CWe167E=
+	dep	github.com/multiformats/go-multibase	v0.3.0	h1:8helZD2+4Db7NNWFiktk2NePbF0boolBe6bDQvM4r68=
+	dep	github.com/multiformats/go-multicodec	v0.10.0	h1:UpP223cig/Cx8J76jWt91njpK3GTAO1w02sdcjZDSuc=
+	dep	github.com/multiformats/go-multihash	v0.2.3	h1:7Lyc8XfX/IY2jWb/gI7JP+o7JEq9hOa7BFvVU9RSh+U=
+	dep	github.com/multiformats/go-multistream	v0.6.1	h1:4aoX5v6T+yWmc2raBHsTvzmFhOI8WVOer28DeBBEYdQ=
+	dep	github.com/multiformats/go-varint	v0.1.0	h1:i2wqFp4sdl3IcIxfAonHQV9qU5OsZ4Ts9IOoETFs5dI=
+	dep	github.com/munnerz/goautoneg	v0.0.0-20191010083416-a7dc8b61c822	h1:C3w9PqII01/Oq1c1nUAm88MOHcQC9l5mIlSMApZMrHA=
+	dep	github.com/mwitkow/go-http-dialer	v0.0.0-20161116154839-378f744fb2b8	h1:BhQQWYKJwXPtAhm12d4gQU4LKS9Yov22yOrDc2QA7ho=
+	dep	github.com/mxk/go-flowrate	v0.0.0-20140419014527-cca7078d478f	h1:y5//uYreIhSUg3J1GEMiLbxo1LJaP8RfCpH6pymGZus=
+	dep	github.com/natefinch/lumberjack	v2.0.0+incompatible	h1:4QJd3OLAMgj7ph+yZTuX13Ld4UpgHp07nNdFX7mqFfM=
+	dep	github.com/nats-io/jsm.go	v0.5.2	h1:j1PHcKaXNFbYE8b5MXjiTQ6dmNB10BfxDjag9lsiNB0=
+	dep	github.com/nats-io/jwt/v2	v2.8.3	h1:pqImTmlqH2zPHKNdRXO0YRyWif2diGRlrtLFJ2RxM2I=
+	dep	github.com/nats-io/nats-server/v2	v2.15.3	h1:IgHIKL4DYN9mEfwtPcdM39muvXG8v9FBADQn0f4Whs0=
+	dep	github.com/nats-io/nats.go	v1.56.0	h1:z1p2yNGsIEoz1j6QhRMmZi4WEiaPBXBeg6qMIM27wzY=
+	dep	github.com/nats-io/nkeys	v0.4.17	h1:JAJrlDhOyQqOt0a1eg4cbIZ1Kc7+vmkCigAltpwQpVA=
+	dep	github.com/nats-io/nuid	v1.0.1	h1:5iA8DT8V7q8WK2EScv2padNa/rTESc1KdnPw4TC2paw=
+	dep	github.com/onsi/ginkgo/v2	v2.34.0	h1:aN3Us823mHHTSWMIi8WIQTdYuSPhl2lWY46E/w3SiAk=
+	dep	github.com/onsi/gomega	v1.44.0	h1:eAiGl3Pw5jz5GQdDff0BcxYpAX1JxW8xD7mFUuwNfZQ=
+	dep	github.com/opencontainers/cgroups	v0.0.7	h1:FqhggFhigAMgKKwy39jweWX3h7Ha6VBF/qNR6Sso3oc=
+	dep	github.com/opencontainers/go-digest	v1.0.0	h1:apOUWs51W5PlhuyGyz9FCeeBIOUDA/6nW8Oi/yOhh5U=
+	dep	github.com/opencontainers/image-spec	v1.1.1	h1:y0fUlFfIZhPF1W537XOLg0/fcx6zcHCJwooC2xJA040=
+	dep	github.com/opencontainers/runtime-spec	v1.3.0	h1:YZupQUdctfhpZy3TM39nN9Ika5CBWT5diQ8ibYCRkxg=
+	dep	github.com/opencontainers/runtime-tools	v0.9.1-0.20251114084447-edf4cb3d2116	h1:tAKu3NkKWZYpqBSOJKwTxT1wIGueiF7gcmcNgr5pNTY=
+	dep	github.com/opencontainers/selinux	v1.15.1
+	=>	github.com/opencontainers/selinux	v1.15.1	h1:ERxeh5caJvCzNAKdI8WQbJmB1LDTn4BuaAg8wihLBpA=
+	
+	dep	github.com/otiai10/copy	v1.14.1	h1:5/7E6qsUMBaH5AnQ0sSLzzTg1oTECmcCmT6lvF45Na8=
+	dep	github.com/pb33f/ordered-map/v2	v2.3.1	h1:5319HDO0aw4DA4gzi+zv4FXU9UlSs3xGZ40wcP1nBjY=
+	dep	github.com/pbnjay/memory	v0.0.0-20210728143218-7b4eea64cf58	h1:onHthvaw9LFnH4t2DcNVpwGmV9E1BkGknEliJkfwQj0=
+	dep	github.com/pdtpartners/nix-snapshotter	v0.4.0	h1:c9wxyxoJq/toKdUgoh704Tctl5bMgWksrP+fH1Trle4=
+	dep	github.com/pelletier/go-toml/v2	v2.4.3	h1:GTRvJQutkOSftxIFD5xw9aepkYNuPWmVJpffdDPYVpY=
+	dep	github.com/peterbourgon/diskv	v2.0.1+incompatible	h1:UBdAOUP5p4RWqPBg048CAvpKN+vxiaj6gdUUzhl4XmI=
+	dep	github.com/philhofer/fwd	v1.2.0	h1:e6DnBTl7vGY+Gz322/ASL4Gyp1FspeMvx1RNDoToZuM=
+	dep	github.com/pierrec/lz4	v2.6.0+incompatible	h1:Ix9yFKn1nSPBLFl/yZknTp8TU5G4Ps0JDmguYK6iH1A=
+	dep	github.com/pion/datachannel	v1.5.10	h1:ly0Q26K1i6ZkGf42W7D4hQYR90pZwzFOjTq5AuCKk4o=
+	dep	github.com/pion/dtls/v3	v3.1.16	h1:xZgZsNO24nM3wNGHvmKCt/6J6nwy6KORjFY0YlQGDdA=
+	dep	github.com/pion/ice/v4	v4.0.10	h1:P59w1iauC/wPk9PdY8Vjl4fOFL5B+USq1+xbDcN6gT4=
+	dep	github.com/pion/interceptor	v0.1.40	h1:e0BjnPcGpr2CFQgKhrQisBU7V3GXK6wrfYrGYaU6Jq4=
+	dep	github.com/pion/logging	v0.2.4	h1:tTew+7cmQ+Mc1pTBLKH2puKsOvhm32dROumOZ655zB8=
+	dep	github.com/pion/mdns/v2	v2.0.7	h1:c9kM8ewCgjslaAmicYMFQIde2H9/lrZpjBkN8VwoVtM=
+	dep	github.com/pion/randutil	v0.1.0	h1:CFG1UdESneORglEsnimhUjf33Rwjubwj6xfiOXBa3mA=
+	dep	github.com/pion/rtcp	v1.2.16	h1:fk1B1dNW4hsI78XUCljZJlC4kZOPk67mNRuQ0fcEkSo=
+	dep	github.com/pion/rtp	v1.8.19	h1:jhdO/3XhL/aKm/wARFVmvTfq0lC/CvN1xwYKmduly3c=
+	dep	github.com/pion/sctp	v1.8.39	h1:PJma40vRHa3UTO3C4MyeJDQ+KIobVYRZQZ0Nt7SjQnE=
+	dep	github.com/pion/sdp/v3	v3.0.18	h1:l0bAXazKHpepazVdp+tPYnrsy9dfh7ZbT8DxesH5ZnI=
+	dep	github.com/pion/srtp/v3	v3.0.6	h1:E2gyj1f5X10sB/qILUGIkL4C2CqK269Xq167PbGCc/4=
+	dep	github.com/pion/stun/v3	v3.1.5	h1:Y1FHlhaI6+4UoC5i/zQf4F7JvdZtB24/05oyy/GF1x8=
+	dep	github.com/pion/transport/v3	v3.0.7	h1:iRbMH05BzSNwhILHoBoAPxoB9xQgOaJk+591KC9P1o0=
+	dep	github.com/pion/transport/v4	v4.0.2	h1:ifYlPqNwsy6aKQ9y8yzxXlHae5431ZrH2avkD/Rn6Tk=
+	dep	github.com/pion/transport/v5	v5.0.0	h1:XWdfCnG6oLaTp07Sr4lbyWVs+MXuaD3eggUsSn6LK90=
+	dep	github.com/pion/turn/v4	v4.0.2	h1:ZqgQ3+MjP32ug30xAbD6Mn+/K4Sxi3SdNOTFf+7mpps=
+	dep	github.com/pion/webrtc/v4	v4.1.2	h1:mpuUo/EJ1zMNKGE79fAdYNFZBX790KE7kQQpLMjjR54=
+	dep	github.com/pkg/errors	v0.9.1	h1:FEBLx1zS214owpjy7qsBeixbURkuhQAwrK5UwLGTwt4=
+	dep	github.com/pmezard/go-difflib	v1.0.1-0.20181226105442-5d4384ee4fb2	h1:Jamvg5psRIccs7FGNTlIRMkT8wgtp5eCXdBlqhYGL6U=
+	dep	github.com/polydawn/refmt	v0.90.0	h1:58BfEsP+G4uIRD9ApJTFsag+Mw+QQlZuH9uI/lPmjfY=
+	dep	github.com/pquerna/cachecontrol	v0.1.0	h1:yJMy84ti9h/+OEWa752kBTKv4XC30OtVVHYv/8cTqKc=
+	dep	github.com/prometheus/client_golang	v1.25.0
+	=>	github.com/prometheus/client_golang	v1.23.2	h1:Je96obch5RDVy3FDMndoUsjAhG5Edi49h0RJWRi/o0o=
+	
+	dep	github.com/prometheus/client_model	v0.6.3	h1:O0jaTVAYNxTHYInEPFJt5I3+sN8zqBtVMPTB1qyxiEo=
+	dep	github.com/prometheus/common	v0.74.0
+	=>	github.com/prometheus/common	v0.70.0	h1:bcpru3tWPVnxGnETLgOV5jbp/JRXgYEyv65CuBLAMMI=
+	
+	dep	github.com/prometheus/procfs	v0.23.0	h1:ad+S6FTkzwaMgacKLM5h6bNKExS+DMH0YiUwXItH/o4=
+	dep	github.com/quic-go/qpack	v0.6.0	h1:g7W+BMYynC1LbYLSqRt8PBg5Tgwxn214ZZR34VIOjz8=
+	dep	github.com/quic-go/quic-go	v0.64.1	h1:BCNTP+6x6++OPKrGST2FR3f1tycx8O3QOA3QQv09g70=
+	dep	github.com/quic-go/webtransport-go	v0.13.0	h1:RJLrTUHlTj8jJaQlQJUy0z0Mf7u1fVM0I6L1b9pe2M0=
+	dep	github.com/rancher/dynamiclistener	v0.9.1-0.20260710234258-e4a1908ede0d	h1:8Xm41QfMb8KZ7GEmwytio5MCyPzlbGiDgpcZKjr2o/U=
+	dep	github.com/rancher/lasso	v0.2.9	h1:5Xk9Qid+YDOLpa6s5xalcSR0cA5BMbgWcaOZ8kdNU7k=
+	dep	github.com/rancher/remotedialer	v0.6.0-rc.1.0.20250916111157-f160aa32568d	h1:0ckbeLz9EFnLznH3+ywtQ3UaMbCaJbyaHc5ut/wzqH8=
+	dep	github.com/rancher/wharfie	v0.7.1	h1:/4MPrr71I7aXESB0C5DVf7an4H1TYOYv1yx6vA6eKko=
+	dep	github.com/rancher/wrangler/v3	v3.7.0	h1:rB6GJpnc4Kz8lWuAH3wZwQPgJqPGOu43Aih6147uZB8=
+	dep	github.com/robfig/cron/v3	v3.0.1	h1:WdRxkvbJztn8LMz/QEvLN5sBU+xKpSqwwUO1Pjr4qDs=
+	dep	github.com/rogpeppe/go-internal	v1.16.0	h1:O9DK+vNMDVGLr2BeZqmpLeMjiMNkuXfcqntWbZV6S5g=
+	dep	github.com/rootless-containers/rootlesskit	v1.1.1	h1:F5psKWoWY9/VjZ3ifVcaosjvFZJOagX85U22M0/EQZE=
+	dep	github.com/rs/xid	v1.6.0	h1:fV591PaemRlL6JfRxGDEPl69wICngIQ3shQtzfy2gxU=
+	dep	github.com/russross/blackfriday/v2	v2.1.0	h1:JIOH55/0cWyOuilr9/qlrm0BSXldqnqwMsf35Ld67mk=
+	dep	github.com/shengdoushi/base58	v1.0.0	h1:tGe4o6TmdXFJWoI31VoSWvuaKxf0Px3gqa3sUWhAxBs=
+	dep	github.com/sirupsen/logrus	v1.10.2	h1:G2SED73/qrAu6YwbdxOD6peLkCBI3z7L+ykJFTXJBBo=
+	dep	github.com/smallstep/pkcs7	v0.2.1	h1:6Kfzr/QizdIuB6LSv8y1LJdZ3aPSfTNhTLqAx9CTLfA=
+	dep	github.com/soheilhy/cmux	v0.1.5	h1:jjzc5WVemNEDTLwv9tlmemhC73tI08BNOIGwBOo10Js=
+	dep	github.com/spaolacci/murmur3	v1.1.0	h1:7c1g84S4BPRrfL5Xrdp6fOJ206sU9y293DDHaoy0bLI=
+	dep	github.com/spegel-org/spegel	v0.8.3	h1:Ohu9JBn9IH9Y+MiJ88oJ8cyKAF82n1hasuEDTs+RUOs=
+	dep	github.com/spf13/cobra	v1.10.2
+	=>	github.com/spf13/cobra	v1.10.2	h1:DMTTonx5m65Ic0GOoRY2c16WCbHxOOw6xxezuLaBpcU=
+	
+	dep	github.com/spf13/pflag	v1.1.0
+	=>	github.com/spf13/pflag	v1.0.10	h1:4EBh2KAYBwaONj6b2Ye1GiHfwjqyROoF4RwYO+vPwFk=
+	
+	dep	github.com/stefanberger/go-pkcs11uri	v0.0.0-20230803200340-78284954bff6	h1:pnnLyeX7o/5aX8qUQ69P/mLojDqwda8hFOCBTmP/6hw=
+	dep	github.com/stretchr/objx	v0.8.0	h1:rm9oMkeprG/wHifkZP4EuDww9S0mvEaQ/p9cXTNT4cw=
+	dep	github.com/stretchr/testify	v1.12.1	h1:EuwCh5fleGS7H32xRwO3wRGT7DxrDhLAT6FF8MpWDWE=
+	dep	github.com/syndtr/goleveldb	v1.0.0	h1:fBdIW9lB4Iz0n9khmH8w27SJ3QEJ7+IgjPEwGSZiFdE=
+	dep	github.com/t4db/t4	v1.7.1	h1:PrMgrTaHIfvkUdFFcOP2N7BLGst0fDowvc4bz0kSLNA=
+	dep	github.com/tchap/go-patricia/v2	v2.3.3	h1:xfNEsODumaEcCcY3gI0hYPZ/PcpVv5ju6RMAhgwZDDc=
+	dep	github.com/tetratelabs/wazero	v1.11.0	h1:+gKemEuKCTevU4d7ZTzlsvgd1uaToIDtlQlmNbwqYhA=
+	dep	github.com/tidwall/btree	v1.8.2	h1:mTY5iM4UTh2e80TG7RHDQQmnAY3xGNQA/DbU0olkhkA=
+	dep	github.com/tinylib/msgp	v1.6.4	h1:mOwYbyYDLPj35mkA2BjjYejgJk9BuHxDdvRnb6v2ZcQ=
+	dep	github.com/tmc/grpc-websocket-proxy	v0.0.0-20220101234140-673ab2c3ae75	h1:6fotK7otjonDflCTK0BCfls4SPy3NcCVb5dqqmbRknE=
+	dep	github.com/urfave/cli/v2	v2.27.7	h1:bH59vdhbjLv3LAvIu6gd0usJHgoTTPhCFib8qqOwXYU=
+	dep	github.com/vbatts/tar-split	v0.12.2	h1:w/Y6tjxpeiFMR47yzZPlPj/FcPLpXbTUi/9H7d3CPa4=
+	dep	github.com/vishvananda/netlink	v1.3.2-0.20260505210927-99e979749d3e	h1:P2oj+7IBc6qc2Ie+Ie07RRKdShl+6PN6MW87OQaUOHA=
+	dep	github.com/vishvananda/netns	v0.0.5	h1:DfiHV+j8bA32MFM7bfEunvT8IAqQ/NzSJHtcmW5zdEY=
+	dep	github.com/whyrusleeping/go-keyspace	v0.0.0-20160322163242-5b898ac5add1	h1:EKhdznlJHPMoKr0XTrX+IlJs1LH3lyx2nfr1dOlZ79k=
+	dep	github.com/wlynxg/anet	v0.0.5	h1:J3VJGi1gvo0JwZ/P1/Yc/8p63SoW98B5dHkYDmpgvvU=
+	dep	github.com/x448/float16	v0.8.4	h1:qLwI1I70+NjRFUR3zs1JPUCgaCXSh3SW62uAKT1mSBM=
+	dep	github.com/xiang90/probing	v0.0.0-20221125231312-a49e3df8f510	h1:S2dVYn90KE98chqDkyE9Z4N61UnQd+KOfgp5Iu53llk=
+	dep	github.com/xlab/treeprint	v1.2.0	h1:HzHnuAF1plUN2zGlAFHbSQP2qJ0ZAD3XF5XD7OesXRQ=
+	dep	github.com/xrash/smetrics	v0.0.0-20240521201337-686a1a2994c1	h1:gEOO8jv9F4OT7lGCjxCBTO/36wtF6j2nSip77qHd4x4=
+	dep	github.com/yl2chen/cidranger	v1.0.2	h1:lbOWZVCG1tCRX4u24kuM1Tb4nHqWkDxwLdoS+SevawU=
+	dep	github.com/zeebo/xxh3	v1.1.0	h1:s7DLGDK45Dyfg7++yxI0khrfwq9661w9EN78eP/UZVs=
+	dep	go.etcd.io/bbolt	v1.5.0	h1:S7GAl7Fxv12yohbwFfIbQCGDWbQbtDGPET4P/bD4lxU=
+	dep	go.etcd.io/etcd/api/v3	v3.7.4
+	=>	github.com/k3s-io/etcd/api/v3	v3.7.4-k3s1	h1:8KFBSHNitutUTTwjtLHr3ODHmVzokxs/l+mSXAL2e8o=
+	
+	dep	go.etcd.io/etcd/client/pkg/v3	v3.7.4
+	=>	github.com/k3s-io/etcd/client/pkg/v3	v3.7.4-k3s1	h1:IoFkYeTUhwAIgkxLwD40coAyHRu4Ntjmvvb2UgpZ3V8=
+	
+	dep	go.etcd.io/etcd/client/v3	v3.7.4
+	=>	github.com/k3s-io/etcd/client/v3	v3.7.4-k3s1	h1:30piupGDp4xXK3H7CSeXR/lET3HxKxnGS/LDu/2RkuU=
+	
+	dep	go.etcd.io/etcd/etcdutl/v3	v3.7.1
+	=>	github.com/k3s-io/etcd/etcdutl/v3	v3.7.4-k3s1	h1:5Vg0H9D7C1hc/pbdJ+cC207mOGX9/HT71RiTh/qX59c=
+	
+	dep	go.etcd.io/etcd/pkg/v3	v3.7.4
+	=>	github.com/k3s-io/etcd/pkg/v3	v3.7.4-k3s1	h1:0FsC6zU2DBR730lJCYXs+f1yFxzDMHvZJcuWEI88UcA=
+	
+	dep	go.etcd.io/etcd/server/v3	v3.7.4
+	=>	github.com/k3s-io/etcd/server/v3	v3.7.4-k3s1	h1:JqAsy277LiQIDi2bpoC9raecM0OucP5paNkirrZdaBE=
+	
+	dep	go.etcd.io/raft/v3	v3.7.0	h1:BGzlwx07bLv8PW6OU5HObuz1y4hlPZUXA07pM1mPUh4=
+	dep	go.opentelemetry.io/auto/sdk	v1.2.2	h1:ErNn7NW2t1F9CFBLb9iyPMyLRbcEd07l5m/StCe9AEE=
+	dep	go.opentelemetry.io/contrib/instrumentation/github.com/emicklei/go-restful/otelrestful	v0.69.0
+	=>	go.opentelemetry.io/contrib/instrumentation/github.com/emicklei/go-restful/otelrestful	v0.69.0	h1:GwgkQ+Ucm8Bx9LRrrix54FPksT775nYDN+9M20SI3XU=
+	
+	dep	go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc	v0.72.0	h1:Tq+E65HaNbZTeqcLw6QUhsV+/EIWdkfUH2CQzcrlE5M=
+	dep	go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp	v0.72.0	h1:LxwW/9ctSCv+QkE/cLR7M91ZIkXNMqJtEMi1vCw9U8s=
+	dep	go.opentelemetry.io/otel	v1.47.0	h1:j7ALJ/zgkS7Z6aeJW09p8VC9804bC+PpeTfCD4XPnOM=
+	dep	go.opentelemetry.io/otel/exporters/otlp/otlptrace	v1.47.0	h1:julhjPeUH/q/7hinbSdDdqt5h7Zw9YWmRlWRhI0jd54=
+	dep	go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracegrpc	v1.47.0	h1:UFpxOpYPmMNUtOWhdb+nC1WELIgVf8z9higURrbzYU4=
+	dep	go.opentelemetry.io/otel/log	v1.47.0	h1:cOTS1CcLbSQeZKanGJ+0JpF/+t4PELi3O3bbl2lqCcI=
+	dep	go.opentelemetry.io/otel/metric	v1.47.0	h1:4PptaldXx3Eat1XjMZ68pPJEs5wrhlemctZE9a3UdWY=
+	dep	go.opentelemetry.io/otel/sdk	v1.47.0	h1:zWXEr4j2lFefG87TU6Yg8a7ngfohIKFZHKp0Hf5hC6I=
+	dep	go.opentelemetry.io/otel/trace	v1.47.0	h1:JOjX/Oci8K94QHddo+bbfya/Ai/nf6/dt9ZfrFNWSrM=
+	dep	go.opentelemetry.io/proto/otlp	v1.11.0	h1:5rrYs0Ykyj50sdU/JU0x8etU+LubXWb+gED6TbEdMIk=
+	dep	go.uber.org/dig	v1.19.0	h1:BACLhebsYdpQ7IROQ1AGPjrXcP5dF80U3gKoFzbaq/4=
+	dep	go.uber.org/fx	v1.24.0	h1:wE8mruvpg2kiiL1Vqd0CC+tr0/24XIB10Iwp2lLWzkg=
+	dep	go.uber.org/multierr	v1.11.0	h1:blXXJkSxSSfBVBlC76pxqeO+LN3aDfLQo+309xJstO0=
+	dep	go.uber.org/zap	v1.28.0	h1:IZzaP1Fv73/T/pBMLk4VutPl36uNC+OSUh3JLG3FIjo=
+	dep	go.yaml.in/yaml/v2	v2.4.5	h1:a5nxWvYi94DRl6QSLlTbLpVmutgx2qg8EVjnJtuFpwI=
+	dep	go.yaml.in/yaml/v3	v3.0.6	h1:zcDfvjXEqTQmpjniUBLc91xYJMB2c4QOFxEF/LCEckM=
+	dep	go.yaml.in/yaml/v4	v4.0.0	h1:/LG1pNO84Z4l603j/xMn69CcS5OYhMQ/f7l2LoQUGuw=
+	dep	golang.org/x/crypto	v0.59.0
+	=>	golang.org/x/crypto	v0.54.0	h1:YLIA59K4fiNzHzjnZt2tUJQjQtUWfWbeHBqKtk3eScw=
+	
+	dep	golang.org/x/exp	v0.0.0-20261120182113-8801fbdfac81	h1:12mHPhk+V4p4okSYZrUlpauhJ0/KM4Y4FUMnsjdyia0=
+	dep	golang.org/x/mod	v0.43.0	h1:MFuq5J6s35W9D3IjkwyWc9vHh0nENOrt5K8Iof4ofmg=
+	dep	golang.org/x/net	v0.63.0
+	=>	golang.org/x/net	v0.60.0	h1:79p50tfZlm0J9YfoDsSi639qSXNGVwEzOPLCxM2FsYU=
+	
+	dep	golang.org/x/oauth2	v0.38.0	h1:uW7XQbcu1eoiQS7uMJvLOjPMl04bTbmY1VeRPxvbspI=
+	dep	golang.org/x/sync	v0.25.0	h1:dJnifr0nMV8/SBnBvdo4eSGGnrc3O4FFx6IqvtLcmRs=
+	dep	golang.org/x/sys	v0.50.0
+	=>	golang.org/x/sys	v0.47.0	h1:o7XGOvZQCADBQQ4Y7VNq2dRWQR7JmOUW8Kxx4ZsNgWs=
+	
+	dep	golang.org/x/term	v0.48.0	h1:G6UU1eiSB8nl3DzeUGt7Mg+2SctI8tPS6Z5/mBt6cOk=
+	dep	golang.org/x/text	v0.44.0	h1:YItdp/mQNGnsmrgpcdA5yQ3bnRxCfo/Tj/iByGW9GGo=
+	dep	golang.org/x/time	v0.16.0	h1:vMb6ptszcQMkcwiRTAuNNU50gom6++Q/6gY2hDM6VDE=
+	dep	golang.org/x/tools	v0.53.0	h1:T3bIVp3zjHG9/aEiFk6BXxFh5/Vcbk7JA5hRq1cG8IU=
+	dep	golang.zx2c4.com/wireguard/wgctrl	v0.0.0-20241231184526-a9ab2273dd10	h1:3GDAcqdIg1ozBNLgPy4SLT84nfcBjr6rhGtXYtrkWLU=
+	dep	gonum.org/v1/gonum	v0.17.0	h1:VbpOemQlsSMrYmn7T2OUvQ4dqxQXU+ouZFQsZOx50z4=
+	dep	google.golang.org/genproto/googleapis/api	v0.0.0-20261110000943-09e21b237f2c	h1:ofk4SEqvpf6M5VWh88xRp42IYgdVOh7gffebnDj3OqU=
+	dep	google.golang.org/genproto/googleapis/rpc	v0.0.0-20261104224025-d1e00e9f33ab	h1:8sYjjefPfQ+FZEh1ZwBAqK/NifJVhOxut8nRh3SJzZM=
+	dep	google.golang.org/grpc	v1.85.0
+	=>	google.golang.org/grpc	v1.83.2	h1:EManeRomTObA0BU7I8vXgg/78uE5MJ9M8B39EX2WscU=
+	
+	dep	google.golang.org/protobuf	v1.36.12	h1:pJOKDDOyeXErUroCihFAd5LQuwXBSpVnKGrj5o/fwxc=
+	dep	gopkg.in/evanphx/json-patch.v4	v4.13.0	h1:czT3CmqEaQ1aanPc5SdlgQrrEIb8w/wwCvWWnfEbYzo=
+	dep	gopkg.in/go-jose/go-jose.v2	v2.6.3	h1:nt80fvSDlhKWQgSWyHyy5CfmlQr+asih51R8PTWNKKs=
+	dep	gopkg.in/inf.v0	v0.9.1	h1:73M5CoZyi3ZLMOyDlQh031Cx6N9NDJ2Vvfl76EDAgDc=
+	dep	gopkg.in/ini.v1	v1.67.3	h1:iM9Lhz5MRSGhHVGGwCuzG9KO8PoirCXj/m/qTmOJJQw=
+	dep	gopkg.in/natefinch/lumberjack.v2	v2.2.1	h1:bBRl1b0OH9s/DuPhuXpNl+VtCaJXFZ5/uEFST95x9zc=
+	dep	gopkg.in/yaml.v2	v2.4.0	h1:D8xgwECY7CYvx+Y2n4sBz93Jn9JRvxdiyyo8CTfuKaY=
+	dep	gopkg.in/yaml.v3	v3.0.1	h1:fxVm/GzAzEWqLHuvctI91KS9hhNmmWOoWu0XTYJS7CA=
+	dep	k8s.io/api	v0.37.4
+	=>	github.com/k3s-io/kubernetes/staging/src/k8s.io/api	v1.37.4-k3s1	h1:4wKL6xgZP3NBFIJ5jAPRPKr1ITkIPy/JKTeKKAUVPds=
+	
+	dep	k8s.io/apiextensions-apiserver	v0.36.0
+	=>	github.com/k3s-io/kubernetes/staging/src/k8s.io/apiextensions-apiserver	v1.37.4-k3s1	h1:TAW3DT+ADuRFfHZN6Lt1uUgx88YTg6Ymgl5Ec8GVzHM=
+	
+	dep	k8s.io/apimachinery	v0.37.4
+	=>	github.com/k3s-io/kubernetes/staging/src/k8s.io/apimachinery	v1.37.4-k3s1	h1:SF6siQEkfnAExuJlJb7neFBeZik6pXqDSpP5O3zHLcY=
+	
+	dep	k8s.io/apiserver	v0.37.4
+	=>	github.com/k3s-io/kubernetes/staging/src/k8s.io/apiserver	v1.37.4-k3s1	h1:zKEdulR7UHoq4Eb/SrJ5uuRmLyhPxbFAtYWS9MN8SpM=
+	
+	dep	k8s.io/cli-runtime	v0.37.4
+	=>	github.com/k3s-io/kubernetes/staging/src/k8s.io/cli-runtime	v1.37.4-k3s1	h1:u3Uk0X6w6/dM8Yir9PBG4yPI785Gq/ctxCnUM1uK3HQ=
+	
+	dep	k8s.io/client-go	v0.37.4
+	=>	github.com/k3s-io/kubernetes/staging/src/k8s.io/client-go	v1.37.4-k3s1	h1:MV6fsPI8w1bq5Tsb0erzUA6v71URuiY8XkZSVnnZqtw=
+	
+	dep	k8s.io/cloud-provider	v0.35.2
+	=>	github.com/k3s-io/kubernetes/staging/src/k8s.io/cloud-provider	v1.37.4-k3s1	h1:qbK7LRlAAx2Bv68pwSLm5h76R/cbkhDBzJzmX2OHhYw=
+	
+	dep	k8s.io/cluster-bootstrap	v0.35.2
+	=>	github.com/k3s-io/kubernetes/staging/src/k8s.io/cluster-bootstrap	v1.37.4-k3s1	h1:SMqxuZLIF9UHt0MEf5o/X8fYP/pPZ96AinIojSWwEEg=
+	
+	dep	k8s.io/component-base	v0.37.4
+	=>	github.com/k3s-io/kubernetes/staging/src/k8s.io/component-base	v1.37.4-k3s1	h1:qUizii3yY3E+JHK8l/i6bshiSDq2l/XSvPaV4hfjcy0=
+	
+	dep	k8s.io/component-helpers	v0.36.1
+	=>	github.com/k3s-io/kubernetes/staging/src/k8s.io/component-helpers	v1.37.4-k3s1	h1:f5EwThdiWmktRft9euJDWLqLx/FvMQl85HeaDnpg96M=
+	
+	dep	k8s.io/controller-manager	v0.35.8
+	=>	github.com/k3s-io/kubernetes/staging/src/k8s.io/controller-manager	v1.37.4-k3s1	h1:LP02KdL5CLT0g/h8u+5RKmRRTwiHBmLjLQxoz6AyUpI=
+	
+	dep	k8s.io/cri-api	v0.37.4
+	=>	github.com/k3s-io/kubernetes/staging/src/k8s.io/cri-api	v1.37.4-k3s1	h1:T90uz0FLK/LCRfZhkeoE8u9P1cMNNfDMo9Iozv/tFAo=
+	
+	dep	k8s.io/cri-client	v0.37.4
+	=>	github.com/k3s-io/kubernetes/staging/src/k8s.io/cri-client	v1.37.4-k3s1	h1:ynS/8bmwT8h1u4zkaiwWDS+EbBEO/yxA3KxHPPTwTzc=
+	
+	dep	k8s.io/cri-streaming	v0.37.3
+	=>	github.com/k3s-io/kubernetes/staging/src/k8s.io/cri-streaming	v1.37.4-k3s1	h1:yVFOWPLaGRb2Qeozx+WhnrYn/WdK0dF9x9K7eUvJhx0=
+	
+	dep	k8s.io/csi-translation-lib	v0.0.0
+	=>	github.com/k3s-io/kubernetes/staging/src/k8s.io/csi-translation-lib	v1.37.4-k3s1	h1:glIl7C+XAyyzbbXDaVbMrjbR6X11j7p7roDysaR/6M4=
+	
+	dep	k8s.io/dynamic-resource-allocation	v0.0.0
+	=>	github.com/k3s-io/kubernetes/staging/src/k8s.io/dynamic-resource-allocation	v1.37.4-k3s1	h1:c9x/E3cx+/KC0BEqIXyOwhyx3rssKmk86PCaiwOpUzk=
+	
+	dep	k8s.io/endpointslice	v0.0.0
+	=>	github.com/k3s-io/kubernetes/staging/src/k8s.io/endpointslice	v1.37.4-k3s1	h1:sETGUUdyqj++OZ1uF6Os9hEdXAOz+T6nc4DKiXdzdrY=
+	
+	dep	k8s.io/externaljwt	v1.32.0
+	=>	github.com/k3s-io/kubernetes/staging/src/k8s.io/externaljwt	v1.37.4-k3s1	h1:laCNnTuY1Dr8kmR7Fmleizi5Szxtm4vQjZYLWwcTj9I=
+	
+	dep	k8s.io/klog/v2	v2.140.0
+	=>	github.com/k3s-io/klog/v2	v2.140.0-k3s1	h1:Z6S9oqaxcKtLaTcQNgWsaZNE5a+qJmCrTI+Lahor4X8=
+	
+	dep	k8s.io/kms	v0.34.5
+	=>	github.com/k3s-io/kubernetes/staging/src/k8s.io/kms	v1.37.4-k3s1	h1:Qxr8V6kQOUeIBWcF/4Aj888T1io4B9W73zHWNJYasYo=
+	
+	dep	k8s.io/kube-aggregator	v0.36.0
+	=>	github.com/k3s-io/kubernetes/staging/src/k8s.io/kube-aggregator	v1.37.4-k3s1	h1:i0xe8DfGftZFv/c7Gn8kVtsqqW3EsMmH4XLy+VmX0wg=
+	
+	dep	k8s.io/kube-controller-manager	v0.0.0
+	=>	github.com/k3s-io/kubernetes/staging/src/k8s.io/kube-controller-manager	v1.37.4-k3s1	h1:Q2DO1c8w9TTRTPyMdnHkK5vYYoBrOo4wvQgkVRW3f0U=
+	
+	dep	k8s.io/kube-openapi	v0.0.0-20260721132016-d427ff9ee9ad
+	=>	k8s.io/kube-openapi	v0.0.0-20260721132016-d427ff9ee9ad	h1:oXImqH8mQNk7PmvzKhmN3ddJoY6OnyM225MXwGHPm0A=
+	
+	dep	k8s.io/kube-proxy	v0.35.2
+	=>	github.com/k3s-io/kubernetes/staging/src/k8s.io/kube-proxy	v1.37.4-k3s1	h1:K66SLdM7bPA2imdiqIq+lpxpD9L8lzOhvkNxwwYI6Cw=
+	
+	dep	k8s.io/kube-scheduler	v0.0.0
+	=>	github.com/k3s-io/kubernetes/staging/src/k8s.io/kube-scheduler	v1.37.4-k3s1	h1:pmEPZHNh8NV066RcvVFfKHqPvU65i3WMrJus526QHFM=
+	
+	dep	k8s.io/kubectl	v0.37.4
+	=>	github.com/k3s-io/kubernetes/staging/src/k8s.io/kubectl	v1.37.4-k3s1	h1:tYEI4wH5uTV34nH4lFiJVnWFXDwKUAPUJiqz0wKaFn0=
+	
+	dep	k8s.io/kubelet	v0.37.4
+	=>	github.com/k3s-io/kubernetes/staging/src/k8s.io/kubelet	v1.37.4-k3s1	h1:XfgyfVsUl8H3hNW+ANZhCWNuPSGQSCN8CrOqGjKFh9Q=
+	
+	dep	k8s.io/kubernetes	v1.37.4
+	=>	github.com/k3s-io/kubernetes	v1.37.4-k3s1	h1:aUcNO+hpBX4wX/COT2eozSVTIcVVIbzCsjJ9l6DWAaI=
+	
+	dep	k8s.io/metrics	v0.0.0
+	=>	github.com/k3s-io/kubernetes/staging/src/k8s.io/metrics	v1.37.4-k3s1	h1:HDf9bgQ85zWG+y40swVNqcKeZv+U7bg79F3gWeaY320=
+	
+	dep	k8s.io/mount-utils	v0.35.0
+	=>	github.com/k3s-io/kubernetes/staging/src/k8s.io/mount-utils	v1.37.4-k3s1	h1:Xf9g4Fq7KC+0MGBYLa6Wa0m3P51dssWfj42k4y/qv9w=
+	
+	dep	k8s.io/pod-security-admission	v0.0.0
+	=>	github.com/k3s-io/kubernetes/staging/src/k8s.io/pod-security-admission	v1.37.4-k3s1	h1:CDqxiEBBZcRMB/P+ypRtb9Dq3hJ2ff06bi+HBcCdijI=
+	
+	dep	k8s.io/streaming	v0.37.3
+	=>	github.com/k3s-io/kubernetes/staging/src/k8s.io/streaming	v1.37.4-k3s1	h1:I7fjS8p/fKt9k4IueaRAS+HIQe0U4fbRH+qQjBB8lP8=
+	
+	dep	k8s.io/utils	v0.0.0-20261023123148-ca04ba58ecab	h1:pjQrNLaF//ytZtWwCAHtW+pqwSKjtWDqzA8+TCX37RI=
+	dep	lukechampine.com/blake3	v1.5.1	h1:ITRyxe0LlLZcPUWOZ3Taz8mbug/ptn7jbbeeij5ZiPo=
+	dep	sigs.k8s.io/apiserver-network-proxy/konnectivity-client	v0.36.0	h1:/YpDJ4vReG7ZmzSpBGxduXgywWkJU9zHubgJG03MT+Y=
+	dep	sigs.k8s.io/cri-tools	v0.35.1
+	=>	github.com/k3s-io/cri-tools	v1.37.0-k3s1	h1:68xKL47CpumcRIbRiWPbb6K0cssfJzaxzwB32l3gqSo=
+	
+	dep	sigs.k8s.io/json	v0.0.0-20260909141634-11ed52e25bc5	h1:k9jo7ED/fsfOcz3L1P20P5tjTNtsdQNwMOG2aKzHrl8=
+	dep	sigs.k8s.io/knftables	v0.0.22	h1:RMbBSxQb4t730I6m492NDzWTOaActPpF9OCACQmF9bE=
+	dep	sigs.k8s.io/kustomize/api	v0.21.1	h1:lzqbzvz2CSvsjIUZUBNFKtIMsEw7hVLJp0JeSIVmuJs=
+	dep	sigs.k8s.io/kustomize/kustomize/v5	v5.8.1	h1:Pgsg5psubpVEy7Nf6S89PARg5VmmWUC1l9dC6Dl4PG0=
+	dep	sigs.k8s.io/kustomize/kyaml	v0.21.1	h1:IVlbmhC076nf6foyL6Taw4BkrLuEsXUXNpsE+ScX7fI=
+	dep	sigs.k8s.io/randfill	v1.0.0	h1:JfjMILfT8A6RbawdsK2JXGBR5AQVfd+9TbzrlneTyrU=
+	dep	sigs.k8s.io/structured-merge-diff/v6	v6.4.2	h1:qdOxHwrl2Kaag1aQEarlYcOA9vSyGCp3CIki3aW8c4Q=
+	dep	sigs.k8s.io/yaml	v1.6.0	h1:G8fkbMSAFqgEFgh4b1wmtzDnioxFCUgTZhlbj5P9QYs=
+	dep	tags.cncf.io/container-device-interface	v1.1.0	h1:RnxNhxF1JOu6CJUVpetTYvrXHdxw9j9jFYgZpI+anSY=
+	dep	tags.cncf.io/container-device-interface/specs-go	v1.1.0	h1:QRZVeAceQM+zTZe12eyfuJuuzp524EKYwhmvLd+h+yQ=
+	build	-buildmode=pie
+	build	-compiler=gc
+	build	-ldflags="-X github.com/k3s-io/k3s/pkg/version.Version=v1.37.4+k3s1 -X github.com/k3s-io/k3s/pkg/version.GitCommit=75430119 -X k8s.io/client-go/pkg/version.gitVersion=v1.37.4+k3s1 -X k8s.io/client-go/pkg/version.gitCommit=7543011913203918f19d4049d8cc58ab42d67605 -X k8s.io/client-go/pkg/version.gitTreeState=clean -X k8s.io/client-go/pkg/version.buildDate=2026-12-10T20:42:59Z -X k8s.io/component-base/version.gitVersion=v1.37.4+k3s1 -X k8s.io/component-base/version.gitCommit=7543011913203918f19d4049d8cc58ab42d67605 -X k8s.io/component-base/version.gitTreeState=clean -X k8s.io/component-base/version.buildDate=2026-12-10T20:42:59Z -X sigs.k8s.io/cri-tools/pkg/version.Version=v1.37.0-k3s1 -X github.com/containerd/containerd/v2/version.Version=v2.3.8-k3s1 -X github.com/containerd/containerd/v2/version.Package=github.com/k3s-io/containerd/v2 -X github.com/cloudnativelabs/kube-router/v2/pkg/version.Version=v2.12.1-k3s1 -X github.com/cloudnativelabs/kube-router/v2/pkg/version.BuildDate=2026-12-10T20:42:59Z -X go.etcd.io/etcd/api/v3/version.GitSHA=HEAD -X github.com/k3s-io/helm-controller/pkg/controllers/chart.DefaultJobImage=rancher/klipper-helm:v0.14.2-build20261207"
+	build	-tags=ctrd,netcgo,osusergo,urfave_cli_no_docs,sqlite_unlock_notify,sqlite_vtable,sqlite_stat4,sqlite_preupdate_hook,sqlite_math_functions,sqlite_dbstat,sqlite_column_metadata,no_cri_dockerd
+	build	CGO_ENABLED=1
+	build	CGO_CFLAGS="-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -DSQLITE_DEFAULT_MEMSTATUS=0 -DSQLITE_DISABLE_INTRINSIC -DSQLITE_ENABLE_COLUMN_METADATA -DSQLITE_ENABLE_DBPAGE_VTAB -DSQLITE_ENABLE_DBSTAT_VTAB -DSQLITE_ENABLE_MATH_FUNCTIONS -DSQLITE_ENABLE_MEMORY_MANAGEMENT -DSQLITE_ENABLE_OFFSET_SQL_FUNC -DSQLITE_ENABLE_PREUPDATE_HOOK -DSQLITE_ENABLE_RBU -DSQLITE_ENABLE_RTREE -DSQLITE_ENABLE_SESSION -DSQLITE_ENABLE_SNAPSHOT -DSQLITE_ENABLE_STAT4 -DSQLITE_ENABLE_UNLOCK_NOTIFY -DSQLITE_LIKE_DOESNT_MATCH_BLOBS -DSQLITE_THREADSAFE=1 -DSQLITE_WITHOUT_ZONEMALLOC"
+	build	CGO_CPPFLAGS=
+	build	CGO_CXXFLAGS="-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections"
+	build	CGO_LDFLAGS="-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections"
+	build	GOARCH=amd64
+	build	GOOS=linux
+	build	GOAMD64=v3
