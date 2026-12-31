@@ -59,6 +59,13 @@
 //! the seal is atomos Setup's, made once at installation, and no secret is
 //! handed from one unit to another.
 //!
+//! Nothing of the vault starts in atomos Setup, which runs no keyring and no
+//! vault (decision 0260 point 4): the keyring's, the gates' and the device
+//! vault's units, the early unit and the serial line's agent's watch are
+//! each kept out by their own condition, as the units of a pool are --
+//! those pull them into Setup's start, and a unit pulled in runs unless it
+//! is skipped itself.
+//!
 //! Each written through the unit module, under the baseline every unit of
 //! atomos's carries (§12).
 
@@ -353,6 +360,19 @@ const WALL_AGENT: &str = "systemd-ask-password-wall.service";
 /// the first pool -- `early` -- is encrypted; and the serial line's password
 /// agent, where a person types the passphrase -- in the layout `keyboard`,
 /// which the question names.
+///
+/// None of the vault's own units starts in atomos Setup, which runs no
+/// keyring and no vault (decision 0260 point 4), nor the early unit, a unit
+/// of the pool's (Q-370): each is kept out by its own condition
+/// ([`systemd::outside_setup`]). The conditions of the units that pull them
+/// in would not keep them out: an encrypted pool's early key unit, which
+/// Setup's local filesystems pull in, requires the early unit, and its key
+/// unit the vault's gate, which wants the keyring -- the early unit bound to
+/// the keyring where it hands the unlock key on --; and systemd starts what
+/// a unit requires, wants or is bound to whether or not that unit's own
+/// condition then skips it (systemd.unit(5), Conditions). The early unit
+/// would find no seal it opens there and halt Setup, the gate fail, and
+/// with it every unit that requires it.
 fn services(
     way: Unlock,
     device_vault: Option<&str>,
@@ -368,6 +388,9 @@ fn services(
         services.extend([record(pool), kept()]);
     }
     services.extend(early.map(|pool| early_key(way, pool, keyboard)));
+    for service in &mut services {
+        service.conditions.push(systemd::outside_setup());
+    }
     if way == Unlock::Passphrase {
         services.push(serial_agent());
     }
@@ -781,8 +804,12 @@ fn early_key(way: Unlock, pool: &str, keyboard: &str) -> Service {
             .trim_start_matches("/run/")
             .to_owned(),
     ];
-    // Started only where the pool it is for is there: a pool that is not
-    // asks nobody for a passphrase, nor holds a key for nothing.
+    // Started only where the pool it is for is imported: a pool that is not
+    // asks nobody for a passphrase, nor holds a key for nothing. That holds
+    // it back only where the import failed; an import skipped by its
+    // condition, in atomos Setup, counts as started (systemd.unit(5),
+    // Conditions), so the early unit is kept out of Setup by a condition of
+    // its own ([`services`]).
     let imported = import_unit(pool);
     let mut service = holding(program, way).in_layer(Layer::Storage);
     service.after.push(imported.clone());
@@ -836,7 +863,8 @@ fn serial_agent() -> Service {
 /// The conditions are the path unit's: a service skipped by its own would
 /// leave the question there, and the path unit starting it again at once.
 /// A question answered on the console is taken back, and the agent stops
-/// asking for it.
+/// asking for it. Never in atomos Setup, where the keyring that wants it is
+/// skipped ([`services`]) and nothing of the vault asks.
 fn serial_watch() -> Watch<'static> {
     Watch {
         service: SERIAL_AGENT,
@@ -846,6 +874,7 @@ fn serial_watch() -> Watch<'static> {
         conditions: &[
             ("ConditionKernelCommandLine", "!console=ttyS0"),
             ("ConditionPathExists", "/dev/ttyS0"),
+            systemd::OUTSIDE_SETUP,
         ],
         wanted_by: KEYRING_UNIT,
     }
@@ -866,7 +895,9 @@ mod tests {
 
     use atomos_config::accounts::MACHINE_PIDS;
     use atomos_config::schema::Config;
-    use atomos_config::schema::vault::{KEPT_UNIT, OPENED_UNIT, RECORD_UNIT, Unlock};
+    use atomos_config::schema::vault::{
+        EARLY_UNIT, KEPT_UNIT, KEYRING_UNIT, OPENED_UNIT, RECORD_UNIT, Unlock,
+    };
     use atomos_modulekit::build::Build;
     use atomos_modulekit::effects::{Place, Places};
     use atomos_modulekit::material::Generated;
@@ -1891,6 +1922,50 @@ mod tests {
         assert!(!handed.exists(&format!("{UNITS}/{agent}")));
         assert!(!handed.exists(&format!("{UNITS}/{watcher}")));
         assert!(!handed.exists(&link));
+    }
+
+    /// Requirement: decision 0260 point 4 -- atomos Setup runs no keyring
+    /// and no vault, nor anything of a pool's (Q-370); an encrypted pool's
+    /// units, which Setup's local filesystems pull in, require the early
+    /// unit and the vault's gate, which wants the keyring, and a unit pulled
+    /// in runs unless its own condition skips it (systemd.unit(5),
+    /// Conditions): the early unit halted Setup's start (encryptmeasure,
+    /// run C2). Technique: equivalence partitioning over the ways a vault
+    /// opens at boot, the device vault kept and the first pool encrypted.
+    /// Oracle:
+    /// the parameter `atomos-init` admits as the last of Setup's kernel
+    /// line (decision 0260 point 3), negated as systemd.unit(5)'s
+    /// `ConditionKernelCommandLine=` reads an assignment after a `!`.
+    #[test]
+    fn nothing_of_the_vault_starts_in_atomos_setup() {
+        let (key, value) = atomos_init::boot::SETUP_PARAMETER;
+        let skipped = format!("ConditionKernelCommandLine=!{key}={value}");
+        for way in AT_BOOT {
+            let image = installed(way, true, Some("data"));
+            for file in [
+                KEYRING_UNIT,
+                OPENED_UNIT,
+                RECORD_UNIT,
+                KEPT_UNIT,
+                EARLY_UNIT,
+            ] {
+                let unit = unit(&image, file);
+                assert!(holds(&unit, &skipped), "{way:?}, {file}:\n{unit}");
+            }
+        }
+        // The serial line's agent's watch, which the keyring wants, where a
+        // person types the passphrase: its own conditions kept beside it.
+        let path = unit(
+            &installed(Unlock::Passphrase, false, None),
+            "atomos-ask-password-serial.path",
+        );
+        for wanted in [
+            "ConditionKernelCommandLine=!console=ttyS0",
+            "ConditionPathExists=/dev/ttyS0",
+            skipped.as_str(),
+        ] {
+            assert!(holds(&path, wanted), "{wanted:?} in:\n{path}");
+        }
     }
 
     /// Verifies: REQ-VAULT-352. Technique: partition. Oracle: specification.
