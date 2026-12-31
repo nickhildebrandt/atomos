@@ -96,11 +96,6 @@ pub(crate) const NEVER_TAKEN: &str = "19700101T000000Z";
 /// asked, as the marker each took with its data says.
 const MOMENT_CLAIM: &str = "backup:moment/data";
 
-/// What systemd says, as `MESSAGE_ID`, of a unit whose start job ended
-/// done: `SD_MESSAGE_UNIT_STARTED` of `sd-messages.h`, which a unit skipped
-/// for its condition is not said with.
-const UNIT_STARTED: &str = "39f53479d3a045ac8e11786248231fbf";
-
 /// What the witness says as the backup takes it.
 pub(crate) const BACKED_UP_WITNESS: &str = "as the backup took it";
 
@@ -496,16 +491,6 @@ pub(crate) struct Condition {
     pub(crate) checked: bool,
     /// Whether it held: the check's mark was there.
     pub(crate) held: bool,
-}
-
-/// A start job of one of the order's units that ended done, as systemd
-/// says it ([`started_jobs`]).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct StartJob {
-    /// The unit.
-    pub(crate) unit: String,
-    /// When, by the start's monotonic clock.
-    pub(crate) at: u64,
 }
 
 impl Site {
@@ -1054,18 +1039,6 @@ impl Site {
         said.trim() == "verified"
     }
 
-    /// The journal of the order's units -- its fetch, its check and the
-    /// restart -- of the start `boot` (`0` this one, `-1` the one before),
-    /// as JSON, an entry a line: what the test reads their order from.
-    pub(crate) fn order_journal(&self, boot: i32) -> String {
-        self.root(&format!(
-            "journalctl -b {boot} -q --no-pager -o json -u {} -u {} -u {}",
-            order_fetch_unit(POOL),
-            order_check_unit(POOL),
-            order_restart_unit(POOL)
-        ))
-    }
-
     /// The errors `unit` said in this start, its own lines alone.
     pub(crate) fn refused(&self, unit: &str) -> String {
         self.said(unit, "err")
@@ -1185,24 +1158,62 @@ impl Stop {
     }
 }
 
-/// The start jobs of the order's units that ended done in `journal`
-/// ([`Site::order_journal`]), as systemd says one did ([`UNIT_STARTED`]),
-/// in the order they ended: never a unit skipped for its condition, nor a
-/// stop as the machine shuts down.
-pub(crate) fn started_jobs(journal: &str) -> Vec<StartJob> {
-    journal
-        .lines()
-        .filter_map(|line| atomos_json::from_str::<atomos_json::Value>(line).ok())
-        .filter_map(|entry| {
-            let field = |name: &str| entry.get(name).and_then(atomos_json::Value::as_str);
-            (field("MESSAGE_ID")? == UNIT_STARTED
-                && field("JOB_TYPE")? == "start"
-                && field("JOB_RESULT")? == "done")
-                .then_some(())?;
-            Some(StartJob {
-                unit: field("UNIT")?.to_owned(),
-                at: field("__MONOTONIC_TIMESTAMP")?.parse().ok()?,
-            })
-        })
-        .collect()
+/// Where `said` -- what a machine said on its console ([`Site::published`])
+/// -- first says systemd finished starting `unit`: the unit's own line,
+/// `systemd[1]: Finished <unit> - <its description>.`, its place in the
+/// transcript, which holds systemd's lines in the order it said them. None
+/// where it never said it: a unit skipped for its condition, or one that
+/// never ended. Read from the console, never from the journal of the start
+/// before, which a prompt restart may cut before journald wrote its last
+/// seconds (the red of 2026-12-31 on 98eda24223a: the order's three units
+/// finished on the console, and the journal of that start held none).
+pub(crate) fn finished_at(said: &str, unit: &str) -> Option<usize> {
+    said.find(&format!("systemd[1]: Finished {unit} - "))
+}
+
+/// The console of the red of 2026-12-31 on 98eda24223a, around the start
+/// that carried out the order: the fetch, the check and the restart
+/// finished, one after the other, a kernel line run into one of systemd's
+/// and systemd-shutdown's said before the restart's own last line.
+const ORDER_FINISHED: &str = "\
+    [   16.549029] systemd[1]: Starting atomos-restore-order-fetch-data.service - \
+    Fetch what the pool data's restore order asks for from the hub...\n\
+    [   16.590193] systemd[1]: atomos-restore-order-fetch-data.service: \
+    Deactivated successfully.\n\
+    [   16.592460] systemd[1]: Finished atomos-restore-order-fetch-data.service - \
+    Fetch what the pool data's restore order asks for from the hub.\n\
+    [   16.595722] systemd[1]: Starting atomos-restore-order-check-data.service - \
+    Check what the pool data's restore order fetched, and mark it for it...\n\
+    [   16.599200] systemd[1]: Finished atomos-restore-order-check-data.service - \
+    Check what the pool data's restore order fetched, and mark it for it.\n\
+    [   16.606212] systemd[1]: atomos-restore-order-restart-data.service: \
+    Deactivated successfully.[   17.058742] watchdog: watchdog0: watchdog did not \
+    stop!\n\
+    [   17.066399] systemd-shutdown[1]: Using hardware watchdog 'iTCO_wdt', \
+    version 2, device /dev/watchdog0\n\
+    \n\
+    [   16.625615] systemd[1]: Finished atomos-restore-order-restart-data.service \
+    - Start the machine again to put the pool data's checked backups in place.\n";
+
+/// Technique: example -- the console of a run whose journal lost the start
+/// before's last seconds. Oracle: that console, read by eye: fetched, then
+/// checked, then restarted; and a unit it never says finished is none.
+#[test]
+fn the_order_s_units_are_read_finished_in_the_order_the_console_said_them() {
+    let at = |unit: String| finished_at(ORDER_FINISHED, &unit);
+    let (fetched, checked, restarted) = (
+        at(order_fetch_unit(POOL)).expect("the fetch finished"),
+        at(order_check_unit(POOL)).expect("the check finished"),
+        at(order_restart_unit(POOL)).expect("the restart finished"),
+    );
+    assert!(fetched < checked && checked < restarted);
+    // Starting, or deactivated, is not finished.
+    assert_eq!(at(restore_unit(POOL)), None);
+    assert_eq!(
+        finished_at(
+            &ORDER_FINISHED.replace(": Finished atomos-restore-order-check", ": Started x"),
+            &order_check_unit(POOL)
+        ),
+        None
+    );
 }

@@ -26,11 +26,12 @@ use atomos_testkit::qemu::workspace;
 use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::atomos_test::{atomos_test_told, broken_because, held_when_first_told};
+use crate::acceptance::booted::tail;
 use crate::acceptance::entries;
 use crate::acceptance::projects::{BACKED_UP, with_its_vault};
 use crate::acceptance::restored::{
     BACKED_UP_WITNESS, CHANGED_WITNESS, Condition, FILES, NEVER_TAKEN, POOL, Site, Stop,
-    started_jobs,
+    finished_at,
 };
 use crate::acceptance::slots::starting;
 use crate::acceptance::stop_ends::{Ended, UnitStop};
@@ -229,19 +230,25 @@ fn a_published_restore_order_puts_the_backup_in_place_across_two_starts_and_its_
         "started more often than the order's one restart:\n{said}"
     );
     // The start before: the fetch and the check started and ended, and only
-    // then the restart, as systemd says each start job ended.
-    let journal = site.order_journal(-1);
-    let started = started_jobs(&journal);
+    // then the restart, as systemd said each unit finished on the console
+    // ([`finished_at`]) -- its first start of the order's version, the
+    // second's fetch and check finding no order any more.
     let done = |unit: &str| {
-        started.iter().find(|job| job.unit == unit).map_or_else(
-            || panic!("{unit} was not started in the start before:\n{journal}"),
-            |job| job.at,
-        )
+        finished_at(&said, unit).unwrap_or_else(|| {
+            panic!(
+                "{unit} did not finish in the start before:\n{}",
+                tail(&said)
+            )
+        })
     };
     let fetched = done(&order_fetch_unit(POOL));
     let checked = done(&order_check_unit(POOL));
     let restarted = done(&order_restart_unit(POOL));
-    assert!(fetched < checked && checked < restarted, "{started:?}");
+    assert!(
+        fetched < checked && checked < restarted,
+        "fetched at {fetched}, checked at {checked}, restarted at {restarted} of:\n{}",
+        tail(&said)
+    );
     // This start: nothing marked any more, nothing restarts again.
     assert_eq!(site.restart_condition(), NOTHING_MARKED);
     // The restart came by the check's word, through its path unit, and by
