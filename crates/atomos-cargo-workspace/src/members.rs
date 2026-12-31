@@ -27,7 +27,12 @@
 //! every crate from `[workspace.dependencies]`, and a member is named by
 //! `members` (§5d rule 2). A member found anew changes the lock, which a
 //! build script reading this watches, so it is read again.
+//!
+//! The members are found on a disk ([`found`]) or in any other listing of
+//! a tree's directories ([`found_in`]): the repository's move reads the
+//! members of a tree it holds in memory by the same rules.
 
+use std::ffi::OsString;
 use std::path::{Component, Path, PathBuf};
 
 use atomos_cargo::Unread;
@@ -58,6 +63,57 @@ pub enum Error {
     },
 }
 
+/// A tree's directories as the members are found in them: its root, which
+/// every path from it is joined to, and what lies at a path so joined.
+pub trait Listing {
+    /// The directory every path is joined to.
+    fn root(&self) -> &Path;
+    /// The names in the directory `directory`, in their bytes' order; none
+    /// where it is no directory.
+    ///
+    /// # Errors
+    ///
+    /// [`Unread`] where the directory cannot be read.
+    fn names(&self, directory: &Path) -> Result<Vec<OsString>, Unread>;
+    /// Whether `path` is a directory.
+    fn is_directory(&self, path: &Path) -> bool;
+    /// Whether `path` is a file.
+    fn is_file(&self, path: &Path) -> bool;
+}
+
+/// The directories of the disk beneath a root.
+struct OnDisk<'a>(&'a Path);
+
+impl Listing for OnDisk<'_> {
+    fn root(&self) -> &Path {
+        self.0
+    }
+
+    fn names(&self, directory: &Path) -> Result<Vec<OsString>, Unread> {
+        if !directory.is_dir() {
+            return Ok(Vec::new());
+        }
+        let unread = |source| Unread {
+            path: directory.to_owned(),
+            source,
+        };
+        let mut names = Vec::new();
+        for entry in std::fs::read_dir(directory).map_err(unread)? {
+            names.push(entry.map_err(unread)?.file_name());
+        }
+        names.sort();
+        Ok(names)
+    }
+
+    fn is_directory(&self, path: &Path) -> bool {
+        path.is_dir()
+    }
+
+    fn is_file(&self, path: &Path) -> bool {
+        path.is_file()
+    }
+}
+
 /// The members of the workspace at `root` whose manifest is `manifest`,
 /// each its directory from `root`, in Cargo's order.
 ///
@@ -67,6 +123,18 @@ pub enum Error {
 /// for a directory a pattern reads that cannot be read, and
 /// [`Error::Unmanifested`] for a member that holds no manifest.
 pub fn found(root: &Path, manifest: &Manifest) -> Result<Vec<PathBuf>, Error> {
+    found_in(&OnDisk(root), manifest)
+}
+
+/// The members of the workspace whose directories `listing` lists and
+/// whose manifest is `manifest`, each its directory from the listing's
+/// root, in Cargo's order: [`found`] of any tree.
+///
+/// # Errors
+///
+/// As [`found`]'s.
+pub fn found_in(listing: &dyn Listing, manifest: &Manifest) -> Result<Vec<PathBuf>, Error> {
+    let root = listing.root();
     // Cargo's `is_excluded`: the member's manifest beneath the path as
     // written, joined to the root.
     let beneath = |paths: &[String], manifest: &Path| {
@@ -76,13 +144,13 @@ pub fn found(root: &Path, manifest: &Manifest) -> Result<Vec<PathBuf>, Error> {
     };
     let mut members: Vec<PathBuf> = Vec::new();
     for member in &manifest.members {
-        let matched = expanded(root, Path::new(member), member)?;
+        let matched = expanded(listing, Path::new(member), member)?;
         let taken = if matched.is_empty() {
             vec![plain(Path::new(member))]
         } else {
             matched
                 .into_iter()
-                .filter(|path| root.join(path).is_dir())
+                .filter(|path| listing.is_directory(&root.join(path)))
                 .map(|path| plain(&path))
                 .collect()
         };
@@ -93,7 +161,7 @@ pub fn found(root: &Path, manifest: &Manifest) -> Result<Vec<PathBuf>, Error> {
             if outside || members.contains(&path) {
                 continue;
             }
-            if !manifest_path.is_file() {
+            if !listing.is_file(&manifest_path) {
                 return Err(Error::Unmanifested {
                     member: member.clone(),
                     path,
@@ -123,7 +191,8 @@ fn plain(path: &Path) -> PathBuf {
 
 /// Every path from `root` that `pattern` -- the entry `member` -- finds,
 /// in the order Cargo takes them.
-fn expanded(root: &Path, pattern: &Path, member: &str) -> Result<Vec<PathBuf>, Error> {
+fn expanded(listing: &dyn Listing, pattern: &Path, member: &str) -> Result<Vec<PathBuf>, Error> {
+    let root = listing.root();
     let refused = |why| Error::Pattern {
         member: member.to_owned(),
         why,
@@ -141,7 +210,7 @@ fn expanded(root: &Path, pattern: &Path, member: &str) -> Result<Vec<PathBuf>, E
                 if !last {
                     beneath.push(path.clone());
                 }
-                beneath.extend(directories(root, path)?);
+                beneath.extend(directories(listing, path)?);
             }
             beneath
         } else if name.contains("**") {
@@ -150,7 +219,7 @@ fn expanded(root: &Path, pattern: &Path, member: &str) -> Result<Vec<PathBuf>, E
             let parts = parts(&name).ok_or_else(|| refused("a `[` is never closed"))?;
             let mut matched = Vec::new();
             for path in &found {
-                for entry in entries(root, path)? {
+                for entry in listing.names(&root.join(path))? {
                     if matches(&parts, &entry.to_string_lossy()) {
                         matched.push(path.join(entry));
                     }
@@ -165,38 +234,23 @@ fn expanded(root: &Path, pattern: &Path, member: &str) -> Result<Vec<PathBuf>, E
         };
         found = next;
     }
-    found.retain(|path| root.join(path).exists());
+    found.retain(|path| {
+        let path = root.join(path);
+        listing.is_directory(&path) || listing.is_file(&path)
+    });
     found.sort();
     found.dedup();
     Ok(found)
 }
 
-/// The names in the directory `path` from `root`, in their bytes' order;
-/// none where it is no directory.
-fn entries(root: &Path, path: &Path) -> Result<Vec<std::ffi::OsString>, Error> {
-    let directory = root.join(path);
-    if !directory.is_dir() {
-        return Ok(Vec::new());
-    }
-    let unread = |source| Unread {
-        path: directory.clone(),
-        source,
-    };
-    let mut names = Vec::new();
-    for entry in std::fs::read_dir(&directory).map_err(unread)? {
-        names.push(entry.map_err(unread)?.file_name());
-    }
-    names.sort();
-    Ok(names)
-}
-
-/// Every directory beneath `path` from `root`, at any depth.
-fn directories(root: &Path, path: &Path) -> Result<Vec<PathBuf>, Error> {
+/// Every directory beneath `path` from the listing's root, at any depth.
+fn directories(listing: &dyn Listing, path: &Path) -> Result<Vec<PathBuf>, Error> {
+    let root = listing.root();
     let mut beneath = Vec::new();
-    for name in entries(root, path)? {
+    for name in listing.names(&root.join(path))? {
         let child = path.join(name);
-        if root.join(&child).is_dir() {
-            beneath.extend(directories(root, &child)?);
+        if listing.is_directory(&root.join(&child)) {
+            beneath.extend(directories(listing, &child)?);
             beneath.push(child);
         }
     }

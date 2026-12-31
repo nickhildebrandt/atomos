@@ -52,10 +52,11 @@ cargo xtask conservation <run>                # a coverage run's profiles settle
 cargo xtask shares <shares> <run>             # the machines' records read off their shares
 cargo xtask bench --before <checkout> --candidate <checkout> --into <dir>
                                  # builds and tests measured, two versions in turn
-cargo xtask restructure plan                  # the move into the domain folders: its map and checks
-cargo xtask restructure apply --into <dir>    # ... written into a new tree, the checkout left as it is
-cargo xtask restructure compare <before> <after> [V5] [V6] [V11]  # two checkouts' metadata, tests and programs compared
-cargo xtask restructure carry <branch> --onto <move>  # a branch begun before the move carried over it
+cargo xtask restructure plan --structure      # the move S into the domain folders: its map and checks
+cargo xtask restructure apply --structure --into <dir>  # ... written into a new tree, the checkout left as it is
+cargo xtask restructure compare --structure <before> <after> [V5] [V6] [V11]  # two checkouts' metadata, tests and programs compared
+cargo xtask restructure paths --structure <file>...  # files outside the repository rewritten by the move's map
+cargo xtask restructure carry <branch> --onto <move> --structure  # a branch begun before the move carried over it
 ```
 
 `--strict` makes a skipped stage a failure. The exit code says the outcome,
@@ -2321,6 +2322,8 @@ ATOMOS_CANDIDATE_TIER: the tier the candidate stage runs under the candidate: fe
   set for a candidate of Rust's next release held to more than the feature tier
 ATOMOS_CI_BUILD_BASE: where coverage's and the replay's own builds go in place of the checkout's root
   set for a run under the candidate of Rust's next release, which the candidate stage starts in a home of its own
+ATOMOS_COVERAGE_REACHED: with 1, the coverage stage says each file's lines reached and measured, `reached <path>: <reached> of <measured>`, beside a verdict it does not change
+  set for the move's rehearsal, which holds each file's lines reached before the move and after it (roadmap M3.82, its check V9)
 ATOMOS_DISTRO_IMAGES: where the release tier's installations on other distributions keep their images (default: /var/tmp/atomos-distros/images)
   set for a machine whose /var/tmp has no room for the distributions' images
 ATOMOS_DISTRO_WORK: where the release tier's installations on other distributions work (default: /var/tmp/atomos-distros/work)
@@ -2738,127 +2741,150 @@ pure function with its inverse (decemberplan §3.4.2).
   the licence line and a sentence naming the module; a leaf module
   `foo.rs` becomes `foo/mod.rs`, and its proptest regressions move along. A
   module whose move would change what the compiler reads -- reached by
-  `#[path]` or `include!`, a target's root, a program beside its crate's
-  library -- is left where it is and said.
+  `#[path]` or `include!`, its text read by `include_str!` or
+  `include_bytes!` (its own too), a target's root, a program beside its
+  crate's library -- is left where it is and said.
 - **S, the structure.** Every member moves to the place its
-  `[package.metadata.atomos]` declares, renamed where the declaration
-  says; the fuzz targets' folder becomes cargo-fuzz's `fuzz/fuzz_targets`; the root
-  lists its members by globs; both locks have the renamed names; the
-  declarations of the place go -- `domain` and `renamed`, the program's
-  facts beside them staying -- since the path then says the place. Every path a text
-  names is rewritten: a relative one so that it reaches what it reached
-  before, a root-relative one and a renamed crate's name whole -- also as
-  the binary named after its package in Cargo's `CARGO_BIN_EXE_<name>`. A path
-  that climbs to nothing the tree holds but holds a moved crate's folder
-  -- a test laying a tree of its own as the repository is laid, or a path
-  one `../` short -- is rewritten as the root-relative path it holds; which
-  of the two it is no tree can tell, so `plan` and `apply` say each, with
-  its file, its line, and its text before and after, and how many there
-  are, for a person to read before the move. A record
-  -- a decision, a measurement, a plan, a question -- keeps its words; only
+  `[package.metadata.atomos]` declares, in a folder named as its
+  package; the root lists its members by globs; the declaration of the
+  place goes -- `domain`, the program's facts beside it staying -- since
+  the path then says the place; and the resolved features' inputs line
+  (`crates/atomos-epoch/data/resolved-features.tsv`) is derived again
+  for the manifests moved, where it was fresh, its rows as they were. S
+  renames nothing: no crate, no folder of the fuzz targets, and the
+  locks stay as they are (the coordinator's ruling of 2026-12-30; a name
+  a decision changes is changed by a change of its own, roadmap M3.380).
+  Every path a text names is rewritten -- a path read as a run of the
+  characters the tree's file names are written in but `:` and `+`, `@`
+  among them, a string's escape (`\t`) no part of it --: a relative one
+  so that it reaches what it reached before, a root-relative one whole.
+  A path that climbs to nothing the tree holds but holds a moved crate's
+  folder -- a test laying a tree of its own as the repository is laid,
+  or a path one `../` short -- is rewritten as the root-relative path it
+  holds; which of the two it is no tree can tell, so `plan` and `apply`
+  say each, with its file, its line, and its text before and after, and
+  how many there are, for a person to read before the move. A record --
+  a decision, a measurement, a plan, a question -- keeps its words; only
   its links are rewritten, since they must resolve.
 - **The last step** is rustfmt over the tree written, since a dedented
   body and a longer path are laid out anew.
 
 Nothing is written unless the checks of the trees hold: every path where
-the maps put it (V1), the files moved, changed and made counted (V2), the
-inverse transforms giving the tree back but for what they name (V3), the
-locks the same but for the renamed names (V4), and no path left in a flat
+the maps put it (V1), the files moved, changed and made counted (V2),
+the inverse transforms giving the tree back but for what they name (V3),
+the locks the same, byte for byte (V4), and no path left in a flat
 crate's folder (V13). `restructure compare` holds what the trees build:
 `cargo metadata` the same through the map (V5); the same sorted list of
 tests, and the same targets failing to list where one cannot run on the
 machine (V6), a target whose tests do not compile failing it, since it
-lists nothing on either side, and so does a failure of Cargo that names no
-target (a build script, the lock, a manifest), said with Cargo's last
+lists nothing on either side, and so does a failure of Cargo that names
+no target (a build script, the lock, a manifest), said with Cargo's last
 lines, since it leaves every test unlisted; and the release programs
 (V11), built before the move and after T alone in turn, in one directory
 with one build directory, and after the move, each build's paths
-remapped to the ones before the move. A program built from nothing T changed keeps its bytes,
-or the check fails; what a program is built from is what Cargo lists
-beside it (`<program>.d`: every source of every crate it links, and what
-its build scripts say they read), and T changed a file where it changed
-what a build compiles of it -- not a test module moved out, nor a
-comment's link. A program built from what T changed is said with those
-files: T must rewrite paths in code (an `include_bytes!` one level deeper,
-which rustfmt may then break over two lines, moving the panic locations
-after it), in rule tables, and in what a build script hashes. The
-rehearsal keeps that group each night; it may only shrink or stay, unless
-a cause is written beside a program that joins it (the coordinator's
-ruling of 2026-12-24). S makes and loses no program, and each program whose
-bytes S changed is said. After S their bytes cannot be the same: Cargo makes a moved crate's
-identity (`-C metadata`, of which type identifiers and symbols' hashes are
-made) of its path from the workspace's root. What the programs do after S
-is held by the tests instead: V6 here, and the feature tier on the moved
-tree in the nightly rehearsal. The two builds in turn share their
-directory because a program's bytes can depend on where it was built: the
-same tree built at two absolute paths, each remapped, gave one program of
-44 other bytes (`atomos-manual-build`, measured 2026-12-24). `restructure paths <file>...`
-rewrites files outside the repository -- the coordination's briefs and
-runners -- by the same maps, and only where the move's checks hold. The
-program's own files (`atomos-ci`'s `restructure` module) are never
-rewritten: their paths are its test data, the same before the move and
-after it.
+remapped to the ones before the move. A program built from nothing T
+changed keeps its bytes, or the check fails; what a program is built
+from is what Cargo lists beside it (`<program>.d`: every source of every
+crate it links, and what its build scripts say they read), and T changed
+a file where it changed what a build compiles of it -- not a test module
+moved out, nor a comment's link. A program built from what T changed is
+said with those files: T must rewrite paths in code (an `include_bytes!`
+one level deeper, which rustfmt may then break over two lines, moving
+the panic locations after it), in rule tables, and in what a build
+script hashes. The rehearsal keeps that group each night; it may only
+shrink or stay, unless a cause is written beside a program that joins it
+(the coordinator's ruling of 2026-12-24). S makes and loses no program,
+and each program whose bytes S changed is said. After S their bytes
+cannot be the same: Cargo makes a moved crate's identity (`-C metadata`,
+of which type identifiers and symbols' hashes are made) of its path from
+the workspace's root. What the programs do after S is held by the tests
+instead: V6 here, and the feature tier on the moved tree in the nightly
+rehearsal. The two builds in turn share their directory because a
+program's bytes can depend on where it was built: the same tree built at
+two absolute paths, each remapped, gave one program of 44 other bytes
+(`atomos-manual-build`, measured 2026-12-24). `restructure paths
+<file>...` rewrites files outside the repository -- the coordination's
+briefs and runners -- by the same maps, and only where the move's checks
+hold. The program's own files (`atomos-ci`'s `restructure` module) are
+never rewritten: their paths are its test data, the same before the move
+and after it.
 
 `restructure compare` makes V5, V6 and V11, or those named after the two
-checkouts (`compare <before> <after> V5 V6`: a carried branch's metadata
-and tests without V11's three release builds).
+checkouts (`compare --structure <before> <after> V5 V6`: a carried
+branch's metadata and tests without V11's three release builds). Every
+command of the move -- `plan`, `apply`, `compare`, `paths` and `carry`
+-- names its steps, `--structure` for S, `--tests` for T, or both,
+`compare` and `paths` before their operands: none has a default, and a
+command that names none is refused with the usage status, saying the
+steps there are (the coordinator's ruling of 2026-12-30), so that no
+command makes, compares or maps another move than the one named -- a
+tree S alone made is compared, and a file mapped, as it was moved.
 
 A branch begun before the move is carried over it by the move's own
 transform, never by Git's rename detection, which loses a branch far
-behind (20-37 % similarity measured), leaves a new folder of a moved crate
-behind, and cannot see a leaf module made a folder (decemberplan §3.4
-item 3). `restructure carry <branch> --onto <move>` takes the move's
-commit `M`, whose one parent `P` is the tree it moved, and a branch first
-rebased onto `P` -- ordinary conflicts alone. Each commit `C` of `P..B` is
-carried as `M` with every path where the move of `C` and the move of `P`
-differ taken from the move of `C`, formatted as the move formats its
-tree: where `M` is what the program alone made of `P`, exactly the move
-of `C`. A file the branch changed, made or deleted goes with it, and a
-crate it made goes to the place its manifest declares. Each commit keeps
-its message, author and committer, so that the same carry made twice is
-the same commits; a merge keeps its parents, each carried, a parent from
-before `P` becoming `M` and a parent named twice once. Work a lane holds
-staged is carried as one commit more: the worktree that has the branch
-checked out is read, and where its index differs from its commit, the
-index is the branch's last, work-in-progress commit, with the author and
-committer of the branch's commit, which the lane takes back into its
-index (`git reset --soft HEAD~1`) once its worktree is on the carried
-branch. A climbing path a commit brings that names nothing the tree holds
-but a moved crate's folder is carried as the root-relative path it holds,
-and said, as the move says its own, with the commit that brought it. The
-result is written to `refs/carried/<branch>`; the
-branch, its worktree and its index stay as they are. The carry refuses,
-saying why and writing no ref, wherever it cannot be exact: a branch that
-does not hold `P`, or holds `M` already; a move's commit of other than
-one parent, or one that is no move of `P` -- a path left where the move
-takes it from; a worktree holding anything beside its index; a tree whose
-move fails one of the checks above or whose map cannot be made -- a new
-crate that declares no place; a path the move's commit changed beyond the
-transform that the branch changes too, each such path said with every
-carry; a submodule; a path that is no UTF-8 or that holds a line's end;
-and a source rustfmt cannot read. A commit is carried only as the move
-makes it, so a commit the move cannot make exact refuses the whole branch
-at that commit, however many come after it: a `Cargo.lock` that Cargo
-would rewrite -- a dependency listed twice or out of order, which the
-move's relocking cannot give back (V3) -- is one. Such a branch is
+behind (20-37 % similarity measured), leaves a new folder of a moved
+crate behind, and cannot see a leaf module made a folder (decemberplan
+§3.4 item 3). `restructure carry <branch> --onto <move>` takes the
+move's commit `M`, whose one parent `P` is the tree it moved, and a
+branch first rebased onto `P` -- ordinary conflicts alone. Each commit
+`C` of `P..B` is carried as `M` with every path where the move of `C`
+and the move of `P` differ taken from the move of `C`, formatted as the
+move formats its tree: where `M` is what the program alone made of `P`,
+exactly the move of `C`. A file the branch changed, made or deleted goes
+with it, and a crate it made goes to the place its manifest declares.
+Each commit keeps its message, author and committer, so that the same
+carry made twice is the same commits; a merge keeps its parents, each
+carried, a parent from before `P` becoming `M` and a parent named twice
+once. Work a lane holds staged is carried as one commit more: the
+worktree that has the branch checked out is read, and where its index
+differs from its commit, the index is the branch's last,
+work-in-progress commit, with the author and committer of the branch's
+commit, which the lane takes back into its index (`git reset --soft
+HEAD~1`) once its worktree is on the carried branch. A climbing path a
+commit brings that names nothing the tree holds but a moved crate's
+folder is carried as the root-relative path it holds, and said, as the
+move says its own, with the commit that brought it. The result is
+written to `refs/carried/<branch>`; the branch, its worktree and its
+index stay as they are. The carry refuses, saying why and writing no
+ref, wherever it cannot be exact: a branch that does not hold `P`, or
+holds `M` already; a move's commit of other than one parent, or one that
+is no move of `P` -- a path left where the move takes it from; a
+worktree holding anything beside its index; a tree whose move fails one
+of the checks above or whose map cannot be made -- a new crate that
+declares no place; a path the move's commit changed beyond the transform
+that the branch changes too, each such path said with every carry; a
+submodule; a path that is no UTF-8 or that holds a line's end; and a
+source rustfmt cannot read. A commit is carried only as the move makes
+it, so a commit the move cannot make exact refuses the whole branch at
+that commit, however many come after it: a `Cargo.lock` that Cargo would
+rewrite -- a dependency listed twice or out of order, which Cargo lays
+out anew when the moved tree is read (V3) -- is one. Such a branch is
 squashed past that commit, or the commit mended, and carried again; the
-move's day plan names a carry and `compare <before> <after> V5 V6` for
-every lane. Git is asked of the repository the carry is run in alone, its
-`GIT_DIR`, `GIT_WORK_TREE` and `GIT_INDEX_FILE` left out, through the
-CI's one reader of Git (`repository.rs`), which reads a commit's tree in
-Git's own form (`ls-tree -z`), not one `--format` writes, which quotes a
-path outside printable ASCII even with `-z`. Its trees are written in a
-directory of the person's own cache (`$XDG_CACHE_HOME/atomos-ci`), never
-the shared one for temporary files, since Cargo reads its configuration
-from every directory above the one it runs in.
+move's day plan names a carry and `compare --structure <before> <after>
+V5 V6` for every lane. A carry names the steps its move's commit was
+made by; a move's commit that lacks a path T makes in the move of `P` --
+a module's new folder, a `tests.rs` it writes -- where T is named, is a
+move by other steps (by S alone, carried onto by S and T) and is
+refused, naming the path; a path the commit lacks beyond the transform,
+one it deletes, is a change of its own, which a branch that leaves it
+alone is carried over. Git is asked of the repository the carry is run
+in alone, its `GIT_DIR`, `GIT_WORK_TREE` and `GIT_INDEX_FILE` left out,
+through the CI's one reader of Git (`repository.rs`), which reads a
+commit's tree in Git's own form (`ls-tree -z`), not one `--format`
+writes, which quotes a path outside printable ASCII even with `-z`. Its
+trees are written in a directory of the person's own cache
+(`$XDG_CACHE_HOME/atomos-ci`), never the shared one for temporary files,
+since Cargo reads its configuration from every directory above the one
+it runs in.
 
 The program is temporary code: `ci/temporary-code.tsv` names its folder
 with its last day, 2027-01-16, fourteen days after the move, by when no
-branch begun before it is left to carry, and row M3.251, whose work removes
-it. The lists' rule C-LISTS-1 fails every gate from the day after, or once
-M3.251 is built while the row stands, as it does every list's debt. The lint stage's rule
-C-LISTS-3 refuses a row whose path the tree no longer holds, as it does
-every list's row whose subject is gone: its row goes with the code.
+branch begun before it is left to carry, and row M3.251, whose work
+removes it. The lists' rule C-LISTS-1 fails every gate from the day
+after, or once M3.251 is built while the row stands, as it does every
+list's debt. The lint stage's rule C-LISTS-3 refuses a row whose path
+the tree no longer holds, as it does every list's row whose subject is
+gone: its row goes with the code.
 
 ## Scheduled jobs
 

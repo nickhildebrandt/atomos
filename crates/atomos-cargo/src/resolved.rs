@@ -195,20 +195,31 @@ pub fn read(text: &str) -> Result<Resolved, Refused> {
 pub fn inputs(root: &Path, members: &[PathBuf]) -> Result<u64, Unread> {
     let mut named: Vec<PathBuf> = vec!["Cargo.toml".into(), "Cargo.lock".into()];
     named.extend(members.iter().map(|member| member.join("Cargo.toml")));
-    named.sort_by(|one, other| {
-        one.as_os_str()
-            .as_encoded_bytes()
-            .cmp(other.as_os_str().as_encoded_bytes())
-    });
-    named.dedup();
-    let mut carried = START;
+    let mut read = Vec::with_capacity(named.len());
     for name in named {
-        carried = field(name.as_os_str().as_encoded_bytes(), carried);
         let path = root.join(&name);
         let bytes = std::fs::read(&path).map_err(|source| Unread { path, source })?;
-        carried = field(&bytes, carried);
+        read.push((name, bytes));
     }
-    Ok(carried)
+    Ok(hashed(read.iter().map(|(name, bytes)| {
+        (name.as_os_str().as_encoded_bytes(), bytes.as_slice())
+    })))
+}
+
+/// The hash [`inputs`] makes, of the files it reads given as they are:
+/// each by its path from the workspace's directory, with its bytes -- the
+/// workspace's manifest, the lock and each member's manifest -- in the
+/// order of the paths' bytes, a path given twice taken once. A tree held in
+/// memory is hashed so: the repository's move, which writes the file anew
+/// for the tree it moved to (`cargo xtask restructure`).
+#[must_use]
+pub fn hashed<'a>(files: impl IntoIterator<Item = (&'a [u8], &'a [u8])>) -> u64 {
+    let mut files: Vec<(&[u8], &[u8])> = files.into_iter().collect();
+    files.sort_by(|one, other| one.0.cmp(other.0));
+    files.dedup_by(|one, other| one.0 == other.0);
+    files.into_iter().fold(START, |carried, (path, bytes)| {
+        field(bytes, field(path, carried))
+    })
 }
 
 #[cfg(test)]
@@ -220,7 +231,7 @@ mod tests {
     use atomos_tsv::Unwritable;
     use proptest::prelude::{prop, prop_assert_eq, proptest};
 
-    use super::{HEAD, Resolved, inputs, read};
+    use super::{HEAD, Resolved, hashed, inputs, read};
     use crate::Error as Refused;
 
     #[test]
@@ -389,6 +400,14 @@ mod tests {
         }
         let members = [PathBuf::from("crates/a"), PathBuf::from("crates/a")];
         assert_eq!(inputs(root, &members).expect("hashed"), expected);
+        // The same files given as they are, in any order, one twice.
+        let given: [(&[u8], &[u8]); 4] = [
+            (b"crates/a/Cargo.toml", b"a"),
+            (b"Cargo.toml", b"w"),
+            (b"crates/a/Cargo.toml", b"a"),
+            (b"Cargo.lock", b"l"),
+        ];
+        assert_eq!(hashed(given), expected);
         let missing = inputs(root, &[PathBuf::from("crates/gone")]).expect_err("no manifest");
         assert!(
             atomos_error::said(&missing).ends_with(

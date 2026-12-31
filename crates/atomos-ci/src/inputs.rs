@@ -70,6 +70,13 @@ pub const INPUTS: &[Input] = &[
         effect: "where coverage's and the replay's own builds go in place of the checkout's root",
     },
     Input {
+        name: "ATOMOS_COVERAGE_REACHED",
+        reason: "the move's rehearsal, which holds each file's lines reached before the move and \
+                 after it (roadmap M3.82, its check V9)",
+        effect: "with 1, the coverage stage says each file's lines reached and measured, \
+                 `reached <path>: <reached> of <measured>`, beside a verdict it does not change",
+    },
+    Input {
         name: "ATOMOS_DISTRO_IMAGES",
         reason: "a machine whose /var/tmp has no room for the distributions' images",
         effect: "where the release tier's installations on other distributions keep their \

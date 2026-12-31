@@ -505,9 +505,11 @@ What each row holds beyond the table:
   lock, and Giac's own watchdog, measured to corrupt the process, is never
   armed. Giac runs in a helper process of the Calculator's alone, never in
   the program's. **Amended 2026-12-24** (block moveprepare, roadmap M3.81;
-  the coordinator's ruling C1 of 2026-12-23): the crate is
-  `atomos-calculator-giac` from the repository's move (roadmap M3.82), as
-  its manifest's `renamed` declares, and its row is that crate's.
+  the coordinator's ruling C1 of 2026-12-23): the crate is to be
+  `atomos-calculator-giac`, and its row is that crate's.
+  **Amended 2026-12-30** (block movegreen2; the coordinator's ruling of
+  2026-12-30): the name comes by a change of its own after the
+  repository's move (roadmap M3.380), not by the move.
 - **`atomos-openssl`** (`src/raw/`, OS-1 to OS-n, defined in `raw/mod.rs`):
   the one place atomos talks to OpenSSL 3.5's libssl and libcrypto
   (atomos's own build of the official release after the owner's exit from
@@ -6239,19 +6241,19 @@ rule.
    review holds; a start followed through four functions without the call
    is said as the rule's limit, not as a missing `--version`. A
    `host = "tool"` of the workspace's own or a `host = "release-tool"` need
-   not. `[package.metadata.atomos]`
-   says where the crate belongs (C-CRATES-3):
-   `domain`, its place in the domain table -- `<domain>`, `<domain>/<group>`
-   or `<domain>/<group>/<component>` -- and, where a decision renames the
-   crate, `renamed`, its name after the move; its other keys are its
-   program's facts. The table is `atomos_conformance::domains`, the one
-   place that says each domain's sentence, its role (product, harness or
-   tool, Q-597), the domains it reaches and the edges named past them
-   (repo-structure §3.1 as refined by the coordinator's 12.7 of
+   not. `[package.metadata.atomos]` says where the crate belongs
+   (C-CRATES-3): `domain`, its place in the domain table -- `<domain>`,
+   `<domain>/<group>` or `<domain>/<group>/<component>`; its other keys
+   are its program's facts. The move renames no crate: a name a decision
+   changes is changed by a change of its own (roadmap M3.380). The table
+   is `atomos_conformance::domains`, the one place that says each
+   domain's sentence, its role (product, harness or tool, Q-597), the
+   domains it reaches and the edges named past them (repo-structure §3.1
+   as refined by the coordinator's 12.7 of
    2026-12-22). The move into the domain folders (roadmap M3.82),
    `cargo xtask restructure` ([the CI](docs/ci.md#the-repositorys-move)),
-   reads its map from these declarations and deletes them -- `domain` and
-   `renamed`, the program's facts staying -- since from then on the path is
+   reads its map from these declarations and deletes them -- `domain`, the
+   program's facts staying -- since from then on the path is
    the domain: a member in `crates/<place>/<package>`, its place a row of
    the table, declares no place, and one that declares a place there too is
    a finding. A crate made before the move declares its
@@ -8688,7 +8690,7 @@ rule C-DATA-1 admits such files under `src/` and `tests/`.
 | How a subject stands, judged: a step of the one scale of `atomos status`, the dashboards, Settings, the seat and the plane's messages ([decision 0302](docs/decisions/0302-what-a-machine-says-of-itself.md), §6b) | `verdict`, one of fine, notice, warning, unknown, fault (`atomos_catalogue::status::Verdict`), said by its one table, `Verdict::presentation`; a protocol's own levels stay its words, apart from the scale: UPower's `WarningLevel` of a battery, none, low, critical, action (`atomos_settingsd::power::Warning`), whose critical is UPower's critically low, where the battery's row says fault | `level` for it, and `state` but for its number, `Verdict::state()`, the metric's; the research's `ok`, `hint` and `critical` for its steps; "not assessable" as unknown's word (it is its heading) |
 | How much one finding puts at stake (Q-617) | `severity`, one of low, medium, high, critical (`atomos_catalogue::Severity`), labelled beside a verdict: "severity: high" | `impact` for it (an entry's own impact is what a severity is weighed from); `critical` for a verdict |
 | A Debian userland a person develops and runs foreign programs in ([decision 0298](docs/decisions/0298-development-environments.md)) | `environment` (development environment in prose); every other sense is qualified: environment variables, a test environment, a build environment | `container`, `toolbox`, `box`, `devenv` |
-| The atomos Desktop's top bar, activities overview, dock and window switcher (roadmap M22.262), and fish as atomos adopts it, `aosh` (D-20261223-0426, -0659-2) | `desktop shell` (in prose; its identifier `de.ts13.atomos.DesktopShell`, its crates named for it from the repository's move), `the atomos Shell` -- two things, two names | `the atomos shell` or `the atomos Desktop's shell` for the desktop's; its former identifiers `de.ts13.atomos.Shell` and `atomos_shell_v1` |
+| The atomos Desktop's top bar, activities overview, dock and window switcher (roadmap M22.262), and fish as atomos adopts it, `aosh` (D-20261223-0426, -0659-2) | `desktop shell` (in prose; its identifier `de.ts13.atomos.DesktopShell`, its crates named for it by a change of their own after the repository's move, roadmap M3.380), `the atomos Shell` -- two things, two names | `the atomos shell` or `the atomos Desktop's shell` for the desktop's; its former identifiers `de.ts13.atomos.Shell` and `atomos_shell_v1` |
 | A replicated volume's fencing token: the site's part, then the count of the volume's homes in its site, raised by one with each new home (decision 0127 rule 2, amended 2026-12-30) | `generation` (`atomos_replication::generation::Generation`, the datasets' `atomos:generation`) | for the hub's line of a machine's dataset (its `chain`, decision 0127's Consequences), for a format's or an encoding's revision |
 | The one machine a replicated volume's record names, whose datasets alone are writable and whose volume alone is staged (decision 0127 rule 9, amended 2026-12-30) | `home` (`atomos_replication::home::Home`, the datasets' `atomos:home`) | `holder` (a Lease's holder, the stores' Lease's own word), `primary`, `owner` |
 

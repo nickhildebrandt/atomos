@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The paths and names a file's text says, rewritten by a map: the rules of
+//! The paths a file's text says, rewritten by a map: the rules of
 //! the move (research `repo-structure.md` §6.2, rules R and P).
 //!
 //! The text is read as runs of the characters a path is written in --
-//! letters, digits, `_`, `.`, `-` and `/` -- each a *token*. A token is
-//! read in one of three ways, the first that applies:
+//! letters, digits, `_`, `.`, `-`, `@` (a template unit's
+//! `atomos-a@.service`, a locale's `sr@latin.po`) and `/` -- each a
+//! *token* ([`tokens`]); a backslash and the character it escapes, as a
+//! string writes `\t` before a path, are no part of one. A token is read
+//! in one of two ways, the first that applies:
 //!
 //! - **Relative (rule R).** A token that climbs (`../`, or `/../` right
 //!   after a quote or a brace, as `concat!(env!("CARGO_MANIFEST_DIR"),
@@ -21,7 +24,9 @@
 //!   (a test runs in it, and `CARGO_MANIFEST_DIR` is it) -- and taken only
 //!   if what it names is in the tree, or in a directory the repository's
 //!   `.gitignore` names at its root (`target/`): test data such as
-//!   `../../etc/passwd` is left as it is. It is written again from the
+//!   `../../etc/passwd` is left as it is; a climb a format's argument
+//!   completes (`"{}/../data/seed-{form}"`) is read through the directory it
+//!   says. It is written again from the
 //!   file's new place to its target's new place **through the same
 //!   anchor** -- the directory it climbed to -- so that
 //!   `../../crates/atomos-beta/data` stays a path through the root and
@@ -36,8 +41,6 @@
 //!   with the repository's. Such a climb could as well be a path one `../`
 //!   short, which no tree can tell from a test's own: the move says each
 //!   ([`Climb`]: file, line, before and after) for a person to read.
-//! - **A renamed crate's name**, `atomos-gamma` or `atomos_gamma`
-//!   whole, has its new name.
 //!
 //! A **record** -- a decision, a measurement, the planning documents and
 //! `QUESTIONS.md` -- keeps its words: what it says was true when it was
@@ -96,20 +99,51 @@ pub fn form(path: &str) -> Form {
     }
 }
 
-/// Whether `byte` is one a path is written in.
+/// Whether `byte` is one a path is written in: letters, digits, `_`, `.`,
+/// `-`, `@` and `/`. Of the other characters the tree's file names hold,
+/// `:` parts a path from its line (`src/lib.rs:12`) and a Rust path's
+/// segments, and `+` and `#`, which only fixtures' names hold, would join a
+/// version's parts (`7.3.0+dfsg1`) or a reference's fragment into one
+/// token: a path that holds one is read up to it.
 fn in_path(byte: u8) -> bool {
-    byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'.' | b'-' | b'/')
+    byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'.' | b'-' | b'@' | b'/')
 }
 
-/// Cargo's environment variable that names a binary of the package a test
-/// is built for (`CARGO_BIN_EXE_<name>`): a package's binary is named as
-/// the package unless its manifest names it otherwise -- a name the move
-/// renames too -- so the name after it is renamed with the package's.
-const BINARY: &str = "CARGO_BIN_EXE_";
-
-/// Whether `byte` is one a crate's name is written in.
-fn in_name(byte: u8) -> bool {
-    byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-')
+/// Each token of `text` a path is written in, with where it begins: each
+/// run of the bytes a path is written in (the module's letters, digits, `_`,
+/// `.`, `-`, `@` and `/`), but that a backslash and what it
+/// escapes -- a string's `\t` or `\n`, a byte's `\x41` -- are none of it,
+/// so that `"a\tcrates/x"` says `crates/x` and not `tcrates/x`.
+pub fn tokens(text: &str) -> impl Iterator<Item = (usize, &str)> {
+    let bytes = text.as_bytes();
+    let mut at = 0;
+    std::iter::from_fn(move || {
+        while let Some(&byte) = bytes.get(at) {
+            if byte == b'\\' {
+                // The backslash, its character, and a byte escape's two
+                // digits.
+                at += if bytes.get(at + 1) == Some(&b'x') {
+                    4
+                } else {
+                    2
+                };
+                continue;
+            }
+            if !in_path(byte) {
+                at += 1;
+                continue;
+            }
+            let begun = at;
+            at += bytes[at..]
+                .iter()
+                .take_while(|byte| in_path(**byte))
+                .count();
+            // Both ends lie beside a byte of ASCII: at a character's
+            // boundary.
+            return Some((begun, &text[begun..at]));
+        }
+        None
+    })
 }
 
 /// The words before a quote that make the quoted text a path relative to
@@ -162,7 +196,7 @@ pub fn climbs(tree: &Tree, map: &Map) -> Vec<Climb> {
         .collect()
 }
 
-/// A text's paths and names rewritten by a map, as they are read in a tree.
+/// A text's paths rewritten by a map, as they are read in a tree.
 #[derive(Debug)]
 pub struct Rewriter<'a> {
     map: &'a Map,
@@ -229,32 +263,27 @@ impl<'a> Rewriter<'a> {
         let mut written = String::with_capacity(text.len());
         let mut climbs = Vec::new();
         let mut copied = 0;
-        let mut at = 0;
+        let mut passed = 0;
         let mut line = 0;
         let mut number = 1;
-        while at < bytes.len() {
-            if !in_path(bytes[at]) {
-                if bytes[at] == b'\n' {
-                    line = at + 1;
-                    number += 1;
-                }
-                at += 1;
-                continue;
+        for (at, token) in tokens(text) {
+            // The lines between the token before and this one.
+            let between = &text[passed..at];
+            number += between.matches('\n').count();
+            if let Some(end) = between.rfind('\n') {
+                line = passed + end + 1;
             }
-            let end = at
-                + bytes[at..]
-                    .iter()
-                    .take_while(|byte| in_path(**byte))
-                    .count();
+            let end = at + token.len();
+            passed = end;
             let next = bytes.get(end).copied();
             if let Some((new, climbed)) =
-                self.token(&text[line..at], &text[at..end], next, form, before, after)
+                self.token(&text[line..at], token, next, form, before, after)
             {
                 if climbed {
                     climbs.push(Climb {
                         path: before.to_owned(),
                         line: number,
-                        before: text[at..end].to_owned(),
+                        before: token.to_owned(),
                         after: new.clone(),
                     });
                 }
@@ -262,7 +291,6 @@ impl<'a> Rewriter<'a> {
                 written.push_str(&new);
                 copied = end;
             }
-            at = end;
         }
         written.push_str(&text[copied..]);
         (written, climbs)
@@ -313,22 +341,32 @@ impl<'a> Rewriter<'a> {
             if let Some(new) = self.relative(core, bases, before, after) {
                 return Some((format!("{new}{tail}"), false));
             }
+            // A climb a format's argument completes -- `"{}/../data/seed-{form}"`
+            // -- says a directory the tree holds and the start of a name in
+            // it: it is read through that directory.
+            if climbs
+                && next == Some(b'{')
+                && let Some((directory, start)) = core.rsplit_once('/')
+                && !start.is_empty()
+            {
+                let directory = format!("{directory}/");
+                if let Some(new) = self.relative(&directory, bases, before, after) {
+                    return Some((format!("{new}{start}{tail}"), false));
+                }
+                if self.found(&directory, bases, before).is_some() {
+                    return None;
+                }
+            }
             // A record keeps its words, and a climb that names what the
             // tree holds is as rule R left it.
             if form == Form::Record || (climbs && self.found(core, bases, before).is_some()) {
                 return None;
             }
         }
-        let moved = root_relative(self.map, core);
-        if climbs {
-            // A climb that names nothing is rewritten only where it holds
-            // a moved path, and said, since what it meant no tree can tell.
-            let moved = moved?;
-            let new = self.renamed(&moved).unwrap_or(moved);
-            return Some((format!("{new}{tail}"), true));
-        }
-        let renamed = self.renamed(moved.as_deref().unwrap_or(core));
-        renamed.or(moved).map(|new| (format!("{new}{tail}"), false))
+        // A climb that names nothing is rewritten only where it holds a
+        // moved path, as any other token is, and said, since what it meant
+        // no tree can tell.
+        root_relative(self.map, core).map(|new| (format!("{new}{tail}"), climbs))
     }
 
     /// `core`, a path relative to a base, written from the file's new
@@ -413,22 +451,6 @@ impl<'a> Rewriter<'a> {
         };
         self.found(core, bases, path).is_some()
     }
-
-    /// `token` with each renamed crate's name, whole, in its new name --
-    /// as a package (`atomos-gamma`) or as a crate in Rust
-    /// (`atomos_gamma`) -- or none where it holds none.
-    fn renamed(&self, token: &str) -> Option<String> {
-        let mut written = token.to_owned();
-        for (before, after) in self.map.renames() {
-            for (old, new) in [
-                (before.to_owned(), after.to_owned()),
-                (before.replace('-', "_"), after.replace('-', "_")),
-            ] {
-                written = whole(&written, &old, &new);
-            }
-        }
-        (written != token).then_some(written)
-    }
 }
 
 /// The directories a running machine lays out (the Filesystem Hierarchy
@@ -470,32 +492,17 @@ fn root_relative(map: &Map, core: &str) -> Option<String> {
 /// the move, read after it.
 #[must_use]
 pub fn relocated(map: &Map, text: &str) -> String {
-    let bytes = text.as_bytes();
     let mut written = String::with_capacity(text.len());
-    let mut at = 0;
-    while at < bytes.len() {
-        let end = at
-            + bytes[at..]
-                .iter()
-                .take_while(|byte| in_path(**byte))
-                .count();
-        if end == at {
-            let width = text[at..].chars().next().map_or(1, char::len_utf8);
-            written.push_str(&text[at..at + width]);
-            at += width;
-            continue;
-        }
-        let token = &text[at..end];
+    let mut copied = 0;
+    for (at, token) in tokens(text) {
         let core = token.trim_end_matches('.');
-        match root_relative(map, core) {
-            Some(moved) => {
-                written.push_str(&moved);
-                written.push_str(&token[core.len()..]);
-            }
-            None => written.push_str(token),
+        if let Some(moved) = root_relative(map, core) {
+            written.push_str(&text[copied..at]);
+            written.push_str(&moved);
+            copied = at + core.len();
         }
-        at = end;
     }
+    written.push_str(&text[copied..]);
     written
 }
 
@@ -506,8 +513,7 @@ pub fn mentions(map: &Map, text: &str) -> Vec<usize> {
     text.lines()
         .enumerate()
         .filter(|(_, line)| {
-            line.split(|character: char| !character.is_ascii() || !in_path(character as u8))
-                .any(|token| root_relative(map, token.trim_end_matches('.')).is_some())
+            tokens(line).any(|(_, token)| root_relative(map, token.trim_end_matches('.')).is_some())
         })
         .map(|(number, _)| number + 1)
         .collect()
@@ -549,23 +555,6 @@ fn parent(path: &str) -> &str {
     path.rsplit_once('/').map_or("", |(directory, _)| directory)
 }
 
-/// `text` with each of `map`'s renamed crates, whole, back in the name it
-/// is renamed from: what a program says of the tree after the move, read
-/// as of the tree before.
-#[must_use]
-pub fn renamed_back(map: &Map, text: &str) -> String {
-    let mut written = text.to_owned();
-    for (after, before) in map.renames() {
-        written = whole(&written, after, before);
-        written = whole(
-            &written,
-            &after.replace('-', "_"),
-            &before.replace('-', "_"),
-        );
-    }
-    written
-}
-
 /// Whether `line` is a Markdown reference definition up to its target:
 /// `[label]: `.
 fn reference(line: &str) -> bool {
@@ -575,26 +564,6 @@ fn reference(line: &str) -> bool {
             .trim_end()
             .strip_suffix(':')
             .is_some_and(|label| label.ends_with(']') && line.ends_with(' '))
-}
-
-/// `text` with every whole `old` -- neither letter, digit, `_` nor `-`
-/// either side -- as `new`.
-fn whole(text: &str, old: &str, new: &str) -> String {
-    let bytes = text.as_bytes();
-    let mut written = String::with_capacity(text.len());
-    let mut copied = 0;
-    for (at, _) in text.match_indices(old) {
-        let end = at + old.len();
-        let alone = (at == 0 || !in_name(bytes[at - 1]) || text[..at].ends_with(BINARY))
-            && (end == bytes.len() || !in_name(bytes[end]));
-        if alone && at >= copied {
-            written.push_str(&text[copied..at]);
-            written.push_str(new);
-            copied = end;
-        }
-    }
-    written.push_str(&text[copied..]);
-    written
 }
 
 /// The directory `count` levels above `base`, the root being the empty
@@ -638,7 +607,7 @@ fn below<'b>(path: &'b str, directory: &str) -> Option<&'b str> {
 mod tests {
     use std::collections::BTreeMap;
 
-    use super::{Form, Rewriter, below, climb, form, join, mentions, relocated, whole};
+    use super::{Form, Rewriter, below, climb, form, join, mentions, relocated, tokens};
     use crate::restructure::map::Map;
     use crate::restructure::tree::{Entry, Tree};
 
@@ -657,18 +626,14 @@ mod tests {
     }
 
     fn map() -> Map {
-        Map::new(
-            pairs(&[
-                ("crates/atomos-alpha", "crates/build/atomos-alpha"),
-                ("crates/atomos-beta", "crates/build/atomos-beta"),
-                (
-                    "crates/atomos-gamma",
-                    "crates/desktop/session/desk/atomos-desk-gamma",
-                ),
-                ("tools/targets", "tools/fuzz_targets"),
-            ]),
-            pairs(&[("atomos-gamma", "atomos-desk-gamma")]),
-        )
+        Map::new(pairs(&[
+            ("crates/atomos-alpha", "crates/build/atomos-alpha"),
+            ("crates/atomos-beta", "crates/build/atomos-beta"),
+            (
+                "crates/atomos-gamma",
+                "crates/desktop/session/desk/atomos-gamma",
+            ),
+        ]))
     }
 
     fn before() -> Tree {
@@ -746,13 +711,14 @@ mod tests {
             said,
             [
                 "crates/atomos-alpha/src/lib.rs:2: ../crates/atomos-beta/data/feeds -> ../crates/build/atomos-beta/data/feeds",
-                "crates/atomos-alpha/src/lib.rs:6: ../crates/atomos-gamma/gone -> ../crates/desktop/session/desk/atomos-desk-gamma/gone",
+                "crates/atomos-alpha/src/lib.rs:6: ../crates/atomos-gamma/gone -> ../crates/desktop/session/desk/atomos-gamma/gone",
                 "crates/atomos-alpha/src/lib.rs:6: ../crates/atomos-beta/x. -> ../crates/build/atomos-beta/x.",
             ]
         );
         // The move that writes them writes them as said; a climb that
         // names what the tree holds, and moves with it, and one that names
-        // nothing and holds a renamed crate's name alone, stay as written.
+        // nothing and holds a crate's name but no moved path, stay as
+        // written.
         let moved =
             Rewriter::new(&map(), &tree).rewrite(text, lib, "crates/build/atomos-alpha/src/lib.rs");
         for kept in [
@@ -794,6 +760,16 @@ mod tests {
             there_and_back("format!(\"{}/../../target/release\", root)", lib),
             "format!(\"{}/../../../target/release\", root)"
         );
+        // A prefix a format's argument completes, through the directory it
+        // names; one whose directory stays where it was is kept.
+        assert_eq!(
+            there_and_back("format!(\"{}/../../docs/seed-{n}.md\", root)", lib),
+            "format!(\"{}/../../../docs/seed-{n}.md\", root)"
+        );
+        assert_eq!(
+            there_and_back("format!(\"{}/../data/seed-{n}\", root)", lib),
+            "format!(\"{}/../data/seed-{n}\", root)"
+        );
         assert_eq!(there_and_back("\"/../..\"", lib), "\"/../../..\"");
         assert_eq!(there_and_back("\"../../docs/\"", lib), "\"../../../docs/\"");
         // What climbs to nothing the tree holds, through a moved crate's
@@ -810,6 +786,7 @@ mod tests {
             "\"../a/./b\"",
             "\"../\"",
             "format!(\"../{unit}\")",
+            "format!(\"{}/../../nowhere/seed-{n}\", root)",
             "\"../..\"",
             "a/../../docs",
         ] {
@@ -848,12 +825,13 @@ mod tests {
             ),
             "[dependencies]\nx = { path = \"crates/build/atomos-beta\" }\n"
         );
+        // A path to what stays, from a file that stays, stays.
         assert_eq!(
             there_and_back(
                 "[[bin]]\npath = \"targets/read_x.rs\"\n",
                 "tools/Cargo.toml"
             ),
-            "[[bin]]\npath = \"fuzz_targets/read_x.rs\"\n"
+            "[[bin]]\npath = \"targets/read_x.rs\"\n"
         );
         assert_eq!(
             there_and_back(
@@ -878,11 +856,11 @@ mod tests {
     }
 
     /// Verifies: REQ-CI-597. Technique: partition. Oracle: specification.
-    /// A path from the repository's root, and a renamed crate's name, are
-    /// rewritten whole wherever a token holds them -- but in a path on a
-    /// running machine, which names no file of the repository.
+    /// A path from the repository's root is rewritten whole wherever a
+    /// token holds it -- but in a path on a running machine, which names no
+    /// file of the repository; a crate's name, which is no path, stays.
     #[test]
-    fn a_root_relative_path_and_a_renamed_crate_are_rewritten_whole() {
+    fn a_root_relative_path_is_rewritten_whole() {
         let script = "ci/legacy.sh";
         assert_eq!(
             there_and_back("cd \"$REPO_ROOT/crates/atomos-alpha/src\"", script),
@@ -895,10 +873,6 @@ mod tests {
             ),
             "crates/build/atomos-alpha. crates/atomos-alphabet crates/build/atomos-beta:12"
         );
-        assert_eq!(
-            there_and_back("ls tools/targets/*.rs", script),
-            "ls tools/fuzz_targets/*.rs"
-        );
         // A machine's path is no repository's, though a component of it
         // says a moved crate; a checkout's is.
         let installed = "Path::new(\"/usr/lib/atomos/crates/atomos-alpha\")";
@@ -910,24 +884,54 @@ mod tests {
             there_and_back("/home/someone/atomos/crates/atomos-alpha", script),
             "/home/someone/atomos/crates/build/atomos-alpha"
         );
-        assert_eq!(
-            there_and_back(
-                "use atomos_gamma::seat; -p atomos-gamma atomos-gamma-protocols x_atomos_gamma",
-                script
-            ),
-            "use atomos_desk_gamma::seat; -p atomos-desk-gamma atomos-gamma-protocols x_atomos_gamma"
-        );
-        // A binary named as its package, by Cargo's variable for it.
-        assert_eq!(
-            there_and_back(
-                "env!(\"CARGO_BIN_EXE_atomos-gamma\") X_EXE_atomos-gamma",
-                "crates/atomos-gamma/tests/program.rs"
-            ),
-            "env!(\"CARGO_BIN_EXE_atomos-desk-gamma\") X_EXE_atomos-gamma"
-        );
+        let named = "use atomos_gamma::seat; -p atomos-gamma env!(\"CARGO_BIN_EXE_atomos-gamma\")";
+        assert_eq!(there_and_back(named, script), named);
         assert_eq!(
             there_and_back("crates/atomos-gamma/src/lib.rs", script),
-            "crates/desktop/session/desk/atomos-desk-gamma/src/lib.rs"
+            "crates/desktop/session/desk/atomos-gamma/src/lib.rs"
+        );
+    }
+
+    /// Verifies: REQ-CI-597. Technique: partition. Oracle: specification.
+    /// A token runs through an `@`, as a template unit's name holds one,
+    /// and begins after a string's escape, which is no part of it: a
+    /// backslash and its character, a byte escape's digits too, and a
+    /// backslash at the text's end.
+    #[test]
+    fn a_token_runs_through_an_at_and_begins_after_an_escape() {
+        assert_eq!(
+            tokens("a\\tb \\x41c d@e.f \\").collect::<Vec<_>>(),
+            [(0, "a"), (3, "b"), (9, "c"), (11, "d@e.f")]
+        );
+    }
+
+    /// Verifies: REQ-CI-597. Technique: partition. Oracle: specification.
+    /// A relative path to a template unit, `@` and all, is written again
+    /// from the deeper place its module goes to; and a path after a
+    /// string's `\t` is rewritten root-relative, the escape kept -- both
+    /// given back by the inverse.
+    #[test]
+    fn a_path_with_an_at_or_after_an_escape_is_rewritten() {
+        let map = Map::new(pairs(&[("crates/a/src/b.rs", "crates/a/src/b/mod.rs")]));
+        let tree = tree(&[
+            "crates/a/Cargo.toml",
+            "crates/a/src/b.rs",
+            "crates/a/data/u@.service",
+        ]);
+        assert_eq!(
+            Rewriter::new(&map, &tree).rewrite(
+                "include_str!(\"../data/u@.service\")",
+                "crates/a/src/b.rs",
+                "crates/a/src/b/mod.rs"
+            ),
+            "include_str!(\"../../data/u@.service\")"
+        );
+        assert_eq!(
+            there_and_back(
+                "\"x\\tcrates/atomos-alpha/src/lib.rs\\n\"",
+                "crates/atomos-gamma/src/lib.rs"
+            ),
+            "\"x\\tcrates/build/atomos-alpha/src/lib.rs\\n\""
         );
     }
 
@@ -995,17 +999,13 @@ mod tests {
         assert_eq!(below("a", "a"), Some(""));
         assert_eq!(below("ab", "a"), None);
         assert_eq!(below("b", "a"), None);
-        assert_eq!(whole("a-b a-bc x-a-b a-b", "a-b", "c"), "c a-bc x-a-b c");
     }
 
     /// Verifies: REQ-CI-597. Technique: boundary. Oracle: specification.
     #[test]
     fn a_path_whose_anchor_the_file_leaves_is_left_alone() {
         // The file moves out of the directory its link is anchored in.
-        let map = Map::new(
-            pairs(&[("a/b", "x/b"), ("a/c.md", "y/c.md")]),
-            BTreeMap::new(),
-        );
+        let map = Map::new(pairs(&[("a/b", "x/b"), ("a/c.md", "y/c.md")]));
         let tree = tree(&["a/b/d", "a/c.md"]);
         let rewriter = Rewriter::new(&map, &tree);
         assert_eq!(rewriter.rewrite("[d](b/d)", "a/c.md", "y/c.md"), "[d](b/d)");

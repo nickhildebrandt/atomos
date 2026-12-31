@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The checks of the move that build both trees (research
-//! `repo-structure.md` §6.3): V5, `cargo metadata` the same, its paths and
-//! renamed names read back through the maps; V6, the same sorted list of
-//! tests, of every target and feature; and V11, every release program
+//! `repo-structure.md` §6.3): V5, `cargo metadata` the same, its paths read
+//! back through the maps; V6, the same sorted list of tests, of every
+//! target and feature; and V11, every release program
 //! built after each step, each tree's paths remapped to the one before the
 //! move (`--remap-path-prefix`): built in turn with the tree before it in
 //! one directory, a program built from nothing T changed keeps its bytes,
@@ -14,6 +14,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::time::Duration;
 
+use atomos_conformance::domains::in_crate;
 use atomos_output::{Outcome, Output};
 
 use super::text;
@@ -78,10 +79,15 @@ pub enum Unanswered {
 pub const CHECKS: [&str; 3] = ["V5", "V6", "V11"];
 
 /// The checks of `only` -- names of [`CHECKS`], all of them where it names
-/// none -- between the checkout `before` and `after`, the move of it, said:
-/// whether each held.
+/// none -- between the checkout `before` and `after`, the move of it by
+/// `steps`, said: whether each held.
 #[must_use]
-pub fn compared(before: &Path, after: &Path, only: &[&str], output: &Output) -> bool {
+pub fn compared(
+    steps: Steps,
+    (before, after): (&Path, &Path),
+    only: &[&str],
+    output: &Output,
+) -> bool {
     // Cargo's paths, and the prefixes remapped, are absolute.
     let canonical = |path: &Path| {
         std::fs::canonicalize(path).map_err(|source| super::Error::File(path.to_owned(), source))
@@ -96,16 +102,8 @@ pub fn compared(before: &Path, after: &Path, only: &[&str], output: &Output) -> 
     let (before, after) = (before.as_path(), after.as_path());
     let restructured = match Tree::read(before)
         .map_err(super::Error::from)
-        .and_then(|tree| {
-            super::restructured(
-                tree,
-                Steps {
-                    structure: true,
-                    tests: true,
-                },
-            )
-            .map_err(super::Error::from)
-        }) {
+        .and_then(|tree| super::restructured(tree, steps).map_err(super::Error::from))
+    {
         Ok(restructured) => restructured,
         Err(error) => {
             output.error(&atomos_error::said(&error));
@@ -118,10 +116,10 @@ pub fn compared(before: &Path, after: &Path, only: &[&str], output: &Output) -> 
         checks.push(metadata(before, after, &restructured));
     }
     if made("V6") {
-        checks.push(tests(before, after, &restructured));
+        checks.push(tests(before, after, &restructured, output));
     }
     if made("V11") {
-        checks.push(programs(after, &restructured));
+        checks.push(programs(after, &restructured, output));
     }
     let mut held = true;
     for check in &checks {
@@ -193,14 +191,13 @@ fn back(restructured: &Restructured, text: &str) -> String {
 /// and version: the same, the tree after read back.
 fn metadata(before: &Path, after: &Path, restructured: &Restructured) -> Compared {
     let arguments = ["metadata", "--format-version", "1", "--locked"];
-    let renames = restructured.structure.inverse();
     // The tree after is read back before it is projected, so that its
-    // lists are sorted by the names and paths of the tree before.
+    // lists are sorted by the paths of the tree before.
     let read =
         |directory: &Path, read_back: bool| -> Result<BTreeMap<String, String>, Unanswered> {
             let mut said = asked(directory, &arguments, None, METADATA)?;
             if read_back {
-                said = text::renamed_back(&renames, &back(restructured, &said));
+                said = back(restructured, &said);
             }
             projected(&said, &directory.display().to_string())
         };
@@ -312,11 +309,13 @@ fn differences(was: &BTreeMap<String, String>, is: &BTreeMap<String, String>) ->
 /// and the same targets failing to list in both: a target without the test
 /// harness runs where it is asked for its list, and one that cannot run on
 /// the machine fails the same before the move and after it.
-fn tests(before: &Path, after: &Path, restructured: &Restructured) -> Compared {
-    let renames = restructured.structure.inverse();
-    let (differs, allowed) = listed_alike(listing(before), listing(after), |text| {
-        text::renamed_back(&renames, &back(restructured, text))
-    });
+fn tests(before: &Path, after: &Path, restructured: &Restructured, output: &Output) -> Compared {
+    let pinned = pinned(&restructured.before);
+    let (differs, allowed) = listed_alike(
+        listing(before, pinned, output),
+        listing(after, pinned, output),
+        |text| back(restructured, text),
+    );
     Compared {
         name: "V6",
         holds: "the same sorted list of tests, every target with every feature",
@@ -380,7 +379,12 @@ fn listed_alike(
 /// failed, a line each; or why Cargo could not be run, or what it said
 /// where it failed with no target named: a build script, the lock, a
 /// manifest, which leave every test unlisted.
-fn listing(directory: &Path) -> Result<(String, Vec<String>), Unanswered> {
+fn listing(
+    directory: &Path,
+    pinned: bool,
+    output: &Output,
+) -> Result<(String, Vec<String>), Unanswered> {
+    sysroot_laid(directory, pinned, output)?;
     let program = Program::cargo()
         .args([
             "test",
@@ -422,13 +426,15 @@ fn listing(directory: &Path) -> Result<(String, Vec<String>), Unanswered> {
 /// it, whose product part T changed -- is said with those files, a line
 /// each night (the coordinator's ruling of 2026-12-24). After S none is
 /// made or lost, and each whose bytes S changed is said ([`judged`]).
-fn programs(after: &Path, restructured: &Restructured) -> Compared {
+fn programs(after: &Path, restructured: &Restructured, output: &Output) -> Compared {
     let alone = after.join("target/restructure-alone");
     let kept = alone.join("target/restructure-before");
     let release = |directory: &Path| directory.join("target/release");
     let [before_flags, split_flags, moved] = remapped(restructured, [&alone, after]);
+    let pinned = pinned(&restructured.before);
     let mut built_from = BTreeMap::new();
     let built = laid(&alone, &restructured.before)
+        .and_then(|()| sysroot_laid(&alone, pinned, output))
         .and_then(|()| built(&alone, &before_flags))
         .and_then(|()| {
             built_from = sources(&release(&alone), &alone);
@@ -439,20 +445,15 @@ fn programs(after: &Path, restructured: &Restructured) -> Compared {
             super::formatted(&alone).map_err(|error| Unanswered::Formatted(Box::new(error)))
         })
         .and_then(|()| built(&alone, &split_flags))
+        .and_then(|()| sysroot_laid(after, pinned, output))
         .and_then(|()| built(after, &moved))
         .and_then(|()| Tree::read(&alone).map_err(Unanswered::Read));
     let (differs, allowed) = match built {
         Err(why) => (vec![atomos_error::said(&why)], Vec::new()),
         Ok(split) => {
-            let renamed: Vec<(String, String)> = restructured
-                .structure
-                .renames()
-                .map(|(was, is)| (was.to_owned(), is.to_owned()))
-                .collect();
             let changed = changed_by_t(&restructured.before, &split, &restructured.tests);
             judged(
                 [&kept, &release(&alone), &release(after)],
-                &renamed,
                 &touched(built_from, &changed),
             )
         }
@@ -502,39 +503,24 @@ fn remapped(restructured: &Restructured, [alone, after]: [&Path; 2]) -> [Vec<Str
 
 /// The programs of three builds judged, each a directory of them -- before
 /// the move and after T alone, built in turn in one directory, and after
-/// the move -- where `renamed` are the crates renamed, from and to, and
-/// `touched` the programs built from what T changed, each with those files:
-/// a program made or lost by a step, or whose bytes T changed though it is
-/// built from nothing T changed, fails; each program `touched` names is
-/// said, with whether its bytes changed and the files, and each whose bytes
-/// S changed. After S the bytes cannot be the same: S
+/// the move -- where `touched` are the programs built from what T changed,
+/// each with those files: a program made or lost by a step, or whose bytes
+/// T changed though it is built from nothing T changed, fails; each program
+/// `touched` names is said, with whether its bytes changed and the files,
+/// and each whose bytes S changed. After S the bytes cannot be the same: S
 /// changes every moved crate's identity (`-C metadata`, made of its path
 /// from the workspace's root), which `TypeId`s and symbols' hashes are made
 /// of.
 fn judged(
     [before, split, after]: [&Path; 3],
-    renamed: &[(String, String)],
     touched: &BTreeMap<String, Vec<String>>,
 ) -> (Vec<String>, Vec<String>) {
     let (before, split, after) = (programs_in(before), programs_in(split), programs_in(after));
-    // A renamed crate's program bears its new name after the move.
-    let named = |name: &str, from_after: bool| {
-        renamed
-            .iter()
-            .find(|(was, is)| if from_after { is == name } else { was == name })
-            .map_or(name, |(was, is)| if from_after { was } else { is })
-            .to_owned()
-    };
     let mut differs = Vec::new();
     let mut said = Vec::new();
     for (step, was, is, exact) in [("T", &before, &split, true), ("S", &split, &after, false)] {
         for (name, ours) in was {
-            let mapped = if exact {
-                name.clone()
-            } else {
-                named(name, false)
-            };
-            match is.get(&mapped) {
+            match is.get(name) {
                 None => differs.push(format!("{name} is a program only before the move")),
                 Some(theirs) if theirs != ours && exact && !touched.contains_key(name) => {
                     differs.push(format!(
@@ -550,11 +536,7 @@ fn judged(
     let new = split
         .keys()
         .filter(|name| !before.contains_key(*name))
-        .chain(
-            after
-                .keys()
-                .filter(|name| !split.contains_key(&named(name, true))),
-        );
+        .chain(after.keys().filter(|name| !split.contains_key(*name)));
     differs.extend(new.map(|name| format!("{name} is a program only after the move")));
     // The programs built from what T changed: the night's record of them.
     let group = touched.iter().map(|(name, files)| {
@@ -705,6 +687,72 @@ fn copied(release: &Path, kept: &Path) -> Result<(), Unanswered> {
     Ok(())
 }
 
+/// Whether the workspace `tree` pins its sysroot's components: a `.pin`
+/// in the `data/` of the sysroot's crate ([`crate::sysroot::PINS`]), flat
+/// or under its place ([`atomos_conformance::domains::in_crate`]) -- for a
+/// tree before the move, read by a program built before it or after it,
+/// and for every tree the move makes of it, which pin what it pins.
+fn pinned(tree: &Tree) -> bool {
+    in_crate(crate::sysroot::PINS).is_some_and(|pins| {
+        tree.paths().any(|path| {
+            Path::new(path)
+                .extension()
+                .is_some_and(|extension| extension == "pin")
+                && in_crate(path).is_some_and(|krate| {
+                    krate.folder == pins.folder
+                        && krate
+                            .within
+                            .strip_prefix(pins.within)
+                            .is_some_and(|rest| rest.starts_with('/'))
+                })
+        })
+    })
+}
+
+/// The sysroot of the checkout `directory` laid in its own build directory
+/// before anything there compiles against it, where its workspace pins one
+/// (`pinned`) -- as the driver lays it before a stage that compiles
+/// ([`crate::sysroot`]): checked, and laid where it is not its pins.
+fn sysroot_laid(directory: &Path, pinned: bool, output: &Output) -> Result<(), Unanswered> {
+    if !pinned {
+        return Ok(());
+    }
+    ready(
+        directory,
+        [
+            crate::sysroot::checking(directory),
+            crate::sysroot::laying(directory),
+        ],
+        output,
+    )
+}
+
+/// The check, then -- where it says the sysroot is not its pins -- the
+/// step that makes it hold, by the driver's own [`crate::sysroot::laid`],
+/// each run in `directory` with its own build directory; what they said is
+/// the driver's to say, through `output`. Why not, where the check failed
+/// otherwise or the step failed: the two programs, as a person types them.
+fn ready(directory: &Path, [check, step]: [Program; 2], output: &Output) -> Result<(), Unanswered> {
+    let own = |program: Program| {
+        program
+            .env("CARGO_TARGET_DIR", directory.join("target"))
+            .env_remove("RUSTFLAGS")
+    };
+    let (check, step) = (own(check), own(step));
+    match crate::sysroot::laid((&check, &step), false, output) {
+        Ok(true) => Ok(()),
+        Ok(false) => Err(Unanswered::Failed {
+            command: format!(
+                "{}, then {} where it is not its pins",
+                check.said(),
+                step.said()
+            ),
+            said: "the sysroot is not laid: the check, or the laying, said why above".to_owned(),
+        }),
+        Err(error) => Err(Unanswered::Started(error)),
+    }
+}
+
 /// Every release program of the checkout `directory` built, with `flags`.
 fn built(directory: &Path, flags: &[String]) -> Result<(), Unanswered> {
     let arguments = ["build", "--release", "--locked", "--workspace", "--bins"];
@@ -784,16 +832,89 @@ mod tests {
 
     use super::{
         Unanswered, changed_by_t, compared, compiled, copied, dependencies, differences, flagged,
-        judged, listed_alike, listing, projected, remapped, sources, touched,
+        judged, listed_alike, listing, pinned, projected, ready, remapped, sources, sysroot_laid,
+        touched,
     };
+    use crate::process::Program;
     use crate::restructure::map::Map;
     use crate::restructure::tests::{WORKSPACE, written};
     use crate::restructure::tree::{Entry, Tree};
     use crate::restructure::{Command, Restructured, Steps, carried_out};
 
+    /// Verifies: REQ-CI-599. Technique: decision table. Oracle:
+    /// specification -- a checkout's sysroot is laid before it compiles as
+    /// the driver lays it: the check that holds runs no step after it; the
+    /// one that fails runs the step, whose failure is said with its
+    /// command; a program that cannot start is said as such; and a
+    /// workspace that pins nothing lays nothing, while one that pins a
+    /// component and cannot build its check fails.
+    #[test]
+    fn a_sysroot_is_laid_where_its_check_fails_and_its_workspace_pins_one() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let at = directory.path();
+        let (output, _kept) = Output::kept(false);
+        let run =
+            |check: &str, step: &str| ready(at, [Program::new(check), Program::new(step)], &output);
+        assert!(run("true", "false").is_ok());
+        assert!(run("false", "true").is_ok());
+        assert!(
+            matches!(run("false", "false"), Err(Unanswered::Failed { ref command, .. }) if command.contains("false")),
+            "{:?}",
+            run("false", "false")
+        );
+        // A check that fails otherwise than "not its pins" -- its build,
+        // say -- lays nothing and is said as itself.
+        let otherwise = ready(
+            at,
+            [
+                Program::new("sh").args(["-c", "exit 2"]),
+                Program::new("true"),
+            ],
+            &output,
+        );
+        assert!(
+            matches!(otherwise, Err(Unanswered::Failed { ref command, .. }) if command.contains("exit 2")),
+            "{otherwise:?}"
+        );
+        let absent = at.join("absent").display().to_string();
+        assert!(matches!(run(&absent, "true"), Err(Unanswered::Started(_))));
+        assert!(matches!(run("false", &absent), Err(Unanswered::Started(_))));
+        assert!(sysroot_laid(at, false, &output).is_ok());
+        // A workspace whose manifest cargo cannot read: its check, and its
+        // laying, fail wherever the test's directory lies.
+        written(at, &[("Cargo.toml", "[workspace\n")]);
+        assert!(matches!(
+            sysroot_laid(at, true, &output),
+            Err(Unanswered::Failed { .. })
+        ));
+    }
+
+    /// Verifies: REQ-CI-599. Technique: partition of where a pin lies.
+    /// Oracle: specification -- the sysroot's crate pins its components
+    /// in its `data/`, flat before the move and under its place after it;
+    /// a tree without a pin there, or with one elsewhere, pins none.
+    #[test]
+    fn a_tree_pins_a_sysroot_where_its_crate_s_data_holds_a_pin_flat_or_placed() {
+        let pins = crate::sysroot::PINS;
+        let with = |paths: &[&str]| -> Tree {
+            paths
+                .iter()
+                .map(|path| ((*path).to_owned(), Entry::file("")))
+                .collect()
+        };
+        assert!(pinned(&with(&[&format!("{pins}/openzfs.pin")])));
+        assert!(pinned(&with(&[
+            "crates/foundation/atomos-sysroot/data/openzfs.pin"
+        ])));
+        assert!(!pinned(&with(&[&format!("{pins}/README")])));
+        assert!(!pinned(&with(&["crates/atomos-sysroot/database/x.pin"])));
+        assert!(!pinned(&with(&["crates/atomos-other/data/openzfs.pin"])));
+        assert!(!pinned(&with(&["docs/openzfs.pin"])));
+    }
+
     /// Verifies: REQ-CI-599. Technique: scenario. Oracle: relation.
     /// A workspace and its move, built: the same metadata, the same tests
-    /// and the same programs, but the renamed crate's.
+    /// and the same programs.
     #[test]
     fn a_workspace_and_its_move_build_the_same() {
         let (output, _kept) = Output::kept(false);
@@ -813,11 +934,29 @@ mod tests {
             )
             .expect("written")
         );
-        assert!(compared(root.path(), &into, &[], &output));
+        assert!(compared(both, (root.path(), &into), &[], &output));
         // Each check alone.
         for only in super::CHECKS {
-            assert!(compared(root.path(), &into, &[only], &output), "{only}");
+            assert!(
+                compared(both, (root.path(), &into), &[only], &output),
+                "{only}"
+            );
         }
+        // S alone, compared as S alone made it.
+        let structure = Steps {
+            structure: true,
+            tests: false,
+        };
+        let alone = scratch.path().join("after-s");
+        assert!(
+            carried_out(
+                &Command::Apply(structure, Some(alone.clone())),
+                root.path(),
+                &output
+            )
+            .expect("written")
+        );
+        assert!(compared(structure, (root.path(), &alone), &[], &output));
     }
 
     /// Verifies: REQ-CI-599. Technique: fault-injection. Oracle: specification.
@@ -831,22 +970,26 @@ mod tests {
             undeclared.path(),
             &[("Cargo.toml", "[workspace]\nmembers = []\n")],
         );
+        let both = Steps {
+            structure: true,
+            tests: true,
+        };
         assert!(!compared(
-            undeclared.path(),
-            undeclared.path(),
+            both,
+            (undeclared.path(), undeclared.path()),
             &[],
             &output
         ));
         let root = tempfile::tempdir().expect("a directory");
         written(root.path(), WORKSPACE);
         let nothing = tempfile::tempdir().expect("a directory");
-        assert!(!compared(root.path(), nothing.path(), &[], &output));
+        assert!(!compared(both, (root.path(), nothing.path()), &[], &output));
         // Cargo fails in a checkout whose manifest it cannot read, with no
         // target named, which leaves every test unlisted: said as its
         // failure, not as tests gone.
         let unreadable = tempfile::tempdir().expect("a directory");
         written(unreadable.path(), &[("Cargo.toml", "[workspace\n")]);
-        let listed = listing(unreadable.path());
+        let listed = listing(unreadable.path(), false, &output);
         assert!(
             matches!(
                 &listed,
@@ -857,8 +1000,8 @@ mod tests {
         );
         let missing = tempfile::tempdir().expect("a directory");
         assert!(!compared(
-            &missing.path().join("gone"),
-            root.path(),
+            both,
+            (&missing.path().join("gone"), root.path()),
             &[],
             &output
         ));
@@ -868,8 +1011,7 @@ mod tests {
     /// A program made or lost by a step fails, and so does one whose bytes T
     /// changed though it is built from nothing T changed; one built from
     /// what T changed is said with its files, whether or not its bytes
-    /// changed; a renamed crate's program is followed to its new name, and a
-    /// program S changed is said.
+    /// changed; and a program S changed is said.
     #[test]
     fn programs_made_or_lost_fail_and_programs_changed_are_said() {
         let directories = tempfile::tempdir().expect("a directory");
@@ -889,7 +1031,6 @@ mod tests {
                 ("changed", b"1"),
                 ("reflowed", b"r"),
                 ("touched", b"t"),
-                ("atomos-old", b"o"),
                 ("dropped", b"d"),
                 ("lost", b"l"),
             ],
@@ -901,7 +1042,6 @@ mod tests {
                 ("changed", b"2"),
                 ("reflowed", b"R"),
                 ("touched", b"t"),
-                ("atomos-old", b"o"),
                 ("dropped", b"d"),
                 ("new", b"n"),
             ],
@@ -913,7 +1053,6 @@ mod tests {
                 ("changed", b"3"),
                 ("reflowed", b"R"),
                 ("touched", b"t"),
-                ("atomos-new", b"o"),
                 ("new", b"n"),
                 ("newer", b"m"),
             ],
@@ -928,11 +1067,7 @@ mod tests {
                 ],
             ),
         ]);
-        let (differs, said) = judged(
-            [&before, &split, &after],
-            &[("atomos-old".to_owned(), "atomos-new".to_owned())],
-            &touched,
-        );
+        let (differs, said) = judged([&before, &split, &after], &touched);
         assert_eq!(
             differs,
             [
@@ -1074,17 +1209,14 @@ mod tests {
             before: Tree::new(),
             split: Tree::new(),
             after: Tree::new(),
-            tests: Map::new(
-                pairs(&[
-                    ("crates/a/src/b.rs", "crates/a/src/b/mod.rs"),
-                    (
-                        "crates/a/proptest-regressions/b.txt",
-                        "crates/a/proptest-regressions/b/tests.txt",
-                    ),
-                ]),
-                pairs(&[]),
-            ),
-            structure: Map::new(pairs(&[("crates/a", "crates/x/a")]), pairs(&[])),
+            tests: Map::new(pairs(&[
+                ("crates/a/src/b.rs", "crates/a/src/b/mod.rs"),
+                (
+                    "crates/a/proptest-regressions/b.txt",
+                    "crates/a/proptest-regressions/b/tests.txt",
+                ),
+            ])),
+            structure: Map::new(pairs(&[("crates/a", "crates/x/a")])),
             left: Vec::new(),
             climbs: Vec::new(),
             steps: Steps {
@@ -1191,13 +1323,10 @@ mod tests {
             ),
             ("crates/a/data/x", "y"),
         ]);
-        let tests = Map::new(
-            BTreeMap::from([(
-                "crates/a/src/b.rs".to_owned(),
-                "crates/a/src/b/mod.rs".to_owned(),
-            )]),
-            BTreeMap::new(),
-        );
+        let tests = Map::new(BTreeMap::from([(
+            "crates/a/src/b.rs".to_owned(),
+            "crates/a/src/b/mod.rs".to_owned(),
+        )]));
         let changed = changed_by_t(&before, &split, &tests);
         assert_eq!(
             changed,

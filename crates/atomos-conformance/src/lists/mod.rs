@@ -909,33 +909,11 @@ fn crate_of(path: &str) -> String {
     )
 }
 
-/// The new name of every member that a `renamed` declaration of `trees`
-/// gives one, by its name now ([`crate::domains::Declared`]).
-fn renames(trees: [&Tree; 2]) -> BTreeMap<String, String> {
-    trees
-        .into_iter()
-        .flat_map(|tree| crate::domains::declared(tree).0)
-        .filter_map(|declared| {
-            let renamed = declared.declaration.renamed?;
-            Some((declared.package, renamed))
-        })
-        .collect()
-}
-
 /// The crate `path` counts to, one on both sides of the repository's move
-/// (roadmap M3.82): a crate's by its name -- its folder's, or the name a
-/// `renamed` declaration of either tree gives it ([`renames`]) -- wherever
-/// it lies; anything else as [`crate_of`] says it.
-fn crate_named(path: &str, renames: &BTreeMap<String, String>) -> String {
-    crate::domains::in_crate(path).map_or_else(
-        || crate_of(path),
-        |krate| {
-            renames
-                .get(krate.folder)
-                .cloned()
-                .unwrap_or_else(|| krate.folder.to_owned())
-        },
-    )
+/// (roadmap M3.82), which renames none: a crate's by its folder's name,
+/// wherever it lies; anything else as [`crate_of`] says it.
+fn crate_named(path: &str) -> String {
+    crate::domains::in_crate(path).map_or_else(|| crate_of(path), |krate| krate.folder.to_owned())
 }
 
 /// Every place of the step `change` that breaks [`BASE`] against the tree
@@ -970,12 +948,10 @@ fn held_against_before(change: &Change<'_>) -> Vec<Finding> {
         granted.insert(path, granted_rises(path, read, before, &grants));
     }
     let lists_parent = read_lists(change.parent);
-    let renames = renames([change.before, change.tree]);
     findings.extend(figures_risen(
         (&lists_before, &lists_parent),
         &now,
         &granted,
-        &renames,
     ));
     findings
 }
@@ -1510,18 +1486,14 @@ struct Sum<'a> {
 }
 
 /// Each crate's figure of each unit, summed over the lists `lists`, a
-/// crate by its name, `renames` the new names the trees declare
-/// ([`crate_named`]).
-fn figures(
-    lists: &BTreeMap<String, Read>,
-    renames: &BTreeMap<String, String>,
-) -> BTreeMap<(String, String), u64> {
+/// crate by its name ([`crate_named`]).
+fn figures(lists: &BTreeMap<String, Read>) -> BTreeMap<(String, String), u64> {
     let mut sums: BTreeMap<(String, String), u64> = BTreeMap::new();
     for read in lists.values() {
         for row in &read.rows {
             if let Some((unit, figure)) = &row.figure {
                 let sum = sums
-                    .entry((unit.clone(), crate_named(&row.first, renames)))
+                    .entry((unit.clone(), crate_named(&row.first)))
                     .or_default();
                 *sum = sum.saturating_add(*figure);
             }
@@ -1539,13 +1511,12 @@ fn figures(
 /// base raises no sum beyond what the tree before reached. A subject a
 /// list before excepted whole in a unit (`# whole:`) and now counted in it
 /// is narrowed, not risen: it counts to neither sum. A crate is the same
-/// before and after the step by its name, `renames` the new names the
-/// trees declare ([`crate_named`]): across the move's own commit too.
+/// before and after the step by its name ([`crate_named`]): across the
+/// move's own commit too.
 fn figures_risen(
     (lists_before, lists_parent): (&BTreeMap<String, Read>, &BTreeMap<String, Read>),
     now: &BTreeMap<String, Read>,
     granted: &BTreeMap<&str, BTreeMap<usize, u64>>,
-    renames: &BTreeMap<String, String>,
 ) -> Vec<Finding> {
     let mut whole: BTreeSet<(&str, &str)> = BTreeSet::new();
     for (path, read) in lists_before {
@@ -1568,7 +1539,7 @@ fn figures_risen(
                 continue;
             }
             let sum = sums
-                .entry((unit.clone(), crate_named(&row.first, renames)))
+                .entry((unit.clone(), crate_named(&row.first)))
                 .or_default();
             sum.shown = crate_of(&row.first);
             sum.head = sum.head.saturating_add(*figure);
@@ -1581,8 +1552,8 @@ fn figures_risen(
             }
         }
     }
-    let parent = figures(lists_parent, renames);
-    for (key, figure) in figures(lists_before, renames) {
+    let parent = figures(lists_parent);
+    for (key, figure) in figures(lists_before) {
         let reached = parent.get(&key).copied().unwrap_or_default();
         sums.entry(key).or_default().before = figure.min(reached);
     }
@@ -2084,21 +2055,16 @@ mod tests {
     }
 
     /// Partition: a crate is one by its name on both sides of the move --
-    /// flat, placed, and renamed by a declaration -- and anything else by
-    /// its first part.
+    /// flat and placed -- and anything else by its first part.
     /// Verifies: C-LISTS-2
     #[test]
     fn a_figure_counts_to_its_crate_by_its_name_across_the_move() {
-        let renames: std::collections::BTreeMap<String, String> =
-            [("atomos-a".to_owned(), "atomos-alpha".to_owned())].into();
         for (path, named) in [
             ("crates/atomos-b/src/x.rs", "atomos-b"),
             ("crates/foundation/atomos-b/src/x.rs", "atomos-b"),
-            ("crates/atomos-a/src/x.rs", "atomos-alpha"),
-            ("crates/foundation/atomos-alpha/src/x.rs", "atomos-alpha"),
             ("fuzz/targets/x.rs", "fuzz"),
         ] {
-            assert_eq!(crate_named(path, &renames), named, "{path}");
+            assert_eq!(crate_named(path), named, "{path}");
         }
     }
 

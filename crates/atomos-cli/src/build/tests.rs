@@ -1664,12 +1664,14 @@ fn list_of(name: &str) -> String {
     )
 }
 
-/// `files` written into `at`, each with its contents.
-fn put(at: &std::path::Path, files: &[(&str, &str)]) {
-    for (file, contents) in files {
-        let path = at.join(file);
+/// Each program's list of `lists` written in the programs' directory `at`,
+/// where a release lays it ([`atomos_engine::sbom::crates::list`]): a
+/// tree of its own, which no move of the repository's crates moves.
+fn listed(at: &std::path::Path, lists: &[(&str, &str)]) {
+    for (program, text) in lists {
+        let path = atomos_engine::sbom::crates::list(at, program);
         std::fs::create_dir_all(path.parent().expect("a directory")).expect("made");
-        std::fs::write(path, contents).expect("written");
+        std::fs::write(path, text).expect("written");
     }
 }
 
@@ -1712,16 +1714,16 @@ fn each_program_taken_is_built_from_the_list_beside_it_and_one_without_from_none
     // a list, taken without one, not taken, laid with the desktop.
     // Oracle: the lists written here.
     let at = tempfile::tempdir().expect("a directory");
-    put(
+    listed(
         at.path(),
         &[
-            ("crates/atomos-init", &list_of("thiserror")),
-            ("crates/atomos-time", &list_of("serde")),
-            ("crates/atomos-power", &list_of("rustix")),
-            ("crates/atomos-pools", &list_of("libc")),
-            ("crates/atomos-node", &list_of("prost")),
-            ("crates/atomos-compositor", &list_of("smallvec")),
-            ("crates/atomos-reflect", &list_of("hex")),
+            ("atomos-init", &list_of("thiserror")),
+            ("atomos-time", &list_of("serde")),
+            ("atomos-power", &list_of("rustix")),
+            ("atomos-pools", &list_of("libc")),
+            ("atomos-node", &list_of("prost")),
+            ("atomos-compositor", &list_of("smallvec")),
+            ("atomos-reflect", &list_of("hex")),
         ],
     );
     let asked = crate::program::Where {
@@ -1816,10 +1818,7 @@ fn every_program_an_image_takes_is_recorded_with_the_list_beside_it() {
     let programs = crate::shipped::released_for_images();
     assert!(programs.len() >= 9, "{programs:?}");
     for program in &programs {
-        put(
-            at.path(),
-            &[(&format!("crates/{program}"), &list_of("libc"))],
-        );
+        listed(at.path(), &[(program.as_str(), &list_of("libc"))]);
     }
     let asked = crate::program::Where {
         programs: Directory::named(at.path()),
@@ -1860,8 +1859,11 @@ fn a_list_beside_a_program_that_is_no_list_is_refused_naming_it() {
     // breaker of each kind -- no list's lines, no file to read. Oracle:
     // the refusal's words.
     let at = tempfile::tempdir().expect("a directory");
-    put(at.path(), &[("crates/atomos-init", "anyhow 1.0.0\n")]);
-    std::fs::create_dir_all(at.path().join("crates/atomos-pools/inside")).expect("made");
+    listed(at.path(), &[("atomos-init", "anyhow 1.0.0\n")]);
+    std::fs::create_dir_all(
+        atomos_engine::sbom::crates::list(at.path(), "atomos-pools").join("inside"),
+    )
+    .expect("made");
     let programs = Directory::named(at.path());
     let said = atomos_error::said(
         programs
@@ -1871,8 +1873,8 @@ fn a_list_beside_a_program_that_is_no_list_is_refused_naming_it() {
     );
     assert!(
         said.contains(&format!(
-            "{}/crates/atomos-init is no list",
-            at.path().display()
+            "{} is no list",
+            atomos_engine::sbom::crates::list(at.path(), "atomos-init").display()
         )) && said.contains("release_crates")
             && said.contains("line 1 is no crate"),
         "{said}"

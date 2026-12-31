@@ -54,9 +54,12 @@ use crate::{
 /// What breaks the rulebook in the app `program` describes: `application`
 /// made of it, `window` its main window as it first opens, and
 /// `crate_directory` its crate's (`env!("CARGO_MANIFEST_DIR")`), under
-/// which its templates are `data/ui` and its code `src`, and two levels
-/// above which the manual's sources are `manual/src`. One sentence each;
-/// empty where nothing does. The window is left at the smallest size.
+/// which its templates are `data/ui` and its code `src`; the manual's
+/// sources are the nearest `manual/src` above it -- the repository's,
+/// however deep the app's crate lies in its place (roadmap M3.82), or a
+/// test's own beside its fixture. One sentence each; empty where nothing
+/// does. The window is left at the
+/// smallest size.
 #[must_use]
 pub fn violations(
     program: &Program,
@@ -78,10 +81,12 @@ pub fn violations(
         &Breakpoint::ALL,
     ));
     found.extend(layout::coded(&crate_directory.join("src")));
-    found.extend(manual::missing(
-        &crate_directory.join("../../manual/src"),
-        program.manual,
-    ));
+    let manual = crate_directory
+        .ancestors()
+        .map(|directory| directory.join("manual/src"))
+        .find(|sources| sources.is_dir())
+        .unwrap_or_default();
+    found.extend(manual::missing(&manual, program.manual));
     found.extend(motion::templates(&crate_directory.join("data/ui")));
     found.extend(motion::coded(&crate_directory.join("src")));
     found.extend(motion::declared(

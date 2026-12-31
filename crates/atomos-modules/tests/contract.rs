@@ -801,14 +801,12 @@ const ROWS: &[Row] = &[
 /// tests -- the settings', the acceptance tests'.
 fn sources() -> String {
     // Each by its path, which ci/affected.py reads (M0.27). The crate's own
-    // tests are read whole, every directory below `tests` with them, so
-    // that a test file split into a directory of its own stays read.
+    // source and tests are read whole, every directory below `src` and
+    // `tests` with them, so that a module's tests in a file of their own,
+    // and a test file split into a directory of its own, stay read.
     let here = Path::new(env!("CARGO_MANIFEST_DIR"));
     let mut found = String::new();
     let mut directories: Vec<std::path::PathBuf> = [
-        "src",
-        "src/backup",
-        "src/backup/programs",
         "../atomos-settings/tests",
         // The cluster's authorities, held to OpenSSL where they are made.
         "../atomos-vault/tests",
@@ -818,7 +816,7 @@ fn sources() -> String {
     .into_iter()
     .map(|directory| here.join(directory))
     .collect();
-    let mut below = vec![here.join("tests")];
+    let mut below = vec![here.join("src"), here.join("tests")];
     while let Some(directory) = below.pop() {
         for entry in std::fs::read_dir(&directory)
             .expect("a directory of tests")
@@ -841,6 +839,21 @@ fn sources() -> String {
         }
     }
     found
+}
+
+/// The module of the crate a source file is of: the file's name, or its
+/// folder's for a folder module's `mod.rs` and for its tests' file of their
+/// own, `tests.rs` -- as the inline tests of `x.rs` are of `x`.
+fn module_of(path: &Path) -> String {
+    let stem = path.file_stem().and_then(|name| name.to_str());
+    let named = if matches!(stem, Some("mod" | "tests")) {
+        path.parent()
+            .and_then(Path::file_name)
+            .and_then(|name| name.to_str())
+    } else {
+        stem
+    };
+    named.unwrap_or_default().to_owned()
 }
 
 /// Every source file below `directory`, with its path.
@@ -902,21 +915,22 @@ fn an_account_of_a_name_no_list_gives_is_made_for_what_the_configuration_declare
     );
     let naming: Vec<String> = found
         .iter()
-        .filter(|(path, _)| !path.ends_with("account.rs"))
+        .filter(|(path, _)| module_of(path) != "account")
         .flat_map(|(path, text)| {
+            let module = module_of(path);
             text.lines()
                 .filter(|line| {
                     line.contains("Account::declared_service(")
                         || line.contains("Account::person(")
                         || line.contains("Account {")
                 })
-                .map(move |line| format!("{}: {}", path.display(), line.trim()))
+                .map(move |line| format!("{module}: {}", line.trim()))
         })
         .collect();
     assert_eq!(naming.len(), 3, "{naming:#?}");
     let users: Vec<&String> = naming
         .iter()
-        .filter(|line| line.contains("src/users.rs: "))
+        .filter(|line| line.starts_with("users: "))
         .collect();
     assert_eq!(users.len(), 2, "{naming:#?}");
     assert!(
@@ -932,7 +946,7 @@ fn an_account_of_a_name_no_list_gives_is_made_for_what_the_configuration_declare
         "{naming:#?}"
     );
     assert!(
-        naming.iter().any(|line| line.contains("src/services.rs: ")
+        naming.iter().any(|line| line.starts_with("services: ")
             && line.contains("account::install(build.image, &Account::declared_service(name))")),
         "{naming:#?}"
     );
@@ -1035,28 +1049,21 @@ fn only_the_storage_module_writes_a_tmpfiles_rule_and_the_keyring_s_its_bus_dire
             text.lines()
                 // What a comment says of Debian's own rules is no rule.
                 .filter(|line| line.contains("tmpfiles.d/") && !line.trim().starts_with("//"))
-                .map(move |line| {
-                    let file = path
-                        .file_name()
-                        .and_then(|name| name.to_str())
-                        .unwrap_or_default()
-                        .to_owned();
-                    (file, line.trim().to_owned())
-                })
+                .map(move |line| (module_of(path), line.trim().to_owned()))
         })
         .collect();
     let rules: BTreeSet<(String, String)> = [
         (
-            "storage.rs",
+            "storage",
             "pub const OWNERS: &str = \"/etc/tmpfiles.d/atomos-state.conf\";",
         ),
         (
-            "keyring.rs",
+            "keyring",
             "const BUS_DIRECTORY_MADE: &str = \"/etc/tmpfiles.d/atomos-keyring.conf\";",
         ),
     ]
     .into_iter()
-    .map(|(file, rule)| (file.to_owned(), rule.to_owned()))
+    .map(|(module, rule)| (module.to_owned(), rule.to_owned()))
     .collect();
     assert_eq!(writing, rules);
 }
@@ -1301,15 +1308,31 @@ fn derivation_strings() -> Vec<String> {
         }
     }
 
-    let at = Path::new(env!("CARGO_MANIFEST_DIR")).join("../atomos-config/src/expectations");
-    let mut strings = Strings(Vec::new());
-    for entry in std::fs::read_dir(at).expect("the expectations").flatten() {
-        if entry.path().extension().is_some_and(|kind| kind == "rs") {
-            let source = std::fs::read_to_string(entry.path()).expect("readable");
+    // Every module of the expectations, each of its files, but a test
+    // module's in a file of its own, which no derivation runs, as it does
+    // not an inline one.
+    let mut found = Vec::new();
+    every_source(
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("../atomos-config/src/expectations"),
+        &mut found,
+    );
+    let parsed: Vec<(std::path::PathBuf, syn::File)> = found
+        .into_iter()
+        .map(|(path, source)| {
             let file = syn::parse_file(&source).unwrap_or_else(|error| {
-                panic!("{}: {}", entry.path().display(), atomos_error::said(&error))
+                panic!("{}: {}", path.display(), atomos_error::said(&error))
             });
-            strings.visit_file(&file);
+            (path, file)
+        })
+        .collect();
+    let for_tests: BTreeSet<std::path::PathBuf> = parsed
+        .iter()
+        .flat_map(|(path, file)| atomos_testkit::workspace::declared_for_tests(path, file))
+        .collect();
+    let mut strings = Strings(Vec::new());
+    for (path, file) in &parsed {
+        if !for_tests.contains(path) {
+            strings.visit_file(file);
         }
     }
     strings.0

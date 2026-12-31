@@ -15,21 +15,27 @@
 //! begins with its own; a line that begins inside a string keeps its
 //! indentation, being the string's value. Each moved module's property
 //! tests' regression file moves to where proptest looks for the tests' file
-//! (`proptest-regressions/foo/tests.txt` for `src/foo.rs`), and every path
+//! -- `src/foo/tests.proptest-regressions` for `src/foo.proptest-regressions`
+//! beside it, where atomos-testkit's configuration keeps them, and
+//! `proptest-regressions/foo/tests.txt` for proptest's own default
+//! `proptest-regressions/foo.txt` -- and every path
 //! that names a moved file is rewritten as the structure's move rewrites
 //! its own ([`super::text`]).
 //!
 //! A module is left as it is, and said, where moving it would change what
 //! the compiler reads: a file another reaches by `#[path]` or `include!`
-//! (its `mod tests;` would resolve beside the other), a target's root other
+//! (its `mod tests;` would resolve beside the other), a file a program
+//! reads by `include_str!` or `include_bytes!` -- itself, too, as a test
+//! that finds its marks in its own source does -- (its tests would be gone
+//! from the text it reads), a target's root other
 //! than a crate's `lib.rs` and `main.rs` (a test target's `tests.rs` would be
 //! a target of its own), a program's `main.rs` beside a library's `lib.rs`
 //! (both would name `src/tests.rs`), a body with a line the block does not
 //! indent, and a place already taken.
 //!
 //! [`joined`] is the inverse: the same modules back in their files, a
-//! folder that holds nothing but `mod.rs` and `tests.rs` the leaf module
-//! `foo.rs` again.
+//! folder that holds nothing but `mod.rs` and `tests.rs` -- and the cases
+//! its tests keep beside them -- the leaf module `foo.rs` again.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -52,6 +58,8 @@ const INDENT: &str = "    ";
 pub enum Why {
     /// Another file reaches it by `#[path]` or `include!`.
     Reached,
+    /// A program reads its text by `include_str!` or `include_bytes!`.
+    Read,
     /// It is a target's root other than a crate's library or program.
     Target,
     /// A program's root beside its crate's library.
@@ -81,6 +89,10 @@ impl std::fmt::Display for Left {
             Why::Reached => write!(
                 formatter,
                 "{path}: another file reaches it by #[path] or include!"
+            ),
+            Why::Read => write!(
+                formatter,
+                "{path}: a program reads its text by include_str! or include_bytes!"
             ),
             Why::Target => write!(
                 formatter,
@@ -165,12 +177,16 @@ pub fn split(tree: &Tree) -> (Tree, Map, Vec<Left>) {
         if split.module != split.source {
             moves.insert(split.source.clone(), split.module.clone());
         }
-        let (from, to) = (regressions(&split.source), regressions(&split.tests));
-        if tree.get(&from).is_some() {
-            moves.insert(from, to);
+        for (from, to) in regressions(&split.source)
+            .into_iter()
+            .zip(regressions(&split.tests))
+        {
+            if tree.get(&from).is_some() {
+                moves.insert(from, to);
+            }
         }
     }
-    let map = Map::new(moves, BTreeMap::new());
+    let map = Map::new(moves);
     let rewriter = Rewriter::new(&map, tree);
     let mut written = Tree::new();
     let sources: BTreeMap<&str, &Split> = splits
@@ -235,12 +251,13 @@ pub fn joined(tree: &Tree) -> (Tree, Map) {
         if module != source {
             moves.insert(module.clone(), source.clone());
         }
-        let (from, to) = (regressions(tests), regressions(source));
-        if tree.get(&from).is_some() {
-            moves.insert(from, to);
+        for (from, to) in regressions(tests).into_iter().zip(regressions(source)) {
+            if tree.get(&from).is_some() {
+                moves.insert(from, to);
+            }
         }
     }
-    let map = Map::new(moves, BTreeMap::new());
+    let map = Map::new(moves);
     let rewriter = Rewriter::new(&map, tree);
     let tests: BTreeSet<&str> = joins.iter().map(|join| join.2.as_str()).collect();
     let mut returned = Tree::new();
@@ -288,21 +305,38 @@ fn roots(tree: &Tree) -> Vec<String> {
     roots
 }
 
-/// Every file another reaches by `#[path = "..."]` or `include!("...")`,
-/// read from the directory of the file that says it and from its folder.
-fn reached(tree: &Tree) -> BTreeSet<String> {
-    let mut reached = BTreeSet::new();
+/// The words that make a Rust file reach another's source, and why a file
+/// so reached keeps its tests: `#[path]` and `include!` compile it as a
+/// module of the file that says them, `include_str!` and `include_bytes!`
+/// read its text into a program.
+const REACHING: [(&str, Why); 4] = [
+    ("#[path = \"", Why::Reached),
+    ("include!(\"", Why::Reached),
+    ("include_str!(\"", Why::Read),
+    ("include_bytes!(\"", Why::Read),
+];
+
+/// Every file a Rust file reaches by [`REACHING`]'s words, read from the
+/// directory of the file that says them and from its folder, and why it
+/// keeps its tests: a file compiled elsewhere before one only read.
+fn reached(tree: &Tree) -> BTreeMap<String, Why> {
+    let mut reached = BTreeMap::new();
     for (path, entry) in tree.iter().filter(|(path, _)| text::extended(path, "rs")) {
         let Some(text) = entry.text() else {
             continue;
         };
-        for word in ["#[path = \"", "include!(\""] {
+        for (word, why) in &REACHING {
             for (at, _) in text.match_indices(word) {
                 let named = &text[at + word.len()..];
                 let named = &named[..named.find('"').unwrap_or(0)];
                 for directory in [parent(path).to_owned(), folder(path)] {
                     let joined = Path::new(&directory).join(named);
-                    reached.insert(lexically_normal(&joined).to_string_lossy().into_owned());
+                    let file = lexically_normal(&joined).to_string_lossy().into_owned();
+                    if *why == Why::Reached {
+                        reached.insert(file, Why::Reached);
+                    } else {
+                        reached.entry(file).or_insert(Why::Read);
+                    }
                 }
             }
         }
@@ -332,7 +366,7 @@ fn planned(
     tree: &Tree,
     root: &str,
     path: &str,
-    reached: &BTreeSet<String>,
+    reached: &BTreeMap<String, Why>,
     inline: Inline,
 ) -> Result<Split, Why> {
     let inside = &path[root.len() + 1..];
@@ -347,8 +381,8 @@ fn planned(
     if target_root || inside == "build.rs" {
         return Err(Why::Target);
     }
-    if reached.contains(path) {
-        return Err(Why::Reached);
+    if let Some(why) = reached.get(path) {
+        return Err(why.clone());
     }
     if inside == "src/main.rs" && tree.get(&format!("{root}/src/lib.rs")).is_some() {
         return Err(Why::BesideLibrary);
@@ -373,20 +407,25 @@ fn planned(
     })
 }
 
-/// Where proptest keeps the regressions of the tests in the file at
-/// `path` (`FileFailurePersistence::SourceParallel`): beside the nearest
-/// `src` above it, in `proptest-regressions/` and as `.txt`; where there is
-/// none, beside the file as `.proptest-regressions`.
-fn regressions(path: &str) -> String {
+/// Each place proptest may keep the regressions of the tests in the file
+/// at `path`, as the tests' configuration names it: beside the file as
+/// `.proptest-regressions`, where atomos-testkit's configuration keeps them
+/// (`FileFailurePersistence::WithSource`, `atomos_testkit::properties`),
+/// and proptest's own default, beside the nearest `src` above the file in
+/// `proptest-regressions/` and as `.txt` (`SourceParallel`; where there is
+/// no `src`, beside the file too).
+fn regressions(path: &str) -> [String; 2] {
     let stem = path.trim_end_matches(".rs");
-    match stem.rfind("/src/") {
+    let beside = format!("{stem}.proptest-regressions");
+    let parallel = match stem.rfind("/src/") {
         Some(at) => format!(
             "{}/proptest-regressions/{}.txt",
             &stem[..at],
             &stem[at + 5..]
         ),
-        None => format!("{stem}.proptest-regressions"),
-    }
+        None => beside.clone(),
+    };
+    [beside, parallel]
 }
 
 /// `text`, a Rust file, without its test module -- the block before T, or
@@ -541,15 +580,16 @@ fn unheaded<'a>(tests: &'a str, parent: &str, heading: &str) -> Option<&'a str> 
 }
 
 /// Where the module at `path`, whose tests are at `tests`, was before it
-/// was split: `foo.rs` for a folder that holds nothing else, never a test
-/// target's root.
+/// was split: `foo.rs` for a folder that holds nothing else but the cases
+/// its tests keep beside them, never a test target's root.
 fn demoted(tree: &Tree, root: &str, path: &str, tests: &str) -> String {
     let Some(folder) = path.strip_suffix("/mod.rs") else {
         return path.to_owned();
     };
+    let [kept, _] = regressions(tests);
     let only = tree
         .below(folder)
-        .all(|(inside, _)| inside == path || inside == tests);
+        .all(|(inside, _)| inside == path || inside == tests || inside == kept);
     let leaf = format!("{folder}.rs");
     if only && parent(&leaf) != format!("{root}/tests") {
         leaf
@@ -675,6 +715,7 @@ mod tests {
             ),
             ("crates/a/src/b.rs", &leaf),
             ("crates/a/proptest-regressions/b.txt", "cc 1\n"),
+            ("crates/a/src/b.proptest-regressions", "cc 2\n"),
             ("crates/a/data/x", "x"),
             ("docs/x.md", "See `crates/a/src/b.rs:3`.\n"),
         ]);
@@ -688,6 +729,7 @@ mod tests {
                 "crates/a/data/x",
                 "crates/a/proptest-regressions/b/tests.txt",
                 "crates/a/src/b/mod.rs",
+                "crates/a/src/b/tests.proptest-regressions",
                 "crates/a/src/b/tests.rs",
                 "crates/a/src/lib.rs",
                 "docs/x.md",
@@ -903,23 +945,49 @@ mod tests {
     /// Verifies: REQ-CI-598. Technique: partition. Oracle: specification.
     /// What a file names by `#[path]` or `include!` is reached from the
     /// directory of the file and from its folder, its `.` and `..`
-    /// resolved; a Rust file that is no text names nothing.
+    /// resolved, and so is what it reads by `include_str!` or
+    /// `include_bytes!` -- itself too -- each with why it keeps its tests:
+    /// compiled elsewhere before read; a Rust file that is no text names
+    /// nothing.
     #[test]
     fn what_a_file_names_by_path_or_include_is_reached() {
         let mut files = Tree::new();
         files.insert(
             "crates/a/src/b.rs",
-            Entry::file("#[path = \"../c/./d.rs\"]\nmod d;\ninclude!(\"e.rs\");\n"),
+            Entry::file(
+                "#[path = \"../c/./d.rs\"]\nmod d;\ninclude!(\"e.rs\");\nconst S: &str = include_str!(\"b.rs\");\nconst E: &[u8] = include_bytes!(\"e.rs\");\n",
+            ),
         );
         files.insert("crates/a/src/f.rs", Entry::file(vec![0xff, 0xfe]));
         assert_eq!(
             reached(&files).into_iter().collect::<Vec<_>>(),
             [
-                "crates/a/c/d.rs",
-                "crates/a/src/b/e.rs",
-                "crates/a/src/c/d.rs",
-                "crates/a/src/e.rs"
+                ("crates/a/c/d.rs".to_owned(), Why::Reached),
+                ("crates/a/src/b.rs".to_owned(), Why::Read),
+                ("crates/a/src/b/b.rs".to_owned(), Why::Read),
+                ("crates/a/src/b/e.rs".to_owned(), Why::Reached),
+                ("crates/a/src/c/d.rs".to_owned(), Why::Reached),
+                ("crates/a/src/e.rs".to_owned(), Why::Reached),
             ]
+        );
+    }
+
+    /// Verifies: REQ-CI-598. Technique: partition. Oracle: specification.
+    /// A module whose test finds its marks in its own source, read by
+    /// `include_str!`, keeps its tests in its file, said with why: split,
+    /// the text it reads would hold no test.
+    #[test]
+    fn a_module_that_reads_its_own_source_keeps_its_tests() {
+        let source = "// SPDX-License-Identifier: Apache-2.0\n\n//! B.\n\n// mark\n\n#[cfg(test)]\nmod tests {\n    #[test]\n    fn it() {\n        assert!(include_str!(\"b.rs\").contains(\"// mark\"));\n    }\n}\n";
+        let before = tree(&[
+            ("crates/a/Cargo.toml", "[package]\n"),
+            ("crates/a/src/b.rs", source),
+        ]);
+        let (after, _, left) = split(&before);
+        assert_eq!(after, before);
+        assert_eq!(
+            left.iter().map(ToString::to_string).collect::<Vec<_>>(),
+            ["crates/a/src/b.rs: a program reads its text by include_str! or include_bytes!"]
         );
     }
 
@@ -928,15 +996,24 @@ mod tests {
     fn regressions_are_where_proptest_looks_for_them() {
         assert_eq!(
             regressions("crates/a/src/b/c.rs"),
-            "crates/a/proptest-regressions/b/c.txt"
+            [
+                "crates/a/src/b/c.proptest-regressions",
+                "crates/a/proptest-regressions/b/c.txt"
+            ]
         );
         assert_eq!(
             regressions("crates/a/src/lib.rs"),
-            "crates/a/proptest-regressions/lib.txt"
+            [
+                "crates/a/src/lib.proptest-regressions",
+                "crates/a/proptest-regressions/lib.txt"
+            ]
         );
         assert_eq!(
             regressions("crates/a/tests/e.rs"),
-            "crates/a/tests/e.proptest-regressions"
+            [
+                "crates/a/tests/e.proptest-regressions",
+                "crates/a/tests/e.proptest-regressions"
+            ]
         );
     }
 }

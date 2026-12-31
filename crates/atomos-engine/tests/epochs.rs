@@ -160,16 +160,6 @@ impl Paths {
     }
 }
 
-/// Whether an item is compiled only for tests.
-fn for_tests(attributes: &[syn::Attribute]) -> bool {
-    attributes.iter().any(|attribute| {
-        attribute.path().is_ident("cfg")
-            && attribute
-                .parse_args::<syn::Ident>()
-                .is_ok_and(|ident| ident == "test")
-    })
-}
-
 impl<'ast> Visit<'ast> for Paths {
     fn visit_item(&mut self, item: &'ast syn::Item) {
         let attributes: &[syn::Attribute] = match item {
@@ -180,7 +170,7 @@ impl<'ast> Visit<'ast> for Paths {
             syn::Item::Const(constant) => &constant.attrs,
             _ => &[],
         };
-        if !for_tests(attributes) {
+        if !atomos_testkit::workspace::for_tests(attributes) {
             syn::visit::visit_item(self, item);
         }
     }
@@ -241,21 +231,32 @@ fn every_module_syn_finds_an_entry_reaching_is_in_its_epoch() {
     // Technique: differential testing; oracle: `syn`'s parse of the
     // engine's source, an implementation independent of the epoch's lexer --
     // the closure of `crate::`, `super::` and the root's paths, test items
-    // left out, from each kind's entry. The derived epoch may hold more (an
+    // and test modules' files left out, from each kind's entry. The derived epoch may hold more (an
     // `impl` reaching back, a path inside a macro); never less.
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let parsed: BTreeMap<PathBuf, syn::File> = rust_files(&source)
+        .into_iter()
+        .map(|file| {
+            let text = std::fs::read_to_string(&file).expect("read");
+            let parsed = syn::parse_file(&text).unwrap_or_else(|error| {
+                panic!("{}: {}", file.display(), atomos_error::said(&error))
+            });
+            (file, parsed)
+        })
+        .collect();
+    let for_tests: BTreeSet<PathBuf> = parsed
+        .iter()
+        .flat_map(|(file, parsed)| atomos_testkit::workspace::declared_for_tests(file, parsed))
+        .collect();
     let mut reaches: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
-    for file in rust_files(&source) {
-        let (module, depth) = module_of(&source, &file);
-        let text = std::fs::read_to_string(&file).expect("read");
-        let parsed = syn::parse_file(&text)
-            .unwrap_or_else(|error| panic!("{}: {}", file.display(), atomos_error::said(&error)));
+    for (file, parsed) in parsed.iter().filter(|(file, _)| !for_tests.contains(*file)) {
+        let (module, depth) = module_of(&source, file);
         let mut paths = Paths {
             depth,
             root: depth == 0,
             ..Paths::default()
         };
-        paths.visit_file(&parsed);
+        paths.visit_file(parsed);
         reaches.entry(module).or_default().extend(paths.found);
     }
     let modules: BTreeSet<String> = reaches.keys().cloned().collect();
