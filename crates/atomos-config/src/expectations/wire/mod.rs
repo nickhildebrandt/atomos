@@ -909,6 +909,23 @@ fn check(check: &Check) -> Vec<String> {
             )
             .collect()
         }
+        // Each slice's name, then each property laid over it,
+        // `<property>=<number>`: a field with no `=` begins the next slice.
+        Check::SlicesLaidAtReload(super::LaidSlices {
+            directory,
+            drop_in,
+            slices,
+        }) => ["slices-laid-at-reload", directory, drop_in]
+            .map(str::to_owned)
+            .into_iter()
+            .chain(slices.iter().flat_map(|laid| {
+                std::iter::once(laid.slice.clone()).chain(
+                    laid.properties
+                        .iter()
+                        .map(|(property, number)| format!("{property}={}", number.word())),
+                )
+            }))
+            .collect(),
         Check::DhcpFloodWithstood { network, flood } => {
             two("dhcp-flood-withstood", network, flood.written())
         }

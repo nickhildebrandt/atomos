@@ -1503,7 +1503,7 @@ fn every_workload_unit_the_harness_starts_is_placed_as_the_image_places_one() {
         placed,
         "the hardware harness's storm places its bombs otherwise"
     );
-    let by_slice = format!("--slice={}", atomos_config::layers::WORKLOAD);
+    let by_slice = format!("--slice={}", atomos_config::layers::Layer::Workload.slice());
     for (file, source) in [
         (
             "pooled_asked_again.rs",

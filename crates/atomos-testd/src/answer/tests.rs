@@ -523,6 +523,28 @@ fn a_claim_of_a_slice_s_units_is_answered_by_its_own_module() {
     );
 }
 
+/// Verifies: REQ-BOOT-259. Technique: error guessing. Oracle: the
+/// wire's fields, docs/boot/testd.md -- a claim of the slices laid at a
+/// reload reaches its own answer, which refuses a number of no layer's
+/// before it reloads or asks anything.
+#[test]
+fn a_claim_of_the_slices_laid_at_a_reload_is_answered_by_its_own_module() {
+    assert_eq!(
+        about(&claim(
+            "slices-laid-at-reload",
+            &[
+                "/run/systemd/generator",
+                "50-atomos-memory.conf",
+                "base.slice",
+                "MemoryMin=ceiling"
+            ]
+        )),
+        Answer::Failed(
+            "`ceiling` is no number of the layers': floor, high, most, swap or tasks".to_owned()
+        )
+    );
+}
+
 #[test]
 fn a_path_is_asked_of_the_filesystem_and_can_fail() {
     // What `test -e` could not do: the claim fails when the path is not

@@ -32,6 +32,9 @@ pub(crate) const SERVICE: &str = "org.freedesktop.systemd1.Service";
 /// The interface of a timer's object.
 pub(crate) const TIMER: &str = "org.freedesktop.systemd1.Timer";
 
+/// The interface of a slice's object.
+pub(crate) const SLICE: &str = "org.freedesktop.systemd1.Slice";
+
 /// systemd's error for a unit it does not have loaded, or cannot find.
 pub(crate) const NO_SUCH_UNIT: &str = "org.freedesktop.systemd1.NoSuchUnit";
 

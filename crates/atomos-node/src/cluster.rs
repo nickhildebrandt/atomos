@@ -578,7 +578,11 @@ pub fn join(
                 .map_err(|why| atomos_error::said(&why))
         },
     )?;
-    let kept = crate::kubelet::reserved(crate::kubelet::Machine::read(kernel, image)?);
+    let kept = crate::kubelet::reserved(crate::kubelet::Machine::read(
+        kernel,
+        image,
+        atomos_syscall::system::total_memory(),
+    )?);
     let shipped = std::fs::read(policy).map_err(failed("reading", policy))?;
     let objects = std::fs::read(workloads).map_err(failed("reading", workloads))?;
     let confining = std::fs::read(workload_objects).map_err(failed("reading", workload_objects))?;
@@ -618,7 +622,7 @@ pub struct Places<'a> {
     /// Where the kernel says what the machine is ([`KERNEL`]).
     pub kernel: &'a Path,
     /// The image's root, whose slices' drop-ins say what they keep beside
-    /// the base and the workload (`atomos_init_interface::layers::kept`): `/`.
+    /// the base and the workload (`atomos_layer_memory::kept`): `/`.
     pub image: &'a Path,
     /// Where the kernel's control groups are
     /// ([`crate::supervised::CGROUPS`]).
@@ -792,9 +796,8 @@ mod tests {
     /// An image's root in `directory`, its text of what the machine holds
     /// of its own saying nothing beyond the floor and the room.
     fn owning_nothing(directory: &tempfile::TempDir) -> &Path {
-        let own = directory
-            .path()
-            .join(atomos_init_interface::layers::OWN_MEMORY_TEXT);
+        let own =
+            atomos_layer_memory::under(directory.path(), atomos_layer_memory::OWN_MEMORY_TEXT);
         std::fs::create_dir_all(own.parent().expect("a directory")).expect("made");
         std::fs::write(&own, "held 0\nabove 2147483648 0\nbefore 0 0 0\n").expect("written");
         directory.path()
@@ -1502,6 +1505,13 @@ mod tests {
             .expect("written")
     }
 
+    /// What the kubelet reads of the machine the test runs on, its kernel's
+    /// and its memory, with `image` its image's root.
+    fn this_machine(image: &Path) -> crate::kubelet::Machine {
+        let memory = atomos_syscall::system::total_memory();
+        crate::kubelet::Machine::read(Path::new(KERNEL), image, memory).expect("this machine")
+    }
+
     #[test]
     fn joining_asks_with_the_servers_authority_and_writes_the_drop_in() {
         let directory = scratch();
@@ -1570,11 +1580,9 @@ mod tests {
         );
         assert_eq!(mode_of(&joined), 0o600);
         // And what the kubelet keeps of this machine, from its kernel.
-        let machine = crate::kubelet::Machine::read(Path::new(KERNEL), directory.path())
-            .expect("this machine");
         assert_eq!(
             std::fs::read_to_string(&reserved).expect("written"),
-            crate::kubelet::reserved(machine).drop_in()
+            crate::kubelet::reserved(this_machine(directory.path())).drop_in()
         );
         assert_eq!(mode_of(&reserved), 0o600);
         // And the policies laid where k3s applies them, and the workloads'

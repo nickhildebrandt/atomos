@@ -212,7 +212,7 @@ fn asked_of<'a>(fields: &[&'a str]) -> Result<Asked<'a>, String> {
 /// last dash names (`systemd.slice(5)`), `a-b.slice` in `a.slice` --
 /// the root slice, `-.slice`, the root itself. Or why `slice` is no
 /// slice's name.
-fn slice_group(slice: &str) -> Result<String, String> {
+pub(crate) fn slice_group(slice: &str) -> Result<String, String> {
     let refused = || format!("`{slice}` is no slice's name");
     if slice == "-.slice" {
         return Ok(String::new());

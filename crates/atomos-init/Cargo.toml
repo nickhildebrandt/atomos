@@ -49,18 +49,15 @@ atomos-hexadecimal = { workspace = true }
 # leaf that depends on nothing.
 atomos-image-names = { workspace = true }
 # What PID 1 shares with the programs after it (CONTRIBUTING §5d rule 4):
-# where it hands on the signed PCR policy, the form of a credential sealed
-# to the TPM, and the arithmetic of the layers' bounds -- a leaf, which
-# links no cryptography library (decision 0074).
+# where it hands on the signed PCR policy and the form of a credential
+# sealed to the TPM -- a leaf, which links no cryptography library
+# (decision 0074).
 atomos-init-interface = { workspace = true }
 atomos-journal = { workspace = true }
 # The kernel's modules as `depmod` describes them, read as the build lays
 # them into the initramfs: one reader, and the order `modprobe` loads a
 # module in (roadmap M15.71).
 atomos-kernel-modules = { workspace = true }
-# The memory of the layers on this machine, decision 0152's rule written
-# once for PID 1, the build and the claims alike: a leaf on nothing.
-atomos-layer-memory = { workspace = true }
 # The ESP's machine record, read off every ESP before the vault opens and
 # handed on to the unit that opens it (decision 0304 §3): its format, its
 # regions and which copy counts, linking no cryptography and no TPM.
@@ -69,9 +66,8 @@ atomos-machine-record = { workspace = true }
 # standard output, a refusal where the program says it
 # (atomos_output::invoked, §6b).
 atomos-output = { workspace = true }
-# The memory its layers keep, said on the console by the one writer of a
-# quantity for a person, in binary units (§5d rule 55); and the kernel
-# line's `atomos.upper_size=` read by the one reader of a written size.
+# The kernel line's `atomos.upper_size=`, read by the one reader of a
+# written size (§5d rule 55).
 atomos-quantity-notation = { workspace = true }
 # The system calls PID 1 makes -- mount(2), finit_module(2), the
 # device-mapper's requests, the kernel's SHA-256 over AF_ALG, chroot(2),

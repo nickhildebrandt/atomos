@@ -568,6 +568,7 @@ pub(crate) fn asked(claim: &Claim, asking: &Asking) -> Answer {
         .or_else(|| crate::memory::about(kind, &fields))
         .or_else(|| crate::pods::about(kind, &fields))
         .or_else(|| crate::slice_units::about(kind, &fields))
+        .or_else(|| crate::slices_laid::about(kind, &fields))
         .or_else(|| crate::resolved::about(kind, &fields))
         .or_else(|| crate::watched::about(kind, &fields))
         .or_else(|| crate::mounted::about(kind, &fields))

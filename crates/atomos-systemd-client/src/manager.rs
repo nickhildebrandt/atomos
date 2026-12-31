@@ -290,6 +290,19 @@ pub fn subscribe(to: Instance<'_>) -> Result<Call<()>, Error> {
     manager_call(to, "Subscribe", Vec::new(), nothing)
 }
 
+/// `Reload`: the manager's units read again, `systemctl daemon-reload` --
+/// their files and drop-ins, and what its generators lay, each generator
+/// run again into its directories emptied first (systemd.generator(7)).
+/// The manager answers once the reload is done, not as it begins, so that
+/// what its caller asks after the answer is what the reload loaded.
+///
+/// # Errors
+///
+/// [`Error::Message`] where the message cannot be made.
+pub fn reload(to: Instance<'_>) -> Result<Call<()>, Error> {
+    manager_call(to, "Reload", Vec::new(), nothing)
+}
+
 /// `StartTransientUnit`: the unit `name` made of `properties` -- each a
 /// property's name and its value, as `systemd.resource-control(5)` and
 /// its pages name them -- with no auxiliary unit, and started in `mode`.
@@ -486,5 +499,37 @@ pub fn ended(
             Some(removed) => return Ok(Some(removed)),
             None => deferred.push_back(message),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Instance, reload};
+
+    /// Technique: example. Oracle: specification,
+    /// `org.freedesktop.systemd1(5)` -- `Reload()` is a method of the
+    /// manager's object and interface that takes nothing and answers
+    /// nothing.
+    #[test]
+    fn a_reload_is_the_manager_s_method_of_no_arguments() {
+        let call = reload(Instance::System).expect("a call");
+        let message = call.message();
+        assert_eq!(
+            message.path().map(ToString::to_string).as_deref(),
+            Some("/org/freedesktop/systemd1")
+        );
+        assert_eq!(
+            message.interface().map(ToString::to_string).as_deref(),
+            Some("org.freedesktop.systemd1.Manager")
+        );
+        assert_eq!(
+            message.member().map(ToString::to_string).as_deref(),
+            Some("Reload")
+        );
+        assert_eq!(
+            message.destination().map(ToString::to_string).as_deref(),
+            Some("org.freedesktop.systemd1")
+        );
+        assert!(message.body().expect("its body").is_empty());
     }
 }

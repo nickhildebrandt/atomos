@@ -23,20 +23,21 @@ use std::sync::LazyLock;
 
 use atomos_feeds::sets::TABLE;
 use atomos_layer_memory::{
-    FLOOR_LEAST, FLOOR_MOST, FLOOR_PARTS, HEADROOM_LEAST, HEADROOM_PARTS, PROCESS_COST, SWAP_PARTS,
-    TASKS_OF_THE_THROTTLE, THROTTLE_PARTS,
+    BASE, DROP_IN, FLOOR_LEAST, FLOOR_MOST, FLOOR_PARTS, HEADROOM_LEAST, HEADROOM_PARTS,
+    OWN_MEMORY_TEXT, PROCESS_COST, SWAP_PARTS, TASKS_OF_THE_THROTTLE, THROTTLE_PARTS, UNITS,
+    WORKLOAD,
 };
 use atomos_test_world::answer::{HOSTED, Taken};
 
 use super::delivery::the_command_line_saying;
 use super::reading::TESTD;
 use super::{
-    Argv, Breaker, Check, Expectation, Level, Origin, Scripted, Section, SliceUnits, StandIn,
-    Takes, dropped_in,
+    Argv, Breaker, Check, Expectation, LaidSlice, LaidSlices, LayerNumber, Level, Origin, Scripted,
+    Section, SliceUnits, StandIn, Takes, dropped_in,
 };
 use crate::layers::{
-    BASE, BASE_CPU, BASE_OOM_SCORE_ADJUST, Layer, MANAGER, MANAGER_CPU, OWN_MEMORY_TEXT, PID_MAX,
-    PID_MAX_CONF, UNITS, WORKLOAD, WORKLOAD_CPU, WORKLOAD_UNIT_CPU,
+    BASE_CPU, BASE_OOM_SCORE_ADJUST, Layer, MANAGER, MANAGER_CPU, PID_MAX, PID_MAX_CONF,
+    WORKLOAD_CPU, WORKLOAD_UNIT_CPU,
 };
 
 /// The unit the claims start in the base to stand for its services.
@@ -731,12 +732,16 @@ pub(super) fn bash(family: Scripted, variable: &str, seconds: u32, script: &str)
 /// (`TasksMax=0` is no bound to systemd), the
 /// image's slices beside the base and the workload keeping `kept` percent
 /// of it as their drop-ins under `units` say, and `page` rounding a number
-/// of bytes down to a page as the kernel keeps it: what `atomos_init::layers`
-/// laid over the slices by `atomos_layer_memory::of`, from the same
-/// constants: the claim's own arithmetic in the shell, which a test holds
-/// to the rule's on machines of every size, as the machine's total is only
-/// known there. A floor or a protection said other than as a share of the
-/// memory fails: `atomos-init` laid nothing then.
+/// of bytes down to a page as the kernel keeps it: what `atomos-layers-generator`
+/// laid over the slices. A floor or a protection said other than as a share
+/// of the memory fails: the generator laid nothing then. The arithmetic is
+/// the claim's own, the shell's, worked out apart from the generator's as
+/// its oracle; the constants are the one rule's (`atomos_layer_memory`).
+/// A claim is an independent oracle, so this second arithmetic stays -- a
+/// departure from archreview-r64 R64-11's "the claims use that one",
+/// accepted by the coordinator on 2026-12-27 -- and the modules' test
+/// `the_claims_work_out_on_any_machine_what_the_generator_lays_over_the_slices`
+/// holds it to the generator's to the byte.
 fn worked_out() -> String {
     format!(
         "total=$(awk '/^MemTotal:/ {{ print $2 * 1024 }}' /proc/meminfo) units={UNITS} \
@@ -779,7 +784,7 @@ fn worked_out() -> String {
 /// `MemTotal` is `$total`, above the size `above` names where that is one --
 /// and nothing where the machine holds less than the kernel keeps before
 /// `MemTotal`. A text that says no `held`, `above` or `before` fails: then
-/// `atomos-init` laid nothing.
+/// the generator laid nothing.
 const OWNED: &str = "held=; kepts=; above_at=; before_bytes=; while read -r word first second third; \
                      do case $word in held) held=$first ;; kept) kepts+=\" $first:$second\" ;; \
                      above) above_at=$first; above_held=$second ;; before) \
@@ -1008,7 +1013,7 @@ pub(super) fn derive(takes: Takes) -> Vec<Expectation> {
     );
     vec![
         Expectation {
-            // Broken by a drop-in read after atomos-init's, which keeps none.
+            // Broken by a drop-in read after the generator's, which keeps none.
             breaker: dropped_in(BASE, Section::Slice, "MemoryMin=0\n"),
             id: floor_id,
             level: Level::Two,
@@ -1016,7 +1021,7 @@ pub(super) fn derive(takes: Takes) -> Vec<Expectation> {
             check: Check::CommandSucceeds { argv: floor },
         },
         Expectation {
-            // Broken by a drop-in read after atomos-init's, which throttles
+            // Broken by a drop-in read after the generator's, which throttles
             // nothing.
             breaker: dropped_in(WORKLOAD, Section::Slice, "MemoryHigh=infinity\n"),
             id: bounded_id,
@@ -1024,6 +1029,7 @@ pub(super) fn derive(takes: Takes) -> Vec<Expectation> {
             origin: origin(),
             check: Check::CommandSucceeds { argv: bounded },
         },
+        laid_at_every_reload(),
         manager_share(),
         workload_units_weighed(),
         tasks_from_the_start(),
@@ -1071,6 +1077,73 @@ fn workload_units_weighed() -> Expectation {
                     .map(|(directive, value)| (directive.to_owned(), value))
                     .collect(),
             }),
+        }),
+    }
+}
+
+/// Where systemd looks for a generator before the image's own link under
+/// `/etc/systemd/system-generators`: a link to `/dev/null` of the same name
+/// there masks it (systemd.generator(7)).
+const GENERATORS_AT_RUN_TIME: &str = "/run/systemd/system-generators";
+
+/// Where systemd hands its generators their first directory, which it
+/// empties and asks them to fill again at every reload
+/// (systemd.generator(7)).
+const GENERATED: &str = "/run/systemd/generator";
+
+/// `layers:laid_at_every_reload`: a reload of systemd's units empties the
+/// generators' directory and runs `atomos-layers-generator` again, which
+/// lays the base's floor and the workload's bounds as at the start -- in
+/// the drop-ins under [`GENERATED`] that systemd reads, loaded by systemd
+/// from there with the numbers the layers' one arithmetic works out for
+/// the machine. Where the generator did not run, a reload would leave the
+/// slices unbounded until the next start (decision 0152 §5, amended
+/// 2026-12-30). The kind `slices-laid-at-reload` ([`LaidSlices`]): the
+/// test daemon asks the reload of systemd's manager, reads each slice's
+/// drop-ins and properties of it and works the numbers out of the
+/// machine's `MemTotal` and the image's own texts, as the generator reads
+/// them, never a shell's words (D-20261227-1526-3); that the numbers are
+/// decision 0152's, worked out apart, `layers:floor` and
+/// `layers:workload_bounded` hold ([`worked_out`]). Broken by the
+/// generator masked for the reload the claim asks, by a link to
+/// `/dev/null` under [`GENERATORS_AT_RUN_TIME`]; mended by the link taken
+/// away and a reload, which lays them again.
+fn laid_at_every_reload() -> Expectation {
+    let mask = format!(
+        "{GENERATORS_AT_RUN_TIME}/{}",
+        atomos_programs::LAYERS_GENERATOR.name
+    );
+    let laid = |slice: &str, properties: &[(&str, LayerNumber)]| LaidSlice {
+        slice: slice.to_owned(),
+        properties: properties
+            .iter()
+            .map(|(property, number)| ((*property).to_owned(), *number))
+            .collect(),
+    };
+    Expectation {
+        breaker: Breaker::Commands {
+            breaks: format!("mkdir -p {GENERATORS_AT_RUN_TIME} && ln -s /dev/null {mask}"),
+            mends: format!("rm {mask} && systemctl daemon-reload"),
+            outcome: atomos_test_world::answer::Outcome::Otherwise,
+        },
+        id: "layers:laid_at_every_reload".to_owned(),
+        level: Level::Two,
+        origin: Origin::defaulted("layers"),
+        check: Check::SlicesLaidAtReload(LaidSlices {
+            directory: GENERATED.to_owned(),
+            drop_in: DROP_IN.to_owned(),
+            slices: vec![
+                laid(BASE, &[("MemoryMin", LayerNumber::Floor)]),
+                laid(
+                    WORKLOAD,
+                    &[
+                        ("MemoryHigh", LayerNumber::High),
+                        ("MemoryMax", LayerNumber::Most),
+                        ("MemorySwapMax", LayerNumber::Swap),
+                        ("TasksMax", LayerNumber::Tasks),
+                    ],
+                ),
+            ],
         }),
     }
 }

@@ -1333,6 +1333,9 @@ atomos-kms	test/protoc	protoc_decodes_every_response_to_the_fields_the_plugin_wr
 atomos-kms	test/protoc	protoc_encodes_a_decrypt_request_of_a_sealed_seed_that_opens	-	starts protoc
 atomos-kms	test/protoc	protoc_encodes_requests_the_plugin_reads_as_their_text_says	-	starts protoc
 atomos-kms	test/protoc	protoc_encodes_what_it_decoded_to_the_bytes_the_plugin_wrote	-	starts protoc
+atomos-layers-generator	test/program	a_command_line_of_other_than_three_directories_lays_nothing_and_is_refused	-	starts atomos-layers-generator
+atomos-layers-generator	test/program	a_machine_whose_image_carries_no_texts_lays_nothing_and_says_so_as_an_error	-	starts atomos-layers-generator
+atomos-layers-generator	test/version	the_program_answers_its_command_line_as_its_tree_says	-	starts atomos-layers-generator
 atomos-location	lib/atomos_location	program::tests::out_of_descriptors_the_socket_leaves_the_wait_for_its_pause_and_takes_the_freed_one	-	starts a program, refused by the testkit in a shared process (train b9's lay, 2026-12-30)
 atomos-location	test/handed	a_hand_over_that_cannot_be_taken_is_said_and_ends_the_program	-	starts a program, refused by the testkit in a shared process (train b3's fold, 2026-12-29)
 atomos-location	test/oracle	systemd_s_varlinkctl_finds_the_interface_s_description_valid	-	starts the pinned varlinkctl

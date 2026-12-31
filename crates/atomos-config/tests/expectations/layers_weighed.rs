@@ -6,7 +6,8 @@
 //! and its breaker, a share said by nobody.
 
 use atomos_config::expectations::{Breaker, Check, Expectation, SliceUnits, StandIn, wire};
-use atomos_config::layers::{Layer, WORKLOAD, WORKLOAD_UNIT_CPU};
+use atomos_config::layers::{Layer, WORKLOAD_UNIT_CPU};
+use atomos_layer_memory::WORKLOAD;
 use atomos_test_world::answer::Outcome;
 
 use super::layered;

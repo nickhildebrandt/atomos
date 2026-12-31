@@ -6,7 +6,7 @@
 
 use std::fmt::Write as _;
 
-use atomos_config::expectations::{Breaker, Check, Expectation, derive};
+use atomos_config::expectations::{Breaker, Check, Expectation, LayerNumber, derive};
 use atomos_test_world::answer::Outcome;
 use indoc::{formatdoc, indoc};
 
@@ -41,6 +41,7 @@ fn every_image_is_claimed_to_keep_its_base_and_the_pool_s_room_only_where_it_has
     let inside = [
         "layers:floor",
         "layers:workload_bounded",
+        "layers:laid_at_every_reload",
         "layers:manager_share",
         "layers:workload_units_weighed",
         "layers:tasks_from_the_start",
@@ -1664,12 +1665,18 @@ fn kept_by(functions: &str, cursor: &str, held: &str) -> String {
 
 /// The claims of `claims` that run a script, the prelude and their own
 /// words: every one but those the daemon asks itself, of a typed kind
-/// (`layers:workload_units_weighed`, `slice-units-hold`), which hold no
+/// (`layers:workload_units_weighed`, `slice-units-hold`;
+/// `layers:laid_at_every_reload`, `slices-laid-at-reload`), which hold no
 /// shell's words to read.
 pub(super) fn scripted(claims: &[Expectation]) -> Vec<&Expectation> {
     claims
         .iter()
-        .filter(|claim| !matches!(claim.check, Check::SliceUnitsHold(..)))
+        .filter(|claim| {
+            !matches!(
+                claim.check,
+                Check::SliceUnitsHold(..) | Check::SlicesLaidAtReload(..)
+            )
+        })
         .collect()
 }
 
@@ -2841,6 +2848,105 @@ fn floor_prelude() -> String {
         .split_once(PRELUDE_ENDS)
         .map(|(prelude, _)| format!("{prelude}{PRELUDE_ENDS}"))
         .expect("the prelude's words")
+}
+
+/// Verifies: REQ-BOOT-259. Requirement: decision 0152 §5 as amended
+/// 2026-12-30 -- a reload of systemd's units runs the layers' generator
+/// again, and the slices carry the floor and the bounds it lays in the
+/// generators' directory, as at the start; masked, the generator lays
+/// nothing at the reload, and the claim fails. Technique: example -- the
+/// claim is typed, asked and judged by the test daemon
+/// (`slices-laid-at-reload`, whose own tests partition the answers), and
+/// what it states as data is held here: the generators' first directory,
+/// the generator's drop-in, and each property of each slice beside the
+/// number of the layers' memory it is laid at. Oracle: systemd.generator(7)
+/// (a generator runs at every reload, its first directory
+/// `/run/systemd/generator`), and `atomos_layer_memory::Memory::filled`,
+/// the generator's, for which number each directive of its drop-ins is
+/// filled with. The breaker is held to its words here; that it breaks the
+/// claim on a machine is the QEMU run's (the flagship's, which breaks every
+/// claim).
+#[test]
+fn the_layers_are_laid_again_at_a_reload_and_a_masked_generator_breaks_it() {
+    let claims = layered("");
+    let claim = claims
+        .iter()
+        .find(|claim| claim.id == "layers:laid_at_every_reload")
+        .expect("claimed");
+    let Breaker::Commands { breaks, mends, .. } = &claim.breaker else {
+        panic!("{:?}", claim.breaker);
+    };
+    assert_eq!(
+        breaks,
+        "mkdir -p /run/systemd/system-generators && ln -s /dev/null \
+         /run/systemd/system-generators/atomos-layers-generator"
+    );
+    assert_eq!(
+        mends,
+        "rm /run/systemd/system-generators/atomos-layers-generator && systemctl daemon-reload"
+    );
+    let Check::SlicesLaidAtReload(laid) = &claim.check else {
+        panic!("not typed: {:?}", claim.check);
+    };
+    assert_eq!(laid.directory, "/run/systemd/generator");
+    assert_eq!(laid.drop_in, atomos_layer_memory::DROP_IN);
+    // Each directive the generator fills, beside the number it fills it
+    // with: the memory's numbers apart, so that the claim's number is the
+    // one the generator's drop-in says.
+    let memory = atomos_layer_memory::Memory {
+        total: 1,
+        floor: 2,
+        kept: 3,
+        own: 4,
+        high: 5,
+        most: 6,
+        swap: 7,
+        tasks: 8,
+    };
+    let of = |number: LayerNumber| match number {
+        LayerNumber::Floor => memory.floor,
+        LayerNumber::High => memory.high,
+        LayerNumber::Most => memory.most,
+        LayerNumber::Swap => memory.swap,
+        LayerNumber::Tasks => memory.tasks,
+    };
+    let said: Vec<(String, Vec<String>)> = laid
+        .slices
+        .iter()
+        .map(|slice| {
+            (
+                slice.slice.clone(),
+                slice
+                    .properties
+                    .iter()
+                    .map(|(property, number)| format!("{property}={}", of(*number)))
+                    .collect(),
+            )
+        })
+        .collect();
+    let filled = |directives: &[&str]| {
+        memory
+            .filled(
+                &directives
+                    .iter()
+                    .map(|directive| format!("{directive}=\n"))
+                    .collect::<String>(),
+            )
+            .expect("filled")
+            .lines()
+            .map(str::to_owned)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        said,
+        [
+            (atomos_layer_memory::BASE.to_owned(), filled(&["MemoryMin"])),
+            (
+                atomos_layer_memory::WORKLOAD.to_owned(),
+                filled(&["MemoryHigh", "MemoryMax", "MemorySwapMax", "TasksMax"])
+            ),
+        ]
+    );
 }
 
 /// The base's start judged by the time its machine ran (REQ-BOOT-244).

@@ -149,6 +149,7 @@ mod service_manager;
 mod settling;
 mod signer;
 mod slice_units;
+mod slices_laid;
 mod sockets;
 mod sources;
 mod ssh;

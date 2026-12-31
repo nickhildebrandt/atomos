@@ -2983,7 +2983,6 @@ dependencies = [
  "atomos-init-interface",
  "atomos-journal",
  "atomos-kernel-modules",
- "atomos-layer-memory",
  "atomos-machine-record",
  "atomos-output",
  "atomos-quantity-notation",
@@ -3008,7 +3007,6 @@ dependencies = [
  "atomos-error",
  "atomos-fat",
  "atomos-hexadecimal",
- "atomos-layer-memory",
  "atomos-testkit",
  "proptest",
  "tempfile",
@@ -3432,8 +3430,29 @@ dependencies = [
 name = "atomos-layer-memory"
 version = "0.1.0"
 dependencies = [
+ "atomos-error",
  "atomos-testkit",
  "proptest",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-layers-generator"
+version = "0.1.0"
+dependencies = [
+ "atomos-arguments",
+ "atomos-error",
+ "atomos-journal",
+ "atomos-layer-memory",
+ "atomos-output",
+ "atomos-quantity-notation",
+ "atomos-syscall",
+ "atomos-syscall-process",
+ "atomos-testkit",
+ "atomos-version",
+ "tempfile",
+ "thiserror",
 ]
 
 [[package]]
@@ -4161,7 +4180,6 @@ dependencies = [
  "atomos-http",
  "atomos-http-agent",
  "atomos-https",
- "atomos-init-interface",
  "atomos-interface-name",
  "atomos-ip-address",
  "atomos-journal",
@@ -6745,6 +6763,7 @@ dependencies = [
  "atomos-journal-export",
  "atomos-json",
  "atomos-jsonpath",
+ "atomos-layer-memory",
  "atomos-mdns",
  "atomos-modules",
  "atomos-monotonic",

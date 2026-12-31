@@ -251,6 +251,11 @@ atomos-kernel-firmware = { workspace = true }
 # modules built in, read by the one reader of the kernel's modules (roadmap
 # M15.71): what the kernel step proves a module tree whole by.
 atomos-kernel-modules = { workspace = true }
+# The layers' slices, where the image carries the drop-ins their generator
+# fills in and what the machine holds of its own, and which slices' shares
+# the workload's bound leaves room for: the one definition the generator
+# reads them by (decision 0152).
+atomos-layer-memory = { workspace = true }
 # What a network's leases may be named, written as the lease names'
 # program reads it by its one writer of the file (decision 0076): the
 # file's definition, which links none of the program.
@@ -425,8 +430,8 @@ atomos-files-model = { workspace = true }
 # the ESP's places, which the updates and keyring modules write for: the two
 # held together, as the dyndns module's are.
 atomos-init = { workspace = true }
-# The places of the layers' memory and of the sealed secrets as PID 1 reads
-# them, in what it shares with the programs after it (§5d rule 4).
+# The places of the sealed secrets as PID 1 reads them, in what it shares
+# with the programs after it (§5d rule 4).
 atomos-init-interface = { workspace = true }
 # The initramfs written as the newc archive the kernel unpacks, by its
 # one writer.
@@ -434,10 +439,6 @@ atomos-initramfs = { workspace = true }
 # The libraries the keyring is linked against, which the keyring module's
 # oracle asks Debian about: held in one place with the program's own test.
 atomos-keyring = { workspace = true }
-# The memory of the layers atomos-init lays over the module's slices, which
-# the claims' own arithmetic and systemd's reading of them are held to
-# (decision 0152).
-atomos-layer-memory = { workspace = true }
 # Where a link's engine's socket is and the limits the engine sets itself,
 # which the engines' units name by constants of their own, held here to
 # the program's (roadmap M21.6).

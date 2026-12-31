@@ -45,9 +45,10 @@
 //! of them, and is no field. A piece of work across components is said
 //! as an entry of its own, its identities and times fields of it, kept or
 //! not by one sampling rule ([`span`](mod@span)).
-//! `atomos-init` alone writes the kernel's log, before journald runs, each
-//! record in the one form [`Entry::kernel_record`](entry::Entry::kernel_record)
-//! writes.
+//! What runs before journald -- `atomos-init`, and atomos's systemd
+//! generators -- writes the kernel's log, through its one writer
+//! ([`kernel_log`]), each record in the one form
+//! [`Entry::kernel_record`](entry::Entry::kernel_record) writes.
 //!
 //! The build side says the same entries, messages of the same catalogue at
 //! the same priorities, to whoever listens -- a person's display, a test's
@@ -97,6 +98,7 @@ pub mod field;
 pub mod file;
 pub mod foreign;
 pub mod identity;
+pub mod kernel_log;
 mod life;
 pub mod limit;
 pub mod message;

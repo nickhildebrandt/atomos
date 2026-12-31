@@ -18,13 +18,14 @@
 //!
 //! - [`manager`]: the manager's methods -- a unit asked for by its name or
 //!   by a process's pidfd, started, stopped, restarted, frozen and thawed,
-//!   listed --, its signal of a job's end, and its own properties.
+//!   listed; its units reloaded --, its signal of a job's end, and its own
+//!   properties.
 //! - [`unit`](mod@unit): a unit's object, at its name escaped as systemd
 //!   escapes it, what the manager says of a unit, and the properties every
 //!   unit has.
-//! - [`service`] and [`timer`]: the properties of a service's and a
-//!   timer's own interface, and the change that says a service's main
-//!   process ended.
+//! - [`service`], [`slice`] and [`timer`]: the properties of a service's,
+//!   a slice's and a timer's own interface, and the change that says a
+//!   service's main process ended.
 //!
 //! **Names are the client's alone.** systemd's bus name, its objects'
 //! paths, its interfaces and its errors are private to this crate, so that
@@ -51,6 +52,7 @@ mod call;
 mod interface;
 pub mod manager;
 pub mod service;
+pub mod slice;
 pub mod timer;
 pub mod unit;
 

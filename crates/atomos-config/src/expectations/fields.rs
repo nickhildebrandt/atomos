@@ -2,9 +2,11 @@
 
 //! The types of a claim's fields that say more than a word, a number or a
 //! path, each a kind's own: what a path has to be ([`PathKind`],
-//! `path-is`), and a slice's units held to a property of their resource
+//! `path-is`), a slice's units held to a property of their resource
 //! control, with the unit that stands in for them there ([`SliceUnits`],
-//! [`StandIn`], `slice-units-hold`). Apart from the checks themselves, which
+//! [`StandIn`], `slice-units-hold`), and the slices a generator lays its
+//! numbers over at a reload ([`LaidSlices`], [`LaidSlice`], [`LayerNumber`],
+//! `slices-laid-at-reload`). Apart from the checks themselves, which
 //! `mod.rs` holds at its bound of lines (§5d rule 10).
 
 /// What a path has to be for a [`Check::PathIs`](super::Check::PathIs) to
@@ -75,4 +77,68 @@ pub struct StandIn {
     /// a unit placed there says them ([`crate::layers::Layer::placement`]):
     /// `Slice=workload.slice`, `CPUWeight=100`.
     pub placement: Vec<(String, String)>,
+}
+
+/// What a [`Check::SlicesLaidAtReload`](super::Check::SlicesLaidAtReload)
+/// holds: once systemd's manager has reloaded its units -- which empties
+/// its generators' first directory, `directory`, and runs every generator
+/// again (systemd.generator(7)) -- each slice of `slices` loads the
+/// drop-in `drop_in` of its directory of drop-ins there,
+/// `<directory>/<slice>.d/<drop_in>`, among its `DropInPaths`, and its
+/// manager says each of its properties at the number of decision 0152's
+/// layers named beside it, as the layers' one arithmetic
+/// (`atomos_layer_memory::of`) works it out for the machine. Each stated as
+/// data, so that another slice a generator lays its numbers over is the
+/// same kind.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LaidSlices {
+    /// The generators' first directory: `/run/systemd/generator`.
+    pub directory: String,
+    /// The name of the drop-in laid over each slice there:
+    /// `50-atomos-memory.conf`.
+    pub drop_in: String,
+    /// Each slice, with what is laid over it.
+    pub slices: Vec<LaidSlice>,
+}
+
+/// A slice of a [`LaidSlices`] claim, and the properties laid over it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LaidSlice {
+    /// The slice, as systemd names its unit: `base.slice`.
+    pub slice: String,
+    /// Each property of its resource control laid over it, as systemd
+    /// names it (`systemd.resource-control(5)`, a number it says as `t`),
+    /// and the number of the layers it is laid at: `MemoryMin`, the floor.
+    pub properties: Vec<(String, LayerNumber)>,
+}
+
+/// A number of decision 0152's layers on a machine, as the layers' one
+/// arithmetic works it out (`atomos_layer_memory::Memory`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LayerNumber {
+    /// The base's floor, in bytes.
+    Floor,
+    /// Where the workload is throttled, in bytes.
+    High,
+    /// Where the workload is stopped, in bytes.
+    Most,
+    /// What the workload may swap, in bytes.
+    Swap,
+    /// The most tasks the workload may hold.
+    Tasks,
+}
+
+impl LayerNumber {
+    /// The word the claim is written with: the name of the number's field
+    /// in `atomos_layer_memory::Memory`.
+    #[must_use]
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Floor => "floor",
+            Self::High => "high",
+            Self::Most => "most",
+            Self::Swap => "swap",
+            Self::Tasks => "tasks",
+        }
+    }
 }

@@ -1607,6 +1607,44 @@ fn a_slice_s_units_held_are_written_field_by_field_and_the_stand_in_last() {
     );
 }
 
+/// Verifies: REQ-BOOT-259. Technique: syntax -- two slices, one property
+/// laid over the first and four over the second. Oracle: specification,
+/// docs/boot/testd.md.
+#[test]
+fn slices_laid_at_a_reload_are_written_slice_by_slice_each_with_its_properties() {
+    use crate::expectations::{LaidSlice, LaidSlices, LayerNumber};
+    let laid = |slice: &str, properties: &[(&str, LayerNumber)]| LaidSlice {
+        slice: slice.to_owned(),
+        properties: properties
+            .iter()
+            .map(|(property, number)| ((*property).to_owned(), *number))
+            .collect(),
+    };
+    assert!(
+        write(&[claim(Check::SlicesLaidAtReload(LaidSlices {
+            directory: "/run/systemd/generator".to_owned(),
+            drop_in: "50-atomos-memory.conf".to_owned(),
+            slices: vec![
+                laid("base.slice", &[("MemoryMin", LayerNumber::Floor)]),
+                laid(
+                    "workload.slice",
+                    &[
+                        ("MemoryHigh", LayerNumber::High),
+                        ("MemoryMax", LayerNumber::Most),
+                        ("MemorySwapMax", LayerNumber::Swap),
+                        ("TasksMax", LayerNumber::Tasks),
+                    ]
+                ),
+            ],
+        }))])
+        .ends_with(
+            "\tslices-laid-at-reload\t/run/systemd/generator\t50-atomos-memory.conf\t\
+             base.slice\tMemoryMin=floor\tworkload.slice\tMemoryHigh=high\tMemoryMax=most\t\
+             MemorySwapMax=swap\tTasksMax=tasks\n"
+        )
+    );
+}
+
 /// Technique: syntax. Oracle: specification, docs/boot/testd.md.
 #[test]
 fn the_pods_tasks_are_the_member_the_group_and_the_division_s_figures_in_order() {
@@ -2378,14 +2416,21 @@ fn of_its_resolvers() -> Vec<Check> {
 /// One of every kind that is about the units systemd runs and the
 /// control groups it places them in.
 fn of_its_units() -> Vec<Check> {
-    vec![Check::SliceUnitsHold(crate::expectations::SliceUnits {
-        slice: String::new(),
-        controller: String::new(),
-        property: String::new(),
-        value: 0,
-        file: String::new(),
-        stand_in: None,
-    })]
+    vec![
+        Check::SliceUnitsHold(crate::expectations::SliceUnits {
+            slice: String::new(),
+            controller: String::new(),
+            property: String::new(),
+            value: 0,
+            file: String::new(),
+            stand_in: None,
+        }),
+        Check::SlicesLaidAtReload(crate::expectations::LaidSlices {
+            directory: String::new(),
+            drop_in: String::new(),
+            slices: Vec::new(),
+        }),
+    ]
 }
 
 /// One of every kind that is about the cluster the machine is a member

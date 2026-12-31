@@ -96,7 +96,7 @@ pub use desktop::{
 pub use dns::{Lookup, NameFrom, Resolver};
 pub use engines::{ENGINE_UNIT, engines};
 pub use exhaustion::GRANT_ANSWERS_WITHIN_MS;
-pub use fields::{PathKind, SliceUnits, StandIn};
+pub use fields::{LaidSlice, LaidSlices, LayerNumber, PathKind, SliceUnits, StandIn};
 pub use firewall::BACKEND_AFTER_RULESET;
 pub use hardening::{
     A_PERSON_S_HOST_SPAWN, AS_SHIPPED, AbsentImporter, BLUETOOTH_CONTROLLERS, BLUETOOTH_FAMILY,
@@ -871,6 +871,13 @@ pub enum Check {
     /// controller below it ([`SliceUnits`]). Read and judged by the daemon
     /// itself, never a shell's words.
     SliceUnitsHold(SliceUnits),
+    /// Once systemd's manager has reloaded its units, each slice loads a
+    /// generator's drop-in again from the generators' first directory, and
+    /// its manager says each property laid over it at the number of
+    /// decision 0152's layers the machine's memory works out
+    /// ([`LaidSlices`]). Reloaded, read and judged by the daemon itself,
+    /// never a shell's words.
+    SlicesLaidAtReload(LaidSlices),
     /// A flood of DHCP discoveries for made-up hardware addresses, sent on
     /// `network` as `flood` says, is answered within the newcomers' budgets,
     /// while a client asking at the same time gets its lease.

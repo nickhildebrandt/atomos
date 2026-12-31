@@ -155,6 +155,12 @@ atomos-json = { workspace = true }
 # A test's JSONPath query (RFC 9535) asked of a page's answer by the prober,
 # read by the one reader the configuration is checked with (decision 0288).
 atomos-jsonpath = { workspace = true }
+# Decision 0152's one arithmetic of the base's floor and the workload's
+# bounds, and the readers of what the image's other slices keep and what
+# the machine holds of its own: the numbers a claim of the slices laid at a
+# reload holds them to, worked out as the layers' generator works them
+# out, from a leaf on nothing.
+atomos-layer-memory = { workspace = true }
 # A multicast DNS query read as the scan service's browse reads its
 # answers, by the one reader of mDNS's messages (decision 0271): the
 # queries the scanners' responder answers.

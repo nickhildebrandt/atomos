@@ -453,7 +453,7 @@ fn restarter_reads() -> Vec<String> {
 fn restarter_peak() -> String {
     format!(
         "-/sys/fs/cgroup/{}/{}/{RESTARTER}/memory.peak",
-        atomos_config::layers::BASE,
+        atomos_layer_memory::BASE,
         Layer::Agent.slice()
     )
 }

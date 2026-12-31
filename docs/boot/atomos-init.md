@@ -84,13 +84,7 @@ finds this, and runs it. What it does is short and in one order:
    ([below](#the-machines-id)) — and, on a class's device, the host name
    made of it ([below](#a-classs-devices-name)); the firmware asked to
    overwrite memory after every reset
-   ([below](#the-memory-overwrite-request)); where the image carries the text of
-   the slices' memory, the base's floor and the workload's bounds of
-   memory and of tasks, of `MemTotal` and of what the image says the
-   machine holds of its own (`/usr/lib/atomos/layers/own-memory`), laid
-   over `base.slice` and
-   `workload.slice` under `/run/systemd/system` for this boot and said once
-   in the journal ([layers](../modules/layers.md)); and
+   ([below](#the-memory-overwrite-request)); and
    its ESP mounted at
    `/efi`, and the slot it booted from told the
    running machine ([below](#the-slot-it-booted-from)), and the image's
@@ -140,7 +134,21 @@ belongs:
   boot, as `systemd-bless-boot-generator` adds its unit for the same count
   (the section on a failed start, below).
 
-And a fourth on 2026-12-31 (B4-07): **the host ID** (decision 0054), which
+And a fourth on 2026-12-30 (decision 0152 as amended that day):
+
+- **The layers' memory** -- the base's floor and the workload's bounds of
+  memory and of tasks, worked out of the machine's memory:
+  `atomos-layers-generator`, a systemd generator, lays them over
+  `base.slice` and `workload.slice` at every start and every reload,
+  before any unit loads, in `/run/systemd/generator`, and says them
+  in the kernel's log, or why not at its error level
+  ([layers](../modules/layers.md)). PID 1 had laid them under
+  `/run/systemd/system` before systemd started; nothing of it has to come
+  before the real init, and the build and the kubelet's reservation read
+  the one arithmetic in the leaf the generator lays it by,
+  `atomos-layer-memory`, without linking PID 1.
+
+And a fifth on 2026-12-31 (B4-07): **the host ID** (decision 0054), which
 only a pool's creation and import need, not systemd:
 `atomos-zfs-hostid.service` runs `atomos-pools hostid` before any pool is
 created or imported, and writes `/etc/hostid` of the machine ID systemd
