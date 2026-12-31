@@ -35,6 +35,8 @@ atomos-cryptography = { workspace = true }
 # DNS's wire format, read and written once (decision 0271): the question a
 # resolver is asked and its answer.
 atomos-dns = { workspace = true }
+# One bounded exchange with one resolver, the answer held to the question.
+atomos-dns-exchange = { workspace = true }
 atomos-error = { workspace = true }
 # A Remote Settings record's SHA-256, written in lowercase hexadecimal, read
 # and compared with what an attachment's bytes hash to.
