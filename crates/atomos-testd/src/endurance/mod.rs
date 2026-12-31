@@ -1285,8 +1285,10 @@ mod tests {
             [Path::new("/var/log/journal"), Path::new("/run/log/journal")]
         );
         let mut handed = Vec::new();
+        // A transcript of no port: said on the standard output alone.
+        let transcript = super::Transcript::default();
         {
-            let mut serve = super::serving(|command| handed.push(command));
+            let mut serve = super::serving(&transcript, |command| handed.push(command));
             serve(Command::Sample);
             serve(Command::Endured);
             serve(Command::Full);
