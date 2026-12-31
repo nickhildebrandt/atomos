@@ -2,12 +2,12 @@
 
 //! The commands of `cargo xtask` that link the product -- the manual, the
 //! desktop's tree, the website, the oracles' packages, the Wayland
-//! protocols' code, the PDF engine's corpus and its fuzz target's seeds,
-//! the Grundschutz++ catalogue's pin, a release of Rust's verified, and the
-//! generated files only the product's generators write -- declared in the
-//! one tree of `cargo xtask` ([`atomos_task_grammar::manual`]), and run by
-//! `atomos-manual-build`, which links the product the driver does not
-//! (decisions 0070, 0200).
+//! protocols' code, the pinned corpora the tests read, the PDF engine's
+//! corpus and its fuzz target's seeds, the Grundschutz++ catalogue's pin, a
+//! release of Rust's verified, and the generated files only the product's
+//! generators write -- declared in the one tree of `cargo xtask`
+//! ([`atomos_task_grammar::manual`]), and run by `atomos-manual-build`,
+//! which links the product the driver does not (decisions 0070, 0200).
 //!
 //! The driver reads the command line by the tree, then hands the same words
 //! to `atomos-manual-build` ([`handed`]), which reads them by the same tree
