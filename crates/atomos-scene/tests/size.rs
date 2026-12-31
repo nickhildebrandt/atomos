@@ -13,6 +13,10 @@ use common::list_window;
 /// on 2026-12-26 -- 202 fragments, 811 items and 13,591 masks, under five
 /// bytes a mask with its run's share -- and rounded up to the next 4 KiB,
 /// so that a change of the form that costs a byte a glyph more fails here.
+/// With each fragment in its node's own coordinates and the scrolled view
+/// a node of its own, 63,335 on 2026-12-31 -- 203 fragments, the same
+/// items and masks: a reference's origin costs fewer bytes than the
+/// window's coordinates the rows no longer hold.
 const BOUND: usize = 65_536;
 
 /// Verifies: REQ-SCENE-11. Technique: scenario, boundary. Oracle: specification.

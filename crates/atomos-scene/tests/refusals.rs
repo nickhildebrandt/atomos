@@ -79,6 +79,46 @@ fn a_scale_outside_1_to_4_is_refused_and_one_within_read() {
     assert_eq!(read_at(&[0xe0, 0x03, 0x00, 0x00]), Ok(480));
 }
 
+/// Verifies: REQ-SCENE-7, REQ-SCENE-8, REQ-SCENE-14. Technique: boundary. Oracle: specification.
+#[test]
+fn a_reference_s_origin_is_read_over_32_bits_and_refused_past_them() {
+    // Node 1, empty, drawn by node 0 at the origin `x`, `y` zigzagged.
+    let drawn_at = |x: &[u8], y: &[u8]| {
+        [
+            head(2).as_slice(),
+            &fragment(1),
+            &[0x00],
+            &fragment(0),
+            &[0x01, 0x0a, 0x01],
+            x,
+            y,
+        ]
+        .concat()
+    };
+    let origin = |input: &[u8]| {
+        read(input).map(|scene| {
+            scene
+                .fragment(Node(0))
+                .map_or_else(Vec::new, |root| root.items().to_vec())
+        })
+    };
+    let (most, least) = (
+        [0xfe, 0xff, 0xff, 0xff, 0x0f],
+        [0xff, 0xff, 0xff, 0xff, 0x0f],
+    );
+    assert_eq!(
+        origin(&drawn_at(&most, &least)),
+        Ok(vec![atomos_scene::Item::Node(
+            Node(1).at(i32::MAX, i32::MIN)
+        )])
+    );
+    let past = [0x80, 0x80, 0x80, 0x80, 0x10];
+    let at = drawn_at(&[], &[]).len();
+    refused(&drawn_at(&past, &[0x00]), at, Fault::Overflow);
+    refused(&drawn_at(&[0x00], &past), at + 1, Fault::Overflow);
+    refused(&drawn_at(&[0x00], &[]), at + 1, Fault::CutShort);
+}
+
 /// Verifies: REQ-SCENE-7. Technique: partition. Oracle: specification.
 #[test]
 fn a_tag_that_names_nothing_is_refused_at_its_byte() {
@@ -205,15 +245,16 @@ fn items_nested_past_the_bound_are_refused_at_their_count() {
 /// Verifies: REQ-SCENE-8. Technique: boundary. Oracle: specification.
 #[test]
 fn items_and_masks_past_their_bounds_are_refused_before_they_are_held() {
-    // References, two bytes each: the one past the bound is refused
-    // where it begins, before any is checked against the scene.
+    // References at the origin, four bytes each: the one past the bound
+    // is refused where it begins, before any is checked against the
+    // scene.
     let items = u64::try_from(MOST_ITEMS).expect("the bound in 64 bits") + 1;
     let mut input = [head(1).as_slice(), &fragment(0), &leb128(items)].concat();
     let first = input.len();
     for _ in 0..items {
-        input.extend([0x0a, 0x00]);
+        input.extend([0x0a, 0x00, 0x00, 0x00]);
     }
-    refused(&input, first + 2 * MOST_ITEMS, Fault::TooManyItems);
+    refused(&input, first + 4 * MOST_ITEMS, Fault::TooManyItems);
     let masks = u64::try_from(MOST_MASKS).expect("the bound in 64 bits") + 1;
     let mut input = [
         one_item(&[0x04, 0x02, 0x00, 0x00, 0x00, 0x00]).as_slice(),
@@ -247,7 +288,8 @@ fn fragments_past_their_bound_are_refused_at_the_first_past_it() {
 fn a_fragment_that_breaks_the_tree_or_the_order_is_refused_where_it_begins() {
     // Each scene is drawn from node 0; its fragments are each a node and
     // its items, references or layers, and the refused fragment's index.
-    let draws = |node: u32| [[0x0a].as_slice(), &leb128(node.into())].concat();
+    // A reference places its node one pixel left and one down.
+    let draws = |node: u32| [[0x0a].as_slice(), &leb128(node.into()), &[0x01, 0x02]].concat();
     let holds = |key: u8| vec![0x09, key, 0x00, 0x00, 0x00, 0x00, 0x00];
     let cases: [Refusal; 8] = [
         (
@@ -311,6 +353,7 @@ fn fragments_drawn_through_each_other_past_the_bound_are_refused() {
         } else {
             input.extend([0x01, 0x0a]);
             input.extend(leb128((node - 1).into()));
+            input.extend([0x00, 0x00]);
         }
     }
     refused(&input, start, Fault::TooDeep);
