@@ -55,7 +55,7 @@ impl ApplicationImpl for Application {
                 let identifier = self.obj().application_id().unwrap_or_default();
                 Watchdog::start(&identifier, main, atomos_journal::Process)
             });
-        atomos_journal::failed_if(
+        crate::journal::failed_if(
             &started.map(|started| {
                 let started = Rc::new(started);
                 let _before = watchdog::watch_main_loop(Some(Rc::clone(&started)));

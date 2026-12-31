@@ -27,7 +27,7 @@ fn held(read: Result<Conventions, Unread>) -> Conventions {
             &APP_CONVENTIONS_NOT_READ,
             format_args!(
                 "the locale's conventions could not be read, and the C locale's are used: {}",
-                atomos_error::said(&error)
+                crate::journal::said(&error)
             ),
         );
         Conventions::C

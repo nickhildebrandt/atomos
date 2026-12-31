@@ -314,10 +314,10 @@ fn uncached() {
 
 /// Requirement: a waveform cache that is there and damaged is decoded
 /// anew and written over whole, and the journal says it was unreadable,
-/// at warning (the list's `cached`). State transition, damaged to whole;
-/// oracle the format's own reading: the cache written again is read by
-/// `peaks::read`, and is the cache of the recording's file and of the
-/// peaks the window was given.
+/// at warning, by its kind and not its path (the list's `cached`). State
+/// transition, damaged to whole; oracle the format's own reading: the
+/// cache written again is read by `peaks::read`, and is the cache of the
+/// recording's file and of the peaks the window was given.
 fn damaged_cache() {
     let root = scratch("damaged-");
     let places = places(root.path());
@@ -334,11 +334,12 @@ fn damaged_cache() {
     let window = window(&places);
     let kept = row(&window, "Kept");
     kept.activate();
-    let unread = format!(
-        "the waveform cache {} could not be read, and the waveform is decoded anew",
-        cache.display()
-    );
-    let damaged = journal::awaited(Sought::Failure(&unread));
+    // Said by its kind, never the cache's path, which holds the
+    // recording's name (CONTRIBUTING §12d).
+    let damaged = journal::awaited(Sought::Text(
+        "a recording's waveform cache could not be read, and the waveform is decoded anew: the \
+         waveform cache ends early",
+    ));
     assert_eq!(damaged.priority, Priority::Warning);
     until("the waveform is decoded", || {
         !kept.recording().peaks().is_empty()

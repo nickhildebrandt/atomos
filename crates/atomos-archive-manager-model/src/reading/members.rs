@@ -219,11 +219,7 @@ fn single(
         Form::Normalised,
         limits.names,
     )
-    .map_err(|_| {
-        Validation::Error(Error::Unsupported {
-            path: path.to_owned(),
-        })
-    })?;
+    .map_err(|_| Validation::Error(Error::Unsupported))?;
     Ok((
         vec![Entry {
             path: named,
@@ -560,7 +556,7 @@ mod tests {
         let unnamed = validated(Path::new("/"), single, vec![file], None, &Limits::default());
         assert!(matches!(
             unnamed,
-            Err(Validation::Error(crate::error::Error::Unsupported { .. }))
+            Err(Validation::Error(crate::error::Error::Unsupported))
         ));
     }
 }

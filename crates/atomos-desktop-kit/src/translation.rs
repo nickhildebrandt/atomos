@@ -338,7 +338,7 @@ pub fn bind_or_warn(domain: &str, directory: &Path) {
         atomos_journal::say(
             atomos_journal::Priority::Warning,
             &APP_TRANSLATIONS_NOT_BOUND,
-            atomos_error::said(&error),
+            crate::journal::said(&error),
         );
     }
 }
@@ -436,11 +436,9 @@ fn said_once(domain: &str, header: String, error: &plural::Error) {
         atomos_journal::say(
             atomos_journal::Priority::Warning,
             &APP_TRANSLATIONS_NOT_BOUND,
-            atomos_journal::failure(
-                format!(
-                    "the plural rule of the catalogue of {domain} does not read, and its counted messages are said in English"
-                ),
-                error,
+            format_args!(
+                "the plural rule of the catalogue of {domain} does not read, and its counted messages are said in English: {}",
+                crate::journal::said(error)
             ),
         );
     }

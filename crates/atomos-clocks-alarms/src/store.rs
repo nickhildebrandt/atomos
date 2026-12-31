@@ -6,7 +6,7 @@
 //! ([`atomos_clocks_interface::files`]).
 
 use std::io::Write as _;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use atomos_clocks_interface::{files, records};
 use atomos_clocks_model::moment::Moment;
@@ -14,29 +14,24 @@ use atomos_clocks_model::record;
 use atomos_clocks_model::schedule::Schedule;
 use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 
-/// Why the file could not be read or written.
+/// Why the file could not be read or written. The file is named by its
+/// role, never by its path, which is below the person's home and which the
+/// journal does not hold (CONTRIBUTING §12d).
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     /// The file could not be read.
-    #[error("{path:?} could not be read")]
+    #[error("the alarms' store could not be read")]
     Read {
-        /// The file.
-        path: PathBuf,
         /// What the system said.
         #[source]
         source: std::io::Error,
     },
     /// The file is not an `(aa{sv}aa{sv})` in its normal form.
-    #[error("{path:?} is no (aa{{sv}}aa{{sv}}) in GVariant's normal form")]
-    NotNormal {
-        /// The file.
-        path: PathBuf,
-    },
+    #[error("the alarms' store is no (aa{{sv}}aa{{sv}}) in GVariant's normal form")]
+    NotNormal,
     /// The file could not be written.
-    #[error("{path:?} could not be written")]
+    #[error("the alarms' store could not be written")]
     Written {
-        /// The file.
-        path: PathBuf,
         /// What the system said.
         #[source]
         source: std::io::Error,
@@ -53,18 +48,11 @@ pub fn read(path: &Path) -> Result<Option<glib::Variant>, Error> {
     let bytes = match std::fs::read(path) {
         Ok(bytes) => bytes,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(source) => {
-            return Err(Error::Read {
-                path: path.to_owned(),
-                source,
-            });
-        }
+        Err(source) => return Err(Error::Read { source }),
     };
     files::decoded(&bytes, files::ALARMS_TYPE)
         .map(Some)
-        .ok_or_else(|| Error::NotNormal {
-            path: path.to_owned(),
-        })
+        .ok_or(Error::NotNormal)
 }
 
 /// Writes `value` to the file at `path` whole, making its directory where
@@ -75,10 +63,7 @@ pub fn read(path: &Path) -> Result<Option<glib::Variant>, Error> {
 ///
 /// [`Error::Written`] where the directory or the file cannot be written.
 pub fn write(path: &Path, value: &glib::Variant) -> Result<(), Error> {
-    let written = |source| Error::Written {
-        path: path.to_owned(),
-        source,
-    };
+    let written = |source| Error::Written { source };
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent).map_err(written)?;
     }
@@ -205,11 +190,10 @@ mod tests {
         std::fs::write(&file, b"\xff\x00not a variant at all")
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let error = read(&file).map(|_| "read").expect_err("not normal");
-        assert!(matches!(error, Error::NotNormal { .. }));
-        assert!(
-            error
-                .to_string()
-                .ends_with("is no (aa{sv}aa{sv}) in GVariant's normal form")
+        assert!(matches!(error, Error::NotNormal));
+        assert_eq!(
+            error.to_string(),
+            "the alarms' store is no (aa{sv}aa{sv}) in GVariant's normal form"
         );
         let bad = glib::Variant::tuple_from_iter([
             atomos_clocks_interface::records::written(&[vec![(
@@ -228,14 +212,20 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-SEC-250. Technique: partition -- a file that cannot be
+    /// read, one not in its normal form (in
+    /// `a_file_not_in_its_normal_form_is_refused_whole_and_refused_records_are_said`)
+    /// and one that cannot be written. Oracle: the journal's content rule
+    /// (CONTRIBUTING §12d): each is said of "the alarms' store" and why,
+    /// never by its path below the person's home.
     #[test]
-    fn a_file_that_cannot_be_read_or_written_says_which_and_why() {
+    fn a_file_that_cannot_be_read_or_written_says_which_by_its_role_and_why() {
         let directory = directory();
         let error = read(directory.path())
             .map(|_| "read")
             .expect_err("a directory is no file");
         assert!(matches!(error, Error::Read { .. }));
-        assert!(error.to_string().ends_with("could not be read"));
+        assert_eq!(error.to_string(), "the alarms' store could not be read");
         let blocker = directory.path().join("blocker");
         std::fs::write(&blocker, b"")
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
@@ -243,7 +233,7 @@ mod tests {
             .map(|()| "written")
             .expect_err("no directory under a file");
         assert!(matches!(error, Error::Written { .. }));
-        assert!(error.to_string().ends_with("could not be written"));
+        assert_eq!(error.to_string(), "the alarms' store could not be written");
         // A directory that cannot be made under a file, and the root,
         // which has no directory to make.
         let deeper = write(&blocker.join("sub").join("alarms"), &().to_variant());
