@@ -165,12 +165,9 @@ impl Legacy for Services {
         steps.extend(credentials(config));
         // Each started only where its state's dataset and what it reads
         // are mounted, where a key opens them (Q-499).
-        steps.extend(
-            config
-                .services
-                .iter()
-                .map(|service| systemd::Keyed::carried(step(config, service), config)),
-        );
+        for service in &config.services {
+            steps.push(systemd::Keyed::carried(step(config, service)?, config));
+        }
         Ok(steps)
     }
 
@@ -335,7 +332,7 @@ pub fn exposures(config: &Config) -> Result<Vec<Exposed>, Error> {
         .services
         .iter()
         .map(|service| {
-            let granted = described(&step(config, service))?;
+            let granted = described(&step(config, service)?)?;
             let mut ungranted = granted.clone();
             ungranted.granted = Granted {
                 devices: Vec::new(),
@@ -455,9 +452,15 @@ impl Kept {
 /// The step that writes a service's unit: what it reads in the image -- a
 /// package's unit and directory of the service's name, which it refuses --
 /// and the unit and the link that enables it, which it writes.
-fn step(config: &Config, service: &Declared) -> Step {
+///
+/// # Errors
+///
+/// [`Error::Unsupported`] where a line of its listing cannot be written as
+/// a row ([`listed_text`]).
+fn step(config: &Config, service: &Declared) -> Result<Step, Error> {
     let name = &service.name.value;
     let unit = service.unit();
+    let listed_rows = listed_text(&listed(config, name))?;
     let mut ports: Vec<String> = service.ports().map(|(port, _)| port.written()).collect();
     ports.sort();
     // Its account, written into the account files, where it reads the
@@ -518,7 +521,7 @@ fn step(config: &Config, service: &Declared) -> Step {
                 .collect::<Vec<_>>()
                 .join(&SEPARATOR.to_string()),
         )
-        .with(LISTED, listed_text(&listed(config, name)))
+        .with(LISTED, listed_rows)
         .with(
             "devices",
             service
@@ -537,7 +540,7 @@ fn step(config: &Config, service: &Declared) -> Step {
                 .collect::<Vec<_>>()
                 .join(" "),
         );
-    with_what_it_is_granted(step, service)
+    Ok(with_what_it_is_granted(step, service))
 }
 
 /// What its project grants a service beyond the baseline -- its
@@ -770,7 +773,7 @@ fn its_devices_groups_are_the_image_s(
 /// reason for: none of a declared service's, whose every grant beyond the
 /// baseline is reasoned as its unit is made.
 pub fn rights(config: &Config, declared: &Declared) -> Result<Rights, Error> {
-    let service = described(&step(config, declared))?.unit();
+    let service = described(&step(config, declared)?)?.unit();
     systemd::rights_of(&service).map_err(|unreasoned| Error::Unsupported {
         module: ID,
         problem: format!(
@@ -840,17 +843,39 @@ fn listed(config: &Config, name: &str) -> Vec<(Bound, Entry)> {
         .collect()
 }
 
-/// `listed` as the step carries it ([`LISTED`]): each entry by its part's
-/// heading.
-fn listed_text(listed: &[(Bound, Entry)]) -> String {
-    listed
+/// The form of what the step carries as [`LISTED`]: a row an entry, by its
+/// part's heading, its grant and its reason -- written and read by the one
+/// reader of tab-separated values (decision D-20261226-2153).
+const LISTED_FORM: atomos_tsv::Form<3> = atomos_tsv::Form::new(["part", "grant", "because"]);
+
+/// `listed` as the step carries it ([`LISTED`]): each entry a row of
+/// [`LISTED_FORM`].
+///
+/// # Errors
+///
+/// [`Error::Unsupported`] for an entry the form cannot write: a grant or a
+/// reason empty, or holding a tab or a line's end, which would part it --
+/// refused here, never read back as another entry.
+fn listed_text(listed: &[(Bound, Entry)]) -> Result<String, Error> {
+    let rows = listed
         .iter()
-        .map(|(bound, entry)| format!("{}\t{}\t{}", bound.title(), entry.grant, entry.because))
-        .collect::<Vec<_>>()
-        .join("\n")
+        .map(|(bound, entry)| {
+            LISTED_FORM
+                .write([bound.title(), &entry.grant, &entry.because])
+                .map_err(|unwritable| Error::Unsupported {
+                    module: ID,
+                    problem: format!(
+                        "a listed entry {:?} its step cannot carry: {}",
+                        entry.grant,
+                        atomos_error::said(&unwritable)
+                    ),
+                })
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(rows.join("\n"))
 }
 
-/// What the step carries as [`LISTED`], read back.
+/// What the step carries as [`LISTED`], read back by [`LISTED_FORM`].
 ///
 /// # Errors
 ///
@@ -858,21 +883,20 @@ fn listed_text(listed: &[(Bound, Entry)]) -> String {
 fn listed_from(text: &str) -> Result<Vec<(Bound, Entry)>, Error> {
     text.lines()
         .map(|line| {
-            let mut fields = line.split('\t');
-            let bound = fields
-                .next()
-                .and_then(|title| Bound::ALL.into_iter().find(|bound| bound.title() == title));
-            match (bound, fields.next(), fields.next(), fields.next()) {
-                (Some(bound), Some(grant), Some(because), None) => {
-                    Ok((bound, Entry::of(grant, because)))
-                }
-                _ => Err(Error::Unsupported {
-                    module: ID,
-                    problem: format!(
-                        "a step whose listed line {line:?} the planner does not write"
-                    ),
-                }),
-            }
+            let unwritten = |why: String| Error::Unsupported {
+                module: ID,
+                problem: format!(
+                    "a step whose listed line {line:?} the planner does not write: {why}"
+                ),
+            };
+            let [title, grant, because] = LISTED_FORM
+                .row(line)
+                .map_err(|misfit| unwritten(atomos_error::said(&misfit)))?;
+            Bound::ALL
+                .into_iter()
+                .find(|bound| bound.title() == title)
+                .map(|bound| (bound, Entry::of(grant, because)))
+                .ok_or_else(|| unwritten(format!("no part is headed {title:?}")))
         })
         .collect()
 }
@@ -1139,8 +1163,11 @@ fn install(build: &mut Build<'_>, package: &str) -> Result<(), Error> {
 #[cfg(test)]
 mod tests {
     use atomos_modulekit::rootfs::Rootfs;
+    use atomos_program_manifest::rights::{Bound, Entry};
 
-    use super::{Kept, READ_BY_ROOT_UNLAID, nothing_it_keeps_is_the_image_s};
+    use super::{
+        Kept, READ_BY_ROOT_UNLAID, listed_from, listed_text, nothing_it_keeps_is_the_image_s,
+    };
 
     #[test]
     fn a_service_keeps_nothing_in_a_directory_root_reads_though_the_image_lays_none() {
@@ -1156,5 +1183,43 @@ mod tests {
         }
         let kept = [Kept::File("/etc/tunnel/node.key".to_owned())];
         assert!(nothing_it_keeps_is_the_image_s(&image, "tunnel", &kept).is_ok());
+    }
+
+    /// Requirement: REQ-SEC-283 with D-20261226-2153 -- what a service's
+    /// listing says beyond its manifest is carried from the planner to the
+    /// step by one table form: every entry reads back as it was written,
+    /// and a grant or a reason that holds a tab or a line's end is refused
+    /// as the step is planned, never read back as another entry.
+    /// Technique: equivalence partitioning -- plain text, then a tab and a
+    /// newline in the grant and in the reason. Oracle: the entries written.
+    #[test]
+    fn a_listed_entry_reads_back_as_written_and_a_separator_is_refused() {
+        let written = vec![
+            (
+                Bound::Files,
+                Entry::of(
+                    "/var/lib/web on the dataset tank/web",
+                    "it keeps its state there",
+                ),
+            ),
+            (
+                Bound::Network,
+                Entry::of(
+                    "tcp/443 opened from the network home",
+                    "the firewall opens it",
+                ),
+            ),
+        ];
+        let text = listed_text(&written).expect("plain entries are written");
+        assert_eq!(listed_from(&text).expect("read back"), written);
+        for entry in [
+            Entry::of("tank\tweb", "it keeps its state there"),
+            Entry::of("tank/web", "it keeps\nits state there"),
+        ] {
+            assert!(
+                listed_text(&[(Bound::Files, entry.clone())]).is_err(),
+                "{entry:?} is refused"
+            );
+        }
     }
 }
