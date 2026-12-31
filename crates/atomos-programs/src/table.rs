@@ -66,6 +66,7 @@ pub const BACKUP: Program = Program {
     profile: "release",
     undumpable: false,
     opens_beneath: false,
+    session: None,
 };
 
 /// `atomos-bus`, built by `crates/atomos-bus`.
