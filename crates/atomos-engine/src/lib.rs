@@ -62,6 +62,7 @@ pub mod recorded;
 mod registries;
 pub mod release;
 pub mod requirement;
+pub mod resident;
 pub mod resolve;
 pub mod run;
 pub mod sandbox;

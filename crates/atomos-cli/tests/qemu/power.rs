@@ -9,7 +9,8 @@
 //! battery, and nobody chose a profile on it: its service says the
 //! machine's own settings stand. And the empty battery's power-off (roadmap
 //! M22.73), asked of systemd's own manager over the system bus from the
-//! service's confinement (decision 0327).
+//! service's confinement (decision 0327). And the way into sleep and back,
+//! held in memory where the machine may sleep (decision 0400).
 
 use atomos_config::expectations::reading;
 use atomos_test_world::answer::{Answer, Verdict};
@@ -464,4 +465,13 @@ fn an_empty_battery_powers_the_machine_off_over_the_system_bus_under_its_hardeni
         "the machine did not power off:\n{}",
         said.lines().rev().take(40).collect::<Vec<_>>().join("\n")
     );
+}
+
+#[test]
+fn the_way_to_sleep_and_back_reads_no_disk() {
+    // Decision 0400, measurement 0451: the desktop built for hardware holds
+    // its way into sleep in memory; acceptance::sleeping says how it is judged.
+    let at = workspace();
+    let desktop = crate::acceptance::alarms::a_desktop_installed_to_log_in_to(&at);
+    crate::acceptance::sleeping::the_way_to_sleep_and_back_reads_no_disk(&desktop);
 }

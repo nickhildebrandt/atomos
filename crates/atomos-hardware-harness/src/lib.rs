@@ -76,6 +76,7 @@ pub mod claims;
 pub mod closing;
 pub mod command;
 pub mod command_line;
+pub mod disk;
 pub mod dock;
 pub mod energy;
 pub mod guard;
