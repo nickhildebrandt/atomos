@@ -411,9 +411,14 @@ pub static PROJECT_RESOLVER_FAILURES: Threshold = Threshold {
              network the two share, and whether its resolver serves port 853 there -- \
              which it does only once its vault is open -- as the router's own status says. \
              Unbound's messages say why each handshake failed: another name than the \
-             router's there, no answer on port 853, or a certificate of an authority this \
+             router's there, no answer on port 853, a certificate of an authority this \
              machine does not hold, which an image built before the project's root was \
-             made does not.",
+             made does not, or a certificate out of its time -- the router's, or the \
+             issuing intermediate above it, which ends ninety days after the router's last \
+             image (decision 0392) -- whose front then closes before its handshake: this \
+             machine's time service says that every day as \
+             `project-resolver-certificate-ended`, and from thirty days before as \
+             `project-resolver-certificate-ending`. Update the router then.",
         ),
     }),
     window: "since its last answer",
