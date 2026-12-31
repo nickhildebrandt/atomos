@@ -137,9 +137,11 @@ impl fmt::Display for Collection {
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Error {
     /// No URI (RFC 3986), as atomos-uri's one reader of URI references
-    /// refused it.
+    /// refused it, said without the text it stands in: a collection's URL
+    /// a person pasted may carry an account, a host or a port quoted may
+    /// be its password cut off before its `@` ([`atomos_uri::Unquoted`]).
     #[error("it is no URI")]
-    Uri(#[source] atomos_uri::Error),
+    Uri(#[source] atomos_uri::Unquoted),
     /// Not HTTPS.
     #[error("it is not of HTTPS, which TAXII 2.1 is spoken over alone")]
     Scheme,
@@ -180,7 +182,7 @@ const LONGEST: usize = 1024;
 /// ends otherwise than `collections/<UUID>/` or holds a query or a
 /// fragment.
 pub fn read(text: &str) -> Result<Collection, Error> {
-    let reference = Reference::read(text).map_err(Error::Uri)?;
+    let reference = Reference::read(text).map_err(|error| Error::Uri(error.unquoted()))?;
     if reference.scheme() != Some("https") {
         return Err(Error::Scheme);
     }
@@ -441,7 +443,7 @@ mod tests {
     /// atomos-uri's refusal of a text as no URI, the cause it is said
     /// with.
     fn uri(fault: Fault, offset: usize) -> Error {
-        Error::Uri(atomos_uri::Error { fault, offset })
+        Error::Uri(atomos_uri::Error { fault, offset }.unquoted())
     }
 
     #[test]
@@ -456,7 +458,16 @@ mod tests {
         let refused = read("https://cti.example:+1/").expect_err("no port");
         assert_eq!(
             atomos_error::said(&refused),
-            "it is no URI: the port \"+1\" is no number from 0 to 65535, at byte 20"
+            "it is no URI: the port is no number from 0 to 65535, at byte 20"
+        );
+        // A password cut off at its `#` reads as a port: said without it.
+        let refused = read(&format!(
+            "https://ship:s3cret#PW@cti.example/collections/{ID}/"
+        ))
+        .expect_err("no port");
+        assert_eq!(
+            atomos_error::said(&refused),
+            "it is no URI: the port is no number from 0 to 65535, at byte 13"
         );
     }
 

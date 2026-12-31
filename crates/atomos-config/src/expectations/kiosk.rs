@@ -66,7 +66,8 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     let (program, word, origin) = match (&kiosk.url, &kiosk.command) {
         (Some(url), _) => (
             "*/chromium".to_owned(),
-            Some(url.value.clone()),
+            // As Chromium's command line holds it: the address as written.
+            Some(url.value.as_written().to_owned()),
             Origin::declared("kiosk.url", url.defined.line()),
         ),
         (None, Some(command)) => (

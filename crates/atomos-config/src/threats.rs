@@ -664,7 +664,7 @@ fn passed(config: &Config, feeds: &[Feed]) -> Vec<Passed> {
         .location
         .as_ref()
         .and_then(|location| location.value.lookup.as_ref())
-        .and_then(|lookup| crate::schema::url_host(lookup.value.url()))
+        .and_then(|lookup| crate::schema::url_host(&atomos_uri::Written::read(lookup.value.url())))
     {
         wanted.push((
             host,
@@ -811,21 +811,13 @@ pub fn needed(config: &Config) -> Vec<Needed> {
     {
         add(&host, "the page the kiosk shows".to_owned());
     }
-    if let Some(dyndns) = &config.dyndns {
-        let host = match dyndns.protocol.value {
-            crate::schema::dyndns::Protocol::Dyndns2 => {
-                crate::schema::dyndns::url_at(&dyndns.server.value).map(|(host, ..)| host)
-            }
-            crate::schema::dyndns::Protocol::Rfc2136 => {
-                crate::schema::dyndns::primary_at(&dyndns.server.value).map(|(host, _)| host)
-            }
-        };
-        if let Some(host) = host {
-            add(
-                &host,
-                "the server that keeps the instance's domain".to_owned(),
-            );
-        }
+    if let Some(dyndns) = &config.dyndns
+        && let Some(host) = dyndns.server.value.host()
+    {
+        add(
+            &host,
+            "the server that keeps the instance's domain".to_owned(),
+        );
     }
     for link in &config.links {
         if let Some(host) = link.peer.endpoint.as_deref().and_then(endpoint_host) {

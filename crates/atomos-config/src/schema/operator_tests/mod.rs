@@ -132,9 +132,10 @@ pub struct Test {
     #[serde(default)]
     pub resolves: Option<Spanned<String>>,
     /// A page, by its URL, that the machine answers with `status` -- holding
-    /// `contains`, where it says -- asked from `from` at its address on `network`.
+    /// `contains`, where it says -- asked from `from` at its address on
+    /// `network`; read as written ([`super::address::Url`]).
     #[serde(default)]
-    pub http: Option<Spanned<String>>,
+    pub http: Option<Spanned<super::address::Url>>,
     /// A name the machine serves a certificate for that the world or the
     /// instance trusts -- on 443, or on the port after a colon -- asked
     /// from `from` at its address on `network`.
@@ -1119,7 +1120,10 @@ pub enum Kind<'a> {
     /// `resolves`.
     Resolves(&'a Spanned<String>),
     /// `http`, and what the page holds.
-    Http(&'a Spanned<String>, Option<&'a Spanned<String>>),
+    Http(
+        &'a Spanned<super::address::Url>,
+        Option<&'a Spanned<String>>,
+    ),
     /// `tls`.
     Tls(&'a Spanned<String>),
     /// `ntp`.
@@ -1238,7 +1242,6 @@ impl Test {
             &self.route,
             &self.ping,
             &self.resolves,
-            &self.http,
             &self.tls,
             &self.ntp,
             &self.dhcp,
@@ -1262,6 +1265,7 @@ impl Test {
         let mut spans: Vec<Location> = std::iter::once(at(&self.name))
             .chain(texts.into_iter().flatten().map(at))
             .collect();
+        spans.extend(self.http.as_ref().map(at));
         spans.extend(self.command.as_ref().map(at));
         spans.extend(self.memory.as_ref().map(at));
         spans.extend(self.free.as_ref().map(at));
@@ -1531,20 +1535,21 @@ pub(crate) fn validate_asked(path: &str, test: &Test) -> Result<(), Error> {
         Kind::Tls(named) | Kind::Resolves(named) => named_itself(path, test, named),
         Kind::Http(url, _) => {
             named_itself(path, test, url)?;
-            if url.value.starts_with("https://") {
+            if url.value.as_written().starts_with("https://") {
                 return Ok(());
             }
-            refused(
-                at(url),
+            Err(crate::error::Invalid::of_address(
+                path,
                 "tests.http",
+                url,
                 (
                     "a page in the clear asked from a machine",
                     "a page over TLS: https://",
+                    "a machine asks a page over TLS, with its certificate checked; a page in the \
+                     clear is the prober's to ask: ask it from a network",
                 ),
-                format!("{:?}", url.value),
-                "a machine asks a page over TLS, with its certificate checked; a page in the \
-                 clear is the prober's to ask: ask it from a network",
             )
+            .at())
         }
         kind => {
             let (key, location) = kind.from_outside().unwrap_or((kind.key(), at(&test.name)));
@@ -1592,7 +1597,11 @@ fn no_request(path: &str, test: &Test, from: &str) -> Result<(), Error> {
 }
 
 /// A kind that names what it asks, with no `on` beside it.
-fn named_itself(path: &str, test: &Test, named: &Spanned<String>) -> Result<(), Error> {
+fn named_itself(
+    path: &str,
+    test: &Test,
+    named: &Spanned<impl std::fmt::Debug>,
+) -> Result<(), Error> {
     let Some(on) = &test.on else {
         return Ok(());
     };
@@ -1723,14 +1732,24 @@ pub fn open_part(value: &str) -> Option<&'static str> {
 /// open ([`open_part`]) in the field a proposal writes it in -- refused at
 /// that field, since such a test asks nothing its author meant.
 fn written_out(path: &str, test: &Test) -> Result<(), Error> {
+    fn of(field: Option<&Spanned<String>>) -> Option<(Location, &str)> {
+        field.map(|field| (at(field), field.value.as_str()))
+    }
     let open = [
-        ("tests.http", &test.http),
-        ("tests.resolves", &test.resolves),
-        ("tests.file", &test.file),
+        (
+            "tests.http",
+            test.http
+                .as_ref()
+                .map(|url| (at(url), url.value.as_written())),
+        ),
+        ("tests.resolves", of(test.resolves.as_ref())),
+        ("tests.file", of(test.file.as_ref())),
     ]
     .into_iter()
-    .filter_map(|(field, text)| Some((field, text.as_ref()?)))
-    .find_map(|(field, text)| Some((field, at(text), open_part(&text.value)?)));
+    .find_map(|(field, written)| {
+        let (location, words) = written?;
+        Some((field, location, open_part(words)?))
+    });
     let Some((field, location, open)) = open else {
         return Ok(());
     };
@@ -1856,20 +1875,26 @@ fn a_range(path: &str, within: &Spanned<String>) -> Result<(), Error> {
 /// A page a test asks for: `http://` or `https://`, a host, a port where it
 /// is not the scheme's, and a path -- nothing a shell or a line would read
 /// as more than that.
-fn a_page(path: &str, url: &Spanned<String>) -> Result<(), Error> {
-    let value = &url.value;
-    if super::address::Page::read(value).is_some_and(|page| page.site.is_named_or_ipv4()) {
+fn a_page(path: &str, url: &Spanned<super::address::Url>) -> Result<(), Error> {
+    if url
+        .value
+        .reference()
+        .and_then(super::address::Page::of)
+        .is_some_and(|page| page.site.is_named_or_ipv4())
+    {
         return Ok(());
     }
-    Err(invalid(
+    Err(crate::error::Invalid::of_address(
         path,
-        at(url),
         "tests.http",
-        "not a page a browser is asked for",
-        "a URL: http:// or https://, a host, a port where it is not the scheme's, a path",
-        format!("{value:?}"),
-        "write it as a browser's address bar has it: https://wiki.example.org/health",
-    ))
+        url,
+        (
+            "not a page a browser is asked for",
+            "a URL: http:// or https://, a host, a port where it is not the scheme's, a path",
+            "write it as a browser's address bar has it: https://wiki.example.org/health",
+        ),
+    )
+    .at())
 }
 
 /// The methods whose request carries no content (RFC 9110, section 9.3):

@@ -41,6 +41,7 @@ use atomos_feeds::feed::Feed;
 use atomos_yaml::Spanned;
 use serde::Deserialize;
 
+use super::address::Url;
 use super::at;
 use super::vault_ref::VaultRef;
 use crate::error::{Error, Location};
@@ -55,9 +56,9 @@ pub struct Threat {
     #[serde(default)]
     pub feed: Option<Spanned<String>>,
     /// The organisation's own TAXII 2.1 collection, by its URL
-    /// ([`atomos_feeds::collection`]).
+    /// ([`atomos_feeds::collection`]), read as written ([`Url`]).
     #[serde(default)]
-    pub collection: Option<Spanned<String>>,
+    pub collection: Option<Spanned<Url>>,
     /// The account's key a feed that needs one is fetched with -- for the
     /// collection, the credentials of an account of its server: a vault
     /// entry. Refused beside a free feed.
@@ -152,7 +153,7 @@ impl Threat {
     pub fn collection(&self) -> Option<atomos_feeds::collection::Collection> {
         self.collection
             .as_ref()
-            .and_then(|url| atomos_feeds::collection::read(&url.value).ok())
+            .and_then(|url| atomos_feeds::collection::read(url.value.as_written()).ok())
     }
 
     /// Where it is written: at its kind's key, or at its key where it names
@@ -161,8 +162,8 @@ impl Threat {
     pub fn at(&self) -> Option<Location> {
         self.feed
             .as_ref()
-            .or(self.collection.as_ref())
             .map(at)
+            .or_else(|| self.collection.as_ref().map(at))
             .or_else(|| self.key.as_ref().map(at))
     }
 }
@@ -236,17 +237,20 @@ pub fn validate(path: &str, list: &Spanned<Vec<Threat>>) -> Result<(), Error> {
             (Some(word), None) => (Some(word), None),
             (None, Some(url)) => (None, Some(url)),
             (Some(word), Some(url)) => {
-                return refuse(
-                    at(url),
+                return Err(crate::error::Invalid::of_address(
+                    path,
                     "threats.collection",
-                    format!(
-                        "a feed and a collection in one entry, the feed at line {}",
-                        word.defined.line()
+                    url,
+                    (
+                        &format!(
+                            "a feed and a collection in one entry, the feed at line {}",
+                            word.defined.line()
+                        ),
+                        "one of `feed` and `collection`",
+                        "write each in an entry of its own",
                     ),
-                    "one of `feed` and `collection`",
-                    format!("{:?} and {:?}", word.value, url.value),
-                    "write each in an entry of its own".to_owned(),
-                );
+                )
+                .at());
             }
             (None, None) => {
                 return refuse(
@@ -391,23 +395,20 @@ fn key(path: &str, threat: &Threat, feed: Feed, location: Location) -> Result<()
 /// [`Error::Invalid`] where it is not, or an earlier entry names one.
 fn collection(
     path: &str,
-    url: &Spanned<String>,
+    url: &Spanned<Url>,
     threats: &[Threat],
     index: usize,
 ) -> Result<(), Error> {
     let refuse = |problem: String, expected: &str, remedy: &str| {
-        Err(crate::error::Invalid {
-            path: path.to_owned(),
-            location: at(url),
-            field: "threats.collection".to_owned(),
-            problem,
-            expected: expected.to_owned(),
-            found: format!("{:?}", url.value),
-            remedy: remedy.to_owned(),
-        }
+        Err(crate::error::Invalid::of_address(
+            path,
+            "threats.collection",
+            url,
+            (&problem, expected, remedy),
+        )
         .at())
     };
-    if let Err(error) = atomos_feeds::collection::read(&url.value) {
+    if let Err(error) = atomos_feeds::collection::read(url.value.as_written()) {
         return refuse(
             error.to_string(),
             "a TAXII 2.1 collection's URL: \
