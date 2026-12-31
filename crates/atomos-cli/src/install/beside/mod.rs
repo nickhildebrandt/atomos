@@ -87,7 +87,7 @@ use atomos_image::load_option::{HardDrive, LoadOption, Node};
 use atomos_image::medium::{Journal, Pretend};
 use atomos_init::direct::{self, Alignment, Direct};
 use atomos_installer::admission::{Disk, SharedDiskBeside};
-use atomos_installer::firmware::boot_entry::Efivars;
+use atomos_installer::firmware::boot_entry::BootEntries;
 use atomos_installer::firmware::{Firmware, device_path};
 use atomos_installer::install::{DEVICES, destination, external, machine_id};
 use atomos_installer::installation::{Image, hardware_held};
@@ -180,7 +180,7 @@ impl Machine {
     pub(super) fn this(another: bool) -> Self {
         Self {
             firmware: Firmware::read(
-                Path::new(atomos_init::esp::EFIVARS),
+                &atomos_uefi_variables::Variables::at(atomos_uefi_variables::EFIVARS),
                 Path::new(atomos_mounts::MOUNTINFO),
             ),
             root: firmware::root_device(Path::new("/")),
@@ -402,7 +402,7 @@ pub(super) fn finished(
     let writing = route.add(format!("Write the slots and the ESP of {}", at.display()));
     route.plan();
     let firmware = match &starting.entry {
-        Some(Entry::Here(option, at, ..)) => Some((Efivars::at(at), option)),
+        Some(Entry::Here(option, variables, ..)) => Some((BootEntries::of(variables), option)),
         Some(Entry::Elsewhere(..) | Entry::Unwritten(_)) | None => None,
     };
     let number = route.run(writing, || {
@@ -414,7 +414,7 @@ pub(super) fn finished(
             (spooled(spools)?, spooled(spools)?),
             firmware
                 .as_ref()
-                .map(|(efivars, option)| (efivars, *option, plan.esp_guid())),
+                .map(|(entries, option)| (entries, *option, plan.esp_guid())),
         )
     })?;
     output.summary(&installed(
@@ -578,7 +578,7 @@ fn written(
     (plan, system): (&Plan, disk::System<'_>),
     files: &Files<'_>,
     spools: (File, File),
-    firmware: Option<(&Efivars<'_>, &LoadOption, gpt::Guid)>,
+    firmware: Option<(&BootEntries<'_>, &LoadOption, gpt::Guid)>,
 ) -> Result<Option<u16>, Error> {
     let journals = (
         Journal::over(disk, spools.0),
@@ -614,8 +614,8 @@ fn written(
         settled(&journals)?;
         done.push("all of it on the disk past every cache");
         Ok(firmware
-            .map(|(efivars, option, guid)| {
-                efivars.first(option, (guid, atomos_image::load_option::LOADER))
+            .map(|(entries, option, guid)| {
+                entries.first(option, (guid, atomos_image::load_option::LOADER))
             })
             .transpose()?)
     })();
@@ -628,7 +628,7 @@ fn written(
     } else {
         done.join("; ")
     };
-    let mut failed = firmware.map_or_else(Vec::new, |(efivars, ..)| efivars.undo());
+    let mut failed = firmware.map_or_else(Vec::new, |(entries, ..)| entries.undo());
     for undone in [journals.1.undo(), journals.0.undo()] {
         if let Err(why) = undone {
             failed.push(atomos_error::said(&why));
@@ -1033,7 +1033,7 @@ fn installed(
         (Some(Entry::Here(option, ..)), Some(number)) => format!(
             "EFI/atomos/atomos.efi, systemd-boot, by the boot entry {}, {option}, first in this \
              machine's boot order: {}",
-            atomos_image::boot_order::entry(number),
+            atomos_uefi_variables::Name::boot_entry(number),
             if ours.fallback {
                 "the fallback path atomos owns, EFI/BOOT/BOOTX64.EFI, is systemd-boot too; what \
                  was there before is EFI/atomos/previous.efi"
@@ -1071,6 +1071,7 @@ pub(crate) mod tests {
     use atomos_image::uki::{Section, open};
     use atomos_init::direct::Alignment;
     use atomos_output::Output;
+    use atomos_uefi_variables::{Attributes, Name, Value, Variable, Vendor};
 
     use super::{
         Entry, Files, Ours, Plan, Starting, disk, entries_of, esp_read_back, finished, installed,
@@ -2254,7 +2255,8 @@ pub(crate) mod tests {
         let efivars = directory.path().join("efivars");
         std::fs::create_dir(&efivars).expect("made");
         variable_written(&efivars, "BootOrder", &[0, 0]);
-        let firmware = super::Efivars::at(&efivars);
+        let variables = variables_at(&efivars);
+        let firmware = super::BootEntries::of(&variables);
         let option = atomos_s_entry();
         // Once to count how often a whole run settles, once failing the last.
         let attempt = |name: &str, unsettled: Vec<usize>, told: bool| {
@@ -2635,21 +2637,28 @@ pub(crate) mod tests {
         );
     }
 
+    /// The file of the firmware's global variable `name` in `efivars`.
+    fn variable_file(efivars: &Path, name: &str) -> std::path::PathBuf {
+        let name = Name::new(name).expect("a variable's name");
+        efivars.join(Variable::new(name, Vendor::GLOBAL).file_name())
+    }
+
     /// The firmware's variable `name` in `efivars`, as efivarfs has it:
     /// its attributes, then its value.
     pub(super) fn variable(efivars: &Path, name: &str) -> Option<Vec<u8>> {
-        std::fs::read(efivars.join(format!("{name}-{}", atomos_image::boot_order::VENDOR))).ok()
+        std::fs::read(variable_file(efivars, name)).ok()
     }
 
     /// `value` written into `efivars` as the variable `name`.
     pub(crate) fn variable_written(efivars: &Path, name: &str, value: &[u8]) {
-        let mut whole = 7u32.to_le_bytes().to_vec();
-        whole.extend(value);
-        std::fs::write(
-            efivars.join(format!("{name}-{}", atomos_image::boot_order::VENDOR)),
-            whole,
-        )
-        .expect("written");
+        let value = Value::new(Attributes::PERSISTENT_RUNTIME, value.to_vec());
+        std::fs::write(variable_file(efivars, name), value.bytes()).expect("written");
+    }
+
+    /// The firmware's variables in `efivars`, held to the kernel's rules of
+    /// efivarfs by its stand-in.
+    pub(crate) fn variables_at(efivars: &Path) -> atomos_uefi_variables::Variables {
+        atomos_uefi_variables::StandIn::at(efivars).variables()
     }
 
     /// atomos's boot entry for the ESP of [`a_disk_beside_another_system`].
@@ -2691,7 +2700,7 @@ pub(crate) mod tests {
     /// This machine as UEFI started it, its variables in `efivars`.
     pub(crate) fn uefi(efivars: &Path) -> super::Machine {
         super::Machine {
-            firmware: super::Firmware::Variables(efivars.to_path_buf()),
+            firmware: super::Firmware::Variables(variables_at(efivars)),
             ..no_firmware()
         }
     }
@@ -2790,7 +2799,7 @@ pub(crate) mod tests {
                     atomos_s_entry()
                 ),
             ]);
-        let here = Entry::Here(atomos_s_entry(), efivars.clone(), "a reason", Ok(0));
+        let here = Entry::Here(atomos_s_entry(), variables_at(&efivars), "a reason", Ok(0));
         assert_eq!(
             installed("laptop", (&Ours::default(), Some(&here), Some(1)), &disk),
             expected
@@ -2850,7 +2859,7 @@ pub(crate) mod tests {
         ready.device = true;
         ready.starting.entry = Some(Entry::Here(
             atomos_s_entry(),
-            efivars.clone(),
+            variables_at(&efivars),
             "a reason",
             Ok(0),
         ));
@@ -2896,7 +2905,7 @@ pub(crate) mod tests {
         let starting = |named: Result<u16, &str>| Starting {
             entry: Some(Entry::Here(
                 atomos_s_entry(),
-                efivars.clone(),
+                variables_at(&efivars),
                 "a boot entry of its firmware names the disk's ESP",
                 named.map_err(|why| {
                     atomos_installer::firmware::device_path::Unnamed(why.to_owned())
@@ -2951,7 +2960,7 @@ pub(crate) mod tests {
             ),
             "{none:?}"
         );
-        let here = Entry::Here(atomos_s_entry(), efivars, "a reason", Ok(0));
+        let here = Entry::Here(atomos_s_entry(), variables_at(&efivars), "a reason", Ok(0));
         let done = installed("laptop", (&owned, Some(&here), Some(1)), &disk);
         assert!(
             format!("{done:?}").contains(&row(format!(

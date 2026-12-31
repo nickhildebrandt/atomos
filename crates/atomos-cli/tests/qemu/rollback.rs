@@ -223,13 +223,19 @@ const LOADER_VARIABLES: Guid = Guid::new(
 /// off by its owner as on the test laptop ([`with_secure_boot_off`]):
 /// systemd's stub then takes the entry's options for the kernel's command
 /// line. And the trial named for the next start alone, as the harness arms
-/// it (`atomos_hardware_harness::claims::rollback::ONE_SHOT`): systemd-boot
-/// spends the variable as it starts the trial.
+/// it (`LoaderEntryOneShot`): systemd-boot spends the variable as it starts
+/// the trial.
 fn trial_firmware(at: &Path) -> Firmware {
-    use atomos_hardware_harness::claims::rollback::{ONE_SHOT, TRIAL_ID};
+    use atomos_hardware_harness::claims::rollback::TRIAL_ID;
+    use atomos_uefi_variables::Variable;
     with_secure_boot_off(at).changed(at, "trial-named.vars.fd", |store| {
         store
-            .set(ONE_SHOT, LOADER_VARIABLES, BOOT, &utf16(TRIAL_ID))
+            .set(
+                Variable::LOADER_ENTRY_ONE_SHOT.name().as_str(),
+                LOADER_VARIABLES,
+                BOOT,
+                &utf16(TRIAL_ID),
+            )
             .expect("room for the variable");
     })
 }
