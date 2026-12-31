@@ -38,6 +38,10 @@
 //! seen; a pinned index through its SHA-512 alone, since a pin is no claim
 //! about freshness and an expired index never stops a build.
 //!
+//! The release key a reader trusts is the tree's one file, read as the
+//! program is compiled ([`trust`]): an own atomos is the same tree with
+//! its maker's key there, which its programs trust alone (decision 0429).
+//!
 //! What a build pinned is behind the newest when the newest is the same
 //! line's at a higher version ([`index::Index::behind`]): the base line's
 //! form of Q-372's warning that a lock list is behind.
@@ -47,6 +51,7 @@
 pub mod index;
 pub mod sign;
 pub mod timestamp;
+pub mod trust;
 pub mod verify;
 
 use std::fmt;

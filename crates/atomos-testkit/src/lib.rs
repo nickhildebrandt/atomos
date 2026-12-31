@@ -106,7 +106,8 @@
 //! printer's ([`ipp`]), which reads a request's body in chunks, as no
 //! reader of [`http`]'s may until atomos-http reads chunks (decision 0336).
 //! And the [`workspace`]'s crates as a test of the repository itself finds
-//! them in its checkout, wherever they lie.
+//! them in its checkout, wherever they lie, and the sources among them
+//! that compile a file of the tree in.
 //! And a network [`card`] of a test's own namespace, waited for until a
 //! frame sent out of it leaves it, and the cards a test makes there.
 //! And what a program keeps of work it repeats -- its heap's places that

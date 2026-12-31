@@ -399,11 +399,15 @@ fn the_running_system_is_claimed_to_name_itself_atomos_with_its_release() {
     };
     assert_eq!(
         needle("identity:named"),
-        format!("NAME=atomos ID=atomos VERSION_ID={version}")
+        format!(
+            "NAME={0} ID={0} VERSION_ID={version}",
+            atomos_config::os_release::NAME
+        )
     );
+    let pretty = atomos_config::os_release::pretty_name(version);
     assert_eq!(
         needle("identity:hostnamectl"),
-        format!("Operating System: atomos {version}")
+        format!("Operating System: {pretty}")
     );
 }
 

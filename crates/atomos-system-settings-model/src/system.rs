@@ -45,8 +45,9 @@ pub(crate) mod messages {
     pub(crate) const OS_BUILD: Message = Message::new("Operating System Build");
 }
 
-/// The operating system's name where its `os-release` names none.
-pub const OS: &str = "atomos";
+/// The operating system's name where its `os-release` names none: the name
+/// the system goes by (decision 0429).
+pub const OS: &str = atomos_namespace::system::NAME;
 
 /// What the machine says of itself in `/etc/os-release` (the
 /// freedesktop.org specification), the part About shows -- as upstream's

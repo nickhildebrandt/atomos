@@ -2517,6 +2517,7 @@ at the rates that measurement assumes.
 | crates/atomos-release-index/src/sign.rs | critical | [0300](../decisions/0300-the-exit-from-debian.md); M24.7 | the release signer's requests over the index: a fault signs a version twice, an index from the future or a timestamp over an index held back |
 | crates/atomos-release-index/src/verify.rs | critical | [0300](../decisions/0300-the-exit-from-debian.md); M24.7 | a reader's checks of the notes: a fault takes a forged, stale, mixed, rolled-back or another line's index |
 | crates/atomos-release-index/src/timestamp.rs | major | [0300](../decisions/0300-the-exit-from-debian.md); M24.7 | the timestamp's text read and written, after its signature holds: a fault names another index, which its digest refuses |
+| crates/atomos-release-index/src/trust.rs | critical | [0429](../decisions/0429-an-own-atomos-is-the-same-tree-with-its-maker-s-two-files.md); M2.40 | the release key the tree's programs trust, read from its one file: a fault trusts another key than the file's, or a key where the file holds none |
 | crates/atomos-recovery/ | major | [0060](../decisions/0060-the-administrators-keys.md), amended 2026-12-24; M4.166 | the one engine of every recovery code; a leaf that reads, writes and shows nothing itself |
 | crates/atomos-recovery/data/ | critical | [0060](../decisions/0060-the-administrators-keys.md), amended 2026-12-24; M4.166 | the word lists every code is written in, so an error turns a paper into words no reader takes |
 | crates/atomos-recovery/src/ceremony.rs | critical | [0060](../decisions/0060-the-administrators-keys.md), amended 2026-12-24; M4.166 | makes a code and commits it only once its words are typed back, so an error leaves a key nobody wrote down |
@@ -3004,7 +3005,7 @@ at the rates that measurement assumes.
 | crates/atomos-testkit/src/watched.rs | minor | CONTRIBUTING §5d | a state of the file system a test waits for |
 | crates/atomos-testkit/src/withheld.rs | minor | CONTRIBUTING §6 | the one oracle of what a refusal withholds: a secret seeded where a refusal follows, and a part of it or a run of the input found said |
 | crates/atomos-testkit/src/wire.rs | minor | CONTRIBUTING §7 | the Wayland wire spoken by hand |
-| crates/atomos-testkit/src/workspace.rs | minor | CONTRIBUTING §7 | the workspace's crates a test of the repository itself finds, wherever they lie |
+| crates/atomos-testkit/src/workspace.rs | minor | CONTRIBUTING §7; M2.40 | the workspace's crates a test of the repository itself finds, wherever they lie |
 | crates/atomos-testkit/src/zfs_answers.rs | minor | CONTRIBUTING §7 | what OpenZFS answered to each kind of call the backup programs make, recorded for their tests |
 | crates/atomos-text-editor-model/ | major | M22.3 | the Text Editor's model; its session and drafts are critical and named below |
 | crates/atomos-text-editor-model/src/arguments.rs | major | M22.3 | the command line's files |

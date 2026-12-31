@@ -230,28 +230,34 @@ const MACHINE_INFO: &str = "/etc/machine-info";
 
 /// What the system says it is, `os-release(5)`, written whole: atomos, the
 /// release of it, `version`, that built the image, and the image, `image`,
-/// the configuration's name. `version` is [`os_release::VERSION`]
+/// the configuration's name; the project's addresses where the system is
+/// atomos's own (`os_release::addresses`). `version` is [`os_release::VERSION`]
 /// wherever the module writes it; taken as an argument, so that a test holds
 /// the file to any version.
 #[must_use]
 pub fn statement(version: &str, image: &str) -> String {
+    statement_of(os_release::NAME, version, image)
+}
+
+/// [`statement`] of the system named `name`: what an own atomos writes
+/// where `name` is its maker's (decision 0429), held by a test in both
+/// forms.
+fn statement_of(name: &str, version: &str, image: &str) -> String {
     let quoted = atomos_config::schema::os_release_quoted;
     let mut said = String::with_capacity(160);
-    let _ = writeln!(said, "NAME={}", quoted(os_release::NAME));
-    let _ = writeln!(said, "ID={}", os_release::NAME);
+    let _ = writeln!(said, "NAME={}", quoted(name));
+    let _ = writeln!(said, "ID={name}");
     let _ = writeln!(said, "VERSION_ID={version}");
     let _ = writeln!(
         said,
         "PRETTY_NAME={}",
-        quoted(&os_release::pretty_name(version))
+        quoted(&os_release::pretty_name_of(name, version))
     );
     let _ = writeln!(said, "IMAGE_ID={image}");
-    let _ = writeln!(said, "HOME_URL={}", quoted(os_release::HOMEPAGE));
-    let _ = writeln!(
-        said,
-        "BUG_REPORT_URL={}",
-        quoted(&os_release::bug_report_url())
-    );
+    // An own atomos names no address of the project's (decision 0429).
+    for (field, address) in os_release::addresses_of(name) {
+        let _ = writeln!(said, "{field}={}", quoted(&address));
+    }
     said
 }
 
@@ -437,4 +443,40 @@ impl Legacy for Identity {
 fn hardware_floor(config: &Config) -> String {
     let floor = atomos_config::requirements::held_to(config);
     atomos_hardware::requirements::Requirements::new(&floor, &floor).lines()
+}
+
+#[cfg(test)]
+mod tests {
+    use atomos_config::os_release;
+
+    use super::{statement, statement_of};
+
+    /// Verifies: REQ-RELEASE-120, REQ-RELEASE-121. Technique: partition.
+    /// Oracle: specification.
+    ///
+    /// The `os-release` atomos's own system writes and the one an own
+    /// atomos writes, each by hand: os-release(5)'s fields in the module's
+    /// order, `atomos (<name>) <version>` for an own name, and the
+    /// project's addresses for atomos's own alone (decision 0429).
+    #[test]
+    fn atomos_s_own_system_and_an_own_atomos_each_say_what_they_are() {
+        assert_eq!(
+            statement_of("atomos", "0.1.0", "gw01"),
+            format!(
+                "NAME=\"atomos\"\nID=atomos\nVERSION_ID=0.1.0\n\
+                 PRETTY_NAME=\"atomos 0.1.0\"\nIMAGE_ID=gw01\n\
+                 HOME_URL=\"{}\"\nBUG_REPORT_URL=\"mailto:info@ts13.de\"\n",
+                os_release::HOMEPAGE
+            )
+        );
+        assert_eq!(
+            statement_of("kestrel", "0.1.0", "gw01"),
+            "NAME=\"kestrel\"\nID=kestrel\nVERSION_ID=0.1.0\n\
+             PRETTY_NAME=\"atomos (kestrel) 0.1.0\"\nIMAGE_ID=gw01\n"
+        );
+        assert_eq!(
+            statement("0.1.0", "gw01"),
+            statement_of(os_release::NAME, "0.1.0", "gw01")
+        );
+    }
 }

@@ -2413,6 +2413,7 @@ dependencies = [
  "atomos-fat",
  "atomos-hexadecimal",
  "atomos-init",
+ "atomos-namespace",
  "atomos-pools-model",
  "atomos-syscall",
  "atomos-syscall-process",
