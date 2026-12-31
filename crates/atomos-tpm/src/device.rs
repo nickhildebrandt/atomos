@@ -198,13 +198,11 @@ pub enum Unjudged {
 
 /// The firmware's event log of `device`'s TPM, where a firmware measured
 /// into it: the kernel's, at [`event_log::KERNEL_LOG`]; an emulator's TPM,
-/// a test's own, has none.
+/// a test's own, has none -- a device a program's build does not hold
+/// (the tests' feature `tpm-emulator`), so asked by what it is not.
 #[must_use]
 pub fn firmware_log(device: Device) -> Option<&'static Path> {
-    match device {
-        Device::Kernel => Some(Path::new(event_log::KERNEL_LOG)),
-        Device::Emulator { .. } => None,
-    }
+    (device == Device::Kernel).then_some(Path::new(event_log::KERNEL_LOG))
 }
 
 /// The event of the firmware's event log at `log` -- [`firmware_log`]'s;
