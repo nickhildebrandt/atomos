@@ -290,14 +290,28 @@ its consoles there throughout.
 of a pool's; and the SSH host key's opener. None of them has business in
 Setup, so each carries `ConditionKernelCommandLine=!systemd.unit=atomos-setup.target`,
 which skips it -- no failure -- where the kernel's line ends in Setup's
-parameter (the unit module's `outside_setup`):
+parameter (the unit module's `outside_setup`). A unit skipped so still pulls
+in what it requires, wants or is bound to, which starts unless it is
+skipped itself (systemd.unit(5), Conditions), so every unit pulled into
+Setup's start by skipped units alone carries the condition of its own as
+well. Kept out so are:
 
 - each pool's creation, import, room and key units, and the mount of each
   of its datasets: the installed machine creates its pools at its own
   first start (Q-370), and the disks Setup installs are not imported while
   it writes them;
 - the SSH host key's opener, whose seal the TPM refuses in Setup, where
-  PCR 11 and PCR 12 are not those it is bound to (decision 0260).
+  PCR 11 and PCR 12 are not those it is bound to (decision 0260);
+- an encrypted first pool's early unit, `atomos-early-unlock.service`,
+  which its early key's unit requires: it would find no seal it opens in
+  Setup and halt Setup's start (decision 0152 §7's halt);
+- the vault's units -- the keyring's, the vault's gate, the device vault's
+  two and the serial line's password agent's watch -- which an encrypted
+  pool's units pull in (its key's unit requires the vault's gate, which
+  wants the keyring; its early unit is bound to the keyring where it hands
+  the unlock key on): Setup runs no keyring and no vault
+  (decision 0260 point 4), and the gate would fail there, no seal opening
+  in Setup, and every unit that requires it with it.
 
 ## Parameters
 
@@ -359,10 +373,11 @@ answers by ending at once (`X-AtomosStopAnswered=`).
 | `systemd::targets::tests::*` | L1 | The unit module's writer: the directives, and every refusal (a name that is not a target's, a target that requires nothing, a unit that is not a unit's name, a line that is two) |
 | `setup::tests::a_unit_is_kept_out_of_setup_by_the_parameter_atomos_init_admits` | L1 | The condition is the parameter `atomos-init` admits, and the firmware's variables are where it mounts them |
 | `setup::tests::a_member_is_named_as_the_claim_of_its_partition_finds_it` | L1 | A pool's member is one name in the image crate, `atomos-pools` and the configuration |
-| `tests/setup.rs` | L2 | What an image declares is its configuration's machine and pools, as the build writes the file; the install program's service in every image, wanted by the target, started as its program runs (`Type=exec`, `RuntimeMaxSec=151min`), active still once it ended (`RemainAfterExit=yes`), and stopped by `SIGTERM`, said (`X-AtomosStopAnswered=`); every unit of a pool's and every mount of its datasets kept out of Setup |
+| `tests/setup.rs` | L2 | What an image declares is its configuration's machine and pools, as the build writes the file; the install program's service in every image, wanted by the target, started as its program runs (`Type=exec`, `RuntimeMaxSec=151min`), active still once it ended (`RemainAfterExit=yes`), and stopped by `SIGTERM`, said (`X-AtomosStopAnswered=`); every unit Setup's start pulls in through units kept out of it alone kept out itself -- of two pools, an encrypted first pool on the TPM's and the passphrase's way, and every example machine, each image's units walked as systemd pulls them in -- the pool's and the vault's among them; and the walk's breaker, each kind of pull |
 | `atomos_installer::*` and `atomos-setup`'s own | L1 | The library's steps and the program's reading of what the machine started; property and fuzz (`read_installation`, `read_disk_holding`) of what it reads |
 | `installed_by_setup::atomos_setup_installs_the_image_it_started_onto_the_disk_its_settings_name` | QEMU | The medium `atomos installer write` wrote of the machine's build and settings starts Setup by the machine's entry; Setup installs onto the blank disk its settings name, reaches nothing past the system's initialisation, writes a boot entry first, and the disk it wrote starts alone, the version built, every claim holding -- among them `updates:slot` (its `IMAGE_VERSION` the started UKI's) and `identity:image_id` (the machine it is) |
 | `installed_by_setup::atomos_setup_refuses_the_disk_it_started_from_before_anything_is_written` | QEMU | The breaker: settings that name the disk Setup runs from are refused as in use, the disk's table as it was, and once systemd took the failure nothing of Setup's after the way out -- neither a line of the program's nor a status line of systemd's naming its unit |
+| `early_sealed::an_encrypted_first_pool_its_tpm_opens_starts_nothing_of_its_pool_or_vault_in_setup` | QEMU | The image of an encrypted first pool its TPM opens, a test image of the daemon alone on its disk laid out as `atomos test` lays it, started into its own `@setup` entry: Setup's target reached and none past the system's initialisation, every unit of the pool's and the vault's skipped by its condition -- the early unit, the keyring and the vault's gate by Setup's own --, none failed, none whose dependency failed, no halt, read once the start has ended whole; Setup's program says the installers' refusal (`unbuilt-tpm-staging`). Without the early unit's condition the same start halts (setupearlyunit's breaker) |
 | `installed_by_setup::a_medium_left_in_a_machine_starts_nothing_until_a_machine_is_chosen` | QEMU | The medium started with nothing chosen: its menu shows every machine and no countdown, and the disk its settings name stays blank |
 | `installed_by_setup::atomos_setup_asks_before_it_erases_another_s_disk_and_writes_nothing_unconfirmed` | QEMU | Roadmap M8.50 as amended 2026-12-29: the medium chosen for `box` beside a disk holding `other`'s installation, and beside one of a DOS table, names the disk (`sda: QEMU HARDDISK, 24.0 GiB, serial TEST-DISK-1`) and what it holds and asks for the name found on it, `other`, or its serial, `TEST-DISK-1`; `box` typed by habit, or Enter alone, writes nothing (`erasure-unconfirmed`), nothing of Setup's after the way out, the whole disk's digest as it was |
 | `installed_by_setup::atomos_setup_erases_the_chosen_machine_s_own_disk_once_its_name_is_typed_out` | QEMU | A disk holding `box`'s own installation is said as `box` installed, the update that keeps its data offered first; `box` typed on the keyboard installs it anew, saying what it erased: a machine's ID drawn anew, the operator's settings on its ESP -- the breaker of the next row |

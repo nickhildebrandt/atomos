@@ -669,15 +669,28 @@ fn directories(part: &mut Part, service: &Service) {
 /// parameter, `systemd.unit=` and its target, skips it, which is no
 /// failure. For a unit `sysinit.target` pulls in that has no business
 /// there (decision 0260, roadmap M8.29): the SSH host key's opener, whose
-/// seal the TPM refuses in Setup, and each pool's units and the mounts of
-/// its datasets, which the installed machine creates and imports at its
-/// own start (Q-370).
+/// seal the TPM refuses in Setup; each pool's units and the mounts of its
+/// datasets, which the installed machine creates and imports at its own
+/// start (Q-370), the early unit an encrypted first pool's key is derived
+/// by among them; and the vault's units, which Setup does not run and an
+/// encrypted pool's units pull in. A unit skipped so still pulls in what
+/// it requires, wants or is bound to (systemd.unit(5), Conditions): each
+/// unit pulled into Setup by skipped units alone takes the condition
+/// itself.
 pub(crate) fn outside_setup() -> (String, String) {
-    (
-        "ConditionKernelCommandLine".to_owned(),
-        format!("!systemd.unit={}", atomos_config::schema::SETUP_TARGET),
-    )
+    let (directive, value) = OUTSIDE_SETUP;
+    (directive.to_owned(), value.to_owned())
 }
+
+/// [`outside_setup`]'s condition as written, for what borrows its
+/// conditions for the build's whole length (a path unit's,
+/// [`Watch::conditions`]): `systemd.unit=` and Setup's target, as
+/// `atomos-init` admits them as the kernel's line's last
+/// (`atomos_init::boot::SETUP_PARAMETER`), negated.
+pub(crate) const OUTSIDE_SETUP: (&str, &str) = (
+    "ConditionKernelCommandLine",
+    "!systemd.unit=atomos-setup.target",
+);
 
 /// Where its standard streams lead: its socket in, for a service its
 /// socket starts, and what it says to the journal -- left to systemd, its

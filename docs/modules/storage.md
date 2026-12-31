@@ -1634,6 +1634,11 @@ The acceptance tests (QEMU) create real pools:
   the machine started again on that seal, the early unit and the keyring
   each opening it themselves, the early key's claims holding at both starts
   and nothing made at the second;
+- **`early_sealed::an_encrypted_first_pool_its_tpm_opens_starts_nothing_of_its_pool_or_vault_in_setup`**
+  starts the same machine's image into its own atomos Setup entry: every
+  unit of the encrypted pool's and of the vault's is skipped there by its
+  condition, none fails and the start does not halt
+  ([setup](setup.md#what-does-not-start-in-setup));
 - **`a_machine_with_a_pool_clones_no_block_and_reads_and_frees_those_cloned_before`**
   holds `storage:block_cloning_off`, sees `cp --reflink=always` refused,
   clones a file with cloning turned on for the moment, and after a reboot
