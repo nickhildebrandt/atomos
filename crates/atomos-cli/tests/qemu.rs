@@ -89,6 +89,10 @@ mod desktop_session;
 // purpose, told from a unit that failed to start.
 #[path = "qemu/desktop_places.rs"]
 mod desktop_places;
+// A run of the hardware harness's app-starts killed mid-measurement: its
+// tracing taken away and the next claims measuring (decision 0263).
+#[path = "qemu/app_starts_killed.rs"]
+mod app_starts_killed;
 // Who may trace a process: Yama's scope 1 with a desktop session, its
 // debugger tracing what it starts and no secret holder, and 2 without one
 // (Q-575, Q-577).
