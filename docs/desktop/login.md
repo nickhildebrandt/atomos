@@ -351,10 +351,11 @@ good (NIST SP 800-63B-4 §3.2.2; decision 0270). Anybody at the machine's
 screen or console can make an account wait, by typing wrong passwords for
 it -- that is the price of one count for every way in, which NIST accepts
 -- but never for more than an hour at a time, and the right password,
-once the wait is over, ends the run. The
-TPM's own dictionary-attack budget, once the TPM verifies the password,
-is the person's datasets' concern (roadmap M6.27), and is kept below its
-own threshold there.
+once the wait is over, ends the run. A
+password the TPM judges at a person's store is weighed by [the machine's
+offline tries](#the-machines-offline-tries) as well: each person's own
+line of tries at the TPM, with these figures, kept beside this one and
+never ended by a sign-in.
 
 - A wrong password counts; an account that is no person's is answered
   `NoSuchPerson` before any answer, and spends nothing; a cancelled attempt, an
@@ -414,8 +415,10 @@ password changes, and whoever holds K opens nothing of the store.
 - **Named by nobody's name.** Each record's file is named by HMAC-SHA-256
   of the person's user id under the machine's **naming key**, 32 random
   bytes made with the first record and sealed by this TPM with an empty
-  authorization, which never fails and so is never counted; it lies
-  beside the records as `names`. A disk's holder learns from the names
+  authorization, which never fails, and outside its dictionary-attack
+  protection (`noDA`), so that a TPM in lockout still opens it and every
+  record is still found; it lies beside the records as `names`, and a
+  naming key sealed otherwise is refused. A disk's holder learns from the names
   neither who has a record nor whose a record is. The records lie in a
   kept state place, which no backup sends (D-20261230-0806-14), and
   would open on no other machine anyway -- each needs this TPM. After a
@@ -453,12 +456,12 @@ password changes, and whoever holds K opens nothing of the store.
 - **A password changed elsewhere** -- in Identity, on another machine --
   opens nothing of the record: the TPM counts that try as a failure, so
   the daemon asks it with that password once while it runs, and asks for
-  the password before it. Each answer is counted by the [wait after
-  failures](#the-wait-after-failures) like any guess before the TPM is
-  asked, and goes to the TPM only while [the TPM's own
-  count](#the-machines-offline-tries) lets it; one that opens nothing -- a typo
-  -- changes nothing, is said, and the question is asked again, until a
-  wait stops it. The right one opens R, which is sealed anew under the
+  the password before it. Each answer is charged to the person's own
+  line of tries at the TPM before the TPM is asked, and goes to the TPM
+  only while [the machine's gate and the person's own
+  wait](#the-machines-offline-tries) let it; one that opens nothing -- a
+  typo -- changes nothing, is said, and the question is asked again,
+  until a wait stops it. The right one opens R, which is sealed anew under the
   current password. A cancel, or a wait, changes nothing: the next login
   asks again.
 - **A password before that is not known** -- an administrator reset the
@@ -487,63 +490,128 @@ password changes, and whoever holds K opens nothing of the store.
   password's alone.
 - A TPM that refuses -- in dictionary-attack lockout, or not there -- or a
   store that takes nothing lets the person in all the same, and is said in
-  the journal.
-- Each person's key is opened under a lock of their own: one person's
-  derivation, or a slow TPM, never holds another person's login.
+  the journal; the person is told that their passwords and keys stay
+  locked.
+- Each person's key is opened under a lock of their own, so that two
+  sign-ins of one person never make two records; every try at the TPM,
+  its password's derivation among it, is made under the one lock of the
+  tries (below), so two persons' sign-ins at once open their stores one
+  after the other, and a slow TPM holds the next person's until it
+  answers.
 
 ## The machine's offline tries
 
-A password nothing online vetted -- the password before, above -- is a
-guess the TPM judges on this machine alone. Beside each account's wait,
-**the whole machine** has a bound on such guesses, and it is **one count,
-the TPM's own** (D-20261230-0240-6 as D-20261230-0939 rules it,
-REQ-VAULT-356): no file, no clock and no boot id of the daemon's.
+Every try the daemon makes at the TPM with a password -- the one PAM took,
+at each sign-in and unlock, and a password before, a guess nothing online
+vetted -- is weighed twice before the TPM sees it, under one lock
+(D-20261230-0240-6 and D-20261230-0939, as amended 2026-12-31;
+REQ-VAULT-356). A person whose password the sign-in vetted is let in
+always; what a held try holds is their store alone. So no try of the
+daemon's reaches the TPM at or past the gate, whatever person or way to
+the machine makes it; a power cut is counted by the TPM and said, and
+cuts alone can still reach the lockout REQ-VAULT-98 sets (below, what it
+does not hold).
 
-- **Four failures, then held.** Before it asks the TPM with a guess, the
-  daemon reads the TPM's count of failed passwords
-  (`TPM_PT_LOCKOUT_COUNTER`), its lockout (`TPM_PT_MAX_AUTH_FAIL`) and
-  the time in which it heals one failure (`TPM_PT_LOCKOUT_INTERVAL`) in
-  one `TPM2_GetCapability`. While the count stands below four -- or one
-  below the TPM's own lockout, where that comes sooner --, the guess goes
-  to the TPM; otherwise it is not made, and the person, whose password
-  the sign-in accepted, is let in all the same with their passwords and
-  keys shut: told so, and to sign in again after the wait to be asked for
-  the password before, in whole minutes -- never the TPM or a count --,
-  and the journal says it with the TPM's figures
-  (`login-offline-tries-used-up`). The count is read before the password
-  before is asked for, too, so that a person is asked it only where it can
-  be tried; and an account that waits for its own wrong guesses lets the
-  person in so as well (the coordinator's ruling of 2026-12-30 on
+- **Each person's own wait.** Every try is charged to the person's own
+  line of tries at the TPM before the TPM is asked: five wrong ones in a
+  row are free, then each next waits, from 30 s doubling to an hour --
+  the figures of [the wait after failures](#the-wait-after-failures) --,
+  and a day without a wrong one forgets the run. A try that opens the
+  record is given back whole, as is one the TPM says it did not make --
+  in its lockout, busy, the record another TPM's --; a wrong one stays,
+  and so does any other answer, which may have come after the TPM
+  counted it. The line is the tries' own, in
+  `/var/lib/atomos-login/offline` beside the sign-ins' `attempts`, the
+  daemon's place of attempts, kept across starts: a right password at
+  the sign-in ends the sign-ins' run, never this one, so the five free
+  tries do not come back with each sign-in. **One person's wrong tries
+  hold that person alone**: while their wait runs, every other person's
+  tries go on.
+- **The machine's gate.** Before it asks, the daemon reads the TPM's
+  count of failed passwords (`TPM_PT_LOCKOUT_COUNTER`), its lockout
+  (`TPM_PT_MAX_AUTH_FAIL`), the time in which it heals one failure
+  (`TPM_PT_LOCKOUT_INTERVAL`), whether its lockout authorization is set
+  (`TPMA_PERMANENT`'s `lockoutAuthSet`) and whether its last start
+  followed a shutdown (`TPMA_STARTUP_CLEAR`'s `orderly`), in one
+  `TPM2_GetCapability`. A try goes to the TPM only while the count stands
+  below the gate: where the lockout authorization is set, as atomos's
+  setup sets it, the TPM's lockout less four -- **28 of 32** --; where
+  it is clear, as on a TPM another system holds, **four**, as whoever
+  starts another system resets the count with the empty authorization,
+  so that each such start buys the gate's tries anew; and never past one
+  below the TPM's own lockout, so that no try of the daemon's locks the
+  TPM out -- a lockout shuts every object under its protection, another
+  system's among them.
+- **Held, let in.** A try that is held is not made: the person is let in
+  with their passwords and keys locked, told so and when to sign in
+  again -- in whole minutes, never the TPM or a count --, for their own
+  wait and for the gate alike, and the journal says it
+  (`login-offline-try-waits`, `login-offline-tries-used-up` with the
+  TPM's figures). The gate and the person's wait are read before the
+  password before is asked for, too, so that a person is asked it only
+  where it can be tried (the coordinator's ruling of 2026-12-30 on
   storekey: a password the sign-in accepted lets the person in, always;
   what waits is their store alone).
-- **Read and tried under one lock.** The count is read and the guess tried
-  under one lock of the daemon's, so that two logins at once never both
-  try at three: the second reads the count the first left.
+- **Read and tried under one lock.** The person's wait, the TPM's
+  figures, the charge and the try are taken under one lock of the
+  daemon's, so that two sign-ins at once never both try at the last
+  place below the gate: the second reads the count the first left. The
+  password's derivation is among it, so two persons' sign-ins at once
+  open their stores one after the other, each some part of a second.
+- **What it holds, in figures.** With the wait's figures and the TPM's
+  as atomos sets them -- 32, one healed every 900 s --, one person's
+  wrong tries, at any pace their wait lets them, bring the TPM's count to
+  ten at most while the machine runs -- five free and five more within
+  930 s, after which every wait is longer than the TPM's interval, which
+  heals one in each -- far below the gate of 28 ([decision
+  0270](../decisions/0270-one-password-policy-enforced-through-the-login-daemon.md),
+  the throttle's figures). **The price:** a thief who has the machine
+  has 28 tries over several persons' records before the gate, then four
+  an hour as the TPM heals; where the TPM's lockout authorization is
+  clear, four tries for each start of another system (the warning
+  `tpm-shared-with-another-system`), and there one person's wrong tries
+  hold the others again once they bring the count to four. A file of tries put back
+  from an older copy buys a person their own tries back, nothing past the
+  TPM's count.
+- **What it does not hold.** The TPM heals only while it runs, and
+  begins its interval again at each start: starts of the machine between
+  one person's tries, or the machine off, let the waits run while the TPM
+  forgives nothing, so that one person's tries reach the gate after some
+  17 hours of them, and every person's store waits there until the TPM
+  has healed below it. The worst case, in figures: each start loses what
+  had run of the TPM's present interval -- up to 900 s of forgiveness --,
+  each start after a cut counts one failure more, and the person's waits
+  -- 30 s doubling to an hour, after five free tries -- run on the wall
+  clock, off or on; started before each try, the TPM forgives nothing,
+  and her 28th wrong try comes 61,410 s after her first (3,810 s of waits
+  for tries 6 to 12, then 16 an hour apart). **Until a line of each
+  person's that only the TPM's own healing forgives comes, before the
+  login screen ships**, one person's wrong tries hold that person alone
+  only while the machine runs through her waits; on a laptop shut every
+  evening they can hold every person's store within a few days of tries.
+  And a **power cut** is a failure the TPM may count at the next start,
+  which no gate meters: 28 cuts in a row hold every person's store at the
+  gate, a quarter of an hour for each failure at or past it, and cuts
+  alone can reach the TPM's own lockout. The four the gate keeps below
+  the lockout do not bound them. The daemon says every start the TPM
+  signs as following no shutdown, as a security event with the TPM's
+  count (`login-tpm-start-unorderly`).
 - **The TPM's figures, whichever they are.** A machine's TPM is set as
   REQ-VAULT-98 sets it -- 32 failures to its lockout, one healed every 900
   seconds of its running, a lockout of a day -- by the device's setup
   (05-setupdeviceact2), not by the daemon. On a TPM another system set,
-  the daemon reads that TPM's own figures and says them. The TPM's seal
-  of K and the project services' objects are not under its
-  dictionary-attack protection (`noDA`), so the persons' records are the
-  count's only users: the four never reach its lockout, whatever person
-  or way to the machine makes the guesses.
+  the daemon reads that TPM's own figures, takes its gate from them, and
+  says them. The TPM's seal of K and the project services' objects are
+  not under its dictionary-attack protection (`noDA`), nor is the
+  machine's naming key, so the persons' records are the count's only
+  users of atomos's.
 - **The wait is "at the latest".** The TPM heals one failure for each
   interval it runs without one, and tells nobody how much of the current
   one has run; the wait said is one interval for each failure at or past
-  the limit, so the next try may come sooner, never later. Nothing
-  heals while the machine is off or asleep; no restart of the daemon or
-  of the machine, power cut or copied disk gives a try back, as the count
-  lives in the TPM.
-- **A password a sign-in vetted is never held up** -- the one PAM took at
-  the login screen, an administrator's or Identity's --; where the TPM
-  refuses it all the same, the TPM counts it.
-- **One count for the whole machine.** The count is the TPM's, not a
-  person's: on a machine without Identity -- an offline family PC --,
-  after one person's wrong tries the machine's other persons wait too
-  before their own next try of a password before. That is accepted
-  (D-20261230-0939): a person whose password PAM took signs in all the
-  same, and only the store key's opening under a changed password waits.
+  the gate, so the next try may come sooner, never later. Nothing heals
+  while the machine is off or asleep; no restart of the daemon or of the
+  machine, power cut or copied disk gives a try back at the TPM, as the
+  count lives in the TPM.
 - **What it does not hold: an older record.** R stays the same when it is
   sealed anew under a changed password, and a record is the seal as it
   stood when it was written. Whoever keeps a copy of a record from before
@@ -658,7 +726,14 @@ against a software TPM in `atomos-tpm`'s and `atomos-login`'s oracles
 machine in `/var/lib/atomos-persons`, S and K derived from it, the
 records named under the machine's naming key; and [the machine's offline
 tries](#the-machines-offline-tries), one count, the TPM's own (as
-D-20261230-0939 rules it, the same day).
+D-20261230-0939 rules it, the same day). Changed 2026-12-31 (38-personwait;
+D-20261230-0939 and D-20261230-0240-6 as amended that day): every try at
+the TPM, the password PAM took among them, weighed by the machine's gate
+-- 28 of 32 where the TPM's lockout authorization is set, four where it is
+clear -- and charged to the person's own line of tries, kept in the place
+of attempts; a person held let in, told when their store opens; the naming
+key sealed `noDA`; and a start the TPM signs as following no shutdown said
+as a security event.
 
 Waiting, each its own block:
 
