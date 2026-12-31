@@ -1,0 +1,17 @@
+# Debian's console-setup.service, from console-setup-linux in trixie (read 2026-12-31), as the package ships it:
+# a package's unit an image enables, held against what procps took away (M4.133).
+[Unit]
+Description=Set console font and keymap
+DefaultDependencies=no
+After=console-screen.service kbd.service local-fs.target
+Before=display-manager.service
+RequiresMountsFor=/usr
+ConditionPathExists=/bin/setupcon
+
+[Service]
+Type=oneshot
+ExecStart=/lib/console-setup/console-setup.sh
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

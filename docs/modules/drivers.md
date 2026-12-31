@@ -259,6 +259,11 @@ What it holds to:
   user and hands it the two capabilities it keeps (`AmbientCapabilities=`),
   so that the ceiling derived from the drop-in counts the user; its group
   stays Debian's `netdev`, in which its control sockets are made.
+- **And never reloaded.** Debian's unit reloads it by `/bin/kill`, which
+  an image without procps does not carry; nothing asks a reload --
+  NetworkManager tells it every network over the bus, and it reads no file
+  -- so a second drop-in, `20-atomos-no-reload.conf`, empties
+  `ExecReload=`, as the health module's does smartmontools'.
 - **And called by what drives the radio alone** (decision 0243, point 9,
   amended 2026-12-23): the bus's policy for `fi.w1.wpa_supplicant1` is
   atomos's, whole, in one file,

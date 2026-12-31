@@ -1770,6 +1770,145 @@ fn a_package_service_whose_text_is_not_among_the_fixtures_is_named() {
     );
 }
 
+/// The programs of Debian 13's procps, which leaves the images (M4.133).
+const PROCPS_PROGRAMS: [&str; 19] = [
+    "free", "kill", "pgrep", "pidof", "pidwait", "pkill", "pmap", "ps", "pwdx", "skill", "slabtop",
+    "snice", "sysctl", "tload", "top", "uptime", "vmstat", "w", "watch",
+];
+
+/// The assignments of the section `of` of the unit file `own`, key and value.
+fn assignments(own: &str, of: &str) -> Vec<(String, String)> {
+    let read = atomos_unit_file::UnitFile::read(own).expect("a unit's text reads");
+    read.sections()
+        .iter()
+        .filter(|section| section.name == of)
+        .flat_map(|section| section.assignments.iter())
+        .map(|assignment| (assignment.key.clone(), assignment.value.clone()))
+        .collect()
+}
+
+/// Every package's service `image` runs: its preset enables it and no unit of
+/// the machine's own takes its place, or one of those requires or binds it.
+fn packaged_services_run(image: &Rootfs) -> BTreeSet<String> {
+    let preset = text(image, atomos_modules::systemd::presets::PRESET);
+    let mut run: BTreeSet<String> = preset
+        .lines()
+        .filter_map(|line| line.strip_prefix("enable "))
+        .filter(|unit| unit.ends_with(".service") && !unit.contains(' '))
+        .filter(|unit| {
+            image
+                .entry(&format!("/etc/systemd/system/{unit}"))
+                .is_none()
+        })
+        .map(str::to_owned)
+        .collect();
+    let mut asked: Vec<String> = run.iter().cloned().collect();
+    while let Some(unit) = asked.pop() {
+        let own = std::fs::read_to_string(debian_s_units().join(&unit)).unwrap_or_default();
+        for (key, value) in assignments(&own, "Unit") {
+            for pulled in value
+                .split_whitespace()
+                .filter(|_| key == "Requires" || key == "BindsTo")
+            {
+                if pulled.ends_with(".service") && run.insert(pulled.to_owned()) {
+                    asked.push(pulled.to_owned());
+                }
+            }
+        }
+    }
+    run
+}
+
+/// The keys of `unit`'s `[Service]` section a drop-in over it in `image`
+/// assigns empty: the package's commands of them systemd never runs.
+fn emptied(image: &Rootfs, unit: &str) -> BTreeSet<String> {
+    let within = format!("etc/systemd/system/{unit}.d/");
+    let mut keys = BTreeSet::new();
+    for (path, entry) in image.entries() {
+        if let (Some(own), atomos_modulekit::rootfs::Content::File(bytes)) =
+            (path.strip_prefix(&within), &entry.content)
+            && own.ends_with(".conf")
+        {
+            let lines = assignments(&String::from_utf8_lossy(bytes), "Service");
+            keys.extend(
+                lines
+                    .into_iter()
+                    .filter(|(_, value)| value.trim().is_empty())
+                    .map(|(key, _)| key),
+            );
+        }
+    }
+    keys
+}
+
+/// The commands of Debian's text `own` of a unit that name a program of
+/// procps's, but those of the keys `emptied`, each as its line.
+fn procps_commands(own: &str, emptied: &BTreeSet<String>) -> Vec<String> {
+    assignments(own, "Service")
+        .into_iter()
+        .filter(|(key, value)| {
+            key.starts_with("Exec")
+                && !emptied.contains(key)
+                && value
+                    .trim_start_matches(['@', '-', ':', '+', '!', '|'])
+                    .split_whitespace()
+                    .next()
+                    .and_then(|program| program.rsplit('/').next())
+                    .is_some_and(|program| PROCPS_PROGRAMS.contains(&program))
+        })
+        .map(|(key, value)| format!("{key}={value}"))
+        .collect()
+}
+
+/// Requirement: no package's service an image enables, or one it requires,
+/// runs a program of procps's, which leaves the images (M4.133), but where
+/// its package depends on procps. Technique: every example's every machine,
+/// against Debian's own texts of the units (trixie's, read 2026-12-31) and
+/// the image's drop-ins. Oracle: Debian 13's procps's list of programs.
+#[test]
+fn no_package_service_an_image_runs_calls_a_program_of_procps_s() {
+    let mut without_text = BTreeSet::new();
+    let mut calling = Vec::new();
+    let mut run = BTreeSet::new();
+    for machine in &common::every_example_machine() {
+        let (_, image) = common::example_in(machine, with_the_packages_groups());
+        for unit in packaged_services_run(&image) {
+            let Ok(own) = std::fs::read_to_string(debian_s_units().join(&unit)) else {
+                without_text.insert(unit);
+                continue;
+            };
+            // openssh-server depends on procps, and brings it wherever it is.
+            if unit != "ssh.service" {
+                for line in procps_commands(&own, &emptied(&image, &unit)) {
+                    calling.push(format!("{machine}: {unit}: {line}"));
+                }
+            }
+            run.insert(unit);
+        }
+    }
+    // Not vacuous: the examples run the reloads the drop-ins clear.
+    for cleared in ["smartmontools.service", "wpa_supplicant.service"] {
+        assert!(run.contains(cleared), "{run:?}");
+    }
+    assert_eq!(without_text, BTreeSet::new(), "of {run:?}");
+    assert_eq!(calling, Vec::<String>::new());
+}
+
+/// The breaker of the test above: Debian's wpa_supplicant unit reloads by
+/// `/bin/kill`, which a drop-in that empties the reload takes away.
+#[test]
+fn a_reload_by_kill_is_named_until_a_drop_in_empties_it() {
+    let own = std::fs::read_to_string(debian_s_units().join("wpa_supplicant.service"))
+        .expect("Debian's unit");
+    let emptied = BTreeSet::from(["ExecReload".to_owned()]);
+    let (named, gone) = (
+        procps_commands(&own, &BTreeSet::new()),
+        procps_commands(&own, &emptied),
+    );
+    assert_eq!(named, ["ExecReload=/bin/kill -HUP $MAINPID"]);
+    assert!(gone.is_empty(), "{gone:?}");
+}
+
 /// The checks of systemd's the texts systemd reads for a unit leave more
 /// open than a unit granted nothing does -- the one the unit builder writes
 /// for a program that asks for nothing, the baseline and a user of the
