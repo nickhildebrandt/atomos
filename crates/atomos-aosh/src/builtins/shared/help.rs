@@ -9,7 +9,9 @@
 //! its page in the table of builtins through [`page`], which a build
 //! without that page refuses; the script functions reach theirs through
 //! the builtin `__fish_print_help`, which prints the page of the command
-//! it is given.
+//! it is given; and a person reaches any page by the builtin `help`, the
+//! Shell's own, which prints it in the terminal -- the way to the page of
+//! a builtin that takes `--help` as data, as POSIX has it.
 
 use super::misc::builtin_page;
 use super::pages::PAGES;
@@ -43,7 +45,23 @@ const fn same(left: &[u8], right: &[u8]) -> bool {
 }
 
 /// The page called `name`. Evaluated where the table of builtins is made,
-/// so that a builtin whose page `doc_src/cmds` lacks fails the build.
+/// so that a builtin whose page `doc_src/cmds` lacks fails the build:
+///
+/// ```
+/// use atomos_aosh::builtins::{Page, page};
+///
+/// const NOT: &Page = page("not");
+/// assert!(NOT.text.starts_with("not - "));
+/// ```
+///
+/// A page `doc_src/cmds` does not hold, asked in a constant, is an error of
+/// the build, not of the run (REQ-SHELL-476):
+///
+/// ```compile_fail
+/// use atomos_aosh::builtins::{Page, page};
+///
+/// const _: &Page = page("no-such-page");
+/// ```
 ///
 /// # Panics
 ///
@@ -70,10 +88,11 @@ pub(crate) fn found(name: &wstr) -> Option<&'static Page> {
     PAGES.iter().find(|page| page.name.chars().eq(name.chars()))
 }
 
-/// The builtins that take `--help` as data, as POSIX and fish have them
-/// (`echo --help` prints `--help`, `test --help` is true): their pages are
-/// printed by `__fish_print_help` alone.
-pub(crate) const HELP_IS_DATA: [&wstr; 11] = [
+/// The builtins that take `--help` as data, as POSIX and every other shell
+/// have them (`echo --help` prints `--help`, `test --help` is true): their
+/// pages are printed by `help` (REQ-SHELL-477). `_` and `breakpoint` are
+/// none: a sole `--help` prints their page.
+pub(crate) const HELP_IS_DATA: [&wstr; 9] = [
     L!("echo"),
     L!("printf"),
     L!("test"),
@@ -83,19 +102,21 @@ pub(crate) const HELP_IS_DATA: [&wstr; 11] = [
     L!(":"),
     L!("count"),
     L!("eval"),
-    L!("_"),
-    L!("breakpoint"),
 ];
+
+/// Whether `arguments`, a builtin's after its name, ask for its page: a
+/// sole `--help`, and nothing else -- `--help` among other arguments is
+/// data (REQ-SHELL-477).
+pub(crate) fn asks_for_page(arguments: &[&wstr]) -> bool {
+    matches!(arguments, [only] if *only == "--help")
+}
 
 /// The hint that ends a usage error of `command`: the command that prints
 /// its page, `--help` or, for a builtin that takes `--help` as data,
-/// `__fish_print_help`.
+/// `help`.
 pub(crate) fn hint(command: &wstr) -> WString {
     if HELP_IS_DATA.contains(&command) {
-        sprintf!(
-            "(Type '__fish_print_help %s' for related documentation)",
-            command
-        )
+        sprintf!("(Type 'help %s' for related documentation)", command)
     } else {
         sprintf!("(Type '%s --help' for related documentation)", command)
     }
@@ -106,9 +127,29 @@ pub(crate) fn print_page(streams: &mut IoStreams, page: &Page) {
     streams.out.append(&WString::from_str(page.text));
 }
 
+/// The page the builtin `help` prints given no command: the Shell's own.
+const SHELL: &Page = page("aosh");
+
+/// The builtin `help`, the Shell's own: prints the page of the command it
+/// is given -- a builtin's by its entry, so that `!` prints `not`'s, any
+/// other by its name -- or, given none, the Shell's page, in the terminal
+/// and without a browser.
+///
+/// # Errors
+///
+/// [`STATUS_INVALID_ARGS`] where it is given more than one command, or no
+/// page is the command's.
+pub(crate) fn help(
+    parser: &mut Parser,
+    streams: &mut IoStreams,
+    argv: &mut [&wstr],
+) -> BuiltinResult {
+    printed_page(parser, streams, argv, Some(SHELL))
+}
+
 /// The builtin `__fish_print_help`: prints the page of the command it is
-/// given -- a builtin's by its entry, so that `!` prints `not`'s, any other
-/// by its name -- for the script functions, whose `--help` it answers.
+/// given, as `help` does, for the script functions, whose `--help` it
+/// answers.
 ///
 /// # Errors
 ///
@@ -119,23 +160,45 @@ pub(crate) fn fish_print_help(
     streams: &mut IoStreams,
     argv: &mut [&wstr],
 ) -> BuiltinResult {
+    printed_page(parser, streams, argv, None)
+}
+
+/// Prints the page of the one command in `argv` after its options, or
+/// `alone` where it names none and there is one.
+///
+/// # Errors
+///
+/// [`STATUS_INVALID_ARGS`] where it is given no command and `alone` is
+/// none, more than one, or no page is the command's.
+fn printed_page(
+    parser: &mut Parser,
+    streams: &mut IoStreams,
+    argv: &mut [&wstr],
+    alone: Option<&'static Page>,
+) -> BuiltinResult {
     let command = argv[0];
     let options = HelpOnlyCmdOpts::read(argv, parser, streams)?;
     if options.print_help {
         builtin_print_help(parser, streams, command);
         return Ok(SUCCESS);
     }
-    let [asked] = argv[options.optind..] else {
-        error_format!(Error::UNEXP_ARG_COUNT, 1, argv.len() - options.optind)
-            .cmd(command)
-            .finish(streams);
-        return Err(STATUS_INVALID_ARGS);
-    };
-    let Some(page) = builtin_page(asked).or_else(|| found(asked)) else {
-        error_format!(Error::MISSING_HELP, asked)
-            .cmd(command)
-            .finish(streams);
-        return Err(STATUS_INVALID_ARGS);
+    let page = match (&argv[options.optind..], alone) {
+        ([asked], _) => {
+            let Some(page) = builtin_page(asked).or_else(|| found(asked)) else {
+                error_format!(Error::MISSING_HELP, asked)
+                    .cmd(command)
+                    .finish(streams);
+                return Err(STATUS_INVALID_ARGS);
+            };
+            page
+        }
+        ([], Some(page)) => page,
+        (asked, _) => {
+            error_format!(Error::UNEXP_ARG_COUNT, 1, asked.len())
+                .cmd(command)
+                .finish(streams);
+            return Err(STATUS_INVALID_ARGS);
+        }
     };
     print_page(streams, page);
     Ok(SUCCESS)
@@ -143,7 +206,7 @@ pub(crate) fn fish_print_help(
 
 #[cfg(test)]
 mod tests {
-    use super::{PAGES, found, hint, page};
+    use super::{HELP_IS_DATA, PAGES, asks_for_page, found, hint, page};
     use crate::builtins::shared::tests::script;
     use crate::prelude::*;
 
@@ -192,22 +255,120 @@ mod tests {
         assert!(found(L!("no-such-page")).is_none());
     }
 
-    /// Verifies: REQ-SHELL-477. Technique: partition. Oracle: specification
-    /// -- a builtin that reads `--help` names its own `--help`, one that
-    /// takes `--help` as data (`test`, `[`, `echo`) `__fish_print_help`,
-    /// whose page it is printed by.
+    /// Verifies: REQ-SHELL-477. Technique: decision table, with a breaker.
+    /// Oracle: REQ-SHELL-477 -- a builtin that takes `--help` as data names
+    /// `help NAME`, every other its own `--help` (`_` and `breakpoint`
+    /// among them); the breaker, no hint names a command whose name begins
+    /// with an underscore, as `__fish_print_help` does.
     #[test]
     fn the_hint_names_what_prints_the_page() {
+        let data = [
+            "echo", "printf", "test", "[", "true", "false", ":", "count", "eval",
+        ];
         assert_eq!(
-            hint(L!("path")).to_string(),
-            "(Type 'path --help' for related documentation)"
+            HELP_IS_DATA.map(atomos_aosh_widestring::wstr::to_string),
+            data
         );
-        for data in ["test", "[", "echo"] {
+        for name in data {
             assert_eq!(
-                hint(&WString::from_str(data)).to_string(),
-                format!("(Type '__fish_print_help {data}' for related documentation)")
+                hint(&WString::from_str(name)).to_string(),
+                format!("(Type 'help {name}' for related documentation)")
             );
         }
+        for name in ["path", "_", "breakpoint", "help", "string"] {
+            assert_eq!(
+                hint(&WString::from_str(name)).to_string(),
+                format!("(Type '{name} --help' for related documentation)")
+            );
+        }
+        for name in data {
+            let said = hint(&WString::from_str(name)).to_string();
+            assert!(!said.contains("'_"), "{said}");
+        }
+    }
+
+    /// Verifies: REQ-SHELL-477. Technique: decision table, with breakers.
+    /// Oracle: REQ-SHELL-477 and POSIX -- `--help` is data to `echo`,
+    /// `printf`, `test` and `[`, `true`, `false`, `:`, `count` and `eval`;
+    /// a sole `--help` prints the page of `_` and of `breakpoint`; the
+    /// breakers, `--help` beside another argument, which is data to every
+    /// builtin, and `-h` or `--help=x`, which ask for no page.
+    #[test]
+    fn a_sole_help_is_the_page_but_where_help_is_data() {
+        let table: [(&str, Option<String>); 16] = [
+            ("echo --help", Some("--help\n0\n".to_owned())),
+            ("echo --help x", Some("--help x\n0\n".to_owned())),
+            ("printf --help", Some("--help0\n".to_owned())),
+            ("test --help", Some("0\n".to_owned())),
+            ("[ --help ]", Some("0\n".to_owned())),
+            ("true --help", Some("0\n".to_owned())),
+            ("false --help", Some("1\n".to_owned())),
+            (": --help", Some("0\n".to_owned())),
+            ("count --help", Some("1\n0\n".to_owned())),
+            ("count --help x", Some("2\n0\n".to_owned())),
+            ("eval --help", None),
+            ("_ --help", Some(format!("{}0\n", page("_").text))),
+            ("_ --help x", Some("--helpx0\n".to_owned())),
+            ("_ a --help", Some("a--help0\n".to_owned())),
+            (
+                "breakpoint --help",
+                Some(format!("{}0\n", page("breakpoint").text)),
+            ),
+            ("breakpoint --help x", Some("2\n".to_owned())),
+        ];
+        for (line, expected) in table {
+            let answer = script(&format!("{line}; echo $status"), None);
+            match expected {
+                Some(expected) => assert_eq!(answer.output, expected, "{line}"),
+                // `eval` runs `--help` as a command: whatever it says, it
+                // is not the page of `eval`.
+                None => assert!(!answer.output.contains("eval - "), "{line}"),
+            }
+        }
+        let words = |words: &[&str]| words.iter().map(WString::from_str).collect::<Vec<_>>();
+        for (arguments, asks) in [
+            (&["--help"][..], true),
+            (&[][..], false),
+            (&["--help", "x"][..], false),
+            (&["x", "--help"][..], false),
+            (&["-h"][..], false),
+            (&["--help=x"][..], false),
+        ] {
+            let held = words(arguments);
+            let arguments: Vec<&wstr> = held.iter().map(AsRef::as_ref).collect();
+            assert_eq!(asks_for_page(&arguments), asks, "{arguments:?}");
+        }
+    }
+
+    /// Verifies: REQ-SHELL-477. Technique: decision table, with breakers.
+    /// Oracle: REQ-SHELL-477 -- `help NAME` prints the page of NAME, a
+    /// builtin's other name the page of the command it is, `help` alone
+    /// the Shell's own page and `help --help` its own, each with status 0
+    /// and in the terminal; the breakers, a name with no page and two names,
+    /// refused with status 2 and a message naming what is wrong.
+    #[test]
+    fn help_prints_the_page_of_the_command_given() {
+        for (line, text) in [
+            ("help echo", page("echo").text),
+            ("help count", page("count").text),
+            ("help '!'", page("not").text),
+            ("help funced", page("funced").text),
+            ("help", page("aosh").text),
+            ("help --help", page("help").text),
+        ] {
+            let answer = script(&format!("{line}; echo $status"), None);
+            assert_eq!(answer.output, format!("{text}0\n"), "{line}");
+            assert_eq!(answer.error, "", "{line}");
+        }
+        let answer = script(
+            "help no-such-page; echo $status; help echo printf; echo $status",
+            None,
+        );
+        assert_eq!(answer.output, "2\n2\n");
+        assert_eq!(
+            answer.error,
+            "help: no help for 'no-such-page'\nhelp: expected 1 arguments; got 2\n"
+        );
     }
 
     /// Verifies: REQ-SHELL-476. Technique: exhaustive. Oracle: the script
