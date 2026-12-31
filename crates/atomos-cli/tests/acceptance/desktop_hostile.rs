@@ -313,8 +313,7 @@ pub(crate) fn hostile_clients_end_alone(machine: &Machine, port: u16, key: &Path
 /// ([`BOUND`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Bound {
-    /// The processor time of one dispatch, or of its dispatches within the
-    /// window.
+    /// The processor time its holder's dispatches used within the window.
     Processor,
     /// The objects one client may hold.
     Objects,
@@ -338,7 +337,7 @@ fn ended(entries: &[CompositorEntry]) -> Vec<(Option<u32>, Bound)> {
                 _ => None,
             };
             let bound = match entry.field(&BOUND).as_slice() {
-                ["dispatch" | "window"] => Bound::Processor,
+                ["window"] => Bound::Processor,
                 ["objects"] => Bound::Objects,
                 ["protocol-error"] => Bound::Protocol,
                 _ => Bound::Other,
@@ -396,11 +395,12 @@ fn a_flood_is_ended(machine: &Machine, (port, root): (u16, &Path), key: &Path, a
     );
     let _killed = login.kill();
     let _ = login.wait();
-    // Its entry, of the bound of the dispatch, names the kind of request
-    // its time went to most: the copy of the region it asks for without
-    // end.
+    // Its entry, of the bound of its holder's window -- the process's,
+    // read once a dispatch and served in turns until then -- names the
+    // kind of request its time went to most: the copy of the region it
+    // asks for without end.
     let entry = disconnected(machine, (port, root), pid);
-    assert_eq!(entry.field(&BOUND), ["dispatch"], "{entry:?}");
+    assert_eq!(entry.field(&BOUND), ["window"], "{entry:?}");
     assert!(
         entry
             .text
@@ -416,8 +416,9 @@ fn a_flood_is_ended(machine: &Machine, (port, root): (u16, &Path), key: &Path, a
 /// root through `port` with `root`'s key:
 /// `wl_display`, the registry, the compositor, a surface and the regions,
 /// the bound filled a recount's worth at a time, each answered and a
-/// quarter of the window apart, so that no dispatch comes near the
-/// deadline and the client is not taken for one that hogs the compositor;
+/// quarter of the window apart, so that its holder's window never comes
+/// near the budget and the client is not taken for one that hogs the
+/// compositor;
 /// then one region more. Its process.
 fn a_client_past_its_objects_is_ended(
     machine: &Machine,
@@ -440,7 +441,7 @@ fn a_client_past_its_objects_is_ended(
         assert_eq!(client.answered(callback), None);
         #[expect(
             clippy::disallowed_methods,
-            reason = "the hostile client's own pacing, the case's subject: a quarter of the dispatch window between its batches, so that no dispatch comes near the deadline"
+            reason = "the hostile client's own pacing, the case's subject: a quarter of the dispatch window between its batches, so that its holder's window never comes near the budget"
         )]
         std::thread::sleep(quota::DISPATCH_WINDOW / 4);
     }

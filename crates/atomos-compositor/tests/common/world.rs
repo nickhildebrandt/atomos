@@ -13,7 +13,7 @@
 //! brings runs on that screen's clock, unless the test hands it the
 //! stepped clock the screen reads ([`World::serving_stepped`]).
 
-use std::io::Write as _;
+use std::io::{ErrorKind, Write as _};
 use std::os::fd::{AsFd as _, OwnedFd};
 use std::os::unix::fs::FileExt as _;
 use std::os::unix::net::UnixStream;
@@ -49,6 +49,7 @@ use atomos_wayland_protocols::xdg_shell::client::{
 };
 use atomos_wayland_protocols::xdg_toplevel_tag::client::xdg_toplevel_tag_manager_v1;
 use atomos_wayland_server::Resource as _;
+use wayland_client::backend::WaylandError;
 use wayland_client::protocol::{
     wl_buffer, wl_callback, wl_compositor, wl_keyboard, wl_output, wl_pointer, wl_region,
     wl_registry, wl_seat, wl_shm, wl_shm_pool, wl_subcompositor, wl_subsurface, wl_surface,
@@ -80,6 +81,11 @@ pub(crate) fn whole() -> Rectangle<Logical> {
 /// The longest a test waits for anything: the session, in the test's own
 /// thread, answers.
 const PATIENCE: Duration = Timeout::Answer.duration();
+
+/// How many dispatches one pump makes at most while a client is ready: one
+/// dispatch reads a client once (`atomos_wayland_server::bounds::READS`),
+/// and the loop turns again while one is ([`Session::clients_ready`]).
+const MOST_DISPATCHES: usize = 1024;
 
 /// How many of the session's last lines a wait that missed says.
 const SAID_AT_A_MISS: usize = 12;
@@ -706,17 +712,27 @@ impl<S: Screen> World<S> {
         true
     }
 
-    /// One exchange: the client's requests to the session, the session's
-    /// work due now, its events back to the client.
+    /// One exchange: the client's requests to the session -- dispatched
+    /// while a client is ready, as the loop turns, and the client's own
+    /// sent again while its socket was full --, the session's work due
+    /// now, its events back to the client.
     pub(crate) fn pump(&mut self) {
-        if self.connection.flush().is_err() {
-            // The compositor ended the client: the test asks why.
-            self.told.ended = true;
+        for _ in 0..MOST_DISPATCHES {
+            let full = match self.connection.flush() {
+                Ok(()) => false,
+                // Its socket full: the session reads it, and it sends on.
+                Err(WaylandError::Io(error)) if error.kind() == ErrorKind::WouldBlock => true,
+                Err(_) => {
+                    // The compositor ended the client: the test asks why.
+                    self.told.ended = true;
+                    false
+                }
+            };
+            self.dispatched();
+            if !full {
+                break;
+            }
         }
-        let now_us = self.now_us();
-        self.session
-            .dispatch_clients(now_us)
-            .expect("the clients read");
         let now_us = self.now_us();
         self.session.advance(now_us).expect("the session's frame");
         if let Some(guard) = self.connection.prepare_read() {
@@ -741,6 +757,21 @@ impl<S: Screen> World<S> {
             // The compositor ended the client: the test asks why.
             self.told.ended = true;
         }
+    }
+
+    /// The session's clients dispatched until none is ready, as the loop
+    /// would turn for them.
+    fn dispatched(&mut self) {
+        for _ in 0..MOST_DISPATCHES {
+            let now_us = self.now_us();
+            self.session
+                .dispatch_clients(now_us)
+                .expect("the clients read");
+            if !self.session.clients_ready().expect("the clients polled") {
+                return;
+            }
+        }
+        panic!("a client was still ready after {MOST_DISPATCHES} dispatches");
     }
 
     /// Pumps until `done` holds, resting between pumps ([`World::rest`]);
@@ -784,9 +815,10 @@ impl<S: Screen> World<S> {
     }
 
     /// Pumps until `done` holds; past [`PATIENCE`] it panics, saying
-    /// whether the compositor ended the client and the last lines the
-    /// session said -- why a client was refused or ended, which a broken
-    /// pipe alone does not tell (measurement 0476).
+    /// whether the compositor ended the client, the line of each client it
+    /// ended ([`Session::take_dropped`]) and the last lines the session
+    /// said -- why a client was refused or ended, which a broken pipe alone
+    /// does not tell (measurement 0476).
     fn pumped_until(&mut self, done: impl Fn(&Self) -> bool, what: &str) {
         let start = Instant::now();
         loop {
@@ -797,9 +829,15 @@ impl<S: Screen> World<S> {
             if start.elapsed() >= PATIENCE {
                 let said = self.session.take_said();
                 let last = &said[said.len().saturating_sub(SAID_AT_A_MISS)..];
+                let ended: Vec<String> = self
+                    .session
+                    .take_dropped()
+                    .iter()
+                    .map(ToString::to_string)
+                    .collect();
                 panic!(
-                    "waited in vain for {what}; the client ended: {}; the session said {} \
-                     line(s), the last: {last:?}",
+                    "waited in vain for {what}; the client ended: {}; the compositor \
+                     ended {ended:?}; the session said {} line(s), the last: {last:?}",
                     self.told.ended,
                     said.len()
                 );

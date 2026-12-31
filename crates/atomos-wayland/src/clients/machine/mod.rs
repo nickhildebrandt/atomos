@@ -45,8 +45,10 @@
 //! the kernel. A processor's steal while the thread was elsewhere counts
 //! too, so a client may be charged less than it used, never for the steal
 //! of a processor it was seen on; the steal of a processor the thread ran
-//! on only between two samples is missed, and the samples of a judged
-//! dispatch are the judged part of the budget apart at most.
+//! on only between two samples is missed. A holder's samples are taken as
+//! its watch begins and at each dispatch that takes its window past the
+//! budget: apart by the time its window grew from the judged part to the
+//! budget, and what other holders' dispatches took meanwhile.
 //!
 //! A source the machine does not have -- a kernel without pressure stall
 //! information, a `/proc` the process does not see -- counts nothing:
@@ -57,8 +59,11 @@
 //! (`OpenFile=/proc/stat:processors:read-only`, the coordinator's ruling of
 //! 2026-12-29 on F-14: `ProcSubset=pid` is not lifted), and the file is
 //! read again from its start at each sample. Reading `/proc/stat` takes
-//! some microseconds a processor, so a sample is taken only where a client
-//! is near its budget (`super::deadline`), never for every dispatch.
+//! some microseconds a processor -- a sample some 180 us on 64 processors
+//! in a build for release, measured 2026-12-30, more than a dispatch of one
+//! read of small requests --, so a sample is taken only where a holder's
+//! watch begins and where its window passed the budget, never for every
+//! dispatch.
 
 pub mod group;
 pub mod processors;
@@ -319,8 +324,8 @@ impl Sample {
 /// the ticks of `/proc/stat` nor those of the thread's time in the kernel
 /// are rounded once a sample; and the processors the thread was seen on at
 /// any sample, each counted whole since, so that no processor's steal is
-/// counted twice. The deadline judges a dispatch by one, and the clients'
-/// windows a client watched.
+/// counted twice. A holder's window watched near its budget
+/// judges its dispatches by one.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Observation {
     /// The machine's times at the first sample.

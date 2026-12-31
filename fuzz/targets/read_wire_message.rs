@@ -9,7 +9,9 @@
 //! and nothing more:
 //!
 //! - nothing panics;
-//! - after every dispatch, every descriptor the client sent is counted in
+//! - once the display read all it was sent -- dispatching while the client
+//!   is ready, one read a dispatch (`bounds::READS`) --, every descriptor
+//!   the client sent is counted in
 //!   the display's ledger, and no more than the bound,
 //!   `bounds::DESCRIPTORS`, whether it waits in the connection or a request
 //!   took it and the handler keeps it -- as the request handed it, its
@@ -43,6 +45,10 @@ use atomos_wayland_server::{
 
 /// The most descriptors one chunk carries: what a peer reads at once.
 const BESIDE: usize = 28;
+
+/// How many dispatches the display makes at most while the client is
+/// ready: one chunk's bytes and descriptors, one read a dispatch, and more.
+const MOST_DISPATCHES: usize = 1024;
 
 /// A sink of every kind of argument.
 static FUZZ_SINK: Interface = Interface {
@@ -334,6 +340,21 @@ fn counted(handle: &Handle, client: &ClientId, fuzzer: &Fuzzer) {
     }
 }
 
+/// The display dispatches `client` while it is ready, by the reader the
+/// compositor calls for each client ready, as the compositor's loop turns:
+/// one dispatch reads it once (`bounds::READS`).
+fn drained(display: &mut Display<Fuzzer>, fuzzer: &mut Fuzzer, client: &ClientId) {
+    for _ in 0..MOST_DISPATCHES {
+        let _dispatched = display.dispatch_client(fuzzer, client, &());
+        match display.ready_clients() {
+            Ok(ready) if ready.is_empty() => return,
+            Ok(_) => {}
+            Err(error) => panic!("the clients ready could not be asked: {error}"),
+        }
+    }
+    panic!("the client stayed ready past {MOST_DISPATCHES} dispatches");
+}
+
 /// One run: `data` as chunks, each a length byte, a byte whose remainder
 /// by 29 is how many descriptors go beside it, and its bytes.
 fn exercise(data: &[u8], spare: &File) {
@@ -372,11 +393,11 @@ fn exercise(data: &[u8], spare: &File) {
                 );
             }
             // The reader the compositor calls for each client ready.
-            let _dispatched = display.dispatch_client(&mut fuzzer, &client, &());
+            drained(&mut display, &mut fuzzer, &client);
             counted(&handle, &client, &fuzzer);
         }
         drop(ours);
-        let _dispatched = display.dispatch_client(&mut fuzzer, &client, &());
+        drained(&mut display, &mut fuzzer, &client);
         display.clean_up(&mut fuzzer, &());
         // What the handler kept, it lets go of as its client goes.
         fuzzer.kept.clear();

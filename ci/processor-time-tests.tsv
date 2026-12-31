@@ -13,5 +13,4 @@ crates/atomos-syscall/src/time.rs	subject	the clocks of a process and a thread a
 crates/atomos-testd/src/read_cost.rs	subject	the read cost's processor time is the code under test: its tests lay a made-up schedstat and hold what it reads
 crates/atomos-text-editor/tests/window/large_files.rs	measurement	the main thread's time on a processor and on its run queue beside the clock, from its schedstat, in a test ignored as the measurement 0418 and run on a quiet machine
 crates/atomos-wayland/src/clients/account.rs	subject	the processor time a dispatch's handlers used, by kind of message, is the code under test: its tests keep a handler busy for a known length of its thread's processor time and hold what is counted
-crates/atomos-wayland/src/clients/deadline.rs	subject	a dispatch's deadline counted on its thread's processor time is the code under test: its tests hold the clock it arms and how an ended thread's is answered
-crates/atomos-wayland/tests/clients.rs	kept-bound	a hostile client keeps the compositor busy for a length of its thread's processor time, which the dispatch deadline the compositor keeps counts
+crates/atomos-wayland/tests/clients.rs	kept-bound	a hostile client keeps the compositor busy for a length of its thread's processor time, which the window of the client's holder the compositor keeps counts

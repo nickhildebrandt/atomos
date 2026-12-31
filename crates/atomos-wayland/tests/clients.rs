@@ -2,9 +2,12 @@
 
 //! Hostile clients against `atomos_wayland::clients`: a handler that
 //! panics, a panic as a client's objects are destroyed, a client that never
-//! stops writing, one that makes objects past the bound, and a panic inside
+//! stops writing, a process that spreads its time over many connections or
+//! connects anew, one that makes objects past the bound, and a panic inside
 //! the backend itself. Each test has a well-behaved client beside the
-//! hostile one and asks it, after, whether it is still served. Where a
+//! hostile one, of a holder of its own -- each connection a test makes is
+//! a sandboxed app's instance of its own unless it says another holder --
+//! and asks it, after, whether it is still served. Where a
 //! test needs a machine that takes the compositor's processor time -- a
 //! thrashing one -- the control group's stalls are a file of the test's,
 //! which the handlers advance by what the machine took of their time.
@@ -12,9 +15,14 @@
 //! The clients speak the wire by hand: a hostile client is one no library
 //! would let a program be, and what it sends is what the test says.
 
+#[path = "clients/stalling.rs"]
+mod stalling;
+#[path = "clients/ticking.rs"]
+mod ticking;
+
 use std::io::{ErrorKind, Read as _, Write as _};
 use std::os::unix::net::UnixStream;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -23,10 +31,9 @@ use atomos_syscall::net::sockopt::socket_send_buffer_size;
 use atomos_syscall::thread;
 use atomos_syscall::time::{self, ClockId};
 use atomos_syscall_process::Errno;
-use atomos_syscall_process::replacement::{Existing, Name, moved};
 use atomos_testkit::timeout::Timeout;
 use atomos_testkit::wire;
-use atomos_wayland::access::ClientAccess;
+use atomos_wayland::access::{ClientAccess, SandboxIdentity};
 use atomos_wayland::clients::account::Costs;
 use atomos_wayland::clients::machine::Machine;
 use atomos_wayland::clients::{
@@ -34,6 +41,7 @@ use atomos_wayland::clients::{
 };
 use atomos_wayland::quota;
 use atomos_wayland_protocols::WireString;
+use atomos_wayland_protocols::role::ShellRole;
 use atomos_wayland_protocols::wayland::server::wl_compositor::{self, WlCompositor};
 use atomos_wayland_protocols::wayland::server::wl_data_device_manager::{
     self, WlDataDeviceManager,
@@ -41,6 +49,7 @@ use atomos_wayland_protocols::wayland::server::wl_data_device_manager::{
 use atomos_wayland_protocols::wayland::server::wl_data_source::{self, WlDataSource};
 use atomos_wayland_protocols::wayland::server::wl_output::{self, WlOutput};
 use atomos_wayland_protocols::wayland::server::wl_region::{self, WlRegion};
+use atomos_wayland_server::bounds::INCOMING_BYTES;
 use atomos_wayland_server::protocol::{Argument, Message};
 use atomos_wayland_server::{
     Client, DataInit, Dispatch, Display, DisplayHandle, GlobalDispatch, Make, New, Resource as _,
@@ -48,6 +57,9 @@ use atomos_wayland_server::{
 };
 use atomos_wayland_server::{ClientId, DisconnectReason};
 use proptest::prelude::*;
+
+use stalling::Stalling;
+use ticking::Ticking;
 
 /// The compositor of the tests: a region global whose requests can be
 /// slow, an output whose `release` fails in the way a test asks, and a
@@ -103,112 +115,6 @@ struct Hostile {
 /// instrumented code makes it.
 const SAID_EVERY: Duration = Duration::from_millis(5);
 
-/// A machine that takes a part of the compositor's processor time, as a
-/// thrashing one does: the kernel reclaiming memory on the compositor's
-/// thread, its stall counted as it goes, and the thread's time in the
-/// kernel with it.
-struct Stalling {
-    /// The control group's `memory.pressure`, the test's own.
-    pressure: PathBuf,
-    /// The dispatching thread's `stat`, the test's own.
-    task: PathBuf,
-    /// The part of the dispatching thread's processor time that is the
-    /// machine's, in hundredths.
-    percent: u32,
-    /// The thread's clock when the machine began to take its part.
-    since: Option<Duration>,
-    /// The thread's clock when the stall was last said.
-    said: Duration,
-    /// The stall in all, as it was last said.
-    total: Duration,
-    /// How often it was said: the thread is said to be on processor 0 and
-    /// 1 in turn, as the scheduler moves a thread.
-    times: usize,
-}
-
-impl Stalling {
-    /// A machine whose control group's stalls and dispatching thread --
-    /// the calling one -- are in `directory`, taking `percent` of that
-    /// thread's processor time from its first request on.
-    fn new(directory: &Path, percent: u32) -> (Machine, Self) {
-        let tasks = directory.join("task");
-        let task = tasks.join(thread::gettid().expect("own").as_raw_nonzero().to_string());
-        std::fs::create_dir_all(&task).expect("made");
-        let mut stalling = Self {
-            pressure: directory.join("memory.pressure"),
-            task: task.join("stat"),
-            percent,
-            since: None,
-            said: Duration::ZERO,
-            total: Duration::ZERO,
-            times: 0,
-        };
-        stalling.say(Duration::ZERO);
-        let machine = Machine::at(
-            directory.join("no-stat"),
-            tasks,
-            Some(stalling.pressure.clone()),
-        );
-        (machine, stalling)
-    }
-
-    /// Says the machine's part of the thread's clock, `now`, at most once
-    /// every [`SAID_EVERY`] of it, and only where it grew: saying it writes
-    /// two files on the dispatching thread, inside the client's dispatch,
-    /// whose processor time is the client's, and a machine that takes
-    /// nothing has nothing new to say. Said each millisecond, a write of
-    /// 0.4 ms -- a file system a loaded machine slows -- took two fifths of
-    /// every millisecond, and a burst of 150 ms of requests used the 250 ms
-    /// of one dispatch and was ended by the deadline; and a machine that
-    /// takes all of it grows every millisecond, whose writes under the
-    /// coverage stage's instrumentation, 0.19 ms each, were 62.6 ms of a
-    /// thrashed dispatch's own time, past the last quarter of its budget.
-    fn took(&mut self, now: Duration) {
-        let since = *self.since.get_or_insert(now);
-        if now.saturating_sub(self.said) >= SAID_EVERY {
-            self.said = now;
-            let total = now.saturating_sub(since) * self.percent / 100;
-            if total != self.total {
-                self.say(total);
-            }
-        }
-    }
-
-    /// Says the control group stalled `total` in all, and the thread spent
-    /// as long in the kernel, as the kernel writes them: each file replaced
-    /// whole, so that no reader sees half of it.
-    fn say(&mut self, total: Duration) {
-        self.total = total;
-        self.times += 1;
-        let fields = |count: usize| vec!["0"; count].join(" ");
-        for (path, text) in [
-            (
-                &self.task,
-                format!(
-                    "1 (compositor) R {} {} {} {} 0 0\n",
-                    fields(11),
-                    total.as_millis() / 10,
-                    fields(23),
-                    self.times % 2
-                ),
-            ),
-            (
-                &self.pressure,
-                format!(
-                    "some avg10=0.00 avg60=0.00 avg300=0.00 total={}\n\
-                     full avg10=0.00 avg60=0.00 avg300=0.00 total=0\n",
-                    total.as_micros()
-                ),
-            ),
-        ] {
-            let written = path.with_extension("new");
-            std::fs::write(&written, text).expect("written");
-            // Over what was said before.
-            moved(Name::path(&written), Name::path(&path), Existing::Replaced).expect("replaced");
-        }
-    }
-}
-
 /// How a handler of the tests' compositor fails.
 #[derive(Clone, Copy, Default)]
 enum Failure {
@@ -244,7 +150,7 @@ impl Failure {
 
 impl Hostile {
     /// Keeps the compositor busy for `cost` of the processor's time, which
-    /// is what the deadline counts, however loaded the machine; on a
+    /// is what a holder's window counts, however loaded the machine; on a
     /// machine that stalls, its part of the thread's time said as it goes.
     /// Where the test counts the processor clock, `cost` is counted on it,
     /// and the thread kept busy for none of it.
@@ -513,6 +419,13 @@ impl ProcessorClock for Charged {
     }
 }
 
+impl Charged {
+    /// What the clock says now.
+    fn now(&self) -> Duration {
+        *self.0.lock().expect("the clock")
+    }
+}
+
 /// The dispatching thread held for `duration` of its own clock by what the
 /// machine does on its processor: an interrupt, the hypervisor's time,
 /// which the kernel charges to the thread that was on it.
@@ -534,6 +447,9 @@ struct Served {
     /// what the test says, however long the machine keeps a dispatch from
     /// its processor.
     clock: Arc<Moved>,
+    /// The sandboxed instances made so far for [`Served::connect`], each
+    /// a holder of its own.
+    instances: usize,
 }
 
 impl Served {
@@ -574,9 +490,9 @@ impl Served {
         Self {
             display,
             state,
-            clients: Clients::on(machine, Arc::clone(&clock), processor)
-                .expect("the deadline's thread"),
+            clients: Clients::on(machine, Arc::clone(&clock), processor).expect("the clients"),
             clock,
+            instances: 0,
         }
     }
 
@@ -585,23 +501,46 @@ impl Served {
         self.clock.advance(duration);
     }
 
-    /// A client connected, its end of the socket returned.
+    /// A client connected, a holder of its own, its end of the socket
+    /// returned.
     fn connect(&mut self) -> UnixStream {
         self.connect_known().0
     }
 
-    /// A client connected: its end of the socket, and its id.
+    /// A client connected, a holder of its own: a sandboxed app's
+    /// instance no other connection is of. Its end of the socket, and its
+    /// id.
     fn connect_known(&mut self) -> (UnixStream, ClientId) {
+        self.instances += 1;
+        let access = sandboxed_instance(&self.instances.to_string());
+        self.connect_as(access)
+    }
+
+    /// A client of `access` connected: its end of the socket, and its id.
+    /// Every connection of the public socket a test makes is of the test's
+    /// own process, one holder.
+    fn connect_as(&mut self, access: ClientAccess) -> (UnixStream, ClientId) {
         let (ours, theirs) = UnixStream::pair().expect("a socket pair");
         let client = self
             .clients
-            .insert(
-                &mut self.display.handle(),
-                ours,
-                Arc::new(ClientAccess::public()),
-            )
+            .insert(&mut self.display.handle(), ours, Arc::new(access))
             .expect("served");
         (theirs, client.id())
+    }
+
+    /// Turns until the display names no client with something to read --
+    /// each turn reads a client once ([`INCOMING_BYTES`] at most) -- at most
+    /// `turns` times: the clients dropped meanwhile.
+    fn drained(&mut self, turns: usize) -> Vec<Dropped> {
+        let mut dropped = Vec::new();
+        for _ in 0..turns {
+            self.turn().expect("a turn");
+            dropped.extend(self.clients.take_dropped());
+            if self.display.ready_clients().expect("polled").is_empty() {
+                return dropped;
+            }
+        }
+        panic!("clients still had something to read after {turns} turns: {dropped:?}");
     }
 
     /// One turn: every client dispatched, the events sent.
@@ -635,6 +574,22 @@ impl Served {
             std::thread::yield_now();
         }
     }
+}
+
+/// A sandboxed app's instance `name`: a holder of its own.
+fn sandboxed_instance(name: &str) -> ClientAccess {
+    ClientAccess::sandboxed(SandboxIdentity {
+        engine: Some("org.atomos.sandbox".to_owned()),
+        app_id: Some("org.example.Hostile".to_owned()),
+        instance_id: Some(name.to_owned()),
+    })
+}
+
+/// The turns that read `bytes` of requests of at most 24 bytes each: a
+/// read takes all but the part of one held, and one turn more finds the
+/// socket empty.
+fn turns_for(bytes: usize) -> usize {
+    bytes.div_ceil(INCOMING_BYTES - 24) + 1
 }
 
 /// `wl_display.get_registry`, then `wl_registry.bind` of the global
@@ -1147,12 +1102,31 @@ const TIME_SPENT: &str =
 /// it costly: far more than writing it costs the client.
 const COSTLY: Duration = Duration::from_micros(100);
 
+/// The requests of `wl_region.add` one turn hands on at most: those whole
+/// in one read ([`INCOMING_BYTES`]), 24 bytes each.
+const ADDS_PER_READ: usize = INCOMING_BYTES / 24;
+
+/// Verifies: R22.33 (F-14: a client that never stops writing holds the
+/// compositor's thread no longer than one read's requests at a time, and
+/// its holder's window ends it). Technique: scenario -- a socket kept full
+/// of costly requests, a well-behaved client of another holder beside it.
+/// Oracle: specification -- each turn hands on one read's requests, the
+/// other client served at every turn, and the hostile one ended by its
+/// holder's window once it used the budget, watched from the quarter on:
+/// counted by the turns and on the test's processor clock, never by the
+/// time that passes (block dispatchperholder, replacing the deadline
+/// thread's test, whose wake by the wall clock failed 4 of 400 runs,
+/// chancereds3).
 #[test]
-fn a_client_that_never_stops_writing_is_ended_once_a_dispatch_uses_its_budget() {
-    let mut served = Served::new(Hostile {
-        add: COSTLY,
-        ..Hostile::default()
-    });
+fn a_client_that_never_stops_writing_is_served_in_turns_and_ended_by_its_holder_s_window() {
+    let mut served = Served::charged(
+        Hostile {
+            add: COSTLY,
+            ..Hostile::default()
+        },
+        Served::no_machine(),
+    );
+    let charged = served.state.charged.clone().expect("the test's clock");
     let mut well = served.connect();
     let mut hostile = served.connect();
     hostile
@@ -1162,43 +1136,79 @@ fn a_client_that_never_stops_writing_is_ended_once_a_dispatch_uses_its_budget() 
         .write_all(&wire::message(BOUND, CREATE_REGION, &[FIRST]))
         .expect("written");
     served.turn().expect("a turn");
-    // Its socket full of costly requests: some 7,500, three quarters of a
-    // second of the compositor's processor time, more than one dispatch may
-    // use -- what a client that never stops writing has queued whenever it
-    // is read.
+    // Its socket full of costly requests, more than the budget's worth --
+    // what a client that never stops writing has queued whenever it is
+    // read.
     let adds = additions(FIRST, 256).concat();
     let queued = filled(&mut hostile, &adds);
     let backlog = COSTLY * u32::try_from(queued / 24).expect("few");
     assert!(backlog > quota::DISPATCH_TIME * 2, "{backlog:?} queued");
-    // One turn: the deadline ends the dispatch at its budget and discards
-    // the rest, of which the compositor handles no more than its own
-    // buffer, 4 KiB, held -- 170 requests here.
-    let used = served.timed_turn();
-    let dropped = served.clients.take_dropped();
+    // Each turn: one read's requests of the hostile client, and the other
+    // client's request answered.
+    let per_turn = COSTLY * u32::try_from(ADDS_PER_READ).expect("few");
+    let mut turns = 0_u32;
+    let dropped = loop {
+        let before = charged.now();
+        well.write_all(&wire::sync(NEXT)).expect("written");
+        served.turn().expect("a turn");
+        turns += 1;
+        assert!(
+            charged.now().saturating_sub(before) <= per_turn,
+            "turn {turns}"
+        );
+        let events = wire::read_events(&mut well).expect("its events");
+        assert!(
+            events
+                .iter()
+                .any(|event| (event.object, event.opcode) == (NEXT, 0)),
+            "turn {turns}: {events:?}"
+        );
+        let dropped = served.clients.take_dropped();
+        if !dropped.is_empty() {
+            break dropped;
+        }
+        assert!(turns < 64, "never ended");
+    };
+    // Ended at the turn that took its window past the budget: as many
+    // turns as the budget holds of one read's time, and one.
+    let budget_turns = quota::DISPATCH_TIME.as_nanos() / per_turn.as_nanos();
+    assert_eq!(turns, u32::try_from(budget_turns + 1).expect("few"));
+    let [
+        Dropped::Hogged {
+            pid: Some(_),
+            connections: 1,
+            judged,
+            costs,
+            ..
+        },
+    ] = dropped.as_slice()
+    else {
+        panic!("{dropped:?}");
+    };
     assert!(
-        matches!(dropped.as_slice(), [Dropped::Overran { pid: Some(_), judged, costs }]
-            if judged.used >= quota::DISPATCH_TIME && judged.own >= quota::JUDGED_TIME
-                && costs.covered() >= quota::DISPATCH_TIME / 2
-                && costs.costliest().is_some_and(|cost| cost.kind.to_string() == "wl_region.add"
-                    && cost.time >= costs.covered() / 2)),
-        "{dropped:?}"
+        judged.used > quota::DISPATCH_TIME && judged.used <= quota::DISPATCH_TIME + per_turn,
+        "{judged:?}"
+    );
+    assert!(
+        judged.own >= quota::JUDGED_TIME && judged.own == judged.measured,
+        "{judged:?}"
     );
     // Its line names what its time went to.
+    assert!(
+        costs
+            .costliest()
+            .is_some_and(|cost| cost.kind.to_string() == "wl_region.add"),
+        "{costs:?}"
+    );
     let said = dropped[0].to_string();
     assert!(
         said.contains(" ms accounted, wl_region.add took "),
         "{said}"
     );
-    let bound = quota::DISPATCH_TIME + quota::DISPATCH_TIME / 8 + COSTLY * 4096 / 24;
-    assert!(
-        used >= quota::DISPATCH_TIME && used <= bound + quota::DISPATCH_TIME / 8,
-        "the dispatch used {used:?}, bound {bound:?}, of a backlog of {backlog:?}"
-    );
-    // Its next write is refused: the compositor reads it no more. It was
-    // told why, as the display read the end the deadline's shut made.
-    let refused = hostile.write(&adds).expect_err("refused");
-    assert_eq!(refused.kind(), ErrorKind::BrokenPipe);
+    // It was told why, with the bound's code, and is read no more: its
+    // connection is closed.
     assert_eq!(error(&mut hostile), Some((2, TIME_SPENT.to_owned())));
+    assert!(closed(&mut hostile));
     served.turn().expect("a turn");
     assert_eq!(served.clients.len(), 1);
     assert!(still_served(&mut served, &mut well, NEXT));
@@ -1208,15 +1218,18 @@ fn a_client_that_never_stops_writing_is_ended_once_a_dispatch_uses_its_budget() 
 /// Verifies: R22.33 (one dispatch path: a request that makes an object is
 /// a request as any, its handler run by the display's meter). Technique:
 /// scenario -- a client that floods `wl_compositor.create_region`, each
-/// region costly to make. Oracle: specification -- the deadline ends its
-/// dispatch at the budget, and its line names the making request as what
-/// its time went to, as it names any other request.
+/// region costly to make. Oracle: specification -- its holder's window
+/// ends it once it used the budget, and its line names the making request
+/// as what its time went to, as it names any other request.
 #[test]
 fn a_client_that_floods_requests_that_make_objects_is_charged_them_and_ended_at_its_budget() {
-    let mut served = Served::new(Hostile {
-        make: COSTLY,
-        ..Hostile::default()
-    });
+    let mut served = Served::charged(
+        Hostile {
+            make: COSTLY,
+            ..Hostile::default()
+        },
+        Served::no_machine(),
+    );
     let mut well = served.connect();
     let mut hostile = served.connect();
     hostile
@@ -1232,16 +1245,17 @@ fn a_client_that_floods_requests_that_make_objects_is_charged_them_and_ended_at_
     assert!(queued < makes.len(), "{queued} of {} queued", makes.len());
     let backlog = COSTLY * u32::try_from(queued / 12).expect("few");
     assert!(backlog > quota::DISPATCH_TIME * 2, "{backlog:?} queued");
-    served.turn().expect("a turn");
-    let dropped = served.clients.take_dropped();
+    let dropped = served.drained(turns_for(queued));
+    let [Dropped::Hogged { judged, costs, .. }] = dropped.as_slice() else {
+        panic!("{dropped:?}");
+    };
+    assert!(judged.used > quota::DISPATCH_TIME, "{judged:?}");
     assert!(
-        matches!(dropped.as_slice(), [Dropped::Overran { pid: Some(_), judged, costs }]
-        if judged.used >= quota::DISPATCH_TIME
-            && costs.costliest().is_some_and(|cost| {
-                cost.kind.to_string() == "wl_compositor.create_region"
-                    && cost.time >= costs.covered() / 2
-            })),
-        "{dropped:?}"
+        costs.costliest().is_some_and(|cost| {
+            cost.kind.to_string() == "wl_compositor.create_region"
+                && cost.time >= costs.covered() / 2
+        }),
+        "{costs:?}"
     );
     let said = dropped[0].to_string();
     assert!(
@@ -1254,12 +1268,48 @@ fn a_client_that_floods_requests_that_make_objects_is_charged_them_and_ended_at_
     assert!(still_served(&mut served, &mut well, NEXT));
 }
 
+/// Writes `bytes` to `client` and a `wl_display.sync` of `callback` after
+/// them, the compositor turning until it answered that sync -- every
+/// request before it handed on, over as many reads as they take -- or the
+/// client was ended: the clients dropped meanwhile. At most as many turns
+/// as the reads of the bytes take ([`turns_for`]).
+fn served_whole(
+    served: &mut Served,
+    client: &mut UnixStream,
+    bytes: &[u8],
+    callback: u32,
+) -> Vec<Dropped> {
+    let mut written = bytes.to_vec();
+    written.extend(wire::sync(callback));
+    client.write_all(&written).expect("written");
+    let mut dropped = Vec::new();
+    for _ in 0..turns_for(written.len()) {
+        served.turn().expect("a turn");
+        dropped.extend(served.clients.take_dropped());
+        let events = wire::read_events(client).expect("its events");
+        if !dropped.is_empty()
+            || events
+                .iter()
+                .any(|event| (event.object, event.opcode) == (callback, 0))
+        {
+            return dropped;
+        }
+    }
+    panic!(
+        "the sync of {callback} was not answered in {} turns",
+        turns_for(written.len())
+    );
+}
+
 #[test]
 fn a_client_that_writes_in_bursts_is_ended_once_they_use_the_budget_within_the_window() {
-    let mut served = Served::new(Hostile {
-        add: COSTLY,
-        ..Hostile::default()
-    });
+    let mut served = Served::charged(
+        Hostile {
+            add: COSTLY,
+            ..Hostile::default()
+        },
+        Served::no_machine(),
+    );
     let mut well = served.connect();
     let mut hostile = served.connect();
     hostile
@@ -1269,33 +1319,521 @@ fn a_client_that_writes_in_bursts_is_ended_once_they_use_the_budget_within_the_w
         .write_all(&wire::message(BOUND, CREATE_REGION, &[FIRST]))
         .expect("written");
     served.turn().expect("a turn");
-    // Bursts of 150 ms of the compositor's processor time, each short of a
-    // dispatch's deadline, a quarter of a second apart: without the window
-    // they would hold every other client's frames for 150 ms of every
-    // 400, under three frames a second for the rest of the desktop.
+    // Bursts of 150 ms of the compositor's processor time, a quarter of a
+    // second apart: without the window they would hold every other
+    // client's frames for 150 ms of every 400, under three frames a second
+    // for the rest of the desktop.
     let burst = additions(FIRST, 1500).concat();
-    hostile.write_all(&burst).expect("written");
-    let first = served.timed_turn();
-    assert!(first < quota::DISPATCH_TIME, "{first:?}");
-    assert_eq!(served.clients.take_dropped(), []);
+    assert_eq!(
+        served_whole(&mut served, &mut hostile, &burst, AFTER_ONE_REGION),
+        []
+    );
     served.passes(Duration::from_millis(250));
-    served.turn().expect("a turn");
-    hostile.write_all(&burst).expect("written");
-    served.turn().expect("a turn");
-    let dropped = served.clients.take_dropped();
-    // Watched since its first burst, its second accounted from its start:
-    // what the window's line names.
+    let dropped = served_whole(&mut served, &mut hostile, &burst, AFTER_ONE_REGION);
+    // Watched since its first burst neared the budget, the rest accounted
+    // from each dispatch's start: what the window's line names. Ended at
+    // the read that took it past the budget.
+    let per_read = COSTLY * u32::try_from(ADDS_PER_READ).expect("few");
     assert!(
-        matches!(dropped.as_slice(), [Dropped::Hogged { pid: Some(_), judged, costs }]
-            if judged.used > quota::DISPATCH_TIME && judged.used < quota::DISPATCH_TIME * 2
+        matches!(dropped.as_slice(), [Dropped::Hogged { pid: Some(_), judged, costs, .. }]
+            if judged.used > quota::DISPATCH_TIME
+                && judged.used <= quota::DISPATCH_TIME + per_read
                 && judged.own >= quota::JUDGED_TIME
-                && costs.costliest().is_some_and(|cost| cost.kind.to_string() == "wl_region.add"
-                    && cost.count == 1500)),
+                && costs.costliest().is_some_and(|cost| cost.kind.to_string() == "wl_region.add")),
         "{dropped:?}"
     );
-    // Told why, with the bound's code.
-    assert_eq!(error(&mut hostile), Some((2, TIME_SPENT.to_owned())));
-    // Gone, and the other one served as before.
+    // Gone -- told why as the client that never stops writing is, its
+    // error read by the turns above -- and the other one served as before.
+    assert_eq!(served.clients.len(), 1);
+    assert!(still_served(&mut served, &mut well, NEXT));
+}
+
+/// The requests that bind the compositor and make one region,
+/// [`FIRST`]: what each hostile connection of the holders' tests sends
+/// first.
+fn with_a_region() -> Vec<u8> {
+    let mut bytes = bind(COMPOSITOR, "wl_compositor", 6);
+    bytes.extend(wire::message(BOUND, CREATE_REGION, &[FIRST]));
+    bytes
+}
+
+/// What one turn of a costly flood hands on at most, on the test's
+/// processor clock: one read's additions ([`ADDS_PER_READ`]).
+fn one_read() -> Duration {
+    COSTLY * u32::try_from(ADDS_PER_READ).expect("few")
+}
+
+/// Verifies: R22.33 (a holder past its budget said once). Technique:
+/// scenario -- four connections of one sandboxed app's instance, each
+/// bursting 48 kB of costly requests, all four ready at every turn, on the
+/// test's processor clock: each dispatch is one read's additions,
+/// [`one_read`]. Oracle: specification -- the holder is ended at the
+/// dispatch that takes its window past the budget, every connection of it
+/// with it, and said once; the connections are dispatched in the order
+/// they connected, so the one that ends it is the third of its turn, and
+/// the fourth, still ready in that turn, is read no more: the additions
+/// handled are those of the dispatches up to the ending one, not one read
+/// more. The other holder is served.
+#[test]
+fn a_holder_whose_connections_are_ready_together_is_ended_and_said_once() {
+    const CONNECTIONS: usize = 4;
+    let mut served = Served::charged(
+        Hostile {
+            add: COSTLY,
+            ..Hostile::default()
+        },
+        Served::no_machine(),
+    );
+    let mut well = served.connect();
+    let mut connections: Vec<UnixStream> = (0..CONNECTIONS)
+        .map(|_| {
+            let (mut connection, _) = served.connect_as(sandboxed_instance("together"));
+            connection.write_all(&with_a_region()).expect("written");
+            connection
+        })
+        .collect();
+    served.turn().expect("a turn");
+    // The dispatches that take the window past the budget, the last of
+    // them the third connection of its turn.
+    let ending = usize::try_from(quota::DISPATCH_TIME.as_nanos() / one_read().as_nanos())
+        .expect("a few dispatches")
+        + 1;
+    assert_eq!((ending - 1) % CONNECTIONS, 2, "{ending} dispatches");
+    let burst = additions(FIRST, 2000).concat();
+    for connection in &mut connections {
+        connection.write_all(&burst).expect("written");
+    }
+    let dropped = served.drained(turns_for(burst.len()));
+    let [
+        Dropped::Hogged {
+            holder,
+            connections: 4,
+            ..
+        },
+    ] = dropped.as_slice()
+    else {
+        panic!("{dropped:?}");
+    };
+    assert_eq!(*holder, sandboxed_instance("together").holder());
+    assert_eq!(served.state.added, ending * ADDS_PER_READ);
+    for connection in &mut connections {
+        assert!(closed(connection));
+    }
+    assert!(still_served(&mut served, &mut well, NEXT));
+}
+
+/// Verifies: R22.33 (a connection's holder is the process at its other
+/// end). Technique: scenario -- a client connected over a socket pair of
+/// the test's own process. Oracle: specification -- the client served is
+/// named by a pidfd of the process at its other end.
+#[test]
+fn a_client_served_is_named_by_a_pidfd_of_the_process_at_its_other_end() {
+    let mut served = Served::new(Hostile::default());
+    let (_peer, id) = served.connect_known();
+    let _pidfd = served
+        .clients
+        .peer_pidfd(&id)
+        .expect("served")
+        .expect("named by the kernel");
+}
+
+/// Verifies: R22.33 (a dispatch charged to its holder however it ended).
+/// Technique: scenario -- a sandboxed app's instance whose one connection
+/// took its window to 240 ms, and whose other sends 15 ms of requests and
+/// one whose handler panics, in one read. Oracle: specification -- the
+/// failing connection is ended for its failure, and the dispatch's time
+/// taken the window past the budget, the holder's other connection with
+/// it, each said; the other holder is served.
+#[test]
+fn a_dispatch_that_failed_is_charged_to_its_holder_and_ends_it_past_the_budget() {
+    let mut served = Served::charged(
+        Hostile {
+            add: COSTLY,
+            release: Failure::Panics,
+            ..Hostile::default()
+        },
+        Served::no_machine(),
+    );
+    let mut well = served.connect();
+    let (mut first, _) = served.connect_as(sandboxed_instance("failing"));
+    let (mut failing, _) = served.connect_as(sandboxed_instance("failing"));
+    let output = FIRST + 1;
+    let mut made = with_a_region();
+    made.extend(wire::bind(REGISTRY, OUTPUT, "wl_output", 4, output));
+    failing.write_all(&made).expect("written");
+    first.write_all(&with_a_region()).expect("written");
+    served.turn().expect("a turn");
+    // 240 ms: short of the budget, past its judged part.
+    let dropped = served_whole(
+        &mut served,
+        &mut first,
+        &additions(FIRST, 2400).concat(),
+        AFTER_ONE_REGION,
+    );
+    assert_eq!(dropped, []);
+    let mut last = additions(FIRST, 150).concat();
+    last.extend(wire::message(output, 0, &[]));
+    failing.write_all(&last).expect("written");
+    let dropped = served.drained(2);
+    let [
+        Dropped::Failed { cause, .. },
+        Dropped::Hogged {
+            holder,
+            connections: 1,
+            judged,
+            ..
+        },
+    ] = dropped.as_slice()
+    else {
+        panic!("{dropped:?}");
+    };
+    assert_eq!(cause, "injected: a handler failed");
+    assert_eq!(*holder, sandboxed_instance("failing").holder());
+    assert!(judged.used > quota::DISPATCH_TIME, "{judged:?}");
+    assert!(closed(&mut first));
+    assert!(closed(&mut failing));
+    assert!(still_served(&mut served, &mut well, NEXT));
+}
+
+/// Verifies: R22.33 (ST-7: the processor time bounded per holder, never
+/// per connection; archreview-r92 Q1-1 (a)). Technique: scenario -- one
+/// sandboxed app's instance of eight connections, each bursting 40 ms,
+/// short of the budget alone, a client of another holder beside it.
+/// Oracle: specification -- `quota::DISPATCH_WINDOW`'s claim, a holder
+/// takes at most the budget of the thread within the window, an eighth on
+/// average: the holder is ended at the burst that takes its window past
+/// the budget, the seventh, every connection of it with it, said once; the
+/// other holder is served after each burst. A window kept per connection,
+/// as before, ended none of the eight.
+#[test]
+fn a_holder_of_eight_connections_each_short_of_the_budget_is_ended_at_the_holder_s_budget() {
+    let mut served = Served::charged(
+        Hostile {
+            add: COSTLY,
+            ..Hostile::default()
+        },
+        Served::no_machine(),
+    );
+    let mut well = served.connect();
+    let mut connections: Vec<UnixStream> = (0..8)
+        .map(|_| {
+            let (mut connection, _) = served.connect_as(sandboxed_instance("eight"));
+            connection.write_all(&with_a_region()).expect("written");
+            connection
+        })
+        .collect();
+    served.turn().expect("a turn");
+    let burst = additions(FIRST, 400).concat();
+    let mut dropped = Vec::new();
+    let mut bursts = 0;
+    for connection in &mut connections {
+        dropped = served_whole(&mut served, connection, &burst, AFTER_ONE_REGION);
+        bursts += 1;
+        if !dropped.is_empty() {
+            break;
+        }
+        assert!(still_served(&mut served, &mut well, NEXT), "burst {bursts}");
+    }
+    // Six bursts of 40 ms are 240 ms: the seventh takes the window past
+    // the budget, at its first read.
+    assert_eq!(bursts, 7);
+    let [
+        Dropped::Hogged {
+            pid: Some(_),
+            holder,
+            connections: 8,
+            judged,
+            ..
+        },
+    ] = dropped.as_slice()
+    else {
+        panic!("{dropped:?}");
+    };
+    assert_eq!(*holder, sandboxed_instance("eight").holder());
+    assert!(
+        judged.used > quota::DISPATCH_TIME && judged.used <= quota::DISPATCH_TIME + one_read(),
+        "{judged:?}"
+    );
+    assert!(
+        dropped[0]
+            .to_string()
+            .contains("was disconnected with the other connections of the sandboxed app"),
+        "{}",
+        dropped[0]
+    );
+    for connection in &mut connections {
+        assert!(closed(connection));
+    }
+    served.turn().expect("a turn");
+    assert_eq!(served.clients.len(), 1);
+    assert!(still_served(&mut served, &mut well, NEXT));
+    assert_eq!(served.clients.take_dropped(), []);
+}
+
+/// A connection of `access` made, its region made, and `burst` served
+/// whole on it: the connection, and the clients dropped meanwhile.
+fn connected_and_bursting(
+    served: &mut Served,
+    access: ClientAccess,
+    burst: &[u8],
+) -> (UnixStream, Vec<Dropped>) {
+    let (mut connection, _) = served.connect_as(access);
+    connection.write_all(&with_a_region()).expect("written");
+    served.turn().expect("a turn");
+    let dropped = served_whole(served, &mut connection, burst, AFTER_ONE_REGION);
+    (connection, dropped)
+}
+
+/// Verifies: R22.33 (F-14: a connection made anew starts no window of its
+/// own; archreview-r92 Q1-1 (b)). Technique: state-transition -- a process
+/// that bursts, hangs up and connects anew at once, and one that comes
+/// back a window after its last connection went. Oracle: specification --
+/// the window is the holder's and outlives its connections by one window:
+/// the second burst of 150 ms within it ends the holder; a window later
+/// its window holds nothing, and a burst as large is served.
+#[test]
+fn a_holder_that_connects_anew_between_bursts_is_ended_at_the_second_and_one_a_window_later_is_not()
+{
+    let mut served = Served::charged(
+        Hostile {
+            add: COSTLY,
+            ..Hostile::default()
+        },
+        Served::no_machine(),
+    );
+    let mut well = served.connect();
+    let burst = additions(FIRST, 1500).concat();
+    let (first, dropped) = connected_and_bursting(&mut served, sandboxed_instance("again"), &burst);
+    assert_eq!(dropped, []);
+    // It hangs up, and is forgotten.
+    drop(first);
+    served.turn().expect("a turn");
+    assert_eq!(served.clients.len(), 1);
+    let (mut second, dropped) =
+        connected_and_bursting(&mut served, sandboxed_instance("again"), &burst);
+    assert!(
+        matches!(dropped.as_slice(), [Dropped::Hogged { connections: 1, judged, .. }]
+            if judged.used > quota::DISPATCH_TIME
+                && judged.used <= quota::DISPATCH_TIME + one_read()),
+        "{dropped:?}"
+    );
+    assert!(closed(&mut second));
+    served.turn().expect("a turn");
+    // A window after its last connection went, it starts anew.
+    served.passes(quota::DISPATCH_WINDOW);
+    assert!(still_served(&mut served, &mut well, NEXT));
+    let (mut third, dropped) =
+        connected_and_bursting(&mut served, sandboxed_instance("again"), &burst);
+    assert_eq!(dropped, []);
+    assert!(!closed(&mut third));
+    assert!(still_served(&mut served, &mut well, NEXT));
+}
+
+/// Verifies: R22.33. Technique: partition -- two connections of the public
+/// socket of one process, of one sandboxed app's instance, of one role of
+/// the shell's, and pairs of two holders: two instances, two roles, a
+/// process and an instance, a role and a process. Oracle: specification
+/// -- `connections::Holder::of`: a window is a process's, an instance's
+/// or a role's. Two bursts of 150 ms, short of the budget each, past it
+/// together: the pair of one holder is ended, both connections, and a pair
+/// of two is served.
+#[test]
+fn the_connections_of_one_process_instance_or_role_share_a_window_and_no_two_holders_do() {
+    let panel = || ClientAccess::shell(ShellRole::Panel);
+    let cases = [
+        (ClientAccess::public(), ClientAccess::public(), true),
+        (sandboxed_instance("a"), sandboxed_instance("a"), true),
+        (panel(), panel(), true),
+        (sandboxed_instance("a"), sandboxed_instance("b"), false),
+        (panel(), ClientAccess::shell(ShellRole::Lock), false),
+        (ClientAccess::public(), sandboxed_instance("a"), false),
+        (panel(), ClientAccess::public(), false),
+    ];
+    let burst = additions(FIRST, 1500).concat();
+    for (first, second, shared) in cases {
+        let case = format!("{} and {}", first.holder(), second.holder());
+        let mut served = Served::charged(
+            Hostile {
+                add: COSTLY,
+                ..Hostile::default()
+            },
+            Served::no_machine(),
+        );
+        let mut well = served.connect();
+        let (mut one, dropped) = connected_and_bursting(&mut served, first, &burst);
+        assert_eq!(dropped, [], "{case}");
+        let (mut two, dropped) = connected_and_bursting(&mut served, second, &burst);
+        if shared {
+            assert!(
+                matches!(dropped.as_slice(), [Dropped::Hogged { connections: 2, .. }]),
+                "{case}: {dropped:?}"
+            );
+            assert!(closed(&mut one) && closed(&mut two), "{case}");
+        } else {
+            assert_eq!(dropped, [], "{case}");
+            assert!(!closed(&mut one) && !closed(&mut two), "{case}");
+        }
+        assert!(still_served(&mut served, &mut well, NEXT), "{case}");
+    }
+}
+
+/// The steps of a schedule of bursts: which of three holders bursts, on
+/// which of its three connections, how many costly requests -- up to 60 ms
+/// of them, three to four reads --, and how many spans of the window pass
+/// after it.
+fn schedule() -> impl Strategy<Value = Vec<(usize, usize, usize, u32)>> {
+    prop::collection::vec((0..3_usize, 0..3_usize, 1..=600_usize, 0..=4_u32), 1..48)
+}
+
+proptest! {
+    // Each case serves its bursts on the test's processor clock, which no
+    // request keeps the thread busy for: a few milliseconds a case.
+    #![proptest_config(atomos_testkit::properties::with_cases(48))]
+
+    /// Verifies: R22.33 (ST-7; archreview-r92 Q1-1). Technique: property,
+    /// state-transition -- random schedules of bursts over three holders of
+    /// three connections each, the window's clock moving between them.
+    /// Oracle: invariant, against a model of the window -- the processor
+    /// time each holder's dispatches used in the spans of the last window,
+    /// as the test's processor clock counted each burst: a holder served is
+    /// never past the budget, one ended was past it by no more than one
+    /// read's requests, ended at the read that took it past and with every
+    /// connection of it, and the other holders are served on.
+    #[test]
+    fn no_holder_s_share_of_a_window_passes_the_budget_by_more_than_one_read(steps in schedule()) {
+        let mut served = Served::charged(
+            Hostile {
+                add: COSTLY,
+                ..Hostile::default()
+            },
+            Served::no_machine(),
+        );
+        let charged = served.state.charged.clone().expect("the test's clock");
+        let mut holders: Vec<Vec<UnixStream>> = (0..3)
+            .map(|holder| {
+                (0..3)
+                    .map(|_| {
+                        let (mut connection, _) =
+                            served.connect_as(sandboxed_instance(&format!("holder {holder}")));
+                        connection.write_all(&with_a_region()).expect("written");
+                        connection
+                    })
+                    .collect()
+            })
+            .collect();
+        served.turn().expect("a turn");
+        let span = quota::DISPATCH_WINDOW / 16;
+        let mut now = 0_u32;
+        // Each holder's bursts: the span each was served in, and the time
+        // it used.
+        let mut used: [Vec<(u32, Duration)>; 3] = Default::default();
+        let mut ended = [false; 3];
+        for (holder, connection, requests, passed) in steps {
+            if !ended[holder] {
+                let before = charged.now();
+                let dropped = served_whole(
+                    &mut served,
+                    &mut holders[holder][connection],
+                    &additions(FIRST, requests).concat(),
+                    AFTER_ONE_REGION,
+                );
+                used[holder].push((now, charged.now().saturating_sub(before)));
+                let share: Duration = used[holder]
+                    .iter()
+                    .filter(|(at, _)| at + 16 > now)
+                    .map(|(_, time)| *time)
+                    .sum();
+                match dropped.as_slice() {
+                    [] => prop_assert!(share <= quota::DISPATCH_TIME, "{share:?}"),
+                    [Dropped::Hogged { connections: 3, judged, .. }] => {
+                        prop_assert!(share > quota::DISPATCH_TIME, "{share:?}");
+                        prop_assert!(share <= quota::DISPATCH_TIME + one_read(), "{share:?}");
+                        prop_assert_eq!(judged.used, share);
+                        ended[holder] = true;
+                        for connection in &mut holders[holder] {
+                            prop_assert!(closed(connection));
+                        }
+                    }
+                    other => prop_assert!(false, "{other:?}"),
+                }
+            }
+            served.passes(span * passed);
+            now += passed;
+        }
+        // Every holder not ended is served on, each of its connections.
+        for (holder, connections) in holders.iter_mut().enumerate() {
+            for connection in connections {
+                prop_assert_eq!(!closed(connection), !ended[holder]);
+            }
+        }
+    }
+}
+
+/// Verifies: R22.33 (archreview-r115 R115-9 (a), r129 R129-3 (2): what the
+/// server answers itself is charged to its holder's window). Technique:
+/// scenario -- a client that keeps its socket full of `wl_display.sync`,
+/// which the server answers with no handler of the compositor's, beside a
+/// client of another holder, on a processor clock that moves a fixed tick
+/// at each reading ([`Ticking`]). Oracle: specification -- each turn
+/// answers one read's syncs at most, the other client's request answered
+/// at every turn, and the flooding holder ended by its window at the turn
+/// the readings say, its line naming `wl_display.sync` as what its time
+/// went to: a dispatch not watched reads the clock as it begins, as its
+/// account ends and as it ends, two ticks charged; once its window reached
+/// [`quota::JUDGED_TIME`] the holder is watched from the next dispatch on,
+/// which reads the clock at the end of each request served -- the server's
+/// own work counted as a handler's --, and that dispatch's one read of
+/// syncs takes the window past the budget.
+#[test]
+fn a_holder_flooding_wl_display_sync_is_ended_by_its_window_and_another_holder_served() {
+    let tick = quota::ACCOUNTED_TIME / 64;
+    let mut served = Served::counted(Hostile::default(), Served::no_machine(), Ticking::new(tick));
+    let mut well = served.connect();
+    let mut flooding = served.connect();
+    let sync = wire::sync(NEXT);
+    let per_read = INCOMING_BYTES / sync.len();
+    // The turns not watched, two ticks each, until the window reached the
+    // point of watching; then the one watched.
+    let not_watched = quota::JUDGED_TIME
+        .as_nanos()
+        .div_ceil((tick * 2).as_nanos());
+    let ending = usize::try_from(not_watched).expect("a few turns") + 1;
+    let mut dropped = Vec::new();
+    for turn in 1..=ending {
+        assert_eq!(dropped, [], "ended before turn {turn}");
+        // What a client that never stops writing has queued whenever it is
+        // read.
+        let _queued = filled(&mut flooding, &sync.repeat(256));
+        well.write_all(&wire::sync(NEXT)).expect("written");
+        served.turn().expect("a turn");
+        let answered = wire::read_events(&mut flooding)
+            .expect("its events")
+            .iter()
+            .filter(|event| (event.object, event.opcode) == (NEXT, 0))
+            .count();
+        assert!(answered <= per_read, "turn {turn}: {answered} answered");
+        let events = wire::read_events(&mut well).expect("its events");
+        assert!(
+            events
+                .iter()
+                .any(|event| (event.object, event.opcode) == (NEXT, 0)),
+            "turn {turn}: {events:?}"
+        );
+        dropped = served.clients.take_dropped();
+    }
+    let [Dropped::Hogged { judged, costs, .. }] = dropped.as_slice() else {
+        panic!("not ended at turn {ending}: {dropped:?}");
+    };
+    assert!(judged.used > quota::DISPATCH_TIME, "{judged:?}");
+    assert!(
+        costs
+            .costliest()
+            .is_some_and(|cost| cost.kind.to_string() == "wl_display.sync"
+                && cost.time >= costs.covered() / 2),
+        "{costs:?}"
+    );
+    assert!(closed(&mut flooding));
+    served.turn().expect("a turn");
     assert_eq!(served.clients.len(), 1);
     assert!(still_served(&mut served, &mut well, NEXT));
 }
@@ -1417,8 +1955,8 @@ fn a_client_that_hangs_up_is_charged_nothing_of_the_destruction_of_its_objects()
     assert!(held.charged < quota::ACCOUNTED_TIME, "{held:?}");
     assert!(held.clean_up >= cost, "{held:?}");
     assert!(held.account.charged.is_empty(), "{held:?}");
-    // Accounted from where the deadline's thread first looked: at
-    // [`quota::ACCOUNTED_TIME`], however late a loaded machine wakes it.
+    // Accounted from the end of the first destruction past
+    // [`quota::ACCOUNTED_TIME`].
     assert!(held.account.clean_up.covered() >= cost / 2, "{held:?}");
     assert!(mostly_regions_destroyed(&held.account.clean_up), "{held:?}");
     let said = held.to_string();
@@ -1544,10 +2082,9 @@ fn what_the_compositor_was_done_with_of_a_client_that_stays_is_charged_to_no_one
 }
 
 /// Verifies: R22.32, R22.33. Technique: scenario, error guessing.
-/// Oracle: specification -- a flood whose dispatch the deadline shut is
-/// ended for its time, said as such, though a destructor of another
-/// client panicked in the clean-up after it (the review of block
-/// panelbudget, its finding 4).
+/// Oracle: specification -- a flood is ended for its time, said as such,
+/// though a destructor of another client panicked in the clean-up after
+/// its dispatch (the review of block panelbudget, its finding 4).
 #[test]
 fn a_flood_whose_clean_up_failed_in_another_client_s_destructor_is_ended_for_its_time_all_the_same()
 {
@@ -1577,15 +2114,14 @@ fn a_flood_whose_clean_up_failed_in_another_client_s_destructor_is_ended_for_its
     served.turn().expect("a turn");
     assert_eq!(served.clients.take_dropped(), []);
     // One request that ends the stalled client, its connection full, and
-    // then a socket full of costly ones: the dispatch is shut at its
-    // budget, and the clean-up after it fails in the stalled client's
-    // destructor.
+    // then a socket full of costly ones: the clean-up after the first
+    // dispatch fails in the stalled client's destructor, and the flood's
+    // window ends it.
     hostile
         .write_all(&wire::message(FIRST, SUBTRACT, &[0, 0, 1, 1]))
         .expect("written");
-    let _queued = filled(&mut hostile, &additions(FIRST, 256).concat());
-    served.turn().expect("a turn");
-    let dropped = served.clients.take_dropped();
+    let queued = filled(&mut hostile, &additions(FIRST, 256).concat());
+    let dropped = served.drained(turns_for(queued));
     assert!(
         dropped
             .iter()
@@ -1596,8 +2132,8 @@ fn a_flood_whose_clean_up_failed_in_another_client_s_destructor_is_ended_for_its
     assert!(
         dropped
             .iter()
-            .any(|dropped| matches!(dropped, Dropped::Overran { judged, .. }
-            if judged.used >= quota::DISPATCH_TIME)),
+            .any(|dropped| matches!(dropped, Dropped::Hogged { judged, .. }
+            if judged.used > quota::DISPATCH_TIME)),
         "{dropped:?}"
     );
     assert!(closed(&mut stalled));
@@ -1812,8 +2348,9 @@ proptest! {
 }
 
 /// Writes `messages` to `client`, the compositor turning whenever the
-/// socket takes no more, and once after, so that no write waits on a
-/// reader that is not running. Each turn reads up to a socket buffer: in a
+/// socket takes no more, and after until it read them all, so that no
+/// write waits on a reader that is not running. The turns read a socket
+/// buffer, one read a turn: in a
 /// debug build some 120 ms of the processor, up to 350 ms -- the size of
 /// [`quota::DISPATCH_TIME`] itself (measurement 0476) -- so a test that
 /// writes this way judges its clients on its own processor clock
@@ -1838,7 +2375,13 @@ fn written(
         }
     }
     client.set_nonblocking(false)?;
-    served.turn().expect("a turn");
+    // What the socket still holds, one read a turn.
+    for _ in 0..turns_for(bytes.len()) {
+        served.turn().expect("a turn");
+        if served.display.ready_clients().expect("polled").is_empty() {
+            break;
+        }
+    }
     Ok(())
 }
 
@@ -1978,8 +2521,8 @@ fn a_client_whose_dispatches_a_thrashing_machine_took_is_served_on() {
     // A machine whose control group thrashes: each of the client's two
     // dispatches reads twice the budget on the thread's clock, every bit
     // of it the kernel's work for the machine -- the desktop's QEMU test
-    // saw 286 ms for a dispatch of two small requests. Neither the
-    // deadline nor the window ends it.
+    // saw 286 ms for a dispatch of two small requests. Its window does
+    // not end it.
     let directory = tempfile::tempdir().expect("a directory");
     let (machine, stalling) = Stalling::new(directory.path(), 100);
     let mut served = Served::on(
@@ -2012,8 +2555,8 @@ fn a_client_whose_dispatches_a_thrashing_machine_took_is_served_on() {
 #[test]
 fn a_flood_on_a_loaded_machine_is_ended_once_its_own_time_used_the_budget() {
     // Half of each costly request's processor time the machine's, and a
-    // socket full of them: the dispatch is cut once the last quarter of the
-    // budget was the client's own, the machine's half left out.
+    // socket full of them: the client is ended once the last quarter of
+    // the budget was its own, the machine's half left out.
     let directory = tempfile::tempdir().expect("a directory");
     let (machine, stalling) = Stalling::new(directory.path(), 50);
     let mut served = Served::on(
@@ -2035,11 +2578,10 @@ fn a_flood_on_a_loaded_machine_is_ended_once_its_own_time_used_the_budget() {
     served.turn().expect("a turn");
     // A socket buffer of them: 7,500 requests, each of 100 us on the clock,
     // half of it the machine's.
-    let _queued = filled(&mut hostile, &additions(FIRST, 256).concat());
-    let used = served.timed_turn();
-    let dropped = served.clients.take_dropped();
+    let queued = filled(&mut hostile, &additions(FIRST, 256).concat());
+    let dropped = served.drained(turns_for(queued));
     let [
-        Dropped::Overran {
+        Dropped::Hogged {
             pid: Some(_),
             judged,
             ..
@@ -2048,14 +2590,11 @@ fn a_flood_on_a_loaded_machine_is_ended_once_its_own_time_used_the_budget() {
     else {
         panic!("{dropped:?}");
     };
-    // Of the part measured, about half the machine's: the clock ran on past
-    // the budget for the client's own quarter.
+    // Of the part measured, about half the machine's: the client's own
+    // quarter was used before it was ended.
     assert!(judged.own >= quota::JUDGED_TIME, "{judged:?}");
     assert!(judged.measured >= judged.own + judged.own / 2, "{judged:?}");
-    assert!(
-        judged.used >= quota::DISPATCH_TIME + quota::JUDGED_TIME / 2 && used >= judged.used,
-        "{judged:?}, {used:?}"
-    );
+    assert!(judged.used > quota::DISPATCH_TIME, "{judged:?}");
     assert_eq!(served.clients.len(), 1);
     assert!(still_served(&mut served, &mut well, NEXT));
 }
@@ -2087,10 +2626,7 @@ fn a_client_in_bursts_on_a_loaded_machine_is_ended_by_its_own_time_in_the_window
     let burst = additions(FIRST, 1500).concat();
     let mut ended = None;
     for _ in 0..3 {
-        hostile.write_all(&burst).expect("written");
-        let used = served.timed_turn();
-        assert!(used < quota::DISPATCH_TIME, "{used:?}");
-        let dropped = served.clients.take_dropped();
+        let dropped = served_whole(&mut served, &mut hostile, &burst, AFTER_ONE_REGION);
         if let [Dropped::Hogged { judged, .. }] = dropped.as_slice() {
             ended = Some(*judged);
             break;
@@ -2098,7 +2634,6 @@ fn a_client_in_bursts_on_a_loaded_machine_is_ended_by_its_own_time_in_the_window
         assert_eq!(dropped, []);
         // A quarter of a second apart: the spacing the window is for.
         served.passes(Duration::from_millis(250));
-        served.turn().expect("a turn");
     }
     let judged: Judged = ended.expect("ended by its window");
     assert!(judged.used > quota::DISPATCH_TIME, "{judged:?}");
@@ -2173,13 +2708,14 @@ fn a_client_whose_window_fell_back_is_measured_anew_once_it_nears_the_budget_aga
     // Bursts of 150 ms on a machine that takes nothing: the first makes the
     // client watched; a window later it fell back, and a dispatch ends its
     // watch; the next burst makes it watched again, and the one after is
-    // ended by its window, measured from that burst on alone. The window
+    // ended by its window, measured from that burst's watch on alone. The window
     // is counted on the test's clock: the last two bursts share one however
     // long the machine kept either dispatch from its processor. The bursts'
     // processor time is counted by the test too, so that what the machine
     // holds the thread for inside one -- here a whole dispatch's budget,
     // halfway through the first of the two -- is no client's: on the
-    // kernel's clock it ended the client by the deadline of one dispatch.
+    // kernel's clock it ended the client by the deadline of one dispatch,
+    // before block dispatchperholder.
     let directory = tempfile::tempdir().expect("a directory");
     let (machine, stalling) = Stalling::new(directory.path(), 0);
     let requests = 1500;
@@ -2201,27 +2737,31 @@ fn a_client_whose_window_fell_back_is_measured_anew_once_it_nears_the_budget_aga
         .expect("written");
     served.turn().expect("a turn");
     let burst = additions(FIRST, requests).concat();
-    hostile.write_all(&burst).expect("written");
-    served.turn().expect("a turn");
+    assert_eq!(
+        served_whole(&mut served, &mut hostile, &burst, AFTER_ONE_REGION),
+        []
+    );
     served.passes(quota::DISPATCH_WINDOW + quota::DISPATCH_WINDOW / 8);
-    assert!(still_served(&mut served, &mut hostile, FIRST + 1));
-    // Each of the two bursts' turns: the processor time it used, and the
-    // clients it ended.
-    let mut turns = Vec::new();
+    assert!(still_served(&mut served, &mut hostile, AFTER_ONE_REGION));
+    // The two bursts after, until one ends it.
+    let mut dropped = Vec::new();
     for _ in 0..2 {
-        hostile.write_all(&burst).expect("written");
-        let used = served.timed_turn();
-        turns.push((used, served.clients.take_dropped()));
+        dropped.extend(served_whole(
+            &mut served,
+            &mut hostile,
+            &burst,
+            AFTER_ONE_REGION,
+        ));
+        if !dropped.is_empty() {
+            break;
+        }
     }
-    let dropped: Vec<Dropped> = turns
-        .iter()
-        .flat_map(|(_, dropped)| dropped.iter().cloned())
-        .collect();
     let [Dropped::Hogged { judged, .. }] = dropped.as_slice() else {
-        panic!("{turns:?}");
+        panic!("{dropped:?}");
     };
-    // The two bursts' window, of which the last alone was measured: the
-    // first was watched, a window before, and is in it no more.
+    // The two bursts' window, measured from where the second neared the
+    // budget on: the first was watched, a window before, and is in it no
+    // more.
     assert!(judged.used > quota::DISPATCH_TIME, "{judged:?}");
     assert!(
         judged.measured < quota::DISPATCH_TIME && judged.measured >= quota::JUDGED_TIME,
@@ -2288,7 +2828,7 @@ fn a_connection_awaited_wakes_the_loop_while_it_has_room_and_never_once_full_or_
         .flat_map(|index| wire::sync(NEXT + index))
         .collect();
     client.write_all(&syncs).expect("written");
-    served.turn().expect("a turn");
+    assert_eq!(served.drained(turns_for(syncs.len())), []);
     assert_eq!(served.clients.room(&handle, &id), 0);
     assert!(!readable(served.clients.room_waker()));
     let events = wire::read_events(&mut client).expect("its events");
@@ -2377,7 +2917,7 @@ fn a_connection_whose_socket_is_full_holds_the_rest_in_the_backend_and_has_no_ro
         .flat_map(|index| wire::sync(NEXT + index))
         .collect();
     client.write_all(&syncs).expect("written");
-    served.turn().expect("a turn");
+    assert_eq!(served.drained(turns_for(syncs.len())), []);
     assert_eq!(served.clients.room(&handle, &id), 0);
     // Read as bytes, and parsed once: a read may end inside a message.
     let mut bytes = Vec::new();

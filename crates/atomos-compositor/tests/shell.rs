@@ -1248,7 +1248,8 @@ fn a_flood_of_one_application_s_windows_ends_no_component_and_hides_no_other_s_w
             "every window shown",
         );
         let said = world.session.take_said();
-        assert!(!world.told.ended, "{said:?}");
+        let ended = world.session.take_dropped();
+        assert!(!world.told.ended, "{ended:?} {said:?}");
         windows
     });
     told_until_known(&mut world, &mut panel, &mut panel_told);
@@ -1267,7 +1268,8 @@ fn a_flood_of_one_application_s_windows_ends_no_component_and_hides_no_other_s_w
             let flushed = world.connection.flush();
             assert!(
                 flushed.is_ok(),
-                "chunk {chunk}: {flushed:?} {:?}",
+                "chunk {chunk}: {flushed:?} {:?} {:?}",
+                world.session.take_dropped(),
                 world.session.take_said()
             );
             world.pump();

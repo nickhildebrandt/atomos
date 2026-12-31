@@ -39,6 +39,12 @@ use common::{bound, memory, udmabuf_page};
 /// client it ends, and the destruction of that client's objects.
 const ROUNDS: usize = 4;
 
+/// Rounds of dispatch at most: past [`ROUNDS`], they go on while the
+/// display names a client ready -- one dispatch reads a client once
+/// ([`atomos_wayland_server::bounds::READS`]), and the kernel hands the
+/// descriptors of a step one sending at a time.
+const MOST_ROUNDS: usize = 1024;
+
 /// The kept descriptors a run's steps make at most, over all its clients:
 /// with the bound and one more that its end makes a client keep, and the
 /// connections', few enough for the process's default limit of 1024.
@@ -112,14 +118,21 @@ struct Compositor {
 }
 
 impl Compositor {
-    /// Every client's requests read and answered, `ROUNDS` times, and what
-    /// each heard read.
+    /// Every client's requests read and answered, `ROUNDS` times and on
+    /// while a client is ready, and what each heard read.
     fn pump(&mut self, served: &mut [Client]) {
-        for _ in 0..ROUNDS {
+        for round in 0.. {
             for client in served.iter() {
                 // A client the compositor ended can write no more.
                 let _ = client.connection.flush();
             }
+            if round >= ROUNDS && self.display.ready_clients().expect("asked").is_empty() {
+                return;
+            }
+            assert!(
+                round < MOST_ROUNDS,
+                "a client was still ready after {MOST_ROUNDS} rounds"
+            );
             self.clients
                 .dispatch(&mut self.display, &mut self.server)
                 .expect("the clients dispatched");
@@ -160,7 +173,7 @@ proptest! {
         let mut compositor = Compositor {
             display,
             server,
-            clients: Clients::new().expect("the deadline's thread"),
+            clients: Clients::new().expect("the clients"),
         };
         let file = memory(64);
         let page = udmabuf_page();

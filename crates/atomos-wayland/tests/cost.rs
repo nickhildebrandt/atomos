@@ -12,8 +12,8 @@
 //! turns' own, exactly. Each turn writes a `wl_display.sync`, dispatches the
 //! clients, sends what they were told and reads the answer. The calls
 //! counted are the server's -- the display's wait, its reads and writes of
-//! a socket, the dispatch's arming and the epoll changes -- and none of the
-//! deadline thread's, whose looks at the clock follow the time that passes.
+//! a socket, the dispatch's ask for its thread's number and the epoll
+//! changes; no thread of the clients' runs beside them.
 //! strace stops the child at every call, for as long as a loaded machine
 //! makes it: no count rests on a wait being short. A workload whose every
 //! client writes at every turn is the counts' breaker: the trace sees the
@@ -53,7 +53,7 @@ fn workload(name: &str, connected: usize, turns: u32) {
     // A machine that takes nothing, none of its sources there.
     let none = Path::new("/nonexistent/atomos-wayland-test");
     let machine = Machine::at(none.join("stat"), none.join("task"), None);
-    let mut clients = Clients::on(machine, Monotonic, ThreadClocks).expect("the deadline's thread");
+    let mut clients = Clients::on(machine, Monotonic, ThreadClocks).expect("the clients");
     // Each client a sandboxed app's instance of its own: the bound of one
     // process's connections would refuse the seventeenth.
     let mut peers: Vec<UnixStream> = (0..connected)
@@ -172,10 +172,11 @@ fn counts(each: [u64; 5]) -> BTreeMap<String, u64> {
 /// cost, whatever the number served). Technique: metamorphic -- 1, 10 and
 /// 50 clients connected, the last of them with a request at each turn.
 /// Oracle: reference, strace's count of the calls: at each turn one wait
-/// of the display's epoll, two reads of the client's socket -- its request,
-/// then nothing more --, one write of its answer and one arming of its
-/// deadline, and no change of an epoll set, the same whatever the number
-/// connected.
+/// of the display's epoll, one read of the client's socket -- its request;
+/// a dispatch reads a client once (`atomos_wayland_server::bounds::READS`),
+/// where it read it twice before, the second finding nothing more --, one
+/// write of its answer and one ask for the dispatching thread's number,
+/// and no change of an epoll set, the same whatever the number connected.
 #[test]
 #[ignore = "an oracle: needs strace, and the mechanism stage runs it"]
 fn one_client_s_request_makes_the_same_calls_among_1_10_and_50_clients_in_a_trace() {
@@ -186,7 +187,7 @@ fn one_client_s_request_makes_the_same_calls_among_1_10_and_50_clients_in_a_trac
     for connected in [1, 10, 50] {
         assert_eq!(
             hundred(test, "one", connected),
-            counts([1, 2, 1, 1, 0]),
+            counts([1, 1, 1, 1, 0]),
             "among {connected} clients"
         );
     }
@@ -195,7 +196,8 @@ fn one_client_s_request_makes_the_same_calls_among_1_10_and_50_clients_in_a_trac
 /// Verifies: CONTRIBUTING §5d rule 45 (each count has its breaker).
 /// Technique: metamorphic, two numbers of turns. Oracle: reference,
 /// strace's count -- ten clients with a request at each turn, read on one
-/// wait, are ten times one client's reads, writes and armings, seen.
+/// wait, are ten times one client's reads, writes and asks for the
+/// thread's number, seen.
 #[test]
 #[ignore = "an oracle: needs strace, and the mechanism stage runs it"]
 fn ten_clients_with_a_request_each_make_ten_times_the_calls_of_one_in_a_trace() {
@@ -207,5 +209,5 @@ fn ten_clients_with_a_request_each_make_ten_times_the_calls_of_one_in_a_trace() 
         "every",
         10,
     );
-    assert_eq!(made, counts([1, 20, 10, 10, 0]));
+    assert_eq!(made, counts([1, 10, 10, 10, 0]));
 }

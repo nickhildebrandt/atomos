@@ -165,8 +165,11 @@ pub(crate) enum Next<D: 'static> {
     Wait,
     /// The client is ended, or was at this request.
     Ended,
-    /// The server served the request itself.
-    Served,
+    /// The server served the request itself: `wl_display`'s of `opcode`.
+    Served {
+        /// The request's opcode.
+        opcode: u16,
+    },
     /// A request for the handler of an object.
     Request {
         /// The object's data, which handles it.
@@ -579,9 +582,15 @@ impl<D> ClientState<D> {
             .collect()
     }
 
-    /// The client's next request, read from what its socket holds; any
-    /// failure in it ends the client.
-    pub(crate) fn next(&mut self, ledger: &Descriptors, registry: &mut Registry<D>) -> Next<D> {
+    /// The client's next request, read from what its socket holds, the
+    /// socket read where none is whole and `reads` has one left, which it
+    /// takes ([`crate::bounds::READS`]); any failure in it ends the client.
+    pub(crate) fn next(
+        &mut self,
+        ledger: &Descriptors,
+        registry: &mut Registry<D>,
+        reads: &mut usize,
+    ) -> Next<D> {
         loop {
             if self.killed {
                 return Next::Ended;
@@ -592,28 +601,44 @@ impl<D> ClientState<D> {
                     self.refuse(&header, None, Malformed::TooLong);
                     return Next::Ended;
                 }
-                Framing::Incomplete => match self.connection.fill(ledger, &self.id) {
-                    Filled::Read => {}
-                    Filled::Empty => return Next::Wait,
-                    // The end of the file: the client hung up, or the
-                    // compositor shut the socket's read side, and tells it
-                    // why on its write side, still open.
-                    Filled::Closed => {
-                        match self.data.shut_with() {
-                            Some((code, said)) => self.post_display_error(code, said),
-                            None => self.kill(DisconnectReason::ConnectionClosed),
-                        }
-                        return Next::Ended;
+                Framing::Incomplete => {
+                    // The dispatch's reads are made: what the socket holds
+                    // is read at the next.
+                    let Some(left) = reads.checked_sub(1) else {
+                        return Next::Wait;
+                    };
+                    *reads = left;
+                    if let Some(next) = self.filled(ledger) {
+                        return next;
                     }
-                    Filled::PastBound => {
-                        self.refuse_connection(NO_MEMORY, &crate::bounds::EXHAUSTED);
-                        return Next::Ended;
-                    }
-                    Filled::Truncated => {
-                        self.refuse_connection(IMPLEMENTATION, &Wrong::Truncated);
-                        return Next::Ended;
-                    }
-                },
+                }
+            }
+        }
+    }
+
+    /// The socket read once into what is held; where nothing more is to be
+    /// read now, what the client's next request then is.
+    fn filled(&mut self, ledger: &Descriptors) -> Option<Next<D>> {
+        match self.connection.fill(ledger, &self.id) {
+            Filled::Read => None,
+            Filled::Empty => Some(Next::Wait),
+            // The end of the file: the client hung up, or the compositor
+            // shut the socket's read side, and tells it why on its write
+            // side, still open.
+            Filled::Closed => {
+                match self.data.shut_with() {
+                    Some((code, said)) => self.post_display_error(code, said),
+                    None => self.kill(DisconnectReason::ConnectionClosed),
+                }
+                Some(Next::Ended)
+            }
+            Filled::PastBound => {
+                self.refuse_connection(NO_MEMORY, &crate::bounds::EXHAUSTED);
+                Some(Next::Ended)
+            }
+            Filled::Truncated => {
+                self.refuse_connection(IMPLEMENTATION, &Wrong::Truncated);
+                Some(Next::Ended)
             }
         }
     }
@@ -761,7 +786,7 @@ impl<D> ClientState<D> {
             }
             _ => return self.misread(&of),
         }
-        Next::Served
+        Next::Served { opcode }
     }
 
     /// The arguments of a request of `description` on the object `entry`,

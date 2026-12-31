@@ -19,14 +19,15 @@
 //!
 //! Two bounds of the wire are held from outside the server's side of the
 //! wire, `atomos_wayland_server`, by [`crate::clients`]: the objects a
-//! client holds ([`OBJECTS`]) and the processor time its dispatches may
-//! use, one and all within a window ([`DISPATCH_TIME`],
-//! [`DISPATCH_WINDOW`]). The server's side holds the bounds of a
-//! connection itself (`atomos_wayland_server::bounds`), named here among
-//! the others: the descriptors a client has it keep ([`DESCRIPTORS`]), and
-//! what it queues for a client beyond the socket's own buffer
-//! ([`OUTGOING_BYTES`], [`OUTGOING_DESCRIPTORS`]), past which the client is
-//! disconnected.
+//! client holds ([`OBJECTS`]) and the processor time the dispatches of
+//! every connection of one process, sandboxed app's instance or role may
+//! use together within a window ([`DISPATCH_TIME`], [`DISPATCH_WINDOW`]).
+//! The server's side holds the bounds of a connection itself
+//! (`atomos_wayland_server::bounds`), named here among the others: the
+//! requests one dispatch reads, one read's (`READS`, `MESSAGES` there), the
+//! descriptors a client has it keep ([`DESCRIPTORS`]), and what it queues
+//! for a client beyond the socket's own buffer ([`OUTGOING_BYTES`],
+//! [`OUTGOING_DESCRIPTORS`]), past which the client is disconnected.
 //!
 //! **What bounds the compositor's descriptors.** Each descriptor a client
 //! has the compositor keep counts against one bound, [`DESCRIPTORS`]
@@ -194,23 +195,27 @@ pub const MOTIONS: usize = 64;
 /// few hundred; a browser a few thousand.
 pub const OBJECTS: usize = 65_536;
 
-/// The processor time one dispatch of a client's requests may use before
-/// its socket is shut for reading and the client ends, and that all its
-/// dispatches together may use within [`DISPATCH_WINDOW`]
-/// ([`crate::clients`]): the backend reads a client until its socket is
-/// empty, so a client that never stops writing would hold the compositor's
-/// one thread for ever, and one that writes in bursts would hold it at each.
+/// The processor time the dispatches of one holder's connections -- a
+/// process's, a sandboxed app's instance's or a role of the shell's
+/// (`clients::connections::Holder`) -- may use together within
+/// [`DISPATCH_WINDOW`]; past it every connection of the holder is ended
+/// ([`crate::clients`]). The display reads a client once a dispatch, so a
+/// client that never stops writing is served in turns with the others, and
+/// it is this bound that ends it, as it ends one that writes in bursts on
+/// one connection or on many, which would hold the compositor's one thread
+/// at each.
 ///
 /// Derived from what a person sees: 250 ms is fifteen frames at 60 Hz, a
 /// stall a person notices -- a response within about 100 ms reads as
-/// immediate, one past a second loses their attention -- and the longest
-/// freeze one client may cause, once in a window. And from what a client
+/// immediate, one past a second loses their attention -- and the most of
+/// the thread one holder may take, once in a window. And from what a client
 /// needs: a full socket buffer of requests, about 7,500, was handled in
 /// 1.6 ms of a release build and 15 ms of a debug build (the porting
 /// record's F-14), so the bound is above a hundred times what a client not
 /// at fault uses in a dispatch -- thirty times while its window is watched
 /// and its account kept, 871 ns a handler more (measured 2026-12-26,
-/// [`crate::clients::account`]). The pixels of a shared-memory buffer are
+/// [`crate::clients::account`]) -- and a dispatch reads at most one
+/// buffer's worth of them now. The pixels of a shared-memory buffer are
 /// read at the frame, not in its dispatches; two things a dispatch does
 /// with the GPU: a DMA-BUF is imported at the request that makes its
 /// buffer (`zwp_linux_buffer_params_v1.create`), the client's own work and
@@ -226,12 +231,13 @@ pub const OBJECTS: usize = 65_536;
 /// and left out ([`JUDGED_TIME`]), so that a thrashing machine ends no
 /// client that is not at fault, nor an overcommitted one where the steal
 /// is measured (`crate::clients::machine`). And of the call, only its
-/// requests: the destructors the backend put off and runs at the end of a
-/// dispatch -- of clients gone, and of other clients' objects the
-/// compositor was done with outside a dispatch -- are no client's
-/// ([`crate::clients::account`]). A client that is holds the
-/// others' frames for this much of the processor's time, longer in wall
-/// time on a loaded machine.
+/// requests, those the server answers itself among them: the destructors
+/// the backend put off and runs at the end of a dispatch -- of clients
+/// gone, and of other clients' objects the compositor was done with
+/// outside a dispatch -- are no client's ([`crate::clients::account`]). A
+/// holder that is at fault holds the others' frames for this much of the
+/// processor's time, and the last quarter judged and one dispatch more,
+/// longer in wall time on a loaded machine.
 pub const DISPATCH_TIME: std::time::Duration = std::time::Duration::from_millis(250);
 
 /// The last part of [`DISPATCH_TIME`] that a client must have used as its
@@ -239,9 +245,8 @@ pub const DISPATCH_TIME: std::time::Duration = std::time::Duration::from_millis(
 /// ([`crate::clients`]). The thread's clock alone is read for every
 /// dispatch, at a few hundred nanoseconds; what the machine took is read
 /// from the thread's `stat`, the control group's stalls and `/proc/stat`,
-/// some microseconds a processor, so only from the budget less this on:
-/// for a dispatch past three quarters of the budget, and for the
-/// dispatches of a client whose window is past a quarter of it. On a
+/// some microseconds a processor, so only for the dispatches of a holder
+/// whose window is past a quarter of the budget. On a
 /// machine that takes nothing the client is ended where it was before; on
 /// one that took a dispatch's time it is ended only once this much more
 /// was its own -- a dispatch of two small requests never comes near, a
@@ -261,21 +266,25 @@ pub const JUDGED_TIME: std::time::Duration = std::time::Duration::from_micros(62
 /// a stutter, and for 37 times what a full socket buffer of requests costs
 /// a release build (1.6 ms, [`DISPATCH_TIME`]) -- never a client's
 /// ordinary work, so every call said is one to explain; and it is short
-/// of a quarter of the budget, so that a dispatch ended for its time has
-/// most of it accounted: three quarters where the deadline's thread wakes
-/// on time, two thirds where a loaded machine wakes it 20 ms late.
+/// of a quarter of the budget, so that a long call has most of its time
+/// accounted: from the end of its first handler past this part on, which
+/// the dispatching thread finds by the time that passed, its own clock
+/// read only once that could be past it (`clients::call`).
 pub const ACCOUNTED_TIME: std::time::Duration = std::time::Duration::from_millis(60);
 
-/// The window over which a client's dispatches together may use
-/// [`DISPATCH_TIME`] of the processor ([`crate::clients`]). Derived: with
-/// the budget once in two seconds, a client in bursts takes at most an
-/// eighth of the compositor's thread on average and never more than
-/// fifteen frames in a row, so the desktop keeps at least 105 of every 120
-/// frames at 60 Hz. A longer window would let a client that is not at
-/// fault -- one that resizes, say, in several large dispatches -- add up
-/// to the budget; a shorter one lets bursts spaced past it go on. A
-/// connection made anew starts a window of its own (the porting record's
-/// F-14).
+/// The window over which the dispatches of one holder's connections
+/// together may use [`DISPATCH_TIME`] of the processor
+/// ([`crate::clients`]). Derived: with the budget once in two seconds, a
+/// holder in bursts takes at most an eighth of the compositor's thread on
+/// average, so the desktop keeps at least 105 of every 120 frames at 60
+/// Hz. A longer window would let a client that is not at fault -- one that
+/// resizes, say, in several large dispatches -- add up to the budget; a
+/// shorter one lets bursts spaced past it go on. The window is the
+/// holder's, never a connection's: a second connection of a process counts
+/// in the same window, and so does one it makes anew after hanging up,
+/// the window kept for one window after its last connection went (block
+/// dispatchperholder; before it, a connection made anew started a window
+/// of its own, the porting record's F-14).
 pub const DISPATCH_WINDOW: std::time::Duration = std::time::Duration::from_secs(2);
 
 /// Activation tokens one process may hold not yet used
