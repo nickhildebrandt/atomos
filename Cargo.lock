@@ -5234,6 +5234,7 @@ dependencies = [
  "atomos-dns",
  "atomos-engine",
  "atomos-error",
+ "atomos-event-loop",
  "atomos-ip-address",
  "atomos-journal",
  "atomos-modules",
