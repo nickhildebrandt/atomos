@@ -1702,11 +1702,14 @@ pub fn session_environment() -> SessionEnvironment {
 /// What [`ENVIRONMENT`] holds: each variable of [`session_environment`] on
 /// a line of its own, in its order.
 fn environment() -> String {
-    session_environment()
-        .variables()
-        .into_iter()
-        .map(|(variable, value)| format!("{}={value}\n", variable.word()))
-        .collect()
+    let mut text = String::new();
+    for (variable, value) in session_environment().variables() {
+        text.push_str(variable.word());
+        text.push('=');
+        text.push_str(&value);
+        text.push('\n');
+    }
+    text
 }
 
 /// The apps of `programs`, in the table's order: each a unit the bus starts
