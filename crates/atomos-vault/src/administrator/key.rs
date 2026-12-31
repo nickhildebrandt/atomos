@@ -171,14 +171,15 @@ impl PrivateKey {
 
     /// A new key of `kind`, an administrator's, of the purpose of every
     /// signature: Ed25519.
-    pub(super) fn made(kind: KeyKind) -> Result<Self, Error> {
+    pub(crate) fn made(kind: KeyKind) -> Result<Self, Error> {
         let key = key::PrivateKey::made(kind).map_err(unusable("no Ed25519 key could be made"))?;
         Ok(Self { key })
     }
 
     /// The key whose 32-byte seed is `seed` (RFC 8032, section 5.1.5): what
-    /// the recovery engine derives from the project's recovery key's words.
-    pub(super) fn from_seed(seed: &[u8; key::SEED]) -> Result<Self, Error> {
+    /// the recovery engine derives from the project's recovery key's words,
+    /// and what the backup key pair's entry keeps ([`crate::deposit`]).
+    pub(crate) fn from_seed(seed: &[u8; key::SEED]) -> Result<Self, Error> {
         let key = key::PrivateKey::ed25519_from_seed(seed)
             .map_err(unusable("no Ed25519 key could be made of the seed"))?;
         Ok(Self { key })
@@ -191,10 +192,9 @@ impl PrivateKey {
     }
 
     /// Its 32-byte seed, in a box that wipes it: what a recovery key's
-    /// printed form writes, read back by the key's own tests alone since
-    /// the admission is issued by `atomos-pki`'s profile.
-    #[cfg(test)]
-    pub(super) fn seed(&self) -> Result<SecretBox<[u8; key::SEED]>, Error> {
+    /// printed form writes, read back by the key's own tests, and what the
+    /// backup key pair's entry keeps.
+    pub(crate) fn seed(&self) -> Result<SecretBox<[u8; key::SEED]>, Error> {
         self.key
             .ed25519_seed()
             .map_err(unusable("the key's seed could not be read"))

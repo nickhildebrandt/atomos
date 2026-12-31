@@ -12,8 +12,10 @@
 //! and issued again in its last [`RENEWED_WITHIN`] days --
 //! the backup's SSH keys (Q-454): each backup endpoint's host key, the
 //! key a hub pulls with, and the key a machine fetches its backups back
-//! with -- and the project's SSH host authority (decision 0268), which
-//! certifies each machine's own host key.
+//! with -- the project's backup key pair, which a machine a hub backs up
+//! deposits its pools' keys to (Q-397, roadmap M10.16) -- and the project's
+//! SSH host authority (decision 0268), which certifies each machine's own
+//! host key.
 //!
 //! Each is an entry of the project's vault -- the root a compartment of it
 //! -- and a public file beside the project's keys: a certificate, which a
@@ -59,14 +61,28 @@ pub(crate) const SSH_HOST_AUTHORITY_FILE: &str = "ssh-host-authority.pub";
 /// (decision 0268).
 pub(crate) const SSH_HOST_AUTHORITY_PREVIOUS_FILE: &str = "ssh-host-authority.previous.pub";
 
+/// How a key the project derives is made anew.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Rotation {
+    /// By the command `atomos key rotate` of its kind.
+    By(String),
+    /// Never: a cluster's authorities, rotated by a procedure of their own
+    /// (roadmap M18.13).
+    Cluster,
+    /// By the act that removes a holder of `full` or replaces the recovery
+    /// key, keeping the old pair to open what was deposited to it
+    /// ([`atomos_vault::deposit::BackupKeys::rotated`]), once roadmap M18.23
+    /// wires the call -- neither act makes it anew yet: the project's backup
+    /// key pair, which no command makes anew in its place.
+    Leaving,
+}
+
 /// How each key a project derives is made anew -- or, where its machines,
 /// which say what it derives, do not read, why it cannot be said.
 #[derive(Debug)]
 pub(crate) enum Rotations {
-    /// By each key's vault entry: what it is, and the command of its kind --
-    /// none for a cluster's authorities, which no rotation makes anew
-    /// (roadmap M18.13).
-    Read(BTreeMap<String, (String, Option<String>)>),
+    /// By each key's vault entry: what it is, and how it is made anew.
+    Read(BTreeMap<String, (String, Rotation)>),
     /// Why the project's machines do not read.
     Unread(String),
 }
@@ -224,6 +240,18 @@ impl Key {
         }
     }
 
+    /// The project's backup key pair (Q-397).
+    fn backup_key() -> Self {
+        Self {
+            entry: atomos_vault::deposit::ENTRY.to_owned(),
+            file: backup::public_file(atomos_vault::deposit::ENTRY),
+            by: atomos_vault::deposit::ENTRY.to_owned(),
+            what: "the project's backup key, which its machines deposit their pools' keys to"
+                .to_owned(),
+            kind: KeyKind::BackupKey,
+        }
+    }
+
     /// The project's SSH host authority (decision 0268).
     fn ssh_host_authority() -> Self {
         Self {
@@ -242,7 +270,11 @@ impl Key {
     /// holds its data encrypted under the token, every certificate k3s
     /// issued is signed by them, and a member that finds another authority
     /// than its own refuses to start -- the whole cluster would stop.
-    /// Rotating them is a procedure of its own, of roadmap M18.13.
+    /// Rotating them is a procedure of its own, of roadmap M18.13. Nor is
+    /// the backup key pair: one made anew in its place would open nothing
+    /// deposited before, so its rotation keeps every pair it had, in the act
+    /// that a holder of `full` leaving makes (decision 0057) -- once roadmap
+    /// M18.23 wires it into that act, which makes no new pair yet.
     pub(crate) const fn rotated(&self) -> Option<Rotated> {
         match self.kind {
             KeyKind::InternalRoot | KeyKind::IssuingIntermediate | KeyKind::TelemetryClient => {
@@ -261,20 +293,21 @@ impl Key {
         }
     }
 
-    /// The command that makes it anew: `atomos key rotate` of its kind, and
-    /// what it is of where its kind has several -- none for a cluster's
-    /// authorities, of no kind.
-    fn rotation(&self) -> Option<String> {
-        self.rotated().map(|kind| match kind {
-            Rotated::CaRoot | Rotated::SshHostAuthority => {
-                format!("atomos key rotate {}", crate::key::word(kind))
+    /// How it is made anew: `atomos key rotate` of its kind, and what it is
+    /// of where its kind has several -- or, of no kind, by what.
+    fn rotation(&self) -> Rotation {
+        match self.rotated() {
+            Some(kind @ (Rotated::CaRoot | Rotated::SshHostAuthority)) => {
+                Rotation::By(format!("atomos key rotate {}", crate::key::word(kind)))
             }
-            _ => format!(
+            Some(kind) => Rotation::By(format!(
                 "atomos key rotate {} --of {}",
                 crate::key::word(kind),
                 self.by
-            ),
-        })
+            )),
+            None if self.kind == KeyKind::BackupKey => Rotation::Leaving,
+            None => Rotation::Cluster,
+        }
     }
 
     /// Whether it is the project's CA root.
@@ -356,6 +389,10 @@ impl Key {
             KeyKind::SshHostAuthority => {
                 let authority = atomos_vault::ssh::HostAuthority::made()?;
                 Ok((authority.entry()?, format!("{}\n", authority.public()?)))
+            }
+            KeyKind::BackupKey => {
+                let pair = atomos_vault::deposit::BackupKeys::made()?;
+                Ok((pair.entry()?, format!("{}\n", pair.public()?)))
             }
             KeyKind::TelemetryClient => {
                 let root = root_of(vault)?;
@@ -471,6 +508,9 @@ pub(crate) fn needed(config: &Config) -> Vec<Key> {
         out.push(host(machine));
         if let Some(hub) = &backup.to {
             out.extend([
+                // The project's backup key, which the machine deposits its
+                // pools' keys to (Q-397).
+                Key::backup_key(),
                 restore(machine),
                 Key::backup(
                     KeyKind::BackupSigner,
@@ -567,14 +607,21 @@ fn missing(vault: &Path, keys: &Path, needed: Vec<Key>) -> Result<Vec<Key>, Erro
             vault.display(),
             key.entry,
             key.what,
-            key.rotation().map_or_else(
-                || "A cluster's authorities are never made anew in its place: every member of \
-                    the cluster refuses another (roadmap M18.13)"
+            match key.rotation() {
+                Rotation::By(rotation) =>
+                    format!("`{rotation}` makes both anew, and says what is to be built again"),
+                Rotation::Cluster => "A cluster's authorities are never made anew in its place: \
+                                      every member of the cluster refuses another (roadmap M18.13)"
                     .to_owned(),
-                |rotation| format!(
-                    "`{rotation}` makes both anew, and says what is to be built again"
+                Rotation::Leaving => format!(
+                    "Every key a machine deposited to it opens no more, so the backups of a \
+                     machine that is lost or installed anew open nowhere (Q-397; record 0096: \
+                     the vault's recipients are the only way to the pair's private half): take \
+                     {} away, and the next build makes a new pair, which every machine built \
+                     again deposits its keys to",
+                    file.display()
                 ),
-            )
+            }
         );
         out.push(key);
     }
@@ -938,8 +985,8 @@ mod tests {
     use atomos_vault::project;
 
     use super::{
-        CA_ROOT, CA_ROOT_FILE, Key, Made, for_the_build, made_under_lock, missing, needed, renewed,
-        rotations, told,
+        CA_ROOT, CA_ROOT_FILE, Key, Made, Rotation, for_the_build, made_under_lock, missing,
+        needed, renewed, rotations, told,
     };
     use crate::command_line::arguments::Rotated;
     use crate::vault::{Asking, Guard};
@@ -1179,11 +1226,63 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-BACKUP-19. Technique: state transition -- lacking,
+    /// made, found. Oracle: Q-397 (one pair for the project, its private
+    /// half in the vault, its public half beside the keys for the images)
+    /// -- the backup key pair is made once into the vault, its public half
+    /// beside the keys the very key its entry holds; and a public half whose
+    /// pair the vault lost is refused, with what that costs and the way on.
     #[test]
-    fn every_key_but_a_cluster_s_authorities_is_of_the_kind_a_rotation_names_it_by() {
+    fn the_backup_key_pair_is_made_once_its_public_half_beside_and_a_lost_one_said() {
+        let (_at, project, _, key) = a_project();
+        let vault = crate::vault::beside(&project);
+        let keys = crate::material::beside(&project);
+        let wanted = vec![Key::backup_key()];
+        assert_eq!(
+            missing(&vault, &keys, wanted.clone()).expect("read"),
+            wanted
+        );
+        let files = renewed(
+            &as_read(&project),
+            &mut Guard::taken(&project).expect("taken"),
+            &wanted,
+            &key,
+        )
+        .expect("made");
+        assert_eq!(files, [keys.join("backup-key.pub")]);
+        let public = std::fs::read_to_string(keys.join("backup-key.pub")).expect("half");
+        let pair = atomos_vault::deposit::BackupKeys::read(
+            opened(&vault, &key)
+                .get(atomos_vault::deposit::ENTRY)
+                .expect("held")
+                .expose_secret(),
+        )
+        .expect("a pair");
+        assert_eq!(public, format!("{}\n", pair.public().expect("public")));
+        assert_eq!(missing(&vault, &keys, wanted.clone()).expect("read"), []);
+        // The vault without it, its public half still beside: refused.
+        let mut lost = opened(&vault, &key);
+        assert!(lost.remove(atomos_vault::deposit::ENTRY));
+        Guard::taken(&project)
+            .expect("taken")
+            .write(&lost)
+            .expect("written");
+        let said = format!("{:#}", missing(&vault, &keys, wanted).expect_err("refused"));
+        assert!(
+            said.contains("holds no backup_key")
+                && said.contains("Every key a machine deposited to it opens no more")
+                && said.contains("(Q-397; record 0096")
+                && !said.contains("atomos key rotate"),
+            "{said}"
+        );
+    }
+
+    #[test]
+    fn every_key_but_a_cluster_s_authorities_and_the_backup_key_is_of_a_rotation_s_kind() {
         // Technique: partition over the forms a project derives. Oracle:
-        // roadmap M3.43 (one `key` noun, each key by its kind) and M18.13
-        // (a cluster's authorities are rotated by a procedure of their own).
+        // roadmap M3.43 (one `key` noun, each key by its kind), M18.13 (a
+        // cluster's authorities are rotated by a procedure of their own) and
+        // M10.16 (the backup key pair rotated by a holder of `full` leaving).
         let kinds = [
             (Key::root(), Some(Rotated::CaRoot)),
             (Key::telemetry("gw"), Some(Rotated::CaRoot)),
@@ -1202,23 +1301,25 @@ mod tests {
             (Key::pair_authority("edge"), Some(Rotated::PairAuthority)),
             (Key::ssh_host_authority(), Some(Rotated::SshHostAuthority)),
             (Key::cluster("berlin"), None),
+            (Key::backup_key(), None),
         ];
         for (key, kind) in &kinds {
             assert_eq!(key.rotated(), *kind, "{}", key.entry);
         }
+        let by = |command: &str| Rotation::By(command.to_owned());
+        assert_eq!(Key::root().rotation(), by("atomos key rotate ca-root"));
         assert_eq!(
-            Key::root().rotation().as_deref(),
-            Some("atomos key rotate ca-root")
+            Key::ssh_host_authority().rotation(),
+            by("atomos key rotate ssh-host-authority")
         );
         assert_eq!(
-            Key::ssh_host_authority().rotation().as_deref(),
-            Some("atomos key rotate ssh-host-authority")
+            Key::receiver("gw").rotation(),
+            by("atomos key rotate receiver --of gw")
         );
-        assert_eq!(
-            Key::receiver("gw").rotation().as_deref(),
-            Some("atomos key rotate receiver --of gw")
-        );
-        assert_eq!(Key::cluster("berlin").rotation(), None);
+        assert_eq!(Key::cluster("berlin").rotation(), Rotation::Cluster);
+        // The backup key pair: by the act a holder of `full` leaving makes,
+        // which keeps every pair it had (decision 0057, Q-397).
+        assert_eq!(Key::backup_key().rotation(), Rotation::Leaving);
     }
 
     #[test]
@@ -1247,9 +1348,9 @@ mod tests {
         let super::Rotations::Read(read) = rotations(&project) else {
             panic!("its machines read");
         };
-        let told: Vec<(&str, Option<&str>)> = read
+        let told: Vec<(&str, &super::Rotation)> = read
             .iter()
-            .map(|(entry, (_, rotation))| (entry.as_str(), rotation.as_deref()))
+            .map(|(entry, (_, rotation))| (entry.as_str(), rotation))
             .collect();
         assert_eq!(
             told,
@@ -1258,8 +1359,14 @@ mod tests {
             // root; no receiver's key: nobody administers the project to
             // push it a version.
             [
-                ("ca_issuing_gw", Some("atomos key rotate ca-root")),
-                (CA_ROOT, Some("atomos key rotate ca-root"))
+                (
+                    "ca_issuing_gw",
+                    &super::Rotation::By("atomos key rotate ca-root".to_owned())
+                ),
+                (
+                    CA_ROOT,
+                    &super::Rotation::By("atomos key rotate ca-root".to_owned())
+                )
             ]
         );
     }
@@ -2189,6 +2296,7 @@ mod tests {
             entries("files"),
             [
                 "backup_host_files",
+                "backup_key",
                 "backup_restore_files",
                 "backup_signer_files",
                 "backup_host_keeper",

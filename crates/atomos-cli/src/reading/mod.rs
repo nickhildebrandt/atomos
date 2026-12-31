@@ -1722,8 +1722,9 @@ pub(crate) fn linking(
 /// The backup's public halves the machine is configured with (Q-454), read
 /// from the first of `keys` holding each -- or, in none of them, as
 /// `absent` says: the hub's pulling and host keys a machine it pulls admits
-/// and knows, and its own signing key it verifies its snapshots by; and
-/// each pulled machine's host and fetching keys its hub knows and admits.
+/// and knows, its own signing key it verifies its snapshots by, and the
+/// project's backup key it deposits its pools' keys to (Q-397); and each
+/// pulled machine's host and fetching keys its hub knows and admits.
 ///
 /// One in none of them, naming the command that makes it, or one that is no
 /// SSH key.
@@ -1757,6 +1758,13 @@ pub(crate) fn backing_up(
             keys,
             &backup::signer_entry(&config.name.value),
             KeyKind::BackupSigner,
+            absent,
+        )?);
+        backed.deposit = Some(public_half(
+            display,
+            keys,
+            atomos_vault::deposit::ENTRY,
+            KeyKind::BackupKey,
             absent,
         )?);
     }
@@ -1859,9 +1867,9 @@ fn public_half(
                 return match (words.next(), words.next()) {
                     (Some(kind @ "ssh-ed25519"), Some(key)) => Ok(format!("{kind} {key}")),
                     _ => anyhow::bail!(
-                        "{} is not the one public SSH key the build writes: `atomos key rotate \
-                         backup --of {entry}` makes the key anew",
-                        file.display()
+                        "{} is not the one public SSH key the build writes: {}",
+                        file.display(),
+                        made_anew(entry)
                     ),
                 };
             }
@@ -1883,13 +1891,32 @@ fn public_half(
     }
     anyhow::bail!(
         "{display}: its backup is configured with the public half of {entry}, and {name} is not \
-         where the build looks for it ({}), though the project's vault holds the key: `atomos \
-         key rotate backup --of {entry}` makes it anew and writes it there",
+         where the build looks for it ({}), though the project's vault holds the key: {}",
         keys.iter()
             .map(|keys| keys.display().to_string())
             .collect::<Vec<_>>()
-            .join(", ")
+            .join(", "),
+        made_anew(entry)
     )
+}
+
+/// How the public half of the backup's key `entry` is had again: an SSH
+/// key's by `atomos key rotate backup`, which makes it anew; the project's
+/// backup key's from the project's repository, where the build that made
+/// the pair wrote it -- a pair made anew in its place would open nothing
+/// deposited to it.
+fn made_anew(entry: &str) -> String {
+    if entry == atomos_vault::deposit::ENTRY {
+        format!(
+            "{} is put back from the project's repository, where the build that made the backup \
+             key wrote it: no command makes the pair anew in its place, which would open nothing \
+             deposited to it -- and the backups of a machine lost or installed anew open only \
+             through what was deposited (Q-397; record 0096)",
+            atomos_config::schema::backup::public_file(entry)
+        )
+    } else {
+        format!("`atomos key rotate backup --of {entry}` makes it anew and writes it there")
+    }
 }
 
 /// A settings file, read and checked -- and held to who names the machine,

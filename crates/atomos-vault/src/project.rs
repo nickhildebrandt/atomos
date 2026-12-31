@@ -1185,10 +1185,13 @@ fn new_key() -> Result<SecretBox<[u8; KEY]>, Error> {
 )]
 mod tests {
     use atomos_secret::{Buffer, SecretBox};
+    use proptest::prelude::{any, prop_assert, prop_assert_eq};
 
     use super::{Anchor, MAGIC, Vault, read, said, seal};
     use crate::Error;
-    use crate::administrator::PrivateKey;
+    use crate::administrator::{PrivateKey, RecoveryKey};
+    use crate::deposit::tests::{DATA, deposited, key};
+    use crate::deposit::{self, BackupKeys, DEPOSITED, ENTRY, Refused};
 
     fn secret(text: &str) -> Buffer {
         Buffer::from(text.as_bytes())
@@ -2146,7 +2149,8 @@ mod tests {
                 KeyKind::ClusterAuthority,
                 KeyKind::ClusterServiceAccount,
                 KeyKind::ClusterToken,
-                KeyKind::SshHostAuthority
+                KeyKind::SshHostAuthority,
+                KeyKind::BackupKey
             ]
         );
         let mut made = Vec::new();
@@ -2182,6 +2186,139 @@ mod tests {
                 assert!(public.is_public_half_of(&key), "{kind:?}");
                 assert_eq!(key.kind().map(Algorithm::Key), kind.algorithm(), "{kind:?}");
             }
+        }
+    }
+
+    /// `recipients`' vault holding `backup`'s entry, as the deposit's tests
+    /// make it, sealed as it is written down, to be opened again by each
+    /// recipient's key: the deposit's tests that open a deposit through the
+    /// vault stand here, where the vault is written.
+    fn deposits_vault(recipients: &[PrivateKey], backup: &BackupKeys) -> String {
+        deposit::tests::vault(recipients, backup)
+            .written()
+            .expect("written")
+    }
+
+    proptest::proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Verifies: REQ-BACKUP-19. Technique: property. Oracle: Q-397 as
+        /// amended by decision 0096 -- a key deposited opens, through the
+        /// project's vault, with the key of every recipient of the vault (the
+        /// administrators holding `full` and the recovery key, a recipient as
+        /// an administrator is) to the very key deposited, and with no key
+        /// outside it.
+        #[test]
+        fn a_deposit_opens_through_the_vault_for_every_recipient_and_for_no_key_outside_it(
+            byte in any::<u8>(),
+            administrators in 1..4usize,
+        ) {
+            let recipients = keys(administrators + 1);
+            let outsider = PrivateKey::generate().expect("a key");
+            let backup = BackupKeys::made().expect("made");
+            let written = deposits_vault(&recipients, &backup);
+            let machine = keys(1);
+            let (deposit, signature) = deposited(&key(byte), &backup, &DATA, &machine[0]);
+            let signers = public(&machine);
+            for recipient in &recipients {
+                let opened = Vault::open(&written, recipient).expect("a recipient opens it");
+                let key = deposit
+                    .opened(&opened, &DATA, &signature, &signers)
+                    .expect("it opens");
+                prop_assert_eq!(key.expose_secret(), &[byte; DEPOSITED]);
+            }
+            let refused = matches!(
+                Vault::open(&written, &outsider),
+                Err(Error::Recipient { .. })
+            );
+            prop_assert!(refused, "an outsider's key opens nothing");
+        }
+    }
+
+    /// Verifies: REQ-BACKUP-19. Technique: scenario, and a partition of
+    /// the scope. Oracle: Q-397 as amended by decision 0096, and the
+    /// personalsecrets addendum: the recovery key is the one the recovery
+    /// engine derives from its words -- read from its paper, for the scope
+    /// its record names -- and that key opens the vault and every deposit
+    /// through it; read for another scope, the words make no key the
+    /// project lists.
+    #[test]
+    fn a_deposit_opens_through_the_vault_with_the_recovery_key_read_from_its_words() {
+        let (code, paper) = crate::administrator::recovery::tests::committed();
+        let made = RecoveryKey::committed(&code, "office").expect("a key");
+        let listed = made.public().expect("public");
+        let backup = BackupKeys::made().expect("made");
+        let written = deposits_vault(&[keys(1).remove(0), made.key().clone()], &backup);
+        let machine = keys(1);
+        let (deposit, signature) = deposited(&key(7), &backup, &DATA, &machine[0]);
+        let typed = RecoveryKey::read(&paper, "office", &listed).expect("the words read");
+        let opened = Vault::open(&written, typed.key.key()).expect("the recovery key opens it");
+        let key = deposit
+            .opened(&opened, &DATA, &signature, &public(&machine))
+            .expect("it opens");
+        assert_eq!(key.expose_secret(), &[7; DEPOSITED]);
+        assert!(RecoveryKey::read(&paper, "elsewhere", &listed).is_err());
+    }
+
+    /// Verifies: REQ-BACKUP-19. Technique: state transition. Oracle:
+    /// decision 0057 ("leaving rotates what the leaver could read") and the
+    /// bound M10.16 states: after the pair is rotated in the act that removes
+    /// a holder of `full`, their copy of the vault from before opens no
+    /// deposit written after it and still opens one written before; the
+    /// vault after opens both, and the one who stays opens both.
+    #[test]
+    fn a_holder_removed_opens_deposits_from_before_the_rotation_and_none_from_after() {
+        let (staying, leaving) = (keys(1), keys(1));
+        let before = BackupKeys::made().expect("made");
+        let old = deposits_vault(&[staying[0].clone(), leaving[0].clone()], &before);
+        let machine = keys(1);
+        let signers = public(&machine);
+        let (earlier, earlier_signature) = deposited(&key(1), &before, &DATA, &machine[0]);
+        // The removal: the vault sealed anew for those who stay, and the
+        // pair rotated in the same act.
+        let after = before.rotated().expect("rotated");
+        let mut new = Vault::open(&old, &staying[0])
+            .expect("opens")
+            .rekeyed(&public(&staying))
+            .expect("rekeyed");
+        new.put_generated(ENTRY, &after.entry().expect("entry"))
+            .expect("put");
+        let new = new.written().expect("written");
+        let (later, later_signature) = deposited(&key(2), &after, &DATA, &machine[0]);
+        assert_ne!(earlier.recipient(), later.recipient());
+        assert_eq!(
+            after.fingerprints().expect("fingerprints"),
+            [later.recipient().to_owned(), earlier.recipient().to_owned()]
+        );
+        // The leaver's copy from before.
+        let copy = Vault::open(&old, &leaving[0]).expect("their copy opens");
+        assert_eq!(
+            earlier
+                .opened(&copy, &DATA, &earlier_signature, &signers)
+                .expect("from before")
+                .expose_secret(),
+            &[1; DEPOSITED]
+        );
+        assert!(matches!(
+            later.opened(&copy, &DATA, &later_signature, &signers),
+            Err(Refused::Foreign { recipient }) if recipient == later.recipient()
+        ));
+        assert!(matches!(
+            Vault::open(&new, &leaving[0]),
+            Err(Error::Recipient { .. })
+        ));
+        // The vault after, for the one who stays: both.
+        let kept = Vault::open(&new, &staying[0]).expect("opens");
+        for (deposit, signature, byte) in [
+            (&earlier, &earlier_signature, 1),
+            (&later, &later_signature, 2),
+        ] {
+            assert_eq!(
+                deposit
+                    .opened(&kept, &DATA, signature, &signers)
+                    .expect("opens")
+                    .expose_secret(),
+                &[byte; DEPOSITED]
+            );
         }
     }
 }
