@@ -925,7 +925,7 @@ fn the_key_opened_is_the_copy_pid_1_held_to_how_atomos_seals_it() {
     assert_eq!(
         format!(
             "{}/{}",
-            atomos_init::esp::RUNNING_AT,
+            atomos_boot_disk::esp::RUNNING_AT,
             atomos_init_interface::sealed_key::HOST_KEY.sealed
         ),
         atomos_config::expectations::SSH_HOST_KEY_SEALED
@@ -1047,15 +1047,15 @@ fn the_sealing_unit_s_words_and_places_are_atomos_init_s_and_its_claims_say() {
     // own: what it is asked, where it looks for what was sealed, where it
     // puts it, and the public half it takes away.
     assert_eq!(
-        atomos_init::boot::SEALING_ALLOWED,
+        atomos_boot_disk::boot::SEALING_ALLOWED,
         atomos_config::expectations::SSH_HOST_KEY_SEALING_ALLOWED
     );
     assert_eq!(
-        atomos_init::boot::KEEP_THE_SEALED_HOST_KEY,
+        atomos_boot_disk::boot::KEEP_THE_SEALED_HOST_KEY,
         atomos_config::expectations::SSH_HOST_KEY_KEEP
     );
     assert_eq!(
-        atomos_init::boot::HOST_KEY_OPENED,
+        atomos_boot_disk::boot::HOST_KEY_OPENED,
         atomos_config::expectations::SSH_HOST_KEY_OPENED_SAID
     );
     // The key atomos-init looks for once the opening stopped is the one
@@ -1093,7 +1093,7 @@ fn the_sealing_unit_s_words_and_places_are_atomos_init_s_and_its_claims_say() {
         "{said}"
     );
     assert_eq!(
-        atomos_init::boot::IN_THE_ROOT,
+        atomos_boot_disk::boot::IN_THE_ROOT,
         "/usr/lib/atomos/atomos-init"
     );
     assert_eq!(
@@ -1124,7 +1124,10 @@ fn the_sealing_unit_s_words_and_places_are_atomos_init_s_and_its_claims_say() {
     );
     // The program its units run, where the build lays it
     // (atomos-engine's `init_written`).
-    assert_eq!(atomos_init::boot::IN_THE_ROOT, atomos_programs::INIT.path);
+    assert_eq!(
+        atomos_boot_disk::boot::IN_THE_ROOT,
+        atomos_programs::INIT.path
+    );
 }
 
 /// Whether systemd would start the unit whose conditions `unit` says --

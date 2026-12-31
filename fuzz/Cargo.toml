@@ -422,6 +422,13 @@ atomos-pe = { path = "../crates/atomos-pe" }
 # (`plan_stub_kernel`) and the device path it reads its partition from
 # (`read_device_path`).
 atomos-stub = { path = "../crates/atomos-stub" }
+# The boot disk's formats: the partition table (`read_partition_table`),
+# the ESP's files and boot counts (`read_esp`, `read_boot_count`),
+# systemd-boot's variables (`check_boot_entry`), the verified root
+# (`read_verity_parameters`, `read_verity_identifier`), a UKI's sections
+# (`read_uki`) and the command line as the kernel reads it
+# (`read_cmdline`).
+atomos-boot-disk = { path = "../crates/atomos-boot-disk" }
 atomos-init = { path = "../crates/atomos-init" }
 # What PID 1 shares with the programs after it: the credential sealed to
 # the TPM it holds the ESP's to (`check_sealed_key`).

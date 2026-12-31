@@ -459,9 +459,9 @@ mod tests {
         Algorithm, DEBUG_MODE, DEVICE_DATABASE, DEVICE_SECURITY_DATABASE, Digest, Event,
         KERNEL_LOG, Kind, Log, MEASUREMENT_ERROR, Specification, read,
     };
+    use atomos_boot_disk::gpt::Guid;
     use atomos_cryptography::digest::{Sha2, Standard, content, standard, tcg_event};
     use atomos_cryptography::tpm_policy::SHA256;
-    use atomos_image::gpt::Guid;
     use atomos_image::pcr::extend;
     use atomos_image::signature_list::{
         self, GLOBAL_VARIABLE, IMAGE_SECURITY_DATABASE, List, Signature, X509,

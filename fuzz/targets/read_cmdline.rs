@@ -19,8 +19,8 @@ fn exercise(data: &[u8]) {
         None => (data, data),
     };
     let (image, effective) = (
-        atomos_init::boot::text(image),
-        atomos_init::boot::text(effective),
+        atomos_boot_disk::boot::text(image),
+        atomos_boot_disk::boot::text(effective),
     );
     match atomos_init::boot::read(&image, &effective) {
         Ok(options) => {
@@ -36,7 +36,7 @@ fn exercise(data: &[u8]) {
             );
         }
     }
-    let _ = atomos_init::boot::asks_for_setup(&effective);
+    let _ = atomos_boot_disk::boot::asks_for_setup(&effective);
 }
 
 /// Each input on the fuzz workspace's one fixed stack (C-FUZZ-1).

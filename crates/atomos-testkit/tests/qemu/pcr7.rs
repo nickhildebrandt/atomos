@@ -103,7 +103,7 @@ fn microsoft_s(certificates: &[&str]) -> Vec<u8> {
                 header: Vec::new(),
                 size: 16 + data.len(),
                 signatures: vec![Signature {
-                    owner: atomos_image::gpt::Guid::stored(MICROSOFT),
+                    owner: atomos_boot_disk::gpt::Guid::stored(MICROSOFT),
                     data,
                 }],
             }

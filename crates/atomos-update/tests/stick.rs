@@ -474,7 +474,7 @@ fn the_version_marked_good_is_the_newest_counting_no_boots_held_to_the_slot_its_
     let esp = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).expect("an ESP");
     // Its UKI where every version's lies, its tries counted in its system
     // entry's name.
-    let uki = |version: &str| esp.path().join(atomos_image::disk::boot_image(version));
+    let uki = |version: &str| esp.path().join(atomos_boot_disk::disk::boot_image(version));
     let entry = |name: &str| esp.path().join(atomos_image::entries::ENTRIES).join(name);
     std::fs::create_dir_all(entry("")).expect("made");
     std::fs::create_dir_all(uki(NEWER).parent().expect("its directory")).expect("made");

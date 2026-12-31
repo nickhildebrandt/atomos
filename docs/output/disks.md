@@ -31,7 +31,7 @@ parity, and system B and verity B, `atomos-b` and `atomos-b-verity`, empty
 until the first update writes them
 ([decision 0061](../decisions/0061-the-system-on-partitions-of-its-own.md),
 [decision 0067](../decisions/0067-atomos-writes-its-own-updates.md),
-`atomos_image::disk::SLOT_NAMES`)
+`atomos_boot_disk::disk::SLOT_NAMES`)
 -- and a partition for each pool's member, empty and marked by its GUID,
 which atomos Setup creates the pool on when it installs the machine
 (Q-370 as amended, [decision 0054](../decisions/0054-zfs-the-one-filesystem.md)
@@ -163,7 +163,7 @@ installation.
 | `medium-2`, ... | | | each further machine's, in the project's order |
 
 A medium holds one version of each machine and no slot B: it is never
-updated. Its pairs are no slots -- `atomos_image::disk::slots` holds a
+updated. Its pairs are no slots -- `atomos_boot_disk::disk::slots` holds a
 disk's two to the names `atomos-a` to `atomos-b-verity` -- so an update
 never writes one machine's system over another's. The chosen entry's UKI
 finds its system as it finds a slot, by the verity partition whose top block

@@ -29,7 +29,7 @@
 //!
 //! Checksums: none.
 
-use atomos_init::verity::{BLOCK, Error, Root, read, system};
+use atomos_boot_disk::verity::{BLOCK, Error, Root, read, system};
 
 /// The root's words as a build of atomos writes them
 /// (`atomos_image::verity::Verity::cmdline`), from what was read.

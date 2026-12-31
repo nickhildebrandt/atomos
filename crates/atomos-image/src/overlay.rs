@@ -23,7 +23,8 @@
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-use crate::disk::MEMBERS_FILE;
+use atomos_boot_disk::disk::MEMBERS_FILE;
+
 use crate::qcow2::{self, Backing, Packed};
 use crate::read::{self, Esp};
 use crate::sparse::{Disk, Extent, SECTOR};
@@ -213,7 +214,7 @@ mod tests {
         Esp {
             format: Format::Raw,
             disk: 4 << 30,
-            sector: crate::sector::Size::Bytes512,
+            sector: atomos_boot_disk::sector::Size::Bytes512,
             at: 1 << 20,
             size: 1 << 30,
             files: vec![
