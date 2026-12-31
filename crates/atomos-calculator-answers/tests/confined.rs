@@ -56,6 +56,7 @@ use atomos_confinement::layers::{
     self, Confinement, forbid_privileges, limit_resources, restrict_access, restrict_system_calls,
 };
 use atomos_confinement::parent::Failure as Helped;
+use atomos_confinement::runnable::Asked;
 use atomos_confinement::system_calls::AllowList;
 use atomos_confinement::trace;
 use atomos_statistics::{Level, Sample};
@@ -175,6 +176,10 @@ fn trials() -> Vec<Trial> {
         Trial::test(
             "the_filter_ends_the_helper_at_a_program_s_start_and_without_it_the_start_is_tried",
             the_filter_ends_the_helper_at_a_program_s_start_and_without_it_the_start_is_tried,
+        ),
+        Trial::test(
+            "the_filter_lets_the_helper_map_no_memory_it_can_run_and_without_it_the_kernel_does",
+            the_filter_lets_the_helper_map_no_memory_it_can_run_and_without_it_the_kernel_does,
         ),
         Trial::test(
             "the_helper_s_memory_is_bounded_and_without_the_limit_it_is_not",
@@ -328,7 +333,10 @@ fn probe(arguments: &[String]) -> ! {
 }
 
 /// What the probe does once its layers are laid, and what it says of it:
-/// nothing where it answers on the channel itself.
+/// nothing where it answers on the channel itself. A mapping is asked by
+/// its word (`atomos_confinement::runnable::Asked`): the helper is handed
+/// no file, its channel alone, so that `executable` maps new memory to be
+/// run.
 fn act(action: &str, argument: &str, given: &Given) -> Option<String> {
     let refused = |error: std::io::Error| format!("refused {}", error.raw_os_error().unwrap_or(-1));
     let channel = &given.channel;
@@ -448,7 +456,12 @@ fn misbehaved(action: &str, channel: &Handed) -> Option<String> {
             let _ = send(channel, &Answer::Value("4".to_owned()).bytes());
             None
         }
-        other => Some(format!("unknown action {other:?}")),
+        // What it says is what came of the mapping: what the kernel made,
+        // or why it refused it.
+        word => Some(Asked::named(word).map_or_else(
+            || format!("unknown action {word:?}"),
+            |asked| asked.said(None),
+        )),
     }
 }
 
@@ -937,6 +950,25 @@ fn the_filter_ends_the_helper_at_a_program_s_start_and_without_it_the_start_is_t
     if said.as_deref() != Some("refused 13") {
         return Err(format!("the start without the filter: {said:?}").into());
     }
+    Ok(())
+}
+
+/// Verifies: REQ-PERM-293. Technique: fault-injection. Oracle: mmap(2),
+/// seccomp(2) -- the filter's `SIGSYS`.
+///
+/// The helper taken over by a question maps no new memory it can run: under its
+/// own layers new memory mapped to be read and written runs -- its allocator's
+/// way, as its work maps --, while new memory mapped to be run ends it by
+/// `SIGSYS`. It is handed no file, its channel alone, so that no file of its
+/// own can be mapped: the attack is new memory, which no `noexec` mount stands
+/// before. The control: every layer but the filter, where the kernel lets it.
+/// Memory made runnable after it was mapped is refused by the filter too, but
+/// asked of no kernel until the owner grants `mprotect(2)` its place (mpr-1).
+fn the_filter_lets_the_helper_map_no_memory_it_can_run_and_without_it_the_kernel_does()
+-> Result<(), Failed> {
+    atomos_testkit::runnable::refused("helper", "limits,privileges,access", |layers, word| {
+        run(&[layers, word])
+    })?;
     Ok(())
 }
 

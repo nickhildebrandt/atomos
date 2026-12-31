@@ -32,6 +32,18 @@
 //! -- and answers `clone3`, whose flags no filter can read, as a call the
 //! kernel does not have, so that the C library falls back to `clone`
 //! (decision 0139, as amended for the decode helper by decision 0247).
+//!
+//! **No memory a program can run** (REQ-PERM-293; decision 0139 as amended
+//! 2026-12-30). A list may hold the calls that give memory a protection
+//! ([`PROTECTING`]): `mmap`, `mprotect` and `pkey_mprotect`, whose third
+//! argument is the protection, and `shmat`, whose third holds its flags.
+//! The filter itself lets each run only with a word that makes nothing
+//! runnable -- [`PROTECTIONS`], and for `shmat` none of its flags but
+//! `SHM_RDONLY` -- and ends the process at any other, so that a program
+//! taken over by what it reads maps no page it can run: not one written
+//! and then made runnable, nor a file it holds mapped to be run as it is.
+//! A program may not restrict these calls itself, as it may not `clone`.
+//!
 //! Its answer for any other call depends on nothing but the call's number,
 //! so the kernel decides each allowed call once and caches it.
 //!
@@ -58,6 +70,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
+use atomos_syscall::memory::{Protection, SHM_RDONLY};
 use atomos_syscall::seccomp::{
     AUDIT_ARCH_X86_64, Action, Argument, Half, Instruction, SystemCall, Unknown,
     X32_SYSTEM_CALL_BIT,
@@ -262,6 +275,65 @@ fn commanded(call: SystemCall) -> bool {
     COMMANDED.iter().any(|&(name, _)| name == call.word())
 }
 
+/// The calls that give memory a protection, each with what its third
+/// argument says: the filter of every list that holds one lets it run only
+/// where that argument makes nothing runnable ([`held`]), and no program
+/// restricts one itself (REQ-PERM-293). `mremap` gives none -- a mapping it
+/// moves or grows keeps its own --, nor does `brk`, whose heap is never
+/// runnable, nor `remap_file_pages`, whose protection must be nought and
+/// is the mapping's own.
+pub const PROTECTING: &[(&str, &str)] = &[
+    (
+        "mmap",
+        "the protection of the mapping it makes, of a file it holds or of new memory",
+    ),
+    ("mprotect", "the protection it gives a mapping"),
+    (
+        "pkey_mprotect",
+        "the protection it gives a mapping, beside a key of the processor's protection",
+    ),
+    (
+        "shmat",
+        "the flags it attaches System V shared memory with, runnable with `SHM_EXEC`",
+    ),
+];
+
+/// The protections a confined program's memory may be given by `mmap`,
+/// `mprotect` and `pkey_mprotect`, none of them runnable: none
+/// (`PROT_NONE`), the C library's reservation of a heap or a thread's stack
+/// and their guard pages; read and written (`PROT_READ | PROT_WRITE`), the
+/// allocator's memory and the threads' stacks. They are what every
+/// confined program's trace showed, in a build with debug assertions and as
+/// it ships (measured 2026-12-30 on Linux 6.12 and glibc 2.41; decision
+/// 0139 as amended that day): no program maps a file once confined, so
+/// read alone (`PROT_READ`) is none of them, and ends the process as an
+/// unlisted call does.
+pub const PROTECTIONS: [Protection; 2] = [
+    Protection::empty(),
+    Protection::READ.union(Protection::WRITE),
+];
+
+/// The condition every filter holds `call` to, where it is one of
+/// [`PROTECTING`]: its third argument one of [`PROTECTIONS`] -- for
+/// `shmat`, no flag or `SHM_RDONLY` alone --, read whole, so that a word
+/// with `PROT_EXEC` or `SHM_EXEC`, or with any bit no value here holds,
+/// ends the process.
+#[must_use]
+pub fn held(call: SystemCall) -> Option<Condition> {
+    let values = match call.word() {
+        "mmap" | "mprotect" | "pkey_mprotect" => PROTECTIONS
+            .iter()
+            .map(|protection| u64::from(protection.bits()))
+            .collect(),
+        "shmat" => [0, u64::from(SHM_RDONLY.unsigned_abs())].into(),
+        _ => return None,
+    };
+    Some(Condition {
+        argument: Argument::Third,
+        values,
+    })
+}
+
 /// One call of a list.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Entry {
@@ -283,6 +355,12 @@ pub struct AllowList {
     /// Why its program's list was not made, where it was not
     /// ([`AllowList::made`]): such a list holds no call.
     unmade: Option<String>,
+    /// Whether it is the list of the run a list is traced from
+    /// ([`AllowList::traced_run`]), whose filter holds no call of
+    /// [`PROTECTING`]: the trace sees every protection its helper gives,
+    /// and refuses one the helper's own filter would not let run
+    /// (`trace::Trace::after_confinement`).
+    traced: bool,
 }
 
 /// One argument of a call held to a set of values.
@@ -359,6 +437,10 @@ pub enum Restricted {
     /// `clone`, which the list itself lets run only as a thread is made.
     #[error("clone is restricted by the list itself, to a thread's flags")]
     Clone,
+    /// A call of [`PROTECTING`], which the list itself lets run only with
+    /// a protection that makes nothing runnable.
+    #[error("{0} is restricted by the list itself, to protections that make nothing runnable")]
+    Protecting(SystemCall),
     /// `restart_syscall`, which every filter lets run before it reads a
     /// restriction.
     #[error("restart_syscall runs in every filter, before any restriction is read")]
@@ -481,6 +563,7 @@ impl AllowList {
             restrictions: BTreeMap::new(),
             unrestricted: BTreeMap::new(),
             unmade: None,
+            traced: false,
         }
     }
 
@@ -520,8 +603,10 @@ impl AllowList {
 
     /// The list of the run a helper's list is traced from: every call Linux
     /// 6.12 knows but those no helper may make ([`REFUSED`]), each of
-    /// [`COMMANDED`] said unrestricted, so that its filter ends the helper
-    /// at no call and no command its own list could hold.
+    /// [`COMMANDED`] said unrestricted and each of [`PROTECTING`] not held
+    /// to a protection, so that its filter ends the helper at no call, no
+    /// command and no protection its own list could hold -- and the trace
+    /// says, and refuses, a protection its own filter would not let run.
     #[must_use]
     pub fn traced_run() -> Self {
         let mut list = Self::of(
@@ -538,6 +623,7 @@ impl AllowList {
                 );
             }
         }
+        list.traced = true;
         list
     }
 
@@ -548,9 +634,10 @@ impl AllowList {
     ///
     /// # Errors
     ///
-    /// [`Restricted`]: a call the list does not hold, one restricted twice
-    /// or `clone`, a condition that holds always or never, an argument
-    /// held twice, or more values than a filter's jump passes.
+    /// [`Restricted`]: a call the list does not hold, one restricted
+    /// twice, `clone` or a call of [`PROTECTING`], a condition that holds
+    /// always or never, an argument held twice, or more values than a
+    /// filter's jump passes.
     pub fn restricted(
         mut self,
         restrictions: impl IntoIterator<Item = Restriction>,
@@ -558,6 +645,9 @@ impl AllowList {
         for Restriction { call, conditions } in restrictions {
             if call.number() == CLONE {
                 return Err(Restricted::Clone);
+            }
+            if held(call).is_some() {
+                return Err(Restricted::Protecting(call));
             }
             if call.number() == RESTART_SYSCALL {
                 return Err(Restricted::Always);
@@ -698,19 +788,17 @@ impl AllowList {
     /// word -- and any other `clone`, a process's or one in namespaces of
     /// its own, ends the process; `clone3`, whose flags lie in memory no
     /// filter reads, is answered as unsupported, so that the C library
-    /// makes its thread by `clone`. A restricted call runs only where each
-    /// of its conditions holds, and any other making of it ends the
-    /// process.
+    /// makes its thread by `clone`. A call of [`PROTECTING`] runs only with
+    /// a protection that makes nothing runnable ([`held`]) -- but in the
+    /// run a list is traced from ([`Self::traced_run`]), which sees each
+    /// one --, and a restricted call only where each of its conditions
+    /// holds; any other making of either ends the process.
     #[must_use]
     pub fn filter(&self) -> Vec<Instruction> {
-        let mut numbers: Vec<u32> = self
-            .entries
-            .iter()
-            .map(|entry| entry.call.number())
-            .collect();
-        numbers.sort_unstable();
-        let threads = numbers.contains(&CLONE);
-        numbers.retain(|&number| number != CLONE);
+        let mut calls: Vec<SystemCall> = self.entries.iter().map(|entry| entry.call).collect();
+        calls.sort_unstable_by_key(|call| call.number());
+        let threads = calls.iter().any(|call| call.number() == CLONE);
+        calls.retain(|call| call.number() != CLONE);
         let mut program = vec![
             Instruction::load_architecture(),
             Instruction::jump_if_equal(AUDIT_ARCH_X86_64, 1, 0),
@@ -735,17 +823,22 @@ impl AllowList {
                 Instruction::give(Action::KillProcess),
             ]);
         }
-        for number in numbers {
-            let restriction = self
+        for call in calls {
+            let number = call.number();
+            // `restricted` refuses a restriction of a call the filter holds
+            // itself, so a call has the one or the other, or neither.
+            let held = held(call).filter(|_| !self.traced);
+            let conditions = self
                 .restrictions
-                .iter()
-                .find(|(call, _)| call.number() == number);
-            match restriction {
+                .get(&call)
+                .map(Vec::as_slice)
+                .or(held.as_ref().map(std::slice::from_ref));
+            match conditions {
                 None => {
                     program.push(Instruction::jump_if_equal(number, 0, 1));
                     program.push(Instruction::give(Action::Allow));
                 }
-                Some((_, conditions)) => {
+                Some(conditions) => {
                     let checked = restricted_program(conditions);
                     // `restricted` refused every restriction longer than a
                     // jump passes.
@@ -855,13 +948,17 @@ impl fmt::Display for AllowList {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeSet;
+
+    use atomos_syscall::memory::{Protection, SHM_EXEC, SHM_RDONLY};
     use atomos_syscall::seccomp::{
         AUDIT_ARCH_X86_64, Action, Argument, Half, Instruction, SystemCall, X32_SYSTEM_CALL_BIT,
     };
-    use proptest::prelude::{any, prop, proptest};
+    use proptest::prelude::{any, prop, prop_oneof, proptest};
 
     use super::{
-        AllowList, COMMANDED, Comparison, Condition, Entry, Error, Restricted, Restriction,
+        AllowList, COMMANDED, Comparison, Condition, Entry, Error, PROTECTING, PROTECTIONS,
+        Restricted, Restriction, held,
     };
 
     /// The call of a name the kernel knows.
@@ -1533,5 +1630,218 @@ io_uring_setup  # a faster read
             );
         }
         assert!(AllowList::unlike("no-such-call\n", &trace).is_err());
+    }
+
+    /// The protection words a property draws from beside any word at all:
+    /// the two the filter lets run, each with `PROT_EXEC` beside it, read
+    /// alone and with execution, `PROT_WRITE` alone and with execution,
+    /// and words with bits no protection here has -- `PROT_SEM`,
+    /// `PROT_GROWSDOWN`, a high half.
+    const WORDS: [u64; 12] = [
+        0,
+        1,
+        3,
+        4,
+        5,
+        7,
+        2,
+        6,
+        0x8,
+        0x0100_0001,
+        (1 << 32) | 3,
+        u64::MAX,
+    ];
+
+    /// Verifies: REQ-PERM-293. Technique: partition, boundary. Oracle:
+    /// mmap(2) and mprotect(2) -- `PROT_READ` 1, `PROT_WRITE` 2,
+    /// `PROT_EXEC` 4 --, shmop(2) -- `SHM_RDONLY` 010000, `SHM_EXEC`
+    /// 0100000 --, the answers seccomp(2)'s.
+    ///
+    /// A list that holds the calls that give memory a protection lets
+    /// each run only with a word its programs were measured to give: no
+    /// protection, read and write; any word with `PROT_EXEC`, read alone,
+    /// `PROT_WRITE` alone, a bit no protection has or anything in its high
+    /// half ends the process. `shmat` runs with no flag or
+    /// `SHM_RDONLY` alone, and `SHM_EXEC` ends it. The rule is the list's
+    /// own: a list that restricts other calls holds it too, and a call
+    /// the list does not hold ends the process whatever its word. The run
+    /// a list is traced from alone lets every word run, so that its trace
+    /// sees what a helper gives.
+    #[test]
+    fn the_filter_lets_memory_be_given_only_a_protection_that_makes_nothing_runnable() {
+        let list = AllowList::read("mmap\nmprotect\npkey_mprotect\nshmat\nsendmsg\nread\n")
+            .expect("a list")
+            .restricted([Restriction {
+                call: call("sendmsg"),
+                conditions: vec![condition(Argument::First, &[3])],
+            }])
+            .expect("restricted");
+        let program = list.filter();
+        let allow = returned(Action::Allow);
+        let kill = returned(Action::KillProcess);
+        for name in ["mmap", "mprotect", "pkey_mprotect"] {
+            let number = call(name).number();
+            for (word, answer) in [
+                (0, allow),
+                (3, allow),
+                (1, kill),
+                (4, kill),
+                (5, kill),
+                (7, kill),
+                (2, kill),
+                (6, kill),
+                (0x0100_0001, kill),
+                ((1 << 32) | 3, kill),
+                (u64::MAX, kill),
+            ] {
+                assert_eq!(
+                    answered(&program, number, [0x7f00_0000_0000, 4096, word, 2, 5, 0]),
+                    answer,
+                    "{name} {word:#x}"
+                );
+            }
+        }
+        let shmat = call("shmat").number();
+        let (read_only, runnable) = (
+            u64::from(SHM_RDONLY.unsigned_abs()),
+            u64::from(SHM_EXEC.unsigned_abs()),
+        );
+        for (flags, answer) in [
+            (0, allow),
+            (read_only, allow),
+            (runnable, kill),
+            (runnable | read_only, kill),
+            (0o20000, kill),
+        ] {
+            assert_eq!(
+                answered(&program, shmat, [7, 0, flags, 0, 0, 0]),
+                answer,
+                "shmat {flags:#o}"
+            );
+        }
+        assert_eq!(
+            answered(&program, call("sendmsg").number(), [4, 0, 0, 0, 0, 0]),
+            kill
+        );
+        assert_eq!(
+            answered(&program, call("read").number(), [5, 0, 7, 0, 0, 0]),
+            allow
+        );
+        let unlisted = AllowList::read("read\n").expect("a list").filter();
+        assert_eq!(
+            answered(&unlisted, call("mmap").number(), [0, 4096, 3, 2, 5, 0]),
+            kill
+        );
+        // The run a list is traced from lets each protection run, so that
+        // its trace sees it; a list read from a file never does.
+        let traced = AllowList::traced_run().filter();
+        for name in ["mmap", "mprotect", "pkey_mprotect", "shmat"] {
+            assert_eq!(
+                answered(&traced, call(name).number(), [0, 4096, 7, 2, 5, 0]),
+                allow,
+                "{name} traced"
+            );
+        }
+    }
+
+    /// Verifies: REQ-PERM-293, REQ-PERM-186. Technique: decision table.
+    /// Oracle: specification -- the filter holds these calls itself.
+    ///
+    /// Each call that gives memory a protection is named, held by the
+    /// filter to its third argument, and refused a restriction of its
+    /// program's, as `clone` is; none may be said unrestricted; no
+    /// protection the filter lets run makes a page runnable; a call that
+    /// gives none is held to nothing.
+    #[test]
+    fn the_calls_that_give_memory_a_protection_are_the_filter_s_to_hold() {
+        // The calls the filter holds are those named, and no other.
+        let holding: BTreeSet<&str> = (0..=u32::from(u16::MAX))
+            .filter_map(SystemCall::from_number)
+            .filter(|&drawn| held(drawn).is_some())
+            .map(SystemCall::word)
+            .collect();
+        assert_eq!(
+            holding,
+            PROTECTING
+                .iter()
+                .map(|&(name, _)| name)
+                .collect::<BTreeSet<_>>()
+        );
+        for &(name, what) in PROTECTING {
+            let protecting = call(name);
+            let condition = held(protecting).expect("held");
+            assert_eq!(condition.argument, Argument::Third, "{name}: {what}");
+            assert!(
+                condition
+                    .values
+                    .iter()
+                    .all(|&word| word & u64::from(Protection::EXEC.bits()) == 0
+                        && word & u64::from(SHM_EXEC.unsigned_abs()) == 0),
+                "{name}"
+            );
+            let list = AllowList::read(name).expect("a list");
+            assert_eq!(
+                list.clone().restricted([Restriction {
+                    call: protecting,
+                    conditions: vec![condition.clone()],
+                }]),
+                Err(Restricted::Protecting(protecting))
+            );
+            assert_eq!(
+                list.unrestricted(protecting, "a reason").map(drop),
+                Err(Restricted::Uncommanded(protecting))
+            );
+        }
+        assert!(
+            PROTECTIONS
+                .iter()
+                .all(|protection| !protection.contains(Protection::EXEC))
+        );
+        for name in ["mremap", "munmap", "brk", "madvise", "read"] {
+            assert_eq!(held(call(name)), None, "{name}");
+        }
+        assert_eq!(
+            Restricted::Protecting(call("mmap")).to_string(),
+            "mmap is restricted by the list itself, to protections that make nothing runnable"
+        );
+    }
+
+    proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Verifies: REQ-PERM-293. Technique: property. Oracle:
+        /// specification.
+        ///
+        /// Whatever else a list holds, its filter answers a call that gives
+        /// memory a protection -- a word drawn from the edges of the rule or
+        /// any word at all -- as the rule says: where the list holds it,
+        /// it runs exactly with a word of [`PROTECTIONS`] -- never one with
+        /// `PROT_EXEC` --, and where it does not, never.
+        #[test]
+        fn every_list_s_filter_lets_no_protection_make_memory_runnable(
+            picked in prop::collection::vec(0..375_usize, 0..40),
+            which in 0..3_usize,
+            word in prop_oneof![prop::sample::select(WORDS.to_vec()), any::<u64>()],
+            listed in any::<bool>(),
+        ) {
+            let protecting = call(["mmap", "mprotect", "pkey_mprotect"][which]);
+            let mut entries: Vec<Entry> = picked
+                .into_iter()
+                .filter_map(|index| SystemCall::from_number(u32::try_from(index).ok()?))
+                .filter(|&drawn| super::why_refused(drawn).is_none() && drawn != protecting)
+                .map(|drawn| Entry { call: drawn, reason: None })
+                .collect();
+            if listed {
+                entries.push(Entry { call: protecting, reason: None });
+            }
+            let program = AllowList::of(entries).filter();
+            let runs = listed
+                && PROTECTIONS.iter().any(|protection| u64::from(protection.bits()) == word);
+            proptest::prop_assert!(!runs || word & u64::from(Protection::EXEC.bits()) == 0);
+            let answer = returned(if runs { Action::Allow } else { Action::KillProcess });
+            proptest::prop_assert_eq!(
+                answered(&program, protecting.number(), [0, 4096, word, 0x22, u64::MAX, 0]),
+                answer
+            );
+        }
     }
 }
