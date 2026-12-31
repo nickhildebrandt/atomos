@@ -876,7 +876,24 @@ departs from upstream.
    modification time only its loader keeps, so it would refuse a changed
    file the loader read and pass one read in an encoding a person chose.
    GtkSourceView's saver refuses by default, and Kate asks first ("Possible
-   Data Loss"); upstream passes the flag on every save.
+   Data Loss"); upstream passes the flag on every save. A write of the
+   document's own file that fails part way -- a full disk, where GIO writes
+   in place: a file reached through a symbolic link, with a second hard
+   link, or in a folder the person may not write in -- leaves the file cut
+   by the editor itself, not by another program: the document keeps the
+   stamp the file then has, where its device and inode are still those it
+   wrote into or the write made it anew (a file gone since), so that the
+   next Save writes the whole text and the bar offers no Discard Changes
+   and Reload, which would read the cut file over the person's text
+   (`Document::failed_on_own_file`; clarity round 68, V68-2; M22.785). A
+   change another program makes after it is told and refused as any; a
+   write refused before it began -- the administrator's password cancelled
+   -- takes no stamp, so that a change made while the password was asked
+   stays refused. A failed Save As to another name of the same file -- its
+   second hard link, or the target of a symbolic link -- is told by path as
+   no write of the document's own (clarity round 68, N68-1), so that a cut
+   it leaves is still taken for another program's, as before the port's
+   mend; a rare case, named in M22.785's Left.
 8. **F** a draft write pauses the change watch and clears its state, so the
    banner vanishes. Port: draft writes do not touch the watch
    (`Document::write_draft_once`).

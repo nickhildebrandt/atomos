@@ -36,6 +36,13 @@ version = "51.0"
 harness = false
 name = "window"
 
+# Saves onto a full disk: a small tmpfs of the test's own, mounted by its
+# `main` in a user and a mount namespace entered before the harness starts
+# a thread.
+[[test]]
+harness = false
+name = "full_disk"
+
 # Printing where the print portal cannot be reached: a process of its own,
 # with GTK told to use portals and no session bus (the harness's).
 [[test]]
