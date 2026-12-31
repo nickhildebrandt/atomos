@@ -14,6 +14,15 @@
 //! known in every machine's file (decision 0282). What is checked, planned and
 //! built is that, so there is nothing left to look up anywhere behind it.
 //!
+//! **A command runs only for a build** (R139-7): a reading runs a
+//! variable's command only where the command that reads holds the build's
+//! grant -- `atomos build`, `test`, `install`, `publish` ([`located_with`],
+//! made by `crate::build::granted`). Every other reading -- `validate`,
+//! `diff`, `doc`, every verb that reads a project to show or to change it --
+//! runs none ([`NOT_RUNNING`]): the variable is filled with its stand-in and
+//! said as a command's value not run here, and a refusal at a place the
+//! stand-in stands waits for the build ([`Waits`]), said, never silent.
+//!
 //! **Once for the command** (decision 0016): a command reads its project
 //! into one [`Resolution`], and every machine it is about carries that one
 //! ([`Place::Machine`]). The project's file is read and its variables
@@ -25,19 +34,25 @@
 //! read once, not once for each of them.
 
 mod one;
+mod waits;
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use anyhow::{Context as _, Error};
+use atomos_config::error::Location;
 use atomos_config::inputs;
+use atomos_config::substitution::Standing;
 use atomos_config::warnings::{Said, Warning};
 use atomos_cryptography::policy::keys::KeyKind;
+use atomos_engine::variables::{Commands, StandIn};
 use atomos_output::{Output, Route, Summary};
 
 use self::one::Unfilled;
+use self::waits::{not_run, standing_at, standing_in, waited};
 
+pub(crate) use self::waits::{Waiting, Waits, said_waiting, unkept, waiting};
 pub(crate) use one::{Beside, Elsewhere};
 
 /// The four steps of reading a configuration, put on a route before they run.
@@ -160,6 +175,26 @@ impl Place {
         }
     }
 
+    /// Whether a value of any file of its project is a command's not run
+    /// (R139-7): what a machine is told of the others may hold another's
+    /// stand-in. A file of its own, no project's, holds none of another's.
+    pub(crate) fn waiting(&self) -> bool {
+        matches!(self, Self::Machine { project, .. } if project.waiting())
+    }
+
+    /// `error`, a refusal of what was read of the machine, its refusals at
+    /// a value not run of a file of its project waiting for the build
+    /// ([`Waits`]): what is refused past the reading -- by its binding, a
+    /// module, what the build would gather -- waits as what the reading
+    /// refuses does. Of a place that is not [`waiting`](Self::waiting), as
+    /// it is.
+    pub(crate) fn waited(&self, error: Error) -> Error {
+        match self {
+            Self::Machine { project, .. } if project.waiting() => project.waited(error),
+            _ => error,
+        }
+    }
+
     /// Its project's file, where it is a machine of one: what the tests the
     /// project writes of it name their files' sources relative to.
     pub(crate) fn project(&self) -> Option<&Path> {
@@ -256,6 +291,21 @@ pub(crate) fn places(named: Option<&Path>) -> Result<Vec<Place>, Error> {
     located(named).map(|located| located.places)
 }
 
+/// [`places`], each read as `commands` says: a command that builds an
+/// image runs what its variables name, with the build's grant.
+///
+/// # Errors
+///
+/// As [`located`].
+pub(crate) fn places_with(named: Option<&Path>, commands: Commands) -> Result<Vec<Place>, Error> {
+    located_with(named, commands).map(|located| located.places)
+}
+
+/// What a reading that builds no image does with a variable's command:
+/// runs none, and puts in its stand-in (R139-7). Every verb reads so but
+/// those the build's grant is given to (`crate::build::granted`).
+pub(crate) const NOT_RUNNING: Commands = Commands::NotRun(StandIn::First);
+
 /// What [`located`] found.
 pub(crate) struct Located {
     /// What is kept beside -- the vault, the keys: the project's file, or
@@ -325,24 +375,41 @@ impl Located {
 /// does not read, or that lists an administrator's key past the days it
 /// renews itself on.
 pub(crate) fn located(named: Option<&Path>) -> Result<Located, Error> {
+    located_with(named, NOT_RUNNING)
+}
+
+/// [`located`], every file of the project resolved as `commands` says --
+/// for a command that builds an image, every variable's command run, with
+/// the build's grant (R139-7).
+///
+/// # Errors
+///
+/// As [`located`].
+pub(crate) fn located_with(named: Option<&Path>, commands: Commands) -> Result<Located, Error> {
     match what_was_given(named)? {
         Given::Alone(place) => Ok(Located::alone(place)),
-        Given::Project(project, only) => of_the_project(&project, only, reminded),
+        Given::Project(project, only) => of_the_project(&project, only, reminded, commands),
     }
 }
 
 /// [`located`] of a project that is compared and never built -- the
 /// baseline `atomos diff` holds a project to -- with nothing to say of its
 /// administrators' keys: their days are the project's as it is now, and a
-/// key since renewed or retired is no reason to refuse its past.
+/// key since renewed or retired is no reason to refuse its past. Its
+/// commands run none, each variable's stand-in of the form `stand_in`.
 ///
 /// # Errors
 ///
 /// As [`located`], but for its administrators' keys.
-pub(crate) fn located_without_reminders(named: &Path) -> Result<Located, Error> {
+pub(crate) fn located_without_reminders(named: &Path, stand_in: StandIn) -> Result<Located, Error> {
     match what_was_given(Some(named))? {
         Given::Alone(place) => Ok(Located::alone(place)),
-        Given::Project(project, only) => of_the_project(&project, only, |_, _, _| Ok(Vec::new())),
+        Given::Project(project, only) => of_the_project(
+            &project,
+            only,
+            |_, _, _| Ok(Vec::new()),
+            Commands::NotRun(stand_in),
+        ),
     }
 }
 
@@ -359,6 +426,7 @@ pub(crate) fn located_without_reminders(named: &Path) -> Result<Located, Error> 
 pub(crate) fn located_from(
     named: Option<&Path>,
     variables: Vec<atomos_engine::manifest::Variable>,
+    commands: Commands,
 ) -> Result<Located, Error> {
     let (project, only) = match what_was_given(named)? {
         Given::Project(project, only) => (project, only),
@@ -368,18 +436,74 @@ pub(crate) fn located_from(
             image.file().display()
         ),
     };
-    let taken = Taken {
+    Taken {
         project: project.clone(),
         variables,
-    };
-    anyhow::ensure!(TAKEN.set(taken).is_ok(), ONE_RECORD);
-    of_the_project(&project, only, reminded)
+        whole: true,
+    }
+    .kept()?;
+    of_the_project(&project, only, reminded, commands)
+}
+
+/// The file `named` names where it is no machine of a project -- an image,
+/// built already, which [`located`] takes as it is -- none where it names a
+/// project or its machines: what a command of a project's machine refuses
+/// in its own words before it reads anything of it.
+///
+/// # Errors
+///
+/// As [`located`], what is named is no project's and nothing to take alone.
+pub(crate) fn alone_given(named: Option<&Path>) -> Result<Option<PathBuf>, Error> {
+    Ok(match what_was_given(named)? {
+        Given::Alone(place) => Some(place.file().to_owned()),
+        Given::Project(..) => None,
+    })
+}
+
+/// Whether a variable of any file of the project whose file is `project`
+/// is a command's, read as every command but the build's reads it
+/// ([`NOT_RUNNING`]): what a raise of its lock list takes from a record of
+/// its builds, and looks for a record for (D-20261230-0800). A file a value
+/// not run is refused in waits for the build, which only a command's value
+/// does.
+///
+/// # Errors
+///
+/// The project's file does not read, or a variable of it that is no
+/// command's cannot be filled.
+pub(crate) fn commanded(project: &Path) -> Result<bool, Error> {
+    match resolution(project) {
+        Ok(resolution) => Ok(resolution.waiting()),
+        Err(error) if error.is::<Waits>() => Ok(true),
+        Err(error) => Err(error),
+    }
+}
+
+/// For a raise of the lock list of the project whose file is `project`
+/// (D-20261230-0800): every file of it resolved from here on takes a
+/// command's value as the record's `variables` name it, its command not
+/// run, and reads every other variable as it is now
+/// ([`atomos_engine::variables::Taking::Commands`]).
+///
+/// # Errors
+///
+/// A second record in one invocation.
+pub(crate) fn taking_commands(
+    project: &Path,
+    variables: Vec<atomos_engine::manifest::Variable>,
+) -> Result<(), Error> {
+    Taken {
+        project: project.to_owned(),
+        variables,
+        whole: false,
+    }
+    .kept()
 }
 
 /// Said where one invocation would take a second record: `--from-record`
 /// names one, and a build from it is one machine's.
-const ONE_RECORD: &str =
-    "a build from a record takes one record, and this invocation has taken one already";
+const ONE_RECORD: &str = "a build from a record takes one record of its project, and this \
+                          invocation has taken another already";
 
 /// What a command was given, before any file of it is read: a file that is
 /// no project's machine, or a project and which of its machines.
@@ -441,13 +565,15 @@ fn what_was_given(named: Option<&Path>) -> Result<Given, Error> {
 }
 
 /// [`located`], of the project whose file is `project` and its machines
-/// `only` names, what is to be said of its keys `reminded`.
+/// `only` names, what is to be said of its keys `reminded`, its files
+/// resolved as `commands` says.
 fn of_the_project(
     project: &Path,
     only: Only,
     reminded: impl Fn(&Path, &str, &atomos_config::project::Project) -> Result<Vec<Warning>, Error>,
+    commands: Commands,
 ) -> Result<Located, Error> {
-    let resolution = resolution(project)?;
+    let resolution = resolution_with(project, commands)?;
     let (display, read) = (&resolution.display, &resolution.project);
     let reminders = reminded(project, display, read)?;
     let machines: Vec<Place> = read
@@ -625,12 +751,13 @@ pub(crate) fn project_cache(place: &Place) -> Option<(atomos_cache::roots::Proje
 }
 
 /// A project's file read with its variables resolved and put in (§14b,
-/// decision 0282): the project, and its variables as they were filled.
+/// decision 0282): the project, and its variables as they were filled --
+/// a command's not run ([`NOT_RUNNING`]).
 ///
 /// # Errors
 ///
 /// The file does not read, a variable cannot be filled, or a `${name}` in it
-/// is refused.
+/// is refused -- one at a value not run waits ([`Waits`]).
 pub(crate) fn project_read(
     path: &Path,
     display: &str,
@@ -642,19 +769,46 @@ pub(crate) fn project_read(
     ),
     Error,
 > {
+    project_read_with(path, display, source, NOT_RUNNING)
+        .map(|(read, resolved, _)| (read, resolved))
+}
+
+/// [`project_read`], its variables resolved as `commands` says, and
+/// where in it the values not run stand.
+fn project_read_with(
+    path: &Path,
+    display: &str,
+    source: &str,
+    commands: Commands,
+) -> Result<
+    (
+        atomos_config::project::Project,
+        atomos_engine::variables::Resolved,
+        Vec<Standing>,
+    ),
+    Error,
+> {
     as_read(display, source);
     let resolved = resolved(
         path,
         display,
         source,
         Some((path, atomos_config::project::FILE)),
+        commands,
     )?;
+    let standing = standing_in(display, source, &not_run(&resolved))?;
     let scope = atomos_config::substitution::Scope {
         own: Some(&resolved.values),
         project: None,
     };
-    let read = atomos_config::project::read_with(display, source, &scope)?;
-    Ok((read, resolved))
+    let read = atomos_config::project::read_with(display, source, &scope).map_err(|refused| {
+        waited(refused.into(), &|file, at| {
+            (file == display)
+                .then(|| standing_at(&standing, at))
+                .flatten()
+        })
+    })?;
+    Ok((read, resolved, standing))
 }
 
 /// A project as one command reads it (§14b, decision 0016): its file read
@@ -681,6 +835,11 @@ pub(crate) struct Resolution {
     project: atomos_config::project::Project,
     /// The project's variables, filled.
     variables: atomos_engine::variables::Resolved,
+    /// Where in the project's file a value not run stands.
+    standing: Vec<Standing>,
+    /// What its every file's resolution does with a variable's command:
+    /// runs it, for a command that builds an image, or runs none.
+    commands: Commands,
     /// Every machine's file, read and its variables resolved.
     written: OnceLock<Written>,
     /// Every machine, assembled.
@@ -733,6 +892,8 @@ struct MachineFile {
     /// The variable of its own that could not be filled, where one could
     /// not.
     unfilled: Option<Unfilled>,
+    /// Where in it a value not run stands -- its own or its project's.
+    standing: Vec<Standing>,
 }
 
 /// Every machine of a project, assembled.
@@ -776,9 +937,18 @@ pub(crate) struct Machine {
 /// The file does not read, a variable cannot be filled, or a `${name}` in
 /// it is refused.
 pub(crate) fn resolution(project: &Path) -> Result<Arc<Resolution>, Error> {
+    resolution_with(project, NOT_RUNNING)
+}
+
+/// [`resolution`], every file of the project resolved as `commands` says.
+///
+/// # Errors
+///
+/// As [`resolution`].
+fn resolution_with(project: &Path, commands: Commands) -> Result<Arc<Resolution>, Error> {
     let display = project.display().to_string();
     let source = hand_written(project)?;
-    let (mut read, variables) = project_read(project, &display, &source)?;
+    let (mut read, variables, standing) = project_read_with(project, &display, &source, commands)?;
     // The generation of each secret its workloads project, as the vault
     // beside it says it in the clear (roadmap M5.37). A vault that does
     // not read leaves none: the project reads without it, and the vault
@@ -792,6 +962,8 @@ pub(crate) fn resolution(project: &Path) -> Result<Arc<Resolution>, Error> {
         source,
         project: read,
         variables,
+        standing,
+        commands,
         written: OnceLock::new(),
         assembled: OnceLock::new(),
         met: Mutex::new(false),
@@ -834,6 +1006,8 @@ pub(crate) fn machine_at(project: &Path, name: &str, file: &Path) -> Place {
             source: String::new(),
             project: read,
             variables: atomos_engine::variables::Resolved::default(),
+            standing: Vec::new(),
+            commands: NOT_RUNNING,
             written: OnceLock::new(),
             assembled: OnceLock::new(),
             met: Mutex::new(false),
@@ -928,17 +1102,33 @@ impl Resolution {
                 // is read -- but in a build from a record, which holds every
                 // file of the project to it, where any difference stops the
                 // reading here.
-                let (variables, unfilled) =
-                    match resolved(&file, &display, &source, Some((&self.file, &named))) {
-                        Ok(variables) => (Some(variables), None),
-                        Err(refused) if refused.is::<atomos_config::error::Error>() => (None, None),
-                        Err(refused) => {
-                            let unresolved =
-                                refused.downcast::<atomos_engine::variables::Unresolved>()?;
-                            anyhow::ensure!(TAKEN.get().is_none(), unresolved);
-                            (None, Some(Unfilled::of(&unresolved)))
-                        }
-                    };
+                let (variables, unfilled) = match resolved(
+                    &file,
+                    &display,
+                    &source,
+                    Some((&self.file, &named)),
+                    self.commands,
+                ) {
+                    Ok(variables) => (Some(variables), None),
+                    Err(refused) if refused.is::<atomos_config::error::Error>() => (None, None),
+                    Err(refused) => {
+                        let unresolved =
+                            refused.downcast::<atomos_engine::variables::Unresolved>()?;
+                        anyhow::ensure!(!Taken::any_of(&self.file), unresolved);
+                        (None, Some(Unfilled::of(&unresolved)))
+                    }
+                };
+                // Its own values not run, and its project's, which it
+                // knows (T4) -- none of a file refused before a value is
+                // put into it.
+                let standing = match &variables {
+                    Some(variables) => {
+                        let mut not_run_here = not_run(variables);
+                        not_run_here.extend(not_run(&self.variables));
+                        standing_in(&display, &source, &not_run_here)?
+                    }
+                    None => Vec::new(),
+                };
                 of_entry.push(files.len());
                 files.push(MachineFile {
                     file: named,
@@ -946,6 +1136,7 @@ impl Resolution {
                     source,
                     variables,
                     unfilled,
+                    standing,
                 });
             }
             Ok(Written { files, of_entry })
@@ -970,7 +1161,8 @@ impl Resolution {
                 .map(|(_, _, machine)| machine.used.clone())
                 .collect();
             let assembled =
-                atomos_config::project::assemble_every(&self.project, &self.display, read)?;
+                atomos_config::project::assemble_every(&self.project, &self.display, read)
+                    .map_err(|refused| self.waited(refused.into()))?;
             let machines: Vec<Machine> = assembled
                 .into_iter()
                 .zip(&written.of_entry)
@@ -1060,18 +1252,48 @@ impl Resolution {
     ///
     /// As [`Resolution::written`].
     fn recorded(&self) -> Result<Vec<atomos_engine::manifest::Variable>, Error> {
-        let project =
-            self.variables.how.iter().map(|filled| {
-                atomos_engine::variables::written(atomos_config::project::FILE, filled)
-            });
+        let project = self.variables.how.iter().filter_map(|filled| {
+            atomos_engine::variables::written(atomos_config::project::FILE, filled)
+        });
         let machines = self.written()?.files.iter().flat_map(|written| {
             written
                 .variables
                 .iter()
                 .flat_map(|variables| &variables.how)
-                .map(|filled| atomos_engine::variables::written(&written.file, filled))
+                .filter_map(|filled| atomos_engine::variables::written(&written.file, filled))
         });
         Ok(project.chain(machines).collect())
+    }
+
+    /// Whether a value of any of its files is a command's not run: the
+    /// project's own, or a machine's file's that is read.
+    fn waiting(&self) -> bool {
+        let not_run = |filled: &atomos_engine::variables::Filled| {
+            filled.had == atomos_engine::variables::Had::NotRun
+        };
+        self.variables.how.iter().any(not_run)
+            || self.written().is_ok_and(|written| {
+                written
+                    .files
+                    .iter()
+                    .flat_map(|file| &file.variables)
+                    .any(|variables| variables.how.iter().any(not_run))
+            })
+    }
+
+    /// The variables not run whose values stand at `at` of the file the
+    /// commands name `file`, where one of the project's files is that and
+    /// one stands there.
+    fn standing(&self, file: &str, at: Location) -> Option<Vec<String>> {
+        if file == self.display {
+            return standing_at(&self.standing, at);
+        }
+        self.written
+            .get()?
+            .files
+            .iter()
+            .find(|written| written.display == file)
+            .and_then(|written| standing_at(&written.standing, at))
     }
 
     /// Every machine's file of the project, each read with its own variables
@@ -1107,9 +1329,25 @@ impl Resolution {
             }
         }
         if let Some(refused) = atomos_config::error::Error::every(refused) {
-            return Err(refused.into());
+            return Err(self.waited(refused.into()));
         }
         Ok(read)
+    }
+
+    /// `error`, a refusal at a value not run of any file of the project
+    /// waiting for the build ([`waited`]).
+    fn waited(&self, error: Error) -> Error {
+        waited(error, &|file, at| self.standing(file, at))
+    }
+
+    /// `refused`, a refusal of one of the project's files, its refusals at
+    /// a value not run taken out to wait for the build ([`waited`]): what is
+    /// left of it, where anything is.
+    fn standing_left(
+        &self,
+        refused: atomos_config::error::Error,
+    ) -> Option<atomos_config::error::Error> {
+        self.waited(refused.into()).downcast().ok()
     }
 }
 
@@ -1178,6 +1416,13 @@ fn unread(
 /// provides a network, and so holds no workload's data, is the file's to
 /// say.
 ///
+/// What reads the project's own file alone -- each workload's dashboards
+/// and security documents -- is checked whatever its machines' files hold,
+/// a refusal at a value not run waiting for the build as the reading's do;
+/// what reads the machines' files too -- the workloads' findings and their
+/// observation plan -- is made by no command where one of those files
+/// waits for the build ([`Platform::unmade`]).
+///
 /// # Errors
 ///
 /// A machine's file that does not read; a workload's placement on a
@@ -1185,6 +1430,64 @@ fn unread(
 /// not read or that its check refuses; two workloads of one name observed
 /// apart.
 pub(crate) fn platform(project: &Resolution) -> Result<Platform, Error> {
+    // Each workload's people's dashboards of the project's own file, read
+    // and checked beside it as a machine's services' are beside its file
+    // (decision 0278 section 7).
+    let domain = project
+        .project
+        .domain
+        .as_ref()
+        .map(|domain| domain.value.as_str());
+    let base = project.file.parent().unwrap_or_else(|| Path::new("."));
+    for observed in atomos_config::observation::Observed::workloads(
+        &project.display,
+        &project.project.workloads,
+    ) {
+        on_its_own(
+            project,
+            atomos_config::observation::dashboards::read(&observed, "workloads", base, domain),
+        )?;
+    }
+    // Each workload's security documents, held to the digest its image is
+    // pinned by (decision 0281, R3), read beside the project's file.
+    for workload in &project.project.workloads {
+        on_its_own(
+            project,
+            atomos_config::inputs::workload_documents(&project.display, base, workload),
+        )?;
+    }
+    match of_the_machines(project).map_err(|error| project.waited(error)) {
+        Err(error) if error.is::<Waits>() => Ok(Platform {
+            unmade: true,
+            ..Platform::default()
+        }),
+        made => made,
+    }
+}
+
+/// A check of the project's own file, `checked`, made on its own: a
+/// refusal at a value not run waits for the build, and the checks after it
+/// are made ([`went_on`]).
+///
+/// # Errors
+///
+/// `checked`'s refusal, where any of it stands.
+fn on_its_own<T>(
+    project: &Resolution,
+    checked: Result<T, atomos_config::error::Error>,
+) -> Result<(), Error> {
+    checked
+        .map(|_| ())
+        .or_else(|error| went_on(project.waited(error.into())))
+}
+
+/// What [`platform`] reads of the machines' files too: the workloads'
+/// findings and their observation plan.
+///
+/// # Errors
+///
+/// As [`platform`]: a refusal at a value not run among them, unparted.
+fn of_the_machines(project: &Resolution) -> Result<Platform, Error> {
     let files = project.image_files()?;
     let read: Vec<(
         &atomos_config::project::Entry,
@@ -1205,26 +1508,6 @@ pub(crate) fn platform(project: &Resolution) -> Result<Platform, Error> {
         .collect();
     let sizes = atomos_config::workload::shown::sizes(&shown.asked, &members);
     shown.said.extend(sizes);
-    // Each workload's people's dashboards of the project's own file, read
-    // and checked beside it as a machine's services' are beside its file
-    // (decision 0278 section 7).
-    let domain = project
-        .project
-        .domain
-        .as_ref()
-        .map(|domain| domain.value.as_str());
-    let base = project.file.parent().unwrap_or_else(|| Path::new("."));
-    for observed in atomos_config::observation::Observed::workloads(
-        &project.display,
-        &project.project.workloads,
-    ) {
-        atomos_config::observation::dashboards::read(&observed, "workloads", base, domain)?;
-    }
-    // Each workload's security documents, held to the digest its image is
-    // pinned by (decision 0281, R3), read beside the project's file.
-    for workload in &project.project.workloads {
-        atomos_config::inputs::workload_documents(&project.display, base, workload)?;
-    }
     let observation =
         atomos_config::observation::of_project(&project.project, &project.display, &read)?.map(
             |plans| {
@@ -1234,7 +1517,11 @@ pub(crate) fn platform(project: &Resolution) -> Result<Platform, Error> {
                     .collect()
             },
         );
-    Ok(Platform { shown, observation })
+    Ok(Platform {
+        shown,
+        observation,
+        unmade: false,
+    })
 }
 
 /// What `validate` says of the project's own lines, once, after its
@@ -1246,6 +1533,10 @@ pub(crate) struct Platform {
     /// Every workload's observation plan (roadmap M5.167): none where the
     /// project names no domain.
     pub(crate) observation: Option<Vec<atomos_config::observation::Said>>,
+    /// Whether the workloads' findings and their observation plan were made
+    /// by no command: a machine's file, or what they read of it, waits for
+    /// the build (R139-7), and `atomos build` makes neither.
+    pub(crate) unmade: bool,
 }
 
 /// The entries of the project's vault `vault` that no machine of the project
@@ -1273,13 +1564,26 @@ fn named_by_its_file(file: &Path) -> String {
 
 /// Read a configuration, resolve it, and check it, as steps on `route` --
 /// in a build from a record, its variables and those of every file of its
-/// project as the record names them ([`located_from`]).
+/// project as the record names them ([`located_from`]). A command a
+/// variable names is not run ([`NOT_RUNNING`]).
 ///
 /// Answers the configuration as the commands name it, and what was read.
 pub(crate) fn checked(
     place: &Place,
     route: &Route,
     reading: &Reading,
+) -> Result<(String, Read), Error> {
+    checked_with(place, route, reading, NOT_RUNNING)
+}
+
+/// [`checked`], a file of no project's resolved as `commands` says, and a
+/// machine of a project as its project was ([`located_with`]): for a
+/// build, `commands` its grant.
+pub(crate) fn checked_with(
+    place: &Place,
+    route: &Route,
+    reading: &Reading,
+    commands: Commands,
 ) -> Result<(String, Read), Error> {
     let path = place.file();
     let display = path.display().to_string();
@@ -1289,7 +1593,7 @@ pub(crate) fn checked(
     let read = route.run(reading.read, || match place {
         Place::File(_) => {
             let source = hand_written(path)?;
-            let variables = resolved(path, &display, &source, None)?;
+            let variables = resolved(path, &display, &source, None, commands)?;
             Ok(Gathered::Alone(source, variables))
         }
         // The project's machines' files, read and resolved by the first
@@ -1321,7 +1625,8 @@ pub(crate) fn checked(
                 // Judged of the project's machine, whose claims the command
                 // derives once whoever asks first -- its copies share them
                 // -- and taken as it is.
-                sound(&display, &asked.machine.config)?;
+                sound(&display, &asked.machine.config)
+                    .or_else(|error| went_on(place.waited(error)))?;
                 (
                     asked.machine.config,
                     Some(asked.referred),
@@ -1340,7 +1645,7 @@ pub(crate) fn checked(
                             project: None,
                         },
                     )?);
-                sound(&display, &config)?;
+                sound(&display, &config).or_else(|error| went_on(place.waited(error)))?;
                 (config, None, variables.how.clone(), Vec::new())
             }
         };
@@ -1348,6 +1653,7 @@ pub(crate) fn checked(
     })?;
     route.run(reading.inputs, || {
         inputs::check(&config, path, place.project())
+            .or_else(|error| went_on(place.waited(error.into())))
     })?;
     let (secrets, unused) = route.run(reading.secrets, || {
         let project = match &read {
@@ -1372,7 +1678,7 @@ pub(crate) fn checked(
             variables
                 .how
                 .iter()
-                .map(|filled| atomos_engine::variables::written(&file, filled))
+                .filter_map(|filled| atomos_engine::variables::written(&file, filled))
                 .collect()
         }
     };
@@ -1402,6 +1708,22 @@ fn sound(display: &str, config: &atomos_config::expectations::Claimed) -> Result
     // the binding's to say ([`crate::machine::bound`]), with or without a file.
     crate::machine::settings_for(display, config, None)?;
     Ok(())
+}
+
+/// A check of a configuration that was read, gone on from where every
+/// refusal of it waits for the build ([`Waits`]): each is said as it was
+/// found ([`said_waiting`]), and the checks after it are made -- a
+/// refusal one of them finds is never left unsaid behind one that waits.
+///
+/// # Errors
+///
+/// `error`, where any refusal of it stands.
+fn went_on(error: Error) -> Result<(), Error> {
+    if error.is::<Waits>() {
+        Ok(())
+    } else {
+        Err(error)
+    }
 }
 
 /// Resolve every `vault:` reference against the vault beside `path`, what
@@ -1498,6 +1820,14 @@ fn secrets(
 }
 
 impl Read {
+    /// Whether a variable it was read with is a command's value not run
+    /// (R139-7): what it makes depends on a value nobody has here.
+    pub(crate) fn waiting(&self) -> bool {
+        self.variables
+            .iter()
+            .any(|filled| filled.had == atomos_engine::variables::Had::NotRun)
+    }
+
     /// What a summary says of every configuration it is about: its secrets,
     /// its variables, what the build decided, its protection matrix,
     /// `protection`, and what nothing builds yet.
@@ -1917,7 +2247,8 @@ pub(crate) fn restoring(
         }
         _ if orders.is_empty() => Ok(()),
         _ => anyhow::bail!(
-            "{} orders a restore of {display}, which no hub backs up: there is nothing to              restore it from",
+            "{} orders a restore of {display}, which no hub backs up: there is nothing to \
+             restore it from",
             file.display()
         ),
     }
@@ -2289,27 +2620,92 @@ fn resolved(
     display: &str,
     source: &str,
     named: Option<(&Path, &str)>,
+    commands: Commands,
 ) -> Result<atomos_engine::variables::Resolved, Error> {
     let declared = atomos_config::schema::variables::declared(display, source)?;
-    let recorded = TAKEN.get().map(|taken| taken.of(named));
+    let recorded = Taken::for_file(named);
+    let taking = recorded.as_ref().map(|(variables, whole)| {
+        if *whole {
+            atomos_engine::variables::Taking::Whole(variables)
+        } else {
+            atomos_engine::variables::Taking::Commands(variables)
+        }
+    });
     // No context of its own: the error starts with the file, line and column
     // of the variable, and says which variable and what it was doing.
     Ok(atomos_engine::variables::resolve(
         display,
         &declared,
         crate::program::directory_of(path),
-        recorded.as_deref(),
+        taking,
+        commands,
     )?)
+}
+
+/// That each of `every` -- a variable a file was read with, and the file as
+/// the command names it -- holds a value: a command's its reading did not
+/// run (R139-7) refused, naming the variable and the command that runs it.
+/// The one check of it, at a build's door and at a raise's: a stand-in is
+/// never built into an image.
+///
+/// # Errors
+///
+/// The first variable whose command was not run.
+pub(crate) fn valued<'a>(
+    every: impl IntoIterator<Item = (&'a str, &'a atomos_engine::variables::Filled)>,
+) -> Result<(), Error> {
+    for (display, filled) in every {
+        if filled.had == atomos_engine::variables::Had::NotRun {
+            anyhow::bail!(
+                "{display}: the variable {:?} is {}, and nothing is built of a value not had: \
+                 `atomos build` runs {}, and builds the machine with what it prints",
+                filled.name,
+                atomos_engine::variables::NOT_RUN,
+                filled.from
+            );
+        }
+    }
+    Ok(())
+}
+
+/// Every variable each file of the project of `places` was read with, with
+/// the file as the command names it: the project's own first.
+///
+/// # Errors
+///
+/// A machine's file that does not read.
+pub(crate) fn filled_of(
+    places: &[Place],
+) -> Result<Vec<(&str, &atomos_engine::variables::Filled)>, Error> {
+    let Some(Place::Machine { project, .. }) = places.first() else {
+        return Ok(Vec::new());
+    };
+    let written = project.written()?;
+    Ok(project
+        .variables
+        .how
+        .iter()
+        .map(|filled| (project.display.as_str(), filled))
+        .chain(written.files.iter().flat_map(|file| {
+            file.variables
+                .iter()
+                .flat_map(|variables| &variables.how)
+                .map(|filled| (file.display.as_str(), filled))
+        }))
+        .collect())
 }
 
 /// The record a build from one takes its variables from (Q-328), for the
 /// whole invocation once [`located_from`] found the project: every file of
 /// it resolved after -- by the build, by what the project derives, by what
 /// its test reads -- takes its variables as the record names them, a
-/// command's not run and a file's held to its digest. Of the process, as
-/// an invocation is one build from one record (`--from-record` names one
-/// machine), and never set by any other command.
-static TAKEN: std::sync::OnceLock<Taken> = std::sync::OnceLock::new();
+/// command's not run and a file's held to its digest -- or, for a raise of
+/// the lock list ([`taking_commands`]), a command's value alone. Of the
+/// process, one record a project, as an invocation is one build from one
+/// record (`--from-record` names one machine), one raise, or one image
+/// installed or published; a file of another project, or of none, takes
+/// nothing of it -- the tests of one process read many projects.
+static TAKEN: Mutex<Vec<Taken>> = Mutex::new(Vec::new());
 
 /// What [`TAKEN`] holds.
 struct Taken {
@@ -2317,18 +2713,55 @@ struct Taken {
     project: PathBuf,
     /// Every variable the record names, with the file that declares it.
     variables: Vec<atomos_engine::manifest::Variable>,
+    /// Whether every variable is taken as the record names it -- a build
+    /// from it -- or a command's value alone, a raise's.
+    whole: bool,
 }
 
 impl Taken {
+    /// Every record taken in the invocation ([`TAKEN`]).
+    fn all() -> std::sync::MutexGuard<'static, Vec<Self>> {
+        TAKEN
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    /// Kept for the invocation ([`TAKEN`]) -- where the same record is
+    /// taken for its project already, as it is.
+    ///
+    /// # Errors
+    ///
+    /// Another record taken for its project already ([`ONE_RECORD`]).
+    fn kept(self) -> Result<(), Error> {
+        let mut all = Self::all();
+        match all.iter().find(|one| one.is_of(&self.project)) {
+            Some(one) => anyhow::ensure!(
+                one.variables == self.variables && one.whole == self.whole,
+                ONE_RECORD
+            ),
+            None => all.push(self),
+        }
+        Ok(())
+    }
+
+    /// Whether it is the record of the project whose file is `project`: the
+    /// project's file with every link followed, as the cache names it, one
+    /// project wherever it is named from.
+    fn is_of(&self, project: &Path) -> bool {
+        project_named(project) == project_named(&self.project)
+    }
+
+    /// Whether a record is taken for the project whose file is `project`.
+    fn any_of(project: &Path) -> bool {
+        Self::all().iter().any(|one| one.is_of(project))
+    }
+
     /// The variables the record names of the file `named` -- the project's
     /// file, and the file as the project names it ([`Resolution::recorded`])
     /// -- its own, and none of another file's of one name: none of a file of
     /// no project's or of another project's, which the record names none of.
     fn of(&self, named: Option<(&Path, &str)>) -> Vec<atomos_engine::manifest::Variable> {
-        // The project's file with every link followed, as the cache names
-        // it: one project wherever it is named from.
-        let ours = |project: &Path| project_named(project) == project_named(&self.project);
-        let Some((_, file)) = named.filter(|(project, _)| ours(project)) else {
+        let Some((_, file)) = named.filter(|(project, _)| self.is_of(project)) else {
             return Vec::new();
         };
         self.variables
@@ -2336,6 +2769,20 @@ impl Taken {
             .filter(|variable| variable.file == file)
             .cloned()
             .collect()
+    }
+
+    /// What the record taken for the project of the file `named` names of
+    /// it ([`Taken::of`]), and whether every variable is taken as it names
+    /// it: none of a file of no project's, or of a project no record is
+    /// taken for.
+    fn for_file(
+        named: Option<(&Path, &str)>,
+    ) -> Option<(Vec<atomos_engine::manifest::Variable>, bool)> {
+        let (project, _) = named?;
+        Self::all()
+            .iter()
+            .find(|one| one.is_of(project))
+            .map(|one| (one.of(named), one.whole))
     }
 }
 

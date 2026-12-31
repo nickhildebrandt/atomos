@@ -803,3 +803,52 @@ proptest! {
         prop_assert_eq!(read, json!({ "root": shape_of(&skeleton, &value) }));
     }
 }
+
+/// Verifies: REQ-CONFIG-724. Technique: partition over where a value not
+/// run stands -- the whole of a value, inside text beside a value that
+/// was run, two in one text beside an escaped `$${`, in the `variables`
+/// list itself, and not at all -- and over a `${` that begins no variable.
+/// Oracle: the places `read` puts each value in at, its scalar's first
+/// `${`, and the field as a refusal names it (T2, T3).
+#[test]
+fn every_place_a_value_not_run_stands_is_found_where_a_refusal_of_it_is_said() {
+    use atomos_config::substitution::{Standing, standing};
+    let names: BTreeSet<String> = ["release", "port"].map(str::to_owned).into();
+    let source = "\
+variables:
+  - name: release
+    command: [/usr/bin/git, describe]
+  - name: kept
+    value: x
+description: \"${kept} at ${release}\"
+users:
+  - name: nick
+    uid: ${port}
+    comment: \"${release}-${port} $${release}\"
+packages: [\"${kept}\", \"${nothing\"]
+";
+    let found = standing(FILE, source, &names).expect("YAML");
+    let at = |line, column| atomos_config::error::Location { line, column };
+    assert_eq!(
+        found,
+        [
+            Standing {
+                location: at(6, 15),
+                field: "description".to_owned(),
+                names: vec!["release".to_owned()],
+            },
+            Standing {
+                location: at(9, 10),
+                field: "users.uid".to_owned(),
+                names: vec!["port".to_owned()],
+            },
+            Standing {
+                location: at(10, 15),
+                field: "users.comment".to_owned(),
+                names: vec!["release".to_owned(), "port".to_owned()],
+            },
+        ]
+    );
+    assert_eq!(standing(FILE, source, &BTreeSet::new()).expect("YAML"), []);
+    assert!(standing(FILE, "a: [", &names).is_err());
+}

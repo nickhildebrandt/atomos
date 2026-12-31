@@ -23,10 +23,26 @@ steps, in order, and stops at the first that fails:
 5. Gather the files and values the build reads.
 6. Derive the build plan.
 
-The first step fills every variable the way a build fills it, which [The
+The first step fills every variable the way a build fills it -- a literal
+as written, a file as read -- but for a `command`, which only a command
+that builds an image runs: `atomos validate` says it as a command's value
+not run here and reads the file with a stand-in in its place, as [The
 configuration
 language](the-configuration-language.md#variables-filled-before-the-file-is-read)
-explains.
+explains. A check that refuses what stands there waits for the build, said
+as a note at its line, the finding `waits-for-the-build`, and every other
+check is made. A machine's file that cannot be read at all for such a value
+-- a field whose type the stand-in is not -- waits whole, and the command
+says so instead of its summary; every other machine of the project is
+judged by what it is told of the others, and waits with it only where it
+is told something of that file, its own file's refusals said all the same.
+`atomos build` makes a
+machine's waiting checks with the command's value. The project's checks
+that read its machines' files -- the workloads' findings and observation
+plan, and the acknowledgements no finding answered -- are made by no
+build: `atomos
+validate` names them under *The project's checks not made*, and makes
+them once each value is written as a literal or read from a file.
 
 The checks then run at three levels:
 
@@ -51,8 +67,8 @@ Working the plan out needs no network. It follows from the configuration,
 the modules and the files the configuration ships, which are read because
 a step's key covers what the step reads. So `atomos validate` answers on a
 computer that could not run the build. What it does ask of the network, it
-says as it does it: a variable's command runs, and the resolvers the
-configuration names are tried. What this computer noticed of them is a
+says as it does it: the resolvers the configuration names are tried. No
+variable's command runs. What this computer noticed of them is a
 note, never a reason to fail, as [How atomos speaks](how-atomos-speaks.md#a-note)
 explains.
 
@@ -71,12 +87,17 @@ them, and how the machine's vault is opened.
 ### Variables
 
 The project's variables and the machine's are listed, each with where it
-came from and how: written as a literal, read from a file, or printed by a
-command, named by its program and arguments. A command's output is an
-input of the build, and sooner or later somebody asks where a version
-number came from. A value is never listed: it may be anything, and no line
-says it. The build's record names a literal's and a command's value, and a
-file's by its SHA-256.
+came from and how: written as a literal, read from a file, or -- for a
+command -- as a command's value not run here, named by its program and
+arguments; a build's summary says it printed by that command. A command's
+output is an input of the build, and sooner or later somebody asks where a
+version number came from. A value is never listed: it may be anything, and
+no line says it. The build's record names a literal's and a command's
+value, and a file's by its SHA-256; a value not run is in no record.
+
+With `--plan`, the key of a step a command's value not run feeds is said
+as made `at the build`: the machine is planned a second time with another
+stand-in, and a step whose key differs between the two is fed by it.
 
 ### Decisions
 

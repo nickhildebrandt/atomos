@@ -9,6 +9,22 @@
 //! `substitution`, decision 0282). What comes out has nothing left to look up,
 //! and everything after it only executes.
 //!
+//! ## Who runs a command (R139-7)
+//!
+//! Only whoever builds an image: `atomos build`, `atomos test`, `atomos
+//! install` and `atomos publish` -- and `atomos lock update` only for a value
+//! it fetches with itself. A resolution runs a command only with the build's
+//! [`Granted`], which atomos-cli's build module alone makes, held there by
+//! `ci/owners.tsv`; every other
+//! reading -- `validate`, `diff`, `doc`, the editor -- is handed
+//! [`Commands::NotRun`], starts no process, and fills a command's variable
+//! with a stand-in that names it ([`StandIn`]), said as "a command's value,
+//! not run here". In a project several administrators share, a `command:`
+//! one of them writes would otherwise run with another's rights at their next
+//! `validate`. The type and the owners fence are the proof: `ran_within`,
+//! the one spawn, takes a [`Granted`], and its one constructor is called
+//! from the files the fence grants alone.
+//!
 //! ## Why it is a phase and not a convenience
 //!
 //! A value resolved late is a value that can be resolved differently twice in one
@@ -38,6 +54,8 @@
 //!   an *input* recorded like a package version rather than a third exception to
 //!   byte identity (§13).
 //! - **Never on the target machine.** Nothing here runs at boot.
+//! - **Only for a build**, with its [`Granted`]: a reading that builds no
+//!   image starts no process ([`Commands`]).
 //!
 //! A command's output and a file's contents are **text, unless they are a
 //! number** written the canonical way ([`detected`]), or a list or a table
@@ -99,6 +117,11 @@ pub struct Filled {
     pub sha256: Option<[u8; 32]>,
     /// How the value was had.
     pub had: Had,
+    /// For a command's variable, its declaration whole, in words -- its
+    /// program and arguments, where it runs, how long it may, and how what
+    /// it prints is read (`declared`): what `atomos diff` compares of a
+    /// command not run on either side. None for a literal and a file.
+    pub declared: Option<String>,
 }
 
 /// How a variable's value was had, as the build log and the summary say it.
@@ -116,6 +139,9 @@ pub enum Had {
     /// For a build from a record: taken from the record, its command not
     /// run.
     Taken,
+    /// For a reading that builds no image: its command not run, the value
+    /// its stand-in ([`StandIn`]).
+    NotRun,
 }
 
 impl Filled {
@@ -131,7 +157,82 @@ impl Filled {
             Had::Ran => format!("printed by {from}"),
             Had::Held => format!("read from {from}, held to the record's SHA-256"),
             Had::Taken => format!("taken from the record, as {from} printed it"),
+            Had::NotRun => format!("{NOT_RUN}: {from}"),
         }
+    }
+}
+
+/// How a variable whose command a reading did not run is said: by the
+/// summary's row of it, and by every refusal and step that waits for it.
+pub const NOT_RUN: &str = "a command's value, not run here";
+
+/// The right to run a variable's command (R139-7): what a resolution is
+/// handed to start one ([`Commands::Run`]), and what `ran_within`, the
+/// one place a command starts, takes.
+///
+/// Whoever builds an image holds it, and nobody else -- held by the type
+/// and the owners fence together: Rust's privacy cannot hold a constructor
+/// to one module of another crate, so [`Granted::to_the_build`] is public,
+/// and the row of `ci/owners.tsv` that writes the workspace's
+/// `disallowed-methods` holds its callers to atomos-cli's build module --
+/// the one maker the commands that build are given it by -- and this
+/// crate's tests of a build's resolution; a lift of that refusal in any
+/// other file fails the `lint` stage. The type keeps every other way out:
+/// outside this crate it is made by that constructor alone, never by its
+/// field:
+///
+/// ```compile_fail
+/// let granted = atomos_engine::variables::Granted(());
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Granted(());
+
+impl Granted {
+    /// The grant, for a build. Called by atomos-cli's build module alone
+    /// (`clippy.toml`'s `disallowed-methods`; R139-7): a reading of a
+    /// configuration that builds no image never runs what it names.
+    #[must_use]
+    pub const fn to_the_build() -> Self {
+        Self(())
+    }
+}
+
+/// What a resolution does with a variable's command.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Commands {
+    /// Runs each, as a build does, with the build's grant.
+    Run(Granted),
+    /// Runs none: each is filled with its stand-in of this form and said
+    /// as not run here ([`Had::NotRun`]).
+    NotRun(StandIn),
+}
+
+/// The stand-in a reading that runs no command puts in where a command's
+/// value stands: text that names the variable, so that a field of text
+/// still reads, and that no command prints by chance.
+///
+/// Two forms, alike in all but their brackets: what a value not run feeds
+/// -- a step's key, a part of an image `atomos diff` compares -- is what
+/// differs between a reading with the one and a reading with the other.
+/// A stand-in is never written to a record ([`written`]), a cache key or
+/// an image: only a build, which runs every command, makes those.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum StandIn {
+    /// `<name: a command's value, not run here>`: what a reading says.
+    First,
+    /// `[name: a command's value, not run here]`: the second reading's.
+    Second,
+}
+
+impl StandIn {
+    /// The stand-in of the variable `name`, in this form.
+    #[must_use]
+    pub fn of(self, name: &str) -> String {
+        let (open, close) = match self {
+            Self::First => ('<', '>'),
+            Self::Second => ('[', ']'),
+        };
+        format!("{open}{name}: {NOT_RUN}{close}")
     }
 }
 
@@ -143,19 +244,22 @@ pub const LITERAL: &str = "a literal";
 /// names it: a literal's and a command's value whole, in JSON's kind of it
 /// ([`recorded`]), and a file's by the SHA-256 of the file alone -- what a
 /// file holds is the project's source, a key as like as not, and travels
-/// with no image.
+/// with no image. None for a command not run: its stand-in is no value,
+/// and no record holds it.
 #[must_use]
-pub fn written(file: &str, filled: &Filled) -> crate::manifest::Variable {
-    crate::manifest::Variable {
+pub fn written(file: &str, filled: &Filled) -> Option<crate::manifest::Variable> {
+    let value = match (filled.had, filled.sha256) {
+        (Had::NotRun, _) => return None,
+        (_, Some(_)) => atomos_json::Value::Null,
+        (_, None) => recorded(&filled.value),
+    };
+    Some(crate::manifest::Variable {
         file: file.to_owned(),
         name: filled.name.clone(),
         from: filled.from.clone(),
-        value: match filled.sha256 {
-            Some(_) => atomos_json::Value::Null,
-            None => recorded(&filled.value),
-        },
+        value,
         sha256: filled.sha256.map(atomos_hexadecimal::encode),
-    }
+    })
 }
 
 /// A value as a record writes it: JSON's own kind for each -- a string, a
@@ -425,9 +529,25 @@ pub struct Unresolved {
     pub error: Box<Error>,
 }
 
+/// What a reading takes of a record (Q-328), where it takes one: of the
+/// record's variables of the file it reads.
+#[derive(Debug, Clone, Copy)]
+pub enum Taking<'r> {
+    /// A build from the record: every variable as the record names it -- a
+    /// command's value taken, a file's held to its digest.
+    Whole(&'r [crate::manifest::Variable]),
+    /// A raise of the lock list (D-20261230-0800): a command's value taken
+    /// from the record, and every other variable read as it is now -- a
+    /// literal as written, a file as it holds. A command's value the
+    /// record does not name, or names as another command's, is refused as
+    /// a build from it refuses it.
+    Commands(&'r [crate::manifest::Variable]),
+}
+
 /// Resolve every variable, in the directory the configuration at `path` lives
 /// in -- or, for a build from a record (Q-328), as the record's variables
-/// `recorded` of this file name them.
+/// `recorded` of this file name them ([`Taking::Whole`]), and for a raise of
+/// the lock list, a command's alone ([`Taking::Commands`]).
 ///
 /// A build from a record runs nothing: a variable a command fills takes the
 /// value the record names, its command not run. A variable a file fills
@@ -447,6 +567,12 @@ pub struct Unresolved {
 /// no value is said in any line: the log names each variable, where it
 /// came from and how it was had.
 ///
+/// A command runs only where `commands` grants it ([`Commands::Run`]); a
+/// reading that builds no image is handed [`Commands::NotRun`] and starts
+/// no process -- each command's variable is filled with its stand-in and
+/// said as not run here, whatever its program, so that a program that is
+/// not there is the build's to refuse.
+///
 /// # Errors
 ///
 /// [`Unresolved`] naming the variable, what it was asked to do, what happened,
@@ -455,7 +581,8 @@ pub fn resolve(
     path: &str,
     variables: &[Spanned<Variable>],
     beside: &Path,
-    recorded: Option<&[crate::manifest::Variable]>,
+    recorded: Option<Taking<'_>>,
+    commands: Commands,
 ) -> Result<Resolved, Unresolved> {
     let mut resolved = Resolved::default();
 
@@ -467,7 +594,8 @@ pub fn resolve(
             at: where_it_failed(variable, &error),
             error: Box::new(error),
         };
-        let filled = filled_as(name, &variable.value, beside, recorded).map_err(unresolved)?;
+        let filled =
+            filled_as(name, &variable.value, beside, (recorded, commands)).map_err(unresolved)?;
         if filled.sha256.is_none()
             && let Some(kind) = keyed(&filled.value)
         {
@@ -491,20 +619,23 @@ pub fn resolve(
 }
 
 /// The variable `name`, declared as `variable` in a file in `beside`,
-/// filled -- for a build from a record, as the record's variables
-/// `recorded` name it ([`resolve`]).
+/// filled as `commands` grants -- for a build from a record, or a raise,
+/// as the record's variables `recorded` name it ([`resolve`]).
 fn filled_as(
     name: &str,
     variable: &Variable,
     beside: &Path,
-    recorded: Option<&[crate::manifest::Variable]>,
+    (recorded, commands): (Option<Taking<'_>>, Commands),
 ) -> Result<Filled, Error> {
     let source = source_of(name, variable)?;
-    let Some(recorded) = recorded else {
-        return filled(name, variable, source, beside, None);
+    let (recorded, whole) = match recorded {
+        None => return filled(name, variable, source, beside, (None, commands)),
+        Some(Taking::Whole(recorded)) => (recorded, true),
+        Some(Taking::Commands(recorded)) => (recorded, false),
     };
     match source {
-        Source::Literal(_) => filled(name, variable, source, beside, None),
+        Source::Literal(_) => filled(name, variable, source, beside, (None, commands)),
+        Source::File(_) if !whole => filled(name, variable, source, beside, (None, commands)),
         Source::Command { .. } => {
             let then = recorded_as(name, &source, recorded)?;
             let value = recalled(&then.value).ok_or_else(|| Error::Unvalued {
@@ -516,11 +647,12 @@ fn filled_as(
                 value,
                 sha256: None,
                 had: Had::Taken,
+                declared: declared(&source, variable.parse.is_some()),
             })
         }
         Source::File(_) => {
             let then = recorded_as(name, &source, recorded)?;
-            filled(name, variable, source, beside, Some(then))
+            filled(name, variable, source, beside, (Some(then), commands))
         }
     }
 }
@@ -609,17 +741,20 @@ fn where_it_failed(variable: &Spanned<Variable>, error: &Error) -> Location {
 /// SHA-256 of a file it read -- for a build from a record, a file held to
 /// the SHA-256 of the record's variable `held_to` before its text is
 /// parsed, so that a file changed in any way is refused as another file
-/// than the record's (REQ-BUILD-708), whether it still parses or not.
+/// than the record's (REQ-BUILD-708), whether it still parses or not. A
+/// command runs only where `commands` grants it; else its value is its
+/// stand-in, and nothing is started.
 fn filled(
     name: &str,
     variable: &Variable,
     source: Source,
     beside: &Path,
-    held_to: Option<&crate::manifest::Variable>,
+    (held_to, commands): (Option<&crate::manifest::Variable>, Commands),
 ) -> Result<Filled, Error> {
     let from = origin(&source);
 
     let structured = variable.parse.is_some();
+    let declaration = declared(&source, structured);
     let read = |text: &str, from: &str| -> Result<Datum, Error> {
         if !structured {
             return Ok(detected(text));
@@ -660,13 +795,22 @@ fn filled(
             argv,
             working_directory,
             seconds,
-        } => {
-            let directory = working_directory
-                .as_ref()
-                .map_or_else(|| beside.to_path_buf(), |named| beside.join(named));
-            let printed = ran_within(name, &argv, &directory, seconds.map(Duration::from_secs))?;
-            (read(&printed, &from)?, None, Had::Ran)
-        }
+        } => match commands {
+            Commands::Run(granted) => {
+                let directory = working_directory
+                    .as_ref()
+                    .map_or_else(|| beside.to_path_buf(), |named| beside.join(named));
+                let printed = ran_within(
+                    granted,
+                    name,
+                    &argv,
+                    &directory,
+                    seconds.map(Duration::from_secs),
+                )?;
+                (read(&printed, &from)?, None, Had::Ran)
+            }
+            Commands::NotRun(stand_in) => (Datum::Text(stand_in.of(name)), None, Had::NotRun),
+        },
     };
     Ok(Filled {
         name: name.to_owned(),
@@ -674,7 +818,40 @@ fn filled(
         value,
         sha256,
         had,
+        declared: declaration,
     })
+}
+
+/// A command's declaration, `source`, whole in words -- its program and
+/// arguments, the directory it runs in, how long it may run, and whether
+/// what it prints is read as YAML (`structured`): none for a literal and a
+/// file.
+fn declared(source: &Source, structured: bool) -> Option<String> {
+    let Source::Command {
+        argv,
+        working_directory,
+        seconds,
+    } = source
+    else {
+        return None;
+    };
+    let directory = working_directory.as_deref().map_or_else(
+        || "the file's directory".to_owned(),
+        |named| format!("{named:?}"),
+    );
+    let limit = seconds.map_or_else(
+        || "no time limit".to_owned(),
+        |seconds| format!("{seconds} s"),
+    );
+    let read = if structured {
+        "read as YAML"
+    } else {
+        "read as text"
+    };
+    Some(format!(
+        "{}, in {directory}, {limit}, {read}",
+        argv.join(" ")
+    ))
 }
 
 /// The most a file or a command may give a variable: far past any version,
@@ -857,7 +1034,11 @@ fn said_run(name: &str, argv: &[String], directory: &Path) {
 
 /// Run one command and take what it printed, given this long -- or, with
 /// `None`, as long as it takes, which only a variable's `timeout: unlimited` asks for.
+///
+/// The one place a variable's command starts, and only with the build's
+/// [`Granted`] (R139-7): a reading without it has no way here.
 fn ran_within(
+    _granted: Granted,
     name: &str,
     argv: &[String],
     directory: &Path,
@@ -989,7 +1170,7 @@ mod tests {
 
     use atomos_testkit::timeout::Timeout;
 
-    use super::{Error, ran_within};
+    use super::{Error, Granted, ran_within};
 
     #[test]
     fn a_file_that_cannot_be_read_to_its_end_is_unreadable_and_says_why() {
@@ -1029,6 +1210,7 @@ mod tests {
     fn a_command_that_does_not_finish_is_stopped_and_named() {
         let started = std::time::Instant::now();
         let Err(error) = ran_within(
+            Granted(()),
             "release",
             &["/usr/bin/sleep".to_owned(), "30".to_owned()],
             Path::new("/"),
@@ -1053,6 +1235,7 @@ mod tests {
         // output open for half a minute, and the bound is on that too.
         let started = std::time::Instant::now();
         let Err(error) = ran_within(
+            Granted(()),
             "release",
             &[
                 "/usr/bin/sh".to_owned(),
@@ -1093,6 +1276,7 @@ mod tests {
             atomos_syscall::fs::open(&held, OFlags::RDONLY | OFlags::NONBLOCK, Mode::empty())
                 .expect("its reader");
         let said = ran_within(
+            Granted(()),
             "release",
             &[
                 "/usr/bin/sh".to_owned(),
@@ -1120,6 +1304,7 @@ mod tests {
         // More than a pipe holds, on both streams: read only after the command
         // finished, it would never finish.
         let said = ran_within(
+            Granted(()),
             "loud",
             &[
                 "/usr/bin/sh".to_owned(),
@@ -1139,6 +1324,7 @@ mod tests {
     fn a_command_given_no_limit_is_waited_for() {
         // `timeout: unlimited`: the operator said so, and the command takes its time.
         let said = ran_within(
+            Granted(()),
             "slow",
             &[
                 "/usr/bin/sh".to_owned(),

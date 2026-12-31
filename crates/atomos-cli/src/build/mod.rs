@@ -6,6 +6,11 @@
 //! and every stage the engine will go through, then keeping the material and
 //! putting the files in place. What the reader sees is that route walked, step
 //! by step, and a summary of what came of it.
+//!
+//! Whoever builds an image runs the commands its variables name, and nobody
+//! else (R139-7): the right to is [`granted`] here alone, to the commands
+//! that build -- [`Building`] -- before they read the project, and a build
+//! is made of values, never of a stand-in for one ([`ready`]).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -30,6 +35,65 @@ use crate::program::{Inputs, Wanted, Where};
 use crate::reading::{self, Place, Read, Reading};
 use crate::shipped::Directory;
 use crate::{material, peers, placing};
+
+/// The commands that build an image, and so run what a variable's command
+/// names (R139-7; the coordinator's rule of 2026-12-30): each is given the
+/// build's grant at its own entry, before it reads the project
+/// ([`granted`]). A verb not here runs none -- `validate`, `diff`, `doc`,
+/// every verb that reads a project to show or change it, and `atomos lock
+/// update`, which runs none but a command whose value it fetches with, and
+/// fetches with none a configuration gives: it takes each command's value
+/// from a record of the project's builds (D-20261230-0800). The table is a
+/// golden of its own (`tests/golden/building/granted.txt`), written from
+/// [`Building::EVERY`]; [`Building::said`] and [`granted`] match every
+/// variant, so that a verb added is an arm of each, and the golden and the
+/// owners row of [`granted`] say it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Building {
+    /// `atomos build`.
+    Build,
+    /// `atomos test`, which builds each machine it boots.
+    Test,
+    /// `atomos install`, which builds the image it lays onto a disk.
+    Install,
+    /// `atomos publish`, which builds as `atomos install` does.
+    Publish,
+}
+
+impl Building {
+    /// Every one, in the order of the declaration: the golden's lines.
+    #[cfg(test)]
+    pub(crate) const EVERY: &'static [Self] =
+        &[Self::Build, Self::Test, Self::Install, Self::Publish];
+
+    /// The command, as a person types it.
+    #[cfg(test)]
+    pub(crate) const fn said(self) -> &'static str {
+        match self {
+            Self::Build => "atomos build",
+            Self::Test => "atomos test",
+            Self::Install => "atomos install",
+            Self::Publish => "atomos publish",
+        }
+    }
+}
+
+/// What a reading by `verb`, a command that builds an image, does with a
+/// variable's command: runs it, with the build's grant -- the one place
+/// the grant is made (`ci/owners.tsv`; R139-7).
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the build's grant to run a variable's command, made here alone for the commands that build an image (R139-7)"
+)]
+pub(crate) const fn granted(verb: Building) -> atomos_engine::variables::Commands {
+    match verb {
+        Building::Build | Building::Test | Building::Install | Building::Publish => {
+            atomos_engine::variables::Commands::Run(
+                atomos_engine::variables::Granted::to_the_build(),
+            )
+        }
+    }
+}
 
 /// The programs of atomos's own the configuration's modules run
 /// ([`atomos_modulekit::registry::Registry::runs`]) or pack into a
@@ -392,13 +456,16 @@ fn ready(
         fresh,
         record,
         lock,
+        commands,
     } = inputs;
     let place = machine.place();
     // A record is read before the project is ([`recorded_from`]), and every
     // file of it is resolved as the record names its variables
     // ([`reading::located_from`]); its lock list is not taken.
     let taking = crate::lock::taken(place, lock, record.is_some())?;
-    let (display, mut read) = reading::checked(place, route, &Reading::on(route))?;
+    let (display, mut read) = reading::checked_with(place, route, &Reading::on(route), commands)?;
+    let shown = display.as_str();
+    reading::valued(read.variables.iter().map(|filled| (shown, filled)))?;
     // What the project's machines need of each other (Q-464), before
     // anything is built: a need no machine meets is never built past.
     crate::module::needs_met(std::slice::from_ref(place), proofs)??;

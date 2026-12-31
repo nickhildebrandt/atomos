@@ -149,6 +149,7 @@ pub(crate) fn record_of(asked: &Asked, packages: Vec<Package>) -> Recorded {
         commit: None,
         toolchain: None,
         configuration: "gw".to_owned(),
+        built: "2026-12-09T00:00:00Z".to_owned(),
         archive: Archive::of(asked),
         variables: Vec::new(),
         steps: Vec::new(),

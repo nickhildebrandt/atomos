@@ -219,15 +219,25 @@ pub(crate) struct Image {
     pub(crate) findings: Vec<Noted>,
     /// The level of what is at stake on the machine.
     pub(crate) risk: Option<&'static str>,
+    /// Each variable a command fills, by its name, with its declaration
+    /// in words ([`atomos_engine::variables::Filled::declared`]).
+    pub(crate) commands: BTreeMap<String, String>,
+    /// Whether a value it was read with is a command's not run: what it
+    /// makes depends on a value nobody has here (R139-7).
+    pub(crate) waiting: bool,
 }
 
 impl Image {
-    /// What the configuration `config` in `file`, planned as `plan`,
-    /// raising `findings`, makes of its machine's image: its claims read
-    /// from their one derivation, which the plan and the findings read.
+    /// What the configuration `config` in `file`, read with `variables`,
+    /// planned as `plan`, raising `findings`, makes of its machine's image:
+    /// its claims read from their one derivation, which the plan and the
+    /// findings read.
     pub(crate) fn of(
         file: &str,
-        config: &atomos_config::expectations::Claimed,
+        (config, variables): (
+            &atomos_config::expectations::Claimed,
+            &[atomos_engine::variables::Filled],
+        ),
         plan: &atomos_engine::plan::Plan,
         findings: &[atomos_config::warnings::Said],
     ) -> Self {
@@ -288,6 +298,13 @@ impl Image {
                 })
                 .collect(),
             risk: Some(atomos_config::risk::assess(config).level.word()),
+            commands: variables
+                .iter()
+                .filter_map(|filled| Some((filled.name.clone(), filled.declared.clone()?)))
+                .collect(),
+            waiting: variables
+                .iter()
+                .any(|filled| filled.had == atomos_engine::variables::Had::NotRun),
         }
     }
 }
@@ -594,6 +611,38 @@ pub(crate) struct Changes {
     /// The risk, where it is another.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) risk: Option<RiskChange>,
+    /// The variables a command fills declared otherwise -- the command,
+    /// where it runs, how long it may, how it is read -- new or gone.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(crate) commands: Vec<CommandChange>,
+    /// What a command's value not run feeds, on either side: neither
+    /// changed nor unchanged, as nobody has the value here (R139-7).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(crate) depending: Vec<Depending>,
+}
+
+/// A variable a command fills, declared otherwise on the two sides.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub(crate) struct CommandChange {
+    /// The variable.
+    pub(crate) name: String,
+    /// Its declaration in the baseline; absent where it is new.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) was: Option<String>,
+    /// Its declaration in the project; absent where it is gone.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) now: Option<String>,
+}
+
+/// A part of the image a command's value not run feeds: what differs
+/// between the readings with the one stand-in and with the other.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub(crate) struct Depending {
+    /// Which kind of part: `build step`, `package`, `decision`, `opening`,
+    /// `claim`, `reach`, `finding`, `risk`.
+    pub(crate) part: &'static str,
+    /// Which, as its section names it.
+    pub(crate) what: String,
 }
 
 impl Changes {
@@ -607,6 +656,8 @@ impl Changes {
             && self.reaches.is_empty()
             && self.findings.is_empty()
             && self.risk.is_none()
+            && self.commands.is_empty()
+            && self.depending.is_empty()
     }
 }
 
@@ -629,7 +680,169 @@ pub(crate) fn compared(machine: &str, baseline: &Image, project: &Image) -> Chan
             was: baseline.risk,
             now: project.risk,
         }),
+        commands: commands(&baseline.commands, &project.commands),
+        depending: Vec::new(),
     }
+}
+
+/// Each variable a command fills declared otherwise in `baseline` and in
+/// `project`, new or gone, in the order of their names.
+fn commands(
+    baseline: &BTreeMap<String, String>,
+    project: &BTreeMap<String, String>,
+) -> Vec<CommandChange> {
+    let names: std::collections::BTreeSet<&String> =
+        baseline.keys().chain(project.keys()).collect();
+    names
+        .into_iter()
+        .filter(|name| baseline.get(*name) != project.get(*name))
+        .map(|name| CommandChange {
+            name: name.clone(),
+            was: baseline.get(name).cloned(),
+            now: project.get(name).cloned(),
+        })
+        .collect()
+}
+
+/// What changes in the image of `machine` from `baseline` to `project`,
+/// each side read with the one stand-in and with the other where a value
+/// it was read with is a command's not run (R139-7): a change every
+/// pairing of the readings makes, a change; any other part one of them
+/// changes, depending on a command's value -- neither changed nor
+/// unchanged -- and the steps kept those every pairing keeps.
+pub(crate) fn compared_apart(
+    machine: &str,
+    [baseline, baseline_again]: [&Image; 2],
+    [project, project_again]: [&Image; 2],
+) -> Changes {
+    let each = [
+        compared(machine, baseline, project),
+        compared(machine, baseline, project_again),
+        compared(machine, baseline_again, project),
+        compared(machine, baseline_again, project_again),
+    ];
+    let names: std::collections::BTreeSet<&String> =
+        [baseline, baseline_again, project, project_again]
+            .iter()
+            .flat_map(|image| image.commands.keys())
+            .collect();
+    let mut depending = Vec::new();
+    let mut apart = |part, said: &dyn Fn(usize) -> Vec<String>| {
+        for which in 0..each.len() {
+            for what in said(which) {
+                let one = Depending {
+                    part,
+                    what: first_form(&names, what),
+                };
+                if !depending.contains(&one) {
+                    depending.push(one);
+                }
+            }
+        }
+    };
+    let [first, ..] = &each;
+    let steps = in_each(&each, |changes| &changes.steps);
+    apart("build step", &|which| {
+        left(&each[which].steps, &steps, |step| step.summary.clone())
+    });
+    let packages = in_each(&each, |changes| &changes.packages);
+    apart("package", &|which| {
+        left(&each[which].packages, &packages, |package| {
+            package.name.clone()
+        })
+    });
+    let decisions = in_each(&each, |changes| &changes.decisions);
+    apart("decision", &|which| {
+        left(&each[which].decisions, &decisions, |decision| {
+            decision.about.to_owned()
+        })
+    });
+    let openings = in_each(&each, |changes| &changes.openings);
+    apart("opening", &|which| {
+        left(&each[which].openings, &openings, |opening| {
+            format!(
+                "{}/{} from {}",
+                opening.protocol, opening.port, opening.network
+            )
+        })
+    });
+    let claims = in_each(&each, |changes| &changes.claims);
+    apart("claim", &|which| {
+        left(&each[which].claims, &claims, |claim| claim.id.clone())
+    });
+    let reaches = in_each(&each, |changes| &changes.reaches);
+    apart("reach", &|which| {
+        left(&each[which].reaches, &reaches, |reach| reach.claim.clone())
+    });
+    let findings = in_each(&each, |changes| &changes.findings);
+    apart("finding", &|which| {
+        left(&each[which].findings, &findings, |finding| {
+            finding.id.to_owned()
+        })
+    });
+    let risk = each
+        .iter()
+        .all(|changes| changes.risk == first.risk)
+        .then(|| first.risk.clone())
+        .flatten();
+    if each.iter().any(|changes| changes.risk != first.risk) {
+        apart("risk", &|_| {
+            vec!["the level of what is at stake".to_owned()]
+        });
+    }
+    Changes {
+        machine: machine.to_owned(),
+        baseline: first.baseline.clone(),
+        project: first.project.clone(),
+        steps,
+        kept: each
+            .iter()
+            .map(|changes| changes.kept)
+            .min()
+            .unwrap_or_default(),
+        packages,
+        decisions,
+        openings,
+        claims,
+        reaches,
+        findings,
+        risk,
+        commands: first.commands.clone(),
+        depending,
+    }
+}
+
+/// `what`, a part as one pairing of the readings says it, said by the
+/// stand-in a reading says of each variable `names` holds: the second form
+/// is the comparison's own, and names what the first does, so that each
+/// part is said once.
+fn first_form(names: &std::collections::BTreeSet<&String>, what: String) -> String {
+    names.iter().fold(what, |what, name| {
+        what.replace(
+            &atomos_engine::variables::StandIn::Second.of(name),
+            &atomos_engine::variables::StandIn::First.of(name),
+        )
+    })
+}
+
+/// The changes of a kind, `of` each of the four pairings' changes, that
+/// every one of them makes, in the first's order.
+fn in_each<T: PartialEq + Clone>(each: &[Changes; 4], of: impl Fn(&Changes) -> &Vec<T>) -> Vec<T> {
+    of(&each[0])
+        .iter()
+        .filter(|change| each[1..].iter().all(|other| of(other).contains(change)))
+        .cloned()
+        .collect()
+}
+
+/// Of `changes`, each that is not among `kept`, the changes every pairing
+/// makes, said by `said`.
+fn left<T: PartialEq>(changes: &[T], kept: &[T], said: impl Fn(&T) -> String) -> Vec<String> {
+    changes
+        .iter()
+        .filter(|change| !kept.contains(change))
+        .map(said)
+        .collect()
 }
 
 /// Each of `steps` by what it is -- its module, its summary, and which of
@@ -951,8 +1164,8 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{
-        Anew, Cause, Change, Claim, Image, Noted, Open, Package, RiskChange, Step, Written,
-        compared, once_each,
+        Anew, Cause, Change, Claim, CommandChange, Depending, Image, Noted, Open, Package,
+        RiskChange, Step, Written, compared, compared_apart, once_each,
     };
 
     fn step(summary: &str, key: &str, own: &str) -> Step {
@@ -1004,6 +1217,156 @@ mod tests {
             risk: Some("low"),
             ..Image::default()
         }
+    }
+
+    /// One side of a machine read with a command's value not run: its
+    /// steps, the package its value names, its risk, and the variable's
+    /// declaration.
+    fn waiting(steps: Vec<Step>, package: &str, risk: &'static str) -> Image {
+        Image {
+            packages: vec![Package {
+                name: package.to_owned(),
+                from: None,
+            }],
+            risk: Some(risk),
+            commands: [("release".to_owned(), "/usr/bin/git describe".to_owned())].into(),
+            waiting: true,
+            ..image(steps)
+        }
+    }
+
+    /// Verifies: REQ-CONFIG-724. Technique: one machine on both sides
+    /// read with each stand-in, a part of every kind a value not run feeds
+    /// beside parts it does not: a step kept, a step changed alike in each
+    /// pairing, a step whose key the value feeds; a package, the risk. And
+    /// a variable's declaration otherwise on the two sides. Oracle:
+    /// R139-7's form of a comparison -- a change every pairing of the
+    /// readings makes is a change, any other part a pairing changes depends
+    /// on a command's value, neither changed nor unchanged; steps kept are
+    /// those every pairing keeps; a declaration compared as it is written.
+    #[test]
+    fn a_part_a_value_not_run_feeds_depends_on_it_and_a_change_each_reading_makes_is_one() {
+        use atomos_engine::variables::StandIn;
+        let (first, second) = (StandIn::First.of("release"), StandIn::Second.of("release"));
+        let side = |stand_in: &str, changed: &str| {
+            waiting(
+                vec![
+                    step("kept", "k1", "o1"),
+                    step_of("journal", "Configure", changed, changed),
+                    step_of("motd", &format!("Write {stand_in}"), stand_in, stand_in),
+                ],
+                stand_in,
+                if stand_in == first { "low" } else { "medium" },
+            )
+        };
+        let (baseline, baseline_again) = (side(&first, "j1"), side(&second, "j1"));
+        let (project, project_again) = (side(&first, "j2"), side(&second, "j2"));
+        let changes = compared_apart(
+            "gw",
+            [&baseline, &baseline_again],
+            [&project, &project_again],
+        );
+        assert_eq!(
+            changes
+                .steps
+                .iter()
+                .map(|step| step.summary.as_str())
+                .collect::<Vec<_>>(),
+            ["Configure"],
+            "the change each pairing makes"
+        );
+        assert_eq!(changes.kept, 1, "the step every pairing keeps");
+        assert!(changes.packages.is_empty() && changes.risk.is_none());
+        // Each part once, by the stand-in a reading says, never the
+        // comparison's own second form.
+        let depending: Vec<(&str, &str)> = changes
+            .depending
+            .iter()
+            .map(|depending| (depending.part, depending.what.as_str()))
+            .collect();
+        let written = format!("Write {first}");
+        assert_eq!(
+            depending,
+            [
+                ("build step", written.as_str()),
+                ("package", first.as_str()),
+                ("risk", "the level of what is at stake"),
+            ]
+        );
+        assert!(changes.commands.is_empty(), "declared alike on both sides");
+        assert!(!changes.is_empty());
+        let mut elsewhere = project.clone();
+        elsewhere.commands = [("release".to_owned(), "/usr/bin/git rev-parse".to_owned())].into();
+        let changes = compared("gw", &baseline, &elsewhere);
+        assert_eq!(
+            changes.commands,
+            [CommandChange {
+                name: "release".to_owned(),
+                was: Some("/usr/bin/git describe".to_owned()),
+                now: Some("/usr/bin/git rev-parse".to_owned()),
+            }]
+        );
+        assert_eq!(changes.depending, Vec::<Depending>::new());
+        let gone = compared("gw", &baseline, &image(Vec::new()));
+        assert_eq!(gone.commands[0].now, None);
+    }
+
+    /// Verifies: REQ-CONFIG-724. Technique: one machine whose project side
+    /// gains a decision, an opening and a finding that each say a value not
+    /// run, read with each stand-in, beside a baseline that has none.
+    /// Oracle: R139-7's form of a comparison -- what one pairing of the
+    /// readings adds and another adds otherwise depends on the command's
+    /// value: each said once, by what it is, and none as a change.
+    #[test]
+    fn a_decision_an_opening_and_a_finding_a_value_not_run_feeds_depend_on_it() {
+        use atomos_engine::variables::StandIn;
+        let side = |stand_in: &str| Image {
+            decisions: vec![decision("hostname", stand_in, "the variable's")],
+            openings: vec![Open {
+                network: "lan".to_owned(),
+                protocol: "tcp",
+                port: 22,
+                because: stand_in.to_owned(),
+                from: written("services", 4),
+            }],
+            findings: vec![Noted {
+                id: "waits-for-the-build",
+                subject: None,
+                digest: None,
+                text: stand_in.to_owned(),
+                at: None,
+                because: None,
+            }],
+            ..waiting(Vec::new(), "vim", "low")
+        };
+        let baseline = waiting(Vec::new(), "vim", "low");
+        let changes = compared_apart(
+            "gw",
+            [&baseline, &baseline],
+            [
+                &side(&StandIn::First.of("release")),
+                &side(&StandIn::Second.of("release")),
+            ],
+        );
+        assert!(
+            changes.decisions.is_empty()
+                && changes.openings.is_empty()
+                && changes.findings.is_empty(),
+            "no change every pairing makes alike: {changes:?}"
+        );
+        let depending: Vec<(&str, &str)> = changes
+            .depending
+            .iter()
+            .map(|depending| (depending.part, depending.what.as_str()))
+            .collect();
+        assert_eq!(
+            depending,
+            [
+                ("decision", "hostname"),
+                ("opening", "tcp/22 from lan"),
+                ("finding", "waits-for-the-build"),
+            ]
+        );
     }
 
     /// Verifies: REQ-BUILD-16. Technique: one plan of every case -- kept, changed, built on it,

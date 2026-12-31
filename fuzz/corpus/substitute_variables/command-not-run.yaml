@@ -1,0 +1,10 @@
+variables:
+  - name: release
+    command: [/usr/bin/git, describe, --tags]
+  - name: port
+    command: [/usr/bin/printf, "8080"]
+    timeout: 5s
+name: gw-${release}
+services:
+  - name: web
+    port: ${port}

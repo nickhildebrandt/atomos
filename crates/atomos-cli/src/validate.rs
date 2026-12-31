@@ -81,19 +81,29 @@ pub(crate) fn every(
 ) -> Result<(), Error> {
     // The command's own, for each of its askings, and for no other command.
     let proofs = Kept::new();
+    let located = match crate::reading::located(config) {
+        Err(error) if error.is::<reading::Waits>() => {
+            // The project's own file waits: nothing of it is judged here.
+            output.summary(&waits("the project", &error));
+            reading::said_waiting(output, findings);
+            return Ok(());
+        }
+        located => located?,
+    };
     every_located(
-        crate::reading::located(config)?,
+        (config, located),
         shows,
         settings,
         (output, findings, &proofs),
     )
 }
 
-/// [`every`] of the machines `located` names, the findings of what it
-/// reads kept in `findings` where a report of them is asked for, each
-/// proof of a firewall's ruleset kept in `proofs`, the command's store.
+/// [`every`] of the machines `located` names, read of `config`, the
+/// findings of what it reads kept in `findings` where a report of them is
+/// asked for, each proof of a firewall's ruleset kept in `proofs`, the
+/// command's store.
 fn every_located(
-    located: crate::reading::Located,
+    (config, located): (Option<&std::path::Path>, crate::reading::Located),
     (show_expectations, show_plan): (bool, bool),
     settings: &[std::path::PathBuf],
     (output, findings, proofs): (&Output, Option<&crate::sarif::Findings>, &Kept),
@@ -108,20 +118,33 @@ fn every_located(
     crate::sarif::located(findings, &places);
     let assignment = crate::assignment::assigned(&places, settings)?;
     let unread = needs_judged(&places, proofs)?;
+    // What waited for the build: what the project acknowledges may be
+    // answered by a finding no check here raised ([`Waited::may_answer`]).
+    let mut waited = Waited::of(&places, unread.as_ref());
+    let unread = unread.filter(|error| !error.is::<reading::Waits>());
+    let again = read_again(config, &places, show_plan)?;
     let mut public = Vec::new();
     let mut answered = std::collections::BTreeSet::new();
     let mut held = Vec::new();
     let mut once = Once::new();
     for machine in assignment.each() {
+        let second = read_again_as(again.as_ref(), machine.place());
         match validate(
             machine,
             (show_expectations, show_plan),
-            (output, findings, proofs),
+            (output, second, findings, proofs),
             &mut once,
         ) {
             Ok(validated) => {
                 public.extend(validated.exposure);
                 answered.extend(validated.answered);
+            }
+            Err(error) if error.is::<reading::Waits>() => {
+                // Its remaining checks wait for the build, which runs its
+                // commands: said, and the next machine is validated.
+                waited.machine(machine.place());
+                let file = machine.place().file().display().to_string();
+                output.summary(&waits(&file, &error));
             }
             Err(mut error) => {
                 // What another machine's stop said already of the project's
@@ -143,9 +166,10 @@ fn every_located(
                     Some(false) => {}
                     None => {
                         // What the machines before it were held by is said
-                        // all the same: the error ends the run, and nothing
-                        // else would.
+                        // all the same, and what waited for the build: the
+                        // error ends the run, and nothing else would.
                         said(&held, output);
+                        reading::said_waiting(output, findings);
                         return Err(error);
                     }
                 }
@@ -156,12 +180,14 @@ fn every_located(
         output.summary(&across(&public));
     }
     // The project's workloads and entries, said of the project once, after
-    // its machines: none of them is a machine's.
+    // its machines: none of them is a machine's -- and nothing of them
+    // where a machine's file waits for the build.
     let platform = project
         .as_deref()
         .map(crate::reading::platform)
         .transpose()?
         .unwrap_or_default();
+    waited.project |= platform.unmade;
     platform_said(&platform, output);
     // How old each value the build made for a workload is: no build
     // rotates one by itself (roadmap M5.37).
@@ -177,6 +203,10 @@ fn every_located(
     // held -- fails a run whose findings are whole.
     crate::sarif::said_all(findings);
     answered.extend(answered_here);
+    reading::said_waiting(output, findings);
+    if waited.any() {
+        output.summary(&unmade(platform.unmade));
+    }
     crate::reading::remind(output, &reminders);
     // What of the project's directory nothing reads, said of every machine
     // of it alone, beside its file (decision 0375).
@@ -192,13 +222,137 @@ fn every_located(
         return Err(last);
     }
     unread.map_or(Ok(()), Err)?;
-    the_project_held(of_the_project, &acknowledged, &answered)
+    the_project_held(of_the_project, &acknowledged, &answered, &waited)
 }
+
+/// The project in `config` read again with the other stand-in, where the
+/// plan is shown (`show_plan`) and a value of its files, `places`', is a
+/// command's not run: what such a value feeds is what differs between a
+/// reading with one stand-in and a reading with the other (R139-7), and the
+/// plan's keys it feeds are keyed at the build. None where no plan is shown
+/// or no value is not run.
+///
+/// # Errors
+///
+/// The reading again fails.
+fn read_again(
+    config: Option<&std::path::Path>,
+    places: &[Place],
+    show_plan: bool,
+) -> Result<Option<crate::reading::Located>, Error> {
+    if !show_plan || !places.iter().any(Place::waiting) {
+        return Ok(None);
+    }
+    reading::unkept(|| {
+        crate::reading::located_with(
+            config,
+            atomos_engine::variables::Commands::NotRun(atomos_engine::variables::StandIn::Second),
+        )
+    })
+    .map(Some)
+}
+
+/// The machine at `place` as `again`, the project read again with the
+/// other stand-in ([`read_again`]), has it: none where it was not read
+/// again.
+fn read_again_as<'a>(
+    again: Option<&'a crate::reading::Located>,
+    place: &Place,
+) -> Option<&'a Place> {
+    again?
+        .places
+        .iter()
+        .find(|other| other.name().is_some() && other.name() == place.name())
+}
+
+/// What waited for the build in one run of `validate` (R139-7), which the
+/// project's acknowledgements are held to: the machines whose checks
+/// waited, and whether a check of the project's own did -- what its
+/// machines need of each other, the workloads' findings and observation
+/// plan -- of which no one machine's finding is.
+struct Waited {
+    /// Every machine of the project, by its name.
+    every: std::collections::BTreeSet<String>,
+    /// The machines whose checks waited, by their names.
+    machines: std::collections::BTreeSet<String>,
+    /// Whether a check of the project's own waited.
+    project: bool,
+}
+
+impl Waited {
+    /// Nothing waited yet of the machines at `places` but, where what
+    /// their needs of each other were judged by, `unread`, waits, a check
+    /// of the project's own.
+    fn of(places: &[Place], unread: Option<&Error>) -> Self {
+        Self {
+            every: places
+                .iter()
+                .filter_map(Place::name)
+                .map(str::to_owned)
+                .collect(),
+            machines: std::collections::BTreeSet::new(),
+            project: unread.is_some_and(Error::is::<reading::Waits>),
+        }
+    }
+
+    /// The checks of the machine at `place` waited.
+    fn machine(&mut self, place: &Place) {
+        self.machines.extend(place.name().map(str::to_owned));
+    }
+
+    /// Whether any check waited.
+    fn any(&self) -> bool {
+        self.project || !self.machines.is_empty()
+    }
+
+    /// Whether the finding `acknowledged` answers may be one a check that
+    /// waited did not raise, so that it is not refused as answering nothing
+    /// (the coordinator's ruling 1 of 2026-12-31 on the review's decision
+    /// 7), by its entry's subject kind ([`Self::answers`]).
+    fn may_answer(
+        &self,
+        acknowledged: &atomos_config::schema::acknowledge::Acknowledgement,
+    ) -> bool {
+        self.answers(
+            atomos_config::warnings::entry(&acknowledged.warning.value)
+                .and_then(|entry| entry.subject),
+            acknowledged
+                .subject
+                .as_ref()
+                .map(|subject| subject.value.as_str()),
+        )
+    }
+
+    /// Whether an acknowledgement of an entry whose findings are told apart
+    /// by `kind`, answering the one of `subject`, may answer a finding a
+    /// check that waited did not raise. Where the entry's subject is a
+    /// machine ([`MACHINE`]) and the acknowledgement names one of the
+    /// project's, that machine's checks waited -- another machine's, or the
+    /// project's own checks of its workloads, raise no finding of it.
+    /// Otherwise -- a pool, a network, an account, which a subject names
+    /// whatever machine is named alike -- any check waited.
+    fn answers(&self, kind: Option<&str>, subject: Option<&str>) -> bool {
+        match (kind, subject) {
+            (Some(MACHINE), Some(machine)) if self.every.contains(machine) => {
+                self.machines.contains(machine)
+            }
+            _ => self.any(),
+        }
+    }
+}
+
+/// The subject kind of a catalogue entry whose findings are told apart by
+/// the machine they are raised of ([`atomos_catalogue::Entry::subject`]):
+/// no entry's is today, so that an acknowledgement is held to a machine's
+/// checks by nothing but the entry it answers.
+const MACHINE: &str = "machine";
 
 /// Stop where a finding of the project's own lines, of `of_the_project`,
 /// is one its acknowledgements in `acknowledged` leave unanswered, or
-/// where one of them answers nothing its machines raised, `answered`: it
-/// holds the project as a machine's holds the machine.
+/// where one of them answers nothing its machines raised, `answered` --
+/// but none whose finding a check that `waited` for the build may have
+/// raised ([`Waited::may_answer`]). It holds the project as a machine's
+/// holds the machine.
 ///
 /// # Errors
 ///
@@ -207,7 +361,16 @@ fn the_project_held(
     of_the_project: Vec<atomos_config::warnings::Said>,
     acknowledged: &crate::reading::Acknowledged,
     answered: &std::collections::BTreeSet<atomos_config::warnings::Answered>,
+    waited: &Waited,
 ) -> Result<(), Error> {
+    let held: Vec<atomos_config::schema::acknowledge::Acknowledgement> = acknowledged
+        .acknowledge
+        .iter()
+        .filter(|one| !waited.may_answer(one))
+        .cloned()
+        .collect();
+    let unanswered =
+        atomos_config::warnings::unanswered_by_the_project(&acknowledged.file, &held, answered);
     let findings: Vec<atomos_config::warnings::Stopped> = of_the_project
         .into_iter()
         .filter(atomos_config::warnings::stops)
@@ -218,18 +381,14 @@ fn the_project_held(
             warning: said.warning,
         })
         .chain(
-            atomos_config::warnings::unanswered_by_the_project(
-                &acknowledged.file,
-                &acknowledged.acknowledge,
-                answered,
-            )
-            .into_iter()
-            .map(|warning| atomos_config::warnings::Stopped {
-                path: acknowledged.file.clone(),
-                warning,
-                in_the_project: false,
-                lapsed: None,
-            }),
+            unanswered
+                .into_iter()
+                .map(|warning| atomos_config::warnings::Stopped {
+                    path: acknowledged.file.clone(),
+                    warning,
+                    in_the_project: false,
+                    lapsed: None,
+                }),
         )
         .collect();
     if findings.is_empty() {
@@ -267,6 +426,53 @@ fn first_time(
         warning.digest(),
         because.map(str::to_owned),
     ))
+}
+
+/// What is said of `what` -- a machine's file, or the project -- whose
+/// checks wait for the build ([`reading::Waits`]): its remaining checks are
+/// the build's, which runs the commands its variables name (R139-7).
+fn waits(what: &str, error: &Error) -> Summary {
+    let mut summary = Summary::new("Configuration waits for the build");
+    summary.row(["File", what]);
+    // Each refusal is said apart, as the catalogue's note: here what it
+    // waits for, once.
+    let waits = error
+        .downcast_ref::<reading::Waits>()
+        .map_or_else(|| atomos_error::said(error.as_ref()), reading::Waits::named);
+    summary.row(["Waits for", &waits]);
+    summary
+}
+
+/// The project's checks no command made, where a check waited for the
+/// build (R139-7): `atomos build` makes a machine's checks again with the
+/// command's value, and none of the project's -- the acknowledgements no
+/// finding answered ([`Waited::may_answer`]), and the workloads' findings and
+/// observation plan where they were `unmade`
+/// ([`crate::reading::Platform::unmade`]).
+/// `atomos validate` makes them once the value they wait for is written as
+/// a literal or read from a file.
+fn unmade(platform: bool) -> Summary {
+    let mut summary = Summary::new("The project's checks not made");
+    let checks: Vec<&str> = [
+        ("the workloads' findings", platform),
+        ("the workloads' observation plan", platform),
+        ("the acknowledgements no finding answered", true),
+    ]
+    .into_iter()
+    .filter_map(|(check, not_made)| not_made.then_some(check))
+    .collect();
+    summary.row(["Not made", &checks.join(", ")]);
+    summary.row([
+        "Why",
+        "a check waited for a command's value, not run here, and `atomos build` makes none \
+         of them",
+    ]);
+    summary.row([
+        "Made",
+        "by `atomos validate`, once each value they wait for is written as a literal or read \
+         from a file",
+    ]);
+    summary
 }
 
 /// Each of `held`, the errors machines were held by, said as an error.
@@ -315,6 +521,9 @@ pub(crate) fn read_and_planned(
     route.plan();
 
     let (display, mut read) = reading::checked(place, route, &reading)?;
+    // What is refused past the reading at a value not run waits for the
+    // build as what the reading refuses there does (R139-7).
+    let waited = |error: Error| place.waited(error);
     // Bound as the build binds it, by the one function -- the root it
     // trusts, the host certificate kept for it, what the configuration
     // binds itself, and the settings where they are named -- making
@@ -327,7 +536,8 @@ pub(crate) fn read_and_planned(
         machine_keys: keys.machine.clone(),
         settings,
     };
-    let (protection, ()) = crate::claiming::bound(&display, &mut read, &binding, |_| Ok(()))?;
+    let (protection, ()) =
+        crate::claiming::bound(&display, &mut read, &binding, |_| Ok(())).map_err(waited)?;
     let config = &read.config;
 
     // Everything that can still fail comes before the summary: a source the
@@ -346,24 +556,28 @@ pub(crate) fn read_and_planned(
     // modules are read of its answers. A module that refuses the
     // configuration is said as the build would say it, reading what it
     // reads.
-    let (asked, aux) = route.run(gathering, || {
-        atomos_engine::plan::Answers::of(
-            &Asking::new(config, proofs),
-            &registry,
-            &nothing_generated,
-        )
-        .and_then(|asked| {
-            asked
-                .gather(&registry, &sources, None)
-                .map(|aux| (asked, aux))
+    let (asked, aux) = route
+        .run(gathering, || {
+            atomos_engine::plan::Answers::of(
+                &Asking::new(config, proofs),
+                &registry,
+                &nothing_generated,
+            )
+            .and_then(|asked| {
+                asked
+                    .gather(&registry, &sources, None)
+                    .map(|aux| (asked, aux))
+            })
+            .with_context(|| format!("{display}: reading what the build would read"))
         })
-        .with_context(|| format!("{display}: reading what the build would read"))
-    })?;
-    let plan = route.run(deriving, || {
-        asked
-            .derive(&registry, &aux)
-            .with_context(|| format!("{display}: working out what a build would do"))
-    })?;
+        .map_err(waited)?;
+    let plan = route
+        .run(deriving, || {
+            asked
+                .derive(&registry, &aux)
+                .with_context(|| format!("{display}: working out what a build would do"))
+        })
+        .map_err(waited)?;
     let modules = asked
         .modules(&registry)
         .with_context(|| format!("{display}: working out the machine's modules"))?;
@@ -394,7 +608,12 @@ pub(crate) struct Validated {
 pub(crate) fn validate(
     machine: crate::assignment::Assigned<'_>,
     (show_expectations, show_plan): (bool, bool),
-    (output, findings, proofs): (&Output, Option<&crate::sarif::Findings>, &Kept),
+    (output, second, findings, proofs): (
+        &Output,
+        Option<&Place>,
+        Option<&crate::sarif::Findings>,
+        &Kept,
+    ),
     once: &mut Once,
 ) -> Result<Validated, Error> {
     let place = machine.place();
@@ -411,6 +630,32 @@ pub(crate) fn validate(
         &route,
         proofs,
     )?;
+    // The keys a value not run feeds, where the plan is shown: those of
+    // the plan read again with the other stand-in that differ.
+    let at_the_build = match second {
+        Some(second) if show_plan && (read.waiting() || place.waiting()) => {
+            let route = output.route(format!(
+                "Plan {} again, each command's value standing in otherwise",
+                place.file().display()
+            ));
+            let again = reading::unkept(|| {
+                read_and_planned(
+                    second,
+                    (&second.bound_by(), machine.settings()),
+                    &route,
+                    proofs,
+                )
+            })?;
+            let keys = |plan: &atomos_engine::plan::Plan| -> Vec<String> {
+                plan.steps
+                    .iter()
+                    .map(|planned| planned.key.to_string())
+                    .collect()
+            };
+            keyed_at_the_build(&keys(&plan), &keys(&again.plan))
+        }
+        _ => Vec::new(),
+    };
     let config = &read.config;
 
     let claims = config.claims();
@@ -447,7 +692,11 @@ pub(crate) fn validate(
             table.row([
                 format!("{}.", index + 1),
                 planned.module.to_string(),
-                key.get(..12).unwrap_or(&key).to_owned(),
+                if at_the_build.get(index).copied().unwrap_or_default() {
+                    KEYED_AT_THE_BUILD.to_owned()
+                } else {
+                    key.get(..12).unwrap_or(&key).to_owned()
+                },
                 planned.step.limit.to_string(),
                 planned.step.summary.clone(),
             ]);
@@ -485,6 +734,23 @@ pub(crate) fn validate(
             .map(|decision| (config.name.value.to_string(), decision.decided)),
         answered,
     })
+}
+
+/// What the plan's table says in place of a key a value not run feeds.
+const KEYED_AT_THE_BUILD: &str = "at the build";
+
+/// Of the steps of a plan, by their keys `plan`, each whose key a value
+/// not run feeds: whose key differs from its step's in `again`, the keys
+/// of the plan of the same machine read with the other stand-in -- every
+/// step, where the two plans are not of as many steps.
+fn keyed_at_the_build(plan: &[String], again: &[String]) -> Vec<bool> {
+    if plan.len() != again.len() {
+        return vec![true; plan.len()];
+    }
+    plan.iter()
+        .zip(again)
+        .map(|(key, other)| key != other)
+        .collect()
 }
 
 /// What `config` raised, `warnings`, each finding of the project's lines
@@ -635,7 +901,61 @@ mod tests {
     use atomos_modulekit::limit::Limit;
     use atomos_output::Summary;
 
-    use super::{across, long_limits, long_said};
+    use super::{MACHINE, Waited, across, keyed_at_the_build, long_limits, long_said};
+
+    /// Verifies: REQ-CONFIG-724. Technique: partition over two plans of a
+    /// machine read with the one stand-in and with the other -- keys alike
+    /// and not, and plans of as many steps and not. Oracle: R139-7's form
+    /// of a plan -- a step whose key differs between the two is fed by a
+    /// value not run and keyed at the build; where the steps themselves
+    /// differ, every one is.
+    #[test]
+    fn a_step_whose_key_a_value_not_run_feeds_is_keyed_at_the_build() {
+        let keys =
+            |keys: &[&str]| -> Vec<String> { keys.iter().map(|key| (*key).to_owned()).collect() };
+        assert_eq!(
+            keyed_at_the_build(&keys(&["a", "b", "c"]), &keys(&["a", "x", "y"])),
+            [false, true, true]
+        );
+        assert_eq!(
+            keyed_at_the_build(&keys(&["a", "b"]), &keys(&["a", "b", "c"])),
+            [true, true]
+        );
+        assert_eq!(keyed_at_the_build(&keys(&["a"]), &keys(&["a"])), [false]);
+    }
+
+    /// Verifies: REQ-CONFIG-724. Technique: partition over an acknowledged
+    /// entry's subject kind -- a machine, a network, none -- and what its
+    /// subject names: a machine that waited, one that did not, nothing of
+    /// the project. Oracle: the coordinator's ruling 1 of 2026-12-31 on the
+    /// review's decision 7 and the interdiff review's finding 1 -- held to
+    /// its machine's checks only where the entry's subject is a machine;
+    /// a network named like a machine that did not wait is not held while
+    /// any check waited.
+    #[test]
+    fn an_acknowledgement_is_held_to_its_machine_only_where_its_entry_s_subject_is_one() {
+        let named = |names: &[&str]| -> std::collections::BTreeSet<String> {
+            names.iter().map(|name| (*name).to_owned()).collect()
+        };
+        let waited = Waited {
+            every: named(&["gw", "files"]),
+            machines: named(&["gw"]),
+            project: false,
+        };
+        assert!(waited.answers(Some(MACHINE), Some("gw")));
+        assert!(!waited.answers(Some(MACHINE), Some("files")));
+        assert!(waited.answers(Some(MACHINE), Some("lan")));
+        assert!(waited.answers(Some("network"), Some("files")));
+        assert!(waited.answers(Some("network"), Some("gw")));
+        assert!(waited.answers(None, None));
+        let none = Waited {
+            every: named(&["gw", "files"]),
+            machines: named(&[]),
+            project: false,
+        };
+        assert!(!none.answers(Some("network"), Some("files")));
+        assert!(!none.answers(Some(MACHINE), Some("lan")));
+    }
 
     #[test]
     fn only_a_long_limit_is_listed_with_its_reason() {
@@ -875,7 +1195,7 @@ mod tests {
                 let heard = atomos_testkit::heard::listen();
                 let proofs = Kept::new();
                 super::super::every_located(
-                    command,
+                    (Some(directory.path()), command),
                     (false, true),
                     &[],
                     (&atomos_output::Output::kept(false).0, None, &proofs),
@@ -1032,7 +1352,7 @@ mod tests {
                 let validated = super::super::validate(
                     machine,
                     (true, true),
-                    (&output, None, &*proofs),
+                    (&output, None, None, &*proofs),
                     &mut once,
                 );
                 said.push(match validated {
