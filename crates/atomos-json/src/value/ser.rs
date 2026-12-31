@@ -227,11 +227,20 @@ impl serde::Serializer for Serializer {
         self.serialize_str(variant)
     }
 
+    /// A newtype as the value it wraps; a number as written
+    /// ([`NUMBER_AS_WRITTEN`](crate::NUMBER_AS_WRITTEN)) is refused, as a
+    /// value holds no number but one of 64 bits or a double, and turning it
+    /// into another would change it unasked.
     #[inline]
-    fn serialize_newtype_struct<T>(self, _name: &'static str, value: &T) -> Result<Value, Error>
+    fn serialize_newtype_struct<T>(self, name: &'static str, value: &T) -> Result<Value, Error>
     where
         T: ?Sized + Serialize,
     {
+        if name == crate::NUMBER_AS_WRITTEN {
+            return Err(<Error as serde::ser::Error>::custom(
+                "a number as written has no place in a value: write it as text",
+            ));
+        }
         value.serialize(self)
     }
 
@@ -479,7 +488,9 @@ impl serde::ser::SerializeMap for SerializeMap {
     }
 }
 
-struct MapKeySerializer;
+/// A map's key as its text, and the text of a number written as
+/// [`NUMBER_AS_WRITTEN`](crate::NUMBER_AS_WRITTEN) asks.
+pub(crate) struct MapKeySerializer;
 
 fn key_must_be_a_string() -> Error {
     Error::syntax(ErrorCode::KeyMustBeAString, Location::UNKNOWN)

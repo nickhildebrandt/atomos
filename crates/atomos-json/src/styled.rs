@@ -328,6 +328,17 @@ impl<F: Formatter> Formatter for Styled<'_, F> {
         )
     }
 
+    fn write_number_str<W>(&mut self, writer: &mut W, value: &str) -> Result<(), io::Error>
+    where
+        W: ?Sized + Output,
+    {
+        self.coloured(
+            writer,
+            |colours| &colours.number,
+            |inner, writer| inner.write_number_str(writer, value),
+        )
+    }
+
     fn begin_string<W>(&mut self, writer: &mut W) -> Result<(), io::Error>
     where
         W: ?Sized + Output,
