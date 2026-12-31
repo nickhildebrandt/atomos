@@ -23,6 +23,7 @@ color_scheme	libadwaita's adw::ColorScheme and its StyleManager's color-scheme p
 color_dialog	GTK's GtkColorDialog and GtkColorDialogButton, the colour chooser the System Monitor's graph colours use
 accent_color	libadwaita's adw::AccentColor, the accent colour a person chooses, and its StyleManager's accent-color property
 initialized_main_thread	gtk-rs's gtk::is_initialized_main_thread, whether GTK was started on the calling thread
+sixel_private_color_registers	VTE's mode XTERM_SIXEL_PRIVATE_COLOR_REGISTERS (src/modes.py), xterm's privateColorRegisters, whose name the terminal emulator's generated mode table carries as VTE writes it
 path_buf	std's PathBuf and Path::to_path_buf
 buf_read	std::io::BufRead
 buf_reader	std::io::BufReader

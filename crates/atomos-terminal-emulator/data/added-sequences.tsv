@@ -1,0 +1,4 @@
+csi	KITTY_KEYBOARD_PUSH	75	>	-	-	to-terminal	kitty	push keyboard protocol flags
+csi	KITTY_KEYBOARD_POP	75	<	-	-	to-terminal	kitty	pop keyboard protocol flags
+csi	KITTY_KEYBOARD_SET	75	=	-	-	to-terminal	kitty	set keyboard protocol flags
+csi	KITTY_KEYBOARD_QUERY	75	?	-	-	to-terminal	kitty	query keyboard protocol flags

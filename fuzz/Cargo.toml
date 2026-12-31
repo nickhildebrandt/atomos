@@ -420,6 +420,12 @@ atomos-terminal-text = { path = "../crates/atomos-terminal-text" }
 # directions: where its lines may end, its graphemes, words and sentences,
 # and its paragraphs' runs (`segment_text`, decision 0426).
 atomos-text = { path = "../crates/atomos-text" }
+# The terminal emulator, VTE 0.80.1's translated, fed what a program inside
+# the terminal writes: its parser, its decoder, its colours, its properties
+# and the whole terminal (`drive_terminal_parser`, `drive_terminal`,
+# `drive_utf8_decoder`, `read_terminal_colour`, `read_terminal_property`,
+# roadmap M22.722).
+atomos-terminal-emulator = { path = "../crates/atomos-terminal-emulator" }
 # An item's identifier as a person types it to `atomos status <item>`, read
 # against the one table of items (`read_status_item`, decision 0302).
 atomos-status = { path = "../crates/atomos-status" }
@@ -4244,3 +4250,23 @@ path = "targets/find_in_chunks.rs"
 [[bin]]
 name = "read_cargo_vcs_info"
 path = "targets/read_cargo_vcs_info.rs"
+
+[[bin]]
+name = "drive_terminal_parser"
+path = "targets/drive_terminal_parser.rs"
+
+[[bin]]
+name = "drive_terminal"
+path = "targets/drive_terminal.rs"
+
+[[bin]]
+name = "drive_utf8_decoder"
+path = "targets/drive_utf8_decoder.rs"
+
+[[bin]]
+name = "read_terminal_colour"
+path = "targets/read_terminal_colour.rs"
+
+[[bin]]
+name = "read_terminal_property"
+path = "targets/read_terminal_property.rs"

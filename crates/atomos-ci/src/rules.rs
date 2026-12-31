@@ -743,8 +743,13 @@ mod tests {
                            instrument\tmeasurement\trule\tbreaker\t[accepted:]\t[follows:]\twhy\n";
 
     /// The registry of generated files, which C-GENERATED-1 reads: a row
-    /// for each file of the browser's seam protocol [`linted`] holds.
-    const GENERATED: &str = "# kind: data\n# columns:\tpath\tgenerator\tinputs\twhy\n\
+    /// for each file [`linted`] holds that is marked -- the terminal
+    /// emulator's colour names and the files of the browser's seam protocol.
+    const GENERATED: &str = "# kind: data\n# columns:\tpath\tgenerator\tinputs\t[source:]\t[held:]\twhy\n\
+        crates/atomos-terminal-emulator/src/colour/names.rs\t\
+        cargo xtask format (atomos_conformance::terminal_tables)\t\
+        crates/atomos-terminal-emulator/data/x11/rgb.txt\t\
+        source: X.Org's rgb 1.1.1's rgb.txt\theld: C-TERMINAL-1\ta fixture\n\
         crates/atomos-web-protocol/src/generated/\tcargo xtask build generated web-protocol\t\
         crates/atomos-web-protocol/protocol.cddl\tthe seam protocol's Rust\n\
         engine/web/protocol/protocol.h\tcargo xtask build generated web-protocol\t\
@@ -1138,6 +1143,7 @@ mod tests {
              | atomos-program-manifest | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n\
              | atomos-secret | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n\
              | atomos-test-image | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n\
+             | atomos-terminal-emulator | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n\
              | atomos-terminal-text | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n\
              | atomos-wayland-protocols | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n\
              | atomos-web-protocol | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n",
@@ -1298,6 +1304,7 @@ mod tests {
             atomos_conformance::generated_protocols::PROTOCOL
                 .map(|(path, text)| (path.to_owned(), text.to_owned())),
         )
+        .chain(terminal_tables())
         .collect()
     }
 
@@ -1318,6 +1325,16 @@ mod tests {
             columns.join(" | "),
             " --- |".repeat(columns.len())
         )
+    }
+
+    /// An `rgb.txt` of one colour and the table of names it makes: what the
+    /// rule of the terminal emulator's tables (C-TERMINAL-1) reads; its
+    /// other tables, of no file in the tree, it leaves.
+    fn terminal_tables() -> Vec<(String, String)> {
+        use atomos_conformance::terminal_tables::{NAMES, RGB, colour_names};
+        let rgb = "255 250 250\t\tsnow\n";
+        let names = colour_names(rgb).expect("a table of names");
+        vec![(RGB.to_owned(), rgb.to_owned()), (NAMES.to_owned(), names)]
     }
 
     /// A character database of no line, and the width table it makes:
