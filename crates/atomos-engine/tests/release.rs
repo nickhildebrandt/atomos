@@ -10,6 +10,7 @@
 
 mod common;
 
+use std::fmt::Write as _;
 use std::time::{Duration, SystemTime};
 
 use atomos_archive_encoder::{Encoder, Encoding};
@@ -351,8 +352,8 @@ fn a_branch_s_commit_is_taken_on_its_content_whatever_its_archive() {
     let refused = check(&changed, &commit).expect_err("no archive");
     assert_eq!(
         atomos_error::said(&refused),
-        "https://example.org/release-1.0.tar.gz: its content does not read: it is neither gzip \
-         nor xz, the forms a forge's archive takes"
+        "https://example.org/release-1.0.tar.gz: its content does not read: it is compressed in \
+         no form read here, of those a release's archive takes: gzip, xz and bzip2"
     );
 }
 
@@ -853,6 +854,13 @@ fn fixture_recipe(source: Source, build: &str) -> atomos_recipe::Recipe {
         .expect("gmp");
     recipe.tag = atomos_yaml::read("v1.0").expect("a tag");
     recipe.released = released();
+    // A release's file names its tag's tree -- the fixtures' none, and why;
+    // a tag's own archive names none.
+    recipe.tag_tree = atomos_recipe::named_where_a_file(&source, None)
+        .is_err()
+        .then(|| atomos_recipe::tag_tree::TagTree::Absent {
+            reason: FIXTURES_TREE.to_owned(),
+        });
     recipe.source = source;
     recipe.build = atomos_yaml::read(build).expect("a build");
     recipe
@@ -880,6 +888,35 @@ const FIXTURES_CARRIED: atomos_engine::facility::Carried = atomos_engine::facili
 
 /// A build system that unpacks no release beside the recipe's own.
 const ALONE: &str = "autotools:\n  switches: []\n";
+
+/// Why the fixtures' recipe names no tag's tree for a release's file.
+const FIXTURES_TREE: &str = "the fixtures' project keeps no git";
+
+/// A build system that unpacks the fixtures' release signed over its
+/// decompressed bytes beside the recipe's own, its `tag_tree` the YAML
+/// `tag_tree` says -- each line below the key, as it is written at the top
+/// of a recipe -- or none where it is empty.
+fn built_with_a_release_beside(tag_tree: &str) -> String {
+    let mut written = String::new();
+    if !tag_tree.is_empty() {
+        written.push_str("      tag_tree:\n");
+        for line in tag_tree.lines() {
+            let _ = writeln!(written, "        {line}");
+        }
+    }
+    let tag_tree = written;
+    format!(
+        "autotools:\n  beside:\n    - directory: other\n      licence:\n        expression: \
+         MIT\n        verified_in: [\"COPYING:1\"]\n      source:\n        url: \
+         https://example.org/release-1.0.tar.xz\n        sha256: {}\n        size: {}\n        \
+         signature:\n          url: https://example.org/a.tar.sign\n          over: \
+         decompressed\n          key:\n            file: signer.asc\n            sha256: {}\n      \
+         verified_in: [\"README:1\"]\n{tag_tree}",
+        Sha256::of(&fixture("release-1.0.tar.xz")),
+        fixture("release-1.0.tar.xz").len(),
+        pin("signer.asc")
+    )
+}
 
 /// Each fixture release and each kind's evidence, at its address.
 fn kinds_answered() -> std::collections::BTreeMap<String, Vec<u8>> {
@@ -911,7 +948,7 @@ fn releases_from(
     recipe: &atomos_recipe::Recipe,
     carried: atomos_engine::facility::Carried,
     answers: &std::collections::BTreeMap<String, Vec<u8>>,
-) -> Result<Vec<(String, Vec<u8>)>, atomos_modulekit::sandbox::Refusal> {
+) -> Result<atomos_engine::facility::Released, atomos_modulekit::sandbox::Refusal> {
     let fetch = |url: &str, _: u64| answering(answers, url);
     atomos_engine::facility::releases(cache, (&fetch, &fetch), recipe, carried, SystemTime::now())
 }
@@ -939,27 +976,81 @@ fn refused_saying(
 #[test]
 fn a_recipe_s_releases_come_its_own_first_then_those_beside_it() {
     let answers = kinds_answered();
-    let beside = format!(
-        "autotools:\n  beside:\n    - directory: other\n      licence:\n        expression: \
-         MIT\n        verified_in: [\"COPYING:1\"]\n      source:\n        url: \
-         https://example.org/release-1.0.tar.xz\n        sha256: {}\n        size: {}\n        \
-         signature:\n          url: https://example.org/a.tar.sign\n          over: \
-         decompressed\n          key:\n            file: signer.asc\n            sha256: {}\n      \
-         verified_in: [\"README:1\"]\n",
-        Sha256::of(&fixture("release-1.0.tar.xz")),
-        fixture("release-1.0.tar.xz").len(),
-        pin("signer.asc")
-    );
+    let beside = built_with_a_release_beside(&format!("absent: {FIXTURES_TREE}"));
     for (file, how, _) in the_four_kinds() {
         let recipe = fixture_recipe(fixture_source(file, &how), &beside);
         let (_kept, cache) = fresh_store();
         let had = releases_from(&cache, &recipe, FIXTURES_CARRIED, &answers)
-            .unwrap_or_else(|refusal| panic!("{how}: {}", refusal.0));
+            .unwrap_or_else(|refusal| panic!("{how}: {}", refusal.0))
+            .files;
         let names: Vec<&str> = had.iter().map(|(name, _)| name.as_str()).collect();
         assert_eq!(names, [file, "release-1.0.tar.xz"], "{how}");
         assert_eq!(had[0].1, fixture(file), "{how}");
         assert_eq!(had[1].1, fixture("release-1.0.tar.xz"), "{how}");
     }
+}
+
+/// Verifies: M24.86. Technique: partition. Oracle: specification.
+/// A release beside a recipe's own is held to its tag's tree as the own
+/// one is, before the build: one its tree accounts for held and said under
+/// its file's name; one with a file its recipe does not account for
+/// refused, naming the release and the file; one whose recipe -- made
+/// otherwise than read -- names no tree refused.
+#[test]
+fn a_release_beside_a_recipe_s_own_is_held_to_its_tag_s_tree_before_the_build() {
+    let kinds = the_four_kinds();
+    let with = |tag_tree: &str| {
+        fixture_recipe(
+            fixture_source(kinds[0].0, &kinds[0].1),
+            &built_with_a_release_beside(tag_tree),
+        )
+    };
+    let mut answers = kinds_answered();
+    answers.insert(EXPORT_URL.to_owned(), fixture("release-1.0.tar.gz"));
+    let held = with(&tag_tree_written(
+        EXPORT_URL,
+        &fixture("release-1.0.tar.gz"),
+        "",
+    ));
+    let (_kept, cache) = fresh_store();
+    let said = records(&releases_from(&cache, &held, FIXTURES_CARRIED, &answers).expect("held"));
+    assert_eq!(
+        said[0],
+        (
+            "release-1.0.tar.gz".to_owned(),
+            format!("no tag's tree: {FIXTURES_TREE}\n")
+        )
+    );
+    assert_eq!(said[1].0, "release-1.0.tar.xz");
+    assert!(
+        said[1]
+            .1
+            .starts_with(&format!("tree swh:1:dir:{RELEASE_TREE}\n")),
+        "{said:?}"
+    );
+
+    // Its tag's tree holds README with other bytes, which nothing accounts
+    // for.
+    answers.insert(EXPORT_URL.to_owned(), gzipped(&git_archive(&[], 0o755)));
+    let unaccounted = with(&tag_tree_written(
+        EXPORT_URL,
+        &gzipped(&git_archive(&[], 0o755)),
+        "",
+    ));
+    refused_saying(
+        &unaccounted,
+        FIXTURES_CARRIED,
+        &answers,
+        "https://example.org/release-1.0.tar.xz: the release changes README, against its tag's \
+         tree, and its recipe accounts for none of them",
+    );
+    refused_saying(
+        &with(""),
+        FIXTURES_CARRIED,
+        &answers,
+        "https://example.org/release-1.0.tar.xz: a source that is a release's file names its \
+         tag's tree (tag_tree)",
+    );
 }
 
 /// Requirement: a branch's commit is taken on its content and refused on
@@ -975,12 +1066,22 @@ fn a_release_is_refused_where_its_word_cannot_be_had() {
     let had =
         releases_from(&cache, &commit, FIXTURES_CARRIED, &answers).expect("the commit's content");
     assert_eq!(
-        had,
+        had.files,
         [(
             "release-1.0.tar.gz".to_owned(),
             fixture("release-1.0.tar.gz")
         )]
     );
+    // Kept in the source store by its content: the next build fetches
+    // nothing, and holds what was kept to the pin all the same.
+    let again = releases_from(
+        &cache,
+        &commit,
+        FIXTURES_CARRIED,
+        &std::collections::BTreeMap::new(),
+    )
+    .expect("kept, not fetched again");
+    assert_eq!(again.files, had.files);
     let unpinned = fixture_recipe(commit_source(RELEASE_TREE, &"0".repeat(64)), ALONE);
     refused_saying(
         &unpinned,
@@ -1042,14 +1143,17 @@ fn a_crate_is_held_to_its_lock_fetched_once() {
     let mut crate_answers = answers.clone();
     crate_answers.insert(at.to_owned(), CRATE.to_vec());
     let (_kept, cache) = fresh_store();
-    let had = releases_from(&cache, &crated, FIXTURES_CARRIED, &crate_answers).expect("the crate");
+    let had = releases_from(&cache, &crated, FIXTURES_CARRIED, &crate_answers)
+        .expect("the crate")
+        .files;
     assert_eq!(
         had.last(),
         Some(&("one-1.0.0.crate".to_owned(), CRATE.to_vec())),
         "after the recipe's own"
     );
     let had = releases_from(&cache, &crated, FIXTURES_CARRIED, &answers)
-        .expect("kept, not fetched again");
+        .expect("kept, not fetched again")
+        .files;
     assert_eq!(had.last().map(|(_, bytes)| bytes.as_slice()), Some(CRATE));
     let mut other_answers = answers.clone();
     other_answers.insert(at.to_owned(), b"another crate".to_vec());
@@ -1060,6 +1164,437 @@ fn a_crate_is_held_to_its_lock_fetched_once() {
         "its release's Cargo.lock records",
     );
     refused_saying(&crated, FIXTURES_CARRIED, &answers, "404");
+}
+
+/// Where the fixtures' tag's export is fetched, apart from the release.
+const EXPORT_URL: &str = "https://example.org/v1.0-export.tar.gz";
+
+/// The fixtures' tag's tree, its export at `url` pinned by what `export`
+/// holds, the release's differences from it accounted for as `accounting`
+/// -- the YAML of its classes -- says.
+fn tag_tree(url: &str, export: &[u8], accounting: &str) -> atomos_recipe::tag_tree::TagTree {
+    atomos_yaml::read(&tag_tree_written(url, export, accounting)).expect("a tag's tree")
+}
+
+/// [`tag_tree`]'s YAML, as a recipe writes it below its key.
+fn tag_tree_written(url: &str, export: &[u8], accounting: &str) -> String {
+    let found = atomos_engine::content::content(export).expect("an export");
+    format!(
+        "object: {}\ncommit: {}\ntree: {tree}\nexport_tree: {tree}\nurl: {url}\ncontent: {}\n\
+         {accounting}",
+        "a".repeat(40),
+        "b".repeat(40),
+        atomos_hexadecimal::encode(found.sha256),
+        tree = atomos_hexadecimal::encode(found.tree),
+    )
+}
+
+/// The fixtures' release signed over its file, held to `tree`.
+fn signed_release_held_to(tree: atomos_recipe::tag_tree::TagTree) -> atomos_recipe::Recipe {
+    let kinds = the_four_kinds();
+    let mut recipe = fixture_recipe(fixture_source(kinds[0].0, &kinds[0].1), ALONE);
+    recipe.tag_tree = Some(tree);
+    recipe
+}
+
+/// The records `released` says of its releases' files, each said.
+fn records(released: &atomos_engine::facility::Released) -> Vec<(String, String)> {
+    (released.tagged.iter())
+        .map(|(name, record)| (name.clone(), record.to_string()))
+        .collect()
+}
+
+/// Verifies: M24.86. Technique: state-transition. Oracle: specification.
+/// A recipe's release is held to its tag's tree before its build is handed
+/// it -- the export fetched from its forge, held to its content, and kept
+/// in the source store by that content, so that the next build fetches
+/// nothing and pays only the reading; the record of the comparison is
+/// handed back beside the files. The states: fetched, kept, kept and asked
+/// again of a store that fetches nothing, with one fault in each; the
+/// fixtures' content as `content` names it, and the record's lines as
+/// `tagged::Held` says them.
+#[test]
+fn a_release_is_held_to_its_tag_s_tree_before_its_build_and_its_export_fetched_once() {
+    // The export is the release's tar compressed otherwise: other bytes,
+    // the same content -- as a forge makes its archive anew.
+    let export = fixture("release-1.0.tar.xz");
+    let recipe = signed_release_held_to(tag_tree(EXPORT_URL, &export, ""));
+    let mut answers = kinds_answered();
+    answers.insert(EXPORT_URL.to_owned(), export.clone());
+    let (_kept, cache) = fresh_store();
+    let first = releases_from(&cache, &recipe, FIXTURES_CARRIED, &answers).expect("held");
+    let said = format!(
+        "tree swh:1:dir:{RELEASE_TREE}\nexport's tree {RELEASE_TREE}\nrelease swh:1:rel:{}\n",
+        "a".repeat(40)
+    );
+    assert_eq!(
+        records(&first),
+        [("release-1.0.tar.gz".to_owned(), said)],
+        "held, and said so"
+    );
+    let again = releases_from(
+        &cache,
+        &recipe,
+        FIXTURES_CARRIED,
+        &std::collections::BTreeMap::new(),
+    )
+    .expect("the release and its tag's export kept, nothing fetched");
+    assert_eq!(again, first);
+
+    // An export kept that does not read as its pin says -- damaged -- is
+    // taken away and fetched again, and the one fetched kept in its stead.
+    let (_kept, cache) = fresh_store();
+    let content = atomos_engine::content::content(&export)
+        .expect("an export")
+        .sha256;
+    cache
+        .keep_tree_archive(&content, b"no archive")
+        .expect("kept");
+    let again = releases_from(&cache, &recipe, FIXTURES_CARRIED, &answers).expect("fetched again");
+    assert_eq!(again, first);
+    let kept = releases_from(
+        &cache,
+        &recipe,
+        FIXTURES_CARRIED,
+        &std::collections::BTreeMap::new(),
+    )
+    .expect("the export fetched again, kept");
+    assert_eq!(kept, first);
+
+    // An export of other content than its pin is refused, named.
+    let mut other = answers.clone();
+    other.insert(EXPORT_URL.to_owned(), gzipped(&git_archive(&[], 0o755)));
+    let (_kept, cache) = fresh_store();
+    let refused = releases_from(&cache, &recipe, FIXTURES_CARRIED, &other).expect_err("another");
+    assert!(
+        refused.0.starts_with(&format!(
+            "https://example.org/release-1.0.tar.gz: {EXPORT_URL} holds the export's tree "
+        )) && refused.0.contains(&format!(
+            "and the recipe pins the export's tree {RELEASE_TREE} with"
+        )),
+        "{}",
+        refused.0
+    );
+    // Nor kept: the next build asks its forge again.
+    let refused =
+        releases_from(&cache, &recipe, FIXTURES_CARRIED, &kinds_answered()).expect_err("not kept");
+    assert!(refused.0.contains(": its tag's tree: "), "{}", refused.0);
+    // One that cannot be had is refused with what its forge said.
+    let mut gone = answers.clone();
+    gone.remove(EXPORT_URL);
+    refused_saying(
+        &recipe,
+        FIXTURES_CARRIED,
+        &gone,
+        "https://example.org/release-1.0.tar.gz: its tag's tree: ",
+    );
+}
+
+/// Verifies: M24.86. Technique: decision-table. Oracle: specification.
+/// Each file the release holds otherwise than its tag's tree is accounted
+/// for, or the release is refused before its build, naming the file; a
+/// trusted file is held by its bytes. The rules: one changed file accounted
+/// for not at all, trusted by other bytes -- the shape of CVE-2024-3094 --
+/// and trusted by its own; the refusals' and the record's words as `tagged`
+/// says them.
+#[test]
+fn a_release_s_file_its_recipe_does_not_account_for_is_refused_before_its_build() {
+    // The tag's tree holds README with other bytes, and two files the
+    // release leaves out.
+    let export = gzipped(&git_archive(&[], 0o755));
+    let mut answers = kinds_answered();
+    answers.insert(EXPORT_URL.to_owned(), export.clone());
+    let trusting = |sha256: &str| {
+        format!(
+            "trusted:\n  - why: made by the test\n    row: M24.87\n    files:\n      - {{path: \
+             README, sha256: {sha256}}}\n"
+        )
+    };
+    let unaccounted = signed_release_held_to(tag_tree(EXPORT_URL, &export, ""));
+    refused_saying(
+        &unaccounted,
+        FIXTURES_CARRIED,
+        &answers,
+        "https://example.org/release-1.0.tar.gz: the release changes README, against its tag's \
+         tree, and its recipe accounts for none of them",
+    );
+    let other_bytes = signed_release_held_to(tag_tree(
+        EXPORT_URL,
+        &export,
+        &trusting(&Sha256::of(b"a release, changed\n").to_string()),
+    ));
+    refused_saying(
+        &other_bytes,
+        FIXTURES_CARRIED,
+        &answers,
+        "https://example.org/release-1.0.tar.gz: the release's README hold other bytes than those \
+         the recipe trusts them by",
+    );
+    let trusted = signed_release_held_to(tag_tree(
+        EXPORT_URL,
+        &export,
+        &trusting(&Sha256::of(b"a release\n").to_string()),
+    ));
+    let (_kept, cache) = fresh_store();
+    let held = releases_from(&cache, &trusted, FIXTURES_CARRIED, &answers).expect("held");
+    let said = &records(&held)[0].1;
+    assert!(
+        said.ends_with(
+            "changes README: trusted by its SHA-256 until row M24.87 regenerates it, made by the \
+             test\nleaves out configure\nleaves out link\n"
+        ),
+        "{said}"
+    );
+}
+
+/// Verifies: M24.86, 0300. Technique: partition. Oracle: specification.
+/// A release whose tag's export is the release itself -- a forge's archive
+/// of an unsigned tag -- is held to it without a second fetch; a recipe
+/// that names no tree says why, its reason the record; a source that is its
+/// tag's own archive has no record.
+#[test]
+fn a_release_that_is_its_tag_s_export_or_names_no_tree_says_so() {
+    let answers = kinds_answered();
+    let kinds = the_four_kinds();
+    let at_its_own = signed_release_held_to(tag_tree(
+        "https://example.org/release-1.0.tar.gz",
+        &fixture("release-1.0.tar.gz"),
+        "",
+    ));
+    let (_kept, cache) = fresh_store();
+    let held = releases_from(&cache, &at_its_own, FIXTURES_CARRIED, &answers).expect("held");
+    assert!(
+        records(&held)[0]
+            .1
+            .starts_with(&format!("tree swh:1:dir:{RELEASE_TREE}\n")),
+        "{:?}",
+        records(&held)
+    );
+    let absent = signed_release_held_to(atomos_recipe::tag_tree::TagTree::Absent {
+        reason: "the project keeps no git".to_owned(),
+    });
+    let (_kept, cache) = fresh_store();
+    let said = releases_from(&cache, &absent, FIXTURES_CARRIED, &answers).expect("taken");
+    assert_eq!(
+        records(&said),
+        [(
+            "release-1.0.tar.gz".to_owned(),
+            "no tag's tree: the project keeps no git\n".to_owned()
+        )]
+    );
+    let mut tagged = fixture_recipe(fixture_source(kinds[3].0, &kinds[3].1), ALONE);
+    tagged.tag_tree = None;
+    let (_kept, cache) = fresh_store();
+    let own = releases_from(&cache, &tagged, FIXTURES_CARRIED, &answers).expect("its tree");
+    assert_eq!(records(&own), [], "the tag's archive is its tree");
+}
+
+/// Where the measurements below find the files the line's recipes fetch,
+/// each under the SHA-256 of its address, in lower-case hexadecimal.
+const LINE_FILES: &str = "ATOMOS_LINE_FILES";
+
+/// The line's recipes and the toolchain's.
+fn the_line() -> Vec<atomos_recipe::Recipe> {
+    let mut line = atomos_base_line::recipes().expect("the line's recipes");
+    line.extend(atomos_base_line::toolchain_recipes().expect("the toolchain's recipes"));
+    line
+}
+
+/// Every address `recipe`'s releases are had from by the facility: each
+/// release's file, its project's word where it is fetched, its tag's
+/// export where that is not the release, and each crate.
+fn addresses(recipe: &atomos_recipe::Recipe) -> Vec<String> {
+    let own = std::iter::once((&recipe.source, recipe.tag_tree.as_ref()));
+    let beside =
+        (recipe.build.beside().iter()).map(|beside| (&beside.source, beside.tag_tree.as_ref()));
+    let mut addresses = Vec::new();
+    for (source, tree) in own.chain(beside) {
+        addresses.push(source.url.to_string());
+        if let Authentication::Signature { url, .. } | Authentication::Checksums { url, .. } =
+            &source.authentication
+        {
+            addresses.push(url.to_string());
+        }
+        if let Some(pinned) = tree.and_then(|tree| tree.pinned()) {
+            addresses.push(pinned.url.to_string());
+        }
+    }
+    if let atomos_recipe::system::Build::Cargo(cargo) = &recipe.build {
+        addresses.extend(cargo.crates().iter().map(atomos_recipe::system::Crate::url));
+    }
+    addresses.sort();
+    addresses.dedup();
+    addresses
+}
+
+/// The name the measurements give the file fetched from `url`.
+fn under(url: &str) -> String {
+    Sha256::of(url.as_bytes()).to_string()
+}
+
+/// Verifies: M24.86. Technique: exhaustive, over every recipe of the line.
+/// Oracle: specification (the addresses the recipes name).
+/// What the measurement below reads: each address the line's recipes fetch
+/// from, with the name its file is had under, written into the directory
+/// [`LINE_FILES`] names as `wanted` -- `<name> <address>` a line -- for
+/// whoever fetches them there; nothing where it names none.
+#[test]
+#[ignore = "a measurement: run it with --ignored when ATOMOS_LINE_FILES names a directory, \
+            to list the files the line's recipes fetch"]
+fn the_line_s_releases_are_had_from_the_addresses_its_recipes_name() {
+    let Some(place) = std::env::var_os(LINE_FILES) else {
+        return;
+    };
+    let mut wanted = String::new();
+    for url in the_line().iter().flat_map(addresses) {
+        let _ = writeln!(wanted, "{} {url}", under(&url));
+    }
+    std::fs::write(std::path::Path::new(&place).join("wanted"), wanted).expect("written");
+}
+
+/// Each release of `recipe` held to its tag's tree alone, from the files in
+/// `place` -- what the tree says of a release the facility refused before
+/// it came to the tree: `<file>: held` or why not, for each that pins one.
+fn trees_alone(place: &std::path::Path, recipe: &atomos_recipe::Recipe) -> String {
+    let own = std::iter::once((&recipe.source, recipe.tag_tree.as_ref()));
+    let beside =
+        (recipe.build.beside().iter()).map(|beside| (&beside.source, beside.tag_tree.as_ref()));
+    let read = |url: String| std::fs::read(place.join(under(&url))).ok();
+    let said: Vec<String> = own
+        .chain(beside)
+        .filter_map(|(source, tree)| {
+            let pinned = tree?.pinned()?;
+            let held = match (read(source.url.to_string()), read(pinned.url.to_string())) {
+                (Some(release), Some(export)) => atomos_engine::tagged::read(pinned, &export)
+                    .and_then(|export| atomos_engine::tagged::held(pinned, &release, &export))
+                    .map_or_else(|error| atomos_error::said(&error), |_| "held".to_owned()),
+                _ => "not fetched".to_owned(),
+            };
+            Some(format!("{}: {held}", source.url.file()))
+        })
+        .collect();
+    said.join(", ")
+}
+
+/// Verifies: M24.86. Technique: exhaustive, over every recipe of the line,
+/// cold then warm. Oracle: reference (the projects' own files and
+/// signatures, and their tags' exports, as the line pins them).
+/// Every release of the line is had by the facility as a build has it --
+/// held to its pin, to its project's word and to its tag's tree -- from
+/// the files fetched into the directory [`LINE_FILES`] names; and a second
+/// build from the same store fetches nothing, its records the first's.
+/// What each costs is said: the bytes fetched, the time cold and warm;
+/// every record is written there as `records`. A release refused is said
+/// with what its tags' trees alone say, and fails the measurement once
+/// every recipe is measured -- as it does while the facility refuses those
+/// the roadmap's row M24.86 names (2026-12-29). Nothing where it names no
+/// directory, as in every ordinary run of the tests.
+#[test]
+#[ignore = "a measurement: run it with --ignored when ATOMOS_LINE_FILES names a directory of \
+            the files the line's recipes fetch, each under the SHA-256 of its address"]
+fn every_release_of_the_line_is_held_to_its_tag_s_tree_cold_and_warm() {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    let Some(place) = std::env::var_os(LINE_FILES) else {
+        return;
+    };
+    let place = std::path::PathBuf::from(place);
+    let (fetched, bytes) = (AtomicU64::new(0), AtomicU64::new(0));
+    let fetch = |url: &str, _: u64| -> Result<Vec<u8>, atomos_engine::upstream::Unfetched> {
+        let had = std::fs::read(place.join(under(url))).map_err(|_| {
+            atomos_engine::upstream::Unfetched::from(atomos_oci::fetch::Error::Refused {
+                url: url.to_owned(),
+                status: 404,
+            })
+        })?;
+        fetched.fetch_add(1, Ordering::Relaxed);
+        bytes.fetch_add(had.len() as u64, Ordering::Relaxed);
+        Ok(had)
+    };
+    let carried = atomos_engine::facility::Carried {
+        keys: atomos_base_line::key,
+        tags: atomos_base_line::tag,
+    };
+    let (_kept, cache) = fresh_store();
+    let mut records = String::new();
+    let mut refused = Vec::new();
+    let mut table = String::from("recipe\tfetched\tbytes\tcold s\twarm s\trecords\n");
+    for recipe in the_line() {
+        let (before, before_bytes) = (
+            fetched.load(Ordering::Relaxed),
+            bytes.load(Ordering::Relaxed),
+        );
+        let started = std::time::Instant::now();
+        let cold = match atomos_engine::facility::releases(
+            &cache,
+            (&fetch, &fetch),
+            &recipe,
+            carried,
+            SystemTime::now(),
+        ) {
+            Ok(cold) => cold,
+            // Every recipe is measured: a refusal is said in the table, with
+            // what its tags' trees alone say, and fails the measurement once
+            // all are.
+            Err(refusal) => {
+                let _ = writeln!(
+                    table,
+                    "{}\trefused: {}\t{}",
+                    recipe.name,
+                    refusal.0,
+                    trees_alone(&place, &recipe)
+                );
+                refused.push(recipe.name.to_string());
+                continue;
+            }
+        };
+        let cold_time = started.elapsed();
+        let (after, after_bytes) = (
+            fetched.load(Ordering::Relaxed),
+            bytes.load(Ordering::Relaxed),
+        );
+        let started = std::time::Instant::now();
+        let warm = atomos_engine::facility::releases(
+            &cache,
+            (&fetch, &fetch),
+            &recipe,
+            carried,
+            SystemTime::now(),
+        )
+        .unwrap_or_else(|refusal| panic!("{} warm: {}", recipe.name, refusal.0));
+        let warm_time = started.elapsed();
+        assert_eq!(
+            fetched.load(Ordering::Relaxed),
+            after,
+            "{}: warm, nothing fetched",
+            recipe.name
+        );
+        assert_eq!(warm, cold, "{}: the same releases and records", recipe.name);
+        let said: Vec<String> = (cold.tagged.iter())
+            .map(|(name, record)| {
+                let lines = record.to_string().lines().count();
+                match record {
+                    atomos_engine::tagged::Record::Held(_) => format!("{name}: {lines} lines"),
+                    atomos_engine::tagged::Record::Absent(_) => format!("{name}: absent"),
+                }
+            })
+            .collect();
+        let _ = writeln!(
+            table,
+            "{}\t{}\t{}\t{:.2}\t{:.2}\t{}",
+            recipe.name,
+            after - before,
+            after_bytes - before_bytes,
+            cold_time.as_secs_f64(),
+            warm_time.as_secs_f64(),
+            said.join(", ")
+        );
+        for (name, record) in &cold.tagged {
+            let _ = write!(records, "== {} {name}\n{record}", recipe.name);
+        }
+    }
+    std::fs::write(place.join("records"), records).expect("written");
+    println!("{table}");
+    assert_eq!(refused, Vec::<String>::new(), "the recipes refused");
 }
 
 /// A release as `git archive` writes it below `top/` -- a global header of

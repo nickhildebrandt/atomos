@@ -21,9 +21,12 @@
 //! | `input <recipe>` | per input, how it is used, and of a `link` input its interface digest, of a `run` input its output digest ([`crate::input`]) |
 //! | `module certificate` | of a kernel's build, the certificate its modules are checked against: who issued it and its SHA-256 ([`ModuleCertificate`]) |
 //!
-//! Never in it: what a citation, a reason, the watch or the release's
-//! licence say, a module's epoch, the host, the time, the place of a
-//! checkout. The engine's epoch of a module is what keyed a recipe before
+//! Never in it: what a citation, a reason, the watch, the release's licence
+//! or its tag's tree say -- but the files the plan removes first, those a
+//! bootstrap makes anew and those the build needs not -- a module's epoch,
+//! the host, the time, the place of a checkout. So the record of a release
+//! held to its tag's tree that a result is kept with is the one of the
+//! build that made it. The engine's epoch of a module is what keyed a recipe before
 //! (`atomos-epoch`): a comment in the systemd module gave OpenZFS's kernel
 //! module a new key and cost a compile of three minutes in every tree.
 //!

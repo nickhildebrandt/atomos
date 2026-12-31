@@ -727,7 +727,7 @@ mod tests {
              verified_in: [DEPS:1]}}\n    ninja: {{path: third_party/ninja/ninja, verified_in: \
              [DEPS:2]}}\n    targets: {{targets: [chrome], verified_in: [BUILD.gn:3]}}\n\
              profile:\n  kept: \"its project's official configuration\"\noutputs:\n  runtime:\n\
-             {laid}",
+             {laid}tag_tree:\n  absent: \"a test's\"\n",
             "0".repeat(64)
         );
         crate::read("gnt", &text).expect("a recipe")

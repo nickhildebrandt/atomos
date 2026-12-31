@@ -199,3 +199,19 @@ outputs:
       mode: "0644"
     - file: /usr/lib/pkgconfig/openssl.pc
       mode: "0644"
+
+# The tree its tag names, which the release is held to (roadmap M24.86):
+# the release is the tag's export file for file (2026-12-27): the
+# commit's tree but what .gitattributes marks export-ignore and its eleven
+# submodules, which the release does not carry.
+# tree is the tag's commit's tree, whose directory SWHID the record
+# prints; export_tree is git's tree of the export. The tag's object
+# names the commit and the commit that tree (tests/recipes.rs's pinning
+# measurement, 2026-12-27).
+tag_tree:
+  object: 777d7e2866af4d21e9b1080c696ba5422b953d4f
+  commit: 938b2b47eb2a7c2d12fd0f23aa14b560249883ca
+  tree: 8d6a4443c30f84f9261fc348d960f26e974cb481
+  export_tree: ec4af5b686b764fa568210c551eb0841926568fb
+  url: https://github.com/openssl/openssl/archive/refs/tags/openssl-3.5.10.tar.gz
+  content: a8af97a85e5e7ec9e1ba644c7f3d2f61b8e0d454a5f74359ef00fe5fc6a03ee4

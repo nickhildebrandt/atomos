@@ -109,3 +109,18 @@ outputs:
       mode: "0644"
     - file: /usr/lib/pkgconfig/opengl.pc
       mode: "0644"
+
+# The tree its tag names, which the release is held to (roadmap M24.86):
+# v1.7.1, a lightweight tag; the source is the forge's archive of the
+# tag, its export: held to it without a second fetch (atomos's reader,
+# 2026-12-29). tree is the tag's commit's tree, whose directory SWHID
+# the record prints; export_tree is git's tree of the export. The tag's
+# object names the commit and the commit that tree (tests/recipes.rs's
+# pinning measurement, 2026-12-29).
+tag_tree:
+  object: cb80b23fd3d85c25c3d9c026b9828093d8e7fb27
+  commit: cb80b23fd3d85c25c3d9c026b9828093d8e7fb27
+  tree: ae80df56c22bf329211bd2c2e5b3a6c825f97d98
+  export_tree: ae80df56c22bf329211bd2c2e5b3a6c825f97d98
+  url: https://gitlab.freedesktop.org/glvnd/libglvnd/-/archive/v1.7.1/libglvnd-v1.7.1.tar.gz
+  content: e70fe3c44142fe867bcb767e734ba39d8931ed65f4900c05f42040627ba4ac0c

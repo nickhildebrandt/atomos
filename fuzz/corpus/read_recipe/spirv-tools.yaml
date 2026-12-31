@@ -80,3 +80,18 @@ outputs:
       mode: "0644"
     - file: /usr/lib/pkgconfig/SPIRV-Tools.pc
       mode: "0644"
+
+# The tree its tag names, which the release is held to (roadmap M24.86):
+# vulkan-sdk-1.4.370.0, a lightweight tag; the source is the forge's
+# archive of the tag, its export: held to it without a second fetch
+# (atomos's reader, 2026-12-29). tree is the tag's commit's tree, whose
+# directory SWHID the record prints; export_tree is git's tree of the
+# export. The tag's object names the commit and the commit that tree
+# (tests/recipes.rs's pinning measurement, 2026-12-29).
+tag_tree:
+  object: 340b4c41f92610d914abbf3754ba2354856a580f
+  commit: 340b4c41f92610d914abbf3754ba2354856a580f
+  tree: 7b323349819427fe5c018b8061b80039d2825c74
+  export_tree: 7b323349819427fe5c018b8061b80039d2825c74
+  url: https://github.com/KhronosGroup/SPIRV-Tools/archive/refs/tags/vulkan-sdk-1.4.370.0.tar.gz
+  content: dd73ab574e1f813b7cd6101fdbf661cef8a55c8d26f88230e693cef25c7ba686

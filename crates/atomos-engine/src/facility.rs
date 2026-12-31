@@ -259,16 +259,38 @@ pub struct Carried {
     pub tags: fn(&str) -> Option<&'static [u8]>,
 }
 
+/// A recipe's releases as its build unpacks them, and what each release's
+/// file was held to of its tag's tree.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Released {
+    /// Each file by its name: its own release first, then each release
+    /// beside it, then each crate its cargo build compiles.
+    pub files: Vec<(String, Vec<u8>)>,
+    /// The record of each release's file held to its tag's tree, by the
+    /// file's name, in the same order ([`crate::tagged::Record`]): the
+    /// account of every file that is not the tag's, or why the recipe names
+    /// no tree. None for a source that is its tag's own archive.
+    pub tagged: Vec<(String, crate::tagged::Record)>,
+}
+
 /// The files `recipe`'s build unpacks, each by its file's name: its own
 /// release first, then each release beside it, then each crate its cargo
 /// build compiles. A release comes as [`source`]'s does -- from the source
 /// store where it is kept and holds, or fetched by `files` and held to its
 /// pin and to its project's word by the one verifier ([`crate::release`])
 /// before the store keeps it; a branch's commit, pinned by its content and
-/// not by an archive its host makes anew each time, is fetched by
-/// `download` and verified on every build. A crate is held to the SHA-256
-/// the release's `Cargo.lock` records for it. `carried` has the keys and
-/// tag objects the line carries.
+/// not by an archive its host makes anew each time, is kept in the source
+/// store by that content ([`Cache::tree_archive`]), held to it on every
+/// read, or fetched by `download` and verified. Each release's file is
+/// then held to its tag's tree, before anything of it is built
+/// ([`crate::tagged`]; `tagged`), and one whose recipe names no tree is
+/// refused ([`atomos_recipe::named_where_a_file`]). A release compressed
+/// by bzip2 -- jemalloc's, libgcrypt's, libva's, PCRE2's -- is read only
+/// where the engine is built with the feature `bzip2`, as its own tests
+/// are: no program builds the line yet, and the one that will (roadmap
+/// M24.4) turns it on, or the four are refused. A crate is held to the
+/// SHA-256 the release's `Cargo.lock` records for it. `carried` has the
+/// keys and tag objects the line carries.
 ///
 /// # Errors
 ///
@@ -279,25 +301,43 @@ pub fn releases(
     recipe: &atomos_recipe::Recipe,
     carried: Carried,
     now: SystemTime,
-) -> Result<Vec<(String, Vec<u8>)>, Refusal> {
+) -> Result<Released, Refusal> {
     let fetching = (download, files);
-    let mut had = vec![release(
-        cache,
-        fetching,
-        &recipe.source,
-        (recipe.tag.as_str(), Some(&recipe.released)),
-        carried,
-        now,
-    )?];
-    for beside in recipe.build.beside() {
-        had.push(release(
-            cache,
-            fetching,
-            &beside.source,
-            (recipe.tag.as_str(), None),
+    let mut released = Released {
+        files: Vec::new(),
+        tagged: Vec::new(),
+    };
+    let own = (&recipe.source, recipe.tag_tree.as_ref());
+    let beside = recipe
+        .build
+        .beside()
+        .iter()
+        .map(|beside| (&beside.source, beside.tag_tree.as_ref()));
+    for (at, (source, tag_tree)) in std::iter::once(own).chain(beside).enumerate() {
+        // The recipe's own release is signed at the moment it says; one
+        // beside it at none a recipe says.
+        let moment = (at == 0).then_some(&recipe.released);
+        // A release's file without its tag's tree is refused here too, for
+        // a recipe made otherwise than read: none passes unheld.
+        atomos_recipe::named_where_a_file(source, tag_tree).map_err(|contradiction| {
+            Refusal(format!(
+                "{}: {}",
+                source.url,
+                atomos_error::said(&contradiction)
+            ))
+        })?;
+        let (name, bytes) = release(
+            (cache, fetching),
+            source,
+            (recipe.tag.as_str(), moment),
             carried,
             now,
-        )?);
+        )?;
+        if let Some(tree) = tag_tree {
+            let record = tagged(cache, download, (&source.url.to_string(), &bytes), tree)?;
+            released.tagged.push((name.clone(), record));
+        }
+        released.files.push((name, bytes));
     }
     if let atomos_recipe::system::Build::Cargo(cargo) = &recipe.build {
         for each in cargo.crates() {
@@ -316,26 +356,28 @@ pub fn releases(
                     )));
                 }
             };
-            had.push((format!("{}-{}.crate", each.name, each.version), bytes));
+            released
+                .files
+                .push((format!("{}-{}.crate", each.name, each.version), bytes));
         }
     }
-    Ok(had)
+    Ok(released)
 }
 
 /// The largest crate fetched: crates.io refuses one past 10 MiB; the bound
 /// leaves room for a registry that allows more.
 const LARGEST_CRATE: u64 = 256 << 20;
 
-/// The largest archive of a branch's commit fetched: glibc's is some
-/// 40 MiB.
-const LARGEST_BRANCH: u64 = 1 << 30;
+/// The largest archive of a tree fetched -- a branch's commit, a tag's
+/// export -- which its host makes anew on each fetch: the kernel's tag's is
+/// some 250 MB, GCC's 190 MB, glibc's commit's 40 MB.
+const LARGEST_TREE_ARCHIVE: u64 = 1 << 30;
 
 /// `source`'s file and its name, held to its pin and verified with what
 /// its kind asks for -- `dated` the recipe's tag and, for its own release,
 /// the moment it says -- before the store keeps it.
 fn release(
-    cache: &Cache,
-    (download, files): (&Download<'_>, &dyn crate::pool::Fetcher),
+    (cache, (download, files)): (&Cache, (&Download<'_>, &dyn crate::pool::Fetcher)),
     source: &atomos_recipe::source::Source,
     dated: (&str, Option<&atomos_recipe::value::Moment>),
     carried: Carried,
@@ -387,13 +429,93 @@ fn release(
                 }),
             )?
         }
-        Pin::Content(_) => {
-            let bytes = download(&url, LARGEST_BRANCH).map_err(unfetched)?;
-            verified(&bytes)?;
-            bytes
+        Pin::Content(content) => {
+            let pinned = content.sha256.bytes();
+            if let Some(bytes) = cache.tree_archive(pinned, |kept| verified(kept).is_ok()) {
+                bytes
+            } else {
+                let bytes = download(&url, LARGEST_TREE_ARCHIVE).map_err(unfetched)?;
+                verified(&bytes)?;
+                unkept(&url, cache.keep_tree_archive(pinned, &bytes));
+                bytes
+            }
         }
     };
     Ok((name, bytes))
+}
+
+/// `release`, the file at `url`, already held to its pin and its project's
+/// word, held to `tree`, its tag's tree ([`crate::tagged::held`]): to the
+/// export kept in the source store by its content, where an earlier build
+/// kept it once it held ([`Cache::tree_archive`]), or fetched from the
+/// tree's address by `download` and kept once it is the one pinned -- or,
+/// where that address is the release's own, the release itself. A tree the
+/// recipe says is absent is its record, with why.
+///
+/// # Errors
+///
+/// A [`Refusal`] naming the release and what does not hold: an export that
+/// cannot be had or is not the one pinned, a file the recipe does not
+/// account for, a trusted file of other bytes.
+fn tagged(
+    cache: &Cache,
+    download: &Download<'_>,
+    (url, release): (&str, &[u8]),
+    tree: &atomos_recipe::tag_tree::TagTree,
+) -> Result<crate::tagged::Record, Refusal> {
+    use atomos_recipe::tag_tree::TagTree;
+    let pinned = match tree {
+        TagTree::Pinned(pinned) => pinned.as_ref(),
+        TagTree::Absent { reason } => return Ok(crate::tagged::Record::Absent(reason.clone())),
+    };
+    let unheld =
+        |error: crate::tagged::Unheld| Refusal(format!("{url}: {}", atomos_error::said(&error)));
+    let at = pinned.url.to_string();
+    let export = if at == url {
+        crate::tagged::read(pinned, release).map_err(unheld)?
+    } else {
+        let content = pinned.content.bytes();
+        let mut read = None;
+        let kept = cache
+            .tree_archive(content, |bytes| {
+                read = crate::tagged::read(pinned, bytes)
+                    .ok()
+                    .filter(|export| export.is_pinned(pinned));
+                read.is_some()
+            })
+            .and(read);
+        if let Some(export) = kept {
+            export
+        } else {
+            let bytes = download(&at, LARGEST_TREE_ARCHIVE).map_err(|error| {
+                Refusal(format!(
+                    "{url}: its tag's tree: {}",
+                    atomos_error::said(&error)
+                ))
+            })?;
+            let export = crate::tagged::read(pinned, &bytes).map_err(unheld)?;
+            if export.is_pinned(pinned) {
+                unkept(&at, cache.keep_tree_archive(content, &bytes));
+            }
+            export
+        }
+    };
+    crate::tagged::held(pinned, release, &export)
+        .map(crate::tagged::Record::Held)
+        .map_err(unheld)
+}
+
+/// Said where `kept`, the keeping of what was fetched from `url`, failed:
+/// the next build fetches it again. Never fatal.
+fn unkept(url: &str, kept: Result<(), crate::store::Error>) {
+    if let Err(error) = kept {
+        atomos_journal::event!(
+            Info,
+            &atomos_journal::message::build::FETCHED_NOT_KEPT,
+            "{url}: not kept, so fetched again next time: {}",
+            atomos_error::said(&error)
+        );
+    }
 }
 
 /// The file at `url`, pinned as `sha256` and `size` -- `digest` in the blob

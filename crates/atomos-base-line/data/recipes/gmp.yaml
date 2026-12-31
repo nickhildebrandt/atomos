@@ -131,3 +131,9 @@ outputs:
     # 2026-12-28 on giacfamily's review).
     - path: /usr/lib/libgmp.la
       reason: {decision: D-20261223-0556-4}
+
+# The tree its tag names (roadmap M24.86): GMP keeps its history in
+# Mercurial (gmplib.org/repo/gmp-6.3), and its tag gmp-6.3.0 names a
+# Mercurial changeset, no git tree.
+tag_tree:
+  absent: "GMP's repository is Mercurial (https://gmplib.org/repo/gmp-6.3/), not git: its tag gmp-6.3.0 names a changeset, and no git object or tree; checked 2026-12-27"

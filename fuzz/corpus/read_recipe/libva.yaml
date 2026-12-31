@@ -90,3 +90,49 @@ outputs:
       mode: "0644"
     - file: /usr/lib/pkgconfig/libva-drm.pc
       mode: "0644"
+
+# The tree its tag names, which the release is held to (roadmap M24.86):
+# libva's tag 2.24.1, an annotated tag, unsigned; the export is the
+# commit's own tree (atomos's reader, 2026-12-29). The release is made by
+# its autotools build's make dist, and adds 26 files that build made;
+# the recipe builds with Meson, so the plan removes each before the
+# build. The tag's object names the commit and the commit that tree
+# (tests/recipes.rs's pinning measurement, 2026-12-29).
+tag_tree:
+  object: 5a99f4a1574755c27327c29ee6736ba979b281e8
+  commit: 710eb465c6277ee2cac3e6948767b01eebe7e77a
+  tree: bbf3837dfe0cadd987fd6a501554ef55edc94d8a
+  export_tree: bbf3837dfe0cadd987fd6a501554ef55edc94d8a
+  url: https://github.com/intel/libva/archive/refs/tags/2.24.1.tar.gz
+  content: e974d1992d15b0cd2fae36329505177376bdc96888e628d25681aea09d8250a9
+  removed:
+    - reason: "made by make dist for the release's autotools build -- autoconf 2.71, aclocal and automake 1.16.5, autoheader, libtool 2.4.6 (each file's header says so); the recipe builds with Meson, which reads none of them"
+      files:
+        - Makefile.in
+        - aclocal.m4
+        - compile
+        - config.guess
+        - config.h.in
+        - config.sub
+        - configure
+        - depcomp
+        - doc/Makefile.in
+        - install-sh
+        - ltmain.sh
+        - m4/libtool.m4
+        - m4/ltoptions.m4
+        - m4/ltsugar.m4
+        - m4/ltversion.m4
+        - "m4/lt~obsolete.m4"
+        - missing
+        - pkgconfig/Makefile.in
+        - va/Makefile.in
+        - va/drm/Makefile.in
+        - va/glx/Makefile.in
+        - va/wayland/Makefile.in
+        - va/x11/Makefile.in
+    - reason: "made by the release's autotools build: configure's va/va_version.h from va_version.h.in, and the protocols' code by wayland-scanner 1.20.0 (first line says so); Meson makes each anew in its build directory (va/meson.build:8-9, 252-267), which the copies would shadow"
+      files:
+        - va/va_version.h
+        - va/wayland/linux-dmabuf-v1-client-protocol.c
+        - va/wayland/wayland-drm-client-protocol.c

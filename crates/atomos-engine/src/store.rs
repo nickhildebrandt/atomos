@@ -1079,6 +1079,47 @@ impl Cache {
             .keep(&digest.key())
             .map_err(|why| Error::Unkept { why })
     }
+
+    /// The archive of a tree kept by its `content` -- atomos's canonical
+    /// SHA-256 of what it holds ([`crate::content`]) -- in the source store,
+    /// if it is there and `holds` takes it: a branch's commit, a tag's
+    /// export, which a forge makes anew on each fetch, so that no digest of
+    /// its bytes names it. Held on every read, fresh or not, by `holds`,
+    /// which reads its content -- what a warm build pays for it; one it does
+    /// not take is taken away, and fetched again.
+    #[must_use]
+    pub fn tree_archive(
+        &self,
+        content: &[u8; 32],
+        holds: impl FnOnce(&[u8]) -> bool,
+    ) -> Option<Vec<u8>> {
+        self.sources
+            .as_ref()?
+            .held(&tree_archive_key(content), holds)
+            .ok()
+            .flatten()
+    }
+
+    /// Keep `archive`, a tree's archive whose content is `content`, in the
+    /// source store, for good ([`Cache::tree_archive`]): once its content
+    /// is held to its pin.
+    ///
+    /// # Errors
+    ///
+    /// The message the cache gave, for the build report.
+    pub fn keep_tree_archive(&self, content: &[u8; 32], archive: &[u8]) -> Result<(), Error> {
+        let Some(store) = &self.sources else {
+            return Ok(());
+        };
+        kept_in(store, &tree_archive_key(content), archive)
+    }
+}
+
+/// Where the archive of a tree is kept by its content: its own domain and
+/// atomos's canonical SHA-256 of the files it holds -- never a file's
+/// digest, as a file of the source store is kept by.
+fn tree_archive_key(content: &[u8; 32]) -> String {
+    named("atomos tree archive by its content", &[content])
 }
 
 /// A compressor that remembers what it compressed (Q-028).
@@ -1741,6 +1782,50 @@ mod tests {
         let served = cache.index_table(&digest);
         assert_eq!(served, Some(Vec::new()));
         assert_ne!(super::noted("one", b""), super::noted("other", b""));
+    }
+
+    /// Verifies: M24.86. Technique: state-transition. Oracle: specification.
+    /// The archive of a tree is kept in the source store by its content,
+    /// served where the check given takes it and taken away where it does
+    /// not, so that the next build fetches it again into an empty place; a
+    /// build that keeps no cache keeps and serves nothing -- kept, served,
+    /// refused, gone.
+    #[test]
+    fn a_tree_s_archive_is_kept_by_its_content_and_taken_away_where_it_does_not_hold() {
+        let temporary = tempfile::tempdir().expect("a directory");
+        let cache = Cache::at(temporary.path()).expect("a cache");
+        let content = [3u8; 32];
+        assert_eq!(cache.tree_archive(&content, |_| true), None, "none kept");
+        cache
+            .keep_tree_archive(&content, b"an archive")
+            .expect("kept");
+        let entry = temporary
+            .path()
+            .join(atomos_cache::places::SOURCES)
+            .join(&super::tree_archive_key(&content)[..2]);
+        assert!(entry.is_dir(), "in the source store");
+        let mut read = Vec::new();
+        let served = cache.tree_archive(&content, |bytes| {
+            read = bytes.to_vec();
+            true
+        });
+        assert_eq!(served.as_deref(), Some(&b"an archive"[..]));
+        assert_eq!(read, b"an archive", "held by what it holds");
+        assert_eq!(
+            cache.tree_archive(&[4u8; 32], |_| true),
+            None,
+            "another content"
+        );
+        assert_eq!(cache.tree_archive(&content, |_| false), None, "refused");
+        assert_eq!(
+            cache.tree_archive(&content, |_| true),
+            None,
+            "taken away once refused"
+        );
+        Cache::none()
+            .keep_tree_archive(&content, b"an archive")
+            .expect("nothing to keep");
+        assert_eq!(Cache::none().tree_archive(&content, |_| true), None);
     }
 
     #[test]
