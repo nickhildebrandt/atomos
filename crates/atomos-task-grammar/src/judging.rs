@@ -51,6 +51,24 @@ pub static UNMEASURED: Flag = Flag::long(
 pub static COUNTED: Flag = Flag::long("counted", "the results whose runs count, a space between")
     .takes(Argument::new("RESULTS", Kind::Text).read_as::<String>());
 
+/// `--tree-times`: the tree's times of the effect stage's tests, whose
+/// release column bounds a test the history holds no counted run of.
+pub static TREE_TIMES: Flag = Flag::long(
+    "tree-times",
+    "the tree's times of the tests, ci/effect-times.tsv: a name no run counts for is given \
+     three times its release column's time as a test of --release-target, else three times \
+     the column's longest, never above --unmeasured",
+)
+.takes(Argument::new("FILE", Kind::Path));
+
+/// `--release-target`: the target whose tests the names are, as the times' file
+/// names it.
+pub static RELEASE_TARGET: Flag = Flag::long(
+    "release-target",
+    "the target the names are tests of, <crate>/<target>, as --tree-times names it",
+)
+.takes(crate::partition::TARGET);
+
 /// One history, the object of a command over it.
 pub const ONE_HISTORY: Operand = Operand::new(
     Argument::new("HISTORY", Kind::Path),
@@ -170,13 +188,23 @@ pub static DEADLINE: Command = Command {
 /// `__deadlines`: the deadline of each name on standard input.
 pub static DEADLINES: Command = Command {
     shown: false,
-    flags: &[&HISTORY, &TIER, &FLOOR, &UNMEASURED, &COUNTED],
+    flags: &[
+        &HISTORY,
+        &TIER,
+        &FLOOR,
+        &UNMEASURED,
+        &COUNTED,
+        &TREE_TIMES,
+        &RELEASE_TARGET,
+    ],
     relations: &[
         Relation::AtLeastOne(&[&HISTORY]),
         Relation::AtLeastOne(&[&TIER]),
         Relation::AtLeastOne(&[&FLOOR]),
         Relation::AtLeastOne(&[&UNMEASURED]),
         Relation::AtLeastOne(&[&COUNTED]),
+        Relation::Requires(&TREE_TIMES, &RELEASE_TARGET),
+        Relation::Requires(&RELEASE_TARGET, &TREE_TIMES),
     ],
     exits: TASK_EXITS,
     ..Command::named(

@@ -2,9 +2,14 @@
 
 //! What a run is told to leave out (Q-187): a disturbance, or every one of
 //! them -- and claims, one by its id or a kind or a family of them at once,
-//! which neither machine asks and the report lists as not asked.
+//! which neither machine asks and the report lists as not asked; and what
+//! the image's daemon is handed of it and of the run, as system
+//! credentials ([`credentials`]).
 
 use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+use anyhow::Error;
 
 use crate::command_line::arguments::{LeftOut, Unbroken};
 
@@ -90,8 +95,49 @@ fn selected<'a>(
     Ok(left)
 }
 
+/// The system credentials the image's daemon is handed, each a file of its
+/// own in `at`: the attack round asked, which a run makes of every attack it
+/// does not leave out (decision 0152) -- an ordinary start of a test machine
+/// makes none --; the claims `keys` leaves out, which the daemon reads
+/// before it asks anything; on a boot that breaks, the claims the run leaves
+/// `unbroken`, where it leaves any, by their ids, a line each, which the
+/// daemon answers and does not break (REQ-TEST-783; the run's own breaking
+/// from the networks reads them itself); on a boot the main world's record
+/// holds, `held`, the round left unasked (docs/boot/testd.md); and the line
+/// `keys` warns with (`--warn`), which the daemon says at `warning` as it
+/// begins.
+///
+/// # Errors
+///
+/// Where a credential's file cannot be written.
+pub(super) fn credentials(
+    at: &Path,
+    keys: &super::Beside<'_>,
+    unbroken: Option<&BTreeMap<String, String>>,
+    held: bool,
+) -> Result<Vec<PathBuf>, Error> {
+    let credential = |name: &str, value: &str| super::credential(at, name, value);
+    let mut credentials = vec![credential("attacks", "asked")?];
+    if let Some(left) = keys.left_out {
+        credentials.push(credential("left-out", left)?);
+    }
+    if let Some(unbroken) = unbroken.filter(|unbroken| !unbroken.is_empty()) {
+        let ids: String = unbroken.keys().flat_map(|id| [id.as_str(), "\n"]).collect();
+        credentials.push(credential("unbroken", &ids)?);
+    }
+    if held {
+        credentials.push(credential("unasked", "main")?);
+    }
+    if let Some(line) = keys.warn {
+        credentials.push(credential("warned", line)?);
+    }
+    Ok(credentials)
+}
+
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeMap;
+
     use super::{LeftOut, Unbroken, left_claims, unbroken_claims};
 
     #[test]
@@ -186,5 +232,89 @@ mod tests {
         );
         let why = unbroken_claims(&[Unbroken("ssh:".to_owned())], claims).expect_err("none");
         assert!(why.starts_with("--unbroken ssh: says none"), "{why}");
+    }
+
+    /// Verifies: REQ-CLI-298 (`--warn`). Requirement decision 0152 (the
+    /// attack round asked of a test's machine), Q-187 (the claims left out,
+    /// handed to the daemon), decision 0277 §3 with the coordinator's ruling
+    /// of 2026-12-26 (a step's world held to the main world's record leaves
+    /// its daemon's round unasked), and REQ-TEST-783 (the claims a run
+    /// leaves unbroken, handed to the daemon of a boot that breaks): the
+    /// attack round always, the claims left out, those left unbroken on a
+    /// boot that breaks where the run leaves any, the round left unasked on
+    /// a boot the record holds and the line to warn with each only where it
+    /// is, in that order. Technique: decision table over the conditions,
+    /// and a directory nothing can be written in. Oracle: systemd's
+    /// credential of SMBIOS type 11, `io.systemd.credential:<name>=<value>`
+    /// (smbios-type-11(7)), and docs/boot/testd.md (`atomos.unasked`,
+    /// `atomos.warned`).
+    #[test]
+    fn the_daemon_is_handed_the_attack_round_and_what_is_left_out_or_unasked_only_where_it_is() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let at = directory.path();
+        let handed = |left_out: Option<&str>,
+                      unbroken: Option<&BTreeMap<String, String>>,
+                      held: bool,
+                      warn: Option<&str>| {
+            let keys = super::super::Beside {
+                left_out,
+                warn,
+                ..Default::default()
+            };
+            let files = super::credentials(at, &keys, unbroken, held).expect("written");
+            assert!(files.iter().all(|file| file.parent() == Some(at)));
+            files
+                .iter()
+                .map(|file| std::fs::read_to_string(file).expect("written"))
+                .collect::<Vec<_>>()
+        };
+        let attacks = "io.systemd.credential:atomos.attacks=asked";
+        let left = "io.systemd.credential:atomos.left-out=base:hostname\n";
+        let unasked = "io.systemd.credential:atomos.unasked=main";
+        let warned = "io.systemd.credential:atomos.warned=x";
+        let base = Some("base:hostname\n");
+        assert_eq!(handed(None, None, false, None), [attacks]);
+        assert_eq!(handed(base, None, false, None), [attacks, left]);
+        assert_eq!(handed(None, None, true, None), [attacks, unasked]);
+        assert_eq!(handed(base, None, true, None), [attacks, left, unasked]);
+        assert_eq!(handed(None, None, false, Some("x")), [attacks, warned]);
+        // On a boot that breaks, the claims the run leaves unbroken, by
+        // their ids, after those left out: none where it leaves none.
+        let unbroken = BTreeMap::from([
+            (
+                "firewall:answers/lan".to_owned(),
+                "firewall:answers/".to_owned(),
+            ),
+            (
+                "layers:lower_layers_serve".to_owned(),
+                "layers:lower_layers_serve".to_owned(),
+            ),
+        ]);
+        assert_eq!(
+            handed(base, Some(&unbroken), false, Some("x")),
+            [
+                attacks,
+                left,
+                "io.systemd.credential:atomos.unbroken=firewall:answers/lan\n\
+                 layers:lower_layers_serve\n",
+                warned
+            ]
+        );
+        assert_eq!(
+            handed(base, Some(&BTreeMap::new()), false, None),
+            [attacks, left]
+        );
+        let nowhere = at.join("not made");
+        let nothing = super::super::Beside::default();
+        let refused =
+            super::credentials(&nowhere, &nothing, None, true).expect_err("nowhere to write");
+        assert!(
+            atomos_error::said(refused.as_ref()).starts_with(&format!(
+                "writing {}: ",
+                nowhere.join("attacks.credential").display()
+            )),
+            "{}",
+            atomos_error::said(refused.as_ref())
+        );
     }
 }

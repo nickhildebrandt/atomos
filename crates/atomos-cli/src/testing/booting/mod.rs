@@ -389,7 +389,12 @@ impl Boot<'_> {
         // the prober asking it (docs/boot/testd.md, "Asked on its line"). And
         // on one that disturbs it, the image is told on its line to answer
         // again, or to reboot.
-        let credentials = credentials(at, &self.keys, begun.held.is_some())?;
+        let credentials = super::leaving::credentials(
+            at,
+            &self.keys,
+            breaking.then_some(self.unbroken),
+            begun.held.is_some(),
+        )?;
         let (mut image, prober) = machines(
             carried,
             (at, self.enrolled.firmware()),
@@ -436,32 +441,6 @@ impl Boot<'_> {
         drop(own);
         waited
     }
-}
-
-/// The system credentials the image's daemon is handed, each a file of its
-/// own in `at`: the attack round asked, which a run makes of every attack it
-/// does not leave out (decision 0152) -- an ordinary start of a test machine
-/// makes none --; the claims `keys` leaves out, which the daemon reads
-/// before it asks anything; on a boot the main world's record holds, `held`,
-/// the round left unasked (docs/boot/testd.md); and the line `keys` warns
-/// with (`--warn`), which the daemon says at `warning` as it begins.
-///
-/// # Errors
-///
-/// Where a credential's file cannot be written.
-fn credentials(at: &Path, keys: &super::Beside<'_>, held: bool) -> Result<Vec<PathBuf>, Error> {
-    let credential = |name: &str, value: &str| super::credential(at, name, value);
-    let mut credentials = vec![credential("attacks", "asked")?];
-    if let Some(left) = keys.left_out {
-        credentials.push(credential("left-out", left)?);
-    }
-    if held {
-        credentials.push(credential("unasked", "main")?);
-    }
-    if let Some(line) = keys.warn {
-        credentials.push(credential("warned", line)?);
-    }
-    Ok(credentials)
 }
 
 /// The directory in the run's `at` the project's other machines keep their

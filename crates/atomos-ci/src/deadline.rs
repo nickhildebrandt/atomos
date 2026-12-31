@@ -148,6 +148,14 @@ pub enum Basis {
     /// No run of it counts here, and its step's deadline, the most a
     /// program of the step is given, held it down ([`of_program`]).
     Step,
+    /// No run of it counts here, and the tree recorded what it took in the
+    /// tier ([`Recorded`]): three times that, no more than the bound of
+    /// the never measured.
+    Recorded,
+    /// No run of it counts here, nor did the tree record what it took in
+    /// the tier: three times the longest the tree recorded of any
+    /// ([`Recorded`]), no more than the bound of the never measured.
+    Longest,
     /// Raised to the floor, the least anything is given.
     Floor,
 }
@@ -174,6 +182,14 @@ impl fmt::Display for Basis {
             ),
             Self::Step => formatter
                 .write_str("never measured here; its step's deadline, the most it is given"),
+            Self::Recorded => formatter.write_str(
+                "never measured here; three times what the tree recorded it took, \
+                 no more than the never measured's bound",
+            ),
+            Self::Longest => formatter.write_str(
+                "never measured here, nor recorded; three times the longest the tree recorded, \
+                 no more than the never measured's bound",
+            ),
             Self::Floor => formatter.write_str("the least it is given"),
         }
     }
@@ -345,6 +361,76 @@ pub fn of_program(own: &[Timed], elsewhere: &[Timed], step: Duration, bounds: Bo
             basis: Basis::Step,
         };
     }
+    if deadline.within < bounds.floor {
+        return Deadline {
+            within: bounds.floor,
+            basis: Basis::Floor,
+        };
+    }
+    deadline
+}
+
+/// What the tree recorded of its acceptance tests' times in a tier whose
+/// runs ask more than a merge's -- the release tier, which leaves out
+/// nothing (Q-189), its column of `ci/effect-times.tsv`
+/// ([`crate::partition::Times`], roadmap M0.693): each test's, by its name,
+/// and the longest of all of them. A machine that never ran a test in the
+/// tier draws its deadline from it ([`of_recorded`]) rather than from the
+/// bound of the never measured, which in the release tier is a night's
+/// eight hours: on 2026-12-30 the release host held none of its tests as
+/// run, and one that would have taken 25 minutes in a merge ran 2.6 hours
+/// and was left to run on.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Recorded {
+    times: std::collections::BTreeMap<Vec<u8>, f64>,
+    longest: Option<f64>,
+}
+
+impl Recorded {
+    /// The times of `target`'s tests in the release tier's column of
+    /// `times`, and the longest of the whole column.
+    #[must_use]
+    pub fn released(times: &crate::partition::Times, target: &str) -> Self {
+        Self {
+            times: times
+                .released_of(target)
+                .map(|(test, seconds)| (test.as_bytes().to_vec(), seconds))
+                .collect(),
+            longest: times.longest_released(),
+        }
+    }
+}
+
+/// A test's deadline in a tier whose runs the tree recorded (roadmap
+/// M0.693): the rule's ([`drawn`]) over `own`, its runs counted on this
+/// machine in the tier, where any counts -- only the machine's own runs
+/// judge it, as decision 0144 point 4 has it; where none does, three times
+/// what `recorded` holds of `name`, and where it holds nothing of it, three
+/// times the longest it holds; where it holds nothing at all, the bound of
+/// the never measured, which is also the most either is given: a test the
+/// tree recorded as long as a night is held to the night's bound, not three
+/// nights. Three times, the factor of every deadline: measurement 0560
+/// found a release-tier test on the release loop's host take at most 2.55
+/// times what it took in a run six days before. The floor at the least.
+#[must_use]
+pub fn of_recorded(own: &[Timed], recorded: &Recorded, name: &[u8], bounds: Bounds) -> Deadline {
+    if !own.is_empty() {
+        return drawn(own, bounds);
+    }
+    let deadline = match (recorded.times.get(name), recorded.longest) {
+        (Some(seconds), _) => Deadline {
+            within: times_three(*seconds).min(bounds.unmeasured),
+            basis: Basis::Recorded,
+        },
+        (None, Some(longest)) => Deadline {
+            within: times_three(longest).min(bounds.unmeasured),
+            basis: Basis::Longest,
+        },
+        (None, None) => Deadline {
+            within: bounds.unmeasured,
+            basis: Basis::Unmeasured,
+        },
+    };
     if deadline.within < bounds.floor {
         return Deadline {
             within: bounds.floor,
@@ -699,24 +785,55 @@ pub fn said(
     names: &[u8],
     bounds: Bounds,
 ) -> Vec<u8> {
-    let counted: Vec<&str> = counted.split_whitespace().collect();
-    // A line each, the last one's end optional, as awk read its input.
+    said_recorded(
+        history,
+        (tier, counted),
+        names,
+        bounds,
+        &Recorded::default(),
+    )
+    .0
+}
+
+/// The names of `names`, a line each, the last one's end optional, as awk
+/// read its input.
+fn lines(names: &[u8]) -> Vec<&[u8]> {
     let names = match names {
         [] => None,
         [listed @ .., b'\n'] | listed => Some(listed),
     };
-    let mut said = Vec::new();
-    for name in names
+    names
         .into_iter()
         .flat_map(|names| names.split(|byte| *byte == b'\n'))
-    {
-        let within = drawn(&runs(history.iter().copied(), tier, &counted, name), bounds).within;
-        said.extend_from_slice(within.as_secs().to_string().as_bytes());
+        .collect()
+}
+
+/// [`said`], each name never run here given what `recorded` holds of it
+/// ([`of_recorded`]); and each name neither run here nor recorded, with
+/// what it was given, which the caller names.
+#[must_use]
+pub fn said_recorded(
+    history: &[Fields<'_>],
+    (tier, counted): (&str, &str),
+    names: &[u8],
+    bounds: Bounds,
+    recorded: &Recorded,
+) -> (Vec<u8>, Vec<(Vec<u8>, Deadline)>) {
+    let counted: Vec<&str> = counted.split_whitespace().collect();
+    let mut said = Vec::new();
+    let mut unrecorded = Vec::new();
+    for name in lines(names) {
+        let own = runs(history.iter().copied(), tier, &counted, name);
+        let deadline = of_recorded(&own, recorded, name, bounds);
+        if own.is_empty() && !recorded.times.contains_key(name) {
+            unrecorded.push((name.to_vec(), deadline));
+        }
+        said.extend_from_slice(deadline.within.as_secs().to_string().as_bytes());
         said.push(b'\t');
         said.extend_from_slice(name);
         said.push(b'\n');
     }
-    said
+    (said, unrecorded)
 }
 
 #[cfg(test)]
@@ -726,8 +843,8 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{
-        Basis, Bounds, COUNTED, Deadline, STEP, Timed, Work, bounds_of, deadline, drawn, of_job,
-        of_program, passed, replay, said,
+        Basis, Bounds, COUNTED, Deadline, Recorded, STEP, Timed, Work, bounds_of, deadline, drawn,
+        of_job, of_program, of_recorded, passed, replay, said, said_recorded,
     };
     use crate::history::{Fields, Row, fields};
     use crate::model::{Stage, Tier};
@@ -1242,6 +1359,115 @@ mod tests {
         assert_eq!(
             said(seconds(900), Basis::Step),
             "15 min 00 s (never measured here; its step's deadline, the most it is given)"
+        );
+        assert_eq!(
+            said(seconds(4_500), Basis::Recorded),
+            "75 min 00 s (never measured here; three times what the tree recorded it took, no more \
+             than the never measured's bound)"
+        );
+        assert_eq!(
+            said(seconds(4_500), Basis::Longest),
+            "75 min 00 s (never measured here, nor recorded; three times the longest the tree \
+             recorded, no more than the never measured's bound)"
+        );
+    }
+
+    /// Verifies: REQ-CI-6213. Technique: partition, boundary. Oracle: specification.
+    /// A release-tier acceptance test is given a deadline from the tree's
+    /// record where this machine never ran it, and only this machine's runs
+    /// judge it where it has any (decision 0144 point 4): runs here,
+    /// recorded, unrecorded beside a record, beyond the never measured's
+    /// bound, nothing recorded, below the floor; the factor of measurement
+    /// 0560.
+    #[test]
+    fn a_test_never_run_here_is_held_to_three_times_what_the_tree_recorded() {
+        let bounds = Bounds::new(seconds(900), seconds(28_800));
+        let times = crate::partition::Times::read(
+            "# kind: data\n# columns:\ttarget\ttest\tseconds\trelease\n\
+             t/q\tslow\t100\t1477.2\nt/q\tquick\t5\t20\nt/q\tmerged\t9\t-\n\
+             u/q\tlongest\t-\t9275.5\n",
+        )
+        .expect("times");
+        let recorded = Recorded::released(&times, "t/q");
+        let of = |own: &[Timed], name: &[u8]| of_recorded(own, &recorded, name, bounds);
+        assert_eq!(
+            of(&[], b"slow"),
+            Deadline {
+                within: seconds(4_431),
+                basis: Basis::Recorded
+            }
+        );
+        // Run here: its own runs, however the tree recorded it.
+        assert_eq!(
+            of(&ended(&[400.0]), b"slow"),
+            Deadline {
+                within: seconds(1_200),
+                basis: Basis::Measured { runs: 1 }
+            }
+        );
+        for unrecorded in [&b"merged"[..], b"new", b"longest"] {
+            assert_eq!(
+                of(&[], unrecorded),
+                Deadline {
+                    within: seconds(27_826),
+                    basis: Basis::Longest
+                },
+                "{unrecorded:?}: another target's test is no test of this one"
+            );
+        }
+        assert_eq!(
+            of(&[], b"quick"),
+            Deadline {
+                within: seconds(900),
+                basis: Basis::Floor
+            }
+        );
+        // No more than the never measured's bound, recorded or the longest.
+        let hour = Bounds::new(seconds(900), seconds(3_600));
+        for (name, basis) in [(&b"slow"[..], Basis::Recorded), (b"new", Basis::Longest)] {
+            assert_eq!(
+                of_recorded(&[], &recorded, name, hour),
+                Deadline {
+                    within: seconds(3_600),
+                    basis
+                }
+            );
+        }
+        let nothing = Recorded::released(&crate::partition::Times::default(), "t/q");
+        let unmeasured = Deadline {
+            within: seconds(28_800),
+            basis: Basis::Unmeasured,
+        };
+        assert_eq!(of_recorded(&[], &nothing, b"slow", bounds), unmeasured);
+        // Said a line a name, and those neither run here nor recorded named
+        // apart with what they were given.
+        let history: Vec<Row> = vec![run(400.0, "ok", "slow"), run(500.0, "ok", "new")];
+        let history: Vec<Fields<'_>> = history.iter().map(Row::fields).collect();
+        assert_eq!(
+            said_recorded(
+                &history,
+                ("feature", "ok"),
+                b"slow\nnew\nquick\nlater",
+                bounds,
+                &recorded
+            ),
+            (
+                b"1200\tslow\n1500\tnew\n900\tquick\n27826\tlater\n".to_vec(),
+                vec![(
+                    b"later".to_vec(),
+                    Deadline {
+                        within: seconds(27_826),
+                        basis: Basis::Longest
+                    }
+                )]
+            )
+        );
+        assert_eq!(
+            said_recorded(&[], ("feature", "ok"), b"slow\n", bounds, &nothing),
+            (
+                b"28800\tslow\n".to_vec(),
+                vec![(b"slow".to_vec(), unmeasured)]
+            )
         );
     }
 

@@ -4785,12 +4785,14 @@ sample_beside() {
 # `unmeasured` where none did, past which it is taken for hung; a run
 # counted that `hung` raises it no further than `unmeasured`, or three times
 # the most a run that did not hang took -- the deadline and its name, a
-# line each. The driver's jobs are held to the same rule.
+# line each. The driver's jobs are held to the same rule; `--recorded
+# <crate>/<target>` first: ci/effect-times.tsv's release tier (M0.693).
 deadlines_of() {
+    local recorded=() && [ "$1" = --recorded ] && recorded=(--tree-times "$REPO_ROOT/ci/effect-times.tsv" --release-target "$2") && shift 2
     local file="$1" floor="$2" unmeasured="$3" counted="$4"
     shift 4
     [ -f "$file" ] || file=/dev/null
-    printf '%s\n' "$@" | "$ATOMOS_CI_DRIVER" __deadlines --history "$file" --tier "$KEPT" --floor "$floor" --unmeasured "$unmeasured" --counted "$counted"
+    printf '%s\n' "$@" | "$ATOMOS_CI_DRIVER" __deadlines --history "$file" --tier "$KEPT" --floor "$floor" --unmeasured "$unmeasured" --counted "$counted" "${recorded[@]}"
 }
 
 # Whether a scope of the person's own bounds a program's memory, asked in
@@ -4827,7 +4829,7 @@ user_scope_bound() {
 # one stopped for room has no verdict and runs once more. What each held, its time and
 # the time it waited for room are in `results`/<test>.done. MOST_AT_ONCE is
 # the most that ran together. With `--ignored` first, the tests are
-# ignored ones, a measurement's, and run as such.
+# ignored ones, a measurement's, and run as such; `--recorded` next, deadlines_of's.
 #
 # Where the user has a service manager, the run is one scope of it,
 # delegated, in the slice the shell runs in, weighed by ACCEPTANCE_JOBS
@@ -4850,11 +4852,9 @@ user_scope_bound() {
 # is one, but its scopes bound nothing in the job's environment
 # (user_scope_bound), the stage fails rather than run them unmeasured.
 run_acceptance() {
-    local ignored=""
-    if [ "$1" = --ignored ]; then
-        ignored="$1"
-        shift
-    fi
+    local ignored="" recorded=()
+    [ "$1" = --ignored ] && ignored="$1" && shift
+    [ "$1" = --recorded ] && recorded=("$1" "$2") && shift 2
     local dir="$1" binary="$2" results="$3" memory="$4" history="$5"
     shift 5
     local tests=("$@")
@@ -4867,7 +4867,7 @@ run_acceptance() {
     local unmeasured=3600
     [ "$TIER" = release ] && unmeasured=34200
     local deadlines
-    deadlines="$(deadlines_of "$history" 900 "$unmeasured" "ok high moved" "${tests[@]}")" || {
+    deadlines="$(deadlines_of "${recorded[@]}" "$history" 900 "$unmeasured" "ok high moved" "${tests[@]}")" || {
         fail "acceptance: the tests' deadlines could not be drawn"
         return
     }
@@ -5086,9 +5086,9 @@ acceptance_tests() {
     sample_beside "$$" "$beside" &
     sampler=$!
     # Each told the tier, for what a test leaves out outside the release
-    # tier: in the release tier nothing is left out (Q-189).
-    run_acceptance "$REPO_ROOT/$directory" "$binary" "$results" "$memory" "$history" \
-        "${tests[@]}"
+    # tier: in the release tier nothing is left out (Q-189), its deadlines recorded.
+    local recorded=() && [ "$TIER" = release ] && recorded=(--recorded "$crate/$name")
+    run_acceptance "${recorded[@]}" "$REPO_ROOT/$directory" "$binary" "$results" "$memory" "$history" "${tests[@]}"
     kill "$sampler" 2>/dev/null
     wait "$sampler" 2>/dev/null
     local wall shared
@@ -5136,7 +5136,7 @@ acceptance_tests() {
         done < <(sed -n 's/^skipped: //p' "$results/$test.log")
         if [ "$status" -ne 0 ]; then
             cat "$results/$test.log" >&2
-            fail "$what: $test failed after $(awk -v s="$seconds" 'BEGIN { printf "%.1f", s }') s"
+            fail "$what: $test $([ "$status" -eq 124 ] && echo 'past its time: ended at its deadline' || echo failed) after $(awk -v s="$seconds" 'BEGIN { printf "%.1f", s }') s"
             failed=$((failed + 1))
         fi
     done

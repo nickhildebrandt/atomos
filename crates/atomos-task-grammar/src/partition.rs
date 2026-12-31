@@ -7,7 +7,7 @@
 use std::ffi::OsStr;
 
 use atomos_arguments::{
-    Argument, Arity, Command, FromArgument, Kind, Operand, Relation, Unreadable,
+    Argument, Arity, Command, Flag, FromArgument, Kind, Operand, Relation, Unreadable,
 };
 
 use crate::grammar::{DONE, FAILED, FOUND, HISTORY, PARTLY, TASK_EXITS, TIER, USAGE};
@@ -15,15 +15,27 @@ use crate::grammar::{DONE, FAILED, FOUND, HISTORY, PARTLY, TASK_EXITS, TIER, USA
 /// A target of the effect stage, `<crate>/<target>`.
 pub const TARGET: Argument = Argument::new("TARGET", Kind::Text).read_as::<String>();
 
+/// `--release-tier`: the release tier's column of the times written,
+/// the merge's kept.
+pub static RELEASE_TIER: Flag = Flag::long(
+    "release-tier",
+    "write the release tier's column, from the release host's history, and keep the merge's as \
+     ci/effect-times.tsv holds it",
+);
+
 /// `build part-times`: the tree's times of the effect stage's tests
 /// written from a machine's history.
 pub static BUILD_PART_TIMES: Command = Command {
-    description: "Answers the file ci/effect-times.tsv on standard output, from the histories \
-                  of the targets named -- the effect stage's, as cargo xtask suite list lists \
-                  them -- in the directory --history, acceptance-<crate>-<target>.tsv as the \
-                  stage keeps them, each test's time the median of its last five passed runs \
-                  in --tier. A target with no history yet has no times.",
-    flags: &[&HISTORY, &TIER],
+    description: "Answers the file ci/effect-times.tsv on standard output, one of its columns \
+                  from the histories of the targets named -- the effect stage's, as cargo \
+                  xtask suite list lists them -- in the directory --history, \
+                  acceptance-<crate>-<target>.tsv as the stage keeps them, each test's time \
+                  the median of its last five passed runs in --tier: the merge's, which \
+                  divides the stage into parts, or with --release-tier the release tier's, \
+                  measured on the release host, which bounds each acceptance test there; the \
+                  other column as the tree's file in the checkout holds it. A target with no \
+                  history yet has no times.",
+    flags: &[&RELEASE_TIER, &HISTORY, &TIER],
     operands: &[Operand::new(
         TARGET,
         Arity::Some,
@@ -33,11 +45,19 @@ pub static BUILD_PART_TIMES: Command = Command {
         Relation::AtLeastOne(&[&HISTORY]),
         Relation::AtLeastOne(&[&TIER]),
     ],
-    examples: &[atomos_arguments::Example {
-        line: "cargo xtask build part-times --history target/times --tier release \
-               atomos-cli/qemu",
-        says: "the times of the QEMU tests of atomos-cli, from the release tier's runs",
-    }],
+    examples: &[
+        atomos_arguments::Example {
+            line: "cargo xtask build part-times --history target/times --tier release \
+                   atomos-cli/qemu",
+            says: "the times of the QEMU tests of atomos-cli, from the release tier's runs",
+        },
+        atomos_arguments::Example {
+            line: "cargo xtask build part-times --release-tier --history target/times \
+                   --tier release atomos-cli/qemu",
+            says: "the release column of the QEMU tests of atomos-cli, from the release \
+                   host's runs",
+        },
+    ],
     exits: TASK_EXITS,
     ..Command::named(
         "part-times",
