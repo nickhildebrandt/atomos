@@ -359,39 +359,86 @@ fn receiver_outside_retention(config: &Config) -> Option<Warning> {
     )
 }
 
-/// What the machine's services keep, on a machine with no pool to keep it
-/// on (decision 0094): in memory, by design, and lost at every start -- a
-/// lease another client is handed, a threat feed's zone no longer refused.
-/// Warned of where a place a pool is declared for is among them
-/// ([`Config::keeps_holding_state`]), naming every place the machine
-/// requires lost -- the timers' records too, whose loss alone costs upkeep
-/// and is said as a decision. The clock's saved time, which no start
-/// requires, it does not name (`state::Reach::Optional`).
+/// What the machine keeps, on a machine with no pool to keep it on
+/// (decision 0094): in memory, by design, and lost at every start -- a
+/// lease another client is handed, a threat feed's zone no longer refused,
+/// a person's saved work. Warned of where a place a pool is declared for
+/// ([`Config::keeps_holding_state`]), or a desktop's home, is among it,
+/// naming every place the machine requires lost -- the timers' records
+/// too, whose loss alone costs upkeep and is said as a decision. The
+/// clock's saved time, which no start requires, it does not name
+/// (`state::Reach::Optional`). Its people's homes ([`Config::homes`]) are
+/// what a pool is declared for as well (D-20261229-1348): each named by
+/// its account, with what its person loses and the share of the memory it
+/// is held to meanwhile; and with them the person records, which lie in
+/// memory beside the homes, so that every sign-in after a start is a
+/// person's first on the machine (D-20261231-0841-3).
 fn state_in_memory(config: &Config) -> Option<Warning> {
     if !config.pools.is_empty() {
         return None;
     }
-    let places = config.required_places();
+    in_memory(
+        &config.required_places(),
+        &config.homes(),
+        config.keeps_holding_state(),
+    )
+}
+
+/// [`state_in_memory`]'s finding on a machine without a pool, of the
+/// places it requires, its people's homes, and whether it keeps a place a
+/// pool is declared for (`holding`). The person records are said after the
+/// homes only while the persons' place is none of `places`: once a machine
+/// requires it (roadmap M22.16), its own `lost` text says the same loss
+/// among the places, and is not said twice.
+fn in_memory(
+    places: &[&crate::state::Place],
+    homes: &[crate::state::Home<'_>],
+    holding: bool,
+) -> Option<Warning> {
     let lost: Vec<String> = places
         .iter()
         .map(|place| format!("{} ({})", place.holds, place.lost))
+        .chain(
+            homes
+                .iter()
+                .map(|home| format!("{} ({})", home.holds(), home.lost())),
+        )
         .collect();
-    // What an acknowledgement answers: the places that hold the build, so
-    // that a place of upkeep added to the model asks no acknowledgement
-    // again.
-    let mut held: Vec<&str> = places
+    // What an acknowledgement answers: the places and homes that hold the
+    // build, so that a place of upkeep added to the model asks no
+    // acknowledgement again.
+    let mut held: Vec<String> = places
         .iter()
         .filter(|place| place.loss == crate::state::Loss::Holding)
-        .map(|place| place.holds)
+        .map(|place| place.holds.to_owned())
+        .chain(homes.iter().map(crate::state::Home::holds))
         .collect();
     held.sort_unstable();
-    config.keeps_holding_state().then(|| {
+    let (records, kept) = if homes.is_empty() {
+        (String::new(), "a pool keeps them")
+    } else {
+        (
+            if places.contains(&&crate::state::PERSONS) {
+                String::new()
+            } else {
+                format!(
+                    "; and with the homes every person's record ({}), so that every sign-in \
+                     after a start is a person's first on the machine: a person of Identity signs \
+                     in only while Identity is in reach, and a local person's record is made anew \
+                     at their next sign-in",
+                    crate::state::PERSONS.path
+                )
+            },
+            "a pool keeps them, a person's home in a dataset of it at the home or above it",
+        )
+    };
+    (holding || !homes.is_empty()).then(|| {
         Warning::held(
             &warnings::STATE_IN_MEMORY,
             format!("in memory: {}", held.join(", ")),
             format!(
-                "this machine has no pool, so it keeps in memory and loses at every reboot: {} \
-                 -- a pool keeps them",
+                "this machine has no pool, so it keeps in memory and loses at every reboot: \
+                 {}{records} -- {kept}",
                 lost.join("; ")
             ),
         )
@@ -1356,6 +1403,226 @@ mod tests {
             super::derive(&alone)
                 .iter()
                 .all(|warning| warning.id() != "state-in-memory")
+        );
+    }
+
+    /// A desktop for one person, `ada`, beside a service's account.
+    const ADA_AT_A_DESK: &str = "users:\n  - name: ada\n    service: false\n    \
+                                 shell: /bin/bash\n  - name: metrics\n    service: true\n\
+                                 desktop:\n  users: [ada]\n";
+
+    /// The virtual machine `source` writes, of a project on `home.arpa`.
+    fn a_vm(source: &str) -> crate::schema::Config {
+        crate::recommended::on("domain: home.arpa\n", &format!("target: vm\n{source}"))
+            .expect("the case reads")
+    }
+
+    /// The `acknowledge:` list that answers `warning` as its refusal says
+    /// to copy it, for a lending laptop's reason.
+    fn acknowledging(warning: &crate::warnings::Warning) -> String {
+        let mut list = "acknowledge:\n".to_owned();
+        for line in warning
+            .acknowledgement_item("a lending laptop, which starts clean for its next person")
+            .lines()
+        {
+            list.push_str("  ");
+            list.push_str(line);
+            list.push('\n');
+        }
+        list
+    }
+
+    /// Verifies: REQ-CONFIG-730. Technique: decision-table. Oracle: specification.
+    /// What a machine without a pool keeps in memory holds its build until the machine has a pool
+    /// or the configuration acknowledges it, a desktop's people's homes among it: (a desktop or
+    /// none) x (a pool or none) x (a place a pool is declared for -- Bluetooth's bonds -- or
+    /// none) x (acknowledged or not), every rule of it judged whole, held to D-20261229-1348 ("a
+    /// person's home therefore lies on a pool"), Q-114 (a configuration without a pool is
+    /// stateless, "which says so") and decision 0094 ("In memory, by design": `state-in-memory`
+    /// holds the build until the machine has a pool or it is acknowledged; an acknowledgement
+    /// nothing answers is refused, decision 0154).
+    #[test]
+    fn a_desktop_s_homes_in_memory_hold_the_build_until_a_pool_keeps_them_or_it_is_acknowledged() {
+        use atomos_catalogue::Known;
+        use atomos_testkit::decision_table::{Condition, judge};
+
+        use crate::warnings;
+        // A pool with a dataset at the homes, as a person's home lies on one.
+        let pool = "pools:\n  - name: data\n    disks: 1\n    capacity: 8GiB\n    datasets:\n      \
+                    - name: home\n        path: /home\n";
+        let paired = "hardware: [bluetooth, audio]\n";
+        // The machine of a rule, its acknowledgement left out: a desktop, a
+        // pool, a place a pool is declared for.
+        let written = |rule: &[usize]| {
+            format!(
+                "{}{}{}",
+                if rule[0] == 1 { ADA_AT_A_DESK } else { "" },
+                if rule[1] == 1 { pool } else { "" },
+                if rule[2] == 1 { paired } else { "" },
+            )
+        };
+        // What a desktop without a pool raises: what an acknowledgement
+        // answers where its machine raises nothing, and so answers nothing.
+        let fallback = super::state_in_memory(&a_vm(ADA_AT_A_DESK)).expect("raised");
+        let conditions = [
+            Condition {
+                name: "desktop",
+                levels: &["none", "a person's"],
+            },
+            Condition {
+                name: "pool",
+                levels: &["none", "with the homes"],
+            },
+            Condition {
+                name: "place a pool is declared for",
+                levels: &["none", "Bluetooth's bonds"],
+            },
+            Condition {
+                name: "acknowledged",
+                levels: &["no", "yes"],
+            },
+        ];
+        let judged = judge(
+            &conditions,
+            |rule| {
+                let source = written(rule);
+                let source = if rule[3] == 1 {
+                    // As its refusal says to copy it.
+                    let raised =
+                        super::state_in_memory(&a_vm(&source)).unwrap_or_else(|| fallback.clone());
+                    format!("{source}{}", acknowledging(&raised))
+                } else {
+                    source
+                };
+                let machine = a_vm(&source);
+                let warning = super::state_in_memory(&machine);
+                let raised = warning.is_some();
+                let said = warnings::said(
+                    &machine,
+                    warning.into_iter().collect(),
+                    Some(Known::Configuration),
+                );
+                (
+                    raised,
+                    warnings::held("gw.atomos.yaml", &machine, &said).is_ok(),
+                )
+            },
+            |rule| {
+                // Raised where no pool is and a home or a place a pool is
+                // declared for is in memory; built where what is raised is
+                // answered, or nothing is raised and nothing acknowledged.
+                let raised = rule[1] == 0 && (rule[0] == 1 || rule[2] == 1);
+                (raised, raised == (rule[3] == 1))
+            },
+        )
+        .unwrap_or_else(|disagreement| panic!("{}", atomos_error::said(&disagreement)));
+        assert_eq!(judged.rules(), 16);
+        for condition in conditions {
+            assert!(
+                judged.pair(condition.name).is_ok_and(|pair| pair.is_some()),
+                "{} turns no rule",
+                condition.name
+            );
+        }
+    }
+
+    /// Verifies: REQ-CONFIG-730. Technique: partition. Oracle: specification. A desktop's home
+    /// in memory is said by its account: its facts name it, and its text says what its person
+    /// loses at every start, the writable layer's share of the memory it shares meanwhile, that
+    /// the person records lie in memory with the homes -- every sign-in after a start a first
+    /// one, a person of Identity's only while Identity is in reach -- and the remedy, held to
+    /// D-20261229-1348, decision 0094, D-20261231-0841-2 and D-20261231-0841-3.
+    #[test]
+    fn a_desktop_s_home_is_said_by_its_account_with_what_its_person_loses() {
+        let raised = super::state_in_memory(&a_vm(ADA_AT_A_DESK)).expect("raised");
+        assert_eq!(raised.facts.as_deref(), Some("in memory: the home of ada"));
+        assert_eq!(
+            raised.text,
+            format!(
+                "this machine has no pool, so it keeps in memory and loses at every reboot: \
+                 the timers' records ({}); the home of ada (everything ada saves in /home/ada, \
+                 from files to settings and the browser's profile, lost at every start and \
+                 meanwhile sharing the writable layer's 50% of the memory (`atomos.upper_size`) \
+                 with everything else the machine writes); and with the homes every person's \
+                 record (/var/lib/atomos-persons), so that every sign-in after a start is a \
+                 person's first on the machine: a person of Identity signs in only while \
+                 Identity is in reach, and a local person's record is made anew at their next \
+                 sign-in -- a pool keeps them, a person's home in a dataset of it at the home or \
+                 above it",
+                crate::state::TIMERS.lost
+            )
+        );
+    }
+
+    /// Verifies: REQ-CONFIG-730. Technique: partition. Oracle: specification. A home is said beside
+    /// the places a pool is declared for, once, and the finding's facts change with it: a machine
+    /// whose Bluetooth keeps its bonds, given a desktop, held to decision 0094 (the facts are what
+    /// holds the build, sorted; the text names every place lost, in the model's order, the homes
+    /// after them and the person records after the homes, never without them) and
+    /// D-20261229-1348.
+    #[test]
+    fn a_home_is_named_beside_the_places_a_pool_is_declared_for() {
+        let paired = "hardware: [bluetooth, audio]\n";
+        let at_a_desk = format!(
+            "{paired}users:\n  - name: ada\n    service: false\n    shell: /bin/bash\n\
+             desktop:\n  users: [ada]\n"
+        );
+        let config = |source: &str| crate::recommended::on("", source).expect("the case reads");
+        let facts = |config: &crate::schema::Config| {
+            super::state_in_memory(config)
+                .and_then(|warning| warning.facts.map(String::from))
+                .expect("raised")
+        };
+        assert_eq!(
+            facts(&config(paired)),
+            "in memory: BlueZ's bonds, the keys of every paired device"
+        );
+        // The person records are said with the homes, and only with them.
+        let unpeopled = super::state_in_memory(&config(paired))
+            .expect("raised")
+            .text;
+        assert!(!unpeopled.contains("person's record"), "{unpeopled}");
+        let desk = config(&at_a_desk);
+        assert_eq!(
+            facts(&desk),
+            "in memory: BlueZ's bonds, the keys of every paired device, the home of ada"
+        );
+        let text = super::state_in_memory(&desk).expect("raised").text;
+        assert_eq!(text.matches("the home of ada (").count(), 1, "{text}");
+        let at = |what: &str| {
+            text.find(what)
+                .unwrap_or_else(|| panic!("{what} in {text}"))
+        };
+        assert!(
+            at("BlueZ's bonds, the keys of every paired device (") < at("the timers' records (")
+                && at("the timers' records (") < at("the home of ada (")
+                && at("the home of ada (") < at("every person's record ("),
+            "{text}"
+        );
+    }
+
+    /// Verifies: REQ-CONFIG-730. Technique: partition (the persons' place
+    /// among the required places, beside the homes). Oracle: specification.
+    /// Once a machine requires the persons' place (roadmap M22.16), the
+    /// person records are said once, by the place's own `lost` text, not
+    /// again after the homes -- held to D-20261231-0841-3 and decision 0094.
+    #[test]
+    fn the_person_records_are_said_once_where_the_persons_place_is_required() {
+        use crate::state::{PERSONS, TIMERS};
+        let desk = a_vm(ADA_AT_A_DESK);
+        let raised = super::in_memory(&[&TIMERS, &PERSONS], &desk.homes(), true).expect("raised");
+        let text = raised.text;
+        assert_eq!(text.matches(PERSONS.lost).count(), 1, "{text}");
+        assert_eq!(
+            text.matches("a person of Identity signs in only while Identity is in reach")
+                .count(),
+            1,
+            "{text}"
+        );
+        assert!(!text.contains("every person's record ("), "{text}");
+        assert_eq!(
+            raised.facts.as_deref(),
+            Some(&*format!("in memory: {}, the home of ada", PERSONS.holds))
         );
     }
 
