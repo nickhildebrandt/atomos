@@ -6,7 +6,9 @@
 //! client and a server joined by bytes in memory, or one side fed frames
 //! written by hand (`support`). Each ported test names the one it ports on
 //! a line above it, `// Ports h2 0.4.21: tests/h2-tests/tests/<file>.rs
-//! <test>`; the crate's `ATTRIBUTION.md` lists those that do not apply.
+//! <test>`, or with the commit's hash for a test a commit after 0.4.21
+//! added (`// Ports h2 0ef48bf: ...`); the crate's `ATTRIBUTION.md` lists
+//! those that do not apply.
 //!
 //! - `exchanges`: requests and responses, their content and trailers,
 //!   interim responses, `HEAD`, several streams at once (h2's
