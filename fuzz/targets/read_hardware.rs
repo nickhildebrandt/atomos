@@ -8,7 +8,7 @@
 //! Boot variables, a disk's sector size, write cache and zones, a SCSI
 //! disk's declared zones, RAID level and address, an ATA disk's IDENTIFY, a
 //! disk's model against the list of drive-managed ones, a processor's
-//! flaw's line -- the list of
+//! flaw's line, the kernel's CPU modalias -- the list of
 //! processors online in `/sys/devices/system/cpu/online`, the processors'
 //! ticks of `/proc/stat` that `atomos test` sizes its boots by (roadmap
 //! M0.146) -- the memory free it reads by the one readers of
@@ -137,6 +137,22 @@ fn exercise(data: &[u8]) {
             if let Some(said) = sysfs::line(&text) {
                 assert_eq!(format!("{said}\n"), text);
                 assert!(!said.is_empty() && !said.contains('\n'));
+            }
+            // The kernel's CPU modalias: its vendor, family, model and each
+            // feature once, in order, written again as the kernel writes it.
+            if let Some(said) = sysfs::cpu_modalias(&text) {
+                let features: String = said
+                    .features
+                    .iter()
+                    .map(|feature| format!(",{feature:04X}"))
+                    .collect();
+                assert_eq!(
+                    format!(
+                        "cpu:type:x86,ven{:04X}fam{:04X}mod{:04X}:feature:{features}\n",
+                        said.vendor, said.family, said.model
+                    ),
+                    text
+                );
             }
             let _ = disk::listed(rest);
             if let Some(kind) = sysfs::device_type(&text) {

@@ -13,7 +13,8 @@ not judged, an acknowledgement in advance ·
 and R-44 (2026-12-20: the Ceph contributor gone; the disk rule by the disk's
 role); D-20261224-0220 (2026-12-24, roadmap M8.45: hardware fitness, below);
 roadmap M0.634 (2026-12-29: the kernel's command line handed to the reading
-unit by systemd, below)
+unit by systemd, below); the coordinator's rulings of 2026-12-30 and
+2026-12-31 (roadmap M4.202: memory encryption, below)
 · **Amended by:** [0302](0302-what-a-machine-says-of-itself.md) (proposed:
 `doctor` folded into `atomos status`) · **Amended by:**
 [0407](0407-no-nvidia-graphics-in-atomos-1-0.md) (2026-12-27: the
@@ -199,6 +200,37 @@ for a session on the screen; the inventory's graphics cards)
 > Built in M8.45; the devices without a driver (M8.46), error-correcting
 > memory (M19.10) and an update that would lose a driver (M9.80) are rules
 > of the same table, each its own row.
+
+> **Amended 2026-12-31** (roadmap M4.202, attack-r33-4 and attack-r34-2;
+> the coordinator's rulings of 2026-12-30 23:34 and 2026-12-31 03:25):
+> **two facts and two rules more, and the record two lines longer.**
+> The facts: whether memory is encrypted, and the kernel's use of AMD's
+> SME, two facts of their own (`atomos_hardware::memory_encryption`: the
+> processor's own CPUID answer for Intel's TME or AMD's SME, the running
+> kernel's features in `/sys/devices/system/cpu/modalias` corroborated by
+> that answer, and the platform security processor's `tsme_status` for
+> AMD's TSME; the host's in a virtual machine) -- where SME is not in use
+> and nothing says TSME, the encryption of memory is not reported and the
+> kernel's use of SME known, never a known value that means "not known".
+> The graphics cards are [0407](0407-no-nvidia-graphics-in-atomos-1-0.md)'s
+> (`atomos_hardware::graphics`), read through the one reader of the PCI
+> functions the parts read through too, and AMD's Raven family told among
+> them by amdgpu's table. Intel's TME said on means
+> switched on and locked by the firmware: its bypass, which leaves the
+> system's memory unencrypted, neither the kernel nor a confined reader
+> reads. The rules:
+> `memory-readable-after-reset`, held until acknowledged where the
+> processor can encrypt memory and the firmware has it off, and the plain
+> fact, no finding, where it cannot; and
+> `graphics-refused-by-memory-encryption`, held where the kernel encrypts
+> memory with SME and amdgpu refuses AMD's Raven graphics under it, as
+> every image's line now asks for SME (`mem_encrypt=on`) -- its remedy,
+> and the memory rule's beside a Raven, Transparent SME with SME off, as
+> amdgpu reads the kernel's SME mask alone. The record writes
+> `memory-encryption <state>` and `kernel-sme <state>` after the
+> processor's flaws and before the disks. `Inventory::default()` says, of
+> them too, what is known absent: no way to encrypt memory offered, so no
+> SME the kernel uses.
 
 > **Amended 2026-12-23** (the coordinator's fourth ruling on the owner's
 > decision D-20261223-0641-3; [decision

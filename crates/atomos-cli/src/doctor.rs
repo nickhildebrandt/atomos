@@ -682,7 +682,7 @@ pub(crate) mod tests {
     pub(crate) fn processor() -> Processor {
         Processor {
             capabilities: [Capability::MicroarchitectureLevel, Capability::Aes].into(),
-            hypervisor: false,
+            ..Processor::default()
         }
     }
 

@@ -28,7 +28,9 @@
 use serde::{Deserialize, Serialize};
 
 use crate::fact::{Known, Reading};
+use crate::graphics::Card;
 use crate::inventory::Inventory;
+use crate::memory_encryption::{KernelSme, MemoryEncryption, Offered, Technology};
 use crate::vulnerability::Vulnerability;
 
 /// What an image's configuration says that the rules apply by, derived at
@@ -161,7 +163,11 @@ pub struct Rule {
 }
 
 /// Every rule, in the order the documentation lists them.
-pub static RULES: &[Rule] = &[PROCESSOR_VULNERABLE];
+pub static RULES: &[Rule] = &[
+    PROCESSOR_VULNERABLE,
+    MEMORY_READABLE_AFTER_RESET,
+    GRAPHICS_REFUSED_BY_MEMORY_ENCRYPTION,
+];
 
 /// The processor's flaws mitigated (the study hardwarefitness, table row
 /// 17): every machine of its own runs programs that must not read each
@@ -198,6 +204,194 @@ pub const PROCESSOR_VULNERABLE: Rule = Rule {
     contradicts: never,
     judge: flaws,
 };
+
+/// The machine's memory not encrypted where its processor can encrypt it
+/// (roadmap M4.202; attack-r33-4, attack-r34-2): every machine of its own
+/// holds the vault's keys and its person's open data in memory, and a
+/// reset into a program of a thief's own, or a module taken out, reads
+/// them. Held until acknowledged only where a person can mend it -- the
+/// processor can, and the firmware has it off -- and the plain fact, no
+/// finding, where the processor cannot (the coordinator's ruling of
+/// 2026-12-30 23:34 on attack-r34 (2)).
+pub const MEMORY_READABLE_AFTER_RESET: Rule = Rule {
+    id: "memory-readable-after-reset",
+    source: Source {
+        work: "the Linux kernel, v7.3.10",
+        place: "`arch/x86/kernel/cpu/intel.c`:164-166, `detect_tme_early`",
+        quotation: "x86/tme: not enabled by BIOS",
+    },
+    applies: Applies {
+        when: "every image: every machine of its own holds the vault's keys and its person's open \
+               data in memory",
+        to: every,
+    },
+    reads: "the processor's own answer whether it can encrypt memory (CPUID: Intel's TME, \
+            AMD's SME), the kernel's word whether it does (the features it keeps, in \
+            `/sys/devices/system/cpu/modalias`, corroborated by the processor's answer) and the \
+            platform security processor's on AMD's TSME (`tsme_status`); known on a machine of \
+            its own, the host's in a virtual machine. Intel's TME is the firmware's to switch \
+            on: off is judged whatever system runs, on only where the image runs, as an older \
+            kernel keeps its feature whatever the firmware did; on means switched on and locked \
+            by the firmware, as the kernel reads `TME_ACTIVATE` -- its bypass (bit 31), which \
+            leaves the system's memory unencrypted, neither the kernel nor a confined reader \
+            reads. AMD's SME is asked for by the image's command line (`mem_encrypt=on`): judged \
+            where the image runs, not judged where another system does; not reported where it \
+            is not in use and nothing says whether the firmware's TSME encrypts memory. Where \
+            AMD's Raven graphics are listed, the remedy is TSME, which amdgpu does not refuse. A \
+            processor that cannot encrypt memory is the plain fact, no finding",
+    kind: Effect::Held,
+    says: "the memory is not encrypted, so that a reset into a program of a thief's own, or a \
+           memory module taken out, reads every key and every open file it holds:",
+    // Memory encryption switched on since in the firmware mends it: an
+    // acknowledgement is then no mistake of the configuration's.
+    contradicts: never,
+    judge: memory_readable,
+};
+
+/// What [`MEMORY_READABLE_AFTER_RESET`] makes of `inventory` for `image`: a
+/// finding where the processor can encrypt memory and it is known off --
+/// AMD's SME only where the image, which asks for it, runs -- the reading
+/// not judged where it is not known, and nothing where memory is encrypted
+/// or the processor cannot.
+fn memory_readable(rule: &'static Rule, image: Image, inventory: &Inventory) -> Outcome {
+    let subject = "whether the processor encrypts memory";
+    let unknown = |why: &str| Outcome {
+        raised: None,
+        not_judged: Some(NotJudged::of(
+            subject,
+            rule.id,
+            &Reading::<()>::NotReported(why.into()),
+        )),
+    };
+    let Reading::Known(state) = &inventory.memory_encryption else {
+        return Outcome {
+            raised: None,
+            not_judged: Some(NotJudged::of(
+                subject,
+                rule.id,
+                &inventory.memory_encryption,
+            )),
+        };
+    };
+    let another = image.running == Running::Another;
+    match *state.value() {
+        MemoryEncryption::None | MemoryEncryption::On(Technology::Sme | Technology::Tsme) => {
+            Outcome::default()
+        }
+        MemoryEncryption::On(Technology::Tme) if !another => Outcome::default(),
+        MemoryEncryption::On(Technology::Tme) => unknown(
+            "the kernel that runs keeps TME's feature, and another system runs, whose kernel \
+             may keep it whatever the firmware did: `atomos doctor --image` on the machine once \
+             it runs the image judges it",
+        ),
+        MemoryEncryption::Off(Offered::Sme) if another => unknown(
+            "AMD's SME is asked for by the image's command line, and another system runs: \
+             `atomos doctor --image` on the machine once it runs the image judges it",
+        ),
+        MemoryEncryption::Off(offered) => {
+            // AMD's Raven graphics, which amdgpu refuses under SME and not
+            // under TSME, change the remedy where SME is off.
+            let ravens = match offered {
+                Offered::Sme => ravens_of(inventory),
+                Offered::Tme => Vec::new(),
+            };
+            Outcome {
+                raised: Some(Finding::raised(
+                    rule,
+                    state
+                        .clone()
+                        .map(|_| Evidence::MemoryEncryption { offered, ravens }),
+                )),
+                not_judged: None,
+            }
+        }
+    }
+}
+
+/// The graphics cards of AMD's Raven family `inventory` has.
+fn ravens_of(inventory: &Inventory) -> Vec<Card> {
+    inventory
+        .graphics
+        .iter()
+        .filter(|card| card.raven())
+        .cloned()
+        .collect()
+}
+
+/// A graphics card its driver refuses while the kernel encrypts
+/// memory with AMD's SME, which every image's command line asks for
+/// (`mem_encrypt=on`; roadmap M4.202): AMD's Raven family, whose screen
+/// then stays on the firmware's picture without its driver -- never a
+/// machine left so silently.
+pub const GRAPHICS_REFUSED_BY_MEMORY_ENCRYPTION: Rule = Rule {
+    id: "graphics-refused-by-memory-encryption",
+    source: Source {
+        work: "the Linux kernel, v7.3.10",
+        place: "`drivers/gpu/drm/amd/amdgpu/amdgpu_drv.c`:2419-2428, `amdgpu_pci_probe`",
+        quotation: "SME is not compatible with RAVEN",
+    },
+    applies: Applies {
+        when: "every image: every image's command line asks for AMD's SME (`mem_encrypt=on`)",
+        to: every,
+    },
+    reads: "the graphics cards, each PCI function of class `0x03` by its identifiers, \
+            against amdgpu's `CHIP_RAVEN` (`1002:15dd`, `1002:15d8`), and the kernel's use of \
+            AMD's SME, the fact of its own amdgpu reads (`cc_platform_has`: the kernel's SME \
+            mask, never TSME's), from the features the kernel keeps in \
+            `/sys/devices/system/cpu/modalias`, corroborated by the processor's answer: raised \
+            where the kernel uses SME; where it does not and another system runs, or its use is \
+            not known, a Raven graphics card is said as not judged",
+    kind: Effect::Held,
+    says: "the kernel encrypts memory with AMD's SME, and amdgpu refuses",
+    // Memory encryption switched off since, or another GPU, mends it.
+    contradicts: never,
+    judge: graphics_refused,
+};
+
+/// What [`GRAPHICS_REFUSED_BY_MEMORY_ENCRYPTION`] makes of `inventory` for
+/// `image`: a finding where the kernel encrypts memory with SME and a
+/// graphics card is of the Raven family; not judged where one is and
+/// whether the image's kernel uses SME is not known; nothing else.
+fn graphics_refused(rule: &'static Rule, image: Image, inventory: &Inventory) -> Outcome {
+    let ravens = ravens_of(inventory);
+    if ravens.is_empty() {
+        return Outcome::default();
+    }
+    let subject = "whether the kernel encrypts memory with SME";
+    // Whether the kernel encrypts memory with SME: its word where the
+    // image, which asks for it, runs; not known where another system runs
+    // and the processor offers SME, or where the reading is not known.
+    let reading = match &inventory.kernel_sme {
+        Reading::Known(state) => match *state.value() {
+            KernelSme::Used => {
+                return Outcome {
+                    raised: Some(Finding::raised(
+                        rule,
+                        state.clone().map(|_| Evidence::GraphicsRefused(ravens)),
+                    )),
+                    not_judged: None,
+                };
+            }
+            KernelSme::Unused if image.running == Running::Another => Reading::NotReported(
+                format!(
+                    "{} is of AMD's Raven family, which amdgpu refuses while the kernel \
+                     encrypts memory with SME; whether the image's kernel does is known where \
+                     it runs: `atomos doctor --image` on the machine once it runs the image \
+                     judges it",
+                    listed(&ravens)
+                )
+                .into(),
+            ),
+            KernelSme::Unused | KernelSme::NotOffered => return Outcome::default(),
+        },
+        Reading::Host => return Outcome::default(),
+        unknown => unknown.clone(),
+    };
+    Outcome {
+        raised: None,
+        not_judged: Some(NotJudged::of(subject, rule.id, &reading)),
+    }
+}
 
 /// Never: no reading contradicts the finding.
 fn never(_: &Inventory) -> bool {
@@ -261,6 +455,17 @@ fn flaws(rule: &'static Rule, image: Image, inventory: &Inventory) -> Outcome {
 pub enum Evidence {
     /// The processor's flaws the kernel says are unmitigated.
     Flaws(Vec<Vulnerability>),
+    /// The way of encrypting memory the processor offers and that is off,
+    /// and AMD's Raven graphics, which change its remedy.
+    MemoryEncryption {
+        /// The way offered.
+        offered: Offered,
+        /// The graphics cards amdgpu would refuse under SME.
+        ravens: Vec<Card>,
+    },
+    /// The graphics cards amdgpu refuses while the kernel encrypts memory
+    /// with SME.
+    GraphicsRefused(Vec<Card>),
 }
 
 /// As a person reads it: each flaw, and where one lacks microcode the
@@ -280,8 +485,45 @@ impl std::fmt::Display for Evidence {
                 }
                 Ok(())
             }
+            Self::MemoryEncryption { offered, ravens } => {
+                write!(formatter, "the processor has {offered}, and it is off -- ")?;
+                match offered {
+                    Offered::Tme => formatter
+                        .write_str("switch Total Memory Encryption on in the firmware's settings"),
+                    Offered::Sme if ravens.is_empty() => formatter.write_str(
+                        "switch Secure Memory Encryption, or Transparent SME, on in the \
+                         firmware's settings",
+                    ),
+                    Offered::Sme => write!(
+                        formatter,
+                        "switch Transparent SME on in the firmware's settings, and Secure Memory \
+                         Encryption off: amdgpu refuses AMD's Raven graphics at {} under SME, \
+                         never under TSME, which encrypts memory all the same",
+                        listed(ravens)
+                    ),
+                }
+            }
+            Self::GraphicsRefused(ravens) => write!(
+                formatter,
+                "AMD's Raven graphics at {}: the screen stays on the firmware's picture, without \
+                 its driver -- switch Secure Memory Encryption off and Transparent SME on in the \
+                 firmware's settings, where it offers TSME: memory stays encrypted, and amdgpu \
+                 takes the graphics; where it does not, SME off leaves memory unencrypted \
+                 (memory-readable-after-reset); or acknowledge it",
+                listed(ravens)
+            ),
         }
     }
+}
+
+/// Graphics cards as a person reads them, each by its address and
+/// identifiers, comma after comma: `0000:05:00.0 (1002:15dd)`.
+fn listed(cards: &[Card]) -> String {
+    cards
+        .iter()
+        .map(|card| format!("{} ({:04x}:{:04x})", card.address, card.vendor, card.device))
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 /// A finding of a rule: made only from known facts.
@@ -449,7 +691,9 @@ pub(crate) mod tests {
         judged_by,
     };
     use crate::fact::{Known, Reading};
+    use crate::graphics::Card;
     use crate::inventory::Inventory;
+    use crate::memory_encryption::{KernelSme, MemoryEncryption, Offered, Technology};
     use crate::vulnerability::Vulnerability;
 
     /// A flaw named `name`, as the kernel says it.
@@ -734,6 +978,362 @@ pub(crate) mod tests {
                 ]
             )
         );
+    }
+
+    /// What `rule` alone makes of `machine`, for an image that takes
+    /// microcode where `microcode` says and runs as `running`: each finding
+    /// and each line not judged, as said.
+    fn said_by(
+        rule: &'static Rule,
+        machine: &Inventory,
+        running: Running,
+        microcode: bool,
+    ) -> (Vec<String>, Vec<String>) {
+        let image = Image {
+            configuration: Configuration { microcode },
+            running,
+        };
+        let (findings, not_judged) = judged_by(std::slice::from_ref(rule), &image, machine);
+        (
+            findings.iter().map(Finding::said).collect(),
+            not_judged.iter().map(ToString::to_string).collect(),
+        )
+    }
+
+    /// A known reading of `state`.
+    fn known<T>(state: T) -> Reading<T> {
+        Reading::Known(Known::read(state))
+    }
+
+    /// What [`super::MEMORY_READABLE_AFTER_RESET`] says of a machine whose
+    /// memory encryption reads `encryption` and whose graphics cards are
+    /// `graphics`.
+    fn memory_beside(
+        encryption: Reading<MemoryEncryption>,
+        graphics: Vec<Card>,
+        running: Running,
+        microcode: bool,
+    ) -> (Vec<String>, Vec<String>) {
+        let machine = Inventory {
+            memory_encryption: encryption,
+            graphics,
+            ..Inventory::default()
+        };
+        said_by(
+            &super::MEMORY_READABLE_AFTER_RESET,
+            &machine,
+            running,
+            microcode,
+        )
+    }
+
+    /// What [`super::MEMORY_READABLE_AFTER_RESET`] says of a machine whose
+    /// memory encryption reads `encryption`, no graphics card.
+    fn memory_said(
+        encryption: Reading<MemoryEncryption>,
+        running: Running,
+        microcode: bool,
+    ) -> (Vec<String>, Vec<String>) {
+        memory_beside(encryption, Vec::new(), running, microcode)
+    }
+
+    /// The finding's words before its evidence.
+    const NOT_ENCRYPTED: &str = "the memory is not encrypted, so that a reset into a program of \
+                                 a thief's own, or a memory module taken out, reads every key \
+                                 and every open file it holds:";
+
+    /// Verifies: M4.202, D-20261224-0220. Technique: decision-table. Oracle: specification.
+    ///
+    /// Inputs: the reading's state (each known state, not reported --
+    /// among it AMD's SME unused where nothing says TSME --, unread, the
+    /// host's), the image running or not, and the configuration (which the
+    /// rule applies to whatever it says). Decided by: decision 0099's four
+    /// states and the coordinator's ruling on attack-r34 (2), 2026-12-30
+    /// 23:34 -- memory known not encrypted where the processor can encrypt
+    /// it is held until acknowledged; a processor that cannot is the plain
+    /// fact, no finding; a fact not known is one neutral line. The breaker
+    /// -- a finding where the processor cannot encrypt memory -- is the row
+    /// of `None`.
+    #[test]
+    fn memory_not_encrypted_is_held_where_the_processor_can_and_the_fact_where_it_cannot() {
+        let tme = format!(
+            "{NOT_ENCRYPTED} the processor has Intel's Total Memory Encryption (TME), and it is \
+             off -- switch Total Memory Encryption on in the firmware's settings"
+        );
+        let line = |reading: &Reading<MemoryEncryption>| {
+            NotJudged::of(
+                "whether the processor encrypts memory",
+                "memory-readable-after-reset",
+                reading,
+            )
+            .to_string()
+        };
+        for microcode in [false, true] {
+            for running in [Running::TheImage, Running::Another] {
+                // The plain fact: the processor cannot, or memory is
+                // encrypted -- nothing said.
+                for quiet in [
+                    MemoryEncryption::None,
+                    MemoryEncryption::On(Technology::Sme),
+                    MemoryEncryption::On(Technology::Tsme),
+                ] {
+                    assert_eq!(
+                        memory_said(known(quiet), running, microcode),
+                        (vec![], vec![]),
+                        "{quiet:?}"
+                    );
+                }
+                // Intel's TME off is the firmware's: judged whatever runs.
+                let off = known(MemoryEncryption::Off(Offered::Tme));
+                assert_eq!(
+                    memory_said(off, running, microcode),
+                    (vec![tme.clone()], vec![])
+                );
+                // Not known: one neutral line, no finding -- among it SME
+                // not in use where nothing says TSME.
+                for reading in [
+                    Reading::Host,
+                    Reading::NotReported("no modalias".into()),
+                    Reading::NotReported("AMD's SME is not in use, and nothing says TSME".into()),
+                    Reading::Unread("sys/x".into()),
+                ] {
+                    assert_eq!(
+                        memory_said(reading.clone(), running, microcode),
+                        (vec![], vec![line(&reading)])
+                    );
+                }
+            }
+        }
+    }
+
+    /// Verifies: M4.202. Technique: partition. Oracle: specification.
+    ///
+    /// Inputs: the image running or not, for AMD's SME off and Intel's TME
+    /// on, and AMD's Raven graphics listed or not beside SME off. Decided by: `sme_enable` of Linux 7.3.10, which switches
+    /// SME on only where the line asks for it; `detect_tme_early` of the
+    /// same, which drops TME's feature where the firmware left it off -- so
+    /// each is judged where the image runs; and `amd_cc_platform_has`
+    /// (`arch/x86/coco/core.c`:78-79), the kernel's SME mask alone, which
+    /// TSME never sets -- so beside a Raven the remedy is TSME. A finding
+    /// is held, its evidence named by its way, and never contradicts its
+    /// acknowledgement.
+    #[test]
+    fn amd_s_sme_and_intel_s_tme_on_are_judged_where_the_image_runs() {
+        let doctor = "`atomos doctor --image` on the machine once it runs the image judges it";
+        let sme_off = format!(
+            "{NOT_ENCRYPTED} the processor has AMD's Secure Memory Encryption (SME), and it is \
+             off -- "
+        );
+        for microcode in [false, true] {
+            let off = || known(MemoryEncryption::Off(Offered::Sme));
+            let either = format!(
+                "{sme_off}switch Secure Memory Encryption, or Transparent SME, on in the \
+                 firmware's settings"
+            );
+            assert_eq!(
+                memory_said(off(), Running::TheImage, microcode),
+                (vec![either], vec![])
+            );
+            // Beside a Raven, TSME alone.
+            assert_eq!(
+                memory_beside(off(), vec![intel(), raven()], Running::TheImage, microcode),
+                (
+                    vec![format!(
+                        "{sme_off}switch Transparent SME on in the firmware's settings, and \
+                         Secure Memory Encryption off: amdgpu refuses AMD's Raven graphics at \
+                         0000:05:00.0 (1002:15dd) under SME, never under TSME, which encrypts \
+                         memory all the same"
+                    )],
+                    vec![]
+                )
+            );
+            assert_eq!(
+                memory_said(off(), Running::Another, microcode),
+                (
+                    vec![],
+                    vec![format!(
+                        "whether the processor encrypts memory, for memory-readable-after-reset: \
+                         not reported: AMD's SME is asked for by the image's command line, and \
+                         another system runs: {doctor}"
+                    )]
+                )
+            );
+            let on = || known(MemoryEncryption::On(Technology::Tme));
+            assert_eq!(
+                memory_said(on(), Running::TheImage, microcode),
+                (vec![], vec![])
+            );
+            assert_eq!(
+                memory_said(on(), Running::Another, microcode),
+                (
+                    vec![],
+                    vec![format!(
+                        "whether the processor encrypts memory, for memory-readable-after-reset: \
+                         not reported: the kernel that runs keeps TME's feature, and another \
+                         system runs, whose kernel may keep it whatever the firmware did: {doctor}"
+                    )]
+                )
+            );
+        }
+        // Intel's TME off beside a Raven: the firmware's TME, as ever.
+        assert_eq!(
+            memory_beside(
+                known(MemoryEncryption::Off(Offered::Tme)),
+                vec![raven()],
+                Running::TheImage,
+                false
+            )
+            .0,
+            [format!(
+                "{NOT_ENCRYPTED} the processor has Intel's Total Memory Encryption (TME), and it \
+                 is off -- switch Total Memory Encryption on in the firmware's settings"
+            )]
+        );
+        assert_eq!(super::MEMORY_READABLE_AFTER_RESET.kind, Effect::Held);
+        let machine = Inventory {
+            memory_encryption: known(MemoryEncryption::Off(Offered::Tme)),
+            ..Inventory::default()
+        };
+        let image = Image {
+            configuration: Configuration::default(),
+            running: Running::Another,
+        };
+        let rule = std::slice::from_ref(&super::MEMORY_READABLE_AFTER_RESET);
+        assert_eq!(
+            atomos_json::to_string(&judged_by(rule, &image, &machine).0).expect("JSON"),
+            r#"[{"rule":"memory-readable-after-reset","evidence":{"kind":"memory-encryption","facts":{"offered":"tme","ravens":[]}}}]"#
+        );
+        assert!(!(super::MEMORY_READABLE_AFTER_RESET.contradicts)(
+            &Inventory::default()
+        ));
+    }
+
+    /// AMD's Raven graphics, as the kernel lists the function.
+    fn raven() -> Card {
+        Card {
+            address: "0000:05:00.0".to_owned(),
+            vendor: 0x1002,
+            device: 0x15dd,
+            model: None,
+        }
+    }
+
+    /// Intel's integrated graphics of the test laptop.
+    fn intel() -> Card {
+        Card {
+            address: "0000:00:02.0".to_owned(),
+            vendor: 0x8086,
+            device: 0xa7a0,
+            model: None,
+        }
+    }
+
+    /// What [`super::GRAPHICS_REFUSED_BY_MEMORY_ENCRYPTION`] says of a
+    /// machine whose kernel's use of SME reads `sme` and whose graphics
+    /// cards are `graphics`, its memory encryption as a default's.
+    fn graphics_said(
+        sme: Reading<KernelSme>,
+        graphics: Vec<Card>,
+        running: Running,
+    ) -> (Vec<String>, Vec<String>) {
+        let machine = Inventory {
+            kernel_sme: sme,
+            graphics,
+            ..Inventory::default()
+        };
+        said_by(
+            &super::GRAPHICS_REFUSED_BY_MEMORY_ENCRYPTION,
+            &machine,
+            running,
+            false,
+        )
+    }
+
+    /// Verifies: M4.202. Technique: decision-table. Oracle: specification.
+    ///
+    /// A machine whose graphics would stop under SME is a finding of the
+    /// hardware's, held, never a machine left without its driver silently;
+    /// its remedy names TSME first. Inputs: the kernel's use of SME (used,
+    /// unused where the image runs, not offered, the host's) and the graphics
+    /// cards (a Raven, another). Decided by: amdgpu's
+    /// refusal of `CHIP_RAVEN` under `cc_platform_has(CC_ATTR_MEM_ENCRYPT)`
+    /// (Linux 7.3.10, `amdgpu_drv.c`:2419-2428), the kernel's SME mask alone
+    /// (`arch/x86/coco/core.c`:78-79), which TSME never sets.
+    #[test]
+    fn raven_s_graphics_under_sme_is_held_and_nowhere_else() {
+        let used = || known(KernelSme::Used);
+        let held = "the kernel encrypts memory with AMD's SME, and amdgpu refuses AMD's Raven \
+                    graphics at 0000:05:00.0 (1002:15dd): the screen stays on the firmware's \
+                    picture, without its driver -- switch Secure Memory Encryption off and \
+                    Transparent SME on in the firmware's settings, where it offers TSME: memory \
+                    stays encrypted, and amdgpu takes the graphics; where it does not, SME off \
+                    leaves memory unencrypted (memory-readable-after-reset); or acknowledge it";
+        for running in [Running::TheImage, Running::Another] {
+            // SME used: held where a Raven is there, nothing where none is.
+            assert_eq!(
+                graphics_said(used(), vec![intel(), raven()], running),
+                (vec![held.to_owned()], vec![])
+            );
+            assert_eq!(
+                graphics_said(used(), vec![intel()], running),
+                (vec![], vec![])
+            );
+            // The breaker's side: no SME the kernel uses -- nothing, Raven
+            // or not.
+            for quiet in [known(KernelSme::NotOffered), Reading::Host] {
+                assert_eq!(
+                    graphics_said(quiet, vec![raven()], running),
+                    (vec![], vec![])
+                );
+            }
+        }
+        // SME not in use where the image, which asks for it, runs: the
+        // driver takes the GPU, whatever TSME does.
+        assert_eq!(
+            graphics_said(known(KernelSme::Unused), vec![raven()], Running::TheImage),
+            (vec![], vec![])
+        );
+        let rule = &super::GRAPHICS_REFUSED_BY_MEMORY_ENCRYPTION;
+        assert_eq!(rule.kind, Effect::Held);
+        assert!(!(rule.contradicts)(&Inventory::default()));
+    }
+
+    /// Verifies: M4.202, D-20261224-0220. Technique: partition. Oracle: specification.
+    ///
+    /// Where whether the image's kernel uses SME is not known, a Raven is
+    /// said as not judged, naming the command that judges it, and nothing
+    /// is said where none is. Inputs: the three readings that leave it open
+    /// and the graphics cards. Decided by: the four states ([`crate::fact`]).
+    #[test]
+    fn raven_s_graphics_where_the_image_s_sme_is_not_known_is_not_judged() {
+        let subject = "whether the kernel encrypts memory with SME, for \
+                       graphics-refused-by-memory-encryption";
+        let later = format!(
+            "{subject}: not reported: 0000:05:00.0 (1002:15dd) is of AMD's Raven family, which \
+             amdgpu refuses while the kernel encrypts memory with SME; whether the image's \
+             kernel does is known where it runs: `atomos doctor --image` on the machine once it \
+             runs the image judges it"
+        );
+        for (unknown, said) in [
+            (known(KernelSme::Unused), later),
+            (
+                Reading::NotReported("no modalias".into()),
+                format!("{subject}: not reported: no modalias"),
+            ),
+            (
+                Reading::Unread("sys/x".into()),
+                format!("{subject}: could not be read: sys/x"),
+            ),
+        ] {
+            assert_eq!(
+                graphics_said(unknown.clone(), vec![raven()], Running::Another),
+                (vec![], vec![said])
+            );
+            assert_eq!(
+                graphics_said(unknown, vec![intel()], Running::Another),
+                (vec![], vec![])
+            );
+        }
     }
 
     /// Requirement: D-20261224-0220 item 3 -- every rule cites its source

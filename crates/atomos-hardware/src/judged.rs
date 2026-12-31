@@ -743,7 +743,7 @@ mod tests {
             ],
             ports: vec!["eno1".to_owned(), "eno2".to_owned()],
             flaws: Reading::Known(Known::read(Vec::new())),
-            graphics: Vec::new(),
+            ..Inventory::default()
         }
     }
 
@@ -813,7 +813,7 @@ mod tests {
             disks: vec![plain("sda", 40 * GB, Class::Ssd)],
             ports: vec!["eno1".to_owned()],
             flaws: Reading::Known(Known::read(Vec::new())),
-            graphics: Vec::new(),
+            ..Inventory::default()
         };
         let judgement = judged(&requirements(), Some(&TAKEN), &short);
         assert!(judgement.refuses());

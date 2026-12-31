@@ -533,7 +533,8 @@ fn recorded(
         .collect();
     atomos_hardware::inventory::read(&format!(
         "memory {memory}\ncores {cores}\ncapabilities {}\ncapabilities-not-known \
-         {not_known}\nsecure-boot on\nflaws {flaws}\ndisk sda 64000000000 [sda] hdd 512/512 \
+         {not_known}\nsecure-boot on\nflaws {flaws}\nmemory-encryption known none\n\
+         kernel-sme known not-offered\ndisk sda 64000000000 [sda] hdd 512/512 \
          write-back not-reported:none not-reported:none no-raid\n",
         had.join(",")
     ))
@@ -1376,7 +1377,8 @@ fn a_plane_machine_is_refused_below_its_floor_by_a_mebibyte_or_a_gigabyte() {
     let machine = |memory: u64, disks: Vec<String>| {
         atomos_hardware::inventory::read(&format!(
             "memory {memory}\ncores 4\ncapabilities {}\ncapabilities-not-known none\n\
-             secure-boot on\nflaws known\n{}port enp1s0\n",
+             secure-boot on\nflaws known\nmemory-encryption known none\n\
+             kernel-sme known not-offered\n{}port enp1s0\n",
             had.join(","),
             disks.concat()
         ))

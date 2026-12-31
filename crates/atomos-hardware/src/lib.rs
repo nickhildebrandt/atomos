@@ -32,7 +32,8 @@
 //! - [`judged`]: the one comparison of the two, with the rules of
 //!   [`fitness`] beyond the dimensions -- the processor's flaws
 //!   ([`vulnerability`]), judged only on a machine of its own
-//!   ([`hypervisor`]);
+//!   ([`hypervisor`]) -- whether the processor encrypts memory
+//!   ([`memory_encryption`]) and the graphics cards ([`graphics`]);
 //! - [`hwmon`] and [`edac`]: what the machine's own sensors and memory
 //!   controllers say of its health -- the hardware monitors' alarms and
 //!   temperatures against their critical marks, the controllers' counts of
@@ -101,7 +102,9 @@ pub mod inventory;
 pub mod judged;
 pub mod level;
 pub mod memory;
+pub mod memory_encryption;
 pub mod parts;
+pub(crate) mod pci;
 pub mod redundancy;
 pub mod requirements;
 pub mod serial;

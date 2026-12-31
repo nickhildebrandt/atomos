@@ -47,6 +47,33 @@ machine once it runs the image. atomos tells which system runs by its
 identity, the image's name and version that `/etc/os-release` holds,
 never by guessing.
 
+## Memory encryption
+
+A sleeping or a running machine holds every key and your open files in
+memory. Whoever resets it into a program of their own, or takes a memory
+module out, can read them -- unless the processor encrypts memory under a
+key it makes at each power-on and never shows. Intel's processors call it
+Total Memory Encryption (TME), which the firmware switches on; AMD's call
+it Secure Memory Encryption (SME), which atomos asks the kernel for on
+every image, and Transparent SME (TSME), which the firmware switches on.
+
+Where the processor can encrypt memory and the firmware has it off,
+atomos holds the installation until the machine's file acknowledges it,
+`memory-readable-after-reset`, and names the setting to switch on in the
+firmware. Where the processor cannot, atomos says so and holds nothing: no
+setting can change it. A virtual machine's memory is its host's to
+encrypt, and is judged neither way. On AMD's Raven graphics (in some Ryzen
+2000 and 3000 processors with graphics), the kernel's GPU driver refuses to work
+while SME encrypts memory; atomos holds that too,
+`graphics-refused-by-memory-encryption`. Where the firmware offers
+Transparent SME, switch SME off and TSME on: memory stays encrypted and the
+driver takes the graphics. Where it does not, you choose which you keep.
+
+Intel's TME counts as on where the firmware switched it on and locked it.
+A firmware may also set TME's bypass, which leaves memory unencrypted;
+neither Linux nor atomos can read that setting, so check it in the
+firmware's settings yourself.
+
 ## What a finding asks of you
 
 Each finding is one of the kinds every finding of atomos has
@@ -100,6 +127,8 @@ What the rules imply, said once for whoever buys a machine for atomos:
 - Network cards whose drivers are part of the Linux kernel.
 - The newest firmware of the machine's maker, which brings the processor's
   microcode its mitigations need.
+- A processor that encrypts memory, with the firmware's setting for it
+  (Intel's Total Memory Encryption, or AMD's Secure Memory Encryption).
 
 A machine below the image's minimum learns it before any disk is planned:
 the refusal comes first.
