@@ -14,7 +14,9 @@ and libgbm declared by hand as EGL is, the `gbm` crate gone
 the compositor's GBM display on the card
 ([below](#amendment-of-2026-12-28-the-compositors-gbm-display-on-the-card));
 [0422](0422-one-standard-for-binding-a-c-library.md), 2026-12-29: EGL's,
-GLES's and GBM's declarations generated, 02-graphicsbinding
+GLES's and GBM's declarations generated, 02-graphicsbinding;
+on 2026-12-31, the surfaceless display on a device the crate chooses
+([below](#amendment-of-2026-12-31-the-surfaceless-display-on-a-device-the-crate-chooses))
 
 > **Amended 2026-12-26** by
 > [0393](0393-atomos-s-own-user-interface-library-replaces-gtk-libadwaita-and-glib.md)
@@ -541,3 +543,74 @@ preconditions are added, each held by tests that name it:
 The amendment of block headlessnode (roadmap M22.467), above, is GR-25:
 GR-21 is the GBM import's, as the raw module defines it. The list is
 GR-1 to GR-25.
+
+## Amendment of 2026-12-31: the surfaceless display on a device the crate chooses
+
+Block descriptorclosedtwice (archreview-r158 R158-2, REQ-GRAPHICS-20): the
+compositor's unit test program aborted on a Rust descriptor found closed,
+and its `tests/input` on libudev's `safe_close` finding its own closed.
+Both were one cause, traced by `strace -f -k` on a build machine: Mesa
+25.0.7's surfaceless platform (`EGL_MESA_platform_surfaceless`), at a
+process's first `eglInitialize`, opened vgem's render node, could not make
+a screen on it, and closed its descriptor twice -- once for the hardware
+try and once for the zink try, two failed closes in each test program --,
+and a number another thread was given between the two closes was closed
+under it. On the same machine the device platform (`EGL_EXT_platform_device`)
+refused vgem's device with one close, and gave the software rasteriser's
+device and a GBM display on vgem with none failed.
+
+So `Display::surfaceless` no longer asks Mesa's surfaceless platform: the
+crate chooses an EGL device itself, once a process -- the machine's devices
+as `eglQueryDevicesEXT` names them, every GPU before Mesa's software
+rasteriser (`EGL_MESA_device_software`), or the software rasteriser first
+where Mesa's `LIBGL_ALWAYS_SOFTWARE` asks for it, which the device platform
+does not heed for a GPU's device --, takes the first whose display
+initialises, and makes every later surfaceless display on it, which EGL
+keeps initialised. The device's render node, which the amendment of
+2026-12-26 tells clients, is now the chosen device's own, asked with the
+choice: `eglQueryDisplayAttribEXT` and the device Mesa's platform took are
+asked no more, and neither is the forgetting of the display's device the
+lock of that amendment worked around. `eglQueryDevicesEXT`
+(`EGL_EXT_device_enumeration`) joins `eglQueryDeviceStringEXT`, both
+found by name only where EGL's client extensions name the enumeration,
+the query and the device platform (GR-7). GR-25 is reworded for the
+devices so named, held by the tests that name it:
+
+- **GR-25** An `EGLDeviceEXT` handed to EGL is one `eglQueryDevicesEXT`
+  wrote into an array of the raw module's own, zero-filled and of the
+  size EGL is told: a `DeviceHandle`, of a non-null handle alone. A device
+  is the implementation's, which has no call that releases one, so it
+  stays valid while the process runs, beyond any display and on every
+  thread, and the client never frees it. The crate never reads through
+  one, and hands it only to `eglQueryDeviceStringEXT` and, as the device
+  platform's native display, to `eglGetPlatformDisplay` (GR-1, whose
+  native display is now an EGL device or a GBM device). The client
+  extensions are asked of `EGL_NO_DISPLAY`, which is no display and is
+  read through by nothing. The list stays GR-1 to GR-25.
+
+Whether Mesa 26.3.3, the release atomos builds, still closes twice on its
+surfaceless platform was not measured: no build of it was at hand. It no
+longer matters to atomos, which asks that platform for nothing.
+
+The same day, the choice was narrowed (REQ-GRAPHICS-21). On build9 the
+dmabuf tests ended by SIGSEGV under a user in group video. On the device
+platform as on the surfaceless one, Mesa 25.0.7 retries vgem's device
+with its software rasteriser forced, after the render node gave no
+screen. That retry is `kms_swrast` on the device's primary node
+(`/dev/dri/card0`), which Mesa opens itself wherever the user may. Such a
+display maps an imported DMA-BUF as a dumb buffer, the kernel refuses
+that for an imported object, and llvmpipe read the null map. So a GPU's
+device is now taken only where Mesa draws its display with a driver of
+the GPU, asked by `eglGetDisplayDriverName` (`EGL_MESA_query_driver`,
+found by name, GR-7); a display that names no driver -- the extension
+missing, or a null answer -- counts as no GPU's. The display of a
+device so refused is terminated at once by the choice, the one device
+display that is (GR-1, extended so). Nothing else is made on it, and
+EGL keeps its handle valid after it ends. The rule of the amendment of
+2026-12-26 that a render node a software rasteriser draws on is told to
+no client stays, and is now met first by the choice: such a device is not
+chosen, and the software device it falls to names no render node. Mesa
+26.3.3, as atomos builds it, has no software driver (D-20261226-1715-2;
+its exact `gallium-drivers` list is held by atomos-base-line's test
+`mesa_builds_the_supported_hardware_s_drivers_for_wayland_without_llvm`),
+so no machine of atomos's meets the refusal.

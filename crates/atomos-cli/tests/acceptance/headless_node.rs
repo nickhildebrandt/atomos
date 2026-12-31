@@ -22,13 +22,14 @@ const HEADLESS: &str = "systemd-run --quiet --collect --unit=atomos-test-headles
     systemctl stop atomos-test-headless";
 
 /// That the compositor started headless on `port`'s machine, whose virtio
-/// GPU without 3D has a render node Mesa has no driver for -- so Mesa's
-/// surfaceless platform draws on it with its software rasteriser
-/// (`kms_swrast`) -- names that render node and tells its clients none
-/// (decision 0113's GR-21, roadmap M22.467): its line names the node and
-/// the software rasteriser on it, and its DMA-BUF buffers are served at the
-/// version without feedback, on no DRM device. Root runs it, by `root`'s
-/// key.
+/// GPU without 3D has a render node Mesa has no driver for -- so Mesa would
+/// draw that device's display with its software rasteriser (`kms_swrast`),
+/// and `atomos-graphics` refuses the device for it and takes Mesa's
+/// software device, which names no render node -- tells its clients none
+/// (decision 0113's GR-25, roadmap M22.467 and M22.788): its line names
+/// the software rasteriser and no render node, and its DMA-BUF buffers are
+/// served at the version without feedback, on no DRM device. Root runs it,
+/// by `root`'s key.
 #[expect(
     clippy::print_stdout,
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
@@ -49,11 +50,13 @@ pub(crate) fn the_headless_compositor_tells_no_node_a_software_rasteriser_draws_
         });
     println!("the headless compositor said: {drawn}");
     assert!(
-        drawn.contains(" on /dev/dri/renderD128")
+        ["llvmpipe", "softpipe"]
+            .iter()
+            .any(|software| drawn.starts_with(&format!("the headless screen is drawn by {software}")))
+            && !drawn.contains(" on /dev/dri/")
             && drawn.contains(
-                ", and names its clients no render node: the display's render node is drawn on by "
-            )
-            && drawn.ends_with(", a software rasteriser"),
+                ", and names its clients no render node: the display's device names no DRM render node "
+            ),
         "{drawn}"
     );
     let dmabuf = headless_dmabuf_line(&said);

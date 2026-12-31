@@ -20,19 +20,27 @@
 //! that names it.
 //!
 //! - **GR-1** An `EGLDisplay` handed to EGL is the one `eglGetPlatformDisplay`
-//!   returned for a native display that outlives it -- none for the
-//!   surfaceless platform, for the GBM platform the GBM device the
-//!   [`crate::Display`] holds and its surfaces share -- and on which `eglInitialize` succeeded: a
-//!   [`DisplayHandle`], which only [`display`] makes, after both. The
-//!   surfaceless display is never terminated: EGL keeps one display per
+//!   returned for a native display that outlives it -- for the device
+//!   platform an EGL device ([`DeviceHandle`], GR-25), for the GBM platform
+//!   the GBM device the [`crate::Display`] holds and its surfaces share --
+//!   and on which `eglInitialize` succeeded: a [`DisplayHandle`], which only
+//!   [`display`] makes, after both. A device's display, the surfaceless
+//!   [`crate::Display`], is never terminated: EGL keeps one display per
 //!   native display and process, and termination is not counted, so a second
-//!   [`crate::Display`] on it would lose its own. A GBM display is terminated
-//!   once, by the GBM device it is made on, when nothing made on it is left
-//!   -- no context, surface or buffer, and nothing of it current on the
-//!   thread: a context is released before it is destroyed, since EGL
-//!   destroys a current one only once it is released, and a GBM device
-//!   gone under a context still current leaves the thread's next
-//!   `eglMakeCurrent` reading freed memory.
+//!   [`crate::Display`] on it would lose its own. The one exception is the
+//!   display of a device the choice refuses (a GPU's that Mesa draws with a
+//!   software driver): it is terminated at once by the choice, before any
+//!   [`crate::Display`] is made on it. A device's display is tried by one
+//!   caller at a time: by the process's choice, made once under its lock,
+//!   by the test that repeats the choice only after it, and by the test
+//!   that refuses the software rasteriser's display in a process of its
+//!   own. So no display is terminated while another caller is asking it.
+//!   A GBM display is terminated once, by the GBM device it is made on,
+//!   when nothing made on it is left -- no context, surface or buffer, and
+//!   nothing of it current on the thread: a context is released before it
+//!   is destroyed, since EGL destroys a current one only once it is
+//!   released, and a GBM device gone under a context still current leaves
+//!   the thread's next `eglMakeCurrent` reading freed memory.
 //! - **GR-2** Every attribute list handed to EGL ends with `EGL_NONE`; a list
 //!   that does not is refused before the call.
 //! - **GR-3** GL is called only by a method of the renderer, or of its
@@ -178,21 +186,21 @@
 //!   before it returns, so no pointer into the mapping outlives the
 //!   function; it maps only once its fence signalled (GR-19), waiting for
 //!   nothing.
-//! - **GR-25** An `EGLDeviceEXT` handed to `eglQueryDeviceStringEXT` is
-//!   the one `eglQueryDisplayAttribEXT` returned, not null, as the
-//!   `EGL_DEVICE_EXT` of the surfaceless display -- the one display it is
-//!   asked of, which GR-1 never terminates: a [`DeviceHandle`], which only
-//!   [`DeviceQueries::device`] makes. A device is the EGL implementation's
-//!   (`EGL_EXT_device_base`), which has no call that releases one: it
-//!   stays valid while the implementation does, beyond any display, and
-//!   the client never frees it -- that is why a device may be asked. The
-//!   handle's borrow of the display it was asked of only keeps the two
-//!   together in the code; it proves nothing, as a [`DisplayHandle`] is
-//!   copied and a GBM display is terminated by its device, not by its
-//!   handle. The client extensions both entry points are
-//!   advertised by are asked of `EGL_NO_DISPLAY` (EGL 1.5, section 3.3),
-//!   which is no display and is read through by nothing: EGL answers it
-//!   with a string of its own, read as GR-6 reads every string.
+//! - **GR-25** An `EGLDeviceEXT` handed to EGL is one `eglQueryDevicesEXT`
+//!   wrote into an array of this module's, zero-filled and of the size EGL
+//!   is told (GR-5): a [`DeviceHandle`], which only
+//!   [`DeviceQueries::devices`] makes, of a non-null handle alone. A device
+//!   is the EGL implementation's (`EGL_EXT_device_enumeration`), which has
+//!   no call that releases one: it stays valid while the process runs,
+//!   beyond any display, on every thread, and the client never frees it --
+//!   that is why a device may be asked. This crate never reads through
+//!   one, and hands it only to `eglQueryDeviceStringEXT` and, as the device
+//!   platform's native display, to `eglGetPlatformDisplay` (GR-1). A string
+//!   EGL says of a device is checked for null and copied before the next
+//!   call (GR-6). The client extensions the entry points are advertised by
+//!   are asked of `EGL_NO_DISPLAY` (EGL 1.5, section 3.3), which is no
+//!   display and is read through by nothing: EGL answers it with a string
+//!   of its own, read as GR-6 reads every string.
 //! - **GR-22** OpenGL ES 3.0's entry points (`gl3.h`), which libGLESv2
 //!   exports beside 2.0's, are called only in a context made for OpenGL ES
 //!   3.0 or newer: every context this crate makes is asked for 3.0
@@ -230,11 +238,12 @@ use std::os::fd::{AsRawFd as _, FromRawFd as _, OwnedFd};
 use std::ptr::{self, NonNull};
 use std::rc::Rc;
 
+use crate::display::has;
 use crate::error::Error;
 use crate::format::Format;
 use crate::khronos::{
-    BYTES_PER_PIXEL, EGL_CONDITION_SATISFIED, EGL_DEVICE_EXT, EGL_EXTENSIONS,
-    EGL_LINUX_DMA_BUF_EXT, EGL_NONE, EGL_OPENGL_ES_API, EGL_PLATFORM_GBM_KHR, EGL_SYNC_FENCE,
+    BYTES_PER_PIXEL, EGL_CONDITION_SATISFIED, EGL_EXTENSIONS, EGL_LINUX_DMA_BUF_EXT, EGL_NONE,
+    EGL_OPENGL_ES_API, EGL_PLATFORM_DEVICE_EXT, EGL_PLATFORM_GBM_KHR, EGL_SYNC_FENCE,
     GL_ARRAY_BUFFER, GL_COLOR_ATTACHMENT0, GL_COLOR_BUFFER_BIT, GL_COMPILE_STATUS, GL_FALSE,
     GL_FLOAT, GL_FRAMEBUFFER, GL_INFO_LOG_LENGTH, GL_LINK_STATUS, GL_MAP_READ_BIT,
     GL_MAX_TEXTURE_SIZE, GL_ONE, GL_ONE_MINUS_SRC_ALPHA, GL_PIXEL_PACK_BUFFER, GL_RENDERBUFFER,
@@ -546,12 +555,15 @@ type Modifiers = unsafe extern "C" fn(
     *mut EglInt,
 ) -> EglBoolean;
 
-/// `eglQueryDisplayAttribEXT` (`EGL_EXT_device_query`).
-// SAFETY: GR-11, as eglext.h declares `PFNEGLQUERYDISPLAYATTRIBEXTPROC`.
-type DisplayAttribute = unsafe extern "C" fn(EglPointer, EglInt, *mut EglAttribute) -> EglBoolean;
+/// `eglQueryDevicesEXT` (`EGL_EXT_device_enumeration`).
+// SAFETY: GR-11, as eglext.h declares `PFNEGLQUERYDEVICESEXTPROC`.
+type QueryDevices = unsafe extern "C" fn(EglInt, *mut EglPointer, *mut EglInt) -> EglBoolean;
 /// `eglQueryDeviceStringEXT` (`EGL_EXT_device_query`).
 // SAFETY: GR-11, as eglext.h declares `PFNEGLQUERYDEVICESTRINGEXTPROC`.
 type DeviceString = unsafe extern "C" fn(EglPointer, EglInt) -> *const c_char;
+/// `eglGetDisplayDriverName` (`EGL_MESA_query_driver`).
+// SAFETY: GR-11, as eglext.h declares `PFNEGLGETDISPLAYDRIVERNAMEPROC`.
+type DisplayDriverName = unsafe extern "C" fn(EglPointer) -> *const c_char;
 
 /// `glEGLImageTargetTexture2DOES` (`GL_OES_EGL_image`).
 // SAFETY: GR-11, as gl2ext.h declares `PFNGLEGLIMAGETARGETTEXTURE2DOESPROC`.
@@ -567,7 +579,7 @@ type CompilerThreadsLimit = unsafe extern "C" fn(u32);
 /// An initialised EGL display (GR-1). A copy is the same display: the GBM
 /// device keeps one to terminate it, after every context made on it is
 /// gone and nothing else uses the display.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct DisplayHandle(EglPointer);
 
 /// One of a display's configs, as `eglChooseConfig` gave it.
@@ -907,22 +919,6 @@ pub(crate) struct DmabufQueries {
     modifiers: Modifiers,
 }
 
-/// `EGL_EXT_device_query`'s two entry points, found by their names (GR-7).
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct DeviceQueries {
-    attribute: DisplayAttribute,
-    string: DeviceString,
-}
-
-/// The EGL device a display is made on (`EGLDeviceEXT`), the EGL
-/// implementation's (GR-25): the borrow of the display it was asked of
-/// keeps the two together in the code, and proves nothing.
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct DeviceHandle<'a> {
-    device: EglPointer,
-    _display: PhantomData<&'a DisplayHandle>,
-}
-
 /// `GL_OES_EGL_image`'s one entry point, found by its name (GR-7).
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct ImageTargets {
@@ -966,13 +962,36 @@ impl<'a> ImageAttributes<'a> {
     }
 }
 
-/// What a native display is: its EGL platform and its pointer, null for the
-/// surfaceless platform (GR-1).
+/// An EGL device, as `eglQueryDevicesEXT` named it (GR-25): a GPU's or
+/// Mesa's software rasteriser's, which EGL keeps until the process ends. A
+/// copy is the same device.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct DeviceHandle(NonNull<c_void>);
+
+// SAFETY: GR-25 -- a handle EGL keeps until the process ends, never read
+// through by this crate and handed only to EGL, whose calls take it on any
+// thread.
+unsafe impl Send for DeviceHandle {}
+// SAFETY: GR-25, as for `Send`: nothing of it is read or written here.
+unsafe impl Sync for DeviceHandle {}
+
+impl DeviceHandle {
+    /// The device as EGL's device platform takes its native display
+    /// (GR-1).
+    pub(crate) fn native(self) -> NativeDisplay {
+        NativeDisplay {
+            platform: EGL_PLATFORM_DEVICE_EXT,
+            pointer: self.0.as_ptr(),
+        }
+    }
+}
+
+/// What a native display is: its EGL platform and its pointer (GR-1).
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct NativeDisplay {
     /// The `EGL_PLATFORM_*` number.
     pub(crate) platform: u32,
-    /// The native display, or null.
+    /// The native display: an EGL device or a GBM device.
     pub(crate) pointer: *mut c_void,
 }
 
@@ -1033,8 +1052,10 @@ pub(crate) fn display(native: NativeDisplay) -> Result<(DisplayHandle, (i32, i32
     let attributes: [EglAttribute; 1] = [EGL_NONE as EglAttribute];
     let (platform, pointer) = (native.platform, native.pointer);
     let failed = |code| Error::Display { code };
-    // SAFETY: GR-1, the native display is null or a GBM device that outlives
-    // the display; GR-2, the list ends with EGL_NONE.
+    // SAFETY: GR-1, the native display is an EGL device (GR-25) or a GBM
+    // device that outlives the display (or, in a test of the refusal, of a
+    // platform EGL does not know, whose pointer it never reads); GR-2, the
+    // list ends with EGL_NONE.
     let display = unsafe { eglGetPlatformDisplay(platform, pointer, attributes.as_ptr()) };
     let display = made(display, failed)?;
     let (mut major, mut minor) = (0, 0);
@@ -1045,10 +1066,13 @@ pub(crate) fn display(native: NativeDisplay) -> Result<(DisplayHandle, (i32, i32
     Ok((DisplayHandle(display), (major, minor)))
 }
 
-/// `eglTerminate`: a GBM display ended, before its device goes (GR-1).
+/// `eglTerminate`: a GBM display ended, before its device goes, or the
+/// display of a device the choice refused (GR-1).
 pub(crate) fn terminate(display: &DisplayHandle) {
-    // SAFETY: GR-1, the display is initialised; it is terminated once, by
-    // the GBM device it is made on, when nothing made on it is left.
+    // SAFETY: GR-1, the display was returned and initialised by `display`.
+    // A GBM display is terminated once, by the GBM device it is made on,
+    // when nothing made on it is left. A refused device's display has
+    // nothing made on it, and its one caller asks it nothing after this.
     unsafe { eglTerminate(display.0) };
 }
 
@@ -1059,6 +1083,22 @@ pub(crate) fn query_string(display: &DisplayHandle, name: i32) -> Result<String,
     // SAFETY: GR-1; the string EGL returns is checked for null and copied
     // before anything else is called (GR-6).
     let text = unsafe { eglQueryString(display.0, name) };
+    copied(text, name)
+}
+
+/// `eglQueryString` of `EGL_NO_DISPLAY`: EGL's client extensions, those of
+/// no display, copied (GR-6, GR-25).
+pub(crate) fn client_extensions() -> Result<String, Error> {
+    // SAFETY: GR-25, EGL_NO_DISPLAY is no display, and EGL 1.5 answers it
+    // with its client extensions; the string is checked for null and copied
+    // before anything else is called (GR-6).
+    let text = unsafe { eglQueryString(ptr::null_mut(), EGL_EXTENSIONS) };
+    copied(text, EGL_EXTENSIONS)
+}
+
+/// The string `name` EGL returned, copied (GR-6); null is the call's
+/// failure, with the code EGL gives, read at once.
+fn copied(text: *const c_char, name: i32) -> Result<String, Error> {
     if text.is_null() {
         return Err(Error::StringQuery {
             name,
@@ -1066,27 +1106,11 @@ pub(crate) fn query_string(display: &DisplayHandle, name: i32) -> Result<String,
         });
     }
     // SAFETY: GR-6, a non-null pointer EGL returned is a NUL-terminated
-    // string that lives as long as the display.
+    // string that lives as long as what it was asked of -- a display or
+    // EGL itself -- and is copied here before the next call.
     Ok(unsafe { CStr::from_ptr(text) }
         .to_string_lossy()
         .into_owned())
-}
-
-/// `eglQueryString(EGL_NO_DISPLAY, EGL_EXTENSIONS)`: EGL's client
-/// extensions, copied (GR-6, GR-25), which no display has to be made for;
-/// none where EGL has none to say (`EGL_EXT_client_extensions`).
-pub(crate) fn client_extensions() -> Option<String> {
-    // SAFETY: GR-25, EGL_NO_DISPLAY is no display, and EGL answers it with
-    // its client extensions; the string is checked for null and copied
-    // before anything else is called (GR-6).
-    let text = unsafe { eglQueryString(ptr::null_mut(), EGL_EXTENSIONS) };
-    (!text.is_null()).then(|| {
-        // SAFETY: GR-6, a non-null pointer EGL returned is a NUL-terminated
-        // string, EGL's own, which lives as long as the library.
-        unsafe { CStr::from_ptr(text) }
-            .to_string_lossy()
-            .into_owned()
-    })
 }
 
 /// `eglBindAPI(EGL_OPENGL_ES_API)`.
@@ -1238,10 +1262,7 @@ fn proc_address(name: &str) -> Option<*mut c_void> {
 /// The dmabuf queries, where `display` advertises
 /// `EGL_EXT_image_dma_buf_import_modifiers` and EGL has both (GR-7).
 pub(crate) fn dmabuf_queries(extensions: &str) -> Option<DmabufQueries> {
-    if !extensions
-        .split_ascii_whitespace()
-        .any(|name| name == "EGL_EXT_image_dma_buf_import_modifiers")
-    {
+    if !has(extensions, "EGL_EXT_image_dma_buf_import_modifiers") {
         return None;
     }
     let (formats, modifiers) = (
@@ -1256,6 +1277,154 @@ pub(crate) fn dmabuf_queries(extensions: &str) -> Option<DmabufQueries> {
     // signature, `Modifiers`.
     let modifiers = unsafe { std::mem::transmute::<*mut c_void, Modifiers>(modifiers) };
     Some(DmabufQueries { formats, modifiers })
+}
+
+/// The addresses `lookup` gives for `names`, in their order, each
+/// non-null: an extension's entry points (GR-7). The first name it gives
+/// none for is [`Error::EntryPoint`].
+fn entry_points<const N: usize>(
+    lookup: impl Fn(&str) -> Option<*mut c_void>,
+    names: [&'static str; N],
+) -> Result<[*mut c_void; N], Error> {
+    let mut found = [ptr::null_mut(); N];
+    for (address, name) in found.iter_mut().zip(names) {
+        *address = lookup(name).ok_or(Error::EntryPoint { name })?;
+    }
+    Ok(found)
+}
+
+/// The call of `EGL_MESA_query_driver` that asks which driver Mesa draws a
+/// display with, found by its name (GR-7).
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct DriverQueries {
+    name: DisplayDriverName,
+}
+
+/// The driver query, where `extensions` (a display's) name
+/// `EGL_MESA_query_driver` and EGL has its entry point (GR-7); else none.
+pub(crate) fn driver_queries(extensions: &str) -> Option<DriverQueries> {
+    if !has(extensions, "EGL_MESA_query_driver") {
+        return None;
+    }
+    let [name] = entry_points(proc_address, ["eglGetDisplayDriverName"]).ok()?;
+    // SAFETY: GR-7, the address is non-null, given for exactly the name
+    // `eglGetDisplayDriverName`, where a display advertises
+    // `EGL_MESA_query_driver`; `DisplayDriverName` is its signature.
+    let name = unsafe { std::mem::transmute::<*mut c_void, DisplayDriverName>(name) };
+    Some(DriverQueries { name })
+}
+
+impl DriverQueries {
+    /// `eglGetDisplayDriverName`: the name of the driver Mesa draws
+    /// `display` with, copied (GR-6). Null is the call's failure, its code
+    /// read at once.
+    pub(crate) fn name(self, display: &DisplayHandle) -> Result<String, Error> {
+        // SAFETY: GR-1, GR-7; the string EGL returns is checked for null and
+        // copied before anything else is called (GR-6).
+        let text = unsafe { (self.name)(display.0) };
+        if text.is_null() {
+            return Err(Error::DriverName { code: egl_error() });
+        }
+        // SAFETY: GR-6, a non-null name is a NUL-terminated string the display
+        // keeps while initialised, copied before the next call; nothing ends
+        // the display meanwhile (GR-1: one caller tries it at a time).
+        let name = unsafe { CStr::from_ptr(text) };
+        Ok(name.to_string_lossy().into_owned())
+    }
+}
+
+/// The client extensions choosing a device needs: the devices named, each
+/// asked what it is, and a display made of one (GR-1, GR-25).
+const DEVICE_EXTENSIONS: [&str; 3] = [
+    "EGL_EXT_device_enumeration",
+    "EGL_EXT_device_query",
+    "EGL_EXT_platform_device",
+];
+
+/// The two calls of `EGL_EXT_device_enumeration` and
+/// `EGL_EXT_device_query` that choose a device, found by their names
+/// (GR-7).
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct DeviceQueries {
+    devices: QueryDevices,
+    string: DeviceString,
+}
+
+/// The addresses `lookup` gives for the device queries' two entry points,
+/// where EGL's client extensions `client` name every one of
+/// [`DEVICE_EXTENSIONS`] (GR-7). The first extension missing is
+/// [`Error::EglClientExtension`], a missing entry point [`Error::EntryPoint`].
+fn device_entry_points(
+    lookup: impl Fn(&str) -> Option<*mut c_void>,
+    client: &str,
+) -> Result<[*mut c_void; 2], Error> {
+    if let Some(name) = DEVICE_EXTENSIONS
+        .into_iter()
+        .find(|name| !has(client, name))
+    {
+        return Err(Error::EglClientExtension { name });
+    }
+    entry_points(lookup, ["eglQueryDevicesEXT", "eglQueryDeviceStringEXT"])
+}
+
+/// The device queries, where [`device_entry_points`] finds both (GR-7).
+pub(crate) fn device_queries(client: &str) -> Result<DeviceQueries, Error> {
+    let [devices, string] = device_entry_points(proc_address, client)?;
+    // SAFETY: GR-7, the address is non-null, given for exactly the name
+    // `eglQueryDevicesEXT`, where EGL's client extensions name its
+    // extension; `QueryDevices` is its specification's signature.
+    let devices = unsafe { std::mem::transmute::<*mut c_void, QueryDevices>(devices) };
+    // SAFETY: GR-7, as above, for `eglQueryDeviceStringEXT` and its
+    // signature, `DeviceString`.
+    let string = unsafe { std::mem::transmute::<*mut c_void, DeviceString>(string) };
+    Ok(DeviceQueries { devices, string })
+}
+
+impl DeviceQueries {
+    /// `eglQueryDevicesEXT` with no array: how many EGL devices the machine
+    /// has.
+    pub(crate) fn device_count(self) -> Result<usize, Error> {
+        let mut count = 0;
+        // SAFETY: GR-7; a null array asks for the count alone.
+        let asked = unsafe { (self.devices)(0, ptr::null_mut(), &raw mut count) };
+        succeeded(asked, |code| Error::Devices { code })?;
+        Ok(length(count))
+    }
+
+    /// `eglQueryDevicesEXT`: up to `count` of the machine's EGL devices, in
+    /// EGL's order (GR-25).
+    pub(crate) fn devices(self, count: usize) -> Result<Vec<DeviceHandle>, Error> {
+        let mut devices: Vec<EglPointer> = vec![ptr::null_mut(); count];
+        let (told, array) = (size(devices.len()), devices.as_mut_ptr());
+        let mut written = 0;
+        // SAFETY: GR-7; GR-5, the array is zero-filled, EGL is told its
+        // size, and the count is clamped to it.
+        let asked = unsafe { (self.devices)(told, array, &raw mut written) };
+        succeeded(asked, |code| Error::Devices { code })?;
+        devices.truncate(length(written));
+        Ok(devices
+            .into_iter()
+            .filter_map(NonNull::new)
+            .map(DeviceHandle)
+            .collect())
+    }
+
+    /// `eglQueryDeviceStringEXT`: the string `name` of `device`, its bytes
+    /// copied (GR-6), or the code of EGL's refusal, read at once:
+    /// `EGL_BAD_PARAMETER` for a `name` EGL does not know, `EGL_SUCCESS`
+    /// where the device has no such string, as Mesa's software device has
+    /// no `EGL_DRM_RENDER_NODE_FILE_EXT`.
+    pub(crate) fn string(self, device: DeviceHandle, name: i32) -> Result<Vec<u8>, i32> {
+        // SAFETY: GR-7, GR-25; the string EGL returns is checked for null and
+        // copied before anything else is called (GR-6).
+        let text = unsafe { (self.string)(device.0.as_ptr(), name) };
+        let copied = (!text.is_null()).then(|| {
+            // SAFETY: GR-6, a non-null pointer EGL returned is a
+            // NUL-terminated string, the device's, copied before the next call.
+            unsafe { CStr::from_ptr(text) }.to_bytes().to_vec()
+        });
+        copied.ok_or_else(egl_error)
+    }
 }
 
 impl DmabufQueries {
@@ -1345,72 +1514,6 @@ impl DmabufQueries {
     }
 }
 
-/// `EGL_EXT_device_query`'s entry points, where EGL's client extensions
-/// `client_extensions` advertise it -- by itself, or as part of
-/// `EGL_EXT_device_base`, which is it and the enumeration together -- and
-/// EGL has both (GR-7, GR-25).
-pub(crate) fn device_queries(client_extensions: &str) -> Option<DeviceQueries> {
-    if !client_extensions
-        .split_ascii_whitespace()
-        .any(|name| name == "EGL_EXT_device_query" || name == "EGL_EXT_device_base")
-    {
-        return None;
-    }
-    let (attribute, string) = (
-        proc_address("eglQueryDisplayAttribEXT")?,
-        proc_address("eglQueryDeviceStringEXT")?,
-    );
-    // SAFETY: GR-7, the address is non-null, given for exactly this name,
-    // where the client extensions advertise the extension; the type is its
-    // specification's signature.
-    let attribute = unsafe { std::mem::transmute::<*mut c_void, DisplayAttribute>(attribute) };
-    // SAFETY: GR-7, the address is non-null, given for exactly this name,
-    // where the client extensions advertise the extension; the type is its
-    // specification's signature.
-    let string = unsafe { std::mem::transmute::<*mut c_void, DeviceString>(string) };
-    Some(DeviceQueries { attribute, string })
-}
-
-impl DeviceQueries {
-    /// `eglQueryDisplayAttribEXT(EGL_DEVICE_EXT)`: the device `display` --
-    /// the surfaceless display, the one it is asked of -- is made on, or
-    /// the code of EGL's refusal: `EGL_SUCCESS` where it answered with no
-    /// device (GR-25).
-    pub(crate) fn device(self, display: &DisplayHandle) -> Result<DeviceHandle<'_>, i32> {
-        let mut value: EglAttribute = 0;
-        // SAFETY: GR-1, GR-7; the out-pointer is this frame's EGLAttrib.
-        // The boolean is read through the value: a refusal leaves it 0,
-        // which is no device (`EGL_NO_DEVICE_EXT`), as an answer of none is.
-        unsafe { (self.attribute)(display.0, EGL_DEVICE_EXT, &raw mut value) };
-        // An EGLAttrib is pointer-sized; EGL_DEVICE_EXT's is a handle.
-        let device = ptr::with_exposed_provenance_mut::<c_void>(value.cast_unsigned());
-        (!device.is_null())
-            .then_some(DeviceHandle {
-                device,
-                _display: PhantomData,
-            })
-            .ok_or_else(egl_error)
-    }
-
-    /// `eglQueryDeviceStringEXT`: the string `name` of `device`, its bytes
-    /// copied (GR-6), or the code of EGL's refusal -- `EGL_SUCCESS` where
-    /// it has no such string, as a DRM device without a render node has
-    /// none of `EGL_DRM_RENDER_NODE_FILE_EXT`.
-    pub(crate) fn string(self, device: DeviceHandle<'_>, name: i32) -> Result<Vec<u8>, i32> {
-        // SAFETY: GR-25, a device the implementation returned, valid
-        // beyond any display; GR-7.
-        let text = unsafe { (self.string)(device.device, name) };
-        // Null is the refusal, its code read back at once.
-        let copied = (!text.is_null()).then(|| {
-            // SAFETY: GR-6, a non-null pointer EGL returned is a
-            // NUL-terminated string, the device's, which is copied before
-            // anything else is called.
-            unsafe { CStr::from_ptr(text) }.to_bytes().to_vec()
-        });
-        copied.ok_or_else(egl_error)
-    }
-}
-
 /// `eglCreateImage` of DMA-BUFs (`EGL_LINUX_DMA_BUF_EXT`) on `display`, as
 /// `attributes` describe them, and `eglDestroyImage` of it once `bind`, the
 /// one use of it, is done (GR-15): what EGL said of a refusal is its code.
@@ -1454,10 +1557,7 @@ pub(crate) struct ImageHandle(EglPointer);
 /// `GL_OES_EGL_image`'s entry point, where the context names the extension
 /// and EGL has it (GR-7).
 pub(crate) fn image_targets(extensions: &str) -> Option<ImageTargets> {
-    if !extensions
-        .split_ascii_whitespace()
-        .any(|name| name == "GL_OES_EGL_image")
-    {
+    if !has(extensions, "GL_OES_EGL_image") {
         return None;
     }
     let target = proc_address("glEGLImageTargetTexture2DOES")?;
@@ -2340,10 +2440,7 @@ pub(crate) fn reset_status(_: ResetQuery) -> u32 {
 /// `GL_KHR_parallel_shader_compile`'s entry point, where the context names
 /// the extension and EGL has it (GR-7).
 pub(crate) fn compiler_threads(extensions: &str) -> Option<CompilerThreads> {
-    if !extensions
-        .split_ascii_whitespace()
-        .any(|name| name == "GL_KHR_parallel_shader_compile")
-    {
+    if !has(extensions, "GL_KHR_parallel_shader_compile") {
         return None;
     }
     let limit = proc_address("glMaxShaderCompilerThreadsKHR")?;
