@@ -333,12 +333,15 @@ pub enum Command {
         #[arg(long = "leave-out", value_name = "WHAT", requires = "for_a_test")]
         leave_out: Vec<LeftOut>,
 
-        /// Build from an earlier build's record, `<name>.manifest.json`:
-        /// exactly its inputs -- the archive's state and every package,
-        /// the root's among them, from the cache, from the archive where it
-        /// is still in that state, or from `snapshot.debian.org` as they
-        /// were, never another state of the archive -- refused where one
-        /// cannot be had as recorded (Q-328).
+        /// An earlier build's record, `<name>.manifest.json`, the command
+        /// takes what it takes of a build from: `build` builds from exactly
+        /// its inputs -- the archive's state and every package, the root's
+        /// among them, from the cache, from the archive where it is still in
+        /// that state, or from `snapshot.debian.org` as they were, never
+        /// another state of the archive -- refused where one cannot be had
+        /// as recorded (Q-328); `lock update` takes each variable's
+        /// command's value from it and runs none, and without it takes the
+        /// project's newest finished record the cache keeps.
         #[arg(long, value_name = "RECORD")]
         from_record: Option<PathBuf>,
 
@@ -486,9 +489,10 @@ pub enum Command {
     /// network; every claim the image makes added, gone or asking
     /// otherwise, with the line it comes from; every finding added or gone;
     /// and the risk where it is another. A line that moved and says the
-    /// same is no change. Reads both and the files they name, runs the
-    /// commands their variables name as `atomos validate` runs them, asks
-    /// nothing of the network itself, and writes nothing.
+    /// same is no change. Reads both and the files they name, runs no
+    /// command a variable names -- a command's value is not run here, its
+    /// declaration compared, and what it feeds said as depending on it --
+    /// asks nothing of the network itself, and writes nothing.
     ///
     /// Exits with 0 whether or not anything changed: the summary, or the
     /// answer `--json` gives, says what.
@@ -2258,6 +2262,18 @@ pub enum Pins {
         /// to no cap (Q-213).
         #[arg(long, value_parser = a_cache_size)]
         cache_size: Option<u64>,
+
+        /// An earlier build's record, `<name>.manifest.json`, the command
+        /// takes what it takes of a build from: `build` builds from exactly
+        /// its inputs -- the archive's state and every package, the root's
+        /// among them, from the cache, from the archive where it is still in
+        /// that state, or from `snapshot.debian.org` as they were, never
+        /// another state of the archive -- refused where one cannot be had
+        /// as recorded (Q-328); `lock update` takes each variable's
+        /// command's value from it and runs none, and without it takes the
+        /// project's newest finished record the cache keeps.
+        #[arg(long, value_name = "RECORD")]
+        from_record: Option<PathBuf>,
     },
 }
 

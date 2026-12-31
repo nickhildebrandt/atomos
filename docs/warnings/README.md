@@ -599,6 +599,7 @@ space of the identifiers here.
 | [`resolver-silent-from-here`](resolver-silent-from-here.md) | the run | A resolver did not answer the machine the check ran on | information | -- |
 | [`no-vault-to-check-against`](no-vault-to-check-against.md) | the run | The secrets' names are checked against no vault | information | -- |
 | [`project-file-unreferenced`](project-file-unreferenced.md) | the run | A file in the project's directory is read by nothing | information | -- |
+| [`waits-for-the-build`](waits-for-the-build.md) | the run | A check waits for a command's value the build runs | information | -- |
 | [`sandbox-leftover`](sandbox-leftover.md) | the run | What a killed build left beside the sandbox could not be taken away | operational | -- |
 | [`not-kept`](not-kept.md) | the run | Something built was not kept in the cache | information | -- |
 | [`not-pruned`](not-pruned.md) | the run | A version the publication store no longer keeps could not be taken away | information | -- |
