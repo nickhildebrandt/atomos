@@ -6,7 +6,7 @@ license = "MIT OR Apache-2.0"
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "Text as a terminal shows it: what others wrote, as its bytes, classified and escaped so that it cannot drive the terminal, the columns every character takes, from a table generated from the Unicode Character Database, and the one word wrap; and a transcript of the documentation, its notation read once and rendered for readers as the terminal showed it"
+description = "Text as a terminal shows it: what others wrote, as its bytes, classified and escaped so that it cannot drive the terminal, the columns every character takes and whether another terminal may draw them otherwise, from a table generated from the Unicode Character Database, and the one word wrap; and a transcript of the documentation, its notation read once and rendered for readers as the terminal showed it"
 
 [package.metadata.atomos]
 domain = "foundation"

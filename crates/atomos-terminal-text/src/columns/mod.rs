@@ -26,6 +26,14 @@
 //! In a text, an emoji of text presentation followed by VARIATION
 //! SELECTOR-16, U+FE0F, which asks for it as an emoji, takes two
 //! ([`width`]).
+//!
+//! Terminals do not all draw every character in these columns: where a
+//! character's columns rest on what East Asian Width calls ambiguous, on
+//! private use or on emoji presentation, another terminal -- one reached
+//! over SSH, or one of East Asian legacy -- may draw it otherwise. Its
+//! [`WidthClass`] says so ([`width_class`]), from a table generated beside
+//! the columns' from the same files, so that a program can follow the
+//! terminal it draws on; the columns themselves stay the database's.
 
 mod table;
 
@@ -48,6 +56,61 @@ pub fn columns(character: char) -> usize {
             .binary_search_by(|&(first, last, _)| placed(first, last, character))
             .map_or(1, |at| usize::from(table::RANGES[at].2)),
     }
+}
+
+/// Whether the columns [`columns`] gives a character rest on a ground on
+/// which terminals other than atomos's draw it differently, and on which:
+/// the Unicode Character Database's, from the same files as the columns.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum WidthClass {
+    /// Its columns, none, one or two, rest on none of the three grounds
+    /// below, so no setting for them is in play. A terminal whose tables are
+    /// of an older version of Unicode than [`crate::UNICODE_VERSION`] may
+    /// still draw a character assigned since otherwise. A nonspacing mark
+    /// East Asian Width calls ambiguous, a variation selector among them, is
+    /// settled too: it draws on its base either way. The soft hyphen, a
+    /// format character of one column East Asian Width calls ambiguous, is
+    /// not settled but [`Self::Ambiguous`].
+    Settled,
+    /// East Asian Width `A`, ambiguous, and one column: two where a
+    /// terminal draws ambiguous characters as East Asian legacy character
+    /// sets do (Unicode Standard Annex #11).
+    Ambiguous,
+    /// General Category `Co`, private use, and one column: as many as the
+    /// font that gives it a glyph draws. East Asian Width calls every
+    /// private-use character ambiguous; it is a class of its own because
+    /// its width is the font's, not the script's.
+    PrivateUse,
+    /// `Emoji_Presentation`, an emoji by default, and two columns: one where
+    /// a terminal draws it as text, as one whose tables are older than
+    /// Unicode 9.0 does (Unicode Technical Standard #51). East Asian Width
+    /// calls most of these wide on that ground, and the regional indicators
+    /// neutral (`N`). Thirteen would be wide without it, the squared and
+    /// circled ideographs and kana of the Enclosed Ideographic Supplement --
+    /// U+1F201, U+1F21A, U+1F22F, U+1F232 to U+1F236, U+1F238 to U+1F23A,
+    /// U+1F250 and U+1F251 -- which such a terminal draws in two all the
+    /// same: the database's files of this version cannot tell them apart, and
+    /// the class is theirs as well.
+    ///
+    /// The column VARIATION SELECTOR-16 adds to an emoji of text
+    /// presentation in a text ([`advances`]) rests on emoji presentation as
+    /// well, though the selector, standing alone, is settled at none: a
+    /// program that follows such a terminal counts that column with this
+    /// class.
+    EmojiPresentation,
+}
+
+/// The width class of `character` standing alone: whether its [`columns`]
+/// rest on its ambiguous East Asian Width, its private use or its emoji
+/// presentation, or are settled.
+#[must_use]
+pub fn width_class(character: char) -> WidthClass {
+    if character.is_ascii() {
+        return WidthClass::Settled;
+    }
+    table::CLASSES
+        .binary_search_by(|&(first, last, _)| placed(first, last, character))
+        .map_or(WidthClass::Settled, |at| table::CLASSES[at].2)
 }
 
 /// Whether `character` is an emoji a terminal draws as text, in one
@@ -114,7 +177,7 @@ impl Iterator for Advances<'_> {
 
 #[cfg(test)]
 mod tests {
-    use super::{advances, columns, width};
+    use super::{WidthClass, advances, columns, width, width_class};
 
     /// Verifies: REQ-OUT-3. Technique: partition, boundary. Oracle:
     /// specification (the Unicode Character Database 18.0.0's properties of
@@ -189,6 +252,114 @@ mod tests {
         assert_eq!(
             advances("\u{2764}\u{fe0f}").collect::<Vec<_>>(),
             [('\u{2764}', 1), ('\u{fe0f}', 1)]
+        );
+    }
+
+    /// Verifies: REQ-OUT-9. Technique: partition (each class, and each
+    /// property met where the columns do not rest on it), boundary (ASCII's
+    /// last and the first past it). Oracle: specification (the Unicode
+    /// Character Database 18.0.0's properties of each character, as
+    /// [`WidthClass`] documents its classes).
+    #[test]
+    fn each_character_is_of_the_width_class_its_columns_rest_on() {
+        for (character, class, why) in [
+            ('a', WidthClass::Settled, "ASCII"),
+            ('\u{7f}', WidthClass::Settled, "DELETE, ASCII's last"),
+            (
+                '\u{80}',
+                WidthClass::Settled,
+                "a C1 control, the first past it",
+            ),
+            ('\u{e4}', WidthClass::Settled, "a Latin letter, N"),
+            (
+                '\u{e9}',
+                WidthClass::Ambiguous,
+                "a Latin letter of East Asian legacy character sets, A",
+            ),
+            (
+                '\u{a1}',
+                WidthClass::Ambiguous,
+                "INVERTED EXCLAMATION MARK, A",
+            ),
+            (
+                '\u{ad}',
+                WidthClass::Ambiguous,
+                "SOFT HYPHEN, a format character of one column, A",
+            ),
+            (
+                '\u{fe00}',
+                WidthClass::Settled,
+                "VARIATION SELECTOR-1, a nonspacing mark, A, none either way",
+            ),
+            (
+                '\u{1f21a}',
+                WidthClass::EmojiPresentation,
+                "SQUARED CJK UNIFIED IDEOGRAPH-7121, W and of emoji presentation",
+            ),
+            (
+                '\u{3b1}',
+                WidthClass::Ambiguous,
+                "GREEK SMALL LETTER ALPHA, A",
+            ),
+            ('\u{2500}', WidthClass::Ambiguous, "a box drawing line, A"),
+            (
+                '\u{300}',
+                WidthClass::Settled,
+                "a combining mark East Asian Width calls ambiguous, none either way",
+            ),
+            (
+                '\u{e000}',
+                WidthClass::PrivateUse,
+                "the first private use, Co",
+            ),
+            (
+                '\u{f8ff}',
+                WidthClass::PrivateUse,
+                "the BMP's last private use",
+            ),
+            ('\u{10fffd}', WidthClass::PrivateUse, "the last private use"),
+            ('\u{4e00}', WidthClass::Settled, "a CJK ideograph, W"),
+            ('\u{ff21}', WidthClass::Settled, "a full-width letter, F"),
+            (
+                '\u{231a}',
+                WidthClass::EmojiPresentation,
+                "WATCH, W and emoji",
+            ),
+            ('\u{1f680}', WidthClass::EmojiPresentation, "ROCKET"),
+            (
+                '\u{1f1e6}',
+                WidthClass::EmojiPresentation,
+                "a regional indicator, N but of emoji presentation",
+            ),
+            (
+                '\u{2764}',
+                WidthClass::Settled,
+                "HEAVY BLACK HEART, an emoji of text presentation",
+            ),
+            ('\u{40000}', WidthClass::Settled, "plane 4, unassigned"),
+        ] {
+            assert_eq!(width_class(character), class, "{why}: {character:?}");
+        }
+    }
+
+    /// Verifies: REQ-OUT-9. Technique: partition (a text emoji asked as an
+    /// emoji, and the selector after a letter). Oracle: specification
+    /// (Unicode Technical Standard #51, an emoji presentation sequence, as
+    /// [`WidthClass::EmojiPresentation`] documents the selector's column).
+    #[test]
+    fn the_column_the_emoji_selector_adds_is_the_selector_s_own_advance() {
+        assert_eq!(
+            advances("\u{2764}\u{fe0f}")
+                .map(|(character, added)| (width_class(character), added))
+                .collect::<Vec<_>>(),
+            [(WidthClass::Settled, 1), (WidthClass::Settled, 1)],
+            "the heart's one column is settled; the selector's advance is the column emoji \
+             presentation adds"
+        );
+        assert_eq!(
+            advances("a\u{fe0f}").map(|(_, added)| added).sum::<usize>(),
+            1,
+            "after a letter the selector adds none"
         );
     }
 

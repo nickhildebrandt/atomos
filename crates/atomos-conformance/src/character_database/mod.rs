@@ -21,7 +21,15 @@
 //!   (`Emoji_Presentation`);
 //! - **one** for everything else.
 //!
-//! Beside it, the emoji of text presentation -- `Emoji`, one column -- that
+//! In the same file, each character's width class, whether a terminal that
+//! is not atomos's may draw it otherwise: private use for a
+//! character of one column of General Category `Co`, ambiguous for any
+//! other of one column of East Asian Width `A`, emoji presentation for one
+//! of two of `Emoji_Presentation`, and settled for every other -- in a
+//! table beside the columns' rather than in it, so that the columns' search
+//! stays as short as it was (`atomos-terminal-text`'s `width_class`).
+//!
+//! Beside them, the emoji of text presentation -- `Emoji`, one column -- that
 //! VARIATION SELECTOR-16 widens. `cargo xtask fix` writes the table;
 //! the rule fails a table that is not what the files make, and files that
 //! do not read.
@@ -79,6 +87,35 @@ const CODE_POINTS: usize = 0x11_0000;
 /// SOFT HYPHEN: a default ignorable format character a terminal draws as a
 /// hyphen.
 const SOFT_HYPHEN: usize = 0xad;
+
+/// On what ground a terminal that is not atomos's may draw a character in
+/// other columns than the table gives it: the classes of
+/// `atomos-terminal-text`'s `WidthClass` but the settled one, which the
+/// table leaves unwritten, each written by its name there
+/// ([`Doubt::word`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Doubt {
+    /// East Asian Width `A`, one column: two where a terminal draws East
+    /// Asian Width's ambiguous characters wide.
+    Ambiguous,
+    /// General Category `Co`, one column: as many as its font draws.
+    PrivateUse,
+    /// `Emoji_Presentation`, two columns: one where a terminal draws the
+    /// emoji as text.
+    EmojiPresentation,
+}
+
+impl Doubt {
+    /// The class as the table writes it: its variant of
+    /// `atomos-terminal-text`'s type.
+    fn word(self) -> &'static str {
+        match self {
+            Self::Ambiguous => "WidthClass::Ambiguous",
+            Self::PrivateUse => "WidthClass::PrivateUse",
+            Self::EmojiPresentation => "WidthClass::EmojiPresentation",
+        }
+    }
+}
 
 /// A file of the database read ([`read`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -430,15 +467,32 @@ pub fn generated_under(texts: [&str; 5], licence: &str) -> Result<String, Error>
     ignorable[SOFT_HYPHEN] = false;
     flag(categories, &["Cf"], &mut format);
     flag(emoji, &["Emoji"], &mut text_emoji);
+    let mut private = vec![false; CODE_POINTS];
+    let mut ambiguous = vec![false; CODE_POINTS];
+    let mut presentation = vec![false; CODE_POINTS];
+    flag(categories, &["Co"], &mut private);
+    flag(east_asian, &["A"], &mut ambiguous);
+    flag(emoji, &["Emoji_Presentation"], &mut presentation);
     // A format character takes none where it is default ignorable; an emoji
-    // is of text presentation where it takes one.
+    // is of text presentation where it takes one. A character's columns are
+    // in doubt only where they rest on its private use, its ambiguous width
+    // or its emoji presentation: a mark East Asian Width calls ambiguous
+    // draws on its base either way.
+    let mut classes = Vec::with_capacity(CODE_POINTS);
     for (code, columns) in columns.iter_mut().enumerate() {
         if format[code] && ignorable[code] {
             *columns = 0;
         }
         text_emoji[code] &= *columns == 1;
+        let class = match *columns {
+            1 if private[code] => Some(Doubt::PrivateUse),
+            1 if ambiguous[code] => Some(Doubt::Ambiguous),
+            2 if presentation[code] => Some(Doubt::EmojiPresentation),
+            _ => None,
+        };
+        classes.push(class);
     }
-    Ok(written(version, &columns, &text_emoji, licence))
+    Ok(written(version, &columns, &classes, &text_emoji, licence))
 }
 
 /// The version of Unicode the `files`, each by its name, are of: the first
@@ -476,14 +530,17 @@ where
     Ok(first.map_or("", |(_, version)| version))
 }
 
-/// Every run of consecutive code points `keep` takes, with the value it
-/// says, as the first and last of each run and the value.
-fn runs<T: Copy + PartialEq>(values: &[T], keep: impl Fn(T) -> bool) -> Vec<(usize, usize, T)> {
+/// Every run of consecutive code points of one value in `values`, each
+/// code point's value or none where it is left out, as the first and last
+/// of each run and the value.
+fn runs<T: Copy + PartialEq>(
+    values: impl IntoIterator<Item = Option<T>>,
+) -> Vec<(usize, usize, T)> {
     let mut runs: Vec<(usize, usize, T)> = Vec::new();
-    for (code, &value) in values.iter().enumerate() {
-        if !keep(value) {
+    for (code, value) in values.into_iter().enumerate() {
+        let Some(value) = value else {
             continue;
-        }
+        };
         match runs.last_mut() {
             Some((_, last, held)) if *last + 1 == code && *held == value => *last = code,
             _ => runs.push((code, code, value)),
@@ -492,21 +549,36 @@ fn runs<T: Copy + PartialEq>(values: &[T], keep: impl Fn(T) -> bool) -> Vec<(usi
     runs
 }
 
-/// The table's text, its header saying `licence`, its crate's; the
-/// database's data in it is Unicode-3.0, as the crate's `ATTRIBUTION.md`
-/// says.
-fn written(version: &str, columns: &[u8], text_emoji: &[bool], licence: &str) -> String {
-    let ranges = runs(columns, |columns| columns != 1);
-    let emoji = runs(text_emoji, |emoji| emoji);
+/// The table's text, of each code point's `columns`, the ground its
+/// columns are in doubt on in `classes` (none where they are settled) and
+/// its emoji of text presentation in `text_emoji`, its header saying
+/// `licence`, its crate's; the database's data in it is Unicode-3.0, as
+/// the crate's `ATTRIBUTION.md` says.
+fn written(
+    version: &str,
+    columns: &[u8],
+    classes: &[Option<Doubt>],
+    text_emoji: &[bool],
+    licence: &str,
+) -> String {
+    let ranges = runs(
+        columns
+            .iter()
+            .map(|&columns| (columns != 1).then_some(columns)),
+    );
+    let emoji = runs(text_emoji.iter().map(|&emoji| emoji.then_some(())));
+    let doubted = runs(classes.iter().copied());
     let mut out = String::new();
     let _ = write!(
         out,
         "{NOTICE}{licence}\n\n\
-         //! The columns of every character that takes none or two, made from\n\
-         //! the Unicode Character Database {version}'s files in\n\
+         //! The columns of every character that takes none or two, and the\n\
+         //! width class of every character whose columns are in doubt, made\n\
+         //! from the Unicode Character Database {version}'s files in\n\
          //! `data/character-database/` by `cargo xtask fix`\n\
          //! (`atomos_conformance::character_database`), which the lint stage\n\
          //! holds it to byte for byte: never edited by hand.\n\n\
+         use super::WidthClass;\n\n\
          /// The version of the Unicode Character Database the table is made\n\
          /// from.\n\
          pub(super) const VERSION: &str = \"{version}\";\n\n\
@@ -531,8 +603,25 @@ fn written(version: &str, columns: &[u8], text_emoji: &[bool], licence: &str) ->
          pub(super) static TEXT_EMOJI: [(char, char); {}] = [\n",
         emoji.len()
     );
-    for (first, last, _) in &emoji {
+    for (first, last, ()) in &emoji {
         let _ = writeln!(out, "    ('\\u{{{first:x}}}', '\\u{{{last:x}}}'),");
+    }
+    let _ = write!(
+        out,
+        "];\n\n\
+         /// Every range of characters whose columns are in doubt, in order\n\
+         /// and apart: its first, its last and its width class. Every other\n\
+         /// character is settled. Apart from `RANGES`, whose search it would\n\
+         /// lengthen.\n\
+         pub(super) static CLASSES: [(char, char, WidthClass); {}] = [\n",
+        doubted.len()
+    );
+    for (first, last, doubt) in &doubted {
+        let _ = writeln!(
+            out,
+            "    ('\\u{{{first:x}}}', '\\u{{{last:x}}}', {}),",
+            doubt.word()
+        );
     }
     out.push_str("];\n");
     out
@@ -648,11 +737,14 @@ const SMALL: [(&str, &str); 5] = [
 /// The table [`SMALL`] makes.
 const SMALL_TABLE: &str = "// SPDX-License-Identifier: MIT OR Apache-2.0\n\
      \n\
-     //! The columns of every character that takes none or two, made from\n\
-     //! the Unicode Character Database 17.0.0's files in\n\
+     //! The columns of every character that takes none or two, and the\n\
+     //! width class of every character whose columns are in doubt, made\n\
+     //! from the Unicode Character Database 17.0.0's files in\n\
      //! `data/character-database/` by `cargo xtask fix`\n\
      //! (`atomos_conformance::character_database`), which the lint stage\n\
      //! holds it to byte for byte: never edited by hand.\n\
+     \n\
+     use super::WidthClass;\n\
      \n\
      /// The version of the Unicode Character Database the table is made\n\
      /// from.\n\
@@ -672,6 +764,13 @@ const SMALL_TABLE: &str = "// SPDX-License-Identifier: MIT OR Apache-2.0\n\
      /// takes two (`Emoji`, one column).\n\
      pub(super) static TEXT_EMOJI: [(char, char); 1] = [\n\
      \x20   ('\\u{2764}', '\\u{2764}'),\n\
+     ];\n\
+     \n\
+     /// Every range of characters whose columns are in doubt, in order\n\
+     /// and apart: its first, its last and its width class. Every other\n\
+     /// character is settled. Apart from `RANGES`, whose search it would\n\
+     /// lengthen.\n\
+     pub(super) static CLASSES: [(char, char, WidthClass); 0] = [\n\
      ];\n";
 
 /// The files [`properties::FILES`] names but [`SMALL`]'s, of a small
@@ -1167,13 +1266,17 @@ mod tests {
         texts
     }
 
-    /// The table `texts` make, as its ranges' lines and its emoji's.
-    fn ranges(texts: &[String; 5]) -> (Vec<String>, Vec<String>) {
+    /// The table `texts` make, as its ranges' lines, its emoji's and its
+    /// classes'.
+    fn ranges(texts: &[String; 5]) -> (Vec<String>, Vec<String>, Vec<String>) {
         let table = generated_under(texts.each_ref().map(String::as_str), "Apache-2.0")
             .expect("it generates");
-        let (ranges, emoji) = table
+        let (ranges, rest) = table
             .split_once("pub(super) static TEXT_EMOJI")
-            .expect("both tables");
+            .expect("the emoji's table");
+        let (emoji, classes) = rest
+            .split_once("pub(super) static CLASSES")
+            .expect("the classes' table");
         let lines = |text: &str| {
             text.lines()
                 .filter(|line| line.starts_with("    ("))
@@ -1181,7 +1284,7 @@ mod tests {
                 .map(str::to_owned)
                 .collect()
         };
-        (lines(ranges), lines(emoji))
+        (lines(ranges), lines(emoji), lines(classes))
     }
 
     /// Verifies: REQ-OUT-3, REQ-OUT-4. Technique: decision-table (every
@@ -1202,7 +1305,7 @@ mod tests {
                  3164 ; Default_Ignorable_Code_Point\n",
             ],
         );
-        let (ranges, emoji) = ranges(&texts);
+        let (ranges, emoji, classes) = ranges(&texts);
         assert_eq!(
             ranges,
             [
@@ -1227,6 +1330,60 @@ mod tests {
             emoji,
             [r"('\u{23}', '\u{23}'),"],
             "the wide one is no text emoji"
+        );
+        assert_eq!(
+            classes,
+            [r"('\u{1f1e6}', '\u{1f1e6}', WidthClass::EmojiPresentation),"],
+            "the regional indicator's two columns rest on its emoji presentation"
+        );
+    }
+
+    /// Verifies: REQ-OUT-4, REQ-OUT-9. Technique: decision-table (each
+    /// class with the columns it rests on, each property met with other
+    /// columns, and two classes side by side), boundary (a range of one
+    /// class ending where another's begins). Oracle: specification (the
+    /// classes the module documents).
+    #[test]
+    fn each_width_class_marks_the_columns_it_puts_in_doubt_and_no_others() {
+        let texts = texts(
+            "18.0.0",
+            "18.0",
+            [
+                "0300 ; Mn\nE000..E001 ; Co\n",
+                "00A1 ; A\n00A2 ; Na\n00A7..00A8 ; A\n0300 ; A\n231A..231B ; W\n4E00 ; W\n\
+                 E000..E002 ; A\n",
+                "00A9 ; Emoji\n231A ; Emoji_Presentation\n1F1E6..1F1E7 ; Emoji_Presentation\n\
+                 2764 ; Emoji\n",
+                "",
+                "",
+            ],
+        );
+        let (ranges, _, classes) = ranges(&texts);
+        assert_eq!(
+            ranges,
+            [
+                r"('\u{300}', '\u{300}', 0),",
+                r"('\u{231a}', '\u{231b}', 2),",
+                r"('\u{4e00}', '\u{4e00}', 2),",
+                r"('\u{1f1e6}', '\u{1f1e7}', 2),",
+            ],
+            "the columns as without the classes"
+        );
+        assert_eq!(
+            classes,
+            [
+                r"('\u{a1}', '\u{a1}', WidthClass::Ambiguous),",
+                r"('\u{a7}', '\u{a8}', WidthClass::Ambiguous),",
+                r"('\u{231a}', '\u{231a}', WidthClass::EmojiPresentation),",
+                r"('\u{e000}', '\u{e001}', WidthClass::PrivateUse),",
+                r"('\u{e002}', '\u{e002}', WidthClass::Ambiguous),",
+                r"('\u{1f1e6}', '\u{1f1e7}', WidthClass::EmojiPresentation),",
+            ],
+            "an ambiguous character of one column is in doubt, a mark East Asian Width calls \
+             ambiguous is not; private use is its own class, not ambiguous, and its range ends \
+             where an ambiguous one begins; a character of emoji presentation is in doubt \
+             whatever East Asian Width says of it, a wide one without emoji presentation and an \
+             emoji of text presentation are not"
         );
     }
 
