@@ -54,7 +54,7 @@ use atomos_graph::{Builder, Direction, Graph, Relation, Strength};
 use crate::declare::{Base, Framing};
 use crate::instances::{Instances, Presence};
 use crate::migration::check::{self, Finding};
-use crate::module::{Module, ModuleId, Runs};
+use crate::module::{Module, ModuleId, Packs, Runs};
 
 /// The way one module names another: the three declarations a module has.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -523,13 +523,33 @@ impl Registry {
             .collect()
     }
 
+    /// The container images of atomos's own the modules pack for `config`,
+    /// in the modules' order: of each module's [`Module::images`], those it
+    /// [`Module::packs`] -- never one it does not name.
+    #[must_use]
+    pub fn images(&self, config: &Config) -> Vec<Packs> {
+        self.ordered()
+            .flat_map(|module| {
+                module
+                    .images()
+                    .iter()
+                    .filter(move |image| module.packs(config, image))
+                    .copied()
+            })
+            .collect()
+    }
+
     /// Every program of atomos's own a module runs for some configuration
-    /// ([`Module::programs`]), in the modules' order: what a release puts
+    /// ([`Module::programs`]) or packs into a container image for one
+    /// ([`Module::images`]), in the modules' order: what a release puts
     /// beside the command line for the modules.
     #[must_use]
     pub fn programs(&self) -> Vec<&'static atomos_programs::Program> {
         self.ordered()
-            .flat_map(|module| module.programs().iter().map(|runs| runs.program))
+            .flat_map(|module| {
+                let runs = module.programs().iter().map(|runs| runs.program);
+                runs.chain(module.images().iter().map(|image| image.program))
+            })
             .collect()
     }
 

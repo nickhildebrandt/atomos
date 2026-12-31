@@ -28,21 +28,23 @@ use crate::shipped::Directory;
 use crate::{material, peers, placing};
 
 /// The programs of atomos's own the configuration's modules run
-/// ([`atomos_modulekit::registry::Registry::runs`]), each read from where
-/// atomos's programs are: nothing for a module that runs none.
+/// ([`atomos_modulekit::registry::Registry::runs`]) or pack into a
+/// container image ([`atomos_modulekit::registry::Registry::images`]), each
+/// read from where atomos's programs are: nothing for a module that runs and
+/// packs none.
 fn shipped_programs(
     config: &atomos_config::schema::Config,
     registry: &atomos_modulekit::registry::Registry,
     asked: &Where<'_>,
 ) -> Result<atomos_engine::deliver::Programs, Error> {
-    registry
-        .runs(config)
-        .into_iter()
-        .map(|run| {
+    let runs = registry.runs(config).into_iter().map(|run| run.program);
+    let packs = registry.images(config);
+    runs.chain(packs.iter().map(|image| image.program))
+        .map(|program| {
             asked
                 .programs
-                .program(run.program)
-                .map(|bytes| (run.program.name.to_owned(), bytes))
+                .program(program)
+                .map(|bytes| (program.name.to_owned(), bytes))
         })
         .collect()
 }
@@ -756,6 +758,9 @@ fn delivery<'a>(
         ends: Some(ends),
         accounting,
         beside: seat.map(|seat| atomos_engine::run::Beside { seat, expected }),
+        // The release's base layer is servicebase's (roadmap M15.132): no
+        // build makes it yet.
+        service_base: None,
     }
 }
 
@@ -862,7 +867,7 @@ pub(crate) fn build(
         (&route, &leg.keys()),
         (steps.recording, steps.placing),
         (placing, &cache, settings),
-        (&named, &mut built.manifest, &built.system),
+        (&named, &mut built),
     )?;
     let cached = cache.used();
     if afterwards == Afterwards::Told {
@@ -988,20 +993,19 @@ fn placed_with_record(
         &Caching,
         (Option<&atomos_settings::Settings>, Option<&Path>),
     ),
-    (named, manifest, system): (
-        &placing::Named,
-        &mut atomos_engine::manifest::Manifest,
-        &atomos_image::disk::OwnedSystem,
-    ),
+    (named, built): (&placing::Named, &mut atomos_engine::build::Built),
 ) -> Result<Option<atomos_engine::recorded::Recorded>, Error> {
-    manifest.durations = durations(route, keys);
+    built.manifest.durations = durations(route, keys);
+    let manifest = &built.manifest;
+    // The system and the container images' layout, beside the record.
+    let made = (&built.system, built.containers.as_ref());
     if let Some(stale) = stale_settings(named, derived.is_some(), given) {
         placing.take_away(&stale);
     }
     let earlier = std::fs::read_to_string(named.record())
         .ok()
         .and_then(|text| atomos_engine::recorded::Recorded::earlier(&text));
-    let beside = beside_the_images(named, manifest, system, derived);
+    let beside = beside_the_images(named, manifest, made, derived);
     route.run(recording, || {
         cache.registered(&named.record(), manifest.json().as_bytes())?;
         beside
@@ -1053,13 +1057,18 @@ fn durations(
 /// What a build writes beside its images, each by its name: the system image
 /// and its verity partition, the files an update and an installer write into
 /// a slot, and the boot loader that starts it (decision 0061); the record;
-/// the bill of materials made from it; and the settings `derived` of a
-/// single virtual machine, which bound it, where they did (roadmap M11.8):
-/// the one record of the hardware the hypervisor is to give it.
+/// the bill of materials made from it; the layout of the container images
+/// the build `packed`, where it packed any, and each image's bill (roadmap
+/// M15.27); and the settings `derived` of a single virtual machine, which
+/// bound it, where they did (roadmap M11.8): the one record of the hardware
+/// the hypervisor is to give it.
 fn beside_the_images<'a>(
     named: &placing::Named,
     manifest: &atomos_engine::manifest::Manifest,
-    system: &'a atomos_image::disk::OwnedSystem,
+    (system, packed): (
+        &'a atomos_image::disk::OwnedSystem,
+        Option<&'a atomos_engine::containers::Packed>,
+    ),
     derived: Option<&atomos_settings::Settings>,
 ) -> Vec<(PathBuf, std::borrow::Cow<'a, [u8]>)> {
     use std::borrow::Cow;
@@ -1076,6 +1085,20 @@ fn beside_the_images<'a>(
             Cow::Owned(atomos_engine::sbom::cyclonedx(manifest).into_bytes()),
         ),
     ];
+    beside.extend(packed.map(|packed| {
+        (
+            named.containers(),
+            Cow::Borrowed(packed.archive.bytes.as_slice()),
+        )
+    }));
+    let images = (manifest.containers.iter()).flat_map(|containers| &containers.images);
+    beside.extend(images.map(|image| {
+        let bill = atomos_engine::sbom::container(manifest, image);
+        (
+            named.container_bill(&image.name),
+            Cow::Owned(bill.into_bytes()),
+        )
+    }));
     beside.extend(derived.map(|settings| {
         (
             named.settings(),

@@ -193,3 +193,8 @@ libtiff-tools
 # laid from its go.sum, in a namespace with no network (decision 0326 point
 # 21, roadmap M15.92). Its proxy is read; no other is asked.
 golang-go
+# The containers project's image tool, whose reading of an OCI image
+# layout is the oracle of the one atomos-oci writes atomos's own service
+# images into (roadmap M15.27, decision 0371 point 1): inspected and copied
+# out of the archive, each blob held to its digest by another reader.
+skopeo

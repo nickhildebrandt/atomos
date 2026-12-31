@@ -849,6 +849,7 @@ fn built() -> Built {
         },
         outputs: Vec::new(),
         lock: None,
+        containers: None,
     }
 }
 
@@ -1388,7 +1389,7 @@ fn a_record_is_placed_with_its_root_registered_by_its_bytes_before_it() {
         (&route, &BTreeMap::new()),
         steps,
         (placing::Placing::default(), &caching, (None, None)),
-        (&named, &mut built.manifest, &built.system),
+        (&named, &mut built),
     )
     .expect("placed");
     assert!(earlier.is_none(), "no record before it");
@@ -1507,15 +1508,18 @@ fn a_build_places_its_files_and_reads_the_record_of_the_build_before() {
                 &caching,
                 (Some(&derived), None),
             ),
-            (&named, &mut built.manifest, &built.system),
+            (&named, built),
         )
         .expect("placed")
     };
     // The first build: no build before it, and its files in place.
     assert!(placed(&mut built).is_none());
-    for (path, _) in
-        super::beside_the_images(&named, &built.manifest, &built.system, Some(&derived))
-    {
+    for (path, _) in super::beside_the_images(
+        &named,
+        &built.manifest,
+        (&built.system, None),
+        Some(&derived),
+    ) {
         assert!(path.is_file(), "{}", path.display());
     }
     assert_eq!(
@@ -1588,7 +1592,7 @@ fn beside_the_images_go_the_system_for_a_slot_and_the_record() {
         atomos_config::recommended::alone("gw.atomos.yaml", "gw", "").expect("a configuration");
     let named = placing::Named::new(Some(std::path::Path::new("out/gw.efi")), &config);
     let built = built();
-    let beside = beside_the_images(&named, &built.manifest, &built.system, None);
+    let beside = beside_the_images(&named, &built.manifest, (&built.system, None), None);
     assert_eq!(beside[0].0, named.system());
     assert_eq!(&*beside[0].1, built.system.image.as_slice());
     assert_eq!(beside[1].0, named.verity());
@@ -1602,10 +1606,76 @@ fn beside_the_images_go_the_system_for_a_slot_and_the_record() {
     // And a single virtual machine's settings, where the build derived
     // them: the settings file's one writer's bytes (roadmap M11.8).
     let derived = atomos_settings::Settings::derived("office", "gw", ["lan", "storage"]);
-    let beside = beside_the_images(&named, &built.manifest, &built.system, Some(&derived));
+    let beside = beside_the_images(
+        &named,
+        &built.manifest,
+        (&built.system, None),
+        Some(&derived),
+    );
     assert_eq!(beside.len(), 6);
     assert_eq!(beside[5].0, named.settings());
     assert_eq!(&*beside[5].1, derived.written().as_bytes());
+}
+
+/// Verifies: REQ-CONTAINER-105, REQ-CONTAINER-106. Technique:
+/// specification-based, a build that packed one image. Oracle:
+/// specification -- the layout the bytes the engine packed, and each
+/// image's bill the bytes the engine makes of the record, each under its
+/// own name beside the image's in the build's output directory.
+#[test]
+fn beside_the_images_go_the_container_images_packed_and_each_image_s_bill() {
+    use atomos_modulekit::module::Packs;
+    use atomos_oci::layer::{Kind, Present};
+
+    const IDENTITY: Packs = Packs {
+        name: "identity-server",
+        program: &atomos_programs::POOLS,
+        arguments: &[],
+        user: std::num::NonZeroU32::new(65_532).expect("not nought"),
+        group: 65_532,
+    };
+    let base = atomos_oci::image::Layer::of(&[Present {
+        path: "usr".to_owned(),
+        kind: Kind::Directory,
+        mode: 0o755,
+        uid: 0,
+        gid: 0,
+        xattrs: std::collections::BTreeMap::new(),
+    }])
+    .expect("a base layer");
+    let programs = atomos_engine::deliver::Programs::from([(
+        IDENTITY.program.name.to_owned(),
+        b"\x7fELF pools".to_vec(),
+    )]);
+    let packed = atomos_engine::containers::asked(vec![IDENTITY], &programs, Some(&base))
+        .expect("asked")
+        .expect("an image asked")
+        .packed(&atomos_engine::store::Cache::none())
+        .expect("packed");
+    let config =
+        atomos_config::recommended::alone("gw.atomos.yaml", "gw", "").expect("a configuration");
+    let named = placing::Named::new(Some(std::path::Path::new("out/gw.efi")), &config);
+    let mut built = built();
+    built.manifest.containers = Some(manifest::Containers::of(
+        &packed,
+        &atomos_engine::sbom::crates::Lists::new(),
+    ));
+    let record = built.manifest.writing();
+    let beside = beside_the_images(&named, &record, (&built.system, Some(&packed)), None);
+    assert_eq!(beside.len(), 7);
+    assert_eq!(beside[5].0, named.containers());
+    assert_eq!(beside[5].0, std::path::Path::new("out/gw.containers.tar"));
+    assert_eq!(&*beside[5].1, packed.archive.bytes.as_slice());
+    let image = &record.containers.as_ref().expect("the images").images[0];
+    assert_eq!(
+        beside[6].0,
+        std::path::Path::new("out/gw.container-identity-server.cdx.json")
+    );
+    assert_eq!(beside[6].0, named.container_bill("identity-server"));
+    assert_eq!(
+        &*beside[6].1,
+        atomos_engine::sbom::container(&record, image).as_bytes()
+    );
 }
 
 #[test]

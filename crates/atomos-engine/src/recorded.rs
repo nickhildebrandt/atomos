@@ -79,6 +79,11 @@ pub struct Recorded {
     pub steps: Vec<Step>,
     /// Every package installed in the image.
     pub packages: Vec<Package>,
+    /// Every container image of atomos's own the build packed, in the
+    /// layout's order: its name, and its manifest's digest -- the lock
+    /// list's container digests (Q-328) a build from the record is held to
+    /// ([`containers_held`]).
+    pub containers: Vec<(String, String)>,
     /// What each step that ran cost, by its module and its summary: its
     /// time on the clock, from `durations` under its key, and the most
     /// memory its programs held, where that was measured -- what a run that
@@ -108,6 +113,9 @@ struct Whole {
     steps: Vec<Stepped>,
     #[serde(default)]
     tree_bytes: Option<u64>,
+    // None where the build packed none: the record writes none then.
+    #[serde(default)]
+    containers: Option<Contained>,
     packages: Vec<Package>,
     durations: Vec<Took>,
     #[serde(rename = "built")]
@@ -144,6 +152,21 @@ struct Whole {
     _hardware_configuration: IgnoredAny,
     #[serde(rename = "vault_entries")]
     _vault_entries: IgnoredAny,
+}
+
+/// The container images a record names, as far as a build from it is held
+/// to them.
+#[derive(Deserialize)]
+struct Contained {
+    images: Vec<Image>,
+}
+
+/// One container image a record names, by its name and its manifest's
+/// digest.
+#[derive(Deserialize)]
+struct Image {
+    name: String,
+    manifest: String,
 }
 
 /// A step as the record writes it: the step, whether its result came from
@@ -221,6 +244,10 @@ impl From<Whole> for Recorded {
                 .map(|stepped| stepped.step)
                 .collect(),
             packages: whole.packages,
+            containers: (whole.containers.into_iter())
+                .flat_map(|contained| contained.images)
+                .map(|image| (image.name, image.manifest))
+                .collect(),
             expected,
         }
     }
@@ -555,6 +582,49 @@ pub fn held(
     })
 }
 
+/// Whether the container images a build from a record packed are those it
+/// names, each by its name and its manifest's digest, in the layout's
+/// order, and no other (Q-328): asked once they are packed, before
+/// anything is written.
+///
+/// # Errors
+///
+/// A [`Refusal`] naming the first image that differs, or one packed or
+/// named alone.
+pub fn containers_held(
+    recorded: Option<&Recorded>,
+    packed: Option<&crate::containers::Packed>,
+) -> Result<(), Refusal> {
+    let Some(recorded) = recorded else {
+        return Ok(());
+    };
+    let made: Vec<(String, String)> = (packed.iter())
+        .flat_map(|packed| &packed.archive.images)
+        .map(|image| (image.name.clone(), image.manifest.to_string()))
+        .collect();
+    let mut named = recorded.containers.iter();
+    for (name, manifest) in &made {
+        match named.next() {
+            Some((recorded, digest)) if recorded == name && digest == manifest => {}
+            Some((recorded, digest)) if recorded == name => {
+                return Err(Refusal(format!(
+                    "the container image {name} is {manifest}, and the record names {digest}"
+                )));
+            }
+            _ => {
+                return Err(Refusal(format!(
+                    "the container image {name} was packed, and the record names it not there"
+                )));
+            }
+        }
+    }
+    named.next().map_or(Ok(()), |(name, _)| {
+        Err(Refusal(format!(
+            "the record names the container image {name}, and the build packed none such"
+        )))
+    })
+}
+
 /// Whether every package the record names by an address in the archive is
 /// the one the recorded state's indexes name there, by its SHA-256 --
 /// asked once the indexes are read and before any step runs, so that a
@@ -827,7 +897,7 @@ mod tests {
     use atomos_modulekit::step::Step as Planned;
     use atomos_oci::fetch::Wanted;
 
-    use super::{ATOMOS, Origin, Recorded, Refusal, Step, Taken, unhex, warning};
+    use super::{ATOMOS, Origin, Recorded, Refusal, Step, Taken, containers_held, unhex, warning};
     use crate::keys::Key;
     use crate::manifest::{Archive, Builder, Package, Toolchain, Variable};
     use crate::mirror::Mirrors;
@@ -914,6 +984,7 @@ mod tests {
                 key: Key::root().to_string(),
             }],
             packages: vec![package("vim", "1")],
+            containers: Vec::new(),
             // What [`written`]'s record says the step took when it ran.
             expected: [(
                 ("packages".to_owned(), "Install packages: vim".to_owned()),
@@ -2002,6 +2073,79 @@ mod tests {
         assert_eq!(
             origin.fetch(vim, &serving(b"vim"), Some(&sha256)).ok(),
             Some((b"vim".to_vec(), Vec::new()))
+        );
+    }
+
+    /// Verifies: REQ-CONTAINER-104. Technique: partition, the record's
+    /// images as packed, another digest, one packed alone and one named
+    /// alone. Oracle: Q-328 -- a build from a record takes exactly its
+    /// inputs and gives its images, or is refused naming the first that
+    /// differs.
+    #[test]
+    fn a_build_from_a_record_is_held_to_the_container_images_it_names() {
+        let base = atomos_oci::image::Layer::of(&[]).expect("an empty base");
+        let packed = |program: &[u8]| {
+            let programs = crate::deliver::Programs::from([(
+                atomos_programs::POOLS.name.to_owned(),
+                program.to_vec(),
+            )]);
+            let image = atomos_modulekit::module::Packs {
+                name: "service",
+                program: &atomos_programs::POOLS,
+                arguments: &[],
+                user: std::num::NonZeroU32::MIN,
+                group: 1,
+            };
+            crate::containers::asked(vec![image], &programs, Some(&base))
+                .expect("asked")
+                .expect("an image")
+                .packed(&crate::store::Cache::none())
+                .expect("packed")
+        };
+        let (one, other) = (packed(b"a"), packed(b"b"));
+        let manifest = one.archive.images[0].manifest.to_string();
+        let naming = |containers: &[(&str, &str)]| Recorded {
+            containers: (containers.iter())
+                .map(|(name, digest)| ((*name).to_owned(), (*digest).to_owned()))
+                .collect(),
+            ..recorded()
+        };
+        let held = naming(&[("service", &manifest)]);
+        assert_eq!(containers_held(Some(&held), Some(&one)), Ok(()));
+        // What a record a build wrote names, read back as the build from it
+        // is held to.
+        let written = crate::manifest::Manifest {
+            containers: Some(crate::manifest::Containers::of(
+                &one,
+                &crate::sbom::crates::Lists::new(),
+            )),
+            ..crate::manifest::tests::a_record()
+        };
+        let read = Recorded::earlier(&written.json()).expect("a record");
+        assert_eq!(read.containers, held.containers);
+        assert_eq!(containers_held(None, Some(&one)), Ok(()));
+        assert_eq!(containers_held(Some(&naming(&[])), None), Ok(()));
+        let differs = containers_held(Some(&held), Some(&other));
+        let digest = other.archive.images[0].manifest.to_string();
+        assert_eq!(
+            differs,
+            Err(Refusal(format!(
+                "the container image service is {digest}, and the record names {manifest}"
+            )))
+        );
+        assert_eq!(
+            containers_held(Some(&naming(&[])), Some(&one)),
+            Err(Refusal(
+                "the container image service was packed, and the record names it not there"
+                    .to_owned()
+            ))
+        );
+        assert_eq!(
+            containers_held(Some(&held), None),
+            Err(Refusal(
+                "the record names the container image service, and the build packed none such"
+                    .to_owned()
+            ))
         );
     }
 }
