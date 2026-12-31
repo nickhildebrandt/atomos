@@ -14,7 +14,7 @@ fn what_the_build_writes_on_the_command_line_is_the_root_atomos_init_reads() {
     let written = verity::write(&image, [5; 32]).expect("whole blocks");
     let held = written.verity;
     let line = format!("quiet {} console=ttyS0", held.cmdline());
-    let root = atomos_init::verity::read(&line)
+    let root = atomos_boot_disk::verity::read(&line)
         .expect("read")
         .expect("a verified root");
     assert_eq!(root.root_hash(), held.root_hash());
@@ -48,7 +48,7 @@ fn what_the_build_writes_on_the_command_line_is_the_root_atomos_init_reads() {
 /// started from (decision 0063).
 #[test]
 fn the_signed_command_line_alone_says_where_the_system_comes_from() {
-    use atomos_init::verity::{Error, system};
+    use atomos_boot_disk::verity::{Error, system};
     let image: Vec<u8> = (0..64 * verity::BLOCK)
         .map(|n| u8::try_from(n % 251).expect("a byte"))
         .collect();
@@ -86,7 +86,7 @@ fn the_line_the_build_writes_for_an_image_of_one_block_is_read() {
     let held = written.verity;
     assert_eq!(held.hash_blocks, 0, "no tree below the root");
     assert_eq!(held.parity_offset(), held.hash_offset());
-    let root = atomos_init::verity::read(&held.cmdline())
+    let root = atomos_boot_disk::verity::read(&held.cmdline())
         .expect("read")
         .expect("a verified root");
     assert_eq!(root.root_hash(), held.root_hash());

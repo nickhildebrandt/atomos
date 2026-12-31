@@ -35,7 +35,7 @@ proptest::proptest! {
 #[test]
 fn the_member_type_is_stored_as_a_gpt_stores_its_guid() {
     assert_eq!(
-        atomos_init::esp::guid(MEMBER_TYPE),
+        atomos_boot_disk::esp::guid(MEMBER_TYPE),
         Some(MEMBER_TYPE_STORED)
     );
 }
@@ -47,7 +47,7 @@ fn this_machine_shows_its_disks_where_the_kernel_does() {
     assert_eq!(places.block, Path::new("/sys/class/block"));
     assert_eq!(places.dev, Path::new("/dev"));
     assert_eq!(places.members, Path::new(super::members::FILE));
-    assert_eq!(places.esp, Path::new(atomos_init::esp::RUNNING_AT));
+    assert_eq!(places.esp, Path::new(atomos_boot_disk::esp::RUNNING_AT));
 }
 
 #[test]

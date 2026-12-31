@@ -2,7 +2,7 @@
 
 //! The console a compositor's session is shown on, held for the session's
 //! life by a process of root's that runs nothing of the person's (decision
-//! 0293, rule 2; [`atomos_init::boot::HOLD_THE_CONSOLE`]).
+//! 0293, rule 2; [`atomos_boot_disk::boot::HOLD_THE_CONSOLE`]).
 //!
 //! The kernel lets a process whose controlling terminal a virtual console
 //! is switch the consoles (`VT_ACTIVATE`), and it gives a console no

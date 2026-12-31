@@ -76,10 +76,6 @@ pub enum Error {
 /// Where systemd looks for the device the root was laid over.
 pub const VOLATILE_ROOT: &str = "run/systemd/volatile-root";
 
-/// What every name of a version's UKI begins with, as the build writes it
-/// (`atomos_image::disk::version_name`).
-const NAMED: &str = "atomos_";
-
 /// Where the image carries what a unit that stops the machine when it fails
 /// is given on a boot that is counted (decision 0067), under the root: the
 /// build's (`atomos_config::schema::update::ON_TRIAL`), which
@@ -97,7 +93,7 @@ pub const UNITS: &str = "etc/systemd/system";
 pub const RESCUED_ON_TRIAL: &str = "usr/lib/atomos/rescued-on-trial.conf";
 
 /// The units systemd's emergency and rescue modes run in: what every image
-/// runs there is `atomos-init`'s message ([`crate::emergency`]).
+/// runs there is `atomos-init`'s message (`atomos_init::emergency`).
 pub const RESCUE_UNITS: [&str; 2] = ["emergency.service", "rescue.service"];
 
 /// The name [`ON_TRIAL`] is laid over a unit under, in the generator's
@@ -147,7 +143,7 @@ pub fn stops_the_machine(text: &str) -> bool {
 pub fn version(variable: &Value) -> Result<String, Entry> {
     let entry = variable.text().ok_or(Entry::Unnamed)?;
     let lower = entry.to_ascii_lowercase();
-    if !lower.starts_with(NAMED) {
+    if !lower.starts_with(crate::disk::NAMED) {
         return Err(Entry::Unnamed);
     }
     let irregular = || Entry::Irregular {
@@ -164,10 +160,7 @@ pub fn version(variable: &Value) -> Result<String, Entry> {
             .strip_suffix(crate::esp::SETUP_ENTRY)
             .unwrap_or(named.stem()),
     };
-    let version = stem.strip_prefix(NAMED).ok_or_else(irregular)?;
-    if !crate::esp::is_version(version) {
-        return Err(irregular());
-    }
+    let version = crate::disk::version_of(stem).ok_or_else(irregular)?;
     Ok(version.to_owned())
 }
 
@@ -345,7 +338,7 @@ pub fn imaged(text: &str) -> Option<&str> {
 }
 
 /// What `atomos-init` says of the version that runs, in its one form --
-/// at a start, and in emergency and rescue mode ([`crate::emergency`]): a
+/// at a start, and in emergency and rescue mode (`atomos_init::emergency`): a
 /// line, ended.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum VersionSaid {

@@ -4,13 +4,13 @@
 //! takes for an entry of its menu: a PE32+ stub for x86-64 with nothing in
 //! it but its headers, an `.osrel` saying the system and its version, and a
 //! `.cmdline` a test tells its copies apart by -- laid out by
-//! `atomos_image::uki::open`, the writer every image's UKI is laid out
+//! `atomos_boot_disk::uki::open`, the writer every image's UKI is laid out
 //! with, and read by `atomos_image::boot_entries`, the one model of the
 //! menu. The one maker of the UKIs the tests of an ESP lay on it (roadmap
 //! M9.84): a file with no `.osrel` is no entry, as it is none for
 //! systemd-boot.
 
-use atomos_image::uki::{self, Payload, Profile, Section};
+use atomos_boot_disk::uki::{self, Payload, Profile, Section};
 
 /// The `.osrel` of a UKI of atomos's that says `version`: atomos's name,
 /// its ID -- the sort key systemd-boot ranks by -- and the version, as
@@ -134,8 +134,8 @@ pub fn said(image: &[u8]) -> String {
 
 #[cfg(test)]
 mod tests {
+    use atomos_boot_disk::uki::{self, Payload, Section};
     use atomos_image::boot_entries;
-    use atomos_image::uki::{self, Payload, Section};
 
     use super::{of_version, profiled, release_of, said, sectioned};
 
