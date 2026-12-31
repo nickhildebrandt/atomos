@@ -33,6 +33,9 @@ atomos-cryptography = { workspace = true }
 atomos-dns = { workspace = true }
 # An error said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
+# The one event loop (decision 0149), on which every socket is accepted
+# by atomos-serving's paused accept, and a connection given back wakes it.
+atomos-event-loop = { workspace = true }
 # The served networks' prefixes, by the one vocabulary of an address's
 # prefix (decision 0364): which network's share a client's connection
 # counts against.
