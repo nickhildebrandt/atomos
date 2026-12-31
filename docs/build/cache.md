@@ -159,6 +159,11 @@ package's name, version, architecture, checksum and file
 fetched and unpacked once per change of the archive. The answer that is kept for
 a build that cannot ask names its indexes, so such a build still records each
 package's checksum and checks every name a step installs (Q-090).
+A build reads a kept table as it lies: what every package says it provides
+with the table, each package's relationships and source only where the
+resolver or a check asks for them -- a row whose relationships do not read
+is refused there, naming the table it was kept of -- and the machines of
+one command read it once ([measurement 0564](../measurements/0564-the-catalogue-read-once.md)).
 
 A file whose signature does not hold is no answer — the same as one that never
 came — and so is one a mirror serves past the moment the archive said it would

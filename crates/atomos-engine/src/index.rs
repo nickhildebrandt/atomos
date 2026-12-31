@@ -16,8 +16,19 @@
 //! provides, whether it is essential and its priority ([`crate::resolve`])
 //! -- is kept in the step store under the index's hash, as atomos's own
 //! derived output (§13), and a later build reads that.
+//!
+//! Read back as little as a build asks: the catalogue holds the kept
+//! tables' text, each package's facts where its row wrote them, and reads a
+//! package's relationships and source at the first asking
+//! ([`Entry::relationships`]) -- a build asks those of a few hundred of the
+//! seventy thousand packages an archive names (measurement 0564). What the
+//! resolver's candidates need of every package, what it provides, is read
+//! with the table, and the candidates worked out once, as it is read
+//! ([`crate::resolve::Universe`]).
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::ops::Range;
+use std::sync::{Arc, OnceLock};
 
 use atomos_archive_decoder::{Bounds, PRESET_MEMORY, decode};
 use atomos_archive_methods::Xz;
@@ -112,6 +123,16 @@ pub enum Malformed {
         #[source]
         why: Box<provides::Error>,
     },
+    /// A `Source` that does not read: one a kept table's row holds, which
+    /// [`derived`] never writes ([`Entry::relationships`]).
+    #[error("{name}: its Source does not read")]
+    Source {
+        /// The package.
+        name: String,
+        /// Why it does not, boxed so that the error stays a few words wide.
+        #[source]
+        why: Box<atomos_debian::source::Error>,
+    },
     /// A fact the table keeps between tabs that holds white space.
     #[error("{name}: a field that is not one value")]
     NotOneValue {
@@ -133,6 +154,20 @@ pub enum Malformed {
     /// What was kept is not a table of packages.
     #[error("a kept index that is not one")]
     KeptNotATable,
+}
+
+/// A row of a kept table whose relationships or source do not read, found
+/// where they were first asked for ([`Entry::relationships`]): no table
+/// [`derived`] makes, whatever its seal says -- said with the index it was
+/// kept for.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("the table kept of {table} is not one this build reads: {why}")]
+pub struct Unread {
+    /// The index the table was kept for, `<dists>/<path>`; the archive's
+    /// root for a table [`Catalogue::of`] was given.
+    pub table: String,
+    /// What of the row does not read.
+    pub why: Malformed,
 }
 
 /// One package index a verified release file names.
@@ -204,7 +239,12 @@ impl Index {
 }
 
 /// A package as an index names it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+///
+/// What the resolver reads of a package only where it installs it -- its
+/// relationships and the source it was built from -- is read where it is
+/// first asked for ([`Entry::relationships`]) and kept; the rest is read
+/// with its table.
+#[derive(Debug, Clone)]
 pub struct Entry {
     /// The SHA-256 of its `.deb`.
     pub sha256: String,
@@ -216,17 +256,35 @@ pub struct Entry {
     /// What it takes unpacked, in kibibytes (`Installed-Size`); nought where
     /// the index does not say.
     pub installed: u64,
-    /// What it needs configured before it is unpacked (`Pre-Depends`);
-    /// none where it names nothing.
-    pub pre_depends: Vec<Relation>,
-    /// What it needs configured with it (`Depends`), the same way.
-    pub depends: Vec<Relation>,
-    /// The virtual packages it provides (`Provides`), the same way.
+    /// The virtual packages it provides (`Provides`); none where it names
+    /// nothing. Read with its table: the resolver's candidates are every
+    /// package's, each by what it provides ([`crate::resolve::Universe`]).
     pub provides: Vec<Provided>,
     /// Whether it is `Essential: yes`: part of every Debian system.
     pub essential: bool,
     /// Its `Priority`, as the index writes it; empty where it says none.
     pub priority: String,
+    /// The component of the archive the index that named it lists -- what
+    /// the archive says the package is in, whatever directory of its pool
+    /// the file lies in -- or none, for an index of no component Debian has.
+    pub component: Option<Component>,
+    /// Where its row lies in the kept table it was read from, and what its
+    /// relationships and source say once asked for
+    /// ([`Entry::relationships`]).
+    pub row: Row,
+}
+
+/// What a package says of the others, as its index writes it and the kept
+/// table keeps it: its relationships (Debian Policy 7) and the source
+/// package it was built from (5.6.1) -- read at the first asking
+/// ([`Entry::relationships`]).
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Relationships {
+    /// What it needs configured before it is unpacked (`Pre-Depends`);
+    /// none where it names nothing.
+    pub pre_depends: Vec<Relation>,
+    /// What it needs configured with it (`Depends`), the same way.
+    pub depends: Vec<Relation>,
     /// The source package it was built from, as its `Source` field names
     /// it -- `busybox (1:1.37.0-6)` where a binary-only upload gave the
     /// package a version of its own -- read by atomos-debian; none where
@@ -239,10 +297,171 @@ pub struct Entry {
     /// The source packages linked statically into it
     /// (`Static-Built-Using`), the same way.
     pub static_built_using: Vec<Relation>,
-    /// The component of the archive the index that named it lists -- what
-    /// the archive says the package is in, whatever directory of its pool
-    /// the file lies in -- or none, for an index of no component Debian has.
-    pub component: Option<Component>,
+}
+
+impl Entry {
+    /// Its name, version and architecture, as its row writes them.
+    pub(crate) fn key(&self) -> (&str, &str, &str) {
+        let [name, version, architecture] = &self.row.key;
+        (
+            self.row.at(name),
+            self.row.at(version),
+            self.row.at(architecture),
+        )
+    }
+
+    /// Its name.
+    pub(crate) fn name(&self) -> &str {
+        self.key().0
+    }
+
+    /// Every fact of it, those read at the first asking as its row writes
+    /// them.
+    fn facts(&self) -> Facts<'_> {
+        (
+            (&self.sha256, &self.path, self.size, self.installed),
+            (
+                &self.provides,
+                self.essential,
+                &self.priority,
+                self.component,
+            ),
+            self.key(),
+            self.row.unread.clone().map(|range| self.row.at(&range)),
+        )
+    }
+
+    /// What it says of the others -- its relationships and the source it
+    /// was built from -- read from its row at the first asking, and kept.
+    ///
+    /// # Errors
+    ///
+    /// [`Unread`]: a row whose relationships or source do not read, naming
+    /// the index its table was kept for -- the same at every asking.
+    pub fn relationships(&self) -> Result<&Relationships, Unread> {
+        let row = &self.row;
+        match &**row.read.get_or_init(|| Box::new(row.read())) {
+            Ok(relationships) => Ok(relationships),
+            Err(unread) => Err(unread.clone()),
+        }
+    }
+}
+
+impl PartialEq for Entry {
+    /// One where every fact of theirs is, the relationships and the source
+    /// as their rows write them: whether either was asked for yet is no
+    /// fact of the package.
+    fn eq(&self, other: &Self) -> bool {
+        self.facts() == other.facts()
+    }
+}
+
+/// Every fact of an entry, those read at the first asking as its row
+/// writes them ([`Entry::facts`]).
+type Facts<'e> = (
+    (&'e str, &'e str, u64, u64),
+    (&'e [Provided], bool, &'e str, Option<Component>),
+    (&'e str, &'e str, &'e str),
+    [&'e str; 5],
+);
+
+impl Eq for Entry {}
+
+/// A kept table as a catalogue holds it: its text, which every entry read
+/// from it lies in, and the index it was kept for, which a row that does
+/// not read is said with.
+#[derive(Default)]
+struct TableText {
+    /// The table.
+    text: String,
+    /// The index, `<dists>/<path>`.
+    table: String,
+}
+
+impl std::fmt::Debug for TableText {
+    /// The index and the table's size: every entry of the table holds it,
+    /// and the table is megabytes.
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("TableText")
+            .field("table", &self.table)
+            .field("bytes", &self.text.len())
+            .finish()
+    }
+}
+
+/// Where one entry's row lies in its kept table -- what of it is read only
+/// where it is asked for -- and what that says, once it was.
+#[derive(Debug, Clone)]
+pub struct Row {
+    /// The table.
+    kept: Arc<TableText>,
+    /// Its name, version and architecture.
+    key: [Range<usize>; 3],
+    /// Its `Pre-Depends`, `Depends`, `Source`, `Built-Using` and
+    /// `Static-Built-Using`, as the table writes them.
+    unread: [Range<usize>; 5],
+    /// What they say, read at the first asking.
+    read: OnceLock<Box<Result<Relationships, Unread>>>,
+}
+
+impl Row {
+    /// What the table holds at `range`, one of this row's.
+    fn at(&self, range: &Range<usize>) -> &str {
+        &self.kept.text[range.clone()]
+    }
+
+    /// Its relationships and source, read: what [`derived`] read each of
+    /// already, which a table it made reads again.
+    fn read(&self) -> Result<Relationships, Unread> {
+        let name = self.at(&self.key[0]);
+        let [
+            pre_depends,
+            depends,
+            source,
+            built_using,
+            static_built_using,
+        ] = self.unread.clone().map(|range| self.at(&range));
+        let relations = |field: &'static str, text: &str| {
+            relation::read(text).map_err(|why| Malformed::Relations {
+                name: name.to_owned(),
+                field,
+                why: Box::new(why),
+            })
+        };
+        let read = || -> Result<Relationships, Malformed> {
+            let source = (!source.is_empty())
+                .then(|| atomos_debian::source::read(source))
+                .transpose()
+                .map_err(|why| Malformed::Source {
+                    name: name.to_owned(),
+                    why: Box::new(why),
+                })?;
+            Ok(Relationships {
+                pre_depends: relations("Pre-Depends", pre_depends)?,
+                depends: relations("Depends", depends)?,
+                source: source.map(|named| Source {
+                    name: named.name.to_owned(),
+                    version: named.version.map(str::to_owned),
+                }),
+                built_using: relations("Built-Using", built_using)?,
+                static_built_using: relations("Static-Built-Using", static_built_using)?,
+            })
+        };
+        read().map_err(|why| Unread {
+            table: self.kept.table.clone(),
+            why,
+        })
+    }
+}
+
+/// Where `part` -- a slice of `text`, as the table's form reads its
+/// columns -- lies in it; none where it does not lie in it whole, which
+/// the form never hands back and the catalogue never reads.
+fn within(text: &str, part: &str) -> Option<Range<usize>> {
+    let start = part.as_ptr().addr().checked_sub(text.as_ptr().addr())?;
+    let end = start.checked_add(part.len())?;
+    (end <= text.len()).then_some(start..end)
 }
 
 /// The source package an entry was built from, as its `Source` field
@@ -325,12 +544,22 @@ pub struct Weight {
 }
 
 /// Every package the indexes name.
+///
+/// Its packages in one list, in the order of their names, versions and
+/// architectures, each once -- the first an index named -- their facts where
+/// their kept tables wrote them: no name is copied out of a table, and no
+/// lookup allocates. The resolver's candidates are worked out of it once,
+/// as it is read ([`crate::resolve::Universe`]).
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Catalogue {
-    entries: BTreeMap<(String, String, String), Entry>,
-    names: BTreeSet<String>,
-    /// Each entry's key, by where its file is.
-    at: BTreeMap<String, (String, String, String)>,
+    /// Every package, in the order of its name, version and architecture.
+    entries: Vec<Entry>,
+    /// Each entry by where its file is: its place among `entries`, in the
+    /// order of the places.
+    at: Vec<usize>,
+    /// Of each name, the version the resolver installs, and every virtual
+    /// package by what provides it.
+    candidates: crate::resolve::Candidates,
 }
 
 impl Catalogue {
@@ -338,26 +567,46 @@ impl Catalogue {
     /// it.
     #[must_use]
     pub fn entry(&self, name: &str, version: &str, architecture: &str) -> Option<&Entry> {
-        self.entries
-            .get(&(name.to_owned(), version.to_owned(), architecture.to_owned()))
+        let found = self
+            .entries
+            .binary_search_by(|entry| entry.key().cmp(&(name, version, architecture)))
+            .ok()?;
+        self.entries.get(found)
     }
 
     /// Every package any index names, by name, version and architecture.
     pub fn packages(&self) -> impl Iterator<Item = ((&str, &str, &str), &Entry)> {
-        self.entries
-            .iter()
-            .map(|((name, version, architecture), entry)| {
-                (
-                    (name.as_str(), version.as_str(), architecture.as_str()),
-                    entry,
-                )
-            })
+        self.entries.iter().map(|entry| (entry.key(), entry))
+    }
+
+    /// Every package, in the order of its name, version and architecture:
+    /// what the resolver's candidates are places among.
+    pub(crate) fn entries(&self) -> &[Entry] {
+        &self.entries
+    }
+
+    /// Of each name, the version the resolver installs, and every virtual
+    /// package by what provides it.
+    pub(crate) fn candidates(&self) -> &crate::resolve::Candidates {
+        &self.candidates
     }
 
     /// The package whose file is at `path`, if an index names one there.
     #[must_use]
     pub fn at(&self, path: &str) -> Option<&Entry> {
-        self.at.get(path).and_then(|key| self.entries.get(key))
+        let found = self
+            .at
+            .binary_search_by(|at| self.entries[*at].path.as_str().cmp(path))
+            .ok()?;
+        self.entries.get(self.at[found])
+    }
+
+    /// Every package of this name, in the order of their versions and
+    /// architectures.
+    pub(crate) fn named(&self, name: &str) -> &[Entry] {
+        let from = self.entries.partition_point(|entry| entry.name() < name);
+        let named = &self.entries[from..];
+        &named[..named.partition_point(|entry| entry.name() == name)]
     }
 
     /// The newest version of a package any index names for this
@@ -365,11 +614,11 @@ impl Catalogue {
     /// of versions, not a string's.
     #[must_use]
     pub fn newest(&self, name: &str, architecture: &str) -> Option<(&str, &Entry)> {
-        self.entries
-            .range((name.to_owned(), String::new(), String::new())..)
-            .take_while(|((listed, _, _), _)| listed == name)
-            .filter(|((_, _, built_for), _)| built_for == architecture)
-            .map(|((_, version, _), entry)| (version.as_str(), entry))
+        self.named(name)
+            .iter()
+            .map(|entry| (entry.key(), entry))
+            .filter(|((_, _, built_for), _)| *built_for == architecture)
+            .map(|((_, version, _), entry)| (version, entry))
             .max_by(|(one, _), (other, _)| atomos_debian::version::compare(one, other))
     }
 
@@ -383,12 +632,16 @@ impl Catalogue {
     /// before; and of a choice the first the archive has is taken, which may
     /// be the larger. A choice of virtual packages only -- which an index
     /// names only as what another provides -- counts as nothing.
+    ///
+    /// # Errors
+    ///
+    /// [`Unread`]: the relationships of a package it weighs do not read.
     pub fn weight<'a>(
         &self,
         names: impl IntoIterator<Item = &'a str>,
         architecture: &str,
         counted: &mut BTreeSet<String>,
-    ) -> Weight {
+    ) -> Result<Weight, Unread> {
         let mut weight = Weight::default();
         let mut next: Vec<String> = names.into_iter().map(str::to_owned).collect();
         while let Some(name) = next.pop() {
@@ -403,38 +656,39 @@ impl Catalogue {
             };
             weight.packages += 1;
             weight.installed += entry.installed;
+            let relationships = entry.relationships()?;
             // Of a choice, the first the archive has: a virtual package is
             // provided by another, which an index names only as itself.
             next.extend(
-                entry
+                relationships
                     .pre_depends
                     .iter()
-                    .chain(&entry.depends)
+                    .chain(&relationships.depends)
                     .filter_map(|relation| {
                         relation
                             .alternatives
                             .iter()
                             .map(|alternative| alternative.name.as_str())
-                            .find(|name| self.names.contains(*name) || counted.contains(*name))
+                            .find(|name| self.names(name) || counted.contains(*name))
                     })
                     .filter(|name| !counted.contains(*name))
                     .map(str::to_owned),
             );
             counted.insert(name);
         }
-        weight
+        Ok(weight)
     }
 
     /// Whether any index names a package of this name.
     #[must_use]
     pub fn names(&self, name: &str) -> bool {
-        self.names.contains(name)
+        !self.named(name).is_empty()
     }
 
     /// Whether no index was read into it.
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        self.names.is_empty()
+        self.entries.is_empty()
     }
 
     /// Every name these steps install that no index names, in the order the
@@ -449,7 +703,7 @@ impl Catalogue {
         let mut unknown = Vec::new();
         for step in steps {
             for name in &step.installs {
-                if self.names.contains(name) || !seen.insert(name.as_str()) {
+                if self.names(name) || !seen.insert(name.as_str()) {
                     continue;
                 }
                 unknown.push(Unknown {
@@ -468,7 +722,11 @@ impl Catalogue {
     /// The names an index does have that are nearest this one: what was
     /// probably meant.
     fn nearest(&self, name: &str) -> Vec<String> {
-        atomos_yaml::near::nearest(name, self.names.iter().map(String::as_str))
+        let names = self
+            .entries
+            .chunk_by(|one, other| one.name() == other.name())
+            .filter_map(|named| named.first().map(Entry::name));
+        atomos_yaml::near::nearest(name, names)
             .into_iter()
             .map(str::to_owned)
             .collect()
@@ -557,8 +815,10 @@ pub fn read(
         .map(|index| index.sha256.as_str())
         .zip(tables)
         .collect();
-    let mut read: std::collections::BTreeMap<&str, Vec<u8>> = std::collections::BTreeMap::new();
-    let mut catalogue = Catalogue::default();
+    // Each table once, however many indexes are of its bytes, named by the
+    // first of them.
+    let mut kept: BTreeMap<&str, Arc<TableText>> = BTreeMap::new();
+    let mut read = Vec::with_capacity(indexes.len());
     let mut unkept = Vec::new();
     for index in indexes {
         let sha256 = index.sha256.as_str();
@@ -566,13 +826,22 @@ pub fn read(
             Some(table) => {
                 let (table, unstored) = table?;
                 unkept.extend(unstored);
-                read.entry(sha256).or_insert(table)
+                let text = String::from_utf8(table).map_err(|_| Malformed::KeptNotText)?;
+                let table = format!("{}/{}", index.dists, index.path);
+                Arc::clone(
+                    kept.entry(sha256)
+                        .or_insert(Arc::new(TableText { text, table })),
+                )
             }
-            None => read.entry(sha256).or_default(),
+            None => Arc::clone(kept.entry(sha256).or_default()),
         };
-        catalogue.add(table, &index.archive, Component::of_index(&index.path))?;
+        read.push((
+            table,
+            index.archive.as_str(),
+            Component::of_index(&index.path),
+        ));
     }
-    Ok((catalogue, unkept))
+    Ok((Catalogue::of_kept(read)?, unkept))
 }
 
 /// What is kept of one index: from the store, or fetched, read and kept --
@@ -807,108 +1076,144 @@ const KEPT: atomos_tsv::Form<15> = atomos_tsv::Form::new([
 impl Catalogue {
     /// A catalogue of what a kept table says, its files under this archive's
     /// root and its packages in `component`: for a test of what reads one,
-    /// and the fuzz target that holds [`derived`] to making only tables this
-    /// reads.
+    /// and the fuzz targets that hold [`derived`] to making only tables this
+    /// reads. A row that does not read is said with the archive's root
+    /// ([`Unread::table`]).
     ///
     /// # Errors
     ///
     /// [`Malformed`], for a table that is not one.
     pub fn of(table: &str, archive: &str, component: Option<Component>) -> Result<Self, Malformed> {
-        let mut catalogue = Self::default();
-        catalogue.add(table.as_bytes(), archive, component)?;
-        Ok(catalogue)
+        Self::of_tables([(table, archive, component)])
     }
 
-    /// Add what a kept table says, its files under this archive's root, its
-    /// packages in the component of the index it was read from.
-    pub(crate) fn add(
-        &mut self,
-        table: &[u8],
-        archive: &str,
-        component: Option<Component>,
-    ) -> Result<(), Malformed> {
-        let text = std::str::from_utf8(table).map_err(|_| Malformed::KeptNotText)?;
-        for row in KEPT.rows(text) {
-            let Ok(row) = row else {
-                return Err(Malformed::KeptNotATable);
+    /// [`Catalogue::of`] these tables, in their order, each with the
+    /// archive's root its files are under and the component of its
+    /// packages: of a package two of them name, the first's.
+    ///
+    /// # Errors
+    ///
+    /// [`Malformed`], for a table that is not one.
+    pub fn of_tables<'a>(
+        tables: impl IntoIterator<Item = (&'a str, &'a str, Option<Component>)>,
+    ) -> Result<Self, Malformed> {
+        Self::of_kept(tables.into_iter().map(|(table, archive, component)| {
+            let kept = TableText {
+                text: table.to_owned(),
+                table: archive.to_owned(),
             };
-            let [
-                name,
-                version,
-                architecture,
-                sha256,
-                file,
-                size,
-                installed,
-                pre_depends,
-                depends,
-                provides,
-                essential,
-                priority,
-                source,
-                built_using,
-                static_built_using,
-            ] = row.values;
-            let (Ok(size), Ok(installed)) = (size.parse(), installed.parse()) else {
-                return Err(Malformed::KeptNotATable);
-            };
-            let essential = match essential {
-                "yes" => true,
-                "no" => false,
-                _ => return Err(Malformed::KeptNotATable),
-            };
-            // What derived it read each field already; a table whose fields
-            // do not read again is not one it made.
-            let (
-                Ok(pre_depends),
-                Ok(depends),
-                Ok(provides),
-                Ok(built_using),
-                Ok(static_built_using),
-                Ok(source),
-            ) = (
-                relation::read(pre_depends),
-                relation::read(depends),
-                provides::read(provides),
-                relation::read(built_using),
-                relation::read(static_built_using),
-                (!source.is_empty())
-                    .then(|| atomos_debian::source::read(source))
-                    .transpose(),
-            )
-            else {
-                return Err(Malformed::KeptNotATable);
-            };
-            self.names.insert(name.to_owned());
-            let key = (name.to_owned(), version.to_owned(), architecture.to_owned());
-            let path = format!("{archive}/{file}");
-            if !self.entries.contains_key(&key) {
-                self.at.insert(path.clone(), key.clone());
-                self.entries.insert(
-                    key,
-                    Entry {
-                        sha256: sha256.to_owned(),
-                        path,
-                        size,
-                        installed,
-                        pre_depends,
-                        depends,
-                        provides,
-                        essential,
-                        priority: priority.to_owned(),
-                        source: source.map(|named| Source {
-                            name: named.name.to_owned(),
-                            version: named.version.map(str::to_owned),
-                        }),
-                        built_using,
-                        static_built_using,
-                        component,
-                    },
-                );
-            }
-        }
-        Ok(())
+            (Arc::new(kept), archive, component)
+        }))
     }
+
+    /// A catalogue of what these kept tables say, in their order, each with
+    /// the archive's root its files are under and the component of the index
+    /// it was read from: of a package two of them name, the first's.
+    fn of_kept<'a>(
+        tables: impl IntoIterator<Item = (Arc<TableText>, &'a str, Option<Component>)>,
+    ) -> Result<Self, Malformed> {
+        let mut read = Vec::new();
+        for (kept, archive, component) in tables {
+            rows(&kept, archive, component, &mut read)?;
+        }
+        // Each package once, the first an index named: the places they were
+        // read in, in the order of their keys and of equals the first, each
+        // key once -- sorted where they lie, not moved.
+        let mut order: Vec<usize> = (0..read.len()).collect();
+        {
+            let keys: Vec<(&str, &str, &str)> = read.iter().map(Entry::key).collect();
+            order.sort_unstable_by(|one, other| (keys[*one], one).cmp(&(keys[*other], other)));
+            order.dedup_by(|later, first| keys[*later] == keys[*first]);
+        }
+        let mut read: Vec<Option<Entry>> = read.into_iter().map(Some).collect();
+        let entries: Vec<Entry> = (order.iter())
+            .filter_map(|place| read.get_mut(*place).and_then(Option::take))
+            .collect();
+        // Of two packages at one place, the one named last.
+        let mut at: Vec<usize> = (0..entries.len()).collect();
+        at.sort_unstable_by(|one, other| {
+            let (first, second) = (&entries[*one].path, &entries[*other].path);
+            (first, std::cmp::Reverse(order[*one])).cmp(&(second, std::cmp::Reverse(order[*other])))
+        });
+        at.dedup_by(|later, kept| entries[*later].path == entries[*kept].path);
+        let candidates = crate::resolve::Candidates::of(&entries);
+        Ok(Self {
+            entries,
+            at,
+            candidates,
+        })
+    }
+}
+
+/// Every row of the kept table `kept` an entry, its file under `archive`'s
+/// root and its package in `component`, put after those `into` holds: its
+/// relationships and source left in the table until they are asked for
+/// ([`Entry::relationships`]).
+fn rows(
+    kept: &Arc<TableText>,
+    archive: &str,
+    component: Option<Component>,
+    into: &mut Vec<Entry>,
+) -> Result<(), Malformed> {
+    let text = kept.text.as_str();
+    for row in KEPT.rows(text) {
+        let Ok(row) = row else {
+            return Err(Malformed::KeptNotATable);
+        };
+        let [
+            name,
+            version,
+            architecture,
+            sha256,
+            file,
+            size,
+            installed,
+            pre_depends,
+            depends,
+            provides,
+            essential,
+            priority,
+            source,
+            built_using,
+            static_built_using,
+        ] = row.values;
+        let (Ok(size), Ok(installed)) = (size.parse(), installed.parse()) else {
+            return Err(Malformed::KeptNotATable);
+        };
+        let essential = match essential {
+            "yes" => true,
+            "no" => false,
+            _ => return Err(Malformed::KeptNotATable),
+        };
+        let Ok(provides) = provides::read(provides) else {
+            return Err(Malformed::KeptNotATable);
+        };
+        let place = |part: &str| within(text, part).ok_or(Malformed::KeptNotATable);
+        let entry = Entry {
+            sha256: sha256.to_owned(),
+            path: [archive, file].join("/"),
+            size,
+            installed,
+            provides,
+            essential,
+            priority: priority.to_owned(),
+            component,
+            row: Row {
+                kept: Arc::clone(kept),
+                key: [place(name)?, place(version)?, place(architecture)?],
+                unread: [
+                    place(pre_depends)?,
+                    place(depends)?,
+                    place(source)?,
+                    place(built_using)?,
+                    place(static_built_using)?,
+                ],
+                read: OnceLock::new(),
+            },
+        };
+        into.push(entry);
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -919,9 +1224,22 @@ mod tests {
     use atomos_archive_methods::Xz;
     use atomos_debian::relation::Relation;
 
-    use super::{Catalogue, Component, Index, LARGEST, Malformed, Unknown, Weight, derived, read};
+    use super::{
+        Catalogue, Component, Index, LARGEST, Malformed, Unknown, Weight, derived, read, within,
+    };
     use crate::manifest::digest;
     use crate::store::Cache;
+
+    /// A catalogue of the kept table `table`, its files under `archive`'s
+    /// root, its packages in `main`.
+    fn kept(table: &[u8], archive: &str) -> Catalogue {
+        Catalogue::of(
+            std::str::from_utf8(table).expect("text"),
+            archive,
+            Some(Component::Main),
+        )
+        .expect("a table")
+    }
 
     #[test]
     fn an_index_says_the_component_it_lists_by_its_path() {
@@ -987,14 +1305,7 @@ mod tests {
                       Package: busybox-staticx\nVersion: 9\nArchitecture: amd64\n\
                       Filename: pool/main/x.deb\n\
                       SHA256: 0000000000000000000000000000000000000000000000000000000000000004\n";
-        let mut catalogue = Catalogue::default();
-        catalogue
-            .add(
-                &derived(index).expect("an index"),
-                "debian",
-                Some(Component::Main),
-            )
-            .expect("a table");
+        let catalogue = kept(&derived(index).expect("an index"), "debian");
         let (version, entry) = catalogue.newest("busybox-static", "amd64").expect("named");
         assert_eq!(version, "1:1.37.0-6+deb13u1");
         assert!(entry.path.ends_with("new.deb"), "{}", entry.path);
@@ -1011,14 +1322,11 @@ mod tests {
                       Package: vim\nVersion: 2:9.1\nArchitecture: amd64\n\
                       Filename: pool/main/v/vim/v.deb\n\
                       SHA256: 0000000000000000000000000000000000000000000000000000000000000000\n";
-        let table = derived(index).expect("an index");
-        let mut catalogue = Catalogue::default();
-        catalogue
-            .add(&table, "debian", Some(Component::Main))
-            .expect("a table");
+        let catalogue = kept(&derived(index).expect("an index"), "debian");
         let busybox = catalogue
             .entry("busybox", "1:1.37.0-6+b9", "amd64")
             .expect("named");
+        let read = busybox.relationships().expect("its relationships read");
         assert_eq!(
             busybox.sha256,
             "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789"
@@ -1032,14 +1340,14 @@ mod tests {
                 .join(", ")
         };
         assert_eq!(
-            busybox.source,
+            read.source,
             Some(super::Source {
                 name: "busybox".to_owned(),
                 version: Some("1:1.37.0-6".to_owned())
             })
         );
         assert_eq!(
-            busybox.source.as_ref().map(super::Source::named),
+            read.source.as_ref().map(super::Source::named),
             Some(atomos_debian::source::Source {
                 name: "busybox",
                 version: Some("1:1.37.0-6")
@@ -1047,8 +1355,8 @@ mod tests {
         );
         assert_eq!(
             (
-                written(&busybox.built_using).as_str(),
-                written(&busybox.static_built_using).as_str()
+                written(&read.built_using).as_str(),
+                written(&read.static_built_using).as_str()
             ),
             (
                 "glibc (= 2.41-12)",
@@ -1057,6 +1365,7 @@ mod tests {
             "kept as the index writes them, folded lines one, each space one"
         );
         let vim = catalogue.entry("vim", "2:9.1", "amd64").expect("named");
+        let vim = vim.relationships().expect("its relationships read");
         assert!(vim.source.is_none() && vim.built_using.is_empty());
         assert!(catalogue.names("vim"));
         assert!(!catalogue.names("emacs"));
@@ -1082,9 +1391,10 @@ mod tests {
         let catalogue =
             Catalogue::of(text, "http://archive", Some(Component::Main)).expect("read back");
         let entry = catalogue.entry("a", "1", "all").expect("named");
-        let depends: Vec<String> = entry.depends.iter().map(ToString::to_string).collect();
+        let read = entry.relationships().expect("its relationships read");
+        let depends: Vec<String> = read.depends.iter().map(ToString::to_string).collect();
         assert_eq!(depends, ["b (>= 1)", "c | d"]);
-        assert_eq!(entry.pre_depends, Vec::new());
+        assert_eq!(read.pre_depends, Vec::new());
         assert_eq!(
             (
                 entry.provides[0].name.as_str(),
@@ -1137,19 +1447,174 @@ mod tests {
                 atomos_debian::packages::Error::Source { .. }
             ))
         ));
-        // A table nobody derived, whose relationships or source do not read.
-        for table in [
-            "a\t1\tall\t00\ta.deb\t1\t1\t\tB\t\tno\t\t\t\t",
-            "a\t1\tall\t00\ta.deb\t1\t1\t\t\t\tno\t\tBusybox\t\t",
+        // A table nobody derived, whose `Provides` does not read: the
+        // candidates read every package's, so the table is refused whole.
+        assert_eq!(
+            Catalogue::of(
+                "a\t1\tall\t00\ta.deb\t1\t1\t\t\tB (>= 1)\tno\t\t\t\t",
+                "http://x",
+                Some(Component::Main)
+            ),
+            Err(Malformed::KeptNotATable)
+        );
+    }
+
+    /// Verifies: REQ-BUILD-787. Technique: boundary values -- a column at
+    /// the table's start and end, one past its end, one in another text.
+    /// Oracle: a column is placed only where it lies in the table whole, so
+    /// that no row is read from what its table does not hold.
+    #[test]
+    fn a_column_is_placed_only_where_it_lies_in_its_table() {
+        let row = "a\t1\tall";
+        let table = &row[..5];
+        assert_eq!(within(table, &table[..1]), Some(0..1));
+        assert_eq!(within(table, &table[2..5]), Some(2..5));
+        assert_eq!(within(table, &table[5..]), Some(5..5));
+        assert_eq!(within(table, &row[4..7]), None, "past its end");
+        assert_eq!(within(&row[2..], &row[..1]), None, "before its start");
+        assert_eq!(within(table, &String::from("a")), None, "another text's");
+    }
+
+    /// Verifies: REQ-BUILD-787. Technique: a planted fault -- a table the
+    /// store keeps under its seal, whose row holds a `Depends` no index
+    /// reads as, read as a build reads its indexes; oracle: the build goes
+    /// on to the first asking for that row, refused there naming the index
+    /// the table was kept for -- and the row beside it reads.
+    #[test]
+    fn a_sealed_table_whose_row_does_not_read_is_refused_naming_its_index() {
+        let directory = tempfile::Builder::new()
+            .prefix("atomos-index-sealed-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let kept = Cache::at(directory.path()).expect("a cache");
+        let index = index_of(b"never fetched", 10);
+        kept.keep_index_table(
+            &index.sha256,
+            b"a\t1\tall\t00\ta.deb\t1\t1\t\tb (>= )\t\tno\t\t\t\t\n\
+              b\t1\tall\t01\tb.deb\t1\t1\t\t\t\tno\t\t\t\t\n",
+        )
+        .expect("kept");
+        let (catalogue, _) = read(&[index], &kept, &|url: &str| panic!("{url} asked for"))
+            .expect("read: what does not read is refused where it is asked for");
+        let unasked = catalogue.clone();
+        let refused = (catalogue.entry("a", "1", "all").expect("named"))
+            .relationships()
+            .expect_err("a row no index reads as");
+        assert_eq!(
+            refused.table,
+            "http://x/dists/trixie/main/binary-amd64/Packages"
+        );
+        let said = atomos_error::said(&refused);
+        assert!(
+            said.starts_with(
+                "the table kept of http://x/dists/trixie/main/binary-amd64/Packages is not one \
+                 this build reads: a: its Depends does not read"
+            ),
+            "{said}"
+        );
+        let b = catalogue.entry("b", "1", "all").expect("named");
+        assert!(b.relationships().is_ok());
+        // Whether a package's relationships were asked for yet is no fact
+        // of it: the catalogue is the one read before anything was asked.
+        assert_eq!(catalogue, unasked);
+        assert_ne!(Some(b), unasked.entry("a", "1", "all"));
+        // Said for a reader, an entry names its table and its size, not the
+        // table, which every entry of it holds.
+        let said = format!("{b:?}");
+        assert!(
+            said.contains("bytes: 69") && !said.contains("(>= )"),
+            "{said}"
+        );
+    }
+
+    /// Verifies: REQ-BUILD-787. Technique: a planted fault -- a table under
+    /// its seal whose row holds what no index reads as, one field of the
+    /// five read at the first asking each time; oracle: the refusal the
+    /// eager reader gave the same row, now said with the table at the first
+    /// asking, and the same at every asking after.
+    #[test]
+    fn a_kept_row_whose_relationships_do_not_read_is_refused_where_they_are_asked_for() {
+        let row = |fields: [&str; 5]| {
+            let [
+                pre_depends,
+                depends,
+                source,
+                built_using,
+                static_built_using,
+            ] = fields;
+            format!(
+                "a\t1\tall\t00\ta.deb\t1\t1\t{pre_depends}\t{depends}\t\tno\t\t{source}\t\
+                 {built_using}\t{static_built_using}\nb\t1\tall\t01\tb.deb\t1\t1\t\t\t\tno\t\t\t\t\n"
+            )
+        };
+        for (fields, field) in [
+            (["B", "", "", "", ""], "Pre-Depends"),
+            (["", "b (>= )", "", "", ""], "Depends"),
+            (["", "", "", "(= 2)", ""], "Built-Using"),
+            (["", "", "", "", "c (= )"], "Static-Built-Using"),
         ] {
+            let catalogue = Catalogue::of(&row(fields), "http://x/debian", Some(Component::Main))
+                .expect("read: its relationships are read where they are asked for");
+            let entry = catalogue.entry("a", "1", "all").expect("named");
+            assert_eq!(entry.sha256, "00", "what is read with the table reads");
+            let refused = entry.relationships().expect_err("a row no index reads as");
             assert!(
-                matches!(
-                    Catalogue::of(table, "http://x", Some(Component::Main)),
-                    Err(Malformed::KeptNotATable)
+                matches!(&refused.why, Malformed::Relations { name, field: said, .. }
+                    if name == "a" && *said == field),
+                "{refused:?}"
+            );
+            assert_eq!(refused.table, "http://x/debian");
+            let said = atomos_error::said(&refused);
+            assert!(
+                said.starts_with(
+                    "the table kept of http://x/debian is not one this build reads: a:"
                 ),
-                "{table:?}"
+                "{said}"
+            );
+            assert_eq!(
+                entry.relationships(),
+                Err(refused),
+                "the same at every asking"
+            );
+            assert!(
+                catalogue
+                    .entry("b", "1", "all")
+                    .expect("named")
+                    .relationships()
+                    .is_ok(),
+                "a row beside it reads"
             );
         }
+        // A source of a name Policy forbids.
+        let catalogue = Catalogue::of(
+            &row(["", "", "Busybox", "", ""]),
+            "http://x/debian",
+            Some(Component::Main),
+        )
+        .expect("read");
+        let refused = catalogue
+            .entry("a", "1", "all")
+            .expect("named")
+            .relationships()
+            .expect_err("a source no index reads as");
+        assert!(
+            matches!(&refused.why, Malformed::Source { name, .. } if name == "a"),
+            "{refused:?}"
+        );
+        // What weighs it reads them: refused, naming the table.
+        let catalogue = Catalogue::of(
+            &row(["", "b (>= )", "", "", ""]),
+            "http://x/debian",
+            Some(Component::Main),
+        )
+        .expect("read");
+        let weighed = catalogue.weight(["a"], "amd64", &mut BTreeSet::new());
+        assert!(
+            weighed
+                .as_ref()
+                .is_err_and(|unread| unread.table == "http://x/debian"),
+            "{weighed:?}"
+        );
     }
 
     #[test]
@@ -1166,30 +1631,23 @@ mod tests {
                       Package: d\nVersion: 1\nArchitecture: amd64\nFilename: d.deb\nSize: 800\n\
                       Installed-Size: 80\n\
                       SHA256: 0000000000000000000000000000000000000000000000000000000000000004\n";
-        let mut catalogue = Catalogue::default();
-        catalogue
-            .add(
-                &derived(index).expect("an index"),
-                "http://x",
-                Some(Component::Main),
-            )
-            .expect("a table");
+        let catalogue = kept(&derived(index).expect("an index"), "http://x");
         let mut counted = BTreeSet::new();
         // `e` is virtual: nothing; `d` is the second of a choice: not taken.
         assert_eq!(
             catalogue.weight(["a"], "amd64", &mut counted),
-            Weight {
+            Ok(Weight {
                 packages: 3,
                 installed: 70
-            }
+            })
         );
         // Counted already: a later step that asks again adds nothing.
         assert_eq!(
             catalogue.weight(["c", "d"], "amd64", &mut counted),
-            Weight {
+            Ok(Weight {
                 packages: 1,
                 installed: 80
-            }
+            })
         );
     }
 
@@ -1201,20 +1659,13 @@ mod tests {
                       Package: d\nVersion: 1\nArchitecture: amd64\nFilename: d.deb\nSize: 800\n\
                       Installed-Size: 80\n\
                       SHA256: 0000000000000000000000000000000000000000000000000000000000000004\n";
-        let mut catalogue = Catalogue::default();
-        catalogue
-            .add(
-                &derived(index).expect("an index"),
-                "http://x",
-                Some(Component::Main),
-            )
-            .expect("a table");
+        let catalogue = kept(&derived(index).expect("an index"), "http://x");
         assert_eq!(
             catalogue.weight(["f"], "amd64", &mut BTreeSet::new()),
-            Weight {
+            Ok(Weight {
                 packages: 2,
                 installed: 81
-            }
+            })
         );
     }
 
@@ -1254,11 +1705,7 @@ mod tests {
             derived(stanza.as_bytes())
                 .is_err_and(|error| error.to_string().contains("not one value"))
         );
-        assert!(
-            Catalogue::default()
-                .add(b"a\tb\n", "x", Some(Component::Main))
-                .is_err()
-        );
+        assert!(Catalogue::of("a\tb\n", "x", Some(Component::Main)).is_err());
         assert!(
             derived(
                 b"Package: a\nVersion: 1\nArchitecture: all\nFilename: f\nSize: big\n\
@@ -1268,33 +1715,23 @@ mod tests {
             "a size that is not one"
         );
         // A kept table whose sizes are no numbers.
-        assert!(
-            Catalogue::default()
-                .add(b"a\t1\tall\t00\tf\tbig\t1\t\n", "x", Some(Component::Main))
-                .is_err()
-        );
+        assert!(Catalogue::of("a\t1\tall\t00\tf\tbig\t1\t\n", "x", Some(Component::Main)).is_err());
     }
 
     #[test]
     fn a_package_kept_twice_is_one_and_nothing_is_none() {
         let line = "a\t1\tall\t00\ta.deb\t100\t10\t\t\t\tno\t\t\t\t\n";
-        let mut catalogue = Catalogue::default();
-        assert!(catalogue.is_empty());
-        catalogue
-            .add(
-                format!("{line}{line}").as_bytes(),
-                "http://x",
-                Some(Component::Main),
-            )
+        assert!(Catalogue::default().is_empty());
+        let catalogue = Catalogue::of(&format!("{line}{line}"), "http://x", Some(Component::Main))
             .expect("a table");
         assert!(!catalogue.is_empty());
         // Weighed once; and a name no index has weighs nothing.
         assert_eq!(
             catalogue.weight(["a", "nothing"], "amd64", &mut BTreeSet::new()),
-            Weight {
+            Ok(Weight {
                 packages: 1,
                 installed: 10
-            }
+            })
         );
     }
 
@@ -1456,17 +1893,10 @@ mod tests {
         );
         let catalogue = Catalogue::of(text, "http://archive", None).expect("read back");
         let a = catalogue.entry("a", "1", "all").expect("named");
-        assert!(
-            a.pre_depends.is_empty()
-                && a.depends.is_empty()
-                && a.provides.is_empty()
-                && a.priority.is_empty()
-                && a.source.is_none()
-                && a.built_using.is_empty()
-                && a.static_built_using.is_empty(),
-            "{a:?}"
-        );
+        assert!(a.provides.is_empty() && a.priority.is_empty(), "{a:?}");
+        assert_eq!(a.relationships(), Ok(&super::Relationships::default()));
         let b = catalogue.entry("b", "2", "all").expect("named");
+        let b = b.relationships().expect("its relationships read");
         let depends: Vec<String> = b.depends.iter().map(ToString::to_string).collect();
         assert_eq!(depends, ["a"]);
         // A carriage return the index's field holds, which no column can.

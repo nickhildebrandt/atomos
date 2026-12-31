@@ -201,7 +201,7 @@ pub(in crate::build) mod fixtures {
     /// What the steps of `plan` would install from `catalogue`, as the build
     /// asks the resolver once for every refusal.
     pub(in crate::build) fn planned(plan: &Plan, catalogue: &Catalogue) -> Vec<(Chosen, usize)> {
-        crate::supply::planned(plan, (catalogue, &Universe::of(catalogue)))
+        crate::supply::planned(plan, (catalogue, &Universe::of(catalogue))).expect("read")
     }
 }
 
@@ -695,7 +695,7 @@ mod allowances {
             ],
         };
         let progress = Allowing::default();
-        super::super::allowed(&plan, (&catalogue, &root), &progress, 10);
+        super::super::allowed(&plan, (&catalogue, &root), &progress, 10).expect("read");
         let unpacking = |installed| {
             crate::watchdog::allowance(crate::index::Weight {
                 packages: 1,
@@ -747,7 +747,8 @@ mod allowances {
             ],
         };
         let weights =
-            super::super::allowed(&plan, (&catalogue, &laying), &crate::progress::Silent, 0);
+            super::super::allowed(&plan, (&catalogue, &laying), &crate::progress::Silent, 0)
+                .expect("read");
         super::super::grown(&mut plan, &weights);
         let page = u64::try_from(atomos_syscall_process::memory::page_size().expect("a page size"))
             .expect("a page size");
@@ -1353,4 +1354,34 @@ fn an_image_s_action_after_another_machine_failed_is_said_not_started() {
         "{}",
         atomos_error::said(&*stopped)
     );
+}
+
+/// Verifies: REQ-BUILD-787. Technique: a planted fault -- a kept table
+/// whose required package's `Depends` does not read. Oracle: the root the
+/// build lays is refused, naming the table, where any other refusal of the
+/// resolver's is left to the step that lays it.
+#[test]
+fn a_root_whose_kept_relationships_do_not_read_refuses_the_build() {
+    let catalogue = crate::index::Catalogue::of(
+        "base\t1\tamd64\t00\tbase.deb\t1\t1\t\tb (>= )\t\tyes\trequired\t\t\t\n",
+        "http://archive/debian",
+        Some(crate::index::Component::Main),
+    )
+    .expect("a kept table");
+    let refused = super::root_names(crate::resolve::Universe::of(&catalogue));
+    let table = |unread: &crate::index::Unread| unread.table == "http://archive/debian";
+    assert!(
+        matches!(&refused, Err(super::Error::Unread(unread)) if table(unread)),
+        "{refused:?}"
+    );
+    // A root the resolver cannot lay otherwise -- a dependency no index
+    // names -- is the step's to refuse.
+    let catalogue = crate::index::Catalogue::of(
+        "base\t1\tamd64\t00\tbase.deb\t1\t1\t\tnowhere\t\tyes\trequired\t\t\t\n",
+        "http://archive/debian",
+        Some(crate::index::Component::Main),
+    )
+    .expect("a kept table");
+    let left = super::root_names(crate::resolve::Universe::of(&catalogue));
+    assert!(matches!(&left, Ok(names) if names.is_empty()), "{left:?}");
 }
