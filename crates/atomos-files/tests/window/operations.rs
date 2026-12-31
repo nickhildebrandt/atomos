@@ -17,7 +17,7 @@ use std::rc::Rc;
 
 use adw::prelude::*;
 use atomos_activation::{self as activation, Request};
-use atomos_desktop_kit::operations::{Operations, Scope};
+use atomos_desktop_kit::operations::{Operation, Operations, Scope};
 use atomos_desktop_testkit::activation::{App, tokens};
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::wait::waited;
@@ -126,6 +126,10 @@ pub(crate) fn operation_tests() -> Vec<Test> {
         Test::new(
             "operations_draw_the_work_running_at_the_sidebar_s_bottom",
             work_drawn,
+        ),
+        Test::new(
+            "operations_of_an_earlier_test_leave_before_a_picture_s_window_is_made",
+            unoccupied_pictures,
         ),
     ]
 }
@@ -1898,7 +1902,7 @@ fn stem() {
 fn no_app_drawn() {
     let project = AtHome::project();
     let folder = project.path().to_path_buf();
-    let window = pictured_at(Location::Folder(folder.clone()));
+    let window = pictured_at(Location::Folder(folder.clone()), |_| ());
     chosen(&window, &["data.bin"]);
     act(&window, "win.open", None);
     toasted(&window, "There is no app installed for");
@@ -1920,7 +1924,7 @@ fn no_app_drawn() {
 fn rename_drawn() {
     let project = AtHome::project();
     let folder = project.path().to_path_buf();
-    let window = pictured_at(Location::Folder(folder.clone()));
+    let window = pictured_at(Location::Folder(folder.clone()), |_| ());
     chosen(&window, &["notes.txt"]);
     act(&window, "win.rename", None);
     let (shown, entry, _) = name_dialog(&window);
@@ -1935,7 +1939,7 @@ fn rename_drawn() {
 fn undo_drawn() {
     let project = AtHome::project();
     let folder = project.path().to_path_buf();
-    let window = pictured_at(Location::Folder(folder.clone()));
+    let window = pictured_at(Location::Folder(folder.clone()), |_| ());
     pasted(
         &window,
         &["notes.txt"],
@@ -1959,7 +1963,7 @@ fn undo_drawn() {
 fn work_drawn() {
     let project = AtHome::project();
     let folder = project.path().to_path_buf();
-    let window = pictured_at(Location::Folder(folder.clone()));
+    let window = pictured_at(Location::Folder(folder.clone()), |_| ());
     let operations = operations();
     let titles = [
         (
@@ -1987,5 +1991,27 @@ fn work_drawn() {
     }
     // Ended work stays listed a while: gone before the next test's window.
     until("the work is gone", || operations.model().n_items() == 0);
+    window.destroy();
+}
+
+/// A window a test draws is made only once the indicator has let go of the
+/// work an earlier test left: here view work still running as the window is
+/// asked for, which ends as the main context next runs and then lingers.
+fn unoccupied_pictures() {
+    let operations = operations();
+    let shown = operations.model();
+    let left = operations.start("Work an earlier test left running", Scope::View);
+    until("the indicator shows the work left running", || {
+        shown.iter::<Operation>().flatten().any(|work| work == left)
+    });
+    glib::idle_add_local_once(move || left.finish());
+    let folder = scratch("unoccupied-");
+    let window = pictured_at(Location::Folder(folder.path().to_path_buf()), |_| {
+        assert_eq!(
+            shown.n_items(),
+            0,
+            "a picture's window is made while the indicator shows an earlier test's work"
+        );
+    });
     window.destroy();
 }

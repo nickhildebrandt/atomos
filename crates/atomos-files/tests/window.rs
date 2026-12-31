@@ -22,6 +22,7 @@ use std::time::SystemTime;
 
 use adw::prelude::*;
 use atomos_desktop_kit::menu;
+use atomos_desktop_kit::operations::Operations;
 use atomos_desktop_testkit::harness::Harness;
 use atomos_desktop_testkit::wait::{drained, until};
 use atomos_desktop_testkit::{accessibility, picture};
@@ -214,20 +215,67 @@ fn fresh_settings() -> gio::Settings {
 /// A window of Files at `place`, presented and drawn, its settings fresh;
 /// `prepared` changes them first.
 fn window_at(place: Location, prepared: impl FnOnce(&gio::Settings)) -> Window {
+    window_over(&machine(), place, prepared)
+}
+
+/// A window of Files at `place` that reads `machine`, presented and drawn,
+/// its settings fresh; `prepared` changes them first.
+fn window_over(
+    machine: &Machine,
+    place: Location,
+    prepared: impl FnOnce(&gio::Settings),
+) -> Window {
     let application = registered();
     let settings = fresh_settings();
     prepared(&settings);
-    let window = Window::new(&application, &settings, &history(), &machine(), place);
+    let window = Window::new(&application, &settings, &history(), machine, place);
     picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
     loaded(&window);
     window
 }
 
+/// Runs the main context until the application's operations indicator is
+/// empty, so that no earlier test's operation is in a picture: neither
+/// one that ended, which the indicator keeps for
+/// [`LINGER`](atomos_desktop_kit::operations::LINGER), nor one that still
+/// runs, which [`atomos_desktop_testkit::operations::settled`] leaves
+/// shown on purpose. Measured with the window program starved as the
+/// flakes stage's row 7 starves it: a picture that waited for neither drew
+/// an earlier test's ended work at the sidebar's bottom (2026-12-30, 48 of
+/// 208 runs); at the 14,976 windows made for pictures in 208 runs, ended
+/// work was shown 26 times and running work never (2026-12-31). The wait
+/// for running work is the base's own, kept as a precaution.
+fn unoccupied() {
+    let shown = Operations::of(&registered())
+        .unwrap_or_else(|| panic!("no operations"))
+        .model();
+    until(
+        "the operations of an earlier test leave the indicator",
+        || shown.n_items() == 0,
+    );
+}
+
 /// A window of Files at `place`, laid out for its picture: the sidebar
-/// shown, every other setting its default.
-fn pictured_at(place: Location) -> Window {
-    window_at(place, |chosen| {
+/// shown, every other setting its default where `prepared` does not
+/// change it, and no earlier test's operation in it ([`pictured_over`]).
+fn pictured_at(place: Location, prepared: impl FnOnce(&gio::Settings)) -> Window {
+    pictured_over(&machine(), place, prepared)
+}
+
+/// A window of Files at `place` that reads `machine`, laid out for its
+/// picture: the sidebar shown, every other setting its default where
+/// `prepared` does not change it. It is made only once the indicator shows
+/// no earlier test's operation ([`unoccupied`]); every window a test draws
+/// is made here.
+fn pictured_over(
+    machine: &Machine,
+    place: Location,
+    prepared: impl FnOnce(&gio::Settings),
+) -> Window {
+    unoccupied();
+    window_over(machine, place, |chosen| {
         let _ = chosen.set_boolean(settings::keys::SIDEBAR, true);
+        prepared(chosen);
     })
 }
 
