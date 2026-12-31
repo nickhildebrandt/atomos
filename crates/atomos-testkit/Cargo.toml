@@ -280,9 +280,6 @@ atomos-network-manager = { workspace = true }
 atomos-network-plan = { workspace = true }
 # Fetching from the archive, and a package held to its hash.
 atomos-oci = { workspace = true }
-# The test daemon's command line's tree, which the guest's start of it is
-# read by (D-20261223-0659-4).
-atomos-testd = { workspace = true }
 
 [features]
 # The parts the acceptance tests boot come from Debian's archive the first

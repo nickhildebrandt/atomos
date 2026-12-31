@@ -526,4 +526,18 @@ mod tests {
         };
         assert_eq!(role(&none), None);
     }
+
+    /// Verifies: REQ-ARG-17. Technique: partition -- every start of the service
+    /// another crate's tests hold (the claims' status and the boot's wait),
+    /// each crate's golden read where it lies. Oracle: specification (the
+    /// tree).
+    #[test]
+    fn every_start_another_crate_holds_is_read_by_the_tree() {
+        let held = atomos_testkit::command_line::unread_held(
+            &COMMAND_LINE,
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")),
+        );
+        assert_eq!(held.unread, Vec::<String>::new());
+        assert_eq!(held.places, ["atomos-config/status", "atomos-config/wait"]);
+    }
 }

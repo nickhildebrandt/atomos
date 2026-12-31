@@ -2946,12 +2946,10 @@ fn every_page_of_the_manual_with_steps_for_stage_3_is_followed_as_written() {
     every_page_followed();
 }
 
-/// What atomos-testd's tree reads `words` as -- the daemon's path, then its
-/// own words, as a unit, a script or a test's argv starts it: the commands
-/// named under its root, then the last one's operands (REQ-ARG-17). A
-/// test's: it fails where the first word is not the daemon's path or the
-/// tree refuses the rest, saying why.
-fn testd_reads(words: &[impl AsRef<str>]) -> (Vec<&'static str>, Vec<String>) {
+/// atomos-testd's own words of `words` -- the daemon's path, then its own,
+/// as a unit, a script or a test's argv starts it. A test's: it fails
+/// where the first word is not the daemon's path.
+fn testd_words(words: &[impl AsRef<str>]) -> Vec<String> {
     let (first, own) = words
         .split_first()
         .expect("the daemon's path and its words");
@@ -2960,21 +2958,18 @@ fn testd_reads(words: &[impl AsRef<str>]) -> (Vec<&'static str>, Vec<String>) {
         atomos_config::expectations::reading::TESTD,
         "the daemon's path"
     );
-    let own: Vec<&str> = own.iter().map(AsRef::as_ref).collect();
-    let invocation =
-        atomos_testkit::command_line::started(&atomos_testd::command_line::COMMAND_LINE, &own)
-            .unwrap_or_else(|why| panic!("{why}"));
-    (
-        invocation
-            .path
-            .iter()
-            .skip(1)
-            .map(|command| command.name)
-            .collect(),
-        invocation
-            .operands
-            .iter()
-            .map(|word| word.to_string_lossy().into_owned())
-            .collect(),
-    )
+    own.iter().map(|word| word.as_ref().to_owned()).collect()
+}
+
+/// `starts`, atomos-testd's own words of each, held to this crate's golden
+/// of `place` for the daemon's own tests to read by its tree (REQ-ARG-17,
+/// `atomos_testkit::command_line::held_starts`): this crate links no
+/// program's library (C-DEPS-3).
+fn held_by_testd(place: &str, starts: &[Vec<String>]) {
+    atomos_testkit::command_line::held_starts(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")),
+        atomos_programs::TESTD.name,
+        place,
+        starts,
+    );
 }

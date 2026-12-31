@@ -972,33 +972,34 @@ fn lower_layers_serve(takes: Takes) -> Expectation {
 #[cfg(test)]
 mod tests {
     use super::super::Check;
-    use crate::expectations::reading::tests::daemon_reads_in;
+    use crate::expectations::reading::tests::{daemon_words_in, held_by_the_daemon};
 
     /// Verifies: REQ-ARG-17. Technique: partition -- the claim's own read
     /// of the kernel's lines, and the prelude's reads of the journal every
-    /// claim of the layers runs. Oracle: specification (atomos-testd's
-    /// tree, `atomos_testd::command_line::COMMAND_LINE`).
+    /// claim of the layers runs. Oracle: specification (the words the claim
+    /// writes; atomos-testd's own tests read the golden by its tree).
     #[test]
-    fn the_journal_is_read_as_the_daemon_s_tree_reads_it() {
+    fn the_journal_is_read_as_held_for_the_daemon_s_tree() {
         let Check::CommandSucceeds { argv } = super::tasks_from_the_start().check else {
             panic!("a command's check");
         };
         let read: Vec<_> = argv
             .iter()
-            .flat_map(|word| daemon_reads_in(word, &[]))
+            .flat_map(|word| daemon_words_in(word, &[]))
             .collect();
-        let kernel = (
-            vec!["read-journal"],
-            ["-k", "-b", "-o", "cat", "--no-pager"]
-                .map(str::to_owned)
-                .to_vec(),
-        );
-        assert!(read.contains(&kernel), "the kernel's lines among {read:?}");
+        let kernel = ["read-journal", "--", "-k", "-b", "-o", "cat", "--no-pager"];
         assert!(
-            read.iter()
-                .any(|(commands, operands)| commands == &["read-journal"]
-                    && operands.first().map(String::as_str) == Some("--no-pager")),
+            read.iter().any(|words| words == &kernel),
+            "the kernel's lines among {read:?}"
+        );
+        assert!(
+            read.iter().any(|words| words.starts_with(&[
+                "read-journal".to_owned(),
+                "--".to_owned(),
+                "--no-pager".to_owned()
+            ])),
             "the prelude's read of a unit's end among {read:?}"
         );
+        held_by_the_daemon("layers", &read);
     }
 }

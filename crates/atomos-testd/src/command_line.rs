@@ -1592,4 +1592,35 @@ mod tests {
         );
         assert!(Hexadecimal::from_argument(OsStr::new("0")).is_err());
     }
+
+    /// Verifies: REQ-ARG-17. Technique: partition -- every start of the daemon
+    /// another crate's tests hold (a claim's script, a test image's unit, a
+    /// QEMU test's guest), each crate's golden read where it lies. Oracle:
+    /// specification (the tree).
+    #[test]
+    fn every_start_another_crate_holds_is_read_by_the_tree() {
+        let held = atomos_testkit::command_line::unread_held(
+            &COMMAND_LINE,
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")),
+        );
+        assert_eq!(held.unread, Vec::<String>::new());
+        assert_eq!(
+            held.places,
+            [
+                "atomos-cli/read-cost",
+                "atomos-cli/scanners",
+                "atomos-cli/service-manager",
+                "atomos-cli/signer",
+                "atomos-config/attackers",
+                "atomos-config/certificate",
+                "atomos-config/confinement",
+                "atomos-config/dhcp-breaker",
+                "atomos-config/journal",
+                "atomos-config/layers",
+                "atomos-test-image/air",
+                "atomos-test-image/verify",
+                "atomos-testkit/ppp"
+            ]
+        );
+    }
 }

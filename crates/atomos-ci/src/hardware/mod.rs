@@ -1301,6 +1301,20 @@ pub(super) fn started_with(asked: &[&str], numbers: &Numbers) -> Vec<String> {
         .collect()
 }
 
+/// `starts`, the words of each the harness's program is started with,
+/// held to this crate's golden of `place` for the harness's own tests to
+/// read by its tree (REQ-ARG-17, `atomos_testkit::command_line::held_starts`):
+/// this crate links no program's library (C-DEPS-3).
+#[cfg(test)]
+fn held_by_the_harness(place: &str, starts: &[Vec<String>]) {
+    atomos_testkit::command_line::held_starts(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")),
+        atomos_programs::HARDWARE_HARNESS.name,
+        place,
+        starts,
+    );
+}
+
 /// The harness's program asked `asked` -- a claim, or `capture` and its
 /// topic -- of `remote` with `numbers`, its unit and files named for
 /// `label`: the trend's row.
@@ -2272,11 +2286,11 @@ mod tests {
     /// Verifies: REQ-ARG-17. Technique: partition -- every claim the
     /// controller asks, the rollback's trial among them, plain and, for the
     /// claims that open an app, with each app, and the gestures' script.
-    /// Oracle: specification (the harness's tree reads each start line as
-    /// the command meant).
+    /// Oracle: specification (the words the controller writes; the
+    /// harness's own tests read the golden by its tree).
     #[test]
-    fn every_start_line_of_the_harness_is_read_by_its_tree() {
-        let tree = &atomos_hardware_harness::command_line::COMMAND_LINE;
+    fn every_start_line_of_the_harness_is_held_for_its_tree() {
+        let mut starts = Vec::new();
         let apps = |claim: &str| {
             let mut each = vec![None];
             if super::AT_ONCE.contains(&claim) {
@@ -2290,26 +2304,17 @@ mod tests {
                     app,
                     ..Numbers::default()
                 };
-                let words = super::started_with(&[claim], &numbers);
-                let invocation = atomos_testkit::command_line::started(tree, &words)
-                    .unwrap_or_else(|why| panic!("{why}"));
-                assert_eq!(invocation.command().name, claim, "{words:?}");
-                assert_eq!(invocation.given.len() * 2, numbers.options().len());
+                starts.push(super::started_with(&[claim], &numbers));
             }
         }
-        let script = super::started_with(
+        starts.push(super::started_with(
             &["script"],
             &Numbers {
                 seconds: Some(60),
                 ..Numbers::default()
             },
-        );
-        let invocation = atomos_testkit::command_line::started(tree, &script)
-            .unwrap_or_else(|why| panic!("{why}"));
-        assert!(std::ptr::eq(
-            invocation.command(),
-            &raw const atomos_hardware_harness::command_line::SCRIPT
         ));
+        super::held_by_the_harness("claims", &starts);
     }
 
     #[test]

@@ -8,7 +8,7 @@
 # its tests' dependencies, the release -- every program of release-set.tsv
 # beside this file, built in one cargo invocation -- and each program whose
 # build works out a cache epoch.
-inputs	88b1250b670047bc
+inputs	f1c99bccaca228be
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -744,6 +744,7 @@ workspace-tests	atomos-console 0.1.0	-
 workspace-tests	atomos-console-host 0.1.0	-
 workspace-tests	atomos-console-model 0.1.0	-
 workspace-tests	atomos-cryptography 0.1.0	audit,tpm
+workspace-tests	atomos-cryptography 0.1.0	tpm
 workspace-tests	atomos-cyclonedx 0.1.0	-
 workspace-tests	atomos-cyclonedx-form 0.1.0	-
 workspace-tests	atomos-database-terms 0.1.0	-
@@ -1075,7 +1076,7 @@ workspace-tests	downcast-rs 1.2.1	default,std
 workspace-tests	downcast-rs 2.0.2	-
 workspace-tests	dsl_auto_type 0.3.0	-
 workspace-tests	ego-tree 0.11.1	-
-workspace-tests	either 1.19.0	default,std,use_std
+workspace-tests	either 1.19.0	default,std
 workspace-tests	either 1.19.0	std,use_std
 workspace-tests	elasticlunr-rs 3.1.0	-
 workspace-tests	enumflags2 0.7.12	-
@@ -1139,7 +1140,6 @@ workspace-tests	guillotiere 0.7.0	-
 workspace-tests	half 2.7.1	-
 workspace-tests	handlebars 6.4.4	default
 workspace-tests	harfrust 0.16.2	default,std
-workspace-tests	hashbrown 0.17.2	-
 workspace-tests	hashbrown 0.17.2	default-hasher
 workspace-tests	heck 0.5.0	-
 workspace-tests	hex 0.4.3	alloc,default,std
@@ -1266,6 +1266,7 @@ workspace-tests	simd-adler32 0.3.10	const-generics,default,std
 workspace-tests	siphasher 1.0.5	default,std
 workspace-tests	skrifa 0.50.0	agl,std,type1
 workspace-tests	slab 0.4.12	default,std
+workspace-tests	smallvec 1.16.7	const_generics,const_new,union
 workspace-tests	smallvec 1.16.7	const_generics,const_new,union,write
 workspace-tests	sourceview5 0.11.3	default,gtk_v4_6,v5_10,v5_12,v5_16,v5_2,v5_4,v5_6
 workspace-tests	sourceview5-sys 0.11.3	v5_10,v5_12,v5_16,v5_2,v5_4,v5_6

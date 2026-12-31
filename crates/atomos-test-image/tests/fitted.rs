@@ -1322,17 +1322,16 @@ fn aired_layer(aired: &'static [Aired<'static>]) -> Vec<u8> {
 }
 
 /// What the test daemon's unit, `said`, a test image lays, starts it as:
-/// `verify` on its claims, its words as the daemon's tree reads them; and a
+/// `verify` on its claims, its words held for the daemon's tree; and a
 /// oneshot whose ordered stop is no failure.
 fn the_daemon_s_unit_starts_it_on_its_claims(said: &str) {
+    let started = daemon_started(said);
     assert_eq!(
-        daemon_started(said),
-        [(
-            vec!["verify"],
-            vec!["/usr/lib/atomos/expectations".to_owned()]
-        )],
+        started,
+        [["verify", "/usr/lib/atomos/expectations"]],
         "the daemon's unit starts it on its claims"
     );
+    held_by_testd("verify", &started);
     // A oneshot counts its end by SIGTERM a failure unless told
     // (systemd.service(5), SuccessExitStatus=): an ordered stop of the
     // daemon -- a reboot a test asks for -- is told as no failure, and so
@@ -1346,11 +1345,10 @@ fn the_daemon_s_unit_starts_it_on_its_claims(said: &str) {
     );
 }
 
-/// What the test daemon's tree reads each of `unit`'s `ExecStart=` lines
-/// as, the words systemd hands the daemon (D-20261223-0659-4): the commands
-/// named under its root, then the last one's operands. A test's: it fails
-/// where a line starts another program, or the tree refuses its words.
-fn daemon_started(unit: &str) -> Vec<(Vec<&'static str>, Vec<String>)> {
+/// The test daemon's own words of each of `unit`'s `ExecStart=` lines, the
+/// words systemd hands the daemon (D-20261223-0659-4). A test's: it fails
+/// where a line starts another program.
+fn daemon_started(unit: &str) -> Vec<Vec<String>> {
     atomos_testkit::command_line::unit_commands(unit, "ExecStart")
         .unwrap_or_else(|why| panic!("{why}"))
         .into_iter()
@@ -1360,26 +1358,22 @@ fn daemon_started(unit: &str) -> Vec<(Vec<&'static str>, Vec<String>)> {
                 Some("/usr/lib/atomos/atomos-testd"),
                 "{unit}"
             );
-            let invocation = atomos_testkit::command_line::started(
-                &atomos_testd::command_line::COMMAND_LINE,
-                &words[1..],
-            )
-            .unwrap_or_else(|why| panic!("{why}"));
-            (
-                invocation
-                    .path
-                    .iter()
-                    .skip(1)
-                    .map(|command| command.name)
-                    .collect(),
-                invocation
-                    .operands
-                    .iter()
-                    .map(|word| word.to_string_lossy().into_owned())
-                    .collect(),
-            )
+            words[1..].to_vec()
         })
         .collect()
+}
+
+/// `starts`, the test daemon's own words of each, held to this crate's
+/// golden of `place` for the daemon's own tests to read by its tree
+/// (REQ-ARG-17, `atomos_testkit::command_line::held_starts`): this crate
+/// links no program's library (C-DEPS-3).
+fn held_by_testd(place: &str, starts: &[Vec<String>]) {
+    atomos_testkit::command_line::held_starts(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")),
+        "atomos-testd",
+        place,
+        starts,
+    );
 }
 
 /// The file at `path` of the test's archive whose entries are `entries`.
@@ -1616,11 +1610,9 @@ fn the_access_points_are_listed_for_root_alone_and_stood_up_before_networkmanage
         }
     }
     let unit = laid_at(&entries, "/etc/systemd/system/atomos-test-radios.service");
-    assert_eq!(
-        daemon_started(&unit),
-        [(vec!["air"], vec!["/usr/lib/atomos/test-radios".to_owned()])],
-        "{unit}"
-    );
+    let started = daemon_started(&unit);
+    assert_eq!(started, [["air", "/usr/lib/atomos/test-radios"]], "{unit}");
+    held_by_testd("air", &started);
     assert!(unit.contains("Before=NetworkManager.service"), "{unit}");
     assert!(
         entries.iter().any(|(name, _)| name

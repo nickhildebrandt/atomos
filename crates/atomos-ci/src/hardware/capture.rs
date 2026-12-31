@@ -576,11 +576,11 @@ mod tests {
 
     /// Verifies: REQ-ARG-17. Technique: partition -- every topic with
     /// every number it takes, as `captured` starts the harness. Oracle:
-    /// specification (the harness's tree reads each start line as a
-    /// capture of its topic).
+    /// specification (the words `captured` writes; the harness's own tests
+    /// read the golden by its tree, each a capture of its topic).
     #[test]
-    fn every_capture_s_start_line_is_read_by_the_harness_s_tree() {
-        let tree = &atomos_hardware_harness::command_line::COMMAND_LINE;
+    fn every_capture_s_start_line_is_held_for_the_harness_s_tree() {
+        let mut starts = Vec::new();
         for topic in TOPICS {
             let numbers = Numbers {
                 cycles: super::takes(topic, "--cycles").then_some(2),
@@ -588,16 +588,9 @@ mod tests {
                 samples: super::takes(topic, "--samples").then_some(300),
                 ..Numbers::default()
             };
-            let words = crate::hardware::started_with(&["capture", topic], &numbers);
-            let invocation = atomos_testkit::command_line::started(tree, &words)
-                .unwrap_or_else(|why| panic!("{why}"));
-            assert!(std::ptr::eq(
-                invocation.path[1],
-                &raw const atomos_hardware_harness::command_line::CAPTURE
-            ));
-            assert_eq!(invocation.command().name, topic, "{words:?}");
-            assert_eq!(invocation.given.len() * 2, numbers.options().len());
+            starts.push(crate::hardware::started_with(&["capture", topic], &numbers));
         }
+        crate::hardware::held_by_the_harness("capture", &starts);
     }
 
     #[test]

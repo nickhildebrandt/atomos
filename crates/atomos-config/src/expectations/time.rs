@@ -525,14 +525,12 @@ fn routers_asked_first(config: &Config) -> Vec<Expectation> {
 
 #[cfg(test)]
 mod tests {
-    use atomos_time::command_line::{COMMAND_LINE, STATUS};
-
     /// Verifies: REQ-ARG-17. Technique: partition (the one command line
-    /// the claims run the service with). Oracle: specification (the time
-    /// service's tree, `atomos_time::command_line::COMMAND_LINE`, reads it
-    /// as its `status`).
+    /// the claims run the service with). Oracle: specification (the words
+    /// the claims write; atomos-time's own tests read the golden by its
+    /// tree as its `status`).
     #[test]
-    fn the_status_the_claims_ask_is_read_by_the_time_service_s_tree() {
+    fn the_status_the_claims_ask_is_held_for_the_time_service_s_tree() {
         let script = super::status();
         let (line, _) = script
             .split_once("$(")
@@ -540,11 +538,15 @@ mod tests {
             .unwrap_or_else(|| panic!("no command in {script}"));
         let words: Vec<&str> = line.split(' ').collect();
         assert_eq!(words.first(), Some(&super::PROGRAM), "{script}");
-        let invocation = atomos_testkit::command_line::started(&COMMAND_LINE, &words[1..])
-            .unwrap_or_else(|why| panic!("{why}"));
-        assert!(
-            std::ptr::eq(invocation.command(), &raw const STATUS),
-            "{script}"
+        assert_eq!(words.get(1), Some(&"status"), "{script}");
+        atomos_testkit::command_line::held_starts(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")),
+            atomos_programs::TIME.name,
+            "status",
+            &[words[1..]
+                .iter()
+                .map(|word| (*word).to_owned())
+                .collect::<Vec<String>>()],
         );
     }
 }

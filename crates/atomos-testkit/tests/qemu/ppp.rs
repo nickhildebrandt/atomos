@@ -86,23 +86,27 @@ fn refused(errno: Errno) -> String {
 }
 
 /// Verifies: REQ-ARG-17. Technique: partition -- the guest's one start of the daemon.
-/// Oracle: specification (atomos-testd's tree, `atomos_testd::command_line::COMMAND_LINE`).
+/// Oracle: specification (the guest's words; atomos-testd's own tests read the golden by its
+/// tree).
 #[test]
-fn the_guest_starts_the_daemon_as_its_tree_reads_it() {
+fn the_guest_starts_the_daemon_as_held_for_its_tree() {
     let line = PPP_GUEST
         .lines()
         .find_map(|line| line.strip_prefix("/usr/bin/atomos-testd "))
         .expect("the guest starts the daemon");
-    let words: Vec<&str> = line
+    let words: Vec<String> = line
         .split_once(" > ")
         .map_or(line, |(command, _)| command)
         .split(' ')
+        .map(str::to_owned)
         .collect();
-    let invocation =
-        atomos_testkit::command_line::started(&atomos_testd::command_line::COMMAND_LINE, &words)
-            .expect("the tree reads the guest's words");
-    assert_eq!(invocation.command().name, "attach-ppp");
-    assert_eq!(invocation.operands, ["lo"]);
+    assert_eq!(words, ["attach-ppp", "lo"]);
+    atomos_testkit::command_line::held_starts(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")),
+        atomos_programs::TESTD.name,
+        "ppp",
+        &[words],
+    );
 }
 
 /// Verifies: REQ-SYSCALL-4. Technique: scenario, partition. Oracle: observation.

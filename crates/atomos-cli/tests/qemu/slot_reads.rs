@@ -552,10 +552,11 @@ fn the_system_read_from_its_slot_costs_what_its_packing_makes_it() {
 
 /// Verifies: REQ-ARG-17. Technique: partition -- no program told, and two
 /// with their arguments after a comma, one an option's word. Oracle:
-/// specification (atomos-testd's tree,
-/// `atomos_testd::command_line::COMMAND_LINE`).
+/// specification (the words the measurement writes; atomos-testd's own
+/// tests read the golden by its tree).
 #[test]
-fn the_measurement_starts_the_daemon_as_its_tree_reads_it() {
+fn the_measurement_starts_the_daemon_as_held_for_its_tree() {
+    let mut starts = Vec::new();
     for programs in ["", "/usr/bin/true /usr/bin/env,--help"] {
         let told = Told {
             reference: Reference::Gateway,
@@ -567,16 +568,16 @@ fn the_measurement_starts_the_daemon_as_its_tree_reads_it() {
             reads: 2048,
         };
         let mut operands = vec![
+            "read-cost".to_owned(),
             "/usr".to_owned(),
             "2048".to_owned(),
             SEED.to_string(),
             "/dev/console".to_owned(),
         ];
         operands.extend(programs.split_whitespace().map(str::to_owned));
-        assert_eq!(
-            crate::testd_reads(&told.command()),
-            (vec!["read-cost"], operands),
-            "{programs}"
-        );
+        let own = crate::testd_words(&told.command());
+        assert_eq!(own, operands, "{programs}");
+        starts.push(own);
     }
+    crate::held_by_testd("read-cost", &starts);
 }

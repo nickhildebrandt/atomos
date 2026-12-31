@@ -238,44 +238,27 @@ pub(crate) mod tests {
         );
     }
 
-    /// What the test daemon's tree reads `words` as -- words that name the
-    /// daemon's path, then the daemon's own -- as the daemon reads them: the
-    /// commands named under its root, then the last one's operands. A
-    /// test's: it fails where the tree refuses them, saying why.
-    pub(crate) fn daemon_reads(words: &[impl AsRef<str>]) -> (Vec<&'static str>, Vec<String>) {
+    /// The daemon's own words of `words` -- words that name the daemon's
+    /// path, then its own --: those after its path. A test's: it fails
+    /// where no word is the daemon's path.
+    pub(crate) fn daemon_words(words: &[impl AsRef<str>]) -> Vec<String> {
         let at = words
             .iter()
             .position(|word| word.as_ref() == super::TESTD)
             .unwrap_or_else(|| panic!("no {} among the words", super::TESTD));
-        let own: Vec<&str> = words[at + 1..].iter().map(AsRef::as_ref).collect();
-        let invocation =
-            atomos_testkit::command_line::started(&atomos_testd::command_line::COMMAND_LINE, &own)
-                .unwrap_or_else(|why| panic!("{why}"));
-        (
-            invocation
-                .path
-                .iter()
-                .skip(1)
-                .map(|command| command.name)
-                .collect(),
-            invocation
-                .operands
-                .iter()
-                .map(|word| word.to_string_lossy().into_owned())
-                .collect(),
-        )
+        words[at + 1..]
+            .iter()
+            .map(|word| word.as_ref().to_owned())
+            .collect()
     }
 
-    /// Each command of `script`'s that starts the daemon, read by its tree
-    /// as [`daemon_reads`] reads one: from the daemon's path to the end of
+    /// The daemon's own words of each command of `script`'s that starts it,
+    /// as [`daemon_words`] gives one: from the daemon's path to the end of
     /// the command -- a `;`, `&`, `|`, `)`, closing quote or line's end --
     /// split at spaces, each of `given`'s shell words replaced by the value
     /// the shell would give it. A script's daemon commands here quote no
     /// word they give it.
-    pub(crate) fn daemon_reads_in(
-        script: &str,
-        given: &[(&str, &str)],
-    ) -> Vec<(Vec<&'static str>, Vec<String>)> {
+    pub(crate) fn daemon_words_in(script: &str, given: &[(&str, &str)]) -> Vec<Vec<String>> {
         script
             .match_indices(super::TESTD)
             .map(|(at, _)| {
@@ -291,53 +274,51 @@ pub(crate) mod tests {
                         })
                     })
                     .collect();
-                daemon_reads(&words)
+                daemon_words(&words)
             })
             .collect()
     }
 
-    /// The command a script's journal command starts the daemon with, as
-    /// the shell splits its words -- quoted alike by systemd and `sh` here
-    /// -- read by the daemon's tree.
-    fn reached(script: &str) -> (Vec<&'static str>, Vec<String>) {
+    /// `starts`, the daemon's own words of each, held to this crate's
+    /// golden of `place` for the daemon's own tests to read by its tree
+    /// (`atomos_testkit::command_line::held_starts`, REQ-ARG-17): this
+    /// crate links no program's library (C-DEPS-3).
+    pub(crate) fn held_by_the_daemon(place: &str, starts: &[Vec<String>]) {
+        atomos_testkit::command_line::held_starts(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")),
+            atomos_programs::TESTD.name,
+            place,
+            starts,
+        );
+    }
+
+    /// The daemon's own words of a script's journal command, as the shell
+    /// splits them -- quoted alike by systemd and `sh` here.
+    fn reached(script: &str) -> Vec<String> {
         let commands = atomos_testkit::command_line::unit_command(script)
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let [(_, words)] = commands.as_slice() else {
             panic!("{script} is not one command: {commands:?}");
         };
-        daemon_reads(words)
+        daemon_words(words)
     }
 
     /// Verifies: REQ-ARG-17. Technique: partition -- each producer, with
-    /// journalctl's words that begin with `-`. Oracle: specification
-    /// (atomos-testd's tree, `atomos_testd::command_line::COMMAND_LINE`).
+    /// journalctl's words that begin with `-`. Oracle: specification (the
+    /// words the producers write; atomos-testd's own tests read the golden
+    /// by its tree).
     #[test]
-    fn each_command_a_script_reads_the_journal_by_is_read_by_the_daemon_s_tree() {
+    fn each_command_a_script_reads_the_journal_by_is_held_for_the_daemon_s_tree() {
         let quoted = super::super::quoted("rpz: applied");
-        let arguments = ["--boot".to_owned(), "--unit=unbound.service".to_owned()];
-        for (script, command, operands) in [
-            (
-                super::says("--boot --unit=unbound.service", &[&quoted], 30),
-                "journal-says",
-                &arguments[..],
-            ),
-            (
-                super::says_line("--boot --unit=unbound.service", "kept", 0),
-                "journal-says",
-                &arguments[..],
-            ),
-            (
-                super::read("--boot --unit=unbound.service"),
-                "read-journal",
-                &arguments[..],
-            ),
-            (super::cursor(), "journal-cursor", &[][..]),
-        ] {
-            assert_eq!(
-                reached(&script),
-                (vec![command], operands.to_vec()),
-                "{script}"
-            );
-        }
+        let starts: Vec<Vec<String>> = [
+            super::says("--boot --unit=unbound.service", &[&quoted], 30),
+            super::says_line("--boot --unit=unbound.service", "kept", 0),
+            super::read("--boot --unit=unbound.service"),
+            super::cursor(),
+        ]
+        .iter()
+        .map(|script| reached(script))
+        .collect();
+        held_by_the_daemon("journal", &starts);
     }
 }

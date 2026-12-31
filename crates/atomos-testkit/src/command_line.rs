@@ -17,6 +17,10 @@
 //!   golden copies lie ([`shipped`]) and held to the program's tree by the
 //!   program's own tests ([`unread_shipped`]), so that no other crate links
 //!   a program's library to read its start lines (C-DEPS-3);
+//! - every start of a program another crate's tests make -- a claim's
+//!   script, a test image's unit, a controller's start -- held to that
+//!   crate's golden ([`held_starts`]) and read by the program's tree in the
+//!   program's own tests ([`unread_held`]), for the same rule;
 //! - the program itself answering `--version`, `--help` and a word it does
 //!   not know as every program of atomos answers them, before it does
 //!   anything else ([`unanswered`]).
@@ -294,17 +298,139 @@ fn of_atomos(path: &str) -> bool {
         .any(|program| program.path == path)
 }
 
-/// The folder of atomos-modules' golden copies, found from the folder of
-/// the crate `manifest`: the workspace's is the first above it holding a
-/// `Cargo.toml` and `crates/`, and atomos-modules is found there by the one
-/// walk of the workspace's crates ([`crate::workspace::crate_directories`]).
-fn modules_golden(manifest: &Path) -> Result<PathBuf, String> {
+/// The starts of `program` -- by its name, the programs table's -- a test
+/// of another crate's makes, each the words after the program's path, held
+/// to that crate's golden `tests/golden/started/<program>.<place>.txt` by
+/// the one compare-or-bless ([`crate::golden::held`]): a start a line, its
+/// words apart by tabs. The program's own tests read them by its tree
+/// ([`unread_held`]), so that the crate that writes the words links no
+/// program's library (C-DEPS-3); `manifest` is the writing crate's folder
+/// (`CARGO_MANIFEST_DIR`).
+///
+/// # Panics
+///
+/// As [`crate::golden::held`]; and where a word holds a tab or a line's
+/// end, which a golden's line cannot hold.
+#[track_caller]
+pub fn held_starts(
+    manifest: &Path,
+    program: &str,
+    place: &str,
+    starts: &[Vec<String>],
+) -> crate::golden::Held {
+    let mut text = String::new();
+    for words in starts {
+        if let Some(word) = words.iter().find(|word| word.contains(['\t', '\n'])) {
+            panic!("{word:?} of a start of {program} holds a tab or a line's end");
+        }
+        text.push_str(&words.join("\t"));
+        text.push('\n');
+    }
+    crate::golden::held(
+        manifest.join(format!("tests/golden/started/{program}.{place}.txt")),
+        text,
+    )
+}
+
+/// The starts other crates' tests hold for the program whose tree `line`
+/// is ([`held_starts`]), read by that tree ([`unread_held`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HeldStarts {
+    /// Each golden read, as `<crate>/<place>`, sorted.
+    pub places: Vec<String>,
+    /// What breaks, each in a sentence: a start the tree refuses, or reads
+    /// as a question for the help or the version, said with its golden and
+    /// line; or a folder or golden that could not be read.
+    pub unread: Vec<String>,
+}
+
+/// Every start of the program whose tree `line` is that the workspace's
+/// crates' tests hold ([`held_starts`]), read where their goldens lie,
+/// never copied, by that tree as a command to run. A program's own tests
+/// hold so the words other crates write for it -- a claim's script, a test
+/// image's unit, a controller's start -- its library linked by its own
+/// targets alone (C-DEPS-3); `manifest` is its folder.
+#[must_use]
+pub fn unread_held(line: &Program, manifest: &Path) -> HeldStarts {
+    let name = line.root.name;
+    let mut held = HeldStarts {
+        places: Vec::new(),
+        unread: Vec::new(),
+    };
+    let crates = match workspace_crates(manifest) {
+        Ok(crates) => crates,
+        Err(why) => {
+            held.unread.push(why);
+            return held;
+        }
+    };
+    let prefix = format!("{name}.");
+    for folder in crates {
+        let held_here = folder.join("tests/golden/started");
+        if !held_here.is_dir() {
+            continue;
+        }
+        let goldens = match copies(&held_here) {
+            Ok(goldens) => goldens,
+            Err(why) => {
+                held.unread.push(why);
+                continue;
+            }
+        };
+        for golden in goldens {
+            let Some(place) = golden
+                .file_name()
+                .and_then(|file| file.to_str())
+                .and_then(|file| file.strip_prefix(&prefix))
+                .and_then(|file| file.strip_suffix(".txt"))
+            else {
+                continue;
+            };
+            let owner = folder
+                .file_name()
+                .map(|owner| owner.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            held.places.push(format!("{owner}/{place}"));
+            match std::fs::read_to_string(&golden) {
+                Ok(text) => {
+                    for (number, start) in text.lines().enumerate() {
+                        let words: Vec<&str> = start.split('\t').collect();
+                        if let Err(why) = started(line, &words) {
+                            held.unread
+                                .push(format!("{}:{}: {why}", golden.display(), number + 1));
+                        }
+                    }
+                }
+                Err(error) => held.unread.push(format!(
+                    "{}: {}",
+                    golden.display(),
+                    atomos_error::said(&error)
+                )),
+            }
+        }
+    }
+    held.places.sort();
+    held
+}
+
+/// The folders of the workspace's crates, found from the folder of the
+/// crate `manifest`: the workspace's is the first above it holding a
+/// `Cargo.toml` and `crates/`, its crates found there by the one walk of
+/// them ([`crate::workspace::crate_directories`]).
+fn workspace_crates(manifest: &Path) -> Result<Vec<PathBuf>, String> {
     let root = manifest
         .ancestors()
         .find(|folder| folder.join("Cargo.toml").is_file() && folder.join("crates").is_dir())
         .ok_or_else(|| format!("{}: no workspace above it", manifest.display()))?;
     crate::workspace::crate_directories(&root.join("crates"))
-        .map_err(|error| atomos_error::said(&error))?
+        .map_err(|error| atomos_error::said(&error))
+}
+
+/// The folder of atomos-modules' golden copies, among the workspace's
+/// crates found from the folder of the crate `manifest`
+/// ([`workspace_crates`]).
+fn modules_golden(manifest: &Path) -> Result<PathBuf, String> {
+    workspace_crates(manifest)?
         .into_iter()
         .find(|folder| {
             folder
@@ -312,7 +438,7 @@ fn modules_golden(manifest: &Path) -> Result<PathBuf, String> {
                 .is_some_and(|name| name == "atomos-modules")
         })
         .map(|folder| folder.join("tests/golden"))
-        .ok_or_else(|| format!("{}: no crate atomos-modules", root.display()))
+        .ok_or_else(|| format!("{}: no crate atomos-modules", manifest.display()))
 }
 
 /// Every golden copy's file under `folder`, by path, in order.

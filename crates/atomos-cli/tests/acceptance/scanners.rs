@@ -1250,11 +1250,12 @@ fn a_query_s_answerers_are_the_scanners_that_answered_it_at_its_source() {
 
 /// Verifies: REQ-ARG-17. Technique: partition -- the scanners stood up,
 /// and the service asked with no parameters, with them, and with a scan's
-/// flags among them. Oracle: specification (atomos-testd's tree,
-/// `atomos_testd::command_line::COMMAND_LINE`).
+/// flags among them. Oracle: specification (the words the test writes;
+/// atomos-testd's own tests read the golden by its tree).
 #[test]
-fn every_start_of_the_daemon_is_read_by_its_tree() {
+fn every_start_of_the_daemon_is_held_for_its_tree() {
     let scanner = json!({ "scanner": id(1) }).to_string();
+    let mut starts = Vec::new();
     for (line, command) in [
         (standing_the_scanners(), "serve-scanners"),
         (asking_the_service("ListScanners"), "ask-scanner"),
@@ -1276,6 +1277,9 @@ fn every_start_of_the_daemon_is_read_by_its_tree() {
         let [(_, words)] = commands.as_slice() else {
             panic!("one command: {line}");
         };
-        assert_eq!(crate::testd_reads(words).0, [command], "{line}");
+        let own = crate::testd_words(words);
+        assert_eq!(own.first().map(String::as_str), Some(command), "{line}");
+        starts.push(own);
     }
+    crate::held_by_testd("scanners", &starts);
 }
