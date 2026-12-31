@@ -19,6 +19,7 @@
 #![forbid(unsafe_code)]
 
 pub mod application;
+pub mod consent;
 pub mod document;
 pub mod drafts;
 pub mod encoding_dialog;

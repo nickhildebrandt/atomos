@@ -30,6 +30,7 @@ use glib::subclass::prelude::*;
 use gtk::prelude::*;
 use sourceview5::prelude::*;
 
+use crate::consent::Consent;
 use crate::document::Document;
 use crate::settings::{IndentStyle, enumerated, keys};
 use crate::style;
@@ -610,19 +611,23 @@ fn charset(set: editorconfig::CharacterSet) -> &'static str {
 }
 
 /// Whether `document`'s file was read in a way that does not keep the
-/// bytes of a Latin-1 file: as ISO 8859-15, or with a conversion's
-/// fallback -- which of the two the loader takes depends on the text and
-/// on the locale's own character set, its candidate before ISO 8859-15.
+/// bytes of a Latin-1 file: in a legacy set other than ISO 8859-1 -- the
+/// legacy set of the person's language, Windows-1252 for most, whose
+/// characters at 0x80 to 0x9F Latin-1 does not have --, or with its bytes
+/// that are no UTF-8 shown as their codes. A file that is UTF-8 throughout
+/// is read as UTF-8, which Latin-1's text with a letter beyond ASCII never
+/// is, and one in UTF-16 or UTF-32 by the byte order mark it begins with,
+/// which a Latin-1 text never does. A file read in an encoding the person
+/// chose is read so: their choice stands over the file's settings.
 fn misread_as_latin1(document: &Document) -> bool {
-    use sourceview5::FileLoaderError;
+    use atomos_text_editor_model::encoding::{self, Region};
 
-    let detected = document.charset().eq_ignore_ascii_case("ISO-8859-15");
-    let failure = document.failure();
-    let fell_back = failure
-        .as_ref()
-        .and_then(glib::Error::kind::<FileLoaderError>)
-        == Some(FileLoaderError::ConversionFallback);
-    detected || fell_back
+    if document.charset_chosen() {
+        return false;
+    }
+    let charset = document.charset();
+    let legacy = encoding::find(&charset).is_none_or(|found| found.region != Region::Unicode);
+    (legacy && !charset.eq_ignore_ascii_case("ISO-8859-1")) || document.shows_codes()
 }
 
 /// Reads `document`'s file again as ISO 8859-1, once the read that ran
@@ -636,9 +641,11 @@ fn read_as_latin1(document: &Document) {
         document,
         async move {
             document.until_idle().await;
-            if misread_as_latin1(&document) && !document.is_modified() && !document.was_restored() {
+            if misread_as_latin1(&document)
+                && let Some(consent) = Consent::unchanged(&document)
+            {
                 // A failure is the document's to show (`Document::reload`).
-                let _ = document.reload(Some(latin1)).await;
+                let _ = document.reload(consent, Some(latin1)).await;
             }
             document.set_charset(latin1.to_owned());
         }

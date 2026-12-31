@@ -45,9 +45,22 @@ pub struct Page {
     /// What the bar of a file's restored changes says: when they were made.
     #[template_child]
     pub(super) restored_file_said: TemplateChild<gtk::Label>,
-    /// Reading the file as the administrator, where reading was denied.
+    /// Reading the file again, offered where it may succeed.
     #[template_child]
-    pub(super) administrator_button: TemplateChild<gtk::Button>,
+    pub(super) retry_button: TemplateChild<gtk::Button>,
+    /// What a read that showed bytes as their codes did, and what saving
+    /// does with them.
+    #[template_child]
+    pub(super) shown_label: TemplateChild<gtk::Label>,
+    /// That the person may read the file but not change it, said by the
+    /// encoding bar for the read-only banner while the bar is shown, where
+    /// its own words do not say it.
+    #[template_child]
+    pub(super) read_only_said: TemplateChild<gtk::Label>,
+    /// Saving a copy, offered by the encoding bar of a file the person may
+    /// not change, for the read-only banner while the bar is shown.
+    #[template_child]
+    pub(super) read_only_copy_button: TemplateChild<gtk::Button>,
     /// The overlay over the text.
     #[template_child]
     pub(super) overlay: TemplateChild<gtk::Overlay>,
@@ -124,6 +137,9 @@ pub struct Page {
     /// The banner that says why the document is in the large-file mode,
     /// made the first time it is.
     pub(super) large_file_banner: OnceCell<adw::Banner>,
+    /// The banner that says the person may not change the file, made the
+    /// first time they may not.
+    pub(super) read_only_banner: OnceCell<adw::Banner>,
     /// The document's large-file mode as the page last showed it.
     pub(super) large_file_mode: Cell<Option<crate::document::LargeFileMode>>,
     /// The pending save by itself, a pause after the last edit.

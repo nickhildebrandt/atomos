@@ -10,8 +10,8 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
-msgid "Change Encoding"
-msgstr "Zeichenkodierung ändern"
+msgid "Reopen With Encoding"
+msgstr "Mit Zeichenkodierung erneut öffnen"
 
 msgid "Search encodings"
 msgstr "Zeichenkodierungen suchen"
@@ -84,17 +84,15 @@ msgstr "Datei konnte nicht geöffnet werden"
 msgid "_Retry"
 msgstr "_Wiederholen"
 
-msgid "Open As _Administrator"
-msgstr "Als _Systemverwalter öffnen"
+msgid "Check the File’s Encoding"
+msgstr "Zeichenkodierung der Datei prüfen"
 
-msgid "Invalid Characters Detected"
-msgstr "Ungültige Zeichen erkannt"
+msgid "Reopen With _Encoding"
+msgstr "Mit _Zeichenkodierung erneut öffnen"
 
-msgid "There was an encoding conversion error so a fallback character was used."
-msgstr "Beim Umwandeln der Kodierung ist ein Fehler aufgetreten, deshalb wurde ein Rückfallzeichen verwendet."
-
-msgid "Change _Encoding"
-msgstr "Z_eichenkodierung ändern"
+# Taken from GNOME's evince catalogue (48.1, as Debian 13 ships it).
+msgid "Save a _Copy"
+msgstr "Eine Kopie _speichern"
 
 msgid "File Has Changed on Disk"
 msgstr "Datei wurde auf dem Datenträger geändert"
@@ -108,10 +106,6 @@ msgstr "Ihre Änderungen wurden nicht gespeichert: Ein anderes Programm hat die 
 
 msgid "_Discard Changes and Reload"
 msgstr "Änderungen verwerfen und _neu laden"
-
-# Taken from GNOME's evince catalogue (48.1, as Debian 13 ships it).
-msgid "Save a _Copy"
-msgstr "Eine Kopie _speichern"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Draft Restored"
@@ -239,9 +233,6 @@ msgstr "_Dokumententyp"
 
 msgid "Change Document Type"
 msgstr "Dokumententyp ändern"
-
-msgid "_Encoding"
-msgstr "Z_eichenkodierung"
 
 msgid "_Line Feed"
 msgstr "Zei_leneinzug"
@@ -533,21 +524,45 @@ msgstr "Ansichtsoptionen"
 msgid "Search Commands"
 msgstr "Befehle durchsuchen"
 
+#. translators: the first %s is replaced with the languages an encoding is made for, such as “Western European”, the second %s with its registered name, such as “Windows-1252”
+msgid "%s (%s)"
+msgstr "%s (%s)"
+
 #. translators: the first %s is replaced with the title, the second %s is replaced with the subtitle
 msgid "%s (%s) - Text Editor"
 msgstr "%s (%s) - Texteditor"
-
-#. translators: %s is replaced with the path on the filesystem
-msgid "%s (Administrator)"
-msgstr "%s (Systemverwalter)"
 
 #. translators: %s is replaced with the name the document will be saved as
 msgid "%s (new)"
 msgstr "%s (neu)"
 
+#. translators: %u is replaced with how many characters, %s with the registered name of an encoding, such as “ISO-8859-1”
+msgid "%u character cannot be written in %s"
+msgid_plural "%u characters cannot be written in %s"
+msgstr[0] "%u Zeichen kann nicht in %s geschrieben werden"
+msgstr[1] "%u Zeichen können nicht in %s geschrieben werden"
+
+#. translators: %u is replaced with how many characters, %s with the registered name of an encoding, such as “ISO-8859-1”
+msgid "%u character cannot be written in %s. UTF-8 holds every character."
+msgid_plural "%u characters cannot be written in %s. UTF-8 holds every character."
+msgstr[0] "%u Zeichen kann nicht in %s geschrieben werden. In UTF-8 lässt sich jedes Zeichen schreiben."
+msgstr[1] "%u Zeichen können nicht in %s geschrieben werden. In UTF-8 lässt sich jedes Zeichen schreiben."
+
 #. translators: the first %u is replaced with the current position, the second with the number of search results
 msgid "%u of %u"
 msgstr "%u von %u"
+
+msgid "A device cannot be opened as a document"
+msgstr "Ein Gerät kann nicht als Dokument geöffnet werden"
+
+msgid "A folder cannot be opened as a document"
+msgstr "Ein Ordner kann nicht als Dokument geöffnet werden"
+
+msgid "A named pipe cannot be opened as a document"
+msgstr "Eine benannte Pipe kann nicht als Dokument geöffnet werden"
+
+msgid "A socket cannot be opened as a document"
+msgstr "Ein Socket kann nicht als Dokument geöffnet werden"
 
 msgid "A_bout Text Editor"
 msgstr "_Info zu Texteditor"
@@ -564,10 +579,34 @@ msgstr "Etwa vor einem Jahr"
 msgid "An hour ago"
 msgstr "Vor einer Stunde"
 
+msgid "Arabic"
+msgstr "Arabisch"
+
+msgid "Armenian"
+msgstr "Armenisch"
+
+msgid "Baltic"
+msgstr "Baltisch"
+
+msgid "Bytes no encoding read are shown as codes, such as \\89. Saving writes the codes in their place, and those bytes are lost."
+msgstr "Bytes, die von keiner Zeichenkodierung gelesen wurden, werden als Codes angezeigt, etwa \\89. Beim Speichern werden an ihrer Stelle die Codes geschrieben, und diese Bytes gehen verloren."
+
+msgid "Celtic Languages"
+msgstr "Keltische Sprachen"
+
+msgid "Central European"
+msgstr "Zentraleuropäisch"
+
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. translators: %s is replaced with when the unsaved changes were last made, a date and a time as the locale writes them
 msgid "Changes from %s, not saved to the file yet."
 msgstr "Änderungen vom %s, noch nicht in der Datei gespeichert."
+
+msgid "Chinese Simplified"
+msgstr "Chinesisch (vereinfacht)"
+
+msgid "Chinese Traditional"
+msgstr "Chinesisch (traditionell)"
 
 msgid "Clear File History?"
 msgstr "Dateichronik leeren?"
@@ -580,6 +619,9 @@ msgstr "Nur teilweise gelesen und nicht mehr vorhanden: Nur der gelesene Teil wi
 #. translators: %s is what an app offers to do with a file, such as Open in Console
 msgid "Could not run “%s”"
 msgstr "»%s« konnte nicht ausgeführt werden"
+
+msgid "Cyrillic"
+msgstr "Kyrillisch"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Delete Draft"
@@ -614,6 +656,18 @@ msgstr "Datei: %s"
 msgid "Fullscreen"
 msgstr "Vollbild"
 
+msgid "Georgian"
+msgstr "Georgisch"
+
+msgid "Greek"
+msgstr "Griechisch"
+
+msgid "Hebrew"
+msgstr "Hebräisch"
+
+msgid "Hebrew, Visual Order"
+msgstr "Hebräisch, visuelle Reihenfolge"
+
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Highlight Anyway"
 msgstr "Trotzdem hervorheben"
@@ -630,8 +684,14 @@ msgstr "Die Hervorhebung ist für dieses große Dokument ausgeschaltet"
 msgid "Its text is lost."
 msgstr "Der Text geht verloren."
 
+msgid "Japanese"
+msgstr "Japanisch"
+
 msgid "Just now"
 msgstr "Gerade eben"
+
+msgid "Korean"
+msgstr "Koreanisch"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. translators: %s is replaced with when the draft was last changed, a date and a time as the locale writes them
@@ -645,12 +705,22 @@ msgstr "Z %u, Sp %u"
 msgid "Mac OS Classic (CR)"
 msgstr "Mac OS klassisch (CR)"
 
+msgid "Maltese and Esperanto"
+msgstr "Maltesisch und Esperanto"
+
 msgid "New Document"
 msgstr "Neues Dokument"
 
 # Taken from GNOME's evince catalogue (main, b35c4777bd3d).
 msgid "Next Page"
 msgstr "Nächste Seite"
+
+#. translators: %s is replaced with the name of an encoding, such as “Western European (Windows-1252)”
+msgid "No encoding of this file was found, so it was read as %s, which writes every byte back as it was. If letters look wrong, reopen it in its own encoding."
+msgstr "Für diese Datei wurde keine Zeichenkodierung gefunden, daher wurde sie als %s gelesen, das jedes Byte unverändert zurückschreibt. Wenn Buchstaben falsch aussehen, öffnen Sie die Datei erneut in ihrer eigenen Zeichenkodierung."
+
+msgid "Nordic"
+msgstr "Nordisch"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Not saved yet"
@@ -690,6 +760,10 @@ msgstr "Druckvorschau"
 msgid "Print settings not kept"
 msgstr "Druckeinstellungen nicht gespeichert"
 
+#. translators: %s is replaced with the name of an encoding, such as “Western European (Windows-1252)”
+msgid "Read as %s"
+msgstr "Gelesen als %s"
+
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Recent files are removed from the list. Drafts are kept."
 msgstr "Zuletzt verwendete Dateien werden aus der Liste entfernt. Entwürfe bleiben erhalten."
@@ -698,11 +772,17 @@ msgstr "Zuletzt verwendete Dateien werden aus der Liste entfernt. Entwürfe blei
 msgid "Remove From List"
 msgstr "Aus der Liste entfernen"
 
+msgid "Reopen With a Different Encoding?"
+msgstr "Mit einer anderen Zeichenkodierung erneut öffnen?"
+
 msgid "Reset Zoom"
 msgstr "Vergrößerung zurücksetzen"
 
 msgid "Run a new instance of Text Editor (implies --ignore-session)"
 msgstr "Eine neue Instanz von Texteditor ausführen (impliziert --ignore-session)"
+
+msgid "Russian"
+msgstr "Russisch"
 
 #. translators: %s is replaced with the document title
 msgid "Save Changes to “%s”?"
@@ -710,6 +790,25 @@ msgstr "Die Änderungen an der Datei »%s« speichern?"
 
 msgid "Save Changes?"
 msgstr "Änderungen speichern?"
+
+msgid "Save as UTF-8?"
+msgstr "Als UTF-8 speichern?"
+
+msgid "Save as _UTF-8"
+msgstr "Als _UTF-8 speichern"
+
+msgid "Save the Codes as Text?"
+msgstr "Die Codes als Text speichern?"
+
+#. translators: %s is replaced with the name of an encoding, such as “Western European (Windows-1252)”
+msgid "Saved as %s"
+msgstr "Gespeichert als %s"
+
+msgid "Some bytes are shown as their codes, so the file is open read-only and never saved over."
+msgstr "Einige Bytes werden als ihre Codes angezeigt, daher ist die Datei schreibgeschützt geöffnet und wird nie überschrieben."
+
+msgid "South-Eastern European"
+msgstr "Südosteuropäisch"
 
 msgid "Space"
 msgstr "Leerzeichen"
@@ -722,6 +821,12 @@ msgstr "Tabulatoren"
 
 msgid "Text Editor"
 msgstr "Texteditor"
+
+msgid "Thai"
+msgstr "Thai"
+
+msgid "The Text Editor does not open files as the administrator: the system’s own come from its configuration"
+msgstr "Der Texteditor öffnet keine Dateien als Systemverwalter: Die Dateien des Systems stammen aus der Systemkonfiguration"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The document could not be printed"
@@ -736,6 +841,10 @@ msgstr "Das Dokument wurde gedruckt, aber seine Druckeinstellungen konnten nicht
 #. translators: the first %s is replaced with the file's size, the second %s with the largest size opened, both as GLib writes sizes, such as “1.1 GB”
 msgid "The file is %s, larger than the %s the Text Editor opens"
 msgstr "Die Datei ist %s groß, mehr als die %s, die Texteditor öffnet"
+
+#. translators: %s is replaced with the name of an encoding, such as “Western European (Windows-1252)”
+msgid "The file, read as %s, holds bytes that cannot be shown as characters, such as a zero byte, so they are shown as their codes, such as \\00, and the file is open read-only and never saved over."
+msgstr "Die als %s gelesene Datei enthält Bytes, die nicht als Zeichen darstellbar sind, etwa ein Null-Byte; sie werden als ihre Codes angezeigt, etwa \\00, und die Datei ist schreibgeschützt geöffnet und wird nie überschrieben."
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The folder could not be opened"
@@ -761,6 +870,10 @@ msgstr "Die ungespeicherten Änderungen von »%s« konnten nicht aufbewahrt werd
 msgid "There are unsaved documents"
 msgstr "Es gibt ungespeicherte Dokumente"
 
+#. translators: %s is replaced with the type of the file as the language names it, such as “PNG image”
+msgid "This file is not text (%s)"
+msgstr "Diese Datei ist kein Text (%s)"
+
 # Taken from GNOME's baobab catalogue (main, 529d679d1ffc).
 msgid "Today"
 msgstr "Heute"
@@ -769,20 +882,38 @@ msgstr "Heute"
 msgid "Trim Trailing Whitespace"
 msgstr "Leerzeichen am Zeilenende entfernen"
 
+msgid "Turkish"
+msgstr "Türkisch"
+
+msgid "Ukrainian"
+msgstr "Ukrainisch"
+
+msgid "Unicode"
+msgstr "Unicode"
+
 msgid "Unix/Linux (LF)"
 msgstr "Unix/Linux (LF)"
 
 msgid "Unsaved changes will be permanently lost."
 msgstr "Ungespeicherte Änderungen gehen für immer verloren."
 
+msgid "Vietnamese"
+msgstr "Vietnamesisch"
+
 msgid "View and edit text files"
 msgstr "Textdateien ansehen und bearbeiten"
+
+msgid "Western European"
+msgstr "Westeuropäisch"
 
 msgid "Windows (CR+LF)"
 msgstr "Windows (CR+LF)"
 
 msgid "Yesterday"
 msgstr "Gestern"
+
+msgid "You can read this file but not change it"
+msgstr "Sie können diese Datei lesen, aber nicht ändern"
 
 msgid "Zoom In"
 msgstr "Vergrößern"
@@ -812,19 +943,32 @@ msgstr "Entwurf _löschen"
 msgid "_Discard All"
 msgstr "Alles ver_werfen"
 
+msgid "_Discard Changes and Reopen"
+msgstr "Änderungen verwerfen und _erneut öffnen"
+
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_More Actions"
 msgstr "_Weitere Aktionen"
+
+msgid "_Save With Codes"
+msgstr "Mit Codes _speichern"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. translators: why a document's unsaved changes could not be kept, said after the colon of the message that names the document
 msgid "the list of drafts is full; save or discard other unsaved documents"
 msgstr "die Liste der Entwürfe ist voll; speichern oder verwerfen Sie andere ungespeicherte Dokumente"
 
+msgid "unknown type"
+msgstr "unbekannter Typ"
+
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. translators: a banner over a text that is only what an earlier read could take in of a document gone since, its file or its draft; %s is replaced with the document title
 msgid "“%s” could be read only in part and is gone: this is the part that was read"
 msgstr "»%s« konnte nur teilweise gelesen werden und ist nicht mehr vorhanden: Dies ist der gelesene Teil"
+
+#. translators: the first %s is replaced with the path of the file, the second with why it could not be read
+msgid "“%s” could not be read: %s"
+msgstr "„%s“ konnte nicht gelesen werden: %s"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. translators: the first %s is replaced with the document title, the second %s with why it could not be saved

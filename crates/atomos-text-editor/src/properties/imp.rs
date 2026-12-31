@@ -31,11 +31,6 @@ pub struct Properties {
     /// The columns of one level of indentation, as the spin row edits them.
     #[property(get)]
     pub(super) indent_width: gtk::Adjustment,
-    /// The names of the encodings a document can be saved in.
-    #[property(get)]
-    pub(super) encodings: gtk::StringList,
-    /// The character sets of [`Self::encodings`], in its order.
-    pub(super) charsets: Vec<String>,
     /// The names of the line ends.
     #[property(get)]
     pub(super) newlines: gtk::StringList,
@@ -54,15 +49,10 @@ pub struct Properties {
     /// The name of the document's language, or "Plain Text".
     #[property(name = "language-name", get = Self::language_name, type = String)]
     pub(super) language_name_: PhantomData<String>,
-    /// The position of the document's encoding in [`Self::encodings`].
-    #[property(
-        name = "encoding-index",
-        get = Self::encoding_index,
-        set = Self::set_encoding_index,
-        type = u32,
-        explicit_notify
-    )]
-    pub(super) encoding_index_: PhantomData<u32>,
+    /// The encoding the document's file was read in, or last saved in,
+    /// said as such; a dash for a draft, which has no file to read again.
+    #[property(name = "encoding-name", get = Self::encoding_name, type = String)]
+    pub(super) encoding_name_: PhantomData<String>,
     /// The position of the document's line end in [`Self::newlines`].
     #[property(
         name = "newline-index",
@@ -103,22 +93,18 @@ pub struct Properties {
 
 impl Default for Properties {
     fn default() -> Self {
-        let (charsets, names): (Vec<String>, Vec<String>) = super::encodings().into_iter().unzip();
-        let names: Vec<&str> = names.iter().map(String::as_str).collect();
         Self {
             page: RefCell::new(None),
             statistics: Statistics::new(),
             tab_width: super::columns_adjustment(),
             indent_width: super::columns_adjustment(),
-            encodings: gtk::StringList::new(&names),
-            charsets,
             newlines: super::translated_list(&super::NEWLINE_NAMES),
             indent_styles: super::translated_list(&super::INDENT_NAMES),
             name_: PhantomData,
             directory_: PhantomData,
             can_open_: PhantomData,
             language_name_: PhantomData,
-            encoding_index_: PhantomData,
+            encoding_name_: PhantomData,
             newline_index_: PhantomData,
             indent_style_index_: PhantomData,
             auto_indent_: PhantomData,
@@ -204,32 +190,30 @@ impl Properties {
             )
     }
 
-    /// The position of the document's encoding among the encodings, or
-    /// none.
-    fn encoding_index(&self) -> u32 {
+    /// The encoding the document's file was read in, or last saved in,
+    /// by its name; a dash for a draft. Where bytes are shown as their
+    /// codes, the whole of it, which the info bar says in one short
+    /// sentence (the coordinator's ruling of 2026-12-30: the detail in the
+    /// row that chooses the encoding).
+    fn encoding_name(&self) -> String {
         self.document()
-            .and_then(|document| {
-                let charset = document.charset();
-                self.charsets
-                    .iter()
-                    .position(|known| known.eq_ignore_ascii_case(&charset))
-            })
-            .and_then(|position| u32::try_from(position).ok())
-            .unwrap_or(gtk::INVALID_LIST_POSITION)
-    }
-
-    /// Chooses the encoding the document is saved in. The text is not
-    /// read again: the encoding dialog reads a file anew in an encoding
-    /// (upstream's split, kept).
-    fn set_encoding_index(&self, index: u32) {
-        let charset = usize::try_from(index)
-            .ok()
-            .and_then(|index| self.charsets.get(index));
-        if let (Some(document), Some(charset)) = (self.document(), charset)
-            && !document.charset().eq_ignore_ascii_case(charset)
-        {
-            document.set_charset(charset.clone());
-        }
+            .filter(|document| document.file().is_some())
+            .map_or_else(
+                || super::NO_ENCODING.to_owned(),
+                |document| {
+                    let said = if document.shows_codes() {
+                        messages::BYTES_SHOWN
+                    } else if document.charset_written() {
+                        messages::SAVED_AS
+                    } else {
+                        messages::READ_AS
+                    };
+                    messages::filled(
+                        said,
+                        &[&crate::encoding_dialog::name_of(&document.charset())],
+                    )
+                },
+            )
     }
 
     /// The position of the document's line end, or none.

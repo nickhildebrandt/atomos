@@ -70,17 +70,13 @@ Window AtomosTextEditorWindow [named]
                                                                       Label GtkLabel "Plain Text" [named]
                                                                     Generic GtkBox
                                                                       Presentation GtkImage
-                                                                ComboBox AdwComboRow [named] [described]
+                                                                ListItem AdwActionRow [named] [described]
                                                                   Generic GtkBox
                                                                     Generic GtkBox
-                                                                      Label GtkLabel "_Encoding" [named]
+                                                                      Label GtkLabel "Reopen With _Encoding" [named]
+                                                                      Label GtkLabel "\u{2014}" [named]
                                                                     Generic GtkBox
-                                                                      List GtkListView
-                                                                        ListItem GtkListItemWidget
-                                                                          Generic GtkBox
-                                                                            Label GtkLabel "Unicode (UTF-8)" [named]
-                                                                      Generic GtkBox
-                                                                        Presentation GtkImage
+                                                                      Presentation GtkImage
                                                                 ComboBox AdwComboRow [named] [described]
                                                                   Generic GtkBox
                                                                     Generic GtkBox

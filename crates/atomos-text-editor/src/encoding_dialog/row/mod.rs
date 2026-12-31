@@ -19,14 +19,14 @@ glib::wrapper! {
 }
 
 impl Row {
-    /// The row of `encoding`, titled as GtkSourceView names it -- its name
-    /// and its character set -- which activates `action` with the
-    /// character set.
+    /// The row of the encoding of `charset`, titled `name` -- its region
+    /// and its registered name (`crate::encoding_dialog::name`) -- which
+    /// activates `action` with the character set.
     #[must_use]
-    pub fn new(encoding: &sourceview5::Encoding, action: &str) -> Self {
+    pub fn new(charset: &str, name: &str, action: &str) -> Self {
         let row: Self = glib::Object::new();
-        let charset = encoding.charset().to_string();
-        row.set_title(&encoding.to_str());
+        let charset = charset.to_owned();
+        row.set_title(name);
         row.set_action_name(Some(action));
         row.set_action_target_value(Some(&charset.to_variant()));
         let _ = row.imp().charset.set(charset);
@@ -48,7 +48,8 @@ impl Row {
     }
 
     /// Whether the search `query` keeps the row: by its character set or
-    /// its title (upstream's identifier and name).
+    /// its title, the registered name among it (upstream's identifier and
+    /// name).
     #[must_use]
     pub fn kept_by(&self, query: &Query) -> bool {
         query.keeps(self.charset(), &self.title())

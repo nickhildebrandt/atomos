@@ -256,8 +256,7 @@ impl Drop for Reservation {
 
 /// Deletes `file`, reserved for `draft`, unless the draft became it; only
 /// while it is the empty file made for it, of the entity tag `etag`: one a
-/// save wrote to some other way, through the administrator's address,
-/// holds the text, and one another program made in its place is not ours
+/// save wrote to some other way holds the text, and one another program made in its place is not ours
 /// (where GIO gave no tag, the name and the emptiness decide).
 /// Asked of GIO, without blocking (R12.4).
 async fn unreserved(file: &gio::File, draft: &Document, etag: Option<&str>) {

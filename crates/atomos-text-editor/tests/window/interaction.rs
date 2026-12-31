@@ -164,13 +164,13 @@ const STATES: [(&str, Shows); 5] = [
 ];
 
 /// A window of its own that shows the info bar's `state`, which `shown`
-/// shows, a denied read's message as [`DENIED`] says it, and a restored
+/// shows, a denied read's message as `denied` says it, and a restored
 /// draft's last change as `change` writes it.
-fn state_shown(bars: &InfoBars, state: &str, shown: Shows, change: &str) -> Window {
+fn state_shown(bars: &InfoBars, state: &str, shown: Shows, denied: &str, change: &str) -> Window {
     let window = window();
     shown(bars, &window);
     if state == "failed" {
-        denied_said(&window, DENIED);
+        denied_said(&window, denied);
     }
     if matches!(state, "restored-draft" | "restored-file") {
         change_pictured(&window, change);
@@ -187,17 +187,34 @@ fn state_shown(bars: &InfoBars, state: &str, shown: Shows, change: &str) -> Wind
     window
 }
 
-/// The message of a denied read as it is drawn: GIO names the file by its
-/// whole path, which lies in a folder each run makes anew, so that the
-/// picture shows it by a path alike on every machine.
-const DENIED: &str = "Error opening file \u{201c}/home/person/Notes/secret.txt\u{201d}: \
-                      Permission denied";
+/// The message of a denied read as it is drawn: the program names the
+/// file by its whole path (`messages::NOT_READ`), which lies in a folder
+/// each run makes anew, so that the picture shows it by a path alike on
+/// every machine.
+const DENIED: &str = "\u{201c}/home/person/Notes/secret.txt\u{201d} could not be read: \
+                      Permission denied (os error 13)";
+
+/// A denied read's message as a German session says it: the German
+/// catalogue's sentence (`messages::NOT_READ`) around the path [`DENIED`]
+/// names and why the read was denied as glibc's German `strerror(EACCES)`
+/// says it, with Rust's `(os error 13)` -- the run's locale is C, whose C
+/// library says it in English, and a German picture holds no English.
+/// Made while the German catalogue is bound.
+fn denied_in_german() -> String {
+    atomos_text_editor::messages::filled(
+        atomos_text_editor::messages::NOT_READ,
+        &[
+            "/home/person/Notes/secret.txt",
+            "Keine Berechtigung (os error 13)",
+        ],
+    )
+}
 
 /// A denied read's message that names a long path, alike on every machine.
-const DENIED_LONG: &str = "Error opening file \u{201c}/home/person/Documents/Correspondence/\
+const DENIED_LONG: &str = "\u{201c}/home/person/Documents/Correspondence/\
                            2026/Insurance and Contracts/Household/Renewals/\
-                           Building and Contents/Policy Documents/secret.txt\u{201d}: \
-                           Permission denied";
+                           Building and Contents/Policy Documents/secret.txt\u{201d} \
+                           could not be read: Permission denied (os error 13)";
 
 /// The instant the restored bars name as their draft's last change in the
 /// pictures, 2026-12-28 12:00 UTC: the run writes the draft, and the bar
@@ -242,7 +259,7 @@ fn denied_said(window: &Window, message: &str) {
         .find(gtk::Label::is_selectable)
         .unwrap_or_else(|| panic!("the info bar does not say why the read failed"));
     assert!(
-        said.label().ends_with(": Permission denied"),
+        said.label().ends_with(": Permission denied (os error 13)"),
         "{}",
         said.label()
     );
@@ -261,7 +278,7 @@ fn info_bars_drawn() {
     let bars = InfoBars::new();
     let change = pictured_change();
     for (state, shown) in STATES {
-        let window = state_shown(&bars, state, shown, &change);
+        let window = state_shown(&bars, state, shown, DENIED, &change);
         let narrow = drawn_at(&window, MINIMUM_SIZE.width, MINIMUM_SIZE.height);
         held(&narrow, "info-bar", &format!("{state}-narrowest.png"));
         held(
@@ -286,13 +303,14 @@ fn info_bars_drawn() {
     )
     .unwrap_or_else(|error| panic!("{}", said(&error)));
     PROGRAM.translate_from(compiled.path());
+    let denied = denied_in_german();
     // Drawn first and held after the image's catalogues are bound again,
     // so that a failed picture leaves no later test in German; a failure
     // in the drawing has the harness bind them again.
     let german: Vec<(&str, (Vec<String>, gtk::gdk::Texture))> = STATES
         .into_iter()
         .map(|(state, shown)| {
-            let window = state_shown(&bars, state, shown, PICTURED_CHANGE_GERMAN);
+            let window = state_shown(&bars, state, shown, &denied, PICTURED_CHANGE_GERMAN);
             let narrow = drawn_at(&window, MINIMUM_SIZE.width, MINIMUM_SIZE.height);
             window.destroy();
             (state, narrow)

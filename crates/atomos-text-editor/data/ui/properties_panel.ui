@@ -86,17 +86,26 @@
               </object>
             </child>
             <child>
-              <object class="AdwComboRow" id="encoding_row">
-                <property name="title" translatable="yes">_Encoding</property>
+              <object class="AdwActionRow" id="encoding_row">
+                <property name="title" translatable="yes">Reopen With _Encoding</property>
                 <property name="use-underline">True</property>
+                <property name="activatable">True</property>
+                <property name="action-name">page.reopen-with-encoding</property>
+                <binding name="subtitle">
+                  <lookup name="encoding-name">properties</lookup>
+                </binding>
                 <property name="use-markup">False</property>
-                <property name="enable-search">True</property>
-                <property name="search-match-mode">substring</property>
-                <property name="model" bind-source="properties" bind-property="encodings" bind-flags="sync-create"/>
-                <property name="expression">
-                  <lookup name="string" type="GtkStringObject"/>
-                </property>
-                <property name="selected" bind-source="properties" bind-property="encoding-index" bind-flags="bidirectional|sync-create"/>
+                <child type="suffix">
+                  <object class="GtkImage">
+                    <property name="icon-name">go-next-symbolic</property>
+                    <property name="valign">center</property>
+                    <property name="margin-start">6</property>
+                    <property name="accessible-role">presentation</property>
+                  </object>
+                </child>
+                <style>
+                  <class name="property"/>
+                </style>
               </object>
             </child>
             <child>

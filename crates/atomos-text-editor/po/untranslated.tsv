@@ -1,15 +1,66 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # The messages new in the port that a language of LINGUAS does not translate yet: context, identifier, the release that translates them.
 # A working state, never an exemption: the list is empty at every release, and atomos-ci's release refuses one that is not (the rulebook, R9.5).
+	Reopen With Encoding	new in the port: the encoding dialog's title for its one act, reading the file again (roadmap M22.706); translated by the next release
 	Open in _Files	new in the port: the item of the folder pane's row menu that shows a row's file or folder in Files (roadmap M12.22), the menu being new; eo carries its translation of "_Open in Files" with the access key on the word for Files; translated by the next release
+	Check the File’s Encoding	new in the port: the info bar’s heading over a file read in ISO 8859-1 last or with bytes shown as their codes (roadmap M22.706); translated by the next release
+	Reopen With _Encoding	new in the port: the act of reading the file again in another encoding, in the properties and the info bar (roadmap M22.706); translated by the next release
 	Draft Restored	new in the port: the heading of both restored bars, the one word for the kept work (clarity round 2, item 2), where upstream said "Document Restored" and "Draft Changes Restored"
 	Return to your previous session when Text Editor is started. When off, drafts are kept all the same and listed under Open	new in the port: the Restore Session subtitle, which says what happens to drafts when it is off (clarity round 2, item 2)
+	%s (%s)	new in the port: an encoding's name, its languages and then its registered name (roadmap M22.706); translated by the next release
+	%u character cannot be written in %s	new in the port: the question before a save in an encoding that cannot hold every character (roadmap M22.706); translated by the next release
+	%u character cannot be written in %s. UTF-8 holds every character.	new in the port: the question before a save in an encoding that cannot hold every character (roadmap M22.706); translated by the next release
+	A device cannot be opened as a document	new in the port: a file refused before it is read, upstream's #578 (roadmap M22.706); translated by the next release
+	A folder cannot be opened as a document	new in the port: a file refused before it is read, upstream's #578 (roadmap M22.706); translated by the next release
+	A named pipe cannot be opened as a document	new in the port: a file refused before it is read, upstream's #578 (roadmap M22.706); translated by the next release
+	A socket cannot be opened as a document	new in the port: a file refused before it is read, upstream's #578 (roadmap M22.706); translated by the next release
+	Arabic	new in the port: the languages an encoding is made for, the first part of its name (roadmap M22.706), named by the port where GtkSourceView's names were its own domain's; translated by the next release
+	Armenian	new in the port: the languages an encoding is made for, the first part of its name (roadmap M22.706), named by the port where GtkSourceView's names were its own domain's; translated by the next release
+	Baltic	new in the port: the languages an encoding is made for, the first part of its name (roadmap M22.706), named by the port where GtkSourceView's names were its own domain's; translated by the next release
+	Bytes no encoding read are shown as codes, such as \\89. Saving writes the codes in their place, and those bytes are lost.	new in the port: the question before a save that writes the codes of bytes no encoding read in their place, the coordinator’s ruling of 2026-12-28 (roadmap M22.706); translated by the next release
+	Celtic Languages	new in the port: the languages an encoding is made for, the first part of its name (roadmap M22.706), named by the port where GtkSourceView's names were its own domain's; translated by the next release
+	Central European	new in the port: the languages an encoding is made for, the first part of its name (roadmap M22.706), named by the port where GtkSourceView's names were its own domain's; translated by the next release
 	Changes from %s, not saved to the file yet.	new in the port: the restored bar of a file's draft, naming when its changes were last made (clarity round 2, item 2), where upstream said "Unsaved changes to the document have been restored."
+	Chinese Simplified	new in the port: the languages an encoding is made for, the first part of its name (roadmap M22.706), named by the port where GtkSourceView's names were its own domain's; translated by the next release
+	Chinese Traditional	new in the port: the languages an encoding is made for, the first part of its name (roadmap M22.706), named by the port where GtkSourceView's names were its own domain's; translated by the next release
+	Cyrillic	new in the port: the languages an encoding is made for, the first part of its name (roadmap M22.706), named by the port where GtkSourceView's names were its own domain's; translated by the next release
 	Delete Draft	new in the port: the tooltip and name of a draft's remove button in the open popover, where upstream said "Remove" and deleted unasked (D-20261224-1434-7)
 	Delete “%s”?	new in the port: the question before a draft is deleted from the open popover, which upstream deleted without asking (D-20261224-1434-7)
+	Georgian	new in the port: the languages an encoding is made for, the first part of its name (roadmap M22.706), named by the port where GtkSourceView's names were its own domain's; translated by the next release
+	Greek	new in the port: the languages an encoding is made for, the first part of its name (roadmap M22.706), named by the port where GtkSourceView's names were its own domain's; translated by the next release
+	Hebrew	new in the port: the languages an encoding is made for, the first part of its name (roadmap M22.706), named by the port where GtkSourceView's names were its own domain's; translated by the next release
+	Hebrew, Visual Order	new in the port: the languages an encoding is made for, the first part of its name (roadmap M22.706), named by the port where GtkSourceView's names were its own domain's; translated by the next release
 	Its text is lost.	new in the port: what the question before a draft is deleted says is lost (D-20261224-1434-7)
+	Japanese	new in the port: the languages an encoding is made for, the first part of its name (roadmap M22.706), named by the port where GtkSourceView's names were its own domain's; translated by the next release
+	Korean	new in the port: the languages an encoding is made for, the first part of its name (roadmap M22.706), named by the port where GtkSourceView's names were its own domain's; translated by the next release
 	Last changed %s. Not saved yet.	new in the port: the restored bar of a draft, naming when it was last changed (clarity round 2, item 2), where upstream said "Unsaved document has been restored."
+	Maltese and Esperanto	new in the port: the languages an encoding is made for, the first part of its name (roadmap M22.706), named by the port where GtkSourceView's names were its own domain's; translated by the next release
+	No encoding of this file was found, so it was read as %s, which writes every byte back as it was. If letters look wrong, reopen it in its own encoding.	new in the port: what the info bar says of a file read in ISO 8859-1, the last resort, the coordinator’s ruling of 2026-12-28 (roadmap M22.706); translated by the next release
+	Nordic	new in the port: the languages an encoding is made for, the first part of its name (roadmap M22.706), named by the port where GtkSourceView's names were its own domain's; translated by the next release
 	Not saved yet	new in the port: a draft's file name in its properties, which show no location for it (clarity round 2, item 2), where upstream showed a dash and the location "Draft"
+	Read as %s	new in the port: the encoding of the file as the properties say it (roadmap M22.706); translated by the next release
 	Recent files are removed from the list. Drafts are kept.	new in the port: what clearing the history clears and keeps, where upstream said only that it cannot be undone
 	Remove From List	new in the port: the tooltip and name of a file's remove button in the open popover, where upstream said "Remove"
+	Reopen With a Different Encoding?	new in the port: the question before a document with changes is read again in another encoding, as GNOME Text Editor's newer 9383f5c (roadmap M22.706); translated by the next release
+	Russian	new in the port: the languages an encoding is made for, the first part of its name (roadmap M22.706), named by the port where GtkSourceView's names were its own domain's; translated by the next release
+	Save as UTF-8?	new in the port: the question before a save in an encoding that cannot hold every character (roadmap M22.706); translated by the next release
+	Save as _UTF-8	new in the port: the question before a save in an encoding that cannot hold every character (roadmap M22.706); translated by the next release
+	Save the Codes as Text?	new in the port: the question before a save that writes the codes of bytes no encoding read in their place, the coordinator’s ruling of 2026-12-28 (roadmap M22.706); translated by the next release
+	Saved as %s	new in the port: the encoding of the file as the properties say it (roadmap M22.706); translated by the next release
+	Some bytes are shown as their codes, so the file is open read-only and never saved over.	new in the port: the info bar's one sentence over a text whose bytes are shown as their codes, short so that the bar stands whole at 360 by 294, the coordinator's ruling of 2026-12-30 (roadmap M22.706); translated by the next release
+	South-Eastern European	new in the port: the languages an encoding is made for, the first part of its name (roadmap M22.706), named by the port where GtkSourceView's names were its own domain's; translated by the next release
+	Thai	new in the port: the languages an encoding is made for, the first part of its name (roadmap M22.706), named by the port where GtkSourceView's names were its own domain's; translated by the next release
+	The Text Editor does not open files as the administrator: the system’s own come from its configuration	new in the port: why an admin:// address is refused, the coordinator’s ruling of 2026-12-28 (roadmap M22.706); translated by the next release
+	The file, read as %s, holds bytes that cannot be shown as characters, such as a zero byte, so they are shown as their codes, such as \\00, and the file is open read-only and never saved over.	new in the port: what is shown of a text whose bytes are shown as their codes, and why the file is open read-only, said whole in the properties' encoding row and the alert of a refused save (roadmap M22.706; the ruling on U+0000 of 2026-12-29, the coordinator's ruling of 2026-12-30); translated by the next release
+	This file is not text (%s)	new in the port: a file refused before it is read, upstream's #578 (roadmap M22.706); translated by the next release
+	Turkish	new in the port: the languages an encoding is made for, the first part of its name (roadmap M22.706), named by the port where GtkSourceView's names were its own domain's; translated by the next release
+	Ukrainian	new in the port: the languages an encoding is made for, the first part of its name (roadmap M22.706), named by the port where GtkSourceView's names were its own domain's; translated by the next release
+	Unicode	new in the port: the languages an encoding is made for, the first part of its name (roadmap M22.706), named by the port where GtkSourceView's names were its own domain's; translated by the next release
+	Vietnamese	new in the port: the languages an encoding is made for, the first part of its name (roadmap M22.706), named by the port where GtkSourceView's names were its own domain's; translated by the next release
+	Western European	new in the port: the languages an encoding is made for, the first part of its name (roadmap M22.706), named by the port where GtkSourceView's names were its own domain's; translated by the next release
+	You can read this file but not change it	new in the port: the banner over a file the person may not write (roadmap M22.706); translated by the next release
 	_Delete Draft	new in the port: the answer that deletes a draft (D-20261224-1434-7)
+	_Discard Changes and Reopen	new in the port: the question before a document with changes is read again in another encoding, as GNOME Text Editor's newer 9383f5c (roadmap M22.706); translated by the next release
+	_Save With Codes	new in the port: the question before a save that writes the codes of bytes no encoding read in their place, the coordinator’s ruling of 2026-12-28 (roadmap M22.706); translated by the next release
+	unknown type	new in the port: a file refused before it is read, upstream's #578 (roadmap M22.706); translated by the next release
+	“%s” could not be read: %s	new in the port: why a file was not read, said before GtkSourceView's loader would have said it (roadmap M22.706); translated by the next release

@@ -70,6 +70,7 @@ fn draft(number: u64, name: Option<&str>, stashed: i64) -> Draft {
         stamp: name.map(|_| word("1765000000:0 42 2049:131")),
         stashed,
         remnant: false,
+        codes: false,
     }
 }
 
@@ -91,6 +92,7 @@ fn full_session() -> State {
             stamp: None,
             stashed: 150,
             remnant: true,
+            codes: true,
         })
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     drafts
@@ -438,7 +440,7 @@ mod reading_and_writing {
         );
         assert_eq!(
             keys(&value["drafts"][0]),
-            ["id", "remnant", "stamp", "stashed", "title", "uri"]
+            ["codes", "id", "remnant", "stamp", "stashed", "title", "uri"]
         );
         assert_eq!(value["drafts"][0]["stamp"], json!(null));
         assert_eq!(
@@ -446,6 +448,7 @@ mod reading_and_writing {
             json!("1765000000:0 42 2049:131")
         );
         assert_eq!(value["drafts"][0]["remnant"], json!(true));
+        assert_eq!(value["drafts"][0]["codes"], json!(true));
         assert_eq!(value["drafts"][1]["remnant"], json!(false));
         assert_eq!(
             value["drafts"][1]["uri"],
@@ -526,6 +529,7 @@ mod reading_and_writing {
             ("/windows/0", "pages"),
             ("/drafts/0", "stashed"),
             ("/drafts/0", "remnant"),
+            ("/drafts/0", "codes"),
         ] {
             let mut value = base.clone();
             value
@@ -1327,6 +1331,7 @@ mod drafts {
             stamp: Some(word("\"revision 7\"")),
             stashed: 30,
             remnant: true,
+            codes: false,
         };
         drafts
             .stash(updated.clone())
@@ -1528,6 +1533,7 @@ fn any_state() -> impl Strategy<Value = State> {
                     stamp: stamp.map(|text| word(&text)),
                     stashed,
                     remnant,
+                    codes: !remnant,
                 };
                 state
                     .drafts

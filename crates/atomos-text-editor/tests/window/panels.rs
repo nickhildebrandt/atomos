@@ -121,15 +121,13 @@ fn nothing_shown() {
     assert_eq!(properties.directory(), "");
     assert!(!properties.can_open());
     assert_eq!(properties.language_name(), translated(messages::PLAIN_TEXT));
-    assert_eq!(properties.encoding_index(), gtk::INVALID_LIST_POSITION);
+    assert_eq!(properties.encoding_name(), properties::NO_ENCODING);
     assert_eq!(properties.newline_index(), gtk::INVALID_LIST_POSITION);
     assert_eq!(properties.indent_style_index(), gtk::INVALID_LIST_POSITION);
     assert!(!properties.auto_indent());
-    properties.set_encoding_index(0);
     properties.set_newline_index(0);
     properties.set_indent_style_index(0);
     properties.set_auto_indent(true);
-    assert_eq!(properties.encoding_index(), gtk::INVALID_LIST_POSITION);
     assert!(
         !properties.auto_indent(),
         "a page that is not there indents"
@@ -233,20 +231,8 @@ fn panel_edits() {
         .unwrap_or_else(|| panic!("the panel has no location row"));
     assert!(!location.is_visible(), "a draft's location row is shown");
 
-    let latin = properties::encodings()
-        .iter()
-        .position(|(charset, _)| charset == "ISO-8859-15")
-        .and_then(|position| u32::try_from(position).ok())
-        .unwrap_or_else(|| panic!("no ISO-8859-15 among the encodings"));
-    properties.set_encoding_index(latin);
-    assert_eq!(document.charset(), "ISO-8859-15");
-    assert_eq!(properties.encoding_index(), latin);
-    properties.set_encoding_index(latin);
-    assert_eq!(
-        document.charset(),
-        "ISO-8859-15",
-        "choosing it again keeps it"
-    );
+    // A draft has no file whose encoding is said.
+    assert_eq!(properties.encoding_name(), properties::NO_ENCODING);
 
     properties.set_newline_index(1);
     assert_eq!(document.newline_type(), sourceview5::NewlineType::CrLf);

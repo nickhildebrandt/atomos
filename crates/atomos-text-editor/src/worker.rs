@@ -3,14 +3,16 @@
 //! Work done on GIO's pool of threads, off the main thread: what it came
 //! to, its panic an error like the work's own; the one way such work
 //! reads a small file a document's settings or a folder's ignore rules
-//! come from ([`regular_file`]); and the program's own files -- its
-//! session, its print settings -- replaced whole there. The drafts are
-//! the store of unsaved work's ([`crate::drafts`]).
+//! come from ([`regular_file`]); the look at a document's file before it
+//! is read ([`examine`]); and the program's own files -- its session,
+//! its print settings -- replaced whole there. The drafts are the store
+//! of unsaved work's ([`crate::drafts`]).
 
 use std::io::Write as _;
 use std::path::PathBuf;
 
 use atomos_syscall_process::replacement::{Attributes, Existing, Replacement};
+use atomos_text_editor_model::encoding;
 
 /// The mode of every file the program keeps for itself: its owner's alone
 /// (upstream's were not, #44).
@@ -80,6 +82,113 @@ pub fn regular_file(
     let limit = u64::try_from(limit).unwrap_or(u64::MAX).saturating_add(1);
     file.take(limit).read_to_end(&mut bytes)?;
     Ok(Some(bytes))
+}
+
+/// What a file is that is no regular file.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    /// A directory.
+    Folder,
+    /// A named pipe (FIFO), which reading waits on for a writer.
+    Pipe,
+    /// A socket, which cannot be opened (`open(2)`'s `ENXIO`).
+    Socket,
+    /// A character or block device: a terminal, a disk.
+    Device,
+}
+
+impl Kind {
+    /// The kind of an open file of `file_type`, `None` for a regular file:
+    /// a socket is never opened.
+    fn of(file_type: std::fs::FileType) -> Option<Self> {
+        use std::os::unix::fs::FileTypeExt as _;
+
+        if file_type.is_file() {
+            None
+        } else if file_type.is_dir() {
+            Some(Self::Folder)
+        } else if file_type.is_fifo() {
+            Some(Self::Pipe)
+        } else {
+            Some(Self::Device)
+        }
+    }
+}
+
+/// What a look at a file finds before it is read whole ([`examine`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Examined {
+    /// A regular file: its first bytes, at most the model's
+    /// [`encoding::HEAD`], and whether all of it is UTF-8.
+    Regular {
+        /// The file's first bytes.
+        head: Vec<u8>,
+        /// Whether every byte of it is UTF-8.
+        utf8: bool,
+    },
+    /// No regular file, but this.
+    Other(Kind),
+}
+
+/// How many bytes a look reads at a time.
+const SLICE: usize = 64 * 1024;
+
+/// Looks at the file at `path`, a link followed, before it is read whole:
+/// its kind, read of what was opened -- opened without waiting and without
+/// becoming a controlling terminal, so that a FIFO holds no worker, as
+/// [`regular_file`] opens a file --, nothing that is no regular file read;
+/// then its first bytes, and whether all of it is UTF-8, read in slices
+/// and no further than the first byte that is not once the first bytes
+/// are read.
+///
+/// # Errors
+///
+/// Where the file is not there, or cannot be opened, asked about, or read.
+pub fn examine(path: &std::path::Path) -> Result<Examined, std::io::Error> {
+    use std::io::Read as _;
+
+    use atomos_syscall::fs::{Mode, OFlags};
+
+    let flags = OFlags::RDONLY | OFlags::NONBLOCK | OFlags::NOCTTY;
+    let mut file = match atomos_syscall::fs::open(path, flags, Mode::empty()) {
+        Ok(opened) => std::fs::File::from(opened),
+        Err(atomos_syscall_process::Errno::NXIO) if is_socket(path) => {
+            return Ok(Examined::Other(Kind::Socket));
+        }
+        Err(errno) => return Err(errno.into()),
+    };
+    if let Some(kind) = Kind::of(file.metadata()?.file_type()) {
+        return Ok(Examined::Other(kind));
+    }
+    let mut head = Vec::new();
+    let mut check = encoding::Utf8Check::new();
+    let mut slice = Vec::with_capacity(SLICE);
+    loop {
+        slice.clear();
+        // Read whole, a slice at a time, an interrupted read read again.
+        (&mut file)
+            .take(u64::try_from(SLICE).unwrap_or(u64::MAX))
+            .read_to_end(&mut slice)?;
+        if slice.is_empty() {
+            break;
+        }
+        head.extend(slice.iter().take(encoding::HEAD.saturating_sub(head.len())));
+        check.feed(&slice);
+        if !check.holds() && head.len() == encoding::HEAD {
+            break;
+        }
+    }
+    Ok(Examined::Regular {
+        head,
+        utf8: check.finish(),
+    })
+}
+
+/// Whether `path` names a socket, which `open(2)` refuses with `ENXIO`.
+fn is_socket(path: &std::path::Path) -> bool {
+    use std::os::unix::fs::FileTypeExt as _;
+
+    std::fs::metadata(path).is_ok_and(|metadata| metadata.file_type().is_socket())
 }
 
 /// `contents` made the whole content of the file at `path`, on GIO's pool,

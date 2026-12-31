@@ -61,6 +61,7 @@ use atomos_text_editor_model::session::{
 use glib::subclass::prelude::*;
 use sourceview5::prelude::*;
 
+use crate::consent::Consent;
 use crate::document::Document;
 use crate::recent::Recent;
 
@@ -461,6 +462,7 @@ impl Session {
                 stamp: None,
                 stashed: seconds_since_the_epoch(*changed),
                 remnant: false,
+                codes: false,
             });
             if listed.is_err() {
                 unlisted += 1;
@@ -546,7 +548,9 @@ impl Session {
 
     /// The document of the draft `id`, of `file` where it has one, followed:
     /// as the list says its draft is -- a remnant where its draft holds one
-    /// (see [`Document::remnant`]), and with the stamp of its file as the
+    /// (see [`Document::remnant`]), showing bytes as their codes where its
+    /// draft does (see [`Document::shows_codes`]), and with the stamp of its
+    /// file as the
     /// person last read or saved it, which its read compares the file with
     /// (see [`Document::stamp`]). A draft the list does not hold, or holds
     /// without a stamp, has none: its file, where it is there, is told
@@ -560,8 +564,12 @@ impl Session {
             .and_then(|draft| draft.stamp.clone())
             .map(String::from);
         let document = Document::restored(&self.drafts_directory(), id, file, stamp);
-        if listed.is_some_and(|draft| draft.remnant) {
+        let (remnant, codes) = listed.map_or((false, false), |draft| (draft.remnant, draft.codes));
+        if remnant {
             document.mark_remnant();
+        }
+        if codes {
+            document.mark_codes();
         }
         self.follow(&document);
         document
@@ -579,7 +587,9 @@ impl Session {
         let session = self.clone();
         let document = document.clone();
         glib::spawn_future_local(async move {
-            let _ = document.load(language.as_ref()).await;
+            let _ = document
+                .load(Consent::while_unchanged(&document), language.as_ref())
+                .await;
             if let Some(selection) = selection {
                 document.restore_selection(selection);
             }
@@ -622,7 +632,13 @@ impl Session {
         let encoding = encoding.map(str::to_owned);
         let opened = document.clone();
         glib::spawn_future_local(async move {
-            let loaded = opened.load_in(language.as_ref(), encoding.as_deref()).await;
+            let loaded = opened
+                .load_in(
+                    Consent::while_unchanged(&opened),
+                    language.as_ref(),
+                    encoding.as_deref(),
+                )
+                .await;
             if loaded.is_ok()
                 && !session.place_requested(&opened, &file)
                 && let Some(cursor) = cursor
@@ -709,7 +725,7 @@ impl Session {
     /// a delay later where the write failed, until one succeeds; never
     /// after the document's read failed, which would write the text it
     /// held, not the file's, over a draft that may hold the person's, nor
-    /// while it is being read -- read again as the administrator, say --,
+    /// while it is being read -- read again through a slow address, say --,
     /// whose end replaces the text.
     fn queue_draft(&self, document: &Document) {
         let imp = self.imp();
@@ -813,6 +829,7 @@ impl Session {
                 .and_then(|stamp| Stamp::from_str(&stamp).ok()),
             stashed: now(),
             remnant: document.remnant(),
+            codes: document.shows_codes(),
         };
         let listed = self.imp().state.borrow_mut().drafts.stash(draft);
         let mut unlisted = self.imp().unlisted.borrow_mut();
@@ -1473,8 +1490,8 @@ impl Error {
 }
 
 /// What the session file keeps of `window`: its pages that have a file or
-/// text, or that are being read -- a draft restored, read
-/// again or as the administrator -- whose text is not in them yet.
+/// text, or that are being read -- a draft restored, or read again --
+/// whose text is not in them yet.
 fn kept_window(window: &WindowState) -> Option<model::Window> {
     let visible = window.visible_document();
     let pages: Vec<model::Page> = window
@@ -1944,6 +1961,7 @@ mod tests {
                 stamp: None,
                 stashed: 100,
                 remnant: false,
+                codes: false,
             })
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         state.history.visit(&uri("file:///seen.txt"), 200);
@@ -2132,6 +2150,7 @@ mod tests {
             stamp: None,
             stashed: 100,
             remnant: false,
+            codes: false,
         });
         assert!(stashed.is_ok(), "{stashed:?}");
         state
