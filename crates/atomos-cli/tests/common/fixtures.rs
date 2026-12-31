@@ -829,11 +829,19 @@ pub(crate) fn its_person(key: &str) -> String {
     )
 }
 
-/// What [`flipped_desktop`] raises, and why its tests build it anyway.
-pub(crate) const ROOT_READS_THE_DESKTOP: &[Acknowledged] = &[Acknowledged {
-    warning: "root-over-ssh",
-    because: "the test logs in as root with the key its build made",
-}];
+/// What [`flipped_desktop`] raises, and why its tests build it anyway:
+/// root over SSH, and, as it has no pool, its person's home in memory
+/// (decision 0094, D-20261229-1348).
+pub(crate) const ROOT_READS_THE_DESKTOP: &[Acknowledged] = &[
+    Acknowledged {
+        warning: "root-over-ssh",
+        because: "the test logs in as root with the key its build made",
+    },
+    Acknowledged {
+        warning: "state-in-memory",
+        because: "a test machine, started for its claims and thrown away with its person's home",
+    },
+];
 
 /// [`flipped_desktop`] with [`EXAMPLE_KEY`]: the form validated for the
 /// key a test makes.

@@ -90,9 +90,13 @@ use crate::offline::{Held, Offline, Tried};
 pub const STORE: &str = "atomos-credentials-store.service";
 
 /// Where every person's record on this machine is kept: the state pool's
-/// dataset `atomos-persons` mounted here, or the same path on the
-/// machine's own disk where it has no pool (D-20261230-0108-4; the
-/// coordinator, 2026-12-30). No person reads it.
+/// dataset `atomos-persons` mounted here (D-20261230-0108-4; the
+/// coordinator, 2026-12-30), or, where the machine has no pool, wherever
+/// the state model puts the persons' place (`atomos_config::state::PERSONS`)
+/// -- in the writable layer, in memory, with the homes on a desktop that
+/// keeps its homes in memory (D-20261231-0841-2), so that every sign-in
+/// after a start is a person's first there and a person of Identity's
+/// needs Identity in reach (D-20261231-0841-3). No person reads it.
 pub const DIRECTORY: &str = "/var/lib/atomos-persons";
 
 /// The name of the naming key's file, beside the records.
