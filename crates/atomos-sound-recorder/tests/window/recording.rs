@@ -20,6 +20,7 @@ use atomos_desktop_testkit::journal::{self, Sought};
 use atomos_desktop_testkit::session::{self, Services};
 use atomos_desktop_testkit::{accessibility, motion, picture};
 use atomos_journal::Priority;
+use atomos_journal::message::microphones::MICROPHONES_UNREADABLE;
 use atomos_microphones::choice::Unavailable;
 use atomos_sound_recorder::application;
 use atomos_sound_recorder::devices::Devices;
@@ -55,6 +56,10 @@ pub(crate) fn recording_tests() -> Vec<Test> {
         Test::new(
             "without_a_microphone_record_is_disabled_and_says_why",
             without_a_microphone,
+        ),
+        Test::new(
+            "a_device_that_cannot_be_read_disables_record_only_without_a_microphone",
+            an_unreadable_device,
         ),
         Test::new("a_failed_recording_is_said", failed),
         Test::new(
@@ -398,6 +403,46 @@ fn without_a_microphone() {
         banner.title(),
         "No sound service is running, so no microphone can be found"
     );
+    window.destroy();
+}
+
+/// A device the sound server lists that cannot be read -- a source a
+/// program described with a byte that is no UTF-8 -- leaves Record as the
+/// microphones read before it have it, and is said in the journal; where
+/// none was read before it, it disables Record with the device as the
+/// reason, and once it goes, Record is enabled again, the window never
+/// opened anew (the norms round 26, finding 1).
+fn an_unreadable_device() {
+    const UNREADABLE: &str = "A sound device cannot be read, so no microphone can be found";
+    let root = scratch("unreadable-");
+    let places = places(root.path());
+    let window = window_with(&places, &[MICROPHONE]);
+    // Record is enabled before the server listed the sources, none known
+    // to be missing until then: the list is read first, so that the device
+    // that cannot be read anew is read against it.
+    until("the microphones are read", || window.microphones().listed());
+    until("Record is enabled", || enabled(&window) == ["start"]);
+    provider::undescribed(true);
+    let said = journal::awaited(Sought::Message(&MICROPHONES_UNREADABLE));
+    assert_eq!(said.priority, Priority::Warning);
+    assert_eq!(window.unavailable(), None);
+    assert_eq!(enabled(&window), ["start"]);
+    window.destroy();
+
+    let window = window_with(&places, &[MICROPHONE]);
+    until("the device's reason", || window.unavailable().is_some());
+    assert_eq!(window.unavailable(), Some(Unavailable::UnreadableDevice));
+    assert_eq!(enabled(&window), Vec::<&str>::new());
+    let banner = part::<adw::Banner>(&window, "microphone_banner");
+    let record = part::<gtk::Button>(&window, "record_button");
+    assert!(banner.is_revealed());
+    assert_eq!(banner.title(), UNREADABLE);
+    assert_eq!(record.tooltip_text().as_deref(), Some(UNREADABLE));
+    provider::undescribed(false);
+    until("Record is enabled", || enabled(&window) == ["start"]);
+    assert_eq!(window.unavailable(), None);
+    assert!(!banner.is_revealed());
+    assert_eq!(record.tooltip_text(), None);
     window.destroy();
 }
 

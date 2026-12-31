@@ -36,7 +36,11 @@
 //!   be read, since no sound server answers -- the Sound Recorder's
 //!   upstream recorded an empty file then (#33), and its port's Record is
 //!   disabled, with the reason said. Before the sources are read, nothing says there is none, and
-//!   a recording may start, as upstream's always could.
+//!   a recording may start, as upstream's always could. Where a device the
+//!   server lists cannot be read, the sources last read stand: a recording
+//!   can be made where one of them is a microphone, and where none is, the
+//!   reason is that device, not a server that does not answer (the norms
+//!   round 26, finding 1).
 
 use atomos_device_presentation::sound::messages;
 use atomos_gettext::Message;
@@ -77,6 +81,11 @@ pub enum Listing<'a> {
     Pending,
     /// Read: the sources the sound server has, monitors among them.
     Listed(&'a [Source<'a>]),
+    /// Read last as these sources -- none where they never were -- and
+    /// since then not to be read: a device the sound server lists cannot
+    /// be read, as one described with bytes that are no UTF-8, until it
+    /// goes.
+    Unreadable(&'a [Source<'a>]),
     /// Not to be read: the sound server could not be followed, as where
     /// none answers, it refuses the client or it ended the connection.
     Unlistable,
@@ -90,10 +99,15 @@ pub enum Unavailable {
     NoMicrophone,
     /// No sound server answers, so no microphone can be found.
     NoSoundServer,
+    /// A device of the sound server's cannot be read, and none of the
+    /// sources read before it is a microphone: none can be found until it
+    /// goes.
+    UnreadableDevice,
 }
 
 /// Why no recording can be made where the sources are `listing`; none
-/// where one can -- a microphone is listed, or the sources are not read
+/// where one can -- a microphone is listed, also where it was listed
+/// before a device that cannot be read came, or the sources are not read
 /// yet.
 #[must_use]
 pub fn unavailable(listing: Listing<'_>) -> Option<Unavailable> {
@@ -103,6 +117,10 @@ pub fn unavailable(listing: Listing<'_>) -> Option<Unavailable> {
             .iter()
             .all(|source| source.monitor)
             .then_some(Unavailable::NoMicrophone),
+        Listing::Unreadable(sources) => sources
+            .iter()
+            .all(|source| source.monitor)
+            .then_some(Unavailable::UnreadableDevice),
         Listing::Unlistable => Some(Unavailable::NoSoundServer),
     }
 }

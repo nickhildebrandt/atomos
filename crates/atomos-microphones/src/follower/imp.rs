@@ -19,6 +19,10 @@ pub struct Microphones {
     /// Whether the server could not be followed, so that no source can be
     /// read, until the microphones are started anew.
     pub(super) unlistable: Cell<bool>,
+    /// Whether the server's last reading could not be read -- a device it
+    /// lists cannot be -- so that the sources are those read before it,
+    /// until a reading is read again.
+    pub(super) unread: Cell<bool>,
     /// Whether they were started, and not stopped since.
     pub(super) started: Cell<bool>,
     /// What follows the server, while it does.
