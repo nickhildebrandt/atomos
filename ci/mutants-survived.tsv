@@ -91,7 +91,6 @@ crates/atomos-cli/src/testing/mod.rs	delete ! in Boot<'_>::provided	1	1412:20	20
 crates/atomos-cli/src/testing/mod.rs	delete ! in Built::sampled	1	462:17	2026-12-09	d3e45266
 crates/atomos-cli/src/testing/mod.rs	delete ! in Carried::world_beside	3	246:17 255:13 256:13	2026-12-09	d3e45266
 crates/atomos-cli/src/testing/mod.rs	delete ! in breaks	1	651:23	2026-12-09	d3e45266
-crates/atomos-cli/src/testing/mod.rs	delete ! in copied	1	1897:22	2026-12-09	9adf065d
 crates/atomos-cli/src/testing/mod.rs	delete ! in devices	1	1787:26	2026-12-09	9adf065d
 crates/atomos-cli/src/testing/mod.rs	delete ! in project	1	537:8	2026-12-09	d3e45266
 crates/atomos-cli/src/testing/mod.rs	delete ! in test	1	284:8	2026-12-09	d3e45266
@@ -146,7 +145,6 @@ crates/atomos-cli/src/testing/mod.rs	replace around -> Result<PathBuf> with Ok(D
 crates/atomos-cli/src/testing/mod.rs	replace breaks -> bool with false	1	645:5	2026-12-09	d3e45266
 crates/atomos-cli/src/testing/mod.rs	replace breaks -> bool with true	1	645:5	2026-12-09	d3e45266
 crates/atomos-cli/src/testing/mod.rs	replace built_then_tested -> Result<()> with Ok(())	1	514:5	2026-12-09	d3e45266
-crates/atomos-cli/src/testing/mod.rs	replace copied -> Result<Option<Shadow>> with Ok(None)	1	1896:5	2026-12-09	9adf065d
 crates/atomos-cli/src/testing/mod.rs	replace fitted_for_a_test -> Result<Vec<u8>> with Ok(vec![0])	1	3044:5	2026-12-09	9adf065d
 crates/atomos-cli/src/testing/mod.rs	replace fitted_for_a_test -> Result<Vec<u8>> with Ok(vec![1])	1	3044:5	2026-12-09	9adf065d
 crates/atomos-cli/src/testing/mod.rs	replace fitted_for_a_test -> Result<Vec<u8>> with Ok(vec![])	1	3044:5	2026-12-09	9adf065d
@@ -163,8 +161,6 @@ crates/atomos-cli/src/testing/mod.rs	replace left_out -> Result<(BTreeMap<String
 crates/atomos-cli/src/testing/mod.rs	replace left_out -> Result<(BTreeMap<String, String>, String)> with Ok((BTreeMap::from_iter([(String::new(), String::new())]), String::new()))	1	853:5	2026-12-09	d3e45266
 crates/atomos-cli/src/testing/mod.rs	replace left_out -> Result<(BTreeMap<String, String>, String)> with Ok((BTreeMap::new(), "xyzzy".into()))	1	853:5	2026-12-09	d3e45266
 crates/atomos-cli/src/testing/mod.rs	replace left_out -> Result<(BTreeMap<String, String>, String)> with Ok((BTreeMap::new(), String::new()))	1	853:5	2026-12-09	d3e45266
-crates/atomos-cli/src/testing/mod.rs	replace match guard !carried.fitted with false in copied	1	1897:22	2026-12-09	9adf065d
-crates/atomos-cli/src/testing/mod.rs	replace match guard !carried.fitted with true in copied	1	1897:22	2026-12-09	9adf065d
 crates/atomos-cli/src/testing/mod.rs	replace prober -> Result<(PathBuf, Vec<u8>)> with Ok((Default::default(), vec![0]))	1	2880:5	2026-12-09	9adf065d
 crates/atomos-cli/src/testing/mod.rs	replace prober -> Result<(PathBuf, Vec<u8>)> with Ok((Default::default(), vec![1]))	1	2880:5	2026-12-09	9adf065d
 crates/atomos-cli/src/testing/mod.rs	replace prober -> Result<(PathBuf, Vec<u8>)> with Ok((Default::default(), vec![]))	1	2880:5	2026-12-09	9adf065d
