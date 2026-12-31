@@ -15941,6 +15941,51 @@ writes, the parser's unit with an empty set of capabilities and without
 the credential. Its class is S (decision 0279 §2): the absence of rights
 where unauthenticated bytes are read is the security property itself.
 
+### A security decision reads no fact its requester can write
+
+**Every fact a decision of security reads has a writer that the party
+the decision is about is not** (learned from systemd-logind, whose
+`LockedHint` and `IdleHint` any process of the session's person may set,
+`method_set_locked_hint` and `method_set_idle_hint`; archreview-r144
+P144-1 and R144-2). Whether a session is locked or idle, whether a
+requester is in the person's foreground, whether a peer is who it says,
+whether a device is the one admitted: each such fact names its writer
+where the decision reads it. A fact the requester could have written --
+a hint any process of the person's may set, a variable of its
+environment, a file of the person's home, the name a client gives
+itself -- decides nothing; it is kept for a log, or told to programs
+atomos does not write. Such a fact has one producer above the requester,
+read by a checked peer ([decision
+0216](docs/decisions/0216-a-peer-s-identity-by-its-pidfd.md)). Whether a
+session is locked is decided so (the coordinator's D-20261230-1224-2):
+its one producer is the compositor's own lock state, `LockedHint` is an
+output the compositor writes from it for foreign programs, and nothing
+of atomos reads the hint. Whether the person is present to be asked is
+`atomos_access::presence::presence`, one function over facts its caller
+read from sources the requester cannot write. What still stands on
+develop against the decision: atomos-hotplug's presence reads the hint
+(the open spoofing row of [decision
+0310](docs/decisions/0310-new-hardware-at-a-locked-machine-gets-no-driver.md)'s
+threats), and so do atomos-settingsd's lock conditions and, as a test
+tool, the hardware harness's claim. The block 00-lockedsessionend moves
+the two readers of the product onto the compositor's lock state --
+settingsd's by its own item, hotplug's presence with the admission relay
+taken into it -- and the harness's read stays, allowed by name.
+
+**Enforcement:** review, and each decision's own breaker -- the fact
+written by the requester, the decision unchanged. What holds the rule
+for a fact is its construction: one producer, read by a checked peer --
+for the lock, the compositor's interface that 00-lockedsessionend
+builds, its reader judging the peer as the session's leader. Beside that
+construction the same block's brief orders a `lint` rule (archreview-r145,
+D-20261230-1224-2): a scan that refuses every read of `LockedHint` in
+atomos's own code but the reads its block names and allows (the setter,
+logind's stand-ins, the tests that send the hint, the hardware harness's
+claim); it sees a spelling, not every way to read the hint, and holds
+nothing the construction does not. No check over every fact (no check:
+which facts decide security, and who can write each, is a matter of the
+design, which no rule over the tree can read).
+
 ### A value kept from what others sign is bounded where it is taken
 
 **A value a reader keeps from signed or peer input -- a highest version,
