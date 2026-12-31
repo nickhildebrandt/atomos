@@ -267,13 +267,16 @@ one they were taken from, has them again; a reservation the pool has no room
 for is said at the error level and fails the unit, and nothing waits for it.
 
 **A pool that can keep them.** What a pool leaves its datasets is less than
-its partition: OpenZFS cuts the partition to whole labels, takes 4.5 MiB for
-the labels and the boot region, counts only whole metaslabs -- sixteen at the
-least, each a power of two and at least 16 MiB, so a partition of 512 MiB or more
-loses less than a sixteenth -- gives a device of more than 64 metaslabs' one to its
-embedded log, and keeps back its slop, a thirty-second of the pool, at least
-128 MiB, at most 128 GiB, less half the log's (`spa_get_slop_space`).
-`atomos_config::schema::storage::reservable` works that out exactly as
+its partition: OpenZFS takes 4.5 MiB for the labels and the boot region,
+counts only whole metaslabs -- sixteen at the least, each a power of two and
+at least 16 MiB, so a partition of 512 MiB or more loses less than a
+sixteenth -- gives a device of more than 64 metaslabs' one to its embedded
+log, and keeps back its slop, a thirty-second of the pool, at least 128 MiB,
+at most 128 GiB and at most half of it, the log's metaslabs given back to
+the room up to half the slop (zfs(4), zpoolprops(7), and what OpenZFS said
+of new pools in a test guest, `data/openzfs/new-pools.txt` of
+`atomos-config`, which a QEMU test holds it to).
+`atomos_config::schema::storage::reservable` works that out as
 OpenZFS 2.4.5 does -- the release atomos builds, which a test holds the
 `zfs` module to, since 2.4.5 itself changed the metaslabs -- less 32 MiB for
 the pool's metadata; `pool_size` is what `zpool get size` says, the embedded
