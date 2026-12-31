@@ -1213,7 +1213,13 @@ fn systemd_verifies_and_scores_the_resolver_s_service_of_dns_over_tls() {
         .path()
         .join(atomos_config::schema::vault::KEYRING_UNIT);
     std::fs::write(&keyring, "[Service]\nExecStart=/usr/bin/env\n").expect("the stand-in");
-    let argv = atomos_testkit::systemd::verify(&[&file, &socket_file, &keyring]);
+    // And the one loader of the enforced profiles it wants and starts
+    // after, its profile being enforced: a stand-in too.
+    let loader = temporary
+        .path()
+        .join(atomos_config::expectations::profiles_loader_unit());
+    std::fs::write(&loader, "[Service]\nExecStart=/usr/bin/env\n").expect("the stand-in");
+    let argv = atomos_testkit::systemd::verify(&[&file, &socket_file, &keyring, &loader]);
     let out = atomos_testkit::run::command(&argv[0])
         .args(&argv[1..])
         .output()
