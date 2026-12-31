@@ -454,7 +454,10 @@ fn a_rename_is_undone_and_redone() {
     let root = scratch();
     lay_out(root.path(), &[("a", Node::File(b"a".to_vec(), 0o644))]);
     let trash = Trash::home(&root.path().join("data"));
-    let to = sure(operation::rename(&root.path().join("a"), "b"));
+    let to = sure(
+        operation::rename(&root.path().join("a"), "b")
+            .and_then(|given| given.unsynced.map_or(Ok(given.path), Err)),
+    );
     let record = Record::Renamed(placed(&root.path().join("a"), &to));
     let redo = sure(undone(&record, &trash));
     assert_eq!(redo, record);

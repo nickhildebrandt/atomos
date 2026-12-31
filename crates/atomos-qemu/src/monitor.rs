@@ -80,11 +80,12 @@ pub enum Error {
         /// The event.
         event: String,
     },
-    /// A network that is no name, which would be read as more JSON.
-    #[error("{netdev:?} is not a network QEMU names")]
+    /// A network, a device or an image that is no name QEMU takes as
+    /// written, which would be read as more JSON.
+    #[error("{name:?} is not a name QEMU takes")]
     Unnamed {
         /// What was given.
-        netdev: String,
+        name: String,
     },
 }
 
@@ -94,7 +95,15 @@ pub enum Error {
 pub struct Qmp {
     writer: UnixStream,
     reader: BufReader<UnixStream>,
+    /// The events a command's answer was waited past, the newest
+    /// [`PASSED_KEPT`], oldest first: for [`Qmp::awaited`] to find.
+    passed: Vec<String>,
 }
+
+/// How many of the events a command's answer was waited past are kept: as
+/// many as a few commands' events come to, so that a burst of others --
+/// the real-time clock's, a device's children's -- leaves the one awaited.
+const PASSED_KEPT: usize = 64;
 
 impl Qmp {
     /// Connect, read the greeting and leave negotiation mode -- waiting for
@@ -145,6 +154,7 @@ impl Qmp {
         let mut qmp = Self {
             writer,
             reader: BufReader::new(stream),
+            passed: Vec::new(),
         };
         let mut greeting = String::new();
         qmp.reader
@@ -154,8 +164,8 @@ impl Qmp {
         Ok(qmp)
     }
 
-    /// Send one command and wait for its answer, passing over the events QEMU
-    /// sends in between.
+    /// Send one command and wait for its answer, the events QEMU sends in
+    /// between kept for [`Self::awaited`].
     ///
     /// # Errors
     ///
@@ -193,16 +203,26 @@ impl Qmp {
                     command: command.to_owned(),
                 });
             }
-            if line.contains("\"return\"") {
+            if named(&line).is_some() {
+                self.passed_over(&line);
+            } else if line.contains("\"return\"") {
                 return Ok(line.trim().to_owned());
-            }
-            if line.contains("\"error\"") {
+            } else if line.contains("\"error\"") {
                 return Err(Error::Refused {
                     command: command.to_owned(),
                     answer: line.trim().to_owned(),
                 });
             }
         }
+    }
+
+    /// The event `line` kept, a command's answer waited past it: the
+    /// oldest let go where [`PASSED_KEPT`] are kept.
+    fn passed_over(&mut self, line: &str) {
+        if self.passed.len() == PASSED_KEPT {
+            self.passed.remove(0);
+        }
+        self.passed.push(line.trim().to_owned());
     }
 
     /// Tell QEMU to end, as `quit` does: what it wrote to its disks flushed
@@ -241,19 +261,29 @@ impl Qmp {
 impl Qmp {
     /// Waits for the event `event` -- `SUSPEND`, `WAKEUP` -- for at most
     /// `within`, passing over the others QEMU sends before it: the line
-    /// that says it. An event QEMU sent while a command was answered is
-    /// passed over with the answer; so a test connects before it does what
-    /// the event follows.
+    /// that says it. One QEMU sent while a command was answered on this
+    /// connection is found first, the oldest of them, as kept
+    /// (`PASSED_KEPT`); one sent before the connection is not, so a test
+    /// connects before it does what the event follows.
     ///
     /// # Errors
     ///
     /// [`Error::Unheard`] when the time is over or the connection cannot be
     /// read, [`Error::Ended`] when QEMU closes it first.
+    pub fn awaited(&mut self, event: &str, within: Duration) -> Result<String, Error> {
+        self.heard(event, "", within)
+    }
+
+    /// [`Self::awaited`], of the event `event` whose line holds `holding`.
     #[expect(
         clippy::disallowed_methods,
         reason = "atomos-qemu depends on nothing of this project; QMP is read by the standard library's read_line, which makes an interrupted read again (CONTRIBUTING.md §5d rule 38)"
     )]
-    pub fn awaited(&mut self, event: &str, within: Duration) -> Result<String, Error> {
+    fn heard(&mut self, event: &str, holding: &str, within: Duration) -> Result<String, Error> {
+        let sought = |line: &str| named(line) == Some(event) && line.contains(holding);
+        if let Some(at) = self.passed.iter().position(|line| sought(line)) {
+            return Ok(self.passed.remove(at));
+        }
         let deadline = Instant::now() + within;
         let unheard = |why| Error::Unheard {
             event: event.to_owned(),
@@ -276,7 +306,7 @@ impl Qmp {
                         event: event.to_owned(),
                     });
                 }
-                Ok(_) if named(&line) == Some(event) => break Ok(line.trim().to_owned()),
+                Ok(_) if sought(&line) => break Ok(line.trim().to_owned()),
                 Ok(_) => {}
                 Err(why) => break Err(unheard(why)),
             }
@@ -287,6 +317,94 @@ impl Qmp {
             .get_ref()
             .set_read_timeout(Some(Duration::from_secs(30)));
         heard
+    }
+}
+
+/// `name` where it is a name QEMU takes -- letters, digits, `_` and `-`
+/// --, so that nothing in it is read as more JSON.
+fn taken(name: &str) -> Result<&str, Error> {
+    if !name.is_empty()
+        && name
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-')
+    {
+        Ok(name)
+    } else {
+        Err(Error::Unnamed {
+            name: name.to_owned(),
+        })
+    }
+}
+
+impl Qmp {
+    /// A USB stick plugged into the machine while it runs, as a person
+    /// plugs one in: the raw image `image` made the block node `name`
+    /// (`blockdev-add`, read and written through the host's page cache, as
+    /// a file is) and a mass storage device of that name and serial number
+    /// (`device_add usb-storage`, removable) on the machine's USB
+    /// controller, `usb.0` -- the xHCI controller a machine with a USB port
+    /// has. The guest's udev names its disk by the serial number:
+    /// `/dev/disk/by-id/usb-QEMU_QEMU_HARDDISK_<name>-0:0`.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unnamed`] where `name` is no name or `image` no path QEMU
+    /// takes as written; else as [`Self::execute`].
+    pub fn stick_plugged(&mut self, name: &str, image: &Path) -> Result<(), Error> {
+        let name = taken(name)?;
+        let image = image
+            .to_str()
+            .filter(|path| !path.contains(['"', '\\']) && !path.chars().any(char::is_control))
+            .ok_or_else(|| Error::Unnamed {
+                name: image.display().to_string(),
+            })?;
+        self.execute(&format!(
+            r#"{{"execute":"blockdev-add","arguments":{{"driver":"raw","node-name":"{name}","file":{{"driver":"file","filename":"{image}"}}}}}}"#
+        ))?;
+        self.execute(&format!(
+            r#"{{"execute":"device_add","arguments":{{"driver":"usb-storage","id":"{name}","bus":"usb.0","drive":"{name}","removable":true,"serial":"{name}"}}}}"#
+        ))
+    }
+
+    /// The stick `name` pulled out, as a person pulls one: unplugged
+    /// ([`Self::unplugged`]) within `within`, and its block node let go of
+    /// (`blockdev-del`), so that QEMU has closed its image, which holds
+    /// what the machine wrote to the stick before it went. The line of
+    /// QEMU's `DEVICE_DELETED`.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::unplugged`] and [`Self::execute`].
+    pub fn stick_pulled(&mut self, name: &str, within: Duration) -> Result<String, Error> {
+        let deleted = self.unplugged(name, within)?;
+        self.execute(&format!(
+            r#"{{"execute":"blockdev-del","arguments":{{"node-name":"{name}"}}}}"#
+        ))?;
+        Ok(deleted)
+    }
+
+    /// The device `device` unplugged (`device_del`, answered as every
+    /// command is), and QEMU's `DEVICE_DELETED` of it waited for, for at
+    /// most `within` after the answer ([`Self::awaited`]): whether QEMU
+    /// says the event before its answer -- as it does for a USB device,
+    /// deleted at once -- or after it -- as for a card whose guest is asked
+    /// to let it go first. The event's line.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unnamed`] where `device` is no name; those of
+    /// [`Self::execute`] -- [`Error::Refused`] where QEMU refuses -- and of
+    /// [`Self::awaited`].
+    pub fn unplugged(&mut self, device: &str, within: Duration) -> Result<String, Error> {
+        let device = taken(device)?;
+        self.execute(&format!(
+            r#"{{"execute":"device_del","arguments":{{"id":"{device}"}}}}"#
+        ))?;
+        self.heard(
+            "DEVICE_DELETED",
+            &format!(r#""device": "{device}""#),
+            within,
+        )
     }
 }
 
@@ -357,15 +475,7 @@ pub fn reboots_in_place(socket: &Path, in_place: bool) -> Result<(), Error> {
 /// When QEMU cannot be asked, or has no such network -- or `netdev` is not a
 /// name, which nothing in it is then read as more JSON for.
 pub fn cable(socket: &Path, netdev: &str, plugged: bool) -> Result<(), Error> {
-    if netdev.is_empty()
-        || !netdev
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b == b'_')
-    {
-        return Err(Error::Unnamed {
-            netdev: netdev.to_owned(),
-        });
-    }
+    let netdev = taken(netdev)?;
     Qmp::connect(socket)?.execute(&format!(
         r#"{{"execute":"set_link","arguments":{{"name":"{netdev}","up":{plugged}}}}}"#
     ))
@@ -406,10 +516,308 @@ fn behind_in(answer: &str) -> Option<i64> {
 mod tests {
     use std::io::{BufRead as _, BufReader, Read as _, Write as _};
     use std::net::Shutdown;
-    use std::os::unix::net::UnixListener;
+    use std::os::unix::net::{UnixListener, UnixStream};
     use std::time::Duration;
 
-    use super::{Error, Qmp, behind, behind_in, cable, named, paused, reset};
+    use super::{Error, Qmp, behind, behind_in, cable, named, paused, reset, taken};
+
+    /// QEMU's side, played ([`negotiated`]), and then, for each of
+    /// `answers`, a line read and the answer said -- its lines, events among
+    /// them, or nothing --; after the last, the connection shut down where
+    /// `ends`, else read until the test's side has gone. The lines it read
+    /// after the negotiation.
+    fn qemu_saying(
+        answers: &'static [&'static str],
+        ends: bool,
+    ) -> (
+        tempfile::TempDir,
+        std::path::PathBuf,
+        std::thread::JoinHandle<Vec<String>>,
+    ) {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let socket = directory.path().join("qmp.sock");
+        let listener = UnixListener::bind(&socket).expect("bound");
+        let qemu = std::thread::spawn(move || {
+            let (mut writer, mut reader) = negotiated(&listener);
+            let mut heard = Vec::new();
+            for answer in answers {
+                let mut line = String::new();
+                reader.read_line(&mut line).expect("heard");
+                heard.push(line);
+                writer.write_all(answer.as_bytes()).expect("said");
+            }
+            if ends {
+                writer.shutdown(Shutdown::Both).expect("ended");
+            } else {
+                // What the test's side said beyond, until it has gone.
+                let mut rest = String::new();
+                reader
+                    .read_to_string(&mut rest)
+                    .expect("read until the test's side has gone");
+                heard.extend(rest.split_inclusive('\n').map(str::to_owned));
+            }
+            heard
+        });
+        (directory, socket, qemu)
+    }
+
+    /// QEMU's `DEVICE_DELETED` of the device `stick`, as QEMU 10 says it.
+    const DELETED: &str = "{\"timestamp\": {\"seconds\": 1, \"microseconds\": 2}, \"event\": \"DEVICE_DELETED\", \"data\": {\"device\": \"stick\", \"path\": \"/machine/peripheral/stick\"}}";
+
+    /// Verifies: a USB stick plugged in as a removable mass storage device
+    /// on the machine's USB controller, its image a block node of its own
+    /// name, and pulled out with its deletion heard and its node let go of
+    /// (the TEST area's rows are owed, roadmap M0.129; roadmap M19.41's QMP
+    /// hot-plug). Technique: scenario. Oracle: specification -- QEMU's QMP
+    /// reference: each command as QEMU takes it, and the event's line.
+    #[test]
+    fn a_stick_is_plugged_in_as_mass_storage_and_pulled_out_with_its_image_let_go_of() {
+        let (_directory, socket, qemu) = qemu_saying(
+            &[
+                "{\"return\": {}}\n",
+                "{\"return\": {}}\n",
+                // A USB device is deleted at once: its event before the
+                // answer.
+                "{\"timestamp\": {\"seconds\": 1, \"microseconds\": 1}, \"event\": \"DEVICE_DELETED\", \"data\": {\"path\": \"/machine/peripheral/stick/stick.0/legacy[0]\"}}\n{\"timestamp\": {\"seconds\": 1, \"microseconds\": 2}, \"event\": \"DEVICE_DELETED\", \"data\": {\"device\": \"stick\", \"path\": \"/machine/peripheral/stick\"}}\n{\"return\": {}}\n",
+                "{\"return\": {}}\n",
+            ],
+            false,
+        );
+        let mut qmp = Qmp::connect(&socket).expect("greeted and negotiated");
+        qmp.stick_plugged("stick", std::path::Path::new("/var/tmp/run/stick.raw"))
+            .expect("plugged in");
+        assert_eq!(
+            qmp.stick_pulled("stick", Duration::from_secs(30))
+                .expect("pulled out"),
+            DELETED
+        );
+        drop(qmp);
+        assert_eq!(
+            qemu.join().expect("QEMU's side"),
+            [
+                "{\"execute\":\"blockdev-add\",\"arguments\":{\"driver\":\"raw\",\"node-name\":\"stick\",\"file\":{\"driver\":\"file\",\"filename\":\"/var/tmp/run/stick.raw\"}}}\n",
+                "{\"execute\":\"device_add\",\"arguments\":{\"driver\":\"usb-storage\",\"id\":\"stick\",\"bus\":\"usb.0\",\"drive\":\"stick\",\"removable\":true,\"serial\":\"stick\"}}\n",
+                "{\"execute\":\"device_del\",\"arguments\":{\"id\":\"stick\"}}\n",
+                "{\"execute\":\"blockdev-del\",\"arguments\":{\"node-name\":\"stick\"}}\n",
+            ]
+        );
+    }
+
+    /// Verifies: a device's deletion heard whether QEMU says it before its
+    /// answer or after, another device's passed over, and each way it can
+    /// fail said (the TEST area's rows are owed, roadmap M0.129).
+    /// Technique: partition, fault-injection. Oracle: specification.
+    #[test]
+    fn a_device_s_deletion_is_heard_before_or_after_its_answer_or_its_failure_said() {
+        let deleted = |answers: &'static [&'static str], ends: bool, within: Duration| {
+            let (_directory, socket, qemu) = qemu_saying(answers, ends);
+            let mut qmp = Qmp::connect(&socket).expect("greeted and negotiated");
+            let heard = qmp.unplugged("stick", within);
+            drop(qmp);
+            let said = qemu.join().expect("QEMU's side");
+            assert_eq!(
+                said.first().map(String::as_str),
+                Some("{\"execute\":\"device_del\",\"arguments\":{\"id\":\"stick\"}}\n")
+            );
+            heard.map_err(|error| atomos_error::said(&error))
+        };
+        let patience = Duration::from_secs(30);
+        // After its answer, another device's deletion passed over.
+        assert_eq!(
+            deleted(
+                &[concat!(
+                    "{\"return\": {}}\n",
+                    "{\"event\": \"DEVICE_DELETED\", \"data\": {\"device\": \"card\", \"path\": \"/machine/peripheral/card\"}}\n",
+                    "{\"timestamp\": {\"seconds\": 1, \"microseconds\": 2}, \"event\": \"DEVICE_DELETED\", \"data\": {\"device\": \"stick\", \"path\": \"/machine/peripheral/stick\"}}\n",
+                )],
+                false,
+                patience
+            ),
+            Ok(DELETED.to_owned())
+        );
+        assert_eq!(
+            deleted(
+                &["{\"error\": {\"class\": \"DeviceNotFound\"}}\n"],
+                false,
+                patience
+            ),
+            Err(
+                "QMP refused {\"execute\":\"device_del\",\"arguments\":{\"id\":\"stick\"}}: {\"error\": {\"class\": \"DeviceNotFound\"}}"
+                    .to_owned()
+            )
+        );
+        // Answered, and no event in time.
+        let short = Duration::from_millis(200);
+        let why = deleted(&["{\"return\": {}}\n"], false, short).expect_err("unheard");
+        assert!(
+            why.starts_with("QMP, waiting for DEVICE_DELETED: "),
+            "{why}"
+        );
+        // QEMU ended after its answer, and before it.
+        assert_eq!(
+            deleted(&["{\"return\": {}}\n"], true, patience),
+            Err("QMP closed before DEVICE_DELETED came".to_owned())
+        );
+        assert_eq!(
+            deleted(&[""], true, patience),
+            Err(
+                "QMP closed before answering {\"execute\":\"device_del\",\"arguments\":{\"id\":\"stick\"}}"
+                    .to_owned()
+            )
+        );
+        // No time after the answer: the deletion said before it found, kept;
+        // none said, unheard.
+        assert_eq!(
+            deleted(
+                &[concat!(
+                    "{\"timestamp\": {\"seconds\": 1, \"microseconds\": 2}, \"event\": \"DEVICE_DELETED\", \"data\": {\"device\": \"stick\", \"path\": \"/machine/peripheral/stick\"}}\n",
+                    "{\"return\": {}}\n",
+                )],
+                false,
+                Duration::ZERO
+            ),
+            Ok(DELETED.to_owned())
+        );
+        let why = deleted(&["{\"return\": {}}\n"], false, Duration::ZERO).expect_err("unheard");
+        assert!(
+            why.starts_with("QMP, waiting for DEVICE_DELETED: ") && why.contains("timed out"),
+            "{why}"
+        );
+    }
+
+    /// Verifies: an event QEMU says while a command is answered kept for a
+    /// wait after the answer, the newest 64, the oldest let go (the TEST
+    /// area's rows are owed, roadmap M0.129). Technique: boundary-value.
+    /// Oracle: specification.
+    #[test]
+    fn an_event_said_while_a_command_was_answered_is_awaited_after_it() {
+        let short = Duration::from_millis(200);
+        let patience = Duration::from_secs(30);
+        let answer = (0..70)
+            .map(|n| format!("{{\"event\": \"E{n}\", \"data\": {{}}}}\n"))
+            .chain(["{\"return\": {}}\n".to_owned()])
+            .collect::<Vec<String>>()
+            .concat();
+        let answers: &'static [&'static str] = Box::leak(Box::new([&*answer.leak()]));
+        let (_directory, socket, qemu) = qemu_saying(answers, false);
+        let mut qmp = Qmp::connect(&socket).expect("greeted and negotiated");
+        let stopped = qmp.execute(r#"{"execute":"stop"}"#);
+        assert!(stopped.is_ok(), "{stopped:?}");
+        // The newest and the oldest kept, found at once; one before them let go.
+        for event in ["E69", "E6"] {
+            assert_eq!(
+                qmp.awaited(event, patience).ok(),
+                Some(format!("{{\"event\": \"{event}\", \"data\": {{}}}}"))
+            );
+        }
+        let gone = qmp.awaited("E5", short).expect_err("let go");
+        let said = atomos_error::said(&gone);
+        assert!(
+            matches!(&gone, Error::Unheard { event, .. } if event == "E5"),
+            "{said}"
+        );
+        drop(qmp);
+        assert_eq!(
+            qemu.join().expect("QEMU's side"),
+            ["{\"execute\":\"stop\"}\n"]
+        );
+    }
+
+    /// Verifies: a device's deletion that never comes said once its time
+    /// is up, however many other events QEMU says meanwhile, and a command
+    /// QEMU has gone before said unsaid (the TEST area's rows are owed,
+    /// roadmap M0.129). Technique: fault-injection. Oracle: specification.
+    #[test]
+    fn a_deletion_unheard_among_endless_events_or_unsaid_to_a_gone_qemu_is_said() {
+        let short = Duration::from_millis(200);
+        let patience = Duration::from_secs(30);
+        // Other events without end, the deletion never among them: unheard
+        // once the time is up, however many lines are still to be read --
+        // the time over found between two reads, or a last read's.
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let socket = directory.path().join("qmp.sock");
+        let listener = UnixListener::bind(&socket).expect("bound");
+        let qemu = std::thread::spawn(move || {
+            let (mut writer, mut reader) = negotiated(&listener);
+            let mut command = String::new();
+            reader.read_line(&mut command).expect("heard");
+            let mut said = writer.write_all(b"{\"return\": {}}\n");
+            // Until the test's side has gone.
+            while said.is_ok() {
+                said =
+                    writer.write_all(b"{\"event\": \"RTC_CHANGE\", \"data\": {\"offset\": 0}}\n");
+            }
+            command
+        });
+        let mut qmp = Qmp::connect(&socket).expect("greeted and negotiated");
+        let unheard = qmp.unplugged("stick", short).expect_err("unheard");
+        let said = atomos_error::said(&unheard);
+        assert!(
+            matches!(
+                &unheard,
+                Error::Unheard { event, why }
+                    if event == "DEVICE_DELETED"
+                        && matches!(why.kind(), std::io::ErrorKind::TimedOut | std::io::ErrorKind::WouldBlock)
+            ),
+            "{said}"
+        );
+        drop(qmp);
+        assert_eq!(
+            qemu.join().expect("QEMU's side"),
+            "{\"execute\":\"device_del\",\"arguments\":{\"id\":\"stick\"}}\n"
+        );
+        // QEMU gone before the command: the command never said, and so said.
+        let (_gone, socket, qemu) = qemu_saying(&[], true);
+        let mut qmp = Qmp::connect(&socket).expect("greeted and negotiated");
+        assert_eq!(qemu.join().expect("QEMU's side"), Vec::<String>::new());
+        let unsaid = qmp.unplugged("stick", patience).expect_err("unsaid");
+        let said = atomos_error::said(&unsaid);
+        assert!(
+            matches!(&unsaid, Error::Unusable { why } if why.kind() == std::io::ErrorKind::BrokenPipe),
+            "{said}"
+        );
+    }
+
+    /// Verifies: a stick's or a device's name, and a stick's image, that
+    /// would be read as more JSON refused before anything is said to QEMU
+    /// (the TEST area's rows are owed, roadmap M0.129). Technique:
+    /// partition. Oracle: specification.
+    #[test]
+    fn a_stick_is_a_name_and_its_image_a_plain_path_or_nothing_is_said() {
+        let (_directory, socket, qemu) = qemu_saying(&[], false);
+        let mut qmp = Qmp::connect(&socket).expect("greeted and negotiated");
+        let image = std::path::Path::new("/var/tmp/stick.raw");
+        for refused in ["", "stick\"", "stick,id:x", "a stick"] {
+            assert_eq!(
+                qmp.stick_plugged(refused, image)
+                    .map_err(|error| error.to_string()),
+                Err(format!("{refused:?} is not a name QEMU takes"))
+            );
+            assert_eq!(
+                qmp.unplugged(refused, Duration::from_secs(30))
+                    .map_err(|error| error.to_string()),
+                Err(format!("{refused:?} is not a name QEMU takes"))
+            );
+        }
+        for refused in [
+            "/var/tmp/a\"b.raw",
+            "/var/tmp/a\\b.raw",
+            "/var/tmp/a\nb.raw",
+        ] {
+            assert_eq!(
+                qmp.stick_plugged("stick", std::path::Path::new(refused))
+                    .map_err(|error| error.to_string()),
+                Err(format!("{refused:?} is not a name QEMU takes"))
+            );
+        }
+        // QEMU's own names: letters, digits, `_` and `-`.
+        assert_eq!(
+            taken("atomos-test-headset_2").map_err(|error| error.to_string()),
+            Ok("atomos-test-headset_2")
+        );
+        drop(qmp);
+        assert_eq!(qemu.join().expect("QEMU's side"), Vec::<String>::new());
+    }
 
     #[test]
     #[expect(
@@ -562,13 +970,28 @@ mod tests {
         Unread,
     }
 
-    /// QEMU's side, played: its greeting, the negotiation answered, and its
-    /// end as `ending` says: what it read of the next line, joined. The one
-    /// played QEMU of these tests.
+    /// QEMU's side, played: its first connection accepted, its greeting
+    /// said and the negotiation answered: its two ends, to say and to read
+    /// the next line. What [`qemu_ending`] and [`qemu_saying`] play first.
     #[expect(
         clippy::disallowed_methods,
         reason = "a test's own server accepts its own client (decision 0381)"
     )]
+    fn negotiated(listener: &UnixListener) -> (UnixStream, BufReader<UnixStream>) {
+        let (stream, _) = listener.accept().expect("connected");
+        let mut writer = stream.try_clone().expect("cloned");
+        let mut reader = BufReader::new(stream);
+        writer
+            .write_all(b"{\"QMP\": {\"version\": {}}}\n")
+            .expect("greeted");
+        let mut negotiation = String::new();
+        reader.read_line(&mut negotiation).expect("negotiated");
+        writer.write_all(b"{\"return\": {}}\n").expect("answered");
+        (writer, reader)
+    }
+
+    /// QEMU's side, played ([`negotiated`]), and its end as `ending` says:
+    /// what it read of the next line, joined.
     fn qemu_ending(
         ending: Ending,
     ) -> (
@@ -580,16 +1003,8 @@ mod tests {
         let socket = directory.path().join("qmp.sock");
         let listener = UnixListener::bind(&socket).expect("bound");
         let qemu = std::thread::spawn(move || {
-            let (stream, _) = listener.accept().expect("connected");
-            let mut writer = stream.try_clone().expect("cloned");
-            let mut reader = BufReader::new(stream);
-            writer
-                .write_all(b"{\"QMP\": {\"version\": {}}}\n")
-                .expect("greeted");
+            let (mut writer, mut reader) = negotiated(&listener);
             let mut heard = String::new();
-            reader.read_line(&mut heard).expect("negotiated");
-            writer.write_all(b"{\"return\": {}}\n").expect("answered");
-            heard.clear();
             let answer = match ending {
                 Ending::Before => None,
                 Ending::Saying(said) => Some(said.as_bytes()),
@@ -808,7 +1223,7 @@ mod tests {
         for refused in ["", "card0\"", "card0,up:false", "card 0"] {
             assert_eq!(
                 cable(nowhere, refused, false).map_err(|error| error.to_string()),
-                Err(format!("{refused:?} is not a network QEMU names"))
+                Err(format!("{refused:?} is not a name QEMU takes"))
             );
         }
     }

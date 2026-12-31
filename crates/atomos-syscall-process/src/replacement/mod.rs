@@ -35,9 +35,12 @@
 //! length only when the file itself is written back, the file is synced
 //! once more after it is named, before the directory; a failure of that
 //! sync is the content in place, unflushed ([`Unflushed`]). A move whose
-//! name has to be on the disk -- the ESP's movers' -- is made by
-//! [`moved_durably`], which syncs what it moved under its new name the
-//! same way, before its mover syncs the directories.
+//! name has to be on the disk -- the ESP's movers', and Files' renames,
+//! moves and copies' folders named, which a person may carry away on a
+//! stick the moment Files says done -- is made by [`moved_durably`], which
+//! syncs what it moved under its new name the same way, before its mover
+//! syncs the directories the move changed -- Files the directory the name
+//! left and then the one it came to (REQ-FILE-10).
 //!
 //! **A name taken.** Where nothing may be replaced ([`Existing::Refused`]),
 //! a name is given by `RENAME_NOREPLACE`. A file system that refuses the
@@ -775,8 +778,8 @@ fn directory_synced_with(kernel: Kernel, directory: Name<'_>) -> Result<(), io::
     (kernel.synced)(&opened)
 }
 
-/// What exists at `from` moved to `to` -- a file renamed by a person, a
-/// directory into the trash, a laid tree into its name: over what is at
+/// What exists at `from` moved to `to` -- a directory into the trash, a
+/// laid tree into its name: over what is at
 /// `to` where `existing` is [`Existing::Replaced`], as `rename(2)` moves
 /// (a directory only over an empty one), and never over anything where it
 /// is [`Existing::Refused`], on a file system without `RENAME_NOREPLACE`
@@ -793,7 +796,8 @@ pub fn moved(from: Name<'_>, to: Name<'_>, existing: Existing) -> Result<(), io:
 }
 
 /// [`moved`] for a mover that needs the name on the disk and syncs its
-/// directories after -- the ESP's: what was moved is synced under its new
+/// directories after -- the ESP's, and Files' (a person's rename, a move,
+/// a copy's folder named): what was moved is synced under its new
 /// name where it lies on FAT (`MSDOS_SUPER_MAGIC`), whose new entry's
 /// size and first cluster are written with it. Nothing more elsewhere.
 ///

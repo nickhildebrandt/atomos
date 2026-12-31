@@ -90,6 +90,10 @@ mod desktop_session;
 // purpose, told from a unit that failed to start.
 #[path = "qemu/desktop_places.rs"]
 mod desktop_places;
+// A folder Files copies, moves or renames on a FAT stick, whole on it once
+// the stick is pulled out after Files said done (REQ-FILE-10).
+#[path = "qemu/fat_stick.rs"]
+mod fat_stick;
 // Who may trace a process: Yama's scope 1 with a desktop session, its
 // debugger tracing what it starts and no secret holder, and 2 without one
 // (Q-575, Q-577).
