@@ -505,10 +505,12 @@ messages! {
         subject: "A thing the pool's record planned is made, and recorded made",
         explanation: "The record of what the pool was given -- the user property atomos:made \
                       of its root dataset -- holds a thing made in one of its datasets planned \
-                      and not yet made: the device vault, planned by the pool's creation. Its \
-                      maker, asked to make it, made it, or holds it already -- a start that \
-                      ended after its making and before its record --, and it is recorded \
-                      made, so that it is never made again.",
+                      and not yet made: the device vault, planned by the pool's creation, or a \
+                      cluster member's etcd data, planned with k3s's dataset. Its maker, asked \
+                      to make it, made it, or holds it already -- a start that ended after its \
+                      making and before its record --, and it is recorded made, so that it is \
+                      never made again: a cluster is never founded again on a member that \
+                      lost its etcd data.",
         remedy: "Nothing.",
         finding: None,
     };
@@ -519,10 +521,14 @@ messages! {
         name: "thing-not-made",
         subject: "A thing the pool's record planned was not made",
         explanation: "The record of what the pool was given holds a thing planned and not \
-                      yet made -- the device vault --, and its maker, asked to make it, \
-                      refused: the entry says why. It stays planned, so that the next start \
-                      asks again; what needs it does not start at this one.",
-        remedy: "Read the maker's own entry of this start, which says why, and mend that.",
+                      yet made, and it is not made: the device vault, whose maker, asked to \
+                      make it, refused; or a cluster member's etcd data, told made where \
+                      etcd's member directory is not there -- the word is judged by that \
+                      directory, never taken by itself. The entry says why. It stays planned, \
+                      so that the next start asks again; what needs it does not start at this \
+                      one.",
+        remedy: "Read the maker's own entry of this start, which says why, and mend that; \
+                 for a cluster member, k3s's unit says whether k3s founded or joined.",
         finding: None,
     };
 
@@ -531,12 +537,15 @@ messages! {
         id: 0x4e7f_cd5a_b5f0_4547_a517_966e_4c88_324e,
         name: "thing-lost",
         subject: "A thing the pool's record holds made is told lost where it is not there",
-        explanation: "The record of what the pool was given holds a thing -- the device vault \
-                      -- made, or has no entry of it though the pool's creation plans it: its \
-                      maker was told so, and where its file is not there it is lost, never \
-                      made again. The maker says the loss itself; where the file is there, \
-                      nothing changes.",
-        remedy: "Read the maker's own entry of this start.",
+        explanation: "The record of what the pool was given holds a thing -- the device vault, \
+                      or a cluster member's etcd data -- made, or has no entry of it though the \
+                      creation of its dataset plans it: its maker was told so, and where it is \
+                      not there it is lost, never made again. The keyring says the device \
+                      vault's loss itself; a member that lost its etcd data joins a member \
+                      that answers and takes the cluster's data from it, and founds no \
+                      cluster anew. Where the thing is there, nothing changes.",
+        remedy: "Read the maker's own entry of this start; for a cluster member, k3s's unit \
+                 says whether a member answered.",
         finding: None,
     };
 

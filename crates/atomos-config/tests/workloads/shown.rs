@@ -383,6 +383,8 @@ fn cluster_member(name: &str) -> atomos_config::schema::Config {
         address: String::new(),
         entered: atomos_config::error::Location { line: 1, column: 1 },
         members_at: None,
+        founded: false,
+        founded_at: None,
         objects: String::new(),
         secrets: Vec::new(),
         generations: atomos_config::workload::projection::Generations::new(),

@@ -155,6 +155,7 @@ fn a_member_is_claimed_tls_1_3_on_every_listener_and_its_layer_below_the_base() 
         ids,
         [
             "k3s:release",
+            "k3s:founding",
             "k3s:running",
             "k3s:ready",
             "k3s:node",
@@ -1404,6 +1405,58 @@ fn every_request_to_the_api_server_reads_the_kubeconfig_under_run_and_is_given_u
     assert_eq!(asked, 15);
 }
 
+/// Verifies: D-20261225-0413-3. Technique: decision table over the
+/// report of the founding. Oracle: the coordinator's note of
+/// 2026-12-30 13:55, decision 2 -- once a member reported the cluster
+/// founded, the build plans no founder again.
+#[test]
+fn the_founder_is_claimed_started_as_one_until_the_founding_is_reported() {
+    let started_as = |beside: &str| {
+        let mut machines = crate::recommended::every(
+            &format!(
+                "name: lab\nsites:\n  - name: lab\n    timezone: UTC\n    cluster:\n      \
+                 machines: [node1]\n{beside}networks:\n  - name: lab\n    range: \
+                 10.9.1.0/24\n    internet: none\nmachines:\n  - name: node1\n    instances: one\n"
+            ),
+            &[
+                "target: vm\nnetworks:\n  - network: lab\n    address: 10.9.1.11\npools:\n  \
+                 - name: data\n    capacity: 8GiB\n    disks: 1\n    encrypted: true\nvault:\n  \
+                 unlock: hypervisor\nacknowledge:\n  - warning: pool-without-integrity\n    \
+                 subject: data\n    because: the hypervisor keeps the disk\n",
+            ],
+        )
+        .expect("one server assembles");
+        let claims = derive(&machines.remove(0));
+        let claim = claims
+            .iter()
+            .find(|claim| claim.id == "k3s:founding")
+            .expect("claimed");
+        match &claim.check {
+            Check::CommandOutputContains { argv, needle } => {
+                assert_eq!(argv[..4], ["systemctl", "show", "-P", "ExecStartPre"]);
+                (claim.origin.field.clone(), needle.clone())
+            }
+            other => panic!("{other:?}"),
+        }
+    };
+    // Said of the founder the block names first, until the report,
+    // which it is said of from then on.
+    assert_eq!(
+        started_as(""),
+        (
+            "sites.cluster.machines".to_owned(),
+            "cluster-join founder".to_owned()
+        )
+    );
+    assert_eq!(
+        started_as("      founded: true\n"),
+        (
+            "sites.cluster.founded".to_owned(),
+            "cluster-join member".to_owned()
+        )
+    );
+}
+
 #[test]
 fn the_scripts_ask_the_members_and_the_address() {
     let Check::CommandSucceeds { argv } = &super::voters(
@@ -1418,6 +1471,8 @@ fn the_scripts_ask_the_members_and_the_address() {
                     address: String::new(),
                 })
                 .collect(),
+            founded: false,
+            founded_at: None,
             address: "192.168.10.11".to_owned(),
             entered: crate::error::Location { line: 9, column: 5 },
             members_at: None,

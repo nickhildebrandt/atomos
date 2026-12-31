@@ -1899,6 +1899,8 @@ fn member_of_a_cluster(text: &str) -> Config {
         address: String::new(),
         entered: crate::error::Location { line: 1, column: 1 },
         members_at: None,
+        founded: false,
+        founded_at: None,
         objects: String::new(),
         secrets: Vec::new(),
         generations: crate::workload::projection::Generations::new(),

@@ -2598,6 +2598,7 @@ dependencies = [
  "atomos-netlink",
  "atomos-output",
  "atomos-pki",
+ "atomos-pools-model",
  "atomos-power",
  "atomos-protobuf",
  "atomos-revocation",

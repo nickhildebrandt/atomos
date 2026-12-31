@@ -279,6 +279,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
                 needle: format!("{K3S_SHA256}  {K3S_PROGRAM}"),
             },
         },
+        founding(cluster, name),
         Expectation {
             breaker: stopped(),
             id: "k3s:running".to_owned(),
@@ -1541,6 +1542,41 @@ fn ordered(origin: Origin) -> [Expectation; 2] {
             },
         },
     ]
+}
+
+/// Whether k3s's start may found the cluster, as the build planned it: the
+/// founder -- the first member, while no member has reported the cluster
+/// founded (`sites.cluster.founded`, D-20261225-0413-3) -- is started as
+/// `founder`, every other member and every member once it is reported as
+/// `member`, which never founds. Said of the report of the founding
+/// where the block writes it; until then of the first member the block
+/// names, the founder.
+fn founding(cluster: &Cluster, name: &str) -> Expectation {
+    let origin = cluster.founded_at.map_or_else(
+        || Origin::in_the_project("sites.cluster.machines", cluster.members_at),
+        |at| Origin::in_the_project("sites.cluster.founded", Some(at)),
+    );
+    let role = if cluster.founder() == Some(name) {
+        "founder"
+    } else {
+        "member"
+    };
+    Expectation {
+        breaker: Breaker::Unbreakable(
+            Why::Elsewhere,
+            "the unit is in the verified image, which nothing on the machine writes; the k3s \
+             module's tests show a version built after the founding plans no founder",
+        ),
+        id: "k3s:founding".to_owned(),
+        level: Level::Two,
+        origin,
+        check: Check::CommandOutputContains {
+            argv: ["systemctl", "show", "-P", "ExecStartPre", K3S_UNIT]
+                .map(str::to_owned)
+                .to_vec(),
+            needle: format!("cluster-join {role}"),
+        },
+    }
 }
 
 /// Every member of the site's block a voter of the cluster's etcd.
