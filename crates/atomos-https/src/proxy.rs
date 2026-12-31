@@ -846,9 +846,10 @@ mod tests {
             };
             assert_eq!(error.fault, fault, "{text:?}");
         }
-        // A password holding a `/`, `?`, `#` or `@` unescaped is read as a
-        // port or a host: the refusal names no text of it (the
-        // coordinator's ruling of 2026-12-28 00:32).
+        // A password holding a `/`, `?` or `#` unescaped is read as a port
+        // or a host, one holding an `@` as credentials the reader refuses,
+        // their user information ending at the last `@`: the refusal names
+        // no text of it (the coordinator's ruling of 2026-12-28 00:32).
         let credential = |offset| {
             Malformed::Address(atomos_uri::Error {
                 fault: Fault::Credential,
@@ -861,7 +862,10 @@ mod tests {
             ("http://user:zq9?x@proxy:3128", Malformed::Port),
             ("user:zq9/x@proxy:3128", credential(8)),
             ("http://zq9{x@proxy:3128", credential(10)),
-            ("http://user@zq9(x@proxy:3128", Malformed::Form),
+            ("http://user@zq9(x@proxy:3128", credential(11)),
+            // A host the reader refuses after credentials: its text not
+            // shown either.
+            ("http://user:zq9@pro(xy:3128", Malformed::Form),
         ] {
             let refused = Proxy::read(text).expect_err("refused");
             let said = atomos_error::said(&refused);

@@ -35,7 +35,7 @@
 //! machine's `drivers`.
 
 use atomos_kiosk_options::Chord;
-use atomos_uri::{Authority, Fault, Host, Reference};
+use atomos_uri::{Authority, Component, Fault, Host, Reference};
 use atomos_yaml::Spanned;
 use serde::Deserialize;
 
@@ -534,15 +534,15 @@ impl Rules {
 /// its path, query or fragment.
 #[must_use]
 pub fn origin_of(url: &str) -> String {
-    // Who the browser logs in as is not where it goes.
     Reference::read(url).map_or_else(
         |_| url.to_owned(),
         |reference| {
-            let scheme = reference.scheme().unwrap_or_default();
-            let authority = reference.authority().map(Authority::without_userinfo);
             format!(
-                "{scheme}://{}",
-                authority.map_or_else(String::new, |authority| authority.to_string())
+                "{}://{}",
+                reference.scheme().unwrap_or_default(),
+                reference
+                    .authority()
+                    .map_or_else(String::new, ToString::to_string)
             )
         },
     )
@@ -554,9 +554,10 @@ pub fn origin_of(url: &str) -> String {
 /// # Errors
 ///
 /// [`Error::Invalid`] for an address that is not an absolute `http` or
-/// `https` one written as RFC 3986 writes it, an origin to allow that has a
-/// path, a command that is not an absolute path and its arguments, each
-/// one line, or a screen lit for less than a second or more than a day.
+/// `https` one written as RFC 3986 writes it or that holds a user name or a
+/// password, an origin to allow that has a path, a command that is not an
+/// absolute path and its arguments, each one line, or a screen lit for less
+/// than a second or more than a day.
 pub(super) fn validate(path: &str, kiosk: &Kiosk) -> Result<(), Error> {
     if let Some(lit) = kiosk.blank_after.as_ref().filter(|lit| {
         let milliseconds = lit.value.milliseconds();
@@ -647,11 +648,52 @@ fn unwildcarded(text: &str) -> (String, bool) {
 const PORT: &str = "a port is a number from 1 to 65535 after the host's colon; with none, the \
                     scheme's own is meant";
 
-/// An absolute `http` or `https` address, as RFC 3986 writes it: `written`,
-/// `value`'s text, an entry's without its wildcard.
+/// Why an address holds no user name or password, and what to write
+/// instead (RFC 3986 section 3.2.1): the address stands in the image, in
+/// the unit and the command line every account reads, and a secret lies in
+/// the vault, named there (D-20261224-1424-2, Q-496) -- which no field of a
+/// kiosk does yet.
+const LOGGING_IN: &str = "leave out what stands between the `//` and the `@`: who logs in is \
+                          no part of where a page is, and a kiosk's addresses are written into \
+                          the image, where every account can read them. A kiosk page cannot be \
+                          given a user name or a password until the vault can name a page's \
+                          credentials";
+
+/// What an address holding a user name or a password has wrong.
+const CREDENTIALS: &str = "a user name or a password in the address";
+
+/// What is wrong with an address holding the user information `userinfo`,
+/// and what it holds, said without a character of it: its user name is the
+/// part before its first colon, its password the part after (RFC 3986
+/// section 3.2.1); either may be empty.
+fn logging_in(userinfo: &str) -> (&'static str, &'static str) {
+    let (user, password) = userinfo.split_once(':').unwrap_or((userinfo, ""));
+    match (user.is_empty(), password.is_empty()) {
+        (true, true) => (
+            "an `@` before the host, where a user name or a password would stand",
+            "an address with an `@` and no user name or password before it",
+        ),
+        (false, true) => (
+            CREDENTIALS,
+            "an address with a user name before its host (not shown)",
+        ),
+        (true, false) => (
+            CREDENTIALS,
+            "an address with a password before its host (not shown)",
+        ),
+        (false, false) => (
+            CREDENTIALS,
+            "an address with a user name and a password before its host (not shown)",
+        ),
+    }
+}
+
+/// An absolute `http` or `https` address, as RFC 3986 writes it, with no
+/// user name or password: `written`, `value`'s text, an entry's without its
+/// wildcard.
 fn address(path: &str, value: &Spanned<String>, written: &str, field: &str) -> Result<(), Error> {
     let url = &value.value;
-    let invalid = |problem: &str, remedy: &str| {
+    let refused = |problem: &str, found: String, remedy: &str| {
         crate::error::Invalid {
             path: path.to_owned(),
             location: at(value),
@@ -660,15 +702,30 @@ fn address(path: &str, value: &Spanned<String>, written: &str, field: &str) -> R
             expected: "an absolute http or https address, such as \
                        https://intranet.example.com/lobby"
                 .to_owned(),
-            found: format!("{url:?}"),
+            found,
             remedy: remedy.to_owned(),
         }
         .at()
     };
+    let invalid = |problem: &str, remedy: &str| refused(problem, format!("{url:?}"), remedy);
     // Read by atomos-uri's one reader of references: what it refuses is said
-    // as the browser's address bar would have it mended.
-    let reference = match Reference::read(written) {
-        Ok(reference) => reference,
+    // as the browser's address bar would have it mended. The user
+    // information comes back apart, copied nowhere.
+    let reference = match Reference::read_apart(written) {
+        Ok((_, Some(userinfo))) => {
+            let (problem, found) = logging_in(userinfo);
+            return Err(refused(problem, found.to_owned(), LOGGING_IN));
+        }
+        Ok((reference, None)) => reference,
+        // What the reader refuses in the user information is a user name
+        // or a password all the same, said without it.
+        Err(error) if error.component() == Component::Userinfo => {
+            return Err(refused(
+                CREDENTIALS,
+                "an address with a user name or a password before its host (not shown)".to_owned(),
+                LOGGING_IN,
+            ));
+        }
         Err(error) => {
             let found = written
                 .get(error.offset..)
@@ -722,7 +779,6 @@ mod tests {
             origin_of("http://10.0.2.2:8080/kiosk.html"),
             "http://10.0.2.2:8080"
         );
-        assert_eq!(origin_of("https://user@example.com"), "https://example.com");
         // An IPv6 literal is read as one, its port apart from its colons.
         assert_eq!(
             origin_of("http://[FD00::2]:8080/a"),
@@ -752,6 +808,7 @@ mod tests {
         for (text, why) in [
             ("example.com", Unlistable::Unaddressed),
             ("https://example.com:port/", Unlistable::Unported),
+            ("https://exa mple.com/", Unlistable::Unaddressed),
             ("https://example.com/?q", Unlistable::Queried),
             ("https://example.com/#f", Unlistable::Queried),
             ("https://u@example.com/", Unlistable::LoggingIn),

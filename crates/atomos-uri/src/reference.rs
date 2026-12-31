@@ -744,7 +744,7 @@ mod tests {
             ("a#b#c", byte(Component::Fragment, b'#'), 3),
             ("a#%zz", Fault::Escape(Component::Fragment), 2),
             ("//a b", Fault::LabelByte(b' '), 3),
-            ("//u@h@i", Fault::LabelByte(b'@'), 5),
+            ("//u@h@i", Fault::Credential, 3),
             ("//u^@h", Fault::Credential, 3),
             ("//h:8a", Fault::Port("8a".to_owned()), 4),
             ("//h:8:9", Fault::Port("8:9".to_owned()), 4),
