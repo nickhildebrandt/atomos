@@ -1839,6 +1839,10 @@ pub(crate) mod tests {
             most: u64::try_from(bytes.len()).expect("small"),
             sha256: Some(sha256),
             git: None,
+            version: None,
+            purl: None,
+            carried: None,
+            module: None,
         };
         (bytes, wanted)
     }
@@ -2038,6 +2042,10 @@ pub(crate) mod tests {
             most: 64,
             sha256: None,
             git: None,
+            version: None,
+            purl: None,
+            carried: None,
+            module: None,
         };
         let unheld = [Own::Fetched(
             "/usr/share/fonts/noto/a-face.ttf".to_owned(),
@@ -2298,6 +2306,10 @@ pub(crate) mod tests {
                 path: "fonts/emoji.ttf",
                 object: named.clone().leak(),
             }),
+            version: None,
+            purl: None,
+            carried: None,
+            module: None,
         };
         let own = [Own::Object(
             "/usr/share/fonts/noto/emoji.ttf".to_owned(),
@@ -2370,6 +2382,10 @@ pub(crate) mod tests {
                 path: "fonts/emoji.ttf",
                 object: named.clone().leak(),
             }),
+            version: None,
+            purl: None,
+            carried: None,
+            module: None,
         };
         let own = [Own::Object(
             "/usr/share/fonts/noto/emoji.ttf".to_owned(),

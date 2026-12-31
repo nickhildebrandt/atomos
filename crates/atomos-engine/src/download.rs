@@ -1079,6 +1079,10 @@ mod tests {
             most: 7,
             sha256: Some(Box::leak(release.clone().into_boxed_str())),
             git: None,
+            version: None,
+            purl: None,
+            carried: None,
+            module: None,
         };
         let legacy = Asked::Wanted(&wanted);
         assert_eq!(legacy.name(), "k3s");
@@ -1125,6 +1129,10 @@ mod tests {
                 path,
                 object: "d1c82373d26e6949d81bbaefa4323f1e19f77262",
             }),
+            version: None,
+            purl: None,
+            carried: None,
+            module: None,
         };
         let settings = atomos_oci::fetch::Settings::default();
         let structure = settings.longest(answer_most(STRUCTURE_MOST));

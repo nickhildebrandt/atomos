@@ -751,11 +751,57 @@ fn lists(image: &Rootfs, packages: &[Package<'_>]) -> Result<Lists, Refusal> {
     Ok(lists)
 }
 
+/// The packages each path of `image` is a file of, as the image keys the
+/// path, by dpkg's database: every installed package's list of its files,
+/// a path another package diverted counted at the place the diversion moved
+/// it to -- the one owner of a file by a package, which the record's check
+/// that every program has one reads (roadmap M15.69's "the owner of each
+/// file"). Nothing for an image with no `dpkg` database.
+///
+/// # Errors
+///
+/// [`Refusal::Database`] for a database that does not read, and a path
+/// whose walk goes round the image's links.
+pub(crate) fn owners(image: &Rootfs) -> Result<BTreeMap<String, BTreeSet<String>>, Refusal> {
+    let Some(Content::File(status)) = image
+        .entries()
+        .get(status::RELATIVE)
+        .map(|entry| &entry.content)
+    else {
+        return Ok(BTreeMap::new());
+    };
+    let status = String::from_utf8_lossy(status);
+    let packages: Vec<Package<'_>> = status::read(&status)
+        .map_err(Refusal::Database)?
+        .into_iter()
+        .map(Package::of)
+        .collect::<Result<_, _>>()
+        .map_err(Refusal::Database)?;
+    let diversions = diversions(image);
+    let mut owners: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    for (package, paths) in lists(image, &packages)? {
+        for (key, listed) in paths {
+            let key = match diversions.get(&listed) {
+                Some((to, by)) if *by != package => keyed(image, to, LastComponent::Keep)?,
+                _ => key,
+            };
+            if let Some(key) = key {
+                owners.entry(key).or_default().insert(package.clone());
+            }
+        }
+    }
+    Ok(owners)
+}
+
 /// The key `path` names in `image` ([`Rootfs::resolve`]), its last
 /// component followed or kept as `last` says: `None` where a component on
 /// the way is not there or is no directory, so that nothing of the image is
 /// at the path; refused where the walk goes round the image's links.
-fn keyed(image: &Rootfs, path: &str, last: LastComponent) -> Result<Option<String>, Refusal> {
+pub(crate) fn keyed(
+    image: &Rootfs,
+    path: &str,
+    last: LastComponent,
+) -> Result<Option<String>, Refusal> {
     match image.resolve(path, last) {
         Ok(resolved) => Ok(Some(resolved.key)),
         Err(error) if error.names_nothing() => Ok(None),

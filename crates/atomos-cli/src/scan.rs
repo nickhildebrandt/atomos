@@ -492,6 +492,7 @@ fn scanned(
             &scanning::ecosystem(&scanned),
             &scanning::packages(&scanned),
             &scanning::crates(&scanned),
+            &scanning::modules(&scanned),
             taking,
         )
     })?;
@@ -947,6 +948,7 @@ mod tests {
                 binaries: BTreeSet::new(),
                 carried_by: BTreeSet::new(),
                 declared_by: std::collections::BTreeSet::new(),
+                fork: None,
             },
             status,
             fixed: fixed.map(str::to_owned),
