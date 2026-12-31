@@ -12,7 +12,9 @@
 //! stretches it.
 
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
-use std::time::{Duration, Instant};
+use std::time::Duration;
+
+use crate::timeout::{Deadline, Timeout};
 
 /// Where changes are told, and waited for: one for everything a test
 /// waits on together, each of its tellers holding a copy.
@@ -37,22 +39,47 @@ impl Changed {
     }
 
     /// Waits until `done` holds, looked at now and again after each change
-    /// told, within `within` -- a [`Timeout`](crate::timeout::Timeout)'s,
-    /// or a deadline under test.
+    /// told, within `within`.
+    ///
+    /// Its bound is a category, never a bare duration (CONTRIBUTING.md
+    /// §5d rule 35): this compiles,
+    ///
+    /// ```
+    /// # use std::time::{Duration, Instant};
+    /// # use atomos_testkit::changed::Changed;
+    /// # use atomos_testkit::timeout::{Deadline, Timeout};
+    /// let _waited = |changed: &Changed| changed.awaited("x", Timeout::Answer, || true);
+    /// ```
+    ///
+    /// and the same with a bare duration in its place does not:
+    ///
+    /// ```compile_fail
+    /// # use std::time::{Duration, Instant};
+    /// # use atomos_testkit::changed::Changed;
+    /// # use atomos_testkit::timeout::{Deadline, Timeout};
+    /// let _waited = |changed: &Changed| changed.awaited("x", Duration::ZERO, || true);
+    /// ```
     ///
     /// # Panics
     ///
     /// Where `done` does not hold by then, saying `what` was waited for and
     /// how long.
     #[track_caller]
-    pub fn awaited(&self, what: &str, within: Duration, mut done: impl FnMut() -> bool) {
-        let deadline = Instant::now() + within;
+    pub fn awaited(&self, what: &str, within: Timeout, done: impl FnMut() -> bool) {
+        self.awaited_by(what, within.duration(), done);
+    }
+
+    /// [`Changed::awaited`] with a bound of any length: its tests show the
+    /// end at a bound, which no category is.
+    #[track_caller]
+    pub(crate) fn awaited_by(&self, what: &str, within: Duration, mut done: impl FnMut() -> bool) {
+        let deadline = Deadline::after_by(within);
         let (count, woken) = &*self.told;
         // The count read before each look: a change told while `done` looks
         // is seen as one, and looked at again.
         let mut seen = *count.lock().unwrap_or_else(PoisonError::into_inner);
         while !done() {
-            let left = deadline.saturating_duration_since(Instant::now());
+            let left = deadline.left();
             assert!(!left.is_zero(), "waited {within:?} in vain for {what}");
             let guard = count.lock().unwrap_or_else(PoisonError::into_inner);
             let (guard, _) = woken
@@ -90,7 +117,7 @@ mod tests {
             }
         });
         let mut looks = 0;
-        changed.awaited("three changes", Timeout::Answer.duration(), || {
+        changed.awaited("three changes", Timeout::Answer, || {
             looks += 1;
             let now = made.load(Ordering::SeqCst);
             if now < 3 {
@@ -106,13 +133,13 @@ mod tests {
 
     #[test]
     fn a_wait_that_holds_already_waits_for_nothing() {
-        Changed::new().awaited("nothing", Timeout::Answer.duration(), || true);
+        Changed::new().awaited("nothing", Timeout::Answer, || true);
     }
 
     #[test]
     #[should_panic(expected = "in vain for a change never told")]
     fn a_wait_that_never_holds_says_what_it_waited_for() {
-        // The deadline under test: the wait ends there, and says so.
-        Changed::new().awaited("a change never told", Duration::from_millis(100), || false);
+        // The bound under test: the wait ends there, and says so.
+        Changed::new().awaited_by("a change never told", Duration::from_millis(100), || false);
     }
 }
