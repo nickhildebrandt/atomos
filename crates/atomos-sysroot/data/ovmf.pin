@@ -1,0 +1,8 @@
+# A component of atomos's sysroot: every file it lays, by its mode and
+# SHA-256, and every link. Written by `cargo xtask sysroot pin` from the
+# build facility's result; not edited by hand.
+component ovmf 60c71ec6935d309e7fb85b0ec2342cc44046840a
+key 30c1d67d17bae42bc7cd64c13b405b4b2e7ba7d6017dd1a570eb9b4c4762c42a
+file usr/share/OVMF/OVMF_CODE_4M.secboot.fd 0644 4de440e3043b6514f34e0a6f228e06e2bf35484aca0c0ff8a22cb5a899339094
+file usr/share/OVMF/OVMF_CODE_4M.secboot.record 0644 e105c22b5d795ca224dcdef87b134c303a9b8166603e7a8203e0ee092babc503
+file usr/share/OVMF/OVMF_VARS_4M.fd 0644 5d2ac383371b408398accee7ec27c8c09ea5b74a0de0ceea6513388b15be5d1e

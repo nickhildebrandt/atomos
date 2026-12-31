@@ -270,6 +270,37 @@ pub fn admit(
     )
 }
 
+/// `file`, the archive fetched from `url`, held to the content pinned --
+/// its git tree and atomos's SHA-256 over it in canonical form
+/// ([`content::content`]), read before anything else of it: the pin of a
+/// branch's commit in a recipe of the line, and of a forge's archive of a
+/// commit a module's recipe takes (`atomos_modulekit::facility::Content`).
+///
+/// # Errors
+///
+/// [`Unverified::Disagrees`] where the archive's content does not read,
+/// and [`Unverified::ContentNotPinned`] where it is another.
+pub fn held_to_content(
+    url: &str,
+    file: &[u8],
+    (tree, sha256): (&[u8; 20], &[u8; 32]),
+) -> Result<(), Unverified> {
+    let held = content::content(file).map_err(|error| Unverified::Disagrees {
+        url: url.to_owned(),
+        why: format!("its content does not read: {}", atomos_error::said(&error)),
+    })?;
+    if held.tree == *tree && held.sha256 == *sha256 {
+        return Ok(());
+    }
+    Err(Unverified::ContentNotPinned {
+        url: url.to_owned(),
+        tree: atomos_hexadecimal::encode(held.tree),
+        sha256: atomos_hexadecimal::encode(held.sha256),
+        pinned_tree: atomos_hexadecimal::encode(tree),
+        pinned: atomos_hexadecimal::encode(sha256),
+    })
+}
+
 /// When the key that signed a release is judged.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Judged {
@@ -303,19 +334,7 @@ fn verified(
             }
         }
         Pin::Content(pinned) => {
-            let held = content::content(file).map_err(|error| Unverified::Disagrees {
-                url: url.clone(),
-                why: format!("its content does not read: {}", atomos_error::said(&error)),
-            })?;
-            if held.tree != *pinned.tree.bytes() || held.sha256 != *pinned.sha256.bytes() {
-                return Err(Unverified::ContentNotPinned {
-                    url,
-                    tree: atomos_hexadecimal::encode(held.tree),
-                    sha256: atomos_hexadecimal::encode(held.sha256),
-                    pinned_tree: pinned.tree.to_string(),
-                    pinned: pinned.sha256.to_string(),
-                });
-            }
+            held_to_content(&url, file, (pinned.tree.bytes(), pinned.sha256.bytes()))?;
         }
     }
     archived(source, file, &url)?;

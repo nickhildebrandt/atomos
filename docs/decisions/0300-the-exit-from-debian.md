@@ -122,6 +122,40 @@ commands (0299) are estimated in their own record.
    never counts. A fix that exists only on
    a project's main branch waits for the release that carries it, or the
    feature it mends is switched off.
+   **Amended 2026-12-30 (the coordinator's ruling D2 of 2026-12-29 13:53,
+   D-20261229-1353-2, on the study earlybootstop §7.1 form (c); block
+   ovmfsipi): one exception, edk2.** atomos's OVMF -- the firmware every
+   machine of atomos's starts on, built by the build facility
+   (`atomos_modules::ovmf`) and laid by atomos's sysroot -- is built from
+   edk2's main branch pinned at
+   `60c71ec6935d309e7fb85b0ec2342cc44046840a`, which holds edk2's three
+   commits of PR #13164, merged on 2026-12-16 before any release:
+   `e49e1842c32f2020ac3ef3c5ccec6b3cf9510728` (UefiCpuPkg: `SendStartupIpi`
+   in LocalApicLib), `48a80b65d667973c2f3dd4fe7e5b07757a4588d1`
+   (UefiCpuPkg/MpInitLib: resend the start-up IPI a processor missed) and
+   `60c71ec6935d309e7fb85b0ec2342cc44046840a` (OvmfPkg: the resend on
+   where system management mode is built in,
+   `PcdCpuApSipiResendIntervalInMicroSeconds` 10,000 microseconds,
+   `OvmfPkg/OvmfPkgX64.dsc:699-702` at that commit). **Why:** without
+   them OVMF built with system management mode waits without end for a
+   processor whose start-up IPI KVM dropped while it was in that mode,
+   and a machine with two or more processors on a loaded host hangs
+   before its kernel, saying nothing -- 18 stops in 6,461 starts in the
+   study's lab, on Debian's `ovmf 2025.02-8+deb13u1`; no release of edk2
+   holds the fix, and switching the feature off is no choice (system
+   management mode keeps Secure Boot's keys, decision 0063). **The form**
+   is the main branch at the last of the three commits, not
+   edk2-stable202611 with the three applied: a commit as edk2 committed
+   it, of the kind of source the facility verifies (a forge's archive
+   pinned by its content), with no patch carried beside a release and no
+   line atomos's; the commits between that tag and this one are what
+   edk2's next release will hold, each tested by edk2's own CI. **The
+   exception ends** when an edk2 release tag holds all three commits --
+   edk2-stable202702, due in February 2027, which `docs/upkeep/sources.md`
+   watches for: then the recipe moves to that tag and this paragraph
+   stays as history. It excepts nothing else: every other source,
+   edk2's submodules among them, is a release or the commit edk2's tree
+   names.
 2. **Finished binaries only where they are really well kept and
    trustworthy.** **(owner, 02:06)** **(plan)** These are: device firmware
    and processor microcode from their makers' releases; fonts and icon

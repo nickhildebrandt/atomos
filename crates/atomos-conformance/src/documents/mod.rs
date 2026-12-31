@@ -113,8 +113,11 @@ pub(crate) fn anchor(text: &str) -> String {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Module {
     /// Its `pub const ID: ModuleId = ModuleId::new("...")`, and the line it
-    /// is declared on.
+    /// is declared on -- or `ModuleId::builder("...")`, a builder's.
     pub(crate) id: Option<(String, usize)>,
+    /// Whether its `ID` is a builder's the build facility alone runs,
+    /// `ModuleId::builder`, which no image composes.
+    pub(crate) builder: bool,
     /// Whether it calls `systemd::harden`, anywhere -- inside a macro's
     /// tokens too.
     pub(crate) hardens: bool,
@@ -129,7 +132,8 @@ pub(crate) fn module(path: &str, bytes: &[u8], rule: &'static str) -> Result<Mod
             if constant.ident == "ID" && matches!(constant.vis, syn::Visibility::Public(_)) =>
         {
             // `ModuleId::new("ssh")`: the one way a module's identity is
-            // written (atomos-modulekit's `ModuleId`).
+            // written (atomos-modulekit's `ModuleId`), and
+            // `ModuleId::builder("ovmf")` a builder's.
             let syn::Expr::Call(call) = constant.expr.as_ref() else {
                 return None;
             };
@@ -142,14 +146,18 @@ pub(crate) fn module(path: &str, bytes: &[u8], rule: &'static str) -> Result<Mod
                 .iter()
                 .map(|segment| segment.ident.to_string())
                 .collect();
-            if !named.ends_with(&["ModuleId".to_owned(), "new".to_owned()]) {
+            let builder = named.ends_with(&["ModuleId".to_owned(), "builder".to_owned()]);
+            if !builder && !named.ends_with(&["ModuleId".to_owned(), "new".to_owned()]) {
                 return None;
             }
             match call.args.first() {
                 Some(syn::Expr::Lit(syn::ExprLit {
                     lit: syn::Lit::Str(text),
                     ..
-                })) => Some((text.value(), syntax::place(constant.ident.span()).0)),
+                })) => Some((
+                    (text.value(), syntax::place(constant.ident.span()).0),
+                    builder,
+                )),
                 _ => None,
             }
         }
@@ -159,7 +167,8 @@ pub(crate) fn module(path: &str, bytes: &[u8], rule: &'static str) -> Result<Mod
     // inside a macro's is a call all the same, and a comment none.
     let (_, tokens) = syntax::lexed(path, bytes, rule)?;
     Ok(Module {
-        id,
+        builder: id.as_ref().is_some_and(|(_, builder)| *builder),
+        id: id.map(|(id, _)| id),
         hardens: calls_harden(tokens.stream()),
     })
 }
@@ -323,7 +332,11 @@ mod tests {
         )
         .expect("Rust");
         assert_eq!(hardened.id, Some(("ssh".to_owned(), 2)));
-        assert!(hardened.hardens);
+        assert!(hardened.hardens && !hardened.builder);
+        let builder =
+            read("pub const ID: ModuleId = ModuleId::builder(\"ovmf\");\n").expect("Rust");
+        assert_eq!(builder.id, Some(("ovmf".to_owned(), 1)));
+        assert!(builder.builder, "a builder the build facility alone runs");
         let plain = read(
             "const ID: &str = \"no\";\npub const ID: u8 = 1;\npub const ID: ModuleId = ModuleId::new(NAME);\n\
              pub const ID: ModuleId = other(\"no\"); pub const ID: ModuleId = (make)(\"no\");\n\

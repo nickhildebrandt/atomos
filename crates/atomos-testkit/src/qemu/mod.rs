@@ -54,7 +54,7 @@ use atomos_qemu::machine::{
 };
 use atomos_qemu::tpm::{MANUFACTURING_ENVIRONMENT, SWTPM, SWTPM_SETUP, Tpm};
 use atomos_qemu::verdict::{self, Verdict};
-use atomos_qemu::{SECURE_FIRMWARE, VARIABLES, monitor};
+use atomos_qemu::{firmware, monitor};
 
 use monitors::MonitorBus;
 use unheard::cut_short;
@@ -99,8 +99,9 @@ pub enum Unstopped {
     },
 }
 
-/// The firmware a machine starts in: Debian's OVMF built for Secure Boot,
-/// its variables enrolling a db certificate -- the only firmware a machine
+/// The firmware a machine starts in: atomos's OVMF built for Secure Boot,
+/// as the sysroot lays it ([`laid`]), its variables enrolling a db
+/// certificate -- the only firmware a machine
 /// here starts in (decision 0063): there is no plain OVMF, and no store
 /// that enrols nothing. Made by [`Self::enrolled`], and changed from that by
 /// [`Self::changed`] alone: a test of what a machine meets where its owner
@@ -117,21 +118,15 @@ pub struct Firmware {
 }
 
 impl Firmware {
-    /// Debian's OVMF built for Secure Boot, starting from a store that
+    /// atomos's OVMF built for Secure Boot, starting from a store that
     /// enrols `certificate`, an X.509 certificate in DER, in PK, KEK and db
     /// -- written by atomos's own writer into `workspace`, as `atomos test`
     /// starts a machine whose project holds a db key (roadmap M0.47) -- so that
     /// it enforces Secure Boot and trusts what that certificate's key signs.
     ///
-    /// The `effect` stage checks for Debian's files and skips with a name
-    /// when they are missing, so a test that gets here and finds nothing
-    /// says which stage should have stopped it.
-    ///
     /// # Panics
     ///
-    /// If the firmware or Debian's empty store is absent, naming it and the
-    /// stage that should have caught it; or where the store cannot be
-    /// enrolled or written.
+    /// As [`laid`]; or where the store cannot be enrolled or written.
     #[must_use]
     pub fn enrolled(certificate: &[u8], workspace: &Path) -> Self {
         Self::enrolled_beside(certificate, &[], workspace)
@@ -148,22 +143,18 @@ impl Firmware {
     /// As [`Self::enrolled`].
     #[must_use]
     pub fn enrolled_beside(certificate: &[u8], beside: &[&[u8]], workspace: &Path) -> Self {
-        let blank = std::fs::read(VARIABLES).unwrap_or_else(|why| {
-            panic!("{VARIABLES}: {why}; the effect stage checks for it and should have skipped")
-        });
+        let empty = laid().variables().to_owned();
+        let blank =
+            std::fs::read(&empty).unwrap_or_else(|why| panic!("{}: {why}", empty.display()));
         let variables = workspace.join("enrolled.vars.fd");
         let enrolled = atomos_qemu::variables::enrolled(&blank, certificate, beside)
-            .expect("Debian's empty store has room for the certificates");
+            .expect("the empty store has room for the certificates");
         let verdict = Verdict::of(
             atomos_qemu::variables::read(&enrolled)
                 .expect("the store atomos_qemu enrolled reads back as one")
                 .secure_boot(),
         );
         std::fs::write(&variables, enrolled).expect("a writable workspace");
-        assert!(
-            Path::new(SECURE_FIRMWARE).exists(),
-            "{SECURE_FIRMWARE} is missing; the effect stage checks for it and should have skipped"
-        );
         Self { variables, verdict }
     }
 
@@ -224,14 +215,27 @@ const OWN_LINE_SOCKET: &str = "own-line.sock";
 /// file binds a network to it.
 pub const NETWORK_CARD: &str = "52:54:00:12:34:56";
 
+/// atomos's OVMF, as the sysroot the workspace's cargo configuration names
+/// lays it, held to its pin: the firmware every machine of a test starts
+/// on ([`atomos_qemu::firmware::Firmware::laid`]).
+///
+/// # Panics
+///
+/// Where it is not laid as its pin, saying why and that `cargo xtask setup`
+/// lays it.
+#[must_use]
+pub fn laid() -> firmware::Firmware {
+    firmware::Firmware::laid().unwrap_or_else(|why| panic!("{}", atomos_error::said(&why)))
+}
+
 /// A machine of `workspace`, as the harness starts one unless a test says
 /// otherwise: a PC on KVM with [`MEMORY`], one processor, rebooting as a PC
-/// does, its variables, its TPM, a machine's screen
-/// ([`Display::OF_A_MACHINE`]), its serial line, `ttyS0` -- a socket a test
-/// types at as a person at the machine would, and a file, which every
-/// reading of what the machine said reads ([`Machine::said`]): the console
-/// of a virtual machine's image, and of every image a test writes the line
-/// of -- and QMP in the workspace, and nothing else. A test
+/// does, on atomos's OVMF ([`laid`]), its variables, its TPM, a machine's
+/// screen ([`Display::OF_A_MACHINE`]), its serial line, `ttyS0` -- a socket
+/// a test types at as a person at the machine would, and a file, which
+/// every reading of what the machine said reads ([`Machine::said`]): the
+/// console of a virtual machine's image, and of every image a test writes
+/// the line of -- and QMP in the workspace, and nothing else. A test
 /// adds the disk it starts from and whatever else it needs, as the
 /// description's fields, and starts it with [`Machine::start`]:
 ///
@@ -252,7 +256,7 @@ pub const NETWORK_CARD: &str = "52:54:00:12:34:56";
 ///
 /// # Panics
 ///
-/// Never: `tpm` is a name a TPM may have.
+/// As [`laid`]; never for its TPM: `tpm` is a name a TPM may have.
 #[must_use]
 pub fn described(workspace: &Path) -> machine::Machine {
     machine::Machine {
@@ -266,6 +270,7 @@ pub fn described(workspace: &Path) -> machine::Machine {
         start: Start::Running,
         clock: None,
         directory: workspace.to_owned(),
+        firmware: laid().code().to_owned(),
         variables: workspace.join("vars.fd"),
         tpm: Some(Tpm::named(workspace, "tpm").expect("a name of the TPM's own")),
         serial: Serial::Socket {

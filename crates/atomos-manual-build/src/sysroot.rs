@@ -14,10 +14,14 @@
 //!   result taken from the step store where an earlier build kept it under its
 //!   key, and built otherwise, in an environment held to the lock list
 //!   [`LOCK`]. What it made of the sysroot's paths
-//!   (`atomos_sysroot::is_development`) is held to the pin, and the sysroot
+//!   (`atomos_sysroot::holds`) is held to the pin, and the sysroot
 //!   laid whole; other bytes than the pin's are refused, under another step
 //!   key than the pin's as a pin of an older recipe, under its own as a
-//!   build that is not reproducible (`atomos_sysroot::laid::lay`). The
+//!   build that is not reproducible (`atomos_sysroot::laid::lay`), and a
+//!   result built now that is refused is taken out of the step store again
+//!   (`atomos_engine::store::Cache::refuse_recipe_result`), so that the next
+//!   laying builds it anew rather than being served it and refusing it until
+//!   the key moves. The
 //!   bytes decide and the key only explains, because the bytes compared are
 //!   always those of the step key of the tree at hand: the store is asked
 //!   under the key the recipe computes, never under the pin's, so a recipe
@@ -383,6 +387,7 @@ pub(crate) fn lay(
             made.push((
                 laid::taken(root, pin).map_err(laid::Unlaid::from)?,
                 pin.step_address,
+                false,
             ));
             continue;
         };
@@ -399,19 +404,28 @@ pub(crate) fn lay(
         let built = built(&locking, component, with)?;
         said(component, &built.made, output);
         made.push((
-            development(component.name, &built.made.tree)?,
+            held(component.name, &built.made.tree)?,
             built.made.address,
+            true,
         ));
     }
     let laying: Vec<Made<'_>> = pins
         .iter()
         .zip(&made)
-        .map(|(pin, (made, key))| Made {
+        .map(|(pin, (made, key, _))| Made {
             pin,
             made,
             step_address: *key,
         })
         .collect();
+    // A result built now that is not its pin is not kept: kept, every
+    // laying after this one would be served it and refuse it again until
+    // the step key moved.
+    for (component, (_, _, built)) in laying.iter().zip(&made) {
+        if *built && laid::agrees(component).is_err() {
+            cache(with)?.0.refuse_recipe_result(&component.step_address);
+        }
+    }
     laid::lay(root, &laying)?;
     output.note(&format!("laid the sysroot at {}", root.display()));
     Ok(true)
@@ -456,7 +470,7 @@ pub(crate) fn pin(
         // A build that keeps its lock list hands back the list it held its
         // environment to.
         lock = built.lock.unwrap_or(lock);
-        let tree = development(component.name, &built.made.tree)?;
+        let tree = held(component.name, &built.made.tree)?;
         let entries = tree
             .iter()
             .map(|(path, content)| (path.clone(), content.entry()))
@@ -566,17 +580,28 @@ fn written(path: &Path, text: &str) -> Result<(), Error> {
     })
 }
 
+/// The step store `with` names, opened, and where it is.
+///
+/// # Errors
+///
+/// [`Error::Homeless`] where it names none, [`Error::Store`] where it
+/// cannot be opened.
+fn cache<'a>(with: &With<'a>) -> Result<(atomos_engine::store::Cache, &'a Path), Error> {
+    let store = with.store.ok_or(Error::Homeless)?;
+    let cache = atomos_engine::store::Cache::at(store).map_err(|error| Error::Store {
+        path: store.to_owned(),
+        why: atomos_error::said(&error),
+    })?;
+    Ok((cache, store))
+}
+
 /// `component`, from the facility as `locking` takes the archive.
 fn built(
     locking: &Locking,
     component: &Component<'_>,
     with: &With<'_>,
 ) -> Result<standalone::Made<Kept>, Error> {
-    let store = with.store.ok_or(Error::Homeless)?;
-    let cache = atomos_engine::store::Cache::at(store).map_err(|error| Error::Store {
-        path: store.to_owned(),
-        why: atomos_error::said(&error),
-    })?;
+    let (cache, store) = cache(with)?;
     let sandbox =
         atomos_engine::sandbox::Sandbox::new(store.join("sandbox"), store.join("packages"))
             .map_err(Error::Sandbox)?;
@@ -753,15 +778,13 @@ fn joined(component: &'static str, built: &line::Built) -> Result<Kept, Error> {
     })
 }
 
-/// What of `tree`, `component`'s result, the sysroot holds, by path: its
-/// headers, libraries and pkg-config files.
-fn development(
-    component: &'static str,
-    tree: &Rootfs,
-) -> Result<BTreeMap<String, laid::Content>, Error> {
+/// What of `tree`, `component`'s result, the sysroot holds, by path
+/// (`atomos_sysroot::holds`): its headers, libraries and pkg-config files,
+/// and its firmware.
+fn held(component: &'static str, tree: &Rootfs) -> Result<BTreeMap<String, laid::Content>, Error> {
     let mut made = BTreeMap::new();
     for (path, entry) in tree.entries() {
-        if !atomos_sysroot::is_development(path) {
+        if !atomos_sysroot::holds(path) {
             continue;
         }
         let content = match &entry.content {
@@ -799,9 +822,7 @@ mod tests {
     use atomos_sysroot::laid;
     use atomos_sysroot::pin::Pin;
 
-    use super::{
-        Component, Error, LOCK, Making, PINS, Recipe, With, development, lay, pin, released,
-    };
+    use super::{Component, Error, LOCK, Making, PINS, Recipe, With, held, lay, pin, released};
     use crate::oracles::tests::{archive, registry};
 
     /// Debian's network, which the test archive answers for.
@@ -1194,7 +1215,7 @@ mod tests {
         // changed to make other bytes under another key; each fact asked of
         // a recipe that cannot build, which only the store can serve.
         // Oracle: the pin, the store's answers, and the error's kind and
-        // both keys.
+        // both keys; and a refused result not served again.
         let directory = tempfile::tempdir().expect("a directory");
         let (registry, output) = (registry(true), Output::new(false));
         let (workspace, root, store) = (
@@ -1245,16 +1266,25 @@ mod tests {
                 ..
             }))
         ));
-        // Built once and kept under its own key: served from there now, and
-        // refused the same.
-        assert!(matches!(
-            laying(&served_changed),
-            Err(Error::Laid(laid::Unlaid::Recipe {
-                pinned: PINNED,
-                built: CHANGED,
-                ..
-            }))
-        ));
+        // Refused, so not kept under its own key: a recipe that cannot build
+        // is served nothing, and says so -- the store does not refuse it
+        // again on every laying until the key moves (ovmfsipi fix round 2).
+        let unserved = laying(&served_changed).expect_err("nothing kept to serve");
+        assert!(
+            matches!(
+                &unserved,
+                Error::Built {
+                    component: "openzfs",
+                    ..
+                }
+            ),
+            "{}",
+            atomos_error::said(&unserved)
+        );
+        // The pin's own bytes under the pin's own key stay kept.
+        assert!(
+            laying(&served_pinned).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+        );
     }
 
     /// The pin of OpenZFS the workspace at `workspace` holds.
@@ -1377,10 +1407,20 @@ mod tests {
     #[test]
     fn every_pin_is_of_the_release_its_recipe_builds() {
         // Requirement: what is linked against is the release an image ships
-        // (zfssysroot, item 2). Technique: the shipped pins read. Oracle:
-        // the recipe's own pin of its release, `atomos_modules::zfs`.
+        // (zfssysroot, item 2), and the firmware a machine starts on the
+        // commit its module builds (ovmfsipi). Technique: the shipped pins
+        // read. Oracle: each recipe's own pin of its release,
+        // `atomos_modules::zfs` and `atomos_modules::ovmf`.
         let pins = atomos_sysroot::components().expect("the pins read");
-        let components = [openzfs(&made)];
+        let components = [
+            openzfs(&made),
+            Component {
+                name: "ovmf",
+                release: atomos_modules::ovmf::VERSION,
+                making: Making::Facility(&made),
+                room: atomos_modules::ovmf::ROOM,
+            },
+        ];
         assert_eq!(
             released(&pins, &components)
                 .expect("of the release built")
@@ -1406,7 +1446,7 @@ mod tests {
     fn the_sysroot_takes_of_a_result_its_headers_libraries_and_pkg_config_files() {
         // Requirement: headers, `.so` and pkg-config files (zfssysroot,
         // item 1). Technique: a result of every kind of path. Oracle:
-        // `atomos_sysroot::is_development`, and the facility's own modes.
+        // `atomos_sysroot::holds`, and the facility's own modes.
         let mut tree = Rootfs::new();
         tree.write("/usr/include/libzfs/libzfs.h", b"/* h */", 0o644)
             .expect("written");
@@ -1422,7 +1462,7 @@ mod tests {
             .expect("written");
         tree.write("/usr/lib/x86_64-linux-gnu/libzfs.a", b"!<arch>", 0o644)
             .expect("written");
-        let made = development("openzfs", &tree).expect("taken");
+        let made = held("openzfs", &tree).expect("taken");
         assert_eq!(
             made,
             BTreeMap::from([
@@ -1452,7 +1492,7 @@ mod tests {
         )
         .expect("linked");
         assert!(matches!(
-            development("openzfs", &tree),
+            held("openzfs", &tree),
             Err(Error::Unholdable { path, .. }) if path == "usr/lib/x86_64-linux-gnu/libnvpair.so"
         ));
     }
@@ -1971,5 +2011,41 @@ mod tests {
         sorted.sort_unstable();
         sorted.dedup();
         assert_eq!(sorted, environment, "sorted, each once");
+    }
+
+    #[test]
+    fn the_sysroot_takes_of_ovmf_s_result_its_flash_images_and_their_record() {
+        // Requirement: the firmware a test machine starts on is laid as a
+        // component of the sysroot, by the same path OpenZFS's libraries
+        // take (ovmfsipi addendum R128-6 (1)). Technique: OVMF's result, its
+        // files and a directory. Oracle: `atomos_sysroot::holds`, the
+        // firmware's one directory.
+        let mut tree = Rootfs::new();
+        for (path, bytes) in [
+            (
+                "/usr/share/OVMF/OVMF_CODE_4M.secboot.fd",
+                b"code".as_slice(),
+            ),
+            ("/usr/share/OVMF/OVMF_VARS_4M.fd", b"variables"),
+            ("/usr/share/OVMF/OVMF_CODE_4M.secboot.record", b"record"),
+        ] {
+            tree.write(path, bytes, 0o644).expect("written");
+        }
+        let made = held("ovmf", &tree).expect("taken");
+        assert_eq!(
+            made.keys().collect::<Vec<_>>(),
+            [
+                "usr/share/OVMF/OVMF_CODE_4M.secboot.fd",
+                "usr/share/OVMF/OVMF_CODE_4M.secboot.record",
+                "usr/share/OVMF/OVMF_VARS_4M.fd"
+            ]
+        );
+        assert_eq!(
+            made.get("usr/share/OVMF/OVMF_VARS_4M.fd"),
+            Some(&laid::Content::File {
+                bytes: b"variables".to_vec(),
+                mode: 0o644
+            })
+        );
     }
 }

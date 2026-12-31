@@ -236,15 +236,21 @@ refused before anything starts, and the refusal names the network:
 - A network on a bond
 - Two networks that both arrive untagged on one socket
 
-A test needs QEMU, Debian's OVMF firmware, KVM, swtpm and the
-`swtpm_setup` program of swtpm-tools. It says what is missing before it builds
-anything.
+A test needs QEMU, KVM, swtpm and the `swtpm_setup` program of swtpm-tools,
+and atomos's own OVMF firmware. An atomos built from its source lays the
+firmware with `cargo xtask setup`, in the checkout's `target/sysroot`, and
+finds it through the variable `ATOMOS_SYSROOT`: the checkout's
+`.cargo/config.toml` sets it for what cargo runs, so atomos run through
+cargo finds the firmware, and `target/release/atomos` run directly needs
+`ATOMOS_SYSROOT=<checkout>/target/sysroot`. The Debian package does not
+carry the firmware yet.
+A test says what is missing before it builds anything.
 
 ## Under Secure Boot
 
 Every machine a test starts -- the one under test, each machine of its
 project beside it and the prober -- starts under Secure Boot, enforced. It
-runs Debian's OVMF firmware built for Secure Boot, on QEMU's Q35 machine,
+runs atomos's own OVMF firmware built for Secure Boot, on QEMU's Q35 machine,
 from firmware variables atomos writes itself, with its project's signature
 database certificate as its Platform Key, its key exchange key and its
 signature database. So the machine starts as on hardware that trusts its

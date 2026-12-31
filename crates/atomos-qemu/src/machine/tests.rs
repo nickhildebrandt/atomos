@@ -72,6 +72,7 @@ pub(super) fn bare() -> Machine {
         start: Start::Running,
         clock: None,
         directory: PathBuf::from("/run/m"),
+        firmware: PathBuf::from("/sysroot/usr/share/OVMF/OVMF_CODE_4M.secboot.fd"),
         variables: PathBuf::from("/run/m/vars.fd"),
         tpm: Some(Tpm::named(Path::new("/run/m"), "tpm").expect("a name")),
         serial: Serial::Logged {
@@ -146,7 +147,7 @@ fn a_bare_machine_is_a_secure_boot_pc_with_its_tpm_and_nothing_of_qemu_s_own() {
         "-accel kvm -cpu host -smp 1 -m 1024 -machine q35,smm=on -global \
          driver=cfi.pflash01,property=secure,value=on -global ICH9-LPC.disable_s3=0 -drive \
          if=pflash,format=raw,unit=0,readonly=on,file.driver=file,\
-         file.filename=/usr/share/OVMF/OVMF_CODE_4M.secboot.fd -drive \
+         file.filename=/sysroot/usr/share/OVMF/OVMF_CODE_4M.secboot.fd -drive \
          if=pflash,format=raw,unit=1,file.driver=file,file.filename=/run/m/vars.fd \
          -sandbox on,obsolete=deny,elevateprivileges=deny,spawn=deny,resourcecontrol=deny \
          -nodefaults -no-user-config -display none -chardev \
@@ -155,8 +156,6 @@ fn a_bare_machine_is_a_secure_boot_pc_with_its_tpm_and_nothing_of_qemu_s_own() {
          chardev=monitor,mode=control -chardev socket,id=tpm,path=tpm.sock -tpmdev \
          emulator,id=tpm0,chardev=tpm -device tpm-crb,tpmdev=tpm0"
     );
-    // The firmware built for Secure Boot, and no other (decision 0063).
-    assert!(crate::SECURE_FIRMWARE.ends_with(".secboot.fd"));
     // A reboot starts it again, as a PC's does; its processors run.
     assert!(
         !told.contains("-no-reboot") && !told.contains(" -S "),
@@ -1659,6 +1658,10 @@ fn with_the_path(odd: &Path) -> Vec<Machine> {
     let odd = odd.to_owned();
     vec![
         Machine {
+            firmware: odd.clone(),
+            ..bare()
+        },
+        Machine {
             variables: odd.clone(),
             ..bare()
         },
@@ -1915,6 +1918,7 @@ fn a_socket_outside_its_machine_s_directory_or_named_too_long_is_refused_whereve
     );
     // Every other path where it lies: no socket.
     let anywhere = Machine {
+        firmware: PathBuf::from("/elsewhere/code.fd"),
         variables: PathBuf::from("/elsewhere/vars.fd"),
         serial: Serial::Logged {
             log: PathBuf::from("/elsewhere/serial.log"),
@@ -2028,6 +2032,7 @@ fn chosen(
         } else {
             Identity::Virtual
         },
+        firmware: at.join("code.fd"),
         variables: at.join("vars.fd"),
         tpm: Some(Tpm::named(&at, "tpm").expect("a name")),
         serial: Serial::Socket {

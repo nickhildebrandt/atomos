@@ -51,6 +51,7 @@ pub mod networkmanager;
 pub mod networks;
 pub mod nss;
 pub mod openssl;
+pub mod ovmf;
 pub mod packages;
 pub mod reflect;
 pub mod rooms;

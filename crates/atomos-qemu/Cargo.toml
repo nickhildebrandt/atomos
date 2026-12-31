@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The hypervisor a machine under test runs on: QEMU, its firmware and swtpm, where Debian installs them, the virtual PC described once and told to QEMU by one function, every machine's TPM, manufactured as a PC's, the firmware's variables with a project's Secure Boot certificate enrolled, and QMP, the protocol it is asked over, for `atomos test` and the acceptance tests"
+description = "The hypervisor a machine under test runs on: QEMU and swtpm, where Debian installs them, atomos's own OVMF, as atomos's sysroot lays it, the virtual PC described once and told to QEMU by one function, every machine's TPM, manufactured as a PC's, the firmware's variables with a project's Secure Boot certificate enrolled, and QMP, the protocol it is asked over, for `atomos test` and the acceptance tests"
 
 [package.metadata.atomos]
 domain = "test"
@@ -15,6 +15,9 @@ domain = "test"
 kind = "own"
 
 [dependencies]
+# The SHA-256 another firmware's files are held to (§3: every algorithm
+# through the one crate).
+atomos-cryptography = { workspace = true }
 # A monitors' bus's socket written as a D-Bus address, by the writer every
 # program of the workspace writes one with.
 atomos-dbus = { workspace = true }
@@ -34,6 +37,9 @@ atomos-namespace = { workspace = true }
 # What else a wait on a running QEMU listens to, read away as it said
 # something: a read of a descriptor that is set not to block.
 atomos-syscall = { workspace = true }
+# atomos's sysroot, where atomos's OVMF is laid, and the pin every machine's
+# firmware is held to before it starts (decision 0300 point 12, P5).
+atomos-sysroot = { workspace = true }
 # The one calendar (decision 0107): a machine's clock is set to a moment
 # of a day it has, with no month table here.
 jiff = { workspace = true }
