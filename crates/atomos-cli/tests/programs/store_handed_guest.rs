@@ -24,6 +24,14 @@
 //!   `TPM2_DictionaryAttackParameters` under the lockout hierarchy's empty
 //!   authorization, sent to `/dev/tpmrm0` as bytes: the machine has no
 //!   `tpm2-tools`.
+//! - `lockout-authorization <text>`: the lockout hierarchy's
+//!   authorization set to `text`, as a machine's is set (REQ-VAULT-98), by
+//!   `TPM2_HierarchyChangeAuth` under its empty authorization, sent as
+//!   bytes as above; after it the dictionary-attack protection can no
+//!   longer be set here.
+//! - `guessed`: one wrong authorization the TPM counts as a
+//!   dictionary-attack failure -- of an NV index the program defines under
+//!   a password of its own --; the hierarchies' are not counted.
 //! - `failures`: the TPM's count of authorization failures,
 //!   `TPM_PT_LOCKOUT_COUNTER`, asked by `TPM2_GetCapability` and printed.
 
@@ -53,11 +61,14 @@ fn main() -> ExitCode {
         ["dictionary-attack", tries, recovery, lockout] => {
             dictionary_attack(tries, recovery, lockout)
         }
+        ["lockout-authorization", text] => lockout_authorization(text),
+        ["guessed"] => guessed_wrong(),
         ["failures"] => lockout_counter_said(),
         _ => {
             eprintln!(
                 "usage: guest greeter <socket> <logins> <replies> | store <uid> | idle | \
-                 dictionary-attack <tries> <recovery> <lockout> | failures"
+                 dictionary-attack <tries> <recovery> <lockout> | \
+                 lockout-authorization <text> | guessed | failures"
             );
             return ExitCode::from(2);
         }
@@ -251,6 +262,101 @@ fn dictionary_attack(tries: &str, recovery: &str, lockout: &str) -> std::io::Res
     asked_the_tpm(&tpm_command(0x8002, 0x0000_013A, &body))?;
     println!("DICTIONARY-ATTACK set");
     Ok(())
+}
+
+/// `TPM2_HierarchyChangeAuth` (TPM 2.0 Part 3, §24.8) of `TPM_RH_LOCKOUT`
+/// under its empty authorization: its new authorization `text`.
+fn lockout_authorization(text: &str) -> std::io::Result<()> {
+    let size = u16::try_from(text.len())
+        .ok()
+        .filter(|size| *size <= 64)
+        .ok_or_else(|| std::io::Error::other("an authorization of 64 bytes at most"))?;
+    let mut body = Vec::new();
+    // TPM_RH_LOCKOUT.
+    body.extend_from_slice(&0x4000_000A_u32.to_be_bytes());
+    // One password session, TPM_RS_PW, with the empty authorization, as
+    // in `dictionary_attack`.
+    body.extend_from_slice(&9_u32.to_be_bytes());
+    body.extend_from_slice(&0x4000_0009_u32.to_be_bytes());
+    body.extend_from_slice(&[0, 0, 0, 0, 0]);
+    // newAuth, a TPM2B_AUTH.
+    body.extend_from_slice(&size.to_be_bytes());
+    body.extend_from_slice(text.as_bytes());
+    // TPM_ST_SESSIONS, TPM_CC_HierarchyChangeAuth.
+    asked_the_tpm(&tpm_command(0x8002, 0x0000_0129, &body))?;
+    println!("LOCKOUT-AUTHORIZATION set");
+    Ok(())
+}
+
+/// An NV index of the guest's own, under dictionary-attack protection.
+const GUESSED_INDEX: u32 = 0x0100_5348;
+
+/// One password session, `TPM_RS_PW`, with no nonce and no attributes,
+/// under `authorization`: a command's authorization area, its size first.
+fn password_session(authorization: &[u8]) -> Vec<u8> {
+    let size = u16::try_from(authorization.len()).unwrap_or(u16::MAX);
+    let mut area = Vec::new();
+    area.extend_from_slice(&(9 + u32::from(size)).to_be_bytes());
+    area.extend_from_slice(&0x4000_0009_u32.to_be_bytes());
+    area.extend_from_slice(&[0, 0, 0]);
+    area.extend_from_slice(&size.to_be_bytes());
+    area.extend_from_slice(authorization);
+    area
+}
+
+/// One wrong authorization the TPM counts: an NV index of one byte defined
+/// under the owner's empty authorization (`TPM2_NV_DefineSpace`), its own
+/// authorization `right` and no `TPMA_NV_NO_DA`, then written under
+/// another (`TPM2_NV_Write`): refused, `TPM_RC_AUTH_FAIL` or
+/// `TPM_RC_BAD_AUTH` of its one session.
+fn guessed_wrong() -> std::io::Result<()> {
+    let mut define = Vec::new();
+    // TPM_RH_OWNER, under its empty authorization.
+    define.extend_from_slice(&0x4000_0001_u32.to_be_bytes());
+    define.extend_from_slice(&password_session(b""));
+    // auth, a TPM2B_AUTH.
+    define.extend_from_slice(&5_u16.to_be_bytes());
+    define.extend_from_slice(b"right");
+    // publicInfo: the index, SHA-256, TPMA_NV_AUTHWRITE | TPMA_NV_AUTHREAD,
+    // no policy, one byte.
+    let mut public = Vec::new();
+    public.extend_from_slice(&GUESSED_INDEX.to_be_bytes());
+    public.extend_from_slice(&0x000B_u16.to_be_bytes());
+    public.extend_from_slice(&0x0004_0004_u32.to_be_bytes());
+    public.extend_from_slice(&0_u16.to_be_bytes());
+    public.extend_from_slice(&1_u16.to_be_bytes());
+    let size = u16::try_from(public.len()).unwrap_or(u16::MAX);
+    define.extend_from_slice(&size.to_be_bytes());
+    define.extend_from_slice(&public);
+    // TPM_ST_SESSIONS, TPM_CC_NV_DefineSpace.
+    asked_the_tpm(&tpm_command(0x8002, 0x0000_012A, &define))?;
+    let mut write = Vec::new();
+    // authHandle and nvIndex, the index both.
+    write.extend_from_slice(&GUESSED_INDEX.to_be_bytes());
+    write.extend_from_slice(&GUESSED_INDEX.to_be_bytes());
+    write.extend_from_slice(&password_session(b"wrong"));
+    // data, one byte, at offset 0.
+    write.extend_from_slice(&[0, 1, 0x2A, 0, 0]);
+    let mut tpm = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(TPM)?;
+    // TPM_ST_SESSIONS, TPM_CC_NV_Write.
+    tpm.write_all(&tpm_command(0x8002, 0x0000_0137, &write))?;
+    let mut answer = vec![0_u8; 4096];
+    let length = tpm.read(&mut answer)?;
+    answer.truncate(length);
+    // A format-one code, its session's number and the parameter bit left
+    // out; or TPM_RC_LOCKOUT, where the TPM was in its lockout already.
+    match word(&answer, 6).map(|code| if code == 0x921 { code } else { code & 0x0BF }) {
+        Some(0x08E | 0x0A2 | 0x921) => {
+            println!("GUESSED refused");
+            Ok(())
+        }
+        _ => Err(std::io::Error::other(format!(
+            "the TPM answered {answer:02x?}"
+        ))),
+    }
 }
 
 /// `TPM_PT_LOCKOUT_COUNTER`, asked by `TPM2_GetCapability` (TPM 2.0 Part

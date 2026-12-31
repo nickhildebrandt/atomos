@@ -112,6 +112,59 @@ What existed (2026-12-22, develop `b653c876f`):
      on the disk before it is judged, refunded where it spent no guess,
      and kept in one file a line an account, so that a restart buys
      nothing and every way to the machine counts against the same line.
+     *Amended 2026-12-31 (38-personwait; D-20261230-0939 and
+     D-20261230-0240-6 as amended that day; REQ-VAULT-356):* the login
+     daemon's tries at the TPM -- the password a sign-in took and every
+     password before, each charged before the TPM is asked and given back
+     where it opens -- stand on a second line of each account, with these
+     same figures, in a file of their own beside the sign-ins' in the
+     daemon's place of attempts (`atomos_config::state::ATTEMPTS`), which
+     a sign-in's success never ends; and every such try goes to the TPM
+     only while its count of failures stands below the machine's gate,
+     the TPM's `maxTries` less four where its lockout authorization is
+     set (28 of atomos's 32), four where it is clear. **The arithmetic**,
+     the TPM forgiving one failure in each interval `I` it runs without
+     one and beginning `I` again at each failure and each start: one
+     account's tries come at the pace its wait lets them -- five at once,
+     then after waits of 30, 60, 120, 240, 480, 960, 1920 and 3600 s, an
+     hour from then on. A wait shorter than `I` lets the TPM forgive
+     nothing; one of `I` or longer forgives at least one before the next
+     try, which adds one. So the TPM's count from one account alone peaks
+     at five and one for each wait shorter than `I` -- with atomos's `I`
+     of 900 s, the five waits below it: **ten**, falling from there -- and
+     stays below the gate wherever that peak does and `I` is at most an
+     hour; with a longer `I` even an hour's wait forgives nothing and the
+     count climbs. With atomos's figures 10 < 28: one person's wrong tries
+     hold that person alone, at any pace (the property
+     `one_person_s_tries_alone_never_bring_the_count_to_the_gate`). This
+     holds while the TPM runs through the waits. The TPM forgives nothing
+     while the machine is off and begins `I` again at each start, while
+     the waits run on the wall clock: starts between one account's tries,
+     or the machine off, bring that account alone to the gate after some
+     17 hours of tries, and no figures of a wait on the wall clock bound
+     that (38-personwait's report, for the coordinator). The worst case:
+     each start loses what had run of the TPM's present interval, up to
+     900 s of forgiveness, and each start after a cut counts a failure
+     more; started before each try, the TPM forgives nothing, and one
+     account's 28th wrong try comes 61,410 s after its first (3,810 s of
+     waits for tries 6 to 12, then 16 an hour apart). **Until the
+     follow-up lands** -- a line of each person's that only the TPM's own
+     healing forgives, ruled on 2026-12-31 to land before the login
+     screen ships (the coordinator's ruling of 2026-12-31 16:4x on
+     38-personwait's review, decision 1 (b)) --, what holds is this:
+     every try at the TPM is one the person's kept line lets go, across
+     every start (the property
+     `one_person_s_tries_at_the_tpm_are_those_her_kept_line_lets_go_across_starts`),
+     and one person's wrong tries hold that person alone while the
+     machine runs through the waits; across starts, or with the machine
+     off between tries, they reach the gate and hold every person's store
+     there. Where the lockout authorization is clear, the gate of four
+     lies below the five free tries, and one person's wrong tries hold
+     the others too; so do the reference implementation's figures as
+     found -- three tries, 1000 s --, whose own lockout gives a gate of
+     two. The figures here are not changed for it: no growing wait that
+     never locks for good keeps one account's tries alone below a gate of
+     four, nor bounds tries made across starts.
    - **Evidence of compromise**: a password that was right is looked up in
      the list again at every login -- the lists change when a source is
      adopted or a newer version of one is, so a password clean before may
@@ -250,7 +303,9 @@ What existed (2026-12-22, develop `b653c876f`):
 ## Consequences
 
 - The daemon's machine-wide lockout is gone; its file is
-  `--attempts`, a line an account.
+  `--attempts`, a line an account. *Amended 2026-12-31 (38-personwait):*
+  the tries at the TPM have a file of their own, `--offline`, a line an
+  account, beside it.
 - NIST SP 800-63B-4 (3.2.2) limits consecutive failures on an account to
   100; atomos never locks an account for good (the owner), so it limits
   their rate instead: after the first hour at most one guess an hour,
@@ -268,7 +323,10 @@ What existed (2026-12-22, develop `b653c876f`):
 - The TPM's dictionary-attack budget, which M6.27 meant to keep with the
   machine-wide four an hour, is no longer kept by the throttle across
   accounts: M6.27 keeps it in its own step (Identity verifies first;
-  offline, the TPM's counter itself is the bound).
+  offline, the TPM's counter itself is the bound). *Amended 2026-12-31
+  (38-personwait):* the throttle keeps each account's tries at the TPM on
+  a line of their own, as the throttle's point above says, and the TPM's
+  counter, read before each, is the machine's bound.
 - Rows: M6.28 (this), M6.29 (the image's PAM stacks and the QEMU claims,
   built as M22.16's acceptance with its login wiring), M6.30 (the
   extensive list, amended below). Until M6.29, a project's written
