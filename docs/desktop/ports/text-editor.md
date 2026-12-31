@@ -148,24 +148,25 @@ module with bounded sizes:
   dropped), at most 1000, newest first.
 
 The session is split along R4.2. The ViewModel, `session::Session`, holds
-the model's `State`, makes and follows the documents (drafts written after
-the auto-save delay, listed before their first write), keeps the history and
-the open popover's list (`recents`, a `gio::ListModel`, with
-`can-clear-history`), decides what a file opens with (its listed draft, the
-cursor the command line asked or the history remembers, the language chosen),
-writes the session file one write at a time, and sets a refused file aside.
-It holds no widget, no window and no page, and its logic is unit-tested
-without a display (`session::tests`, on the GSettings memory backend and the
-schema of `tests/fixtures/settings`). Of each open window it knows a
+the model's `Held` session -- unread, or its `State` once read -- makes
+and follows the documents (drafts written after the auto-save delay,
+listed before their first write), keeps the history and the open
+popover's list (`recents`, a `gio::ListModel`, with `can-clear-history`),
+decides what a file opens with (its listed draft, the cursor the command
+line asked or the history remembers, the language chosen), writes the
+session file one write at a time, and sets a refused file aside. It
+holds no widget, no window and no page, and its logic is unit-tested
+without a display (`session::tests`, on the GSettings memory backend and
+the schema of `tests/fixtures/settings`). Of each open window it knows a
 `session::WindowState`: the window's documents in their order (a
 `gtk::MapListModel` over the tab view's pages, as a `gio::ListModel` of
 documents), the one shown, and whether it is in front, all bound to the
-window (R4.3); the session follows each window's
-documents, refilling the open popover as they change and writing when one
-leaves. What it decides for the windows it returns as values: the windows of
-the session file to restore (`Session::restoration`), the documents restored
-for each, the shown one marked (`Session::restored_documents`), the file to
-reopen (`Session::reopenable`); and what a quit could not keep as an
+window (R4.3); the session follows each window's documents, refilling the
+open popover as they change and writing when one leaves. What it decides
+for the windows it returns as values: the windows of the session file to
+restore (`Session::restoration`), the documents restored for each, the
+shown one marked (`Session::restored_documents`), the file to reopen
+(`Session::reopenable`); and what a quit could not keep as an
 `Err(session::Unkept)` of the future `Session::quit` returns.
 
 The view's side is `application::Windows`, plain Rust (R6.1), held by the
@@ -1183,7 +1184,7 @@ departs from upstream.
     following the state, and read back -- at the next start, from the open
     popover, by its file's name -- it is a remnant again, but for the
     drafts of a refused session file, which are offered untitled and as no
-    remnant's (`Session::adopt_drafts`); a draft's and a file's text are
+    remnant's (`session::adopt_drafts`); a draft's and a file's text are
     the read's alone.
 20. **F** #578 no binary, FIFO or device check. Port: a folder, a pipe, a
     socket and a device are refused by their kind, and bytes with a NUL in
@@ -1293,7 +1294,7 @@ departs from upstream.
 36. **F** orphaned drafts are never deleted; **D** for an expiry. Port: a
     draft the session file does not name is offered in the open popover,
     untitled, at every start of a kept session (`State::unnamed_drafts`,
-    `Session::adopt_drafts`), and goes only as the person deletes it; no
+    `session::adopt_drafts`), and goes only as the person deletes it; no
     expiry: nothing typed is lost to a rule of the program's
     (D-20261224-1434-7). The store's sweep removes only what a write cut
     short left.
@@ -1304,14 +1305,37 @@ departs from upstream.
     `session.json.refused`, replacing an older one (`Session::read_state`,
     `Session::set_aside`, `session::REFUSED_FILE_NAME`), so the next write
     does not replace it; that start deletes no draft, and lists every draft
-    of the directory in the open popover instead (`Session::adopt_drafts`),
+    of the directory in the open popover instead (`session::adopt_drafts`),
     since which of them a page needed is not known; past the most a list
     takes, the rest stay in their directory for the run, and the journal
     says how many. Where the file cannot be set aside, every write tries
     again and writes nothing while it stays in its place
     (`Session::write_once`, `session::Error::Refused`): the file is kept for
     the person, its drafts offered again at the next start, and a quit says
-    that the session could not be saved.
+    that the session could not be saved. Nor is a session file written
+    over before it is read (block draftskept, 2026-12-31): until the read
+    the session holds `session::Held::Unread`, whose write
+    (`Held::written`) is nothing, or -- where windows are being opened, a
+    command's files -- a pending session in the file's own form, written
+    beside it as `session.json.pending-` and 16 hexadecimal digits of the
+    process's own (`session::pending_name`); a quit, or the last window's
+    closing, never waits for the read. No draft is put into the store
+    before it (`Session::queue_draft`), nor is the store listed for the
+    drafts no session names until the session is read and its pending
+    sessions taken in (`Session::restoration`). The next start takes every pending session
+    into the session it reads (`State::merge`: each window after the
+    session's, its files opened as a command's would be, within the
+    session's bounds), deletes each once the session file is written, and
+    sets one it cannot read aside as its name and `.refused`, said in the
+    journal (`text-editor-pending-not-taken`). A New Window asked of a
+    program the desktop starts for it alone waits for the start
+    (`Windows::new_window`), and the open popover's entries can be
+    forgotten only from the start on (`app.remove-recent` follows
+    `Session:started`). A write after the last window's closing, no
+    window open since -- a quit's, the program held a moment by its
+    writes -- keeps what that closing wrote (`Session::closing_last`,
+    `Session::kept_windows`): before, a quit then wrote a session of no
+    window over the one that kept the window's pages.
 38. **F** #455 `--standalone` instances share one session file. Port: a
     standalone instance neither restores nor writes the session
     (`application::local_options`).

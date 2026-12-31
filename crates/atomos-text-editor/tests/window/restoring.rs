@@ -20,6 +20,8 @@ mod opening;
 pub(super) mod session_file;
 #[path = "restoring/shown.rs"]
 pub(super) mod shown;
+#[path = "restoring/unread.rs"]
+pub(super) mod unread;
 
 use std::cell::Cell;
 use std::io::Write as _;
