@@ -35,6 +35,9 @@ bitflags! {
         const NOEXEC = libc::MS_NOEXEC;
         /// `MS_STRICTATIME`: every access's time written.
         const STRICTATIME = libc::MS_STRICTATIME;
+        /// `MS_NOSYMFOLLOW`: no symbolic link followed on the way to a
+        /// file below it.
+        const NOSYMFOLLOW = libc::MS_NOSYMFOLLOW;
     }
 }
 
@@ -364,6 +367,7 @@ mod tests {
             (MountFlags::NODEV.bits(), kernel::MS_NODEV),
             (MountFlags::NOEXEC.bits(), kernel::MS_NOEXEC),
             (MountFlags::STRICTATIME.bits(), kernel::MS_STRICTATIME),
+            (MountFlags::NOSYMFOLLOW.bits(), kernel::MS_NOSYMFOLLOW),
             (MountPropagationFlags::PRIVATE.bits(), kernel::MS_PRIVATE),
             (MountPropagationFlags::REC.bits(), kernel::MS_REC),
             (libc::MS_BIND, kernel::MS_BIND),
