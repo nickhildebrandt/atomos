@@ -153,10 +153,14 @@ fn a_workspace_left_empty(world: &mut World) {
     }
     assert_eq!(desktop.workspaces().count(), 3);
     desktop.switch_workspace(1).expect("a workspace there is");
-    let workspaces = desktop.workspaces();
+    // The first, left empty, goes once the slide there rests.
+    common::desktop::settled(world);
+    let workspaces = world.session.desktop().workspaces();
     assert_eq!((workspaces.count(), workspaces.active()), (2, 0));
     assert!(
-        desktop
+        world
+            .session
+            .desktop()
             .windows()
             .iter()
             .filter(|window| window.part.is_none())
@@ -472,6 +476,64 @@ fn a_banner_and_the_overview(world: &mut World, application_id: u32) {
         },
         "the keyboard back with the application",
     );
+}
+
+/// The overview's component is drawn as far as the overview is open,
+/// its search, strip and dock coming with the passage: held a quarter of
+/// the way under three fingers, its surface shows a quarter over what is
+/// beneath it; wholly open, wholly.
+///
+/// Verifies: M22.7. Technique: state transition.
+#[test]
+fn the_overview_s_component_is_drawn_as_far_as_the_overview_is_open() {
+    use atomos_compositor::desktop::Fingers;
+    use atomos_compositor::input::Event;
+    use atomos_wayland::seat::{Gesture, GestureUpdate};
+
+    let mut world = World::new(60_000);
+    let (_seat, _keyboard, _pointer) = world.seat();
+    let (_guest, _overview) = component(&mut world, ShellRole::Overview, 320, 240, 0xff00_ff00);
+    let start_us = world.now_us();
+    world.input(Event::GestureBegin {
+        time_us: start_us,
+        gesture: Gesture::Swipe,
+        fingers: 3,
+    });
+    let mut time_us = start_us;
+    for dy in [-16.0_f32, -60.0] {
+        time_us += 10_000;
+        world.input(Event::GestureUpdate {
+            time_us,
+            update: GestureUpdate::Swipe {
+                dx: 0.0,
+                dy: f64::from(dy),
+            },
+            fingers: Some(Fingers {
+                dx: 0.0,
+                dy,
+                natural: true,
+            }),
+        });
+    }
+    assert!(world.session.desktop().is_overview_shown());
+    world.until_session(
+        |session| !session.desktop().is_damaged(),
+        "the passage drawn where the fingers hold it",
+    );
+    // A quarter of the component's green over what is beneath: never
+    // more than a quarter of it and what is beneath together.
+    let [_, green, _, _] = world.pixel(10, 120);
+    assert!((60..200).contains(&green), "{green}");
+    // Flung on up: wholly open, wholly drawn.
+    world.input(Event::GestureEnd {
+        time_us: time_us + 5_000,
+        cancelled: false,
+    });
+    world.until_session(
+        |session| session.desktop().overview_progress() >= 1.0 && !session.desktop().is_damaged(),
+        "the overview wholly open",
+    );
+    assert_eq!(world.pixel(10, 120), [0, 255, 0, 255]);
 }
 
 /// The switcher's component shown and told the switch.
@@ -910,9 +972,12 @@ fn fold(lines: &[String]) -> View {
                 view.windows.remove(&window);
             }
             "workspaces" => {
+                // The count and the active one; the position after them
+                // is the desktop's motion's.
                 let rest: Vec<u32> = words[1..]
                     .join(" ")
                     .split(' ')
+                    .take(2)
                     .map(|word| word.parse().expect("a number"))
                     .collect();
                 view.workspaces = Some((rest[0], rest[1]));
@@ -1029,7 +1094,10 @@ fn a_component_bound_is_told_the_desktop_and_its_changes_and_is_obeyed() {
     // in the area the component asks for.
     world.as_guest(&mut panel, |_| shell.set_overview(1));
     let mut told = told_shell(&mut world, &mut panel);
-    assert!(told.contains(&"overview 1".to_owned()), "{told:?}");
+    assert!(
+        told.iter().any(|line| line.starts_with("overview 1 ")),
+        "{told:?}"
+    );
     assert!(world.session.desktop().is_overview_shown());
     world.as_guest(&mut panel, |_| {
         shell.set_overview_areas(0, 40, 320, 160, 0, 0, 0, 0, 0, 0, 0, 0);

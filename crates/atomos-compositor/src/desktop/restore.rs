@@ -359,6 +359,9 @@ impl Desktop {
         let floating = self.windows[index].floating.unwrap_or(restoring.floating);
         self.windows[index].location =
             Some(laid_out.map_or(floating.location, |rect| rect.location));
+        // Given back on another display than the primary, it shows the
+        // workspace shown, whichever it was kept on (`super::slide`).
+        self.hold_on_active(index);
         self.changed = Changed::Places;
         self.tell_window(index);
         if self.is_awaited(index) {

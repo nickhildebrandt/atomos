@@ -147,7 +147,8 @@ overview:
   meanwhile. Typing right after Super goes into the search, every letter
   in the order typed, as in GNOME.
 - **The workspaces** are shown as a strip of small pictures once there are
-  more than two of them; a click switches to one.
+  more than two of them, and while you drag a window; a click switches to
+  one.
 - **The dock** runs along the bottom: every app, a dot under each that
   runs, and under an app that reports progress -- a download, a copy -- a
   bar of how far it got, with a count where the app gives one. A click
@@ -164,6 +165,39 @@ overview:
      which this text lands after); until then it vanishes at once. -->
 
 {{#picture shell-overview-search}}
+
+## Workspaces
+
+There is always one empty workspace after the last that holds a window,
+as in GNOME: put a window on it, and a new empty one appears; a workspace
+left empty goes once you leave it. The desktop slides from one workspace
+to the next, the same slide whatever took you there, and a slide asked
+for while one is under way turns from where the desktop is. With
+animations turned off, the other workspace is simply there.
+
+- **On the keyboard**, Super+Page Down and Super+Page Up go to the next
+  and the previous workspace, Super+Home and Super+End to the first and
+  the last; with Shift held, the window with the focus comes along.
+- **Three fingers** on a touchpad, moved left or right, move the desktop
+  under them, the next workspace coming in beside it. Let go past half
+  way, or with a flick, and it goes on to that workspace at the speed of
+  your fingers; let go before, and it goes back. Three fingers up open
+  the overview under them, and down close it again.
+- **The dots** at the left of the top bar follow the desktop as it moves:
+  the dot of the workspace coming in grows as the other shrinks.
+- **In the overview**, drag a window onto a workspace in the strip to move
+  it there, or into the gap between two -- or onto the left edge of the
+  first -- to give it a new workspace of its own there; the strip shows
+  while you drag, however many workspaces there are, and a bar marks the
+  gap. Let go anywhere else, and the window goes back. Turning the mouse
+  wheel over the overview goes to the workspace before or after, and two
+  fingers on a touchpad moved left or right move the workspaces under
+  them, as three fingers do.
+- **A second display** shows its windows on every workspace, as GNOME
+  does by default: only the primary display, the one with the top bar,
+  changes workspace.
+
+{{#picture shell-workspaces-under-the-fingers}}
 
 ## The window switcher
 

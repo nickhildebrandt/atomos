@@ -281,6 +281,9 @@ impl Desktop {
         // size, the primary's work area its new bar.
         self.management.work = Some(self.work_area());
         self.lay_out_all();
+        // A window now on another display than the primary shows on every
+        // workspace (`slide`).
+        self.keep_other_displays_on_active();
         self.changed = Changed::Places;
     }
 
