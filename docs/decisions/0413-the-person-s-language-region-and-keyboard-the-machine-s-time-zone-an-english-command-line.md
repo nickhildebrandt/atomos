@@ -24,7 +24,9 @@ technically best way (D-20261227-2253-7, point 5) · **Amends:**
 (L5: a person's own choice decided; `timezones` may hold `automatic`),
 [0100](0100-no-implicit-choices.md) (the zone's recommended value),
 [0201](0201-the-location-service.md) (the time zone follower, a use the
-person grants) · **Reads:** Q-001, CLI-074 and CONTRIBUTING §1 and §6
+person grants), [0060](0060-the-administrators-keys.md) (2026-12-31: a
+recovery code's words named in English alone, `Words: English`) ·
+**Reads:** Q-001, CLI-074 and CONTRIBUTING §1 and §6
 confirmed with a dated line each; [0302](0302-what-a-machine-says-of-itself.md)'s
 "in English for the command line" confirmed; Q-055, Q-088, Q-421 read
 with it · **Answers:** cl6-1; 0282 L5's open question · **Rows:**
