@@ -92,6 +92,29 @@ pub const STEERER_ACCOUNT: &str = "atomos-time-steer";
 /// the kernel says the clock is set.
 pub const WAITER_UNIT: &str = "atomos-time-wait.service";
 
+/// How long [`WAITER_UNIT`] runs at most, in seconds: its program's three
+/// minutes and the time to start it (decision 0051), the bound the `time`
+/// module lays on the unit, taken from here.
+pub const WAITER_AT_MOST: u32 = 200;
+
+/// A claim's wait for `unit` to be done starting: while it has a job queued
+/// -- a timer on the calendar waits for `time-sync.target` so -- or is
+/// activating, asked each second and [`WAITER_AT_MOST`] seconds at most,
+/// the longest the boot's wait for the clock holds anything ordered after
+/// it. What a claim of something the clock's wait holds back waits on
+/// before it is judged, so that it is judged once, on the event it needs,
+/// and never held by the settling's asking again (the coordinator's ruling
+/// of 2027-01-01: a first failure stays said). A shell fragment, ending in
+/// `; `.
+#[must_use]
+pub fn started_after_the_clock(unit: &str) -> String {
+    format!(
+        "waited=0; while {{ [ -n \"$(systemctl show -P Job {unit})\" ] || [ \"$(systemctl \
+         show -P ActiveState {unit})\" = activating ]; }} && [ $waited -lt {WAITER_AT_MOST} ]; \
+         do sleep 1; waited=$((waited + 1)); done; "
+    )
+}
+
 /// The target reached once the time service marks the clock synchronised
 /// on a start -- from sources that met its quorum, or the hypervisor's
 /// clock -- and never before, however long that takes: what is to happen
