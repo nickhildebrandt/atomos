@@ -17,10 +17,23 @@
 //! held at least [`crate::sleep::HARDWARE_SLEEP_LEAST`] thousandths of the
 //! time asleep and the processor's package was in C10 for at least
 //! [`crate::sleep::PACKAGE_C10_LEAST`] of it; the claim holds when every
-//! cycle did and the compositor that slept is the one that woke. A machine
-//! that does not say its package's C10 ([`crate::sleep::PACKAGE_C10`])
-//! leaves the claim unmet where no cycle failed: half of what it asks went
-//! unanswered.
+//! cycle did and the compositor that slept is the one that woke.
+//!
+//! The package's C10 is read from its counter ([`crate::sleep::PACKAGE_C10`])
+//! just before and after each sleep. Where the counter was read and did not
+//! say it ([`crate::sleep::Package`]) -- it wrapped, as the kernel's
+//! microseconds do every 2^64 / frequency of them, or went back, each said
+//! with both readings, or it could not be read as a number -- the package
+//! is held by the deepest state where that held its bound and is the
+//! platform's `SLP_S0` as `intel_pmc_core` counts it, "achieved only when
+//! CPU is in PKG C10" (Linux's
+//! `Documentation/firmware-guide/acpi/lpit.rst:32-33`), so that each of its
+//! microseconds is one of the package's in C10
+//! ([`crate::sleep::Slept::package_by_deepest_state`]); where it did not hold
+//! its bound, the cycle fails on it. A machine that has no counter's file,
+//! or whose deepest state `intel_pmc_core` does not count, leaves such a
+//! cycle unjudged and the claim unmet where no cycle failed: half of what
+//! it asks went unanswered.
 //!
 //! Each cycle says what woke it ([`crate::sleep::Wakeup`]), and the record
 //! names the first cycle that failed with its wake: a run of M22.33's 200
@@ -43,7 +56,7 @@ use crate::record::{Measure, Record, Unit, Verdict};
 use crate::resume::recorder::{Recorder, Span};
 use crate::resume::{self, Split};
 use crate::session;
-use crate::sleep::{self, Slept, Sources, Statistics, Wakeup};
+use crate::sleep::{self, Package, Slept, Sources, Statistics, Wakeup};
 
 /// The claim's word.
 pub const CLAIM: &str = "suspend";
@@ -166,6 +179,7 @@ pub fn measured<R: Recorder>(
     }
     timeline_said(machine, &mut record.evidence);
     let sessions = session::compositors(machine);
+    let slp_s0 = sleep::deepest_state_is_slp_s0(machine);
     let mut measured = Vec::new();
     // Each failed cycle's faults, and the cycles that failed: a cycle with
     // several faults is one failed cycle.
@@ -177,7 +191,7 @@ pub fn measured<R: Recorder>(
         let began = recorder
             .as_deref_mut()
             .map(|recorder| recorder.begin(&mut || pace.now()));
-        let cycle = one(machine, pace, sleep, seconds);
+        let cycle = one(machine, pace, sleep, (seconds, slp_s0));
         pace.pause(SETTLE);
         let mut woken = None;
         let found = match cycle {
@@ -244,9 +258,7 @@ fn cycle_said(number: u32, slept: &Slept, woke: &Wakeup) -> String {
         slept.resume / 1_000_000,
         (slept.uncertainty + 999_999) / 1_000_000,
         slept.hardware_share(),
-        slept
-            .package_share()
-            .map_or_else(|| "unsaid".to_owned(), |share| format!("{share} per mille")),
+        slept.package_said(),
     )
 }
 
@@ -300,19 +312,22 @@ fn one(
     machine: &Machine,
     pace: &mut impl Pace,
     sleep: &mut impl Sleep,
-    seconds: u32,
+    (seconds, slp_s0): (u32, bool),
 ) -> Result<(Slept, Wakeup), Unslept> {
     let before = Statistics::of(machine).map_err(Unslept::Statistics)?;
     let sources = Sources::of(machine);
     let alarm = sleep::arm(machine, pace, seconds).map_err(Unslept::Armed)?;
     // The package's residency is read just around the sleep, so that it is
     // the sleep's alone: not the wait for the alarm, nor what is read after
-    // the wake.
+    // the wake; the wall clock around both readings bounds what a wrap of
+    // its counter leaves.
+    let reading = pace.now();
     let c10_before = sleep::package_c10(machine);
     let start = pace.now();
     let asleep = sleep.sleep(machine);
     let back = pace.now();
     let c10_after = sleep::package_c10(machine);
+    let read = pace.now();
     // The alarm is cleared after every sleep, so that one the machine woke
     // before -- or a failed sleep's -- wakes no later sleep; where the
     // sleep failed too, that is the greater fault, and both are said.
@@ -329,7 +344,11 @@ fn one(
     }
     let after = Statistics::of(machine).map_err(Unslept::Statistics)?;
     Ok((
-        Slept::measured(&alarm, start, back, &before, &after).with_package(c10_before, c10_after),
+        Slept::measured(&alarm, start, back, &before, &after).with_package(
+            (c10_before, c10_after),
+            read - reading,
+            slp_s0,
+        ),
         Wakeup::of(machine, &sources),
     ))
 }
@@ -401,7 +420,7 @@ fn judged(
                 .push(Measure::new(name, *least, Unit::PerMille));
         }
     }
-    let unsaid = slept.len() - packages.len();
+    let (held, unjudged) = package_unsaid(&slept);
     // The slowest resume's phases, where it was split.
     if let Some(split) = measured
         .iter()
@@ -427,18 +446,59 @@ fn judged(
         sleep::HARDWARE_SLEEP_LEAST,
         sleep::PACKAGE_C10_LEAST
     ));
+    record.evidence.extend(held);
     if !faults.is_empty() {
         record.verdict = Verdict::Failed;
         record.evidence.extend(faults);
-    } else if unsaid > 0 {
+    } else if !unjudged.is_empty() {
         record.verdict = Verdict::Unmet;
-        record.evidence.push(format!(
-            "the package's C10 was not said of {unsaid} of the {} sleeps: the machine has no {} -- its firmware names no low-power idle residency -- or it went back",
+        record.evidence.extend(unjudged);
+    }
+    record
+}
+
+/// What the cycles `slept` left unsaid of their package's C10: a line of
+/// the cycles whose deepest state held it, where any did, and a line for
+/// each kind of cycle whose package was not judged, none where it was
+/// judged in each. A cycle whose counter was read and did not say it is
+/// held by its deepest state where that held its bound on a machine whose
+/// deepest state `intel_pmc_core` counts
+/// ([`Slept::package_by_deepest_state`]), and fails on the deepest state
+/// where it did not hold: in a cycle that held, the package is left
+/// unjudged only on a machine without the counter's file, or whose
+/// deepest state `intel_pmc_core` does not count.
+fn package_unsaid(slept: &[&Slept]) -> (Option<String>, Vec<String>) {
+    let count = |kind: fn(&Slept) -> bool| slept.iter().filter(|cycle| kind(cycle)).count();
+    let by_deepest_state = count(Slept::package_by_deepest_state);
+    let held = (by_deepest_state > 0).then(|| {
+        format!(
+            "the package's C10 of {by_deepest_state} of the {} sleeps held by the deepest state: its counter did not say it, and the deepest state, reached only with the package in C10, held at least {} per mille",
+            slept.len(),
+            sleep::HARDWARE_SLEEP_LEAST
+        )
+    });
+    let no_file = count(|cycle| matches!(cycle.package, Package::NoFile));
+    let elsewhere = count(|cycle| {
+        matches!(
+            cycle.package,
+            Package::Wrapped { .. } | Package::WentBack { .. } | Package::Unread
+        ) && !cycle.slp_s0
+    });
+    let mut unjudged = Vec::new();
+    if no_file > 0 {
+        unjudged.push(format!(
+            "the package's C10 was not said of {no_file} of the {} sleeps: the machine has no {} -- its firmware names no low-power idle residency",
             slept.len(),
             sleep::PACKAGE_C10
         ));
     }
-    record
+    if elsewhere > 0 {
+        unjudged.push(format!(
+            "the package's C10 was not said of {elsewhere} of the {} sleeps by its counter, and the deepest state holds it only as intel_pmc_core counts it, which serves no device here",
+            slept.len()
+        ));
+    }
+    (held, unjudged)
 }
 
 /// What the first cycle that failed, `number`, says: what woke it, or
@@ -484,6 +544,8 @@ mod tests {
         /// Each sleep's alarm and the moment it ended, on the wall clock.
         sleeps: &'a RefCell<Vec<(i64, i64)>>,
         hardware_per_mille: i64,
+        /// Where the package's counter wraps, where it does.
+        c10_modulus: Option<i64>,
         counted: bool,
         refused: bool,
     }
@@ -506,9 +568,14 @@ mod tests {
                 &hardware.to_string(),
             )?;
             // The package in C10 as long as the platform in S0ix, where the
-            // machine says it; the RTC's wakeup source counts its alarm.
+            // machine says it, wrapped where it wraps; the RTC's wakeup
+            // source counts its alarm.
             if let Ok(package) = machine.integer(PACKAGE_C10) {
-                machine.write(PACKAGE_C10, &(package + hardware).to_string())?;
+                let counted = package + hardware;
+                let said = self
+                    .c10_modulus
+                    .map_or(counted, |modulus| counted % modulus);
+                machine.write(PACKAGE_C10, &said.to_string())?;
             }
             if let Ok(events) = machine.integer(RTC_EVENTS) {
                 machine.write(RTC_EVENTS, &(events + 1).to_string())?;
@@ -548,13 +615,18 @@ mod tests {
     /// Where the test's RTC counts its wakeup events.
     const RTC_EVENTS: &str = "/sys/class/wakeup/wakeup1/event_count";
 
-    /// A machine that offers `offered`, says its package's C10 and what
-    /// woke it: the ACPI's interrupt and the RTC's wakeup source.
+    /// Where the test's `intel_pmc_core` serves its device.
+    const PMC_DEVICE: &str = "/sys/bus/platform/drivers/intel_pmc_core/INT33A1:00";
+
+    /// A machine that offers `offered`, says its package's C10, counts its
+    /// deepest state by `intel_pmc_core` and says what woke it: the ACPI's
+    /// interrupt and the RTC's wakeup source.
     fn machine(directory: &std::path::Path, offered: &str) -> Machine {
         let machine = laid_out(directory);
         machine.write(MEM_SLEEP, offered).expect("written");
         for directory in [
             "/sys/devices/system/cpu/cpuidle",
+            PMC_DEVICE,
             "/sys/class/wakeup/wakeup1",
             "/sys/kernel/irq/9",
         ] {
@@ -573,13 +645,14 @@ mod tests {
     }
 
     /// How the test's sleeps go: each resume's length, the first's where
-    /// it differs, the deepest state's share, and whether the kernel counts
-    /// or refuses each.
+    /// it differs, the deepest state's share, where the package's counter
+    /// wraps, and whether the kernel counts or refuses each.
     #[derive(Clone, Copy)]
     struct Going {
         resume_ms: i64,
         first_resume_ms: Option<i64>,
         hardware_per_mille: i64,
+        c10_modulus: Option<i64>,
         counted: bool,
         refused: bool,
     }
@@ -595,6 +668,7 @@ mod tests {
             resume_ms,
             first_resume_ms: None,
             hardware_per_mille,
+            c10_modulus: None,
             counted,
             refused,
         };
@@ -625,6 +699,7 @@ mod tests {
             first_resume_ms: going.first_resume_ms,
             sleeps,
             hardware_per_mille: going.hardware_per_mille,
+            c10_modulus: going.c10_modulus,
             counted: going.counted,
             refused: going.refused,
         };
@@ -651,6 +726,7 @@ mod tests {
             resume_ms: 420,
             first_resume_ms: Some(1_140),
             hardware_per_mille: 980,
+            c10_modulus: None,
             counted: true,
             refused: false,
         };
@@ -693,6 +769,7 @@ mod tests {
             resume_ms: 420,
             first_resume_ms: None,
             hardware_per_mille: 980,
+            c10_modulus: None,
             counted: true,
             refused: false,
         };
@@ -889,8 +966,16 @@ mod tests {
             Some(
                 "the package's C10 was not said of 2 of the 2 sleeps: the machine has no \
                  /sys/devices/system/cpu/cpuidle/low_power_idle_cpu_residency_us -- its \
-                 firmware names no low-power idle residency -- or it went back"
+                 firmware names no low-power idle residency"
             )
+        );
+        assert!(
+            record.evidence[0].contains(
+                "the package in C10 unsaid: the machine has no \
+                 /sys/devices/system/cpu/cpuidle/low_power_idle_cpu_residency_us, woken by"
+            ),
+            "{:?}",
+            record.evidence
         );
         assert!(
             !record
@@ -901,6 +986,87 @@ mod tests {
         // A cycle that failed outweighs what was not said.
         let record = asked(&machine, 1_500, 980, true, false);
         assert_eq!(record.verdict, Verdict::Failed);
+    }
+
+    /// Verifies: REQ-TEST-905. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_cycle_whose_counter_wrapped_is_held_by_its_deepest_state_or_fails_on_it() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let machine = machine(directory.path(), "[s2idle]\n");
+        // The counter at 70 s wraps at 72 s: within the first sleep.
+        let going = |hardware_per_mille| Going {
+            resume_ms: 420,
+            first_resume_ms: None,
+            hardware_per_mille,
+            c10_modulus: Some(72_000_000),
+            counted: true,
+            refused: false,
+        };
+        let record = asked_with(&machine, going(980), &RefCell::new(Vec::new()), UNRECORDED);
+        assert_eq!(record.verdict, Verdict::Held, "{record:?}");
+        let after = machine.integer(PACKAGE_C10).expect("read");
+        for line in [
+            "the package in C10 unsaid by its counter, which wrapped: 70000000 us before the \
+             sleep, "
+                .to_owned(),
+            " us after; held by the deepest state, reached only with the package in C10, woken by"
+                .to_owned(),
+            "the package's C10 of 1 of the 2 sleeps held by the deepest state: its counter did \
+             not say it, and the deepest state, reached only with the package in C10, held at \
+             least 900 per mille"
+                .to_owned(),
+            "cycle 2: asleep".to_owned(),
+        ] {
+            assert!(
+                record.evidence.iter().any(|said| said.contains(&line)),
+                "{line}\n{:?}",
+                record.evidence
+            );
+        }
+        // The second sleep counted on from the wrapped value, and was spent.
+        assert!(after < 70_000_000, "{after}");
+        assert!(
+            record
+                .measures
+                .iter()
+                .any(|measure| measure.name == "package-c10-least"),
+            "{record:?}"
+        );
+        // A deepest state short of its bound holds no package: the cycle
+        // fails on the deepest state, its counter said to have wrapped.
+        machine.write(PACKAGE_C10, "70000000\n").expect("written");
+        let record = asked_with(&machine, going(500), &RefCell::new(Vec::new()), UNRECORDED);
+        assert_eq!(record.verdict, Verdict::Failed);
+        assert!(
+            record.evidence[0].contains(
+                "the package in C10 unsaid by its counter, which wrapped: 70000000 us before the \
+                 sleep, "
+            ) && record.evidence[0].contains(" us after, woken by"),
+            "{:?}",
+            record.evidence
+        );
+        assert!(
+            !record
+                .evidence
+                .iter()
+                .any(|said| said.contains("held by the deepest state")),
+            "{:?}",
+            record.evidence
+        );
+        // A deepest state `intel_pmc_core` does not count holds no package:
+        // the cycle is left unjudged, and the claim unmet.
+        machine.write(PACKAGE_C10, "70000000\n").expect("written");
+        std::fs::remove_dir(machine.path(PMC_DEVICE)).expect("removed");
+        let record = asked_with(&machine, going(980), &RefCell::new(Vec::new()), UNRECORDED);
+        assert_eq!(record.verdict, Verdict::Unmet, "{record:?}");
+        assert_eq!(
+            record.evidence.last().map(String::as_str),
+            Some(
+                "the package's C10 was not said of 1 of the 2 sleeps by its counter, and the \
+                 deepest state holds it only as intel_pmc_core counts it, which serves no device \
+                 here"
+            )
+        );
     }
 
     #[test]

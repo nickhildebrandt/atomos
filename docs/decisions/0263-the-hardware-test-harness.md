@@ -1584,12 +1584,35 @@ the dock and Thunderbolt cases (block devicehwclaims).
   is held: S0ix is reached only with the package in C10, so a cycle short
   of S0ix says whether the package itself stayed out of C10 or the
   platform beyond it held the sleep (the order Intel's own S0ix debugging
-  follows). Measured: `package-c10-least`. A machine that says no package
-  residency leaves the claim unmet where no cycle failed: half of what it
+  follows). Measured: `package-c10-least`. A machine without the package's
+  counter leaves the claim unmet where no cycle failed: half of what it
   asks went unanswered. So does a machine whose firmware has no LPIT --
   most of AMD's, whose package residency the kernel gives only in
   debugfs: there `suspend` is unmet until a reader of it is decided. The
   900 is a first value; the laptop's 200 cycles are its first measure.
+- **The counter wraps** (from the laptop's 200 cycles of 2026-12-31, where
+  cycle 121's went unsaid). The kernel says the register's count times
+  10^6 over the counter's frequency in 64 bits (Linux 6.12's
+  `drivers/acpi/acpi_lpit.c:50`), so its microseconds fall back to near
+  nought every 2^64 / frequency of them -- about two and a half hours of
+  C10 at a TSC of 2 GHz. The frequency is the LPIT's own, or where the
+  table names none the kernel's calibration of the TSC (`:107-108`),
+  which no file gives; the harness reads no ACPI table, so the modulus is
+  not known to it exactly, and no sleep is counted across it. A cycle
+  whose counter said less after the sleep, by no more than a wrap leaves,
+  says "wrapped" with both readings -- a counter set back to nought
+  within the sleep would read the same; one that fell further says "went
+  back" with both; a machine without the file "has no" file. Where the
+  counter is read and does not say the package, its C10 is held by the
+  deepest state at that state's bound, on a machine whose deepest state
+  `intel_pmc_core` counts: there it is the platform's `SLP_S0`
+  (`drivers/platform/x86/intel/pmc/core.c:191`, `:1584`), "achieved only
+  when CPU is in PKG C10"
+  (`Documentation/firmware-guide/acpi/lpit.rst:32-33`), and the
+  package's least share is never above the deepest state's.
+  Elsewhere -- AMD's `amd_pmc` is the kernel's other reporter of the
+  deepest state (`drivers/platform/x86/amd/pmc/pmc.c:250`), and no source
+  ties it to the package's C10 -- such a cycle leaves the claim unmet.
 - **What woke each cycle, and the first that failed.** After each sleep the
   claim reads the interrupt the kernel says woke the machine
   (`/sys/power/pm_wakeup_irq`) with its handlers' names

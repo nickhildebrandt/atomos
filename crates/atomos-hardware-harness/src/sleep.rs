@@ -47,6 +47,14 @@ pub const RTC_SECONDS: &str = "/sys/class/rtc/rtc0/since_epoch";
 /// The RTC's wake alarm: an absolute second, or 0 to clear it.
 pub const WAKE_ALARM: &str = "/sys/class/rtc/rtc0/wakealarm";
 
+/// Where the kernel lists the devices `intel_pmc_core` serves, by its
+/// platform driver's name (`drivers/platform/x86/intel/pmc/core.c:1673`):
+/// of the kernel's two reporters of the deepest state's time asleep
+/// (`pm_report_hw_sleep_time`), the one that reports the platform's
+/// `SLP_S0` (`core.c:1584`), the other AMD's `amd_pmc`
+/// (`drivers/platform/x86/amd/pmc/pmc.c:250`).
+pub const SLP_S0_DRIVER: &str = "/sys/bus/platform/drivers/intel_pmc_core";
+
 /// Where the kernel counts its sleeps.
 pub const STATISTICS: &str = "/sys/power/suspend_stats";
 
@@ -68,9 +76,31 @@ pub const HARDWARE_SLEEP_LEAST: i64 = 900;
 
 /// The microseconds the processor package spent in its deepest idle state
 /// since the boot, as the firmware's low-power idle table counts them: its
-/// first residency counter, which on Intel's platforms is the package's C10
-/// counter, `MSR_PKG_C10_RESIDENCY` (`drivers/acpi/acpi_lpit.c`). A
-/// machine whose firmware has no such table has no file.
+/// residency counter of fixed hardware, the register at the address the
+/// table names (`drivers/acpi/acpi_lpit.c:42`, `:112`), which on Intel's
+/// platforms is the package's C10 ("CPU PKG C10 (Read via FFH interface)",
+/// Linux's `Documentation/firmware-guide/acpi/lpit.rst:18`) --
+/// `MSR_PKG_C10_RESIDENCY`, 0x632 (`arch/x86/include/asm/msr-index.h:441`),
+/// counting at the rate of the TSC (turbostat's share of it is
+/// `100.0 * p->pc10 / tsc`, `tools/power/x86/turbostat/turbostat.c:2976`).
+/// A machine whose firmware has no such table has no file.
+///
+/// The file does not say the count itself. The kernel masks the register to
+/// the table's bits and says `div64_u64(*counter * 1000000ULL,
+/// residency_info_ffh.frequency)` (`acpi_lpit.c:44-50`): the product is
+/// taken in 64 bits, so it wraps each time the count passes a multiple of
+/// 2^64 / 10^6 -- at a TSC of 2 GHz, every two and a half hours in C10 --
+/// and the microseconds said fall back to near nought every
+/// 2^64 / frequency of them. The frequency is the table's own, or where the
+/// table names none `tsc_khz * 1000` (`acpi_lpit.c:107-108`): the kernel's
+/// calibration of the TSC, which no file gives. The harness reads no ACPI
+/// table, so the modulus is not known to it exactly, and it counts no
+/// sleep across a wrap ([`Package::Wrapped`]). Nor does it know the
+/// table's width of the count: a width below 44 bits would wrap the count
+/// itself before the product, more than once a minute where it is narrow
+/// enough, which nothing the file says shows. Read in Linux 6.12.123's
+/// source, Debian's `linux-source-6.12`; Linux 7.3's, which the laptop
+/// runs, is not read.
 pub const PACKAGE_C10: &str = "/sys/devices/system/cpu/cpuidle/low_power_idle_cpu_residency_us";
 
 /// The least share of the time asleep, in thousandths, the processor
@@ -81,7 +111,12 @@ pub const PACKAGE_C10: &str = "/sys/devices/system/cpu/cpuidle/low_power_idle_cp
 /// same minute, and the two judged apart tell which of them a sleep fell
 /// short in. A first value: the 200 cycles of M22.33 on the test laptop
 /// are its first measure.
+///
+/// Never above [`HARDWARE_SLEEP_LEAST`]: a deepest state held to its least
+/// share holds the package to this one ([`Slept::package_by_deepest_state`]).
 pub const PACKAGE_C10_LEAST: i64 = 900;
+
+const _: () = assert!(PACKAGE_C10_LEAST <= HARDWARE_SLEEP_LEAST);
 
 /// The interrupt the kernel says woke the machine from its last sleep:
 /// a number, or no data where none did (`CONFIG_PM_SLEEP_DEBUG`'s file).
@@ -200,13 +235,103 @@ impl Statistics {
     }
 }
 
-/// The microseconds `machine`'s processor package spent in C10 since the
-/// boot ([`PACKAGE_C10`]); none where the machine does not say them -- its
-/// firmware names no low-power idle residency, as AMD's and a virtual
-/// machine's do not.
+/// Whether `machine`'s deepest state is its platform's `SLP_S0`, as
+/// `intel_pmc_core` counts it ([`SLP_S0_DRIVER`]): a device is bound to the
+/// driver, an entry of its directory beside the driver's own files.
 #[must_use]
-pub fn package_c10(machine: &Machine) -> Option<i64> {
-    machine.integer(PACKAGE_C10).ok()
+pub fn deepest_state_is_slp_s0(machine: &Machine) -> bool {
+    machine
+        .names(SLP_S0_DRIVER)
+        .iter()
+        .any(|name| !matches!(name.as_str(), "bind" | "unbind" | "uevent" | "module"))
+}
+
+/// The package's C10 counter ([`PACKAGE_C10`]) read once.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Residency {
+    /// The microseconds it said.
+    Said(i64),
+    /// The machine has no file: its firmware names no low-power idle
+    /// residency, as AMD's and a virtual machine's do not.
+    NoFile,
+    /// The file is there and could not be read as a number: the kernel
+    /// answers with `-ENODATA` where its read of the register failed
+    /// (`acpi_lpit.c:54`).
+    Unread,
+}
+
+/// The microseconds `machine`'s processor package spent in C10 since the
+/// boot ([`PACKAGE_C10`]), or why it did not say them.
+#[must_use]
+pub fn package_c10(machine: &Machine) -> Residency {
+    match machine.integer(PACKAGE_C10) {
+        Ok(microseconds) => Residency::Said(microseconds),
+        Err(machine::Error::Reached { source, .. })
+            if source.kind() == std::io::ErrorKind::NotFound =>
+        {
+            Residency::NoFile
+        }
+        Err(_) => Residency::Unread,
+    }
+}
+
+/// What the package's C10 counter said of one sleep, read just before it
+/// was asked and just after it ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Package {
+    /// Not read: a sleep whose package is not judged, the lid's.
+    Unasked,
+    /// The microseconds it spent in C10: the second reading less the
+    /// first.
+    Spent(i64),
+    /// The counter said less after than before, and after no more
+    /// microseconds than passed between the two readings: what the
+    /// kernel's wrap leaves ([`PACKAGE_C10`]), whose product with 10^6
+    /// starts again below 10^6 at the wrap, so that what it says after is
+    /// below the time in C10 since the wrap and one count more -- under a
+    /// microsecond at the rate of the TSC. A counter set back to nought
+    /// between the readings would read the same; nothing the machine says
+    /// tells the two apart.
+    Wrapped {
+        /// What it said before the sleep, in microseconds.
+        before: i64,
+        /// What it said after the sleep.
+        after: i64,
+    },
+    /// The counter said less after than before, and after more than
+    /// passed between the two readings: no wrap leaves that, so the counter
+    /// went back.
+    WentBack {
+        /// What it said before the sleep, in microseconds.
+        before: i64,
+        /// What it said after the sleep.
+        after: i64,
+    },
+    /// The machine has no file, at either reading.
+    NoFile,
+    /// The file is there and could not be read as a number, at either
+    /// reading.
+    Unread,
+}
+
+impl Package {
+    /// What the counter said of a sleep, read `before` and `after` it
+    /// with `window` nanoseconds on the wall clock from just before the
+    /// first reading to just after the second.
+    #[must_use]
+    pub fn between(before: Residency, after: Residency, window: i64) -> Self {
+        match (before, after) {
+            (Residency::Said(before), Residency::Said(after)) if after >= before => {
+                Self::Spent(after - before)
+            }
+            (Residency::Said(before), Residency::Said(after)) if after <= window / 1_000 + 1 => {
+                Self::Wrapped { before, after }
+            }
+            (Residency::Said(before), Residency::Said(after)) => Self::WentBack { before, after },
+            (Residency::NoFile, _) | (_, Residency::NoFile) => Self::NoFile,
+            (Residency::Unread, _) | (_, Residency::Unread) => Self::Unread,
+        }
+    }
 }
 
 /// The kernel's wakeup sources at one moment: each one's name, by its
@@ -305,12 +430,14 @@ pub struct Slept {
     pub resume: i64,
     /// Microseconds the platform spent in its deepest state.
     pub hardware: i64,
-    /// Microseconds the processor package spent in C10 over the sleep
+    /// What the processor package's C10 counter said of the sleep
     /// ([`PACKAGE_C10`]), read just before the sleep was asked and just
-    /// after it ended ([`Slept::with_package`]); none where it was not
-    /// read, the machine did not say it before and after, or said less
-    /// after.
-    pub package: Option<i64>,
+    /// after it ended ([`Slept::with_package`]).
+    pub package: Package,
+    /// Whether the platform's deepest state is its `SLP_S0` as
+    /// `intel_pmc_core` counts it ([`deepest_state_is_slp_s0`]), which
+    /// holds the package in C10 ([`Slept::package_by_deepest_state`]).
+    pub slp_s0: bool,
     /// Whether the kernel counted exactly one more successful sleep and no
     /// failed one.
     pub counted: bool,
@@ -338,7 +465,8 @@ impl Slept {
             asleep: alarm.at - start,
             resume: back - alarm.at,
             hardware: after.last_hardware_sleep,
-            package: None,
+            package: Package::Unasked,
+            slp_s0: false,
             counted: after.success == before.success + 1 && after.fail == before.fail,
             uncertainty: alarm.uncertainty,
             alarm: alarm.at,
@@ -357,27 +485,89 @@ impl Slept {
     }
 
     /// The sleep with the package's C10 residency read `before` and
-    /// `after` it ([`package_c10`]): what it spent, where both were said
-    /// and the counter did not go back.
+    /// `after` it ([`package_c10`]), `window` nanoseconds apart on the wall
+    /// clock ([`Package::between`]), on a machine whose deepest state is
+    /// `SLP_S0` as `intel_pmc_core` counts it where `slp_s0` says so.
     #[must_use]
-    pub fn with_package(self, before: Option<i64>, after: Option<i64>) -> Self {
+    pub fn with_package(
+        self,
+        (before, after): (Residency, Residency),
+        window: i64,
+        slp_s0: bool,
+    ) -> Self {
         Self {
-            package: before
-                .zip(after)
-                .map(|(before, after)| after - before)
-                .filter(|spent| *spent >= 0),
+            package: Package::between(before, after, window),
+            slp_s0,
             ..self
         }
     }
 
     /// The share of the time asleep the processor package spent in C10,
-    /// in thousandths; none where it was not measured, and none of a sleep
-    /// of no time.
+    /// in thousandths; none where its counter did not say it, and none of
+    /// a sleep of no time.
     #[must_use]
     pub fn package_share(&self) -> Option<i64> {
-        self.package
-            .filter(|_| self.asleep > 0)
-            .map(|package| package.saturating_mul(1_000_000) / self.asleep)
+        match self.package {
+            Package::Spent(spent) if self.asleep > 0 => {
+                Some(spent.saturating_mul(1_000_000) / self.asleep)
+            }
+            _ => None,
+        }
+    }
+
+    /// Whether the package was in C10 for at least [`PACKAGE_C10_LEAST`]
+    /// of the time asleep by the platform's deepest state, where its own
+    /// counter was read and did not say it: the deepest state held at least
+    /// [`HARDWARE_SLEEP_LEAST`], which is never below the package's least.
+    ///
+    /// Where `intel_pmc_core` counts the deepest state ([`Slept::slp_s0`]),
+    /// it is the time the platform's `SLP_S0#` signal was asserted over the
+    /// sleep (`pm_report_hw_sleep_time((u32)(s0ix_counter -
+    /// pmcdev->s0ix_counter))` of the `SLP_S0` counter,
+    /// `drivers/platform/x86/intel/pmc/core.c:1584`, `:191`), and `SLP_S0` is
+    /// "the lowest possible system power state, achieved only when CPU is
+    /// in PKG C10 and all functional blocks in PCH are in a low power
+    /// state" (`Documentation/firmware-guide/acpi/lpit.rst:30-33`): each
+    /// microsecond of it is one of the package's in C10. Elsewhere -- AMD's
+    /// `amd_pmc` reports the deepest state too
+    /// (`drivers/platform/x86/amd/pmc/pmc.c:250`) -- no source says what
+    /// the deepest state asks of the package, and it holds none; nor on a
+    /// machine without the counter's file.
+    #[must_use]
+    pub fn package_by_deepest_state(&self) -> bool {
+        matches!(
+            self.package,
+            Package::Wrapped { .. } | Package::WentBack { .. } | Package::Unread
+        ) && self.slp_s0
+            && self.hardware_share() >= HARDWARE_SLEEP_LEAST
+    }
+
+    /// The package's C10 over the sleep, said: its share, or why its
+    /// counter did not say it and whether the deepest state held it.
+    #[must_use]
+    pub fn package_said(&self) -> String {
+        let unsaid = match self.package {
+            Package::Spent(_) => {
+                return self.package_share().map_or_else(
+                    || "unsaid over no time asleep".to_owned(),
+                    |share| format!("{share} per mille"),
+                );
+            }
+            Package::Unasked => return "unasked".to_owned(),
+            Package::NoFile => return format!("unsaid: the machine has no {PACKAGE_C10}"),
+            Package::Wrapped { before, after } => format!(
+                "unsaid by its counter, which wrapped: {before} us before the sleep, {after} us after"
+            ),
+            Package::WentBack { before, after } => format!(
+                "unsaid by its counter, which went back: {before} us before the sleep, {after} us after"
+            ),
+            Package::Unread => format!("unsaid: {PACKAGE_C10} could not be read as a number"),
+        };
+        if self.package_by_deepest_state() {
+            format!("{unsaid}; held by the deepest state, reached only with the package in C10")
+        } else {
+            unsaid
+        }
     }
 
     /// The microseconds of the time asleep the platform was not in its
@@ -444,8 +634,9 @@ pub(crate) mod tests {
     use proptest::prelude::*;
 
     use super::{
-        Alarm, Error, HARDWARE_SLEEP_LEAST, PACKAGE_C10, PACKAGE_C10_LEAST, RTC_SECONDS, Slept,
-        Sources, Statistics, WAKE_ALARM, WAKEUP_IRQ, Wakeup, arm, disarm, package_c10,
+        Alarm, Error, HARDWARE_SLEEP_LEAST, PACKAGE_C10, PACKAGE_C10_LEAST, Package, RTC_SECONDS,
+        Residency, SLP_S0_DRIVER, Slept, Sources, Statistics, WAKE_ALARM, WAKEUP_IRQ, Wakeup, arm,
+        deepest_state_is_slp_s0, disarm, package_c10,
     };
     use crate::machine::Machine;
     use crate::pace::Pace;
@@ -574,10 +765,10 @@ pub(crate) mod tests {
             }
         );
         // The package's residency, where the firmware's table names it.
-        assert_eq!(package_c10(&machine), None);
+        assert_eq!(package_c10(&machine), Residency::NoFile);
         std::fs::create_dir_all(machine.path("/sys/devices/system/cpu/cpuidle")).expect("laid out");
         machine.write(PACKAGE_C10, "81234567\n").expect("written");
-        assert_eq!(package_c10(&machine), Some(81_234_567));
+        assert_eq!(package_c10(&machine), Residency::Said(81_234_567));
         std::fs::remove_file(machine.path("/sys/power/suspend_stats/last_hw_sleep"))
             .expect("removed");
         assert!(Statistics::of(&machine).is_err());
@@ -686,9 +877,43 @@ pub(crate) mod tests {
             &after,
         )
         .with_package(
-            package_ms.map(|_| 3_000_000),
-            package_ms.map(|package| 3_000_000 + package * 1_000),
+            (
+                package_ms.map_or(Residency::NoFile, |_| Residency::Said(3_000_000)),
+                package_ms.map_or(Residency::NoFile, |package| {
+                    Residency::Said(3_000_000 + package * 1_000)
+                }),
+            ),
+            16_000_000_000,
+            true,
         )
+    }
+
+    /// The microseconds of the window the test laptop's counter is read
+    /// over: a sleep of a minute, its resume and the two readings.
+    const WINDOW_US: i64 = 61_000_000;
+
+    /// A sleep of a minute, as the test laptop's, whose platform spent
+    /// `hardware_per_mille` of it in its deepest state, `SLP_S0` as
+    /// `intel_pmc_core` counts it, and whose package's counter said `before`
+    /// and `after` it, [`WINDOW_US`] apart.
+    fn a_minute(hardware_per_mille: i64, before: Residency, after: Residency) -> Slept {
+        let alarm = Alarm {
+            at: 65_000_000_000,
+            uncertainty: 0,
+        };
+        let counts = |success, hardware| Statistics {
+            success,
+            fail: 1,
+            last_hardware_sleep: hardware,
+        };
+        Slept::measured(
+            &alarm,
+            5_000_000_000,
+            65_750_000_000,
+            &counts(4, 0),
+            &counts(5, 60_000 * hardware_per_mille),
+        )
+        .with_package((before, after), WINDOW_US * 1_000, true)
     }
 
     #[test]
@@ -723,13 +948,15 @@ pub(crate) mod tests {
             asleep: 0,
             resume: 0,
             hardware: 5,
-            package: Some(5),
+            package: Package::Spent(5),
+            slp_s0: true,
             counted: true,
             uncertainty: 0,
             alarm: 0,
         };
         assert_eq!(instant.hardware_share(), 0);
         assert_eq!(instant.package_share(), None);
+        assert_eq!(instant.package_said(), "unsaid over no time asleep");
     }
 
     /// Verifies: REQ-TEST-905. Technique: partition. Oracle: specification.
@@ -737,8 +964,10 @@ pub(crate) mod tests {
     fn the_package_s_c10_says_which_side_held_a_sleep_out_of_s0ix() {
         // The package in C10 and the platform in S0ix: no fault.
         let held = slept_in(640, (14_900, Some(14_950)), 5, 1);
-        assert_eq!(held.package, Some(14_950_000));
+        assert_eq!(held.package, Package::Spent(14_950_000));
         assert_eq!(held.package_share(), Some(996));
+        assert_eq!(held.package_said(), "996 per mille");
+        assert!(!held.package_by_deepest_state());
         assert!(held.faults().is_empty(), "{:?}", held.faults());
         // The package in C10, the platform not in S0ix: the platform's.
         assert_eq!(
@@ -759,29 +988,177 @@ pub(crate) mod tests {
                  than 900"
             ]
         );
-        // A counter that went back -- a machine that lost it -- is no
-        // measure.
-        let alarm = Alarm {
-            at: 20_000_000_000,
-            uncertainty: 0,
-        };
-        let counts = |success| Statistics {
-            success,
-            fail: 1,
-            last_hardware_sleep: 14_900_000,
-        };
-        let measured = Slept::measured(
-            &alarm,
-            5_000_000_000,
-            20_500_000_000,
-            &counts(4),
-            &counts(5),
+    }
+
+    /// Verifies: REQ-TEST-905. Technique: boundary. Oracle: specification.
+    #[test]
+    fn a_counter_that_wrapped_over_a_sleep_is_said_with_its_two_readings() {
+        // Shaped as cycle 121 of the laptop's 200 (2026-12-31), whose
+        // readings the run did not keep: at a TSC of 2.1 GHz the kernel's
+        // microseconds wrap at 8784 s, and fell back to near nought within
+        // the minute.
+        let wrapped = a_minute(
+            978,
+            Residency::Said(8_783_950_000),
+            Residency::Said(58_700_000),
         );
-        assert_eq!(measured.package, None);
-        let back = measured.with_package(Some(9_000), Some(10));
-        assert_eq!(back.package, None);
-        assert_eq!(measured.with_package(Some(9_000), None).package, None);
+        assert_eq!(
+            wrapped.package,
+            Package::Wrapped {
+                before: 8_783_950_000,
+                after: 58_700_000,
+            }
+        );
+        assert_eq!(wrapped.package_share(), None);
+        // At the window's bound and one microsecond above the count's.
+        assert_eq!(
+            Package::between(
+                Residency::Said(8_783_950_000),
+                Residency::Said(WINDOW_US + 1),
+                WINDOW_US * 1_000
+            ),
+            Package::Wrapped {
+                before: 8_783_950_000,
+                after: WINDOW_US + 1,
+            }
+        );
+        // The deepest state held its bound: the package's C10 is held by
+        // it, and the cycle has no fault.
+        assert!(wrapped.package_by_deepest_state());
+        assert_eq!(
+            wrapped.package_said(),
+            "unsaid by its counter, which wrapped: 8783950000 us before the sleep, 58700000 us \
+             after; held by the deepest state, reached only with the package in C10"
+        );
+        assert!(wrapped.faults().is_empty(), "{:?}", wrapped.faults());
+        // A deepest state `intel_pmc_core` does not count holds no package.
+        let elsewhere = Slept {
+            slp_s0: false,
+            ..wrapped
+        };
+        assert!(!elsewhere.package_by_deepest_state());
+        assert_eq!(
+            elsewhere.package_said(),
+            "unsaid by its counter, which wrapped: 8783950000 us before the sleep, 58700000 us \
+             after"
+        );
+    }
+
+    /// Verifies: REQ-TEST-905. Technique: partition. Oracle: specification.
+    #[test]
+    fn the_deepest_state_is_slp_s0_where_intel_pmc_core_serves_a_device() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let machine = laid_out(directory.path());
+        assert!(!deepest_state_is_slp_s0(&machine));
+        // The driver registered, with only its own files.
+        std::fs::create_dir_all(machine.path(SLP_S0_DRIVER)).expect("laid out");
+        for file in ["bind", "unbind", "uevent", "module"] {
+            machine
+                .write(&format!("{SLP_S0_DRIVER}/{file}"), "")
+                .expect("written");
+        }
+        assert!(!deepest_state_is_slp_s0(&machine));
+        // A device bound to it.
+        std::fs::create_dir_all(machine.path(&format!("{SLP_S0_DRIVER}/INT33A1:00")))
+            .expect("laid out");
+        assert!(deepest_state_is_slp_s0(&machine));
+    }
+
+    /// Verifies: REQ-TEST-905. Technique: boundary. Oracle: specification.
+    #[test]
+    fn a_counter_that_fell_further_than_a_wrap_leaves_went_back() {
+        let back = a_minute(
+            978,
+            Residency::Said(90_000_000),
+            Residency::Said(WINDOW_US + 2),
+        );
+        assert_eq!(
+            back.package,
+            Package::WentBack {
+                before: 90_000_000,
+                after: WINDOW_US + 2,
+            }
+        );
+        assert_eq!(
+            back.package_said(),
+            "unsaid by its counter, which went back: 90000000 us before the sleep, 61000002 us \
+             after; held by the deepest state, reached only with the package in C10"
+        );
         assert!(back.faults().is_empty(), "{:?}", back.faults());
+    }
+
+    /// Verifies: REQ-TEST-905. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_deepest_state_short_of_its_bound_holds_no_package_whose_counter_did_not_say_it() {
+        let short = a_minute(899, Residency::Said(8_783_950_000), Residency::Said(1_000));
+        assert!(!short.package_by_deepest_state());
+        assert_eq!(
+            short.package_said(),
+            "unsaid by its counter, which wrapped: 8783950000 us before the sleep, 1000 us after"
+        );
+        // The cycle fails on the deepest state, the package left unsaid.
+        assert_eq!(
+            short.faults(),
+            ["the platform's deepest state held 899 per mille of the time asleep, less than 900"]
+        );
+        // At the bound, it holds the package.
+        assert!(
+            a_minute(900, Residency::Said(8_783_950_000), Residency::Said(1_000))
+                .package_by_deepest_state()
+        );
+    }
+
+    /// Verifies: REQ-TEST-905. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_machine_without_the_counter_has_no_file_and_its_deepest_state_holds_no_package() {
+        for (before, after) in [
+            (Residency::NoFile, Residency::Said(5)),
+            (Residency::Said(5), Residency::NoFile),
+            (Residency::Unread, Residency::NoFile),
+        ] {
+            let none = a_minute(978, before, after);
+            assert_eq!(none.package, Package::NoFile);
+            assert!(!none.package_by_deepest_state());
+            assert_eq!(
+                none.package_said(),
+                "unsaid: the machine has no \
+                 /sys/devices/system/cpu/cpuidle/low_power_idle_cpu_residency_us"
+            );
+        }
+        // A sleep whose package is not asked, the lid's.
+        let lid = a_minute(978, Residency::NoFile, Residency::NoFile);
+        let unasked = Slept {
+            package: Package::Unasked,
+            ..lid
+        };
+        assert!(!unasked.package_by_deepest_state());
+        assert_eq!(unasked.package_said(), "unasked");
+    }
+
+    /// Verifies: REQ-TEST-905. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_counter_whose_file_said_no_number_is_unread_and_held_by_the_deepest_state() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let machine = laid_out(directory.path());
+        std::fs::create_dir_all(machine.path("/sys/devices/system/cpu/cpuidle")).expect("laid out");
+        machine.write(PACKAGE_C10, "\n").expect("written");
+        assert_eq!(package_c10(&machine), Residency::Unread);
+        // A file that does not read at all is no missing one either.
+        std::fs::remove_file(machine.path(PACKAGE_C10)).expect("removed");
+        std::fs::create_dir(machine.path(PACKAGE_C10)).expect("made");
+        assert_eq!(package_c10(&machine), Residency::Unread);
+        let unread = a_minute(978, Residency::Said(5), Residency::Unread);
+        assert_eq!(unread.package, Package::Unread);
+        assert!(unread.package_by_deepest_state());
+        assert_eq!(
+            unread.package_said(),
+            "unsaid: /sys/devices/system/cpu/cpuidle/low_power_idle_cpu_residency_us could not be \
+             read as a number; held by the deepest state, reached only with the package in C10"
+        );
+        assert_eq!(
+            Package::between(Residency::Unread, Residency::Said(5), 0),
+            Package::Unread
+        );
     }
 
     proptest! {
@@ -802,6 +1179,35 @@ pub(crate) mod tests {
             let sleep = slept_in(resume_ms, (14_900, Some(package_ms)), 5, 1);
             let low = sleep.package_share().is_some_and(|share| share < PACKAGE_C10_LEAST);
             prop_assert_eq!(low, !sleep.faults().is_empty());
+        }
+
+        /// Verifies: REQ-TEST-905. Technique: property. Oracle: specification.
+        ///
+        /// Whatever the modulus the kernel's microseconds wrap at -- a
+        /// TSC's from 1 to 20 GHz, 2^64 / frequency -- a counter that
+        /// passed it within the window is said to have wrapped, with its
+        /// two readings, and one that did not counted what it spent.
+        #[test]
+        fn a_counter_is_spent_or_wrapped_at_any_modulus_the_harness_does_not_know(
+            modulus in 922_337_203_i64..=18_446_744_073,
+            spent in 0_i64..=WINDOW_US,
+            before_wrap in 1_i64..=WINDOW_US,
+            hardware_per_mille in HARDWARE_SLEEP_LEAST..=1_000,
+        ) {
+            // The counter `before_wrap` short of the modulus as the sleep
+            // began.
+            let before = modulus - before_wrap;
+            let after = (before + spent) % modulus;
+            let sleep =
+                a_minute(hardware_per_mille, Residency::Said(before), Residency::Said(after));
+            if spent < before_wrap {
+                prop_assert_eq!(sleep.package, Package::Spent(spent));
+            } else {
+                prop_assert_eq!(sleep.package, Package::Wrapped { before, after });
+                // Held by the deepest state at its bound: no fault.
+                prop_assert!(sleep.package_by_deepest_state());
+                prop_assert!(sleep.faults().is_empty(), "{:?}", sleep.faults());
+            }
         }
     }
 }

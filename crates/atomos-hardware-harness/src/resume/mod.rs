@@ -618,7 +618,7 @@ pub(crate) mod tests {
     use super::{Phase, Split, Unsplit, asked_with, milliseconds, recorded, recording, split};
     use crate::machine::Machine;
     use crate::record::{Record, Unit, Verdict};
-    use crate::sleep::Slept;
+    use crate::sleep::{Package, Slept};
 
     /// What the wall clock reads less the boot clock in the tests' traces.
     const OFFSET: i64 = 1_798_000_000_000_000_000;
@@ -1008,7 +1008,8 @@ pub(crate) mod tests {
             asleep: 58_500_000_000,
             resume: back() - alarm(),
             hardware: 58_000_000,
-            package: None,
+            package: Package::Unasked,
+            slp_s0: false,
             counted: true,
             uncertainty: 0,
             alarm: alarm(),
