@@ -365,8 +365,9 @@ pub static CONDITION: Flag = Flag::long(
 )
 .takes(Argument::new("ROW", Kind::Number).read_as::<std::num::NonZeroUsize>());
 
-/// `--seed`: the seed of a condition's draw, as the flakes stage said it.
-pub static SEED: Flag = Flag::long("seed", "the seed the failure said its row drew from")
+/// `--seed`: the seed a draw is made from, as a failure said it -- a
+/// flakes condition's, an exploration's.
+pub static SEED: Flag = Flag::long("seed", "the seed to draw from, as the failure said it")
     .takes(Argument::new("SEED", Kind::Text).read_as::<String>());
 
 /// `--for`: the stages, or groups of them, whose tools are meant.
@@ -876,6 +877,7 @@ pub static ROOT: Command = Command {
         &crate::manual::CORPUS,
         &crate::judging::DEADLINE,
         &EVIDENCE,
+        &crate::exploration::EXPLORATION,
         &crate::fold::FOLD,
         &crate::frametrace::FRAME,
         &crate::judging::HISTORY_NOUN,
@@ -910,6 +912,7 @@ pub static ROOT: Command = Command {
         &crate::pdf_corpus::PDF_CORPUS,
         &crate::coverage::COVERAGE,
         &crate::judging::DEADLINES,
+        &crate::exploration::EXPLORATION_JOB,
         &crate::flakes::FLAKES,
         &GATING,
         &crate::manual::GENERATE,

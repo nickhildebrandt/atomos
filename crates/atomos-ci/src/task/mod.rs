@@ -48,11 +48,11 @@
 //!   ([`crate::judging`]), `run` ([`crate::partition`]), `fold`
 //!   ([`crate::fold`]), `component` ([`crate::adopted`]), `schedule`
 //!   ([`crate::schedule`]), `release` ([`crate::release`]), `campaign`
-//!   ([`crate::continuous`]), `trace`, `animation`, `latency` and `frame`
-//!   ([`crate::frametrace`]), `machine` and `trend` ([`crate::hardware`]),
-//!   `scenario` and `budget` ([`crate::bench`]), `layout`
-//!   ([`crate::restructure`]), `landing` ([`crate::landing`]), `base` and
-//!   `evidence`;
+//!   ([`crate::continuous`]), `exploration` ([`crate::explore`]), `trace`,
+//!   `animation`, `latency` and `frame` ([`crate::frametrace`]), `machine`
+//!   and `trend` ([`crate::hardware`]), `scenario` and `budget`
+//!   ([`crate::bench`]), `layout` ([`crate::restructure`]), `landing`
+//!   ([`crate::landing`]), `base` and `evidence`;
 //! - `manual`, `site`, `oracle`, `protocol`, `corpus`, `compliance`,
 //!   `sysroot`, `intrusion-rules` and `rust-release`, and `build`'s and
 //!   `validate`'s things of the manual --
@@ -60,7 +60,8 @@
 //!   does not, and reads the same words by the same tree ([`manual`]);
 //! - the commands no person types, each named `__` and hidden: a job of the
 //!   driver's own as a run starts it (`__job`), the mutation job's step
-//!   (`__mutation run`, [`crate::continuous`]), the tier after landing's
+//!   (`__mutation run`, [`crate::continuous`]), the exploration job's
+//!   (`__exploration run`, [`crate::explore`]), the tier after landing's
 //!   runner and its bisect (`__after-landing`, `__bisect`,
 //!   [`crate::after_landing`]), the commit tier's selection (`__affected`,
 //!   [`crate::affected`]), and the steps the shell
@@ -352,6 +353,9 @@ fn module_runner(path: &[&str]) -> Option<Runner> {
         | ["release", "verify"]
         | ["__release", "request" | "sign"] => {
             |invocation, _, output| crate::release::run(invocation, output)
+        }
+        ["exploration", "list" | "run" | "show"] | ["__exploration", "run"] => {
+            |invocation, _, output| crate::explore::run(invocation, output)
         }
         ["campaign", "prune"]
         | ["__continuous", "import" | "record"]

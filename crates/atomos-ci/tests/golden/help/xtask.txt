@@ -37,6 +37,7 @@ Commands:
   corpus                      The PDF engine's corpus, pinned file by file
   deadline                    The deadline a job is held to
   evidence                    What a run keeps for a person to read
+  exploration                 The exploration's generators and their runs
   fold                        A batch of blocks folded onto a line
   frame                       The compositor's frame records
   history                     A machine's history of the stages' times
@@ -716,7 +717,7 @@ and one the schedule writes no units of are refused.
 
 Operands:
   JOB                         the job, by its name; JOB is 'fuzzing',
-                              'mutation', 'after-landing',
+                              'mutation', 'exploration', 'after-landing',
                               'after-landing-bisect', 'sanitizers',
                               'budgets-judged', 'steps-compared',
                               'advisory-snapshot', 'toolchain-snapshot',
@@ -930,7 +931,7 @@ stage alone with the message it hands over.
                               (default: 1)
       --condition=ROW         run it under the flakes stage's condition of this
                               row, counted from 1
-      --seed=SEED             the seed the failure said its row drew from
+      --seed=SEED             the seed to draw from, as the failure said it
       --first                 answer first: check the crates the change
                               affects, run their tests nearest first, and end
                               at the first red
@@ -1220,9 +1221,9 @@ not hold.
 
 Operands:
   JOB                         the job whose snapshot and timer are held; JOB is
-                              'fuzzing', 'mutation', 'after-landing',
-                              'after-landing-bisect', 'sanitizers',
-                              'budgets-judged', 'steps-compared',
+                              'fuzzing', 'mutation', 'exploration',
+                              'after-landing', 'after-landing-bisect',
+                              'sanitizers', 'budgets-judged', 'steps-compared',
                               'advisory-snapshot', 'toolchain-snapshot',
                               'upstream-watch', 'jobs-read', 'release-build',
                               or 'release-signature'
@@ -1802,6 +1803,107 @@ Exit status:
 Examples:
   $ cargo xtask evidence create --output kept.log run/output.log
       the run's log, every secret withheld, in kept.log
+
+==> cargo xtask exploration <==
+Usage: cargo xtask exploration [OPTION]... COMMAND [ARGUMENT]...
+The exploration's generators and their runs
+
+Exploration of ground no test asks about: a generator draws a case from a seed,
+runs it, judges what it did and counts the rare states it reached; a run that
+reached none did not explore, and is red as a find is.
+
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Commands:
+  list                        List the exploration's generators
+  run                         Run a generator from a seed said first, and
+                              record it
+  show                        Show the exploration map from its record
+
+==> cargo xtask exploration list <==
+Usage: cargo xtask exploration list [OPTION]...
+List the exploration's generators
+
+Each generator of the exploration's registry, a line each: its name, the test
+program that is it, the part of atomos it explores and the kind of trouble it
+looks for there.
+
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Exit status:
+ 0  if what was asked was done and holds
+ 1  if it failed, or what was asked does not hold
+ 3  if the command line is wrong; nothing was done
+
+Examples:
+  $ cargo xtask exploration list
+      every generator the exploration runs
+
+==> cargo xtask exploration run <==
+Usage: cargo xtask exploration run [OPTION]... GENERATOR
+Run a generator from a seed said first, and record it
+
+Runs the generator's test program from the checkout's root with a seed -- drawn
+from the kernel unless --seed gives one, said before anything runs -- the
+budget and the file its report is written to; keeps its output and its report
+as the run's evidence and appends the run to exploration.tsv in the directory
+--into names, target/exploration of the checkout where none is named. A find,
+or a run that reached no rare state, exits 4 with its seed and the command that
+replays it.
+
+      --seed=SEED             the seed to draw from, as the failure said it
+      --budget=SECONDS        run the generator for SECONDS, not for its own
+                              number of draws or its registered budget
+      --into=DIRECTORY        make what it makes in DIRECTORY (each command's
+                              help says where it is not named)
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Operands:
+  GENERATOR                   the generator, by its name in the registry
+
+Exit status:
+ 0  if what was asked was done and holds
+ 1  if it failed, or what was asked does not hold
+ 3  if the command line is wrong; nothing was done
+ 4  if it is not whole: a check did not run, or something was found that a person must look at
+
+Examples:
+  $ cargo xtask exploration run projects
+      the projects generator from a fresh seed, recorded in target/exploration
+  $ cargo xtask exploration run projects --seed 42
+      the projects generator again from the seed a find said
+
+==> cargo xtask exploration show <==
+Usage: cargo xtask exploration show [OPTION]... [FILE]
+Show the exploration map from its record
+
+The exploration map as the record holds it: for each generator its newest run
+-- the part of atomos and the kind of trouble that run said, the day, the
+method, the seed and the result.
+
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Operands:
+  FILE                        the record, exploration.tsv;
+                              target/exploration/exploration.tsv of the
+                              checkout where none is named
+
+Exit status:
+ 0  if what was asked was done and holds
+ 1  if it failed, or what was asked does not hold
+ 3  if the command line is wrong; nothing was done
+
+Examples:
+  $ cargo xtask exploration show
+      the map of the runs recorded in target/exploration
 
 ==> cargo xtask fold <==
 Usage: cargo xtask fold [OPTION]... COMMAND [ARGUMENT]...
@@ -2729,7 +2831,7 @@ fails it. With -n what the job would do is said, and nothing is run.
 
 Operands:
   JOB                         the job, by its name; JOB is 'fuzzing',
-                              'mutation', 'after-landing',
+                              'mutation', 'exploration', 'after-landing',
                               'after-landing-bisect', 'sanitizers',
                               'budgets-judged', 'steps-compared',
                               'advisory-snapshot', 'toolchain-snapshot',
@@ -3570,6 +3672,40 @@ Exit status:
  1  if it failed, or what was asked does not hold
  3  if the command line is wrong; nothing was done
 
+==> cargo xtask __exploration <==
+Usage: cargo xtask __exploration [OPTION]... COMMAND [ARGUMENT]...
+Run the exploration job's step
+
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Commands:
+  run                         Run the generator whose turn it is
+
+==> cargo xtask __exploration run <==
+Usage: cargo xtask __exploration run [OPTION]... RESULTS
+Run the generator whose turn it is
+
+The generator whose turn it is by the record in RESULTS -- never run, or else
+run the longest ago -- run as `exploration run` runs one, from a fresh seed and
+for its registered budget unless --budget gives one, recorded in RESULTS.
+
+      --budget=SECONDS        run the generator for SECONDS, not for its own
+                              number of draws or its registered budget
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Operands:
+  RESULTS                     the exploration job's results directory
+
+Exit status:
+ 0  if what was asked was done and holds
+ 1  if it failed, or what was asked does not hold
+ 3  if the command line is wrong; nothing was done
+ 4  if it is not whole: a check did not run, or something was found that a person must look at
+
 ==> cargo xtask __flakes <==
 Usage: cargo xtask __flakes [OPTION]... COMMAND [ARGUMENT]...
 The flakes stage's own steps
@@ -4227,7 +4363,7 @@ cannot be written.
 
 Operands:
   JOB                         the job, by its name; JOB is 'fuzzing',
-                              'mutation', 'after-landing',
+                              'mutation', 'exploration', 'after-landing',
                               'after-landing-bisect', 'sanitizers',
                               'budgets-judged', 'steps-compared',
                               'advisory-snapshot', 'toolchain-snapshot',
@@ -4260,7 +4396,7 @@ the record cannot be written.
 
 Operands:
   JOB                         the job, by its name; JOB is 'fuzzing',
-                              'mutation', 'after-landing',
+                              'mutation', 'exploration', 'after-landing',
                               'after-landing-bisect', 'sanitizers',
                               'budgets-judged', 'steps-compared',
                               'advisory-snapshot', 'toolchain-snapshot',

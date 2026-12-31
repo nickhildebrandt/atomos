@@ -20,9 +20,10 @@ pub static CHECKOUT: Flag = Flag::long(
 
 /// The CI's scheduled jobs, by their names, in the order of the driver's
 /// `JOBS`, each its `Job::name`, which a test of its holds.
-pub const JOB_WORDS: [&str; 13] = [
+pub const JOB_WORDS: [&str; 14] = [
     "fuzzing",
     "mutation",
+    "exploration",
     "after-landing",
     "after-landing-bisect",
     "sanitizers",

@@ -51,6 +51,7 @@ pub mod continuous;
 pub mod control_groups;
 pub mod coverage;
 pub mod derive;
+pub mod exploration;
 pub mod features;
 pub mod flakes;
 pub mod fold;

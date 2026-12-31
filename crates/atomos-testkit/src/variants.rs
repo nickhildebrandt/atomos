@@ -17,15 +17,29 @@
 //! `atomos-modules`' tests and booted by `atomos-cli`'s; the table is here,
 //! the harness's, so that both build the same.
 //!
+//! The same table is the seed of the exploration's drawer of valid
+//! projects ([`drawn`], roadmap M0.25, assurance-r8): every factor at a
+//! level a seed draws, never two levels apart, and then what the table
+//! writes at one value drawn across what `validate` states of it -- a
+//! pool's name, disks and survival, size, encryption and datasets, the
+//! networks' VLANs -- each condition said beside its fields, which a test
+//! holds to the schema registry's; so that a drawn project is valid by
+//! construction and a refusal is a find. Each protective rule of
+//! `validate` is broken in a part of its domain the seed draws
+//! ([`Drawn::breached`]), refused at the line that breaks it. One drawer
+//! for the rows and the draws, never two.
+//!
 //! A variant is written as a person writes a machine (Q-271): the project of
 //! the one machine it is, whose file declares its networks, its site and its
 //! domain, and the machine's file, which says what it is on each network and
 //! everything else it is and does.
 
 use std::collections::BTreeSet;
+use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
 use crate::pairwise::{self, Pair, Unfitted};
+use crate::simulation::Draws;
 
 /// The project file's name, as `atomos_config::project::FILE` says it: the
 /// harness depends on no crate whose tests it serves.
@@ -167,6 +181,621 @@ pub fn apart() -> Vec<Refusal> {
         .collect()
 }
 
+/// A variant drawn ([`drawn`]): its levels, each factor's, and the
+/// configuration they write.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Drawn {
+    /// Each factor's level, by its index, in the factors' order.
+    row: Vec<usize>,
+    /// The configuration, being written: the levels' and the stated
+    /// conditions' draws, before what they need is filled in.
+    draft: Draft,
+    /// What the stated conditions drew ([`STATED`]): each dimension and its
+    /// value.
+    stated: Vec<(&'static str, String)>,
+    /// The variant they write.
+    variant: Variant,
+}
+
+impl Drawn {
+    /// The variant the levels write.
+    #[must_use]
+    pub fn variant(&self) -> &Variant {
+        &self.variant
+    }
+
+    /// What the conditions `validate` states drew beyond the levels: each
+    /// dimension -- `pools`, `disks`, `survives`, `longest-pool-name`,
+    /// `encrypted`, `datasets`, `vlans` -- and its value, where it drew one.
+    /// `disks`, `survives` and `datasets` say one value for each pool in
+    /// order, joined by `+`; `survives` says `-` for a pool that writes
+    /// none and survives the table's number.
+    #[must_use]
+    pub fn stated(&self, dimension: &str) -> Option<&str> {
+        self.stated
+            .iter()
+            .find(|(drawn, _)| *drawn == dimension)
+            .map(|(_, value)| value.as_str())
+    }
+
+    /// The level drawn of the factor `factor`, by its name.
+    ///
+    /// # Panics
+    ///
+    /// Where no factor is so named.
+    #[must_use]
+    pub fn level(&self, factor: &str) -> &'static str {
+        let index = FACTORS
+            .iter()
+            .position(|each| each.name == factor)
+            .unwrap_or_else(|| panic!("no factor {factor}"));
+        FACTORS[index].levels[self.row[index]].0
+    }
+
+    /// The same levels, a protective rule of `validate` -- drawn among
+    /// those the table breaks -- broken beside them in a part of its domain
+    /// drawn, named `name`.
+    ///
+    /// # Panics
+    ///
+    /// Where a rule of the table writes no lines it says break it: a
+    /// mistake of the table.
+    #[must_use]
+    pub fn breached(&self, draws: &mut Draws, name: &str) -> Breach {
+        let rule = &BREACHES[draws.below(BREACHES.len())];
+        let mut draft = self.draft.clone();
+        let part = (rule.apply)(&mut draft, draws);
+        let (project, machine) = draft.written(name);
+        let line = rule.broken_at(&machine);
+        Breach {
+            rule: rule.name,
+            says: rule.says,
+            part,
+            variant: Variant {
+                levels: format!("{} {}=broken", self.variant.levels, rule.name),
+                name: name.to_owned(),
+                project,
+                machine,
+            },
+            at: rule.at,
+            line,
+        }
+    }
+}
+
+/// A variant drawn from `draws`, named `name` (the exploration's generator
+/// of valid projects, roadmap M0.25; assurance-r8): its seed of levels
+/// first -- every factor at a level drawn, each as likely as the others,
+/// the whole row drawn again until no two of its levels are apart
+/// ([`apart`]), the table the [`rows`] are made from, so that whatever a
+/// drawn variant needs a row's level brings it -- and then the values the
+/// table writes at one value drawn across what `validate` states of them
+/// ([`conditions`]): a pool's name, its disks and what it survives, its
+/// size, its encryption, its datasets, the networks' VLANs.
+#[must_use]
+pub fn drawn(draws: &mut Draws, name: &str) -> Drawn {
+    loop {
+        let row: Vec<usize> = FACTORS
+            .iter()
+            .map(|factor| draws.below(factor.levels.len()))
+            .collect();
+        let refused = (0..row.len()).any(|earlier| {
+            (earlier + 1..row.len()).any(|later| {
+                Pair::of(
+                    pairwise::Level {
+                        factor: earlier,
+                        level: row[earlier],
+                    },
+                    pairwise::Level {
+                        factor: later,
+                        level: row[later],
+                    },
+                )
+                .is_some_and(apart_by_index)
+            })
+        });
+        if !refused {
+            let mut draft = Draft::default();
+            let levels = levelled(&row, &mut draft);
+            let mut stated = Vec::new();
+            for condition in STATED {
+                stated.extend((condition.draw)(&mut draft, draws));
+            }
+            let said: Vec<String> = stated
+                .iter()
+                .map(|(dimension, value)| format!("{dimension}={value}"))
+                .collect();
+            // A block drawn again is said as drawn, its factor's level no
+            // longer what the variant holds.
+            let mut levels = levels;
+            for (index, factor) in FACTORS.iter().enumerate() {
+                if stated
+                    .iter()
+                    .any(|(dimension, _)| *dimension == factor.name)
+                {
+                    let piece = format!("{}={}", factor.name, factor.levels[row[index]].0);
+                    levels = levels.replacen(&format!("{piece} "), "", 1);
+                }
+            }
+            let (project, machine) = draft.clone().written(name);
+            let variant = Variant {
+                levels: if said.is_empty() {
+                    levels
+                } else {
+                    format!("{levels} {}", said.join(" "))
+                },
+                name: name.to_owned(),
+                project,
+                machine,
+            };
+            return Drawn {
+                row,
+                draft,
+                stated,
+                variant,
+            };
+        }
+    }
+}
+
+/// A protective rule of `validate` broken ([`Drawn::breached`]): the rule,
+/// what its refusal says, the part of its domain drawn, the variant that
+/// breaks it, and the line of its machine's file it is broken at.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Breach {
+    /// The rule, as `atomos-config`'s coherence names its function.
+    pub rule: &'static str,
+    /// What its refusal says, among the rest.
+    pub says: &'static str,
+    /// The part of its domain drawn: each dimension and what was drawn of
+    /// it.
+    pub part: Vec<(&'static str, String)>,
+    /// The variant that breaks it.
+    pub variant: Variant,
+    /// The lines of the machine's file that break it, whole and in a row:
+    /// its refusal names the last.
+    pub at: &'static [&'static str],
+    /// The line of the machine's file, as the breach wrote it, it is
+    /// broken at, from one.
+    pub line: usize,
+}
+
+impl Breach {
+    /// The line it is broken at in `machine`, the machine's file as a
+    /// command read it -- its choices written in, lines it may have moved
+    /// down -- from one: none where the lines that break it are not there.
+    #[must_use]
+    pub fn line_in(&self, machine: &str) -> Option<usize> {
+        line_of(self.at, machine)
+    }
+}
+
+/// The line, from one, of the last of `at`, the lines found whole and in
+/// a row in `text`, at their first place.
+fn line_of(at: &[&str], text: &str) -> Option<usize> {
+    let lines: Vec<&str> = text.lines().collect();
+    lines
+        .windows(at.len())
+        .position(|window| window == at)
+        .map(|index| index + at.len())
+}
+
+/// A protective rule of `validate` and how a variant breaks it: what a
+/// draft is given to break it, and each dimension of its domain drawn.
+struct Breaking {
+    name: &'static str,
+    says: &'static str,
+    /// The lines of the machine's file the rule is broken at, whole and
+    /// in a row: its refusal names the last.
+    at: &'static [&'static str],
+    apply: fn(&mut Draft, &mut Draws) -> Vec<(&'static str, String)>,
+}
+
+impl Breaking {
+    /// The line of `machine` the rule is broken at: the last of its `at`.
+    ///
+    /// # Panics
+    ///
+    /// Where `machine` holds no `at`: a mistake of the table.
+    fn broken_at(&self, machine: &str) -> usize {
+        line_of(self.at, machine).unwrap_or_else(|| panic!("{} writes no {:?}", self.name, self.at))
+    }
+}
+
+/// The ports a breaking route is drawn with: none -- every port --, or one
+/// or two of TCP's and UDP's (the protective rule weakened for routes that
+/// name ports passed every process of the drill: assurance-r2's F4).
+const BREACHING_PORTS: &[&str] = &["", "tcp/22", "udp/53", "tcp/443, udp/443", "tcp/8080"];
+
+/// An SSH key a breach grants: an Ed25519 key's form, the pairwise
+/// variants' own.
+const A_KEY: &str = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse";
+
+/// Every protective rule of `validate` a variant breaks, each in its
+/// domain: the internet reaches services, never a network (Q-336,
+/// `no_route_comes_from_the_internet`); and an account a service runs as
+/// is no way in (`a_service_user_has_no_way_in`). A route's domain is of
+/// one family: a network a route names is one atomos routes, IPv4 alone
+/// (Q-570); SSH's spans both, as a network somebody else runs may carry
+/// IPv6. Every other protective rule of the coherence modules is the
+/// roadmap's remainder, each named there (M0.25).
+const BREACHES: &[Breaking] = &[
+    Breaking {
+        name: "no_route_comes_from_the_internet",
+        says: "which is a network the internet reaches into",
+        at: &["    - from: wan"],
+        apply: |d, draws| {
+            // Into any network the machine is on but the internet's own: the
+            // served, a tagged one, a tunnel's, a joined radio's.
+            let mut into = vec!["lan"];
+            for network in ["guests", "vpn", "shop"] {
+                if d.networks
+                    .iter()
+                    .any(|item| item.starts_with(&format!("  - network: {network}\n")))
+                {
+                    into.push(network);
+                }
+            }
+            let to = into[draws.below(into.len())];
+            let ports = BREACHING_PORTS[draws.below(BREACHING_PORTS.len())];
+            d.routes.push(if ports.is_empty() {
+                format!("    - from: wan\n      to: {to}\n")
+            } else {
+                format!("    - from: wan\n      to: {to}\n      ports: [{ports}]\n")
+            });
+            d.needs.insert("lan");
+            d.needs.insert("wan");
+            vec![
+                ("to", to.to_owned()),
+                (
+                    "ports",
+                    if ports.is_empty() {
+                        "every".to_owned()
+                    } else {
+                        ports.to_owned()
+                    },
+                ),
+            ]
+        },
+    },
+    Breaking {
+        name: "a_service_user_has_no_way_in",
+        says: "is a service user and is granted SSH access",
+        at: &["  - name: svc", "    service: true"],
+        apply: |d, draws| {
+            d.users.push("  - name: svc\n    service: true\n".into());
+            let grant = format!("    - user: svc\n      keys:\n        - {A_KEY} svc@laptop\n");
+            // Beside the person the machine grants already, where it grants
+            // one, or alone, reached from the network the machine serves,
+            // from the internet's, or from somebody else's it joins -- the
+            // one family of networks where IPv6 may be on beside IPv4
+            // (Q-570, A-6); atomos serves and routes IPv4 alone.
+            let beside = d.top.iter_mut().find(|block| block.starts_with("ssh:"));
+            let from = if let Some(block) = beside {
+                block.push_str(&grant);
+                "the person's"
+            } else {
+                let from = ["lan", "wan", "shop"][draws.below(3)];
+                d.top.push(format!(
+                    "ssh:\n  reachable_from: [{from}]\n  users:\n{grant}"
+                ));
+                if from == "shop" {
+                    d.joined();
+                } else {
+                    d.needs.insert(from);
+                }
+                from
+            };
+            d.needs.insert("lan");
+            let family = if from == "shop" {
+                "IPv4 and IPv6"
+            } else {
+                "IPv4"
+            };
+            vec![("granted", from.to_owned()), ("family", family.to_owned())]
+        },
+    },
+];
+
+/// A condition `validate` states of fields the table writes at one value
+/// (assurance-r8: drawn from what `validate` states, not from the types
+/// alone): the fields it draws, as the schema registry names them, what
+/// `validate` says of them, and the draw that keeps it -- each value drawn
+/// across its whole domain as `validate` bounds it, so that a refusal of a
+/// drawn project is a find, of the condition as said here or of
+/// `validate`.
+struct Stated {
+    /// The fields, each `<file>:<path>`, `image` or `project`, as the
+    /// registry's paths are (`atomos_config::schema::registry`).
+    fields: &'static [&'static str],
+    /// What `validate` states of them, and where.
+    says: &'static str,
+    /// The draw, beside the levels a row drew: each dimension and its
+    /// value.
+    draw: fn(&mut Draft, &mut Draws) -> Vec<(&'static str, String)>,
+}
+
+/// What the drawer keeps beyond the levels ([`drawn`]): each condition
+/// `validate` states, with the fields it draws, each `<file>:<path>` as
+/// the schema registry names it -- what a find of a drawn project is held
+/// against.
+#[must_use]
+pub fn conditions() -> Vec<(&'static [&'static str], &'static str)> {
+    STATED
+        .iter()
+        .map(|condition| (condition.fields, condition.says))
+        .collect()
+}
+
+/// The longest pool's name `validate` takes
+/// (`atomos_config::schema::storage::LONGEST_POOL_NAME`).
+const LONGEST_POOL_NAME: usize = 32;
+
+/// The longest dataset's name `validate` takes (`atomos_brake::kept::NAME`).
+const LONGEST_DATASET_NAME: usize = 63;
+
+/// The most disks a pool has (`validate_disk_count`).
+const MOST_DISKS: u32 = 64;
+
+/// How many of `disks` disks a pool survives by itself: the most the
+/// redundancy table says of the count over every medium and size
+/// (`atomos_hardware::redundancy::bounds`, `Pool::survives`).
+fn standard_survives(disks: u32) -> u8 {
+    match disks {
+        0 | 1 => 0,
+        2 => 1,
+        // Eleven wide in RAIDZ3, as are 22, 33 and 44 disks in vdevs of
+        // eleven; dRAID3 of large disks from 48.
+        11 | 22 | 33 | 44 | 48.. => 3,
+        // Three to ten, and the rest to 47: RAIDZ2 or its vdevs.
+        _ => 2,
+    }
+}
+
+/// Whether a pool of `disks` disks that survives `survives` of them --
+/// written, or the table's by itself where `None` -- is one the machine
+/// creates today: no standard of the count lays it out in several
+/// top-level devices for as many as it survives, or it survives none
+/// (`a_layout_not_built`, `redundancy::spread`, roadmap M19.18); and a
+/// written `survives` is below the table's (`validate_survives`).
+fn one_device(disks: u32, survives: Option<u8>) -> bool {
+    let standard = standard_survives(disks);
+    let kept = survives.unwrap_or(standard);
+    if survives.is_some_and(|written| written >= standard) {
+        return false;
+    }
+    // The table's standards that spread a count over several devices, and
+    // what each survives: two mirrors of four flash disks survive one;
+    // RAIDZ2 vdevs of flash from nine disks and of spinning disks from 12
+    // two; vdevs of eleven three; dRAID of large disks from 48 three.
+    let spread = match disks {
+        4 => 1,
+        9 | 10 | 12.. => standard,
+        11 => 2,
+        _ => 0,
+    };
+    kept == 0 || kept > spread
+}
+
+/// Every layout of a pool of `disks` disks the machine creates today: the
+/// table's own (`None`) where it is one, and each `survives` written below
+/// it that is.
+fn layouts(disks: u32) -> Vec<Option<u8>> {
+    std::iter::once(None)
+        .chain((0..standard_survives(disks)).map(Some))
+        .filter(|survives| one_device(disks, *survives))
+        .collect()
+}
+
+/// The words of a pool's layout, which no pool's name begins with
+/// (`validate_pool_name`).
+const LAYOUT_WORDS: &[&str] = &["mirror", "raidz", "draid", "spare"];
+
+/// Every condition the drawer keeps beyond the levels. A field the table
+/// writes at one value and no row of this list draws is the roadmap's
+/// remainder (M0.25).
+const STATED: &[Stated] = &[
+    Stated {
+        fields: &[
+            "image:pools",
+            "image:pools.name",
+            "image:pools.disks",
+            "image:pools.capacity",
+            "image:pools.encrypted",
+            "image:pools.holds",
+            "image:pools.datasets",
+            "image:pools.datasets.name",
+            "image:pools.datasets.path",
+        ],
+        says: "a pool's name is a name of at most 32 characters that begins with no word of \
+               a pool's layout, as no Solaris disk's (c and a digit) and is not `log` \
+               (storage, validate_pool_name); it has 1 to 64 disks (validate_disk_count) and \
+               survives the table's number of them or a written one below it \
+               (validate_survives), laid out in one top-level device -- a count and a survival \
+               the table spreads over several, or more than it spreads them for, is refused as \
+               not built (a_layout_not_built, M19.18) but where the pool survives none; one \
+               disk on a virtual machine, whose pool alone has a capacity (assurance-r8); several \
+               pools name the one that holds the state (Q-454), written only there: a lone \
+               pool's is a consequence (choices); a pool with no dataset is the one that \
+               holds it, or is never mounted (pools_are_mounted_somewhere); an encrypted \
+               pool's key is \
+               the vault's, which then says how it opens (coherence::vault); a dataset's name \
+               is a name of at most 63 characters not beginning `atomos-`, once a pool \
+               (validate_dataset_name, datasets_are_named_once_per_pool), and its path is \
+               absolute, hides no path of the system and meets no other dataset's \
+               (mount_points_do_not_hide_the_system, mount_points_are_not_shared, \
+               mount_points_do_not_cross_pools); a dataset's `holds` and `zfs` are refused as \
+               not built (M19.20) and drawn by no row",
+        draw: pools_drawn,
+    },
+    Stated {
+        fields: &["project:networks.vlan"],
+        says: "a network a machine provides tagged states its VLAN, 1 to 4094 \
+               (networks::validate_vlan), no two networks the same \
+               (coherence::networks::vlan_ids_are_unique)",
+        draw: vlans_drawn,
+    },
+];
+
+/// A name by `validate`'s one grammar -- lowercase letters, digits and
+/// hyphens, a letter first and no hyphen last -- of 1 to `longest`
+/// characters, `longest` itself as often as all the rest, for which
+/// `kept` holds.
+fn name_drawn(draws: &mut Draws, longest: usize, kept: impl Fn(&str) -> bool) -> String {
+    const LETTERS: &[u8] = b"abcdefghijklmnopqrstuvwxyz";
+    const REST: &[u8] = b"abcdefghijklmnopqrstuvwxyz0123456789-";
+    loop {
+        let length = if draws.below(2) == 0 {
+            longest
+        } else {
+            1 + draws.below(longest)
+        };
+        let mut name = String::with_capacity(length);
+        name.push(char::from(LETTERS[draws.below(LETTERS.len())]));
+        while name.len() < length {
+            let last = name.len() + 1 == length;
+            let from = if last { &REST[..36] } else { REST };
+            name.push(char::from(from[draws.below(from.len())]));
+        }
+        if kept(&name) {
+            return name;
+        }
+    }
+}
+
+/// Whether `name` may name a pool beside the grammar: no word of a pool's
+/// layout first, not as a Solaris disk's, not `log`.
+fn a_pool_s_name(name: &str) -> bool {
+    let layout = LAYOUT_WORDS.iter().any(|word| name.starts_with(word));
+    let solaris = name.len() > 1 && name.starts_with('c') && name.as_bytes()[1].is_ascii_digit();
+    !layout && !solaris && name != "log"
+}
+
+/// The pools of a row with pools, drawn again across what `validate`
+/// states of them ([`STATED`]): one pool or, on an installation, two, the
+/// first holding the state; their names, disks, capacity on a virtual
+/// machine, encryption and up to three datasets each, mounted below
+/// `/srv/<pool>/`.
+fn pools_drawn(d: &mut Draft, draws: &mut Draws) -> Vec<(&'static str, String)> {
+    let Some(at) = d.top.iter().position(|block| block.starts_with("pools:")) else {
+        return Vec::new();
+    };
+    let vm = d.top.iter().any(|block| block == "target: vm\n");
+    let count = if vm { 1 } else { 1 + draws.below(2) };
+    let mut block = String::from("pools:\n");
+    let mut names: Vec<String> = Vec::new();
+    let (mut disks, mut datasets, mut encrypted) = (Vec::new(), Vec::new(), false);
+    let mut survival: Vec<String> = Vec::new();
+    for index in 0..count {
+        let name = name_drawn(draws, LONGEST_POOL_NAME, |name| {
+            a_pool_s_name(name) && !names.iter().any(|other| other == name)
+        });
+        // A count up to eleven as often as one past it, and the pool's
+        // survival drawn among the layouts the machine creates of it.
+        let disk = if vm {
+            1
+        } else if draws.below(2) == 0 {
+            draws.within(1..=11)
+        } else {
+            draws.within(12..=MOST_DISKS)
+        };
+        let built = layouts(disk);
+        let survives = built[draws.below(built.len())];
+        // Writing to a string does not fail.
+        let _ = writeln!(block, "  - name: {name}\n    disks: {disk}");
+        if let Some(survives) = survives {
+            let _ = writeln!(block, "    survives: {survives}");
+        }
+        // One value for each pool, as `disks` says: `-` where the pool
+        // writes none, so a find's line says which pool survives what.
+        survival.push(survives.map_or_else(|| "-".to_owned(), |survives| survives.to_string()));
+        if vm {
+            let _ = writeln!(block, "    capacity: {}GiB", 8 << draws.below(9));
+        }
+        if draws.below(2) == 0 {
+            block.push_str("    encrypted: true\n");
+            encrypted = true;
+        }
+        // The first of two pools may have no dataset, as it holds the
+        // state; any other pool has one at the least -- a lone pool's
+        // state is a consequence, never written.
+        let least = usize::from(count == 1 || index > 0);
+        let mut own: Vec<String> = Vec::new();
+        for _ in 0..least + draws.below(4 - least) {
+            let dataset = name_drawn(draws, LONGEST_DATASET_NAME, |dataset| {
+                !dataset.starts_with("atomos-") && !own.iter().any(|other| other == dataset)
+            });
+            own.push(dataset);
+        }
+        if index == 0 && count > 1 {
+            block.push_str("    holds: [state]\n");
+        }
+        if !own.is_empty() {
+            block.push_str("    datasets:\n");
+            for dataset in &own {
+                let _ = writeln!(
+                    block,
+                    "      - name: {dataset}\n        path: /srv/{name}/{dataset}"
+                );
+            }
+        }
+        datasets.push(own.len().to_string());
+        disks.push(disk.to_string());
+        names.push(name);
+    }
+    d.top[at] = block;
+    d.secrets |= encrypted;
+    let longest = names.iter().map(String::len).max().unwrap_or(0);
+    vec![
+        ("pools", count.to_string()),
+        ("disks", disks.join("+")),
+        ("survives", survival.join("+")),
+        ("longest-pool-name", longest.to_string()),
+        ("encrypted", encrypted.to_string()),
+        ("datasets", datasets.join("+")),
+    ]
+}
+
+/// The VLANs of the networks a row declares with one, drawn again across
+/// 1 to 4094, no two the same ([`STATED`]).
+fn vlans_drawn(d: &mut Draft, draws: &mut Draws) -> Vec<(&'static str, String)> {
+    d.networks_needed();
+    // The served network a breach may still declare keeps its own VLAN.
+    let lan = d
+        .declared
+        .iter()
+        .any(|item| item.starts_with("  - name: lan\n"));
+    let kept: &[u32] = if lan { &[] } else { &[10] };
+    let mut taken: Vec<u32> = Vec::new();
+    for item in &mut d.declared {
+        let Some(start) = item.find("    vlan: ") else {
+            continue;
+        };
+        let end = item[start..]
+            .find('\n')
+            .map_or(item.len(), |end| start + end + 1);
+        let vlan = vlan_apart(draws, &taken, kept);
+        taken.push(vlan);
+        item.replace_range(start..end, &format!("    vlan: {vlan}\n"));
+    }
+    if taken.is_empty() {
+        return Vec::new();
+    }
+    let said: Vec<String> = taken.iter().map(u32::to_string).collect();
+    vec![("vlans", said.join("+"))]
+}
+
+/// A VLAN drawn across 1 to 4094, none of `taken` and none of `kept`:
+/// drawn again where it is.
+fn vlan_apart(draws: &mut Draws, taken: &[u32], kept: &[u32]) -> u32 {
+    loop {
+        let vlan = draws.within(1..=4094);
+        if !taken.contains(&vlan) && !kept.contains(&vlan) {
+            return vlan;
+        }
+    }
+}
+
 /// The schema's blocks a factor varies: the first word of each factor's
 /// name.
 #[must_use]
@@ -190,7 +819,7 @@ pub fn varied() -> BTreeSet<&'static str> {
 const IDENTITY: &[&str] = &["timezone", "keyboard", "locale", "country", "sleep"];
 
 /// One configuration, being written: what each level adds to it.
-#[derive(Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 struct Draft {
     /// Whole top-level blocks of the machine's file, as written.
     top: Vec<String>,
@@ -215,13 +844,23 @@ struct Draft {
     acknowledge: Vec<String>,
     /// How the vault opens, where something needs it to.
     unlock: &'static str,
-    /// Whether a level references a secret in the vault.
+    /// Whether something needs the vault: a level that references a
+    /// secret in it, or an encrypted pool, whose key is the vault's
+    /// (decision 0054).
     secrets: bool,
     /// The networks a level names and does not declare: `lan` and `wan`,
     /// declared as the served and the uplink's factors declare them where
     /// those leave them out.
     needs: BTreeSet<&'static str>,
 }
+
+/// A wireless network of somebody else's, as the wireless factor's level
+/// `joined` and a breach join it.
+const SHOP: (&str, &str) = (
+    "  - name: shop\n    internet: none\n    wifi:\n      ssid: Shop Floor\n      passphrase: \
+     vault:wifi\n",
+    "  - network: shop\n    socket: 3c:22:fb:5a:10:01\n",
+);
 
 /// The served network, as the served factor and every level that names it
 /// declare it: the project's network, and the machine's attachment to it.
@@ -239,6 +878,46 @@ const WAN: (&str, &str) = (
 );
 
 impl Draft {
+    /// Joins somebody else's wireless network, which the internet is not
+    /// on: one atomos neither serves nor routes, where IPv6 may be on
+    /// (Q-570, A-6).
+    fn joined(&mut self) {
+        if self
+            .declared
+            .iter()
+            .any(|item| item.starts_with("  - name: shop\n"))
+        {
+            return;
+        }
+        self.on(SHOP);
+        self.hardware.insert("wifi");
+        self.secrets = true;
+    }
+
+    /// The networks the levels name and do not declare, declared: `lan`
+    /// and `wan` where a level needs them, and the served network where
+    /// the machine answers names and serves none.
+    fn networks_needed(&mut self) {
+        for (network, both) in [("lan", LAN), ("wan", WAN)] {
+            let there = self
+                .networks
+                .iter()
+                .any(|item| item.starts_with(&format!("  - network: {network}\n")));
+            if self.needs.contains(network) && !there {
+                self.on(both);
+            }
+        }
+        let answers = self.top.iter().any(|block| block.starts_with("dns:"));
+        if answers
+            && !self
+                .networks
+                .iter()
+                .any(|item| item.contains("role: provider"))
+        {
+            self.on(LAN);
+        }
+    }
+
     /// A network: the project's, and the machine's attachment to it.
     fn on(&mut self, (declared, attached): (&str, &str)) {
         self.declared.push(declared.to_owned());
@@ -284,21 +963,10 @@ impl Draft {
     /// referenced, a host key kept or the CA's root read, a pool's size on a
     /// virtual machine.
     fn written(&mut self, name: &str) -> (String, String) {
-        for (network, both) in [("lan", LAN), ("wan", WAN)] {
-            let there = self
-                .networks
-                .iter()
-                .any(|item| item.starts_with(&format!("  - network: {network}\n")));
-            if self.needs.contains(network) && !there {
-                self.on(both);
-            }
-        }
+        self.networks_needed();
         let has = |top: &[String], start: &str| top.iter().any(|block| block.starts_with(start));
         let serves =
             |networks: &[String]| networks.iter().any(|item| item.contains("role: provider"));
-        if has(&self.top, "dns:") && !serves(&self.networks) {
-            self.on(LAN);
-        }
         // A resolver to ask where there is a way out to ask through; a
         // machine with none answers its own names alone (Q-268).
         let out = self
@@ -326,7 +994,7 @@ impl Draft {
             for block in self
                 .top
                 .iter_mut()
-                .filter(|block| block.starts_with("pools:"))
+                .filter(|block| block.starts_with("pools:") && !block.contains("    capacity: "))
             {
                 *block = block.replacen(
                     "  - name: data\n",
@@ -458,15 +1126,7 @@ const FACTORS: &[Factor] = &[
             ("none", nothing),
             // A wireless network of somebody else's, which the internet is
             // not on.
-            ("joined", |d| {
-                d.on((
-                    "  - name: shop\n    internet: none\n    wifi:\n      ssid: Shop Floor\n      \
-                     passphrase: vault:wifi\n",
-                    "  - network: shop\n    socket: 3c:22:fb:5a:10:01\n",
-                ));
-                d.hardware.insert("wifi");
-                d.secrets = true;
-            }),
+            ("joined", Draft::joined),
         ],
     },
     Factor {
@@ -1002,22 +1662,28 @@ fn unfitted(error: &Unfitted) -> String {
 /// A row's levels, named, and the configuration they write.
 fn drafted(row: &[usize], name: &str) -> Variant {
     let mut draft = Draft::default();
+    let levels = levelled(row, &mut draft);
+    let (project, machine) = draft.written(name);
+    Variant {
+        levels,
+        name: name.to_owned(),
+        project,
+        machine,
+    }
+}
+
+/// A row's levels applied to `draft`, named as a variant's levels are.
+fn levelled(row: &[usize], draft: &mut Draft) -> String {
     let named: Vec<String> = FACTORS
         .iter()
         .zip(row)
         .map(|(factor, level)| {
             let (name, apply) = factor.levels[*level];
-            apply(&mut draft);
+            apply(draft);
             format!("{}={name}", factor.name)
         })
         .collect();
-    let (project, machine) = draft.written(name);
-    Variant {
-        levels: named.join(" "),
-        name: name.to_owned(),
-        project,
-        machine,
-    }
+    named.join(" ")
 }
 
 #[cfg(test)]
@@ -1027,9 +1693,11 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{
-        Booting, Draft, FACTORS, LAN, NOT_VARIED, PROJECT_FILE, Pair, Unfitted, Variant,
-        apart_by_index, booted, level_of, pairwise, rows, unfitted,
+        BREACHES, Booting, Draft, FACTORS, LAN, LAYOUT_WORDS, LONGEST_DATASET_NAME,
+        LONGEST_POOL_NAME, NOT_VARIED, PROJECT_FILE, Pair, Unfitted, Variant, apart_by_index,
+        booted, drawn, level_of, pairwise, rows, unfitted,
     };
+    use crate::simulation::{Draws, Seed};
 
     /// The names of `variants`, in their order.
     fn names(variants: &[Variant]) -> Vec<&str> {
@@ -1037,6 +1705,411 @@ mod tests {
             .iter()
             .map(|variant| variant.name.as_str())
             .collect()
+    }
+
+    /// Specification (the drawer, roadmap M0.25): a seed draws the same
+    /// variant every time; no drawn variant holds two levels apart; every
+    /// level of every factor is drawn among two hundred seeds; and a drawn
+    /// variant is what its levels write, as a row's is, where no stated
+    /// condition drew beyond them.
+    #[test]
+    fn a_seed_draws_one_variant_of_levels_never_apart_and_every_level_is_drawn() {
+        let mut seen: Vec<BTreeSet<&str>> = vec![BTreeSet::new(); FACTORS.len()];
+        for seed in 0..200 {
+            let first = drawn(&mut Draws::of(Seed(seed)), "d");
+            assert_eq!(drawn(&mut Draws::of(Seed(seed)), "d"), first, "seed {seed}");
+            let row = super::drafted(&first.row, "d");
+            if first.stated.is_empty() {
+                assert_eq!(first.variant, row, "seed {seed}");
+            }
+            // Each level said, but a block's drawn again, said once as
+            // drawn.
+            let said = format!("{} ", first.variant.levels);
+            for factor in FACTORS {
+                let piece = format!("{}={} ", factor.name, first.level(factor.name));
+                let drawn_again = first.stated(factor.name).is_some();
+                assert_eq!(said.contains(&piece), !drawn_again, "seed {seed}: {said}");
+            }
+            assert!(said.matches("pools=").count() <= 1, "seed {seed}: {said}");
+            for (index, factor) in FACTORS.iter().enumerate() {
+                seen[index].insert(first.level(factor.name));
+                for later in index + 1..FACTORS.len() {
+                    let pair = Pair::of(
+                        pairwise::Level {
+                            factor: index,
+                            level: first.row[index],
+                        },
+                        pairwise::Level {
+                            factor: later,
+                            level: first.row[later],
+                        },
+                    )
+                    .expect("two factors");
+                    assert!(
+                        !apart_by_index(pair),
+                        "seed {seed}: {}",
+                        first.variant.levels
+                    );
+                }
+            }
+        }
+        for (index, factor) in FACTORS.iter().enumerate() {
+            let every: BTreeSet<&str> = factor.levels.iter().map(|(level, _)| *level).collect();
+            assert_eq!(seen[index], every, "{}", factor.name);
+        }
+    }
+
+    /// The pools' block of `machine`: its items, each its lines.
+    fn pools_of(machine: &str) -> Vec<Vec<&str>> {
+        let mut pools: Vec<Vec<&str>> = Vec::new();
+        let mut inside = false;
+        for line in machine.lines() {
+            if !line.starts_with(' ') {
+                inside = line == "pools:";
+                continue;
+            }
+            if !inside {
+                continue;
+            }
+            if line.starts_with("  - name: ") {
+                pools.push(Vec::new());
+            }
+            pools
+                .last_mut()
+                .expect("a pool's lines begin with its name")
+                .push(line);
+        }
+        pools
+    }
+
+    /// Whether `name` is a name by validate's grammar of at most `longest`
+    /// characters.
+    fn by_the_grammar(name: &str, longest: usize) -> bool {
+        name.len() <= longest
+            && name.starts_with(|first: char| first.is_ascii_lowercase())
+            && !name.ends_with('-')
+            && name
+                .bytes()
+                .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
+    }
+
+    /// The corners of the stated conditions' domain `one` drew: each
+    /// dimension's value, a pool with no dataset or with some, one of
+    /// eleven disks or of more, a survival written (`-` is none).
+    fn corners_of(one: &super::Drawn) -> Vec<String> {
+        let mut corners: Vec<String> = one
+            .stated
+            .iter()
+            .map(|(dimension, value)| format!("{dimension}={value}"))
+            .collect();
+        let each = |dimension: &str| -> Vec<String> {
+            one.stated(dimension)
+                .into_iter()
+                .flat_map(|values| values.split('+'))
+                .filter(|value| !value.is_empty() && *value != "-")
+                .map(str::to_owned)
+                .collect()
+        };
+        for count in each("datasets") {
+            let some = if count == "0" { "0" } else { "some" };
+            corners.push(format!("datasets={some}"));
+        }
+        for disks in each("disks") {
+            let disks: u32 = disks.parse().expect("a count");
+            if disks == 11 {
+                corners.push("disks=11".to_owned());
+            } else if disks > 11 {
+                corners.push("disks=past-eleven".to_owned());
+            }
+        }
+        if !each("survives").is_empty() {
+            corners.push("survives=written".to_owned());
+        }
+        corners
+    }
+
+    /// Specification (the redundancy table as the drawer reads it): every
+    /// count of disks a pool may have survives by itself what the table
+    /// says, and the drawer takes a layout as built exactly where the
+    /// table lays it out in one top-level device, or it survives none, and
+    /// a written survival is below the table's.
+    #[test]
+    fn the_drawn_layouts_are_the_redundancy_table_s() {
+        use atomos_hardware::redundancy::{bounds, spread};
+        for disks in 1..=super::MOST_DISKS {
+            let standard = bounds(disks).1;
+            assert_eq!(super::standard_survives(disks), standard, "{disks} disks");
+            for survives in [None, Some(0), Some(1), Some(2), Some(3)] {
+                let kept = survives.unwrap_or(standard);
+                let built = survives.is_none_or(|written| written < standard)
+                    && spread(disks, kept).is_none();
+                assert_eq!(
+                    super::one_device(disks, survives),
+                    built,
+                    "{disks} disks surviving {survives:?}"
+                );
+            }
+            assert!(!super::layouts(disks).is_empty(), "{disks} disks");
+        }
+    }
+
+    /// Whether every VLAN `project` declares is 1 to 4094, none twice.
+    fn vlans_apart(project: &str) -> bool {
+        let vlans: Vec<u32> = project
+            .lines()
+            .filter_map(|line| line.strip_prefix("    vlan: "))
+            .map(|vlan| vlan.parse().expect("a number"))
+            .collect();
+        let apart: BTreeSet<u32> = vlans.iter().copied().collect();
+        apart.len() == vlans.len() && vlans.iter().all(|vlan| (1..=4094).contains(vlan))
+    }
+
+    /// Specification (assurance-r8, the stated conditions): across two
+    /// hundred seeds every drawn pool keeps what `validate` states -- a
+    /// name by the grammar, at most 32 characters, no word of a layout
+    /// first; one disk and a capacity on a virtual machine, none on an
+    /// installation; two pools only on an installation, the first holding
+    /// the state; an encrypted pool beside a vault; datasets named by the
+    /// grammar, never `atomos-`, mounted at their own path below the
+    /// pool's; the drawn line says each pool's disks and survival in its
+    /// order, `-` where it writes none -- every VLAN is 1 to 4094 and none
+    /// twice; and each corner of the domain is drawn: a name at its
+    /// longest, two pools, an encrypted pool, none, a pool of eleven disks,
+    /// pools without datasets and with three.
+    #[test]
+    fn the_stated_conditions_hold_of_every_draw_and_reach_their_corners() {
+        let mut corners: BTreeSet<String> = BTreeSet::new();
+        for seed in 0..200 {
+            let one = drawn(&mut Draws::of(Seed(seed)), "d");
+            let machine = &one.variant().machine;
+            let vm = machine.contains("target: vm\n");
+            let pools = pools_of(machine);
+            assert_eq!(
+                pools.is_empty(),
+                one.stated("pools").is_none(),
+                "seed {seed}"
+            );
+            let mut paths: BTreeSet<&str> = BTreeSet::new();
+            let said = |dimension: &str| -> Vec<String> {
+                one.stated(dimension).map_or_else(Vec::new, |values| {
+                    values.split('+').map(str::to_owned).collect()
+                })
+            };
+            let (said_disks, said_survives) = (said("disks"), said("survives"));
+            assert_eq!(said_disks.len(), pools.len(), "seed {seed}");
+            assert_eq!(said_survives.len(), pools.len(), "seed {seed}");
+            for (index, pool) in pools.iter().enumerate() {
+                let name = &pool[0]["  - name: ".len()..];
+                assert!(
+                    by_the_grammar(name, LONGEST_POOL_NAME),
+                    "seed {seed}: {name}"
+                );
+                assert!(!LAYOUT_WORDS.iter().any(|word| name.starts_with(word)));
+                assert!(!vm || pool.contains(&"    disks: 1"), "seed {seed}");
+                let disks: u32 = pool[1]["    disks: ".len()..].parse().expect("a count");
+                let survives = pool
+                    .iter()
+                    .find_map(|line| line.strip_prefix("    survives: "))
+                    .map(|written| written.parse().expect("a count"));
+                assert!(super::one_device(disks, survives), "seed {seed}: {disks}");
+                assert_eq!(said_disks[index], disks.to_string(), "seed {seed}");
+                let line_says =
+                    survives.map_or_else(|| "-".to_owned(), |written: u8| written.to_string());
+                assert_eq!(said_survives[index], line_says, "seed {seed}: pool {index}");
+                assert_eq!(
+                    pool.iter().any(|line| line.starts_with("    capacity: ")),
+                    vm,
+                    "seed {seed}"
+                );
+                let datasets = pool.iter().any(|line| line.starts_with("      - name: "));
+                let holds = pool.contains(&"    holds: [state]");
+                assert_eq!(holds, index == 0 && pools.len() > 1, "seed {seed}");
+                assert!(datasets || holds, "seed {seed}: a pool never mounted");
+                if pool.contains(&"    encrypted: true") {
+                    assert!(machine.contains("\nvault:\n"), "seed {seed}");
+                }
+                for line in pool
+                    .iter()
+                    .filter(|line| line.starts_with("      - name: "))
+                {
+                    let dataset = &line["      - name: ".len()..];
+                    assert!(by_the_grammar(dataset, LONGEST_DATASET_NAME), "seed {seed}");
+                    assert!(!dataset.starts_with("atomos-"), "seed {seed}");
+                }
+                for line in pool
+                    .iter()
+                    .filter(|line| line.starts_with("        path: "))
+                {
+                    let path = &line["        path: ".len()..];
+                    assert!(path.starts_with(&format!("/srv/{name}/")), "seed {seed}");
+                    assert!(paths.insert(path), "seed {seed}: {path} twice");
+                }
+            }
+            assert!(!vm || pools.len() <= 1, "seed {seed}");
+            assert!(vlans_apart(&one.variant().project), "seed {seed}");
+            corners.extend(corners_of(&one));
+        }
+        for corner in [
+            "pools=1",
+            "pools=2",
+            "longest-pool-name=32",
+            "encrypted=true",
+            "encrypted=false",
+            "datasets=0",
+            "datasets=some",
+            "disks=11",
+            "disks=past-eleven",
+            "survives=written",
+        ] {
+            assert!(
+                corners.contains(corner),
+                "{corner} never drawn: {corners:?}"
+            );
+        }
+    }
+
+    /// Boundary values (a VLAN drawn apart): with every VLAN but one taken
+    /// or kept, the drawer draws again until it draws the one left.
+    #[test]
+    fn a_vlan_is_drawn_again_until_it_is_one_not_taken() {
+        let taken: Vec<u32> = (1..4093).collect();
+        let mut draws = Draws::of(Seed(0));
+        assert_eq!(super::vlan_apart(&mut draws, &taken, &[4094]), 4093);
+        assert_eq!(super::vlan_apart(&mut draws, &taken, &[4093]), 4094);
+    }
+
+    /// Error guessing (a mistake of the table): a protective rule whose
+    /// lines a machine's file does not hold is refused, named, never a
+    /// breach at no line.
+    #[test]
+    #[should_panic(expected = "no_route_comes_from_the_internet writes no")]
+    fn a_rule_whose_lines_a_machine_does_not_hold_is_refused_named() {
+        let rule = super::BREACHES
+            .iter()
+            .find(|rule| rule.name == "no_route_comes_from_the_internet")
+            .expect("the rule");
+        let _ = rule.broken_at("target: vm\n");
+    }
+
+    /// Specification (assurance-r8: the drawer's fields are the registry's):
+    /// every field a stated condition draws is a path of the schema
+    /// registry, of the file it names, and the bounds it draws within are
+    /// the ones `atomos-config` states.
+    #[test]
+    fn every_stated_field_is_a_field_of_the_registry_and_its_bounds_are_validate_s() {
+        use atomos_config::schema::registry::{File, registry};
+        let known = |file: File| -> BTreeSet<String> {
+            registry()
+                .paths(file)
+                .into_iter()
+                .map(|path| path.path)
+                .collect()
+        };
+        let (image, project) = (known(File::Image), known(File::Project));
+        for (fields, says) in super::conditions() {
+            assert_ne!(says, "");
+            for field in fields {
+                let (file, path) = field.split_once(':').expect("<file>:<path>");
+                assert!(["image", "project"].contains(&file), "no file {file}");
+                let paths = if file == "image" { &image } else { &project };
+                assert!(paths.contains(path), "{field} is no field of the registry");
+            }
+        }
+        assert_eq!(
+            LONGEST_POOL_NAME,
+            atomos_config::schema::storage::LONGEST_POOL_NAME
+        );
+    }
+
+    /// Error guessing: a factor no table holds is named where it is asked.
+    #[test]
+    #[should_panic(expected = "no factor networks:radio")]
+    fn a_drawn_variant_names_a_factor_it_has_not() {
+        let _ = drawn(&mut Draws::of(Seed(0)), "d").level("networks:radio");
+    }
+
+    /// Specification (a breach, assurance-r2's F4 as a generator): each
+    /// rule of the table broken at the line the breach names, in each part
+    /// of its domain -- a route from the internet's network into each
+    /// network the machine is on, with every port and with ports of both
+    /// transports; a service's account granted SSH beside a person and
+    /// alone, from the served network, from the internet's and from a
+    /// network somebody else runs, the family where IPv6 may be on --
+    /// across two hundred seeds.
+    #[test]
+    fn a_breach_is_written_at_the_line_it_names_in_each_part_of_its_domain() {
+        let mut parts: BTreeSet<(&str, String)> = BTreeSet::new();
+        let mut rules = BTreeSet::new();
+        for seed in 0..200 {
+            let mut draws = Draws::of(Seed(seed));
+            let first = drawn(&mut draws, "d");
+            let breach = first.breached(&mut draws, "b");
+            let rule = BREACHES
+                .iter()
+                .find(|rule| rule.name == breach.rule)
+                .expect("a rule of the table");
+            assert_eq!(breach.says, rule.says);
+            let lines: Vec<&str> = breach.variant.machine.lines().collect();
+            assert!(breach.line >= rule.at.len(), "seed {seed}: {}", breach.line);
+            // Found again where lines are written in above it, and nowhere
+            // in a file without it.
+            let moved = format!("# a choice\n# written in\n{}", breach.variant.machine);
+            assert_eq!(breach.line_in(&moved), Some(breach.line + 2), "seed {seed}");
+            assert_eq!(breach.line_in(&breach.variant.project), None, "seed {seed}");
+            assert_eq!(
+                lines[breach.line - rule.at.len()..breach.line],
+                *rule.at,
+                "seed {seed}"
+            );
+            if breach.rule == "no_route_comes_from_the_internet" {
+                let to = &breach.part[0].1;
+                assert_eq!(lines[breach.line], format!("      to: {to}"), "seed {seed}");
+                assert!(
+                    breach
+                        .variant
+                        .project
+                        .contains("  - name: wan\n    internet: exposed\n"),
+                    "seed {seed}"
+                );
+            } else {
+                assert!(
+                    breach.variant.machine.contains("    - user: svc\n"),
+                    "seed {seed}"
+                );
+            }
+            assert!(
+                breach
+                    .variant
+                    .levels
+                    .ends_with(&format!(" {}=broken", breach.rule)),
+                "{}",
+                breach.variant.levels
+            );
+            rules.insert(breach.rule);
+            parts.extend(breach.part.iter().cloned());
+        }
+        assert_eq!(rules, BREACHES.iter().map(|rule| rule.name).collect());
+        for (dimension, value) in [
+            ("to", "lan"),
+            ("to", "guests"),
+            ("to", "vpn"),
+            ("to", "shop"),
+            ("ports", "every"),
+            ("ports", "tcp/22"),
+            ("ports", "udp/53"),
+            ("ports", "tcp/443, udp/443"),
+            ("granted", "the person's"),
+            ("granted", "lan"),
+            ("granted", "wan"),
+            ("granted", "shop"),
+            ("family", "IPv4"),
+            ("family", "IPv4 and IPv6"),
+        ] {
+            assert!(
+                parts.contains(&(dimension, value.to_owned())),
+                "{dimension}={value} never drawn: {parts:?}"
+            );
+        }
     }
 
     /// Verifies: Q-189. Technique: partition. Oracle: specification.

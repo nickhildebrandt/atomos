@@ -149,6 +149,10 @@ pub enum Place {
     /// has and each a share of the work of its own (decision 0059, amended
     /// 2026-12-28: the router's disk holds fuzzing alone).
     IdleBuildMachines,
+    /// One machine of the build machines' idle class: the same least
+    /// priority, on a single gate machine, so that a job whose record is
+    /// one list keeps it on one host (the exploration's, roadmap M0.25).
+    OneIdleBuildMachine,
     /// The release VM, which runs the release lane's steps as units of
     /// their own (decision 0115).
     ReleaseVm,
@@ -177,6 +181,7 @@ impl Place {
             Self::GateMachines
             | Self::RouterVm
             | Self::IdleBuildMachines
+            | Self::OneIdleBuildMachine
             | Self::TestLaptop
             | Self::LandingPool => None,
         }
@@ -192,6 +197,11 @@ impl Place {
                 "the build machines' idle class: every gate machine at the least priority it \
                  has (`CPUWeight=idle`, `Nice=19`, `IOSchedulingClass=idle`), a gate always \
                  first; each machine its own share `<i>/<n>`"
+            }
+            Self::OneIdleBuildMachine => {
+                "one machine of the build machines' idle class: a single gate machine, its \
+                 record there alone, at the least priority it has (`CPUWeight=idle`, `Nice=19`, \
+                 `IOSchedulingClass=idle`), a gate always first"
             }
             Self::ReleaseVm => "the release VM, `atomos-build4`",
             Self::TestLaptop => {
@@ -319,6 +329,20 @@ pub const MUTATION: Job = Job {
     schedule: Schedule::Continuous,
     needs: "`cargo-mutants` and the tests' tools (`cargo xtask setup --for mutation`)",
     place: Place::IdleBuildMachines,
+    units: None,
+};
+
+/// Exploration of unknown ground, a generator a day in turn (roadmap
+/// M0.25; the owner, 2026-12-29: always reach out into unknown ground):
+/// [`crate::explore`].
+pub const EXPLORATION: Job = Job {
+    name: "exploration",
+    title: "Exploration",
+    does: "the generator of the exploration's registry whose turn it is -- never run, or run the longest ago -- run for its budget from a seed drawn and said first, every draw judged and the rare states it reached counted, recorded in the results' `exploration.tsv`, of which `cargo xtask exploration show <results>/exploration.tsv` is the exploration map; a find, or a run that reached no rare state, exits 4 with its seed and the command that replays it",
+    work: Work::Step("cargo xtask __exploration run <results>"),
+    schedule: Schedule::Every { hours: 24 },
+    needs: "the tests' tools (`cargo xtask setup`); a checkout of `develop` of its own, its unit's working directory, brought to the newest `develop` before each run; its unit's `OnFailure=`, which reports a red run with its seed to the coordinator -- each the coordinator's to install",
+    place: Place::OneIdleBuildMachine,
     units: None,
 };
 
@@ -499,9 +523,10 @@ pub const RELEASE_SIGNATURE: Job = Job {
 /// Every scheduled job, in the order the table says them: the one list the
 /// table, the units and the command line's choice of a job are written
 /// from.
-pub const JOBS: [&Job; 13] = [
+pub const JOBS: [&Job; 14] = [
     &FUZZING,
     &MUTATION,
+    &EXPLORATION,
     &AFTER_LANDING,
     &AFTER_LANDING_BISECT,
     &SANITIZERS,

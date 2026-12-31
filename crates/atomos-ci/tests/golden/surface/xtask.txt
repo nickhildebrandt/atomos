@@ -108,7 +108,7 @@ cargo xtask build unicode  exits 0 1 3
     one of --files
 
 cargo xtask build units  exits 0 1 3
-    JOB (fuzzing|mutation|after-landing|after-landing-bisect|sanitizers|budgets-judged|steps-compared|advisory-snapshot|toolchain-snapshot|upstream-watch|jobs-read|release-build|release-signature)
+    JOB (fuzzing|mutation|exploration|after-landing|after-landing-bisect|sanitizers|budgets-judged|steps-compared|advisory-snapshot|toolchain-snapshot|upstream-watch|jobs-read|release-build|release-signature)
     --into=DIRECTORY (path)
     one of --into
 
@@ -214,7 +214,7 @@ cargo xtask validate layout  exits 0 1 3
     one of --after
 
 cargo xtask validate schedule  exits 0 1 3
-    [JOB] (fuzzing|mutation|after-landing|after-landing-bisect|sanitizers|budgets-judged|steps-compared|advisory-snapshot|toolchain-snapshot|upstream-watch|jobs-read|release-build|release-signature)
+    [JOB] (fuzzing|mutation|exploration|after-landing|after-landing-bisect|sanitizers|budgets-judged|steps-compared|advisory-snapshot|toolchain-snapshot|upstream-watch|jobs-read|release-build|release-signature)
     --checkout=DIRECTORY (path)
     --release=RELEASE
 
@@ -322,6 +322,19 @@ cargo xtask evidence create  exits 0 1 3
     FILE (path)
     -o, --output=PATH (path)
     one of --output
+
+cargo xtask exploration
+
+cargo xtask exploration list  exits 0 1 3
+
+cargo xtask exploration run  exits 0 1 3 4
+    GENERATOR
+    --seed=SEED
+    --budget=SECONDS (number)
+    --into=DIRECTORY (path)
+
+cargo xtask exploration show  exits 0 1 3
+    [FILE] (path)
 
 cargo xtask fold
 
@@ -496,7 +509,7 @@ cargo xtask schedule list  exits 0 1 3
 cargo xtask schedule show  exits 0 1 3
 
 cargo xtask schedule run  beyond  exits 0 1 3
-    JOB (fuzzing|mutation|after-landing|after-landing-bisect|sanitizers|budgets-judged|steps-compared|advisory-snapshot|toolchain-snapshot|upstream-watch|jobs-read|release-build|release-signature)
+    JOB (fuzzing|mutation|exploration|after-landing|after-landing-bisect|sanitizers|budgets-judged|steps-compared|advisory-snapshot|toolchain-snapshot|upstream-watch|jobs-read|release-build|release-signature)
     -n, --dry-run
     --checkout=DIRECTORY (path)
 
@@ -702,6 +715,12 @@ cargo xtask __deadlines  hidden  exits 0 1 3
     one of --unmeasured
     one of --counted
 
+cargo xtask __exploration  hidden
+
+cargo xtask __exploration run  exits 0 1 3 4
+    RESULTS (path)
+    --budget=SECONDS (number)
+
 cargo xtask __flakes  hidden
 
 cargo xtask __flakes enter  posix-order  exits 0 1 3 126
@@ -852,10 +871,10 @@ cargo xtask __sandbox  hidden  posix-order  exits 0 1 3
 cargo xtask __schedule  hidden
 
 cargo xtask __schedule began  exits 0 1 3
-    JOB (fuzzing|mutation|after-landing|after-landing-bisect|sanitizers|budgets-judged|steps-compared|advisory-snapshot|toolchain-snapshot|upstream-watch|jobs-read|release-build|release-signature)
+    JOB (fuzzing|mutation|exploration|after-landing|after-landing-bisect|sanitizers|budgets-judged|steps-compared|advisory-snapshot|toolchain-snapshot|upstream-watch|jobs-read|release-build|release-signature)
 
 cargo xtask __schedule ended  exits 0 1 3
-    JOB (fuzzing|mutation|after-landing|after-landing-bisect|sanitizers|budgets-judged|steps-compared|advisory-snapshot|toolchain-snapshot|upstream-watch|jobs-read|release-build|release-signature)
+    JOB (fuzzing|mutation|exploration|after-landing|after-landing-bisect|sanitizers|budgets-judged|steps-compared|advisory-snapshot|toolchain-snapshot|upstream-watch|jobs-read|release-build|release-signature)
 
 cargo xtask __shares  hidden  exits 0 1 3
     SHARES (path)

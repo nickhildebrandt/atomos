@@ -165,6 +165,7 @@ use atomos_etcd::turn::{
     Admission, Admitted, HELD_FOR, Looked, Rejoin, Renewal, Renewed, WITHIN, looked_once,
 };
 use atomos_etcd::{Error, Etcd, Expected, Keys, Then};
+use atomos_testkit::exploration::{Rare, Reached};
 use atomos_testkit::simulation::{
     self, Clock, Draws, Explored, Failure, Fault, Schedule, Seed, Space, orders,
 };
@@ -474,6 +475,9 @@ struct Run<'a> {
     /// Every order of each number of units that look in one tick, made
     /// once a run: [`orders`] of it, at its place.
     orders: RefCell<Vec<Vec<Vec<usize>>>>,
+    /// Where the rare states every state reaches are counted, where they
+    /// are.
+    reached: Option<&'a Reached<Turned>>,
 }
 
 /// What the faults hold at a tick: each kind's members, and the members a
@@ -510,6 +514,15 @@ impl<'a> Run<'a> {
             excused: Cell::new(0),
             holding: Cell::new(None),
             orders: RefCell::new(Vec::new()),
+            reached: None,
+        }
+    }
+
+    /// The run, each state's rare states counted in `reached`.
+    fn counting(self, reached: &'a Reached<Turned>) -> Self {
+        Self {
+            reached: Some(reached),
+            ..self
         }
     }
 
@@ -1034,6 +1047,9 @@ impl<'a> Run<'a> {
 
     /// Properties 1, 2 and 5 at `tick`.
     fn held(&self, state: &World, tick: u32) -> Result<(), Broken> {
+        if let Some(reached) = self.reached {
+            counted(state, reached);
+        }
         let taken: Vec<usize> = (0..MEMBERS)
             .filter(|&member| {
                 state.machines[member].restart.is_some()
@@ -1528,14 +1544,92 @@ fn drawn(seed: Seed) -> Scenario {
     }
 }
 
+/// The rare states the drawn schedules must reach (roadmap M0.25,
+/// `atomos_testkit::exploration`): the ends of a publication's course a
+/// run reaches only sometimes, each counted on every state a run holds to
+/// its properties -- a schedule under which every version came back has
+/// explored nothing of a refusal.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Turned {
+    /// Both publications' versions marked good and their rejoins ended.
+    BothBack,
+    /// A version started out of, the version before marked good.
+    FellBack,
+    /// A restart refused within the bound while another member held the
+    /// turn.
+    RefusedBesideAHolder,
+    /// A restart refused within the bound with no turn held.
+    RefusedAlone,
+    /// A trial's start out of not admitted: the version on trial runs on.
+    KeptOnTrial,
+    /// A machine off while its publication's course is under way.
+    OffMidCourse,
+}
+
+impl Rare for Turned {
+    const ALL: &'static [Self] = &[
+        Self::BothBack,
+        Self::FellBack,
+        Self::RefusedBesideAHolder,
+        Self::RefusedAlone,
+        Self::KeptOnTrial,
+        Self::OffMidCourse,
+    ];
+
+    fn word(self) -> &'static str {
+        match self {
+            Self::BothBack => "both-back",
+            Self::FellBack => "fell-back",
+            Self::RefusedBesideAHolder => "refused-beside-a-holder",
+            Self::RefusedAlone => "refused-alone",
+            Self::KeptOnTrial => "kept-on-trial",
+            Self::OffMidCourse => "off-mid-course",
+        }
+    }
+}
+
+/// The rare states `state` holds, counted in `reached`.
+fn counted(state: &World, reached: &Reached<Turned>) {
+    let courses = || state.machines.iter().map(|machine| machine.publication);
+    reached.sometimes(
+        Turned::BothBack,
+        courses().filter(|course| *course == Course::Back).count() == PUBLISHED,
+    );
+    reached.sometimes(
+        Turned::FellBack,
+        courses().any(|course| course == Course::FellBack),
+    );
+    reached.sometimes(
+        Turned::RefusedBesideAHolder,
+        courses().any(|course| course == Course::Refused(true)),
+    );
+    reached.sometimes(
+        Turned::RefusedAlone,
+        courses().any(|course| course == Course::Refused(false)),
+    );
+    reached.sometimes(
+        Turned::KeptOnTrial,
+        courses().any(|course| course == Course::KeptOnTrial),
+    );
+    reached.sometimes(
+        Turned::OffMidCourse,
+        state
+            .machines
+            .iter()
+            .any(|machine| machine.power == Power::Off && machine.publication == Course::Going),
+    );
+}
+
 /// Runs the scenario of each seed of [`SEEDS`] this build runs
 /// ([`simulation::seeds_run`]) under `mutant` -- or the one
-/// `ATOMOS_SIMULATION_SEED` names -- on the build's threads: how many seeds
-/// ran, or the first seed whose run broke a property.
-fn simulated(mutant: Mutant) -> Result<usize, Failure<Found>> {
+/// `ATOMOS_SIMULATION_SEED` names -- on the build's threads, each state's
+/// rare states counted in `reached`: how many seeds ran, or the first seed
+/// whose run broke a property.
+fn simulated(mutant: Mutant, reached: &Reached<Turned>) -> Result<usize, Failure<Found>> {
     simulation::simulate(SEEDS, &[], |seed| {
         let scenario = drawn(seed);
         Run::of(mutant, &scenario)
+            .counting(reached)
             .run()
             .map(|_| 1)
             .map_err(|broken| Found {
@@ -1582,8 +1676,9 @@ fn the_shipped_turn_keeps_every_property_through_every_fault() {
 /// Verifies: REQ-UPDATE-248, REQ-UPDATE-249, REQ-UPDATE-231, REQ-UPDATE-232, REQ-UPDATE-238, REQ-UPDATE-239. Technique: property, fault-injection. Oracle: invariant.
 #[test]
 fn the_shipped_turn_keeps_every_property_through_every_drawn_schedule() {
-    let ran =
-        simulated(Mutant::Shipped).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let reached = Reached::default();
+    let ran = simulated(Mutant::Shipped, &reached)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let seeds = if std::env::var_os(simulation::SEED_VARIABLE).is_some() {
         1
     } else {
@@ -1591,6 +1686,19 @@ fn the_shipped_turn_keeps_every_property_through_every_drawn_schedule() {
         run.end - run.start
     };
     assert_eq!(ran, usize::try_from(seeds).expect("small"));
+    // The gate's whole range reaches every rare state; a part of it of
+    // more than one seed reaches one at the least, or explored nothing; a
+    // seed run again alone is held to the properties alone.
+    let unreached = reached.unreached();
+    if seeds == SEEDS.end - SEEDS.start {
+        assert_eq!(unreached, Vec::new(), "{:?}", reached.counted());
+    } else if seeds > 1 {
+        assert!(
+            unreached.len() < Turned::ALL.len(),
+            "the drawn schedules reached none of their rare states: {:?}",
+            reached.counted()
+        );
+    }
 }
 
 /// Verifies: REQ-UPDATE-248, REQ-UPDATE-249, REQ-UPDATE-231, REQ-UPDATE-232, REQ-UPDATE-238, REQ-UPDATE-239. Technique: exhaustive, fault-injection. Oracle: invariant.

@@ -62,6 +62,13 @@
 //! build of a test image tells the service and the daemon reads
 //! ([`coverage`]).
 //!
+//! ## An exploration's report
+//!
+//! What a generator of `cargo xtask exploration`, run as a test program, says
+//! of its run to the driver that started it -- its seed, its draws, its verdict
+//! and the rare states it reached -- is a line the driver records the run from
+//! ([`exploration`]).
+//!
 //! ## How long a claim is given
 //!
 //! How long the daemon gives a command a claim runs, read from the claim's
@@ -118,6 +125,7 @@ pub mod console;
 pub mod coverage;
 pub mod early;
 pub mod endurance;
+pub mod exploration;
 pub mod patience;
 pub mod refusal;
 pub mod selection;

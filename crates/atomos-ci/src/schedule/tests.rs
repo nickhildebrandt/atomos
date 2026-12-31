@@ -308,6 +308,7 @@ fn every_job_is_named_once_and_found_by_its_name() {
         Place::GateMachines,
         Place::RouterVm,
         Place::IdleBuildMachines,
+        Place::OneIdleBuildMachine,
         Place::TestLaptop,
         Place::LandingPool,
     ] {
