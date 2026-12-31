@@ -2852,6 +2852,10 @@ const TESTS: &[Test] = &[
         body: unreferenced::the_files_of_a_project_nothing_reads_are_said_once_as_a_note,
     },
     Test {
+        name: "an_example_s_readme_is_never_unread_and_a_settings_file_is_given",
+        body: unreferenced::an_example_s_readme_is_never_unread_and_a_settings_file_is_given,
+    },
+    Test {
         name: "a_machine_s_file_is_read_as_its_project_reads_it",
         body: a_machine_s_file_is_read_as_its_project_reads_it,
     },

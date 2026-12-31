@@ -110,3 +110,70 @@ pub(super) fn the_files_of_a_project_nothing_reads_are_said_once_as_a_note() {
         "{said}"
     );
 }
+
+/// The example at `from` copied into `to`, its directories with it.
+fn copied_example(from: &std::path::Path, to: &std::path::Path) {
+    for entry in std::fs::read_dir(from).expect("the example") {
+        let entry = entry.expect("an entry");
+        let at = to.join(entry.file_name());
+        if entry.file_type().expect("its type").is_dir() {
+            std::fs::create_dir_all(&at).expect("made");
+            copied_example(&entry.path(), &at);
+        } else {
+            std::fs::copy(entry.path(), &at).expect("copied");
+        }
+    }
+}
+
+/// `validate` of every example calls no README unread, and lobby's names
+/// the settings file its README writes as read when a build is given it.
+pub(super) fn an_example_s_readme_is_never_unread_and_a_settings_file_is_given() {
+    // The coordinator's ruling of 2026-12-31 (C73-b, 6) -- requirement: a
+    // README, a licence file and version control's own files are never
+    // called unread, and a settings file is named with how it is used, not
+    // as an error of the person's. Technique: every example, each copied,
+    // lobby with the settings file its README writes. Oracle: the note's
+    // words.
+    let examples = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples");
+    for example in [
+        "ci",
+        "company",
+        "laptop-desktop",
+        "lobby",
+        "office",
+        "studio",
+    ] {
+        let temporary = tempfile::Builder::new()
+            .prefix(&format!("atomos-example-{example}-"))
+            .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+            .expect("a directory of the test's own");
+        let at = temporary.path();
+        copied_example(&examples.join(example), at);
+        let mut expected = Vec::new();
+        if example == "lobby" {
+            std::fs::write(at.join("kiosk01.settings.yaml"), "hostname: kiosk01\n")
+                .expect("written");
+            expected.push(
+                "note[project-file-unreferenced]: kiosk01.settings.yaml is read only when a \
+                 build is given it by --settings"
+                    .to_owned(),
+            );
+        }
+        let out = atomos()
+            .args(["validate"])
+            .current_dir(at)
+            .output()
+            .expect("run");
+        let notes: Vec<String> = [out.stdout, out.stderr]
+            .iter()
+            .flat_map(|said| {
+                String::from_utf8_lossy(said)
+                    .lines()
+                    .filter(|line| line.contains("project-file-unreferenced"))
+                    .map(str::to_owned)
+                    .collect::<Vec<_>>()
+            })
+            .collect();
+        assert_eq!(notes, expected, "{example}");
+    }
+}
