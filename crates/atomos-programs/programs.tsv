@@ -26,6 +26,7 @@ atomos-exchange-rates	atomos-exchange-rates	usr/lib/atomos	release	none
 atomos-feeds	atomos-feeds	usr/lib/atomos	release	beside
 atomos-files	atomos-files	usr/bin	release	desktop
 atomos-files-thumbnailer	atomos-files-thumbnailer	usr/libexec/atomos	release	desktop
+atomos-firewall	atomos-firewall	usr/lib/atomos	release	none
 atomos-forecasts	atomos-forecasts	usr/lib/atomos	release	none
 atomos-greeter	atomos-greeter	usr/lib/atomos	release	desktop
 atomos-hardware-harness	atomos-hardware-harness	-	release	tested

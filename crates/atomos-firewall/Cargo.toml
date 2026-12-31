@@ -6,10 +6,17 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The kernel owner of the packet filter (roadmap M21.19): the table of atomos declared owned and persistent on its one socket, its sets declared with the users that may ask for their elements, each request admitted by the caller's user and the set's key, applied as one transaction and read back"
+description = "The kernel owner of the packet filter (roadmap M21.19, M21.59): the table of atomos declared owned and persistent on its one socket, kept across a restart in systemd's file-descriptor store, its sets declared with the users that may ask for their elements, each request of de.ts13.atomos.Firewall admitted by the caller's user and the set's key, applied as one transaction and read back, and every drift of the packet filter from the build's declaration said"
 
 [package.metadata.atomos]
+# What this crate's program is, declared once for atomos's one table of
+# programs (crates/atomos-programs): a service its unit starts. No image
+# carries it until the base ruleset is loaded through it (roadmap M21.57),
+# which takes the table today's nftables.service loads shared.
+carried = false
 domain = "network"
+role = "service"
+serves = ["de.ts13.atomos.Firewall"]
 
 [package.metadata.atomos.origin]
 kind = "own"
@@ -21,28 +28,63 @@ kind = "own"
 harness = false
 name = "owner"
 
+[[test]]
+# The program whole, in a network of the test's own, as for "owner".
+harness = false
+name = "program"
+
 [dependencies]
+# A writer's account, resolved to its number in /etc/passwd.
+atomos-accounts = { workspace = true }
+atomos-error = { workspace = true }
+# The serving loop's sources: the socket's connections and the kernel's
+# announcements (decision 0149).
+atomos-event-loop = { workspace = true }
 # The call a caller makes and the refusals it is answered with (§5d
 # rule 4).
 atomos-firewall-interface = { workspace = true }
+# What the program says, each line an instance of its catalogue's
+# messages, and what it tells systemd -- ready, and the socket it keeps.
+atomos-journal = { workspace = true }
+# The declaration's file, read and written as JSON (§7: one reader).
+atomos-json = { workspace = true }
 # nf_tables' tables, sets and elements, read and written as one
 # transaction (decisions 0312, 0360).
 atomos-netlink = { workspace = true }
+# Who connected, named by the kernel: the user of the process at the other
+# end as it connected (SO_PEERCRED), which is all the owner judges
+# (decision 0216).
+atomos-peer = { workspace = true }
+# The one serving loop of atomos's socket services: the socket systemd
+# hands, its connections held to their caps (decision 0136 point 2).
+atomos-serving = { workspace = true }
 # The owner's netlink socket (decision 0125).
 atomos-syscall = { workspace = true }
 atomos-syscall-process = { workspace = true }
+# A name the kernel holds, which another socket may have written, quoted in
+# atomos's one form where drift says it.
+atomos-terminal-text = { workspace = true }
+# The interface served: Varlink, its connections and replies (decision
+# 0136).
+atomos-varlink = { workspace = true }
+# What the program says to `--version` (decision 0068).
+atomos-version = { workspace = true }
+serde = { features = ["derive"], workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# The harness of the program's test, which runs itself again in namespaces
+# of its own before its tests (decision 0104).
+atomos-test-harness = { workspace = true }
 # The network of the kernel tests' own, and the configuration every
 # property test runs by.
 atomos-testkit = { workspace = true }
-# The fuzz target's seeds read as the owner's socket reads a message.
-atomos-varlink = { workspace = true }
 # The kernel's errno of a refusal, as the C library's headers name it.
 libc = { workspace = true }
 # A request's values admitted as their bytes, for any value (§7).
 proptest = { workspace = true }
+# The program's configuration directory in a test.
+tempfile = { workspace = true }
 
 [lints]
 workspace = true
