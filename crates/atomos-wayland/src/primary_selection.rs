@@ -414,7 +414,7 @@ where
         let live = selection::still_offered::<Primary>(&data.seat, &data.source, &client.id());
         selection::forward::<Primary>(
             live,
-            &client.id(),
+            &crate::access::holder_of(client),
             &data.source,
             mime_type,
             fd.get().as_fd(),
