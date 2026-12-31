@@ -57,6 +57,7 @@ use crate::acceptance::pooled::{
     its_pool_created_during_a_stop_is_whole_or_made_anew, journal_at_its_largest_measured,
     journal_rooms_measured, keeps_at_the_next_start_a_pool_whose_guid_it_could_not_keep,
     keeps_its_journal_on_the_pool_across_a_restart,
+    keeps_its_journal_on_the_pool_once_its_place_is_back,
     keeps_its_journal_through_a_flood_on_a_full_pool, loads_the_openzfs_its_build_signed,
     openzfs_defects_measured, reads_and_frees_what_was_cloned_before_cloning_was_off,
     refuses_a_key_that_is_not_the_dataset_s, refuses_a_pool_another_host_left_imported,
@@ -435,6 +436,17 @@ fn a_machine_with_a_pool_keeps_its_journal_there_across_a_restart_of_journald() 
     // seals nothing until atomos seals the journal itself (Q-439 as amended
     // 2026-12-22, roadmap M4.123).
     keeps_its_journal_on_the_pool_across_a_restart(&workspace());
+}
+
+#[test]
+fn a_machine_with_a_pool_keeps_its_journal_there_once_the_barrier_is_stopped_and_its_mount_back() {
+    // Finding foldtrainb26-1, open-reds bc1cd99fdb: a stop of the barrier
+    // before the pools takes the journal's flush with it, and journald
+    // leaves the pool for memory; the journal's mount started again starts
+    // the flush again, which it wants, and what was written in between is
+    // on the pool. No breaker runs, so nothing but the product brings the
+    // flush back.
+    keeps_its_journal_on_the_pool_once_its_place_is_back(&workspace());
 }
 
 #[test]
