@@ -23,6 +23,7 @@ use atomos_config::schema::backup::{
 };
 use atomos_config::schema::journal;
 use atomos_config::schema::storage::key_unit;
+use atomos_journal::message::backup::RESTORE_CHECKED_FOR_ORDER;
 use atomos_journal::message::pools::POOL_ACT_FAILED;
 use atomos_modules::backup::programs::RESTORE_PROGRAM;
 use atomos_test_world::answer::Said;
@@ -403,8 +404,9 @@ fn said_in_place(site: &Site, order: &str) {
 /// The start before the restore's, as the order's own units said it in
 /// the journal that start kept through the restart it ended with
 /// (REQ-OBSERVE-391): the fetch fetched the backup's moment `backed_up`,
-/// and the check checked it for the order `order` and said each of
-/// [`DATASETS`] is put in place as the machine starts again.
+/// and the check checked it for the order `order` and said, in its
+/// catalogued entry, each of [`DATASETS`] is put in place as the machine
+/// starts again.
 fn the_order_ran_in_the_start_before(site: &Site, order: &str, backed_up: &str) {
     let journal = site.order_journal(-1);
     said_in_the_start_before(
@@ -416,8 +418,9 @@ fn the_order_ran_in_the_start_before(site: &Site, order: &str, backed_up: &str) 
         &journal,
         &order_check_unit(POOL),
         &format!(
-            "the backups of {POOL} as of {backed_up} are fetched and checked for the restore \
-             {order}: {} put in place as the machine starts again",
+            "[{}] the backups of {POOL} as of {backed_up} are fetched and checked for the \
+             restore {order}: {} put in place as the machine starts again",
+            RESTORE_CHECKED_FOR_ORDER.name,
             DATASETS.map(|(name, _)| name).join(", ")
         ),
     );
