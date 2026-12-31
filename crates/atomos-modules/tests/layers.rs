@@ -91,6 +91,9 @@ const ASSIGNED: &[(&str, bool, Layer)] = &[
     // opens in before any pool is read (roadmap M4.60).
     ("atomos-pcrphase-pools.service", true, Layer::Storage),
     ("atomos-scrub-", false, Layer::Storage),
+    // The pools' act that answers k3s what its pool records of etcd's data
+    // (D-20261225-0413-3), an instance for each connection.
+    ("atomos-cluster-founding@.service", true, Layer::Storage),
     ("atomos-trim-", false, Layer::Storage),
     ("atomos-device-errors-", false, Layer::Storage),
     ("atomos-restore-", false, Layer::Storage),

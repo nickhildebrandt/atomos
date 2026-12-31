@@ -179,6 +179,12 @@ pub const K3S_SETTINGS_DROP_INS: &str = "/etc/rancher/k3s/config.yaml.d";
 /// The unit that lays the cluster's authorities down before k3s starts.
 pub const AUTHORITIES_UNIT: &str = "atomos-k3s-authorities.service";
 
+/// The template of the units that answer k3s's unit what a member's pool
+/// records of etcd's data -- an instance for each connection its socket
+/// accepts (atomos-modules' `k3s::FOUNDING_UNIT`, D-20261225-0413-3) --
+/// whose `AppArmor` profile is enforced ([`crate::expectations::ENFORCED`]).
+pub const FOUNDING_UNIT: &str = "atomos-cluster-founding@.service";
+
 /// The credential [`AUTHORITIES_UNIT`] is handed the cluster's entry as,
 /// which `atomos-node cluster-authorities` reads (`atomos_node::cluster::
 /// CREDENTIAL`, held equal by atomos-modules' `tests/k3s.rs`): what its
@@ -320,16 +326,25 @@ pub struct SiteCluster {
     /// they share one, which is a consequence.
     #[serde(default)]
     pub advertised_on: Option<Spanned<String>>,
+    /// That a member reported the cluster founded -- `true`, written by the
+    /// operator's console from the report (the coordinator's decision 2 of
+    /// 2026-12-30 on madeonce; acts-r8's corollary 3): from then on no
+    /// version names a founder, and every member only joins. Absent, the
+    /// build does not know, and says so: the first member founds it only
+    /// where its own pool's record says etcd's data were never made.
+    #[serde(default)]
+    pub founded: Option<Spanned<bool>>,
 }
 
 impl registry::Described for SiteCluster {
     const BLOCK: &'static registry::Block = {
-        let (machines, advertised_on) = match None::<&Self> {
+        let (machines, advertised_on, founded) = match None::<&Self> {
             Some(Self {
                 machines,
                 advertised_on,
-            }) => (Some(machines), Some(advertised_on)),
-            None => (None, None),
+                founded,
+            }) => (Some(machines), Some(advertised_on), Some(founded)),
+            None => (None, None, None),
         };
         &registry::Block {
             name: "SiteCluster",
@@ -360,6 +375,21 @@ impl registry::Described for SiteCluster {
                     "The network the members know each other by, where they share several at \
                         fixed addresses.",
                 ),
+                registry::Field::of(
+                    founded,
+                    "founded",
+                    registry::Kind::Fact,
+                    registry::Absence::Assumed(
+                        "not known whether the cluster was founded, which the build says: the \
+                            first member named founds it only where its own pool's record says \
+                            etcd's data were never made -- a member whose disk was replaced \
+                            would found it anew, until a member's report of the founding is \
+                            written here",
+                    ),
+                    "`true` once a member reported the cluster founded, as the operator's \
+                        console writes it from the report: no version names a founder from \
+                        then on, and every member only joins.",
+                ),
             ],
         }
     };
@@ -385,8 +415,10 @@ pub struct Cluster {
     /// network every member shares at a fixed address.
     pub network_written: bool,
     /// Every member, in the order the block names them: the first the
-    /// founder.
+    /// founder, until the cluster is reported founded.
     pub members: Vec<Member>,
+    /// Whether a member reported the cluster founded ([`SiteCluster::founded`]).
+    pub founded: bool,
     /// This machine's address on the network, without the prefix length.
     pub address: String,
     /// Where the block is in the project file: what everything of the
@@ -418,12 +450,16 @@ impl Cluster {
         crate::workload::projection::VaultEntry::each(&self.generations)
     }
 
-    /// The founder's name: the first member the block names.
+    /// The founder's name: the first member the block names -- none once
+    /// a member reported the cluster founded, when every member only joins
+    /// (acts-r8's corollary 3: a founder whose disk was replaced would
+    /// found anew).
     #[must_use]
-    pub fn founder(&self) -> &str {
-        self.members
-            .first()
-            .map_or("", |member| member.name.as_str())
+    pub fn founder(&self) -> Option<&str> {
+        if self.founded {
+            return None;
+        }
+        self.members.first().map(|member| member.name.as_str())
     }
 
     /// Every member but `machine`, in the block's order.
@@ -462,6 +498,7 @@ pub(super) fn provisional(project: &Project, entry: &Entry) -> Option<Cluster> {
                 address: String::new(),
             })
             .collect(),
+        founded: reported(block),
         address: String::new(),
         entered: at(block),
         objects: String::new(),
@@ -588,8 +625,38 @@ pub(super) fn check(project: &Project, path: &str) -> Result<(), Error> {
             at_its_site(project, path, &site.name.value, named, entry)?;
         }
         voters(path, block)?;
+        reported_true(path, block)?;
     }
     Ok(())
+}
+
+/// Whether a member reported `block`'s cluster founded.
+fn reported(block: &Spanned<SiteCluster>) -> bool {
+    block
+        .value
+        .founded
+        .as_ref()
+        .is_some_and(|founded| founded.value)
+}
+
+/// `founded` written `true` alone: a report says the cluster was founded,
+/// and nothing says it was not -- its absence is "not known".
+fn reported_true(path: &str, block: &Spanned<SiteCluster>) -> Result<(), Error> {
+    match &block.value.founded {
+        Some(founded) if !founded.value => Err(refused(
+            path,
+            at(founded),
+            "sites.cluster.founded",
+            (
+                "a cluster said not founded",
+                "`true`, as the operator's console writes it from a member's report, or nothing",
+            ),
+            "false".to_owned(),
+            "no member reports a cluster not founded: whether it was is not known until one \
+             reports it founded. Take `founded` out",
+        )),
+        _ => Ok(()),
+    }
 }
 
 /// A member is one machine: a class's devices are many, which a voter of
@@ -765,6 +832,7 @@ pub(super) fn clustered(
                 network: network.clone(),
                 network_written: written,
                 members: addresses.clone(),
+                founded: reported(block),
                 address: own.address.clone(),
                 entered: at(block),
                 objects: objects.clone(),

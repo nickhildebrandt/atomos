@@ -733,7 +733,7 @@ OOMScoreAdjust=-999
 StandardError=journal+console
 # By its stream (decision 0256): what it says reaches the console as well, which only the stream reaches.
 UnsetEnvironment=JOURNAL_STREAM
-ExecStart=/usr/lib/atomos/atomos-pools early-key data aes-256-gcm data/atomos-journal data/atomos-timesync data/atomos-timers data/atomos-keyring data/atomos-k3s
+ExecStart=/usr/lib/atomos/atomos-pools early-key data aes-256-gcm data/atomos-journal data/atomos-timesync data/atomos-timers data/atomos-keyring data/atomos-k3s data/atomos-k3s#etcd
 Restart=no
 KillSignal=SIGKILL
 # As root (§12b): this unit makes pools and datasets, whose root directories ZFS gives to the user that makes them: they are root's, never a user's of the moment, whose uid the next service is given.
@@ -1498,6 +1498,7 @@ enable run-atomos\x2dingress-bpf.mount
 enable atomos-time-retain-journal.timer
 
 # The units the k3s module runs:
+enable atomos-cluster-founding.socket
 enable k3s.service
 
 # The units the keyboard module runs:

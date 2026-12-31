@@ -245,6 +245,19 @@ pub enum Error {
         /// The file.
         path: PathBuf,
     },
+    /// The file is not there, and its key is: the store was written with
+    /// its key at the person's first start, so it is lost -- never taken
+    /// for a first and made again, empty (the owner's D-20261225-0413-3).
+    #[error(
+        "{} is not there, and the key it was sealed under is: what the person kept in it is \
+         lost, or was taken away. No store is made again, empty: the provider serves nothing \
+         until the store is put back from the person's backups",
+        path.display()
+    )]
+    Lost {
+        /// The file.
+        path: PathBuf,
+    },
     /// The file could not be read or written.
     #[error("{} could not be {doing}", path.display())]
     File {
@@ -507,19 +520,20 @@ impl Store {
         }
     }
 
-    /// The store kept in `directory`, opened under `key`: a person's first
-    /// where there is none yet, made `now`.
+    /// The store kept in `directory`, opened under `key` -- the key that
+    /// is there: a store is written with its key at the person's first
+    /// start ([`keep_first`]), so one that is not there is lost.
     ///
     /// # Errors
     ///
-    /// [`Error`]: a file that cannot be read, is not a store's, does not
-    /// open under `key` or does not read.
-    pub fn open(directory: &Path, key: &Key, now: u64) -> Result<Self, Error> {
+    /// [`Error`]: a file that is not there ([`Error::Lost`]), cannot be
+    /// read, is not a store's, does not open under `key` or does not read.
+    pub fn open(directory: &Path, key: &Key) -> Result<Self, Error> {
         let path = directory.join(FILE);
         let file = match std::fs::read(&path) {
             Ok(file) => file,
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-                return Ok(Self::first(now));
+                return Err(Error::Lost { path });
             }
             Err(source) => {
                 return Err(Error::File {
@@ -563,6 +577,39 @@ pub fn keep(bytes: &[u8], directory: &Path, key: &Key) -> Result<(), Error> {
         path,
         source,
     })
+}
+
+/// A person's first store, `bytes` ([`Store::bytes`] of [`Store::first`]),
+/// written in `directory` sealed under `key` -- the key made with it,
+/// before that key is linked in its place (`crate::unlock::kept`) -- whole
+/// and on the disk before this returns, and never over a store that is
+/// there: whether it was written, `false` where another start's store took
+/// the place first.
+///
+/// # Errors
+///
+/// [`Error::Unsealed`] where the seal failed, [`Error::File`] where the
+/// file could not be written.
+pub fn keep_first(bytes: &[u8], directory: &Path, key: &Key) -> Result<bool, Error> {
+    let sealed = seal::seal(key, bytes, MAGIC).map_err(Error::Unsealed)?;
+    let path = directory.join(FILE);
+    match replace(
+        &path,
+        Attributes::mode(0o600),
+        Existing::Refused,
+        |mut file| {
+            file.write_all(MAGIC)?;
+            file.write_all(&sealed)
+        },
+    ) {
+        Ok(()) => Ok(true),
+        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => Ok(false),
+        Err(source) => Err(Error::File {
+            doing: "written",
+            path,
+            source,
+        }),
+    }
 }
 
 /// `directory` made where it is not, the person's alone.
@@ -776,7 +823,7 @@ mod tests {
 
     use super::{
         APP_SECRET, Collection, Error, FILE, Item, LONGEST_NAME, LONGEST_SEALED, MAGIC, Sealed,
-        Store, app_id, directory, keep, path_name,
+        Store, app_id, directory, keep, keep_first, path_name,
     };
 
     fn key(byte: u8) -> Key {
@@ -1111,22 +1158,27 @@ mod tests {
         let dir = tempfile::tempdir().expect("a directory");
         let place = dir.path().join("secrets");
         directory(&place).expect("made");
-        // Nothing kept yet: a person's first.
-        let first = Store::open(&place, &key(1), 42).expect("opened");
-        assert!(same(&first, &Store::first(42)));
+        // Nothing kept, and its key there: lost, never a first made again.
+        let said = Store::open(&place, &key(1)).expect_err("lost").to_string();
+        assert!(
+            said.contains("secrets is not there, and the key it was sealed under is"),
+            "{said}"
+        );
+        // A first store written once, never over one there.
+        assert!(keep_first(&Store::first(42).bytes(), &place, &key(1)).expect("written"));
+        assert!(!keep_first(&Store::first(43).bytes(), &place, &key(2)).expect("refused"));
+        assert!(same(
+            &Store::open(&place, &key(1)).expect("opened"),
+            &Store::first(42)
+        ));
         let store = full();
         keep(&store.bytes(), &place, &key(1)).expect("kept");
         let file = std::fs::read(place.join(FILE)).expect("read");
         assert!(file.starts_with(MAGIC));
         // The secret is nowhere in the file as it is.
         assert!(!file.windows(10).any(|window| window == b"a password"));
-        assert!(same(
-            &Store::open(&place, &key(1), 0).expect("opened"),
-            &store
-        ));
-        let said = Store::open(&place, &key(2), 0)
-            .expect_err("shut")
-            .to_string();
+        assert!(same(&Store::open(&place, &key(1)).expect("opened"), &store));
+        let said = Store::open(&place, &key(2)).expect_err("shut").to_string();
         assert!(
             said.ends_with(
                 "did not open under the session's key: another key sealed it, or it was changed"
@@ -1141,7 +1193,7 @@ mod tests {
             .collect();
         assert_eq!(names, ["secrets"]);
         std::fs::write(place.join(FILE), b"something else").expect("written");
-        let said = Store::open(&place, &key(1), 0)
+        let said = Store::open(&place, &key(1))
             .expect_err("foreign")
             .to_string();
         assert!(
@@ -1155,12 +1207,19 @@ mod tests {
         let dir = tempfile::tempdir().expect("a directory");
         // A directory where the file would be.
         std::fs::create_dir(dir.path().join(FILE)).expect("made");
-        let said = Store::open(dir.path(), &key(1), 0)
+        let said = Store::open(dir.path(), &key(1))
             .expect_err("unread")
             .to_string();
         assert!(said.ends_with("secrets could not be read"), "{said}");
         let missing = dir.path().join("missing");
         let said = keep(&full().bytes(), &missing, &key(1))
+            .expect_err("unwritten")
+            .to_string();
+        assert!(
+            said.ends_with("missing/secrets could not be written"),
+            "{said}"
+        );
+        let said = keep_first(&Store::first(0).bytes(), &missing, &key(1))
             .expect_err("unwritten")
             .to_string();
         assert!(
@@ -1244,7 +1303,7 @@ mod tests {
         store.collections.insert("login".to_owned(), login);
         let dir = tempfile::tempdir().expect("a directory");
         keep(&store.bytes(), dir.path(), &key).expect("kept");
-        let mut opened = Store::open(dir.path(), &key, 0).expect("opened");
+        let mut opened = Store::open(dir.path(), &key).expect("opened");
         assert_eq!(opened.items(), super::MOST_ITEMS);
         for item in opened
             .collections
@@ -1259,7 +1318,7 @@ mod tests {
         }
         keep(&opened.bytes(), dir.path(), &key).expect("kept again");
         assert!(same(
-            &Store::open(dir.path(), &key, 0).expect("opened again"),
+            &Store::open(dir.path(), &key).expect("opened again"),
             &opened
         ));
     }

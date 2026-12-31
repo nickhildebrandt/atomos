@@ -53,7 +53,7 @@ fn the_program_asked_anything_else_says_how_it_is_run() {
             String::from_utf8_lossy(&out.stderr),
             "usage: atomos-node ship-journal | ship-metrics | observe-isolation | \
              observe-overlap | cluster-authorities | cluster-join \
-             founder|member <address>... | cluster-pods <range> <seconds>\n"
+             founder|member <address>... | cluster-founded | cluster-pods <range> <seconds>\n"
         );
     }
 }
@@ -85,6 +85,18 @@ fn the_cluster_s_commands_outside_a_member_do_nothing_and_say_why() {
     let said = String::from_utf8_lossy(&out.stderr);
     assert!(
         said.starts_with("<3>atomos-node: the cluster's token, /run/atomos-k3s/token, "),
+        "{said}"
+    );
+    // No pools' act listening where it answers: the record is not told
+    // that etcd is up, k3s's start fails, and that is said.
+    let out = run(&["cluster-founded"]);
+    assert_eq!(out.status.code(), Some(1), "{out:?}");
+    let said = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        said.starts_with(
+            "<3>atomos-node: k3s's etcd is up, and the record of this member's pool was not told \
+             it ("
+        ) && said.ends_with("k3s's start fails, and the next records it\n"),
         "{said}"
     );
     // No subnet flannel wrote, given no time to: nothing laid, and said.

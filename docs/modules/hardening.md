@@ -798,6 +798,17 @@ folded too, its loader's place at a shutdown taken by the one loader's. A test h
 image lays is one the image's configuration enforces, so that its profile
 is loaded: `enforced_on` is written by hand, unit by unit, and the
 observer was once missed by it.
+
+A template joins by its file: on a cluster's member the founding's answers,
+`atomos-cluster-founding@.service` (block madeonce, D-20261225-0413-3),
+an instance for each connection its socket accepts, each under the one
+profile of its name without the `@`, `atomos-cluster-founding`, which the
+one loader loads with the others (`enforced_profile`). Its claim of the
+profile takes the profile away and stops no unit -- an instance lives for
+its connection alone -- and is mended by the one loader alone; its order
+after the loader is asked of an instance systemd loads for the question,
+`atomos-cluster-founding@asked.service`, and broken by a copy of the
+template.
 The image carries the parser where a
 unit is enforced and on every member of a cluster
 (`atomos_config::expectations::parser_on`): the hardening module installs

@@ -719,6 +719,7 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`search-feed-connection-not-served`](#search-feed-connection-not-served) | `atomos-search-feed` | The search feed did not serve its connection |
 | [`secret-service-arguments-refused`](#secret-service-arguments-refused) | `atomos-secret-service` | The Secret Service was started with arguments it does not take |
 | [`secret-service-not-started`](#secret-service-not-started) | `atomos-secret-service` | The person's Secret Service could not start |
+| [`secret-store-lost`](#secret-store-lost) | `atomos-secret-service` | The person's secret store is lost |
 | [`secret-service-serving`](#secret-service-serving) | `atomos-secret-service` | The person's Secret Service serves their secrets |
 | [`secret-service-ended`](#secret-service-ended) | `atomos-secret-service` | The person's Secret Service stopped serving |
 | [`secret-service-connection-not-authenticated`](#secret-service-connection-not-authenticated) | `atomos-secret-service` | A connection to the Secret Service's socket did not authenticate |
@@ -8922,7 +8923,7 @@ Nothing, where the dataset is the one meant. Where it is not, rename it and rest
 
 ### What it says
 
-The record of what the pool was given -- the user property atomos:made of its root dataset -- holds a thing made in one of its datasets planned and not yet made: the device vault, planned by the pool's creation. Its maker, asked to make it, made it, or holds it already -- a start that ended after its making and before its record --, and it is recorded made, so that it is never made again.
+The record of what the pool was given -- the user property atomos:made of its root dataset -- holds a thing made in one of its datasets planned and not yet made: the device vault, planned by the pool's creation, or a cluster member's etcd data, planned with k3s's dataset. Its maker, asked to make it, made it, or holds it already -- a start that ended after its making and before its record --, and it is recorded made, so that it is never made again: a cluster is never founded again on a member that lost its etcd data.
 
 ### What to do
 
@@ -8934,11 +8935,11 @@ Nothing.
 
 ### What it says
 
-The record of what the pool was given holds a thing planned and not yet made -- the device vault --, and its maker, asked to make it, refused: the entry says why. It stays planned, so that the next start asks again; what needs it does not start at this one.
+The record of what the pool was given holds a thing planned and not yet made, and it is not made: the device vault, whose maker, asked to make it, refused; or a cluster member's etcd data, told made where etcd's member directory is not there -- the word is judged by that directory, never taken by itself. The entry says why. It stays planned, so that the next start asks again; what needs it does not start at this one.
 
 ### What to do
 
-Read the maker's own entry of this start, which says why, and mend that.
+Read the maker's own entry of this start, which says why, and mend that; for a cluster member, k3s's unit says whether k3s founded or joined.
 
 ## thing-lost
 
@@ -8946,11 +8947,11 @@ Read the maker's own entry of this start, which says why, and mend that.
 
 ### What it says
 
-The record of what the pool was given holds a thing -- the device vault -- made, or has no entry of it though the pool's creation plans it: its maker was told so, and where its file is not there it is lost, never made again. The maker says the loss itself; where the file is there, nothing changes.
+The record of what the pool was given holds a thing -- the device vault, or a cluster member's etcd data -- made, or has no entry of it though the creation of its dataset plans it: its maker was told so, and where it is not there it is lost, never made again. The keyring says the device vault's loss itself; a member that lost its etcd data joins a member that answers and takes the cluster's data from it, and founds no cluster anew. Where the thing is there, nothing changes.
 
 ### What to do
 
-Read the maker's own entry of this start.
+Read the maker's own entry of this start; for a cluster member, k3s's unit says whether a member answered.
 
 ## thing-maker-not-answered
 
@@ -9623,6 +9624,18 @@ The provider of the person's secrets did not start, and no program of the sessio
 ### What to do
 
 Mend what the entry names -- a full or read-only home, a key or store that is no longer the provider's, another keyring started in the session -- and log in again; the person's service manager starts the provider with the session.
+
+## secret-store-lost
+
+**The person's secret store is lost.** · Said by `atomos-secret-service` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=ffc510f4374341b6ac8b1c02cf111eef`
+
+### What it says
+
+The key the person's secret store is sealed under is there, and the store is not: the store is written with its key at the person's first start, so what the person kept in it -- passwords, keys, tokens -- is lost, or was taken away. No store is made again, empty, in its place: the provider does not start, and no program of the session can keep or read a secret until the store is back.
+
+### What to do
+
+Put the store back from the person's backups, the file secrets beside its key in the provider's directory, and log in again.
 
 ## secret-service-serving
 

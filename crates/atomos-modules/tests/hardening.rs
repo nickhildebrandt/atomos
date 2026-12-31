@@ -619,7 +619,7 @@ fn the_one_loader_is_a_step_of_its_own_where_a_profile_is_enforced() {
             .collect();
         let profiles: Vec<String> = expectations::enforced_on(&config)
             .iter()
-            .map(|unit| unit.trim_end_matches(".service").to_owned())
+            .map(|unit| expectations::enforced_profile(unit).to_owned())
             .collect();
         let wanted = profiles.join(" ");
         assert_eq!(
@@ -652,7 +652,7 @@ fn the_one_loader_is_a_step_of_its_own_where_a_profile_is_enforced() {
             );
             let profiles: Vec<String> = expectations::enforced_on(config)
                 .iter()
-                .map(|unit| unit.trim_end_matches(".service").to_owned())
+                .map(|unit| expectations::enforced_profile(unit).to_owned())
                 .collect();
             assert_eq!(
                 planned.step.inputs.get("enforced"),
@@ -746,7 +746,7 @@ fn every_enforced_unit_an_image_lays_is_reached_and_its_profile_loaded() {
                 ),
             );
             for unit in &laid {
-                let profile = format!("/etc/apparmor.d/{}", unit.trim_end_matches(".service"));
+                let profile = format!("/etc/apparmor.d/{}", expectations::enforced_profile(unit));
                 assert!(
                     loader.lines().any(|line| line.starts_with("ExecStart=")
                         && line.split_whitespace().any(|word| word == profile)),

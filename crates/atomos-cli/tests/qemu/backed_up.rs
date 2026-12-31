@@ -6,7 +6,9 @@
 //! a machine's starts (M10.43): a restore order the next image of `files`
 //! carries, published to it or laid with it on a disk made anew, carried
 //! out against the real hub -- and carried out exactly once where a stop
-//! cut it around its record.
+//! cut it around its record. And what the hub holds made once and kept
+//! (M19.73): the generation before a break kept whole until a person lets
+//! it age out, and a machine's part of its tree, lost, never made anew.
 
 use std::collections::BTreeSet;
 
@@ -27,6 +29,10 @@ use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::atomos_test::{atomos_test_told, broken_because, held_when_first_told};
 use crate::acceptance::entries;
+use crate::acceptance::hub_held::{
+    holds_the_pull_of_a_machine_whose_tree_its_hub_lost,
+    keeps_an_earlier_generation_whole_until_its_break_is_decided,
+};
 use crate::acceptance::projects::{BACKED_UP, with_its_vault};
 use crate::acceptance::restored::{
     BACKED_UP_WITNESS, CHANGED_WITNESS, Condition, FILES, NEVER_TAKEN, POOL, Site, Stop,
@@ -1131,4 +1137,23 @@ fn a_check_stopped_while_its_snapshot_is_mounted_leaves_no_key_that_stops_the_ne
         "systemctl start {} && rm -rf {CUT}",
         release_unit(POOL)
     ));
+}
+
+#[test]
+fn a_hub_keeps_the_generation_before_a_break_whole_until_a_person_lets_it_age_out() {
+    // Roadmap M19.73, the owner's D-20261225-0413-3 (madeonce, item 2):
+    // `files` loses the chain its backups go on by; the hub pulls a new
+    // generation beside the earlier, its pull ending well and the break's
+    // own unit failing, said; the earlier generation, held, is kept whole
+    // past keeping, and thinned once the hold is released.
+    keeps_an_earlier_generation_whole_until_its_break_is_decided(&workspace());
+}
+
+#[test]
+fn a_hub_whose_tree_of_a_machine_is_lost_holds_its_pull_and_never_makes_it_anew() {
+    // Roadmap M19.73, the owner's D-20261225-0413-3 (madeonce, item 3): the
+    // hub's part of the tree `files` is received below destroyed, the hub
+    // started again: the pull of `files` held, said, the tree never made
+    // anew, the rest of the hub running.
+    holds_the_pull_of_a_machine_whose_tree_its_hub_lost(&workspace());
 }

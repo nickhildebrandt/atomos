@@ -22,7 +22,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use atomos_testkit::run::{Kept, Run};
 use atomos_testkit::timeout::Timeout;
-use atomos_zfs::dataset::Property;
+use atomos_zfs::dataset::{Dataset, Property};
 use atomos_zfs::pool::{BUSY_WHOLE, napped};
 use atomos_zfs::{Error, Zfs};
 use atomos_zfs_model::encryption::Encryption;
@@ -472,6 +472,58 @@ fn made_with_a_reservation(zfs: &Zfs, pool: &str) {
     assert!(!zfs.exists(&roomless).expect("asked"));
 }
 
+/// A history of more than 1 MiB, which libzfs reads 1 MiB at a time,
+/// read whole from `pool`: each record a property of 8000 bytes set on
+/// `opened`, twice over 1 MiB.
+fn read_whole_past_one_read(zfs: &Zfs, pool: &str, opened: &Dataset<'_>) {
+    let filler = "x".repeat(8000);
+    for round in 0..260 {
+        opened
+            .set("atomos:filler", &format!("{round:03}{filler}"))
+            .expect("set");
+    }
+    let history = zfs
+        .pool(pool)
+        .and_then(|made| made.history())
+        .expect("read whole");
+    let sets = history
+        .iter()
+        .filter(|record| matches!(&record.what, Done::Internal { text, .. } if text.starts_with("atomos:filler=")))
+        .count();
+    assert_eq!(sets, 260, "every record read, across the reads of 1 MiB");
+}
+
+/// Makes `apart` apart -- never mounted, written by a receive alone,
+/// each property set locally as it is made, in the one call
+/// (D-20261225-0413-3: a hub's tree made once, with its properties) --
+/// and sees a second making of it refused.
+fn made_apart(zfs: &Zfs, apart: &str) {
+    zfs.make(apart, None, &[Made::Apart]).expect("made apart");
+    let set = Run::new("zfs")
+        .args([
+            "get",
+            "-H",
+            "-o",
+            "property,value,source",
+            "mountpoint,readonly",
+            apart,
+        ])
+        .timeout(Timeout::Scenario)
+        .stderr_to_stdout()
+        .output()
+        .expect("zfs get");
+    assert!(set.status.success(), "{set:?}");
+    assert_eq!(
+        String::from_utf8_lossy(&set.stdout),
+        "mountpoint\tnone\tlocal\nreadonly\ton\tlocal\n"
+    );
+    assert!(
+        told(zfs.make(apart, None, &[Made::Apart]))
+            .starts_with(&format!("making the dataset {apart}: ")),
+        "made once"
+    );
+}
+
 /// Verifies: REQ-ZFS-4, REQ-ZFS-7, REQ-ZFS-11, REQ-ZFS-20. Technique: equivalence partitioning
 /// and boundary values of a dataset's names, keys and properties -- a
 /// user's read back, set, inherited and never set --; a
@@ -493,6 +545,7 @@ fn datasets_are_made_keyed_and_set_and_each_refusal_is_said_by_zfs_s_reason() {
     zfs.make(&plain, None, &[]).expect("made");
     assert!(zfs.exists(&plain).expect("asked"));
     assert!(!zfs.exists(&keyed).expect("asked"));
+    made_apart(&zfs, &format!("{pool}/apart"));
     // A key one byte short is refused before the kernel sees it, by
     // making and by loading.
     let short = &key[..31];
@@ -569,23 +622,7 @@ fn datasets_are_made_keyed_and_set_and_each_refusal_is_said_by_zfs_s_reason() {
         below.user_property("atomos:kept").expect("read").as_deref(),
         Some("yes")
     );
-    // A history of more than 1 MiB, which libzfs reads 1 MiB at a time:
-    // each record a property of 8000 bytes set, twice over 1 MiB.
-    let filler = "x".repeat(8000);
-    for round in 0..260 {
-        opened
-            .set("atomos:filler", &format!("{round:03}{filler}"))
-            .expect("set");
-    }
-    let history = zfs
-        .pool(&pool)
-        .and_then(|made| made.history())
-        .expect("read whole");
-    let sets = history
-        .iter()
-        .filter(|record| matches!(&record.what, Done::Internal { text, .. } if text.starts_with("atomos:filler=")))
-        .count();
-    assert_eq!(sets, 260, "every record read, across the reads of 1 MiB");
+    read_whole_past_one_read(&zfs, &pool, &opened);
 }
 
 /// The variable a search without the right to override a node's mode is
