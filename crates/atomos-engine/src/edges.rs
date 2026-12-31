@@ -47,9 +47,31 @@ use crate::units::reader::{a_drop_in, a_unit, unit_of, unit_starts};
 
 pub use crate::registries::Refused;
 
-/// A script's interpreter line as the kernel reads it (`binfmt_script`):
-/// after `#!` and any blanks, the interpreter up to the next blank, and the
-/// rest of the line, its blanks at both ends taken off, as one argument.
+/// The two characters an interpreter script starts with (execve(2),
+/// "Interpreter scripts").
+const MARK: &[u8] = b"#!";
+
+/// How much of the text past `#!` the kernel reads for the interpreter
+/// line, in bytes, the bytes beyond ignored. execve(2), "Interpreter
+/// scripts" of its notes, names 255 characters since Linux 5.1; the kernel
+/// reads 253 bytes past `#!`, held to its answers
+/// (tests/golden/interpreter-lines/linux.txt).
+const LIMIT: usize = 253;
+
+/// The white space of an interpreter line: a space and a tab. It ends the
+/// interpreter's name, and stands between the name and its argument
+/// (execve(2), "Interpreter scripts"; a vertical tab, a form feed and a
+/// carriage return are none, held to the kernel's answers).
+const BLANKS: &[u8] = b" \t";
+
+/// The byte that ends the line where it stands, as it ends a string of C:
+/// nothing past it on the line is read (held to the kernel's answers).
+const NUL: u8 = 0;
+
+/// The interpreter line a script starts with, `#!interpreter
+/// [optional-arg]`, as Linux reads it when the script is run: the
+/// interpreter, and what follows it on the line as one argument (execve(2),
+/// "Interpreter scripts").
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Shebang {
     /// The interpreter, as the line names it.
@@ -59,53 +81,59 @@ pub(crate) struct Shebang {
     pub(crate) argument: Option<String>,
 }
 
-/// The longest interpreter line the kernel reads (`BINPRM_BUF_SIZE`): an
-/// interpreter's name that does not end within it is refused.
-const LINE: usize = 256;
-
 impl Shebang {
-    /// The interpreter line of `contents`, read from its first
-    /// [`LINE`] bytes as the kernel reads it: none for a file that does
-    /// not begin with `#!`, for one that names no interpreter, and for one
-    /// whose interpreter's name runs past them, which the kernel refuses
-    /// rather than cut.
+    /// The interpreter line `contents` starts with, as Linux reads it to
+    /// run the file as an interpreter script (execve(2), "Interpreter
+    /// scripts", in its description and in its notes, held to the kernel's
+    /// answers, tests/golden/interpreter-lines/linux.txt). Of the text past
+    /// `#!` the first `LIMIT` bytes are read and no more. The line ends at
+    /// its first newline within them, else at the limit -- each dropping
+    /// the blanks it ends with -- else where the file ends, its blanks
+    /// kept; a NUL ends it where it stands. The interpreter is its first
+    /// word, past any blanks; a name that goes on past the limit is
+    /// refused, not cut. The argument is the rest of the line past the
+    /// blanks that follow the name, blanks within it kept, one argument
+    /// however many words it holds: none where nothing follows the name
+    /// (the blanks a newline or the limit drops being nothing) or a NUL
+    /// ends the name; empty where only blanks follow it, or a NUL follows
+    /// them. None where the file does not start with `#!` or the line
+    /// names no interpreter. Text that is no UTF-8 is read lossily.
     pub(crate) fn of(contents: &[u8]) -> Option<Self> {
-        let mut buffer = [0u8; LINE];
-        let read = contents.len().min(LINE);
-        buffer[..read].copy_from_slice(&contents[..read]);
-        if !buffer.starts_with(b"#!") {
+        let text = contents.strip_prefix(MARK)?;
+        let read = text.get(..LIMIT).unwrap_or(text);
+        let line = match read.iter().position(|byte| *byte == b'\n') {
+            Some(newline) => before_blanks(read.split_at(newline).0),
+            None if read.len() == LIMIT => before_blanks(read),
+            None => read,
+        };
+        let named = past_blanks(line);
+        let length = named
+            .iter()
+            .position(|byte| BLANKS.contains(byte) || *byte == NUL)
+            .unwrap_or(named.len());
+        let (interpreter, rest) = named.split_at(length);
+        // The byte of the file past the name: within the line what ended
+        // it; past the limit a byte of the name, which the kernel refuses.
+        let next = text.get(line.len() - named.len() + length);
+        if interpreter.is_empty()
+            || next.is_some_and(|byte| !BLANKS.contains(byte) && ![b'\n', NUL].contains(byte))
+        {
             return None;
         }
-        let blank = |byte: u8| byte == b' ' || byte == b'\t';
-        let ends = |byte: u8| blank(byte) || byte == 0;
-        let last = LINE - 1;
-        let mut end = if let Some(newline) = buffer.iter().position(|byte| *byte == b'\n') {
-            newline
-        } else {
-            let name = (2..last).find(|at| !blank(buffer[*at]))?;
-            (name..=last).find(|at| ends(buffer[*at]))?;
-            last
-        };
-        while end > 2 && blank(buffer[end - 1]) {
-            end -= 1;
-        }
-        let name = (2..end).find(|at| !blank(buffer[*at]))?;
-        let separator = (name..end).find(|at| ends(buffer[*at]));
-        let interpreter = String::from_utf8_lossy(&buffer[name..separator.unwrap_or(end)]);
-        let argument = separator
-            .filter(|at| buffer[*at] != 0)
-            .and_then(|at| (at..end).find(|from| !blank(buffer[*from])))
-            .map(|from| {
-                let bytes = &buffer[from..end];
-                let cut = bytes
+        let argument = match rest.first() {
+            None | Some(&NUL) => None,
+            Some(_) => {
+                let rest = past_blanks(rest);
+                let end = rest
                     .iter()
-                    .position(|byte| *byte == 0)
-                    .unwrap_or(bytes.len());
-                String::from_utf8_lossy(&bytes[..cut]).into_owned()
-            });
+                    .position(|byte| *byte == NUL)
+                    .unwrap_or(rest.len());
+                Some(rest.split_at(end).0)
+            }
+        };
         Some(Self {
-            interpreter: interpreter.into_owned(),
-            argument,
+            interpreter: String::from_utf8_lossy(interpreter).into_owned(),
+            argument: argument.map(|argument| String::from_utf8_lossy(argument).into_owned()),
         })
     }
 
@@ -183,6 +211,24 @@ impl Shebang {
         operands.next_if_eq(&"-");
         operands.find(|word| !word.contains('='))
     }
+}
+
+/// `text` past the blanks it starts with.
+fn past_blanks(text: &[u8]) -> &[u8] {
+    let start = text
+        .iter()
+        .position(|byte| !BLANKS.contains(byte))
+        .unwrap_or(text.len());
+    text.split_at(start).1
+}
+
+/// `text` without the blanks it ends with.
+fn before_blanks(text: &[u8]) -> &[u8] {
+    let end = text
+        .iter()
+        .rposition(|byte| !BLANKS.contains(byte))
+        .map_or(0, |last| last + 1);
+    text.split_at(end).0
 }
 
 /// What a long option of GNU `env` does with a value.
@@ -864,7 +910,7 @@ mod tests {
     use atomos_objects::TreePath;
     use atomos_testkit::elf::Builder as Object;
 
-    use super::{Drawing, Owner, Shebang, Undrawn, draw, started};
+    use super::{BLANKS, Drawing, LIMIT, MARK, NUL, Owner, Shebang, Undrawn, draw, started};
 
     /// Verifies: REQ-IMAGE-335. Technique: fault-injection. Oracle: specification.
     /// A load no metadata declares whose file the libraries' directory makes
@@ -893,73 +939,420 @@ mod tests {
         );
     }
 
-    /// The line `text` read as the kernel reads it, as its interpreter and
-    /// argument.
-    fn read(text: &[u8]) -> Option<(String, Option<String>)> {
-        Shebang::of(text).map(|shebang| (shebang.interpreter, shebang.argument))
-    }
-
-    fn said(interpreter: &str, argument: Option<&str>) -> (String, Option<String>) {
-        (interpreter.to_owned(), argument.map(str::to_owned))
-    }
-
-    /// Verifies: REQ-IMAGE-6. Technique: partition. Oracle: specification.
-    /// A script's interpreter is read as the kernel reads it (0064 point 7):
-    /// the interpreter up to a blank, the rest of the line one argument, blanks
-    /// at its ends taken off; no interpreter where the line names none. Held
-    /// to: Linux's `fs/binfmt_script.c`.
-    #[test]
-    fn a_script_s_interpreter_and_its_one_argument_are_read_as_the_kernel_reads_them() {
-        assert_eq!(read(b"#!/bin/sh\necho"), Some(said("/bin/sh", None)));
-        assert_eq!(
-            read(b"#! \t/usr/bin/perl -w -T \t\nprint"),
-            Some(said("/usr/bin/perl", Some("-w -T")))
-        );
-        assert_eq!(
-            read(b"#!/usr/bin/env python3"),
-            Some(said("/usr/bin/env", Some("python3")))
-        );
-        // A NUL ends the interpreter's name and leaves no argument.
-        assert_eq!(read(b"#!/bin/sh\0 -e\n"), Some(said("/bin/sh", None)));
-        // And an argument at its NUL.
-        assert_eq!(
-            read(b"#!/bin/sh -e\0x\n"),
-            Some(said("/bin/sh", Some("-e")))
-        );
-        for none in [&b"#!\n"[..], b"#!  \t\n", b"#", b"echo", b""] {
-            assert_eq!(read(none), None, "{none:?}");
+    /// The line that names `interpreter` and `argument`.
+    fn read_as(interpreter: &str, argument: Option<&str>) -> Shebang {
+        Shebang {
+            interpreter: interpreter.to_owned(),
+            argument: argument.map(str::to_owned),
         }
     }
 
-    /// Verifies: REQ-IMAGE-6. Technique: boundary. Oracle: specification.
-    /// The kernel reads 256 bytes of the line: an argument is cut there, and an
-    /// interpreter's name that does not end within them is refused rather than
-    /// cut. Held to: Linux's `BINPRM_BUF_SIZE` and `binfmt_script.c`.
+    /// Verifies: REQ-IMAGE-6. Technique: partition. Oracle: specification.
+    /// A script's first line, `#!interpreter [optional-arg]`, names the
+    /// interpreter alone or with one argument, and the whole rest of the
+    /// line is that one argument, white space and all; the lines after it
+    /// are no part of it. Held to: execve(2), "Interpreter scripts", and
+    /// its notes of that name.
     #[test]
-    fn a_line_longer_than_the_kernel_reads_cuts_its_argument_and_refuses_a_cut_name() {
-        let long = |name: usize, argument: usize| {
-            let mut line = b"#!/".to_vec();
-            line.extend(std::iter::repeat_n(b'i', name));
-            line.push(b' ');
-            line.extend(std::iter::repeat_n(b'a', argument));
-            line.push(b'\n');
-            line
+    fn the_line_names_the_interpreter_alone_or_with_the_rest_as_one_argument() {
+        for (contents, interpreter, argument) in [
+            (&b"#!/bin/sh"[..], "/bin/sh", None),
+            (b"#!/bin/sh\necho -e x\n", "/bin/sh", None),
+            (b"#!sh\n", "sh", None),
+            (b"#!./myecho script-arg\n", "./myecho", Some("script-arg")),
+            (
+                b"#!/usr/bin/awk -f\nBEGIN { }\n",
+                "/usr/bin/awk",
+                Some("-f"),
+            ),
+            (
+                b"#!/usr/bin/env python3 -X dev\n",
+                "/usr/bin/env",
+                Some("python3 -X dev"),
+            ),
+            // Bytes that are no UTF-8 are read lossily.
+            (
+                b"#!/opt/\xff/run \xfe\n",
+                "/opt/\u{fffd}/run",
+                Some("\u{fffd}"),
+            ),
+        ] {
+            assert_eq!(
+                Shebang::of(contents),
+                Some(read_as(interpreter, argument)),
+                "{contents:?}"
+            );
+        }
+    }
+
+    /// Verifies: REQ-IMAGE-6. Technique: partition. Oracle: specification.
+    /// Blanks, a space or a tab, end the interpreter's name and part it from
+    /// its argument: those before the name and before a newline are part of
+    /// neither, those within the argument are kept, and blanks alone after
+    /// the name, before a newline, are no argument. Held to: execve(2),
+    /// "Interpreter scripts", and its notes of that name; where the file
+    /// ends on the line, the kernel's answers (its blanks kept, blanks
+    /// alone after the name an empty argument).
+    #[test]
+    fn blanks_end_the_interpreter_and_the_argument_keeps_those_within() {
+        for (contents, interpreter, argument) in [
+            (&b"#! /bin/sh\n"[..], "/bin/sh", None),
+            (b"#!\t /bin/sh -e\n", "/bin/sh", Some("-e")),
+            (b"#!/bin/sh \t\n", "/bin/sh", None),
+            (b"#!/bin/sh \t", "/bin/sh", Some("")),
+            (b"#!/bin/sh\t-e\n", "/bin/sh", Some("-e")),
+            (b"#!/bin/sh   -e  \t\n", "/bin/sh", Some("-e")),
+            (b"#!/bin/sh   -e  \t", "/bin/sh", Some("-e  \t")),
+            (
+                b"#!/usr/bin/env  -S  perl \t -w \n",
+                "/usr/bin/env",
+                Some("-S  perl \t -w"),
+            ),
+        ] {
+            assert_eq!(
+                Shebang::of(contents),
+                Some(read_as(interpreter, argument)),
+                "{contents:?}"
+            );
+        }
+    }
+
+    /// Verifies: REQ-IMAGE-6. Technique: boundary. Oracle: reference (the
+    /// kernel's answers, tests/golden/interpreter-lines/linux.txt; execve(2)'s
+    /// notes name 255 characters). The kernel reads 253 bytes of the text
+    /// past `#!` and ignores the rest: an argument that goes on past the
+    /// limit is cut there and loses the blanks it then ends with, one that
+    /// starts past it is none, and a name that goes on past it, after
+    /// blanks or not, is refused whole.
+    #[test]
+    fn the_line_is_read_to_its_limit_and_a_name_going_past_it_is_refused() {
+        assert_eq!(LIMIT, 253);
+        let of = |text: String| Shebang::of(format!("#!{text}\nexit\n").as_bytes());
+        // A name that ends at the limit runs, followed by a newline or a
+        // blank; one that goes past it is refused.
+        let name = |length: usize| format!("/{}", "x".repeat(length - 1));
+        assert_eq!(of(name(LIMIT)), Some(read_as(&name(LIMIT), None)));
+        assert_eq!(
+            of(format!("{} -e", name(LIMIT))),
+            Some(read_as(&name(LIMIT), None))
+        );
+        assert_eq!(of(name(LIMIT + 1)), None);
+        assert_eq!(of(format!(" {}", name(LIMIT))), None);
+        // An argument up to the limit is whole, a longer one cut there,
+        // with a newline past the limit or none.
+        let argument = |length: usize| "y".repeat(length - "/bin/sh ".len());
+        for length in [LIMIT, LIMIT + 1] {
+            assert_eq!(
+                of(format!("/bin/sh {}", argument(length))),
+                Some(read_as("/bin/sh", Some(&argument(LIMIT))))
+            );
+        }
+        assert_eq!(
+            Shebang::of(format!("#!/bin/sh {}", argument(LIMIT + 1)).as_bytes()),
+            Some(read_as("/bin/sh", Some(&argument(LIMIT))))
+        );
+        // Cut after a blank, it loses the blank.
+        assert_eq!(
+            of(format!("/bin/sh {}  z", argument(LIMIT - 1))),
+            Some(read_as("/bin/sh", Some(&argument(LIMIT - 1))))
+        );
+        // An argument or a name that starts past the limit is none.
+        let blanks = " ".repeat(LIMIT - "/bin/sh".len());
+        assert_eq!(
+            of(format!("/bin/sh{blanks}-e")),
+            Some(read_as("/bin/sh", None))
+        );
+        assert_eq!(of(format!("{}/bin/sh", " ".repeat(LIMIT))), None);
+    }
+
+    /// Verifies: REQ-IMAGE-6. Technique: partition. Oracle: specification.
+    /// A file the kernel runs as no interpreter script is read as none: one
+    /// that does not start with `#!` (empty, a comment, `#!` further on, a
+    /// program) and one whose first line names no interpreter (empty, blanks
+    /// alone, the interpreter on the next line). Held to: execve(2),
+    /// "Interpreter scripts" (the first line is `#!interpreter
+    /// [optional-arg]`).
+    #[test]
+    fn a_file_whose_first_line_names_no_interpreter_is_no_script() {
+        for contents in [
+            &b""[..],
+            b"#",
+            b"# !/bin/sh\n",
+            b" #!/bin/sh\n",
+            b"\n#!/bin/sh\n",
+            b"echo #!/bin/sh\n",
+            b"\x7fELF\x02\x01\x01",
+            b"#!",
+            b"#!\n/bin/sh\n",
+            b"#! \t \n/bin/sh\n",
+        ] {
+            assert_eq!(Shebang::of(contents), None, "{contents:?}");
+        }
+    }
+
+    /// What the kernel did with the files of its golden
+    /// (`tests/golden/interpreter-lines/linux.txt`, made by the test target
+    /// `interpreter_lines`, whose header says how its lines are written).
+    const KERNEL_S_ANSWERS: &str = include_str!("../tests/golden/interpreter-lines/linux.txt");
+
+    /// A case of the kernel's answers: its name, the bytes of its file, and
+    /// what the kernel ran, its strings read lossily, or none where it
+    /// refused the file.
+    #[derive(Debug, PartialEq, Eq)]
+    struct Answered {
+        name: String,
+        bytes: Vec<u8>,
+        ran: Option<Shebang>,
+    }
+
+    /// One line of the kernel's answers, `<case> line <bytes> -> run
+    /// <interpreter> [arg <argument>]` or `<case> line <bytes> -> refused
+    /// <error>`, or why it is none.
+    fn answered(line: &str) -> Result<Answered, String> {
+        let (name, rest) = line.split_once(" line ").ok_or("no \" line \"")?;
+        let (bytes, answer) = rest.split_once(" -> ").ok_or("no \" -> \"")?;
+        let lossy = |field: &str| {
+            unescaped(field).map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
         };
-        // The argument cut at the 255th byte.
-        let cut = Shebang::of(&long(10, 400)).expect("read");
-        assert_eq!(cut.argument.map(|argument| argument.len()), Some(255 - 14));
-        // A name that ends before the 256th byte, and one that does not end.
-        assert!(Shebang::of(&long(250, 0)).is_some());
-        assert_eq!(Shebang::of(&long(260, 0)), None);
-        // A name the 256th byte ends, a blank, is read whole and without an
-        // argument; one that byte continues is refused.
-        let last = Shebang::of(&long(252, 400)).expect("read");
-        assert_eq!((last.interpreter.len(), last.argument), (253, None));
-        assert_eq!(Shebang::of(&long(253, 400)), None);
-        // Blanks alone past the marker, without a newline.
-        let mut blanks = b"#!".to_vec();
-        blanks.extend(std::iter::repeat_n(b' ', 300));
-        assert_eq!(Shebang::of(&blanks), None);
+        let ran = if let Some(name) = answer.strip_prefix("refused ") {
+            if name.is_empty()
+                || !name
+                    .bytes()
+                    .all(|byte| byte.is_ascii_uppercase() || byte.is_ascii_digit())
+            {
+                return Err(format!("no error's name: {name:?}"));
+            }
+            None
+        } else {
+            let run = answer
+                .strip_prefix("run ")
+                .ok_or("neither run nor refused")?;
+            let (interpreter, argument) = match run.split_once(" arg ") {
+                Some((interpreter, argument)) => (interpreter, Some(argument)),
+                None => (run, None),
+            };
+            Some(Shebang {
+                interpreter: lossy(interpreter)?,
+                argument: argument.map(lossy).transpose()?,
+            })
+        };
+        Ok(Answered {
+            name: name.to_owned(),
+            bytes: unescaped(bytes)?,
+            ran,
+        })
+    }
+
+    /// The bytes of a field the golden writes escaped, its runs expanded, or
+    /// why it is none.
+    fn unescaped(field: &str) -> Result<Vec<u8>, String> {
+        let mut bytes = Vec::new();
+        if field == "{}" {
+            return Ok(bytes);
+        }
+        let mut rest = field;
+        while !rest.is_empty() {
+            if let Some(run) = rest.strip_prefix('{') {
+                let (inner, after) = run
+                    .split_once('}')
+                    .ok_or_else(|| format!("a run not closed: {rest:?}"))?;
+                let (byte, count) = inner
+                    .rsplit_once('*')
+                    .ok_or_else(|| format!("a run without its count: {inner:?}"))?;
+                let (byte, left) = escaped_byte(byte)?;
+                let count: usize = left
+                    .is_empty()
+                    .then(|| count.parse().ok())
+                    .flatten()
+                    .ok_or_else(|| format!("no run of one byte: {inner:?}"))?;
+                bytes.extend(std::iter::repeat_n(byte, count));
+                rest = after;
+            } else {
+                let (byte, after) = escaped_byte(rest)?;
+                bytes.push(byte);
+                rest = after;
+            }
+        }
+        Ok(bytes)
+    }
+
+    /// The first byte `text` writes escaped, and the text after it, or why
+    /// there is none.
+    fn escaped_byte(text: &str) -> Result<(u8, &str), String> {
+        if let Some(rest) = text.strip_prefix("\\\\") {
+            return Ok((b'\\', rest));
+        }
+        if let Some(rest) = text.strip_prefix("\\x") {
+            return rest
+                .split_at_checked(2)
+                .and_then(|(digits, rest)| Some((u8::from_str_radix(digits, 16).ok()?, rest)))
+                .ok_or_else(|| format!("no byte in two digits: {text:?}"));
+        }
+        match text.as_bytes().first() {
+            Some(&byte) if (b' '..=b'~').contains(&byte) && !b"\\{>".contains(&byte) => {
+                Ok((byte, &text[1..]))
+            }
+            _ => Err(format!("a byte the golden escapes, unescaped: {text:?}")),
+        }
+    }
+
+    /// Verifies: REQ-IMAGE-6, through the reader of the kernel's answers the
+    /// test below reads. Technique: equivalence partitioning of the golden's
+    /// forms -- a run with and without its argument, a refusal, an empty
+    /// field, a run of one byte, each escape -- and of each way a line fails
+    /// to be one. Oracle: specification (the golden's header).
+    #[test]
+    fn the_kernel_s_answers_are_read_as_their_header_writes_them() {
+        assert_eq!(
+            answered(r"a line #!{ *3}x\x0a\\ -> run x\x09 arg {}"),
+            Ok(Answered {
+                name: "a".to_owned(),
+                bytes: b"#!   x\n\\".to_vec(),
+                ran: Some(read_as("x\t", Some(""))),
+            })
+        );
+        assert_eq!(
+            answered(r"b line {} -> refused ENOEXEC"),
+            Ok(Answered {
+                name: "b".to_owned(),
+                bytes: Vec::new(),
+                ran: None,
+            })
+        );
+        for line in [
+            r"a #!x -> run x",
+            r"a line #!x run x",
+            r"a line #!x -> ran x",
+            r"a line #!x -> refused enoexec",
+            r"a line #!x -> refused ",
+            r"a line #!\x0 -> run x",
+            r"a line #!\xzz -> run x",
+            r"a line #!{x*3 -> run x",
+            r"a line #!{x3} -> run x",
+            r"a line #!{xy*3} -> run x",
+            r"a line #!{x*} -> run x",
+            r"a line #!x\ -> run x",
+            r"a line #!x -> run x>",
+        ] {
+            assert!(answered(line).is_err(), "{line}");
+        }
+    }
+
+    /// Each line of the kernel's `answers` that is none, or whose case
+    /// [`Shebang::of`] reads otherwise than the kernel ran it, said as the
+    /// test that fails on it says it.
+    fn read_otherwise(answers: &str) -> Vec<String> {
+        let mut otherwise = Vec::new();
+        for (number, line) in answers.lines().enumerate() {
+            if line.starts_with('#') {
+                continue;
+            }
+            let case = match answered(line) {
+                Ok(case) => case,
+                Err(why) => {
+                    otherwise.push(format!(
+                        "line {} of the kernel's answers is none ({why}): {line}",
+                        number + 1
+                    ));
+                    continue;
+                }
+            };
+            let read = Shebang::of(&case.bytes);
+            if read != case.ran {
+                otherwise.push(format!(
+                    "{}: read as {read:?}, the kernel {:?}",
+                    case.name, case.ran
+                ));
+            }
+        }
+        otherwise
+    }
+
+    /// Verifies: REQ-IMAGE-6. Technique: equivalence partitioning, a case
+    /// read as the kernel ran it, one read otherwise and a line that is
+    /// none. Oracle: specification (the golden's header).
+    #[test]
+    fn a_case_read_otherwise_than_the_kernel_ran_it_is_said() {
+        assert_eq!(
+            read_otherwise(
+                "# a comment\n\
+                 same line #!/bin/sh -> run /bin/sh\n\
+                 other line #!/bin/sh -> run /bin/ash\n\
+                 none #!x -> run x\n"
+            ),
+            [
+                format!(
+                    "other: read as {:?}, the kernel {:?}",
+                    Some(read_as("/bin/sh", None)),
+                    Some(read_as("/bin/ash", None))
+                ),
+                "line 4 of the kernel's answers is none (no \" line \"): none #!x -> run x"
+                    .to_owned(),
+            ]
+        );
+    }
+
+    /// Verifies: REQ-IMAGE-6. Technique: equivalence partitioning and
+    /// boundary value analysis. Oracle: reference (the kernel's answers,
+    /// kept in tests/golden/interpreter-lines/linux.txt).
+    #[test]
+    fn every_line_is_read_as_the_kernel_ran_it() {
+        let otherwise = read_otherwise(KERNEL_S_ANSWERS);
+        assert!(
+            otherwise.is_empty(),
+            "{} cases are read otherwise than the kernel ran them:\n{}",
+            otherwise.len(),
+            otherwise.join("\n")
+        );
+    }
+
+    proptest::proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Verifies: REQ-IMAGE-6. Technique: property, over any bytes, with
+        /// and without `#!`, blanks and NULs frequent, half of them ASCII
+        /// alone. Oracle: specification (execve(2), "Interpreter scripts":
+        /// the interpreter is a word of the first line, and the line
+        /// `line()` writes, without a newline, is read as the same within
+        /// the kernel's 253 bytes, an empty argument as the blank it ends
+        /// with).
+        #[test]
+        fn any_file_reads_as_a_word_and_its_line_reads_back_the_same(
+            script in proptest::arbitrary::any::<bool>(),
+            ascii in proptest::arbitrary::any::<bool>(),
+            bytes in proptest::collection::vec(
+                proptest::prop_oneof![
+                    proptest::strategy::Just(b' '),
+                    proptest::strategy::Just(b'\t'),
+                    proptest::strategy::Just(NUL),
+                    proptest::arbitrary::any::<u8>(),
+                    proptest::arbitrary::any::<u8>(),
+                ],
+                0..LIMIT + 64,
+            ),
+        ) {
+            let text: Vec<u8> = bytes
+                .into_iter()
+                .map(|byte| if ascii { byte & 0x7f } else { byte })
+                .collect();
+            let contents = if script { [MARK, &text[..]].concat() } else { text };
+            let Some(shebang) = Shebang::of(&contents) else {
+                return Ok(());
+            };
+            let word = shebang.interpreter.as_bytes();
+            proptest::prop_assert!(!word.is_empty());
+            proptest::prop_assert!(
+                !word.iter().any(|byte| BLANKS.contains(byte) || [b'\n', NUL].contains(byte))
+            );
+            let line = shebang.line();
+            if line.len() <= MARK.len() + LIMIT {
+                proptest::prop_assert_eq!(Shebang::of(line.as_bytes()), Some(shebang));
+            } else {
+                // Only a lossy reading lengthens a line past the limit: a
+                // byte that is no UTF-8 becomes a character of three.
+                let read = &contents[..contents.len().min(MARK.len() + LIMIT)];
+                proptest::prop_assert!(std::str::from_utf8(read).is_err());
+            }
+        }
     }
 
     /// Verifies: REQ-IMAGE-6. Technique: partition. Oracle: specification.
