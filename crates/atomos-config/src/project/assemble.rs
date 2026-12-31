@@ -573,25 +573,28 @@ fn from_the_project(config: &Config) -> Vec<FromTheProject> {
         }
     }
     for exception in &config.cryptographic_exceptions {
-        if let Some(server) = &exception.server {
-            take(
-                at(server),
+        for (location, field) in [
+            (
+                exception.server.as_ref().map(at),
                 "cryptographic_exceptions.server",
-                "cryptographic_exceptions.server",
-            );
-        }
-        if let Some(served) = &exception.served {
-            take(
-                at(served),
+            ),
+            (
+                exception.served.as_ref().map(at),
                 "cryptographic_exceptions.served",
-                "cryptographic_exceptions.served",
-            );
+            ),
+            (
+                exception.protocol.as_ref().map(at),
+                "cryptographic_exceptions.protocol",
+            ),
+            (
+                Some(at(&exception.allows)),
+                "cryptographic_exceptions.allows",
+            ),
+        ] {
+            if let Some(location) = location {
+                take(location, field, field);
+            }
         }
-        take(
-            at(&exception.allows),
-            "cryptographic_exceptions.allows",
-            "cryptographic_exceptions.allows",
-        );
     }
     if let Some(published) = &config.published {
         take(published.at, "administrators", "administrators");

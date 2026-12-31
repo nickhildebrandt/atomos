@@ -48,6 +48,15 @@ fn certified_in_its_project(at: &Path) -> PathBuf {
     configuration
 }
 
+/// The claims of the machine's own client a first image holds: its
+/// uncertified key refused, every host key held to the revocation list, and
+/// its configuration read as written.
+const OWN_CLIENT: [&str; 3] = [
+    "ssh:host_uncertified_refused",
+    "ssh:client_revoking",
+    "ssh:client",
+];
+
 #[test]
 fn a_machine_is_taken_by_its_host_certificate_re_keyed_too_and_refused_foreign_or_revoked() {
     let at = workspace();
@@ -87,9 +96,14 @@ fn a_machine_is_taken_by_its_host_certificate_re_keyed_too_and_refused_foreign_o
         "{}",
         tail(first.transcript())
     );
+    // The machine's own client refuses its uncertified key, and reads
+    // `/etc/ssh/ssh_config` as written (`ssh -G`): every host key held to the
+    // revocation list, the project's machines by the register's lists.
     assert!(
-        claim_held(&first, "ssh:host_uncertified_refused"),
-        "the machine's own client refuses its uncertified key:\n{}",
+        OWN_CLIENT
+            .into_iter()
+            .all(|claim| claim_held(&first, claim)),
+        "the machine's own client:\n{}",
         tail(&first)
     );
 

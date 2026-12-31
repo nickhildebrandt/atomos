@@ -142,14 +142,15 @@ impl Legacy for TrustModule {
     }
 }
 
-/// The step that writes the project's declared exceptions into the
-/// machine's file of them, where it declares any: every machine of the
-/// project applies them all.
+/// The step that writes the project's declared exceptions over TLS into
+/// the machine's file of them, where it declares any: every machine of the
+/// project applies them all. An exception over SSH is the SSH client's
+/// alone (the ssh module's).
 fn excepted(config: &Config) -> Option<Step> {
-    if config.cryptographic_exceptions.is_empty() {
+    let declared = atomos_config::schema::cryptography::declared(&config.cryptographic_exceptions);
+    if declared.is_empty() {
         return None;
     }
-    let declared = atomos_config::schema::cryptography::declared(&config.cryptographic_exceptions);
     Some(
         Step::new(
             ID,

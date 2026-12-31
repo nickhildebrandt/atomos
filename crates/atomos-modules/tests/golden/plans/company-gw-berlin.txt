@@ -23,6 +23,7 @@ hostname	Set hostname: gw-berlin
 ingress	Compile the XDP ingress program and attach it: 1:berlin-office/10=early,dhcp,storm@10.1.0.0 2:berlin-line=early
 journal	Configure the journal: on the pool system, 90 days
 setup	Write atomos Setup's target, its install program's service and what the image declares its installation lays out
+ssh	Write OpenSSH's client configuration whole
 identity	Write OS identification: gw-berlin
 networks	Configure DHCP and DNS for network berlin-office
 storage	Create and import the pools system and mount /var/log/journal, /var/lib/kea, /var/lib/atomos-feeds, /var/lib/systemd/timesync, /var/lib/systemd/timers

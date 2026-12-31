@@ -116,16 +116,24 @@ time:
 # acknowledged, `older-cryptography-excepted`, for its name. Default: none.
 cryptographic_exceptions:
   # The one server the machines ask, by its host name in lower case or,
-  # for a device reached by its address, its IPv4 address: no wildcard, no
+  # for a device reached by its address, its IPv4 address, `https://` or
+  # `ssh://` before it where that says the protocol: no wildcard, no
   # network. One of `server` and `served`. What atomos itself fetches --
   # a build's sources, the public time servers -- needs none, and a
   # resolver a machine asks over TLS can have none: the resolver program
   # asks every resolver at one level, so it is refused.
   - server: s3.storage.example.net
+    # The one protocol it is for: `tls` -- HTTPS here -- or `ssh`, the
+    # machine's own OpenSSH client. Derived from the address's scheme where
+    # it has one (`https://`, `ssh://`); a server's address without one is
+    # refused without it. An exception for a server's HTTPS never opens its
+    # SSH.
+    protocol: tls
     # What it is let in with: `classical_key_agreement`, a key agreed in
-    # X25519, P-384 or P-256 after the post-quantum groups, under TLS 1.3;
-    # or `tls_1_2`, TLS 1.2 as well, for a server that speaks nothing
-    # newer. Required.
+    # X25519, P-384 or P-256 after the post-quantum groups, under TLS 1.3,
+    # and over SSH the classical exchanges, ciphers and MACs after the
+    # register's; or `tls_1_2`, TLS 1.2 as well, for a server over TLS that
+    # speaks nothing newer. Required.
     allows: classical_key_agreement
   # The one name the machines serve, as its visitors ask for it and its
   # certificate is for: `classical_key_agreement` alone, as no server of

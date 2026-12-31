@@ -812,6 +812,15 @@ const HARDENING_FILES: &[(&str, HardeningPlace)] = &[
         },
     ),
     (
+        "/etc/ssh/ssh_config",
+        HardeningPlace {
+            place: "/etc/ssh/ssh_config",
+            read_by: "OpenSSH's client reads it for every account, and it is where atomos \
+                      writes what the client asks every server for, whole",
+            instead: Instead::Field("cryptographic_exceptions"),
+        },
+    ),
+    (
         "/etc/udisks2/mount_options.conf",
         HardeningPlace {
             place: "/etc/udisks2/mount_options.conf",

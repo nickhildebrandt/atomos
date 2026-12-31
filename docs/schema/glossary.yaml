@@ -1376,6 +1376,13 @@ keys:
     source: english
     not: [non_free, unfree, third_party, codecs, firmware]
 
+  - word: protocol
+    sense: In a declared cryptographic exception, the one protocol it is for, `tls` or `ssh`, where the address's scheme does not say it.
+    form: singular
+    shape: value
+    source: english
+    not: [over, scheme, transport, service]
+
   - word: publications
     sense: The brake's limits on versions published for machines, a list of rates per hour or per day, for one administrator or, under `project`, for every administrator together.
     form: plural

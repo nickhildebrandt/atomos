@@ -806,9 +806,10 @@ fn issued(at: &std::path::Path, site: &str) {
 
 /// Verifies: the project's declared cryptographic exceptions are the
 /// machine's file of them, which its clients read back as the project
-/// declared them, and a project that declares none writes no file
-/// (decision 0066 as amended, D-20261227-2253-12). Technique: equivalence
-/// partitions -- none, a server's and a site's. Oracle: the one reader of
+/// declared them -- each by its host, a scheme before it or not -- and a
+/// project that declares none over TLS writes no file (decision 0066 as
+/// amended, D-20261227-2253-12). Technique: equivalence partitions -- none,
+/// a server's and a site's, and one over SSH alone. Oracle: the one reader of
 /// the file, `atomos_cryptography::tls::Exceptions::read`.
 #[test]
 fn the_project_s_exceptions_are_the_machine_s_file_of_them_and_none_is_no_file() {
@@ -823,9 +824,10 @@ fn the_project_s_exceptions_are_the_machine_s_file_of_them_and_none_is_no_file()
     };
     let built = common::built_assembled(common::of_a_project(
         &project(
-            "cryptographic_exceptions:\n  - server: s3.storage.example.net\n    allows: \
-             classical_key_agreement\n  - server: dynupdate.no-ip.com\n    allows: tls_1_2\n  - \
-             served: time.office.example.com\n    allows: classical_key_agreement\n",
+            "cryptographic_exceptions:\n  - server: s3.storage.example.net\n    protocol: tls\n    \
+             allows: classical_key_agreement\n  - server: https://dynupdate.no-ip.com\n    \
+             allows: tls_1_2\n  - served: time.office.example.com\n    allows: \
+             classical_key_agreement\n",
         ),
         "",
     ));
@@ -843,4 +845,13 @@ fn the_project_s_exceptions_are_the_machine_s_file_of_them_and_none_is_no_file()
     );
     let none = common::built_assembled(common::of_a_project(&project(""), ""));
     assert_eq!(none.writers_of(&EXCEPTIONS[1..]), [] as [&str; 0]);
+    // An exception over SSH is none of the clients of TLS: no file of them.
+    let over_ssh = common::built_assembled(common::of_a_project(
+        &project(
+            "cryptographic_exceptions:\n  - server: ssh://legacy.example.net\n    allows: \
+             classical_key_agreement\n",
+        ),
+        "",
+    ));
+    assert_eq!(over_ssh.writers_of(&EXCEPTIONS[1..]), [] as [&str; 0]);
 }

@@ -631,6 +631,7 @@ it is one of a closed set, `block` where it holds others.
 | `cryptographic_exceptions` | list | list of block | none: every server the machines ask, and every visitor of a site they serve, is asked as atomos's cryptography says -- SecP384r1MLKEM1024 between atomos's machines, with X25519MLKEM768 towards the outside -- and one that offers less is refused, but for the servers atomos itself fetches from, which it approves without an exception (decision 0066 as amended) |
 | `cryptographic_exceptions.server` | fact | text | none: one of `server` and `served` is written -- without it, the exception is a site's |
 | `cryptographic_exceptions.served` | fact | text | none: one of `server` and `served` is written -- without it, the exception is a server's |
+| `cryptographic_exceptions.protocol` | fact | `tls`, `ssh` | from the address's scheme -- `https://` TLS, `ssh://` SSH -- and a site's TLS; a server's address without a scheme is refused without it |
 | `cryptographic_exceptions.allows` | fact | `classical_key_agreement`, `tls_1_2` | Refused: what the server or site is let in with -- `classical_key_agreement` or `tls_1_2`, a site's never `tls_1_2` |
 | `time` | part | block | choice-not-written: where a machine of the project reaches the internet, its `servers`; nothing elsewhere |
 | `time.servers` | choice | list of text | choice-not-written: where a machine of the project reaches the internet; PTB's, Netnod's and TimeNL's, two each over NTS, are recommended |

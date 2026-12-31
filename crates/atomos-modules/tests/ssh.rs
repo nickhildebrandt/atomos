@@ -7,6 +7,9 @@
 //! behind looks exactly like one that did not.
 
 mod common;
+// The machine's own client, apart by its seam.
+#[path = "ssh/client.rs"]
+mod client;
 
 use std::collections::BTreeMap;
 use std::sync::Mutex;
@@ -171,6 +174,9 @@ const PROJECT: &str = "domain: home.arpa\nnetworks:\n  - name: private\n    rang
 
 const CONFIGURATION: &str = "/etc/ssh/sshd_config";
 
+/// The client's configuration, which the module writes whole.
+const CLIENT_CONFIGURATION: &str = "/etc/ssh/ssh_config";
+
 // --- off unless asked for ----------------------------------------------
 
 #[test]
@@ -190,10 +196,12 @@ fn a_machine_that_did_not_ask_for_ssh_does_not_get_it() {
     let config = common::on(PROJECT, WITHOUT);
     let registry = atomos_modules::registry().expect("it registers");
     let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
-    assert_eq!(
-        plan::steps_of(&plan, atomos_modules::ssh::ID),
-        Vec::<&atomos_engine::plan::Planned>::new()
-    );
+    // The client's configuration alone, which every image has.
+    let said: Vec<&str> = plan::steps_of(&plan, atomos_modules::ssh::ID)
+        .iter()
+        .map(|step| step.step.summary.as_str())
+        .collect();
+    assert_eq!(said, ["Write OpenSSH's client configuration whole"]);
 }
 
 /// Verifies: REQ-SEC-17. Technique: partition. Oracle: specification.
@@ -277,7 +285,10 @@ fn openssh_server_s_units_are_not_noticed_where_the_ssh_module_runs_them() {
         .collect();
     assert_eq!(
         said,
-        ["Close OpenSSH's own server, which nothing starts: an `ssh` block runs it"]
+        [
+            "Close OpenSSH's own server, which nothing starts: an `ssh` block runs it",
+            "Write OpenSSH's client configuration whole"
+        ]
     );
 }
 
@@ -391,9 +402,9 @@ fn the_server_and_its_client_offer_ed25519_alone() {
         &certified(Some(CERTIFICATE), &[REVOKED]),
         &OpensshPackaging::default(),
     );
-    let client = text(&image, "/etc/ssh/ssh_config.d/10-atomos.conf");
+    let client = text(&image, CLIENT_CONFIGURATION);
     assert!(
-        client.ends_with(
+        client.contains(
             "\n    StrictHostKeyChecking yes\n    HostKeyAlgorithms \
              ssh-ed25519-cert-v01@openssh.com,ssh-ed25519\n    CASignatureAlgorithms \
              ssh-ed25519\n    PubkeyAcceptedAlgorithms ssh-ed25519,\
@@ -419,10 +430,12 @@ fn the_machine_s_own_client_asks_a_project_s_machine_for_the_register_s_lists() 
         &certified(Some(CERTIFICATE), &[REVOKED]),
         &OpensshPackaging::default(),
     );
-    let client = text(&image, "/etc/ssh/ssh_config.d/10-atomos.conf");
+    let client = text(&image, CLIENT_CONFIGURATION);
+    // The first `Host` block, to the blank line after it.
     let block = client
         .split_once("\nHost ")
-        .map_or_else(|| panic!("no Host block:\n{client}"), |(_, block)| block);
+        .and_then(|(_, block)| block.split_once("\n\n"))
+        .map_or_else(|| panic!("no Host block:\n{client}"), |(block, _)| block);
     for (keyword, list) in [
         ("KexAlgorithms", SSH.key_exchange),
         ("Ciphers", SSH.ciphers),
@@ -521,7 +534,7 @@ fn sftp_is_sshd_s_own_for_the_accounts_the_block_names() {
     // starts a program through the account's shell as Debian's file had it
     // (`Subsystem sftp /usr/lib/openssh/sftp-server`, run as `<shell> -c`).
     // `sshd_config` is written whole -- the one way to take Debian's line
-    // back, as `Subsystem` is defined once -- OpenSSH's own directory
+    // back, as `Subsystem` is defined once -- `/etc/ssh/sshd_config.d`
     // included first; the SFTP of the accounts named last, as a `Match`
     // block ends at the file's end. The program the package shipped stays:
     // nothing a package ships is deleted (§12a).
@@ -1634,13 +1647,17 @@ fn a_machine_that_starts_keeping_its_key_builds_its_server_again() {
     // given a pool must not be served the server a machine without one was
     // built with, whose agent reads its key from /etc/ssh (§13).
     let registry = atomos_modules::registry().expect("it registers");
+    // The client's step reads nothing of the server's: it is left aside.
     let keys = |source: &str| {
         let config = common::on(PROJECT, source);
         plan::derive(&config, &registry, &Auxiliary::new())
             .expect("a plan")
             .steps
             .into_iter()
-            .filter(|planned| planned.module == atomos_modules::ssh::ID)
+            .filter(|planned| {
+                planned.module == atomos_modules::ssh::ID
+                    && planned.step.summary != "Write OpenSSH's client configuration whole"
+            })
             .map(|planned| planned.key)
             .collect::<Vec<_>>()
     };
@@ -1657,7 +1674,7 @@ fn a_machine_that_starts_keeping_its_key_builds_its_server_again() {
 // --- what sshd itself says (§7) ------------------------------------------
 
 /// The configuration this build writes, `configuration`, its include of
-/// OpenSSH's own directory moved into `directory`: never the directory of
+/// `/etc/ssh/sshd_config.d` moved into `directory`: never the directory of
 /// the machine the test runs on, whose files are not the image's.
 fn included_from(configuration: &str, directory: &std::path::Path) -> String {
     configuration.replace(
@@ -1900,140 +1917,65 @@ fn the_register_s_ssh_lists_are_the_highest_the_image_s_openssh_offers() {
     );
 }
 
-/// Verifies: REQ-SEC-253. Technique: differential. Oracle: specification
-/// (the cryptography register's SSH rows), read by the image's own OpenSSH.
+/// Verifies: REQ-CRYPTO-157, D-20261227-2253-12. Technique: differential.
+/// Oracle: specification (the cryptography register's SSH rows), the
+/// image's own OpenSSH on both ends.
 ///
-/// The machine's own client, as the image's OpenSSH -- Debian's, pinned
-/// (decision 0077) -- reads the file this build writes for it: for a name
-/// of the project's, `ssh -G` reads the register's key exchange, cipher and
-/// MAC, each whole; and a server of that name that offers a classical key
-/// exchange alone, `curve25519-sha256`, is refused before any key is asked
-/// for, in OpenSSH's own words, by what that file says alone.
+/// A server that offers a classical key exchange alone,
+/// `curve25519-sha256`, is refused by the machine's own client before any
+/// key is asked for, in OpenSSH's own words, by a name of the project's or
+/// any other, and agrees it by the name a declared exception names.
 #[test]
 #[ignore = "an oracle: needs the pinned ssh, /usr/sbin/sshd and ssh-keygen, and the mechanism stage runs it"]
 fn the_image_s_openssh_reads_the_machine_s_client_block_and_refuses_a_classical_server() {
-    let ssh = atomos_cryptography::policy::SSH;
-    let image = common::build_config(
-        &certified(Some(CERTIFICATE), &[REVOKED]),
-        &OpensshPackaging::default(),
-    );
-    let client = text(&image, "/etc/ssh/ssh_config.d/10-atomos.conf");
-    // A name the `Host` block names: its first pattern, a wildcard's star
-    // made a machine's name.
-    let host = client
-        .lines()
-        .find_map(|line| line.strip_prefix("Host "))
-        .and_then(|patterns| patterns.split_whitespace().next())
-        .map_or_else(
-            || panic!("no Host block:\n{client}"),
-            |pattern| pattern.replace('*', "gw"),
-        );
-    let temporary = tempfile::Builder::new()
-        .prefix("ssh-client")
-        .tempdir()
-        .expect("a directory of the test's own");
+    let temporary = client::own_directory();
     let at = temporary.path();
-    let configuration = at.join("10-atomos.conf");
-    std::fs::write(&configuration, &client).expect("written");
-
-    let read = atomos_testkit::run::pinned("ssh")
-        .arg("-G")
-        .arg("-F")
-        .arg(&configuration)
-        .arg(&host)
-        .output()
-        .expect("unshare runs");
-    let said = String::from_utf8_lossy(&read.stdout);
-    assert!(
-        read.status.success(),
-        "{said}{}",
-        String::from_utf8_lossy(&read.stderr)
-    );
-    for (keyword, list) in [
-        ("kexalgorithms", ssh.key_exchange),
-        ("ciphers", ssh.ciphers),
-        ("macs", ssh.macs),
-    ] {
-        let line = format!("{keyword} {list}");
-        assert!(
-            said.lines().any(|read| read == line),
-            "{line:?} in:\n{said}"
-        );
-    }
-
-    let (mut sshd, port, log) = classical_server(at);
-    let tried = atomos_testkit::run::pinned("ssh")
-        .arg("-F")
-        .arg(&configuration)
-        .args([
-            "-o",
-            "HostName=127.0.0.1",
-            "-o",
-            "BatchMode=yes",
-            "-o",
-            "ConnectTimeout=10",
-        ])
-        .arg("-p")
-        .arg(port.to_string())
-        .arg(&host)
-        .arg("true")
-        .stdin(std::process::Stdio::null())
-        .output();
+    let (_, configuration, host) = client::the_client_file_in(at);
+    let (mut sshd, port, log) = client::classical_server(at);
+    let tried = |name: &str| {
+        atomos_testkit::run::pinned("ssh")
+            .arg("-v")
+            .arg("-F")
+            .arg(&configuration)
+            .args([
+                "-o",
+                "HostName=127.0.0.1",
+                "-o",
+                "BatchMode=yes",
+                "-o",
+                "ConnectTimeout=10",
+                "-o",
+                "UserKnownHostsFile=/dev/null",
+            ])
+            .arg("-p")
+            .arg(port.to_string())
+            .arg(name)
+            .arg("true")
+            .stdin(std::process::Stdio::null())
+            .output()
+    };
+    let [project, other, excepted] =
+        [host.as_str(), "other.example.net", client::EXCEPTED].map(tried);
     let _ = sshd.kill();
     let _ = sshd.wait();
-    let tried = tried.expect("unshare runs");
-    let told = String::from_utf8_lossy(&tried.stderr);
-    assert!(
-        !tried.status.success()
-            && told
-                .contains("no matching key exchange method found. Their offer: curve25519-sha256"),
-        "a server of a classical key exchange alone was not refused for it:\n{told}\n{}",
-        std::fs::read_to_string(&log).unwrap_or_default()
-    );
-}
-
-/// An `sshd` of the pinned OpenSSH in `at` that offers a classical key
-/// exchange alone, `curve25519-sha256`, on a port of 127.0.0.1 proven its
-/// own: the server, its port and the file its words go to.
-fn classical_server(at: &std::path::Path) -> (std::process::Child, u16, std::path::PathBuf) {
-    use atomos_testkit::listening::{self, Transport};
-    let key = at.join("host_key");
-    let made = atomos_testkit::run::pinned("ssh-keygen")
-        .args(["-q", "-t", "ed25519", "-N", "", "-C", "", "-f"])
-        .arg(&key)
-        .output()
-        .expect("unshare runs");
-    assert!(
-        made.status.success(),
-        "a host key for the occasion: {made:?}"
-    );
-    let file = at.join("sshd_config");
-    let log = at.join("sshd.log");
-    let sshd = listening::started(
-        Transport::Tcp,
-        |port| {
-            std::fs::write(
-                &file,
-                format!(
-                    "Port {port}\nListenAddress 127.0.0.1\nHostKey {}\nPidFile {}\n\
-                     PerSourcePenalties no\nKexAlgorithms curve25519-sha256\n",
-                    key.display(),
-                    at.join("sshd.pid").display()
+    let said = std::fs::read_to_string(&log).unwrap_or_default();
+    for tried in [project, other] {
+        let tried = tried.expect("unshare runs");
+        let told = String::from_utf8_lossy(&tried.stderr);
+        assert!(
+            !tried.status.success()
+                && told.contains(
+                    "no matching key exchange method found. Their offer: curve25519-sha256"
                 ),
-            )?;
-            atomos_testkit::run::pinned_orphanless("/usr/sbin/sshd")
-                .args(["-D", "-e", "-f"])
-                .arg(&file)
-                .stderr(std::fs::File::create(&log)?)
-                .spawn()
-        },
-        std::process::Child::id,
+            "a server of a classical key exchange alone was not refused for it:\n{told}\n{said}"
+        );
+    }
+    let excepted = excepted.expect("unshare runs");
+    let told = String::from_utf8_lossy(&excepted.stderr);
+    assert!(
+        told.contains("kex: algorithm: curve25519-sha256"),
+        "the server the exception names did not agree its classical exchange:\n{told}\n{said}"
     );
-    let (sshd, port) = match sshd {
-        Ok(started) => started,
-        Err(error) => panic!("{}", atomos_error::said(&error)),
-    };
-    (sshd, port, log)
 }
 
 /// Verifies: REQ-SEC-16. Technique: partition. Oracle: observation.
@@ -2638,7 +2580,14 @@ fn a_right_held_here_leaves_the_module_its_declared_steps_and_places_alone() {
         .iter()
         .map(|(planned, _)| planned.step.summary.as_str())
         .collect();
-    assert_eq!(said, ["Install OpenSSH server", "Allow SSH login: nick"]);
+    assert_eq!(
+        said,
+        [
+            "Install OpenSSH server",
+            "Allow SSH login: nick",
+            "Write OpenSSH's client configuration whole"
+        ]
+    );
     // What each writes is a file of no program: the server's step runs the
     // package facility, which may write anything, and none of what the
     // module writes beside it can be run.
@@ -2657,8 +2606,8 @@ fn a_right_held_here_leaves_the_module_its_declared_steps_and_places_alone() {
             .collect();
         assert_eq!(programs, Vec::<&String>::new(), "{}", planned.step.summary);
     }
-    let [(server, _), (login, wrote)] = ssh.as_slice() else {
-        unreachable!("two steps, said above");
+    let [(server, _), (login, wrote), (client, written)] = ssh.as_slice() else {
+        unreachable!("three steps, said above");
     };
     assert_eq!(server.step.writes, Some(Places::Everything));
     // The login's step declares the configuration alone, and writes it alone.
@@ -2670,6 +2619,17 @@ fn a_right_held_here_leaves_the_module_its_declared_steps_and_places_alone() {
     assert_eq!(
         wrote.iter().map(String::as_str).collect::<Vec<_>>(),
         [configuration]
+    );
+    // The client's step declares its configuration alone, and writes it
+    // alone.
+    let client_configuration = CLIENT_CONFIGURATION.trim_start_matches('/');
+    assert_eq!(
+        client.step.writes,
+        Some(Places::nothing().and(Place::path(client_configuration)))
+    );
+    assert_eq!(
+        written.iter().map(String::as_str).collect::<Vec<_>>(),
+        [client_configuration]
     );
     // And where the project has an SSH host authority, the third declared
     // step is the trust in it.
@@ -2689,6 +2649,7 @@ fn a_right_held_here_leaves_the_module_its_declared_steps_and_places_alone() {
             "Install OpenSSH server".to_owned(),
             "Allow SSH login: nick".to_owned(),
             format!("Trust the SSH host authority {}", authority.fingerprint()),
+            "Write OpenSSH's client configuration whole".to_owned(),
         ]
     );
 }
@@ -2777,7 +2738,16 @@ proptest::proptest! {
 /// host authority: its public half, the keys revoked, and -- where given --
 /// the machine's certificate.
 fn certified(certificate: Option<&str>, revoked: &[&str]) -> atomos_config::schema::Config {
-    let mut config = common::on(PROJECT, GRANTED);
+    certified_in(PROJECT, certificate, revoked)
+}
+
+/// [`certified`], of the project `project`.
+fn certified_in(
+    project: &str,
+    certificate: Option<&str>,
+    revoked: &[&str],
+) -> atomos_config::schema::Config {
+    let mut config = common::on(project, GRANTED);
     config.ssh_hosts.authority =
         Some(atomos_vault::ssh::host_key(AUTHORITY).expect("the authority's public half"));
     config.ssh_hosts.revoked = revoked
@@ -2867,15 +2837,14 @@ fn a_certified_machine_shows_its_certificate_and_trusts_the_authority_refusing_t
         ["*.home.arpa"],
         "below the domain alone"
     );
-    let client = text(&image, "/etc/ssh/ssh_config.d/10-atomos.conf");
+    let client = text(&image, CLIENT_CONFIGURATION);
     // Every key held to the list, and the project's machines taken by their
     // certificates alone: never offered to be trusted.
     assert!(
-        client.starts_with(&format!(
-            "# Written by atomos: the project's SSH host keys revoked, and its machines never \
-             taken on trust (decision 0268).\n# Changes here are replaced on the next build; \
-             change the configuration instead.\nRevokedHostKeys \
-             /etc/atomos/ssh-revoked-hosts.krl\n\nHost {}\n    StrictHostKeyChecking yes\n",
+        client.contains(&format!(
+            "\nRevokedHostKeys /etc/atomos/ssh-revoked-hosts.krl\n\n# The project's machines, \
+             by their certificates alone and the register's lists.\nHost {}\n    \
+             StrictHostKeyChecking yes\n",
             config.ssh_hosts.patterns.join(" ")
         )),
         "{client}"
@@ -2947,7 +2916,6 @@ fn without_an_authority_the_image_trusts_none_and_without_ssh_has_none_of_it() {
     let image = common::build_on(PROJECT, GRANTED, &OpensshPackaging::default());
     for path in [
         "/etc/ssh/ssh_known_hosts",
-        "/etc/ssh/ssh_config.d/10-atomos.conf",
         "/etc/atomos/ssh-revoked-hosts.krl",
         "/etc/atomos/ssh-host-certificate.pub",
     ] {
@@ -2956,12 +2924,25 @@ fn without_an_authority_the_image_trusts_none_and_without_ssh_has_none_of_it() {
             "{path}: no authority, nothing to trust"
         );
     }
+    // The client's configuration all the same, holding no key to a list
+    // and naming no machine of the project's.
+    assert_eq!(
+        text(&image, CLIENT_CONFIGURATION),
+        client::client_file("", "")
+    );
     let mut config = common::on(PROJECT, WITHOUT);
     config.ssh_hosts.authority = Some(atomos_vault::ssh::host_key(AUTHORITY).expect("a key"));
     let image = common::build_config(&config, &OpensshPackaging::default());
     assert!(
         !image.exists("/etc/ssh/ssh_known_hosts"),
         "no SSH, no client of the project's machines"
+    );
+    // Every image has the client's file, written whole -- read by a client
+    // a package brings by its dependencies alone -- naming no machine of
+    // the project's where no SSH trusts its authority.
+    assert_eq!(
+        text(&image, CLIENT_CONFIGURATION),
+        client::client_file("", "")
     );
 }
 

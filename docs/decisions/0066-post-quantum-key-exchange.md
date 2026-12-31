@@ -25,7 +25,10 @@ recommended servers has the strict level has a minimum of its own
 ([amendment of 2026-12-29](#amendment-2026-12-29-block-highestexchange-what-atomos-itself-fetches-approved-in-the-product));
 [0291](0291-one-device-identity-admitted-once-proven-at-every-contact.md) (2026-12-24, D-20261224-1337, recorded 2026-12-30:
 a second named TLS profile, the link profile, for the link between two
-atomos devices alone)
+atomos devices alone); the block sshclientfile of 2026-12-30 (D-20261229-0227,
+roadmap M4.317) -- an exception says its protocol, and one over SSH
+widens the machine's SSH client towards that server alone
+([amendment of 2026-12-30](#amendment-2026-12-30-block-sshclientfile-an-exception-over-ssh))
 
 **Amended 2026-12-22 ([decision 0207](0207-the-time-service.md), roadmap M5.155), in what it says of chrony:** chrony is in no image and no test. Its two rows below -- the NTS key exchange held to X25519 and the NTS client a named exception, both for GnuTLS without ML-KEM -- end: the time service's NTS client (`tls::NtsClient`) and server (`tls::NtsServer`) are OpenSSL's, offer and agree the hybrid X25519MLKEM768 first, and `time:nts_audited` holds the server to it as every TLS server of atomos's is held. The rows stay as the record of 2026-12-13; the one exception left outside OpenSSL is the kiosk's Chromium.
 
@@ -542,3 +545,43 @@ atomos knows (`atomos_config::schema::dns::KNOWN`, Quad9's, Cloudflare's
 and Google's fourteen addresses) agrees `X25519MLKEM768` and none
 `SecP384r1MLKEM1024`; DNS4EU's agree neither, and stay refused.
 
+
+## Amendment (2026-12-30, block sshclientfile): an exception over SSH
+
+The machine's own OpenSSH client is told by the file atomos writes whole
+in every image, `/etc/ssh/ssh_config`
+([the SSH module](../modules/ssh.md#the-machines-own-client),
+D-20261229-0227): every server outside the project is asked for SSH's
+register's key exchange alone, `mlkem768x25519-sha256`, and its cipher and
+MAC. A server without them is reached only by the exception above, in the
+same form -- never a second grammar (D-20261227-2253-12) -- with a field
+for the protocol (the coordinator's ruling of 2026-12-31): `protocol: tls` or
+`protocol: ssh`, or the address's scheme, `https://` or `ssh://`; a server's
+exception whose address has no scheme is refused until it says one, and a
+site's is TLS. An exception for a server's HTTPS never opens its SSH, nor
+the other way: the build hands the clients of TLS the exceptions over TLS
+alone, and the finding of one over SSH is its own, by the subject
+`ssh://<host>` and `protocol: ssh` among its facts. Over SSH, `allows:
+classical_key_agreement` alone -- SSH has no TLS 1.2 -- gives that host,
+and no other, after the register's lists (`Peer::ssh_key_exchange`,
+`ssh_ciphers`, `ssh_macs`):
+
+- the key exchanges `curve25519-sha256`, `ecdh-sha2-nistp384` and
+  `ecdh-sha2-nistp256` -- the classical TLS groups', X25519, P-384 and
+  P-256, in their order; P-521 is left out as it is for TLS -- and
+  `diffie-hellman-group16-sha512`, the one finite-field group BSI
+  TR-02102-4 (2026-01) section 3.3 recommends for servers without an
+  elliptic curve;
+- the ciphers `aes128-gcm@openssh.com`, `aes256-ctr` and `aes128-ctr`, and
+  the MAC `hmac-sha2-256-etm@openssh.com` (the TR's Tables 3 and 4): CTR
+  only beside a MAC over what it sealed, no `umac-64` and no `hmac-sha1`;
+- no group exchange: OpenSSH's client asks for a modulus of 2048 bits at
+  the least (`SSH2_MSG_KEX_DH_GEX_REQUEST(2048<8192<8192)`, measured with
+  OpenSSH 10.0p2 on 2026-12-30), below the 3000 of the TR's section 3.3,
+  remark 1, and no client setting raises it;
+- no group 14 and nothing over SHA-1 (RFC 9142 section 5).
+
+A server the project's own patterns take is a machine of the project's to
+the client, whose `Host` block comes first: an exception over SSH for it
+writes no block. EX-8 of the cryptography standard's register names SSH's
+place.

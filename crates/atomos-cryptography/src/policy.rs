@@ -254,9 +254,12 @@ const CHECKSUM_PARAMETERS: &str = "over the bytes a protocol carries, compared w
 
 /// The SSH ciphers' and MACs' row's parameters: what
 /// [`Profile::SshCiphersAndMacs`] says.
-const SSH_CIPHERS_AND_MACS_PARAMETERS: &str = "sshd's, the backup endpoint's and the backup's \
-     client's; the cipher authenticates what it seals, so the MAC is never used beside it, and \
-     is named for a peer that would look for one";
+const SSH_CIPHERS_AND_MACS_PARAMETERS: &str = "sshd's, the backup endpoint's, the backup's \
+     client's and the machine's own client's towards every server; the cipher authenticates what \
+     it seals, so the MAC is never used beside it, and is named for a peer that would look for \
+     one; a declared exception for one server over SSH, acknowledged, adds \
+     aes128-gcm@openssh.com,aes256-ctr,aes128-ctr and hmac-sha2-256-etm@openssh.com for that \
+     server alone: CTR only beside a MAC over what it sealed, no umac-64 and no hmac-sha1";
 
 impl Profile {
     /// The algorithm, as a row says it.
@@ -387,9 +390,10 @@ impl Profile {
             Self::Checksum => Some(CHECKSUM_PARAMETERS.to_owned()),
             Self::SshKeyAgreement(ssh) => Some(format!(
                 "the highest key exchange the image's {} offers, the middle level as well, so \
-                 one list for every peer; no other offered or taken; once the image's OpenSSH \
-                 offers {}, that alone between atomos's machines and first towards every other \
-                 peer",
+                 one list for every peer; a declared exception for one server over SSH, \
+                 acknowledged, adds {SSH_CLASSICAL} after it for the machine's own client; no \
+                 other offered or taken; once the image's OpenSSH offers {}, that alone \
+                 between atomos's machines and first towards every other peer",
                 ssh.openssh, ssh.next
             )),
             Self::SshCiphersAndMacs(_) => Some(SSH_CIPHERS_AND_MACS_PARAMETERS.to_owned()),
@@ -647,6 +651,44 @@ impl Peer {
             Self::Foreign(Some(Allowance::Tls12)) => &TLS_FOREIGN_TLS12,
         }
     }
+
+    /// The key exchanges an SSH connection with this end agrees, as
+    /// OpenSSH's `KexAlgorithms` names them: [`SSH`]'s with every end --
+    /// `sshd` offers it to every visitor, and no site's exception reaches
+    /// it -- and, towards a server a declared exception names, whatever it
+    /// allows, the classical exchanges after it ([`SSH_FOREIGN_CLASSICAL`]):
+    /// SSH has no TLS 1.2, and its classical exchanges are what `tls_1_2`
+    /// allows too.
+    #[must_use]
+    pub const fn ssh_key_exchange(self) -> &'static str {
+        match self {
+            Self::Foreign(Some(_)) => SSH_FOREIGN_CLASSICAL,
+            Self::Own | Self::Visitor(_) | Self::Foreign(None) => SSH.key_exchange,
+        }
+    }
+
+    /// The ciphers an SSH connection with this end agrees, as OpenSSH's
+    /// `Ciphers` names them: [`SSH`]'s with every end, and towards a
+    /// server a declared exception names, BSI TR-02102-4's others after it
+    /// ([`SSH_FOREIGN_CIPHERS`]).
+    #[must_use]
+    pub const fn ssh_ciphers(self) -> &'static str {
+        match self {
+            Self::Foreign(Some(_)) => SSH_FOREIGN_CIPHERS,
+            Self::Own | Self::Visitor(_) | Self::Foreign(None) => SSH.ciphers,
+        }
+    }
+
+    /// The MACs an SSH connection with this end agrees, as OpenSSH's
+    /// `MACs` names them: [`SSH`]'s with every end, and towards a server a
+    /// declared exception names, SHA-256's after it ([`SSH_FOREIGN_MACS`]).
+    #[must_use]
+    pub const fn ssh_macs(self) -> &'static str {
+        match self {
+            Self::Foreign(Some(_)) => SSH_FOREIGN_MACS,
+            Self::Own | Self::Visitor(_) | Self::Foreign(None) => SSH.macs,
+        }
+    }
 }
 
 /// What a declared cryptographic exception allows below the strict form,
@@ -693,12 +735,12 @@ impl Allowance {
             Self::ClassicalKeyAgreement => {
                 "its key is agreed without a post-quantum exchange: whoever records the \
                  connection today can read everything sent over it once a quantum computer \
-                 breaks the classical curve, years from now"
+                 breaks the classical group, years from now"
             }
             Self::Tls12 => {
                 "its key is agreed without a post-quantum exchange, under TLS 1.2: whoever \
                  records the connection today can read everything sent over it once a quantum \
-                 computer breaks the classical curve, years from now, and TLS 1.2 shows the \
+                 computer breaks the classical group, years from now, and TLS 1.2 shows the \
                  certificates and more of the handshake to everybody on the way"
             }
         }
@@ -1110,7 +1152,7 @@ pub const CMS: CmsProfile = CmsProfile {
 
 /// How atomos speaks SSH, each list as OpenSSH's configuration writes it,
 /// most wanted first: what `sshd` and the backup's endpoint offer, and what
-/// the backup's client asks for.
+/// the backup's client and the machine's own client ask for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SshProfile {
     /// The OpenSSH the image ships, whose lists these are read against.
@@ -1155,7 +1197,11 @@ pub struct SshProfile {
 /// `sntrup761x25519-sha512` (Q-411), whose NTRU Prime is no standard of
 /// NIST's, and no classical exchange: an older exchange with a foreign
 /// server is only an exception named for it and acknowledged
-/// (D-20261227-2253-12), which none of the peers these lists serve needs.
+/// (D-20261227-2253-12), which the machine's own client alone applies
+/// ([`Peer::ssh_key_exchange`]). Towards every other server the machine's
+/// client asks for the same lists: the middle level the owner supports
+/// towards the outside is a key exchange's, and the image's OpenSSH has
+/// none between this one and the classical.
 /// OpenSSH has offered `mlkem768x25519-sha256` since 9.9, the oldest client
 /// that connects.
 ///
@@ -1176,6 +1222,62 @@ pub const SSH: SshProfile = SshProfile {
                   sk-ssh-ed25519-cert-v01@openssh.com",
     authorities: "ssh-ed25519",
 };
+
+/// The classical key exchanges a declared exception adds for the one
+/// server it names (D-20261227-2253-12), as OpenSSH's `KexAlgorithms`
+/// names them: X25519 first, then NIST's P-384 and P-256 -- the curves
+/// [`CLASSICAL`] names for TLS -- and RFC 8268's 4096-bit group 16 for a
+/// server without an elliptic curve (BSI TR-02102-4 2026-01, Table 2). No
+/// group exchange: OpenSSH's client asks for a modulus of 2048 bits at the
+/// least, below the 3000 of the TR's section 3.3, remark 1, and no setting
+/// of the client's raises it (OpenSSH 10.0p2's `SSH2_MSG_KEX_DH_GEX_REQUEST
+/// (2048<8192<8192)`, measured); no group 14, whose 2048 bits are as few,
+/// and nothing over SHA-1 (RFC 9142 section 5).
+pub const SSH_CLASSICAL: &str =
+    "curve25519-sha256,ecdh-sha2-nistp384,ecdh-sha2-nistp256,diffie-hellman-group16-sha512";
+
+/// The key exchanges atomos's SSH client asks a server a declared exception
+/// names for: [`SSH`]'s first, so that a server that has it agrees it, then
+/// [`SSH_CLASSICAL`].
+pub const SSH_FOREIGN_CLASSICAL: &str = "mlkem768x25519-sha256,curve25519-sha256,\
+                                         ecdh-sha2-nistp384,ecdh-sha2-nistp256,\
+                                         diffie-hellman-group16-sha512";
+
+/// The ciphers atomos's SSH client asks a server a declared exception
+/// names for (D-20261227-2253-12): [`SSH`]'s first, so that a server that
+/// has it agrees it, then the others BSI TR-02102-4 (2026-01) Table 3
+/// recommends that OpenSSH offers -- AES-128 in GCM, and AES-256 and
+/// AES-128 in CTR mode, each beside a MAC of [`SSH_FOREIGN_MACS`], which
+/// are encrypt-then-MAC alone. No AES-192 in CTR, which no server of
+/// OpenSSH's offers alone; no ChaCha20-Poly1305, which the TR does not
+/// name.
+pub const SSH_FOREIGN_CIPHERS: &str =
+    "aes256-gcm@openssh.com,aes128-gcm@openssh.com,aes256-ctr,aes128-ctr";
+
+/// The MACs atomos's SSH client asks a server a declared exception names
+/// for: [`SSH`]'s first, then HMAC over SHA-256, each computed over what
+/// was sealed (encrypt-then-MAC, so that CTR is never used without one),
+/// BSI TR-02102-4 (2026-01) Table 4. No `umac-64`, whose 64-bit tag is
+/// short, and no `hmac-sha1`.
+pub const SSH_FOREIGN_MACS: &str = "hmac-sha2-512-etm@openssh.com,hmac-sha2-256-etm@openssh.com";
+
+/// What atomos's SSH client takes a server that is not atomos's by, as
+/// OpenSSH's `HostKeyAlgorithms` names it: its host key's signature is one
+/// someone else made, verified and never made (D-20261224-1413-3) --
+/// Ed25519, ECDSA on [`FOREIGN_SIGNATURES`]' three curves, on a FIDO key
+/// or not, and RSA over SHA-512 or SHA-256 of [`FOREIGN_SIGNATURES`]' bits
+/// at the least, each certified first. It is OpenSSH 10.0's own list, which
+/// the client is left to: a list written out makes it stop preferring the
+/// kind of key it already knows for a server, and refuse a server it knows
+/// by its ECDSA key when the server shows its Ed25519 one (measured,
+/// OpenSSH 10.0p2).
+pub const SSH_FOREIGN_HOST_KEYS: &str = "ssh-ed25519-cert-v01@openssh.com,\
+     ecdsa-sha2-nistp256-cert-v01@openssh.com,ecdsa-sha2-nistp384-cert-v01@openssh.com,\
+     ecdsa-sha2-nistp521-cert-v01@openssh.com,sk-ssh-ed25519-cert-v01@openssh.com,\
+     sk-ecdsa-sha2-nistp256-cert-v01@openssh.com,rsa-sha2-512-cert-v01@openssh.com,\
+     rsa-sha2-256-cert-v01@openssh.com,ssh-ed25519,ecdsa-sha2-nistp256,ecdsa-sha2-nistp384,\
+     ecdsa-sha2-nistp521,sk-ssh-ed25519@openssh.com,sk-ecdsa-sha2-nistp256@openssh.com,\
+     rsa-sha2-512,rsa-sha2-256";
 
 /// A standing exception: a constraint outside atomos dictates the algorithm
 /// for every machine alike, and the exception ends when the constraint does.
@@ -1392,26 +1494,41 @@ const PURPOSES: [Row; 36] = [
         purpose: Purpose::SshKeyAgreement,
         primary: "mlkem768x25519-sha256 alone",
         parameters: "the highest key exchange the image's OpenSSH 10.0 offers, the middle level \
-                     as well, so one list for every peer; no other offered or taken; once the \
-                     image's OpenSSH offers mlkem1024nistp384-sha384, that alone between \
-                     atomos's machines and first towards every other peer",
+                     as well, so one list for every peer; a declared exception for one server \
+                     over SSH, acknowledged, adds curve25519-sha256,ecdh-sha2-nistp384,\
+                     ecdh-sha2-nistp256,diffie-hellman-group16-sha512 after it for the machine's \
+                     own client; no other offered or taken; once the image's OpenSSH offers \
+                     mlkem1024nistp384-sha384, that alone between atomos's machines and first \
+                     towards every other peer",
         sources: &[
             "draft-ietf-sshm-mlkem-hybrid-kex",
             "FIPS 203",
+            "BSI TR-02102-4",
+            "RFC 9142",
             "Q-411",
             "D-20261227-1555-8",
+            "D-20261227-2253-12",
         ],
-        exception: None,
+        exception: Some(Exception::Ex8),
         status: Status::Held(Profile::SshKeyAgreement(&SSH)),
     },
     Row {
         purpose: Purpose::SshCiphersAndMacs,
         primary: "aes256-gcm@openssh.com; hmac-sha2-512-etm@openssh.com",
-        parameters: "sshd's, the backup endpoint's and the backup's client's; the cipher \
-                     authenticates what it seals, so the MAC is never used beside it, and is \
-                     named for a peer that would look for one",
-        sources: &["BSI TR-02102-4", "RFC 5647"],
-        exception: None,
+        parameters: "sshd's, the backup endpoint's, the backup's client's and the machine's \
+                     own client's towards every server; the cipher authenticates what it seals, \
+                     so the MAC is never used beside it, and is named for a peer that would \
+                     look for one; a declared exception for one server over SSH, acknowledged, \
+                     adds aes128-gcm@openssh.com,aes256-ctr,aes128-ctr and \
+                     hmac-sha2-256-etm@openssh.com for that server alone: CTR only beside a MAC \
+                     over what it sealed, no umac-64 and no hmac-sha1",
+        sources: &[
+            "BSI TR-02102-4",
+            "RFC 5647",
+            "RFC 6668",
+            "D-20261227-2253-12",
+        ],
+        exception: Some(Exception::Ex8),
         status: Status::Held(Profile::SshCiphersAndMacs(&SSH)),
     },
     Row {
@@ -1834,7 +1951,9 @@ const EXCEPTIONS: [ExceptionRow; 10] = [
         exception: Exception::Ex5,
         place: "protocols and formats whose peer dictates: TSIG, PPPoE, WebAuthn, foreign \
                 DNSSEC, Debian's OpenPGP, OCI digests, WebPKI chains of external servers, a \
-                backup target's SSH host key, the Secret Service API's transfer of a secret \
+                backup target's SSH host key, a foreign SSH server's host key (OpenSSH's own \
+                list: Ed25519, ECDSA on P-256, P-384 and P-521, RSA over SHA-2 from 2048 bits), \
+                the Secret Service API's transfer of a secret \
                 (dh-ietf1024-sha256-aes128-cbc-pkcs7: DH in RFC 2409's 1024-bit group, \
                 HKDF-SHA-256, AES-128-CBC), NTS's time packets (AES-SIV-CMAC-512 and -256, keyed by TLS \
                 1.3's exporter), OpenSSL's hashed certificate directory (`X509_NAME_hash`, SHA-1 as \
@@ -1867,10 +1986,13 @@ const EXCEPTIONS: [ExceptionRow; 10] = [
         place: "classical key agreement where the other side can do nothing else: a server or \
                 a site a declared exception names, acknowledged, each alone \
                 (D-20261227-2253-12, Q-412) -- its classical_key_agreement's groups, a \
-                server's tls_1_2's TLS 1.2 -- a server atomos itself fetches from, approved in \
-                the product with its reason (approved::APPROVED), the public time servers at \
-                their category's minimum (approved::PUBLIC_TIME), and EAP-TLS supplicants",
-        algorithm: "ECDHE in X25519, P-384 or P-256",
+                server's tls_1_2's TLS 1.2, and towards a server excepted over SSH the \
+                machine's SSH client's classical exchanges, ciphers and MACs -- a server atomos \
+                itself fetches from, approved in the product with its reason \
+                (approved::APPROVED), the public time servers at their category's minimum \
+                (approved::PUBLIC_TIME), and EAP-TLS supplicants",
+        algorithm: "ECDHE in X25519, P-384 or P-256; SSH's also in RFC 8268's 4096-bit group 16, \
+                    and AES-128-GCM or AES in CTR mode beside HMAC-SHA-256 over what it sealed",
         constraint: "the peers offer no hybrid",
         ends: "the peers",
     },
