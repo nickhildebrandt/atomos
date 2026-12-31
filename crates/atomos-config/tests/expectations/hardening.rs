@@ -6,9 +6,10 @@ use std::collections::BTreeSet;
 
 use atomos_config::error::Location;
 use atomos_config::expectations::{
-    Argv, Breaker, Check, GRAPHICS_DEVICE_RULES, Level, Origin, PTRACE_SCOPE, PtraceScope,
-    UDF_SIGNATURES, UDISKS_PACKAGE, UNDRIVEN_GRAPHICS_RULES, Why, blocklist, graphics_device_rules,
-    kernel_command_line, udisks_declared, udisks_mount_options, undriven_graphics_rules,
+    AUTHORITY_UNIT, Argv, Breaker, Check, GRAPHICS_DEVICE_RULES, Level, Origin, PTRACE_SCOPE,
+    PtraceScope, UDF_SIGNATURES, UDISKS_PACKAGE, UNDRIVEN_GRAPHICS_RULES, Why, blocklist,
+    graphics_device_rules, kernel_command_line, udisks_declared, udisks_mount_options,
+    undriven_graphics_rules,
 };
 use atomos_config::schema::time::SYNCHRONISED_WAITER_UNIT;
 use atomos_test_world::answer::Outcome;
@@ -2062,13 +2063,15 @@ fn an_enforced_profile_is_claimed_loaded_and_its_unit_after_the_one_loader() {
     }
     let config =
         alone(pooled).unwrap_or_else(|error| panic!("accepted:\n{}", atomos_error::said(&error)));
-    // Beside the status agent every machine runs (decision 0302) and the
-    // holder of the way to sleep, as the machine provides nothing and may
-    // sleep (decision 0400); the pool's upkeep after them.
+    // Beside the clock's waiter, atomos's own authority and the status agent
+    // every machine runs (decisions 0297 and 0302) and the holder of the way to sleep, as
+    // the machine provides nothing and may sleep (decision 0400); the pool's
+    // upkeep after them.
     assert_eq!(
-        enforced_on(&config)[..5],
+        enforced_on(&config)[..6],
         [
             SYNCHRONISED_WAITER_UNIT,
+            AUTHORITY_UNIT,
             "atomos-resident.service",
             "atomos-node-status.service",
             "atomos-zfs-arc.service",
@@ -2139,9 +2142,10 @@ fn the_device_vault_s_two_units_are_enforced_each_after_the_one_loader() {
     let config =
         alone(&kept).unwrap_or_else(|error| panic!("accepted:\n{}", atomos_error::said(&error)));
     assert_eq!(
-        enforced_on(&config)[..8],
+        enforced_on(&config)[..9],
         [
             SYNCHRONISED_WAITER_UNIT,
+            AUTHORITY_UNIT,
             "atomos-device-vault-kept.service",
             "atomos-device-vault-record.service",
             "atomos-pcrphase-pools.service",
@@ -2215,18 +2219,21 @@ fn the_device_vault_s_two_units_are_enforced_each_after_the_one_loader() {
 /// row).
 ///
 /// Where the way to sleep and back is held in memory, its holder is
-/// enforced, claimed with its loader, after the clock's waiter; a virtual
-/// machine holds no way, and enforces only the status agent every machine runs.
+/// enforced, claimed with its loader, after the clock's waiter and the
+/// authority; a virtual machine holds no way, and enforces only the units
+/// every machine runs: the clock's waiter, the authority and the status
+/// agent.
 #[test]
 fn the_holder_of_the_way_to_sleep_is_enforced_where_it_holds() {
     use atomos_config::expectations::{UnitHolding, enforced_on, holding};
     let sleeps = "sleep: allowed\n";
     let config =
         alone(sleeps).unwrap_or_else(|error| panic!("accepted:\n{}", atomos_error::said(&error)));
-    // Beside the clock's waiter and the status agent every machine runs
-    // (decision 0302).
+    // Beside the clock's waiter, atomos's own authority and the status agent
+    // every machine runs (decisions 0297 and 0302).
     let enforced = [
         SYNCHRONISED_WAITER_UNIT,
+        AUTHORITY_UNIT,
         "atomos-resident.service",
         "atomos-node-status.service",
     ];
@@ -2245,7 +2252,11 @@ fn the_holder_of_the_way_to_sleep_is_enforced_where_it_holds() {
         .unwrap_or_else(|error| panic!("accepted:\n{}", atomos_error::said(&error)));
     assert_eq!(
         enforced_on(&virtual_machine),
-        [SYNCHRONISED_WAITER_UNIT, "atomos-node-status.service"]
+        [
+            SYNCHRONISED_WAITER_UNIT,
+            AUTHORITY_UNIT,
+            "atomos-node-status.service"
+        ]
     );
 }
 
@@ -2260,7 +2271,7 @@ fn the_holder_of_the_way_to_sleep_is_enforced_where_it_holds() {
 /// loader, the one loader held, the parser claimed run by it alone --
 /// and it is no debt; where NetworkManager owns them, the same router
 /// enforces the resolver's front of DNS over TLS, which it serves on `lan`
-/// either way, and the clock's waiter alone
+/// either way, and the clock's waiter and atomos's own authority alone
 /// ([`super::resolver_front::the_resolver_s_front_runs_under_its_profile_enforced_where_dns_over_tls_is_served`]).
 #[test]
 fn the_atomos_network_manager_runs_under_its_profile_enforced_where_it_owns_the_links() {
@@ -2269,12 +2280,14 @@ fn the_atomos_network_manager_runs_under_its_profile_enforced_where_it_owns_the_
     };
     use atomos_config::machine::{NETWORK_MANAGER_UNIT, Subsystem};
     use atomos_config::schema::dns::SERVED_UNIT;
+    use atomos_config::schema::telemetry::STATUS_UNIT;
     let previewed = a_router_serving_dns_over_tls(Subsystem::AtomosNetworkManager);
     assert_eq!(
         enforced_on(&previewed),
         [
             SYNCHRONISED_WAITER_UNIT,
-            atomos_config::schema::telemetry::STATUS_UNIT,
+            AUTHORITY_UNIT,
+            STATUS_UNIT,
             NETWORK_MANAGER_UNIT,
             SERVED_UNIT
         ]
@@ -2312,13 +2325,15 @@ fn the_atomos_network_manager_runs_under_its_profile_enforced_where_it_owns_the_
         "{NETWORK_MANAGER_UNIT} is enforced and a debt row"
     );
     // NetworkManager owning the same router's links: its front, the clock's
-    // waiter and the status agent every machine runs are enforced.
+    // waiter, the status agent and the authority every machine runs are
+    // enforced.
     let shipped = a_router_serving_dns_over_tls(Subsystem::NetworkManager);
     assert_eq!(
         enforced_on(&shipped),
         [
             SYNCHRONISED_WAITER_UNIT,
-            atomos_config::schema::telemetry::STATUS_UNIT,
+            AUTHORITY_UNIT,
+            STATUS_UNIT,
             SERVED_UNIT
         ]
     );
@@ -2395,18 +2410,17 @@ fn the_restart_s_wait_runs_under_its_profile_enforced_where_versions_are_signed(
     use atomos_config::expectations::{
         PARSER_RUN_BY_THE_LOADER_ALONE, UnitHolding, enforced_on, holding, unprofiled_on,
     };
+    use atomos_config::schema::telemetry::STATUS_UNIT;
     use atomos_config::schema::update::RESTARTER;
     // A machine that never sleeps, so the resident's own enforced unit
-    // stays out of what the wait's partition counts; the status agent every
-    // machine runs is enforced on both sides (decision 0302).
+    // stays out of what the wait's partition counts; the authority and the
+    // status agent every machine runs are enforced on both sides (decisions
+    // 0297 and 0302).
     let unsigned = alone("sleep: never\n")
         .unwrap_or_else(|error| panic!("accepted:\n{}", atomos_error::said(&error)));
     assert_eq!(
         enforced_on(&unsigned),
-        [
-            SYNCHRONISED_WAITER_UNIT,
-            atomos_config::schema::telemetry::STATUS_UNIT
-        ]
+        [SYNCHRONISED_WAITER_UNIT, AUTHORITY_UNIT, STATUS_UNIT]
     );
     let mut signed = unsigned;
     signed.published = Some(atomos_config::schema::update::Published {
@@ -2420,7 +2434,8 @@ fn the_restart_s_wait_runs_under_its_profile_enforced_where_versions_are_signed(
         enforced_on(&signed),
         [
             SYNCHRONISED_WAITER_UNIT,
-            atomos_config::schema::telemetry::STATUS_UNIT,
+            AUTHORITY_UNIT,
+            STATUS_UNIT,
             RESTARTER
         ]
     );
@@ -2551,8 +2566,9 @@ fn the_parser_is_claimed_run_by_the_one_loader_alone() {
 ///
 /// `AppArmor`'s parser is in the image of every member of a cluster, for
 /// k3s's containerd, and of every machine with an enforced unit, for its
-/// loader -- every machine, each running the clock's waiter enforced; where
-/// it is, the claim that names its two runners is made.
+/// loader -- every machine, each running the clock's waiter and the
+/// authority's unit enforced (decision 0297); where it is, the claim that
+/// names its two runners is made.
 #[test]
 fn the_parser_is_on_every_member_of_a_cluster_and_beside_every_enforced_unit() {
     use atomos_config::expectations::{PARSER_RUN_BY_THE_LOADER_ALONE, enforced_on, parser_on};
@@ -2592,9 +2608,10 @@ fn the_parser_is_on_every_member_of_a_cluster_and_beside_every_enforced_unit() {
         );
     }
     assert_eq!(
-        enforced_on(&pooled)[..5],
+        enforced_on(&pooled)[..6],
         [
             SYNCHRONISED_WAITER_UNIT,
+            AUTHORITY_UNIT,
             "atomos-resident.service",
             "atomos-node-status.service",
             "atomos-zfs-arc.service",
@@ -2605,13 +2622,18 @@ fn the_parser_is_on_every_member_of_a_cluster_and_beside_every_enforced_unit() {
         enforced_on(&sleeping),
         [
             SYNCHRONISED_WAITER_UNIT,
+            AUTHORITY_UNIT,
             "atomos-resident.service",
             "atomos-node-status.service"
         ]
     );
     assert_eq!(
         enforced_on(&neither),
-        [SYNCHRONISED_WAITER_UNIT, "atomos-node-status.service"]
+        [
+            SYNCHRONISED_WAITER_UNIT,
+            AUTHORITY_UNIT,
+            "atomos-node-status.service"
+        ]
     );
 }
 

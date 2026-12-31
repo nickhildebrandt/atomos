@@ -21,6 +21,9 @@
 # first and apart; a guest's row its trace no longer sees is said by name.
 # Not edited by hand. A row: the program, the access, what it reached, the
 # trace that saw it, the machine it ran on, a tab apart.
+atomos-authority	read	/etc/passwd	apparmor	pool-named-system
+atomos-authority	read	/etc/passwd	apparmor	router
+atomos-authority	read	/etc/passwd	apparmor	shipping
 atomos-device-errors-%Z	read	/etc/hostid	apparmor	pool-named-system
 atomos-device-errors-%Z	read	/etc/hostid	apparmor	router
 atomos-device-errors-%Z	read	/usr/share/zfs/compatibility.d/openzfs-2.4	apparmor	pool-named-system
