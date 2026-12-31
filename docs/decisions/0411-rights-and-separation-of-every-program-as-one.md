@@ -274,9 +274,10 @@ has one typed description already, so it can do all of these at once.
 
 - **A launcher of atomos's own that confines before exec**: refused by
   0323.
-- **SELinux in place of AppArmor**: refused (roadmap M24.13, 0300, Q-576).
-  The failure it would cure, hand-written profiles that drift, is cured
-  here by compiling the profile. **Amended 2026-12-30**
+- **SELinux in place of AppArmor**: refused on 2026-12-27 (roadmap M24.13,
+  0300, Q-576), and taken back on 2026-12-30 (below). The failure it would
+  cure, hand-written profiles that drift, is cured here by compiling the
+  profile. **Amended 2026-12-30**
   ([0451](0451-selinux-is-atomos-s-mandatory-access-control.md),
   D-20261229-2247): taken back; SELinux is atomos's mandatory access
   control, its domains compiled from the descriptions.
