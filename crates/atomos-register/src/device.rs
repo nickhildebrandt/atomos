@@ -4,7 +4,7 @@
 //! TPM's quote: the device's part of an admission made at installation
 //! (roadmap M8.14, as decision 0379 makes it an act of the register).
 //!
-//! | Line | What it says |
+//! | Field | What it says |
 //! | --- | --- |
 //! | `machine-id` | the machine's ID, whole: 32 lowercase hexadecimal digits |
 //! | `endorsement` | `certified`, then a `certificate` line for each of the endorsement key's certificate and its chain, leaf first, as read from the TPM; or `unverified`, where the TPM has no certificate and the admission acknowledges it (Q-484) |
@@ -18,18 +18,18 @@
 //!
 //! The quote's `qualifyingData` is the digest, framed in the domain
 //! [`crate::act::QUOTED`], of the act's statement written without its two
-//! quote lines ([`crate::act::Act::quoted`]): every
-//! field above it, the act's project, kind, id and subject, the subject's
+//! quote fields ([`crate::act::Act::quoted`]): every
+//! field above it, the act's namespace, project, id and subject, the subject's
 //! identity, its name, place, role, the register's checkpoint it was made
 //! against, and the keys bound to it -- so that no line of the act can be
 //! changed without the quote's TPM disowning it. The act carries no time:
 //! Setup's clock is not trusted, and the TPM's clock in the quote orders
 //! acts.
 
-use std::fmt::Write as _;
-
 use atomos_cryptography::base64;
+use atomos_statement::Malformed;
 
+use crate::act::Written;
 use crate::identity::Id;
 
 /// The most certificates of the endorsement key's chain an act carries.
@@ -74,42 +74,32 @@ pub struct Device {
 }
 
 impl Device {
-    /// Its lines before the quote's, as an act writes them.
-    pub(crate) fn unquoted(&self, text: &mut String) {
-        let _ = writeln!(
-            text,
-            "machine-id {}",
-            atomos_hexadecimal::encode(self.machine)
-        );
+    /// Its fields before the quote's, as an act writes them.
+    pub(crate) fn unquoted(&self, fields: &mut Written) -> Result<(), Malformed> {
+        fields.put("machine-id", atomos_hexadecimal::encode(self.machine))?;
         match &self.endorsement {
             Endorsement::Certified(chain) => {
-                text.push_str("endorsement certified\n");
+                fields.put("endorsement", "certified")?;
                 for certificate in chain {
-                    let _ = writeln!(text, "certificate {}", base64::encode(certificate));
+                    fields.put("certificate", base64::encode(certificate))?;
                 }
             }
-            Endorsement::Unverified => text.push_str("endorsement unverified\n"),
+            Endorsement::Unverified => fields.put("endorsement", "unverified")?,
         }
-        let _ = writeln!(
-            text,
-            "srk {:08x} {}\nlak {}\nunder {}\nescrow {}\nunlock {}",
-            self.handle,
-            base64::encode(&self.storage),
-            base64::encode(&self.attestation),
-            self.under,
-            atomos_hexadecimal::encode(self.escrow),
-            atomos_hexadecimal::encode(self.unlock)
-        );
+        fields.put(
+            "srk",
+            format_args!("{:08x} {}", self.handle, base64::encode(&self.storage)),
+        )?;
+        fields.put("lak", base64::encode(&self.attestation))?;
+        fields.put("under", self.under)?;
+        fields.put("escrow", atomos_hexadecimal::encode(self.escrow))?;
+        fields.put("unlock", atomos_hexadecimal::encode(self.unlock))
     }
 
-    /// Its quote's lines, as an act writes them.
-    pub(crate) fn quoted(&self, text: &mut String) {
-        let _ = writeln!(
-            text,
-            "quote {}\nquote-signature {}",
-            base64::encode(&self.quote),
-            base64::encode(&self.signature)
-        );
+    /// Its quote's fields, as an act writes them.
+    pub(crate) fn quoted(&self, fields: &mut Written) -> Result<(), Malformed> {
+        fields.put("quote", base64::encode(&self.quote))?;
+        fields.put("quote-signature", base64::encode(&self.signature))
     }
 }
 
