@@ -1,6 +1,6 @@
 # state-in-memory
 
-**What the machine's services keep is in memory, and lost at every reboot.**
+**What the machine keeps is in memory, and lost at every reboot.**
 · Category: security · Kind: [held until acknowledged](README.md#four-kinds)
 -- [acknowledged in the configuration](README.md#acknowledging-a-finding);
 `validate` and `build` stop until the machine has a pool or the warning is
@@ -10,9 +10,11 @@ acknowledged.
 
 The machine has no pool, so every place its services keep state in is in
 the writable layer, in memory, and is gone at the next start ([decision
-0094](../decisions/0094-one-state-model.md)). The build says so as a
-decision too. The warning is raised where a place's loss leaves somebody
-unprotected, and names each place the machine has, with what is lost:
+0094](../decisions/0094-one-state-model.md)) -- and so is every home of
+the people its desktop is for. The build says so as a decision too. The
+warning is raised where a place's loss leaves somebody unprotected, or
+where the machine has a desktop, and names each place the machine has and
+each home, with what is lost:
 
 - **Kea's leases**, where the machine hands addresses out: after a reboot
   Kea knows no lease it handed out, and may hand an address a client still
@@ -62,6 +64,22 @@ unprotected, and names each place the machine has, with what is lost:
   it is named here where another place raises the warning, and said as the
   build's decision on every machine without a pool, but it never raises the
   warning alone.
+- **The home of each person the desktop is for** (`desktop.users`), named
+  by their account -- `the home of ada`, at `/home/ada`: everything they
+  save there, their files, their settings, their browser's profile, is
+  lost at every start, and while the machine runs it shares the writable
+  layer's half of the memory (`atomos.upper_size`) with everything else the
+  machine writes. The person records lie in memory with the homes
+  (`/var/lib/atomos-persons`), so every sign-in after a start is a
+  person's first on the machine: a person of Identity signs in only while
+  Identity is in reach (D-20261231-0841-3), and a local person's record is
+  made anew at their next sign-in. A person's home lies on a pool
+  (D-20261229-1348), and on a machine without one it has nowhere else to
+  lie. A home is no place of the model: on a pool it lies in a dataset of
+  the pool at the home or above it. An account that logs in to a
+  machine without a desktop -- an administrator's on a router or a server
+  -- begins anew at every start as well, which the build's persistence
+  decision says of everything written, and is not named here.
 
 What a service makes again at its next start is no place, on any machine.
 Nor is a place whose loss leaves nobody unprotected one this warning names:
@@ -80,25 +98,36 @@ it. Said once, naming every place.
 The loss is silent. A router reboots after a power cut, and nothing says
 that its clients may now be handed one another's addresses, or that the
 threat protection its users rely on is off until the network comes back.
+A laptop is switched off at the end of the day, and nothing says that the
+document its person saved is gone in the morning -- validate passed, and
+only one row among the decisions said that nothing outlives a boot.
+
+A desktop without a pool is warned of, never refused (D-20261231-0841-2,
+the coordinator's ruling of 2026-12-31 by the owner's general rule Q-172: a
+configuration without persistence that makes no sense is warned of, not
+refused): its homes in memory hold the build until it is acknowledged.
 
 It is a security finding, and so it stops `validate` and `build` until it is
 fixed or acknowledged (the owner's rule of 2026-12-16), wherever it is
 raised: it is raised only for places a pool is declared for
-(`state::Loss::Holding`), never for the timers' records alone.
+(`state::Loss::Holding`) and for a desktop's homes, never for the timers'
+records alone.
 
 ## What an acknowledgement answers
 
 The warning's facts -- what its [digest](README.md#acknowledging-a-finding)
 is taken over -- are the places a pool is declared for that the machine
-has, by name and nothing else: `in memory: Kea's leases` on a router that
-hands addresses out and runs no threat protection. A place of upkeep --
+has, and the homes, by name and nothing else: `in memory: Kea's leases` on
+a router that hands addresses out and runs no threat protection, `in
+memory: the home of ada` on ada's laptop. A place of upkeep --
 the timers' records today, and any place of upkeep the model gains later --
 is named in the warning's text but is none of its facts, so the model
 gaining one leaves every acknowledgement standing. The machine gaining a
 place a pool is declared for -- threat protection switched on where only
 leases were acknowledged -- changes the facts, and the acknowledgement
 answers them no more: `validate` names the digest to write for the new
-facts.
+facts. So does a person added to the desktop: each home is acknowledged
+by name.
 
 ## What to do
 
@@ -109,7 +138,10 @@ dataset of its own -- `<pool>/atomos-kea` at `/var/lib/kea`,
 -- and outlives every reboot, which a claim of its own holds
 (`state:outlived<path>`): of Kea's, that every lease still to run before
 the reboot is there after it, the same address held by the same card,
-read from Kea's files as Kea reads them back. Where the machine is meant
-to begin every start afresh -- a test bench whose clients go with it, a
-router whose clients hold static addresses, a desk whose person confirms
-a scanner again after a start -- acknowledge the warning with why.
+read from Kea's files as Kea reads them back. A person's home lies in a
+dataset of the pool at the home or above it -- one at `/home` holds every
+home ([`pools`](../schema/README.md)). Where the machine is meant to begin
+every start afresh -- a test bench whose clients go with it, a router
+whose clients hold static addresses, a desk whose person confirms a
+scanner again after a start, a classroom's or a lending laptop that
+starts clean for its next person -- acknowledge the warning with why.

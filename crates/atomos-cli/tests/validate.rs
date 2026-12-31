@@ -73,6 +73,9 @@ mod text_fields;
 // The office copied and broken, and what `atomos validate` says of it.
 #[path = "validate/broken.rs"]
 mod broken;
+// A desktop without a pool, held for its people's homes, a seam of its own.
+#[path = "validate/homes.rs"]
+mod homes;
 
 /// `atomos` as the shared administrator, within [`Timeout::Start`]: what
 /// opens the administrator's key derives it first, an Argon2id derivation.
@@ -2700,6 +2703,10 @@ const TESTS: &[Test] = &[
     Test {
         name: "a_secret_in_a_field_of_text_is_refused_at_its_line_and_said_nowhere",
         body: text_fields::a_secret_in_a_field_of_text_is_refused_at_its_line_and_said_nowhere,
+    },
+    Test {
+        name: "a_desktop_without_a_pool_is_held_for_its_homes_until_it_says_why",
+        body: homes::a_desktop_without_a_pool_is_held_for_its_homes_until_it_says_why,
     },
     Test {
         name: "a_missing_file_says_which_file",

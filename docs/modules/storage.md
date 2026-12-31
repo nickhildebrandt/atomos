@@ -189,7 +189,8 @@ directory the model does not name, and a kept place's unit whose owner or
 mode is not the model's. A machine without a pool keeps every place in
 memory: said as a decision, and as the required warning
 [`state-in-memory`](../warnings/state-in-memory.md) where a place's loss
-leaves somebody unprotected.
+leaves somebody unprotected -- or where the machine has a desktop, whose
+people's homes lie in memory with them.
 
 **The diagnostic record** (decision 0352). Where the image raises detail
 (`diagnostics`), the pool that keeps the journal holds the record in a

@@ -37,6 +37,15 @@
 //!   version marked good, which the TPM keeps beside the minimum
 //!   version (decision 0078) -- no place of this model.
 //!
+//! Beside its places the model names the people's homes a machine keeps
+//! ([`Config::homes`]): each of a desktop's persons' at `/home/<account>`.
+//! A home is no place -- no `/var/lib` path, no unit, no dataset of this
+//! model's: on a pool it lies in a dataset of the pool at the home or
+//! above it (D-20261229-1348) -- and its loss is always what a pool is
+//! declared for: where the machine has no pool, it lies in the writable
+//! layer with everything else, and `state-in-memory` names it among what
+//! holds the build ([`Home`]).
+//!
 //! A place is kept where losing it leaves somebody unprotected -- a lease
 //! another client is handed, a zone of threats no longer refused, a
 //! scanner's changed key no longer refused as changed -- or
@@ -631,7 +640,10 @@ pub const NETWORK: Place = Place {
 /// of their files derive, one file a person named by a MAC of their user
 /// id, and the machine's naming key beside them -- the login daemon's
 /// `atomos_login::store_key::DIRECTORY`. A backup restored onto another
-/// machine opens none of it: each needs this TPM.
+/// machine opens none of it: each needs this TPM. Where it lies in memory
+/// -- on a machine without a pool, with the homes -- every sign-in after a
+/// start is a person's first on the machine, and a person of Identity's
+/// needs Identity in reach (D-20261231-0841-3).
 pub const PERSONS: Place = Place {
     keeper: Keeper::Persons,
     path: "/var/lib/atomos-persons",
@@ -655,9 +667,11 @@ pub const PERSONS: Place = Place {
     content: None,
     holds: "every person's one record on the machine, which their store key and the key of \
             their files derive from, and the machine's naming key",
-    lost: "every person's record, so that each person's next login makes a new one: their \
-           store's passwords and keys and their files stay locked until their recovery code \
-           opens them -- every person's secrets out of reach at every start",
+    lost: "every person's record, so that every sign-in after a start is a person's first on \
+           the machine and makes a new one: a person of Identity signs in only while Identity \
+           is in reach, and their store's passwords and keys and their files stay locked until \
+           their recovery code opens them -- every person's secrets out of reach at every \
+           start",
     // Its unit names it in `StateDirectory=`: the login daemon opens a
     // person's store on their record or not at all.
     reach: Reach::Required,
@@ -974,11 +988,94 @@ pub fn class(directory: &str) -> Option<Class> {
         .or_else(|| named(&GAPS).map(Class::Gap))
 }
 
+/// The share of the memory, in percent, the root's writable layer may take:
+/// what the image's kernel command line gives as `atomos.upper_size`
+/// (`atomos-engine`'s `deliver`, Q-229, measurement 0052), and what the
+/// claim `memory:upper` holds the running machine to. Everything a machine
+/// without a pool writes shares it: its places, and its people's homes.
+pub const UPPER_SHARE: u8 = 50;
+
+/// A person's home a machine keeps ([`Config::homes`]): no [`Place`] -- no
+/// fixed `/var/lib` path, no unit names it, and on a pool it lies in a
+/// dataset of the pool at the home or above it (D-20261229-1348: "a
+/// person's home therefore lies on a pool, never on a plain mount"), none
+/// of this model's. Its loss is always what a pool is declared for
+/// ([`Loss::Holding`]): everything its person saved, which no image makes
+/// again. Where the machine has no pool, it lies in the writable layer, in
+/// memory, and `state-in-memory` names it among what holds the build.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Home<'c> {
+    /// The person's account, as `users` declares it.
+    pub account: &'c str,
+    /// Where it is: the account's home ([`crate::schema::User::home`]).
+    pub path: String,
+}
+
+impl Home<'_> {
+    /// What it holds, by its account, as the warning's facts name it.
+    #[must_use]
+    pub fn holds(&self) -> String {
+        format!("the home of {}", self.account)
+    }
+
+    /// What is lost with it at every start, where it is in memory, and
+    /// what it is held to meanwhile.
+    #[must_use]
+    pub fn lost(&self) -> String {
+        format!(
+            "everything {} saves in {}, from files to settings and the browser's profile, lost at \
+             every start and meanwhile sharing the writable layer's {UPPER_SHARE}% of the memory \
+             (`atomos.upper_size`) with everything else the machine writes",
+            self.account, self.path
+        )
+    }
+}
+
+/// The homes `homes` names, in words, by their accounts: "the home of ada",
+/// "the homes of ada and ben", "the homes of ada, ben and cleo". Empty for
+/// none.
+#[must_use]
+pub fn named(homes: &[Home<'_>]) -> String {
+    let accounts: Vec<&str> = homes.iter().map(|home| home.account).collect();
+    match accounts.as_slice() {
+        [] => String::new(),
+        [one] => format!("the home of {one}"),
+        [first @ .., last] => format!("the homes of {} and {last}", first.join(", ")),
+    }
+}
+
 impl Config {
+    /// The homes this machine keeps for its people: each person of
+    /// `desktop.users`, at their home ([`Home`]), in the order the desktop
+    /// names them; none on a machine without a desktop. An account that
+    /// logs in to a machine without one -- an administrator's on a router
+    /// or a server -- is not among them: its home begins anew at every
+    /// start too, which the build's persistence decision says of all that
+    /// is written, and holds no build.
+    #[must_use]
+    pub fn homes(&self) -> Vec<Home<'_>> {
+        self.desktop
+            .iter()
+            .flat_map(|desktop| &desktop.value.users)
+            .filter_map(|named| {
+                self.users
+                    .iter()
+                    .find(|user| user.name.value == named.value)
+            })
+            .filter_map(|person| {
+                person.home().map(|path| Home {
+                    account: &person.name.value,
+                    path,
+                })
+            })
+            .collect()
+    }
+
     /// Whether a place this machine keeps is one a pool is declared for
     /// ([`Loss::Holding`]): what raises `state-in-memory` on a machine
-    /// without a pool, and what makes the state pool one that is mounted on
-    /// a machine with one. The timers' records alone are neither.
+    /// without a pool -- beside its people's homes ([`Config::homes`]) --
+    /// and what makes the state pool one that is mounted on a machine with
+    /// one. The timers' records alone are neither.
     #[must_use]
     pub fn keeps_holding_state(&self) -> bool {
         self.state_places()
@@ -1117,6 +1214,17 @@ mod tests {
         assert_eq!(PERSONS.path, "/var/lib/atomos-persons");
         assert!(PERSONS.kept_by("atomos-login.service"));
         assert_eq!((PERSONS.mode, PERSONS.content), (0o700, None));
+        // In memory, every sign-in after a start is a first one, which a
+        // person of Identity makes only with Identity in reach
+        // (D-20261231-0841-3).
+        assert!(
+            PERSONS.lost.contains(
+                "every sign-in after a start is a person's first on the machine and makes a new \
+                 one: a person of Identity signs in only while Identity is in reach"
+            ),
+            "{}",
+            PERSONS.lost
+        );
         assert_eq!(class("atomos-persons"), Some(Class::Kept(&PERSONS)));
         // The clock's saved time: systemd-timesyncd's directory, the
         // synchronising account's, reached without its mount required.
@@ -1385,6 +1493,92 @@ mod tests {
             assert!(!machine.keeps(super::Keeper::Persons), "{source}");
             assert!(!machine.state_places().contains(&&PERSONS), "{source}");
         }
+    }
+
+    /// Verifies: REQ-CONFIG-730. Technique: partition. Oracle: specification.
+    /// The homes the state model names are exactly the homes of
+    /// `desktop.users`, each by its account at `/home/<account>`, with a
+    /// pool or without: a desktop's person, a person `users` declares whom
+    /// the desktop does not name, a service account, and a machine without
+    /// a desktop, held to D-20261229-1348 (a
+    /// person's home lies on a pool) as the brief realuse-r23-1 scopes it
+    /// (a desktop's people), and `User::home` (`/home/<name>`, none for a
+    /// service account).
+    #[test]
+    fn the_homes_a_machine_keeps_are_exactly_its_desktop_s_people_s() {
+        use super::{Home, named};
+        let accounts = "users:\n  - name: ada\n    service: false\n    shell: /bin/bash\n  - name: \
+                        ben\n    service: false\n    shell: /bin/bash\n  - name: metrics\n    \
+                        service: true\n";
+        let pooled = "pools:\n  - name: data\n    disks: 1\n    capacity: 8GiB\n    \
+                      datasets:\n      - name: home\n        path: /home\n";
+        let config = |source: &str| {
+            crate::recommended::on("domain: home.arpa\n", &format!("target: vm\n{source}"))
+                .expect("the case reads")
+        };
+        for pool in ["", pooled] {
+            let desk = config(&format!("{accounts}desktop:\n  users: [ben]\n{pool}"));
+            assert_eq!(
+                desk.homes(),
+                [Home {
+                    account: "ben",
+                    path: "/home/ben".to_owned()
+                }],
+                "{pool}"
+            );
+            // No desktop, no home the model names: an account that logs in
+            // to administer begins anew at every start, as all else does.
+            assert!(
+                config(&format!("{accounts}{pool}")).homes().is_empty(),
+                "{pool}"
+            );
+        }
+        // In the order the desktop names them, each person by the account
+        // and the home `users` gives it -- a second person named here past
+        // the coherence check, which refuses one until the login screen.
+        let mut desk = config(&format!("{accounts}desktop:\n  users: [ben]\n"));
+        let users = &mut desk.desktop.as_mut().expect("a desktop").value.users;
+        let mut ada = users[0].clone();
+        ada.value = "ada".to_owned();
+        users.push(ada);
+        assert_eq!(
+            desk.homes(),
+            [
+                Home {
+                    account: "ben",
+                    path: "/home/ben".to_owned()
+                },
+                Home {
+                    account: "ada",
+                    path: "/home/ada".to_owned()
+                }
+            ]
+        );
+        // In words, by their accounts.
+        let home = |account| Home {
+            account,
+            path: crate::schema::home_of(account),
+        };
+        assert_eq!(named(&[]), "");
+        assert_eq!(named(&[home("ada")]), "the home of ada");
+        assert_eq!(
+            named(&[home("ada"), home("ben")]),
+            "the homes of ada and ben"
+        );
+        assert_eq!(
+            named(&[home("ada"), home("ben"), home("cleo")]),
+            "the homes of ada, ben and cleo"
+        );
+        // What each holds and loses: everything its person saves, at every
+        // start, held to the writable layer's share of the memory.
+        let ada = home("ada");
+        assert_eq!(ada.holds(), "the home of ada");
+        assert_eq!(
+            ada.lost(),
+            "everything ada saves in /home/ada, from files to settings and the browser's profile, \
+             lost at every start and meanwhile sharing the writable layer's 50% of the memory \
+             (`atomos.upper_size`) with everything else the machine writes"
+        );
     }
 
     #[test]

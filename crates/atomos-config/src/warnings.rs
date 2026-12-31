@@ -481,11 +481,16 @@ entries! {
     /// period of their class (decisions 0160 and 0356).
     RECEIVER_OUTSIDE_RETENTION = "receiver-outside-retention", Security, Held(Low), Configuration, None,
         "The security receiver keeps what it is sent beyond the project's retention";
-    /// What the machine's services keep that protects somebody -- Kea's
-    /// leases, the DNS threat feeds' zones -- in memory, on a machine with
-    /// no pool, and lost at every start (decision 0094).
+    /// What the machine keeps that a pool is declared for -- Kea's leases,
+    /// the DNS threat feeds' zones, its people's homes -- in memory, on a
+    /// machine with no pool, and lost at every start (decision 0094,
+    /// D-20261229-1348). With the homes the person records lie in memory
+    /// too, so every sign-in after a start is a person's first on the
+    /// machine: a person of Identity signs in only while Identity is in
+    /// reach (D-20261231-0841-3), and a local person's record is made anew
+    /// at their next sign-in.
     STATE_IN_MEMORY = "state-in-memory", Security, Held(Low), Configuration, None,
-        "What the machine's services keep is in memory, and lost at every reboot";
+        "What the machine keeps is in memory, and lost at every reboot";
     /// The archive could not be asked, and the packages are as of its last
     /// answer (decision 0034).
     ARCHIVE_NOT_ASKED = "archive-not-asked", Security, Operational, Operation, None,
