@@ -57,7 +57,9 @@
 //!   ([`super::termination`]) --, at the person's word alone
 //!   ([`Desktop::force_quit`]). The dialog takes the keyboard only
 //!   while its window has the focus, and covers only its window: another
-//!   window keeps its keys (mutter#434, gnome-shell#5781).
+//!   window keeps its keys (mutter#434, gnome-shell#5781). A menu of the
+//!   app's holding a grab as the dialog shows is dismissed, so that the
+//!   keys go to the dialog rather than to a client that reads none.
 //! - **any other privileged client** sent a key or a press -- the greeter,
 //!   the launcher, the lock screen, and the banners' component, which no
 //!   one starts yet -- is said to the journal, and nothing more is done to
@@ -616,13 +618,19 @@ impl Desktop {
     /// window would have, and its component is asked whether it answers --
     /// its surface just came to show. Its component shows the window only
     /// once told (`atomos-shell`'s `close_dialog`), so this is the moment
-    /// in the person's sight.
+    /// in the person's sight. Every menu holding a grab -- the unanswered
+    /// client's own, which would outrank the dialog, or the top bar's, as
+    /// another client's window focused ends any other -- is dismissed and
+    /// the last press spent, as the overview's opening dismisses one: a
+    /// client that does not answer reads no key, and the dialog's keys are
+    /// the person's way out of it.
     pub(super) fn close_dialog_mapped(&mut self, surface: &WlSurface) {
         if self.close_dialog_window().is_none() {
             return;
         }
         self.want_answer_of(surface, Awaited::Show);
-        self.focus_keyboard();
+        self.pressed = None;
+        self.dismiss_popups();
     }
 
     /// The close dialog's surface, where it is shown: its component's
