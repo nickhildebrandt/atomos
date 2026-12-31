@@ -28,13 +28,13 @@ const NOTHING: Own = Own {
 };
 
 /// The workload's bound on a machine of `total` bytes of `MemTotal`, as
-/// `atomos-init` lays it ([`atomos_layer_memory::of`]).
+/// the layers' generator lays it ([`atomos_layer_memory::of`]).
 fn workload_most(total: u64, kept: u8, own: &Own) -> u64 {
     atomos_layer_memory::of(total, kept, own.within(total)).most
 }
 
 /// The workload's bound of tasks on a machine of `total` bytes of
-/// `MemTotal`, as `atomos-init` lays it ([`atomos_layer_memory::of`]).
+/// `MemTotal`, as the layers' generator lays it ([`atomos_layer_memory::of`]).
 fn workload_tasks(total: u64, kept: u8, own: &Own) -> u64 {
     atomos_layer_memory::of(total, kept, own.within(total)).tasks
 }
@@ -971,7 +971,7 @@ fn the_plane_s_floor_is_its_machine_s_alone_and_raises_what_its_image_needs() {
 /// least memory its own leave a bound beside (as amended 2026-12-27).
 /// Technique: boundary value, a
 /// quarter of a gibibyte below the least, each at its `MemTotal`, as
-/// atomos-init reads it. Oracle: the rule worked out apart for k3s,
+/// the layers' generator reads it. Oracle: the rule worked out apart for k3s,
 /// 836 MiB with its quarter, at 1.75 GiB, a `MemTotal` of 1,763,049,472
 /// bytes: a floor of 220,381,184, a room of 440,762,368, as much swap
 /// as the floor, 881,524,736 left; with a seat session from 5.25 GiB;
@@ -1108,7 +1108,8 @@ fn the_workload_s_bound_leaves_what_the_machine_holds_of_its_own() {
         measured >= 595_343_892 && measured < spared,
         "{measured} of {spared}"
     );
-    // And the image carries it as atomos-init reads it, word for word.
+    // And the image carries it as the layers' generator reads it, word for
+    // word.
     assert_eq!(
         own.text(),
         "held 700000000\nkept 39 0\nabove 2147483648 148897792\nbefore 83886080 35 67108864\n"
@@ -1234,7 +1235,7 @@ fn the_workload_s_task_ceilings_are_refused_where_their_sum_is_beyond_its_bound(
     // The seated desktop's own units, 264 tasks: within the 988 its
     // bound holds at a shipped desktop's 5 GiB, beyond the 247 at
     // 2 GiB, and fitting from 2,304 MiB on -- the rule worked out apart
-    // at each machine's `MemTotal`, as `atomos-init` works it out
+    // at each machine's `MemTotal`, as the layers' generator works it out
     // (measurement 0432's table, measurement 0240's `MemTotal`). A unit
     // that declares no ceiling is named as sharing what is left, never
     // counted; a sum no machine holds is said so.

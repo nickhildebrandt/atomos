@@ -49,16 +49,12 @@ atomos-journal = { workspace = true }
 # them into the initramfs: one reader, and the order `modprobe` loads a
 # module in (roadmap M15.71).
 atomos-kernel-modules = { workspace = true }
-# The memory of the layers on this machine, decision 0152's rule written
-# once for PID 1, the build and the claims alike: a leaf on nothing.
-atomos-layer-memory = { workspace = true }
 # Its command line answered on its streams: its help and its version on
 # standard output, a refusal where the program says it
 # (atomos_output::invoked, §6b).
 atomos-output = { workspace = true }
-# The memory its layers keep, said on the console by the one writer of a
-# quantity for a person, in binary units (§5d rule 55); and the kernel
-# line's `atomos.upper_size=` read by the one reader of a written size.
+# The kernel line's `atomos.upper_size=`, read by the one reader of a
+# written size (§5d rule 55).
 atomos-quantity-notation = { workspace = true }
 # The system calls PID 1 makes -- mount(2), finit_module(2), the
 # device-mapper's requests, the kernel's SHA-256 over AF_ALG, chroot(2),

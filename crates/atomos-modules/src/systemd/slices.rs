@@ -1,18 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The layers' two slices (decision 0152), written as the unit module writes
-//! every unit: `base.slice`, whose floor of memory `atomos-init` lays over
-//! it at every start, and `workload.slice`, whose bounds of memory and of
-//! tasks `atomos-init` lays over it too; the base ahead of the workload on a
-//! busy processor, and the service manager's scope, `init.scope`, beside the
-//! base there, by a drop-in over it. The drop-ins `atomos-init` lays are
-//! this module's text as well, which the image carries with their numbers
-//! left out: the machine's memory says them, and `atomos-init` fills them in
-//! (`atomos_init::layers`), writing no unit's text of its own.
+//! every unit: `base.slice`, whose floor of memory `atomos-layers-generator`
+//! lays over it at every start, and `workload.slice`, whose bounds of memory
+//! and of tasks the generator lays over it too; the base ahead of the
+//! workload on a busy processor, and the service manager's scope,
+//! `init.scope`, beside the base there, by a drop-in over it. The drop-ins
+//! the generator lays are this module's text as well, which the image
+//! carries with their numbers left out: the machine's memory says them, and
+//! the generator fills them in (`atomos_layer_memory`), writing no
+//! unit's text of its own.
 
-use atomos_config::layers::{
-    BASE, BASE_CPU, BASE_MEMORY_TEXT, MANAGER, MANAGER_CPU, OWN_MEMORY_TEXT, WORKLOAD,
-    WORKLOAD_CPU, WORKLOAD_MEMORY_TEXT,
+use atomos_config::layers::{BASE_CPU, MANAGER, MANAGER_CPU, WORKLOAD_CPU};
+use atomos_layer_memory::{
+    BASE, BASE_MEMORY_TEXT, OWN_MEMORY_TEXT, WORKLOAD, WORKLOAD_MEMORY_TEXT,
 };
 use atomos_modulekit::module::Error;
 use atomos_modulekit::rootfs::Rootfs;
@@ -30,7 +31,8 @@ fn base() -> Unit {
             "The base every layer above stands on: storage, network, keys, the agent",
         )
         .comment("Its floor of memory (MemoryMin=) is this machine's, laid over it by")
-        .comment("atomos-init at every start: base.slice.d/50-atomos-memory.conf in /run.");
+        .comment("atomos-layers-generator at every start: base.slice.d/50-atomos-memory.conf")
+        .comment("in /run/systemd/generator.");
     let mut slice = Part::new("Slice");
     slice
         .comment("Ten times the workload's share of a busy processor: a base service")
@@ -49,8 +51,9 @@ fn workload() -> Unit {
     about
         .directive("Description", "Everything above the base, bounded below it")
         .comment("Its bounds of memory (MemoryHigh=, MemoryMax=, MemorySwapMax=) and")
-        .comment("of tasks (TasksMax=) are this machine's, laid over it by atomos-init")
-        .comment("at every start: workload.slice.d/50-atomos-memory.conf in /run.");
+        .comment("of tasks (TasksMax=) are this machine's, laid over it by")
+        .comment("atomos-layers-generator at every start:")
+        .comment("workload.slice.d/50-atomos-memory.conf in /run/systemd/generator.");
     let mut slice = Part::new("Slice");
     slice.directive("CPUWeight", WORKLOAD_CPU.to_string());
     let mut unit = Unit::new();
@@ -71,13 +74,14 @@ fn manager() -> Unit {
     unit
 }
 
-/// The base's drop-in, its floor left for `atomos-init` to fill in.
+/// The base's drop-in, its floor left for `atomos-layers-generator` to fill
+/// in.
 const BASE_MEMORY: Carried<'static> = Carried {
     path: BASE_MEMORY_TEXT,
     because: &[
-        "Laid over the base's slice by atomos-init at this start, its number",
-        "this machine's: an eighth of its memory, within the floor's least and",
-        "its most (decision 0152).",
+        "Laid over the base's slice by atomos-layers-generator at every start,",
+        "its number this machine's: an eighth of its memory, within the floor's",
+        "least and its most (decision 0152).",
     ],
     success_restarts: false,
     failure_restarts: false,
@@ -85,17 +89,18 @@ const BASE_MEMORY: Carried<'static> = Carried {
     bounds: &["MemoryMin"],
 };
 
-/// The workload's drop-in, its bounds left for `atomos-init` to fill in.
+/// The workload's drop-in, its bounds left for `atomos-layers-generator` to
+/// fill in.
 const WORKLOAD_MEMORY: Carried<'static> = Carried {
     path: WORKLOAD_MEMORY_TEXT,
     because: &[
-        "Laid over the workload's slice by atomos-init at this start, its",
-        "numbers this machine's: its memory less the greater of what the",
-        "base's floor, the room and the other slices keep and what the machine",
-        "holds of its own, and less its swap, stopped there and throttled a",
-        "twentieth below it, and an eighth of it swapped at the most, and as",
-        "many tasks as processes of a fork bomb half of its throttle holds",
-        "(decision 0152).",
+        "Laid over the workload's slice by atomos-layers-generator at every",
+        "start, its numbers this machine's: its memory less the greater of what",
+        "the base's floor, the room and the other slices keep and what the",
+        "machine holds of its own, and less its swap, stopped there and",
+        "throttled a twentieth below it, and an eighth of it swapped at the",
+        "most, and as many tasks as processes of a fork bomb half of its",
+        "throttle holds (decision 0152).",
     ],
     success_restarts: false,
     failure_restarts: false,
@@ -119,9 +124,9 @@ pub fn paths() -> [String; 6] {
 }
 
 /// Write the two slices into `rootfs`, the service manager's drop-in, the
-/// text of the drop-ins `atomos-init` lays over the slices, and `own`, what
-/// the machine holds of its own as the image carries it
-/// (`atomos_layer_memory::Own::text`), which `atomos-init` reckons the
+/// text of the drop-ins `atomos-layers-generator` lays over the slices, and
+/// `own`, what the machine holds of its own as the image carries it
+/// (`atomos_layer_memory::Own::text`), which the generator reckons the
 /// workload's bound by.
 ///
 /// # Errors
@@ -157,7 +162,7 @@ pub fn install(rootfs: &mut Rootfs, own: &str) -> Result<(), Error> {
             },
         )?;
     }
-    // Through the one writer of a drop-in atomos-init lays over a unit.
+    // Through the one writer of a drop-in the generator lays over a unit.
     super::carried(rootfs, &BASE_MEMORY)?;
     super::carried(rootfs, &WORKLOAD_MEMORY)?;
     systemfile::install(
@@ -166,8 +171,8 @@ pub fn install(rootfs: &mut Rootfs, own: &str) -> Result<(), Error> {
             path: OWN_MEMORY_TEXT.to_owned(),
             contents: own.to_owned(),
             because: "what this image's own services, its system and its kernel hold of a \
-                      machine's memory while it runs, by which atomos-init bounds the \
-                      workload (decision 0152 §5; measurements 0240 and 0458)"
+                      machine's memory while it runs, by which the layers' generator bounds \
+                      the workload (decision 0152 §5; measurements 0240 and 0458)"
                 .to_owned(),
         },
     )
@@ -213,7 +218,7 @@ mod tests {
     #[test]
     fn the_drop_ins_leave_the_machine_s_numbers_out() {
         // The floor the base's, the bounds the workload's, each a setting
-        // the unit module writes with no value for atomos-init to give it.
+        // the unit module writes with no value for the generator to give it.
         assert_eq!(BASE_MEMORY.bounds, ["MemoryMin"]);
         assert_eq!(
             WORKLOAD_MEMORY.bounds,

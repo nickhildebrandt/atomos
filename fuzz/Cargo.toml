@@ -432,6 +432,10 @@ atomos-plugin-registries = { path = "../crates/atomos-plugin-registries" }
 # linux-firmware's WHENCE and the firmware a set of modules asks of it
 # (`read_whence`, roadmap M24.15).
 atomos-kernel-firmware = { path = "../crates/atomos-kernel-firmware" }
+# The layers' drop-ins as their generator reads them at every start: what a
+# slice beside the base and the workload keeps, and the texts it fills in
+# (`fill_layers_drop_in`, decision 0152).
+atomos-layer-memory = { path = "../crates/atomos-layer-memory" }
 # A call to the login daemon, as the greeter and a lock screen send it
 # (`read_login_call`).
 atomos-login = { path = "../crates/atomos-login" }
@@ -1458,6 +1462,10 @@ path = "targets/read_installation.rs"
 [[bin]]
 name = "read_disk_holding"
 path = "targets/read_disk_holding.rs"
+
+[[bin]]
+name = "fill_layers_drop_in"
+path = "targets/fill_layers_drop_in.rs"
 
 [[bin]]
 name = "read_mountinfo"

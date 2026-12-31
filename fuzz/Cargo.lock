@@ -1461,6 +1461,7 @@ dependencies = [
  "atomos-keyring",
  "atomos-kiosk-options",
  "atomos-kubernetes",
+ "atomos-layer-memory",
  "atomos-lease-names",
  "atomos-lease-names-definition",
  "atomos-ledger",
@@ -1850,7 +1851,6 @@ dependencies = [
  "atomos-init-interface",
  "atomos-journal",
  "atomos-kernel-modules",
- "atomos-layer-memory",
  "atomos-output",
  "atomos-quantity-notation",
  "atomos-syscall",
@@ -1867,7 +1867,6 @@ name = "atomos-init-interface"
 version = "0.1.0"
 dependencies = [
  "atomos-hexadecimal",
- "atomos-layer-memory",
  "thiserror",
 ]
 
@@ -2136,6 +2135,9 @@ dependencies = [
 [[package]]
 name = "atomos-layer-memory"
 version = "0.1.0"
+dependencies = [
+ "thiserror",
+]
 
 [[package]]
 name = "atomos-lease-names"
@@ -2481,7 +2483,6 @@ dependencies = [
  "atomos-http",
  "atomos-http-agent",
  "atomos-https",
- "atomos-init-interface",
  "atomos-ip-address",
  "atomos-journal",
  "atomos-layer-memory",
