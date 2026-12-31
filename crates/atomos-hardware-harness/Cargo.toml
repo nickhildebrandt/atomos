@@ -76,7 +76,10 @@ atomos-frametrace = { workspace = true }
 # package by the one reader of the hardware's throttling (roadmap M7.83),
 # for the `thermal` claim; and the machine's graphics cards, read by the one
 # reader of them the installer judges a machine by (decision 0407): the
-# NVIDIA cards whose sleep the `undriven-graphics` claim asks.
+# NVIDIA cards whose sleep the `undriven-graphics` claim asks; and a
+# display's EDID read by the one reader of EDIDs, the monitors' decisions'
+# too, and its serials taken out of it for a capture (decision 0263): pure
+# Rust, so the program still links the C library alone.
 atomos-hardware = { workspace = true }
 # A capture's identifiers written as hexadecimal, as programs write them,
 # and a boot's id read from the hexadecimal the kernel writes it in (§5d

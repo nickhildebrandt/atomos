@@ -3377,6 +3377,7 @@ name = "atomos-monitor"
 version = "0.1.0"
 dependencies = [
  "atomos-display-scale",
+ "atomos-hardware",
  "atomos-testkit",
  "proptest",
  "thiserror",
