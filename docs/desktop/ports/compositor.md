@@ -39,8 +39,9 @@ timer, signal, ping and bounded channel sources the compositor and
 `atomos-wayland` use, on `atomos-syscall`'s epoll, timerfd, signalfd and
 eventfd, without tracing, and
 watched upstream through the origin its manifest declares. A dispatch of a ready
-descriptor makes two system calls where calloop's made five, and its
-timers fire as early as calloop's
+descriptor makes two system calls where calloop's made five -- one where
+its wait ends at a moment that stays (`dispatch_until`, measurement
+0568) -- and its timers fire as early as calloop's
 (measurement 0137).
 
 **Why the adopted code is not GPL.** The brief put it "under the desktop's

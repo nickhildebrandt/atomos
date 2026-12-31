@@ -167,6 +167,14 @@ impl Segment {
         }
     }
 
+    /// Its block and where its bytes end there, where it is a block's.
+    fn room(&mut self) -> Option<(&mut Block, &mut usize)> {
+        match self {
+            Self::Block { block, end, .. } => Some((block, end)),
+            Self::Shared { .. } => None,
+        }
+    }
+
     /// Its block, where it has one, given back to `pool`.
     fn give_back(self, pool: &mut Pool) {
         match self {
@@ -244,8 +252,18 @@ impl Output {
         Ok(())
     }
 
-    /// `bytes` queued as they are, shared rather than copied.
-    pub(crate) fn send_shared(&mut self, bytes: Arc<[u8]>, most: usize) -> Result<(), Full> {
+    /// `bytes` queued as they are, shared rather than copied -- but where
+    /// `copied` and the last block queued has room for them, copied there:
+    /// over TLS every byte is copied into a record all the same, and a
+    /// copy made now leaves the body's count, which every thread that
+    /// sends it writes, alone, and the answer in one segment, written
+    /// from where it lies (measurement 0568).
+    pub(crate) fn send_shared(
+        &mut self,
+        bytes: &Arc<[u8]>,
+        most: usize,
+        copied: bool,
+    ) -> Result<(), Full> {
         if self.queued.saturating_add(bytes.len()) > most {
             return Err(Full);
         }
@@ -253,16 +271,30 @@ impl Output {
             return Ok(());
         }
         self.queued += bytes.len();
-        self.segments.push_back(Segment::Shared { bytes, start: 0 });
+        let tail = self
+            .segments
+            .back_mut()
+            .filter(|_| copied)
+            .and_then(Segment::room);
+        if let Some((block, end)) = tail.filter(|(block, end)| block.len() - **end >= bytes.len()) {
+            fill(block, end, bytes);
+        } else {
+            self.segments.push_back(Segment::Shared {
+                bytes: Arc::clone(bytes),
+                start: 0,
+            });
+        }
         Ok(())
     }
 
     /// What is queued handed to `transport` until it is all sent or the
     /// kernel takes no more: `None` where it was all sent, else what the
     /// transport waits for -- room in the socket, or, over TLS, something
-    /// to read first. The blocks sent are given back to `pool`. Over TLS, the segments are gathered into
-    /// `record` -- the thread's, a record's room -- so that a head and its
-    /// body go in one record and one send, not one each.
+    /// to read first. The blocks sent are given back to `pool`. Over TLS,
+    /// segments are gathered into `record` -- the thread's, a record's
+    /// room -- so that a head and its body go in one record and one send,
+    /// not one each; one segment that is all or fills a record is written
+    /// from where it lies.
     pub(crate) fn flush(
         &mut self,
         transport: &mut Transport,
@@ -285,20 +317,19 @@ impl Output {
                     }
                 }
                 Transport::Tls(session) => {
-                    record.clear();
-                    for segment in &self.segments {
-                        let room = RECORD - record.len();
-                        if room == 0 {
-                            break;
-                        }
-                        let bytes = segment.bytes();
-                        record.extend_from_slice(
-                            bytes.get(..room.min(bytes.len())).unwrap_or_default(),
-                        );
-                    }
+                    // The first segment is written from where it lies where
+                    // it is all that is queued or fills a record alone; else
+                    // the segments are gathered into a record's room.
+                    let first = self.segments.front().map_or_default(Segment::bytes);
+                    let bytes = if first.len() == self.queued || first.len() >= RECORD {
+                        first.get(..RECORD).unwrap_or(first)
+                    } else {
+                        gathered(&self.segments, record)
+                    };
                     // A write the socket had no room for is made again with
-                    // the same bytes first, as OpenSSL asks.
-                    match session.write(record).map_err(io::Error::other)? {
+                    // the same bytes first, as OpenSSL asks: the segments
+                    // only grow at their end until bytes are sent.
+                    match session.write(bytes).map_err(io::Error::other)? {
                         Step::Done(sent) => sent,
                         Step::Wants(want) => return Ok(Some(want)),
                     }
@@ -335,6 +366,21 @@ impl Output {
         }
         self.queued = 0;
     }
+}
+
+/// The first record's worth of `segments` gathered into `record`, emptied
+/// first: so that a head and its body go in one record and one send.
+fn gathered<'a>(segments: &VecDeque<Segment>, record: &'a mut Vec<u8>) -> &'a [u8] {
+    record.clear();
+    for segment in segments {
+        let room = RECORD - record.len();
+        if room == 0 {
+            break;
+        }
+        let bytes = segment.bytes();
+        record.extend_from_slice(bytes.get(..room.min(bytes.len())).unwrap_or_default());
+    }
+    record
 }
 
 /// As many of `bytes` as `block` has room for after `end` copied there,
@@ -427,7 +473,7 @@ pub struct Io<'a> {
     pub(crate) phase: Option<Phase>,
     pub(crate) served: u64,
     pub(crate) ended: bool,
-    pub(crate) protocol: Option<&'a [u8]>,
+    pub(crate) transport: &'a Transport,
     pub(crate) peer: &'a Peer,
     pub(crate) thread: usize,
 }
@@ -461,13 +507,16 @@ impl Io<'_> {
     }
 
     /// `bytes` queued to send as they are -- a body many connections
-    /// send, held once.
+    /// send, held once, its count written only where it is held. Over TLS
+    /// one the last block queued has room for is copied there instead,
+    /// as every byte is copied into a record all the same.
     ///
     /// # Errors
     ///
     /// [`Full`] where the connection would queue more than its bound.
-    pub fn send_shared(&mut self, bytes: Arc<[u8]>) -> Result<(), Full> {
-        self.output.send_shared(bytes, self.bounds.output)
+    pub fn send_shared(&mut self, bytes: &Arc<[u8]>) -> Result<(), Full> {
+        let copied = matches!(self.transport, Transport::Tls(_));
+        self.output.send_shared(bytes, self.bounds.output, copied)
     }
 
     /// How many bytes more may be queued: what the connection's bound
@@ -498,10 +547,14 @@ impl Io<'_> {
         self.served += 1;
     }
 
-    /// The protocol the TLS handshake agreed (ALPN), where it agreed one.
+    /// The protocol the TLS handshake agreed (ALPN), where it agreed one:
+    /// asked of the session as the handler asks, not at each request.
     #[must_use]
-    pub const fn protocol(&self) -> Option<&[u8]> {
-        self.protocol
+    pub fn protocol(&self) -> Option<&[u8]> {
+        match self.transport {
+            Transport::Tls(session) => session.protocol(),
+            Transport::Plain(_) => None,
+        }
     }
 
     /// Who is at the other end: a TCP peer's address, or the user the
@@ -520,6 +573,7 @@ impl Io<'_> {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::VecDeque;
     use std::convert::Infallible;
     use std::io::{Read as _, Write as _};
     use std::os::fd::OwnedFd;
@@ -531,7 +585,7 @@ mod tests {
     use atomos_cryptography::tls::nonblocking::{Acceptor, Session, Step, Want};
     use atomos_event_loop::Generic;
 
-    use super::{Came, Full, Held, Input, Output, Socket, Transport};
+    use super::{Came, Full, Held, Input, Output, RECORD, Segment, Socket, Transport, gathered};
     use crate::buffers::Pool;
 
     /// The holder's end of `socket` as a source, in no loop.
@@ -640,7 +694,7 @@ mod tests {
         let mut output = Output::default();
         output.send(b"head", &mut pool, 16).expect("queued");
         output
-            .send_shared(Arc::from(&b"-body-"[..]), 16)
+            .send_shared(&Arc::from(&b"-body-"[..]), 16, false)
             .expect("queued");
         output.send(b"tail!", &mut pool, 16).expect("queued");
         assert_eq!(output.queued(), 15);
@@ -662,9 +716,7 @@ mod tests {
         assert_eq!(&received, b"head-body-tail!x");
         // A queue the kernel has no room for is left, and sent as it has.
         let big: Arc<[u8]> = vec![7; 4 << 20].into();
-        output
-            .send_shared(Arc::clone(&big), usize::MAX)
-            .expect("queued");
+        output.send_shared(&big, usize::MAX, false).expect("queued");
         assert_eq!(
             output
                 .flush(&mut transport, &mut pool, &mut Vec::new())
@@ -681,10 +733,13 @@ mod tests {
         let mut pool = Pool::new(4, 2, 2);
         let mut output = Output::default();
         output.send(b"abcdef", &mut pool, 64).expect("queued");
-        assert_eq!(output.send_shared(Arc::from(&b"body"[..]), 8), Err(Full));
-        assert_eq!(output.send_shared(Arc::from(&b""[..]), 8), Ok(()));
+        assert_eq!(
+            output.send_shared(&Arc::from(&b"body"[..]), 8, false),
+            Err(Full)
+        );
+        assert_eq!(output.send_shared(&Arc::from(&b""[..]), 8, true), Ok(()));
         output
-            .send_shared(Arc::from(&b"body"[..]), 64)
+            .send_shared(&Arc::from(&b"body"[..]), 64, false)
             .expect("queued");
         assert_eq!((output.queued(), pool.available()), (10, 0));
         // Sent to the end of a block: the block, and nothing more, given
@@ -777,8 +832,8 @@ mod tests {
         // a time until it is full.
         let head: Arc<[u8]> = vec![7; 3 << 20].into();
         let body: Arc<[u8]> = vec![8; 1 << 20].into();
-        output.send_shared(head, usize::MAX).expect("queued");
-        output.send_shared(body, usize::MAX).expect("queued");
+        output.send_shared(&head, usize::MAX, true).expect("queued");
+        output.send_shared(&body, usize::MAX, true).expect("queued");
         let mut record = Vec::new();
         assert_eq!(
             output
@@ -793,5 +848,76 @@ mod tests {
             input.read(&mut transport, &mut pool, 64).expect("read"),
             Came::Ended
         );
+    }
+
+    /// Verifies: decision 0381 §5 (a head and its body in one record and
+    /// one send), measurement 0568. Technique: scenario, a body copied,
+    /// one too long for the block's room, and one shared. Oracle:
+    /// specification, what the client reads and the body's count.
+    ///
+    /// Over TLS a shared body the last block has room for is copied there,
+    /// its count left alone, and the answer written from where it lies;
+    /// one too long for the room, or one not copied, is held as it is and
+    /// gathered with its head into one record. Each answer comes whole.
+    #[test]
+    fn over_tls_a_body_is_copied_where_it_fits_or_gathered_and_each_answer_comes_whole() {
+        let (mut transport, mut client) = tls_pair();
+        let mut pool = Pool::new(16, 4, 4);
+        let mut output = Output::default();
+        let mut record = Vec::new();
+        let body: Arc<[u8]> = Arc::from(&b"body"[..]);
+        // What the client reads is the answer, whole, in one read.
+        let mut answered =
+            |output: &mut Output, pool: &mut Pool, record: &mut Vec<u8>, answer: &[u8]| {
+                assert_eq!(
+                    output.flush(&mut transport, pool, record).expect("flushed"),
+                    None
+                );
+                let mut received = [0; 64];
+                let step = client.read(&mut received).expect("read");
+                assert_eq!(
+                    (step, received.get(..answer.len())),
+                    (Step::Done(answer.len()), Some(answer))
+                );
+            };
+        // Copied into the head's block: one segment, the count untouched.
+        output.send(b"head:", &mut pool, 64).expect("queued");
+        output.send_shared(&body, 64, true).expect("queued");
+        assert_eq!((output.segments.len(), Arc::strong_count(&body)), (1, 1));
+        answered(&mut output, &mut pool, &mut record, b"head:body");
+        assert_eq!(record, b"");
+        // Too long for the room the head's block has left: held, gathered.
+        output
+            .send(b"a longer head:", &mut pool, 64)
+            .expect("queued");
+        output.send_shared(&body, 64, true).expect("queued");
+        assert_eq!((output.segments.len(), Arc::strong_count(&body)), (2, 2));
+        answered(&mut output, &mut pool, &mut record, b"a longer head:body");
+        assert_eq!(record, b"a longer head:body");
+        // Not copied: held, gathered; given back once sent.
+        output.send(b"head:", &mut pool, 64).expect("queued");
+        output.send_shared(&body, 64, false).expect("queued");
+        assert_eq!((output.segments.len(), Arc::strong_count(&body)), (2, 2));
+        answered(&mut output, &mut pool, &mut record, b"head:body");
+        assert_eq!((output.segments.len(), Arc::strong_count(&body)), (0, 1));
+        assert_eq!(pool.available(), 4);
+    }
+
+    /// Verifies: decision 0381 §5 (a head and its body in one record).
+    /// Technique: boundary, segments longer than a record together.
+    /// Oracle: specification.
+    ///
+    /// Segments are gathered up to a record's length and no further: the
+    /// record ends within the second, and the third waits for the next.
+    #[test]
+    fn segments_past_a_record_are_gathered_to_its_length_alone() {
+        let shared = |byte: u8, count: usize| Segment::Shared {
+            bytes: Arc::from(vec![byte; count]),
+            start: 0,
+        };
+        let segments = VecDeque::from([shared(1, 5), shared(2, RECORD), shared(3, 3)]);
+        let mut record = Vec::new();
+        let expected = [vec![1; 5], vec![2; RECORD - 5]].concat();
+        assert_eq!(gathered(&segments, &mut record), expected.as_slice());
     }
 }
