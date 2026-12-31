@@ -23,7 +23,7 @@
 //! nothing of it has to come before the real init (docs/boot/atomos-init.md).
 //!
 //! The boot is on trial where the one reader of its state, which PID 1 and
-//! `atomos-update` ask too (`atomos_init::esp::trial`), says a start again
+//! `atomos-update` ask too (`atomos_boot_disk::esp::trial`), says a start again
 //! starts a version with a try left ([`Trial::Restarted`]). atomos Setup's
 //! start is never counted -- its entry is a file of its own, whose name
 //! carries no count (roadmap M8.32) -- and so never on trial. Not for all
@@ -53,8 +53,8 @@ use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
 
 use atomos_arguments::Invocation;
-use atomos_init::esp::trial::{Running as Boot, Trial};
-use atomos_init::slot;
+use atomos_boot_disk::esp::trial::{Running as Boot, Trial};
+use atomos_boot_disk::slot;
 use atomos_journal::Priority;
 use atomos_journal::entry::Entry;
 use atomos_trial_generator::command_line::{self, COMMAND_LINE};
@@ -371,7 +371,7 @@ fn marked(how: &str) -> (Priority, String, i32) {
 mod tests {
     use std::path::Path;
 
-    use atomos_init::{esp, slot};
+    use atomos_boot_disk::{esp, slot};
     use atomos_journal::Priority;
     use atomos_uefi_variables::{Attributes, Value, Variable};
 

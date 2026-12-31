@@ -4,7 +4,7 @@
 //! most an x86-64 kernel takes of one -- the module blocklist's word
 //! (`module_blacklist=`) is some 820 bytes of it.
 
-use atomos_image::uki::{Section, carried};
+use atomos_boot_disk::uki::{Section, carried};
 use atomos_test_image::fitting::TestFitting;
 
 use super::{CAPABLE, bootable, measured_words, uki};
@@ -45,7 +45,7 @@ fn every_line_an_image_or_its_test_image_boots_with_fits_the_kernel_s_command_li
             );
         }
         for uki in &lines {
-            let setup = atomos_image::uki::carried_in(
+            let setup = atomos_boot_disk::uki::carried_in(
                 uki,
                 Section::Cmdline,
                 atomos_image::pcr::SETUP_PROFILE,

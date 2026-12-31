@@ -123,9 +123,9 @@ pub(crate) fn entered(
         .map_or_default(|why| keys_not_blocked(&atomos_error::said(&why)));
     let asked = asked(mode, machine);
     let read = std::fs::read_to_string(machine.release);
-    let version = atomos_init::slot::version_said(machine.release, read.as_deref());
+    let version = atomos_boot_disk::slot::version_said(machine.release, read.as_deref());
     let setup = std::fs::read_to_string(machine.cmdline)
-        .is_ok_and(|line| atomos_init::boot::asks_for_setup(&line));
+        .is_ok_and(|line| atomos_boot_disk::boot::asks_for_setup(&line));
     let listed = std::fs::read_to_string(machine.consoles).ok();
     let mut consoles = Vec::new();
     for name in emergency::consoles(listed.as_deref()) {
