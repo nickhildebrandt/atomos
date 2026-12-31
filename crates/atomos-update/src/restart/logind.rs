@@ -23,8 +23,9 @@
 //!   reasons' directory at once, each a source of the one event loop,
 //!   atomos-event-loop (decision 0149; [`Logind::wait`]): every change
 //!   logind announces -- a session new or gone, the inhibitors changed --
-//!   the moment the decision named, and the wall clock set
-//!   ([`atomos_event_loop::WallTimer`]), each wakes it to decide again. No
+//!   the moment the decision named, and the wall clock set (a timer of the
+//!   wall clock, [`atomos_event_loop::TimerClock::Realtime`]), each wakes
+//!   it to decide again. No
 //!   question is asked again on a schedule. A change of the reasons'
 //!   directory ([`atomos_event_loop::FileWatch`]) -- a later push's writer
 //!   taking them away as it begins to overwrite the version, or leaving
@@ -60,7 +61,10 @@ use atomos_dbus::connection::Connection;
 use atomos_dbus::matching::MatchRule;
 use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::value::Value;
-use atomos_event_loop::{EventLoop, FileChange, FileWatch, Generic, PostAction, WallTimer};
+use atomos_event_loop::{
+    EventLoop, FileChange, FileWatch, Generic, Moment, PostAction, RegistrationToken,
+    TimeoutAction, Timer,
+};
 use atomos_journal::Priority;
 use atomos_journal::message::update;
 use atomos_namespace::{ReverseDomainName, Standard};
@@ -341,8 +345,10 @@ fn said(message: &'static atomos_journal::message::Message, text: &str) {
 pub struct Logind {
     /// The connection.
     connection: Connection,
-    /// The timer of the wall clock, armed for the moment each wait names.
-    timer: WallTimer,
+    /// The timer of the wall clock for the moment the last wait named,
+    /// while it is in the loop: told as the clock reads that moment, or
+    /// whenever the clock is set.
+    timer: Option<RegistrationToken>,
     /// The loop the three are sources of: the one [`Reasons`] made.
     events: EventLoop<Woke>,
 }
@@ -436,7 +442,6 @@ impl Logind {
             .member("PropertiesChanged")?
             .path(MANAGER_PATH)?;
         connection.add_match(&changed, ANSWER)?;
-        let timer = WallTimer::new()?;
         let handle = events.handle();
         // A change of logind's, or the moment named or the clock set: woken
         // to decide again. What came is read as the wait ends ([`drained`]),
@@ -446,10 +451,9 @@ impl Logind {
         handle.insert_source(Generic::<_, Infallible>::new(bus), |_, _: &mut Woke| {
             Ok(PostAction::Continue)
         })?;
-        handle.insert_source(timer.source(), |_, _: &mut Woke| PostAction::Continue)?;
         Ok(Self {
             connection,
-            timer,
+            timer: None,
             events,
         })
     }
@@ -565,9 +569,17 @@ impl Seat for Logind {
         let pending = self.connection.pending();
         // To the nanosecond: a moment cut to its second would wake the run
         // before it, to find it not yet come. A moment past is due at once.
-        match until {
-            Some(until) => self.timer.arm(system_time(until))?,
-            None => self.timer.disarm()?,
+        // The last wait's timer, where it did not fire, gives way to this
+        // one's.
+        let handle = self.events.handle();
+        match self.timer.take().map(|timer| handle.remove(timer)) {
+            None | Some(Ok(()) | Err(atomos_event_loop::Error::Stale)) => {}
+            Some(Err(error)) => return Err(error.into()),
+        }
+        if let Some(until) = until {
+            let timer = Timer::at(Moment::Realtime(system_time(until)));
+            let told = |_, _: &mut Woke| TimeoutAction::Drop;
+            self.timer = Some(handle.insert_source(timer, told)?);
         }
         let mut woke = Woke::default();
         self.events

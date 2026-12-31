@@ -95,15 +95,16 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use atomos_error::said;
-use atomos_event_loop::{Generic, Interest, PostAction, Readiness};
+use atomos_event_loop::{
+    Generic, Interest, LoopHandle, PostAction, Readiness, RegistrationToken, TimeoutAction, Timer,
+    TimerClock,
+};
 use atomos_journal::Priority;
 use atomos_journal::notify::Supervisor;
-use atomos_serving::{Ended, Served, Serving};
+use atomos_serving::{Backoff, Ended, Served, Serving};
 use atomos_syscall::net::Waiting as Blocking;
 use atomos_syscall::net::netlink::uevent::{self, Announcement, Heard};
-use atomos_syscall::time::{
-    ClockId, Itimerspec, TimerfdClockId, TimerfdFlags, TimerfdTimerFlags, Timespec,
-};
+use atomos_syscall::time::ClockId;
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::process::Signal;
 use atomos_syscall_process::replacement::{Attributes, Existing, replace};
@@ -214,9 +215,6 @@ pub enum Error {
     /// The kernel's announcements could not be listened to.
     #[error("the kernel's announcements of power supplies could not be listened to")]
     Listen(#[source] Errno),
-    /// The boot clock's timer could not be made.
-    #[error("a timer of the boot clock could not be made")]
-    Timer(#[source] Errno),
     /// They could not be waited for.
     #[error("the kernel's announcements could not be waited for")]
     Wait(#[source] Errno),
@@ -242,18 +240,15 @@ pub fn names_a_supply(announcement: &Announcement<'_>) -> bool {
 }
 
 /// The kernel's announcements of its devices -- a power supply plugged,
-/// unplugged, charged -- on a socket of their own, and a timer of its boot
-/// clock. What they say is not read: an announcement says only that the
+/// unplugged, charged -- on a socket of their own, a source of the serving
+/// loop. What they say is not read: an announcement says only that the
 /// supplies are to be read again, from sysfs, where the kernel says them
 /// whole. One buffer, of the longest announcement, is kept for every read,
-/// as PID 1 keeps its own. Both are sources of the serving loop.
+/// as PID 1 keeps its own.
 #[derive(Debug)]
 pub struct Kernel {
     announcements: OwnedFd,
     buffer: Vec<u8>,
-    /// What a wait for a time waits on: the boot clock counts the time
-    /// suspended, which a wait's own timeout does not.
-    timer: OwnedFd,
 }
 
 impl Kernel {
@@ -266,23 +261,16 @@ impl Kernel {
     /// [`Error::Listen`], where the kernel refuses.
     pub fn open() -> Result<Self, Error> {
         let socket = uevent::listen(Blocking::Returns).map_err(Error::Listen)?;
-        Self::over(socket)
+        Ok(Self::over(socket))
     }
 
     /// Announcements that come on `announcements`, which does not wait.
-    ///
-    /// # Errors
-    ///
-    /// [`Error::Timer`], where the kernel makes no timer.
-    pub fn over(announcements: OwnedFd) -> Result<Self, Error> {
-        let timer =
-            atomos_syscall::time::timerfd_create(TimerfdClockId::Boottime, TimerfdFlags::NONBLOCK)
-                .map_err(Error::Timer)?;
-        Ok(Self {
+    #[must_use]
+    pub fn over(announcements: OwnedFd) -> Self {
+        Self {
             announcements,
             buffer: vec![0; uevent::LONGEST],
-            timer,
-        })
+        }
     }
 
     /// Every announcement waiting, read and passed over; whether one was
@@ -296,23 +284,6 @@ impl Kernel {
             any |= of_a_supply(&heard)?;
         }
         Ok(any)
-    }
-
-    /// The boot clock's timer set to ring once `longest` has passed:
-    /// disarmed where it says no time, or nought -- a wait of nought is a
-    /// look at what is ready, and a timer set to nought is disarmed.
-    /// Setting it clears what it counted before.
-    fn set(&self, longest: Option<Duration>) -> Result<(), Error> {
-        let nought = Timespec::from(Duration::ZERO);
-        atomos_syscall::time::timerfd_settime(
-            &self.timer,
-            TimerfdTimerFlags::empty(),
-            &Itimerspec {
-                it_interval: nought,
-                it_value: longest.map_or(nought, Timespec::from),
-            },
-        )
-        .map_err(Error::Wait)
     }
 }
 
@@ -580,9 +551,12 @@ struct Service {
     /// When the supplies are looked at again while a battery charges or
     /// discharges, on the boot clock.
     look: Duration,
-    /// How long the last wait before writing again was, and when the row
-    /// is written again: while a setting does not read back as written.
-    retry: Option<(Duration, Duration)>,
+    /// The waits before writing again, doubled while the same row does not
+    /// read back as written ([`Pace::retry`] to [`Pace::patience`]).
+    retrying: Backoff,
+    /// When the row is written again, on the boot clock: while a setting
+    /// does not read back as written.
+    retry: Option<Duration>,
     /// The empty battery's action.
     critical: Critical,
     /// The manager's last answer said in this hold, so that the same one
@@ -632,6 +606,7 @@ impl Service {
             chose: false,
             platform,
             look: moment().boot + pace.look,
+            retrying: Backoff::new(pace.retry, pace.patience),
             retry: None,
             critical: Critical::new(pace.hold, pace.again),
             answered: None,
@@ -828,7 +803,7 @@ impl Service {
         } else {
             return;
         };
-        let due = self.retry.is_some_and(|(_, at)| moment().boot >= at);
+        let due = self.retry.is_some_and(|at| moment().boot >= at);
         if due
             || self
                 .written
@@ -871,11 +846,12 @@ impl Service {
                 say(journal, Priority::Warning, unmet);
             }
         }
-        let waited = match (again, self.retry) {
-            (Some(_), Some((waited, _))) => (waited * 2).min(self.pace.patience),
-            _ => self.pace.retry,
-        };
-        self.retry = (!missed.is_empty()).then(|| (waited, moment().boot + waited));
+        // Another row begins a run of its own, and one that read back
+        // whole ends the run.
+        if again.is_none() || missed.is_empty() {
+            self.retrying.succeeded();
+        }
+        self.retry = (!missed.is_empty()).then(|| moment().boot + self.retrying.failed());
         self.written = Some(Written { row, applied });
     }
 
@@ -891,7 +867,7 @@ impl Service {
             .gauge
             .trusted()
             .map(|trusted| trusted.saturating_sub(now.boot));
-        let retry = self.retry.map(|(_, at)| at.saturating_sub(now.boot));
+        let retry = self.retry.map(|at| at.saturating_sub(now.boot));
         [look, trusted, retry, self.critical.left(now)]
             .into_iter()
             .flatten()
@@ -900,12 +876,15 @@ impl Service {
 }
 
 /// What the service's loop holds between its rounds: the service, its
-/// connections, the kernel's announcements and timer, and what came since
-/// the last round.
+/// connections, the kernel's announcements, the loop's timer of the boot
+/// clock, and what came since the last round.
 struct Power {
     service: Service,
     server: Server<Power>,
     kernel: Kernel,
+    /// The timer of the boot clock that wakes the loop for the next round,
+    /// while one is set.
+    waking: Option<RegistrationToken>,
     /// Whether the kernel announced a supply's change.
     announced: bool,
     /// What the socket said, each line with its message of the journal's
@@ -924,11 +903,15 @@ impl Power {
     /// subscribers, every line said, and what is queued sent and the
     /// loop's sources of the connections set as they now are; how long
     /// the next wait may last -- nought where a call waits whole already,
-    /// or a hold ended, and else until a source is ready, the boot clock's
-    /// timer set for the look while a battery charges or discharges, the
-    /// gauge's trust in the rate again, the next write again or the end
-    /// of the empty battery's hold or pause.
-    fn round(&mut self, journal: &mut dyn atomos_journal::Journal) -> Option<Duration> {
+    /// or a hold ended, and else until a source is ready or the loop's
+    /// timer of the boot clock, set for the look while a battery charges
+    /// or discharges, the gauge's trust in the rate again, the next write
+    /// again or the end of the empty battery's hold or pause, rings.
+    fn round(
+        &mut self,
+        journal: &mut dyn atomos_journal::Journal,
+        handle: &LoopHandle<Self>,
+    ) -> Option<Duration> {
         let Self {
             service, server, ..
         } = self;
@@ -958,12 +941,35 @@ impl Power {
         } else {
             service.longest()
         };
-        let set = self.kernel.set(longest);
-        let refused = flushed.map_err(atomos_serving::Error::from);
-        self.failed = (self.failed.take())
-            .or(refused.err().map(Error::Loop))
-            .or(set.err());
+        let set = self.wake(longest, handle);
+        let refused = flushed.and(set).map_err(atomos_serving::Error::from);
+        self.failed = (self.failed.take()).or(refused.err().map(Error::Loop));
         longest.filter(Duration::is_zero)
+    }
+
+    /// The loop's timer of the boot clock set to ring once `longest` has
+    /// passed, in place of the one set before: none where it says no time,
+    /// or nought -- a wait of nought is a look at what is ready. The boot
+    /// clock counts the time suspended, which a wait's own timeout does not.
+    fn wake(
+        &mut self,
+        longest: Option<Duration>,
+        handle: &LoopHandle<Self>,
+    ) -> Result<(), atomos_event_loop::Error> {
+        if let Some(token) = self.waking.take() {
+            handle.remove(token)?;
+        }
+        let Some(longest) = longest.filter(|longest| !longest.is_zero()) else {
+            return Ok(());
+        };
+        let timer = Timer::on(TimerClock::Boottime, longest);
+        // It only wakes the loop: the round after it reads what is due.
+        let token = handle.insert_source(timer, |_, power: &mut Self| {
+            power.waking = None;
+            TimeoutAction::Drop
+        })?;
+        self.waking = Some(token);
+        Ok(())
     }
 }
 
@@ -1019,6 +1025,7 @@ pub fn serve(
         service,
         server: Server::new(serving.handle()),
         kernel,
+        waking: None,
         announced: false,
         accepting: Vec::new(),
         said: Vec::new(),
@@ -1087,11 +1094,6 @@ fn served(
             },
         )
         .map_err(atomos_serving::Error::from)?;
-    // The timer is set anew by every round, which clears what it counted.
-    let timer = power.kernel.timer.try_clone().map_err(Error::Duplicated)?;
-    handle
-        .insert_source(Generic::new(timer), woken)
-        .map_err(atomos_serving::Error::from)?;
     // The platform profile's switch is told as the file's failure, until a
     // round reads it again. A file that cannot be waited for -- one of no
     // kernel's attribute -- is read at each round alone.
@@ -1113,16 +1115,17 @@ fn served(
     let stop = serving.stop();
     let ended = serving.serve(power, supervisor, |power| {
         let wait = (power.failed.is_none())
-            .then(|| power.round(journal))
+            .then(|| power.round(journal, &handle))
             .flatten();
         if power.failed.is_some() {
             stop.stop();
         }
         wait
     })?;
+    // A failure of the dispatch the signal came in is the run's end.
     match ended {
-        Ended::Signalled(signal) => Ok(signal),
-        Ended::Stopped => Err(power.failed.take().unwrap_or(Error::Ended)),
+        Ended::Signalled(signal) if power.failed.is_none() => Ok(signal),
+        _ => Err(power.failed.take().unwrap_or(Error::Ended)),
     }
 }
 
@@ -1142,7 +1145,7 @@ mod tests {
     fn one_buffer_of_the_longest_announcement_is_kept_for_every_read() {
         let (sent, heard) = UnixDatagram::pair().expect("a pair of datagram sockets");
         heard.set_nonblocking(true).expect("reads that do not wait");
-        let mut kernel = Kernel::over(OwnedFd::from(heard)).expect("a timer of the boot clock");
+        let mut kernel = Kernel::over(OwnedFd::from(heard));
         let kept = (kernel.buffer.as_ptr(), uevent::LONGEST);
         let supply = b"change@/devices/LNXSYSTM:00/AC\0ACTION=change\0\
                        DEVPATH=/devices/LNXSYSTM:00/AC\0SUBSYSTEM=power_supply\0SEQNUM=4211\0";

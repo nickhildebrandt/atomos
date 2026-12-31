@@ -20,14 +20,15 @@ use std::time::Duration;
 
 use atomos_journal::entry::FieldName;
 use atomos_journal::message::Message;
+use atomos_journal::message::journal::CONNECTION_CLOSED_AS_IT_CAME;
 use atomos_journal::message::login::{
     ACCOUNT, CALLER, FAILURES, LOGIN_ATTEMPT_NOT_COUNTED, LOGIN_ATTEMPT_NOT_SETTLED,
-    LOGIN_AUTHENTICATED, LOGIN_CONNECTION_ANSWERED, LOGIN_CONNECTIONS_FULL, LOGIN_FAILED_CLOSED,
-    LOGIN_GUESS_FAILED, LOGIN_LOCKED_OUT, LOGIN_OFFLINE_TRIES_USED_UP, LOGIN_PASSWORD_COMPROMISED,
-    LOGIN_REFUSED, LOGIN_SESSION_NOT_STARTED, LOGIN_SESSION_STARTED, LOGIN_STEP_MISSING,
-    LOGIN_STORE_KEY_HANDED, LOGIN_STORE_KEY_NOT_HANDED, LOGIN_STORE_KEY_NOT_OPENED,
-    LOGIN_STORE_KEY_PREVIOUS_WRONG, LOGIN_STORE_KEY_REPLACED, LOGIN_STORE_KEY_RESEALED,
-    LOGIN_STORE_KEY_SET_ASIDE, LOGIN_TRANSACTIONS_FULL, STATUS, WAIT,
+    LOGIN_AUTHENTICATED, LOGIN_CONNECTION_ANSWERED, LOGIN_FAILED_CLOSED, LOGIN_GUESS_FAILED,
+    LOGIN_LOCKED_OUT, LOGIN_OFFLINE_TRIES_USED_UP, LOGIN_PASSWORD_COMPROMISED, LOGIN_REFUSED,
+    LOGIN_SESSION_NOT_STARTED, LOGIN_SESSION_STARTED, LOGIN_STEP_MISSING, LOGIN_STORE_KEY_HANDED,
+    LOGIN_STORE_KEY_NOT_HANDED, LOGIN_STORE_KEY_NOT_OPENED, LOGIN_STORE_KEY_PREVIOUS_WRONG,
+    LOGIN_STORE_KEY_REPLACED, LOGIN_STORE_KEY_RESEALED, LOGIN_STORE_KEY_SET_ASIDE,
+    LOGIN_TRANSACTIONS_FULL, STATUS, WAIT,
 };
 use atomos_journal::{Priority, Recorded};
 use atomos_json::{Value, json};
@@ -849,9 +850,21 @@ fn no_more_connections_are_served_than_the_most() {
     );
     assert_eq!(refused.reply(), None);
     drop(held);
-    assert_eq!(
-        said_of(&bed, &LOGIN_CONNECTIONS_FULL, Priority::Warning),
-        [fields(&[(CALLER, "greeter")])]
+    closed_over_a_cap(&bed);
+}
+
+/// That the daemon's socket said one connection closed as it came, over
+/// its total, as the one serving core says it.
+fn closed_over_a_cap(bed: &Bed) {
+    let said = bed.said();
+    let closed = said.of(&CONNECTION_CLOSED_AS_IT_CAME);
+    assert_eq!(closed.len(), 1, "{closed:?}");
+    assert_eq!(closed[0].priority, Priority::Warning);
+    assert!(
+        closed[0]
+            .text
+            .starts_with("socket: a connection was closed as it came, 1 time(s) in a row: "),
+        "{closed:?}"
     );
 }
 
@@ -878,10 +891,7 @@ fn the_greeter_keeps_a_place_that_lock_screens_cannot_take() {
     let mut greeter = bed.connect(Caller::Greeter);
     greeter.call("ListPeople", &json!({})).expect("people");
     drop(held);
-    assert_eq!(
-        said_of(&bed, &LOGIN_CONNECTIONS_FULL, Priority::Warning),
-        [fields(&[(CALLER, "lock-screen")])]
-    );
+    closed_over_a_cap(&bed);
 }
 
 #[test]

@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! Follows `calloop`: `src/sys.rs`; on atomos-syscall's epoll and timerfd
-//! rather than the polling crate, its one timer descriptor armed only when the
-//! end of a wait changes (measurement 0137), its timers' deadlines read on the
-//! loop's one clock.
+//! rather than the polling crate, its one timer descriptor a clock armed only
+//! when the end of a wait changes (measurement 0137), its timers' deadlines
+//! read on the loop's one clock.
 //!
 //! The polling system: the loop's epoll instance, the timers it keeps, and
-//! the one timer descriptor every timed wait ends by.
+//! the timer descriptor of each clock they count on, which every timed wait
+//! ends by.
 
 use std::os::fd::{AsFd, OwnedFd};
 use std::rc::Rc;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use atomos_monotonic::{Monotonic, Now};
 use atomos_syscall::event::epoll::{self, Event, EventFlags, Events};
@@ -20,8 +21,9 @@ use atomos_syscall::time::{
 use atomos_syscall_process::Errno;
 
 use crate::Error;
-use crate::timer::Timers;
+use crate::timer::{TimerClock, Timers};
 use crate::token::Token;
+use crate::wall::{Read, Wall};
 
 /// What a descriptor is waited for: something to read, room to write, both
 /// or neither -- a descriptor waited for with neither is told only of its
@@ -111,6 +113,14 @@ const EVENTS_A_WAIT: usize = 32;
 /// the loop gives no source the last place (`event_loop::vacant`).
 const CLOCK: u64 = u64::MAX;
 
+/// The numbers the boot clock's timer descriptor's events carry, and its
+/// alarm's: of the last place too.
+const BOOT_CLOCKS: [u64; 2] = [u64::MAX - 1, u64::MAX - 2];
+
+/// The number the wall clock's timer descriptor's events carry: of the
+/// last place too.
+const WALL_CLOCK: u64 = u64::MAX - 3;
+
 /// No time at all: a wait that only looks.
 const LOOK: Timespec = Timespec {
     tv_sec: 0,
@@ -126,7 +136,13 @@ const LOOK: Timespec = Timespec {
 /// that by the thread's timer slack or a thousandth of the timeout,
 /// whichever is more -- 50 µs at least, measured late by 53 to 72 µs at the
 /// median (measurement 0137) -- and a timer descriptor fires on time. It
-/// is armed only when the end of the wait changes.
+/// is armed only when the end of the wait changes. The timers of the boot
+/// clock, and of its alarm, end it by a timer descriptor of that clock,
+/// made as the first such timer is registered and armed the same way, as
+/// only the kernel's own timer of a clock counts the time it was
+/// suspended. The timers of the wall clock end it by its descriptor, armed
+/// for their earliest moment itself and cancelled as the clock is set,
+/// which tells each of them ([`crate::wall`]).
 ///
 /// Now is read on the loop's clock alone ([`Now`]): the machine's, or a
 /// test's ([`EventLoop::on`](crate::EventLoop::on)). A timer is due when
@@ -147,6 +163,23 @@ pub struct Poll {
     clock: OwnedFd,
     /// The moment `clock` is armed for, until it fires.
     armed: Option<Instant>,
+    /// The boot clock's timer descriptor and its alarm's, once a timer
+    /// counts on it: in the epoll set as [`BOOT_CLOCKS`] says.
+    boot: [Option<Counted>; 2],
+    /// The wall clock's timer descriptor, once a timer counts on it: in
+    /// the epoll set as [`WALL_CLOCK`].
+    wall: Option<Wall>,
+    /// Whether the wall clock was set since its timers were last taken:
+    /// the next wait takes them all.
+    wall_set: bool,
+}
+
+/// The timer descriptor of a boot clock, and the moment of that clock it
+/// is armed for, until it fires.
+#[derive(Debug)]
+struct Counted {
+    descriptor: OwnedFd,
+    armed: Option<Duration>,
 }
 
 impl std::fmt::Debug for Poll {
@@ -187,7 +220,87 @@ impl Poll {
             timers: Rc::new(Timers::new(clock)),
             clock: descriptor,
             armed: None,
+            boot: [None, None],
+            wall: None,
+            wall_set: false,
         })
+    }
+
+    /// Whether each boot clock's timer descriptor -- the boot clock's, its
+    /// alarm's -- is made, and whether it is armed.
+    #[cfg(test)]
+    pub(crate) fn boot_descriptors(&self) -> [(bool, bool); 2] {
+        self.boot.each_ref().map(|counted| {
+            (
+                counted.is_some(),
+                counted
+                    .as_ref()
+                    .is_some_and(|counted| counted.armed.is_some()),
+            )
+        })
+    }
+
+    /// The timer descriptor of `clock` made and watched, where it was not
+    /// yet: a timer counts on it. The monotonic clock's is the loop's own
+    /// from the start.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Kernel`] of `timerfd_create` -- `EPERM` for the boot
+    /// clock's alarm, without `CAP_WAKE_ALARM` -- or `epoll_ctl`.
+    pub(crate) fn counts_on(&mut self, clock: TimerClock) -> Result<(), Error> {
+        let (place, kind) = match clock {
+            TimerClock::Monotonic => return Ok(()),
+            TimerClock::Boottime => (0, TimerfdClockId::Boottime),
+            TimerClock::BoottimeAlarm => (1, TimerfdClockId::BoottimeAlarm),
+            TimerClock::Realtime => return self.counts_on_the_wall_clock(),
+        };
+        if self.boot[place].is_some() {
+            return Ok(());
+        }
+        let descriptor = time::timerfd_create(kind, TimerfdFlags::NONBLOCK)
+            .map_err(Error::kernel("timerfd_create"))?;
+        epoll::add(
+            &*self.epoll,
+            &descriptor,
+            Event {
+                flags: EventFlags::IN,
+                data: BOOT_CLOCKS[place],
+            },
+        )
+        .map_err(Error::kernel("epoll_ctl"))?;
+        self.boot[place] = Some(Counted {
+            descriptor,
+            armed: None,
+        });
+        Ok(())
+    }
+
+    /// The wall clock's timer descriptor made and watched, where it was not
+    /// yet.
+    fn counts_on_the_wall_clock(&mut self) -> Result<(), Error> {
+        if self.wall.is_some() {
+            return Ok(());
+        }
+        let wall = Wall::new()?;
+        epoll::add(
+            &*self.epoll,
+            wall.descriptor(),
+            Event {
+                flags: EventFlags::IN,
+                data: WALL_CLOCK,
+            },
+        )
+        .map_err(Error::kernel("epoll_ctl"))?;
+        self.wall = Some(wall);
+        Ok(())
+    }
+
+    /// The wall clock taken as set, as its descriptor would tell it: every
+    /// timer of it is told at the next wait.
+    #[cfg(test)]
+    pub(crate) fn wall_clock_set(&mut self) {
+        self.wall_set = true;
     }
 
     /// The epoll instance, for a source to leave it as it is dropped.
@@ -243,7 +356,11 @@ impl Poll {
     /// `timeout` has passed -- never, for `None` -- and puts the token of
     /// each ready descriptor with what it is ready for, in the order the
     /// kernel readied them (epoll's ready list), then of each timer due by
-    /// the end of `timeout`, with [`Readiness::EMPTY`], into `ready`.
+    /// the end of `timeout`, with [`Readiness::EMPTY`], into `ready`: in the
+    /// order they came due -- the one due longest first, each reckoned on
+    /// its own clock --, and of timers due as long, the monotonic clock's
+    /// before the boot clock's and its alarm's, each clock's by deadline
+    /// and then insertion.
     ///
     /// # Errors
     ///
@@ -291,9 +408,30 @@ impl Poll {
             (Some(until), Some(due)) => Some(until.min(due)),
             (until, due) => until.or(due),
         };
-        let look = end.is_some_and(|end| end <= now);
+        // The boot clocks' earliest deadlines, and the boot clock now where
+        // a timer counts on it.
+        let boot_next =
+            [false, true].map(|alarm| self.timers.boot_deadlines(alarm).borrow().next_deadline());
+        let boot_now = boot_next
+            .iter()
+            .any(Option::is_some)
+            .then(|| self.timers.boot())
+            .transpose()
+            .map_err(Error::kernel("clock_gettime"))?;
+        let boot_due =
+            boot_now.is_some_and(|boot| boot_next.iter().flatten().any(|at| *at <= boot));
+        // The wall clock's earliest moment, due where the clock reads it or
+        // was set.
+        let wall_next = self.timers.wall_deadlines().borrow().next_deadline();
+        let wall_due = self.wall_set || wall_next.is_some_and(|at| at <= SystemTime::now());
+        let mut look = end.is_some_and(|end| end <= now) || boot_due || wall_due;
         if !look {
             self.arm(end, now)?;
+            self.arm_boot(boot_next, boot_now)?;
+            if let Some(wall) = &mut self.wall {
+                self.wall_set |= wall.arm(wall_next)?;
+            }
+            look = self.wall_set;
         }
         epoll::wait(&*self.epoll, &mut self.events, look.then_some(&LOOK))
             .map_err(Error::kernel("epoll_pwait2"))?;
@@ -301,6 +439,15 @@ impl Poll {
             if event.data == CLOCK {
                 drained(&self.clock).map_err(Error::kernel("read"))?;
                 self.armed = None;
+            } else if event.data == WALL_CLOCK {
+                if let Some(wall) = &mut self.wall {
+                    self.wall_set |= wall.read()? == Read::Set;
+                }
+            } else if let Some(place) = BOOT_CLOCKS.iter().position(|data| *data == event.data) {
+                if let Some(counted) = &mut self.boot[place] {
+                    drained(&counted.descriptor).map_err(Error::kernel("read"))?;
+                    counted.armed = None;
+                }
             } else {
                 ready.push((Token::of(event.data), Readiness::of(event.flags)));
             }
@@ -310,9 +457,121 @@ impl Poll {
         // next wait, as one due after a wait that ended at its timeout.
         let now = self.timers.now();
         let by = until.map_or(now, |until| until.min(now));
-        let mut deadlines = self.timers.deadlines().borrow_mut();
-        while let Some((_, token)) = deadlines.take_due(by) {
-            ready.push((token, Readiness::EMPTY));
+        let wall = self.wall_due(now.saturating_duration_since(by));
+        let counts_on_boot = boot_next.iter().any(Option::is_some);
+        if !counts_on_boot && wall.is_empty() {
+            let mut deadlines = self.timers.deadlines().borrow_mut();
+            while let Some((_, token)) = deadlines.take_due(by) {
+                ready.push((token, Readiness::EMPTY));
+            }
+            return Ok(());
+        }
+        // The boot clocks held to the same end: as far before their now as
+        // the monotonic clock's end is before its.
+        let boot_by = if counts_on_boot {
+            let boot_now = self.timers.boot().map_err(Error::kernel("clock_gettime"))?;
+            self.timers.read_boot(boot_now);
+            Some(boot_now.saturating_sub(now.saturating_duration_since(by)))
+        } else {
+            None
+        };
+        ready.extend(
+            self.due_on_every_clock(by, boot_by, wall)
+                .into_iter()
+                .map(|token| (token, Readiness::EMPTY)),
+        );
+        Ok(())
+    }
+
+    /// The timers of the wall clock due, held as far before its now as
+    /// `held`, taken out of its store, each with how long ago it came due;
+    /// every one of them, told as due nought ago, where the clock was set
+    /// since they were last taken -- each told so as it fires.
+    fn wall_due(&mut self, held: Duration) -> Vec<(Duration, Token)> {
+        let mut deadlines = self.timers.wall_deadlines().borrow_mut();
+        let mut due = Vec::new();
+        if std::mem::take(&mut self.wall_set) {
+            while let Some(next) = deadlines.next_deadline() {
+                if let Some((_, token)) = deadlines.take_due(next) {
+                    due.push((Duration::ZERO, token));
+                }
+            }
+            let told: Vec<Token> = due.iter().map(|(_, token)| *token).collect();
+            self.timers.wall_set(&told);
+            return due;
+        }
+        let now = SystemTime::now();
+        let by = now.checked_sub(held).unwrap_or(now);
+        while let Some((deadline, token)) = deadlines.take_due(by) {
+            let late = by.duration_since(deadline).unwrap_or(Duration::ZERO);
+            due.push((late, token));
+        }
+        due
+    }
+
+    /// The tokens of the timers due by `by` on the monotonic clock and by
+    /// `boot_by` on the boot clock and its alarm, where a timer counts on
+    /// them, taken out of their stores, and of `wall`, the wall clock's: the
+    /// one due longest first, each reckoned on its own clock, and of those
+    /// due as long, the monotonic clock's, the boot clock's, its alarm's and
+    /// the wall clock's, each clock's in the order its store hands them.
+    fn due_on_every_clock(
+        &self,
+        by: Instant,
+        boot_by: Option<Duration>,
+        wall: Vec<(Duration, Token)>,
+    ) -> Vec<Token> {
+        // Each timer due, with how long ago it came due on its clock.
+        let mut due = Vec::new();
+        {
+            let mut deadlines = self.timers.deadlines().borrow_mut();
+            while let Some((deadline, token)) = deadlines.take_due(by) {
+                due.push((by.saturating_duration_since(deadline), token));
+            }
+        }
+        for alarm in [false, true] {
+            let Some(boot_by) = boot_by else {
+                break;
+            };
+            let mut deadlines = self.timers.boot_deadlines(alarm).borrow_mut();
+            while let Some((deadline, token)) = deadlines.take_due(boot_by) {
+                due.push((boot_by.saturating_sub(deadline), token));
+            }
+        }
+        due.extend(wall);
+        // Stable: of equal ones, the order they were taken in.
+        due.sort_by_key(|(late, _)| std::cmp::Reverse(*late));
+        due.into_iter().map(|(_, token)| token).collect()
+    }
+
+    /// Each boot clock's timer descriptor armed to fire at its clock's
+    /// earliest deadline, `next`, or disarmed for none, where it is not so
+    /// already: `now` is the boot clock now, read where a deadline is.
+    fn arm_boot(
+        &mut self,
+        next: [Option<Duration>; 2],
+        now: Option<Duration>,
+    ) -> Result<(), Error> {
+        for (counted, next) in self.boot.iter_mut().zip(next) {
+            let Some(counted) = counted else {
+                continue;
+            };
+            if counted.armed == next {
+                continue;
+            }
+            // Nought disarms it: a moment already reached is a nanosecond
+            // away -- a wait that only looks takes it before it is armed.
+            let after = next.map_or(Duration::ZERO, |next| {
+                next.saturating_sub(now.unwrap_or(next))
+                    .max(Duration::from_nanos(1))
+            });
+            let setting = Itimerspec {
+                it_interval: LOOK,
+                it_value: Timespec::from(after),
+            };
+            time::timerfd_settime(&counted.descriptor, TimerfdTimerFlags::empty(), &setting)
+                .map_err(Error::kernel("timerfd_settime"))?;
+            counted.armed = next;
         }
         Ok(())
     }
@@ -379,8 +638,8 @@ mod tests {
     use atomos_testkit::timeout::Timeout;
 
     use super::{Interest, Poll, Readiness};
-    use crate::Error;
     use crate::token::Token;
+    use crate::{Error, TimerClock};
 
     /// What a descriptor with something to read is told.
     const READABLE: Readiness = Readiness {
@@ -489,6 +748,32 @@ mod tests {
         assert_eq!(armed_after(&mut poll, at), at);
         let later = at.map(|at| at + far);
         assert_eq!(armed_after(&mut poll, later), later);
+    }
+
+    /// Verifies: decision 0149 §4 as amended 2026-12-31. Technique:
+    /// state-transition. Oracle: specification.
+    ///
+    /// A boot clock's descriptor is armed for its clock's earliest deadline
+    /// at the first wait, and stays so: a wait its timeout ends leaves it
+    /// armed, and the next arms it no more while that deadline stands.
+    #[test]
+    fn a_boot_clock_s_descriptor_stays_armed_for_a_deadline_that_stands() {
+        let mut poll = Poll::new().expect("a poll");
+        poll.counts_on(TimerClock::Boottime)
+            .expect("the boot clock's descriptor");
+        assert_eq!(poll.boot_descriptors(), [(true, false), (false, false)]);
+        let boot = poll.timers().boot().expect("the boot clock");
+        poll.timers()
+            .boot_deadlines(false)
+            .borrow_mut()
+            .insert(boot + Timeout::Answer.duration(), Token::first(1, 0));
+        let mut ready = Vec::new();
+        for _ in 0..2 {
+            poll.wait(Some(Duration::from_millis(1)), &mut ready)
+                .expect("waited");
+            assert_eq!(ready, []);
+            assert_eq!(poll.boot_descriptors(), [(true, true), (false, false)]);
+        }
     }
 
     #[test]

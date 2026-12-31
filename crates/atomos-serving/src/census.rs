@@ -919,6 +919,58 @@ mod tests {
             }
         }
 
+        /// Verifies: REQ-SERVING-3 (a reserve past the total for the
+        /// callers a service's rule admits). Technique: property, boundary
+        /// of the total and of the reserve. Oracle: model of what is held.
+        ///
+        /// Over any order of admissions -- each of a caller the rule keeps
+        /// the reserve for or not -- and ends, the census admits below the
+        /// total whoever comes, past it exactly the reserve's count of the
+        /// callers the rule admits and nobody else, and asks the rule only
+        /// past the total while the reserve has room.
+        #[test]
+        fn the_reserve_admits_exactly_its_count_of_whom_the_rule_admits(
+            total_cap in 1..6_u32,
+            reserve in 0..6_u32,
+            steps in proptest::collection::vec((any::<bool>(), any::<bool>()), 0..64),
+        ) {
+            // Each connection of a user of its own, below every per-user
+            // cap: the total and the reserve are the subject.
+            let census = census(Caps::new(cap(total_cap), cap(64)).with_reserve(reserve));
+            let mut places = Vec::new();
+            let mut next_user = 0_u32;
+            for (admit, kept_for) in steps {
+                if admit {
+                    let held = u32::try_from(places.len()).expect("a count");
+                    let asked = std::cell::Cell::new(false);
+                    let admitted = census.admit(&Uid(next_user), || {
+                        asked.set(true);
+                        kept_for
+                    });
+                    next_user += 1;
+                    prop_assert_eq!(
+                        asked.get(),
+                        held >= total_cap && held < total_cap + reserve
+                    );
+                    let room = held < total_cap || (kept_for && held < total_cap + reserve);
+                    match admitted {
+                        Ok(place) => {
+                            prop_assert!(room);
+                            places.push(place);
+                        }
+                        Err(full) => {
+                            prop_assert!(!room);
+                            prop_assert_eq!(full, Full::Total(cap(total_cap)));
+                        }
+                    }
+                } else {
+                    drop(places.pop());
+                }
+                prop_assert_eq!(total(&census), u32::try_from(places.len()).expect("a count"));
+                prop_assert!(places.len() <= usize::try_from(total_cap + reserve).expect("a count"));
+            }
+        }
+
         /// Verifies: REQ-SERVING-3. Technique: property. Oracle:
         /// specification (count-min: never under the truth).
         ///

@@ -57,7 +57,7 @@ struct Service {
 
 /// The kernel's announcements, as the test sends them on `heard`.
 fn kernel(heard: OwnedFd) -> Kernel {
-    Kernel::over(heard).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+    Kernel::over(heard)
 }
 
 /// A stream pair: the test's end, and the service's.
@@ -1325,13 +1325,16 @@ fn the_reserve_past_the_total_is_kept_for_the_person_in_front() {
         UnixStream::pair().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     // The rule the service's socket asks, as it asks it: one user's
     // connections are below the total, which the test cannot pass.
-    assert!(reserving(roots(service.root.path()))(&ours));
+    assert!(reserving(roots(service.root.path()))(&ours, &()));
     let nowhere = atomos_peer::Roots {
         groups: PathBuf::from("/nonexistent/cgroup"),
         users: PathBuf::from("/nonexistent/users"),
         sessions: PathBuf::from("/nonexistent/sessions"),
     };
-    assert_eq!(reserving(nowhere)(&ours), uid(service.root.path()) == 0);
+    assert_eq!(
+        reserving(nowhere)(&ours, &()),
+        uid(service.root.path()) == 0
+    );
     service.stopped();
 }
 
@@ -1374,10 +1377,6 @@ fn the_kernel_s_announcements_are_listened_to_and_their_failure_said() {
         atomos_error::said(&Error::Listen(atomos_syscall_process::Errno::ACCESS)),
         "the kernel's announcements of power supplies could not be listened to: Permission \
          denied (os error 13)"
-    );
-    assert_eq!(
-        atomos_error::said(&Error::Timer(atomos_syscall_process::Errno::MFILE)),
-        "a timer of the boot clock could not be made: Too many open files (os error 24)"
     );
 }
 

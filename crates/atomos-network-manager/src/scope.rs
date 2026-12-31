@@ -24,12 +24,14 @@
 //! - **Anyone else** in the group -- a readiness unit, a user of the
 //!   moment -- asks only whether a network is configured.
 //!
-//! Each uid holds at most [`SUBSCRIPTIONS`] subscriptions, and the socket at
-//! most [`CONNECTIONS`] connections, each sent at most [`QUEUE`] bytes ahead
-//! of what it read: the reconciler's memory stays bounded whatever a peer
-//! does.
+//! Each uid holds at most [`SUBSCRIPTIONS`] subscriptions and
+//! [`PER_ACCOUNT`] connections, and the socket at most [`CONNECTIONS`]
+//! connections of everyone's and [`PER_ACCOUNT`] more for root and each
+//! account of the table, each sent at most [`QUEUE`] bytes ahead of what it
+//! read: the reconciler's memory stays bounded whatever a peer does.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::num::NonZeroU32;
 
 use atomos_network_plan::{Addressing, Plan};
 use atomos_peer::Rule;
@@ -40,14 +42,21 @@ use crate::model::Kind;
 /// The streams -- subscriptions and readiness -- one uid holds at most.
 pub const SUBSCRIPTIONS: usize = 4;
 
-/// The connections the socket holds at most of the uids the table has no
-/// row for, together: anyone in the socket's group.
-pub const CONNECTIONS: usize = 64;
+/// The connections the socket holds at most of everyone's together, past
+/// which only root and the accounts of the table are held, in a reserve of
+/// their own ([`PER_ACCOUNT`]).
+pub const CONNECTIONS: NonZeroU32 = match NonZeroU32::new(64) {
+    Some(connections) => connections,
+    None => panic!("a socket holds a connection"),
+};
 
-/// The connections root and each account of the table hold at most, each
-/// apart from the others and from anyone: no caller keeps the firewall's
-/// writer or an agent out.
-pub const PER_ACCOUNT: usize = 8;
+/// The connections each uid holds at most; and the room past
+/// [`CONNECTIONS`] kept for root and each account of the table, so that no
+/// caller keeps the firewall's writer or an agent out.
+pub const PER_ACCOUNT: NonZeroU32 = match NonZeroU32::new(8) {
+    Some(connections) => connections,
+    None => panic!("a uid holds a connection"),
+};
 
 /// The bytes a connection is sent ahead of what it read at most: a
 /// subscriber further behind is cut off with `ResyncRequired`.
@@ -310,6 +319,13 @@ impl Scopes {
             .map(|uid| Rule::User(*uid))
             .chain([Rule::User(0), Rule::AnyUser])
             .collect()
+    }
+
+    /// How many of the callers [`Scopes::rules`] admits are listed: root and
+    /// each account of the table.
+    #[must_use]
+    pub fn listed(&self) -> u32 {
+        u32::try_from(self.by_uid.len()).map_or(u32::MAX, |rows| rows.saturating_add(1))
     }
 
     /// Who the caller of user `uid` that [`Scopes::rules`]' rule at `rule`

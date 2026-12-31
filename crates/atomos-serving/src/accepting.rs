@@ -545,7 +545,7 @@ impl<L: Listener> EventSource for Accepting<L> {
 ///
 /// It is the drive of a loop that is not yet the serving loop's, and goes
 /// with its last user: the Network Manager's reconciler, which brief
-/// 02-servingusers2 moves onto [`Service`](crate::Service), and
+/// 04-varlinkserving moves onto [`Service`](crate::Service), and
 /// atomos-location's loop, which brief 03-servingusers3 moves.
 ///
 /// ```

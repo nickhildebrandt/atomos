@@ -209,10 +209,12 @@ impl<Data> EventLoop<Data> {
         self.stop.clone()
     }
 
-    /// When the loop's first timer is due, where one is: what a wait of
-    /// another's on the loop's descriptor ([`AsFd`]) is bounded by, as the
-    /// loop's own timers make that descriptor ready only in its own
-    /// dispatch.
+    /// When the loop's first timer of the monotonic clock is due, where one
+    /// is: what a wait of another's on the loop's descriptor ([`AsFd`]) is
+    /// bounded by, as the loop's own timers make that descriptor ready only
+    /// in its own dispatch. A timer of the boot clock or its alarm makes it
+    /// ready once a dispatch armed that clock's timer descriptor for it, at
+    /// its deadline as that clock counts it, a suspend included.
     ///
     /// ```
     /// use std::os::fd::AsFd as _;
@@ -282,7 +284,8 @@ impl<Data> EventLoop<Data> {
     /// for `None` -- and hands each source's events to its callback with
     /// `data`, in the order they came: the descriptors' first, in the order
     /// the kernel readied them (epoll's ready list), then the timers due,
-    /// in the order of their deadlines. A source's [`PostAction`] is carried
+    /// in the order they came due: by their deadlines on one clock, and
+    /// across the clocks the one due longest first. A source's [`PostAction`] is carried
     /// out as its events are processed, and a source an earlier callback of
     /// the same dispatch removed is not told of the events it had. A signal
     /// does not end the wait early (`atomos_syscall::event`'s words). A

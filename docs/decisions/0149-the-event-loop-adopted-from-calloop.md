@@ -21,7 +21,8 @@ deadlines, and now read on one clock;
 [measurement 0524](../measurements/0524-the-one-store-of-deadlines.md));
 block reactorbar, 2026-12-31 (a wait's end handed as a moment, and an
 entry's deadline moved in one step;
-[measurement 0568](../measurements/0568-the-reactor-s-cost-a-request-against-bare-epoll.md))
+[measurement 0568](../measurements/0568-the-reactor-s-cost-a-request-against-bare-epoll.md));
+block servingusers2, 2026-12-31 (point 4: one timer descriptor a clock)
 
 ## Context
 
@@ -99,17 +100,46 @@ upstream's code and calls it ours.
      notifier), a timer's three, and takes 1.0 µs against 2.1 µs
      (measurement 0137). **Amended 2026-12-29** (block updatedeadlines3:
      this is the one loop, and no program keeps an epoll or a timerfd of
-     its own): a moment of the wall clock is a source of its own,
-     `WallTimer` -- a `CLOCK_REALTIME` timerfd armed with
-     `TFD_TIMER_ABSTIME | TFD_TIMER_CANCEL_ON_SET`, its wake told as
-     `WallWake::Due` once the clock reads the moment and `WallWake::Set`
-     whenever the clock is set while it is armed, after which it arms
-     itself again for the same moment -- and usable without a loop, by its
-     descriptor and one read. **Amended 2026-12-31** (block reactorbar,
+     its own): a moment of the wall clock waits in the loop too, told
+     once the clock reads it and whenever the clock is set -- since
+     2026-12-31 a timer of the one kind, on the wall clock (below; the
+     coordinator's ruling of 2026-12-31 14:2x on servingusers2's review,
+     decision 1 (a): the second of the two to land folds the wall clock
+     into `TimerClock`, and `WallTimer` goes). **Amended 2026-12-31** (block reactorbar,
      measurement 0568): a wait's end may be handed as a moment
      (`EventLoop::dispatch_until`), so that a holder whose next deadline
      stays arms nothing again, and a dispatch of a ready descriptor makes
-     one system call (the amendment of 2026-12-31 below).
+     one system call (the amendment of 2026-12-31 below). **Amended 2026-12-31** (block servingusers2,
+     D-20261226-2153: a timer on a chosen clock): one timer descriptor a
+     clock. A `Timer` counts on the clock it is made for,
+     `TimerClock::Monotonic` by default, `Boottime` -- which counts a
+     suspend, as a power service's wait for the machine to sleep must --
+     or `BoottimeAlarm`, which wakes the machine from a suspend where the
+     process may (`CAP_WAKE_ALARM`; refused at its registration where it
+     may not). Each boot clock's descriptor is made at the first timer of
+     that clock and armed, as the monotonic one is, only when its earliest
+     deadline changes; each clock keeps its deadlines in a store of its
+     own, a boot clock's moments being the time since the machine booted.
+     A dispatch hands the timers due on every clock in the order they came
+     due -- the one due longest first, each reckoned on its own clock --
+     and of those due as long, the monotonic clock's, the boot clock's and
+     its alarm's; a boot clock's timer that asks to fire again does so from
+     that clock as the wait before the dispatch read it, so that firing
+     never asks the kernel. A wait with no timeout ends at a boot clock's
+     deadline by that clock's descriptor; `EventLoop::next_deadline` names
+     the monotonic clock's alone. A test's clock moves both: a suspend
+     moves the boot clock and not the monotonic one (`tests/clock.rs`, its
+     property of the order across clocks). And `TimerClock::Realtime`, the
+     wall clock, a date (`Moment::Realtime`, a `SystemTime`): its
+     descriptor, made at its first timer as a boot clock's is, is armed for
+     the earliest moment itself (`TFD_TIMER_ABSTIME`), so that the clock
+     set forward past it brings it due at once, and cancelled as the clock
+     is set (`TFD_TIMER_CANCEL_ON_SET`, the read's `ECANCELED`): every timer
+     of the wall clock is then told, once, with the clock's now in place of
+     its moment, and asks again or leaves by what its callback returns, as
+     a timer that came due does (`src/wall.rs`; `tests/wall.rs`, and the
+     timer's own test of a set told). Of timers due as long, the wall
+     clock's come last.
    - **Read interest alone, level-triggered**, with no interest or mode to
      choose: every source of atomos reads. **Amended 2026-12-26** (block
      servingloop, archreview-r27 R27-7): read and write interest, still

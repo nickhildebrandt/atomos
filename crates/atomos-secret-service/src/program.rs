@@ -36,19 +36,29 @@
 //! socket and its peers only once no connection holds a message read
 //! already -- one that came while a call waited, in the bytes last read,
 //! or a peer's first call in the bytes that end its authentication --
-//! which its descriptor would never say again.
+//! which its descriptor would never say again: each connection is a
+//! source of the loop that the loop asks before it waits
+//! ([`atomos_dbus::waiting`]).
+//!
+//! **Its end.** The session bus gone ends it, as the session ends; and
+//! systemd's word to stop, `SIGTERM`, which the person's service manager
+//! sends it as the session ends, before the bus it is ordered after: read
+//! by the loop's own source of signals, between two rounds, so that a call
+//! in hand is answered and a change kept whole before it ends, said, and
+//! the manager told it stops.
 //!
 //! **What it leaves.** The provider makes itself undumpable at its start:
 //! no core of its memory is written, and no other process of the person's
 //! may trace it or read its memory.
 
+use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
-use std::convert::Infallible;
 use std::ffi::OsString;
 use std::num::NonZeroU32;
-use std::os::fd::{AsFd as _, OwnedFd};
+use std::os::fd::OwnedFd;
 use std::os::unix::net::UnixListener;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 use std::time::{Duration, SystemTime};
 
 use atomos_cryptography::random;
@@ -60,9 +70,10 @@ use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::peer_to_peer::PeerConnection;
 use atomos_dbus::specified::{BUS, BUS_PATH};
 use atomos_dbus::value::Value;
+use atomos_dbus::waiting::Source;
 use atomos_directories::{Base, Directories};
 use atomos_error::said;
-use atomos_event_loop::{Generic, LoopHandle, PostAction, RegistrationToken};
+use atomos_event_loop::{LoopHandle, PostAction, RegistrationToken};
 use atomos_journal::entry::{Entry, FieldName};
 use atomos_journal::message::secret_service::{
     SECRET_SERVICE_CHANGE_UNDONE, SECRET_SERVICE_CONNECTION_NOT_AUTHENTICATED,
@@ -72,8 +83,9 @@ use atomos_journal::notify::Supervisor;
 use atomos_journal::{Journal, Priority, Said};
 use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_peer::unit::Placement;
-use atomos_serving::{Caps, Place, Served, Serving};
+use atomos_serving::{Caps, Ended, Place, Served, Serving};
 use atomos_syscall_process::kept::Directory;
+use atomos_syscall_process::process::Signal;
 
 use crate::service::{Caller, Outcome, Program, Service};
 use crate::store::{self, Store};
@@ -207,9 +219,13 @@ pub enum Error {
     /// No identity of the socket's server could be made.
     #[error("no identity of the socket could be made")]
     Unrandom(#[from] random::Unavailable),
-    /// A descriptor could not be duplicated for the loop.
+    /// A connection could not be made a source of the loop.
     #[error("a connection could not be waited for")]
-    Unwaited(#[source] std::io::Error),
+    Unwaited(#[source] atomos_dbus::waiting::Error),
+    /// The serving loop, with its source of the stop signals, could not be
+    /// made: another thread runs, among the causes.
+    #[error("the provider's loop could not be made")]
+    Unmade(#[source] atomos_serving::Error),
     /// The serving loop failed.
     #[error(transparent)]
     Loop(#[from] atomos_serving::Error),
@@ -308,10 +324,12 @@ fn now() -> u64 {
         .map_or(0, |since| since.as_secs())
 }
 
-/// Serves the person's secrets until the session bus goes away: the exit
-/// code then, 1, as where the store, the bus or the socket could not be
-/// had at the start -- either said. `supervisor` is told it is ready once
-/// it serves, and that it stops.
+/// Serves the person's secrets until the session bus goes away or one of
+/// `stop_on` comes -- `SIGTERM`, the service manager's word to stop --:
+/// 0 where a stop signal ended it, said; 1 where the bus went, as where
+/// the store, the bus or the socket could not be had at the start --
+/// either said. `supervisor` is told it is ready once it serves, and that
+/// it stops.
 ///
 /// Every caller's process is read under `processes`: `/proc` on a machine.
 pub fn serve(
@@ -319,8 +337,19 @@ pub fn serve(
     processes: &Path,
     supervisor: &mut dyn Supervisor,
     journal: &mut dyn Journal,
+    stop_on: &[Signal],
 ) -> u8 {
-    let Err(why) = serving(places, processes, supervisor, journal);
+    let why = match serving(places, processes, supervisor, journal, stop_on) {
+        Ok(signal) => {
+            journal.say(
+                Priority::Notice,
+                &SECRET_SERVICE_ENDED,
+                format!("ends, as {signal} asked"),
+            );
+            return 0;
+        }
+        Err(why) => why,
+    };
     // The session bus gone is how the provider ends at the session's end,
     // and a loop that cannot go on ends it too; anything else kept it from
     // starting.
@@ -339,7 +368,8 @@ pub fn serve(
 /// A peer of the provider's own socket.
 struct Direct {
     number: u64,
-    connection: PeerConnection,
+    /// Its connection, shared with its source in the loop.
+    connection: Rc<RefCell<PeerConnection>>,
     program: Program,
     /// Its source's registration in the loop.
     token: RegistrationToken,
@@ -351,7 +381,8 @@ struct Direct {
 struct Provider {
     processes: PathBuf,
     service: Service,
-    bus: Connection,
+    /// The session bus, shared with its source in the loop.
+    bus: Rc<RefCell<Connection>>,
     changes: MatchRule,
     /// The senders on the bus told, by their unique names.
     known: BTreeMap<String, Program>,
@@ -364,7 +395,7 @@ struct Provider {
     /// readable, the connections the socket held, the peers readable, and
     /// the socket's lines.
     bus_ready: bool,
-    accepted: Vec<atomos_serving::Connection>,
+    accepted: Vec<atomos_serving::Connection<atomos_peer::Caller>>,
     ready: BTreeSet<u64>,
     said: Vec<Said>,
     /// The sources of the peers let go, which the loop is to remove.
@@ -373,13 +404,18 @@ struct Provider {
     failed: Option<Error>,
 }
 
-/// The start, and the loop: why it ended, or never began.
+/// The start, and the loop: the stop signal that ended it, or why it
+/// ended, or never began.
 fn serving(
     places: &Places,
     processes: &Path,
     supervisor: &mut dyn Supervisor,
     journal: &mut dyn Journal,
-) -> Result<Infallible, Error> {
+    stop_on: &[Signal],
+) -> Result<Signal, Error> {
+    // The stop signals blocked first, while the program runs its one
+    // thread: one that comes while the store opens waits for the loop.
+    let serving = atomos_serving::Service::new(stop_on).map_err(Error::Unmade)?;
     // No core of the person's secrets is ever written, and no other process
     // of the person's may trace the provider or read its memory.
     atomos_syscall::process::set_dumpable(false)
@@ -420,7 +456,7 @@ fn serving(
     let provider = Provider {
         processes: processes.to_owned(),
         service: Service::new(store, sealing, keep),
-        bus,
+        bus: Rc::new(RefCell::new(bus)),
         changes,
         known: BTreeMap::new(),
         peers: Vec::new(),
@@ -446,7 +482,13 @@ fn serving(
             places.runtime.join(SOCKET).display()
         ),
     );
-    provider.run(listener, &places.runtime.join(SOCKET), supervisor, journal)
+    provider.run(
+        serving,
+        listener,
+        &places.runtime.join(SOCKET),
+        supervisor,
+        journal,
+    )
 }
 
 /// The provider's socket, listened on in `runtime`, made the person's
@@ -490,27 +532,24 @@ fn made(directory: &Path) -> Result<Directory, Error> {
 }
 
 impl Provider {
-    /// The loop: every message on the bus and on the socket `listener`,
-    /// at `socket`, answered, until the bus goes.
+    /// The loop, `serving`: every message on the bus and on the socket
+    /// `listener`, at `socket`, answered, until the bus goes or a stop
+    /// signal comes -- which one.
     fn run(
         mut self,
+        mut serving: atomos_serving::Service<Self>,
         listener: UnixListener,
         socket: &Path,
         supervisor: &mut dyn Supervisor,
         journal: &mut dyn Journal,
-    ) -> Result<Infallible, Error> {
-        // No stop signal ends it: the session's bus does.
-        let mut serving = atomos_serving::Service::new(&[])?;
+    ) -> Result<Signal, Error> {
         let handle = serving.handle();
-        let bus = self.bus.as_fd().try_clone_to_owned();
+        let bus = Source::new(Rc::clone(&self.bus)).map_err(Error::Unwaited)?;
         handle
-            .insert_source(
-                Generic::new(bus.map_err(Error::Unwaited)?),
-                |_, provider: &mut Self| {
-                    provider.bus_ready = true;
-                    Ok::<_, Infallible>(PostAction::Continue)
-                },
-            )
+            .insert_source(bus, |(), provider: &mut Self| {
+                provider.bus_ready = true;
+                PostAction::Continue
+            })
             .map_err(atomos_serving::Error::from)?;
         // The person's connections alone are held, named once as they are
         // accepted (decision 0216): their cap is the total.
@@ -518,7 +557,7 @@ impl Provider {
         let own = self.uid;
         let held = Serving::new(listener, &socket.display().to_string(), caps)
             .map_err(Error::Blocking)?
-            .admitting(move |stream| refusal(atomos_peer::Caller::of(stream).as_ref(), own));
+            .judging(move |stream| judged(atomos_peer::Caller::of(stream), own));
         handle
             .insert_source(held, |served, provider: &mut Self| match served {
                 Served::Connection(connection) => provider.accepted.push(connection),
@@ -526,7 +565,7 @@ impl Provider {
             })
             .map_err(atomos_serving::Error::from)?;
         let stop = serving.stop();
-        serving.serve(&mut self, supervisor, |provider| {
+        let ended = serving.serve(&mut self, supervisor, |provider| {
             let turned = provider.round(journal, &handle);
             provider.failed = provider.failed.take().or(turned.err());
             if provider.failed.is_some() {
@@ -534,18 +573,21 @@ impl Provider {
             }
             None
         })?;
-        Err(self.failed.take().unwrap_or(Error::Ended))
+        // A failure of the dispatch the signal came in is the run's end.
+        match ended {
+            Ended::Signalled(signal) if self.failed.is_none() => Ok(signal),
+            _ => Err(self.failed.take().unwrap_or(Error::Ended)),
+        }
     }
 
-    /// One round before each wait: what came on the bus answered, the
-    /// socket's lines said, the connections it held taken, what came from
-    /// each peer answered; then what is read already -- what came on the
-    /// bus while a call waited, or in the bytes last read, and a peer's
-    /// first call read with the end of its authentication, as a client may
-    /// send it in the same write as `BEGIN` or before the provider reads
-    /// --, which their sockets show nothing of, so that no wait begins
-    /// while a message is held; and last the sources of the peers let go
-    /// removed.
+    /// One round before each wait: the next message that came on the bus
+    /// answered, the socket's lines said, the connections it held taken,
+    /// the next that came from each peer answered, and the sources of the
+    /// peers let go removed. A connection that still holds a message read
+    /// already -- what came on the bus while a call waited, or in the
+    /// bytes last read, a peer's first call read with the end of its
+    /// authentication -- has the loop look rather than wait, and is told
+    /// again at once.
     fn round(&mut self, journal: &mut dyn Journal, handle: &LoopHandle<Self>) -> Result<(), Error> {
         if std::mem::take(&mut self.bus_ready) {
             self.heard_on_the_bus(journal)?;
@@ -559,34 +601,18 @@ impl Provider {
         for peer in std::mem::take(&mut self.ready) {
             self.heard_from_a_peer(peer, journal)?;
         }
-        loop {
-            if self.bus.pending() {
-                self.heard_on_the_bus(journal)?;
-            } else if let Some(peer) = self.pending_peer() {
-                self.heard_from_a_peer(peer, journal)?;
-            } else {
-                break;
-            }
-        }
         for token in std::mem::take(&mut self.left) {
             handle.remove(token).map_err(atomos_serving::Error::from)?;
         }
         Ok(())
     }
 
-    /// The first peer that holds a whole message read already, which its
-    /// socket will not say: none where no peer does.
-    fn pending_peer(&self) -> Option<u64> {
-        self.peers
-            .iter()
-            .find(|peer| peer.connection.pending())
-            .map(|peer| peer.number)
-    }
-
     /// The next message on the bus, handled: the end where the bus went.
     fn heard_on_the_bus(&mut self, journal: &mut dyn Journal) -> Result<(), Error> {
         // Nothing whole yet, where the bus has written part of a message.
-        let received = self.bus.receive(Duration::ZERO).map_err(Error::Gone)?;
+        let received = (self.bus.borrow_mut())
+            .receive(Duration::ZERO)
+            .map_err(Error::Gone)?;
         received.map_or(Ok(()), |message| {
             self.on_the_bus(message, journal).map_err(Error::Gone)
         })
@@ -627,7 +653,9 @@ impl Provider {
                 let outcome = self.service.answer(&mut message, &caller, now());
                 said_of(&outcome, journal);
                 let reply = outcome.reply.as_ref();
-                reply.map_or(Ok(()), |reply| self.bus.send(reply, PATIENCE).map(drop))?;
+                reply.map_or(Ok(()), |reply| {
+                    self.bus.borrow_mut().send(reply, PATIENCE).map(drop)
+                })?;
                 self.signalled(&outcome)
             }
             _ => Ok(()),
@@ -637,7 +665,7 @@ impl Provider {
     /// The signals an answer causes, on the bus once it is sent.
     fn signalled(&mut self, outcome: &Outcome) -> Result<(), connection::Error> {
         for signal in &outcome.signals {
-            self.bus.send(signal, PATIENCE)?;
+            self.bus.borrow_mut().send(signal, PATIENCE)?;
         }
         Ok(())
     }
@@ -649,7 +677,7 @@ impl Provider {
             return program.clone();
         }
         let program = told(
-            self.bus
+            (self.bus.borrow_mut())
                 .credentials(sender, PATIENCE)
                 .map_err(Unidentified::Unasked)
                 .and_then(|credentials| identified(&credentials, self.uid, &self.processes)),
@@ -668,14 +696,17 @@ impl Provider {
     /// source of the loop `handle` holds once it authenticated.
     fn accept(
         &mut self,
-        held: atomos_serving::Connection,
+        held: atomos_serving::Connection<atomos_peer::Caller>,
         journal: &mut dyn Journal,
         handle: &LoopHandle<Self>,
     ) -> Result<(), Error> {
-        let atomos_serving::Connection { stream, place, .. } = held;
+        let atomos_serving::Connection {
+            stream,
+            place,
+            judged,
+        } = held;
         // Its user admitted as it was accepted, its process placed.
-        let caller = atomos_peer::Caller::of(&stream);
-        let program = told(identified_peer(caller, &self.processes));
+        let program = told(identified_peer(Ok(judged), &self.processes));
         let connection =
             match PeerConnection::accept(OwnedFd::from(stream), self.guid, AUTHENTICATION) {
                 Ok(connection) => connection,
@@ -693,15 +724,13 @@ impl Provider {
             };
         let number = self.next_peer;
         self.next_peer += 1;
-        let watched = connection.as_fd().try_clone_to_owned();
+        let connection = Rc::new(RefCell::new(connection));
+        let watched = Source::new(Rc::clone(&connection)).map_err(Error::Unwaited)?;
         let token = handle
-            .insert_source(
-                Generic::new(watched.map_err(Error::Unwaited)?),
-                move |_, provider: &mut Self| {
-                    provider.ready.insert(number);
-                    Ok::<_, Infallible>(PostAction::Continue)
-                },
-            )
+            .insert_source(watched, move |(), provider: &mut Self| {
+                provider.ready.insert(number);
+                PostAction::Continue
+            })
             .map_err(atomos_serving::Error::from)?;
         self.peers.push(Direct {
             number,
@@ -713,44 +742,44 @@ impl Provider {
         Ok(())
     }
 
-    /// What peer `number` sent, handled: it is let go where it hung up or
-    /// broke the protocol.
+    /// The next message peer `number` sent, handled: it is let go where it
+    /// hung up or broke the protocol. A peer may send several in one write:
+    /// each further one held, the loop tells its source again at once.
     fn heard_from_a_peer(&mut self, number: u64, journal: &mut dyn Journal) -> Result<(), Error> {
-        // Each message whole already read is answered in turn: a peer may
-        // send several in one write.
-        let mut more = true;
-        while more && let Some(at) = self.peers.iter().position(|peer| peer.number == number) {
-            let mut message = match self.peers[at].connection.receive(Duration::ZERO) {
-                Ok(Some(message)) => message,
-                // Part of a message: the rest is waited for.
-                Ok(None) => return Ok(()),
-                Err(_) => {
-                    self.let_go(number);
-                    return Ok(());
-                }
-            };
-            let caller = Caller {
-                peer: Peer::Direct(number),
-                program: self.peers[at].program.clone(),
-            };
-            let outcome = self.service.answer(&mut message, &caller, now());
-            said_of(&outcome, journal);
-            let reply = outcome.reply.as_ref();
-            let sent = reply.map_or(Ok(()), |reply| {
-                self.peers[at].connection.send(reply, PATIENCE).map(drop)
-            });
-            if sent.is_err() {
+        let Some(at) = self.peers.iter().position(|peer| peer.number == number) else {
+            return Ok(());
+        };
+        let received = self.peers[at]
+            .connection
+            .borrow_mut()
+            .receive(Duration::ZERO);
+        let mut message = match received {
+            Ok(Some(message)) => message,
+            // Part of a message: the rest is waited for.
+            Ok(None) => return Ok(()),
+            Err(_) => {
                 self.let_go(number);
+                return Ok(());
             }
-            // The bus gone while a peer was answered ends the provider as
-            // it would have on the bus itself.
-            self.signalled(&outcome).map_err(Error::Gone)?;
-            more = self
-                .peers
-                .iter()
-                .any(|peer| peer.number == number && peer.connection.pending());
+        };
+        let caller = Caller {
+            peer: Peer::Direct(number),
+            program: self.peers[at].program.clone(),
+        };
+        let outcome = self.service.answer(&mut message, &caller, now());
+        said_of(&outcome, journal);
+        let reply = outcome.reply.as_ref();
+        let sent = reply.map_or(Ok(()), |reply| {
+            (self.peers[at].connection.borrow_mut())
+                .send(reply, PATIENCE)
+                .map(drop)
+        });
+        if sent.is_err() {
+            self.let_go(number);
         }
-        Ok(())
+        // The bus gone while a peer was answered ends the provider as it
+        // would have on the bus itself.
+        self.signalled(&outcome).map_err(Error::Gone)
     }
 
     /// Peer `number` let go, and its sessions closed.
@@ -773,24 +802,26 @@ impl Provider {
 /// kernel or the bus names the caller's.
 pub const CALLERS: [atomos_peer::Rule<'static>; 1] = [atomos_peer::Rule::AnyUser];
 
-/// Why a connection to the socket is refused, if it is: the kernel could
-/// not say who `caller` is, or it is not the person `own` ([`CALLERS`]). As
-/// many connections as there may be ([`MOST_CONNECTIONS`]) the socket's
-/// caps hold it to as it is accepted.
-#[must_use]
-pub fn refusal(
-    caller: Result<&atomos_peer::Caller, &atomos_peer::Refusal>,
+/// The caller of a connection to the socket, as the kernel named it, where
+/// it is the person `own`'s ([`CALLERS`]) -- handed on with its
+/// connection, so that its process is placed from it --; why it is refused
+/// otherwise: the kernel could not say who `caller` is, or it is not the
+/// person `own`. As many connections as there may be ([`MOST_CONNECTIONS`])
+/// the socket's caps hold it to as it is accepted.
+///
+/// # Errors
+///
+/// Why the connection is refused: the kernel's or the rule's refusal.
+pub fn judged(
+    caller: Result<atomos_peer::Caller, atomos_peer::Refusal>,
     own: u32,
-) -> Option<String> {
+) -> Result<atomos_peer::Caller, atomos_peer::Refusal> {
+    let caller = caller?;
     // A rule of the user alone reads no file: the machine's places are
     // never opened.
-    let judged = caller.map_err(|error| said(error)).and_then(|caller| {
-        atomos_peer::PersonService::new(own, &CALLERS)
-            .admitted(caller, &atomos_peer::Roots::machine())
-            .map(drop)
-            .map_err(|refusal| said(&refusal))
-    });
-    judged.err()
+    atomos_peer::PersonService::new(own, &CALLERS)
+        .admitted(&caller, &atomos_peer::Roots::machine())?;
+    Ok(caller)
 }
 
 /// Where the process the bus's `credentials` of a caller name runs
@@ -820,7 +851,7 @@ pub fn identified(
 }
 
 /// Where the process of a `caller` of the provider's own socket runs in
-/// its user's service manager -- the user [`refusal`] held to the person
+/// its user's service manager -- the user [`judged`] held to the person
 /// --, its files under `processes`, and still there once read
 /// (`atomos_peer::Caller::placed`): [`identified`] for a peer of the
 /// provider's own socket.

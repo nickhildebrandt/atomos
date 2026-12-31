@@ -11,7 +11,7 @@
 //! beside it would suffer. Each case's service is a line echo of the test's
 //! own: what it answers is the test's oracle, never the module's code.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::fs::File;
 use std::io::{ErrorKind, Read as _, Write as _};
@@ -85,6 +85,13 @@ fn main() -> ExitCode {
             "a_reserve_past_the_total_holds_only_whom_the_service_admits",
             || {
                 a_reserve_past_the_total_holds_only_whom_the_service_admits();
+                Ok(())
+            },
+        ),
+        Trial::test(
+            "a_caller_is_judged_once_and_its_judgement_handed_on",
+            || {
+                a_caller_is_judged_once_and_its_judgement_handed_on();
                 Ok(())
             },
         ),
@@ -747,11 +754,11 @@ fn a_reserve_past_the_total_holds_only_whom_the_service_admits() {
     let rule = Rc::clone(&admits);
     let serving = Serving::new(UnixListener::bind(&path).expect("bound"), "echo", caps)
         .expect("serving")
-        .reserved_for(move |_| rule.get());
+        .reserved_for(move |_, ()| rule.get());
     // Its rules are said by name alone.
     let said = format!("{serving:?}");
     assert!(
-        said.contains("admitting: Admitting") && said.contains("reserved: Reserved"),
+        said.contains("judging: Judging") && said.contains("reserved: Reserved"),
         "{said}"
     );
     echoed(&event_loop.handle(), serving);
@@ -803,10 +810,61 @@ fn a_reserve_past_the_total_holds_only_whom_the_service_admits() {
     );
 }
 
+/// Verifies: REQ-SERVING-3. Technique: state-transition. Oracle:
+/// specification.
+///
+/// Each caller judged once, as its connection is accepted: what the
+/// service's rule judged of it is handed on with its connection, and past
+/// the total the reserve's rule reads it -- one service of one connection
+/// in all, a reserve of one, kept for the second caller alone.
+fn a_caller_is_judged_once_and_its_judgement_handed_on() {
+    let directory = directory();
+    let path = directory.path().join("judged");
+    let mut event_loop = EventLoop::<Vec<Connection<u32>>>::new().expect("a loop");
+    let caps = Caps::new(NonZeroU32::MIN, NonZeroU32::new(8).expect("8")).with_reserve(1);
+    let judged = Rc::new(Cell::new(0_u32));
+    let counting = Rc::clone(&judged);
+    let serving = Serving::new(UnixListener::bind(&path).expect("bound"), "judged", caps)
+        .expect("serving")
+        .judging(move |_| {
+            counting.set(counting.get() + 1);
+            Ok::<_, std::io::Error>(counting.get())
+        })
+        .reserved_for(|_, judgement: &u32| *judgement == 2);
+    event_loop
+        .handle()
+        .insert_source(serving, |served, held: &mut Vec<Connection<u32>>| {
+            if let Served::Connection(connection) = served {
+                held.push(connection);
+            }
+        })
+        .expect("the socket inserted");
+    let _clients: Vec<UnixStream> = (0..3)
+        .map(|_| UnixStream::connect(&path).expect("connected"))
+        .collect();
+    let mut held = Vec::new();
+    let deadline = Instant::now() + Timeout::Answer.duration();
+    while judged.get() < 3 {
+        let left = deadline.saturating_duration_since(Instant::now());
+        assert!(!left.is_zero(), "not within the answer's bound");
+        event_loop
+            .dispatch(Some(left), &mut held)
+            .expect("dispatched");
+    }
+    // The first below the total, the second in the reserve its judgement
+    // keeps, the third closed; each judged once.
+    let judgements: Vec<u32> = held.iter().map(|connection| connection.judged).collect();
+    assert_eq!(judgements, [1, 2]);
+    assert_eq!(judged.get(), 3);
+}
+
 /// Verifies: REQ-SERVING-3. Technique: partition. Oracle: specification.
 ///
 /// A caller the service's rule of who may connect refuses is closed as it
-/// comes, said with the rule's why; one it admits is held and answered.
+/// comes, said with the rule's why -- shut, so that its peer reads the end
+/// though another descriptor of it is open, as a child the service forked
+/// holds one until it executes its program --; one it admits is held and
+/// answered.
 fn a_caller_the_service_refuses_is_closed_as_it_comes() {
     let directory = directory();
     let path = directory.path().join("echo");
@@ -817,13 +875,23 @@ fn a_caller_the_service_refuses_is_closed_as_it_comes() {
     );
     let stranger = Rc::new(Cell::new(true));
     let rule = Rc::clone(&stranger);
+    let held = Rc::new(RefCell::new(Vec::new()));
+    let holding = Rc::clone(&held);
     let serving = Serving::new(UnixListener::bind(&path).expect("bound"), "echo", caps)
         .expect("serving")
-        .admitting(move |_| rule.get().then(|| "not the person".to_owned()));
+        .judging(move |stream| {
+            holding.borrow_mut().push(stream.try_clone()?);
+            if rule.get() {
+                Err(std::io::Error::other("not the person"))
+            } else {
+                Ok(())
+            }
+        });
     echoed(&event_loop.handle(), serving);
     let mut echo = Echo::default();
     let mut refused = UnixStream::connect(&path).expect("connected");
     ended_while(&mut refused, &mut event_loop, &mut echo);
+    assert_eq!(held.borrow().len(), 1, "a second descriptor still open");
     assert_eq!(
         echo.said,
         [(
