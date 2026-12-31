@@ -335,11 +335,17 @@ networks:
 # days, 1d to 3650d, each a choice written where the project keeps a kind of
 # data of its class. Security evidence -- the journal, incidents, containment,
 # the audit -- in every project; 90d is recommended (the BSI's minimum
-# standard for logging). `personal_detail` (7d recommended) and
-# `anonymous_aggregates` (397d) are written once the project keeps their
-# kinds apart, and refused before: nothing it builds does yet.
+# standard for logging), and fewer days warn security-evidence-kept-short.
+# `personal_detail` (7d recommended) and `anonymous_aggregates` (397d) are
+# written once the project keeps their kinds apart, and refused before:
+# nothing it builds does yet.
 retention:
   security_evidence: 180d
+  # How long a hub keeps a backup -- how far back a restore reaches -- in
+  # whole days, from the backup's `every` to 3650d: no class, but the
+  # backups' period beside them. A choice, written where a pool holds the
+  # backups; 90d is recommended.
+  backups: 180d
 
 # Whom the project's desktop sessions ask where they are (decision 0201): the
 # position of the access points around, for an application a person granted
@@ -427,11 +433,9 @@ links:
 # Written where a pool holds the backups.
 backup:
   # How often, in whole days, 1d to 30d. A choice, written where a pool
-  # holds the backups; 1d is recommended.
+  # holds the backups; 1d is recommended. How long the hub keeps a backup
+  # is `retention`'s `backups`.
   every: 1d
-  # How long the hub keeps a backup, in whole days, from `every` to 3650d.
-  # A choice, written where a pool holds the backups; 90d is recommended.
-  keep: 180d
 
 # The one password policy (decision 0270) every password a person of the
 # project chooses is held to: NIST SP 800-63B-4's, with no rule of

@@ -1238,6 +1238,49 @@ note: what each means and what to do: https://atomos.ts13.de/manual/reference/wa
                  one, acknowledge the warning with that reason: its ledger then stays until \
                  somebody empties the ESP.";
 
+    /// The project keeps its security evidence -- the journal, incidents,
+    /// containment acts, the audit trail -- fewer days than atomos
+    /// recommends, the ninety of the BSI's minimum standard for logging
+    /// (decision 0160): the period is the project's choice (Q-518, decision
+    /// 0100), a works council's among the reasons, and a shorter one a
+    /// weakening it acknowledges with why.
+    SECURITY_EVIDENCE_KEPT_SHORT = "security-evidence-kept-short", Security, Held(Low), Configuration, None,
+        "The project keeps its security evidence for fewer days than recommended",
+        says: "The project's `retention` writes how long its security evidence is kept -- the \
+               journal of every machine, incidents, containment acts, the audit trail of \
+               administrators' acts and the ledgers' records ([decision \
+               0160](../decisions/0160-three-retention-classes.md)) -- and writes fewer days than \
+               the ninety atomos recommends. The period is the project's choice (Q-518, [decision \
+               0100](../decisions/0100-no-implicit-choices.md)): the owner made every period the \
+               project's to set, because works councils differ. A shorter one is a weakening the \
+               project states, as leaving a threat feed out is, and every machine of the project \
+               raises it at the project's line until the project's `acknowledge` names it with \
+               the reason.",
+        matters: "An attack is commonly found weeks after it began. The journal that would show \
+                  how it began, which account it used and what it reached is gone by then if it \
+                  is kept for less: the BSI's minimum standard for logging and detecting cyber \
+                  attacks (version 2.1, 2024) asks that what detection needs be kept for ninety \
+                  days, which is why atomos recommends them. A machine's journal is its security \
+                  evidence, so a shorter period shortens it on every machine of the project at \
+                  once.\n\nThe hub's copies of the journal are not shortened by it yet: until the \
+                  hub's thinning ages each dataset by its class ([roadmap \
+                  M10.12](../planning/roadmap.md)), it keeps a journal's copy for the backups' \
+                  period, `retention.backups`. Where that is longer, this warning says so on every \
+                  machine the hub pulls, with the days, so that a works agreement is not believed \
+                  kept where it is not, and the backups' days are among the facts it is \
+                  acknowledged by: an acknowledgement given while the hub kept no longer lapses \
+                  once it keeps longer. A security evidence of ninety days or more raises no \
+                  warning, and nothing says the hub keeps its copies longer until M10.12 lands.",
+        remedy: "Keep the security evidence for ninety days or longer. Where a works agreement or \
+                 another duty sets a shorter period, write that period and acknowledge the \
+                 warning in the project's file with the agreement as the reason; a period written \
+                 anew is asked anew, the backups' too where the hub keeps them longer. Write the \
+                 backups' period no longer than the agreement allows, or acknowledge knowing \
+                 it:\n\n```yaml\nretention:\n  security_evidence: 30d  # the works agreement of \
+                 2026: thirty days\nacknowledge:\n  - warning: security-evidence-kept-short\n    \
+                 digest: <the digest its refusal says>\n    because: the works agreement of 2026 \
+                 keeps the journal for thirty days\n```";
+
     /// Something the internet reaches that has no business there: SSH, a
     /// database, a resolver, a clock, DHCP, administration (Q-336).
     REACHED_FROM_THE_INTERNET = "reached-from-the-internet", Security, Held(Critical), Configuration,

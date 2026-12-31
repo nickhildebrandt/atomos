@@ -228,7 +228,8 @@ fn holds_written(
 pub enum Holds {
     /// The backups of its site's machines: its machine is the site's hub
     /// (Q-454, decision 0058). A choice, written on one pool of a site
-    /// (Q-518): the site's `backup.every` and `backup.keep` follow it.
+    /// (Q-518): the project's `backup.every` and `retention.backups` follow
+    /// it.
     Backups,
     /// The machine's own state -- its journal, its device vault, what its
     /// services keep -- where it has several pools: a choice, written on
@@ -276,8 +277,8 @@ impl Shaped for Holds {
             Word {
                 word: "backups",
                 help: "The backups of its site's machines: its machine is the site's hub (Q-454, \
-                    decision 0058). A choice, written on one pool of a site (Q-518): the site's \
-                    `backup.every` and `backup.keep` follow it.",
+                    decision 0058). A choice, written on one pool of a site (Q-518): the \
+                    project's `backup.every` and `retention.backups` follow it.",
             },
             Word {
                 word: "state",
