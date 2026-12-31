@@ -743,8 +743,9 @@ impl Desktop {
     }
 
     /// Opens the overview, or leaves it; the shell is told, and the keyboard
-    /// goes to the overview's component while it shows. While the session
-    /// is locked it is not opened.
+    /// goes to the overview's component while it shows, every other
+    /// client's popup holding a grab dismissed as it opens. While the
+    /// session is locked it is not opened.
     pub(super) fn show_overview(&mut self, shown: bool) {
         // Locked, the overview stays shut, whoever asks -- the Super key,
         // the shell: nothing but the lock screen shows (`lock`).
@@ -762,6 +763,12 @@ impl Desktop {
         let shown_us = self.management.frame_us;
         let (passage_us, lift_us) = (self.animated(ANIMATION_US), self.animated(LIFT_US));
         self.go_to_overview(shown, self.dispatched_us);
+        if shown {
+            // What is typed after Super is the search's alone: no other
+            // client's menu keeps the keyboard, and no serial of before
+            // grants one again (`popup`). The keyboard moves once, below.
+            self.dismiss_grabs_at_opening();
+        }
         // No window is highlighted while the windows move to or from their
         // slots; the pointer's is found again once they rest. Left, the
         // window highlighted settles as the windows go back.
