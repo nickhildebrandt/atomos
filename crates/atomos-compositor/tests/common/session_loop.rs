@@ -2,19 +2,20 @@
 
 //! The session's own loop, for a test that serves a session in its own
 //! thread: the compositor's event loop over the clients' sockets
-//! ([`serve_clients`]) and over a wakeup the test's peers in other threads
-//! ping once they said something the test waits on -- turned as the compositor
-//! turns it ([`atomos_compositor::session::turn`]): blocked until one of
-//! them has something or the session's deadline comes, never past the
-//! test's bound. A test so waits on what comes, never for a while (§5d
-//! rule 44).
+//! ([`serve_clients`]), over its captures' read backs
+//! ([`watch_read_backs`]) and over a wakeup the test's peers in other
+//! threads ping once they said something the test waits on -- turned as
+//! the compositor turns it ([`atomos_compositor::session::turn`]): blocked
+//! until one of them has something or the session's deadline comes, never
+//! past the test's bound. A test so waits on what comes, never for a while
+//! (§5d rule 44).
 
 use std::fs::File;
 use std::io::Read as _;
 use std::os::fd::OwnedFd;
 use std::time::{Duration, Instant};
 
-use atomos_compositor::session::{Screen, Session, serve_clients, turn};
+use atomos_compositor::session::{Screen, Session, serve_clients, turn, watch_read_backs};
 use atomos_event_loop::{EventLoop, Generic, Ping, PostAction, make_ping};
 
 /// The session's loop of a test.
@@ -25,11 +26,13 @@ pub(crate) struct SessionLoop<S: Screen> {
 }
 
 impl<S: Screen + 'static> SessionLoop<S> {
-    /// The loop over `session`'s clients' sockets and the room of their
-    /// connections, as the compositor's own watches them, and a wakeup.
+    /// The loop over `session`'s clients' sockets, the room of their
+    /// connections and its captures' read backs, as the compositor's own
+    /// watches them, and a wakeup.
     pub(crate) fn new(session: &mut Session<S>) -> Self {
         let event_loop = EventLoop::new().expect("an event loop");
         serve_clients(&event_loop.handle(), session).expect("the clients' sockets watched");
+        watch_read_backs(&event_loop.handle(), session).expect("the read backs watched");
         let (waker, woken) = make_ping().expect("a wakeup");
         event_loop
             .handle()
@@ -110,7 +113,8 @@ impl<S: Screen> SessionLoop<S> {
     }
 
     /// Waits until one of the loop's sources has something -- a client's
-    /// request, which is read then, a connection's room, a peer's ping --
+    /// request, which is read then, a connection's room, a read back's
+    /// step, which is taken on then, a peer's ping --
     /// or the session's deadline on its clock comes, but not past `until`.
     /// Nothing else of a turn is done: the test does that as it does it.
     pub(crate) fn wait(&mut self, session: &mut Session<S>, until: Instant) {

@@ -165,3 +165,78 @@ take effect, read back by `pw-cli` and seen by that client.
   interface is added when a user needs it, with its tests and its fuzzing.
 - Two fuzz targets hold the readers: `read_pipewire_pod` and
   `read_pipewire_message`.
+
+## Amended 2026-12-27: a client node, and a video stream produced (M22.81, block screencast2)
+
+The client makes a client node through the daemon's `client-node` factory
+(`Core::CreateObject`) and speaks its interface, version 6, as
+`impl-client-node.c` and `protocol-native` lay it out
+(`client_node`, REQ-PIPEWIRE-14): its update, its port's update and its
+activity sent, every one of its twelve events read, bounded -- 64
+buffers, 16 metadata, 64 blocks -- and memory named by an id the daemon
+added (`AddMem`, at most 1024 kept) or a descriptor the message carries.
+On it, `stream::Producer` produces raw video of one size, RGBx or RGBA,
+from 1 to 16,384 pixels a side (`MOST_SIDE`, a frame's bytes counted in
+32 bits as SPA's chunks count them),
+as a follower of the graph's driver (REQ-PIPEWIRE-15): woken by its
+node's eventfd, it marks itself awake, takes back each buffer a consumer
+took, hands on the newest frame written since the last cycle, marks
+itself finished and wakes the nodes it is to wake, counting each down as
+`trigger_target_v1` of PipeWire 1.4's `private.h` does, so that the graph
+goes on without the daemon. Its buffers are the port's, which every link
+shares, and each link has its own area of the buffer it holds; a frame
+written while every buffer is held is dropped, never waited for. Memory
+the daemon shares -- the activations, the areas, the buffers -- is mapped
+and reached through `atomos-syscall`'s `SharedMapping` alone -- only a
+file sealed against shrinking (`F_SEAL_SHRINK`, which PipeWire adds to
+every memory it shares, `PW_MEMBLOCK_FLAG_SEAL`) and only within its
+size, so that no page past its end is touched (`SIGBUS`) --, in bounds,
+every word the daemon or another node may write meanwhile read and changed
+atomically as they change it -- the driver's id in its position among
+them --, each run split as PipeWire lays it out into the disjoint areas of
+bytes and of words of each size the one mapping call of
+`atomos-syscall-process`'s `raw` module makes, so that no byte is reached
+in two sizes (CONTRIBUTING §3, SC-19; the coordinator's ruling of 2026-12-27,
+12:25, unsafe code the coordinator's own call by Nick, 2026-12-27 15:26,
+D-20261227-1526-33). Its tests' daemon is PipeWire's own on a runtime
+directory of the test's (`atomos_testkit::pipewire::daemon`), and their
+consumer the testkit's viewer (`atomos_testkit::pipewire::Viewer`), both
+shared with the compositor's tests. The compositor's screen casts are its
+first user (decision 0219, amended 2026-12-27); the portal's consumers (block
+03-pipewirestream) extend this producer to consumers, never a second
+stream module.
+
+- **A follower, not a driver.** Mutter's stream drives its graph at the
+  rate its frames come. A follower of the daemon's driver (`node.want-driver`)
+  is woken at the graph's quantum and hands on a frame only where one is
+  new: the same frames, no clock of the client's own; a driver is a later
+  choice where a measurement asks for it.
+- **The buffers written in turn.** A link's area names a buffer as given
+  back once its consumer *took* it: the daemon's input mix of a
+  libpipewire consumer copies the area and leaves its id
+  (`impl-port.c`, `schedule_mix_input`), and the consumer's own
+  recycling never reaches the producer. PipeWire's own producer hands
+  out the buffers given back in the order they were (`stream.c`, its
+  `dequeued` queue); so does this one, the buffer after the last written
+  first. Writing the first free buffer instead wrote the next frame into
+  the one `pipewiresrc` still held -- it refused it, "not recycled", and
+  that frame and every later one in the same buffer were lost: found by
+  the compositor's stream test, where a window drew anew 20 s after its
+  first picture.
+- **A message read whole is taken in past a deadline.** A wait that ends
+  as nothing more came still takes in every whole message the connection
+  had read already: the socket does not say again that it came, and a
+  program that waits on it would wait for good (found by the compositor's
+  stream, whose node's id came in the same read as the sync's end).
+- **Not yet: one thread for every stream.** The compositor runs every
+  stream on one thread of its own (`atomos-compositor`'s `streams`), and
+  making a node waits for the daemon -- up to twice `ANSWERED_WITHIN`, 6 s
+  each -- so a node being made holds every other stream's cycle that long.
+  A thread for each stream, or a node made without waiting, is M22.81's.
+- **Not yet: a second consumer's buffers.** A second link to the node
+  hands its port buffers anew (`PortUseBuffers`), and they take the place
+  of the first link's and of what each consumer holds
+  (`stream::Producer`'s slots), so a buffer one consumer still holds may
+  be written for the other. Buffers kept per link, or a second use refused
+  while one is held, come with the consumers of block 03-pipewirestream,
+  whose part of this producer it is; until then it stays in M22.81's row.
