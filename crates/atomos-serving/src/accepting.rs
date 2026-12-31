@@ -34,7 +34,9 @@
 //! with nothing to accept is no such thing by itself -- another holder of
 //! the socket may have taken the client first --, so the socket's state
 //! decides (`POLLRDHUP`), and a shut socket leaves the loop, said once
-//! ([`Accepted::Shut`]).
+//! ([`Accepted::Shut`]). A TCP socket so shut listens no more, as one
+//! that never listened: its `accept(2)` fails (`EINVAL`), which is waited
+//! out and said as any failure is, as the socket may yet listen.
 //!
 //! A failure that is a connection's own -- it ended, or its network
 //! failed, before it was taken -- is no failure of the socket's: accept(2)
@@ -49,8 +51,10 @@
 //! atomos-reactor's threads, 64 a turn and a rest of 500 ms ended by a
 //! close (decision 0381).
 //!
-//! A socket is a [`Listener`]: a Unix one, and atomos-reactor's threads
-//! give their own, one of a `SO_REUSEPORT` group; [`Accepting::exclusive`]
+//! A socket is a [`Listener`]: a Unix one, a TCP one, or one held by its
+//! descriptor alone, of whichever family ([`Descriptor`]) -- as
+//! atomos-reactor's threads hold theirs, each one of a `SO_REUSEPORT`
+//! group or the one the service manager handed; [`Accepting::exclusive`]
 //! makes a socket many loops wait on wake one of them.
 //!
 //! A program that answers one connection at a time on a thread of its own
@@ -66,7 +70,8 @@
 use std::cell::Cell;
 use std::convert::Infallible;
 use std::io;
-use std::os::fd::{AsFd, BorrowedFd};
+use std::net::{TcpListener, TcpStream};
+use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
@@ -79,6 +84,7 @@ use atomos_journal::message::Message;
 use atomos_journal::message::journal::{ACCEPTING_AGAIN, CONNECTION_NOT_ACCEPTED, SOCKET_SHUT};
 use atomos_journal::{Priority, Said};
 use atomos_syscall::event::{PollFd, PollFlags, poll};
+use atomos_syscall::net::{self, SocketAddrAny, Waiting};
 use atomos_syscall::time::Timespec;
 use atomos_syscall_process::Errno;
 
@@ -246,6 +252,69 @@ impl Listener for UnixListener {
             Ok((stream, _address)) => Ok(Some(stream)),
             Err(error) if error.kind() == io::ErrorKind::WouldBlock => Ok(None),
             Err(error) => Err(error),
+        }
+    }
+}
+
+impl Listener for TcpListener {
+    type Stream = TcpStream;
+
+    /// The listener does not wait: its maker made it so.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "atomos-serving's one paused accept (decision 0381)"
+    )]
+    fn accept_stream(&self) -> Result<Option<TcpStream>, io::Error> {
+        match self.accept() {
+            Ok((stream, _address)) => Ok(Some(stream)),
+            Err(error) if error.kind() == io::ErrorKind::WouldBlock => Ok(None),
+            Err(error) => Err(error),
+        }
+    }
+}
+
+/// A listening socket held by its descriptor alone, of whichever family --
+/// TCP, or a Unix socket the service manager handed -- whose connections
+/// come with their peer's address as the kernel wrote it ([`Taken`]): as
+/// atomos-reactor's threads hold theirs.
+#[derive(Debug)]
+pub struct Descriptor(pub OwnedFd);
+
+/// A connection a [`Descriptor`] accepted, and its peer's address.
+#[derive(Debug)]
+pub struct Taken {
+    /// The connection, made not to wait.
+    pub socket: OwnedFd,
+    /// Its peer's address.
+    pub peer: SocketAddrAny,
+}
+
+impl AsFd for Descriptor {
+    fn as_fd(&self) -> BorrowedFd<'_> {
+        self.0.as_fd()
+    }
+}
+
+impl AsFd for Taken {
+    fn as_fd(&self) -> BorrowedFd<'_> {
+        self.socket.as_fd()
+    }
+}
+
+impl Listener for Descriptor {
+    type Stream = Taken;
+
+    /// The listener does not wait: its maker made it so; its connections do
+    /// not wait either.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "atomos-serving's one paused accept (decision 0381)"
+    )]
+    fn accept_stream(&self) -> Result<Option<Taken>, io::Error> {
+        match net::accept_from(&self.0, Waiting::Returns) {
+            Ok((socket, peer)) => Ok(Some(Taken { socket, peer })),
+            Err(Errno::AGAIN) => Ok(None),
+            Err(errno) => Err(errno.into()),
         }
     }
 }
@@ -644,15 +713,17 @@ mod tests {
     use std::collections::VecDeque;
     use std::fs::File;
     use std::io;
+    use std::net::{Ipv4Addr, TcpListener, TcpStream};
     use std::os::fd::{AsFd, BorrowedFd};
     use std::os::unix::net::{UnixListener, UnixStream};
     use std::rc::Rc;
-    use std::time::Duration;
+    use std::time::{Duration, Instant};
 
     use atomos_event_loop::EventLoop;
     use atomos_journal::Priority;
     use atomos_journal::message::Message;
     use atomos_journal::message::journal::{ACCEPTING_AGAIN, CONNECTION_NOT_ACCEPTED};
+    use atomos_syscall::net::{self, Shutdown};
     use atomos_syscall_process::Errno;
     use atomos_testkit::timeout::Timeout;
     use tempfile::TempDir;
@@ -1058,6 +1129,162 @@ mod tests {
         };
         assert_eq!(*message, &ACCEPTING_AGAIN);
         assert_eq!(line, "socket: accepting again, after 1 failure(s) in a row");
+        drop(full);
+    }
+    /// A loop of a test's own, which keeps what a TCP socket's accepting
+    /// hands on.
+    type Tcp = EventLoop<Vec<Accepted<TcpStream>>>;
+
+    /// A TCP socket of the test's own on the loopback, made not to wait,
+    /// accepted on a loop of its own as `tcp`: the loop, and the socket's
+    /// address.
+    fn tcp() -> (Tcp, TcpListener, std::net::SocketAddr) {
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("bound");
+        listener.set_nonblocking(true).expect("made not to wait");
+        let address = listener.local_addr().expect("its address");
+        let copy = listener.try_clone().expect("a copy");
+        let event_loop = Tcp::new().expect("a loop");
+        event_loop
+            .handle()
+            .insert_source(
+                Accepting::new(listener, "tcp"),
+                |accepted, taken: &mut Vec<Accepted<TcpStream>>| taken.push(accepted),
+            )
+            .expect("inserted");
+        (event_loop, copy, address)
+    }
+
+    /// What the loop hands on at the first of its turns that hands on
+    /// anything, within the bound of an answer.
+    fn handed(event_loop: &mut Tcp) -> Vec<Accepted<TcpStream>> {
+        let deadline = Instant::now() + Timeout::Answer.duration();
+        let mut taken = Vec::new();
+        while taken.is_empty() {
+            let left = deadline.saturating_duration_since(Instant::now());
+            assert!(
+                !left.is_zero(),
+                "nothing handed on within an answer's bound"
+            );
+            event_loop
+                .dispatch(Some(left), &mut taken)
+                .expect("dispatched");
+        }
+        taken
+    }
+
+    /// Verifies: REQ-SERVING-2. Technique: state-transition. Oracle:
+    /// specification, the peer's address as the client knows its own, and
+    /// `accept(2)`'s `EINVAL` of a socket that does not listen.
+    ///
+    /// A TCP socket on the loopback: nothing handed on while nothing
+    /// waits; a client's connection accepted, its peer the client; the
+    /// socket shut for reading by another holder of it listens no more,
+    /// as one that never listened: its failure is said at the warning
+    /// level and the socket paused for the first pause, not asked again
+    /// at once.
+    #[test]
+    fn a_tcp_socket_s_connection_is_accepted_and_its_shut_waited_out() {
+        let (mut event_loop, copy, address) = tcp();
+        let mut taken = Vec::new();
+        event_loop
+            .dispatch(Some(Duration::ZERO), &mut taken)
+            .expect("dispatched");
+        assert!(taken.is_empty(), "{taken:?}");
+        let client = TcpStream::connect(address).expect("connected");
+        let taken = handed(&mut event_loop);
+        let [Accepted::Connection(stream)] = taken.as_slice() else {
+            panic!("a connection: {taken:?}");
+        };
+        assert_eq!(
+            stream.peer_addr().expect("its peer"),
+            client.local_addr().expect("the client's address")
+        );
+        net::shutdown(&copy, Shutdown::Read).expect("shut for reading");
+        let taken = handed(&mut event_loop);
+        let [
+            Accepted::Refused {
+                pause,
+                said: Some((Priority::Warning, message, line)),
+            },
+        ] = taken.as_slice()
+        else {
+            panic!("the failure said: {taken:?}");
+        };
+        assert_eq!(*message, &CONNECTION_NOT_ACCEPTED);
+        assert_eq!(*pause, FIRST_PAUSE);
+        assert!(
+            line.starts_with("tcp: a connection could not be accepted, 1 time(s) in a row: ")
+                && line.contains("(os error 22)"),
+            "{line}"
+        );
+        // Paused: a wait of nought finds nothing to hand on.
+        let mut after = Vec::new();
+        event_loop
+            .dispatch(Some(Duration::ZERO), &mut after)
+            .expect("dispatched");
+        assert!(after.is_empty(), "{after:?}");
+    }
+
+    /// Verifies: REQ-SERVING-2. Technique: fault-injection, the process's
+    /// table of descriptors held full in a child of its own. Oracle:
+    /// `accept(2)`'s `EMFILE`, the specification's pauses.
+    ///
+    /// A TCP connection the process has no descriptor for: refused, said
+    /// at the error level and paused for the first pause; refused again
+    /// once that pause is past, and paused twice as long; a descriptor
+    /// free, the waiting connection accepted once the second pause is
+    /// past, and the run's end said before it.
+    #[test]
+    fn a_tcp_socket_out_of_descriptors_backs_off_and_accepts_the_freed_one() {
+        let name =
+            "accepting::tests::a_tcp_socket_out_of_descriptors_backs_off_and_accepts_the_freed_one";
+        if std::env::var_os(CHILD).is_none() {
+            let output =
+                atomos_testkit::run::Run::new(std::env::current_exe().expect("the test binary"))
+                    .args(["--exact", name, "--test-threads=1"])
+                    .env(CHILD, "1")
+                    .timeout(Timeout::Answer)
+                    .stderr_to_stdout()
+                    .output()
+                    .expect("the test again");
+            assert!(
+                output.status.success(),
+                "{}",
+                String::from_utf8_lossy(&output.stdout)
+            );
+            return;
+        }
+        let (mut event_loop, _copy, address) = tcp();
+        let _client = TcpStream::connect(address).expect("connected");
+        let mut full = atomos_testkit::descriptors::Full::held();
+        let mut refusals = Vec::new();
+        for _ in 0..2 {
+            let taken = handed(&mut event_loop);
+            let [
+                Accepted::Refused {
+                    pause,
+                    said: Some((Priority::Error, message, line)),
+                },
+            ] = taken.as_slice()
+            else {
+                panic!("a refusal said: {taken:?}");
+            };
+            assert_eq!(*message, &CONNECTION_NOT_ACCEPTED);
+            assert!(line.contains("(os error 24)"), "{line}");
+            refusals.push(*pause);
+        }
+        assert_eq!(refusals, [FIRST_PAUSE, FIRST_PAUSE * 2]);
+        full.free();
+        let taken = handed(&mut event_loop);
+        let [
+            Accepted::Resumed((Priority::Info, message, line)),
+            Accepted::Connection(_),
+        ] = taken.as_slice()
+        else {
+            panic!("the connection and the run's end: {taken:?}");
+        };
+        assert_eq!(*message, &ACCEPTING_AGAIN);
+        assert_eq!(line, "tcp: accepting again, after 2 failure(s) in a row");
         drop(full);
     }
 }
