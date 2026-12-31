@@ -46,7 +46,7 @@
 //! the shell today, every app once the own application library reads
 //! theirs (05-uiapplication1) -- is held to its answers to `--help`,
 //! `--version` and an unknown word as well, as every program of atomos is
-//! (`atomos_testkit::command_line::unanswered`).
+//! (`atomos_testkit_programs::command_line::unanswered`).
 //!
 //! While GTK still draws, a run of the window targets can record the
 //! look's references ([`mod@reference`]) instead of judging: every view

@@ -16,10 +16,10 @@ use atomos_journal::message::time::{
     JOURNAL_FILE_REMOVED, JOURNAL_KEPT, JOURNAL_UNREAD, RUNNING_BOOT_CLOCK_SET,
     RUNNING_BOOT_UNDATED,
 };
-use atomos_testkit::evidence::journal_entries;
-use atomos_testkit::held_journald::field;
-use atomos_testkit::qemu::Machine;
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::evidence::journal_entries;
+use atomos_testkit_machines::qemu::Machine;
+use atomos_testkit_oracles::held_journald::field;
 
 use super::{KEYS_AGREED, SET_AFTER_THE_KEYS, monotonic_microseconds, stepped_once_on_the_console};
 use crate::acceptance::entries;
@@ -304,7 +304,7 @@ pub(super) fn a_run_without_its_verdict_keeps_nothing(
 /// carry: a line each, its monotonic time in microseconds, its priority and
 /// its words; why, where the journal could not be read.
 pub(super) fn the_time_service_s_every_entry(at: &Path) -> String {
-    let written = at.join(atomos_testkit::qemu::JOURNAL);
+    let written = at.join(atomos_testkit_machines::qemu::JOURNAL);
     let export = match std::fs::read(&written) {
         Ok(export) => export,
         Err(why) => return format!("{} was not read: {why}", written.display()),

@@ -41,9 +41,9 @@ use std::path::Path;
 use std::process::Stdio;
 
 use atomos_palette::BACKDROP;
-use atomos_testkit::qemu::Machine;
-use atomos_testkit::screen::Picture;
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::qemu::Machine;
+use atomos_testkit_machines::screen::Picture;
 
 use super::desktop::{SCREEN, Setting, as_ada, as_ada_until, first_screen_that, her_setting};
 use super::desktop_apps::{every_app_opened, open_in, opened};
@@ -398,11 +398,11 @@ fn the_monitor_raised_under_the_resting_pointer(machine: &Machine, port: u16, ke
     );
     let header = header_of(&record, MONITOR)
         .unwrap_or_else(|| panic!("the record keeps no place of the System Monitor: {record}"));
-    atomos_testkit::screen::click(
+    atomos_testkit_machines::screen::click(
         &mut machine.monitor().expect("QMP"),
         header,
         SCREEN,
-        atomos_testkit::screen::Button::Left,
+        atomos_testkit_machines::screen::Button::Left,
         1,
     )
     .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
@@ -418,7 +418,7 @@ fn the_monitor_raised_under_the_resting_pointer(machine: &Machine, port: u16, ke
         "the System Monitor raised on its Resources page",
         shows_the_resources,
     );
-    atomos_testkit::screen::point(&mut machine.monitor().expect("QMP"), RESTING, SCREEN)
+    atomos_testkit_machines::screen::point(&mut machine.monitor().expect("QMP"), RESTING, SCREEN)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
 }
 

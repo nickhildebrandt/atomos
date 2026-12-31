@@ -504,7 +504,7 @@ mod tests {
         assert_eq!(read, "kept");
         std::os::unix::fs::symlink(at("file"), at("link")).expect("linked");
         std::fs::create_dir(at("directory")).expect("made");
-        atomos_testkit::told::pipe(&at("pipe"));
+        atomos_testkit_programs::told::pipe(&at("pipe"));
         let _socket = UnixListener::bind(at("socket")).expect("bound");
         for (path, kind, said) in [
             (at("link"), Irregular::Link, "a symbolic link"),
@@ -732,7 +732,7 @@ mod tests {
     /// of 2026-12-31 on a build VM saw the write taken 68 and 104 times in
     /// 20,000 rounds beside a thread starting programs. So the test runs in
     /// a process of its own -- this binary started again for it alone, on
-    /// one thread ([`atomos_testkit::address_space::alone`]) -- where no
+    /// one thread ([`atomos_testkit_programs::address_space::alone`]) -- where no
     /// program is started at all.
     ///
     /// Verifies: SC-1, SC-5
@@ -740,7 +740,7 @@ mod tests {
     fn a_pipe_nobody_reads_refuses_a_write_to_its_end_opened_anew_at_once() {
         use std::os::fd::AsRawFd as _;
         if std::env::var_os(ALONE).is_none() {
-            let ran = atomos_testkit::address_space::alone(
+            let ran = atomos_testkit_programs::address_space::alone(
                 "file::tests::a_pipe_nobody_reads_refuses_a_write_to_its_end_opened_anew_at_once",
                 ALONE,
                 "1",

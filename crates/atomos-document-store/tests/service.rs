@@ -45,7 +45,7 @@ use atomos_syscall::mount::{
     mount_bind, move_mount_attach, unmount,
 };
 use atomos_test_harness::{Failed, Threads, Trial};
-use atomos_testkit::bus::Bus;
+use atomos_testkit_bus::bus::Bus;
 
 use common::{EDITOR, EDITOR_ID, HOST, running_in};
 

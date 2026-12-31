@@ -571,7 +571,7 @@ mod tests {
     /// `systemd-analyze calendar` of the pinned systemd, under `TZ=zone`,
     /// from `base`, of every expression [`asked`] names.
     fn systemd_said(zone: &str, base: Timestamp) -> Vec<Said> {
-        let mut command = atomos_testkit::run::pinned("systemd-analyze");
+        let mut command = atomos_testkit_oracles::oracle::pinned("systemd-analyze");
         command
             .env("TZ", zone)
             .env("LC_ALL", "C")
@@ -672,7 +672,7 @@ mod tests {
                 [schedule.snapshot(), schedule.pull(), schedule.thinning()]
             })
             .collect();
-        let out = atomos_testkit::run::pinned("systemd-analyze")
+        let out = atomos_testkit_oracles::oracle::pinned("systemd-analyze")
             .env("LC_ALL", "C")
             .arg("calendar")
             .args(calendars.iter().map(Calendar::on_calendar))
@@ -687,7 +687,7 @@ mod tests {
         let written: Vec<String> = calendars.iter().map(Calendar::on_calendar).collect();
         assert_eq!(normalised, written, "{answer}");
 
-        let root = atomos_testkit::oracle::path("/usr/share/zoneinfo");
+        let root = atomos_testkit_oracles::oracle::path("/usr/share/zoneinfo");
         let mut zones = Vec::new();
         zones_below(&root, &root, &mut zones);
         let names: Vec<&str> = zones.iter().map(|(name, _)| name.as_str()).collect();

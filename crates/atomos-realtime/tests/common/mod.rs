@@ -10,7 +10,7 @@
 //! process's pidfd, as the bus hands a caller's; and logind's record of a
 //! session as systemd 263 writes it.
 //!
-//! The bus is the testkit's (`atomos_testkit::dbus_daemon::DbusDaemon`):
+//! The bus is the testkit's (`atomos_testkit_oracles::dbus_daemon::DbusDaemon`):
 //! listening once it is started, and stopped, its directory removed, when
 //! it is dropped.
 

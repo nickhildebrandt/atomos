@@ -38,6 +38,8 @@ atomos-syscall-process = { workspace = true }
 atomos-test-harness = { workspace = true }
 # A budget's own time on its thread, and its trial (§5d rule 45).
 atomos-testkit = { workspace = true }
+# The programs a test writes, reads and measures: `budget` (§5d rule 3).
+atomos-testkit-programs = { workspace = true }
 # Every pattern of shards against the reference decoder (§7).
 proptest = { workspace = true }
 

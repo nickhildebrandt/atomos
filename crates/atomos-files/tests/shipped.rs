@@ -20,7 +20,7 @@ fn the_model_starts_the_thumbnailer_with_words_its_tree_reads() {
         THUMBNAILER.ends_with(&format!("/{}", COMMAND_LINE.root.name)),
         "{THUMBNAILER}"
     );
-    atomos_testkit::command_line::started(&COMMAND_LINE, ARGUMENTS)
+    atomos_testkit_programs::command_line::started(&COMMAND_LINE, ARGUMENTS)
         .unwrap_or_else(|why| panic!("{why}"));
 }
 

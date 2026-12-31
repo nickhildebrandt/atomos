@@ -9,7 +9,7 @@
 
 use std::path::Path;
 
-use atomos_testkit::qemu::workspace;
+use atomos_testkit_machines::qemu::workspace;
 
 use crate::acceptance::atomos_test::{
     atomos_test_told, shared_with_every_test, the_prober_held_its_own_claims,

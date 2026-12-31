@@ -78,7 +78,7 @@ mod tests {
     use std::path::PathBuf;
 
     use atomos_arguments::{Choice, faults};
-    use atomos_testkit::command_line::started;
+    use atomos_testkit_programs::command_line::started;
 
     use super::{COMMAND_LINE, PROTOCOL, TABLE};
     use crate::serving::Protocol;

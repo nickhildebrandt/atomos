@@ -4,7 +4,7 @@
 //! nothing of apps opened and closed twenty times (REQ-COMPOSITOR-10,
 //! roadmap M22.636).
 
-use atomos_testkit::qemu::workspace;
+use atomos_testkit_machines::qemu::workspace;
 
 use crate::acceptance;
 use crate::acceptance::desktop::a_desktop_machine;

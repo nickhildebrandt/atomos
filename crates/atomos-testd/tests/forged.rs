@@ -263,7 +263,7 @@ fn every_start_of_the_daemon_in_the_script_is_read_by_its_tree() {
                 word => word,
             })
             .collect();
-        let invocation = atomos_testkit::command_line::started(
+        let invocation = atomos_testkit_programs::command_line::started(
             &atomos_testd::command_line::COMMAND_LINE,
             &words,
         )

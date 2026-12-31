@@ -27,7 +27,7 @@ use atomos_find::{Finder, Pieces, Queries, Wrap};
 use atomos_patterns::query::{self, CACHE_BYTES, Case, PROGRAM_BYTES, Syntax};
 use atomos_patterns::{Limits, Program, Searched};
 use atomos_syscall_process::random::Seeded;
-use atomos_testkit::budget::held;
+use atomos_testkit_programs::budget::held;
 
 /// The bytes of a block of the ring.
 const BLOCK: usize = 64 << 10;

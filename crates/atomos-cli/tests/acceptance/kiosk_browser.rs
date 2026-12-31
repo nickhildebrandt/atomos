@@ -20,8 +20,8 @@
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
 )]
 
-use atomos_testkit::qemu::plain;
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::qemu::plain;
 
 use super::desktop_memory::lines_said;
 use super::kiosk_memory::{ANSWERED, PageKiosk, Since, kiosk_uid, painted, pressed, program_group};

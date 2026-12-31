@@ -1274,9 +1274,9 @@ mod tests {
     use atomos_dns::name::Name;
     use atomos_reflect::ssdp::{self, Subtype};
     use atomos_reflect::table;
-    use atomos_testkit::listening::refusing_datagrams;
-    use atomos_testkit::network_namespace::isolated;
     use atomos_testkit::timeout::Timeout;
+    use atomos_testkit_network::listening::refusing_datagrams;
+    use atomos_testkit_network::network_namespace::isolated;
 
     use super::super::tests::standing;
     use super::super::{Address, Internet, Network, Side, Stand};
@@ -2080,7 +2080,7 @@ mod tests {
             assert!(asked.contains(&expected), "{expected} in {asked:?}");
             if let Some((_, words)) = expected.split_once(&format!("{program} ")) {
                 let words: Vec<&str> = words.split(' ').collect();
-                atomos_testkit::command_line::started(
+                atomos_testkit_programs::command_line::started(
                     &atomos_testd::command_line::COMMAND_LINE,
                     &words,
                 )

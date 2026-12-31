@@ -80,6 +80,8 @@ atomos-checksum = { workspace = true }
 # A repository of the test's own and a listener that refuses, and the
 # property tests' one configuration.
 atomos-testkit = { workspace = true }
+# The networks and ports of a test's own: `listening` (§5d rule 3).
+atomos-testkit-network = { workspace = true }
 # The archive reader and the items' files, over arbitrary inputs.
 proptest = { workspace = true }
 # A directory of the test's own.

@@ -1071,7 +1071,7 @@ error[choice-not-written]: unplaced
             let cargo = root.join("cargo");
             let target = root.join("target");
             // A cargo that builds, and names its target directory.
-            atomos_testkit::executable::write(
+            atomos_testkit_programs::executable::write(
                 &cargo,
                 format!(
                     "#!/bin/sh\nif [ \"$1\" = metadata ]; then echo '{{\"target_directory\":\"{}\"}}'; fi\nexit 0\n",
@@ -1105,7 +1105,7 @@ error[choice-not-written]: unplaced
             // choice written until the refusal's line is pasted -- and
             // that finds the input beside the example.
             std::fs::create_dir_all(target.join("debug")).expect("made");
-            atomos_testkit::executable::write(
+            atomos_testkit_programs::executable::write(
                 target.join("debug/atomos"),
                 "#!/bin/sh\nfile=\"$2\"\n[ -f \"$(dirname \"$file\")/motd\" ] || { echo 'no motd'; exit 1; }\n\
                  grep -q 'role: bad' \"$file\" && { echo 'error: the role is bad' >&2; exit 1; }\n\
@@ -1150,7 +1150,7 @@ error[choice-not-written]: unplaced
                     "documented examples: cargo metadata names no target directory".to_owned()
                 )
             );
-            atomos_testkit::executable::write(
+            atomos_testkit_programs::executable::write(
                 &cargo,
                 format!(
                     "#!/bin/sh\necho '{{\"target_directory\":\"{}\"}}'\n",
@@ -1245,7 +1245,11 @@ error[choice-not-written]: unplaced
             let again = root.join("again");
             std::fs::create_dir_all(&again).expect("made");
             let sleeper = root.join("sleeper");
-            atomos_testkit::executable::write(&sleeper, "#!/bin/sh\nexec sleep 60\n", 0o755);
+            atomos_testkit_programs::executable::write(
+                &sleeper,
+                "#!/bin/sh\nexec sleep 60\n",
+                0o755,
+            );
             let placed = [examples[0].clone(), examples[2].clone()];
             let mut said = Said::new(std::fs::File::create(&log).expect("made"));
             validated(&stopped, &mut said, &placed, (&sleeper, &again));

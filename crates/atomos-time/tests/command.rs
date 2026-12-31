@@ -43,7 +43,7 @@ fn said(output: &Output) -> Vec<String> {
 #[test]
 fn the_program_answers_its_command_line_as_its_tree_says() {
     assert_eq!(
-        atomos_testkit::command_line::unanswered(
+        atomos_testkit_programs::command_line::unanswered(
             std::path::Path::new(env!("CARGO_BIN_EXE_atomos-time")),
             &atomos_time::command_line::COMMAND_LINE
         ),

@@ -18,8 +18,8 @@ use atomos_cryptography::tls::Uninterrupted;
 use atomos_syscall::net::{AddressFamily, SocketType};
 use atomos_syscall_process::limit::{Resource, Rlimit};
 use atomos_syscall_process::process::Pid;
-use atomos_testkit::said_lines;
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_programs::said_lines;
 use atomos_varlink::client::Client;
 use atomos_varlink::message::Call;
 
@@ -31,7 +31,7 @@ use atomos_varlink::message::Call;
 #[test]
 fn the_program_answers_its_command_line_as_its_tree_says() {
     assert_eq!(
-        atomos_testkit::command_line::unanswered_at(
+        atomos_testkit_programs::command_line::unanswered_at(
             std::path::Path::new(env!("CARGO_BIN_EXE_atomos-scand")),
             &atomos_scand::command_line::COMMAND_LINE,
             Some(atomos_journal::Priority::Error)

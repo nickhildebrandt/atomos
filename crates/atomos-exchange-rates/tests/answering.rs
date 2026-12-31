@@ -357,7 +357,7 @@ fn the_answerer_says_only_its_own_faults_and_never_a_caller() {
 /// The image's `varlinkctl` -- Debian's, pinned (decision 0077) -- with
 /// `arguments`: whether it succeeded, and what it printed and said.
 fn varlinkctl(arguments: &[&str]) -> (bool, String) {
-    let pinned = atomos_testkit::oracle::words("varlinkctl");
+    let pinned = atomos_testkit_oracles::oracle::words("varlinkctl");
     let output = atomos_testkit::run::Run::new(&pinned[0])
         .args(&pinned[1..])
         .args(arguments)

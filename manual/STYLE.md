@@ -178,7 +178,7 @@ error: refused: 1 refusal above
   width; every other character is held as it is. A line of several words
   that changes is shown as it is or left out, never as one `[..]`. The rule
   is the documentation's too, in one implementation,
-  `atomos_testkit::transcript` (CONTRIBUTING §8).
+  `atomos_testkit_programs::transcript` (CONTRIBUTING §8).
 - A box as the program draws it without a terminal, a hundred columns wide,
   every corner, rule and side written in full, as the first tutorial's
   summary of `atomos validate` is. Only a value in it is left open, as

@@ -355,7 +355,7 @@ mod tests {
     use std::time::Duration;
 
     use atomos_arguments::{Invocation, faults};
-    use atomos_testkit::command_line::started;
+    use atomos_testkit_programs::command_line::started;
 
     use super::{COMMAND_LINE, Role, role};
     use crate::program::{Directory, Keeper, MACHINE_ID, Retained};
@@ -533,7 +533,7 @@ mod tests {
     /// tree).
     #[test]
     fn every_start_another_crate_holds_is_read_by_the_tree() {
-        let held = atomos_testkit::command_line::unread_held(
+        let held = atomos_testkit_programs::command_line::unread_held(
             &COMMAND_LINE,
             std::path::Path::new(env!("CARGO_MANIFEST_DIR")),
         );

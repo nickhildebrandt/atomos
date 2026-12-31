@@ -1107,7 +1107,7 @@ mod tests {
     /// The program run with `words`, as its tree reads them: its status and
     /// what it said.
     fn ran(words: &[&str], context: &Context, kernel: &mut Stand) -> (u8, Recording) {
-        let invocation = atomos_testkit::command_line::started(&COMMAND_LINE, words)
+        let invocation = atomos_testkit_programs::command_line::started(&COMMAND_LINE, words)
             .unwrap_or_else(|why| panic!("{why}"));
         let mut journal = Recording::default();
         let code = run(&invocation, context, kernel, &mut journal);
@@ -1828,7 +1828,7 @@ mod tests {
             vec!["attach", "bond=early", "carded"],
         ] {
             assert!(
-                atomos_testkit::command_line::started(&COMMAND_LINE, &words).is_err(),
+                atomos_testkit_programs::command_line::started(&COMMAND_LINE, &words).is_err(),
                 "{words:?}"
             );
         }
@@ -1950,7 +1950,7 @@ mod tests {
             &["attach-card", "bond-2", "bond=early"],
         ] {
             assert!(
-                atomos_testkit::command_line::started(&COMMAND_LINE, words).is_err(),
+                atomos_testkit_programs::command_line::started(&COMMAND_LINE, words).is_err(),
                 "{words:?}"
             );
         }
@@ -2121,7 +2121,7 @@ mod tests {
             let said = only(&journal, &INGRESS_ASKED_WRONGLY, Priority::Error);
             assert_eq!(said, Asked::Usage.to_string());
         }
-        let twice = atomos_testkit::command_line::started(
+        let twice = atomos_testkit_programs::command_line::started(
             &COMMAND_LINE,
             &["assess", "1:lan=early", "1:voice=early"],
         )

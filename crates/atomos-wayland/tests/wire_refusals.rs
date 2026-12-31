@@ -43,7 +43,7 @@ use std::os::unix::net::UnixStream;
 use std::sync::Arc;
 
 use atomos_syscall::net::{SendFlags, sendmsg};
-use atomos_testkit::wire::{self, DISPLAY, Event};
+use atomos_testkit_programs::wire::{self, DISPLAY, Event};
 
 use common::server::Kept;
 use common::{World, memory};

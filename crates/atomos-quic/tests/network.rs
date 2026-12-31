@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The link's transport on real UDP sockets, in a network of the target's
-//! own (`atomos_testkit::network_namespace`, CONTRIBUTING section 5d rule
+//! own (`atomos_testkit_network::network_namespace`, CONTRIBUTING section 5d rule
 //! 33): the loopback alone, all of 127/8 the machine's. OpenSSL's own QUIC
 //! client is the reference the transport is held to -- its Initial read by
 //! the transport's header parser and opened where the parser placed it,
@@ -30,8 +30,8 @@ use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::time::Timespec;
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::random::Seeded;
-use atomos_testkit::namespaces::Test;
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_network::namespaces::Test;
 use bytes::BytesMut;
 
 use common::{crypto, wide};
@@ -421,7 +421,7 @@ fn a_flood_from_many_sources_gets_strangers_nothing_and_a_keyholder_still_connec
 }
 
 fn main() -> ExitCode {
-    atomos_testkit::network_namespace::run(&[], TESTS)
+    atomos_testkit_network::network_namespace::run(&[], TESTS)
 }
 
 /// This target's tests, each named as its function is.

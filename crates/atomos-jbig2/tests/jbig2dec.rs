@@ -73,7 +73,7 @@ fn ours(name: &str) -> Decoded {
 /// ended (jbig2dec 0.20 runs without end on two of the crate's streams,
 /// each costing that bound).
 fn asked(program: &str, place: &Path, arguments: &[&str]) -> (bool, String) {
-    let words = atomos_testkit::oracle::words(program);
+    let words = atomos_testkit_oracles::oracle::words(program);
     match Run::new(&words[0])
         .args(&words[1..])
         .args(arguments)

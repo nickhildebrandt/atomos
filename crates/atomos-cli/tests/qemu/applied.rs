@@ -31,7 +31,7 @@
 
 use std::path::Path;
 
-use atomos_testkit::qemu::workspace;
+use atomos_testkit_machines::qemu::workspace;
 
 use crate::acceptance::atomos_test::{
     FIREWALL_ANSWERS, atomos_test_told, broken_and_mended, held_when_first_told,

@@ -17,10 +17,10 @@ use super::{PROGRAMS, program};
 const FIXTURES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/backup");
 
 /// The model of `zfs` they run against, which the testkit holds to what
-/// OpenZFS answered (`atomos_testkit::zfs_answers`).
+/// OpenZFS answered (`atomos_testkit_oracles::zfs_answers`).
 const ZFS: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
-    "/../atomos-testkit/data/zfs-answers/model/zfs"
+    "/../atomos-testkit-oracles/data/zfs-answers/model/zfs"
 );
 
 /// A key as the build reads one from beside the project, the model's
@@ -81,11 +81,11 @@ impl Machine {
             ("atomos-backup", Path::new(FIXTURES).join("atomos-backup")),
         ] {
             let text = std::fs::read(from).expect("a stand-in");
-            atomos_testkit::executable::write(at.join("bin").join(name), text, 0o755);
+            atomos_testkit_programs::executable::write(at.join("bin").join(name), text, 0o755);
         }
         for (path, text) in PROGRAMS {
             let name = path.rsplit('/').next().expect("a name");
-            atomos_testkit::executable::write(
+            atomos_testkit_programs::executable::write(
                 at.join("bin").join(name),
                 machine.moved(&program(text)),
                 0o755,
@@ -156,7 +156,7 @@ impl Machine {
         }
         let path = self.at().join("bin").join(program);
         let mut command = if self.pinned {
-            let words = atomos_testkit::oracle::words("env");
+            let words = atomos_testkit_oracles::oracle::words("env");
             let mut command = atomos_testkit::run::cleared(&words[0]);
             command.args(&words[1..]);
             command.args(variables.into_iter().map(|(name, value)| {
@@ -1071,7 +1071,7 @@ mod pulls {
             guarded,
             "                destroy \"\" \"$generation\"\n                if true; then",
         );
-        atomos_testkit::executable::write(
+        atomos_testkit_programs::executable::write(
             hub.at().join("bin/thin-the-backups"),
             hub.moved(&unguarded),
             0o755,
@@ -1468,7 +1468,7 @@ mod sent {
 
     /// The hub's claim asked of `hub` as it stands: what its check said.
     fn asked(hub: &Machine, script: &str) -> Output {
-        atomos_testkit::executable::write(
+        atomos_testkit_programs::executable::write(
             hub.at().join("bin/current"),
             format!("#!/bin/sh\n{script}\n"),
             0o755,
@@ -2283,7 +2283,7 @@ mod restores {
         let recorded_first = lines(&RECORDED_FIRST);
         assert!(own.contains(&recorded_first), "{own}");
         let former = own.replace(&recorded_first, &lines(&RECORDED_LAST));
-        atomos_testkit::executable::write(
+        atomos_testkit_programs::executable::write(
             machine.at().join("bin/restore-a-pool"),
             machine.moved(&former),
             0o755,
@@ -2821,7 +2821,7 @@ mod signatures {
         armoured.push_str("-----END SSH SIGNATURE-----\n");
         machine.write("signed", &armoured);
         machine.write("message", message);
-        atomos_testkit::run::pinned("ssh-keygen")
+        atomos_testkit_oracles::oracle::pinned("ssh-keygen")
             .args(["-Y", "verify", "-f"])
             .arg(machine.at().join("etc/allowed_signers"))
             .args(["-I", "files", "-n", "atomos-backup", "-s"])
@@ -2844,7 +2844,7 @@ mod signatures {
         machine.pinned = true;
         let key = machine.at().join("keys/key");
         std::fs::remove_file(&key).expect("removed");
-        let made = atomos_testkit::run::pinned("ssh-keygen")
+        let made = atomos_testkit_oracles::oracle::pinned("ssh-keygen")
             .args(["-q", "-t", "ed25519", "-N", "", "-C", "files", "-f"])
             .arg(&key)
             .status()
@@ -2915,7 +2915,7 @@ mod client {
                 .any(|option| option.starts_with("KexAlgorithms=")),
             "{reach}"
         );
-        let read = atomos_testkit::run::pinned("ssh")
+        let read = atomos_testkit_oracles::oracle::pinned("ssh")
             .args(["-G", "-F", "/dev/null"])
             .args(options.iter().flat_map(|option| ["-o", option]))
             .arg("atomos-backup@192.0.2.1")

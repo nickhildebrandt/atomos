@@ -11,8 +11,8 @@ use std::path::Path;
 /// `seed` before the machine first starts: each a tool of `tpm2-tools` and
 /// its arguments, each to succeed.
 pub(super) fn seeded(at: &Path, seed: &[(&str, &[&str])]) {
-    let tpm = atomos_testkit::qemu::manufactured(at);
-    let served = atomos_testkit::qemu::Served::of(&tpm);
+    let tpm = atomos_testkit_machines::qemu::manufactured(at);
+    let served = atomos_testkit_machines::qemu::Served::of(&tpm);
     for (tool, arguments) in seed {
         let out = served
             .tool(tool)

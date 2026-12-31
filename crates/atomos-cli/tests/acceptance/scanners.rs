@@ -1272,8 +1272,8 @@ fn every_start_of_the_daemon_is_held_for_its_tree() {
         ),
     ] {
         // The shell's words: a single-quoted word whole, as systemd reads it.
-        let commands =
-            atomos_testkit::command_line::unit_command(&line).unwrap_or_else(|why| panic!("{why}"));
+        let commands = atomos_testkit_programs::command_line::unit_command(&line)
+            .unwrap_or_else(|why| panic!("{why}"));
         let [(_, words)] = commands.as_slice() else {
             panic!("one command: {line}");
         };

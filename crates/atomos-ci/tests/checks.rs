@@ -894,7 +894,7 @@ fn the_target_directory_is_read_in_one_place_that_fails_where_cargo_cannot_say_i
         .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
         .expect("a directory");
     let answer = place.path().join("answer");
-    atomos_testkit::executable::write(
+    atomos_testkit_programs::executable::write(
         place.path().join("cargo"),
         format!("#!/bin/sh\ncat '{}'\n", answer.display()),
         0o755,

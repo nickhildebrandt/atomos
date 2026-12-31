@@ -2,7 +2,7 @@
 
 //! `nf_tables`' own answers to transactions framed by `atomos-netlink`, in
 //! a network of the test process's own, which it administers
-//! (`atomos_testkit::network_namespace::administered`): a table owned by
+//! (`atomos_testkit_network::network_namespace::administered`): a table owned by
 //! the socket that declared it refuses every change from another and is
 //! read by any; it goes with its socket, or, persistent, stays orphaned
 //! until a socket adopts it; a batch refused at any change changes
@@ -35,10 +35,10 @@ use atomos_netlink::{Heard, NLM_F_DUMP, NetlinkDeserializable, NetlinkSerializab
 use atomos_syscall::net::netlink::{NETFILTER, SocketAddrNetlink, Switch};
 use atomos_syscall::net::sockopt;
 use atomos_syscall::net::{RecvFlags, Waiting};
-use atomos_testkit::namespaces::Test;
+use atomos_testkit_network::namespaces::Test;
 
 fn main() -> ExitCode {
-    atomos_testkit::network_namespace::administered(&[
+    atomos_testkit_network::network_namespace::administered(&[
         Test {
             name: "an_owned_table_refuses_every_change_from_another_socket_and_is_read_by_any",
             body: an_owned_table_refuses_every_change_from_another_socket_and_is_read_by_any,

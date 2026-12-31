@@ -14,8 +14,8 @@
 use std::path::Path;
 
 use atomos_journal::message::compositor::{COMPOSITOR_STARTS_LOCKED, COMPOSITOR_STARTS_UNLOCKED};
-use atomos_testkit::qemu::Machine;
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::qemu::Machine;
 
 use super::compositor;
 use super::desktop::{as_ada, instances_of, unit_property};

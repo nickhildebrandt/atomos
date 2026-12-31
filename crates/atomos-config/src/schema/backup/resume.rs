@@ -480,8 +480,8 @@ pub(super) mod tests {
     /// as OpenZFS's `gzip_compress` does, its checksum's first word, its
     /// length and the record in lowercase hexadecimal.
     fn token_of_packed(packed: &[u8]) -> String {
-        let compressed =
-            atomos_testkit::zfs_answers::resume_record(packed).expect("compressed in memory");
+        let compressed = atomos_testkit_oracles::zfs_answers::resume_record(packed)
+            .expect("compressed in memory");
         let checksum = super::fletcher_4_first(&compressed);
         let record = atomos_hexadecimal::encode(&compressed);
         format!("1-{checksum:x}-{:x}-{record}", packed.len())

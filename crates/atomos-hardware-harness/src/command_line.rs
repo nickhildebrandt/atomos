@@ -726,7 +726,7 @@ static ROOT: Command = Command {
 #[cfg(test)]
 mod tests {
     use atomos_arguments::faults;
-    use atomos_testkit::command_line::started;
+    use atomos_testkit_programs::command_line::started;
 
     use super::{APP, BOMB, BOMB_FED, CAPTURE, CLAIMS, COMMAND_LINE, LIST, SCRIPT, SWEEP, TOPICS};
     use crate::capture::Topic;
@@ -880,7 +880,7 @@ mod tests {
     /// (the tree).
     #[test]
     fn every_start_another_crate_holds_is_read_by_the_tree() {
-        let held = atomos_testkit::command_line::unread_held(
+        let held = atomos_testkit_programs::command_line::unread_held(
             &COMMAND_LINE,
             std::path::Path::new(env!("CARGO_MANIFEST_DIR")),
         );

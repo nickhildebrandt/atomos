@@ -19,9 +19,9 @@ use atomos_node::program::{CURSOR, Https, LARGEST_REQUEST, Round, Shipper};
 use atomos_node::records::{self, Machine, UID};
 use atomos_node::shipping;
 use atomos_pki::authority::{Issued, Root};
-use atomos_testkit::journal_files::{ARCHIVED, UNSEALED, WIDE};
-use atomos_testkit::received::Received;
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_oracles::journal_files::{ARCHIVED, UNSEALED, WIDE};
+use atomos_testkit_servers::received::Received;
 
 /// Nothing judged by revocation: the project of these tests is their own.
 fn unchecked() -> Checked {
@@ -350,7 +350,7 @@ const BATCHES: usize = 100;
 /// files read as the shipper reads them: 16 entries, a request of 15,232
 /// bytes, coded to 1,730 -- near a live batch's median, 13,944 bytes
 /// (measurement 0455). An absolute budget, judged as every one is
-/// (`atomos_testkit::budget`, §5d rule 45): each run the processor time of
+/// (`atomos_testkit_programs::budget`, §5d rule 45): each run the processor time of
 /// [`BATCHES`] batches one after another on this thread, each a request
 /// made and coded anew as each round makes one, in a process of its own
 /// held to one processor, and the least of nine runs alone on their core
@@ -369,8 +369,8 @@ const BATCHES: usize = 100;
     reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
 )]
 fn a_batch_is_made_a_request_and_coded_within_its_budget() {
-    use atomos_testkit::budget::held::{self, Count};
-    use atomos_testkit::budget::{Absolute, Statistic};
+    use atomos_testkit_programs::budget::held::{self, Count};
+    use atomos_testkit_programs::budget::{Absolute, Statistic};
     /// 18 milliseconds: the least of nine runs alone read 16.7 and 16.9
     /// in a test build where the requests were first coded (2026-12-30,
     /// on a shared build machine), rounded up to the next whole

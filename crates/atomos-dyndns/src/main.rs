@@ -650,7 +650,7 @@ mod tests {
     use atomos_dyndns::dyndns2::Outcome;
     use atomos_dyndns::settings::Source;
     use atomos_journal::{Priority, Recorded, Recording, Sending};
-    use atomos_testkit::dyndns2::{Credentials, Provider};
+    use atomos_testkit_servers::dyndns2::{Credentials, Provider};
 
     use super::{Error, Keeper, Kept, RECHECK, RETRY, Record, SPACING, client, secret, serve};
 
@@ -1085,7 +1085,7 @@ mod tests {
                 // connection waits on the listener: its readiness, an event
                 // of the kernel's.
                 assert!(
-                    atomos_testkit::peers::readable(
+                    atomos_testkit_bus::peers::readable(
                         &listener,
                         atomos_testkit::timeout::Timeout::Answer
                     ),
@@ -1671,7 +1671,7 @@ mod tests {
     }
 
     /// The loop itself, in a network of its own, against a dyndns2 provider
-    /// on the loopback (`atomos_testkit::dyndns2`, a thread of the test's,
+    /// on the loopback (`atomos_testkit_servers::dyndns2`, a thread of the test's,
     /// over HTTPS under an authority the loop is told to trust): an address
     /// the kernel announces is kept no sooner than the spacing after the last
     /// update, as the address it is then -- once, however many changes and

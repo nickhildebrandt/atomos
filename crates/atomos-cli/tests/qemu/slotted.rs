@@ -12,9 +12,9 @@
 
 use atomos_fat::boot::State;
 use atomos_qemu::machine;
-use atomos_testkit::qemu::{Machine, booted_from, described, plain, workspace};
-use atomos_testkit::simulation::{Draws, SEED_VARIABLE, seed_of_the_run};
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::qemu::{Machine, booted_from, described, plain, workspace};
+use atomos_testkit_simulation::{Draws, SEED_VARIABLE, seed_of_the_run};
 
 use crate::acceptance::atomos_test::atomos_test_told;
 use crate::acceptance::boot_checks::{

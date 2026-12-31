@@ -27,7 +27,7 @@ use atomos_journal::message::test_setup::{
 use atomos_journal::{Priority, Recording};
 use atomos_secret::{Buffer, SecretBox};
 use atomos_test_setup::{Failure, run};
-use atomos_testkit::tpm::{
+use atomos_testkit_machines::tpm::{
     Emulator, Interposed, PARENTS, PolicyKey as PolicyKeyFile, TPM_CC_NV_WRITE,
 };
 use atomos_tpm::device::Kept;
@@ -536,7 +536,7 @@ fn a_seal_written_on_no_place_is_no_installation() {
 #[test]
 #[ignore = "an oracle: needs swtpm, tpm2-tools and openssl, and the mechanism stage runs it"]
 fn an_esp_the_installation_cannot_write_is_named_and_left_as_it_was() {
-    use atomos_testkit::faults::{Tree, cores_refused, holding};
+    use atomos_testkit_programs::faults::{Tree, cores_refused, holding};
 
     assert_eq!(cores_refused().current, Some(0));
     let directory = atomos_testkit::shallow::directory("test-setup-refused").expect("a directory");
@@ -661,7 +661,7 @@ fn said_nowhere(failure: Option<&atomos_tpm::device::Failure>) -> Vec<(PathBuf, 
 #[test]
 #[ignore = "an oracle: needs swtpm, tpm2-tools and openssl, and the mechanism stage runs it"]
 fn an_escrow_before_that_stays_or_no_esp_keeps_the_key_nowhere_and_says_so() {
-    use atomos_testkit::faults::{Tree, cores_refused};
+    use atomos_testkit_programs::faults::{Tree, cores_refused};
 
     assert_eq!(cores_refused().current, Some(0));
     let directory =

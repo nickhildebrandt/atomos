@@ -20,7 +20,7 @@ use std::time::Duration;
 
 use atomos_journal::entry::FieldName;
 use atomos_journal::message::compositor::{COMPOSITOR_KEYS_COUNTED, KEYS_HANDED, KEYS_READ};
-use atomos_testkit::qemu::{Cut, Machine};
+use atomos_testkit_machines::qemu::{Cut, Machine};
 
 use super::compositor::{CompositorEntry, read_by_root, try_awaited};
 

@@ -42,11 +42,11 @@ use atomos_image::sector::Size;
 use atomos_journal::message::test_setup::{TEST_SETUP_FAILED, TEST_SETUP_INDICES_DEFINED};
 use atomos_qemu::machine::{self, Forward, Network};
 use atomos_syscall_process::replacement::{Existing, Name, moved};
-use atomos_testkit::listening::{self, Transport};
-use atomos_testkit::qemu::{
+use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::qemu::{
     self, Machine, Said, booted_from, card, credential, described, plain, user_network,
 };
-use atomos_testkit::timeout::Timeout;
+use atomos_testkit_network::listening::{self, Transport};
 
 use super::booted::{reported, tail};
 use super::building::{
@@ -592,7 +592,7 @@ pub(crate) enum Update {
     /// trial.
     BeforeLaying(&'static [(&'static str, &'static str)]),
     /// Its UKI signed by another project's db key
-    /// (`atomos_testkit::secure_boot::ANOTHER`), its record holding that
+    /// (`atomos_testkit_machines::secure_boot::ANOTHER`), its record holding that
     /// one, and the publisher's keys naming that key's certificate beside
     /// the project's, so that `atomos publish` pushes it: what the machine
     /// admits not and never writes (roadmap M8.51).

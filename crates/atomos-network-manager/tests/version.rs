@@ -19,7 +19,7 @@ const PROGRAM: &str = env!("CARGO_BIN_EXE_atomos-network-manager");
 #[test]
 fn the_program_answers_its_command_line_as_its_tree_says() {
     assert_eq!(
-        atomos_testkit::command_line::unanswered_at(
+        atomos_testkit_programs::command_line::unanswered_at(
             std::path::Path::new(PROGRAM),
             &atomos_network_manager::command_line::COMMAND_LINE,
             Some(atomos_journal::Priority::Error),

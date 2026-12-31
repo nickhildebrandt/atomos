@@ -253,20 +253,20 @@ mod tests {
         std::fs::write(&boot, format!("{now}\n")).expect("written");
         let bin = at.join("bin");
         std::fs::create_dir_all(&bin).expect("made");
-        atomos_testkit::executable::write(
+        atomos_testkit_programs::executable::write(
             bin.join("systemd-cat"),
             format!("#!/bin/sh\ncat >> {}\n", journal.display()),
             0o755,
         );
         // journald's sync, which writes nothing here; and the daemon's
         // whole read of the journal, which is the file.
-        atomos_testkit::executable::write(
+        atomos_testkit_programs::executable::write(
             bin.join("journalctl"),
             "#!/bin/sh\n[ \"$1\" = --sync ]\n",
             0o755,
         );
         let testd = bin.join("atomos-testd");
-        atomos_testkit::executable::write(
+        atomos_testkit_programs::executable::write(
             &testd,
             format!(
                 "#!/bin/sh\n[ \"$1\" = read-journal ] && cat {}\n",
@@ -274,14 +274,14 @@ mod tests {
             ),
             0o755,
         );
-        atomos_testkit::executable::write(
+        atomos_testkit_programs::executable::write(
             bin.join("date"),
             format!("#!/bin/sh\necho {time}\n"),
             0o755,
         );
         // The test's own account is the place's: setpriv's options taken
         // off, the command run as it is.
-        atomos_testkit::executable::write(
+        atomos_testkit_programs::executable::write(
             bin.join("setpriv"),
             "#!/bin/sh\nwhile case \"$1\" in --*) true;; *) false;; esac; do shift; done\n\
              exec \"$@\"\n",
@@ -293,7 +293,7 @@ mod tests {
                 &boot.display().to_string(),
             )
             .replace(super::super::reading::TESTD, &testd.display().to_string());
-        let out = atomos_testkit::run::pinned("sh")
+        let out = atomos_testkit_oracles::oracle::pinned("sh")
             .args(["-c", &script])
             .env(
                 "PATH",

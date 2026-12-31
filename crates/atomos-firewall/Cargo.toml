@@ -17,7 +17,7 @@ kind = "own"
 [[test]]
 # Its tests administer a network of their own: a user namespace is refused
 # to a process with threads, so the harness is atomos-test-harness, started
-# after the namespace (atomos_testkit::network_namespace::administered).
+# after the namespace (atomos_testkit_network::network_namespace::administered).
 harness = false
 name = "owner"
 
@@ -37,6 +37,9 @@ thiserror = { workspace = true }
 # The network of the kernel tests' own, and the configuration every
 # property test runs by.
 atomos-testkit = { workspace = true }
+# The networks and ports of a test's own: `namespaces`, `network_namespace`
+# (§5d rule 3).
+atomos-testkit-network = { workspace = true }
 # The fuzz target's seeds read as the owner's socket reads a message.
 atomos-varlink = { workspace = true }
 # The kernel's errno of a refusal, as the C library's headers name it.

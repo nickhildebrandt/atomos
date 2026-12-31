@@ -2348,7 +2348,7 @@ mod tests {
         // A cargo that cannot reach the network, and one whose graph fails
         // as well.
         let offline = directory.path().join("offline-cargo");
-        atomos_testkit::executable::write(
+        atomos_testkit_programs::executable::write(
             &offline,
             format!(
                 "#!/bin/sh\nfor argument in \"$@\"; do\n  [ \"$argument\" = fetch ] && \
@@ -2358,7 +2358,7 @@ mod tests {
             0o755,
         );
         let broken = directory.path().join("broken-cargo");
-        atomos_testkit::executable::write(
+        atomos_testkit_programs::executable::write(
             &broken,
             "#!/bin/sh\necho 'error: the network is not reached' >&2\nexit 101\n",
             0o755,
@@ -2482,7 +2482,7 @@ mod tests {
     fn the_members_are_read_from_what_cargo_says() {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let cargo = directory.path().join("cargo");
-        atomos_testkit::executable::write(
+        atomos_testkit_programs::executable::write(
             &cargo,
             "#!/bin/sh\ncat <<'EOF'\n\
              {\"packages\":[{\"id\":\"a\",\"name\":\"crate-a\",\"version\":\"0.1.0\",\

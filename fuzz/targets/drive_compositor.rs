@@ -108,7 +108,7 @@
 //! the instrumented build. A request is never cut where the input
 //! does not cut it: what the socket does not take yet waits while the
 //! compositor dispatches, as a client's library waits for its socket. The
-//! wire is `atomos_testkit::wire`'s, the tests' hostile clients'.
+//! wire is `atomos_testkit_programs::wire`'s, the tests' hostile clients'.
 //!
 //! The target ran 2,102 executions a second on one core, stability 93.6 %,
 //! measured 2026-12-21 over five minutes, before it reached the text
@@ -156,7 +156,7 @@ use atomos_compositor::input::layout::Layout;
 use atomos_display_scale::Scale;
 use atomos_syscall::fs::{MemfdFlags, SealFlags};
 use atomos_syscall::net::SendFlags;
-use atomos_testkit::wire;
+use atomos_testkit_programs::wire;
 use atomos_wayland::access::ClientAccess;
 use atomos_wayland::clients::{Clients, Dropped};
 use atomos_wayland::compositor::{self, Role};

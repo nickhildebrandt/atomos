@@ -896,7 +896,7 @@ fn an_image_of_sections_ending(
     atomos_image::verity::Verity,
 ) {
     use atomos_image::uki::Payload;
-    let stub = atomos_testkit::uki::stub();
+    let stub = atomos_testkit_machines::uki::stub();
     let image = vec![7; 3 * atomos_image::verity::BLOCK];
     let written = atomos_image::verity::write(&image, [1; 32]).expect("held");
     std::fs::write(directory.join("image.root.raw"), &image).expect("written");
@@ -915,8 +915,8 @@ fn an_image_of_sections_ending(
             })
             .collect();
         let line = format!("quiet {}{ending}", written.verity.cmdline());
-        atomos_testkit::uki::sectioned(
-            &atomos_testkit::uki::release_of("20261222t0304z"),
+        atomos_testkit_machines::uki::sectioned(
+            &atomos_testkit_machines::uki::release_of("20261222t0304z"),
             &payloads,
             (Section::Cmdline, line.as_bytes()),
         )
@@ -1363,7 +1363,7 @@ fn a_neighbour_whose_test_s_file_is_gone_from_beside_it_is_refused_before_it_boo
 fn a_section_of_an_image_that_is_not_text_is_said_by_its_name() {
     use atomos_image::uki::{Payload, Section, open};
     let directory = tempfile::tempdir().expect("a directory");
-    let stub = atomos_testkit::uki::stub();
+    let stub = atomos_testkit_machines::uki::stub();
     let (mut uki, last) = open(
         &stub,
         &[
@@ -1522,7 +1522,7 @@ fn an_image_without_its_claims_or_with_claims_that_are_no_text_is_refused() {
     use atomos_image::uki::{Payload, Section, open};
 
     let directory = tempfile::tempdir().expect("a directory");
-    let stub = atomos_testkit::uki::stub();
+    let stub = atomos_testkit_machines::uki::stub();
     let path = directory.path().join("image.efi");
     for (claims, said) in [
         (None, "reading its .claims section"),
@@ -1636,7 +1636,7 @@ fn a_record_beside_raises_its_memory_and_one_without_a_minimum_is_refused(
     let mut more = crate::slot::tests::a_record(
         "image",
         crate::slot::tests::RECORDED,
-        (&atomos_testkit::uki::stub(), verity),
+        (&atomos_testkit_machines::uki::stub(), verity),
         Vec::new(),
     );
     let asked = atomos_hardware::requirements::Level {
@@ -1747,7 +1747,7 @@ fn an_image_carries_its_claims_networks_world_and_the_disks_of_its_pools() {
     );
     // And that disk starts the test's UKI from itself as it starts its
     // own: by its systemd-boot, under the version's name.
-    let test = atomos_testkit::uki::of_version("20261214t0900z", "the test's UKI");
+    let test = atomos_testkit_machines::uki::of_version("20261214t0900z", "the test's UKI");
     let (again, sector) = disk
         .disk(directory.path(), "again", (&started, &test))
         .expect("written");
@@ -1998,7 +1998,7 @@ fn a_disk_around_a_uki_holds_the_system_its_build_wrote_beside_it_in_slot_a() {
         &written.partition,
     )
     .expect("written");
-    let uki = atomos_testkit::uki::of_version("20261214t0900z", "uki");
+    let uki = atomos_testkit_machines::uki::of_version("20261214t0900z", "uki");
     crate::slot::tests::booted_beside(directory.path(), "gw", (&uki, &written.verity));
     let slot = crate::slot::beside(&path, &line).expect("read");
     let disk =

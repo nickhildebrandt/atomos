@@ -8,7 +8,7 @@
 
 use std::path::Path;
 
-use atomos_testkit::tpm::Emulator;
+use atomos_testkit_machines::tpm::Emulator;
 
 /// `tpm` in lockout: a key without `noDA` made beside what is there, its
 /// authorization value tried wrong until the TPM locks out -- one failure

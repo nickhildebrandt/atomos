@@ -112,7 +112,7 @@ fn fixture() -> (tempfile::TempDir, PathBuf, PathBuf) {
     let root = directory.path().join("repository");
     std::fs::create_dir_all(root.join("ci")).expect("made");
     std::fs::write(root.join("ci/legacy.sh"), LEGACY).expect("written");
-    atomos_testkit::executable::write(root.join("ci/verdict"), VERDICT, 0o755);
+    atomos_testkit_programs::executable::write(root.join("ci/verdict"), VERDICT, 0o755);
     let run = directory.path().join("run");
     (directory, root, run)
 }
@@ -416,7 +416,7 @@ fn alive(pid: &str) -> bool {
 /// theirs -- each followed by its pidfd whatever reaps it and takes its ID
 /// since; then the stage is let go by a line on the pipe `go`.
 fn members_held(group: &Path, go: &Path) -> Vec<Followed> {
-    let said = atomos_testkit::told::told("the stage's group", group, Timeout::Answer);
+    let said = atomos_testkit_programs::told::told("the stage's group", group, Timeout::Answer);
     let members = said
         .split_whitespace()
         .map(|member| {
@@ -462,12 +462,12 @@ fn with_its_log(
     let wait = directory.path().join("go");
     let environment = [("ATOMOS_FIXTURE_WAIT".to_owned(), wait.display().to_string())];
     let started = PathBuf::from(format!("{}.started", wait.display()));
-    atomos_testkit::told::pipe(&started);
+    atomos_testkit_programs::told::pipe(&started);
     std::thread::scope(|scope| {
         let running = scope.spawn(|| {
             ran(&root, &run, &[Stage::Outstanding], &environment, false).map(|ran| ran.done)
         });
-        let stage = atomos_testkit::told::told("the stage's ID", &started, Timeout::Start);
+        let stage = atomos_testkit_programs::told::told("the stage's ID", &started, Timeout::Start);
         // What the stage said is relayed by now: a look of the run's that
         // began after it said its ID -- its log read whole twice from here
         // -- read it. Then its log is changed under it.
@@ -577,8 +577,8 @@ fn a_job_past_its_deadline_is_ended_with_its_group_and_named() {
         |job: &Job| deadline::deadline(&history, "commit", &COUNTED, job.stage.word(), bounds);
     let began = Instant::now();
     let go = PathBuf::from(format!("{}.go", group.display()));
-    atomos_testkit::told::pipe(&group);
-    atomos_testkit::told::pipe(&go);
+    atomos_testkit_programs::told::pipe(&group);
+    atomos_testkit_programs::told::pipe(&go);
     let (done, members) = std::thread::scope(|scope| {
         // Each member of its group, the leader and its deaf child, taken
         // while the stage holds.
@@ -687,9 +687,13 @@ fn coverage_judged(
     let asking = interrupted.then(|| {
         let (signal, judging) = (Arc::clone(&signal), run.join("judging"));
         std::fs::create_dir_all(&run).expect("made");
-        atomos_testkit::told::pipe(&judging);
+        atomos_testkit_programs::told::pipe(&judging);
         std::thread::spawn(move || {
-            let _ = atomos_testkit::told::told("the judging's start", &judging, Timeout::Start);
+            let _ = atomos_testkit_programs::told::told(
+                "the judging's start",
+                &judging,
+                Timeout::Start,
+            );
             signal.store(15, std::sync::atomic::Ordering::SeqCst);
         })
     });

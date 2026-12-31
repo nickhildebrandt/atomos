@@ -170,7 +170,7 @@ fn the_kill_claim_starts_again_each_unit_that_ran_or_waited_for_its_restart() {
         .expect("the claim's function");
     let directory = tempfile::tempdir().expect("a directory");
     let at = directory.path();
-    atomos_testkit::executable::write(
+    atomos_testkit_programs::executable::write(
         at.join("systemctl"),
         indoc! {r"
             #!/bin/sh
@@ -368,8 +368,8 @@ impl StoodIn {
         for (name, profile) in PROFILES {
             std::fs::write(profiles.join(name), profile).expect("a profile");
         }
-        atomos_testkit::executable::write(at.join("nft"), STOOD_IN_NFT, 0o755);
-        atomos_testkit::executable::write(at.join("ip"), STOOD_IN_IP, 0o755);
+        atomos_testkit_programs::executable::write(at.join("nft"), STOOD_IN_NFT, 0o755);
+        atomos_testkit_programs::executable::write(at.join("ip"), STOOD_IN_IP, 0o755);
         Self {
             kernel,
             path: format!(
@@ -836,8 +836,8 @@ fn freezer_stood_in(
     if stuck {
         std::fs::write(at.join("stuck"), "").expect("stuck");
     }
-    atomos_testkit::executable::write(at.join("systemctl"), systemctl, 0o755);
-    atomos_testkit::executable::write(at.join("sleep"), "#!/bin/sh\n", 0o755);
+    atomos_testkit_programs::executable::write(at.join("systemctl"), systemctl, 0o755);
+    atomos_testkit_programs::executable::write(at.join("sleep"), "#!/bin/sh\n", 0o755);
     let ran = atomos_testkit::run::command(shell)
         .args(["-c", script])
         .env(
@@ -864,13 +864,17 @@ fn freezer_stood_in(
 /// stand-ins, a `PATH` with them first, and that file.
 fn stood_in(at: &std::path::Path) -> (String, std::path::PathBuf) {
     for program in ["systemctl", "systemd-run", "rm"] {
-        atomos_testkit::executable::write(
+        atomos_testkit_programs::executable::write(
             at.join(program),
             format!("#!/bin/sh\necho \"{program} $*\" >> \"$LOG\"\n"),
             0o755,
         );
     }
-    atomos_testkit::executable::write(at.join("systemd-cat"), "#!/bin/sh\ncat >/dev/null\n", 0o755);
+    atomos_testkit_programs::executable::write(
+        at.join("systemd-cat"),
+        "#!/bin/sh\ncat >/dev/null\n",
+        0o755,
+    );
     let path = format!(
         "{}:{}",
         at.display(),
@@ -965,7 +969,7 @@ fn cut_while_cleaning_up(
 ) -> (std::process::ExitStatus, String, String) {
     std::fs::create_dir_all(at.join("cgroup/workload.slice")).expect("the workload's group");
     std::fs::write(at.join("cgroup/workload.slice/cgroup.freeze"), "1\n").expect("its freeze");
-    atomos_testkit::executable::write(
+    atomos_testkit_programs::executable::write(
         at.join("systemctl"),
         "#!/bin/sh\necho \"systemctl $*\" >> \"$LOG\"\n\
          case \" $* \" in *\" $CUT \"*) [ -e \"$AT/cut\" ] && exit 0; : > \"$AT/cut\"; \
@@ -974,8 +978,12 @@ fn cut_while_cleaning_up(
          *\" ControlGroup \"*) echo /workload.slice;; *\" FreezerState \"*) echo running;; esac\n",
         0o755,
     );
-    atomos_testkit::executable::write(at.join("systemd-cat"), "#!/bin/sh\ncat >/dev/null\n", 0o755);
-    atomos_testkit::executable::write(at.join("rm"), "#!/bin/sh\n", 0o755);
+    atomos_testkit_programs::executable::write(
+        at.join("systemd-cat"),
+        "#!/bin/sh\ncat >/dev/null\n",
+        0o755,
+    );
+    atomos_testkit_programs::executable::write(at.join("rm"), "#!/bin/sh\n", 0o755);
     let log = at.join("log");
     let [timeout, rest @ ..] = argv;
     let ran = atomos_testkit::run::command(timeout)
@@ -1190,7 +1198,7 @@ fn ended_with_systemd_hanging(
         ("systemctl", "stop", "stop"),
         ("systemd-run", "--wait", "spawn"),
     ] {
-        atomos_testkit::executable::write(
+        atomos_testkit_programs::executable::write(
             at.join(program),
             format!(
                 "#!/bin/sh\necho \"{program} $*\" >> \"$LOG\"\n\
@@ -1203,8 +1211,12 @@ fn ended_with_systemd_hanging(
             0o755,
         );
     }
-    atomos_testkit::executable::write(at.join("systemd-cat"), "#!/bin/sh\ncat >/dev/null\n", 0o755);
-    atomos_testkit::executable::write(at.join("rm"), "#!/bin/sh\n", 0o755);
+    atomos_testkit_programs::executable::write(
+        at.join("systemd-cat"),
+        "#!/bin/sh\ncat >/dev/null\n",
+        0o755,
+    );
+    atomos_testkit_programs::executable::write(at.join("rm"), "#!/bin/sh\n", 0o755);
     let log = at.join("log");
     let began = std::time::Instant::now();
     let [timeout, rest @ ..] = argv;
@@ -1484,7 +1496,7 @@ fn kept_by_the_claim(cursor: &str, held: &str) -> String {
         .expect("the claim's functions");
     let directory = tempfile::tempdir().expect("a directory");
     let at = directory.path();
-    atomos_testkit::executable::write(
+    atomos_testkit_programs::executable::write(
         at.join("systemctl"),
         indoc! {r#"
             #!/bin/sh
@@ -1509,7 +1521,7 @@ fn kept_by_the_claim(cursor: &str, held: &str) -> String {
         "#},
         0o755,
     );
-    atomos_testkit::executable::write(
+    atomos_testkit_programs::executable::write(
         at.join("atomos-testd"),
         formatdoc! {r#"
                 #!/bin/sh
@@ -1595,7 +1607,7 @@ fn the_thread_bomb_spreads_its_threads_over_processes_the_mappings_allow() {
     let at = directory.path();
     let recorded = at.join("held");
     let holder = at.join("atomos-testd");
-    atomos_testkit::executable::write(
+    atomos_testkit_programs::executable::write(
         &holder,
         format!("#!/bin/sh\necho \"$*\" >> {}\n", recorded.display()),
         0o755,
@@ -1905,7 +1917,7 @@ fn journald_stood_in(
 ) -> std::path::PathBuf {
     let tools = at.join("tools");
     std::fs::create_dir(&tools).expect("a directory for the stand-ins");
-    atomos_testkit::executable::write(
+    atomos_testkit_programs::executable::write(
         tools.join("journalctl"),
         format!(
             "#!/bin/sh\n[ \"$*\" = --rotate ] || exit 2\ncd {}\n\
@@ -1917,7 +1929,7 @@ fn journald_stood_in(
         0o755,
     );
     // journald, as the claim finds it: its process by its unit.
-    atomos_testkit::executable::write(
+    atomos_testkit_programs::executable::write(
         tools.join("systemctl"),
         format!(
             "#!/bin/sh\n[ \"$*\" = 'show -P MainPID systemd-journald' ] || exit 2\n\
@@ -1926,7 +1938,7 @@ fn journald_stood_in(
         ),
         0o755,
     );
-    atomos_testkit::executable::write(
+    atomos_testkit_programs::executable::write(
         tools.join("zfs"),
         "#!/bin/sh\nprintf '1\\n2\\n3\\n'\n",
         0o755,
@@ -2184,7 +2196,7 @@ fn at_rest(
     )
     .expect("written");
     let stood = stood_in(at);
-    atomos_testkit::executable::write(
+    atomos_testkit_programs::executable::write(
         at.join("systemctl"),
         indoc! {r#"
             #!/bin/sh
@@ -2196,13 +2208,17 @@ fn at_rest(
         "#},
         0o755,
     );
-    atomos_testkit::executable::write(
+    atomos_testkit_programs::executable::write(
         at.join("systemd-cat"),
         format!("#!/bin/sh\ncat >> \"{}\"\n", at.join("noted").display()),
         0o755,
     );
-    atomos_testkit::executable::write(at.join("getconf"), "#!/bin/sh\necho 100\n", 0o755);
-    atomos_testkit::executable::write(at.join("atomos-testd"), "#!/bin/sh\necho s=claim\n", 0o755);
+    atomos_testkit_programs::executable::write(at.join("getconf"), "#!/bin/sh\necho 100\n", 0o755);
+    atomos_testkit_programs::executable::write(
+        at.join("atomos-testd"),
+        "#!/bin/sh\necho s=claim\n",
+        0o755,
+    );
     stood
 }
 
@@ -2343,7 +2359,7 @@ fn the_bounds_of_tasks_are_asked_of_one_figure_from_the_start() {
 /// -- forgotten by `reset-failed` once failed, and listed by `list-units`,
 /// each by the names and patterns it is given; and a `PATH` with them first.
 fn managed(at: &std::path::Path) -> String {
-    atomos_testkit::executable::write(
+    atomos_testkit_programs::executable::write(
         at.join("systemctl"),
         indoc! {r#"
             #!/bin/sh
@@ -2376,7 +2392,7 @@ fn managed(at: &std::path::Path) -> String {
         "#},
         0o755,
     );
-    atomos_testkit::executable::write(
+    atomos_testkit_programs::executable::write(
         at.join("systemd-run"),
         indoc! {r#"
             #!/bin/sh
@@ -2395,7 +2411,11 @@ fn managed(at: &std::path::Path) -> String {
         "#},
         0o755,
     );
-    atomos_testkit::executable::write(at.join("systemd-cat"), "#!/bin/sh\ncat >/dev/null\n", 0o755);
+    atomos_testkit_programs::executable::write(
+        at.join("systemd-cat"),
+        "#!/bin/sh\ncat >/dev/null\n",
+        0o755,
+    );
     format!(
         "{}:{}",
         at.display(),
