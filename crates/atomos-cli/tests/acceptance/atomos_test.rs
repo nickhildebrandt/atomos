@@ -934,9 +934,18 @@ pub(crate) fn left_unbroken(said: &str) -> std::collections::BTreeMap<String, St
 
 /// The run `said` asked every claim but the catalogue's attacks it left out
 /// (`--leave-out` [`THE_FLAGSHIP_ATTACKS`]): each claim not asked one of
-/// them, said left out by that, and one at least.
+/// them, said left out by that, and one at least. In the release tier,
+/// which leaves nothing out ([`atomos_test_told`]) and asks the catalogue
+/// on every machine, every claim asked, the catalogue's among them.
 pub(crate) fn only_the_flagship_s_attacks_not_asked(said: &str) {
     let unasked = not_asked(said);
+    if release_tier() {
+        assert!(
+            unasked.is_empty() && said.contains(&format!("\u{2713} {THE_FLAGSHIP_ATTACKS}")),
+            "not asked in the release tier, which leaves nothing out: {unasked:?}\n{said}"
+        );
+        return;
+    }
     let left_out = format!("left out: --leave-out {THE_FLAGSHIP_ATTACKS}");
     assert!(
         !unasked.is_empty()
