@@ -637,6 +637,7 @@ fn asked_of_the_machine(
             "service-manager",
             service_manager::asked(
                 atomos_dbus::address::SYSTEM_BUS,
+                JOURNAL,
                 &service_manager::Question::of(question, invocation)?,
             ),
         ),
