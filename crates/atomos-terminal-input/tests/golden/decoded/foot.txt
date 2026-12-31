@@ -144,13 +144,13 @@ normal	shift+control+f2	Function(2) SHIFT | CONTROL
 normal	alt+control+f2	-
 normal	shift+alt+control+f2	Function(2) SHIFT | ALT | CONTROL
 normal	f3	Function(3) NONE
-normal	shift+f3	Function(3) SHIFT
-normal	alt+f3	Function(3) ALT
-normal	control+f3	Function(3) CONTROL
-normal	shift+alt+f3	Function(3) SHIFT | ALT
-normal	shift+control+f3	Function(3) SHIFT | CONTROL
+normal	shift+f3	Unrecognised([27, 91, 49, 59, 50, 82])
+normal	alt+f3	Unrecognised([27, 91, 49, 59, 51, 82])
+normal	control+f3	Unrecognised([27, 91, 49, 59, 53, 82])
+normal	shift+alt+f3	Unrecognised([27, 91, 49, 59, 52, 82])
+normal	shift+control+f3	Unrecognised([27, 91, 49, 59, 54, 82])
 normal	alt+control+f3	-
-normal	shift+alt+control+f3	Function(3) SHIFT | ALT | CONTROL
+normal	shift+alt+control+f3	Unrecognised([27, 91, 49, 59, 56, 82])
 normal	f4	Function(4) NONE
 normal	shift+f4	Function(4) SHIFT
 normal	alt+f4	Function(4) ALT
@@ -720,13 +720,13 @@ cursor-application	shift+control+f2	Function(2) SHIFT | CONTROL
 cursor-application	alt+control+f2	-
 cursor-application	shift+alt+control+f2	Function(2) SHIFT | ALT | CONTROL
 cursor-application	f3	Function(3) NONE
-cursor-application	shift+f3	Function(3) SHIFT
-cursor-application	alt+f3	Function(3) ALT
-cursor-application	control+f3	Function(3) CONTROL
-cursor-application	shift+alt+f3	Function(3) SHIFT | ALT
-cursor-application	shift+control+f3	Function(3) SHIFT | CONTROL
+cursor-application	shift+f3	Unrecognised([27, 91, 49, 59, 50, 82])
+cursor-application	alt+f3	Unrecognised([27, 91, 49, 59, 51, 82])
+cursor-application	control+f3	Unrecognised([27, 91, 49, 59, 53, 82])
+cursor-application	shift+alt+f3	Unrecognised([27, 91, 49, 59, 52, 82])
+cursor-application	shift+control+f3	Unrecognised([27, 91, 49, 59, 54, 82])
 cursor-application	alt+control+f3	-
-cursor-application	shift+alt+control+f3	Function(3) SHIFT | ALT | CONTROL
+cursor-application	shift+alt+control+f3	Unrecognised([27, 91, 49, 59, 56, 82])
 cursor-application	f4	Function(4) NONE
 cursor-application	shift+f4	Function(4) SHIFT
 cursor-application	alt+f4	Function(4) ALT
@@ -1296,13 +1296,13 @@ keypad-application	shift+control+f2	Function(2) SHIFT | CONTROL
 keypad-application	alt+control+f2	-
 keypad-application	shift+alt+control+f2	Function(2) SHIFT | ALT | CONTROL
 keypad-application	f3	Function(3) NONE
-keypad-application	shift+f3	Function(3) SHIFT
-keypad-application	alt+f3	Function(3) ALT
-keypad-application	control+f3	Function(3) CONTROL
-keypad-application	shift+alt+f3	Function(3) SHIFT | ALT
-keypad-application	shift+control+f3	Function(3) SHIFT | CONTROL
+keypad-application	shift+f3	Unrecognised([27, 91, 49, 59, 50, 82])
+keypad-application	alt+f3	Unrecognised([27, 91, 49, 59, 51, 82])
+keypad-application	control+f3	Unrecognised([27, 91, 49, 59, 53, 82])
+keypad-application	shift+alt+f3	Unrecognised([27, 91, 49, 59, 52, 82])
+keypad-application	shift+control+f3	Unrecognised([27, 91, 49, 59, 54, 82])
 keypad-application	alt+control+f3	-
-keypad-application	shift+alt+control+f3	Function(3) SHIFT | ALT | CONTROL
+keypad-application	shift+alt+control+f3	Unrecognised([27, 91, 49, 59, 56, 82])
 keypad-application	f4	Function(4) NONE
 keypad-application	shift+f4	Function(4) SHIFT
 keypad-application	alt+f4	Function(4) ALT
