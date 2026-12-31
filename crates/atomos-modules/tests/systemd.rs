@@ -595,6 +595,7 @@ fn every_kind_restart_and_capability_has_a_name_systemd_knows() {
         (Capability::Administer, "CAP_SYS_ADMIN"),
         (Capability::ReachHardware, "CAP_SYS_RAWIO"),
         (Capability::ReadEverything, "CAP_DAC_READ_SEARCH"),
+        (Capability::SetImmutable, "CAP_LINUX_IMMUTABLE"),
         (Capability::LoadPrograms, "CAP_BPF"),
         (Capability::WakeAlarm, "CAP_WAKE_ALARM"),
         (Capability::RaisePriority, "CAP_SYS_NICE"),

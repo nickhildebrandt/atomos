@@ -264,9 +264,11 @@ mod woken;
 mod resolving;
 // A hub on real ZFS pulls the machine beside it, which restores from it
 // (Q-454) -- and carries out a restore order its next image brings across
-// its starts (Q-300, M10.43).
+// its starts (Q-300, M10.43); the hub's own half by tests of its own.
 #[path = "qemu/backed_up.rs"]
 mod backed_up;
+#[path = "qemu/backed_up_hub.rs"]
+mod backed_up_hub;
 // The backup destroys nothing by a clock it cannot trust: a jump inside a
 // boot, a clock ten years ahead, a start with no time source (M10.54).
 #[path = "qemu/thinned_by_trusted_time.rs"]
