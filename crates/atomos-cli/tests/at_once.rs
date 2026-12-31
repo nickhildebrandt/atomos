@@ -466,7 +466,6 @@ fn init_by(person: &str) -> Vec<String> {
     [
         "--yes",
         "init",
-        "--proprietary=true",
         "--people=4",
         "--administrator",
         person,

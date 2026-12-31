@@ -885,9 +885,9 @@ fn a_folder_put_back_after_a_build_is_said_and_restored_with_the_same_authority(
         said.contains("Make ca_root") && said.contains("atomos-init is not in"),
         "{said}"
     );
+    // The root's key is the vault's compartment `signing/ca_root`, which
+    // no command reveals: the vault restored byte for byte below holds it.
     let root = std::fs::read(at.join("atomos.project.keys/ca-root.crt")).expect("the root");
-    let (ok, root_key) = revealed(&at, "ca_root", PHRASE);
-    assert!(ok, "{root_key}");
     let (ok, passphrase) = revealed(&at, "machines/gw/passphrase", PHRASE);
     assert!(ok, "{passphrase}");
     let (ok, its_vault) = revealed(&at, "machines/gw/vault", PHRASE);
@@ -934,7 +934,6 @@ fn a_folder_put_back_after_a_build_is_said_and_restored_with_the_same_authority(
         std::fs::read(at.join("atomos.project.keys/ca-root.crt")).expect("the root"),
         root
     );
-    assert_eq!(revealed(&at, "ca_root", PHRASE), (true, root_key));
     assert_eq!(
         revealed(&at, "machines/gw/passphrase", PHRASE),
         (true, passphrase)
@@ -1062,24 +1061,15 @@ fn a_build_that_cannot_write_the_vault_names_what_it_was_to_keep() {
     );
     std::fs::set_permissions(&*at, std::fs::Permissions::from_mode(0o700)).expect("writable again");
     assert!(!ok, "{said}");
-    // The vault and the keys' public halves are one write: refused as a
-    // whole, before any of them is put in place.
-    assert!(
-        said.contains(
-            "making ca_root, ca_issuing_gw, wireguard_vpn, receiver_gw in \
-             ./atomos.project.vault: keeping ca_root, ca_issuing_gw, wireguard_vpn, receiver_gw \
-             in ./atomos.project.vault: ./"
-        ) && said.contains("could not be written, and nothing was changed"),
-        "{said}"
-    );
     // The vault, its copies and the keys' public halves are one write of
     // several files: refused as a whole, before any of them is put in
     // place; what could not be written is that write's journal, beside the
     // vault, `.atomos-edit.<the write's id>.journal.partial`.
     let after = said
         .split_once(
-            "making ca_root, wireguard_vpn, receiver_gw in ./atomos.project.vault: keeping \
-             ca_root, wireguard_vpn, receiver_gw in ./atomos.project.vault: ",
+            "making ca_root, ca_issuing_gw, wireguard_vpn, receiver_gw in \
+             ./atomos.project.vault: keeping ca_root, ca_issuing_gw, wireguard_vpn, receiver_gw \
+             in ./atomos.project.vault: ",
         )
         .map_or_else(|| panic!("{said}"), |(_, after)| after);
     let (file, _) = after

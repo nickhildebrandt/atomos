@@ -310,7 +310,6 @@ fn a_vault_lock_that_cannot_be_taken_takes_back_the_files_init_wrote() {
         &[
             "--yes",
             "init",
-            "--proprietary=true",
             "--people=4",
             "--mail",
             "ada@example.org",
@@ -613,7 +612,6 @@ fn begun_while(at: &Path, meanwhile: Meanwhile, right: bool) -> (Option<i32>, St
             &[
                 "--yes",
                 "init",
-                "--proprietary=true",
                 "--people=4",
                 "--administrator",
                 "ada",
