@@ -12,7 +12,7 @@
 use std::path::{Path, PathBuf};
 
 use atomos_cryptography::tpm::{Device, Tpm};
-use atomos_keyring::sealed::{Places, Unopened, Unwrapped, opened};
+use atomos_keyring::sealed::{Answered, Places, Unopened, Unwrapped, asked, opened, unhanded};
 use atomos_testkit::tpm::{Emulator, PARENTS, PolicyKey as PolicyKeyFile};
 use atomos_tpm::policy::{Moment, PolicyKey, policy_pcr};
 use atomos_tpm::vault::{self, Lack};
@@ -132,6 +132,93 @@ fn the_unlock_key_opens_from_the_first_esp_that_keeps_its_seal_and_a_lacking_one
     assert_eq!(opened.master, wrapped);
     assert_eq!(opened.from, kept);
     assert_eq!(opened.lacking, [(lacking, Lack::Absent)]);
+}
+
+/// Verifies: REQ-BOOT-124, REQ-VAULT-113. Technique: state transition --
+/// the seal asked in the moment, then after the phase the barrier before
+/// the pools measures. Oracle: the TPM's own answer (roadmap M4.60): it
+/// opens the seal in the moment, and once PCR 11 holds the phase word
+/// `atomos-pools` on top of the value the image signed, it refuses it to
+/// whoever asks -- the keyring's own opening among them -- by its policy;
+/// a seal of another Secure Boot state tells nothing of the moment. The
+/// keyring handed nothing holds the seal to the moment without opening it
+/// (REQ-VAULT-117): this image's and state's at either time, another
+/// state's refused as such.
+#[test]
+#[ignore = "an oracle: needs swtpm, tpm2-tools and openssl, and the mechanism stage runs it"]
+fn the_seal_opens_in_the_moment_and_is_shut_once_the_pools_phase_is_measured() {
+    let directory = atomos_testkit::shallow::directory("keyring-shut").expect("a directory");
+    let machine = Machine::started(directory.path());
+    let place = directory.path().join("esp/vault.tpm");
+    machine.sealed(&UNLOCK, false, &place);
+    beside(&place, &master());
+    let places = machine.places(std::slice::from_ref(&place));
+    // Held to the moment, never opened, by the keyring handed nothing.
+    assert!(
+        matches!(unhanded(machine.device(), &places), Unopened::Unhanded(ref at) if *at == [place.clone()]),
+        "unhanded in the moment"
+    );
+    // In the moment: opened, and what it held dropped unread.
+    assert!(
+        matches!(asked(machine.device(), &places), Answered::Opened(ref at) if *at == place),
+        "in the moment"
+    );
+    // The barrier's measurement, as systemd-pcrextend makes it: PCR 11
+    // extended by the SHA-256 of the word.
+    machine
+        .tpm
+        .extend(11, atomos_config::schema::vault::POOLS_PHASE.as_bytes());
+    match asked(machine.device(), &places) {
+        Answered::Shut(refused) => {
+            assert_eq!(refused.len(), 1, "{refused:?}");
+            assert_eq!(refused[0].0, place);
+        }
+        other => panic!("after the phase: {other:?}"),
+    }
+    assert!(matches!(
+        opened(machine.device(), &places),
+        Err(Unopened::Refused(_))
+    ));
+    assert!(matches!(
+        unhanded(machine.device(), &places),
+        Unopened::Unhanded(_)
+    ));
+    // Another Secure Boot state's seal: refused for its policy at every
+    // moment of this one, so shut too, and said as the machine's measured
+    // state to the keyring handed nothing.
+    let other = directory.path().join("other/vault.tpm");
+    machine.sealed(&UNLOCK, true, &other);
+    assert!(
+        unhanded(
+            machine.device(),
+            &Places {
+                seals: vec![other.clone()],
+                ..places.clone()
+            }
+        )
+        .is_measured_state_changed()
+    );
+    assert!(matches!(
+        asked(
+            machine.device(),
+            &Places {
+                seals: vec![other],
+                ..places.clone()
+            }
+        ),
+        Answered::Shut(_)
+    ));
+    // No seal: nothing asked.
+    assert!(matches!(
+        asked(
+            machine.device(),
+            &Places {
+                seals: vec![directory.path().join("none/vault.tpm")],
+                ..places
+            }
+        ),
+        Answered::Unasked(Unopened::NoSeal(_))
+    ));
 }
 
 /// `wrap` as written with one character of its wrapped key changed: of the

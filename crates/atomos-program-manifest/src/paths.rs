@@ -113,8 +113,9 @@ pub enum GroupAccess {
 ///
 /// Never `/run/systemd` or anything in it but the password agents'
 /// directory ([`PASSWORD_QUESTIONS`]) and, to read, the image's signed PCR
-/// policy ([`PCR_POLICY`]) and logind's records ([`SESSION_RECORDS`]), and
-/// never the bus's directory: what of them a
+/// policy ([`PCR_POLICY`]) and logind's records ([`SESSION_RECORDS`]) --
+/// and, by the unit module alone, the measuring service
+/// ([`PCR_EXTENSION`]) --, and never the bus's directory: what of them a
 /// program reaches is the unit module's to show, by the program's
 /// kind and case (the unit module refuses any other). The manager's own
 /// sockets -- `/run/systemd/private`, its Varlink services -- take a process
@@ -172,6 +173,18 @@ pub const PCR_POLICY: [&str; 2] = [
     "/run/systemd/tpm2-pcr-public-key.pem",
     "/run/systemd/tpm2-pcr-signature.json",
 ];
+
+/// `systemd-pcrextend`'s Varlink service (`systemd-pcrextend.socket`,
+/// systemd 257): it extends the PCR it is sent by the text it is sent, and
+/// appends the measurement to systemd's record of its measurements
+/// (`/run/log/systemd/tpm2-measure.log`), for root alone -- the socket is
+/// root's, `0600`, and the service answers no other
+/// (`SD_VARLINK_SERVER_ROOT_ONLY`). A socket unit's service, never the
+/// manager's: it starts nothing. Shown by the unit module, never by a
+/// caller, to the one case of root's that asks for a measurement
+/// (`Root::asks_for_a_measurement`), the barrier before the pools (decision
+/// 0065 as amended 2026-12-29).
+pub const PCR_EXTENSION: &str = "/run/systemd/io.systemd.PCRExtend";
 
 /// logind's records of the sessions and of the users
 /// (`/run/systemd/sessions/<id>`, `/run/systemd/users/<uid>`): files, no

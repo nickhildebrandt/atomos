@@ -24,13 +24,53 @@ vault's passphrase is kept in the project vault's compartment of the
 machine, `machines/<machine>`, with the vault itself, and nowhere else;
 **amended 2026-12-27 (devicekeypassphrase)**: K is the device's own where a
 passphrase opens the vault too, wrapped on every ESP under a key of the
-image's unlock key, which opens that wrap alone ([below](#amended-2026-12-27-devicekeypassphrase-the-devices-own-key-on-every-way))
+image's unlock key, which opens that wrap alone ([below](#amended-2026-12-27-devicekeypassphrase-the-devices-own-key-on-every-way));
+**amended 2026-12-29 (earlywindow, roadmap M4.60)**: the early unit opens
+the seal, before any pool is read, and hands K to the keyring, which no
+longer opens it itself (below)
 · **Paragraphs:** §4, §12, §13 · **Builds on:** decisions
 [0065](0065-the-signed-pcr-policy.md) (the signed PCR policy),
 [0098](0098-versions-pushed-without-a-management-server.md) (versions pushed
 without a Management Server), [0057](0057-the-administrators-trust-model.md)
 · **Amended by:** the owner's answer D-20261223-0242 (by voice, 2026-12-23),
 which Q-115 records
+
+> **Amended 2026-12-29** (roadmap M4.60, REQ-BOOT-124, REQ-VAULT-113,
+> REQ-VAULT-117; the brief `earlywindow`; decision
+> [0065](0065-the-signed-pcr-policy.md) as amended the same day): **the
+> seal is opened once, before any pool is read, and closed before the
+> pools are.** The early unit (`atomos-early-unlock.service`) is written
+> for the TPM's way on every machine, whether it has a pool and whether
+> its first pool is encrypted or not -- `atomos-keyring early tpm`, or
+> `atomos-keyring early tpm without-early-key` where no dataset is the
+> early key's -- ordered after systemd's early TPM units and before
+> `sysinit.target`, after nothing of a pool's; it opens K from the seal,
+> and on a machine with a pool the barrier `atomos-pcrphase-pools.service`
+> measures `atomos-pools` into PCR 11 after it, and only then is a pool
+> created or imported. The
+> keyring, ordered after the early unit and wanting it, takes K from it
+> over the early unit's socket and opens the vault with K and the master
+> wrap beside the seal: it does not ask the TPM, whose moment is over by
+> then. So "opened by the keyring itself" and "no unit hands one to
+> another" (the amendment of 2026-12-23) no longer hold: K crosses from the early unit's process to the keyring's as it
+> does on the passphrase's and the hypervisor's ways -- over a socket in
+> `/run/atomos-early`, root's, mode 0700, shown to the keyring alone and
+> held no longer than the keyring runs (`BindsTo=`), never in a file --,
+> which is what REQ-VAULT-117 asks ("handed to the keyring by the early
+> unit, never opened by the keyring itself"). The 2026-12-23 text
+> conflicted with that row; this amendment follows the row and the brief.
+> Without a pool nothing is read before `sysinit`, which ends the moment
+> there; the order of the two units is the same. Where the
+> early unit handed nothing -- it ended without K, another Secure Boot
+> state among the causes (69, Q-499) -- the keyring loads the seal and
+> holds it to this start's moment, its recorded PCR 7 to this start's,
+> without unsealing it, so that the cause it says is the one that stands;
+> it never opens the seal itself, on a machine without a pool either,
+> where the moment is not over yet as it starts. The
+> early unit runs outside atomos Setup alone
+> (`ConditionKernelCommandLine=!systemd.unit=atomos-setup.target`): the
+> mounts that need the early key pull it in there too. One opening of
+> the seal per start, where there were two.
 
 > **Amended 2026-12-24** (roadmap M7.34, Q-499; the coordinator's
 > confirmation D-20261223-0818-2 and rulings of 2026-12-24): the stop is

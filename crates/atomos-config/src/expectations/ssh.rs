@@ -798,18 +798,51 @@ fn kept_as_asked(more: &[&str]) -> Vec<String> {
 /// ([`moment_closed`], decision 0065): one for every machine whose units
 /// open a sealed secret -- the SSH host key's, the vault's -- asked once.
 pub(super) fn moment_closed_claim(id: &str, origin: Origin) -> Expectation {
+    barrier_held(
+        id,
+        origin,
+        &Barrier {
+            unit: PCR_BARRIER,
+            word: SYSINIT,
+            before: vec![NETWORK_PRE.to_owned()],
+            after: Vec::new(),
+        },
+    )
+}
+
+/// The claim `id` that `barrier` held: it measured its word, stops the
+/// machine where it fails, and is ordered as it says ([`moment_closed`]).
+pub(super) fn barrier_held(id: &str, origin: Origin, barrier: &Barrier<'_>) -> Expectation {
     Expectation {
         // The barrier's halt taken back by a drop-in under `/run`, which
         // systemd reads after the image's: the machine would run on where
         // the moment stayed open.
-        breaker: dropped_in(PCR_BARRIER, Section::Unit, "FailureAction=none\n"),
+        breaker: dropped_in(barrier.unit, Section::Unit, "FailureAction=none\n"),
         id: id.to_owned(),
         level: Level::Three,
         origin,
         check: Check::CommandSucceeds {
-            argv: vec!["sh".to_owned(), "-c".to_owned(), moment_closed()],
+            argv: vec!["sh".to_owned(), "-c".to_owned(), moment_closed(barrier)],
         },
     }
+}
+
+/// A unit that ends a moment the image's signed PCR policy opens what is
+/// sealed to it in, by measuring a phase word into PCR 11 (decision 0065):
+/// systemd's own at `sysinit`, and atomos's before the pools are read
+/// (roadmap M4.60).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct Barrier<'a> {
+    /// Its unit.
+    pub(super) unit: &'a str,
+    /// The word it measures, as systemd's record of its measurements says
+    /// it.
+    pub(super) word: &'a str,
+    /// The units it is ordered before, and that need it: what the moment
+    /// must be over for.
+    pub(super) before: Vec<String>,
+    /// The units it is ordered after: what opens a secret in the moment.
+    pub(super) after: Vec<String>,
 }
 
 /// What systemd records of every measurement it makes into a PCR, one JSON
@@ -821,31 +854,57 @@ const MEASURED: &str = "/run/log/systemd/tpm2-measure.log";
 /// is sealed to it, by measuring `sysinit` into PCR 11 (decision 0065).
 pub const PCR_BARRIER: &str = "systemd-pcrphase-sysinit.service";
 
+/// The phase systemd's barrier measures.
+const SYSINIT: &str = "sysinit";
+
+/// What nothing of the network's starts before.
+const NETWORK_PRE: &str = "network-pre.target";
+
 /// Whether the moment that opens what is sealed to the image's signed PCR
 /// policy has ended by the time the claims are asked, and is held to
-/// (decision 0065): systemd's manager took the barrier -- `FailureAction`
+/// (decision 0065): systemd's manager took `barrier` -- `FailureAction`
 /// `halt`, or `reboot` on a boot `atomos-trial-generator` laid the trial's
 /// drop-in over it for, as a version on trial starts again rather than stop
-/// (decision 0067), and `network-pre.target` after it, as it says of the
-/// unit, drop-ins and all -- PCR 11 measured on past the value the policy signed -- `sysinit`
-/// among systemd's measurements -- and PCR 12 noughts, as an atomos boot
-/// leaves it and as the host key was sealed to it. Each reason said where it
-/// has not.
-fn moment_closed() -> String {
+/// (decision 0067), and each unit it is to be before after it, as it says of
+/// the unit, drop-ins and all, and each it is to be after before it -- PCR
+/// 11 measured on past the value the policy signed -- its word among
+/// systemd's measurements -- and PCR 12 noughts, as an atomos boot leaves it
+/// and as what is sealed was sealed to it. Each reason said where it has
+/// not.
+fn moment_closed(barrier: &Barrier<'_>) -> String {
+    use std::fmt::Write as _;
+
     use crate::schema::update::ON_TRIAL_NAMED;
+    let Barrier {
+        unit,
+        word,
+        before,
+        after,
+    } = barrier;
+    let ordered = |property: &str, units: &[String], said: &str| {
+        units.iter().fold(String::new(), |mut script, other| {
+            let _ = write!(
+                script,
+                "case \" $(systemctl show -P {property} {unit}) \" in *' {other} '*) ;; \
+                 *) said=\"$said {unit} is not ordered {said} {other};\";; esac; "
+            );
+            script
+        })
+    };
+    let before = ordered("Before", before, "before");
+    let after = ordered("After", after, "after");
     format!(
-        "said=; action=$(systemctl show -P FailureAction {PCR_BARRIER}); \
+        "said=; action=$(systemctl show -P FailureAction {unit}); \
          case \"$action\" in halt) ;; \
-         reboot) [ -e /run/systemd/generator/{PCR_BARRIER}.d/{ON_TRIAL_NAMED} ] || \
-         said=\" {PCR_BARRIER} starts the machine again where it fails, and the version is not \
+         reboot) [ -e /run/systemd/generator/{unit}.d/{ON_TRIAL_NAMED} ] || \
+         said=\" {unit} starts the machine again where it fails, and the version is not \
          on trial;\";; \
-         *) said=\" {PCR_BARRIER} does not stop the machine where it fails \
+         *) said=\" {unit} does not stop the machine where it fails \
          (FailureAction=$action);\";; esac; \
-         case \" $(systemctl show -P Before {PCR_BARRIER}) \" in *' network-pre.target '*) ;; \
-         *) said=\"$said {PCR_BARRIER} is not ordered before network-pre.target;\";; esac; \
-         grep -qs '\"string\":\"sysinit\"' {MEASURED} || said=\"$said PCR 11 was not \
-         measured on past the signed policy ({PCR_BARRIER}: $(systemctl show -P Result \
-         {PCR_BARRIER})), so what is sealed to it still opens;\"; \
+         {before}{after}\
+         grep -qs '\"string\":\"{word}\"' {MEASURED} || said=\"$said PCR 11 was not \
+         measured on past the signed policy ({unit}: $(systemctl show -P Result \
+         {unit})), so what is sealed to it still opens;\"; \
          pcr=$(cat /sys/class/tpm/tpm0/pcr-sha256/12 2>/dev/null); \
          case \"$pcr\" in ''|*[!0]*) said=\"$said PCR 12 holds ${{pcr:-nothing readable}}, \
          not noughts;\";; esac; \

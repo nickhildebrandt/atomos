@@ -830,6 +830,42 @@ pools:
         path: /srv
 ";
 
+/// Requirement: REQ-BOOT-124, REQ-VAULT-113 and roadmap M4.60 -- where the
+/// vault opens at boot, no pool is created or imported -- ZFS's parsing of
+/// what is on the disks -- before the barrier that measures `atomos-pools`
+/// into PCR 11 has closed the moment the vault's seal opens in; where no
+/// vault opens at boot there is no such barrier to wait for. Technique:
+/// equivalence partitioning over a vault opened at boot and none. Oracle:
+/// systemd.unit(5) -- `Requires=` with `After=` starts the barrier first and
+/// fails the pool's unit where it fails.
+#[test]
+fn no_pool_is_read_before_the_barrier_that_closes_the_seal_s_moment() {
+    let image = build(ENCRYPTED_FIRST, &Recording::default());
+    for unit in [
+        "atomos-pool-create-system.service",
+        "atomos-pool-import-system.service",
+    ] {
+        let text = text(&image, &format!("/etc/systemd/system/{unit}"));
+        for directive in ["Requires=", "After="] {
+            assert!(
+                text.lines().any(|line| line.starts_with(directive)
+                    && line
+                        .split_whitespace()
+                        .any(|named| named.ends_with("atomos-pcrphase-pools.service"))),
+                "{directive} the barrier in {unit}:\n{text}"
+            );
+        }
+    }
+    let image = build(INSTALLED, &Recording::default());
+    for unit in [
+        "atomos-pool-create-system.service",
+        "atomos-pool-import-system.service",
+    ] {
+        let text = text(&image, &format!("/etc/systemd/system/{unit}"));
+        assert!(!text.contains("atomos-pcrphase-pools"), "{unit}:\n{text}");
+    }
+}
+
 #[test]
 fn an_encrypted_first_pool_s_early_datasets_are_opened_by_the_early_key_before_the_rest() {
     let image = build(ENCRYPTED_FIRST, &Recording::default());
@@ -1628,7 +1664,7 @@ fn every_unit_of_roots_runs_in_a_pid_namespace_of_its_own_or_says_why_not_which_
                 [
                     "atomos-keyring.service",
                     "atomos-early-unlock.service",
-                    "atomos-ask-password-serial.service"
+                    "atomos-ask-password-serial.service",
                 ]
                 .iter()
                 .any(|unit| path.ends_with(&format!("/{unit}"))),

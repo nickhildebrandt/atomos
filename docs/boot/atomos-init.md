@@ -662,9 +662,9 @@ secret, planted on its ESP, and its own put back after
 
 The vault's seal on the ESP, `EFI/ATOMOS/vault/vault.tpm`, is not read here.
 It is a sealed data object of the TPM's, not a credential of `systemd-creds`'s,
-and the keyring opens it itself, in its own units
+and the keyring's early unit opens it, before any pool is read
 ([decision 0258](../decisions/0258-the-vault-sealed-to-the-tpm-at-installation.md)
-as amended 2026-12-23): PID 1 reads, checks, copies and writes nothing of the
+as amended 2026-12-29): PID 1 reads, checks, copies and writes nothing of the
 vault's, and `atomos_init::sealed_key` holds the SSH host key's credential
 alone. (Until 2026-12-23 the init held the vault's staged credential to its
 headers, handed a copy on under `/run/atomos-init/` and put the full form on

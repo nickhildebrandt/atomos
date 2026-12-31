@@ -34,4 +34,20 @@ fn the_early_unit_refuses_a_way_it_does_not_know_before_it_reads_anything() {
         )
     );
     assert_eq!(String::from_utf8_lossy(&out.stdout), "");
+    // A way it knows with a word after it that is not `without-early-key`:
+    // refused the same, every word said.
+    let out = Run::new(env!("CARGO_BIN_EXE_atomos-keyring"))
+        .args(["early", "tpm", "with-it"])
+        .output()
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let said = String::from_utf8_lossy(&out.stderr);
+    assert!(!out.status.success(), "{said}");
+    assert_eq!(
+        said,
+        format!(
+            "<2>[{}] the unit says to open the vault by \"tpm with-it\"; the ways are `tpm`, \
+             `passphrase` and `hypervisor`\n",
+            atomos_journal::message::keyring::KEYRING_EARLY_KEY_FAILED.name
+        )
+    );
 }

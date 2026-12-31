@@ -336,6 +336,7 @@ fn a_vault_the_tpm_opens_claims_its_seal_kept_and_its_moment_over() {
                 "vault:network_never_waits/tpm",
                 "vault:known_to_networkmanager",
                 "vault:sealed/tpm",
+                "vault:seal_shut/tpm",
                 "vault:sealed_moment_closed",
                 "vault:holds/isp",
                 "vault:holds_only",
@@ -355,6 +356,26 @@ fn a_vault_the_tpm_opens_claims_its_seal_kept_and_its_moment_over() {
         };
         assert_eq!(argv, &["test", "-s", atomos_config::schema::vault::SEALED]);
     }
+    // The seal asked again once the moment is over, as root asks it: the
+    // keyring's own word, which succeeds only where the TPM refused it.
+    let shut = derive(&vaulted("installation", "tpm"))
+        .into_iter()
+        .find(|expectation| expectation.id == "vault:seal_shut/tpm")
+        .expect("claimed");
+    assert_eq!(shut.level, Level::Three);
+    assert_eq!(shut.origin.field, "vault.unlock");
+    assert!(
+        matches!(
+            shut.breaker,
+            Breaker::Unbreakable(atomos_config::expectations::Why::Elsewhere, _)
+        ),
+        "{:?}",
+        shut.breaker
+    );
+    let Check::CommandSucceeds { argv } = &shut.check else {
+        panic!("{:?}", shut.check);
+    };
+    assert_eq!(argv, &["/usr/lib/atomos/atomos-keyring", "shut"]);
     // A machine without a vault claims none.
     let derived = claims("");
     assert!(
@@ -662,5 +683,139 @@ fn on_the_preview_the_vault_s_network_claims_name_the_atomos_network_manager() {
     assert!(
         breaks.contains("Before=atomos-network-manager.service\n"),
         "{breaks}"
+    );
+}
+
+/// A virtual machine of two pools whose vault opens `unlock`, its device
+/// vault on the first: every way opens a virtual machine's.
+fn on_two_pools(unlock: &str) -> atomos_config::schema::Config {
+    on(
+        "networks:\n  - name: wan\n    internet: none\n",
+        &format!(
+            "target: vm\nnetworks:\n  - network: wan\n    pppoe:\n      username: u\n      password: \
+             vault:isp\nvault:\n  unlock: {unlock}\npools:\n  - name: data\n    disks: 1\n    \
+             capacity: 8GiB\n    holds: [state]\n  - name: bulk\n    disks: 1\n    capacity: 8GiB\n    \
+             datasets:\n      - name: srv\n        path: /srv\n"
+        ),
+    )
+    .unwrap_or_else(|error| panic!("accepted:\n{}", atomos_error::said(&error)))
+}
+
+/// Requirement: REQ-BOOT-124, REQ-VAULT-113 and roadmap M4.60 -- where the
+/// machine keeps its device vault on a pool, the barrier before the pools
+/// is claimed taken as written: `atomos-pools` measured into PCR 11, the
+/// machine halted where it fails, every pool's creation and import ordered
+/// after it, and, where the TPM opens the vault, the early unit that opens
+/// its seal before it; the phase word left out of systemd's record turns the
+/// claim red, each reason said. Technique: decision table over the record,
+/// the manager's word on the barrier, and the way the vault opens. Oracle:
+/// the claim's answer with `systemctl` stood in for, and systemd-pcrphase's
+/// record lines as systemd writes them.
+#[test]
+fn the_barrier_before_the_pools_is_claimed_measured_and_ordered_and_red_without_its_word() {
+    let claim = |unlock: &str| {
+        derive(&on_two_pools(unlock))
+            .into_iter()
+            .find(|expectation| expectation.id == "vault:closed_before_the_pools")
+    };
+    for unlock in ["hypervisor", "passphrase", "tpm"] {
+        let found = claim(unlock).expect("claimed");
+        assert_eq!(found.origin.field, "pools");
+        assert_eq!(found.level, Level::Three);
+        let Breaker::Commands { breaks, .. } = &found.breaker else {
+            panic!("{:?}", found.breaker);
+        };
+        assert!(
+            breaks.contains("atomos-pcrphase-pools.service.d")
+                && breaks.contains("FailureAction=none"),
+            "{breaks}"
+        );
+    }
+    // None without a pool: nothing is read before sysinit.
+    assert!(
+        derive(&vaulted("installation", "tpm"))
+            .iter()
+            .all(|expectation| expectation.id != "vault:closed_before_the_pools")
+    );
+
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-vault-barrier-")
+        .tempdir()
+        .expect("a directory of the test's own");
+    let pools = "atomos-pool-create-data.service atomos-pool-import-data.service \
+                 atomos-pool-create-bulk.service atomos-pool-import-bulk.service";
+    let phase = "\u{1e}{\"pcr\":11,\"content_type\":\"systemd\",\"content\":{\"eventType\":\"phase\",\"string\":\"atomos-pools\"}}\n";
+    let sysinit = "\u{1e}{\"pcr\":11,\"content_type\":\"systemd\",\"content\":{\"eventType\":\"phase\",\"string\":\"sysinit\"}}\n";
+    let noughts = format!("{}\n", "0".repeat(64));
+    let tpm = check_of(
+        &[claim("tpm").expect("claimed")],
+        "vault:closed_before_the_pools",
+    );
+    let decided = |manager: (&str, &str, &str), record: &str| {
+        super::ssh::decided_by_the_record_after(
+            &tpm,
+            temporary.path(),
+            manager,
+            (Some(record), Some(&noughts)),
+        )
+    };
+    let early = "tpm2.target atomos-early-unlock.service";
+    assert_eq!(
+        decided(("halt", pools, early), &format!("{phase}{sysinit}")),
+        (true, String::new())
+    );
+    // The phase word left out: systemd's own at sysinit is no barrier
+    // before the pools.
+    assert_eq!(
+        decided(("halt", pools, early), sysinit),
+        (
+            false,
+            "the moment that opens sealed secrets is not over: PCR 11 was not measured on past \
+             the signed policy (atomos-pcrphase-pools.service: \
+             failed-atomos-pcrphase-pools.service), so what is sealed to it still opens;"
+                .to_owned()
+        )
+    );
+    // A pool read before it, or the seal opened after it.
+    assert_eq!(
+        decided(
+            (
+                "halt",
+                "atomos-pool-create-data.service atomos-pool-import-data.service",
+                early
+            ),
+            phase
+        ),
+        (
+            false,
+            "the moment that opens sealed secrets is not over: atomos-pcrphase-pools.service is \
+             not ordered before atomos-pool-create-bulk.service; atomos-pcrphase-pools.service \
+             is not ordered before atomos-pool-import-bulk.service;"
+                .to_owned()
+        )
+    );
+    assert_eq!(
+        decided(("halt", pools, "tpm2.target"), phase),
+        (
+            false,
+            "the moment that opens sealed secrets is not over: atomos-pcrphase-pools.service is \
+             not ordered after atomos-early-unlock.service;"
+                .to_owned()
+        )
+    );
+    // Where a person or the hypervisor opens the vault, nothing of it is
+    // opened in the moment: the barrier is after nothing of the keyring's.
+    let typed = check_of(
+        &[claim("passphrase").expect("claimed")],
+        "vault:closed_before_the_pools",
+    );
+    assert_eq!(
+        super::ssh::decided_by_the_record_after(
+            &typed,
+            temporary.path(),
+            ("halt", pools, "tpm2.target"),
+            (Some(phase), Some(&noughts)),
+        ),
+        (true, String::new())
     );
 }

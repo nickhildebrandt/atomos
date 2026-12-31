@@ -5,11 +5,15 @@
 //! vault's unlock key K, which the TPM keeps, derived at every start and
 //! kept nowhere. atomos Setup -- stood in for by the test image's program,
 //! at the first start alone -- seals K once, and the machine starts again.
-//! From then on the early unit and the keyring each open the seal
-//! themselves, in their own units, before `sysinit.target`: the installed
-//! system's first start creates the pool and makes the journal's and the
-//! device vault's datasets with the key it derived; the start after
-//! derives the same key from the same seal, and opens them, making nothing.
+//! From then on the early unit opens the seal before any pool is read, the
+//! barrier measures `atomos-pools` into PCR 11, which ends the moment the
+//! seal opens in, and only then is the pool imported, by the identity the
+//! ESP keeps; the keyring takes K from the early unit and never asks the
+//! TPM, which refuses the seal to root once the pool is read (roadmap
+//! M4.60): the installed system's first start creates the pool and makes
+//! the journal's and the device vault's datasets with the key it derived;
+//! the start after derives the same key from the same seal, and opens them,
+//! making nothing.
 //!
 //! Where the hypervisor hands the vault's passphrase, the device's key is
 //! its own too (decision 0258 as amended 2026-12-27): the stand-in wraps it
@@ -21,6 +25,7 @@ use std::sync::LazyLock;
 
 use atomos_journal::message::test_setup::TEST_SETUP_KEY_MADE;
 use atomos_qemu::machine;
+use atomos_test_image::fitting::Laid;
 use atomos_testkit::qemu::{
     Machine, Said, booted_from, card, credential, described, plain, user_network, workspace,
 };
@@ -55,14 +60,17 @@ static KEY_MADE: LazyLock<String> = LazyLock::new(|| {
 });
 
 /// The claims of the early key and of the vault its hypervisor's
-/// passphrase opens with the device's own key, each held at both starts.
-const HELD_HANDED: [&str; 6] = [
+/// passphrase opens with the device's own key, each held at both starts:
+/// the barrier before the pools among them, taken on every way (roadmap
+/// M4.60).
+const HELD_HANDED: [&str; 7] = [
     "storage:early_encrypted/data",
     "storage:early_key_prompted/data",
     "storage:early_order/data",
     "storage:encrypted/data",
     "vault:opened_by/hypervisor",
     "vault:held_open/hypervisor",
+    "vault:closed_before_the_pools",
 ];
 
 /// What the kernel says where the machine halts.
@@ -102,14 +110,17 @@ fn after_its_setup(machine: &Machine, patience: std::time::Duration) -> (Said, S
 }
 
 /// The claims of the early key and of the vault the TPM opens, each held at
-/// both starts.
-const HELD: [&str; 6] = [
+/// both starts: among them the barrier before the pools taken, and the seal
+/// refused to root once the pool is read (roadmap M4.60).
+const HELD: [&str; 8] = [
     "storage:early_encrypted/data",
     "storage:early_key_prompted/data",
     "storage:early_order/data",
     "storage:encrypted/data",
     "vault:opened_by/tpm",
     "vault:held_open/tpm",
+    "vault:closed_before_the_pools",
+    "vault:seal_shut/tpm",
 ];
 
 #[test]
@@ -156,15 +167,16 @@ fn an_encrypted_pool_its_tpm_opens_derives_one_early_key_at_every_start() {
                 tail(said)
             );
         }
-        // The early unit and the keyring each open the seal themselves:
-        // nothing is handed on between them.
+        // The early unit opens the seal, once, and hands the keyring the
+        // key: the keyring does not ask the TPM again.
         let opened = super::vault_sealed::opened_by_the_tpm();
         assert_eq!(
             said.matches(&opened).count(),
-            2,
-            "the seal was not opened by both units at the {which} start:\n{}",
+            1,
+            "the seal was not opened once at the {which} start:\n{}",
             tail(said)
         );
+        the_seal_closed_before_the_pool(said, which);
         // A unit of `Type=notify`: started once it said it was ready, the
         // early key derived; one that failed is `nothing_failed_to_start`'s.
         assert!(
@@ -208,6 +220,34 @@ fn an_encrypted_pool_its_tpm_opens_derives_one_early_key_at_every_start() {
     machine
         .power_off(Timeout::Boot.duration())
         .unwrap_or_else(|why| panic!("{why}"));
+}
+
+/// That the start `said` opened the seal, then measured `atomos-pools` into
+/// PCR 11, then read the pool -- created, where it is new, and imported --
+/// as systemd and the early unit say it on the console (roadmap M4.60): the
+/// moment the seal opens in is over before anything of a pool is read.
+fn the_seal_closed_before_the_pool(said: &str, which: &str) {
+    let at = |line: &str| {
+        said.find(line).unwrap_or_else(|| {
+            panic!(
+                "{line:?} was not said at the {which} start:\n{}",
+                tail(said)
+            )
+        })
+    };
+    let opened = at(&super::vault_sealed::opened_by_the_tpm());
+    let closed = at("Finished atomos-pcrphase-pools.service");
+    for read in [
+        "Starting atomos-pool-create-data.service",
+        "Starting atomos-pool-import-data.service",
+    ] {
+        let read = at(read);
+        assert!(
+            opened < closed && closed < read,
+            "opened at {opened}, closed at {closed}, read at {read}, at the {which} start:\n{}",
+            tail(said)
+        );
+    }
 }
 
 /// The claims that hold only where the pool opened with its own key: the
@@ -484,6 +524,350 @@ fn two_installations_of_one_image_each_make_a_key_of_their_own_and_open_no_pool_
     );
 }
 
+/// The pool the early key is for, as the ESP's record of the pools the
+/// machine created names it (`atomos_config::schema::storage::RECORD`).
+const POOL: &str = "data";
+
+/// `record` -- the ESP's record of the pools the machine created, a line
+/// each, `<pool> <guid>` -- with [`POOL`]'s GUID another: one more, as a
+/// pool of that name another machine, or an attacker, created would have.
+fn another_identity(record: &str) -> String {
+    use std::fmt::Write as _;
+
+    let crafted = record.lines().fold(String::new(), |mut crafted, line| {
+        let _ = match line.split_once(' ') {
+            Some((pool, guid)) if pool == POOL => {
+                let guid: u64 = guid.trim().parse().expect("a GUID, as a number");
+                writeln!(crafted, "{pool} {}", guid.wrapping_add(1))
+            }
+            _ => writeln!(crafted, "{line}"),
+        };
+        crafted
+    });
+    assert_ne!(crafted, record, "the record names {POOL}: {record}");
+    crafted
+}
+
+/// `listed` -- the ESP's list of the pools' members, a line each,
+/// `<pool>:<n> <partition GUID> <transport>` -- with each of [`POOL`]'s
+/// members listed by another GUID: its last digit another, as a list
+/// naming a partition somebody else put in would have it.
+fn another_member(listed: &str) -> String {
+    use std::fmt::Write as _;
+
+    let crafted = listed.lines().fold(String::new(), |mut crafted, line| {
+        let words: Vec<&str> = line.split(' ').collect();
+        let _ = match words.as_slice() {
+            [member, guid, transport]
+                if member.split_once(':').is_some_and(|(pool, _)| pool == POOL) =>
+            {
+                let (kept, last) = guid.split_at(guid.len() - 1);
+                let other = if last == "0" { "1" } else { "0" };
+                writeln!(crafted, "{member} {kept}{other} {transport}")
+            }
+            _ => writeln!(crafted, "{line}"),
+        };
+        crafted
+    });
+    assert_ne!(crafted, listed, "the list names {POOL}'s members: {listed}");
+    crafted
+}
+
+#[test]
+fn a_pool_of_the_right_name_and_another_identity_or_a_changed_wrap_gets_no_key() {
+    // Requirement: REQ-BOOT-124, REQ-VAULT-113 and roadmap M4.60 -- the
+    // early key is loaded into no pool but the one the ESP's record names
+    // by its identity, and an ESP whose files the vault does not open with
+    // reads no pool's key. Technique: error guessing over the ESP's files,
+    // one installation started twice as the machine is, then each file
+    // changed in turn. Oracle: what systemd, the early unit and ZFS's
+    // library say -- the import of a pool whose GUID is not the record's
+    // fails, so the early key is given to nobody and loaded into nothing,
+    // and the machine starts on without the pool, as a pool that does not
+    // import leaves it (measured: no unit stops it), and the same where
+    // the list of the members names another partition; a master wrap that is
+    // not the one the vault was wrapped with opens no vault, so the early
+    // unit derives nothing and stops the machine.
+    let at = workspace();
+    let image = sealing_kept_image(&at);
+    let staged = staged_unlock_key(
+        &at.join("setup.credential"),
+        &machine_vault(&at, "kept"),
+        &vault_secret(&at, "machines/kept/passphrase"),
+    );
+    let firmware = enrolled_firmware(&at.join("keys"), &at);
+    let one = Installation::of(&at, "one", &image);
+    let handed = std::slice::from_ref(&staged);
+    one.installed(&firmware, handed, &HELD);
+    let record = Path::new(atomos_config::schema::storage::RECORD)
+        .strip_prefix("/efi")
+        .expect("on the ESP")
+        .display()
+        .to_string();
+    let kept = String::from_utf8(one.read_on_the_esp(&record)).expect("text");
+
+    // A pool of the right name the record does not know by its identity:
+    // the seal opens and the moment ends as at every start, and the import
+    // refuses what the disks hold -- no key is given, none loaded.
+    one.written_on_the_esp(&record, another_identity(&kept).as_bytes());
+    let said = one.started(&firmware, handed, Timeout::Boot.duration() * 2);
+    for line in [
+        super::vault_sealed::opened_by_the_tpm(),
+        "Finished atomos-pcrphase-pools.service".to_owned(),
+        "Failed to start atomos-pool-import-data.service".to_owned(),
+        "atomos-early-key.service/start failed with result 'dependency'".to_owned(),
+    ] {
+        assert!(said.contains(&line), "{line}:\n{}", tail(&said));
+    }
+    for line in [
+        "atomos-early-key.service was given the early key",
+        "loading the key of",
+    ] {
+        assert!(!said.contains(line), "{line}:\n{}", tail(&said));
+    }
+    one.written_on_the_esp(&record, kept.as_bytes());
+
+    // The pool's member listed by another partition GUID than its own
+    // (Q-370, `members.id`): the pool's own partition is none of its
+    // members, so it is taken for a copy of one -- the create refuses to
+    // take the pool while it is there, the import depends on it, and no
+    // key is given or loaded.
+    let members = Path::new(atomos_pools_model::members::FILE)
+        .strip_prefix("/efi")
+        .expect("on the ESP")
+        .display()
+        .to_string();
+    let listed = String::from_utf8(one.read_on_the_esp(&members)).expect("text");
+    one.written_on_the_esp(&members, another_member(&listed).as_bytes());
+    let said = one.started(&firmware, handed, Timeout::Boot.duration() * 2);
+    for line in [
+        super::vault_sealed::opened_by_the_tpm(),
+        "Finished atomos-pcrphase-pools.service".to_owned(),
+        "and is none of its members: a copy of one".to_owned(),
+        "Failed to start atomos-pool-create-data.service".to_owned(),
+        "Dependency failed for atomos-pool-import-data.service".to_owned(),
+        "atomos-early-key.service/start failed with result 'dependency'".to_owned(),
+    ] {
+        assert!(said.contains(&line), "{line}:\n{}", tail(&said));
+    }
+    for line in [
+        "atomos-early-key.service was given the early key",
+        "loading the key of",
+    ] {
+        assert!(!said.contains(line), "{line}:\n{}", tail(&said));
+    }
+    one.written_on_the_esp(&members, listed.as_bytes());
+
+    // The master wrap beside the seal changed: the seal opens, the wrap
+    // beside it does not, so nothing counts as opened and nothing is
+    // derived -- the machine stops before any key is given.
+    let [_, master] = sealed_places();
+    let mut changed = one.read_on_the_esp(&master);
+    let last = changed.last_mut().expect("a master wrap that is not empty");
+    *last ^= 1;
+    one.written_on_the_esp(&master, &changed);
+    let said = one.halted(&firmware, handed, Timeout::Boot.duration() * 2);
+    for line in [
+        "opened, and the vault's master wrap beside it does not read or open".to_owned(),
+        "Failed to start atomos-early-unlock.service".to_owned(),
+    ] {
+        assert!(said.contains(&line), "{line}:\n{}", tail(&said));
+    }
+    for line in [
+        "atomos-early-key.service was given the early key",
+        "loading the key of",
+        "TESTD summary",
+    ] {
+        assert!(!said.contains(line), "{line}:\n{}", tail(&said));
+    }
+}
+
+/// The unit the test lays that asks whether the vault's seal is shut at
+/// once after the pool is imported, as root, with the TPM and the ESP the
+/// machine has: before `sysinit.target`, whose phase ends the moment the
+/// seal opens in on every machine, so that what it finds is the barrier's
+/// alone (roadmap M4.60).
+const ASKED_AT_THE_IMPORT: &str = "atomos-test-seal-asked.service";
+
+/// What the test image lays for [`ASKED_AT_THE_IMPORT`]: the unit, and a
+/// drop-in by which the import of [`POOL`] wants it.
+fn asked_at_the_import() -> Vec<Laid> {
+    let import = atomos_config::schema::storage::import_unit(POOL);
+    let unit = format!(
+        "[Unit]\n\
+         Description=Ask whether the vault's seal is shut once the pool is imported (a test's)\n\
+         DefaultDependencies=no\n\
+         After={import}\n\
+         Before=sysinit.target\n\
+         \n\
+         [Service]\n\
+         Type=oneshot\n\
+         ExecStart={program} {shut}\n\
+         StandardOutput=journal+console\n\
+         StandardError=journal+console\n",
+        program = atomos_config::schema::vault::PROGRAM,
+        shut = atomos_vault::SEAL_SHUT,
+    );
+    let wanted = format!("[Unit]\nWants={ASKED_AT_THE_IMPORT}\n");
+    [
+        (format!("/etc/systemd/system/{ASKED_AT_THE_IMPORT}"), unit),
+        (
+            format!("/etc/systemd/system/{import}.d/96-atomos-test-asks.conf"),
+            wanted,
+        ),
+    ]
+    .into_iter()
+    .map(|(path, text)| {
+        Laid::file(&path, 0o644, text.into_bytes()).unwrap_or_else(|why| panic!("{path}: {why}"))
+    })
+    .collect()
+}
+
+/// The drop-in the test image lays over the barrier before the pools that
+/// leaves its phase word out: it runs, succeeds and measures nothing.
+fn phase_left_out() -> Laid {
+    let path = format!(
+        "/etc/systemd/system/{}.d/96-atomos-test-unmeasured.conf",
+        atomos_config::schema::vault::BARRIER_UNIT
+    );
+    Laid::file(
+        &path,
+        0o644,
+        b"[Service]\nExecStart=\nExecStart=/usr/bin/true\n".to_vec(),
+    )
+    .unwrap_or_else(|why| panic!("{path}: {why}"))
+}
+
+#[test]
+fn the_seal_is_shut_at_once_after_the_import_and_opens_there_where_the_phase_is_left_out() {
+    // Requirement: REQ-BOOT-124, REQ-VAULT-113 and roadmap M4.60 -- after
+    // the import, nothing on the machine opens the seal: asked by root as
+    // the early unit asks it, the TPM refuses. Technique: breaker -- the
+    // same image with the barrier's phase word left out. Oracle: the TPM's
+    // answer to root at once after the import (said by the keyring's
+    // `shut`), and the claims: where the word is measured, the seal is
+    // refused there and `vault:closed_before_the_pools` holds; where it is
+    // left out, the TPM opens the seal there -- after the pool was read --
+    // and the claim fails. Asked before `sysinit.target`, which would end
+    // the moment on every machine, this fails without the barrier: on the
+    // base the seal opened there.
+    let at = workspace();
+    let asked = asked_at_the_import();
+    let left_out: Vec<Laid> = asked.iter().cloned().chain([phase_left_out()]).collect();
+    let images = sealing_kept_images(&at, &[&asked, &left_out]);
+    let staged = staged_unlock_key(
+        &at.join("setup.credential"),
+        &machine_vault(&at, "kept"),
+        &vault_secret(&at, "machines/kept/passphrase"),
+    );
+    let firmware = enrolled_firmware(&at.join("keys"), &at);
+    let handed = std::slice::from_ref(&staged);
+    let import = atomos_config::schema::storage::import_unit(POOL);
+    for (name, image, measured) in [
+        ("measured", &images[0], true),
+        ("left-out", &images[1], false),
+    ] {
+        let installation = Installation::of(&at, name, image);
+        let (_, first) = installation.set_up(&firmware, handed, Timeout::Boot.duration() * 2);
+        let at_line = |line: &str| {
+            first
+                .find(line)
+                .unwrap_or_else(|| panic!("{line:?} at {name}:\n{}", tail(&first)))
+        };
+        let imported = at_line(&format!("Finished {import}"));
+        let (answer, ended) = if measured {
+            (
+                "the TPM refused the vault's seal",
+                format!("Finished {ASKED_AT_THE_IMPORT}"),
+            )
+        } else {
+            (
+                "the TPM opened the vault's seal at",
+                format!("Failed to start {ASKED_AT_THE_IMPORT}"),
+            )
+        };
+        let answered = at_line(answer);
+        assert!(
+            imported < answered,
+            "asked at {answered}, imported at {imported}, at {name}:\n{}",
+            tail(&first)
+        );
+        at_line(&ended);
+        assert_eq!(
+            claim_held(&first, "vault:closed_before_the_pools"),
+            measured,
+            "{name}:\n{}",
+            tail(&first)
+        );
+    }
+}
+
+/// Why the machine whose barrier's profile lacks its rule is judged by its
+/// journal: the kernel's records of the refusals it provokes come as
+/// systemd's lines of the barrier's start are half written on the console
+/// (seen under QEMU, 2026-12-30), never a line the judge can take for the
+/// kernel's; the journal keeps each on a line of its own.
+const REFUSED_BY_THE_JOURNAL: &str = "the barrier refused by its profile without its rule for \
+                                      what no mount holds, whose kernel records the console \
+                                      shows inside systemd's lines of that start";
+
+/// The drop-in the test image lays over the one loader of the enforced
+/// profiles so that, once it loaded them all, it loads the barrier's
+/// profile again without its rule for what no mount of the barrier's
+/// namespace holds: the flags that attach such names beneath their place,
+/// and the read of that place, taken out of the profile the build wrote,
+/// which replaces it in the kernel.
+fn unattached() -> Laid {
+    let unit = atomos_config::schema::vault::BARRIER_UNIT;
+    let loader = atomos_config::expectations::profiles_loader_unit();
+    let profile = format!("/etc/apparmor.d/{}", unit.trim_end_matches(".service"));
+    let place = atomos_program_manifest::facts::DISCONNECTED;
+    let path = format!("/etc/systemd/system/{loader}.d/96-atomos-test-unattached.conf");
+    // One command: each of a unit's commands is given a `/tmp` of its own
+    // (`PrivateTmp=disconnected`), so the profile is handed to the parser
+    // on its standard input rather than in a file.
+    let text = format!(
+        "[Service]\n\
+         ExecStartPost=/bin/sh -c \"sed -e 's/ flags=([^)]*)//' {profile} \
+         | grep -v -x -F '  {place} r,' \
+         | /usr/sbin/apparmor_parser --replace --skip-cache\"\n"
+    );
+    Laid::file(&path, 0o644, text.into_bytes()).unwrap_or_else(|why| panic!("{path}: {why}"))
+}
+
+#[test]
+fn the_barrier_s_profile_without_its_rule_for_what_no_mount_holds_refuses_varlinkctl() {
+    // Requirement: roadmap M4.60 and M4.9, the coordinator's ruling of
+    // 2026-12-30 14:55 -- the barrier before the pools runs enforced under
+    // its own profile, which attaches what no mount of its namespace holds
+    // beneath one place and reads it there: the other claims of this file
+    // boot it so with nothing refused. Technique: breaker -- the same image
+    // with the profile loaded without that rule. Oracle: the kernel's
+    // refusals as the test daemon's harness reads them, provoked by this
+    // profile alone (`Machine::provoking`, which fails the test where none
+    // came): `varlinkctl` is refused again as it ends, and the barrier still
+    // measures.
+    let at = workspace();
+    let images = sealing_kept_images(&at, &[&[unattached()]]);
+    let staged = staged_unlock_key(
+        &at.join("setup.credential"),
+        &machine_vault(&at, "kept"),
+        &vault_secret(&at, "machines/kept/passphrase"),
+    );
+    let firmware = enrolled_firmware(&at.join("keys"), &at);
+    let handed = std::slice::from_ref(&staged);
+    let installation = Installation::of(&at, "unattached", &images[0]);
+    let mut machine = installation.machine(&firmware, handed);
+    machine.provoking("atomos-pcrphase-pools");
+    machine.judged_by_its_journal(REFUSED_BY_THE_JOURNAL);
+    let (_, first) = after_its_setup(&machine, Timeout::Boot.duration() * 2);
+    let measured = format!("Finished {}", atomos_config::schema::vault::BARRIER_UNIT);
+    assert!(first.contains(&measured), "{measured}:\n{}", tail(&first));
+    machine
+        .power_off(Timeout::Boot.duration())
+        .unwrap_or_else(|why| panic!("{why}"));
+}
+
 #[test]
 fn two_installations_its_hypervisor_opens_each_make_a_key_and_open_no_pool_of_the_other() {
     // Pairwise, two installations of one image whose hypervisor hands the
@@ -599,6 +983,13 @@ fn installed_on(at: &Path, place: &Path, image: &[u8]) {
 /// The kept machine's test image, built in `at` as [`sealing_kept_machine`]
 /// builds it, the stand-in for atomos Setup in it.
 fn sealing_kept_image(at: &Path) -> Vec<u8> {
+    sealing_kept_images(at, &[&[]]).remove(0)
+}
+
+/// The kept machine's test images, built once in `at` as
+/// [`sealing_kept_image`] builds it, and fitted once for each of `laid`:
+/// what the test image lays over the root at boot.
+fn sealing_kept_images(at: &Path, laid: &[&[Laid]]) -> Vec<Vec<u8>> {
     let configuration = kept_in_its_project(at, |fixture| {
         kept_unlocked_by(&kept_encrypted(&fixture), "tpm")
     });
@@ -620,10 +1011,8 @@ fn sealing_kept_image(at: &Path) -> Vec<u8> {
     // opening the vault (decision 0258 as amended 2026-12-23), and atomos's
     // NV indices, the machine taking updates (decision 0094 as amended
     // 2026-12-26).
-    fitted_for_a_test(
-        at,
-        &configuration,
-        &std::fs::read(output(at, "efi")).expect("the UKI"),
-        &[],
-    )
+    let uki = std::fs::read(output(at, "efi")).expect("the UKI");
+    laid.iter()
+        .map(|laid| fitted_for_a_test(at, &configuration, &uki, laid))
+        .collect()
 }
