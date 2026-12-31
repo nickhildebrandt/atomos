@@ -450,6 +450,7 @@ fn the_order_is_settled_so_two_runs_print_the_same_log() {
         [
             "host name",
             "timezone",
+            "plane",
             "resolver",
             "forwarding",
             "persistence",
@@ -601,6 +602,79 @@ const ROUTER: &str = indoc! {"
 
 /// What [`ROUTER`] adds to route `lan` out by `wan`.
 const ROUTE: &str = "firewall:\n  routes:\n    - from: lan\n      to: wan\n";
+
+/// A service of the router's own in [`ROUTED`]: the reason its project
+/// needs a plane.
+const SERVICE: &str =
+    "services:\n  - name: web\n    package: nginx\n    command: [/usr/sbin/nginx]\n";
+
+/// Verifies: REQ-PLANE-31. Technique: partition. Oracle: specification.
+#[test]
+fn a_project_with_no_plane_says_why_on_every_machine_and_what_would_ask_one() {
+    // Principle 4 (every derived value explained) for D-20261229-2348-3:
+    // the router of [`ROUTED`] and the desk it serves have no plane, and
+    // each says so -- the router naming the network it serves as no
+    // reason, the desk serving none -- with what would make the project
+    // managed. Nothing recommended a plane: the files' choices are
+    // written as atomos recommends them, and none is the plane.
+    let files = [
+        ("router", ROUTER),
+        ("desk", "networks:\n  - network: lan\n"),
+    ];
+    let reason = "no machine of the project serves a VPN access, offers a service of its own or \
+                  holds its site's backups, no site link joins two of its machines, and no \
+                  `plane` is written (Q-511, Q-621)";
+    let asked = "; any one of these makes the project managed, and `atomos validate` then asks \
+                 where its plane runs";
+    let router = decided_in(ROUTED, &files, "router");
+    let said = about(&router, "plane");
+    assert_eq!(said.decided, "none: an image project");
+    assert_eq!(
+        said.because,
+        format!("{reason}; serving lan, as this machine does, is none (D-20261229-2348-3){asked}")
+    );
+    let desk = decided_in(ROUTED, &files, "desk");
+    let said = about(&desk, "plane");
+    assert_eq!(said.decided, "none: an image project");
+    assert_eq!(said.because, format!("{reason}{asked}"));
+    // The breaker: a service of the router's own makes the project managed,
+    // and every machine says where its plane runs -- the desk, off the
+    // perimeter, as atomos recommends it.
+    let serving = format!("{ROUTER}{SERVICE}");
+    let files = [
+        ("router", serving.as_str()),
+        ("desk", "networks:\n  - network: lan\n"),
+    ];
+    let router = decided_in(ROUTED, &files, "router");
+    assert_eq!(
+        about(&router, "plane").decided,
+        "the project's Management Plane runs on desk"
+    );
+    let desk = decided_in(ROUTED, &files, "desk");
+    assert_eq!(
+        about(&desk, "plane").decided,
+        "the project's Management Plane runs here, whole"
+    );
+}
+
+/// Verifies: REQ-PLANE-31. Technique: partition. Oracle: specification.
+#[test]
+fn a_machine_of_no_project_says_it_has_no_plane_and_why() {
+    // A machine's file read with no project beside it is never managed,
+    // whatever it provides (Q-511): its plane's row says so, a service of
+    // its own included.
+    for source in ["", SERVICE] {
+        let decisions = decided(source);
+        let said = about(&decisions, "plane");
+        assert_eq!(said.decided, "none: a machine of no project", "{source}");
+        assert_eq!(
+            said.because,
+            "its file is read with no project beside it, and a plane is written in a project's \
+             file (Q-511), whatever the machine provides; written into a project, that project's \
+             files decide"
+        );
+    }
+}
 
 #[test]
 fn an_address_nothing_writes_and_no_name_leads_to_is_said_with_where_it_comes_from() {

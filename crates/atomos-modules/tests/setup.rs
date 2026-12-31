@@ -61,9 +61,11 @@ fn an_image_declares_its_machine_and_each_pool_as_its_configuration_says_them() 
     );
     // A machine held to a floor -- the Management Plane's, 16 GiB and an
     // NVMe disk of 256 GB (Q-513) -- carries it in its image, and is held
-    // to it alike, the boot image's share among it.
+    // to it alike, the boot image's share among it. The plane is written:
+    // a network served is no reason for one (D-20261229-2348-3).
     let plane = atomos_config::recommended::on(
-        "domain: home.arpa\nnetworks:\n  - name: lan\n    range: 192.168.10.0/24\n    vlan: 10\n",
+        "domain: home.arpa\nnetworks:\n  - name: lan\n    range: 192.168.10.0/24\n    vlan: \
+         10\nplane: gw\n",
         "vault:\n  unlock: passphrase\nnetworks:\n  - network: lan\n    role: provider\n",
     )
     .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));

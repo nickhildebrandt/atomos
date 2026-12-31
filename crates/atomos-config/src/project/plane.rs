@@ -4,13 +4,18 @@
 //! Q-621, Q-622; roadmap M9.56).
 //!
 //! **The kind is derived, never written.** A project is *managed* as soon
-//! as a machine of it provides something to others -- serves a network, a
-//! VPN access among them, offers a service, ends a site link, holds its
-//! site's backups; it is an *image project* otherwise, with no plane
-//! (Q-511, Q-621). Every reason is a fact of the files ([`Trigger`]), none
+//! as its files say one of these: a machine of it serves a VPN access,
+//! offers a service of its own, ends a site link or holds its site's
+//! backups; it is an *image project* otherwise, with no plane (Q-511,
+//! Q-621). A network served is none of them (D-20261229-2348-3, on the
+//! owner's words of D-20261229-2152-12): the machine that serves it routes,
+//! filters, hands out its addresses and answers its names from its own
+//! image, and asks no plane for any of it, so a project of such a machine
+//! alone, or with the machines it serves, has none until something else
+//! asks it. Every reason is a fact of the files ([`Trigger`]), none
 //! a kind of machine (Q-344, Q-623, D-20261223-0828). A cluster, the
-//! boundary's last trigger (Q-621), has no spelling in the language yet: it
-//! joins [`Trigger`] with the block that writes one. How many
+//! boundary's last reason (Q-621), is not one of them yet, though a site's
+//! `cluster` writes one: the gap roadmap M9.56 names. How many
 //! administrators the project has is none: who is one follows its groups,
 //! from Identity where the plane runs it and from the project's file
 //! without it, several either way (D-20261227-1526-31), so a team of
@@ -59,17 +64,16 @@ use crate::schema::at;
 /// Why a project is managed: one fact of its files (Q-511, Q-621).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Trigger {
-    /// A machine serves a network to others: `role: provider` -- a VPN
-    /// access among them, a network devices reach through `WireGuard`,
-    /// whose tunnel its provider ends (`network_plan::tunnels_ended`
-    /// refuses one nobody ends).
-    Network {
+    /// A machine serves a VPN access: `role: provider` on a network the
+    /// project gives a `wireguard` block, which devices reach through
+    /// `WireGuard` and whose tunnel its provider ends
+    /// (`network_plan::tunnels_ended` refuses one nobody ends). A network
+    /// served without one is no reason (D-20261229-2348-3).
+    Access {
         /// The machine.
         machine: String,
         /// The network it serves.
         network: String,
-        /// Whether devices reach it through `WireGuard`: a VPN access.
-        access: bool,
     },
     /// A machine offers a service of its own.
     Service {
@@ -94,16 +98,7 @@ pub enum Trigger {
 impl fmt::Display for Trigger {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Network {
-                machine,
-                network,
-                access: false,
-            } => write!(formatter, "{machine} serves {network}"),
-            Self::Network {
-                machine,
-                network,
-                access: true,
-            } => write!(
+            Self::Access { machine, network } => write!(
                 formatter,
                 "{machine} serves {network}, a VPN access through WireGuard"
             ),
@@ -119,8 +114,8 @@ impl fmt::Display for Trigger {
 /// What a project is (Q-511).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Kind {
-    /// No machine provides anything to another, and no plane written: no
-    /// plane, no CA, no directory, no telemetry.
+    /// No [`Trigger`] holds, and no plane written: no plane, no CA, no
+    /// directory, no telemetry -- its machines may serve networks.
     Image,
     /// It has one plane, or needs one: why, each reason of its files --
     /// none where the plane written is all that makes it one.
@@ -130,7 +125,11 @@ pub enum Kind {
 /// Every reason of `project` and of the machines of it `files` are -- each
 /// its entry, its file's path and the file read -- to be managed, in the
 /// project's order: what each machine provides, then what the project's
-/// file says. A pure function of the files.
+/// file says. A pure function of the files. A network a machine serves
+/// adds none unless it is a VPN access: what serving it derives -- its
+/// addresses, its names, its filter, its clock -- is the machine's own
+/// image's, never a `services` entry, the one list a service of its own
+/// is read from.
 #[must_use]
 pub fn triggers(project: &Project, files: &[(&Entry, &str, &ImageFile)]) -> Vec<Trigger> {
     let mut found: Vec<Trigger> = Vec::new();
@@ -143,18 +142,20 @@ pub fn triggers(project: &Project, files: &[(&Entry, &str, &ImageFile)]) -> Vec<
     };
     for (entry, _, file) in files {
         let machine = || entry.known_as();
-        for attachment in file
+        for network in file
             .networks
             .iter()
             .filter(|attachment| attachment.provides())
+            .map(|attachment| &attachment.network.value)
+            .filter(|network| {
+                project
+                    .network(network)
+                    .is_some_and(|declared| declared.wireguard.is_some())
+            })
         {
-            let network = &attachment.network.value;
-            add(Trigger::Network {
+            add(Trigger::Access {
                 machine: machine(),
                 network: network.clone(),
-                access: project
-                    .network(network)
-                    .is_some_and(|declared| declared.wireguard.is_some()),
             });
         }
         for service in &file.services {
@@ -197,8 +198,8 @@ pub fn kind(project: &Project, files: &[(&Entry, &str, &ImageFile)]) -> Kind {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Management {
     /// A machine of an image project: versions pushed to it or carried on
-    /// a stick, no plane to report to.
-    Image,
+    /// a stick, no plane to report to -- and why its project has none.
+    Image(Unmanaged),
     /// A machine of a managed project that consumes the plane another
     /// machine runs.
     Consumer {
@@ -212,6 +213,17 @@ pub enum Management {
         /// ([`crate::warnings::PLANE_ON_THE_PERIMETER`]).
         perimeter: Option<Perimeter>,
     },
+}
+
+/// Why an image project's machine has no plane, as `atomos validate`
+/// explains it ([`crate::decisions`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Unmanaged {
+    /// Its project's files hold no [`Trigger`] and write no plane.
+    Untriggered,
+    /// Its file is read with no project beside it ([`Project::lone`]),
+    /// which has no file to write a plane in.
+    Alone,
 }
 
 /// A plane on the perimeter, where another machine is not.
@@ -232,7 +244,12 @@ pub struct Perimeter {
 pub fn managed(project: &Project, files: &[(&Entry, &str, &ImageFile)]) -> Vec<Management> {
     let Some(plane) = &project.plane else {
         // Unwritten in a managed project, the choices refused it before.
-        return files.iter().map(|_| Management::Image).collect();
+        let why = if project.lone {
+            Unmanaged::Alone
+        } else {
+            Unmanaged::Untriggered
+        };
+        return files.iter().map(|_| Management::Image(why)).collect();
     };
     let on = plane;
     let perimeter_of = |name: &str| {

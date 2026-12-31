@@ -314,14 +314,25 @@ fn what_only_one_machine_can_hold_is_refused_on_a_pair() {
 #[test]
 fn builds_and_tests_on_a_pair_are_refused_at_the_word() {
     // A builder is one machine, enrolled and attested on its own, as the
-    // plane's is: a pair's two members built from one file are none.
+    // plane's is: a pair's two members built from one file are none. The
+    // project writes its plane, on `files`: a pair serving networks is no
+    // reason for one (D-20261229-2348-3), and an image project refuses
+    // the words before it asks where they stand.
+    let planed = format!("{PAIRED}plane: files\n");
     for word in ["builds", "tests"] {
         let file = format!(
             "{PROVIDED}  - network: uplink\n    role: consumer\ndns:\n  upstream: [9.9.9.9, \
              149.112.112.112]\nvault:\n  unlock: passphrase\npools:\n  - name: tank\n    disks: \
              2\n    holds: [{word}]\n"
         );
-        let refusal = refused(paired(&file));
+        let refusal = refused(office_of(
+            &planed,
+            &[
+                ("gw-a", file.as_str()),
+                ("gw-b", file.as_str()),
+                ("files", FILES),
+            ],
+        ));
         assert_eq!(
             (
                 refusal.field.as_str(),

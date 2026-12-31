@@ -41,6 +41,10 @@ mod storage;
 // its own.
 #[path = "validate/told.rs"]
 mod told;
+// A home's project with and without a reason for its plane, held to their
+// golden copies.
+#[path = "validate/plane.rs"]
+mod plane;
 
 /// `atomos` as the shared administrator, within [`Timeout::Start`]: what
 /// opens the administrator's key derives it first, an Argon2id derivation.
@@ -81,6 +85,29 @@ fn one_using(at: &std::path::Path, name: &str, using: &str) -> std::path::PathBu
     let choices = std::fs::read_to_string(&file).expect("its choices");
     std::fs::write(&file, format!("{choices}{using}")).expect("its variables");
     file
+}
+
+/// What `validate` said of a machine, the way a golden copy holds it: the
+/// exit code, then standard output and standard error, the project's
+/// directory as `<project>` and each step's time and the gap before it as
+/// `[..]` ([`atomos_terminal_text::transcript::time_as_field`]).
+fn as_golden(at: &std::path::Path, out: &std::process::Output) -> String {
+    let directory = at.display().to_string();
+    let lines = |bytes: &[u8]| -> String {
+        String::from_utf8_lossy(bytes)
+            .replace(&directory, "<project>")
+            .lines()
+            .map(|line| atomos_terminal_text::transcript::time_as_field(line) + "\n")
+            .collect()
+    };
+    format!(
+        "exit: {}\n--- standard output\n{}--- standard error\n{}",
+        out.status
+            .code()
+            .map_or_else(|| "none".to_owned(), |code| code.to_string()),
+        lines(&out.stdout),
+        lines(&out.stderr)
+    )
 }
 
 /// The pipeline's runner, assembled from its project as `validate` does.
@@ -2569,7 +2596,7 @@ fn the_project_s_acknowledgements_answer_its_own_lines_and_one_nothing_answers_i
     );
     assert!(
         every.contains(
-            "\"dns-without-dnssec\" is acknowledged (./atomos.project.yaml: acknowledge, line 36)"
+            "\"dns-without-dnssec\" is acknowledged (./atomos.project.yaml: acknowledge, line 35)"
         ),
         "{every}"
     );
@@ -2913,5 +2940,9 @@ const TESTS: &[Test] = &[
     Test {
         name: "a_variable_another_machine_cannot_fill_is_that_machine_s_refusal",
         body: told::a_variable_another_machine_cannot_fill_is_that_machine_s_refusal,
+    },
+    Test {
+        name: "a_home_s_router_and_laptops_need_no_plane_until_a_service_asks_one",
+        body: plane::a_home_s_router_and_laptops_need_no_plane_until_a_service_asks_one,
     },
 ];
