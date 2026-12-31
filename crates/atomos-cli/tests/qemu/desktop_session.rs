@@ -655,7 +655,8 @@ fn what_wakes_and_draws_with_every_app_open_measured() {
 fn a_desktop_draws_every_catalogue_and_every_script_with_its_faces() {
     // The owner, 2026-12-26 17:02: every face our languages and the web
     // need, and colour emoji, are part of the desktop's image (the fonts
-    // library). Every catalogue's characters had by a face of the image's
+    // library). Every catalogue's characters and every language of the
+    // web's (the scripts' CLDR samples) had by a face of the image's
     // fontconfig, a breaker without its faces of Thai first; Han in each
     // region's forms for every tag of its languages, the interface's and the
     // monospace face first for what they hold, Urdu, Pashto and Sindhi each
@@ -670,8 +671,7 @@ fn a_desktop_draws_every_catalogue_and_every_script_with_its_faces() {
     let root = at.join("keys/ssh-root");
     acceptance::building::say_what_was_built(&at);
     acceptance::desktop_apps::every_app_opened(&machine, port, &key);
-    let undrawn =
-        acceptance::scripts::every_catalogue_is_drawn_without_a_missing_glyph(port, &root);
+    let undrawn = acceptance::scripts::every_text_is_drawn_without_a_missing_glyph(port, &root);
     acceptance::scripts::each_language_takes_its_faces_in_its_order(port, &root);
     // The faces in the image's font caches, built at the build's end: no
     // part's start and no first start of hers builds one (D-20261224-1356).

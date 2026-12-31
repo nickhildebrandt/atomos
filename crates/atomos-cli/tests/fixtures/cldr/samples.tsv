@@ -1,0 +1,69 @@
+# The languages of the web whose scripts the image's faces draw (the desktop's
+# rulebook, R9.7), each by text of the Unicode Common Locale Data Repository
+# 49.0.0: its own name and its seven weekdays' wide names, as a page of that
+# language writes them. The scripts page draws a line of each, and the faces'
+# test holds every character of each to a face of the image, beside the
+# catalogues that ship.
+#
+# Where a row is from (the column `from`):
+# - icu4x-2.4: CLDR 49.0.0 as ICU4X 2.4.0 compiles it, crates.io's
+#   icu_locale_data 2.4.0 and icu_datetime_data 2.4.0 (data/*.rs.data). The
+#   name is the value of the key `<locale>\x1e<language>` of
+#   locale_names_language_medium_tiny_v1, else of _medium_light_v1; the
+#   weekdays are the value of `<locale>\x1e5` (the wide names) of
+#   datetime_names_weekday_v1. A key is read from the file's
+#   ZeroTrieSimpleAscii (zerotrie 0.2.5's node format: ASCII, span, value,
+#   branch) and its value is the VarZeroSlice32 or VarZeroVec16 entry of that
+#   index.
+# - cldr-49-xml: CLDR's own common/main/<locale>.xml at the tag release-49 of
+#   https://github.com/unicode-org/cldr, for a locale ICU4X does not compile:
+#   the name is <language type="<locale>">, the weekdays the gregorian
+#   calendar's dayContext "format", dayWidth "wide", sun to sat (bo.xml
+#   SHA-256 a5349c14748e7782cac91bae8d72007d725f584cf206de60f2d93e815466eba7,
+#   dz.xml 29e9c1a850648e040c42ab356eb7b18f965c78d0aa6ab7a27334b3adc57df33a).
+#
+# The column `letters`: for Urdu and Sindhi, the letter DejaVu Sans lacks that
+# the line is to hold, which neither the name nor the weekdays hold: Urdu's
+# U+06D2 of CLDR 49's exemplar characters (common/main/ur.xml), and Sindhi's
+# U+06FE as CLDR 49's relative time "in a year" writes it (sd.xml,
+# relativeTimePattern, the year's future, one: "{0} سال ۾", its {0} left out).
+# bn-IN is Bengali's (CLDR's bn-IN inherits bn's names and weekdays).
+#
+# Shavian (en@shaw) has no row: CLDR has no locale of it, and no catalogue
+# that ships holds it since the desktop's 25 languages (D-20261227-2016);
+# Noto Sans Shavian stays among the faces for the web.
+#
+# A row: the language as the page tags it, the CLDR locale, from, the name,
+# the weekdays (apart by spaces), the letters; apart by tabs.
+ja	ja	icu4x-2.4	日本語	日曜日 月曜日 火曜日 水曜日 木曜日 金曜日 土曜日	
+ko	ko	icu4x-2.4	한국어	일요일 월요일 화요일 수요일 목요일 금요일 토요일	
+zh-CN	zh	icu4x-2.4	中文	星期日 星期一 星期二 星期三 星期四 星期五 星期六	
+zh-TW	zh-Hant	icu4x-2.4	中文	星期日 星期一 星期二 星期三 星期四 星期五 星期六	
+zh-HK	zh-Hant	icu4x-2.4	中文	星期日 星期一 星期二 星期三 星期四 星期五 星期六	
+hi	hi	icu4x-2.4	हिन्दी	रविवार सोमवार मंगलवार बुधवार गुरुवार शुक्रवार शनिवार	
+mai	mai	icu4x-2.4	मैथिली	रवि दिन सोम दिन मंगल दिन बुध दिन बृहस्पति दिन शुक्र दिन शनि दिन	
+mr	mr	icu4x-2.4	मराठी	रविवार सोमवार मंगळवार बुधवार गुरुवार शुक्रवार शनिवार	
+ne	ne	icu4x-2.4	नेपाली	आइतबार सोमबार मङ्गलबार बुधबार बिहिबार शुक्रबार शनिबार	
+bn	bn	icu4x-2.4	বাংলা	রবিবার সোমবার মঙ্গলবার বুধবার বৃহস্পতিবার শুক্রবার শনিবার	
+bn-IN	bn	icu4x-2.4	বাংলা	রবিবার সোমবার মঙ্গলবার বুধবার বৃহস্পতিবার শুক্রবার শনিবার	
+as	as	icu4x-2.4	অসমীয়া	দেওবাৰ সোমবাৰ মঙ্গলবাৰ বুধবাৰ বৃহস্পতিবাৰ শুক্ৰবাৰ শনিবাৰ	
+pa	pa	icu4x-2.4	ਪੰਜਾਬੀ	ਐਤਵਾਰ ਸੋਮਵਾਰ ਮੰਗਲਵਾਰ ਬੁੱਧਵਾਰ ਵੀਰਵਾਰ ਸ਼ੁੱਕਰਵਾਰ ਸ਼ਨੀਵਾਰ	
+gu	gu	icu4x-2.4	ગુજરાતી	રવિવાર સોમવાર મંગળવાર બુધવાર ગુરુવાર શુક્રવાર શનિવાર	
+or	or	icu4x-2.4	ଓଡ଼ିଆ	ରବିବାର ସୋମବାର ମଙ୍ଗଳବାର ବୁଧବାର ଗୁରୁବାର ଶୁକ୍ରବାର ଶନିବାର	
+ta	ta	icu4x-2.4	தமிழ்	ஞாயிறு திங்கள் செவ்வாய் புதன் வியாழன் வெள்ளி சனி	
+te	te	icu4x-2.4	తెలుగు	ఆదివారం సోమవారం మంగళవారం బుధవారం గురువారం శుక్రవారం శనివారం	
+kn	kn	icu4x-2.4	ಕನ್ನಡ	ಭಾನುವಾರ ಸೋಮವಾರ ಮಂಗಳವಾರ ಬುಧವಾರ ಗುರುವಾರ ಶುಕ್ರವಾರ ಶನಿವಾರ	
+ml	ml	icu4x-2.4	മലയാളം	ഞായറാഴ്‌ച തിങ്കളാഴ്‌ച ചൊവ്വാഴ്ച ബുധനാഴ്‌ച വ്യാഴാഴ്‌ച വെള്ളിയാഴ്‌ച ശനിയാഴ്‌ച	
+si	si	icu4x-2.4	සිංහල	ඉරිදා සඳුදා අඟහරුවාදා බදාදා බ්‍රහස්පතින්දා සිකුරාදා සෙනසුරාදා	
+th	th	icu4x-2.4	ไทย	วันอาทิตย์ วันจันทร์ วันอังคาร วันพุธ วันพฤหัสบดี วันศุกร์ วันเสาร์	
+my	my	icu4x-2.4	မြန်မာ	တနင်္ဂနွေ တနင်္လာ အင်္ဂါ ဗုဒ္ဓဟူး ကြာသပတေး သောကြာ စနေ	
+km	km	icu4x-2.4	ខ្មែរ	អាទិត្យ ច័ន្ទ អង្គារ ពុធ ព្រហស្បតិ៍ សុក្រ សៅរ៍	
+bo	bo	cldr-49-xml	བོད་སྐད་	གཟའ་ཉི་མ་ གཟའ་ཟླ་བ་ གཟའ་མིག་དམར་ གཟའ་ལྷག་པ་ གཟའ་ཕུར་བུ་ གཟའ་པ་སངས་ གཟའ་སྤེན་པ་	
+dz	dz	cldr-49-xml	རྫོང་ཁ	གཟའ་ཟླ་བ་ གཟའ་མིག་དམར་ གཟའ་ལྷག་པ་ གཟའ་ཕུར་བུ་ གཟའ་པ་སངས་ གཟའ་སྤེན་པ་ གཟའ་ཉི་མ་	
+am	am	icu4x-2.4	አማርኛ	እሑድ ሰኞ ማክሰኞ ረቡዕ ሐሙስ ዓርብ ቅዳሜ	
+sat	sat	icu4x-2.4	ᱥᱟᱱᱛᱟᱲᱤ	ᱥᱤᱸᱜᱮ ᱚᱛᱮ ᱵᱟᱞᱮ ᱥᱟᱹᱜᱩᱱ ᱥᱟᱹᱨᱫᱤ ᱡᱟᱹᱨᱩᱢ ᱧᱩᱦᱩᱢ	
+ur	ur	icu4x-2.4	اردو	اتوار پیر منگل بدھ جمعرات جمعہ ہفتہ	ے
+ps	ps	icu4x-2.4	پښتو	یکشنبه دوشنبه سه شنبه چهارشنبه پنج شنبه جمعه اونۍ	
+sd	sd	icu4x-2.4	سنڌي	آچر سومر اڱارو اربع خميس جمعو ڇنڇر	سال ۾
+he	he	icu4x-2.4	עברית	יום ראשון יום שני יום שלישי יום רביעי יום חמישי יום שישי יום שבת	
+ka	ka	icu4x-2.4	ქართული	კვირა ორშაბათი სამშაბათი ოთხშაბათი ხუთშაბათი პარასკევი შაბათი	

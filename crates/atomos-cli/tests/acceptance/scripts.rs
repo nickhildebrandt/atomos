@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The faces of a booted desktop (the owner, 2026-12-26 17:02; the fonts
-//! module): every catalogue of the image drawn with no glyph missing, by
-//! the image's own fontconfig; Han in each region's own forms; the
+//! module): every catalogue of the image and every language of the web
+//! ([`SAMPLES`]) drawn with no glyph missing, by the image's own
+//! fontconfig; Han in each region's own forms; the
 //! interface's and the monospace face first for what they hold; Urdu,
 //! Pashto and Sindhi in one face for the whole run; and a page of every
 //! script, right-to-left and emoji among them, drawn by Chromium and by the
@@ -24,14 +25,14 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
 use atomos_modules::fonts::{
-    ARABIC, DIRECTORY, DOCUMENT_FACES, FACES, Face, HAN, INTERFACE, MONOSPACE, ORDER,
+    ARABIC, DIRECTORY, DOCUMENT_FACES, EMOJI, FACES, Face, HAN, INTERFACE, MONOSPACE, ORDER,
 };
 use atomos_statistics::{BudgetSequence, Level, QuantileSequence, Sample, Standing};
 use atomos_testkit::qemu::PoweredOn;
 use atomos_testkit::screen::{Picture, Region};
 
 use super::desktop::{
-    DesktopMachine, a_desktop_built_in, a_desktop_started, as_ada, every_app_stopped,
+    DesktopMachine, SCREEN, a_desktop_built_in, a_desktop_started, as_ada, every_app_stopped,
     first_screen_that, kept_picture, settled,
 };
 use super::pooled::as_root;
@@ -222,13 +223,94 @@ pub(crate) fn catalogues() -> BTreeMap<String, BTreeSet<char>> {
     characters
 }
 
+/// The languages of the web whose scripts the image's faces draw (R9.7:
+/// "every script the catalogues and the web need"), each by its own name
+/// and its weekdays as the Unicode Common Locale Data Repository 49.0.0
+/// writes them -- the table's head says where each row is from and how it
+/// was read. The desktop's catalogues are in its 25 languages alone
+/// (D-20261227-2016), so the other scripts' text comes from here.
+const SAMPLES: &str = include_str!("../fixtures/cldr/samples.tsv");
+
+/// A row of [`SAMPLES`]: a language's text.
+struct Said {
+    /// The language, as the page tags it: `bn-IN`.
+    language: &'static str,
+    /// Its own name.
+    name: &'static str,
+    /// Its weekdays, apart by spaces.
+    days: &'static str,
+    /// The letters the row adds, which neither its name nor its weekdays
+    /// hold: empty for most.
+    letters: &'static str,
+}
+
+/// The rows of [`SAMPLES`], in its order.
+fn samples() -> Vec<Said> {
+    SAMPLES
+        .lines()
+        .filter(|line| !line.starts_with('#') && !line.trim().is_empty())
+        .map(|line| match line.split('\t').collect::<Vec<_>>()[..] {
+            [language, _, _, name, days, letters] => Said {
+                language,
+                name,
+                days,
+                letters,
+            },
+            _ => panic!("{line}: not six cells"),
+        })
+        .collect()
+}
+
+/// The sentence of `language`'s row of [`SAMPLES`] that a line of the page
+/// holds whole: its name, its letters, then as many of its weekdays as
+/// keep it to sixty characters, apart by spaces.
+fn sentence_of(language: &str) -> String {
+    let samples = samples();
+    let sample = samples
+        .iter()
+        .find(|sample| sample.language == language)
+        .unwrap_or_else(|| panic!("no sample of {language}"));
+    let mut sentence = [sample.name, sample.letters]
+        .into_iter()
+        .filter(|part| !part.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ");
+    for day in sample.days.split(' ') {
+        if sentence.chars().count() + 1 + day.chars().count() > 60 {
+            break;
+        }
+        sentence.push(' ');
+        sentence.push_str(day);
+    }
+    sentence
+}
+
+/// The text every face is held to: the catalogues' characters
+/// ([`catalogues`]) and, under the language [`language_of`] names, every
+/// character of each row of [`SAMPLES`].
+pub(crate) fn texts() -> BTreeMap<String, BTreeSet<char>> {
+    let mut characters = catalogues();
+    for sample in samples() {
+        characters
+            .entry(language_of(sample.language))
+            .or_default()
+            .extend(
+                [sample.name, sample.days, sample.letters]
+                    .into_iter()
+                    .flat_map(str::chars)
+                    .filter(|character| has_ink(*character)),
+            );
+    }
+    characters
+}
+
 /// Each language's characters that none of `faces` has: what would be
 /// drawn as a box.
 pub(crate) fn undrawn(
-    catalogues: &BTreeMap<String, BTreeSet<char>>,
+    texts: &BTreeMap<String, BTreeSet<char>>,
     faces: &[Listed],
 ) -> BTreeMap<String, BTreeSet<char>> {
-    catalogues
+    texts
         .iter()
         .filter_map(|(language, characters)| {
             let missing: BTreeSet<char> = characters
@@ -270,6 +352,14 @@ fn linked_but_the_order(directory: &str) -> String {
     )
 }
 
+/// The files of the faces the fonts library lays: its own directory's, and
+/// colour emoji's, which Debian's package lays beside its others since the
+/// coordinator's ruling of 2026-12-30 ([`EMOJI`]) -- the image without them
+/// is the image as it was before the library.
+fn the_faces() -> [String; 2] {
+    [format!("{DIRECTORY}/*"), EMOJI.path.to_owned()]
+}
+
 /// A configuration of fontconfig's that is the image's but for the faces
 /// whose files one of `rejected` matches: written as root under
 /// [`SCRATCH`], and named by the variable fontconfig reads before a
@@ -299,31 +389,32 @@ fn rejecting(port: u16, root: &Path, name: &str, rejected: &[String]) -> String 
 
 /// Verifies: R9.7. Technique: exhaustive. Oracle: observation.
 ///
-/// Every character of every catalogue against every face the image's
-/// fontconfig lists, by fontconfig's own character sets of the faces it
-/// draws with.
+/// Every character of every catalogue and of every language of the web
+/// ([`texts`]) against every face the image's fontconfig lists, by
+/// fontconfig's own character sets of the faces it draws with.
 ///
-/// Every character of every catalogue that ships is had by a face of the
-/// image's fontconfig: none is drawn as a box. A breaker first: the same
-/// image without its faces of Thai -- Noto Sans Thai, and the documents'
-/// Noto Serif Thai -- has none for Thai's text, and only for it.
+/// Every character of every catalogue that ships and of every row of
+/// [`SAMPLES`] is had by a face of the image's fontconfig: none is drawn as
+/// a box. A breaker first: the same image without its faces of Thai --
+/// Noto Sans Thai, and the documents' Noto Serif Thai -- has none for
+/// Thai's text, and only for it.
 ///
 /// Returned: the languages the image without any of the set's faces --
 /// as it was before them -- leaves a character of undrawn, each as
 /// [`language_of`] names it, for the page of every script to hold a line
 /// of each ([`no_line_of`]).
-pub(crate) fn every_catalogue_is_drawn_without_a_missing_glyph(
+pub(crate) fn every_text_is_drawn_without_a_missing_glyph(
     port: u16,
     root: &Path,
 ) -> BTreeSet<String> {
-    let catalogues = catalogues();
+    let texts = texts();
     println!(
-        "{READ} {} languages' catalogues, {} characters",
-        catalogues.len(),
-        catalogues.values().map(BTreeSet::len).sum::<usize>()
+        "{READ} {} languages' texts, {} characters",
+        texts.len(),
+        texts.values().map(BTreeSet::len).sum::<usize>()
     );
     let without_noto = rejecting(port, root, "without-noto", &[format!("{DIRECTORY}/*")]);
-    let before: BTreeSet<String> = undrawn(&catalogues, &listed_under(port, root, &without_noto))
+    let before: BTreeSet<String> = undrawn(&texts, &listed_under(port, root, &without_noto))
         .into_keys()
         .collect();
     println!("{READ} the languages the image without its faces leaves undrawn: {before:?}");
@@ -339,7 +430,7 @@ pub(crate) fn every_catalogue_is_drawn_without_a_missing_glyph(
         "Noto Sans Thai and Noto Serif Thai: {thai:?}"
     );
     let without_thai = rejecting(port, root, "without-thai", &thai);
-    let broken = undrawn(&catalogues, &listed_under(port, root, &without_thai));
+    let broken = undrawn(&texts, &listed_under(port, root, &without_thai));
     assert_eq!(
         broken.keys().collect::<Vec<_>>(),
         ["th"],
@@ -355,10 +446,10 @@ pub(crate) fn every_catalogue_is_drawn_without_a_missing_glyph(
             face.family
         );
     }
-    let missing = undrawn(&catalogues, &faces);
+    let missing = undrawn(&texts, &faces);
     assert!(
         missing.is_empty(),
-        "characters of the catalogues no face of the image has: {missing:?}"
+        "characters of the texts no face of the image has: {missing:?}"
     );
     before
 }
@@ -366,7 +457,7 @@ pub(crate) fn every_catalogue_is_drawn_without_a_missing_glyph(
 /// The languages of `undrawn` -- as [`language_of`] names them -- that no
 /// line of `lines` is of.
 fn no_line_of(undrawn: &BTreeSet<String>, lines: &[ScriptLine]) -> Vec<String> {
-    let of: BTreeSet<&str> = lines.iter().map(|line| line.catalogue.as_str()).collect();
+    let of: BTreeSet<&str> = lines.iter().map(|line| line.named.as_str()).collect();
     undrawn
         .iter()
         .filter(|language| !of.contains(language.as_str()))
@@ -420,7 +511,8 @@ fn first_drawing(order: &[String], faces: &[Listed], character: char) -> Option<
 /// between the regions -- and Latin with the interface's face; under
 /// monospace, Latin with the monospace face and Han with the region's.
 /// For every tag of Urdu, Pashto and Sindhi, every Arabic letter of their
-/// catalogues is drawn with Noto Sans Arabic, so that no word changes face.
+/// texts ([`texts`]) is drawn with Noto Sans Arabic, so that no word
+/// changes face.
 /// A breaker first: without
 /// the order the image writes, a Chinese text is drawn with the Japanese
 /// face.
@@ -486,12 +578,12 @@ pub(crate) fn each_language_takes_its_faces_in_its_order(port: u16, root: &Path)
             );
         }
     }
-    let catalogues = catalogues();
+    let texts = texts();
     for tag in ARABIC.languages {
         let language = tag.split('-').next().unwrap_or(tag);
-        let letters: BTreeSet<char> = catalogues
+        let letters: BTreeSet<char> = texts
             .get(language)
-            .unwrap_or_else(|| panic!("no catalogue in {language}"))
+            .unwrap_or_else(|| panic!("no text in {language}"))
             .iter()
             .copied()
             .filter(|character| ('\u{600}'..='\u{6ff}').contains(character))
@@ -514,12 +606,12 @@ pub(crate) fn each_language_takes_its_faces_in_its_order(port: u16, root: &Path)
 }
 
 /// One line of the page every script is shown on: its language, as the
-/// page tags it, and as [`language_of`] names its catalogue, whether it is
-/// written right to left, whether the image drew it whole before its
-/// faces, and its text.
+/// page tags it, and as [`language_of`] names it, whether it is written
+/// right to left, whether the image drew it whole before its faces, and its
+/// text.
 struct ScriptLine {
     language: &'static str,
-    catalogue: String,
+    named: String,
     rtl: bool,
     drawn_before: bool,
     text: String,
@@ -533,40 +625,40 @@ const LINE: usize = 21;
 /// return and yellow.
 const HAN_TEXT: &str = "\u{9aa8}\u{76f4}\u{89d2}\u{8fd4}\u{9ec4}";
 
-/// The languages of the page after Han, as the page tags each, the
-/// catalogue its sentence is taken from, whether it is written right to
-/// left, whether the image drew it whole before its faces, and the letter
-/// its sentence holds, if one: each script the image could not draw,
-/// Arabic's three that lost letters, each by a sentence with a letter
-/// `DejaVu` Sans lacks, and Hebrew, which it drew.
-const SCRIPTS: &[(&str, &str, bool, bool, Option<char>)] = &[
-    ("hi", "hi", false, false, None),
-    ("mai", "mai", false, false, None),
-    ("mr", "mr", false, false, None),
-    ("ne", "ne", false, false, None),
-    ("bn", "bn", false, false, None),
-    ("bn-IN", "bn_IN", false, false, None),
-    ("as", "as", false, false, None),
-    ("pa", "pa", false, false, None),
-    ("gu", "gu", false, false, None),
-    ("or", "or", false, false, None),
-    ("ta", "ta", false, false, None),
-    ("te", "te", false, false, None),
-    ("kn", "kn", false, false, None),
-    ("ml", "ml", false, false, None),
-    ("si", "si", false, false, None),
-    ("th", "th", false, false, None),
-    ("my", "my", false, false, None),
-    ("km", "km", false, false, None),
-    ("bo", "bo", false, false, None),
-    ("dz", "dz", false, false, None),
-    ("am", "am", false, false, None),
-    ("sat", "sat", false, false, None),
-    ("en-Shaw", "en@shaw", false, false, None),
-    ("ur", "ur", true, false, Some('\u{6d2}')),
-    ("ps", "ps", true, false, Some('\u{6cd}')),
-    ("sd", "sd", true, false, Some('\u{6fe}')),
-    ("he", "he", true, true, None),
+/// The languages of the page after Han, as the page tags each and as its
+/// row of [`SAMPLES`] is named, whether it is written right to left,
+/// whether the image drew it whole before its faces, and the letter its
+/// sentence holds, if one: each script the image could not draw, Arabic's
+/// three that lost letters, each by a sentence with a letter `DejaVu` Sans
+/// lacks, and Hebrew, which it drew. Shavian has no line: no catalogue
+/// that ships holds it, and CLDR has no locale of it ([`SAMPLES`]' head).
+const SCRIPTS: &[(&str, bool, bool, Option<char>)] = &[
+    ("hi", false, false, None),
+    ("mai", false, false, None),
+    ("mr", false, false, None),
+    ("ne", false, false, None),
+    ("bn", false, false, None),
+    ("bn-IN", false, false, None),
+    ("as", false, false, None),
+    ("pa", false, false, None),
+    ("gu", false, false, None),
+    ("or", false, false, None),
+    ("ta", false, false, None),
+    ("te", false, false, None),
+    ("kn", false, false, None),
+    ("ml", false, false, None),
+    ("si", false, false, None),
+    ("th", false, false, None),
+    ("my", false, false, None),
+    ("km", false, false, None),
+    ("bo", false, false, None),
+    ("dz", false, false, None),
+    ("am", false, false, None),
+    ("sat", false, false, None),
+    ("ur", true, false, Some('\u{6d2}')),
+    ("ps", true, false, Some('\u{6cd}')),
+    ("sd", true, false, Some('\u{6fe}')),
+    ("he", true, true, None),
 ];
 
 /// The page's lines: Han in each region's forms, a line of each of
@@ -578,17 +670,21 @@ fn script_lines() -> Vec<ScriptLine> {
         .into_iter()
         .map(|language| ScriptLine {
             language,
-            catalogue: language_of(language),
+            named: language_of(language),
             rtl: false,
             drawn_before: false,
             text: HAN_TEXT.to_owned(),
         })
         .collect();
-    for &(language, catalogue, rtl, drawn_before, holding) in SCRIPTS {
-        let sentence = sentence_holding(catalogue, holding);
+    for &(language, rtl, drawn_before, holding) in SCRIPTS {
+        let sentence = sentence_of(language);
+        assert!(
+            holding.is_none_or(|letter| sentence.contains(letter)),
+            "{language}: {sentence} holds no {holding:?}"
+        );
         lines.push(ScriptLine {
             language,
-            catalogue: language_of(catalogue),
+            named: language_of(language),
             rtl,
             drawn_before,
             // A right-to-left line is its sentence alone: a tag in Latin
@@ -602,50 +698,19 @@ fn script_lines() -> Vec<ScriptLine> {
     }
     lines.push(ScriptLine {
         language: "ka",
-        catalogue: "ka".to_owned(),
+        named: "ka".to_owned(),
         rtl: false,
         drawn_before: false,
         text: "ka: \u{1c91}\u{10dd}\u{10da}\u{10dd}".to_owned(),
     });
     lines.push(ScriptLine {
         language: "en",
-        catalogue: "en".to_owned(),
+        named: "en".to_owned(),
         rtl: false,
         drawn_before: false,
         text: "emoji: \u{1f600} \u{263a} \u{263a}\u{fe0f}".to_owned(),
     });
     lines
-}
-
-/// A sentence of the catalogue `catalogue` (`en@shaw`): the first
-/// translation of the Desktop's catalogues in it, in the order of their
-/// programs' names, of twelve to sixty characters and no markup -- short
-/// enough that a line holds it whole -- holding `holding` where one is
-/// named.
-fn sentence_holding(catalogue: &str, holding: Option<char>) -> String {
-    catalogue_directories()
-        .into_iter()
-        .map(|po| po.join(format!("{catalogue}.po")))
-        .filter(|file| file.is_file())
-        .find_map(|file| {
-            let written = std::fs::read(&file).unwrap_or_else(|error| {
-                panic!("{}: {}", file.display(), atomos_error::said(&error))
-            });
-            let read = atomos_gettext::read(&written).unwrap_or_else(|error| {
-                panic!("{}: {}", file.display(), atomos_error::said(&error))
-            });
-            read.entries
-                .iter()
-                .filter(|entry| !entry.identifier.is_empty() && entry.translated())
-                .filter_map(|entry| entry.translations.first())
-                .find(|text| {
-                    (12..=60).contains(&text.chars().count())
-                        && !text.contains(['\n', '%', '{', '<', '&', '_'])
-                        && holding.is_none_or(|letter| text.contains(letter))
-                })
-                .cloned()
-        })
-        .unwrap_or_else(|| panic!("no sentence in {catalogue}"))
 }
 
 /// The page of [`script_lines`] as HTML, each its language and its direction:
@@ -678,8 +743,16 @@ const MARK: usize = 4;
 
 /// Where the page is in a picture of the screen: the left column, the top
 /// row and the width of the black bar it begins with -- the first row with
-/// a run of black at least a third of the screen wide.
+/// a run of black at least a third of the screen wide that begins a band of
+/// black [`MARK`] rows high at the run's left end. The top bar, black on
+/// the desktop since 2026-12-30 and higher, is not the page's.
 fn page_in(picture: &Picture) -> Option<(usize, usize, usize)> {
+    let black = |x: usize, y: usize| y < picture.height && colour_at(picture, x, y) == [0, 0, 0];
+    let band = |x: usize, y: usize| {
+        (y == 0 || !black(x, y - 1))
+            && (y..y + MARK).all(|row| black(x, row))
+            && !black(x, y + MARK)
+    };
     (0..picture.height).find_map(|y| {
         let mut longest = (0, 0);
         let mut run: Option<usize> = None;
@@ -696,7 +769,7 @@ fn page_in(picture: &Picture) -> Option<(usize, usize, usize)> {
                 _ => {}
             }
         }
-        (longest.1 * 3 >= picture.width).then_some((longest.0, y, longest.1))
+        (longest.1 * 3 >= picture.width && band(longest.0, y)).then_some((longest.0, y, longest.1))
     })
 }
 
@@ -716,6 +789,56 @@ fn colour_at(picture: &Picture, x: usize, y: usize) -> [u8; 3] {
     picture.pixels[y * picture.width + x]
 }
 
+/// Where the pointer is put once Chromium's page has the keyboard: near the
+/// screen's lower right corner, below the page's lines.
+const BELOW_THE_PAGE: (u32, u32) = (SCREEN.0 - 40, SCREEN.1 - 40);
+
+/// Where the pointer is put once the Text Editor has the keyboard: on the
+/// top bar, away from its clock and its buttons, above the text.
+const ON_THE_TOP_BAR: (u32, u32) = (SCREEN.0 * 3 / 4, 8);
+
+/// The person's click at `at`, then the pointer put `away`, the same in
+/// every picture held against another: a window a program opened has the
+/// keyboard from her act alone (R22.88).
+fn clicked(machine: &atomos_testkit::qemu::Machine, at: (u32, u32), away: (u32, u32)) {
+    let mut monitor = machine
+        .monitor()
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    atomos_testkit::screen::click(
+        &mut monitor,
+        at,
+        SCREEN,
+        atomos_testkit::screen::Button::Left,
+        1,
+    )
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    atomos_testkit::screen::point(&mut monitor, away, SCREEN)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+}
+
+/// How far below a window's first changed row its header bar is clicked:
+/// past the shadow its edge casts, within the bar.
+const INTO_THE_HEADER: usize = 30;
+
+/// Where a person clicks the header bar of the window `shown` opened over
+/// `before` to give it the keyboard: in the screen's middle column -- where
+/// a window opened in the middle lies -- the first row below the top bar
+/// (the first of `before`'s commonest colour there) at which the two
+/// differ, [`INTO_THE_HEADER`] lower.
+fn header_of(before: &Picture, shown: &Picture) -> (u32, u32) {
+    let middle = before.width / 2;
+    let (desktop, _) = before.commonest();
+    let height = before.height.min(shown.height);
+    let below_the_bar = (0..height)
+        .find(|&y| colour_at(before, middle, y) == desktop)
+        .unwrap_or_else(|| panic!("no desktop in the screen's middle column"));
+    let edge = (below_the_bar..height)
+        .find(|&y| colour_at(shown, middle, y) != colour_at(before, middle, y))
+        .unwrap_or_else(|| panic!("no window in the screen's middle column"));
+    let at = |value: usize| u32::try_from(value).unwrap_or_else(|_| panic!("{value} pixels"));
+    (at(middle), at((edge + INTO_THE_HEADER).min(height - 1)))
+}
+
 /// Verifies: R9.7. Technique: scenario. Oracle: observation.
 ///
 /// A page of every script in Chromium in her session, drawn with the
@@ -733,7 +856,7 @@ fn colour_at(picture: &Picture, x: usize, y: usize) -> [u8; 3] {
 ///
 /// The page holds a line of every language of `undrawn`, those the image
 /// left a character of undrawn before its faces
-/// ([`every_catalogue_is_drawn_without_a_missing_glyph`]).
+/// ([`every_text_is_drawn_without_a_missing_glyph`]).
 pub(crate) fn a_page_of_every_script_is_drawn_by_chromium(
     machine: &atomos_testkit::qemu::Machine,
     port: u16,
@@ -754,10 +877,11 @@ pub(crate) fn a_page_of_every_script_is_drawn_by_chromium(
         &format!("cat > \"$HOME/faces.html\" <<'PAGE'\n{written}PAGE\n"),
         "the page could not be written",
     );
-    let without = rejecting(port, root, "without-noto", &[format!("{DIRECTORY}/*")]);
+    let without = rejecting(port, root, "without-faces", &the_faces());
     let mut pictures = Vec::new();
     for (what, configuration) in [("faces-before", without.as_str()), ("faces-after", "")] {
         let unit = atomos_peer::unit::app_unit("org.chromium.Chromium");
+        let empty = settled(machine, &format!("{what}, Chromium not yet started"));
         as_ada(
             port,
             key,
@@ -773,7 +897,14 @@ pub(crate) fn a_page_of_every_script_is_drawn_by_chromium(
             ),
             "Chromium could not be started",
         );
-        // The page shown, by its bar, and then still: every face loaded.
+        // The window shown and still; a program's window is shown without
+        // the keyboard, and full screen beneath the top bar, until the
+        // person's act (R22.88): she clicks the page, and the page is over
+        // the top bar. Then the page shown, by its bar, and still: every
+        // face loaded.
+        let _ = first_screen_that(machine, what, |picture| picture != &empty);
+        let _ = settled(machine, &format!("{what}, the window shown"));
+        clicked(machine, (SCREEN.0 / 2, SCREEN.1 / 2), BELOW_THE_PAGE);
         let _ = first_screen_that(machine, what, |picture| page_in(picture).is_some());
         let picture = settled(machine, what);
         let kept = kept_picture(what, &picture);
@@ -956,12 +1087,16 @@ fn in_the_text_editor(
         ),
         "the Text Editor was not asked to open the text",
     );
-    // The window shown and still -- given the keyboard -- before it is
-    // maximised: a press while it is still coming up goes to no window
-    // (run qemu6, 2026-12-27), and the window is maximised once the screen
-    // changes from its picture unmaximised.
+    // The window shown and still before it is maximised: a press while it
+    // is still coming up goes to no window (run qemu6, 2026-12-27), and the
+    // window is maximised once the screen changes from its picture
+    // unmaximised. A window opened by a program is shown without the
+    // keyboard, which only the person's act gives it (R22.88): she clicks
+    // its header bar first ([`header_of`]), the pointer then put away from
+    // the text.
     let _ = first_screen_that(machine, what, |picture| picture != &before);
     let shown = settled(machine, &format!("{what}, the window shown"));
+    clicked(machine, header_of(&before, &shown), ON_THE_TOP_BAR);
     machine
         .press_together(&["meta_l", "up"])
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
@@ -1126,7 +1261,7 @@ pub(crate) fn a_page_of_every_script_is_drawn_by_the_text_editor(
     (key, root): (&Path, &Path),
 ) -> (PathBuf, PathBuf) {
     let lines = script_lines();
-    let without = rejecting(port, root, "without-noto", &[format!("{DIRECTORY}/*")]);
+    let without = rejecting(port, root, "without-faces", &the_faces());
     let _ = every_app_stopped(machine, port, key);
     let mut pictures: BTreeMap<(usize, &str), (Picture, PathBuf, Picture)> = BTreeMap::new();
     for (way, environment) in [("before", vec![without.as_str()]), ("after", vec![])] {
@@ -1688,9 +1823,10 @@ mod tests {
     use atomos_testkit::screen::Picture;
 
     use super::{
-        Listed, against_the_bound, catalogue_directory, coloured_ink, faces_listed, ink_between,
-        ink_of, language_of, no_line_of, paired_differences, ranges, script_lines,
-        signed_milliseconds, text_rows, timed_starts, undrawn, view_ends,
+        Listed, MARK, SCRIPTS, against_the_bound, catalogue_directory, coloured_ink, faces_listed,
+        header_of, ink_between, ink_of, language_of, no_line_of, page_in, paired_differences,
+        ranges, samples, script_lines, sentence_of, signed_milliseconds, text_rows, texts,
+        timed_starts, undrawn, view_ends,
     };
 
     /// A white picture `width` by `height` with the pixels `inked` of
@@ -1714,6 +1850,8 @@ mod tests {
     /// The page holds a line of every language the image drew a character
     /// of as a box before its faces: the 28 with no face for their script,
     /// Urdu, Pashto and Sindhi, which lost letters, and Georgian's capital.
+    /// Of the 28, Shavian's catalogue (`en@shaw`, named `en`) no longer
+    /// ships, and `en` is the emoji line's.
     #[test]
     fn the_page_holds_a_line_of_every_language_the_image_could_not_draw() {
         let undrawn: BTreeSet<String> = [
@@ -1728,6 +1866,123 @@ mod tests {
         assert_eq!(no_line_of(&undrawn, &script_lines()), Vec::<String>::new());
         let fewer = BTreeSet::from(["hi".to_owned(), "xx".to_owned()]);
         assert_eq!(no_line_of(&fewer, &script_lines()), ["xx"]);
+    }
+
+    /// Verifies: R9.7. Technique: partition -- a row whose weekdays all
+    /// fit, one cut at sixty characters, and the two that add a letter.
+    /// Oracle: specification (CLDR 49's text, as [`SAMPLES`] quotes it).
+    ///
+    /// Every line of [`SCRIPTS`] has its row of [`SAMPLES`], and its
+    /// sentence is the row's name, its letters and the weekdays that keep it
+    /// to sixty characters.
+    #[test]
+    fn each_script_s_sentence_is_its_cldr_name_and_the_weekdays_a_line_holds() {
+        let named: Vec<&str> = samples().iter().map(|sample| sample.language).collect();
+        for &(language, ..) in SCRIPTS {
+            assert!(named.contains(&language), "{language}: no row");
+            assert!(sentence_of(language).chars().count() <= 60, "{language}");
+        }
+        // Amharic's name and all seven of its weekdays fit.
+        assert_eq!(
+            sentence_of("am"),
+            "\u{12a0}\u{121b}\u{122d}\u{129b} \u{12a5}\u{1211}\u{12f5} \u{1230}\u{129e} \
+             \u{121b}\u{12ad}\u{1230}\u{129e} \u{1228}\u{1261}\u{12d5} \u{1210}\u{1219}\u{1235} \
+             \u{12d3}\u{122d}\u{1265} \u{1245}\u{12f3}\u{121c}"
+        );
+        // Malayalam's weekdays end at Thursday: Friday would pass sixty.
+        let malayalam = sentence_of("ml");
+        assert!(
+            malayalam.ends_with(
+                " \u{d35}\u{d4d}\u{d2f}\u{d3e}\u{d34}\u{d3e}\u{d34}\u{d4d}\u{200c}\u{d1a}"
+            )
+        );
+        assert_eq!(malayalam.split(' ').count(), 6);
+        // Urdu's and Sindhi's letters stand after their names.
+        assert!(sentence_of("ur").starts_with("\u{627}\u{631}\u{62f}\u{648} \u{6d2} "));
+        assert!(
+            sentence_of("sd")
+                .starts_with("\u{633}\u{646}\u{68c}\u{64a} \u{633}\u{627}\u{644} \u{6fe} ")
+        );
+    }
+
+    /// Verifies: R9.7. Technique: partition -- a language of a catalogue
+    /// that ships and one of the web alone. Oracle: specification.
+    ///
+    /// The text the faces are held to is the catalogues' and every row of
+    /// [`SAMPLES`]: Thai, which no catalogue holds, by its name and
+    /// weekdays, under the language [`language_of`] names.
+    #[test]
+    fn the_faces_are_held_to_the_catalogues_and_the_web_s_languages() {
+        let texts = texts();
+        let thai = texts.get("th").expect("Thai's text");
+        assert!(thai.contains(&'\u{e44}') && thai.contains(&'\u{e2a}'));
+        assert!(texts.contains_key("bn-in") && texts.contains_key("zh-hk"));
+        assert!(
+            texts
+                .get("de")
+                .is_some_and(|german| german.contains(&'\u{fc}'))
+        );
+    }
+
+    /// Verifies: R9.7. Technique: partition -- a top bar whose clock
+    /// changed between the two pictures, and a window below it. Oracle:
+    /// specification.
+    ///
+    /// The header bar is clicked in the middle column, at the window's top
+    /// edge below the top bar and [`INTO_THE_HEADER`] lower, never at the
+    /// top bar's clock.
+    #[test]
+    fn a_window_is_given_the_keyboard_at_its_header_bar_below_the_top_bar() {
+        let (bar, desktop, window) = ([0, 0, 0], [35, 31, 50], [250, 250, 250]);
+        let picture = |clock: [u8; 3], top: Option<usize>| {
+            let (width, height) = (9, 60);
+            let mut pixels = vec![desktop; width * height];
+            for (place, pixel) in pixels.iter_mut().enumerate() {
+                let (x, y) = (place % width, place / width);
+                if y < 3 {
+                    *pixel = if x == 4 && y == 1 { clock } else { bar };
+                } else if top.is_some_and(|top| y >= top && (2..7).contains(&x)) {
+                    *pixel = window;
+                }
+            }
+            Picture {
+                width,
+                height,
+                pixels,
+            }
+        };
+        let before = picture([255, 255, 255], None);
+        let shown = picture([200, 200, 200], Some(12));
+        assert_eq!(header_of(&before, &shown), (4, 42));
+    }
+
+    /// Verifies: R9.7. Technique: partition -- the page's black band of
+    /// [`MARK`] rows below the black top bar is the page, the top bar
+    /// alone none, nor its last rows.
+    ///
+    /// The top bar is black on the desktop since 2026-12-30; a page a
+    /// program shows full screen without the keyboard lies beneath it
+    /// (R22.88), its band hidden.
+    #[test]
+    fn the_page_is_found_by_its_band_never_by_the_top_bar() {
+        let (width, height) = (12, 40);
+        let picture = |band: Option<usize>| {
+            let mut pixels = vec![[255, 255, 255]; width * height];
+            for (place, pixel) in pixels.iter_mut().enumerate() {
+                let y = place / width;
+                if y < 10 || band.is_some_and(|top| (top..top + MARK).contains(&y)) {
+                    *pixel = [0, 0, 0];
+                }
+            }
+            Picture {
+                width,
+                height,
+                pixels,
+            }
+        };
+        assert_eq!(page_in(&picture(None)), None);
+        assert_eq!(page_in(&picture(Some(15))), Some((0, 15, width)));
+        assert_eq!(page_in(&picture(Some(10))), None);
     }
 
     /// Verifies: R9.7. Technique: partition -- a line whose mark stands
