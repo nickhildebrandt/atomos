@@ -92,7 +92,7 @@ fn told_across_a_stop(
     let listener = UnixListener::bind(&socket).expect("a socket of the test's own");
     let (go, going) = mpsc::channel::<()>();
     let serving = std::thread::spawn(move || {
-        let (mut stream, _) = UnixListener::accept(&listener).expect("the client's connection");
+        let (mut stream, _) = listener.accept().expect("the client's connection");
         if deaf {
             going.recv().expect("let go");
         }

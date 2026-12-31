@@ -205,7 +205,7 @@ fn served(
         .insert_source(
             Generic::<_, std::io::Error>::new(socket),
             move |_, session: &mut Session<Headless>| {
-                if let Ok((stream, _)) = UnixListener::accept(&accepting) {
+                if let Ok((stream, _)) = accepting.accept() {
                     session
                         .insert_shell_client(stream, HandedRole::Greeter, None)
                         .map_err(std::io::Error::other)?;
@@ -239,7 +239,7 @@ fn served(
                         );
                     }
                     session.set_kiosk(Kiosk::default(), now);
-                    *Mutex::lock(&lighting).unwrap_or_else(PoisonError::into_inner) = true;
+                    *lighting.lock().unwrap_or_else(PoisonError::into_inner) = true;
                 }
                 Received::Closed => session.ask_to_stop("the test"),
             }
@@ -249,9 +249,9 @@ fn served(
         session::turn(&mut event_loop, &mut session, Timeout::Answer.duration())
             .unwrap_or_else(|error| failed(&error));
         followed(timeline, start, &timeline_entry(&session));
-        let lit = *Mutex::lock(&lit).unwrap_or_else(PoisonError::into_inner);
+        let lit = *lit.lock().unwrap_or_else(PoisonError::into_inner);
         let now_found = {
-            let mut found = Mutex::lock(found).unwrap_or_else(PoisonError::into_inner);
+            let mut found = found.lock().unwrap_or_else(PoisonError::into_inner);
             let before = *found;
             for window in session.desktop().windows() {
                 found.shown |= window.location.is_some() && !window.is_withheld();

@@ -1144,7 +1144,7 @@ fn heights_of_next_menu(sidebar: &Sidebar) -> Rc<Cell<Heights>> {
 fn menu_built_before_shown() {
     let (window, sidebar, model) = with_menu();
     let more = gio::Menu::new();
-    gio::Menu::append(&more, Some("_Rename"), Some("app.rename"));
+    more.append(Some("_Rename"), Some("app.rename"));
     model.append_section(None, &more);
     picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
     let heights = heights_of_next_menu(&sidebar);

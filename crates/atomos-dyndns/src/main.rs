@@ -1052,17 +1052,16 @@ mod tests {
                     ),
                     "the keeper asked no more"
                 );
-                let (stream, _) = std::net::TcpListener::accept(&listener)
+                let (stream, _) = listener
+                    .accept()
                     .unwrap_or_else(|error| panic!("accepting: {}", atomos_error::said(&error)));
                 stream.set_nonblocking(false).expect("blocking");
-                let mut stream = atomos_cryptography::tls::Server::accept(
-                    &server,
-                    atomos_cryptography::tls::Uninterrupted::new(
+                let mut stream = server
+                    .accept(atomos_cryptography::tls::Uninterrupted::new(
                         stream,
                         atomos_testkit::timeout::Timeout::Answer.duration(),
-                    ),
-                )
-                .expect("the client's TLS");
+                    ))
+                    .expect("the client's TLS");
                 let asked = atomos_dns::tcp::read(&mut stream)
                     .expect("a message")
                     .expect("one before the end");

@@ -729,7 +729,7 @@ fn relaying(
     let heard = Arc::clone(heard);
     let accepted = Arc::clone(accepted);
     let relay = std::thread::spawn(move || {
-        let Ok((mut from_page, _)) = UnixListener::accept(&listener) else {
+        let Ok((mut from_page, _)) = listener.accept() else {
             return;
         };
         let mut to_server = UnixStream::connect(&socket)
@@ -739,14 +739,14 @@ fn relaying(
                 .try_clone()
                 .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
         };
-        *Mutex::lock(&accepted).unwrap_or_else(PoisonError::into_inner) = Some(cloned(&from_page));
+        *accepted.lock().unwrap_or_else(PoisonError::into_inner) = Some(cloned(&from_page));
         let to_page = Arc::new(Mutex::new(cloned(&from_page)));
         let back = {
             let to_page = Arc::clone(&to_page);
             let mut from_server = cloned(&to_server);
             std::thread::spawn(move || {
                 while let Some(frame) = framed(&mut from_server) {
-                    let mut page = Mutex::lock(&to_page).unwrap_or_else(PoisonError::into_inner);
+                    let mut page = to_page.lock().unwrap_or_else(PoisonError::into_inner);
                     if page.write_all(&frame).is_err() {
                         return;
                     }
@@ -775,8 +775,9 @@ fn relaying(
             };
             // Heard and answered under the page's lock, so that nothing the
             // daemon says comes between; the page's waits told of it.
-            let mut page = Mutex::lock(&to_page).unwrap_or_else(PoisonError::into_inner);
-            Mutex::lock(&heard)
+            let mut page = to_page.lock().unwrap_or_else(PoisonError::into_inner);
+            heard
+                .lock()
                 .unwrap_or_else(PoisonError::into_inner)
                 .push(what);
             let written = answers.iter().all(|answer| page.write_all(answer).is_ok());

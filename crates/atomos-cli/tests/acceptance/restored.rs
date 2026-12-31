@@ -1133,8 +1133,9 @@ impl Site {
             "for boot in -1 0; do journalctl -b $boot -q --no-pager -o short-monotonic {units} \
              2>/dev/null; done"
         ));
-        let mut evidence = std::fs::OpenOptions::append(&mut std::fs::OpenOptions::new(), true)
+        let mut evidence = std::fs::OpenOptions::new()
             .create(true)
+            .append(true)
             .open(self.files.run.join("evidence.txt"))
             .expect("the evidence, writable");
         writeln!(

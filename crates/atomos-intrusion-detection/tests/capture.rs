@@ -311,7 +311,7 @@ fn engine_with(
         command.env(name, value);
     }
     let child = command.spawn().expect("the engine started");
-    let (stream, _) = UnixListener::accept(&listener).expect("its connection");
+    let (stream, _) = listener.accept().expect("its connection");
     let connection = Connection::new(stream, 1 << 20, Descriptors::Taken);
     (directory, connection, child)
 }

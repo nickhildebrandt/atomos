@@ -10,20 +10,15 @@
 //! `libc::system` as well; and the lift of `disallowed_types` a template's
 //! widget's module carries for its stacks, which gtk4-macros'
 //! `CompositeTemplate` names again in an impl beside the struct, would let
-//! it name `glib::SendWeakRef`. So inside every lift -- what an attribute
-//! that names the lint (`expect` or `allow`, under a `cfg_attr` too) stands
-//! on, as Clippy reads it: an item (a function, an impl's or a trait's, a
-//! module, a whole file), a statement, an expression, an arm or a field's
-//! value; or the innermost of these that holds a macro whose tokens name
-//! the lint --, each path that names a function of a
+//! it name `glib::SendWeakRef`. So inside every item that lifts the lint -- a
+//! function, an impl's or a trait's, a module, a whole file -- by an
+//! attribute that names it (`expect` or `allow`, under a `cfg_attr` too),
+//! on the item or on a statement, an expression or an arm it holds, or by a
+//! macro's tokens that name it, each path that names a function of a
 //! `method` row of the table -- or, under a lift of `disallowed_types`, a
 //! type of a `type` row -- must be one the row grants the file; every
-//! other one is found where it is named. A name beside a lift is Clippy's
-//! to refuse. A macro of the file's own that a
-//! lift invokes is read as part of it, wherever it is defined, and what an
-//! invocation hands a macro of the file's own that writes a lift is read
-//! as inside that lift -- an invocation inside another macro's tokens
-//! (`cfg_if!`'s, `assert!`'s) alike. A lift over a
+//! other one is found where it is named. A macro of the file's own that the
+//! item invokes is read as part of it, wherever it is defined. A lift over a
 //! module whose code is another file's -- `mod shell;` under a lift, or in
 //! a file that lifts the lint for all it holds -- is found: that file is
 //! read with no lift, so the lift is to stand in it. And the tester's
@@ -52,41 +47,29 @@
 //! alone that no `use` brings in names a local thing, and no row -- but in
 //! a file that globs its parent module (`use super::*`), whose imports are
 //! another file's, where a word alone that is a function's or a type's of
-//! a row is read as that function or type. A macro's tokens are read for paths alike;
-//! a name a method is called by, `.clone()`, is no path. Only the last
-//! words of a path are kept, as many as a row's path can have, so that no
-//! spelling makes the work grow with a path's length.
+//! a row is read as that function or type. A macro's tokens are read for paths alike; a name a
+//! method is called by, `.clone()`, is no path. Only the last words of a
+//! path are kept, as many as a row's path can have, so that no spelling
+//! makes the work grow with a path's length.
 //!
-//! A method called on a value, whose type Clippy resolves and a syntax
-//! tree does not, is judged by its name, in a macro's tokens alike: under
-//! a lift of `disallowed_methods`, a call `.accept()` whose name is the
-//! last word of a type's or a trait's function of a `method` row -- a
-//! module's function is called by its path alone, and a function of a
-//! crate of the workspace with no receiver, or one of a crate the file's
-//! crate does not hold, by no value ([`super::called`]) -- is found where no
-//! row of that name grants the file, and where some do and others do not
-//! (`accept` of `UnixListener`, granted, and of `TcpListener`, not) until
-//! it is written by its path, `UnixListener::accept(&listener)`, which is
-//! read as every path is; where every row of its name grants the file,
-//! the lift covers the call whichever function it is. A value of a type
-//! of no row's whose method shares a row's name is written by its path
-//! too, which names no row.
-//!
-//! What it cannot see, said: a function a crate of the workspace exports
-//! again under a path of its own, which the row's path does not end with,
-//! a type a crate exports again elsewhere than at its root, a crate a
-//! member's own manifest renames -- the root's `[workspace.dependencies]`
-//! alone is read -- and a macro of another file's.
+//! What it cannot see, said: a method called on a value, whose type Clippy
+//! resolves and a syntax tree does not -- no row of a way to start a
+//! program is one; the build sandbox's ways in (`Installation::installed`,
+//! a recipe's `build`) are, so a module's code lifts each
+//! on the one statement that calls it, which review reads whole -- a
+//! function a crate of the workspace exports again under a path of its
+//! own, which the row's path does not end with, a type a crate exports
+//! again elsewhere than at its root, a crate a member's own manifest
+//! renames -- the root's `[workspace.dependencies]` alone is read -- and a
+//! macro of another file's.
 
-use std::cell::OnceCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::ops::Range;
 
-use proc_macro2::{Delimiter, Ident, Span, TokenStream, TokenTree};
+use proc_macro2::{Ident, Span, TokenStream, TokenTree};
 use syn::ext::IdentExt as _;
 use syn::visit::{self, Visit};
 
-use super::called::Callable;
 use super::{ID, Kind, Row, TABLE, Table};
 use crate::Finding;
 use crate::syntax::{self, is_punct_of, place};
@@ -144,15 +127,13 @@ pub(super) struct Covered {
 /// What the lifts of `kind`'s lint -- `clippy::disallowed_methods` or
 /// `clippy::disallowed_types` -- cover in the file at `path`, `bytes`, read
 /// against the rows of `kind` of `table`, each row's crate read under the
-/// names `renames` gives it too, and a method called on a value against
-/// the rows `callable` says it may be.
+/// names `renames` gives it too.
 pub(super) fn covered(
     path: &str,
     bytes: &[u8],
     table: &Table,
     kind: Kind,
     renames: &Renames,
-    callable: &Callable,
 ) -> Covered {
     // A kind without a lint of Clippy's lifts nothing: no attribute names
     // the empty word.
@@ -177,7 +158,6 @@ pub(super) fn covered(
     paths.visit_file(&file);
     let rows = spelled(table, kind, renames);
     let by_line: BTreeMap<usize, &Row> = rows.iter().map(|(_, row)| (row.line, *row)).collect();
-    let calls = Calls::new(table, kind, callable, path, lint_name);
     let own = crate_of(path);
     let started = paths.started(&imports);
     let mut findings = Vec::new();
@@ -202,13 +182,14 @@ pub(super) fn covered(
         let words = match name {
             Name::Path(words) => words,
             Name::Module(module) => {
-                found(*span, over_module(lint_name, module));
-                continue;
-            }
-            Name::Called(method) => {
-                if let Some(message) = calls.judged(method) {
-                    found(*span, message);
-                }
+                found(
+                    *span,
+                    format!(
+                        "lifts clippy::{lint_name} over the module {module}, whose code is another \
+                         file's, read with no lift: lift it in that file, in the item that \
+                         names what the file is granted"
+                    ),
+                );
                 continue;
             }
             Name::Invoked(_) => continue,
@@ -268,117 +249,6 @@ fn refused(kind: Kind) -> &'static str {
     } else {
         "functions"
     }
-}
-
-/// What a lift that holds a module whose code is another file's is told.
-fn over_module(lint_name: &str, module: &str) -> String {
-    format!(
-        "lifts clippy::{lint_name} over the module {module}, whose code is another file's, read \
-         with no lift: lift it in that file, in the item that names what the file is granted"
-    )
-}
-
-/// The methods a file's lifts call on a value, judged by their names.
-struct Calls<'t> {
-    /// The rows a method called on a value may be, by their function's
-    /// name: each type's or trait's function of a `method` row -- a
-    /// module's is called by its path alone -- and none under a lift of
-    /// types.
-    methods: BTreeMap<&'t str, Vec<&'t Row>>,
-    /// Which of them a value of the file's crate can reach.
-    callable: &'t Callable,
-    /// The file's path.
-    path: &'t str,
-    /// The lint its lifts lift.
-    lint_name: &'static str,
-    /// The packages the file's crate holds, read once, where a call asks.
-    beneath: OnceCell<Option<BTreeSet<String>>>,
-}
-
-impl<'t> Calls<'t> {
-    /// The methods the lifts of `kind`'s lint, `lint_name`, call in the
-    /// file at `path`, to be judged against `table` as `callable` says.
-    fn new(
-        table: &'t Table,
-        kind: Kind,
-        callable: &'t Callable,
-        path: &'t str,
-        lint_name: &'static str,
-    ) -> Self {
-        let mut methods: BTreeMap<&str, Vec<&Row>> = BTreeMap::new();
-        for row in table
-            .rows
-            .iter()
-            .filter(|row| kind == Kind::Method && row.kind == kind && !row.is_free())
-        {
-            methods.entry(row.function()).or_default().push(row);
-        }
-        Self {
-            methods,
-            callable,
-            path,
-            lint_name,
-            beneath: OnceCell::new(),
-        }
-    }
-
-    /// What a lift is told of the method it calls on a value by `method`:
-    /// nothing where no function of that name it may be is refused it.
-    fn judged(&self, method: &str) -> Option<String> {
-        let named = self.methods.get(method)?;
-        let beneath = self
-            .beneath
-            .get_or_init(|| self.callable.beneath(self.path));
-        let reached: Vec<&Row> = named
-            .iter()
-            .copied()
-            .filter(|row| self.callable.may_be(row, beneath.as_ref()))
-            .collect();
-        call_judged(method, &reached, self.path, self.lint_name)
-    }
-}
-
-/// What a lift of `lint_name` in the file at `path` is told of a method
-/// it calls on a value by `method`, `rows` the functions of that name it
-/// may be: nothing where each grants the file -- or there is none --, and
-/// else that the lift covers more than the file is granted, or that the
-/// call is to be written by the path of what it is granted.
-fn call_judged(method: &str, rows: &[&Row], path: &str, lint_name: &str) -> Option<String> {
-    let (granted, refused): (Vec<&Row>, Vec<&Row>) = rows
-        .iter()
-        .partition(|row| row.owners.iter().any(|owner| owner == path));
-    if refused.is_empty() {
-        return None;
-    }
-    let listed = |rows: &[&Row]| {
-        rows.iter()
-            .map(|row| row.item.as_str())
-            .collect::<Vec<_>>()
-            .join(", ")
-    };
-    Some(if granted.is_empty() {
-        format!(
-            "calls .{method}() on a value where it lifts clippy::{lint_name}, and {TABLE} grants \
-             this file none of the functions of that name, {}: a lift covers the functions its \
-             file is granted, and no other; a method of another type is called by that type's \
-             path",
-            listed(&refused)
-        )
-    } else {
-        let by_path: Vec<String> = granted
-            .iter()
-            .map(|row| format!("{}::{}(...)", row.holder(), row.function()))
-            .collect();
-        format!(
-            "calls .{method}() on a value where it lifts clippy::{lint_name}, and of the \
-             functions of that name {TABLE} grants this file {}, not {}: write the call by the \
-             path of what the file is granted, {}, so that the lift covers that alone -- or, a \
-             method of another type, by that type's path",
-            listed(&granted),
-            listed(&refused),
-            by_path.join(" or ")
-        )
-    })
 }
 
 /// The rows of `kind` of `table`, each as its path's words -- a type's
@@ -678,11 +548,9 @@ enum Name {
     Module(String),
     /// A macro invoked, by its last word.
     Invoked(String),
-    /// A method called on a value, by its name: `.accept()`.
-    Called(String),
 }
 
-/// What a file names, each with its place and whether a scope that holds
+/// What a file names, each with its place and whether an item that holds
 /// it lifts the lint, the file's own macros, and the machine's calls.
 #[derive(Debug, Default)]
 struct Paths {
@@ -691,11 +559,10 @@ struct Paths {
     lint: &'static str,
     /// Each name, with the place of its first word.
     named: Vec<(Name, Span)>,
-    /// Whether each scope open -- the file, then each item, statement,
-    /// expression, arm or field's value inside the last -- lifts the lint
-    /// by an attribute or a macro's tokens of its own.
+    /// Whether each item open -- the file, then each item inside the last
+    /// -- lifts the lint by an attribute or a macro's tokens of its own.
     open: Vec<bool>,
-    /// The names inside a scope that lifts the lint, by their places in
+    /// The names inside an item that lifts the lint, by their places in
     /// `named`.
     inside: Vec<Range<usize>>,
     /// Each macro the file defines by `macro_rules!`, with the names its
@@ -706,27 +573,14 @@ struct Paths {
     /// Each call of a path with a path as its first argument: the place of
     /// the function's first word, and the argument's words.
     calls: Vec<((usize, usize), Words)>,
-    /// Each macro invoked, by its last word, with the names the tokens it
-    /// is handed hold.
-    handed: Vec<(String, Range<usize>)>,
-    /// The file's own macros whose definitions write a lift: what an
-    /// invocation hands one may stand inside it.
-    lifting: BTreeSet<String>,
 }
 
 impl Paths {
-    /// What is inside a scope that lifts the lint, each once: a scope's
-    /// own, a macro's of the file's own that one invokes, and what an
-    /// invocation hands a macro of the file's own that writes a lift.
+    /// What is inside an item that lifts the lint, each once: an item's
+    /// own, and a macro's of the file's own that one invokes.
     fn lifted(&self) -> impl Iterator<Item = &(Name, Span)> {
         let mut lifted = vec![false; self.named.len()];
         let mut ranges: Vec<Range<usize>> = self.inside.clone();
-        ranges.extend(
-            self.handed
-                .iter()
-                .filter(|(name, _)| self.lifting.contains(name))
-                .map(|(_, range)| range.clone()),
-        );
         let mut read: BTreeSet<&str> = BTreeSet::new();
         while let Some(range) = ranges.pop() {
             let (start, length) = (range.start, range.len());
@@ -765,12 +619,9 @@ impl Paths {
             .collect()
     }
 
-    /// A scope a lift can stand on -- an item, a statement, an
-    /// expression, an arm or a field's value, which is what Clippy's lift
-    /// by an attribute on it covers --, `visit` reading what it holds: the
-    /// names within it are inside a lift where it lifts the lint. Its
-    /// range in `named`.
-    fn scope(&mut self, visit: impl FnOnce(&mut Self)) -> Range<usize> {
+    /// An item, `visit` reading what it holds: the names within it are
+    /// inside a lift where it lifts the lint. Its range in `named`.
+    fn item(&mut self, visit: impl FnOnce(&mut Self)) -> Range<usize> {
         let start = self.named.len();
         self.open.push(false);
         visit(self);
@@ -781,9 +632,9 @@ impl Paths {
         range
     }
 
-    /// The innermost scope open lifts the lint.
+    /// The item open lifts the lint.
     fn lift(&mut self) {
-        // The file is open while it is read: there is always a scope.
+        // The file is open while it is read: there is always an item.
         self.open
             .last_mut()
             .into_iter()
@@ -831,34 +682,17 @@ impl Paths {
         }
     }
 
-    /// The paths among a macro's `tokens` -- words joined by `::` -- and
-    /// the methods called on a value: a name after a `.` that is no
-    /// range's `..`, followed by its arguments or a turbofish. A field's
-    /// name after a `.` is neither. A macro invoked among them,
-    /// `lifted!(...)`, is invoked as one syn reads, with the tokens it is
-    /// handed.
+    /// The paths among a macro's `tokens`: words joined by `::`, but a
+    /// name a method or a field is called by, after a `.`.
     fn tokens(&mut self, tokens: TokenStream) {
         let trees: Vec<TokenTree> = tokens.into_iter().collect();
         let mut index = 0;
         while index < trees.len() {
             match &trees[index] {
                 TokenTree::Group(group) => self.tokens(group.stream()),
-                TokenTree::Ident(name)
-                    if index > 0
-                        && is_punct_of(trees.get(index - 1), '.')
-                        && !(index > 1 && is_punct_of(trees.get(index - 2), '.')) =>
+                TokenTree::Ident(first)
+                    if !(index > 0 && is_punct_of(trees.get(index - 1), '.')) =>
                 {
-                    let called = match trees.get(index + 1) {
-                        Some(TokenTree::Group(arguments)) => {
-                            arguments.delimiter() == Delimiter::Parenthesis
-                        }
-                        next => is_punct_of(next, ':'),
-                    };
-                    if called {
-                        self.named.push((Name::Called(word(name)), name.span()));
-                    }
-                }
-                TokenTree::Ident(first) => {
                     let mut words = vec![first.clone()];
                     while is_punct_of(trees.get(index + 1), ':')
                         && is_punct_of(trees.get(index + 2), ':')
@@ -867,22 +701,7 @@ impl Paths {
                         words.push(next.clone());
                         index += 3;
                     }
-                    // `lifted!(...)` inside another macro's tokens is a
-                    // macro invoked, read as `visit_macro` reads one.
-                    if is_punct_of(trees.get(index + 1), '!')
-                        && let Some(TokenTree::Group(handed)) = trees.get(index + 2)
-                        && let Some(invoked) = words.last()
-                    {
-                        let start = self.named.len();
-                        self.named
-                            .push((Name::Invoked(word(invoked)), invoked.span()));
-                        self.path(&words);
-                        self.tokens(handed.stream());
-                        self.handed.push((word(invoked), start..self.named.len()));
-                        index += 2;
-                    } else {
-                        self.path(&words);
-                    }
+                    self.path(&words);
                 }
                 _ => {}
             }
@@ -893,11 +712,11 @@ impl Paths {
 
 impl<'ast> Visit<'ast> for Paths {
     fn visit_file(&mut self, file: &'ast syn::File) {
-        self.scope(|paths| visit::visit_file(paths, file));
+        self.item(|paths| visit::visit_file(paths, file));
     }
 
     fn visit_item(&mut self, item: &'ast syn::Item) {
-        let range = self.scope(|paths| {
+        let range = self.item(|paths| {
             if let syn::Item::Mod(module) = item
                 && module.content.is_none()
             {
@@ -910,9 +729,6 @@ impl<'ast> Visit<'ast> for Paths {
         if let syn::Item::Macro(definition) = item
             && let Some(name) = &definition.ident
         {
-            if self.inside.last() == Some(&range) {
-                self.lifting.insert(word(name));
-            }
             self.macros.entry(word(name)).or_default().push(range);
         }
     }
@@ -924,36 +740,14 @@ impl<'ast> Visit<'ast> for Paths {
     }
 
     fn visit_impl_item(&mut self, item: &'ast syn::ImplItem) {
-        self.scope(|paths| visit::visit_impl_item(paths, item));
+        self.item(|paths| visit::visit_impl_item(paths, item));
     }
 
     fn visit_trait_item(&mut self, item: &'ast syn::TraitItem) {
-        self.scope(|paths| visit::visit_trait_item(paths, item));
+        self.item(|paths| visit::visit_trait_item(paths, item));
     }
 
-    // A lift on a statement, an expression, an arm or a field's value
-    // covers that alone, as Clippy reads it: a name beside it is Clippy's.
-    fn visit_local(&mut self, local: &'ast syn::Local) {
-        self.scope(|paths| visit::visit_local(paths, local));
-    }
-
-    fn visit_stmt_macro(&mut self, statement: &'ast syn::StmtMacro) {
-        self.scope(|paths| visit::visit_stmt_macro(paths, statement));
-    }
-
-    fn visit_expr(&mut self, expression: &'ast syn::Expr) {
-        self.scope(|paths| visit::visit_expr(paths, expression));
-    }
-
-    fn visit_arm(&mut self, arm: &'ast syn::Arm) {
-        self.scope(|paths| visit::visit_arm(paths, arm));
-    }
-
-    fn visit_field_value(&mut self, field: &'ast syn::FieldValue) {
-        self.scope(|paths| visit::visit_field_value(paths, field));
-    }
-
-    // An attribute lifts the lint for the scope it stands on, and names
+    // An attribute lifts the lint for the item that holds it, and names
     // nothing the code calls.
     fn visit_attribute(&mut self, attribute: &'ast syn::Attribute) {
         if lifts(attribute, self.lint) {
@@ -989,26 +783,19 @@ impl<'ast> Visit<'ast> for Paths {
     }
 
     // A lift a macro's tokens write stands on what the macro expands to,
-    // which no syntax tree holds: the scope that holds the macro lifts it.
+    // which no syntax tree holds: the item that holds the macro lifts it.
     fn visit_macro(&mut self, mac: &'ast syn::Macro) {
         if holds(mac.tokens.clone(), self.lint) {
             self.lift();
         }
-        let invoked = mac.path.segments.last().map(|last| &last.ident);
-        let start = self.named.len();
-        self.named
-            .extend(invoked.map(|name| (Name::Invoked(word(name)), name.span())));
+        self.named.extend(
+            mac.path
+                .segments
+                .last()
+                .map(|last| (Name::Invoked(word(&last.ident)), last.ident.span())),
+        );
         self.visit_path(&mac.path);
         self.tokens(mac.tokens.clone());
-        self.handed
-            .extend(invoked.map(|name| (word(name), start..self.named.len())));
-    }
-
-    // `listener.accept()`: a method called on a value, by its name.
-    fn visit_expr_method_call(&mut self, call: &'ast syn::ExprMethodCall) {
-        self.named
-            .push((Name::Called(word(&call.method)), call.method.span()));
-        visit::visit_expr_method_call(self, call);
     }
 
     fn visit_expr_call(&mut self, call: &'ast syn::ExprCall) {
@@ -1037,188 +824,8 @@ mod tests {
 
     use atomos_testkit::timeout::Timeout;
 
-    use super::{Callable, Renames, covered};
-    use crate::Tree;
-    use crate::owners::called::LOCK;
+    use super::{Renames, covered};
     use crate::owners::{Kind, read};
-
-    /// The accept core's file, granted `UnixListener::accept` alone.
-    const ACCEPTING: &str = "crates/atomos-serving/src/accepting.rs";
-
-    /// A file granted both listeners' `accept`.
-    const BOTH: &str = "crates/atomos-alpha/src/both.rs";
-
-    /// The listeners' rows: `accept` of a Unix listener granted to
-    /// [`ACCEPTING`] and [`BOTH`], of a TCP listener to [`BOTH`] alone,
-    /// either's `incoming` to none; and a module's function.
-    const LISTENERS: &str = "method\tstd::os::unix::net::UnixListener::accept\tcrates/atomos-serving/src/accepting.rs,crates/atomos-alpha/src/both.rs\teverywhere\tone paused accept\nmethod\tstd::net::TcpListener::accept\tcrates/atomos-alpha/src/both.rs\teverywhere\tone paused accept\nmethod\tstd::os::unix::net::UnixListener::incoming\t-\teverywhere\tone paused accept\nmethod\tstd::net::TcpListener::incoming\t-\teverywhere\tone paused accept\nmethod\tlibc::system\t-\twhere-depended\ta shell\n";
-
-    /// What a lift of `kind`'s lint in the file at `path`, `text`, is told
-    /// under [`LISTENERS`]' rows: each finding as `line:column: message`.
-    fn told(path: &str, text: &str, kind: Kind) -> Vec<String> {
-        let (table, unread) = read(LISTENERS);
-        assert_eq!(unread, []);
-        covered(
-            path,
-            text.as_bytes(),
-            &table,
-            kind,
-            &Renames::new(),
-            &Callable::default(),
-        )
-        .findings
-        .into_iter()
-        .map(|finding| format!("{}:{}: {}", finding.line, finding.column, finding.message))
-        .collect()
-    }
-
-    /// The places, `line:column`, of what [`told`] says under a lift of
-    /// `clippy::disallowed_methods` whose message begins with `start`.
-    fn places(path: &str, text: &str, start: &str) -> Vec<String> {
-        told(path, text, Kind::Method)
-            .into_iter()
-            .filter_map(|said| {
-                let (place, message) = said.split_once(": ")?;
-                message.starts_with(start).then(|| place.to_owned())
-            })
-            .collect()
-    }
-
-    /// Verifies: REQ-CI-59. Technique: partition. Oracle: specification.
-    /// The accept core's own form: a method called on a value inside a lift
-    /// of `clippy::disallowed_methods`, whose type Clippy resolves and a
-    /// syntax tree does not, is judged by its name. `incoming`, whose rows
-    /// grant the file none, is found; `accept`, granted of a Unix listener
-    /// and not of a TCP one, is found until it is written by its path, which
-    /// then names the granted row; each message names the rows and the way
-    /// out. A lift on a `let` alone, the core's form on a TCP listener,
-    /// judges the call it stands on and none beside it.
-    #[test]
-    fn a_method_a_lift_calls_on_a_value_is_judged_by_the_rows_of_its_name() {
-        let file = "use std::net::TcpListener;\nuse std::os::unix::net::UnixListener;\n#[expect(clippy::disallowed_methods, reason = \"x\")]\nfn serve(unix: &UnixListener, listener: &TcpListener) {\n    let _ = UnixListener::accept(unix);\n    for _ in listener.incoming() {}\n    let _ = listener.accept();\n}\n";
-        assert_eq!(
-            told(ACCEPTING, file, Kind::Method),
-            [
-                "6:23: calls .incoming() on a value where it lifts clippy::disallowed_methods, \
-                 and ci/owners.tsv grants this file none of the functions of that name, \
-                 std::os::unix::net::UnixListener::incoming, std::net::TcpListener::incoming: a \
-                 lift covers the functions its file is granted, and no other; a method of another \
-                 type is called by that type's path",
-                "7:22: calls .accept() on a value where it lifts clippy::disallowed_methods, and \
-                 of the functions of that name ci/owners.tsv grants this file \
-                 std::os::unix::net::UnixListener::accept, not std::net::TcpListener::accept: \
-                 write the call by the path of what the file is granted, \
-                 UnixListener::accept(...), so that the lift covers that alone -- or, a method \
-                 of another type, by that type's path",
-            ]
-        );
-        // Written by its path, the call is the granted function's, and the
-        // TCP listener's by its path is found as a path is.
-        let by_path = "use std::net::TcpListener;\nuse std::os::unix::net::UnixListener;\n#[expect(clippy::disallowed_methods, reason = \"x\")]\nfn serve(unix: &UnixListener, listener: &TcpListener) {\n    let _ = UnixListener::accept(unix);\n    let _ = TcpListener::accept(listener);\n}\n";
-        assert_eq!(places(ACCEPTING, by_path, "calls"), Vec::<String>::new());
-        assert_eq!(places(ACCEPTING, by_path, "names"), ["6:13"]);
-        // In a closure, on a chained call and in a macro's tokens alike.
-        let around = "use std::net::TcpListener;\n#[expect(clippy::disallowed_methods, reason = \"x\")]\nfn serve(listener: &TcpListener) {\n    let _ = || listener.accept();\n    let _ = listener.try_clone().map(|l| l.accept());\n    assert!(listener.accept().is_ok());\n}\n";
-        assert_eq!(
-            places(ACCEPTING, around, "calls .accept()"),
-            ["4:25", "5:44", "6:22"]
-        );
-        // The accept core's form on a TCP listener: a lift on the `let`
-        // alone judges its call; a call beside it is Clippy's.
-        let statement = "fn incoming(\n    listener: &std::net::TcpListener,\n) -> impl Iterator<Item = Result<std::net::TcpStream, io::Error>> + '_ {\n    let _ = listener.incoming();\n    #[expect(\n        clippy::disallowed_methods,\n        reason = \"atomos-serving's one paused accept (decision 0381)\"\n    )]\n    let connections = listener.incoming();\n    let _ = listener.incoming();\n    connections\n}\n";
-        assert_eq!(places(ACCEPTING, statement, "calls .incoming()"), ["9:32"]);
-        assert_eq!(places(ACCEPTING, statement, ""), ["9:32"]);
-        // Under a lift of types, a method called is no type's.
-        let types = file.replace("disallowed_methods", "disallowed_types");
-        assert_eq!(told(ACCEPTING, &types, Kind::Type), Vec::<String>::new());
-    }
-
-    /// Verifies: REQ-CI-59. Technique: partition. Oracle: specification.
-    /// A method of a name no row granting the file has is found wherever a
-    /// lift calls it -- in a closure, in a chain, in a macro's tokens, by a
-    /// turbofish, in a macro of the file's own the lift invokes, handed to
-    /// a macro of the file's own that writes a lift, either invoked inside
-    /// another macro's tokens too --; one every row of
-    /// its name grants, in each of those forms, a module's function's name,
-    /// a field's, a function called after a range's `..` and a call outside
-    /// every lift are not; a path after a range's `..` in a macro's tokens
-    /// is read as a path.
-    #[test]
-    fn a_method_called_on_a_value_is_found_wherever_a_lift_calls_it() {
-        let file = "macro_rules! taken {\n    ($listener:expr) => {\n        $listener.incoming().next()\n    };\n}\n#[expect(clippy::disallowed_methods, reason = \"x\")]\nfn f(listener: &std::net::TcpListener, state: &State) {\n    let _ = listener.accept();\n    let _ = listener.system();\n    let _ = state.incoming;\n    let take = |l: &std::net::TcpListener| l.incoming().count();\n    let _ = listener.try_clone().map(|l| l.incoming().next());\n    assert!(listener.incoming().next().is_some());\n    assert!(state.incoming[0] || state.incoming);\n    let _ = format!(\"{:?}\", listener.incoming::<()>());\n    let _ = vec![0..incoming(), 0..libc::system(p)];\n    let _ = (|| listener.accept(), listener.try_clone().map(|l| l.accept()));\n    assert!(listener.accept().is_ok());\n    let _ = taken!(listener);\n}\nfn g(listener: &std::net::TcpListener) {\n    let _ = listener.incoming();\n}\n";
-        assert_eq!(
-            places(BOTH, file, "calls .incoming()"),
-            ["3:19", "11:46", "12:44", "13:22", "15:38"]
-        );
-        assert_eq!(
-            places(BOTH, file, "calls"),
-            places(BOTH, file, "calls .incoming()")
-        );
-        assert_eq!(places(BOTH, file, "names"), ["16:36"]);
-        // What an invocation hands a macro of the file's own that writes a
-        // lift is inside the lift; beside it, Clippy's.
-        let handed = "macro_rules! lifted {\n    ($($handed:tt)*) => {\n        #[expect(clippy::disallowed_methods, reason = \"x\")]\n        { $($handed)* }\n    };\n}\nfn f(listener: &std::net::TcpListener) {\n    lifted!(listener.incoming());\n    let _ = listener.incoming();\n}\n";
-        assert_eq!(places(BOTH, handed, "calls"), ["8:22"]);
-        // Invoked inside another macro's tokens, outside every lift, the
-        // file's own macro that writes one is handed what it lifts alike.
-        let wrapped = "macro_rules! lifted {\n    ($n:ident = $e:expr) => {\n        #[expect(clippy::disallowed_methods, reason = \"x\")]\n        let $n = $e;\n    };\n}\nfn f(listener: &std::net::TcpListener) {\n    cfg_if::cfg_if! { if #[cfg(unix)] { lifted!(c = listener.incoming()); } }\n    let _ = listener.incoming();\n}\n";
-        assert_eq!(places(BOTH, wrapped, "calls"), ["8:62"]);
-        // And one a lift invokes inside another macro's tokens is read as
-        // part of the lift, as one invoked outside them is.
-        let inside = "macro_rules! taken {\n    ($l:expr) => {\n        $l.incoming().next()\n    };\n}\n#[expect(clippy::disallowed_methods, reason = \"x\")]\nfn f(listener: &std::net::TcpListener) {\n    assert!(taken!(listener).is_some());\n}\nfn g(listener: &std::net::TcpListener) {\n    let _ = taken!(listener);\n}\n";
-        assert_eq!(places(BOTH, inside, "calls"), ["3:12"]);
-    }
-
-    /// Verifies: REQ-CI-59. Technique: partition. Oracle: specification.
-    /// A function no value of the file's crate can reach is no method call's:
-    /// a parser of a crate of the workspace, which takes no receiver, is
-    /// found nowhere, and a `where-depended` row's of a crate the file's
-    /// crate's graph lacks is found only where the graph holds it; where
-    /// nothing is known of the tree, both are found.
-    #[test]
-    fn a_function_no_value_of_the_crate_reaches_is_no_method_call_s() {
-        let (table, unread) = read(
-            "method\tatomos_dbus::names::ErrorName::read\t-\twhere-depended\ta parser\nmethod\tgio::Menu::append\t-\twhere-depended\ta label\n",
-        );
-        assert_eq!(unread, []);
-        let mut tree = Tree::new();
-        tree.insert(
-            "crates/atomos-dbus/src/names.rs",
-            "pub struct ErrorName;\nimpl ErrorName {\n    pub fn read(text: &str) -> Self { todo!() }\n}\n"
-                .as_bytes(),
-        );
-        tree.insert(
-            LOCK,
-            "version = 4\n\n[[package]]\nname = \"atomos-alpha\"\nversion = \"0.1.0\"\ndependencies = [\"atomos-dbus\"]\n\n[[package]]\nname = \"atomos-beta\"\nversion = \"0.1.0\"\ndependencies = [\"atomos-dbus\", \"gio\"]\n\n[[package]]\nname = \"atomos-dbus\"\nversion = \"0.1.0\"\n\n[[package]]\nname = \"gio\"\nversion = \"0.20.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\n"
-                .as_bytes(),
-        );
-        let file = "#[expect(clippy::disallowed_methods, reason = \"x\")]\nfn f(menu: &Menu, bytes: &mut &[u8]) {\n    let _ = bytes.read(&mut []);\n    menu.append(None, None);\n}\n";
-        let found = |path: &str, callable: &Callable| {
-            covered(
-                path,
-                file.as_bytes(),
-                &table,
-                Kind::Method,
-                &Renames::new(),
-                callable,
-            )
-            .findings
-            .into_iter()
-            .map(|finding| format!("{}:{}", finding.line, finding.column))
-            .collect::<Vec<_>>()
-        };
-        let known = Callable::of(&tree, &table);
-        assert_eq!(
-            found("crates/atomos-alpha/src/lib.rs", &known),
-            Vec::<String>::new()
-        );
-        assert_eq!(found("crates/atomos-beta/src/lib.rs", &known), ["4:10"]);
-        let unknown = Callable::default();
-        assert_eq!(
-            found("crates/atomos-alpha/src/lib.rs", &unknown),
-            ["3:19", "4:10"]
-        );
-    }
 
     /// Verifies: REQ-CI-59. Technique: stress. Oracle: specification.
     /// The work is bounded by the rows' few words, not by a file's imports:
@@ -1252,7 +859,6 @@ mod tests {
             &table,
             Kind::Method,
             &Renames::new(),
-            &Callable::default(),
         )
         .findings;
         let took = started.elapsed();
@@ -1293,7 +899,6 @@ mod tests {
             &table,
             Kind::Type,
             &renames,
-            &Callable::default(),
         )
         .findings;
         let took = started.elapsed();

@@ -242,7 +242,7 @@ impl Listener for UnixListener {
         reason = "atomos-serving's one paused accept (decision 0381)"
     )]
     fn accept_stream(&self) -> Result<Option<UnixStream>, io::Error> {
-        match UnixListener::accept(self) {
+        match self.accept() {
             Ok((stream, _address)) => Ok(Some(stream)),
             Err(error) if error.kind() == io::ErrorKind::WouldBlock => Ok(None),
             Err(error) => Err(error),

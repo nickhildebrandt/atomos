@@ -106,13 +106,12 @@ fn serve_saying(
     let (told, heard) = mpsc::channel();
     std::thread::spawn(move || {
         for answer in answers {
-            let Ok((connection, _)) = TcpListener::accept(&listener) else {
+            let Ok((connection, _)) = listener.accept() else {
                 return;
             };
-            let Ok(mut stream) = Server::accept(
-                &server,
-                Uninterrupted::new(connection, Timeout::Answer.duration()),
-            ) else {
+            let Ok(mut stream) =
+                server.accept(Uninterrupted::new(connection, Timeout::Answer.duration()))
+            else {
                 continue;
             };
             let request = read_request(&mut stream);

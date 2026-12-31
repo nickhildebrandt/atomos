@@ -134,7 +134,7 @@ fn provider(root: &Path) -> Arc<AtomicI64> {
     let value = Arc::new(AtomicI64::new(0));
     let set = Arc::clone(&value);
     std::thread::spawn(move || {
-        for stream in UnixListener::incoming(&listener).flatten() {
+        for stream in listener.incoming().flatten() {
             let mut output = stream.try_clone().expect("cloned");
             let count = set.load(Ordering::SeqCst);
             let _ = atomos_metrics::serving::serve(

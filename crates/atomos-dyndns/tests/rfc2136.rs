@@ -103,7 +103,8 @@ fn accepting() -> (u16, JoinHandle<TcpStream>) {
             atomos_testkit::peers::readable(&listener, Timeout::Answer),
             "nobody connected"
         );
-        let (stream, _) = TcpListener::accept(&listener)
+        let (stream, _) = listener
+            .accept()
             .unwrap_or_else(|error| panic!("accepting: {}", atomos_error::said(&error)));
         stream.set_nonblocking(false).expect("blocking");
         stream

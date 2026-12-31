@@ -504,7 +504,7 @@ mod tests {
                 while reader.read_line(&mut String::new()).expect("a header") > 2 {}
                 let path = line.split(' ').nth(1).unwrap_or("").to_owned();
                 let times = {
-                    let mut asked = Mutex::lock(&counting).unwrap_or_else(PoisonError::into_inner);
+                    let mut asked = counting.lock().unwrap_or_else(PoisonError::into_inner);
                     let times = asked.entry(path.clone()).or_default();
                     *times += 1;
                     *times

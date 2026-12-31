@@ -408,14 +408,14 @@ mod tests {
             reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
         )]
         fn build(&self, recipe: &Recipe<'_>, grant: &Grant) -> Result<Rootfs, Refusal> {
-            let mut ran = Mutex::lock(&self.ran).expect("nothing else holds it");
+            let mut ran = self.ran.lock().expect("nothing else holds it");
             ran.extend(
                 grant
                     .commands()
                     .iter()
                     .map(|command| (grant.holder(), command.clone())),
             );
-            let mut said = Mutex::lock(&self.variables).expect("nothing else holds it");
+            let mut said = self.variables.lock().expect("nothing else holds it");
             said.push(grant.variables().clone());
             Ok(Rootfs::seeded(recipe.root.entries().clone()).expect("a tree the image held"))
         }

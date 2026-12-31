@@ -495,13 +495,13 @@ fn called(written: &Path) {
     let held_offer: Arc<Mutex<[Option<String>; 2]>> = Arc::default();
     let shared = Arc::clone(&held_offer);
     std::thread::spawn(move || {
-        for stream in TcpListener::incoming(&listener).flatten() {
+        for stream in listener.incoming().flatten() {
             signalled(&stream, &shared);
         }
     });
     let profiles = tempfile::tempdir().expect("the browsers' profiles");
     for (name, picture) in CALLS {
-        *Mutex::lock(&held_offer).expect("the server's state") = [None, None];
+        *held_offer.lock().expect("the server's state") = [None, None];
         let capture = written.join(format!("{name}.pcap"));
         let browser = |role: &str| {
             let profile = profiles.path().join(format!("{name}-{role}"));

@@ -1206,7 +1206,7 @@ mod tests {
     fn kept_to(listener: &TcpListener, unasked: bool) -> (super::Connection, std::net::TcpStream) {
         let at = listener.local_addr().expect("its address");
         let stream = std::net::TcpStream::connect(at).expect("a connection");
-        let (mut server, _) = TcpListener::accept(listener).expect("accepted");
+        let (mut server, _) = listener.accept().expect("accepted");
         if unasked {
             std::io::Write::write_all(&mut server, b"x").expect("written");
             stream.peek(&mut [0_u8; 1]).expect("come");
@@ -1275,7 +1275,7 @@ mod tests {
         let server = std::thread::spawn(move || {
             let mut carried = Vec::new();
             for answers in [2, 1] {
-                let (client, _) = TcpListener::accept(&listener).expect("a connection");
+                let (client, _) = listener.accept().expect("a connection");
                 let mut client = crate::tests::served(client);
                 let mut heads = Vec::new();
                 for _ in 0..answers {
@@ -1310,7 +1310,7 @@ mod tests {
         let port = listener.local_addr().expect("its address").port();
         let (asked, heard) = std::sync::mpsc::channel::<()>();
         let server = std::thread::spawn(move || {
-            let (client, _) = TcpListener::accept(&listener).expect("a connection");
+            let (client, _) = listener.accept().expect("a connection");
             let mut client = crate::tests::served(client);
             head_of(&mut client);
             std::io::Write::write_all(&mut client, OK).expect("answered");
@@ -1320,7 +1320,7 @@ mod tests {
             drop(client);
             heard.recv().expect("the client's failure");
             listener.set_nonblocking(true).expect("non-blocking");
-            (posted, TcpListener::accept(&listener).is_ok())
+            (posted, listener.accept().is_ok())
         });
         let client = crate::tests::client(policy());
         let address = format!("http://127.0.0.1:{port}/");
@@ -1352,14 +1352,14 @@ mod tests {
         let listener = TcpListener::bind("127.0.0.1:0").expect("a port");
         let port = listener.local_addr().expect("its address").port();
         let server = std::thread::spawn(move || {
-            let (client, _) = TcpListener::accept(&listener).expect("a connection");
+            let (client, _) = listener.accept().expect("a connection");
             let mut client = crate::tests::served(client);
             head_of(&mut client);
             std::io::Write::write_all(&mut client, OK).expect("answered");
             // The second `GET` read, and the connection closed unanswered.
             let dropped = head_of(&mut client);
             drop(client);
-            let (again, _) = TcpListener::accept(&listener).expect("a second connection");
+            let (again, _) = listener.accept().expect("a second connection");
             let mut again = crate::tests::served(again);
             let asked = head_of(&mut again);
             std::io::Write::write_all(&mut again, OK).expect("answered");
@@ -1463,7 +1463,7 @@ mod tests {
         // The answer said at once, and all the client sends read until it
         // lets the connection go.
         let server = std::thread::spawn(move || {
-            let (client, _) = TcpListener::accept(&listener).expect("a connection");
+            let (client, _) = listener.accept().expect("a connection");
             let mut client = crate::tests::served(client);
             // A client that gives up first resets the connection: what came
             // before is kept all the same.
@@ -1708,7 +1708,7 @@ mod tests {
         let listener = TcpListener::bind("127.0.0.1:0").expect("a port");
         let port = listener.local_addr().expect("its address").port();
         let server = std::thread::spawn(move || {
-            let (client, _) = TcpListener::accept(&listener).expect("a connection");
+            let (client, _) = listener.accept().expect("a connection");
             let mut client = crate::tests::served(client);
             let mut heads = Vec::new();
             for _ in 0..2 {

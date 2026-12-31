@@ -134,7 +134,7 @@ mod tests {
             answers
                 .into_iter()
                 .map(|answer| {
-                    let (stream, _) = UnixListener::accept(&listener).expect("a connection");
+                    let (stream, _) = listener.accept().expect("a connection");
                     let mut reader = BufReader::new(&stream);
                     let mut line = String::new();
                     reader.read_line(&mut line).expect("a request");

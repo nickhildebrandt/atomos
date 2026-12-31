@@ -605,7 +605,7 @@ mod tests {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
         let mut client = std::net::TcpStream::connect(listener.local_addr().expect("its address"))
             .expect("connected");
-        let (accepted, _) = std::net::TcpListener::accept(&listener).expect("accepted");
+        let (accepted, _) = listener.accept().expect("accepted");
         let mut served = Uninterrupted::new(accepted, within);
         client.write_all(b"asked").expect("asked");
         let mut asked = [0_u8; 5];

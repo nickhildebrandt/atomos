@@ -430,9 +430,9 @@ mod tests {
         let listener = TcpListener::bind("127.0.0.1:0").expect("a port");
         let port = listener.local_addr().expect("its address").port();
         let thread = std::thread::spawn(move || {
-            let (socket, _) = TcpListener::accept(&listener).expect("a connection");
+            let (socket, _) = listener.accept().expect("a connection");
             let socket = Uninterrupted::new(socket, Timeout::Answer.duration());
-            if let Ok(mut stream) = Server::accept(&server, socket) {
+            if let Ok(mut stream) = server.accept(socket) {
                 let _ = stream.write_all(b"ok");
                 stream.close();
             }
@@ -571,7 +571,7 @@ mod tests {
         let listener = TcpListener::bind("127.0.0.1:0").expect("a port");
         let port = listener.local_addr().expect("its address").port();
         let thread = std::thread::spawn(move || {
-            let (mut socket, _) = TcpListener::accept(&listener).expect("a connection");
+            let (mut socket, _) = listener.accept().expect("a connection");
             let _ = socket.write_all(b"HTTP/1.1 400 Bad Request\r\n\r\n");
         });
         match asked(port, None) {
@@ -674,9 +674,9 @@ mod tests {
         let listener = TcpListener::bind("127.0.0.1:0").expect("a port");
         let port = listener.local_addr().expect("its address").port();
         let thread = std::thread::spawn(move || {
-            let (socket, _) = TcpListener::accept(&listener).expect("a connection");
+            let (socket, _) = listener.accept().expect("a connection");
             let socket = Uninterrupted::new(socket, Timeout::Answer.duration());
-            atomos_openssl::ssl::SslAcceptor::accept(&acceptor, socket).is_ok_and(|mut stream| {
+            acceptor.accept(socket).is_ok_and(|mut stream| {
                 let _ = stream.write_all(b"ok");
                 let _ = stream.shutdown();
                 true

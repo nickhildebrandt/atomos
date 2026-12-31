@@ -627,8 +627,8 @@ fn context_menu_refocused() {
     let first = gtk::Button::with_label("first");
     let second = gtk::Button::with_label("second");
     let host = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    gtk::prelude::BoxExt::append(&host, &first);
-    gtk::prelude::BoxExt::append(&host, &second);
+    host.append(&first);
+    host.append(&second);
     let left = Rc::new(Cell::new(0));
     let leaving = gtk::EventControllerFocus::new();
     leaving.connect_leave({

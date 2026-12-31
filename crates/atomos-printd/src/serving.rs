@@ -218,7 +218,7 @@ pub fn serve(
     let mut backoff = Failures::default();
     loop {
         let waiting = {
-            let open = Mutex::lock(&open).unwrap_or_else(PoisonError::into_inner);
+            let open = open.lock().unwrap_or_else(PoisonError::into_inner);
             match idle.checked_sub(open.ended.elapsed()) {
                 // A connection open, or a job left, keeps the service; it
                 // looks again once a period.
@@ -266,7 +266,7 @@ pub fn serve(
             |text| Accounts::read(&String::from_utf8_lossy(&text)),
         );
         let admission = admission(
-            &mut Mutex::lock(&open).unwrap_or_else(PoisonError::into_inner),
+            &mut open.lock().unwrap_or_else(PoisonError::into_inner),
             User::of(&stream),
             &accounts,
         );

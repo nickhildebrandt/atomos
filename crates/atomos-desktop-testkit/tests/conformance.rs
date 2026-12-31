@@ -316,7 +316,7 @@ fn application() -> gtk::Application {
 fn group(items: &[(&str, &str)]) -> gtk::gio::Menu {
     let group = gtk::gio::Menu::new();
     for (label, action) in items {
-        gtk::gio::Menu::append(&group, Some(label), Some(action));
+        group.append(Some(label), Some(action));
     }
     group
 }
@@ -552,7 +552,7 @@ fn menu_button() {
 )]
 fn menu_broken() {
     let menu = gtk::gio::Menu::new();
-    gtk::gio::Menu::append(&menu, Some("_Loose"), Some("app.loose"));
+    menu.append(Some("_Loose"), Some("app.loose"));
     let first = group(&[
         ("Quit", "app.quit"),
         ("_Close", "window.close"),
@@ -560,7 +560,7 @@ fn menu_broken() {
         ("_Wide", "win.wide"),
         ("_Elsewhere", "other.thing"),
     ]);
-    gtk::gio::Menu::append(&first, Some("_Nothing"), None);
+    first.append(Some("_Nothing"), None);
     let radio = gtk::gio::MenuItem::new(Some("_Basic"), None);
     radio.set_action_and_target_value(Some("win.mode"), Some(&"basic".to_variant()));
     first.append_item(&radio);
@@ -689,28 +689,24 @@ fn ellipsis(what: &str, label: &str) -> String {
 )]
 fn labels_kept() {
     let content = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    gtk::Box::append(&content, &gtk::Button::with_mnemonic("_Open"));
+    content.append(&gtk::Button::with_mnemonic("_Open"));
     // A status may end in an ellipsis, and a section's heading: neither is
     // a command.
-    gtk::Box::append(&content, &gtk::Label::new(Some("Loading\u{2026}")));
+    content.append(&gtk::Label::new(Some("Loading\u{2026}")));
     let menu = gtk::gio::Menu::new();
     menu.append_section(
         Some("Sort By\u{2026}"),
         &group(&[("_Export Laps", "win.export")]),
     );
-    gtk::Box::append(
-        &content,
-        &gtk::builders::MenuButtonBuilder::label(gtk::MenuButton::builder(), "_More")
+    content.append(
+        &gtk::MenuButton::builder()
+            .label("_More")
             .menu_model(&menu)
             .build(),
     );
-    gtk::Box::append(
-        &content,
+    content.append(
         &gtk::Button::builder()
-            .child(
-                &adw::builders::ButtonContentBuilder::label(adw::ButtonContent::builder(), "_Add")
-                    .build(),
-            )
+            .child(&adw::ButtonContent::builder().label("_Add").build())
             .build(),
     );
     let window = showing(&content, 360);
@@ -728,13 +724,13 @@ fn labels_kept() {
 )]
 fn labels_held() {
     let content = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    gtk::Box::append(&content, &gtk::Button::with_mnemonic("_Open\u{2026}"));
-    gtk::Box::append(&content, &gtk::ToggleButton::with_label("Save..."));
-    gtk::Box::append(&content, &gtk::CheckButton::with_label("Show\u{2026}"));
+    content.append(&gtk::Button::with_mnemonic("_Open\u{2026}"));
+    content.append(&gtk::ToggleButton::with_label("Save..."));
+    content.append(&gtk::CheckButton::with_label("Show\u{2026}"));
     // A split button and a banner are buttons inside.
-    gtk::Box::append(
-        &content,
-        &adw::builders::SplitButtonBuilder::label(adw::SplitButton::builder(), "_Scan\u{2026}")
+    content.append(
+        &adw::SplitButton::builder()
+            .label("_Scan\u{2026}")
             .menu_model(&group(&[("_Rescan\u{2026}", "win.rescan")]))
             .build(),
     );
@@ -747,47 +743,37 @@ fn labels_held() {
         Some("_Deeper\u{2026}"),
         &group(&[("_Deepest\u{2026}", "win.deepest")]),
     );
-    gtk::Box::append(
-        &content,
-        &gtk::builders::MenuButtonBuilder::label(gtk::MenuButton::builder(), "_More\u{2026}")
+    content.append(
+        &gtk::MenuButton::builder()
+            .label("_More\u{2026}")
             .menu_model(&more)
             .build(),
     );
-    gtk::Box::append(
-        &content,
+    content.append(
         &gtk::Button::builder()
-            .child(
-                &adw::builders::ButtonContentBuilder::label(
-                    adw::ButtonContent::builder(),
-                    "_Add\u{2026}",
-                )
-                .build(),
-            )
+            .child(&adw::ButtonContent::builder().label("_Add\u{2026}").build())
             .build(),
     );
     let rows = gtk::ListBox::new();
-    gtk::ListBox::append(
-        &rows,
-        &adw::ButtonRow::builder().title("_Add Row\u{2026}").build(),
-    );
-    gtk::Box::append(&content, &rows);
-    gtk::Box::append(
-        &content,
-        &adw::builders::BannerBuilder::button_label(adw::Banner::builder(), "_Empty\u{2026}")
+    rows.append(&adw::ButtonRow::builder().title("_Add Row\u{2026}").build());
+    content.append(&rows);
+    content.append(
+        &adw::Banner::builder()
+            .button_label("_Empty\u{2026}")
             .build(),
     );
     let file = gtk::gio::Menu::new();
     file.append_submenu(Some("_File"), &group(&[("_Close\u{2026}", "win.close")]));
-    gtk::Box::append(&content, &gtk::PopoverMenuBar::from_model(Some(&file)));
+    content.append(&gtk::PopoverMenuBar::from_model(Some(&file)));
     let text = gtk::Text::new();
     text.set_extra_menu(Some(&group(&[("_Insert\u{2026}", "win.insert")])));
-    gtk::Box::append(&content, &text);
+    content.append(&text);
     let view = gtk::TextView::new();
     view.set_extra_menu(Some(&group(&[("_Paste Special\u{2026}", "win.paste")])));
-    gtk::Box::append(&content, &view);
+    content.append(&view);
     let link = gtk::Label::new(Some("atomos"));
     link.set_extra_menu(Some(&group(&[("_Copy Link\u{2026}", "win.copy")])));
-    gtk::Box::append(&content, &link);
+    content.append(&link);
     let window = showing(&content, 360);
     let application = window
         .application()
@@ -933,7 +919,7 @@ fn menu_view_row() {
     // A row anywhere else, or beside an item, is said; neither is counted.
     let elsewhere = gtk::gio::Menu::new();
     let beside = row("theme");
-    gtk::gio::Menu::append(&beside, Some("_New Window"), Some("app.new-window"));
+    beside.append(Some("_New Window"), Some("app.new-window"));
     elsewhere.append_section(None, &beside);
     elsewhere.append_section(None, &row("zoom"));
     elsewhere.append_section(None, &standard(false));

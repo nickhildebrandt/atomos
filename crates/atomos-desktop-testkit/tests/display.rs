@@ -1349,29 +1349,27 @@ fn unnamed_parts() {
 fn split_arrows() {
     let row = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     let split = |tooltip: Option<&str>, named: bool| {
-        let button =
-            adw::builders::SplitButtonBuilder::label(adw::SplitButton::builder(), "Scan").build();
+        let button = adw::SplitButton::builder().label("Scan").build();
         if let Some(tooltip) = tooltip {
             button.set_dropdown_tooltip(tooltip);
         }
         if named {
             atomos_desktop_kit::accessible::name_split_button(&button);
         }
-        gtk::prelude::BoxExt::append(&row, &button);
+        row.append(&button);
     };
     split(Some("Scan Options"), true);
     split(Some("Scan Options"), false);
     split(None, true);
     split(None, false);
     // An arrow whose tooltip is taken away gives the helper no words.
-    let silent =
-        adw::builders::SplitButtonBuilder::label(adw::SplitButton::builder(), "Scan").build();
+    let silent = adw::SplitButton::builder().label("Scan").build();
     std::iter::successors(silent.first_child(), WidgetExt::next_sibling)
         .find_map(|child| child.downcast::<gtk::MenuButton>().ok())
         .unwrap_or_else(|| panic!("the split button holds no arrow"))
         .set_tooltip_text(None);
     atomos_desktop_kit::accessible::name_split_button(&silent);
-    gtk::prelude::BoxExt::append(&row, &silent);
+    row.append(&silent);
     let window = shown(&row);
     let found = accessibility::unnamed(&row);
     window.destroy();

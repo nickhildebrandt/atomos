@@ -331,7 +331,7 @@ pub fn serve(listener: &UnixListener, service: &Arc<Service>, serving: Serving, 
             );
         },
         std::thread::sleep,
-        |priority, message, line| Journal::lock(journal).say(priority, message, line),
+        |priority, message, line| journal.lock().say(priority, message, line),
     );
 }
 
@@ -715,7 +715,7 @@ mod tests {
         };
         assert!(started, "{said:?}");
         let own = atomos_syscall::process::getuid().as_raw();
-        assert_eq!(Opened::lock(&open).users.get(&own), Some(&1));
+        assert_eq!(open.lock().users.get(&own), Some(&1));
         assert_eq!(said, Recording::default());
     }
 

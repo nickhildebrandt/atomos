@@ -618,7 +618,8 @@ mod tests {
         let listener = UnixListener::bind(&path)
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let server = std::thread::spawn(move || {
-            let (mut stream, _) = UnixListener::accept(&listener)
+            let (mut stream, _) = listener
+                .accept()
                 .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
             let mut descriptor = [0; DESCRIPTOR];
             stream
@@ -707,7 +708,8 @@ mod tests {
         let listener = UnixListener::bind(&path)
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let server = std::thread::spawn(move || {
-            let (mut stream, _) = UnixListener::accept(&listener)
+            let (mut stream, _) = listener
+                .accept()
                 .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
             let mut asked = Vec::new();
             // The authentication answered with the version, the name with

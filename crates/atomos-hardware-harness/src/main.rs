@@ -22,7 +22,7 @@ use atomos_hardware_harness::{capture, claims};
 fn answer(record: &atomos_hardware_harness::record::Record, machine: &Machine) -> ExitCode {
     ExitCode::from(command::answered(
         record,
-        &mut std::io::Stdout::lock(&std::io::stdout()),
+        &mut std::io::stdout().lock(),
         &machine.path(atomos_journal::SOCKET),
         &mut std::io::stderr(),
     ))
@@ -41,7 +41,7 @@ fn main() -> ExitCode {
     match command::read(&arguments) {
         Ok(Asked::Script { settings }) => ExitCode::from(command::scripted(
             &settings,
-            &mut std::io::Stdout::lock(&std::io::stdout()),
+            &mut std::io::stdout().lock(),
             &mut std::io::stderr(),
         )),
         Ok(Asked::Bomb { fed }) => ExitCode::from(claims::storm::bombed(
@@ -51,7 +51,7 @@ fn main() -> ExitCode {
             &mut std::io::stderr(),
         )),
         Ok(Asked::List) => ExitCode::from(command::listed(
-            &mut std::io::Stdout::lock(&std::io::stdout()),
+            &mut std::io::stdout().lock(),
             &mut std::io::stderr(),
         )),
         Ok(Asked::Claim {

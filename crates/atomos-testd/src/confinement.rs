@@ -57,8 +57,7 @@ enum Error {
     reason = "the test daemon answers the harness on its serial line's standard output, never a person (CONTRIBUTING.md §6b)"
 )]
 pub(crate) fn asked(arguments: &[String]) -> Result<(), String> {
-    laid(arguments, std::io::Stdout::lock(&std::io::stdout()))
-        .map_err(|error| atomos_error::said(&error))
+    laid(arguments, std::io::stdout().lock()).map_err(|error| atomos_error::said(&error))
 }
 
 /// [`asked`], what was found written to `out`.

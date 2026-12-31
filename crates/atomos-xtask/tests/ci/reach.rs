@@ -60,9 +60,7 @@ fn a_job_reaches_no_bus_and_no_journal_of_the_machine_or_the_person() {
     // Nothing came to either bus.
     for (bus, listening) in [("system", system), ("session", session)] {
         assert_eq!(
-            UnixListener::accept(&listening)
-                .map(|_| ())
-                .map_err(|error| error.kind()),
+            listening.accept().map(|_| ()).map_err(|error| error.kind()),
             Err(std::io::ErrorKind::WouldBlock),
             "{bus}"
         );

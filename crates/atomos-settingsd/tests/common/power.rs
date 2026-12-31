@@ -171,14 +171,15 @@ fn accepted(
     calls: &Mutex<Vec<String>>,
     newest: &mut Option<UnixStream>,
 ) {
-    while let Ok((mut stream, _)) = UnixListener::accept(listener) {
+    while let Ok((mut stream, _)) = listener.accept() {
         stream.set_nonblocking(false).expect("waiting");
         let mut call = Vec::new();
         let mut byte = [0_u8];
         while stream.read_exact(&mut byte).is_ok() && byte[0] != 0 {
             call.push(byte[0]);
         }
-        Mutex::lock(calls)
+        calls
+            .lock()
             .expect("the calls")
             .push(String::from_utf8_lossy(&call).into_owned());
         subscribed.fetch_add(1, Ordering::Relaxed);

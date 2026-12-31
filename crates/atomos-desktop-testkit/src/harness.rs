@@ -386,7 +386,7 @@ impl Harness {
         // A list of the tests needs no display.
         if child || arguments.lists() {
             let record = std::env::var_os(RECORD)
-                .map(|path| std::fs::OpenOptions::append(&mut File::options(), true).open(path))
+                .map(|path| File::options().append(true).open(path))
                 .transpose()
                 .map_err(Error::Record)?;
             let record = record.map(Arc::new);

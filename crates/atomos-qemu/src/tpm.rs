@@ -609,7 +609,7 @@ mod tests {
         // Connected to at once: what QEMU finds the moment swtpm starts.
         let connected = std::os::unix::net::UnixStream::connect(tpm.socket());
         assert!(connected.is_ok(), "{connected:?}");
-        assert!(std::os::unix::net::UnixListener::accept(&listening).is_ok());
+        assert!(listening.accept().is_ok());
         let mode = std::fs::metadata(tpm.state())
             .expect("its state")
             .permissions()
@@ -650,7 +650,7 @@ mod tests {
             directory.address(&tpm.socket()).expect("an address"),
         );
         assert!(connected.is_ok(), "{connected:?}");
-        assert!(std::os::unix::net::UnixListener::accept(&listening).is_ok());
+        assert!(listening.accept().is_ok());
         tpm.removed().expect("removed");
         assert!(!tpm.socket().exists());
     }

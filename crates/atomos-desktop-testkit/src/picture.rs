@@ -773,8 +773,9 @@ fn within(bound: Bound, evidence: &Path, place: &Path, keep: impl FnOnce() -> Ke
     let list = evidence.join(BEYOND);
     let named = place.strip_prefix(evidence).unwrap_or(place);
     let counted = std::fs::create_dir_all(evidence).and_then(|()| {
-        std::fs::OpenOptions::append(&mut std::fs::OpenOptions::new(), true)
+        std::fs::OpenOptions::new()
             .create(true)
+            .append(true)
             .open(&list)?
             .write_all(format!("{}\n", named.display()).as_bytes())
     });

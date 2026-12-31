@@ -769,7 +769,7 @@ mod tests {
         let Ok(std::net::SocketAddr::V4(at)) = listener.local_addr() else {
             panic!("an IPv4 address");
         };
-        let closing = std::thread::spawn(move || drop(TcpListener::accept(&listener)));
+        let closing = std::thread::spawn(move || drop(listener.accept()));
         // Roots that load, so that what fails is the handshake the server
         // ended, never the client's own making.
         let temporary = directory("ended");
@@ -1372,8 +1372,8 @@ mod tests {
             let port = listener.local_addr().expect("its address").port();
             let at = SocketAddrV4::new(Ipv4Addr::LOCALHOST, port);
             let serving = std::thread::spawn(move || {
-                let (stream, _) = TcpListener::accept(&listener).expect("a client");
-                let mut tls = Server::accept(&server, stream).expect("a handshake");
+                let (stream, _) = listener.accept().expect("a client");
+                let mut tls = server.accept(stream).expect("a handshake");
                 let mut request = [0_u8; 16];
                 tls.read_exact(&mut request).expect("the request begins");
                 tls.write_all(answer).expect("written");

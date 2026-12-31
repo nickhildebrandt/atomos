@@ -94,7 +94,7 @@ fn the_process_s_listener_is_set_once_and_hears_every_thread_of_none_of_its_own(
     .join()
     .unwrap_or_else(|_| panic!("said"));
     assert_eq!(
-        std::mem::take(&mut *Mutex::lock(&told).unwrap_or_else(PoisonError::into_inner)),
+        std::mem::take(&mut *told.lock().unwrap_or_else(PoisonError::into_inner)),
         [
             "first: begun work",
             "first: on a thread of its own",
@@ -124,12 +124,12 @@ fn the_process_s_listener_is_set_once_and_hears_every_thread_of_none_of_its_own(
     .join()
     .unwrap_or_else(|_| panic!("ended"));
     assert_eq!(
-        *Mutex::lock(&own).unwrap_or_else(PoisonError::into_inner),
+        *own.lock().unwrap_or_else(PoisonError::into_inner),
         ["own: as the thread ends", "own: quieter as the thread ends"],
         "the first value to end, by the thread's own listener"
     );
     assert_eq!(
-        *Mutex::lock(&told).unwrap_or_else(PoisonError::into_inner),
+        *told.lock().unwrap_or_else(PoisonError::into_inner),
         ["first: as the thread ends"],
         "the last, after the thread's listeners, by the process's at its priority"
     );

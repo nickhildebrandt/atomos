@@ -153,7 +153,7 @@ fn relayed(port: u16) -> Relayed {
             atomos_testkit::peers::waiting(&listener),
             "ssh did not connect to the relay within the start's bound"
         );
-        let (inward, _) = TcpListener::accept(&listener).unwrap_or_else(|error| {
+        let (inward, _) = listener.accept().unwrap_or_else(|error| {
             panic!(
                 "ssh did not connect to the relay: {}",
                 atomos_error::said(&error)

@@ -298,7 +298,7 @@ pub fn serve<D: Discovery + 'static>(
     let mut backoff = Failures::default();
     loop {
         let waiting = {
-            let open = Mutex::lock(&open).unwrap_or_else(PoisonError::into_inner);
+            let open = open.lock().unwrap_or_else(PoisonError::into_inner);
             match idle.checked_sub(open.ended.elapsed()) {
                 // A connection open keeps the service; it looks again once
                 // a period, as one ends.
@@ -342,7 +342,7 @@ pub fn serve<D: Discovery + 'static>(
         // the user the connections are counted by, and the calls answered
         // for.
         let admission = admission(
-            &mut Mutex::lock(&open).unwrap_or_else(PoisonError::into_inner),
+            &mut open.lock().unwrap_or_else(PoisonError::into_inner),
             atomos_peer::User::of(&stream),
         );
         let user = match admission {

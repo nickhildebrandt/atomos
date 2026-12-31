@@ -337,7 +337,7 @@ mod tests {
         let manager = std::thread::spawn(move || {
             let within = Timeout::Answer.duration();
             for _ in 0..connections {
-                let (stream, _) = UnixListener::accept(&listener).expect("a connection");
+                let (stream, _) = listener.accept().expect("a connection");
                 let mut connection =
                     PeerConnection::accept(stream.into(), Guid::new([7; 16]), within)
                         .expect("accepted");

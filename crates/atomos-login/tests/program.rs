@@ -125,7 +125,9 @@ fn served(failures: Failures) {
     // time it connects.
     for _ in 0..3 {
         let mut stream = UnixStream::connect(&socket).expect("connected");
-        UnixStream::set_read_timeout(&stream, Some(Timeout::Answer.duration())).expect("a timeout");
+        stream
+            .set_read_timeout(Some(Timeout::Answer.duration()))
+            .expect("a timeout");
         let _ = stream.write_all(b"{\"method\":\"de.ts13.atomos.Login.ListPeople\"}\0");
         let mut answer = Vec::new();
         let _ = stream.read_to_end(&mut answer);

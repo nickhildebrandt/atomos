@@ -102,8 +102,7 @@ mod tests {
         atomos_syscall::net::listen(&socket, 1).expect("listening");
         let listener = std::os::unix::net::UnixListener::from(socket);
         std::thread::spawn(move || {
-            let (stream, _) =
-                std::os::unix::net::UnixListener::accept(&listener).expect("a caller");
+            let (stream, _) = listener.accept().expect("a caller");
             let within = atomos_testkit::timeout::Timeout::Answer.duration();
             let mut connection = atomos_cryptography::tls::Uninterrupted::new(stream, within);
             connection.set_deadline(Some(std::time::Instant::now() + within));

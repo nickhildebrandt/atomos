@@ -626,8 +626,7 @@ mod tests {
                 .clone(),
         );
         let served = std::thread::spawn(move || {
-            let (theirs, _) =
-                std::os::unix::net::UnixListener::accept(&listener).expect("the client");
+            let (theirs, _) = listener.accept().expect("the client");
             service(
                 theirs,
                 |call| assert_eq!(call.method, "de.ts13.atomos.Scanner.ListScanners"),

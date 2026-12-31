@@ -802,8 +802,8 @@ mod tests {
         let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).expect("a port");
         let port = listener.local_addr().expect("its address").port();
         let serving = std::thread::spawn(move || {
-            let (stream, _) = std::net::TcpListener::accept(&listener).expect("a client");
-            let mut tls = crate::tls::Server::accept(&server, stream).expect("a handshake");
+            let (stream, _) = listener.accept().expect("a client");
+            let mut tls = server.accept(stream).expect("a handshake");
             let mut request = [0_u8; 16];
             tls.read_exact(&mut request).expect("the request begins");
             tls.write_all(b"HTTP/1.1 200 OK\r\nServer: x\r\n")

@@ -155,7 +155,7 @@ fn served(found: &[&Scanner]) -> Served {
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     // The thread waits for connections until the test's process ends.
     std::thread::spawn(move || {
-        for stream in UnixListener::incoming(&listener) {
+        for stream in listener.incoming() {
             let Ok(stream) = stream else {
                 return;
             };
@@ -622,7 +622,7 @@ fn fake(answer: impl FnOnce(&mut Peer) + Send + 'static) -> Fake {
     let listener = UnixListener::bind(&socket)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     std::thread::spawn(move || {
-        let Ok((stream, _)) = UnixListener::accept(&listener) else {
+        let Ok((stream, _)) = listener.accept() else {
             return;
         };
         let read = stream.try_clone().expect("a copy of the connection");

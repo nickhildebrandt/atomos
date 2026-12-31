@@ -357,12 +357,12 @@ fn catalogue_offers() {
 )]
 fn sections_inserted() {
     let menu = gio::Menu::new();
-    gio::Menu::append(&menu, Some("_Open"), Some("win.open"));
+    menu.append(Some("_Open"), Some("win.open"));
     let second = gio::Menu::new();
-    gio::Menu::append(&second, Some("_Copy"), Some("win.copy"));
+    second.append(Some("_Copy"), Some("win.copy"));
     menu.append_section(None, &second);
     let actions = gio::Menu::new();
-    gio::Menu::append(&actions, Some("Act"), Some("win.file-action::x"));
+    actions.append(Some("Act"), Some("win.file-action::x"));
     let whole = file_actions::inserted(menu.upcast_ref(), 0, actions.upcast_ref());
     assert_eq!(whole.n_items(), 3);
     assert_eq!(file_actions::labels(&whole), ["_Open", "Act", "_Copy"]);
@@ -441,11 +441,11 @@ fn section_of_an_offer() {
 fn labels_of_a_menu() {
     let menu = gio::Menu::new();
     let first = gio::Menu::new();
-    gio::Menu::append(&first, Some("_Open"), Some("win.open"));
+    first.append(Some("_Open"), Some("win.open"));
     let second = gio::Menu::new();
-    gio::Menu::append(&second, Some("Cu_t"), Some("win.cut"));
+    second.append(Some("Cu_t"), Some("win.cut"));
     let deeper = gio::Menu::new();
-    gio::Menu::append(&deeper, Some("Deep"), Some("win.deep"));
+    deeper.append(Some("Deep"), Some("win.deep"));
     second.append_submenu(Some("Sub"), &deeper);
     menu.append_section(None, &first);
     menu.append_section(None, &second);

@@ -144,7 +144,7 @@ fn serving(case: Case, tls: Option<Arc<Server>>) -> u16 {
     let port = listener.local_addr().expect("its address").port();
     let answer: Arc<[u8]> = case.answer().into();
     std::thread::spawn(move || {
-        for stream in TcpListener::incoming(&listener) {
+        for stream in listener.incoming() {
             let Ok(stream) = stream else {
                 return;
             };
@@ -155,7 +155,7 @@ fn serving(case: Case, tls: Option<Arc<Server>>) -> u16 {
                 let mut socket = Uninterrupted::new(stream, GIVEN);
                 match tls {
                     Some(server) => {
-                        if let Ok(mut secured) = Server::accept(&server, socket) {
+                        if let Ok(mut secured) = server.accept(socket) {
                             answering(&mut secured, &answer, false);
                         }
                     }

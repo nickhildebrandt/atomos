@@ -40,7 +40,7 @@ impl Sandbox for Installing {
     )]
     fn run(&self, image: &mut Rootfs, grant: &Grant) -> Result<(), Refusal> {
         let commands = grant.commands();
-        let mut asked = Mutex::lock(&self.asked).expect("nothing else holds it");
+        let mut asked = self.asked.lock().expect("nothing else holds it");
         let installing = common::sandboxes::handed(commands)
             .iter()
             .any(|name| name == "man-db");

@@ -492,8 +492,7 @@ mod tests {
         guest
             .write_all(b"GET /page.html HTTP/1.1\r\nHost: localhost\r\n\r\n")
             .expect("the request goes out");
-        let (accepted, _) =
-            std::net::TcpListener::accept(&listener).expect("the guest's connection");
+        let (accepted, _) = listener.accept().expect("the guest's connection");
         let out_of_descriptors = || Err(std::io::Error::from_raw_os_error(24));
         let serving = Serving::new(
             Directory {

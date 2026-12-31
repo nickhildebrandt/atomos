@@ -48,7 +48,7 @@ fn answering(
     let path = directory.join("feed");
     let listener = UnixListener::bind(&path).expect("listening");
     let answering = std::thread::spawn(move || {
-        let (mut connection, _) = UnixListener::accept(&listener).expect("a connection");
+        let (mut connection, _) = listener.accept().expect("a connection");
         let mut byte = [1_u8; 1];
         while byte != [0] {
             connection.read_exact(&mut byte).expect("the call");

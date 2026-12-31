@@ -547,13 +547,14 @@ mod tests {
 
     impl Told {
         fn keep(&self, told: String) {
-            Mutex::lock(&self.0)
+            self.0
+                .lock()
                 .unwrap_or_else(PoisonError::into_inner)
                 .push(told);
         }
 
         fn taken(&self) -> Vec<String> {
-            std::mem::take(&mut *Mutex::lock(&self.0).unwrap_or_else(PoisonError::into_inner))
+            std::mem::take(&mut *self.0.lock().unwrap_or_else(PoisonError::into_inner))
         }
     }
 
@@ -660,21 +661,19 @@ mod tests {
                 Priority::Debug
             }
             fn said(&self, entry: &Entry<'_>, _: &'static str) {
-                Mutex::lock(&self.0)
-                    .unwrap_or_else(PoisonError::into_inner)
-                    .push((
-                        entry.identity.map(|message| message.name),
-                        entry.message.to_owned(),
-                        entry
-                            .fields
-                            .iter()
-                            .map(|(name, value)| (name.word().to_owned(), (*value).to_owned()))
-                            .collect(),
-                        match entry.place {
-                            Place::Source(location) => Some(location.line()),
-                            Place::Library(_) => None,
-                        },
-                    ));
+                self.0.lock().unwrap_or_else(PoisonError::into_inner).push((
+                    entry.identity.map(|message| message.name),
+                    entry.message.to_owned(),
+                    entry
+                        .fields
+                        .iter()
+                        .map(|(name, value)| (name.word().to_owned(), (*value).to_owned()))
+                        .collect(),
+                    match entry.place {
+                        Place::Source(location) => Some(location.line()),
+                        Place::Library(_) => None,
+                    },
+                ));
             }
             fn begun(&self, _: &Span) {}
             fn ended(&self, _: &Span) {}
@@ -688,7 +687,7 @@ mod tests {
         drop(crate::span!(Info, "no line"));
         drop(here);
         assert_eq!(
-            *Mutex::lock(&kept).unwrap_or_else(PoisonError::into_inner),
+            *kept.lock().unwrap_or_else(PoisonError::into_inner),
             [
                 (
                     Some("said-by-a-test"),

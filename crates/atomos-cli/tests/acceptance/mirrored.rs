@@ -124,8 +124,9 @@ impl Start {
     )]
     pub(crate) fn kept(&self, title: &str, text: &str) {
         use std::io::Write as _;
-        let mut evidence = std::fs::OpenOptions::append(&mut std::fs::OpenOptions::new(), true)
+        let mut evidence = std::fs::OpenOptions::new()
             .create(true)
+            .append(true)
             .open(self.workspace.join("evidence.txt"))
             .expect("the evidence, writable");
         writeln!(evidence, "===== {title}\n{text}").expect("the evidence, written");

@@ -48,7 +48,7 @@ fn stand_in(
     let socket = directory.path().join("control");
     let listener = UnixListener::bind(&socket).expect("a socket of the test's own");
     let serving = std::thread::spawn(move || {
-        let (mut stream, _) = UnixListener::accept(&listener).expect("the client's connection");
+        let (mut stream, _) = listener.accept().expect("the client's connection");
         let mut read = Vec::new();
         let mut byte = [0];
         match &answering {

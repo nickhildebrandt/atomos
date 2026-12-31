@@ -51,7 +51,7 @@ pub fn equip(
         clippy::disallowed_methods,
         reason = "the decimal point's key shows the locale's radix, a symbol and no command (ci/owners.tsv)"
     )]
-    ButtonExt::set_label(point, &equation.radix());
+    point.set_label(&equation.radix());
     memory.set_popover(Some(&VariablePopover::new(equation)));
     function.set_popover(Some(&FunctionPopover::new(equation)));
     for key in [memory, function] {

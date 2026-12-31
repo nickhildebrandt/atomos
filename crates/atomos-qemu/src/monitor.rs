@@ -138,7 +138,9 @@ impl Qmp {
     )]
     fn greeted(stream: UnixStream) -> Result<Self, Error> {
         let unusable = |why| Error::Unusable { why };
-        UnixStream::set_read_timeout(&stream, Some(Duration::from_secs(30))).map_err(unusable)?;
+        stream
+            .set_read_timeout(Some(Duration::from_secs(30)))
+            .map_err(unusable)?;
         let writer = stream.try_clone().map_err(unusable)?;
         let mut qmp = Self {
             writer,
@@ -263,7 +265,10 @@ impl Qmp {
                 break Err(unheard(std::io::ErrorKind::TimedOut.into()));
             }
             let mut line = String::new();
-            let read = UnixStream::set_read_timeout(self.reader.get_ref(), Some(left))
+            let read = self
+                .reader
+                .get_ref()
+                .set_read_timeout(Some(left))
                 .and_then(|()| self.reader.read_line(&mut line));
             match read {
                 Ok(0) => {
@@ -277,7 +282,10 @@ impl Qmp {
             }
         };
         // Commands are answered within the half minute again.
-        let _ = UnixStream::set_read_timeout(self.reader.get_ref(), Some(Duration::from_secs(30)));
+        let _ = self
+            .reader
+            .get_ref()
+            .set_read_timeout(Some(Duration::from_secs(30)));
         heard
     }
 }
@@ -429,7 +437,7 @@ mod tests {
         let socket = directory.path().join("qmp.sock");
         let listener = UnixListener::bind(&socket).expect("bound");
         let qemu = std::thread::spawn(move || {
-            let (stream, _) = UnixListener::accept(&listener).expect("connected");
+            let (stream, _) = listener.accept().expect("connected");
             let mut writer = stream.try_clone().expect("cloned");
             let mut reader = BufReader::new(stream);
             writer
@@ -468,7 +476,7 @@ mod tests {
         let socket = directory.path().join("qmp.sock");
         let listener = UnixListener::bind(&socket).expect("bound");
         let qemu = std::thread::spawn(move || {
-            let (stream, _) = UnixListener::accept(&listener).expect("connected");
+            let (stream, _) = listener.accept().expect("connected");
             let mut writer = stream.try_clone().expect("cloned");
             let mut reader = BufReader::new(stream);
             writer
@@ -572,7 +580,7 @@ mod tests {
         let socket = directory.path().join("qmp.sock");
         let listener = UnixListener::bind(&socket).expect("bound");
         let qemu = std::thread::spawn(move || {
-            let (stream, _) = UnixListener::accept(&listener).expect("connected");
+            let (stream, _) = listener.accept().expect("connected");
             let mut writer = stream.try_clone().expect("cloned");
             let mut reader = BufReader::new(stream);
             writer
@@ -756,7 +764,7 @@ mod tests {
         let qemu = std::thread::spawn(move || {
             let mut heard = Vec::new();
             for _ in 0..2 {
-                let (stream, _) = UnixListener::accept(&listener).expect("connected");
+                let (stream, _) = listener.accept().expect("connected");
                 let mut writer = stream.try_clone().expect("cloned");
                 let mut reader = BufReader::new(stream);
                 writer

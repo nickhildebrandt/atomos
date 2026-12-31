@@ -49,12 +49,10 @@ fn served(server: Server, reply: Vec<u8>) -> (SocketAddr, JoinHandle<Option<Key>
     let listener = TcpListener::bind(("127.0.0.1", 0)).expect("a port of the loopback");
     let address = listener.local_addr().expect("its address");
     let serving = std::thread::spawn(move || {
-        let (accepted, _) = TcpListener::accept(&listener).expect("a connection");
-        let mut tls = Server::accept(
-            &server,
-            Uninterrupted::new(accepted, Timeout::Answer.duration()),
-        )
-        .ok()?;
+        let (accepted, _) = listener.accept().expect("a connection");
+        let mut tls = server
+            .accept(Uninterrupted::new(accepted, Timeout::Answer.duration()))
+            .ok()?;
         let request = key_exchange::request();
         let mut asked = vec![0_u8; request.len()];
         tls.read_exact(&mut asked).ok()?;
@@ -467,7 +465,7 @@ fn a_request_that_cannot_be_sent_is_said_as_the_connection_failing() {
 fn a_connection_that_closes_is_no_server() {
     let listener = TcpListener::bind(("127.0.0.1", 0)).expect("a port");
     let address = listener.local_addr().expect("its address");
-    let closing = std::thread::spawn(move || drop(TcpListener::accept(&listener)));
+    let closing = std::thread::spawn(move || drop(listener.accept()));
     let client = NtsClient::trusting_only(
         Server::self_certified("localhost")
             .expect("a server")

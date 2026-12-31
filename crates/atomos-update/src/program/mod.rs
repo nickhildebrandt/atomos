@@ -165,8 +165,8 @@ pub fn run(arguments: impl IntoIterator<Item = OsString>, root: &Path) -> u8 {
     run_with(
         arguments,
         &context,
-        &mut std::io::Stdin::lock(&std::io::stdin()),
-        &mut std::io::Stdout::lock(&std::io::stdout()),
+        &mut std::io::stdin().lock(),
+        &mut std::io::stdout().lock(),
     )
 }
 

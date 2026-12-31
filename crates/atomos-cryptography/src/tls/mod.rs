@@ -1765,7 +1765,7 @@ pub(crate) mod tests {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
         let ours =
             TcpStream::connect(listener.local_addr().expect("its address")).expect("a connection");
-        let (theirs, _) = TcpListener::accept(&listener).expect("accepted");
+        let (theirs, _) = listener.accept().expect("accepted");
         ours.set_nonblocking(true).expect("not waiting");
         theirs.set_nonblocking(true).expect("not waiting");
         let served = super::Server::self_certified("site.test").expect("a server");
@@ -1776,7 +1776,7 @@ pub(crate) mod tests {
         assert!(matches!(unmet, Err(Error::Unmet { .. })), "{unmet:?}");
         // The server answers the hello, and its read of the client's
         // finish would wait.
-        let unaccepted = super::Server::accept(&served, theirs).map(|_| ());
+        let unaccepted = served.accept(theirs).map(|_| ());
         assert!(
             matches!(unaccepted, Err(Error::Unaccepted { .. })),
             "{unaccepted:?}"
@@ -1944,7 +1944,7 @@ pub(crate) mod tests {
         let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).expect("a port");
         let port = listener.local_addr().expect("its address").port();
         std::thread::spawn(move || {
-            let (mut accepted, _) = TcpListener::accept(&listener).expect("a connection");
+            let (mut accepted, _) = listener.accept().expect("a connection");
             let _ = accepted.write_all(b"SSH-2.0-OpenSSH_10.0\r\n");
         });
         let said = client
@@ -2369,7 +2369,7 @@ pub(crate) mod tests {
         let port = listener.local_addr().expect("its address").port();
         let (done, ended) = mpsc::channel();
         let peering = std::thread::spawn(move || {
-            let (socket, _) = TcpListener::accept(&listener).expect("a connection");
+            let (socket, _) = listener.accept().expect("a connection");
             peer(socket);
             let _ = done.send(());
         });
@@ -2464,7 +2464,7 @@ pub(crate) mod tests {
         let listener = TcpListener::bind("127.0.0.1:0").expect("a port");
         let socket =
             TcpStream::connect(listener.local_addr().expect("its address")).expect("connected");
-        let (mut accepted, _) = TcpListener::accept(&listener).expect("a connection");
+        let (mut accepted, _) = listener.accept().expect("a connection");
         match client.connect("registry\0.test", socket) {
             Err(Error::Unmet { host, why }) => {
                 assert_eq!(host, "registry\0.test");
@@ -2580,7 +2580,7 @@ pub(crate) mod tests {
             let listener = TcpListener::bind(("127.0.0.1", 0)).expect("a port of the loopback");
             let port = listener.local_addr().expect("its address").port();
             let serving = std::thread::spawn(move || {
-                let (accepted, _) = TcpListener::accept(&listener).expect("a connection");
+                let (accepted, _) = listener.accept().expect("a connection");
                 accept(Uninterrupted::new(accepted, Timeout::Answer.duration()))
             });
             let hellos = Arc::new(AtomicUsize::new(0));

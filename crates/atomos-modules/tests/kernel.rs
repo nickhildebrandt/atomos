@@ -62,7 +62,7 @@ impl Sandbox for KernelPackaging {
     fn run(&self, image: &mut Rootfs, grant: &Grant) -> Result<(), Refusal> {
         let commands = grant.commands();
         let environment = grant.variables();
-        let mut asked = Mutex::lock(&self.asked).expect("nothing else holds it");
+        let mut asked = self.asked.lock().expect("nothing else holds it");
         // What dpkg was handed, by name, and what it ran with.
         asked.extend(common::sandboxes::handed(commands));
         asked.extend(

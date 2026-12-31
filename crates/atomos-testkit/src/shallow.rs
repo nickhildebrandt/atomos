@@ -158,7 +158,7 @@ mod tests {
         let listening = UnixListener::bind(&socket).expect("bound by its path");
         let mut connected = UnixStream::connect(&socket).expect("connected by its path");
         connected.write_all(b"heard").expect("written");
-        let (mut accepted, _) = UnixListener::accept(&listening).expect("accepted");
+        let (mut accepted, _) = listening.accept().expect("accepted");
         let mut heard = [0_u8; 5];
         accepted.read_exact(&mut heard).expect("read");
         assert_eq!(&heard, b"heard");

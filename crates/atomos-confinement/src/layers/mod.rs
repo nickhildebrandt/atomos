@@ -491,7 +491,7 @@ pub fn restrict_system_calls(list: &AllowList) -> Result<(), Error> {
 )]
 pub fn confine(confinement: &Confinement<'_>) {
     if let Err(error) = laid(confinement) {
-        unconfined(&error, &mut std::io::Stderr::lock(&io::stderr()));
+        unconfined(&error, &mut io::stderr().lock());
         std::process::exit(UNCONFINED);
     }
 }
@@ -522,7 +522,7 @@ fn laid(confinement: &Confinement<'_>) -> Result<(), Error> {
 )]
 #[track_caller]
 pub fn ended(what: &str, error: &dyn std::error::Error) {
-    let journal: &mut dyn Journal = &mut std::io::Stderr::lock(&io::stderr());
+    let journal: &mut dyn Journal = &mut io::stderr().lock();
     journal.say(
         Priority::Error,
         &HELPER_WORK_ENDED,

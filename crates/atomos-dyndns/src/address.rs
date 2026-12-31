@@ -230,7 +230,7 @@ mod tests {
     use std::io::ErrorKind;
     use std::net::{IpAddr, Ipv6Addr};
 
-    use atomos_cryptography::tls::Socket;
+    use atomos_cryptography::tls::Socket as _;
     use atomos_netlink::{Answer, Requests};
     use atomos_syscall::net::Waiting;
     use atomos_syscall::net::sockopt::{self, Timeout as Direction};
@@ -257,8 +257,8 @@ mod tests {
             .expect("a socket"),
         );
         let within = Timeout::Answer.duration();
-        Socket::set_read_timeout(&socket, Some(within)).expect("set");
-        Socket::set_write_timeout(&socket, Some(within)).expect("set");
+        socket.set_read_timeout(Some(within)).expect("set");
+        socket.set_write_timeout(Some(within)).expect("set");
         assert_eq!(
             sockopt::socket_timeout(&socket.0, Direction::Recv).expect("read back"),
             Some(within)
@@ -267,7 +267,7 @@ mod tests {
             sockopt::socket_timeout(&socket.0, Direction::Send).expect("read back"),
             Some(within)
         );
-        Socket::set_read_timeout(&socket, None).expect("unset");
+        socket.set_read_timeout(None).expect("unset");
         assert_eq!(
             sockopt::socket_timeout(&socket.0, Direction::Recv).expect("read back"),
             None

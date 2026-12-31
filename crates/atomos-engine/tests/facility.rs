@@ -883,15 +883,12 @@ impl atomos_modulekit::module::Legacy for Recipe {
             sources: &[],
             declared: &std::collections::BTreeMap::new(),
         };
-        atomos_modulekit::recipes::XdpIngress::build(
-            &atomos_modulekit::recipes::XdpIngress {
-                compiler: "clang-19",
-                source: "s.c",
-                object: "s.o",
-            },
-            facility,
-            &recipe,
-        )
+        atomos_modulekit::recipes::XdpIngress {
+            compiler: "clang-19",
+            source: "s.c",
+            object: "s.o",
+        }
+        .build(facility, &recipe)
         .expect("built");
         let environment = facility.environment();
         environment.fetch(&[]).expect("nothing to fetch");

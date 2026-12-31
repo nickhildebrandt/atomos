@@ -792,7 +792,7 @@ fn served() -> u16 {
             reason = "a refused accept's backoff, as every server of atomos's waits one out (atomos_serving::accepting): while no descriptor or memory is free the listener stays readable, and nothing says when one is"
         )]
         atomos_serving::accepting::serve(
-            std::net::TcpListener::incoming(&listener),
+            listener.incoming(),
             "the oracle's page",
             |stream| {
                 std::thread::spawn(move || {

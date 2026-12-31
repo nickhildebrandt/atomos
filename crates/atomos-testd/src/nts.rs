@@ -620,8 +620,8 @@ mod tests {
         let (datagram, held, port) = time_s_socket(wrong);
         let ports = (stream.local_addr().expect("its port").port(), port);
         std::thread::spawn(move || {
-            let (connection, _) = TcpListener::accept(&stream).expect("a client");
-            let mut tls = NtsServer::accept(&server, connection).expect("a handshake");
+            let (connection, _) = stream.accept().expect("a client");
+            let mut tls = server.accept(connection).expect("a handshake");
             let mut asked = Vec::new();
             let mut chunk = [0_u8; 512];
             while served::complete(&asked).expect("a request").is_none() {

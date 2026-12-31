@@ -87,7 +87,6 @@ use crate::flat::{Delimiter, Ident, Stream, Token};
 use crate::syntax::{self, is_rust};
 use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
 
-mod called;
 pub mod debt;
 mod dependencies;
 mod harness;
@@ -147,8 +146,7 @@ const WARNINGS: &str = "warnings";
 
 /// The places the rule reads: the table and the format table with its
 /// debts (whose libraries `deny.toml`'s entries refuse too), the two files
-/// they generate, the root's manifest, the workspace's lock (whose graph
-/// says what a method called on a value may be), every Rust file that may lift a refusal and every
+/// they generate, the root's manifest, every Rust file that may lift a refusal and every
 /// manifest whose path dependencies `deny.toml` lets go without a version,
 /// and every configuration of Cargo's or Clippy's that could set the
 /// refusals aside.
@@ -160,7 +158,6 @@ const PLACES: &[&str] = &[
     CLIPPY,
     DENY,
     dependencies::ROOT,
-    called::LOCK,
     "crates/",
     "fuzz/",
     CARGO,
@@ -235,39 +232,6 @@ pub struct Row {
     /// Where the row is a double's dated debt, the day and the roadmap row
     /// that end it ([`crate::lists::debt::Debt`]); none where it stands.
     pub debt: Option<crate::lists::debt::Debt>,
-}
-
-impl Row {
-    /// The first word of the row's path: its crate's, as Rust names it
-    /// (`std` of `std::net::TcpListener::accept`).
-    fn crate_word(&self) -> &str {
-        // `split` yields a word even of "".
-        self.item.split("::").next().unwrap_or_default()
-    }
-
-    /// The last word of the row's path: the name a call is written by
-    /// (`accept` of `std::net::TcpListener::accept`).
-    fn function(&self) -> &str {
-        // `rsplit` yields a word even of "".
-        self.item.rsplit("::").next().unwrap_or_default()
-    }
-
-    /// The word of the row's path before its function's: the module, the
-    /// type or the trait that holds it (`TcpListener`), empty where the
-    /// path has one word.
-    fn holder(&self) -> &str {
-        self.item.rsplit("::").nth(1).unwrap_or_default()
-    }
-
-    /// Whether the row's function is a module's: its path's word before
-    /// the function's begins with a lowercase letter (`libc::system`), so
-    /// that it is called by its path alone. A type's or a trait's
-    /// (`std::net::TcpListener::accept`) can be called on a value as well,
-    /// by its name alone (`listener.accept()`).
-    fn is_free(&self) -> bool {
-        self.holder()
-            .starts_with(|first: char| first.is_ascii_lowercase())
-    }
 }
 
 /// The table: its rows, in its order.
@@ -811,7 +775,6 @@ fn grants(tree: &Tree, table: &Table) -> Vec<Finding> {
     let (table, origins, mut findings) = expanded(tree, table);
     let table = &table;
     let renames = renames(tree);
-    let callable = called::Callable::of(tree, table);
     // Each lint's granted files, and the row that first grants each.
     let mut granted: BTreeMap<&str, BTreeMap<&str, usize>> = BTreeMap::new();
     for row in &table.rows {
@@ -885,14 +848,12 @@ fn grants(tree: &Tree, table: &Table) -> Vec<Finding> {
             });
         }
         if lifts_methods {
-            let covered = lifted::covered(path, bytes, table, Kind::Method, &renames, &callable);
+            let covered = lifted::covered(path, bytes, table, Kind::Method, &renames);
             findings.extend(covered.findings);
             reached.insert(path, covered.named);
         }
         if lifts_types {
-            findings.extend(
-                lifted::covered(path, bytes, table, Kind::Type, &renames, &callable).findings,
-            );
+            findings.extend(lifted::covered(path, bytes, table, Kind::Type, &renames).findings);
         }
     }
     findings.extend(unlifted(tree, &granted, &named, &origins));
@@ -970,21 +931,24 @@ fn unlifted(
 /// alone and a lift that calls it names it -- to a file whose lifts of
 /// `clippy::disallowed_methods`, `reached`, name it nowhere: a grant the
 /// file no longer uses, found where it was made -- the table's row, or the
-/// ledger's -- so that the grants can only shrink with the code. A type's
-/// or a trait's function, which a value calls by its name alone, is not
-/// told apart from another of that name by the call (`owners::lifted`);
-/// its grant is held by the lint's alone.
+/// ledger's -- so that the grants can only shrink with the code. A method
+/// of a type, called on a value, is one a syntax tree does not see named
+/// (`owners::lifted`); its grant is held by the lint's alone.
 fn unnamed(
     table: &Table,
     origins: &Origins<'_>,
     reached: &BTreeMap<&str, BTreeSet<usize>>,
 ) -> Vec<Finding> {
     let mut findings = Vec::new();
-    for row in table
-        .rows
-        .iter()
-        .filter(|row| row.kind == Kind::Method && row.is_free())
-    {
+    for row in table.rows.iter().filter(|row| row.kind == Kind::Method) {
+        let free = row
+            .item
+            .rsplit("::")
+            .nth(1)
+            .is_some_and(|module| module.starts_with(|first: char| first.is_ascii_lowercase()));
+        if !free {
+            continue;
+        }
         for file in &row.owners {
             let Some(rows) = reached.get(file.as_str()) else {
                 continue;

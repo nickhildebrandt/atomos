@@ -73,7 +73,7 @@ impl Place {
         let Some(listener) = &self.listener else {
             return false;
         };
-        match UnixListener::accept(listener) {
+        match listener.accept() {
             Ok((stream, _)) => {
                 stream
                     .set_nonblocking(false)
@@ -143,7 +143,7 @@ impl Service {
                 let answering = answering.clone();
                 std::thread::spawn(move || served(stream, &calls, answering.as_ref()));
             }
-            for stream in UnixListener::incoming(&listener) {
+            for stream in listener.incoming() {
                 if stopping.load(Ordering::SeqCst) {
                     break;
                 }

@@ -530,11 +530,11 @@ fn subcommand(arguments: &[String]) -> Option<ExitCode> {
         // asks it (roadmap M22.96).
         Some("serve-scanners") => exited(
             "serve-scanners",
-            scanners::serve(rest, std::io::Stdin::lock(&std::io::stdin())),
+            scanners::serve(rest, std::io::stdin().lock()),
         ),
         Some("ask-scanner") => exited(
             "ask-scanner",
-            scanners::asking::ask(rest, &mut std::io::Stdout::lock(&std::io::stdout())),
+            scanners::asking::ask(rest, &mut std::io::stdout().lock()),
         ),
         // The device signer asked as one of the test's units asks it
         // (roadmap M4.69): in the moment, after it, or by a unit admitted
@@ -571,7 +571,7 @@ fn subcommand(arguments: &[String]) -> Option<ExitCode> {
         // asks it from a network (decision 0405's differential).
         Some("ask-page") => exited(
             "ask-page",
-            probe::pages::ask(rest, &mut std::io::Stdout::lock(&std::io::stdout())),
+            probe::pages::ask(rest, &mut std::io::stdout().lock()),
         ),
         // Whether a certificate lasts its horizon (`tls` with `valid_for`),
         // asked from a network and on a machine that asks another.

@@ -719,8 +719,9 @@ mod tests {
         let shared = Arc::new(Mutex::new(answer));
         let theirs = Arc::clone(&shared);
         std::thread::spawn(move || {
-            for stream in UnixListener::incoming(&listener).flatten() {
-                let answer = Mutex::lock(&theirs)
+            for stream in listener.incoming().flatten() {
+                let answer = theirs
+                    .lock()
                     .map(|answer| answer.clone())
                     .expect("the answer");
                 match answer {

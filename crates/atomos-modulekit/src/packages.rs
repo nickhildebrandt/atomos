@@ -490,19 +490,17 @@ mod tests {
     impl Sandbox for Extracting {
         fn run(&self, _: &mut Rootfs, grant: &Grant) -> Result<(), Refusal> {
             refused(self.refusing, "run")?;
-            Mutex::lock(&self.ran)
-                .expect("nothing else holds it")
-                .push((
-                    grant.holder(),
-                    grant.commands().to_vec(),
-                    grant.variables().clone(),
-                ));
+            self.ran.lock().expect("nothing else holds it").push((
+                grant.holder(),
+                grant.commands().to_vec(),
+                grant.variables().clone(),
+            ));
             Ok(())
         }
 
         fn fetch(&self, wanted: &[Wanted]) -> Result<(), Refusal> {
             refused(self.refusing, "fetch")?;
-            let mut fetched = Mutex::lock(&self.fetched).expect("nothing else holds it");
+            let mut fetched = self.fetched.lock().expect("nothing else holds it");
             fetched.extend(wanted.iter().map(|wanted| wanted.file.clone()));
             Ok(())
         }
@@ -586,7 +584,7 @@ mod tests {
         assert_eq!(image.take_base(), Some(Laid::Debian));
         assert_eq!(image.base(), None, "taken once");
         assert_eq!(
-            *Mutex::lock(&extracting.fetched).expect("nothing else holds it"),
+            *extracting.fetched.lock().expect("nothing else holds it"),
             ["dpkg_1_amd64.deb", "libc6_1_amd64.deb", "adduser_1_all.deb"]
         );
         root.installed(&extracting, &mut image).expect("ran");

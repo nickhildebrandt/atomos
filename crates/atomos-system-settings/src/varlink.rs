@@ -302,7 +302,8 @@ mod tests {
         let listener = UnixListener::bind(&path)
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let service = std::thread::spawn(move || {
-            let (stream, _) = UnixListener::accept(&listener)
+            let (stream, _) = listener
+                .accept()
                 .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
             let mut call = Vec::new();
             let mut reader = std::io::BufReader::new(&stream);
@@ -337,7 +338,7 @@ mod tests {
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let service = std::thread::spawn(move || {
             // Accepted and closed at once, before anything is read.
-            drop(UnixListener::accept(&listener));
+            drop(listener.accept());
         });
         let sent = glib::MainContext::new().block_on(async {
             let connection = Connection::open(&path).await?;
@@ -478,7 +479,7 @@ mod tests {
             reason = "a test's own server accepts its own client (decision 0381)"
         )]
         fn accepted(listener: &UnixListener) -> UnixStream {
-            UnixListener::accept(listener).map_or_else(
+            listener.accept().map_or_else(
                 |error| panic!("{}", atomos_error::said(&error)),
                 |(stream, _)| stream,
             )
@@ -608,7 +609,7 @@ mod tests {
                     // socket's queue, as systemd starts it for a connection.
                     let waiting: RefCell<Option<UnixStream>> = RefCell::default();
                     turned_until(&context, "the call waits in the socket's queue", || {
-                        match UnixListener::accept(&listener) {
+                        match listener.accept() {
                             Ok((stream, _)) => {
                                 *waiting.borrow_mut() = Some(stream);
                                 true
@@ -634,7 +635,7 @@ mod tests {
                     // The connection answered was the one call made: the
                     // socket's queue holds none besides.
                     assert!(
-                        matches!(UnixListener::accept(&listener), Err(error) if error.kind() == ErrorKind::WouldBlock),
+                        matches!(listener.accept(), Err(error) if error.kind() == ErrorKind::WouldBlock),
                         "the socket's queue holds a second call"
                     );
                     following.abort();
@@ -732,7 +733,7 @@ mod tests {
                 .set_nonblocking(true)
                 .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
             assert!(
-                matches!(UnixListener::accept(&listener), Err(error) if error.kind() == ErrorKind::WouldBlock),
+                matches!(listener.accept(), Err(error) if error.kind() == ErrorKind::WouldBlock),
                 "the socket's queue holds a second call"
             );
         }
@@ -823,7 +824,7 @@ mod tests {
                 .set_nonblocking(true)
                 .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
             assert!(
-                matches!(UnixListener::accept(&listener), Err(error) if error.kind() == ErrorKind::WouldBlock),
+                matches!(listener.accept(), Err(error) if error.kind() == ErrorKind::WouldBlock),
                 "the socket's queue holds a third call"
             );
         }

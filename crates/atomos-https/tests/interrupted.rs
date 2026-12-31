@@ -265,7 +265,7 @@ fn server_and_client() -> (Arc<Server>, Client) {
 fn connected(listener: &TcpListener) -> (TcpStream, TcpStream) {
     let client =
         TcpStream::connect(listener.local_addr().expect("its address")).expect("connected");
-    let (accepted, _) = TcpListener::accept(listener).expect("accepted");
+    let (accepted, _) = listener.accept().expect("accepted");
     (client, accepted)
 }
 
@@ -276,7 +276,9 @@ fn connected(listener: &TcpListener) -> (TcpStream, TcpStream) {
     reason = "the breaker: OpenSSL's handshake over a bare socket with a timeout, ended by a stop (CONTRIBUTING.md §5d rule 38)"
 )]
 fn bare(stream: TcpStream) -> TcpStream {
-    TcpStream::set_read_timeout(&stream, Some(Timeout::Answer.duration())).expect("a timeout");
+    stream
+        .set_read_timeout(Some(Timeout::Answer.duration()))
+        .expect("a timeout");
     stream
 }
 
@@ -368,7 +370,7 @@ fn a_stop_ends_no_handshake_over_an_uninterrupted_socket_on_either_side() {
         let server = Arc::clone(&server);
         move || {
             said.send(Thread::current()).expect("said");
-            let mut tls = Server::accept(&server, uninterrupted(accepted)).map_err(|error| {
+            let mut tls = server.accept(uninterrupted(accepted)).map_err(|error| {
                 format!("the server's handshake: {}", atomos_error::said(&error))
             })?;
             tls.write_all(b"made")
@@ -410,9 +412,10 @@ fn a_stop_ends_no_handshake_over_an_uninterrupted_socket_on_either_side() {
     let thread = heard
         .recv_timeout(Timeout::Answer.duration())
         .expect("the client's thread");
-    let (accepted, _) = TcpListener::accept(&listener).expect("the client's connection");
+    let (accepted, _) = listener.accept().expect("the client's connection");
     stopper.when_reading(&thread);
-    let server_said = Server::accept(&server, uninterrupted(accepted))
+    let server_said = server
+        .accept(uninterrupted(accepted))
         .map_err(|error| format!("the server's handshake: {}", atomos_error::said(&error)))
         .and_then(|mut tls| {
             // The request's head, read by the one reader of HTTP/1.1's

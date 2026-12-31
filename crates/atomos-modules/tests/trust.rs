@@ -601,7 +601,7 @@ fn closing_before_the_handshake(
     let port = listener.local_addr().expect("its address").port();
     std::thread::spawn(move || {
         for _ in 0..clients {
-            let (mut stream, _) = std::net::TcpListener::accept(&listener).expect("a client");
+            let (mut stream, _) = listener.accept().expect("a client");
             // The hello's whole record, so that the close is an end of file
             // rather than a reset of data unread.
             let mut header = [0_u8; 5];
@@ -638,11 +638,11 @@ fn closing_after_the_handshake(
     let port = listener.local_addr().expect("its address").port();
     std::thread::spawn(move || {
         for _ in 0..clients {
-            let (stream, _) = std::net::TcpListener::accept(&listener).expect("a client");
+            let (stream, _) = listener.accept().expect("a client");
             // Dropped as soon as the client's Finished is read -- or its
             // alert, refusing the certificate: the stream is freed, never
             // shut down.
-            drop(atomos_cryptography::tls::Server::accept(&tls, stream));
+            drop(tls.accept(stream));
             served.send(name).expect("said");
         }
     });

@@ -190,7 +190,7 @@ fn an_admitted_connection_is_answered_by_the_issuer_and_one_it_cannot_reach_is_s
     let path = directory.path().join("instance-channel");
     let issuer = UnixListener::bind(&path).expect("the issuer's socket");
     let issuing = std::thread::spawn(move || {
-        let (stream, _) = UnixListener::accept(&issuer).expect("the listener");
+        let (stream, _) = issuer.accept().expect("the listener");
         refused_by_the_issuer(stream)
     });
     let said = Said::default();
@@ -455,7 +455,7 @@ fn a_connection_taken_is_answered_on_a_thread_of_its_own_or_closed_unread() {
     }
     // The first connection's exchange, to the issuer and back.
     instance.write_all(&enrolment().encoded()).expect("sent");
-    let (stream, _) = UnixListener::accept(&issuer).expect("the listener");
+    let (stream, _) = issuer.accept().expect("the listener");
     assert_eq!(refused_by_the_issuer(stream), enrolment_asked(3));
     let refusal = Answer::Refusal(Refusal {
         reason: Reason::Admission,

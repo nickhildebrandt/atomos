@@ -138,7 +138,7 @@ mod tests {
         let listener = UnixListener::bind(&socket)
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         std::thread::spawn(move || {
-            for stream in UnixListener::incoming(&listener).flatten() {
+            for stream in listener.incoming().flatten() {
                 answer(stream);
             }
         });

@@ -455,7 +455,7 @@ mod tests {
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port");
         let port = listener.local_addr().expect("its address").port();
         let server = std::thread::spawn(move || {
-            let (mut client, _) = TcpListener::accept(&listener).expect("a client");
+            let (mut client, _) = listener.accept().expect("a client");
             let mut identified = [0_u8; super::IDENTIFICATION.len()];
             client
                 .read_exact(&mut identified)
@@ -655,7 +655,7 @@ mod tests {
         let port = listener.local_addr().expect("its address").port();
         let server = std::thread::spawn(move || {
             let mut served = 0;
-            for client in TcpListener::incoming(&listener) {
+            for client in listener.incoming() {
                 let mut client = std::io::BufReader::new(client.expect("a client"));
                 let mut line = Vec::new();
                 if std::io::BufRead::read_until(&mut client, b'\n', &mut line).is_err() {
