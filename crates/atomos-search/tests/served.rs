@@ -35,7 +35,7 @@ use atomos_testkit::timeout::Timeout;
 use common::{opened, strings};
 
 /// A home of the test's own: a folder of music with a name the folding
-/// changes, a file at its top and a hidden one.
+/// changes, and a file at its top.
 fn home() -> tempfile::TempDir {
     let home = tempfile::tempdir().expect("a home");
     fs::create_dir(home.path().join("Music")).expect("made");
@@ -128,11 +128,15 @@ fn uri(home: &Path, path: &str) -> String {
 /// semantics kept; decision 0205, point 8; roadmap M22.48). Technique:
 /// equivalence partitioning -- one call of each method, a narrower query,
 /// a query with no word. Oracle: decision 0205's provider semantics -- a
-/// result is its file's URI, best first, the narrower query searched
-/// again; a meta its name, its folder as `~/...` and its kind's icon.
+/// result is its file's URI, best first, none hidden by a dot (point 8 as
+/// amended 2026-12-31: `.config/cafe.conf`, which matches, is not
+/// offered), the narrower query searched again; a meta its name, its
+/// folder as `~/...` and its kind's icon.
 #[test]
 fn every_method_of_the_provider_is_answered_on_the_bus_from_the_index() {
     let home = home();
+    fs::create_dir(home.path().join(".config")).expect("made");
+    fs::write(home.path().join(".config/cafe.conf"), b"").expect("written");
     let index = walked(home.path());
     let bus = Bus::start("search-served");
     let (stop, serving) = served(&bus, &index, home.path());
