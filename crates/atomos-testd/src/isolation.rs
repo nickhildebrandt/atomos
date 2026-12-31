@@ -23,18 +23,22 @@
 //! devices prove it (Q-338) -- and explained by `journalctl --catalog` with
 //! the catalogue's subject, which the image's compiled catalogue alone
 //! gives it (decision 0256), the claim holds, and the entry is taken away
-//! again. Not said yet, the claim fails, and the daemon's next pass asks
-//! again ([`crate::settling`]): the observer reads the table at the
-//! kernel's announcement, within a second. The entry stays between passes,
-//! so that the observer's next round finds it; a claim that fails for good
-//! leaves it, and the machine's finding open, beside the failure it says.
+//! again. The observer reads the table at the kernel's announcement, within
+//! a second, so the claim waits for its word -- any line of its run naming
+//! the network after the entry was written -- [`SAID_WITHIN`] at most,
+//! rather than reading once and leaving the rest to the daemon's next pass
+//! ([`crate::settling`]), which held it only as it asked again (QA's
+//! protection matrix on 1e482aeb1c7). A claim that fails leaves the entry,
+//! and the machine's finding open, beside the failure it says.
 
 use std::net::{Ipv4Addr, UdpSocket};
+use std::time::Duration;
 
 use atomos_journal::identity::{self, Read};
 use atomos_journal::message::node::ISOLATION_LEAK;
 
 use crate::answer::{Answer, PATIENCE, output_within, shorten};
+use crate::journal::{self, JOURNALCTL, Line};
 
 /// The observer's unit.
 pub(crate) const UNIT: &str = "atomos-node-isolation.service";
@@ -46,6 +50,11 @@ pub(crate) const PEER: Ipv4Addr = Ipv4Addr::new(192, 0, 2, 74);
 /// Its hardware address: locally administered and unicast, which no card
 /// was made with.
 pub(crate) const PEER_HARDWARE: &str = "02:00:5e:00:53:4a";
+
+/// How long the claim waits for the observer's word once the entry is
+/// written: the observer reads the table at the kernel's announcement,
+/// within a second, and says what it found at once.
+const SAID_WITHIN: Duration = Duration::from_secs(5);
 
 /// The answer to a claim of the isolation leak, or none for a claim of
 /// another kind.
@@ -70,6 +79,10 @@ fn said(network: &str, provider: &str) -> Answer {
         return Answer::Failed(why);
     }
     let peer = PEER.to_string();
+    let before = match journal::cursor(JOURNALCTL, PATIENCE) {
+        Ok(cursor) => cursor,
+        Err(why) => return Answer::Failed(why),
+    };
     if let Err(why) = run(&[
         "ip",
         "neigh",
@@ -84,6 +97,22 @@ fn said(network: &str, provider: &str) -> Answer {
     ]) {
         return Answer::Failed(why);
     }
+    // Its word, or none within the wait: the entries read after say which.
+    let _ = journal::says(
+        JOURNALCTL,
+        &[
+            "--quiet",
+            "--boot",
+            "--output=cat",
+            &format!("--after-cursor={before}"),
+            &format!("ATOMOS_NETWORK={network}"),
+            &format!("_SYSTEMD_UNIT={UNIT}"),
+            &format!("_PID={process}"),
+        ],
+        &Line::Holding(Vec::new()),
+        SAID_WITHIN,
+        PATIENCE,
+    );
     let found = match leaks_said(&process, network) {
         Ok(found) => found,
         Err(why) => return Answer::Failed(why),

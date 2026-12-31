@@ -116,18 +116,26 @@ fn asking(config: &Config) -> Vec<Expectation> {
                             REACHED.to_owned(),
                         ]
                     },
+                    // Over TLS, judged once the boot's wait for the clock
+                    // is over: a certificate is checked by the clock, which
+                    // a machine set by servers of its network's sets only
+                    // once that network answers -- before, the claim was
+                    // asked again by the settling until it held (QA's
+                    // protection matrix on 1e482aeb1c7, the gateways beside
+                    // the prober's world).
                     |name| {
-                        vec![
-                            "dig".to_owned(),
-                            "+time=3".to_owned(),
-                            "+tries=1".to_owned(),
-                            "+short".to_owned(),
-                            "+tls".to_owned(),
-                            "+tls-ca".to_owned(),
-                            format!("+tls-hostname={}", name.value),
-                            format!("@{address}"),
-                            REACHED.to_owned(),
-                        ]
+                        super::reading::waiting(
+                            crate::schema::time::WAITER_AT_MOST,
+                            format!(
+                                "{}exec dig +time=3 +tries=1 +short +tls +tls-ca {} {} {}",
+                                crate::schema::time::started_after_the_clock(
+                                    crate::schema::time::WAITER_UNIT
+                                ),
+                                quoted(&format!("+tls-hostname={}", name.value)),
+                                quoted(&format!("@{address}")),
+                                quoted(REACHED),
+                            ),
+                        )
                     },
                 ),
                 needle: answered(world::REACHED),
@@ -695,17 +703,22 @@ fn of_the_world(dns: &crate::schema::dns::Dns, block: Origin) -> Vec<Expectation
             level: Level::Four,
             origin: block.clone(),
             check: Check::CommandSucceeds {
-                argv: vec![
-                    "sh".to_owned(),
-                    "-c".to_owned(),
+                argv: super::reading::waiting(
+                    crate::schema::time::WAITER_AT_MOST,
                     format!(
-                        "said=$(dig +cd +time=3 +tries=1 {REBINDING}); \
+                        "{}said=$(dig +cd +time=3 +tries=1 {REBINDING}); \
                          printf '%s\\n' \"$said\" >&2; \
                          printf '%s\\n' \"$said\" | grep -qE 'status: (NOERROR|NXDOMAIN)' && \
                          ! printf '%s\\n' \"$said\" | grep -qF '{}'",
+                        // Judged once the boot's wait for the clock is over:
+                        // the resolver forwards over TLS and validates by
+                        // the clock, as `dns:reaches/` asks.
+                        crate::schema::time::started_after_the_clock(
+                            crate::schema::time::WAITER_UNIT
+                        ),
                         answered(world::REBINDING)
                     ),
-                ],
+                ),
             },
         });
     }
