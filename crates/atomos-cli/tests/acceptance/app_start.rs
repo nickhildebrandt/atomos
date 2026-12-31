@@ -69,6 +69,7 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
 use atomos_config::expectations::{FAVOURED_DYNAMIC_MODIFICATIONS, FAVOURED_MOUNT_OPTION};
+use atomos_config::schema::Target;
 use atomos_qemu::machine;
 use atomos_statistics::{Refused, Sample};
 
@@ -947,6 +948,7 @@ pub(crate) fn measured(at: &Path) {
             ..its_hardware(at, network)
         },
         &[CLAIM],
+        Target::Vm,
     );
     let favoured = this_boot(&desktop);
     // The claim's two sides: held on a boot with the word, failed on one

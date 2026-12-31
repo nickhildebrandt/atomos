@@ -1389,6 +1389,9 @@ fn limited(part: &mut Part, limits: &Limits, kind: Kind) {
     if let Some(files) = limits.files {
         part.directive("LimitNOFILE", files.to_string());
     }
+    if let Some(locked) = &limits.locked {
+        part.directive("LimitMEMLOCK", locked);
+    }
     if limits.unswapped {
         for (directive, value) in UNSWAPPED {
             part.directive(directive, value);

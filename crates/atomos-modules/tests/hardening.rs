@@ -26,11 +26,11 @@ use common::sandboxes::{Nothing, Recording};
 /// A function that makes one of the machines a test builds.
 type Machine = fn() -> atomos_config::schema::Config;
 
-/// A machine on a network it only uses.
+/// A machine on a network it only uses, which never sleeps.
 fn consumer() -> atomos_config::schema::Config {
     common::on(
         "networks:\n  - name: office\n    internet: none\n",
-        "networks:\n  - network: office\n",
+        "networks:\n  - network: office\nsleep: never\n",
     )
 }
 
@@ -695,9 +695,10 @@ fn the_one_loader_is_a_step_of_its_own_where_a_profile_is_enforced() {
             "{example}"
         );
     }
+    // Neither sleeps: the way to sleep is held under a profile (decision 0400).
     let pooled = common::alone(
-        "pools:\n  - name: data\n    disks: 2\n    datasets:\n      - name: srv\n        \
-         path: /srv\n",
+        "sleep: never\npools:\n  - name: data\n    disks: 2\n    datasets:\n      - name: \
+         srv\n        path: /srv\n",
     );
     let registry = atomos_modules::registry().expect("it registers");
     for (config, loads) in [(&pooled, true), (&consumer(), false)] {
