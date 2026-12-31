@@ -24,8 +24,12 @@ and `gw-b`. Both are built from the pair's one machine file, `gw.atomos.yaml`,
 and each gets its own image, its own vault and its own addresses. Every rule
 of a single machine holds for each of them. Everything else names the pair
 by its name: an administrator's right for `gw` holds on both members, and no
-right names `gw-a` or `gw-b`. Neither member's name may be the name of
-another machine or of a network.
+right names `gw-a` or `gw-b`. The project's `plane` is the exception: the
+Management Plane runs on one member alone, so `plane: gw-a` names it by
+its own name, and the other member is a consumer of the plane that starts
+none of it ([the atomos Management
+Plane](the-management-plane.md#on-a-router-pair)). Neither member's name
+may be the name of another machine or of a network.
 
 On every network the pair provides, the router address the project gives
 the network -- the one you write, or the first address of its range -- is

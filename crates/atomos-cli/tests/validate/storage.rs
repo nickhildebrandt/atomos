@@ -10,7 +10,7 @@ use super::{atomos, directory, one};
 /// exit code, then standard output and standard error, the project's
 /// directory as `<project>` and each step's time and the gap before it as
 /// `[..]` ([`atomos_terminal_text::transcript::time_as_field`]).
-fn as_golden(at: &std::path::Path, out: &std::process::Output) -> String {
+pub(super) fn as_golden(at: &std::path::Path, out: &std::process::Output) -> String {
     let directory = at.display().to_string();
     let lines = |bytes: &[u8]| -> String {
         String::from_utf8_lossy(bytes)

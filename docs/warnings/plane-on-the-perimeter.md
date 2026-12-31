@@ -9,8 +9,13 @@ configuration](README.md#acknowledging-a-finding), the project's file.
 
 The project's `plane` names a machine on the perimeter -- a
 network the internet reaches into is one of its own, or it serves networks
-to other machines -- and another single machine of the project stands off
-it: neither does the internet reach it, nor does it serve a network. The
+to other machines -- and another single machine of the project with no
+desktop session stands off it: neither does the internet reach it, nor
+does it serve a network. Where every machine off the perimeter has a
+desktop session -- a router, or a router pair, and the laptops it serves
+-- nothing is said: the placement model ranks a desktop session first
+(Q-622: "only a desktop should not carry them"), and puts the plane on the
+perimeter itself. The
 finding names what puts the plane's machine on the perimeter, and the
 machine the placement model would put the plane on instead ([where the
 plane runs](../../manual/src/concepts/the-management-plane.md#where-it-runs)).
