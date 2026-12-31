@@ -106,18 +106,9 @@ fn build(at: &Path, arguments: &[&str]) -> (bool, String) {
 
 /// [`build`], atomos given `options` before its command.
 fn build_with(at: &Path, options: &[&str], arguments: &[&str]) -> (bool, String) {
-    // What passes for the init, the time service and Setup, for a build refused
+    // What passes for the programs every image carries, for a build refused
     // before it fetches anything.
-    let programs = common::stand_ins(
-        at,
-        &[
-            "atomos-init",
-            "atomos-time",
-            "atomos-setup",
-            "atomos-power",
-            "atomos-node-health",
-        ],
-    );
+    let programs = common::stand_ins(at, &common::every_image());
     let produced = common::atomos()
         .env(
             "ATOMOS_ADMIN_KEY",

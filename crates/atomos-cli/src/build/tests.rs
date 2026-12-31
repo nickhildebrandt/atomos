@@ -356,20 +356,32 @@ fn shipped(config: &atomos_config::schema::Config) -> Vec<(String, String, u32)>
     };
     let registry = atomos_modules::registry().expect("the modules");
     let (mut read, trees) = super::shipped_programs(config, &registry, &asked).expect("read");
-    // No program a module runs carries a tree: nothing of the directory's
-    // trees is read.
-    assert_eq!(trees, atomos_engine::places::Trees::default());
+    // The one program a module runs that carries trees is the Shell, which
+    // every machine runs (roadmap M24.47): the directory's stand-in below
+    // each of its two places is read, and nothing else. Oracle: the two
+    // files the stand-in lays, written here below the Shell's places
+    // (REQ-SHELL-291) and read alone.
+    let alone = tempfile::tempdir().expect("a directory of the test's own");
+    for place in ["usr/share/aosh", "etc/aosh"] {
+        let tree = alone.path().join(place);
+        std::fs::create_dir_all(&tree).expect("a place");
+        std::fs::write(tree.join("stand-in"), "a test's stand-in\n").expect("a file");
+    }
+    let expected = atomos_engine::places::Trees::read(alone.path(), &[&atomos_programs::AOSH])
+        .expect("the two files");
+    assert_eq!(trees, expected);
     let bytes = std::fs::read(&program).expect("a program");
     assert!(
         read.values().all(|read| *read == bytes),
         "{:?}",
         read.keys()
     );
-    // The time service, atomos Setup's install program, the power service
-    // and the health watch, which every machine's modules run (decision
-    // 0207, roadmap M8.29, roadmap M12.104, roadmap M7.16) -- what every
-    // image carries but the init, which the engine lays -- read for each;
-    // said apart from those a condition brings.
+    // The time service, atomos Setup's install program, the power service,
+    // the health watch and the Shell, which every machine's modules run
+    // (decision 0207, roadmap M8.29, roadmap M12.104, roadmap M7.16,
+    // D-20261223-0301) -- what every image carries but the init, which the
+    // engine lays -- read for each; said apart from those a condition
+    // brings.
     for every in atomos_programs::every_image() {
         if every != &atomos_programs::INIT {
             assert!(read.remove(every.name).is_some(), "{:?}", read.keys());
@@ -607,29 +619,15 @@ fn a_program_a_module_runs_that_is_not_there_is_said_naming_it() {
              datasets:\n      - name: srv\n        path: /srv\n",
     )
     .expect("parses");
-    // The time service's, Setup's and the power service's programs
-    // there, the pools' not.
+    // Every program every machine's modules run there -- what every image
+    // carries but the init, which the engine lays --, the pools' not.
     let at = tempfile::tempdir().expect("a directory of the test's own");
     let missing = atomos_testkit::programs::laid(
         &at.path().join("programs"),
-        [
-            (
-                atomos_programs::TIME.name,
-                std::path::Path::new("/bin/true"),
-            ),
-            (
-                atomos_programs::SETUP.name,
-                std::path::Path::new("/bin/true"),
-            ),
-            (
-                atomos_programs::POWER.name,
-                std::path::Path::new("/bin/true"),
-            ),
-            (
-                atomos_programs::NODE_HEALTH.name,
-                std::path::Path::new("/bin/true"),
-            ),
-        ],
+        atomos_programs::every_image()
+            .into_iter()
+            .filter(|program| **program != atomos_programs::INIT)
+            .map(|program| (program.name, std::path::Path::new("/bin/true"))),
     );
     let asked = crate::program::Where {
         programs: Directory::named(&missing),
@@ -1689,8 +1687,8 @@ fn names(lists: &atomos_engine::sbom::crates::Lists) -> Vec<(String, String)> {
 
 /// The programs `names` taken, each with what every machine's modules
 /// run: every image's programs but the init, which the boot carries --
-/// the time service, atomos Setup's install program and the power
-/// service.
+/// the time service, atomos Setup's install program, the power service,
+/// the health watch and the Shell.
 fn taken(names: &[&str]) -> atomos_engine::deliver::Programs {
     names
         .iter()

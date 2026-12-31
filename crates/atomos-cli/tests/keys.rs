@@ -99,16 +99,7 @@ fn a_build_without_the_machine_s_pcr_policy_key_is_refused_and_makes_none() {
     )
     .expect("a machine");
     atomos_config::recommended::write(&at).expect("its choices written");
-    let programs = common::stand_ins(
-        &at,
-        &[
-            "atomos-init",
-            "atomos-time",
-            "atomos-setup",
-            "atomos-power",
-            "atomos-node-health",
-        ],
-    );
+    let programs = common::stand_ins(&at, &common::every_image());
     let keys = at.join("atomos.project.keys/gw");
     common::signing_keys(&keys);
     let policy = keys.join("pcr-policy.key");
@@ -173,16 +164,7 @@ fn a_project_begun_by_no_init_is_refused_with_the_command_that_makes_its_db_key(
         .expect("a machine");
     }
     atomos_config::recommended::write(&office).expect("its choices written");
-    let programs = common::stand_ins(
-        &at,
-        &[
-            "atomos-init",
-            "atomos-time",
-            "atomos-setup",
-            "atomos-power",
-            "atomos-node-health",
-        ],
-    );
+    let programs = common::stand_ins(&at, &common::every_image());
     let build = |machine: &str| {
         run(
             &at,

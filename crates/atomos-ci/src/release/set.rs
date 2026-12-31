@@ -1166,7 +1166,10 @@ mod tests {
     /// The Debian package ships, among its assets, exactly the release
     /// set's command line and the programs the table puts beside it:
     /// cargo-deb reads its assets from the manifest as written, so they stay
-    /// a list there, held to the set the release builds.
+    /// a list there, held to the set the release builds -- but the atomos
+    /// Shell, which no Debian package carries: the packages go, and none is
+    /// written anew for one (D-20261225-0926-6; the coordinator's ruling of
+    /// 2026-12-31 for roadmap M24.47).
     #[test]
     fn the_debian_package_s_assets_are_the_set_s_command_line_and_the_programs_beside_it() {
         // The checkout's crates, beneath which every file the set is read
@@ -1182,7 +1185,9 @@ mod tests {
         let set: BTreeSet<(String, Kind)> = of(&tree)
             .unwrap_or_else(|unread| panic!("{}", atomos_error::said(&unread)))
             .into_iter()
-            .filter(|program| program.kind.packaged())
+            .filter(|program| {
+                program.kind.packaged() && program.program != atomos_programs::AOSH.name
+            })
             .map(|program| (program.program, program.kind))
             .collect();
         assert_eq!(shipped, set);

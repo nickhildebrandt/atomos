@@ -14,9 +14,8 @@ description = "The atomos Shell, aosh: fish 4.10.0 adopted under a name of its o
 # with, `/usr/bin/aosh` (D-20261223-0301), with the language's own data,
 # `share/` at /usr/share/aosh, and the system's configuration, `etc/` at
 # /etc/aosh (the coordinator's ruling 7 of 2026-12-29: the Shell's places
-# by its own name). Built and tested in the workspace alone: no image
-# carries it until its module lays it (roadmap M24.47).
-carried = false
+# by its own name). Every image carries it, named on every machine by the
+# module `aosh` (D-20261223-0301, roadmap M24.47).
 data = ["share", "configuration"]
 domain = "commands/shell"
 role = "command"

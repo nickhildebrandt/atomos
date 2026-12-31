@@ -1326,12 +1326,15 @@ mod tests {
             read.iter().any(|(_, _, _, schema, _)| *schema),
             "the Desktop carries settings schemas"
         );
-        // Each program beside the command line where the package puts it
-        // and an image lays it (decision 0069): the table's own path.
+        // Each program beside the command line is laid into an image where
+        // its role places it -- a service below /usr/lib/atomos, the Shell, a
+        // command, below /usr/bin (D-20261223-0301) -- the directory its row
+        // of the set names; the package puts every one beside the command
+        // line (decision 0069), which `tests/released.rs` holds.
         for program in atomos_programs::beside() {
             assert_eq!(
                 program.path,
-                format!("/usr/lib/atomos/{}", program.name),
+                program.role.path(program.name),
                 "{}",
                 program.name
             );
@@ -1404,9 +1407,14 @@ mod tests {
                 ));
             }
         }
+        // But the atomos Shell, which no Debian package carries: the
+        // packages go, and none is written anew for one (D-20261225-0926-6;
+        // the coordinator's ruling of 2026-12-31 for roadmap M24.47).
         let shipped: BTreeSet<(String, String)> = the_set()
             .into_iter()
-            .filter(|program| program.kind.packaged())
+            .filter(|program| {
+                program.kind.packaged() && program.program != atomos_programs::AOSH.name
+            })
             .map(|program| (program.program, "usr/lib/atomos/".to_owned()))
             .collect();
         assert_eq!(packaged, shipped);

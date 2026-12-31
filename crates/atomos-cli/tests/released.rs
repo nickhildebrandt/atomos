@@ -532,7 +532,9 @@ fn earlier_run(target: &Path, lists: &[(String, String)]) {
 /// programs derives for it -- every program an image carries that the
 /// Desktop root does not take (decision 0264: the release set derived;
 /// decision 0069: the Debian package) -- as the shell's steps read them from
-/// the release set, each in `/usr/lib/atomos`.
+/// the release set, each with the directory a system holds it in, its
+/// role's: a service's `/usr/lib/atomos`, the atomos Shell's, a command's,
+/// `/usr/bin` (roadmap M24.47).
 #[test]
 fn the_debian_package_ships_beside_atomos_the_programs_the_table_derives_for_it() {
     let checkout = Path::new(CRATES)
@@ -547,7 +549,12 @@ fn the_debian_package_ships_beside_atomos_the_programs_the_table_derives_for_it(
         .collect();
     let derived: BTreeSet<(String, String)> = atomos_programs::beside()
         .into_iter()
-        .map(|program| (program.name.to_owned(), "usr/lib/atomos".to_owned()))
+        .map(|program| {
+            (
+                program.name.to_owned(),
+                program.role.directory().trim_start_matches('/').to_owned(),
+            )
+        })
         .chain(std::iter::once((
             "atomos".to_owned(),
             "usr/lib/atomos".to_owned(),
@@ -557,8 +564,8 @@ fn the_debian_package_ships_beside_atomos_the_programs_the_table_derives_for_it(
     for program in atomos_programs::beside() {
         assert_eq!(
             program.path,
-            format!("/usr/lib/atomos/{}", program.name),
-            "where the package puts it"
+            program.role.path(program.name),
+            "where an image holds it"
         );
     }
 }

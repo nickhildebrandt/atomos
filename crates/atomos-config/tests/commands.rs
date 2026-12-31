@@ -27,6 +27,10 @@ const PROGRAMS: &[(&str, &str)] = &[
     // `storage:properties`). No package of Debian's: every image with a
     // pool carries it.
     (atomos_config::schema::storage::CHECKER, "atomos-pools"),
+    // The atomos Shell, by its path: its version line, its data and its
+    // places, each asked of the Shell itself (`aosh:`). No package of
+    // Debian's: every image carries it, laid by the build (D-20261223-0301).
+    (atomos_programs::AOSH.path, "atomos-aosh"),
     // The root's claims (decision 0061): Debian's essential shell, whose
     // `printf '%b'` writes a salt's bytes, NUL among them.
     ("bash", "bash"),
