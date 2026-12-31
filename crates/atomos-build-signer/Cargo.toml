@@ -15,6 +15,10 @@ domain = "build"
 kind = "own"
 
 [dependencies]
+# The public half a UKI names its PCR policy key by and the initrd it
+# carries, read by the boot disk's one reader of a UKI's sections
+# (atomos-boot-disk, roadmap M3.80).
+atomos-boot-disk = { workspace = true }
 # Keys made, read and used, certificates issued, digests: the policy's
 # (decision 0074).
 atomos-cryptography = { workspace = true }

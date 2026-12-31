@@ -78,7 +78,7 @@ the image, beside it, and so is the tree of its modules `depmod` wrote:
 | Asked | Of | Because |
 | --- | --- | --- |
 | `CONFIG_SQUASHFS_ZSTD=y` | the configuration | The root filesystem is compressed with zstd. A driver that cannot read it fails before it can say why |
-| `CONFIG_DM_VERITY_FEC=y` | the configuration | The slot is read through dm-verity with its parity, which corrects what the disk got wrong ([decision 0061](../decisions/0061-the-system-on-partitions-of-its-own.md)). It is a part of dm-verity, no module of its own, and a dm-verity without it refuses the table that names the parity: the machine stops before its system is mounted. `atomos-init` declares it beside the table it writes (`atomos_init::verity::SETTINGS`), as it declares the modules it loads |
+| `CONFIG_DM_VERITY_FEC=y` | the configuration | The slot is read through dm-verity with its parity, which corrects what the disk got wrong ([decision 0061](../decisions/0061-the-system-on-partitions-of-its-own.md)). It is a part of dm-verity, no module of its own, and a dm-verity without it refuses the table that names the parity: the machine stops before its system is mounted. `atomos-init` declares it beside the table it writes (`atomos_boot_disk::verity::SETTINGS`), as it declares the modules it loads |
 | every module `atomos-init` loads: squashfs and the overlay, dm-verity with the device mapper, `dm-bufio` and `reed_solomon`, the kernel's hash for programs, and the EFI variables | `modules.dep` and `modules.builtin` | Each is either built in -- nothing to carry -- or a module, and then the initramfs carries it with what it needs. Neither is the third case, and the third case is the one that produces a machine nobody can start: the build is refused, naming the module and the kernel |
 
 Each refusal names the setting or the module and the kernel the image
@@ -293,7 +293,7 @@ version, one signature: Setup always matches the system it serves.
   the next `.profile`. Started in a profile, the stub takes the profile's own
   section where it carries one and the base's for the rest
   (`pe_locate_profile_sections`); profiles are numbered from nought in their
-  order. `atomos_image::uki` writes them after the initramfs, which belongs
+  order. `atomos_boot_disk::uki` writes them after the initramfs, which belongs
   to the base, and reads a section as a profile sees it (`carried_in`).
 - **The system's, profile 0**, `ID=system`: started by the version's system
   entry, `loader/entries/atomos_<version>.conf`, which carries the

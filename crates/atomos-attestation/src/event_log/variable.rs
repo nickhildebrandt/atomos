@@ -9,7 +9,7 @@
 //! event of the entry of db that verified an image (PFP section 3.3.4.8).
 //! A variable the firmware did not find is measured with data of no bytes.
 
-use atomos_image::gpt::Guid;
+use atomos_boot_disk::gpt::Guid;
 
 /// How many bytes come before the name: the GUID and the two lengths.
 const FIXED: usize = 16 + 8 + 8;

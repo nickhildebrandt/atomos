@@ -546,7 +546,7 @@ unmounted only once it has ended (`RequiresMountsFor=`). The place has no
 `-`: the unit must write its record there, so a machine where it is not
 there fails the unit at its start, systemd saying the place, rather than
 run it without the right. It is spelt as atomos's directory's one
-spelling, `atomos_init::esp::DIRECTORY`: the kernel's FAT driver names the
+spelling, `atomos_boot_disk::esp::DIRECTORY`: the kernel's FAT driver names the
 directory as PID 1 looked it up, systemd compares the unit's place with
 that name byte for byte, and a place spelt otherwise is left read-only --
 every write there fails as on a read-only file system, and the record
