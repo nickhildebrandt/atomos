@@ -32,6 +32,12 @@ const CLAIMS: &str = "/usr/lib/atomos/expectations";
 /// systemd keeps here.
 const LEFT_OUT: &str = "/run/credentials/@system/atomos.left-out";
 
+/// The claims a run leaves unbroken (REQ-TEST-783), a claim's id a line,
+/// which the breaking run answers and does not break: a system credential,
+/// as [`LEFT_OUT`] is, handed by `atomos test` on a boot that breaks for
+/// each `--unbroken` of the run.
+const UNBROKEN: &str = "/run/credentials/@system/atomos.unbroken";
+
 /// The claims a test knows fail where it boots the machine -- a world it
 /// does not stand for, another TPM than the one its key is sealed to; a
 /// partner it boots later defers the round instead ([`DEFERRED`]) -- each an id, or the
@@ -182,9 +188,11 @@ fn verify(path: &str) -> ExitCode {
     // mended (Q-230) -- at once, or once told to on the daemon's line, where it
     // has one, so that a prober can finish asking first.
     let breakers = std::fs::read_to_string(breaking::BREAKERS).unwrap_or_default();
+    let unbroken = std::fs::read_to_string(UNBROKEN).unwrap_or_default();
+    let breaks = (breakers.as_str(), unbroken.as_str());
     let broke = !breaking::asked()
         || asked::present()
-        || breaking::run_over(&rounded, &held, &breakers, systemd::MACHINE, &transcript);
+        || breaking::run_over(&rounded, &held, breaks, systemd::MACHINE, &transcript);
 
     // A machine handed another machine's claims, networks and wires is the
     // prober on the other end of them (Q-144): it asks what that machine
@@ -206,7 +214,7 @@ fn verify(path: &str) -> ExitCode {
         rounded: &rounded,
         held: &held,
         failing: &failing,
-        breaking: &breakers,
+        breaking: (&breakers, &unbroken),
         one_by_one: breaking::OneByOne::new(&breakers, systemd::MACHINE),
         stepping: asked::Stepping::default(),
         journal: JOURNAL,
@@ -244,8 +252,8 @@ struct Line<'a> {
     held: &'a [bool],
     /// The claims the test says fail where it runs.
     failing: &'a str,
-    /// The breakers handed.
-    breaking: &'a str,
+    /// The breakers handed, and the claims the run leaves unbroken.
+    breaking: (&'a str, &'a str),
     /// One claim broken and mended while a prober asks it.
     one_by_one: breaking::OneByOne<'a>,
     /// What a test's steps asked before, kept for those after (decision 0277
@@ -1391,7 +1399,7 @@ pub(crate) mod tests {
             rounded: &claims,
             held: &[true],
             failing: "",
-            breaking: "",
+            breaking: ("", ""),
             one_by_one: crate::breaking::OneByOne::new("", crate::systemd::MACHINE),
             stepping: crate::asked::Stepping::default(),
             journal: "/nonexistent/journalctl",
@@ -1463,7 +1471,7 @@ pub(crate) mod tests {
             rounded: &[],
             held: &[],
             failing: "",
-            breaking: "",
+            breaking: ("", ""),
             one_by_one: crate::breaking::OneByOne::new("", crate::systemd::MACHINE),
             stepping: crate::asked::Stepping::default(),
             journal: "/nonexistent/journalctl",
