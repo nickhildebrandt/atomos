@@ -43,10 +43,13 @@ mod key;
 mod packet;
 mod signature;
 
-use signature::{Kind, Signature};
+use atomos_cryptography::Refused;
+
+use key::Key;
+use signature::{Hashing, Kind, Signature};
 
 pub use cleartext::{Verified, verify};
-pub use detached::{Held, verify_detached};
+pub use detached::{DetachedVerifier, Held, verify_detached};
 pub use key::Keyring;
 
 /// The most signatures one message carries: Debian's carry three.
@@ -94,89 +97,174 @@ fn signatures(block: &[u8]) -> Result<Vec<Signature>, Error> {
     Ok(signatures)
 }
 
-/// The fingerprints of the keys in `keyring` whose signatures of `kind` --
-/// on `what`, for the message that says otherwise -- hold over `signed` at
-/// `now`: the clear-signed message's rule and the detached signature's.
+/// The check of a message's signatures against a keyring, fed what they
+/// are over as it comes: the clear-signed message's rule and the detached
+/// signature's, one path for a canonical text, a file in memory and one
+/// decompressed as it is read.
 ///
 /// A signature by a key the keyring does not hold, or no longer trusts --
 /// expired, revoked -- counts for nothing either way, which is how one key
 /// hands over to the next. A signature that names a key the keyring trusts
-/// and does **not** verify refuses the whole message: that is what a forgery
-/// looks like.
-fn judged(
-    keyring: &Keyring,
-    signatures: &[Signature],
-    (kind, what): (Kind, &str),
-    signed: &[u8],
-    now: u32,
-) -> Result<detached::Held, Error> {
-    let mut good = Vec::new();
-    let mut moments = Vec::new();
-    let mut ends = Vec::new();
-    let mut why = Vec::new();
-    // The keys that may sign now, with when each stops as the keyring says
-    // it today: a renewed certificate carried since a release was signed
-    // moves its end.
-    let current = keyring.signers(now, now);
-    for signature in signatures {
-        if signature.kind != kind {
-            return Err(Error::signature_type(format!(
-                "a signature on {what} that is not over what it is"
-            )));
+/// and does **not** verify refuses the whole message: that is what a
+/// forgery looks like. What can be said of a signature without the data is
+/// said before a byte of it is read ([`Judging::new`]), for every signature
+/// in order -- so a signature of another kind, or one by a trusted key
+/// with a critical field this does not understand, refuses the message
+/// before any other's value is checked; only the signatures that can still
+/// hold are fed the data, each its own digest, and none holds a copy of it
+/// ([`signature::Hashing`]); their values are checked in order at the end
+/// ([`Judging::verdict`]).
+#[derive(Debug)]
+struct Judging<'k> {
+    /// The signatures that can still hold, each with the key it names, when
+    /// that key stops signing as the keyring says it today, and its digest
+    /// being fed.
+    checks: Vec<Check<'k>>,
+    /// Why each of the others counts for nothing.
+    why: Vec<String>,
+}
+
+/// One signature that can still hold, while the data is fed.
+#[derive(Debug)]
+struct Check<'k> {
+    /// The signature.
+    signature: Signature,
+    /// The key it names, trusted to have made it.
+    key: &'k Key,
+    /// When that key stops signing, as the keyring says it today: a renewed
+    /// certificate carried since a release was signed moves its end.
+    ends: Option<u32>,
+    /// Its digest, being fed.
+    hashing: Hashing,
+}
+
+impl<'k> Judging<'k> {
+    /// The check of `signatures` of `kind` -- on `what`, for the message
+    /// that says otherwise -- against the keys of `keyring` that may sign
+    /// at `now`, or at the moment each signature says it was made where the
+    /// keyring judges so ([`Keyring::when_signed`]).
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Malformed`] where a signature is of another kind than what
+    /// it is on; [`Error::Forged`] for one by a trusted key that cannot be
+    /// good, with a critical field this does not understand (RFC 9580,
+    /// 5.2.3.7); [`Error::Uncomputed`] where OpenSSL would not set up a
+    /// digest.
+    fn new(
+        keyring: &'k Keyring,
+        signatures: Vec<Signature>,
+        (kind, what): (Kind, &str),
+        now: u32,
+    ) -> Result<Self, Error> {
+        let mut checks = Vec::new();
+        let mut why = Vec::new();
+        // The keys that may sign now, with when each stops as the keyring
+        // says it today.
+        let current = keyring.signers(now, now);
+        for signature in signatures {
+            if signature.kind != kind {
+                return Err(Error::signature_type(format!(
+                    "a signature on {what} that is not over what it is"
+                )));
+            }
+            // The keys that may have made it, their lives judged where the
+            // keyring judges them: at the check's moment, or at the
+            // signature's own (`Keyring::when_signed`).
+            let at = keyring.lives_at(signature.created, now);
+            let then;
+            let trusted = if at == now {
+                &current
+            } else {
+                then = keyring.signers(at, now);
+                &then
+            };
+            let Some(maker) = trusted
+                .iter()
+                .find(|candidate| candidate.key.named_by(&signature))
+            else {
+                why.push(format!(
+                    "{}: not a key the image trusts to sign {}",
+                    issuer(&signature),
+                    keyring.judged_when()
+                ));
+                continue;
+            };
+            if signature.hash().is_none() {
+                why.push(format!(
+                    "{}: a digest too weak to count",
+                    issuer(&signature)
+                ));
+                continue;
+            }
+            let key = maker.key;
+            if !signature.holds_at(now) || signature.created < key.created {
+                why.push(format!(
+                    "{}: made at a time it cannot hold",
+                    issuer(&signature)
+                ));
+                continue;
+            }
+            let Some(over) = signature.over() else {
+                return Err(Error::Forged(issuer(&signature)));
+            };
+            let ends = current
+                .iter()
+                .find(|today| today.key.fingerprint == key.fingerprint)
+                .map_or(maker.ends, |today| today.ends);
+            checks.push(Check {
+                signature,
+                key,
+                ends,
+                hashing: over.hashing()?,
+            });
         }
-        // The keys that may have made it, their lives judged where the
-        // keyring judges them: at the check's moment, or at the signature's
-        // own (`Keyring::when_signed`).
-        let at = keyring.lives_at(signature.created, now);
-        let then;
-        let trusted = if at == now {
-            &current
-        } else {
-            then = keyring.signers(at, now);
-            &then
-        };
-        let Some(maker) = trusted
-            .iter()
-            .find(|candidate| candidate.key.named_by(signature))
-        else {
-            why.push(format!(
-                "{}: not a key the image trusts to sign {}",
-                issuer(signature),
-                keyring.judged_when()
-            ));
-            continue;
-        };
-        if signature.hash().is_none() {
-            why.push(format!("{}: a digest too weak to count", issuer(signature)));
-            continue;
-        }
-        let key = maker.key;
-        if !signature.holds_at(now) || signature.created < key.created {
-            why.push(format!(
-                "{}: made at a time it cannot hold",
-                issuer(signature)
-            ));
-            continue;
-        }
-        if !signature.made_by(&key.public, &[signed]) {
-            return Err(Error::Forged(issuer(signature)));
-        }
-        good.push(atomos_hexadecimal::encode_upper(key.fingerprint));
-        moments.push(u64::from(signature.created));
-        let ending = current
-            .iter()
-            .find(|today| today.key.fingerprint == key.fingerprint)
-            .map_or(maker.ends, |today| today.ends);
-        ends.push(ending.map(u64::from));
+        Ok(Self { checks, why })
     }
-    if good.is_empty() {
-        return Err(Error::Unsigned(why.join("; ")));
+
+    /// `data` fed to every signature that can still hold, after what was
+    /// before.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Uncomputed`] where OpenSSL refused the bytes.
+    fn update(&mut self, data: &[u8]) -> Result<(), Error> {
+        for check in &mut self.checks {
+            check.hashing.update(data)?;
+        }
+        Ok(())
     }
-    Ok(detached::Held {
-        signers: good,
-        moments,
-        ends,
-    })
+
+    /// Who signed all that was fed, and when: the fingerprints of the keys
+    /// whose signatures hold, the moment each says it was made, and when
+    /// each key stops signing.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Forged`] for a bad signature by a trusted key;
+    /// [`Error::Unsigned`] when no signature holds, with each and why;
+    /// [`Error::Uncomputed`] where OpenSSL would not finish a digest.
+    fn verdict(self) -> Result<detached::Held, Error> {
+        let mut good = Vec::new();
+        let mut moments = Vec::new();
+        let mut ends = Vec::new();
+        for check in self.checks {
+            if !check.signature.made(&check.key.public, check.hashing)? {
+                return Err(Error::Forged(issuer(&check.signature)));
+            }
+            good.push(atomos_hexadecimal::encode_upper(check.key.fingerprint));
+            moments.push(u64::from(check.signature.created));
+            ends.push(check.ends.map(u64::from));
+        }
+        if good.is_empty() {
+            return Err(Error::Unsigned(self.why.join("; ")));
+        }
+        Ok(detached::Held {
+            signers: good,
+            moments,
+            ends,
+        })
+    }
 }
 
 /// Who a signature says made it, in hex.
@@ -219,6 +307,11 @@ pub enum Error {
     #[error("no signature on it holds: {0}")]
     Unsigned(String),
 
+    /// OpenSSL would not compute the digest a signature is over: nothing
+    /// was judged.
+    #[error("the digest a signature is over was not computed: {0}")]
+    Uncomputed(String),
+
     /// A key file that is to hold the pinned certificates alone, and holds
     /// another, fewer, or one of a kind this does not read
     /// ([`Keyring::pinned`]).
@@ -235,6 +328,16 @@ pub enum Error {
         /// How many it holds of a kind this does not read.
         unread: usize,
     },
+}
+
+impl From<Refused> for Error {
+    /// OpenSSL's refusal to compute a signature's digest, said as that:
+    /// the one refusal of atomos-cryptography's this module passes on -- a
+    /// key it cannot make is a key that made nothing, and an RSA check
+    /// OpenSSL refuses is one that does not hold.
+    fn from(refused: Refused) -> Self {
+        Self::Uncomputed(atomos_error::said(&refused))
+    }
 }
 
 /// What a key file holds, said: each pin, and the certificates unread.
@@ -337,7 +440,7 @@ pub enum Malformed {
 #[cfg(test)]
 mod tests {
     use super::signature::tests::{MADE, signature};
-    use super::{Error, Keyring, Kind, Malformed, Signature, judged, seconds, signatures};
+    use super::{Error, Judging, Keyring, Kind, Malformed, Signature, seconds, signatures};
 
     /// A packet of `tag`, in the new format, `body` short enough for one
     /// octet of length.
@@ -393,6 +496,23 @@ mod tests {
         );
     }
 
+    /// Requirement: a digest OpenSSL would not compute judges nothing: it is
+    /// said as that, never as a forgery or a signature that holds.
+    /// Technique: a refusal of OpenSSL's, converted. Oracle: the error's
+    /// own words.
+    #[test]
+    fn a_refusal_of_openssl_s_is_said_as_a_digest_not_computed() {
+        let refused =
+            atomos_cryptography::key::PrivateKey::read_pem(b"no key").expect_err("no key");
+        let said = atomos_error::said(&refused);
+        let error = Error::from(refused);
+        assert_eq!(error, Error::Uncomputed(said.clone()));
+        assert_eq!(
+            error.to_string(),
+            format!("the digest a signature is over was not computed: {said}")
+        );
+    }
+
     #[test]
     fn only_a_malformed_file_s_refusal_becomes_one_of_framing() {
         assert_eq!(
@@ -407,7 +527,7 @@ mod tests {
     fn a_signature_of_the_other_type_is_refused_as_not_over_what_it_is() {
         let judge = |kind: u8, of: (Kind, &str)| {
             let signature = Signature::read(&signature(kind, &MADE)).expect("a signature");
-            judged(&Keyring::default(), &[signature], of, b"", 10)
+            Judging::new(&Keyring::default(), vec![signature], of, 10).and_then(Judging::verdict)
         };
         assert_eq!(
             judge(0x00, (Kind::Text, "a clear-signed message")),
@@ -427,13 +547,13 @@ mod tests {
     fn a_signature_is_said_by_whom_it_says_made_it_or_as_saying_nothing() {
         let said = |hashed: &[u8]| {
             let signature = Signature::read(&signature(0x01, hashed)).expect("a signature");
-            judged(
+            Judging::new(
                 &Keyring::default(),
-                &[signature],
+                vec![signature],
                 (Kind::Text, "a clear-signed message"),
-                b"",
                 10,
             )
+            .and_then(Judging::verdict)
         };
         assert_eq!(
             said(&MADE),

@@ -43,11 +43,14 @@ with the fixes atomos's calls need, the release package's libssl held to
 it, and a cipher context that takes no associated data after its data --
 see [its
 amendment](#amendment-2026-12-26-block-opensslfloor-the-floor-at-the-release-atomoss-calls-need-and-associated-data-before-the-data);
-and the coordinator's ruling of 2026-12-29 16:17 on norms-r1 (D1): the
+the coordinator's ruling of 2026-12-29 16:17 on norms-r1 (D1): the
 closure's departure from RFC 9846 section 6.1 named, the cut kept, and
 the proof no longer citing the clause as support -- see [the
 amendment of
-2026-12-30](#amendment-2026-12-30-block-normeditions2-the-edition-of-rfc-9846-and-where-the-closure-departs-from-it)
+2026-12-30](#amendment-2026-12-30-block-normeditions2-the-edition-of-rfc-9846-and-where-the-closure-departs-from-it);
+and the coordinator's ruling of 2026-12-25 on roadmap M4.158: a digest
+fed in parts, and RSA verified over a digest -- see [its
+amendment](#amendment-2026-12-25-block-openpgpstream-a-digest-fed-in-parts-and-rsa-verified-over-a-digest)
 
 > **Amended 2026-12-29** by
 > [decision 0422](0422-one-standard-for-binding-a-c-library.md) (the
@@ -1106,3 +1109,80 @@ closure rule below, which departs from it where a connection fails
 (amendment of 2026-12-30)." No other sentence of this record cites section
 6.1 for the closure: the tests' oracle above judges the reader, and the
 rule of the writers cites no clause.
+
+## Amendment (2026-12-25, block openpgpstream): a digest fed in parts, and RSA verified over a digest
+
+**Ruling** (coordinator, 2026-12-25, answering the block's question before
+any binding was added, within the owner's grant of 2026-12-22 -- "a
+function of OpenSSL's that atomos needs later is added there, with its
+symbol in `bindings.list`, its `SAFETY` comment and its tests"): five
+symbols at most, inside `raw` alone, each precondition named in its
+`SAFETY:` comment and pinned as roadmap M0.269 pins every site of the
+crate -- the coordinator ruled on the block's review (2026-12-25) that
+this crate-wide pinning discharges the condition, since an OS row of
+`ci/unpinned-preconditions.tsv` names a precondition of the whole crate,
+which no one site's test can retire; a digest that takes any algorithm
+stays inside `atomos-cryptography`, which offers SHA-1 and SHA-224 only
+by its purpose-bound types. The block is ordered after foldfleft's
+(f9317940eb), which declares `EVP_DigestInit_ex` and `EVP_DigestFinal_ex`
+for `sha::Sha256`: both types stay, each over the same three calls.
+
+**Why.** An OpenPGP signature is over the signed data, then its own
+hashed part and trailer (RFC 9580, 5.2.4). `atomos-cryptography` offered
+SHA-384 and SHA-512 only at once, and an RSA check only over the message,
+so the engine copied a release's file and the trailer into one buffer:
+a release of 1 GiB cost 1 GiB more, one signed decompressed 2 GiB more
+([measurement 0375](../measurements/0375-a-source-verified-without-a-second-copy.md)).
+The streaming `Verifier` alone would not serve: the two bytes a signature
+carries of its digest (gpgv refuses a mismatch), an Ed25519 version-4
+signature, which signs the digest itself, and a revocation over SHA-1 or
+SHA-224 all need the digest, which a verifier never gives back.
+
+**What is taken in**, from rust-openssl 0.10.83 and trimmed as the rest:
+
+- `hash::Hasher` over `EVP_DigestInit_ex`, `EVP_DigestUpdate` and
+  `EVP_DigestFinal_ex`, without its states, its `Clone` and `Write`:
+  `finish` takes the hasher, so nothing is fed after the digest was read
+  and nothing is reset. The S3 protocol's checksums took the same
+  `Hasher` in first (roadmap M23.1, this crate's ATTRIBUTION.md), and it
+  stood on the tree when this block was laid (2026-12-31, train
+  foldtrainb48): the one `Hasher` serves both, nothing of it added.
+- `PkeyCtxRef::{verify_init, set_signature_md, verify}` over
+  `EVP_PKEY_verify_init`, `EVP_PKEY_CTX_set_signature_md` and
+  `EVP_PKEY_verify`: RSA PKCS #1 v1.5 checked over a digest computed
+  once, its `DigestInfo` naming the algorithm -- what `EVP_DigestVerify`
+  does after hashing, without hashing the data a second time.
+  `set_signature_md` takes a `MessageDigest`, as the `Verifier` does.
+
+Three symbols come with them: `EVP_PKEY_CTX_set_signature_md`,
+`EVP_PKEY_verify_init` and `EVP_PKEY_verify`; `hash::Hasher` calls
+`EVP_DigestInit_ex` and `EVP_DigestFinal_ex`, which foldfleft's
+`sha::Sha256` brought: of the five symbols the ruling allows, three are
+new in `bindings.list`. Their `unsafe` blocks rest on OS-2 to
+OS-6, each named in its `SAFETY:` comment; like every other site of the
+crate, they are pinned by no test that says `Verifies:` an id yet -- OS-1
+to OS-11 are rows of `ci/unpinned-preconditions.tsv` until roadmap M0.269
+pins them crate-wide, which the ruling above takes as its condition met
+-- and their contracts are held by the crate's tests: a
+digest fed in every split equal to `EVP_Digest` of the whole, for each
+algorithm a signature names (`hash`, `tests/core.rs`'s property); an RSA
+signature over a digest holding for that digest and algorithm alone, a
+changed signature and another algorithm's `DigestInfo` refused, a context
+not prepared and a key that verifies nothing refused (`pkey_ctx`). The
+one-shot `sha::sha224` stays, though `atomos-cryptography` no longer
+calls it: the binding offers what makes sense, not only what atomos calls
+today (roadmap M4.121, the grant), and it is held to its known answers
+and to `EVP_Digest` there.
+
+**What atomos-cryptography offers.** `digest::Digesting<D>`, a digest fed
+in parts, and `digest::Digested<D>`, its result with its algorithm, for
+`D` the sealed `SignatureDigest`: `Sha2` (any signature) or `Revoking`
+(an OpenPGP revocation alone). `PublicKey::verify_rsa_with` and
+`verify_rsa_revocation` take a `Digested` of their set, so an RSA
+signature is verified only over a digest computed here, of the algorithm
+it says. `Revoking::of`, the one-shot form of a revocation's digest, is
+gone: a revocation's digest is computed one way. `Sha2::of`, a
+signature's SHA-2 of bytes in memory at once under the format that names
+it, stays for the formats that sign such bytes -- SSHSIG, ECDSA, CMS,
+XAdES -- which hand OpenSSL the message itself; OpenPGP's signatures,
+over a file of any length, are digested in parts alone.

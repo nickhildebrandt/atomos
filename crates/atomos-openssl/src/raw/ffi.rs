@@ -1856,6 +1856,11 @@ unsafe extern "C" {
         key: *mut ::core::ffi::c_uchar,
         keylen: usize,
     ) -> ::core::ffi::c_int;
+    /// OpenSSL's `EVP_PKEY_CTX_set_signature_md`, declared in `<openssl/evp.h>`.
+    pub fn EVP_PKEY_CTX_set_signature_md(
+        ctx: *mut EVP_PKEY_CTX,
+        md: *const EVP_MD,
+    ) -> ::core::ffi::c_int;
     /// OpenSSL's `EVP_PKEY_CTX_new`, declared in `<openssl/evp.h>`.
     pub fn EVP_PKEY_CTX_new(pkey: *mut EVP_PKEY, engine: *mut ENGINE) -> *mut EVP_PKEY_CTX;
     /// OpenSSL's `EVP_PKEY_CTX_new_id`, declared in `<openssl/evp.h>`.
@@ -1915,6 +1920,16 @@ unsafe extern "C" {
         pkey: *const EVP_PKEY,
         pub_: *mut ::core::ffi::c_uchar,
         len: *mut usize,
+    ) -> ::core::ffi::c_int;
+    /// OpenSSL's `EVP_PKEY_verify_init`, declared in `<openssl/evp.h>`.
+    pub fn EVP_PKEY_verify_init(ctx: *mut EVP_PKEY_CTX) -> ::core::ffi::c_int;
+    /// OpenSSL's `EVP_PKEY_verify`, declared in `<openssl/evp.h>`.
+    pub fn EVP_PKEY_verify(
+        ctx: *mut EVP_PKEY_CTX,
+        sig: *const ::core::ffi::c_uchar,
+        siglen: usize,
+        tbs: *const ::core::ffi::c_uchar,
+        tbslen: usize,
     ) -> ::core::ffi::c_int;
     /// OpenSSL's `EVP_PKEY_encrypt_init`, declared in `<openssl/evp.h>`.
     pub fn EVP_PKEY_encrypt_init(ctx: *mut EVP_PKEY_CTX) -> ::core::ffi::c_int;
