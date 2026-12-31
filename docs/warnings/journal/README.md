@@ -1040,6 +1040,7 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`update-manifest-refused`](#update-manifest-refused) | `atomos-update` | An update is refused for its manifest |
 | [`update-below-minimum`](#update-below-minimum) | `atomos-update` | An update is refused below the minimum version |
 | [`update-older`](#update-older) | `atomos-update` | An update is refused as older than the version that runs |
+| [`update-superseded`](#update-superseded) | `atomos-update` | An update is refused as another publication was taken first |
 | [`update-unsuited`](#update-unsuited) | `atomos-update` | An update is refused as it does not suit the machine |
 | [`update-ranked-behind`](#update-ranked-behind) | `atomos-update` | An update is refused as the boot loader would not start it first |
 | [`update-not-taken`](#update-not-taken) | `atomos-update` | A push is not taken |
@@ -13552,6 +13553,18 @@ The version pushed is older than the version that runs: a machine is never taken
 ### What to do
 
 Publish a version newer than the one the machine runs.
+
+## update-superseded
+
+**An update is refused as another publication was taken first.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=102e9e644f044ab0ac2826b5363ed59e`
+
+### What it says
+
+The manifest pushed follows another publication than the one this machine took last: another administrator's publication was taken since its publisher read the machine, and this one would replace it unseen. Nothing is written, nothing of it is counted, and the machine keeps what it took. The entry names who published what, and when.
+
+### What to do
+
+Read the machine again with `atomos publish`, compare what was published with the project, then publish.
 
 ## update-unsuited
 

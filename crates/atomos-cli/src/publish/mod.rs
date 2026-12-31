@@ -25,6 +25,19 @@
 //! settled on is not pushed again, one it is still trying is waited for,
 //! and one it wrote in part it cleared, and is pushed whole.
 //!
+//! Each publication follows the one the machine took last, as its report
+//! says it ([`atomos_update::published`], the coordinator's R10-1): one
+//! this project's record of what was published does not hold -- another
+//! administrator's, taken since the project was read -- is said with who
+//! published what and when, and nothing is built or pushed, unless
+//! `--following` names it, acknowledging it is replaced (decision 0097,
+//! amended 2026-12-31); each manifest signed names the publication it
+//! follows -- the one read, or the hop pushed before it -- and the
+//! machine's writer refuses it where another was taken meanwhile, so that
+//! two publications begun from one read never both win. A machine that
+//! holds none is checked by neither side: a gap, open until roadmap
+//! M4.322.
+//!
 //! The versions pushed are kept beside the machine's keys ([`store`]):
 //! each generation's barrier for as long as there are machines behind it,
 //! and the newest -- and the machine's report as it said it settled, before
@@ -44,6 +57,7 @@
 //! it asks for it.
 
 pub(crate) mod field;
+mod following;
 pub(crate) mod kept;
 pub(crate) mod link;
 mod receiver;
@@ -62,6 +76,7 @@ use atomos_update::report::{Admission, Boot, Rejoin, Report};
 use atomos_vault::administrator::rights::Right;
 use atomos_vault::administrator::{Administrator, Day, PrivateKey};
 
+use self::following::{following, read_since, took_last};
 use self::link::Link;
 use self::store::{Hop, Store};
 use crate::{install, reading, vault};
@@ -103,6 +118,7 @@ pub(crate) fn command(
     yes: bool,
     output: &Output,
 ) -> Result<(), Error> {
+    let following = following(arguments.following.as_deref())?;
     let places = reading::places(arguments.config.as_deref())?;
     let [place] = places.as_slice() else {
         anyhow::bail!(
@@ -152,6 +168,7 @@ pub(crate) fn command(
         clock: &Monotonic,
         planned: arguments.planned,
         on_quorum: on_quorum(arguments.risk_quorum),
+        following,
     };
     published(&asked, &link, output).map(|_| ())
 }
@@ -203,6 +220,9 @@ pub(crate) struct Asked<'a> {
     /// The administrator's word on the cluster's quorum, which a server of
     /// a cluster asks once it wrote a version (roadmap M5.244).
     pub(crate) on_quorum: OnQuorum,
+    /// The publication the machine took last that the project's record
+    /// does not hold, acknowledged as replaced (`--following`).
+    pub(crate) following: Option<[u8; 32]>,
 }
 
 /// That the machine `config` describes, `name`, is one a version is pushed
@@ -355,6 +375,14 @@ pub(crate) fn published(
     }
     // What it runs in the field, as it said it settled ([`field`]).
     store.reported(&report)?;
+    // The publication it took last read here before anything is built:
+    // what the first hop follows.
+    read_since(
+        project.file(),
+        name,
+        (report.published.as_ref(), asked.following.as_ref()),
+        output,
+    )?;
     let uki = match &asked.image {
         Image::Finished(uki) => uki.to_path_buf(),
         Image::Built {
@@ -394,11 +422,15 @@ pub(crate) fn published(
         planned: asked.planned,
         on_quorum: asked.on_quorum,
     };
+    let mut follows = report.published.as_ref().map(|last| last.statement);
     for hop in &hops {
-        pushed(&store, &publishing, hop, link, output)?;
+        let statement = pushed(&store, &publishing, (hop, follows), link, output)?;
         let settled = waiting.settled(&hop.version)?;
         held_to(&settled, (&project_name, name))?;
         store.reported(&settled)?;
+        // The next hop follows what the machine says it took, which is
+        // this one's: not one that came between.
+        follows = Some(took_last(&settled, name, (hop, statement, follows))?);
         // Risked, the quorum is not waited for either.
         if asked.on_quorum == OnQuorum::Kept {
             waiting.rejoined(settled, true)?;
@@ -445,10 +477,10 @@ struct Publishing<'a> {
     on_quorum: OnQuorum,
 }
 
-/// `hop` of the machine signed -- or the manifest signed for it before,
-/// approved since -- and pushed over `link`, the approval held for it
-/// handed over where the writer asks: what its writer wrote, or why it did
-/// not.
+/// `hop` of the machine signed following `follows` -- or the manifest
+/// signed for it before, approved since -- and pushed over `link`, the
+/// approval held for it handed over where the writer asks: the statement
+/// of its manifest, which the next hop follows, once its writer wrote it.
 ///
 /// # Errors
 ///
@@ -457,12 +489,13 @@ struct Publishing<'a> {
 fn pushed(
     store: &Store,
     publishing: &Publishing<'_>,
-    hop: &Hop,
+    (hop, follows): (&Hop, Option<[u8; 32]>),
     link: &dyn Link,
     output: &Output,
-) -> Result<(), Error> {
+) -> Result<[u8; 32], Error> {
     let machine = publishing.whose.1;
-    let signed = signed_for(store, publishing, hop, output)?;
+    let signed = signed_for(store, publishing, (hop, follows), output)?;
+    let statement = atomos_cryptography::digest::content(&signed);
     // What the machine runs is not known again until it settled on the
     // hop: a run cut off, or a hop that falls back, leaves no report older
     // than the push.
@@ -477,7 +510,7 @@ fn pushed(
     };
     output.note(&format!("Push {} to {machine}", hop.version));
     match link.push(&files)? {
-        Verdict::Written { version } if version == hop.version => Ok(()),
+        Verdict::Written { version } if version == hop.version => Ok(statement),
         Verdict::Written { version } => anyhow::bail!(
             "{machine} says it wrote {version}, and {} was pushed",
             hop.version
@@ -496,10 +529,12 @@ fn pushed(
     }
 }
 
-/// The manifest `hop` is pushed under: the one signed for it before and in
-/// place as the store's [`store::MANIFEST`] -- approved since, or pushed
-/// and cut off -- where it is still taken today, so that its statement,
-/// and any approval naming it, stays; otherwise one signed now, counted as
+/// The manifest `hop` is pushed under, following `follows`: the one signed
+/// for it before and in place as the store's [`store::MANIFEST`] --
+/// approved since, or pushed and cut off -- where it is still taken today
+/// and follows `follows` or is that publication itself, taken before a cut
+/// ([`atomos_update::published::followed`]), so that its statement, and
+/// any approval naming it, stays; otherwise one signed now, counted as
 /// the machine will count it against the one published before, said and
 /// recorded ([`crate::brake::counted`]), and put in place -- or held back
 /// as [`store::PLANNED`] until approved, and nothing pushed.
@@ -511,7 +546,7 @@ fn pushed(
 fn signed_for(
     store: &Store,
     publishing: &Publishing<'_>,
-    hop: &Hop,
+    (hop, follows): (&Hop, Option<[u8; 32]>),
     output: &Output,
 ) -> Result<Vec<u8>, Error> {
     let (project_name, machine) = publishing.whose;
@@ -530,12 +565,16 @@ fn signed_for(
         }
         kept => kept,
     };
-    // Signed for this hop before, and not past its day: pushed as it is.
+    // Signed for this hop before, not past its day, and following what
+    // the machine took last -- or taken by it before a cut: pushed as it
+    // is.
     let this_hop = |publication: &kept::Publication| {
         let manifest = &publication.manifest;
+        let statement = atomos_cryptography::digest::content(&publication.bytes);
         (manifest.project.as_str(), manifest.machine.as_str()) == (project_name, machine)
             && manifest.version == hop.version
             && manifest.requires == hop.requires
+            && (manifest.follows == follows || Some(statement) == follows)
             && manifest.expires >= today
     };
     let before = read_kept(store::MANIFEST)?;
@@ -555,7 +594,11 @@ fn signed_for(
         "{}",
         waiting()
     );
-    let manifest = store.described(publishing.whose, hop, today.days_later(VALID_DAYS))?;
+    let manifest = store.described(
+        publishing.whose,
+        (hop, follows),
+        today.days_later(VALID_DAYS),
+    )?;
     let signed = manifest
         .signed(publishing.key)
         .context("signing the version's manifest")?;

@@ -10,6 +10,9 @@
 //! stitched, the system written whole by the push after it -- each hop a
 //! reboot the administrator's client meets with the one key the project
 //! made for the machine's receiver, its identity, which no reboot changes;
+//! two publications begun from one read, the first taken and the second
+//! refused by the machine's writer naming it, the machine keeping the
+//! first;
 //! a publication for another machine of the project refused by the client
 //! on the key the machine answers with, and, the client's pin taken away,
 //! by the machine's own receiver, nothing written; and clients without an
@@ -34,6 +37,7 @@ use atomos_peer::peak::Peak;
 use atomos_testkit::line::Line;
 use atomos_testkit::qemu::{Machine, Said, plain, workspace};
 use atomos_testkit::timeout::Timeout;
+use atomos_update::push::Verdict;
 
 use crate::acceptance::atomos_test::broke_as_it_should;
 use crate::acceptance::booted::{every_claim_it_makes_about_itself, tail};
@@ -288,6 +292,72 @@ fn two_publications_at_once_one_is_taken_and_the_other_refused_with_who_began_it
         std::fs::metadata(&update.image)
             .expect("the UKI pushed")
             .len(),
+    );
+}
+
+/// Verifies: REQ-UPDATE-280. Technique: scenario on a booted machine, and
+/// its contrast: the same manifest following the publication taken gets
+/// past the check. Oracle: the coordinator's R10-1.
+#[test]
+fn of_two_publications_from_one_read_the_machine_keeps_the_first_and_refuses_the_second() {
+    // The coordinator's R10-1, where the machine takes a publication in:
+    // both administrators read a machine that took none; the first,
+    // `atomos publish`, is taken, started and marked good; the second,
+    // a newer version signed following that same read, handed straight
+    // to the machine's writer past any command's own read, is refused
+    // there, naming the first -- none of its files asked, nothing counted
+    // -- and the machine keeps the first. Its contrast: the same version
+    // signed following the publication the machine names once read again
+    // goes past the check, and the writer asks for its files.
+    let at = workspace();
+    let update = updated(&at, Update::AsBuilt);
+    let Started { machine, port } = update.started(&at);
+    until_said(&machine, "TESTD summary", Timeout::Boot.duration());
+    // The one read both begin from.
+    assert_eq!(update.report(port).published, None);
+    let (published, publication) = update.publishing(port).ended(Timeout::Scenario);
+    assert!(published, "{publication}");
+    let first = update.report(port);
+    let taken = first.published.clone().expect("the publication taken");
+    assert_eq!(
+        (
+            first.version.as_str(),
+            taken.by.as_str(),
+            taken.version.as_str()
+        ),
+        (update.after.as_str(), "tester", update.after.as_str())
+    );
+    assert_eq!(taken.statement, update.pushed_statement());
+    let (version, read_before) = update.signed_newer(None);
+    let (verdict, asked) = update.pushed_by_hand(port, (&version, &read_before));
+    let naming = format!(
+        "{version} was signed following no publication, and tester published {} at ",
+        update.after
+    );
+    assert!(
+        matches!(&verdict, Ok(Verdict::Refused { said }) if said.starts_with(&naming)),
+        "{verdict:?}"
+    );
+    assert_eq!(asked, [], "files asked of a publication refused");
+    let refused = plain(&machine.waiting_for(
+        "an entry of update-superseded",
+        Timeout::Answer.duration(),
+        |said| has_entry(&plain(said), "update-superseded", &[&version, "tester"]),
+    ));
+    assert_eq!(writes_said(&refused), 1, "{}", tail(&refused));
+    let kept = update.report(port);
+    assert_eq!(
+        (kept.version, kept.published),
+        (first.version, Some(taken.clone()))
+    );
+    // The contrast: read again, past the check -- its files asked, of
+    // which none is handed over by hand.
+    let (version, read_again) = update.signed_newer(Some(taken.statement));
+    let (verdict, asked) = update.pushed_by_hand(port, (&version, &read_again));
+    assert!(!asked.is_empty(), "{verdict:?}");
+    assert!(
+        matches!(&verdict, Err(why) if why.contains("no file is handed over by hand")),
+        "{verdict:?}"
     );
 }
 

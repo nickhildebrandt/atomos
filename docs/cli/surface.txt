@@ -265,6 +265,7 @@ atomos publish
     --keys <KEYS>
     --planned
     --risk-quorum
+    --following <SHA256>
 
 atomos restore
     [CONFIG]

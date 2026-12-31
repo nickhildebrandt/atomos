@@ -738,6 +738,22 @@ messages! {
         finding: None,
     };
 
+    /// A version pushed is refused as another publication was taken since
+    /// its publisher read the machine.
+    UPDATE_SUPERSEDED = Message {
+        id: 0x102e_9e64_4f04_4ab0_ac28_26b5_363e_d59e,
+        name: "update-superseded",
+        subject: "An update is refused as another publication was taken first",
+        explanation: "The manifest pushed follows another publication than the one this \
+                      machine took last: another administrator's publication was taken \
+                      since its publisher read the machine, and this one would replace it \
+                      unseen. Nothing is written, nothing of it is counted, and the machine \
+                      keeps what it took. The entry names who published what, and when.",
+        remedy: "Read the machine again with `atomos publish`, compare what was published \
+                 with the project, then publish.",
+        finding: None,
+    };
+
     /// A version pushed is refused as it does not suit the machine.
     UPDATE_UNSUITED = Message {
         id: 0xc885_8a80_b703_4def_a8f1_9d1b_932f_2ab6,

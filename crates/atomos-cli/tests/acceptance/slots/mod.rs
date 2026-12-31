@@ -431,44 +431,7 @@ impl Updated {
     pub(crate) fn report(&self, port: u16) -> atomos_update::report::Report {
         use std::io::Read as _;
         let machine = self.slotted.machine();
-        let pin = atomos_cryptography::tls::Pin::read(
-            &std::fs::read_to_string(
-                self.second
-                    .join("atomos.project.keys")
-                    .join(atomos_config::schema::vault::receiver_public_file(machine)),
-            )
-            .expect("the public half of the receiver's key the project made"),
-        )
-        .expect("a pin");
-        let now = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .ok()
-            .and_then(|since| i64::try_from(since.as_secs()).ok())
-            .expect("a moment after 1970");
-        let principal = atomos_update::push::report_principal(machine);
-        let credential = atomos_vault::administrator::admission::issued(
-            &administrator_key(),
-            &atomos_cryptography::tls::admission::Asked {
-                administrator: "tester",
-                principal: &principal,
-                // Five minutes back and ten ahead, as `atomos publish` asks.
-                from: now - 300,
-                until: now + 600,
-            },
-        )
-        .expect("a certificate for the machine's report");
-        let client = atomos_cryptography::tls::Pinned::new(&pin, &credential).expect("a client");
-        let within = Timeout::Answer.duration();
-        let stream = std::net::TcpStream::connect_timeout(
-            &std::net::SocketAddr::from(([127, 0, 0, 1], port)),
-            within,
-        )
-        .expect("the receiver reached through the port QEMU forwards");
-        let mut stream = atomos_cryptography::tls::Uninterrupted::new(stream, within);
-        stream.set_deadline(Some(std::time::Instant::now() + within));
-        let mut tls = client
-            .connect(machine, stream)
-            .unwrap_or_else(|why| panic!("{}", atomos_error::said(&why)));
+        let mut tls = self.connected(port, &atomos_update::push::report_principal(machine));
         let mut said = Vec::new();
         (&mut tls)
             .take(atomos_update::report::LARGEST + 1)
@@ -1135,6 +1098,7 @@ fn as_published((slotted, at): (&Slotted, &Path)) -> PathBuf {
         machine: machine.to_owned(),
         version: atomos_engine::manifest::version(&text).expect("a record that names its version"),
         requires: None,
+        follows: None,
         root_hash: atomos_update::release::root_hash(&uki)
             .expect("the UKI's command line names its root hash"),
         system: held_of("root.raw"),
@@ -2747,7 +2711,8 @@ impl Updated {
     /// A version newer than [`Updated::after`], the current minute's, made
     /// ready to push as a build no build stands behind: the second build's
     /// files under the newer version's name and record, kept, and its
-    /// manifest signed by the acceptance tests' administrator in place --
+    /// manifest signed by the acceptance tests' administrator in place,
+    /// following the publication pushed last --
     /// its root hash no system's, so that the machine running the update
     /// takes it for another version, declaring what the update declared. A
     /// machine that blocks it asks none of its files. The version, and the
@@ -2771,9 +2736,29 @@ impl Updated {
             .expect("the record of the newer version");
         let kept = self.kept();
         kept_as_published(&self.second.join("keys"), &image, &version);
-        // Read as the machine reads it: held to the administrator who
-        // signed it, then read (REQ-SIGN-215).
-        let pushed = std::fs::read(kept.join("manifest")).expect("the manifest pushed");
+        // Following the publication pushed last, which the machine took.
+        let manifest = self.newer_than_pushed(&version, Some(self.pushed_statement()));
+        std::fs::write(
+            kept.join("manifest"),
+            manifest.signed(&administrator_key()).expect("signed"),
+        )
+        .expect("the newer manifest in place");
+        (version, image)
+    }
+
+    /// The statement of the manifest `atomos publish` pushed last: the
+    /// SHA-256 of it as it was handed over.
+    pub(crate) fn pushed_statement(&self) -> [u8; 32] {
+        atomos_cryptography::digest::content(
+            &std::fs::read(self.kept().join("manifest")).expect("the manifest pushed"),
+        )
+    }
+
+    /// The manifest `atomos publish` pushed last, read as the machine
+    /// reads it: held to the administrator who signed it, then read
+    /// (REQ-SIGN-215).
+    fn pushed(&self) -> atomos_update::manifest::Manifest {
+        let pushed = std::fs::read(self.kept().join("manifest")).expect("the manifest pushed");
         let today = atomos_vault::administrator::Day::of(std::time::SystemTime::now());
         let administrators = [atomos_vault::administrator::Administrator {
             name: "the acceptance tests' administrator".to_owned(),
@@ -2787,18 +2772,10 @@ impl Updated {
         let apart = atomos_update::manifest::separated(&pushed).expect("held apart");
         let vouched = atomos_update::verifier::Verifier::signer(&verifier, &apart, today)
             .expect("the acceptance tests' administrator's");
-        let mut manifest = atomos_update::manifest::read(&vouched)
+        atomos_update::manifest::read(&vouched)
             .expect("it reads")
             .manifest()
-            .clone();
-        manifest.version.clone_from(&version);
-        manifest.root_hash = atomos_cryptography::digest::content(version.as_bytes());
-        std::fs::write(
-            kept.join("manifest"),
-            manifest.signed(&administrator_key()).expect("signed"),
-        )
-        .expect("the newer manifest in place");
-        (version, image)
+            .clone()
     }
 
     /// `atomos publish` of the finished build at `image` to the machine
@@ -2915,3 +2892,8 @@ mod unlike;
 // A directory copied as it is, its links with it (split from this file,
 // CONTRIBUTING.md §5d rule 10).
 mod copied;
+
+// A publication handed to the machine by hand, past `atomos publish` and
+// its read (split from this file, CONTRIBUTING.md §5d rule 10).
+#[path = "slots_by_hand.rs"]
+mod by_hand;

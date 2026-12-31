@@ -1605,6 +1605,15 @@ pub struct PublishArguments {
     /// turn, then holds the restart and says why (roadmap M5.244).
     #[arg(long)]
     pub risk_quorum: bool,
+
+    /// Replace the publication the machine took last, named by the SHA-256
+    /// a refusal gave, where the project's record does not hold it: one
+    /// published from a clone whose record was never shared, or a record
+    /// lost. Compare what was published with the project first; whose
+    /// publication is replaced, and when it was made, is said. Refused
+    /// where the machine took another since (decision 0097).
+    #[arg(long, value_name = "SHA256")]
+    pub following: Option<String>,
 }
 
 /// What `atomos brake` can be asked.

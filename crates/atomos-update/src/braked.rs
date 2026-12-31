@@ -41,6 +41,14 @@
 //!   ([`atomos_brake::approval::Approvers::consent`]) lets the publish pass,
 //!   recorded as planned -- signed before any block -- or released.
 //!
+//! **A publish follows the one this machine took last, or is refused
+//! uncounted** ([`crate::published`], the coordinator's R10-1): before any
+//! act is counted, under the ESP's lock, a manifest that follows another
+//! publication than the newest one the ledger records as done -- another
+//! administrator's taken since its publisher read the machine -- is
+//! refused, naming that publication, and nothing of it is recorded; the
+//! one taken last, pushed again, is judged as before.
+//!
 //! **The ledger is never taken for one with nothing in it.** Before a
 //! publish is judged, an epoch is begun ([`atomos_brake::ledger::Cause`])
 //! where the TPM's clock went back, where the ledger's anchor in the TPM
@@ -77,6 +85,7 @@ use atomos_vault::administrator::{Administrator, Day};
 use crate::esp::Esp;
 use crate::machine::{self, Machine, Sensing};
 use crate::manifest::Declared;
+use crate::published::{Published, Superseded, followed};
 use crate::source::{Request, Source, bounded};
 
 /// A publish, as the brake is asked of it.
@@ -89,6 +98,8 @@ pub struct Publish<'a> {
     pub signer: &'a str,
     /// The version it publishes.
     pub version: &'a str,
+    /// The publication its manifest follows ([`crate::published`]).
+    pub follows: Option<[u8; 32]>,
     /// What its version carries.
     pub declared: &'a Declared,
 }
@@ -179,6 +190,8 @@ pub struct Trusting<'a> {
     pub running: &'a Declared,
     /// The project's name.
     pub project: &'a str,
+    /// The machine's name.
+    pub machine: &'a str,
     /// Today, by the clock its keeper set.
     pub today: Day,
     /// The clocks, now.
@@ -192,6 +205,14 @@ pub enum Verdict {
     Passed(Passed),
     /// It may not, until an approval names it.
     Blocked(Blocked),
+    /// It may not, ever: it follows another publication than the one this
+    /// machine took last ([`crate::published`]). Nothing is recorded of it.
+    Superseded {
+        /// Which publication it follows, and which the machine took last.
+        superseded: Superseded,
+        /// What is known of the ledger and the clocks.
+        kept: Kept,
+    },
 }
 
 /// What is known of the ledger and the clocks at a pass, said whatever was
@@ -438,6 +459,17 @@ pub fn braked(
         unsensed: sensing.unsensed.clone(),
         unanchored: anchor.as_ref().err().map(|error| atomos_error::said(error)),
     };
+    // Taken only where it follows the publication this machine took last,
+    // read under the lock a pass that takes one holds (the coordinator's
+    // R10-1): of two begun from one read, the second finds the first's.
+    if let Err(superseded) = followed(
+        (trusting.machine, publish.version),
+        (&publish.statement, publish.follows.as_ref()),
+        Published::last(&ledger).as_ref(),
+    ) {
+        keeping.keep(&ledger)?;
+        return Ok(Verdict::Superseded { superseded, kept });
+    }
     let acts = acts(trusting.running, &publish, &ledger.blocked(&now));
     let decided: Vec<Option<Outcome>> = acts
         .iter()

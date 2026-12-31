@@ -13,12 +13,14 @@ use atomos_journal::message::{Message, update};
 use atomos_journal::{Priority, Recording};
 
 use super::{
-    EXHAUSTED, MODES, Mode, NOT_RAISED, RESTARTED, Starter, Unbraked, Unsaid, blocked_by_the_brake,
-    decided, marked_good_judged, not_held, outstanding_judged, passed_late, passed_the_brake,
-    refusal, restart_by_word, said_held, started_by, stayed_said, unconnected, unmarked_said,
+    EXHAUSTED, MODES, Mode, NOT_RAISED, REFUSED, RESTARTED, Starter, Unbraked, Unsaid,
+    blocked_by_the_brake, decided, marked_good_judged, not_held, outstanding_judged, passed_late,
+    passed_the_brake, refusal, restart_by_word, said_held, started_by, stayed_said, unconnected,
+    unmarked_said, unwritten,
 };
 use crate::braked::{Blocked, Kept, Passed};
 use crate::machine::Restart;
+use crate::push::Verdict;
 
 #[test]
 fn the_administrator_s_word_on_the_quorum_risks_it_only_where_it_says_so() {
@@ -316,6 +318,65 @@ fn a_block_says_how_it_is_released_and_only_what_else_there_is() {
     );
 }
 
+/// Verifies: REQ-UPDATE-280. Requirement: decision 0097 -- what a pass
+/// kept of the ledger and the clocks is said whatever it decided, a
+/// version refused as it follows another publication than the one the
+/// machine took last among them: the ledger put aside first, then the
+/// refusal, a notice and the status of a refusal -- nothing is wrong with
+/// the machine; a failure of the machine's an error and 1. Technique:
+/// equivalence partitioning over a superseded pass that kept nothing to
+/// say, one that put the ledger aside, and a failure. Oracle: the messages
+/// and priorities decision 0256 gives each.
+#[test]
+fn a_push_ended_unwritten_is_said_after_what_the_pass_kept() {
+    use crate::published::Superseded;
+    use crate::written::Error;
+    let superseded = |kept: Kept| Error::Superseded {
+        superseded: Superseded {
+            machine: "gw".to_owned(),
+            version: "20261216t0100z".to_owned(),
+            follows: Some([1; 32]),
+            last: None,
+        },
+        kept: Box::new(kept),
+    };
+    let mut said = Recording::default();
+    let (verdict, status) = unwritten(&superseded(Kept::default()), &mut said);
+    assert_eq!(
+        identities(&said),
+        [(update::UPDATE_SUPERSEDED.name, Priority::Notice)]
+    );
+    assert!(
+        matches!(&verdict, Verdict::Refused { said } if said.starts_with("20261216t0100z was signed following")),
+        "{verdict:?}"
+    );
+    assert_eq!(status, REFUSED);
+    let kept = Kept {
+        unread: Some("not a ledger".to_owned()),
+        ..Kept::default()
+    };
+    let mut said = Recording::default();
+    unwritten(&superseded(kept), &mut said);
+    assert_eq!(
+        identities(&said),
+        [
+            (update::BRAKE_LEDGER_PUT_ASIDE.name, Priority::Critical),
+            (update::UPDATE_SUPERSEDED.name, Priority::Notice),
+        ]
+    );
+    let mut said = Recording::default();
+    let unplaced = Error::Unplaced {
+        version: "20261216t0100z".to_owned(),
+    };
+    let (verdict, status) = unwritten(&unplaced, &mut said);
+    assert_eq!(
+        identities(&said),
+        [(update::UPDATE_NOT_WRITTEN.name, Priority::Error)]
+    );
+    assert!(matches!(verdict, Verdict::Failed { .. }), "{verdict:?}");
+    assert_eq!(status, 1);
+}
+
 /// Requirement: decision 0067 -- the program is started in a mode by
 /// its words alone, each mode by words no other takes, each word its
 /// starter gives handed to it. Technique: each mode's words, those it
@@ -600,7 +661,8 @@ proptest::proptest! {
 
 /// Requirement: decisions 0078 and 0098 -- a push refused is said by
 /// the message of its cause: its signature, its manifest, the minimum,
-/// an older version, a version that does not suit the machine, or a
+/// an older version, one signed from a read another publication taken
+/// since superseded, a version that does not suit the machine, or a
 /// push not taken; a fault of the machine's is no refusal. Technique:
 /// equivalence partitioning, a cause of each message. Oracle: the
 /// messages' explanations, which name each cause.
@@ -646,6 +708,18 @@ fn a_refusal_is_said_by_the_message_of_its_cause() {
                 running: version(),
             }),
             Some(&update::UPDATE_OLDER),
+        ),
+        (
+            Error::Superseded {
+                superseded: crate::published::Superseded {
+                    machine: "gw".to_owned(),
+                    version: version(),
+                    follows: None,
+                    last: None,
+                },
+                kept: Box::default(),
+            },
+            Some(&update::UPDATE_SUPERSEDED),
         ),
         (
             Error::Refused(Refusal::Hardware {

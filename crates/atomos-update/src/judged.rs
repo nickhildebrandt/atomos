@@ -436,6 +436,7 @@ mod tests {
             machine: "gw".to_owned(),
             version: version.to_owned(),
             requires: None,
+            follows: None,
             root_hash: [9; 32],
             system: held,
             verity: held,
