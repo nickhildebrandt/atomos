@@ -10,20 +10,18 @@ use atomos_compositor::desktop::{Drawn, OVERVIEW_AWAITED_US, ShellSurface};
 use atomos_compositor::input::Event;
 use atomos_journal::Priority;
 use atomos_journal::message::compositor::{
-    COMPOSITOR_OVERVIEW_HELD, COMPOSITOR_OVERVIEW_LATE, COMPOSITOR_OVERVIEW_OPENED,
-    COMPOSITOR_OVERVIEW_READY,
+    COMPOSITOR_GRAB_REFUSED, COMPOSITOR_OVERVIEW_HELD, COMPOSITOR_OVERVIEW_LATE,
+    COMPOSITOR_OVERVIEW_OPENED, COMPOSITOR_OVERVIEW_READY,
 };
 use atomos_wayland_protocols::role::ShellRole;
-use atomos_wayland_protocols::xdg_shell::client::{
-    xdg_positioner, xdg_surface, xdg_toplevel, xdg_wm_base,
-};
+use atomos_wayland_protocols::xdg_shell::client::{xdg_surface, xdg_toplevel, xdg_wm_base};
 use atomos_wayland_server::Resource as _;
 use wayland_client::Proxy as _;
 use wayland_client::protocol::{wl_compositor, wl_surface};
 
 use super::common::{
     self,
-    world::{Guest, Window, World},
+    world::{Guest, Window, World, key_lines},
 };
 use super::{BTN_LEFT, KEY_LEFTMETA, component, part};
 
@@ -152,8 +150,9 @@ fn the_overview_s_component_held_ready_draws_unseen_and_opens_with_the_overview(
 /// in the overview, the overview left by Super). Oracle: specification
 /// (`xdg_popup.popup_done`, and the keyboard's enter heard).
 ///
-/// The overview left takes its component's menus with it -- the search's
-/// context menu, say -- since the component's window stays shown, hidden
+/// The overview's component's own menu -- the search's context menu, say
+/// -- takes the keys while the overview shows; the overview left takes it
+/// with it, since the component's window stays shown, hidden
 /// (`desktop::ready`): no menu nobody sees keeps the keyboard, which goes
 /// back to the application.
 #[test]
@@ -179,24 +178,14 @@ fn the_overview_left_takes_its_component_s_menus_and_gives_the_keyboard_back() {
     let menu = world.as_guest(&mut guest, |world| {
         world.until(|told| told.pressed.is_some(), "the press told");
         let serial = world.told.pressed.expect("the press told");
-        let wm_base: xdg_wm_base::XdgWmBase = world.bind("xdg_wm_base", 6);
-        let handle = world.handle();
-        let positioner = wm_base.create_positioner(&handle, ());
-        positioner.set_size(40, 30);
-        positioner.set_anchor_rect(150, 110, 1, 1);
-        positioner.set_anchor(xdg_positioner::Anchor::TopLeft);
-        positioner.set_gravity(xdg_positioner::Gravity::BottomRight);
-        let surface = world.bare();
-        let xdg_surface = wm_base.get_xdg_surface(&surface, &handle, ());
-        let popup = xdg_surface.get_popup(Some(&overview.xdg_surface), &positioner, &handle, ());
-        popup.grab(&seat, serial);
-        world.told.configure = None;
-        surface.commit();
-        world.until(|told| told.configure.is_some(), "the menu's configure");
-        let configure = world.told.configure.take().expect("a serial");
-        xdg_surface.ack_configure(configure);
-        world.show(&surface, 40, 30, 0xff00_ff00);
-        (surface, xdg_surface, popup, positioner)
+        common::menu::menu_grabbing(
+            world,
+            &overview.xdg_surface,
+            &seat,
+            serial,
+            (40, 30),
+            0xff00_ff00,
+        )
     });
     assert!(
         world
@@ -205,6 +194,25 @@ fn the_overview_left_takes_its_component_s_menus_and_gives_the_keyboard_back() {
             .popups()
             .iter()
             .any(|popup| popup.grab.is_some())
+    );
+    // While the overview shows, its own menu takes the keys.
+    common::world::heard_by(world, &mut guest);
+    world.tap(LETTER_D);
+    let heard = common::world::heard_by(world, &mut guest);
+    assert_eq!(
+        key_lines(&heard),
+        ["key 32 pressed", "key 32 released"],
+        "{heard:?}"
+    );
+    assert_eq!(
+        world
+            .session
+            .desktop()
+            .popups()
+            .iter()
+            .filter(|popup| popup.grab.is_some())
+            .count(),
+        1
     );
     world.told.take_heard();
     world.key(KEY_LEFTMETA, true);
@@ -220,6 +228,454 @@ fn the_overview_left_takes_its_component_s_menus_and_gives_the_keyboard_back() {
         "{heard:?}"
     );
     drop(menu);
+}
+
+/// How an application's menu was granted the grab it holds as the
+/// overview opens.
+#[derive(Debug, Clone, Copy)]
+enum Granted {
+    /// With the serial of Super's press, which reaches the focused client
+    /// as a modifier, before its release opens the overview.
+    OnSuper,
+    /// With a key's press before Super, the grab kept since.
+    Earlier,
+    /// With a click on the application's window.
+    Clicked,
+}
+
+/// How the overview opens.
+#[derive(Debug, Clone, Copy)]
+enum OpenedBy {
+    /// By Super, pressed and let go.
+    BySuper,
+    /// By the shell's request (`set_overview`).
+    ByTheShell,
+}
+
+/// What the application does with its menu before the overview opens.
+#[derive(Debug, Clone, Copy)]
+enum MenuAsked {
+    /// Shows it: it takes the keyboard.
+    Shown,
+    /// Gives it no buffer yet: granted, it holds the grab unshown, and the
+    /// window keeps the keyboard.
+    Unshown,
+}
+
+/// p, a, s, s, w, o, r, d by the kernel's key numbers: what the person
+/// types into the overview's search.
+const PASSWORD: [u32; 8] = [25, 30, 31, 31, 17, 24, 19, 32];
+
+/// Linux's code of the key D.
+const LETTER_D: u32 = 32;
+
+/// The lines a client hears of `PASSWORD` typed, each key down and up.
+fn password_heard() -> Vec<String> {
+    PASSWORD
+        .iter()
+        .flat_map(|code| {
+            [
+                format!("key {code} pressed"),
+                format!("key {code} released"),
+            ]
+        })
+        .collect()
+}
+
+/// An application, focused, holds a menu granted as `granted` says --
+/// shown or not as `menu` says -- while the overview opens as `opened`
+/// says, its component `drawn` or still awaited; then the person types
+/// [`PASSWORD`]. Judged: the menu is told it was dismissed, the
+/// application that it left the keyboard, no grab is left, the
+/// application hears none of what was typed, and the component all of
+/// it, in order.
+fn typed_after_the_opening_over_a_menu(
+    granted: Granted,
+    menu: MenuAsked,
+    opened: OpenedBy,
+    drawn: bool,
+) {
+    let case = format!("{granted:?}, {menu:?}, {opened:?}, drawn {drawn}");
+    let mut world = World::new(60_000);
+    let world = &mut world;
+    let (seat, _keyboard, _pointer) = world.seat();
+    let application = world.shown(320, 240, 0xffff_0000);
+    let mut guest = world.shell(ShellRole::Overview);
+    let overview = world.as_guest(&mut guest, |world| {
+        let (_seat, _keyboard, _pointer) = world.seat();
+        let overview = world.window();
+        if drawn {
+            world.committed(&overview.surface, 320, 240, 0x0000_0000);
+        }
+        overview
+    });
+    world.pump();
+    world.told.pressed = None;
+    match granted {
+        Granted::OnSuper => world.key(KEY_LEFTMETA, true),
+        Granted::Earlier => world.tap(LETTER_D),
+        Granted::Clicked => {
+            let (x, y) = common::world::location(world, &application).expect("shown");
+            world.point(f64::from(x) + 30.0, f64::from(y) + 20.0);
+            world.button(BTN_LEFT, true);
+            world.button(BTN_LEFT, false);
+        }
+    }
+    world.until(|told| told.pressed.is_some(), "the press told");
+    let serial = world.told.pressed.expect("the press told");
+    let (asked, keyboard_s) = match menu {
+        MenuAsked::Shown => {
+            let asked = common::menu::menu_grabbing(
+                world,
+                &application.xdg_surface,
+                &seat,
+                serial,
+                (20, 10),
+                0,
+            );
+            let id = common::world::id(&asked.surface);
+            (asked, id)
+        }
+        MenuAsked::Unshown => (
+            common::menu::menu_asked(world, &application.xdg_surface, &seat, serial, (20, 10)),
+            common::world::id(&application.surface),
+        ),
+    };
+    let granted_as_asked = |world: &World| {
+        world.session.desktop().popups().iter().any(|popup| {
+            popup.grab.is_some() && popup.location.is_some() == matches!(menu, MenuAsked::Shown)
+        })
+    };
+    assert!(
+        granted_as_asked(world),
+        "{case}: the menu's grab was refused"
+    );
+    world.told.popups_done = 0;
+    world.told.take_heard();
+    match opened {
+        OpenedBy::BySuper => {
+            if !matches!(granted, Granted::OnSuper) {
+                world.key(KEY_LEFTMETA, true);
+            }
+            world.key(KEY_LEFTMETA, false);
+        }
+        OpenedBy::ByTheShell => world.session.desktop_mut().set_overview(true),
+    }
+    assert!(world.session.desktop().is_overview_shown(), "{case}");
+    assert!(
+        world
+            .session
+            .desktop()
+            .popups()
+            .iter()
+            .all(|popup| popup.grab.is_none()),
+        "{case}: a grab outlived the opening"
+    );
+    world.pump();
+    assert_eq!(world.told.popups_done, 1, "{case}");
+    let heard = world.told.take_heard();
+    assert!(
+        heard.contains(&format!("keyboard leave {keyboard_s}")),
+        "{case}: {heard:?}"
+    );
+    common::world::heard_by(world, &mut guest);
+    for code in PASSWORD {
+        world.tap(code);
+    }
+    if !drawn {
+        world.as_guest(&mut guest, |world| {
+            world.show(&overview.surface, 320, 240, 0x0000_0000);
+        });
+    }
+    overview_settled_open(world);
+    world.pump();
+    let heard = world.told.take_heard();
+    assert!(key_lines(&heard).is_empty(), "{case}: {heard:?}");
+    let heard = common::world::heard_by(world, &mut guest);
+    assert_eq!(key_lines(&heard), password_heard(), "{case}: {heard:?}");
+    drop(asked);
+}
+
+/// Verifies: R21.7, M22.738. Technique: state-transition (an
+/// application's menu granted on Super's press, at an earlier press and
+/// kept, or on a click, shown or not yet; the overview opened by Super or
+/// by the shell; its component drawn or awaited). Oracle: specification
+/// (the rulebook: every letter typed after Super is the search's alone;
+/// attack-r33-1).
+///
+/// However the application's menu came by its grab, and however the
+/// overview opens, the opening dismisses it -- `popup_done`, and the
+/// keyboard's `leave` --, and what the person types then is the
+/// component's, all of it in order, and none of it the application's: no
+/// invisible menu keeps the keyboard from the overview's search.
+#[test]
+fn every_letter_typed_after_the_opening_is_the_search_s_whatever_menu_held_a_grab() {
+    let cases = [
+        (Granted::OnSuper, MenuAsked::Shown, OpenedBy::BySuper, true),
+        (Granted::OnSuper, MenuAsked::Shown, OpenedBy::BySuper, false),
+        (Granted::Earlier, MenuAsked::Shown, OpenedBy::BySuper, true),
+        (
+            Granted::Earlier,
+            MenuAsked::Shown,
+            OpenedBy::ByTheShell,
+            false,
+        ),
+        (
+            Granted::Clicked,
+            MenuAsked::Shown,
+            OpenedBy::ByTheShell,
+            true,
+        ),
+        (Granted::Clicked, MenuAsked::Shown, OpenedBy::BySuper, false),
+        (
+            Granted::Earlier,
+            MenuAsked::Unshown,
+            OpenedBy::BySuper,
+            true,
+        ),
+        (
+            Granted::Clicked,
+            MenuAsked::Unshown,
+            OpenedBy::ByTheShell,
+            false,
+        ),
+    ];
+    for (granted, menu, opened, drawn) in cases {
+        typed_after_the_opening_over_a_menu(granted, menu, opened, drawn);
+    }
+}
+
+/// Verifies: R21.7, M22.738. Technique: state-transition (the overview
+/// opened over an application's menu with a popup of its own, and a
+/// tooltip beside it). Oracle: specification (the brief overviewkeys, item
+/// 2: popups without a grab stay, as under the lock; a popup above one
+/// dismissed goes with it).
+///
+/// The opening dismisses the menu holding the grab and the popup above it,
+/// each told `popup_done` and no longer placed; the tooltip over the
+/// window, which holds no grab, stays placed and is told nothing.
+#[test]
+fn the_opening_takes_a_menu_with_its_child_and_leaves_a_tooltip() {
+    let mut world = World::new(60_000);
+    let world = &mut world;
+    let (seat, _keyboard, _pointer) = world.seat();
+    let application = world.shown(320, 240, 0xffff_0000);
+    let mut guest = world.shell(ShellRole::Overview);
+    let _overview = world.as_guest(&mut guest, |world| {
+        let _seat = world.seat();
+        let overview = world.window();
+        world.committed(&overview.surface, 320, 240, 0x0000_0000);
+        overview
+    });
+    world.pump();
+    let tooltip = common::menu::tooltip(world, &application.xdg_surface, (30, 10), 0);
+    world.told.pressed = None;
+    world.tap(LETTER_D);
+    world.until(|told| told.pressed.is_some(), "the press told");
+    let serial = world.told.pressed.expect("the press told");
+    let menu =
+        common::menu::menu_grabbing(world, &application.xdg_surface, &seat, serial, (20, 10), 0);
+    let child = common::menu::tooltip(world, &menu.xdg_surface, (10, 10), 0);
+    let placed = |world: &World, size: (i32, i32)| {
+        world
+            .session
+            .desktop()
+            .popups()
+            .iter()
+            .find(|popup| (popup.size.width, popup.size.height) == size)
+            .is_some_and(|popup| popup.location.is_some())
+    };
+    assert!(
+        [(30, 10), (20, 10), (10, 10)]
+            .iter()
+            .all(|size| placed(world, *size))
+    );
+    world.told.popups_done = 0;
+    world.tap(KEY_LEFTMETA);
+    assert!(world.session.desktop().is_overview_shown());
+    world.pump();
+    assert_eq!(world.told.popups_done, 2);
+    assert!(placed(world, (30, 10)), "the tooltip was taken");
+    assert!(!placed(world, (20, 10)), "the menu stayed");
+    assert!(!placed(world, (10, 10)), "the menu's popup stayed");
+    drop((tooltip, menu, child));
+}
+
+/// Verifies: R21.7, M22.738. Technique: state-transition (a grab asked
+/// after the opening with a serial of before it). Oracle: specification
+/// (`xdg_popup.popup_done`, the grab's refusal said with the serials that
+/// decided it, and what the component hears).
+///
+/// Super's press and release reach the focused application before its
+/// release opens the overview; neither serial grants it a grab after the
+/// opening, which spent the last press: each menu asked with one is
+/// refused and dismissed, the refusal said, and what is typed after is
+/// the component's.
+#[test]
+fn no_serial_of_before_the_opening_grants_a_grab_after_it() {
+    let mut world = World::new(60_000);
+    let world = &mut world;
+    let (seat, _keyboard, _pointer) = world.seat();
+    let application = world.shown(320, 240, 0xffff_0000);
+    let mut guest = world.shell(ShellRole::Overview);
+    let _overview = world.as_guest(&mut guest, |world| {
+        let (_seat, _keyboard, _pointer) = world.seat();
+        let overview = world.window();
+        world.committed(&overview.surface, 320, 240, 0x0000_0000);
+        overview
+    });
+    world.pump();
+    world.told.pressed = None;
+    world.told.key_released = None;
+    world.key(KEY_LEFTMETA, true);
+    world.key(KEY_LEFTMETA, false);
+    world.until(
+        |told| told.pressed.is_some() && told.key_released.is_some(),
+        "Super told to the application",
+    );
+    assert!(world.session.desktop().is_overview_shown());
+    overview_settled_open(world);
+    world.session.take_said();
+    let serials = [
+        world.told.key_released.expect("the release told"),
+        world.told.pressed.expect("the press told"),
+    ];
+    let mut menus = Vec::new();
+    for (asked, serial) in serials.into_iter().enumerate() {
+        world.told.popups_done = 0;
+        menus.push(common::menu::menu_grabbing(
+            world,
+            &application.xdg_surface,
+            &seat,
+            serial,
+            (20, 10),
+            0,
+        ));
+        assert_eq!(world.told.popups_done, 1, "menu {asked}");
+        let said = world.said_until(&COMPOSITOR_GRAB_REFUSED, "a popup's grab was refused");
+        assert!(
+            said.iter().any(|(_, message, line)| {
+                *message == COMPOSITOR_GRAB_REFUSED.name
+                    && *line
+                        == format!(
+                            "a popup's grab was refused: it named the serial {serial}, and no \
+                             press grants one"
+                        )
+            }),
+            "menu {asked}: {said:?}"
+        );
+        assert!(
+            world
+                .session
+                .desktop()
+                .popups()
+                .iter()
+                .all(|popup| popup.grab.is_none()),
+            "menu {asked}"
+        );
+    }
+    common::world::heard_by(world, &mut guest);
+    world.told.take_heard();
+    for code in PASSWORD {
+        world.tap(code);
+    }
+    world.pump();
+    let heard = world.told.take_heard();
+    assert!(key_lines(&heard).is_empty(), "{heard:?}");
+    let heard = common::world::heard_by(world, &mut guest);
+    assert_eq!(key_lines(&heard), password_heard(), "{heard:?}");
+    drop(menus);
+}
+
+/// A part of the shell playing `role`, its window `size` large, opens a
+/// menu by a click on it while the overview shows; then the person types
+/// D. What the part and the overview's component heard of it.
+fn typed_over_a_part_s_menu(role: ShellRole, size: (i32, i32)) -> (Vec<String>, Vec<String>) {
+    let mut world = World::new(60_000);
+    let world = &mut world;
+    let _seat = world.seat();
+    let _application = world.shown(320, 240, 0xffff_0000);
+    let mut part_guest = world.shell(role);
+    let (part_seat, part_window) = world.as_guest(&mut part_guest, |world| {
+        let (seat, _keyboard, _pointer) = world.seat();
+        let window = world.window();
+        world.committed(&window.surface, size.0, size.1, 0xff00_0000);
+        (seat, window)
+    });
+    let mut guest = world.shell(ShellRole::Overview);
+    let _overview = world.as_guest(&mut guest, |world| {
+        let _seat = world.seat();
+        let overview = world.window();
+        world.committed(&overview.surface, 320, 240, 0x0000_0000);
+        overview
+    });
+    world.tap(KEY_LEFTMETA);
+    overview_settled_open(world);
+    let at = world
+        .session
+        .desktop()
+        .windows()
+        .iter()
+        .find(|window| {
+            window
+                .part
+                .is_some_and(|part| part != ShellSurface::Overview)
+        })
+        .and_then(|window| window.location)
+        .expect("the part shown");
+    world.as_guest(&mut part_guest, |world| world.told.pressed = None);
+    world.point(f64::from(at.x) + 10.0, f64::from(at.y) + 10.0);
+    world.button(BTN_LEFT, true);
+    world.button(BTN_LEFT, false);
+    let menu = world.as_guest(&mut part_guest, |world| {
+        world.until(|told| told.pressed.is_some(), "the click told to the part");
+        let serial = world.told.pressed.expect("the click told");
+        common::menu::menu_grabbing(
+            world,
+            &part_window.xdg_surface,
+            &part_seat,
+            serial,
+            (20, 10),
+            0xff00_ff00,
+        )
+    });
+    assert!(world.session.desktop().is_overview_shown());
+    assert!(
+        world
+            .session
+            .desktop()
+            .popups()
+            .iter()
+            .any(|popup| popup.grab.is_some() && popup.location.is_some()),
+        "{role:?}: the menu's grab was refused"
+    );
+    common::world::heard_by(world, &mut guest);
+    common::world::heard_by(world, &mut part_guest);
+    world.tap(LETTER_D);
+    let part_heard = common::world::heard_by(world, &mut part_guest);
+    let component_heard = common::world::heard_by(world, &mut guest);
+    drop(menu);
+    (part_heard, component_heard)
+}
+
+/// Verifies: R21.7, M22.738. Technique: partition (the parts whose menu
+/// opens over the overview: the top bar, which takes the keys, and the
+/// banners' component, a part whose menu does not). Oracle: specification
+/// (the rulebook: while the overview shows, the keyboard is its
+/// component's or a menu of its own or the top bar's, never another's).
+///
+/// A menu of the top bar's -- its clock's, say -- opened over the overview
+/// takes the keys, and the search hears none of them meanwhile; a menu of
+/// a banner's opened there takes none, and the search hears them all.
+#[test]
+fn over_the_overview_the_top_bar_s_menu_takes_the_keys_and_no_other_part_s() {
+    let pressed_and_released = ["key 32 pressed", "key 32 released"];
+    let (bar, component) = typed_over_a_part_s_menu(ShellRole::Panel, (320, 32));
+    assert_eq!(key_lines(&bar), pressed_and_released, "{bar:?}");
+    assert!(key_lines(&component).is_empty(), "{component:?}");
+    let (banner, component) = typed_over_a_part_s_menu(ShellRole::Notifications, (200, 40));
+    assert!(key_lines(&banner).is_empty(), "{banner:?}");
+    assert_eq!(key_lines(&component), pressed_and_released, "{component:?}");
 }
 
 /// Waits until the overview is wholly open.
