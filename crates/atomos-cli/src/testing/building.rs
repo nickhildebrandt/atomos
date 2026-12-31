@@ -803,34 +803,31 @@ pub(super) fn keeps_what_testd_links(image: &Path) -> Result<(), Error> {
 
 /// The image a test boots, made from the UKI that ships
 /// ([`atomos_test_image::tested`]) and kept in the cache, sealed, under
-/// the name [`atomos_test_image::kept_as`] gives it -- by the UKI
-/// and the daemon `testd`: a newer daemon, another test image -- never
+/// the name [`atomos_test_image::kept_as`] gives it -- of the UKI and of
+/// the whole test fitting it is made with: the daemon `testd`, the
+/// certificates it is handed, and the stand-ins for atomos Setup, each part
+/// of them; a newer daemon or stand-in is another test image -- never
 /// beside the image or in the project (Q-184): made again only when it is
 /// not there whole. Reached in the cache from the image file `image` it was
 /// made from, for as long as that file is what it was: an image built again
 /// leaves the test images of the one before unreached.
 ///
-/// One whose tests place files (roadmap M3.151) is made for the run and
-/// never kept, as one carrying the copy of a vault is not: a file a test
-/// places may be a project's secret, and the cache is no place of the
-/// project's.
+/// One the fitting says is the run's own is made for the run and never
+/// kept: one whose tests place files (roadmap M3.151), as one carrying the
+/// copy of a vault or a WLAN's passphrase is not -- a file a test places
+/// may be a project's secret, and the cache is no place of the project's --
+/// and one that measures services for a coverage run.
 ///
 /// With `setup`, the program standing in for atomos Setup at the first
 /// start and the way the machine's vault opens at boot, as every such
-/// machine needs ([`TestFitting::setup`]): another test image, kept under a
-/// name its program's digest is part of -- a newer stand-in is another
-/// image, as a newer daemon is. The way needs no part in the name: it is
-/// the shipped image's own, whose bytes are.
+/// machine needs ([`TestFitting::setup`]); with `provisioning`, that
+/// program and the day it counts the minimum to, as a machine that takes
+/// updates needs ([`TestFitting::provisioning`]).
 ///
-/// With `provisioning`, that program and the day it counts the minimum to,
-/// as a machine that takes updates needs ([`TestFitting::provisioning`]):
-/// the program's digest part of the name as well, the day the shipped
-/// image's own.
-///
-/// So is one handed the certificates a version is admitted by
-/// ([`TestFitting::signers`]) another image: the run's own key's among
-/// them, it is made once a run and kept for the run's other boots of the
-/// image, under a name another run's key never gives.
+/// One handed the certificates a version is admitted by
+/// ([`TestFitting::signers`]), the run's own key's among them, is made once
+/// a run and kept for the run's other boots of the image, under a name
+/// another run's key never gives.
 ///
 /// [`TestFitting::setup`]: atomos_test_image::fitting::TestFitting::setup
 /// [`TestFitting::provisioning`]: atomos_test_image::fitting::TestFitting::provisioning
@@ -842,28 +839,21 @@ pub(super) fn fitted_for_a_test(
     (setup, provisioning): StandIns<'_>,
 ) -> Result<Vec<u8>, Error> {
     keeps_what_testd_links(image)?;
-    let made = || {
-        atomos_test_image::tested(
-            shipped,
-            &atomos_test_image::fitting::TestFitting {
-                setup,
-                provisioning,
-                ..testd.fitting()
-            },
-        )
-        .context("making the image a test boots from the one that ships")
+    let fitting = atomos_test_image::fitting::TestFitting {
+        setup,
+        provisioning,
+        ..testd.fitting()
     };
-    if testd.made_for_the_run() {
+    let made = || {
+        atomos_test_image::tested(shipped, &fitting)
+            .context("making the image a test boots from the one that ships")
+    };
+    let Some(name) = atomos_test_image::kept_as(shipped, &fitting) else {
         return made();
-    }
+    };
     let directory = root.join(atomos_cache::places::TESTS);
     std::fs::create_dir_all(&directory)
         .with_context(|| format!("creating {}", directory.display()))?;
-    let program = setup
-        .map(|(program, _)| program)
-        .or(provisioning.map(|(program, _)| program));
-    let name =
-        atomos_test_image::kept_as(shipped, testd.fitting().daemon, (program, testd.signers()));
     // Held while the test image is found or made, as a build holds what it
     // uses: a collection beside the test takes nothing it is about to use.
     let _held = Lease::taken(root, Some(&Anchor::File(image.to_owned())), None)
@@ -2540,8 +2530,13 @@ pub(super) mod tests {
         std::fs::write(&image, b"an image").expect("an image");
         recorded_keeping(&image, &KEEPING, &[]);
         let (shipped, testd) = (&b"the UKI that ships"[..], &b"the daemon"[..]);
-        // Named as the engine names a test image, sealed as it seals one.
-        let name = atomos_test_image::kept_as(shipped, testd, (None, None));
+        // Named as the test fitting names a test image, sealed as the
+        // engine seals one.
+        let alone = atomos_test_image::fitting::TestFitting::alone(testd);
+        let named = |shipped: &[u8], fitting| {
+            atomos_test_image::kept_as(shipped, &fitting).expect("a fitting that is kept")
+        };
+        let name = named(shipped, alone.clone());
         std::fs::create_dir_all(root.join("tests")).expect("a place");
         std::fs::write(
             root.join("tests").join(&name),
@@ -2562,10 +2557,31 @@ pub(super) mod tests {
         // a name of its own, and a newer stand-in under another again
         // (decision 0258 as amended 2026-12-23).
         let setup = &b"the stand-in"[..];
-        let stood_in = atomos_test_image::kept_as(shipped, testd, (Some(setup), None));
+        let standing_in = |program, way| atomos_test_image::fitting::TestFitting {
+            setup: Some((program, way)),
+            ..alone.clone()
+        };
+        let stood_in = named(
+            shipped,
+            standing_in(setup, atomos_config::schema::vault::Unlock::Tpm),
+        );
         assert_ne!(stood_in, name);
         assert_ne!(
-            atomos_test_image::kept_as(shipped, testd, (Some(b"a newer stand-in"), None)),
+            named(
+                shipped,
+                standing_in(
+                    &b"a newer stand-in"[..],
+                    atomos_config::schema::vault::Unlock::Tpm
+                )
+            ),
+            stood_in
+        );
+        // And a vault that opens another way is another image again.
+        assert_ne!(
+            named(
+                shipped,
+                standing_in(setup, atomos_config::schema::vault::Unlock::Passphrase)
+            ),
             stood_in
         );
         std::fs::write(
@@ -2610,13 +2626,13 @@ pub(super) mod tests {
         assert_eq!(kept.len(), 2, "{kept:?}");
         // Another daemon, or the image of another UKI, is another name.
         assert_ne!(
-            atomos_test_image::kept_as(shipped, b"a newer daemon", (None, None)),
+            named(
+                shipped,
+                atomos_test_image::fitting::TestFitting::alone(b"a newer daemon")
+            ),
             name
         );
-        assert_ne!(
-            atomos_test_image::kept_as(b"another UKI", testd, (None, None)),
-            name
-        );
+        assert_ne!(named(&b"another UKI"[..], alone), name);
     }
 
     /// A UKI as a build lays one out, of a stub at its least: each section
@@ -2666,7 +2682,7 @@ pub(super) mod tests {
             made,
             atomos_test_image::tested(&shipped, &testd.fitting()).expect("fitted")
         );
-        let name = atomos_test_image::kept_as(&shipped, testd.fitting().daemon, (None, None));
+        let name = atomos_test_image::kept_as(&shipped, &testd.fitting()).expect("kept");
         let kept = std::fs::read(root.join("tests").join(&name)).expect("kept in the cache");
         assert_eq!(kept, atomos_engine::store::sealed_test_image(&name, &made));
         let left: Vec<_> = std::fs::read_dir(root.join("tests"))
@@ -2700,11 +2716,11 @@ pub(super) mod tests {
                 .windows(signers.len())
                 .any(|window| window == signers.as_bytes())
         );
-        let named = atomos_test_image::kept_as(&shipped, b"the daemon", (None, Some(signers)));
+        let named = atomos_test_image::kept_as(&shipped, &admitting.fitting()).expect("kept");
         assert_ne!(named, name);
         assert_ne!(
-            named,
-            atomos_test_image::kept_as(&shipped, b"the daemon", (None, Some("another run's")))
+            Some(named.clone()),
+            atomos_test_image::kept_as(&shipped, &testd.admitting("another run's").fitting())
         );
         assert_eq!(
             std::fs::read(root.join("tests").join(&named)).expect("kept in the cache"),
@@ -2727,11 +2743,7 @@ pub(super) mod tests {
         assert!(
             !root
                 .join("tests")
-                .join(atomos_test_image::kept_as(
-                    b"#!/bin/sh",
-                    testd.fitting().daemon,
-                    (None, None)
-                ))
+                .join(atomos_test_image::kept_as(b"#!/bin/sh", &testd.fitting()).expect("kept"))
                 .exists()
         );
     }
