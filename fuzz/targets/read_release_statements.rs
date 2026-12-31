@@ -29,7 +29,7 @@ use atomos_ci::release::held::rooted;
 use atomos_ci::release::provenance::{Side, Source, Statement, Unattested, released};
 use atomos_ci::release::sign::SUMS;
 use atomos_ci::release::sums::{Digest, Sums, valid_name};
-use atomos_ci::task::grammar::{PROGRAM, USAGE};
+use atomos_task_grammar::grammar::{PROGRAM, USAGE};
 
 /// The list the release's statement is checked against.
 const LISTED: &[u8] =

@@ -2627,6 +2627,7 @@ can test.
 | `atomos-sysroot-check` | The check of atomos's sysroot before anything compiles: whether the sysroot `ATOMOS_SYSROOT` names is every component's pin, said in one line, and, asked, each component's release and pin, which the generator of the bindings reads; a program of the build host on `atomos-sysroot`, never shipped |
 | `atomos-xtask` | The one entry to the workspace's own tasks, run as `cargo xtask`: the CI's driver, the judge of times, the host's setup, the desktop's fluidity harness, the hardware test harness, what cargo resolves written down for the cache epochs, and the manual's, the desktop's, the website's, the oracles', the Wayland protocols' code's, the PDF corpus's and the sysroot's tasks handed to their own program; never shipped |
 | `atomos-ci` | The CI's driver, run as `cargo xtask validate`, `test` and `publish`: the stages planned as jobs on the machine's measured cores and memory, the one jobserver every cargo shares, each program started supervised, each run's times kept and judged, the host's tools checked before a job starts and set up on asking, and the sysroot laid before a job that reads it; adopted code's record and the advisories against it judged for the `deps` stage, as `cargo xtask component`; the toolchain's pin held in the release tier to Rust's stable release once the intake's hold of it has passed; atomos's builds and tests measured by phase, the version before and the candidate in turn, as `cargo xtask scenario verify`; the desktop's fluidity harness given its commands' grammar, as `cargo xtask trace`, `animation`, `latency` and `frame`; the hardware test harness's program copied to a machine under test over SSH, its records kept as the machine's trend, as `cargo xtask machine`; and the features cargo resolves in each build root written down for the cache epochs, as `cargo xtask build features`; never shipped |
+| `atomos-task-grammar` | The command line of `cargo xtask` and of `atomos-manual-build`, declared once as data in the one reader's model: the tree both programs read their words by, the words its choices take, the types its arguments are read as and the reading of an invocation by it, with none of the work its commands name |
 | `atomos-claims` | The claims a run's machine tests judged, read back from their records -- each test daemon's answers in its gzip-compressed transcript, counted by kind and verdict and held to what each record kept: `cargo xtask __claims counted`, started by the build program as a program of its own, so that the build program links no C library but OpenSSL; never shipped |
 | `atomos-watch` | The upstream watch, run as `cargo xtask schedule run upstream-watch`: every upstream the code of a checkout follows or is generated from, and every crate its locks pin, read for newer releases, each kept as a dated work item due by the intake's rule, an upstream's archive read in memory by atomos's own tar reader; started by the build program as a program of its own, so that the build program links no C library but OpenSSL; never shipped |
 | `atomos-secret-patterns` | What reads as a secret: whether a text holds a private key, the one judgement of it both sides ask; the words that name a secret in a field's name, by which no derived Debug prints one (CONTRIBUTING §5d rule 48); and, behind its feature, the secrets scan of one file (decision 0059) and the one redaction of evidence, each finding withheld |
@@ -5602,6 +5603,18 @@ inherited from the workspace, each by the crate it is:
   far from the driver it is. The program runs in the
   repository, or copied into a test guest to record a trace there, never on
   a machine atomos builds.
+- `atomos-task-grammar` depends on `atomos-arguments`, in whose model the
+  command line of `cargo xtask` is declared as data, on `atomos-output`
+  and `atomos-version`, by which a refusal and the version are said as
+  every tool says them, on `atomos-error`, and on `atomos-programs` for the
+  words of the one build of every program (decision 0318), all leaves of
+  the foundation: the tree alone, its words and the types its arguments
+  are read as, none of the work its commands name. `atomos-ci` and
+  `atomos-manual-build` depend on it, each reading the same tree (M3.221),
+  so that the manual's builder, a program the release builds, takes the
+  tree without the driver and the repository's rules beneath it (decision
+  0200, amended 2026-12-31). A registry of the driver's whose words a
+  choice takes is held to the words here by a test of the driver's.
 - `atomos-patterns` depends on regex-automata and regex-syntax, the regex
   stack beneath `regex` -- whose high-level representation is the one
   program form every dialect reader writes, and whose Thompson automaton
@@ -5639,7 +5652,9 @@ inherited from the workspace, each by the crate it is:
   whose move lays a tree into its name, and on `atomos-png`, the one owner
   of a PNG's framing and of the pixels of atomos's own pictures, which
   reads and writes the website's pictures (decision 0251 as amended
-  2026-12-27). Its `rust-release verify` task believes a release of Rust's through
+  2026-12-27), and on `atomos-task-grammar`, the tree of `cargo xtask` it
+  reads its words by (M3.221) -- the tree alone, never the CI's driver.
+  Its `rust-release verify` task believes a release of Rust's through
   the engine's reader and the release key it pins (Q-283), for the CI's
   toolchain snapshot, whose scheduled job runs a copy of it beside the task
   program (roadmap M0.279); nothing depends on it. It runs in the

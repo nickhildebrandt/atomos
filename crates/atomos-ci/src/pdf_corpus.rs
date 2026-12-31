@@ -6,15 +6,15 @@
 //! 2026-12-29 on review corpuslaid 2).
 //!
 //! The corpus gates -- the parse-level gate (`atomos-pdf-syntax`'s
-//! `tests/corpus.rs`) and the interpretation gate (`atomos-pdf-interpret`'s)
-//! -- read the files the lab pins offline, from a store the stage lays
-//! before them (`atomos_pdf_lab::gate`); the release tier's are 7,177
-//! files, 3.2 GB, laid cold in 355 to 452 s on a build VM (measurement
-//! 0515), while the bound the bytes give a lay at the slowest line the
-//! fetch scheduler waits out is near seven hours -- longer than
-//! the stage the network suite runs in may take. So the lay is a job of its
-//! own, as the acceptance tests' recipes are (`__recipes warm`), a hidden
-//! command of the driver's that the stage's script asks ([`PDF_CORPUS`]):
+//! `tests/corpus.rs`) and the interpretation gate (`atomos-pdf-interpret`'s) --
+//! read the files the lab pins offline, from a store the stage lays before them
+//! (`atomos_pdf_lab::gate`); the release tier's are 7,177 files, 3.2 GB, laid
+//! cold in 355 to 452 s on a build VM (measurement 0515), while the bound the
+//! bytes give a lay at the slowest line the fetch scheduler waits out is near
+//! seven hours -- longer than the stage the network suite runs in may take. So
+//! the lay is a job of its own, as the acceptance tests' recipes are
+//! (`__recipes warm`), a hidden command of the driver's that the stage's script
+//! asks ([`atomos_task_grammar::pdf_corpus::PDF_CORPUS`]):
 //!
 //! - **`__corpus list`** says the workspace's crates whose tests read
 //!   the corpus: those whose tests take `atomos-pdf-lab`, which pins it, as
@@ -41,13 +41,13 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
-use atomos_arguments::{Argument, Arity, Command, Invocation, Kind, Operand};
+use atomos_arguments::Invocation;
 use atomos_output::Output;
+use atomos_task_grammar::pdf_corpus::READERS;
 
 use crate::deps::metadata;
 use crate::model::Tier;
 use crate::process::Program;
-use crate::task::grammar::TASK_EXITS;
 use crate::task::{Misread, operand, operands};
 
 /// The name the job's runs are kept under in its history.
@@ -91,52 +91,6 @@ pub const BOUNDS: Bounds = Bounds {
     building: Duration::from_mins(30),
     laying: Duration::from_hours(1),
     ending: Duration::from_mins(5),
-};
-
-/// `__corpus list`: the crates whose tests read the corpus.
-pub static READERS: Command = Command {
-    exits: TASK_EXITS,
-    ..Command::named(
-        "list",
-        "Name the workspace's crates whose tests read the PDF corpus",
-    )
-};
-
-/// `__corpus lay`: the tier's files laid before the tests that read
-/// them.
-pub static LAY: Command = Command {
-    operands: &[
-        Operand::new(
-            Argument::new("HISTORY", Kind::Path),
-            Arity::One,
-            "the history the job's time is kept in",
-        ),
-        Operand::new(
-            Argument::new("KEPT", Kind::Text).read_as::<String>(),
-            Arity::One,
-            "the tier the time is kept under",
-        ),
-        Operand::new(
-            Argument::choice::<Tier>("TIER"),
-            Arity::Optional,
-            "the tier whose files are laid: none lays the sample",
-        ),
-    ],
-    exits: TASK_EXITS,
-    ..Command::named(
-        "lay",
-        "Lay the PDF corpus's files of a tier within the job's deadline",
-    )
-};
-
-/// `__corpus`: what the stage's script asks before the corpus gates.
-pub static PDF_CORPUS: Command = Command {
-    shown: false,
-    commands: &[&READERS, &LAY],
-    ..Command::named(
-        "__corpus",
-        "Name the PDF corpus's readers, and lay it before them",
-    )
 };
 
 /// What the job is asked.

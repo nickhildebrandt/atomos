@@ -1176,23 +1176,6 @@ fn refusal(words: &[&str]) -> (String, u8) {
     (said, error.status)
 }
 
-/// Verifies: M3.221, a choice's words taken from the one place its kind is
-/// declared (the coordinator's design change of 2026-12-27). Technique:
-/// boundary -- no word, one, several. Oracle: specification (each word of
-/// the registry a choice of that one word, in the registry's order).
-#[test]
-fn a_registry_s_words_are_a_choice_word_for_word_in_its_order() {
-    static NONE: [&str; 0] = [];
-    static ONE: [&str; 1] = ["office-cold"];
-    static SEVERAL: [&str; 3] = ["V5", "V6", "V11"];
-    assert_eq!(grammar::choices(&NONE), [] as [&[&str]; 0]);
-    assert_eq!(grammar::choices(&ONE), [&["office-cold"][..]]);
-    assert_eq!(
-        grammar::choices(&SEVERAL),
-        [&["V5"][..], &["V6"][..], &["V11"][..]]
-    );
-}
-
 /// Verifies: M3.221 (the coordinator's ruling of 2026-12-28: `validate`
 /// is stage 1, `test` stage 2, `publish` stage 3, and the CI's stages are
 /// run as `test <stage>`, as `ci <stage>` ran them). Technique: partition
@@ -2131,20 +2114,10 @@ fn the_golden_files_command_is_the_tree_s() {
             "{} {} {}",
             grammar::NAME,
             grammar::BUILD.name,
-            crate::bless::BUILD_GOLDEN.name
+            atomos_task_grammar::bless::BUILD_GOLDEN.name
         )
     );
     assert!(atomos_testkit::golden::REMEDY.contains(atomos_testkit::golden::COMMAND));
-}
-
-/// Verifies: M3.221, the tree is whole. Technique: the reader's own
-/// checks of a tree. Oracle: atomos-arguments' `faults`.
-#[test]
-fn the_tree_has_no_fault() {
-    assert_eq!(
-        atomos_arguments::faults(&grammar::PROGRAM),
-        Vec::<String>::new()
-    );
 }
 
 /// Verifies: REQ-CI-28. Technique: partition. Oracle: specification.

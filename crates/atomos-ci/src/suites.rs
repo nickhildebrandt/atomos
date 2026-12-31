@@ -123,22 +123,11 @@ pub const LISTED: [Suite; 4] = [
     Suite::FeatureGated,
 ];
 
-/// The words of the [`LISTED`] suites, in its order: written from
-/// [`Suite::word`], so that a suite listed needs no line of the grammar's.
-const LISTED_WORDS: [&str; LISTED.len()] = {
-    let mut words = [""; LISTED.len()];
-    let mut index = 0;
-    while index < words.len() {
-        words[index] = LISTED[index].word();
-        index += 1;
-    }
-    words
-};
-
 // The suites the stages of the shell script name to the driver
-// (`cargo xtask __suites <SUITE>`), by the words `Suite::word` gives.
+// (`cargo xtask __suites <SUITE>`), by the tree's words, each `Suite::word`
+// of [`LISTED`] in its order, which a test holds.
 impl atomos_arguments::Choice for Suite {
-    const NAMES: &'static [&'static [&'static str]] = &crate::task::grammar::choices(&LISTED_WORDS);
+    const NAMES: &'static [&'static [&'static str]] = &atomos_task_grammar::suites::LISTED_CHOICES;
     const VALUES: &'static [Self] = &LISTED;
 }
 
@@ -945,6 +934,10 @@ mod tests {
             panic!("a suite no stage asks for is refused");
         };
         assert_eq!(refused.status, 3);
+        assert_eq!(
+            <Suite as atomos_arguments::Choice>::NAMES.len(),
+            LISTED.len()
+        );
     }
 
     fn set(features: &[&str]) -> BTreeSet<String> {
