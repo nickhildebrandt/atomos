@@ -308,19 +308,27 @@ fn actions(application: &adw::Application, windows: &Windows) {
             move |_: &adw::Application, _, _| windows.quit()
         ))
         .build();
-    let remove_recent = gio::ActionEntry::builder("remove-recent")
-        .parameter_type(Some(&String::static_variant_type()))
-        .activate(glib::clone!(
-            #[weak]
-            session,
-            move |application: &adw::Application, _, parameter| {
-                if let Some(key) = parameter.and_then(glib::Variant::str) {
-                    remove_recent(application, &session, key);
-                }
+    application.add_action_entries([new_window, quit]);
+    // The open popover's entries may be forgotten once it lists them, the
+    // session read: before, nothing is listed to forget, and the action
+    // is refused, rather than forget what the read then brings back.
+    let removal = gio::SimpleAction::new("remove-recent", Some(&String::static_variant_type()));
+    removal.connect_activate(glib::clone!(
+        #[weak]
+        application,
+        #[weak]
+        session,
+        move |_, parameter| {
+            if let Some(key) = parameter.and_then(glib::Variant::str) {
+                remove_recent(&application, &session, key);
             }
-        ))
+        }
+    ));
+    session
+        .bind_property("started", &removal, "enabled")
+        .sync_create()
         .build();
-    application.add_action_entries([new_window, quit, remove_recent]);
+    application.add_action(&removal);
     let clear_history = gio::SimpleAction::new("clear-history", None);
     clear_history.connect_activate(glib::clone!(
         #[weak]
