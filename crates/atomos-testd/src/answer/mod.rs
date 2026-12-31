@@ -379,7 +379,7 @@ pub(crate) fn asked(claim: &Claim, asking: &Asking) -> Answer {
     if let Some(answer) = crate::memory::about(kind, &fields) {
         return answer;
     }
-    if let Some(answer) = crate::mounted::about(kind, &fields) {
+    if let Some(answer) = about_a_mount(kind, &fields) {
         return answer;
     }
     if let Some(answer) = crate::enforced::about(kind, &fields) {
@@ -473,6 +473,13 @@ fn contains(path: &str, needle: &str) -> Answer {
     } else {
         Answer::Failed(format!("nothing in {path} matched {needle:?}"))
     }
+}
+
+/// The claims that are about the machine's mounts: one mount's option
+/// ([`crate::mounted`]), and every mount held to the machine's table and
+/// nothing raised at a place ([`crate::mount_table`]).
+fn about_a_mount(kind: &str, fields: &[&str]) -> Option<Answer> {
+    crate::mounted::about(kind, fields).or_else(|| crate::mount_table::about(kind, fields))
 }
 
 /// The claims that are about something in the filesystem.

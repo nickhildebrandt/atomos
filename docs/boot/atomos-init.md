@@ -21,7 +21,20 @@ finds this, and runs it. What it does is short and in one order:
    ([below](#the-system-from-its-slot-through-dm-verity)). Every machine reads
    its system from its slot (decision 0063): a line that names no verified
    root stops the boot.
-5. Mount a tmpfs over it and stack an overlay, which is the writable layer. In
+5. Mount a tmpfs over it and stack an overlay, which is the writable layer,
+   and bind the overlay's `/home` over itself, `nosuid` and `nodev`: a
+   mount of its own where no set-ID file and no device node a person made
+   is honoured, in place before any of the machine's programs runs -- no
+   file of an image raises a privilege, and nothing a person makes may
+   either ([decision
+   0325](../decisions/0325-no-file-of-an-image-raises-a-privilege.md),
+   amended 2026-12-30); not `noexec`, since people build and run programs
+   in their homes (the machine's table of mounts,
+   [storage](../modules/storage.md#the-machines-mounts)). The root overlay
+   itself keeps both, as the coordinator ruled on 2026-12-30, to keep room
+   for an SELinux policy, under which an exec on a `nosuid` mount changes
+   no domain; no module of today's kernel needs it, which builds no
+   SELinux. In
    an image fitted for a test, lay the test's parts over it — the assertion
    daemon, its claims and its unit, which the initramfs carries in an archive
    of their own below `/atomos/test` — written through the stack, so that they
@@ -1014,8 +1027,12 @@ slot A of a disk with its verity partition, and boots the result, signed
 with a key of the run's own, under OVMF enforcing Secure Boot with that key
 enrolled, and with a TPM.
 It then asks the guest: is the handover process PID 1, is the root the one from
-the image, is it an overlay, is it writable, and did `/proc` and `/dev` come
-across. Breaking any step of the sequence fails that test.
+the image, is it an overlay, is it writable, is the root as the kernel lays
+it and `/home` a mount of its own, `nosuid` and `nodev`, and did `/proc` and
+`/dev` come across. Breaking any step of the sequence fails that test. That
+`/home` honours no set-ID file and no device node is asked again on every
+booted machine, by its claims of the machine's table of mounts
+([storage](../modules/storage.md#the-machines-mounts)).
 
 The failure path is booted too, since it is the one nobody exercises until they
 need it. An image with no root filesystem in it is booted, where the sentence

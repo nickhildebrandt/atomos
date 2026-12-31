@@ -642,6 +642,10 @@ fn a_dataset_the_pool_lost_is_held_by_its_mount_s_assertion_and_said_without_roo
     ));
 }
 
+/// Verifies: REQ-STORAGE-350. Technique: scenario. Oracle: specification.
+/// ZFS loaded at boot, its ARC held to its share, its block cloning and
+/// Direct I/O off, and no set-ID file honoured in a snapshot it mounts
+/// itself.
 #[test]
 fn zfs_is_loaded_at_boot_with_its_arc_held_to_the_share_derived() {
     let image = build(INSTALLED, &Recording::default());
@@ -686,9 +690,10 @@ fn zfs_is_loaded_at_boot_with_its_arc_held_to_the_share_derived() {
         atomos_config::schema::storage::ARC_UNIT
     )));
     // kmod's file is the image's, a constant: block cloning off (Q-510, as
-    // amended on 2026-12-24) and Direct I/O off (D-20261230-0913) from the
-    // module's load, one line, and nothing of the ARC's, which only the
-    // machine can work out.
+    // amended on 2026-12-24), Direct I/O off (D-20261230-0913) and no set-ID
+    // file honoured in a snapshot OpenZFS mounts itself (decision 0325,
+    // amended 2026-12-30) from the module's load, one line, and nothing of
+    // the ARC's, which only the machine can work out.
     let options = text(&image, "/etc/modprobe.d/atomos-zfs.conf");
     let given: Vec<&str> = options
         .lines()
@@ -696,7 +701,7 @@ fn zfs_is_loaded_at_boot_with_its_arc_held_to_the_share_derived() {
         .collect();
     assert_eq!(
         given,
-        ["options zfs zfs_bclone_enabled=0 zfs_dio_enabled=0"],
+        ["options zfs zfs_bclone_enabled=0 zfs_dio_enabled=0 zfs_snapshot_no_setuid=1"],
         "{options}"
     );
     assert_eq!(
@@ -704,6 +709,10 @@ fn zfs_is_loaded_at_boot_with_its_arc_held_to_the_share_derived() {
         "zfs_bclone_enabled=0"
     );
     assert_eq!(atomos_modules::storage::DIRECT_IO_OFF, "zfs_dio_enabled=0");
+    assert_eq!(
+        atomos_modules::storage::SNAPSHOTS_NO_SETUID,
+        "zfs_snapshot_no_setuid=1"
+    );
 }
 
 /// Verifies: REQ-RESOURCE-51. Technique: fault-injection -- a directory

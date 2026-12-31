@@ -1369,6 +1369,73 @@ as systemd names its path — `/srv/my-data` is `srv-my\x2ddata.mount` —
 ten seconds once its pool is imported (`TimeoutSec=`): the wait for the disks
 is the import's.
 
+### The machine's mounts
+
+`/home`, and every filesystem of its own a person or a service writes,
+honours **no set-ID file and no device node**: no file of an image raises
+a privilege ([decision
+0325](../decisions/0325-no-file-of-an-image-raises-a-privilege.md),
+amended 2026-12-30), and nothing a person makes may either -- a
+set-user-ID file a person made in their home would run as them for
+whoever starts it, a device node would open what `/dev` keeps to its
+owners. `/home` is a mount of its own: `atomos-init` binds the root's
+`/home` over itself, `nosuid,nodev`, as it lays the root and before any
+of the machine's programs runs ([atomos-init](../boot/atomos-init.md));
+a home on a dataset is mounted beneath it with the same flags. Not
+`noexec`: people build and run programs in their homes.
+
+The root overlay itself is not `nosuid`, by the coordinator's ruling of
+2026-12-30: room is kept for an SELinux policy, under which an exec on a
+`nosuid` mount changes no domain, short of `nnp_nosuid_transition`. No
+module of today's kernel needs it -- the kernel builds no SELinux, and
+AppArmor does not ask -- and no file of the image is set-ID anyway. So `/srv`, `/var` and
+`/tmp` on the root are the root's; a filesystem of their own there -- a
+pool's dataset, a declared mount -- is held to the flags its writer gives
+it.
+
+One table says every mount a machine has, with its options and why:
+`atomos_config::expectations::MACHINE_MOUNTS`, which the claim
+`mounts:held` reads the kernel's table against. Each mount is held to the
+first row that holds for it, by its place -- at it, or at it and below
+it -- and its type where the row names one; the last row holds for every
+mount, so none is unaccounted for. The rows, in their order:
+
+| Place | Reach | Type | Options | Tried at | Why |
+| --- | --- | --- | --- | --- | --- |
+| `/dev` | at | `devtmpfs` | `nosuid` | | the kernel's device nodes, which is what `/dev` is for; nothing set-ID, as atomos-init mounts it as systemd would |
+| `/dev/pts` | at | `devpts` | `nosuid,noexec` | | a terminal's pseudo-devices, which are its device nodes; nothing set-ID and nothing to run |
+| `/dev/shm` | beneath | any | `nosuid,nodev` | `/dev/shm` | the memory processes share, which every account writes: a file system in memory as `/tmp` is |
+| `/proc` | at | `proc` | `nosuid,nodev,noexec` | | the kernel's processes: nothing to run and no device |
+| `/sys` | beneath | any | `nosuid,nodev,noexec` | | the kernel's interfaces -- its devices' attributes, the control groups, the security modules, the firmware's variables, tracing: nothing to run and no device |
+| `/` | beneath | `autofs` | none | | an automount's trigger, systemd's: a directory that holds no file until what it mounts is mounted over it, which this table holds |
+| `/` | at | `overlay` | none | | the root: the image's verified system under the writable layer (atomos-init), with set-ID files and devices honoured -- left so by the coordinator's ruling to keep room for an SELinux policy, which no module of today's kernel needs; no file of the image is set-ID |
+| `/home` | beneath | any | `nosuid,nodev` | `/home` | the persons' homes: a mount of its own, a bind of the root's `/home` atomos-init makes before anything runs, and a pool's dataset at a home or above it, or a declared mount at `/home` where no person has a home -- a set-ID file a person made would run as them for whoever starts it |
+| `/srv` | beneath | any | `nosuid,nodev` | | what the machine serves, which services write: a pool's dataset or a declared mount there; the directory on the root is the root's |
+| `/var/lib/kubelet/pods` | beneath | `tmpfs` | none | | a pod's volumes the kubelet keeps in memory -- its secrets, its projected tokens, an emptyDir of memory -- as k3s mounts them, without nosuid or nodev; root's and the pod's alone, read by the container through its own namespaces; nosuid and nodev here are roadmap M5.9's |
+| `/var` | beneath | any | `nosuid,nodev` | | what services keep: a pool's dataset there -- the journal's and the device vault's run nothing besides; the directory on the root is the root's |
+| `/tmp` | beneath | any | `nosuid,nodev` | | temporary files: a login's own, in memory, runs nothing besides; the machine's own on the root is the root's |
+| `/run/k3s/containerd/io.containerd.runtime.v2.task/k8s.io` | beneath | `overlay` | none | | the root of each of a cluster member's containers, containerd's overlay of its image as k3s mounts it, its set-ID files and devices as the image gives them -- held by the container's own namespaces, its system call filter and Kubernetes's restricted standard (decision 0148); nosuid and nodev here are roadmap M5.9's |
+| `/run/netns` | beneath | `nsfs` | none | | a pod's network namespace, held open by the network plugin k3s runs: a handle of the kernel's, which holds no file to run and no device |
+| `/run` | beneath | any | `nosuid,nodev` | `/run` | the running system's state -- a person's runtime directory, the credentials systemd hands a service, a person's media -- each a mount of its own or on systemd's |
+| `/efi` | at | `vfat` | `nosuid,nodev,noexec` | | the ESP, root's alone: nothing on it runs on the machine, and FAT holds no owner a set-ID bit could name |
+| `/` | beneath | any | `nosuid,nodev` | | every other mount: a pool's dataset, a declared mount, a place of a service's |
+
+A pool's datasets are mounted `nodev,nosuid` by their units
+(REQ-STORAGE-38), a declared mount likewise (Q-114), the journal's and the
+device vault's `noexec` besides; a login's own `/tmp`, `/var/tmp` and
+`/dev/shm` are memory, `nosuid,nodev,noexec` (the memory module). What a
+service's own mount namespace holds -- `PrivateTmp=`, `TemporaryFileSystem=`
+-- is systemd's, made in that namespace, and no row of this table. A
+cluster member's pods' mounts are k3s's, in the machine's own mount
+namespace, and each of their places has a row of its own -- the
+containers' roots under containerd's state, the pods' network
+namespaces' handles under `/run/netns`, the pods' volumes of memory under
+the kubelet's `/var/lib/kubelet/pods` -- which asks of them what k3s gives
+them, no `nosuid` and no `nodev` (the coordinator, 2026-12-30): a pod runs
+whenever a workload or a claim of k3s's starts one. Holding them to both,
+through containerd's and the kubelet's own settings where they have them,
+is roadmap M5.9's.
+
 ## Cut to atomos
 
 **Checked:** 2026-12-12
@@ -1581,9 +1648,27 @@ by that directory moved aside). `zed` is
 
 Per mount of `mounts`: `mounts:mounted<path>` (something is mounted there,
 broken by unmounting it), `mounts:filesystem<path>` (the UUID or label the
-kernel reads off it), `mounts:subvolume<path>` (where one is named) and
-`mounts:confined<path>` (`nodev` and `nosuid`). It holds no person's home,
-which is refused.
+kernel reads off it) and `mounts:subvolume<path>` (where one is named); that
+it is `nodev` and `nosuid` is the machine's table's claim, `mounts:held`,
+which holds every mount ([below](#the-machines-mounts)). It holds no
+person's home, which is refused.
+
+Every machine, whatever it declares ([the machine's
+mounts](#the-machines-mounts)): `mounts:held`, every mount of the kernel's
+table held to its row; `mounts:nothing_raised<place>` at each place the
+table tries -- `/dev/shm`, `/home` and `/run`, each a mount of its own --
+and in the first person's home a pool's dataset holds, a set-ID
+program of `nobody`'s run as root and a device node refused there, as the
+kernel answers, the node's device itself opened beside it and the daemon
+under no `no_new_privs`; both broken by the mount the place is on --
+`/home`'s for the first -- given set-ID files and device nodes again: at
+`/home`, what the root alone under it would honour. Where a person has a
+home, `mounts:own_namespace/<person>`, the first
+person's: as that person, `unshare --user --map-root-user --mount` binds
+the home read-only onto itself, as a container without root binds a volume
+-- the kernel locks `nosuid` and `nodev` in a copy made in a namespace a
+person owns, and the bind keeps both; broken by taking user namespaces away
+(`user.max_user_namespaces` 0).
 
 **The state model's claims** (decision 0094). Every kept place gets a reboot
 claim (CONTRIBUTING §7), beside the storage claim of its dataset

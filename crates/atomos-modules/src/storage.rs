@@ -77,6 +77,9 @@
 //!   2026-12-30 09:13, D-20261230-0913, after the owner's word on block
 //!   cloning): an option beside it in the same line, until a release atomos
 //!   ships mends OpenZFS's issue 20459.
+//! - **No set-ID file is honoured in a snapshot** OpenZFS mounts itself
+//!   ([`SNAPSHOTS_NO_SETUID`]; decision 0325, amended 2026-12-30): an
+//!   option in the same line.
 //! - **Every pool is looked after**: scrubbed every month, trimmed every
 //!   week, its devices' health checked and its room watched every day, each
 //!   by a service of atomos's own under the baseline, started by a timer --
@@ -332,6 +335,17 @@ const ZFS_SETTINGS: &str = "atomos-zfs";
 /// long as this is written.
 pub const BLOCK_CLONING_OFF: &str = "zfs_bclone_enabled=0";
 
+/// No set-ID file honoured in a snapshot OpenZFS mounts itself under a
+/// dataset's `.zfs/snapshot` (decision 0325, amended 2026-12-30): OpenZFS
+/// mounts it by its own `mount -i`, which reads none of the dataset's
+/// properties -- `setuid=off` among them, which every dataset carries
+/// ([`atomos_config::schema::storage::ROOT_PROPERTIES`]) -- and gives it
+/// `nosuid` only where this switch is on, so that a set-ID file a person
+/// made in their home and kept in a snapshot runs as nobody else from
+/// there (seen on the versions machine, 2026-12-31). A module option in
+/// the image, as [`BLOCK_CLONING_OFF`] is.
+pub const SNAPSHOTS_NO_SETUID: &str = "zfs_snapshot_no_setuid=1";
+
 /// OpenZFS's Direct I/O, off (the coordinator, 2026-12-30 09:13,
 /// D-20261230-0913, after the owner's word on block cloning,
 /// D-20261224-1424): parallel `O_DIRECT` writers into a new file can end
@@ -352,12 +366,13 @@ pub const BLOCK_CLONING_OFF: &str = "zfs_bclone_enabled=0";
 /// pin, names the issue as long as this is written.
 pub const DIRECT_IO_OFF: &str = "zfs_dio_enabled=0";
 
-/// The options the image gives OpenZFS as it loads: block cloning off and
-/// Direct I/O off. They go in one `options zfs` line of `modprobe.d`,
+/// The options the image gives OpenZFS as it loads: block cloning off,
+/// Direct I/O off, and no set-ID file honoured in a snapshot it mounts
+/// itself. They go in one `options zfs` line of `modprobe.d`,
 /// because the kernel module's realiser refuses two `options` of one kernel
 /// module from one instance: an option added to ZFS goes in this array,
 /// never in a second [`systemfile::options`] of `zfs`.
-const ZFS_OPTIONS: [&str; 2] = [BLOCK_CLONING_OFF, DIRECT_IO_OFF];
+const ZFS_OPTIONS: [&str; 3] = [BLOCK_CLONING_OFF, DIRECT_IO_OFF, SNAPSHOTS_NO_SETUID];
 
 /// Where each act of a pool that gives it datasets lays the fact of each one
 /// it holds -- lost, or not made below one lost -- a file each, which the
@@ -1307,7 +1322,8 @@ fn loaded(image: &mut Rootfs, share: u8) -> Result<(), Error> {
         "ZFS, loaded as the machine starts, before any pool is imported (decision 0054), its \
          block cloning off until an OpenZFS release atomos ships mends its issue 19739 (Q-510, \
          as amended on 2026-12-24), and its Direct I/O off until one mends its issue 20459 \
-         (D-20261230-0913)",
+         (D-20261230-0913), and no set-ID file honoured in a snapshot it mounts itself \
+         (decision 0325, as amended on 2026-12-30)",
         &settings,
     )?;
     systemfile::install(
