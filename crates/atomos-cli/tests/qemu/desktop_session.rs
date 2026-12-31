@@ -1682,7 +1682,7 @@ fn the_shell_of_her_first_session(
     acceptance::caches::the_parts_draw_with_the_image_s_font_cache_alone(port, root);
     acceptance::caches::a_first_start_builds_no_font_cache(port, key);
     the_bar_is_drawn_and_its_quick_settings_open_and_close(machine);
-    the_power_menu_shows_what_the_session_manager_answers_her(port, (key, root));
+    the_power_menu_shows_what_the_session_manager_answers_her(machine, port, (key, root));
     the_bar_follows_a_setting_she_changes_in_her_first_session(machine, port, (key, root));
     let counted = a_killed_component_comes_back(port, root);
     a_part_that_fails_at_every_start_comes_back_at_a_bounded_pace(port, root);
