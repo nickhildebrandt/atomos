@@ -23,6 +23,8 @@ use atomos_keyring::{PROCESSES, VAULT, early, give, sealed, wrapped};
 use atomos_secret::SecretBox;
 use atomos_vault::Vault;
 
+use crate::readiness::{declared, ready};
+
 use super::{
     Failure, FromTheTpm, Wrapped, ask, asked, from_the_wraps, hypervisor,
     on_this_device_by_passphrase, said_opened,
@@ -104,11 +106,10 @@ pub(super) fn early_unlocked(
                     // success -- no unit fails for the machine's measured
                     // state (Q-499), seen under QEMU where the TPM's early
                     // unit runs on a machine without an early key too.
-                    systemd.tell(
-                        "READY=1\nSTATUS=The vault stays shut: this machine's measured state \
-                         changed",
-                    );
-                    ExitCode::from(state::MEASURED_STATE_CHANGED)
+                    declared(
+                        systemd,
+                        "The vault stays shut: this machine's measured state changed",
+                    )
                 } else {
                     ExitCode::FAILURE
                 };
@@ -201,11 +202,14 @@ pub(super) fn early_given(
 ) -> Result<(), Failure> {
     let listener =
         UnixListener::bind(socket).map_err(|error| Failure::Socket(socket.to_owned(), error))?;
-    systemd.tell(if giving.key.is_some() {
-        "READY=1\nSTATUS=The early key is open, and given to the unit that loads it"
-    } else {
-        "READY=1\nSTATUS=The vault's unlock key is open, and held for the keyring"
-    });
+    ready(
+        systemd,
+        if giving.key.is_some() {
+            "The early key is open, and given to the unit that loads it"
+        } else {
+            "The vault's unlock key is open, and held for the keyring"
+        },
+    );
     serving(&listener, giving, journal).map_err(Failure::Giving)
 }
 

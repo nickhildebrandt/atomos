@@ -80,10 +80,7 @@ const WRITES: &[(&str, &[Shared])] = &[
     ("atomos admin", &[]),
     ("atomos admin add", &[ProjectFile, Vault, Register]),
     ("atomos admin confirm", &[ProjectFile, Register]),
-    (
-        "atomos admin init",
-        &[ProjectFile, Vault, AdministratorKey],
-    ),
+    ("atomos admin init", &[ProjectFile, Vault, AdministratorKey]),
     ("atomos admin list", &[]),
     ("atomos admin remove", &[ProjectFile, Vault, Register]),
     ("atomos admin set", &[ProjectFile, Vault, Register]),

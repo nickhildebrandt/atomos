@@ -356,26 +356,34 @@ messages! {
     };
 
     /// A dataset a pool's record says was made or found is not there (the
-    /// owner's D-20261225-0413-3): said by `atomos-pools lost`, the pool's
-    /// unit without root, from the facts the import and the key units laid,
-    /// and never made again, empty.
+    /// owner's D-20261225-0413-3), or a dataset of an encrypted pool is not
+    /// as the image declares it (attack-r20-2; the coordinator's ruling
+    /// R28-9 point 1): said by the act that found it and by `atomos-pools
+    /// lost`, the pool's unit without root, from the facts the import and
+    /// the key units laid; never made again, empty, and nothing set back.
     DATASET_MISSING = Message {
         id: 0xc8a6_05f1_6778_f8c1_0fa9_ed48_d059_1b5e,
         name: "dataset-missing",
-        subject: "A dataset of a pool is missing",
-        explanation: "The pool's record of its datasets -- the user property \
+        subject: "A dataset of a pool is missing, or not as the image declares it",
+        explanation: "Either the pool's record of its datasets -- the user property \
                       atomos:made of its root dataset -- says that the dataset the entry \
                       names was made or found on its pool, and the pool does not have \
                       it: what it kept was lost, or a person destroyed it. atomos does \
                       not make it again, empty, which would start its services on \
                       nothing: its mount is held, and every service that keeps its \
-                      state there is not started. Everything else on the machine \
-                      starts.",
+                      state there is not started. Or the pool is encrypted and the \
+                      dataset the entry names is not as the image declares it -- plain, \
+                      opened by another dataset's key, or encrypted otherwise: somebody \
+                      with the disk put it there or changed it, which needs no key. \
+                      Then no dataset of the pool is mounted, and nothing on the pool \
+                      is set back or made. Everything else on the machine starts.",
         remedy: "Bring the data back by a restore of the pool from its backups: atomos \
                  restore orders it, and the machine's next image carries the order. \
                  Where no backup holds it and its data is given up, it cannot be made \
                  anew, empty, by atomos yet. Where the dataset is there under another \
-                 name, it was renamed by hand: give it back its name.",
+                 name, it was renamed by hand: give it back its name. Where it is not \
+                 as the image declares it, treat the disk as tampered with: find who \
+                 had it, and restore the pool from its backups.",
         finding: None,
     };
 
