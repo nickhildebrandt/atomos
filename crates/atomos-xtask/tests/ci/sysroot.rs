@@ -150,17 +150,20 @@ fn a_sysroot_is_laid_before_any_job_that_compiles() {
     assert!(!said.errors.contains("sysroot"), "{said:?}");
 }
 
-/// Verifies: REQ-CI-6186, REQ-CI-640. Requirement: a run that holds the
-/// bindings' job where it generates a binding of the sysroot's again lays
-/// the sysroot before its first job, and the job only asks it, so that a
-/// laying's build is never a job's time (decision 0358 runs a stage that
-/// took more than twice its level again), and keeps what that took apart
-/// from the jobs' time; a sysroot not to be laid starts no job; the task,
-/// outside any run, lays it itself. Technique: state transition of the
-/// sysroot (laid, not laid, not to be laid) under the deps stage and the
-/// task, the programs stood in for ([`SysrootStandIn`]), every job run to
-/// its end, whatever the fixture's own find. Oracle: what cargo was asked,
-/// in its order, the exit status, what is said and the run's events.
+/// Verifies: REQ-CI-6186, REQ-CI-640, REQ-CI-6192. Requirement: a run that
+/// holds the bindings' job where it generates a binding of the sysroot's
+/// again lays the sysroot before its first job, and the job only asks it,
+/// so that a laying's build is never a job's time (decision 0358 runs a
+/// stage that took more than twice its level again), and keeps what that
+/// took apart from the jobs' time; a sysroot not to be laid starts no job;
+/// the job refused by the sysroot names the run's laying at fault; the
+/// task, outside any run, holds it as the run does before it asks it,
+/// writes nothing over one it could not lay, and names its own laying at
+/// fault. Technique: state transition of the sysroot (laid, not laid, not
+/// to be laid) under the deps stage and the task, the programs stood in for
+/// ([`SysrootStandIn`]), every job run to its end, whatever the fixture's
+/// own find. Oracle: what cargo was asked, in its order, the exit status,
+/// what is said and the run's events.
 #[test]
 fn a_sysroot_a_binding_reads_is_laid_by_the_run_before_its_jobs_and_by_the_task() {
     // What the bindings' job asks of the sysroot: its components.
@@ -178,20 +181,53 @@ fn a_sysroot_a_binding_reads_is_laid_by_the_run_before_its_jobs_and_by_the_task(
         &stand_in.fixture.directory.path().join("target/ci"),
         &said.all(),
     );
-    // Found laid: only checked, then asked.
-    let (_, cargo_asked) = stand_in.ran(&every_job, ("0", "1"));
+    // Found laid: only checked, then asked; the answer's refusal fails the
+    // job, which names the run's laying at fault.
+    let (said, cargo_asked) = stand_in.ran(&every_job, ("0", "1"));
     assert_eq!(cargo_asked, format!("{CHECK}{ASKED}"));
+    assert!(
+        said.all().contains("so the run's laying is at fault"),
+        "{said:?}"
+    );
     // Not to be laid: no job.
     let (said, cargo_asked) = stand_in.ran(&every_job, failing);
     assert_eq!(said.code, Some(1), "{said:?}");
     assert_eq!(cargo_asked, check_then_lay);
     assert!(!said.all().contains("== "), "no stage ran: {said:?}");
-    // `cargo xtask binding`, outside any run, lays it itself where its
-    // answer is that it is not its pins (here the laying fails, so the task
-    // ends there).
-    let (said, cargo_asked) = stand_in.ran(&["binding", "atomos-zfs"], ("0", "1"));
+    // `cargo xtask binding`, outside any run, holds the sysroot as the run
+    // does before it asks it: not its pins, laid and said by the laying
+    // alone, then asked (the stand-in's answer names no sysroot, so the
+    // task ends there).
+    let task = ["binding", "atomos-zfs"];
+    let (said, cargo_asked) = stand_in.ran(&task, ("1", "0"));
     assert_eq!(said.code, Some(1), "{said:?}");
-    assert_eq!(cargo_asked, format!("{ASKED}{LAY}"), "{said:?}");
+    assert_eq!(cargo_asked, format!("{check_then_lay}{ASKED}"), "{said:?}");
+    assert!(
+        said.errors.contains("note: laid the sysroot at /s"),
+        "{said:?}"
+    );
+    assert!(!said.errors.contains("no sysroot at /s"), "{said:?}");
+    // Not to be laid: nothing asked after, and nothing written.
+    let (said, cargo_asked) = stand_in.ran(&task, failing);
+    assert_eq!(said.code, Some(1), "{said:?}");
+    assert_eq!(cargo_asked, check_then_lay, "{said:?}");
+    assert!(
+        said.errors.contains(
+            "the sysroot is not laid, so no binding is written: its check or its laying said \
+             why, above"
+        ),
+        "{said:?}"
+    );
+    // Found its pins by the check, refused by the answer: the task names
+    // its own laying at fault.
+    let (said, cargo_asked) = stand_in.ran(&task, ("0", "1"));
+    assert_eq!(said.code, Some(1), "{said:?}");
+    assert_eq!(cargo_asked, format!("{CHECK}{ASKED}"), "{said:?}");
+    assert!(
+        said.errors
+            .contains("before it asked, so its laying is at fault"),
+        "{said:?}"
+    );
 }
 
 /// What the holding of the sysroot took, kept apart from the jobs' time in
@@ -269,9 +305,13 @@ fn the_setup_lays_a_sysroot_not_its_pins_and_says_it_by_the_laying_alone() {
         !said.all().lines().any(|line| line.starts_with("error:")),
         "{said:?}"
     );
-    // A cargo that cannot be started: the setup fails, and a run fails
-    // before its first job, each naming it.
-    for arguments in [&["setup"][..], &["ci", "clippy"]] {
+    // A cargo that cannot be started: the setup fails, a run fails before
+    // its first job, and the binding task before it writes, each naming it.
+    for arguments in [
+        &["setup"][..],
+        &["ci", "clippy"],
+        &["binding", "atomos-zfs"],
+    ] {
         let said = stand_in
             .fixture
             .xtask(arguments, &[("CARGO", "/nonexistent/cargo")]);
