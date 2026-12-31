@@ -264,7 +264,8 @@ fn a_test_is_planned_at_what_its_boot_reserves() {
     let desk = a_machine_beside(&at.join("desk"), &at.join("keys"), "desk");
     let beside = std::slice::from_ref(&desk);
     let asking = crate::vault::Asking::new(true);
-    let asked = asked_plainly(&asking);
+    let proofs = atomos_modulekit::proofs::Kept::new();
+    let asked = asked_plainly(&asking, &proofs);
     for (image, prober) in [
         (wired("", "a:1\n", Vec::new()), false),
         (

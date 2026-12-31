@@ -1812,7 +1812,7 @@ mod tests {
                     )
                 })
                 .iter()
-                .map(|machine| (machine.name.clone(), machine.config.clone()))
+                .map(|machine| (machine.name.clone(), machine.config.clone().into_config()))
                 .collect();
             let keys = crate::material::beside(&project);
             for (_, config) in &machines {

@@ -70,8 +70,10 @@ fn a_bare_image_builds() -> ExitCode {
         SENTINEL,
     )
     .expect("a sandbox of its own");
-    let config = atomos_config::recommended::alone("bare.atomos.yaml", "bare", BARE)
-        .expect("the configuration reads");
+    let config: atomos_config::expectations::Claimed =
+        atomos_config::recommended::alone("bare.atomos.yaml", "bare", BARE)
+            .expect("the configuration reads")
+            .into();
     let registry = atomos_modules::registry().expect("the modules");
     let assembled = atomos_engine::build::assemble(
         (
