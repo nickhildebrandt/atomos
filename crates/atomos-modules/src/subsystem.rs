@@ -204,6 +204,10 @@ pub fn unit() -> Service {
         // unconfined -- its trace taken over its workflows on the preview's
         // router (roadmap M4.9).
         apparmor: Enforcement::Enforced,
+        // The network, on the protected list (decision 0354): out of the
+        // kernel's out-of-memory killer's reach, as NetworkManager is where
+        // it owns the links.
+        oom_score_adjust: atomos_config::memory::weight_of(NETWORK_MANAGER_UNIT),
         ..ProgramManifest::new(
             NETWORK_MANAGER_UNIT.trim_end_matches(".service"),
             "Drive the machine's links, addresses and routes towards its network plan",

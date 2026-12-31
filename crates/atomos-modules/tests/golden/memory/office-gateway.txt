@@ -11,6 +11,22 @@ session	required	pam_limits.so
 /tmp	/tmp/	tmpfs:mntopts=size=10%,nosuid,nodev,noexec:noinit	root
 /var/tmp	/var/tmp/	tmpfs:mntopts=size=10%,nosuid,nodev,noexec:noinit	root
 /dev/shm	/dev/shm/	tmpfs:mntopts=size=10%,nosuid,nodev,noexec:noinit	root
+== /etc/systemd/system/NetworkManager.service.d/95-atomos-out-of-memory.conf  file, 0644, 0:0
+# Written by atomos: what this image changes of NetworkManager.service.
+# Changes here are replaced on the next build; change the configuration instead.
+# The network:
+# on the protected list (decision 0354), the kernel's out-of-memory
+# killer never ends its processes, nor a child they start.
+[Service]
+OOMScoreAdjust=-1000
+== /etc/systemd/system/dbus.service.d/95-atomos-out-of-memory.conf  file, 0644, 0:0
+# Written by atomos: what this image changes of dbus.service.
+# Changes here are replaced on the next build; change the configuration instead.
+# The system bus:
+# on the protected list (decision 0354), the kernel's out-of-memory
+# killer never ends its processes, nor a child they start.
+[Service]
+OOMScoreAdjust=-1000
 == /etc/systemd/system/session-.scope.d/20-atomos-login.conf  file, 0644, 0:0
 # Written by atomos: what everything in session-.scope holds of the memory.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -19,6 +35,22 @@ session	required	pam_limits.so
 [Scope]
 MemoryMax=20%
 MemorySwapMax=0
+== /etc/systemd/system/systemd-journald.service.d/95-atomos-out-of-memory.conf  file, 0644, 0:0
+# Written by atomos: what this image changes of systemd-journald.service.
+# Changes here are replaced on the next build; change the configuration instead.
+# The journal:
+# on the protected list (decision 0354), the kernel's out-of-memory
+# killer never ends its processes, nor a child they start.
+[Service]
+OOMScoreAdjust=-1000
+== /etc/systemd/system/systemd-logind.service.d/95-atomos-out-of-memory.conf  file, 0644, 0:0
+# Written by atomos: what this image changes of systemd-logind.service.
+# Changes here are replaced on the next build; change the configuration instead.
+# The logins' daemon:
+# on the protected list (decision 0354), the kernel's out-of-memory
+# killer never ends its processes, nor a child they start.
+[Service]
+OOMScoreAdjust=-1000
 == /etc/systemd/system/user-.slice.d/20-atomos-account.conf  file, 0644, 0:0
 # Written by atomos: what everything in user-.slice holds of the memory.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -35,6 +67,14 @@ MemorySwapMax=0
 [Slice]
 MemoryMax=25%
 MemorySwapMax=0
+== /etc/systemd/system/zfs-zed.service.d/95-atomos-out-of-memory.conf  file, 0644, 0:0
+# Written by atomos: what this image changes of zfs-zed.service.
+# Changes here are replaced on the next build; change the configuration instead.
+# Storage's response to what its pools go through:
+# on the protected list (decision 0354), the kernel's out-of-memory
+# killer never ends its processes, nor a child they start.
+[Service]
+OOMScoreAdjust=-1000
 == /etc/systemd/zram-generator.conf  file, 0644, 0:0
 # Written by atomos: half the memory as compressed swap, zstd (round 14).
 # Changes here are replaced on the next build; change the configuration instead.

@@ -78,7 +78,7 @@ pub use files::{
     FileCopy, GENERATOR_DIRECTORIES, PRESET_DIRECTORIES, SET_ID, SHUTDOWN_AND_SLEEP_DIRECTORIES,
     UNIT_DIRECTORIES, in_systemd_s_directories, leads_into_systemd_s_directories, parse_mode,
 };
-pub use ssh::{GENERATE, KEYGEN, SSH_UNIT, Ssh, SshUser};
+pub use ssh::{GENERATE, KEYGEN, SSH_CONNECTION_WEIGHT, SSH_UNIT, Ssh, SshUser};
 pub use system::Sleep;
 pub(crate) use users::SECURITY_KEY;
 pub use users::{Circles, HOME_MODE, HOMES, NOLOGIN, User, home_of, in_order};
