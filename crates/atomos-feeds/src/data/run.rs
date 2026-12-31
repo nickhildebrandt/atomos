@@ -1433,7 +1433,7 @@ mod tests {
             ))
             .expect_err("refused");
         assert!(
-            matches!(refused, atomos_http_agent::Failure::Unreached),
+            matches!(refused, atomos_http_agent::Failure::Unreached { .. }),
             "{refused:?}"
         );
         assert_eq!(
