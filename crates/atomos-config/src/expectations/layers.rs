@@ -860,7 +860,8 @@ fn killed_in_order(takes: Takes) -> Expectation {
          }}'); within 5 eval '[ -z \"$(lighter)\" ]' || {{ light=$(lighter); fail \"the \
          workload's processes do not all weigh more than the base's {BASE_OOM_SCORE_ADJUST} to \
          the kernel's killer: ${{light%, }}; the workload's processes weigh ${{spread%; }}\"; \
-         }}; pressing=1; timeout 20 systemd-run --quiet --collect --slice=workload.slice \
+         }}; pressing=1; timeout --foreground 20 systemd-run --quiet --collect \
+         --slice=workload.slice \
          --unit=atomos-layers-weighed --property=Type=exec --property=OOMScoreAdjust=1000 \
          --property=KillSignal=SIGKILL sleep infinity || fail \"the workload's stand-in did not \
          start within 20 s\"; pid=$(systemctl show -P MainPID atomos-layers-weighed); [ \"$(cat \

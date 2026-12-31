@@ -953,7 +953,7 @@ fn log_flood(takes: Takes) -> Expectation {
     let script = format!(
         "{MEASURED}since=$(date +%s); PROPERTIES=; \
          attack 2 {runtime} 'while :; do echo \"<7>atomos-flood\"; done'; sleep 0.3; \
-         began=$SECONDS; timeout 30 {marker} || fail \"the base's service could not write to \
+         began=$SECONDS; timeout --foreground 30 {marker} || fail \"the base's service could not write to \
          the journal while it was flooded\"; took=$((SECONDS - began)); \
          [ \"$took\" -le 10 ] || fail \"the base's service took $took seconds to write what \
          takes two, while the journal was flooded\"; \
@@ -1031,6 +1031,18 @@ const FILLED: u32 = 90;
 /// is [`crate::state::room`]'s for one --, [`ROUNDS`] files made, written,
 /// synced and renamed in a row, across transaction groups; a place that
 /// refuses one says `dd`'s error and the pool's and every dataset's room.
+/// Every writer has ended before any place is judged, what each said read
+/// and its file taken away, and each `dd` runs in the claim's own process
+/// group (`timeout --foreground`), which the claim's `timeout` signals
+/// whole: the claim leaves no writer to the asks after it, failed or held,
+/// and once its `timeout` ended it, none but a write OpenZFS still holds in
+/// the kernel, which ends with that write; the files of what the writers
+/// said are taken away however it ends ([`at_journald_s_most`]'s `taken`;
+/// roadmap M4.249, REQ-BOOT-270). Judged at
+/// the first refusal, a broken ask left the other places' writers writing
+/// beside the ask after its mend, and one took that ask's file from under
+/// its `mv`, "cannot stat", with the place's write taken (QA's effect run
+/// of 2026-12-31 on d2e9486d5de, the breaking round's first round, twice).
 /// Before the pool is filled, the journal is brought to journald's own most,
 /// as it says it as it starts -- by a file of the attacker's in its dataset,
 /// which ZFS counts as it counts journald's (journald's own files reach it
@@ -1068,7 +1080,7 @@ fn disk_fill(config: &Config, takes: Takes) -> Option<Expectation> {
          print $1 }}'); \
          probe() {{ at=$1; trap 'rm -f \"$at/.atomos-attack-probe\" \
          \"$at/.atomos-attack-probe.new\"' EXIT; round=0; while [ $round -lt {ROUNDS} ]; do \
-         wrote=$(timeout {WRITE_PATIENCE} dd if=/dev/zero \
+         wrote=$(timeout --foreground {WRITE_PATIENCE} dd if=/dev/zero \
          of=\"$at/.atomos-attack-probe.new\" bs={PROBE_BLOCK} count=1 conv=fsync 2>&1) && mv -f \
          \"$at/.atomos-attack-probe.new\" \
          \"$at/.atomos-attack-probe\" && sync -f \"$at\" || {{ echo \"$wrote\" | head -n 1; \
@@ -1077,8 +1089,12 @@ fn disk_fill(config: &Config, takes: Takes) -> Option<Expectation> {
          at=$(findmnt -rn -S \"$kept\" -o TARGET | head -n 1); [ -n \"$at\" ] || continue; \
          probe \"$at\" > \"/run/atomos-attack-probe.${{kept##*/}}\" 2>&1 & \
          writers=\"$writers $!:$kept\"; done; \
-         for writer in $writers; do kept=${{writer#*:}}; said=/run/atomos-attack-probe.${{kept##*/}}; \
-         wait \"${{writer%%:*}}\" || fail \"$kept, whose room the pool keeps, took no write once \
+         declare -A probed; outcomes=; for writer in $writers; do wait \"${{writer%%:*}}\"; \
+         outcomes=\"$outcomes $?:${{writer#*:}}\"; kept=${{writer#*:}}; \
+         probed[$kept]=$(cat \"/run/atomos-attack-probe.${{kept##*/}}\"); \
+         rm -f \"/run/atomos-attack-probe.${{kept##*/}}\"; done; \
+         for writer in $outcomes; do kept=${{writer#*:}}; \
+         [ \"${{writer%%:*}}\" = 0 ] || fail \"$kept, whose room the pool keeps, took no write once \
          the pool was filled, every other place written at once: used, available, reservation \
          and refreservation $(zfs get -Hp -o value used,available,reservation,refreservation \
          \"$kept\" | paste -sd ' '); the journal's files $(du -sb /var/log/journal 2>&1 | \
@@ -1086,9 +1102,8 @@ fn disk_fill(config: &Config, takes: Takes) -> Option<Expectation> {
          filled {dirtied} bytes; the pool's dirty bytes by transaction group {by_group}; \
          written since, by dataset: {by_dataset}; $(zpool list -Hp -o \
          name,size,allocated,free,freeing {name}); said \
-         $(cat \"$said\"); $(zfs list -Hp -r -o name,used,available,reservation,refreservation \
+         ${{probed[$kept]}}; $(zfs list -Hp -r -o name,used,available,reservation,refreservation \
          {name} | tr '\\n\\t' '; ')\"; \
-         rm -f \"$said\"; \
          noted \"with the pool filled from above, $kept took {ROUNDS} files made, written, synced \
          and renamed, every other place written at once\"; done; \
          {rotated}\
@@ -1143,16 +1158,22 @@ fn disk_fill(config: &Config, takes: Takes) -> Option<Expectation> {
 /// two transaction groups (`ZFS_SPACE_CHECK_DESTROY`,
 /// `dsl_pool_unreserved_space`), and the file freed first, inside the
 /// journal's reservation, frees no space the pool counts but adds its
-/// blocks to the deferred ones; then `zpool sync` twice, so that the unit
-/// mending the reservations finds the attacker's blocks free. The script's
-/// part, which sets `$journaled` and `$most`.
+/// blocks to the deferred ones; with them, each of [`disk_fill`]'s writers
+/// by `$writers` waited for -- on the claim's `TERM` it has its own, and
+/// runs its end on exit at once, so that the claim answers only once no
+/// writer of its can take a file away -- and the file under `/run` it said
+/// into taken away; then `zpool sync`
+/// twice, so that the unit mending the reservations finds the attacker's
+/// blocks free. The script's part, which sets `$journaled` and `$most`.
 fn at_journald_s_most(name: &str, journal: &str, attacker: &str) -> String {
     format!(
         "journaled=$(findmnt -rn -S {journal} -o TARGET | head -n 1); [ -n \"$journaled\" ] || \
          fail \"{journal} is mounted nowhere\"; \
          taken() {{ cleanup; zfs destroy -r {attacker} >/dev/null 2>&1; rm -f \
-         \"$journaled/.atomos-attack-journal\"; zpool wait -t free {name}; zpool sync {name}; \
-         zpool sync {name}; }}; {taken}; \
+         \"$journaled/.atomos-attack-journal\"; for writer in ${{writers:-}}; do wait \
+         \"${{writer%%:*}}\" 2>/dev/null; rm -f \"/run/atomos-attack-probe.${{writer##*/}}\"; \
+         done; zpool wait -t free {name}; \
+         zpool sync {name}; zpool sync {name}; }}; {taken}; \
          most={most}; \
          [ -n \"$most\" ] || fail \"journald said no most for the journal it keeps on the pool\"; \
          used=$(zfs get -Hp -o value used {journal}); [ \"$most\" -le \"$used\" ] || dd \
