@@ -1979,6 +1979,16 @@ pub(crate) fn at_scale(length: i32, value: u32) -> i32 {
     i32::try_from((product * 2 + 120).div_euclid(240)).expect("a length")
 }
 
+/// The key lines of `heard`: each key's code, and whether it went down or
+/// up.
+pub(crate) fn key_lines(heard: &[String]) -> Vec<&str> {
+    heard
+        .iter()
+        .filter(|line| line.starts_with("key "))
+        .map(String::as_str)
+        .collect()
+}
+
 /// The keyboard's lines `world`'s client heard since the last call: the
 /// keys alone.
 pub(crate) fn keys<S: Screen>(world: &mut World<S>) -> Vec<String> {

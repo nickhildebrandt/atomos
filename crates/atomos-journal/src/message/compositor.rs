@@ -1511,8 +1511,8 @@ messages! {
                       no surface, which reach no one. Said as a notice or a \
                       warning where they were dropped, never handed on to \
                       another, and why -- the keyboard went to another first \
-                      (a question, the lock screen, a menu, the windows as \
-                      the overview was left, nobody while the session was \
+                      (a question, the lock screen, the windows as the \
+                      overview was left, nobody while the session was \
                       away), no frame read the part's picture within the \
                       bound, its window went, or more was given than is \
                       held. No entry names a key or says how many were \
