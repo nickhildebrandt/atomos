@@ -306,8 +306,9 @@ fn the_tpm_s_seal_is_opened_and_closed_before_a_pool_is_read_and_the_key_loaded_
     ] {
         assert!(starts_before(&image, step, needed), "{step:?}");
     }
-    // The early datasets mounted with the early key, and the keyring after
-    // the device vault's.
+    // The early datasets mounted with the early key, and the units that
+    // place the device vault after its mount -- the keyring itself waits
+    // for no device vault's mount (the coordinator's K3 of 2026-12-30).
     let mounts: Vec<String> = image
         .placed_units()
         .keys()
@@ -329,7 +330,16 @@ fn the_tpm_s_seal_is_opened_and_closed_before_a_pool_is_read_and_the_key_loaded_
         assert!(starts_before(&image, (KEY, mount), true), "{mount}");
     }
     assert!(mounts.contains(&DEVICE_VAULT.to_owned()), "{mounts:?}");
-    assert!(starts_before(&image, (DEVICE_VAULT, KEYRING_UNIT), false));
+    for placing in [
+        atomos_config::schema::vault::RECORD_UNIT,
+        atomos_config::schema::vault::KEPT_UNIT,
+    ] {
+        assert!(
+            starts_before(&image, (DEVICE_VAULT, placing), false),
+            "{placing}"
+        );
+    }
+    assert!(!starts_before(&image, (DEVICE_VAULT, KEYRING_UNIT), false));
     // The keyring takes the unlock key the early unit holds for it, which
     // ends with it.
     assert!(

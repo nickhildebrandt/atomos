@@ -143,6 +143,22 @@ fn each_member_s_kea_wants_the_keyring_and_starts_without_it() {
                     .any(|line| line.starts_with("After=") && line.contains("atomos-keyring")),
                 "{member} {network}:\n{unit}"
             );
+            // After the device vault's gate too, which ends once the keyring
+            // placed the device vault the certificate kept before is given
+            // from: ordered after it alone (the coordinator's K3 of
+            // 2026-12-30; F11).
+            assert!(
+                unit.lines().any(|line| line.starts_with("After=")
+                    && line
+                        .split(' ')
+                        .any(|named| named.ends_with(atomos_config::schema::vault::KEPT_UNIT))),
+                "{member} {network}:\n{unit}"
+            );
+            assert!(
+                !unit.lines().any(|line| !line.starts_with("After=")
+                    && line.contains(atomos_config::schema::vault::KEPT_UNIT)),
+                "{member} {network}:\n{unit}"
+            );
             // What it serves alone with: a Kea of no pair's, which shares
             // nothing.
             let alone = text(image, &format!("/etc/kea/kea-dhcp4-{network}-alone.conf"));
