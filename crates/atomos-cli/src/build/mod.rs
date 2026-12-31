@@ -29,22 +29,31 @@ use crate::{material, peers, placing};
 
 /// The programs of atomos's own the configuration's modules run
 /// ([`atomos_modulekit::registry::Registry::runs`]), each read from where
-/// atomos's programs are: nothing for a module that runs none.
+/// atomos's programs are: nothing for a module that runs none -- and the
+/// trees they carry, read from beside them ([`Directory::trees`]).
 fn shipped_programs(
     config: &atomos_config::schema::Config,
     registry: &atomos_modulekit::registry::Registry,
     asked: &Where<'_>,
-) -> Result<atomos_engine::deliver::Programs, Error> {
-    registry
-        .runs(config)
-        .into_iter()
+) -> Result<
+    (
+        atomos_engine::deliver::Programs,
+        atomos_engine::places::Trees,
+    ),
+    Error,
+> {
+    let runs = registry.runs(config);
+    let programs = runs
+        .iter()
         .map(|run| {
             asked
                 .programs
                 .program(run.program)
                 .map(|bytes| (run.program.name.to_owned(), bytes))
         })
-        .collect()
+        .collect::<Result<_, _>>()?;
+    let ran: Vec<&'static atomos_programs::Program> = runs.iter().map(|run| run.program).collect();
+    Ok((programs, asked.programs.trees(&ran)?))
 }
 
 /// The atomos Manual's HTML, for a machine with a desktop session, where
@@ -110,8 +119,12 @@ struct Ready {
     /// The init, and the atomos Manual and Desktop for a machine with a
     /// desktop session.
     booted: Booted,
-    /// The programs of atomos's own the configuration's modules run.
-    programs: atomos_engine::deliver::Programs,
+    /// The programs of atomos's own the configuration's modules run, and
+    /// the trees they carry.
+    programs: (
+        atomos_engine::deliver::Programs,
+        atomos_engine::places::Trees,
+    ),
     /// The vault, for a vault that opens at boot.
     vaulted: Option<Carried>,
     /// What each of the programs handed is built from, by the list the
@@ -460,7 +473,7 @@ fn ready(
             };
             testable(wanted, asked.programs)?;
             let vaulted = opens.map(|way| Carried::of(way, own, place)).transpose()?;
-            let crates = built_from(asked, (&booted, &programs))?;
+            let crates = built_from(asked, (&booted, &programs.0))?;
             let named = placing::Named::new(asked.output.map(PathBuf::as_path), config);
             named.can_go(config)?;
             // The server's public half each generated peer's file names, from
@@ -722,9 +735,12 @@ impl<'a> Steps<'a> {
 /// `expected` to cost.
 fn delivery<'a>(
     (read, display): (&'a Read, &'a str),
-    (booted, programs, vaulted, crates): (
+    (booted, (programs, trees), vaulted, crates): (
         &'a Booted,
-        &'a atomos_engine::deliver::Programs,
+        &'a (
+            atomos_engine::deliver::Programs,
+            atomos_engine::places::Trees,
+        ),
         Option<&'a Carried>,
         &'a atomos_engine::sbom::crates::Lists,
     ),
@@ -742,6 +758,7 @@ fn delivery<'a>(
     atomos_engine::build::Delivery {
         init: &booted.init,
         programs,
+        trees,
         manual: booted.manual.as_ref(),
         desktop: booted.desktop.as_ref(),
         crates,

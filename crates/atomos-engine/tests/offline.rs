@@ -437,7 +437,6 @@ fn a_whole_build(work: &Path, cache: &Cache, asked: Building) -> Outcome {
         seat: &seat,
         expected: &expected,
     });
-    let programs = every_program_as(&registry, &config, &program);
     let built = build::build(
         (&config, &registry, &sources),
         &sandbox,
@@ -445,7 +444,8 @@ fn a_whole_build(work: &Path, cache: &Cache, asked: Building) -> Outcome {
         prepared,
         Delivery {
             init: &program,
-            programs: &programs,
+            programs: &every_program_as(&registry, &config, &program),
+            trees: &atomos_engine::places::Trees::default(),
             manual: None,
             desktop: None,
             crates: &atomos_engine::sbom::crates::Lists::new(),

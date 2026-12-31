@@ -47,6 +47,7 @@ mod order;
 pub mod outputs;
 pub mod pcr_policy;
 pub mod peers;
+pub mod places;
 pub mod plan;
 pub mod pool;
 pub mod programs;

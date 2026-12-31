@@ -2344,11 +2344,11 @@ each, and why (CONTRIBUTING §5d rule 47; the units are
 - own -> `doc_src/cmds/__fish_print_help.rst`
 - own -> `doc_src/cmds/help.rst`
 - own -> `src/ast/index.rs`
-- own -> `src/bin/aosh.rs`
 - own -> `src/builtins/shared/help.rs`
 - own -> `src/builtins/shared/pages.rs`
 - own -> `src/input/colour.rs`
 - own -> `src/local_time.rs`
+- own -> `src/main.rs`
 - own -> `src/timeout.rs`
 - own -> `tests/linked_libraries.rs`
 - own -> `tests/shipped_scripts.rs`

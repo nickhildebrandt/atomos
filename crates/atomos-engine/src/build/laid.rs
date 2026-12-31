@@ -28,6 +28,7 @@ use atomos_modulekit::rootfs::{Content, Rootfs};
 use crate::desktop::Desktop;
 use crate::manifest::{Laid, LaidFile, digest};
 use crate::manual::Manual;
+use crate::places::Trees;
 use crate::sbom::crates::Lists;
 
 /// The directories of atomos's own programs in the system, which no
@@ -72,14 +73,20 @@ fn data(name: &str, kind: Kind, files: Vec<LaidFile>) -> Laid {
 }
 
 /// What atomos laid into the finished tree `rootfs` and the initramfs
-/// around it, by name: `init`, the initramfs's program, and of the atomos
+/// around it, by name: `init`, the initramfs's program, of the atomos
 /// Desktop and the atomos Manual, where the build was handed them, what the
-/// tree holds of each -- each program with the crates `lists` names it
-/// built from.
+/// tree holds of each, and of the programs the modules run, `ran`, each one
+/// outside atomos's own directories -- a command in `/usr/bin`, the atomos
+/// Shell -- or with trees, of `trees`, and the files of its trees as a tree
+/// of their own, `<program>-trees`, each file by its path, as the Desktop's
+/// and the Manual's are (the concordance of decision 0318 holds a program
+/// to one build, and a tree's every file to one) -- each program with the
+/// crates `lists` names it built from.
 pub(crate) fn laid(
     rootfs: &Rootfs,
     init: &[u8],
     (desktop, manual): (Option<&Desktop>, Option<&Manual>),
+    (ran, trees): (&crate::deliver::Programs, &Trees),
     lists: &Lists,
 ) -> Vec<Laid> {
     let path = format!("/{}", crate::deliver::INIT);
@@ -106,6 +113,22 @@ pub(crate) fn laid(
             Kind::Object,
             vec![file],
         ));
+    }
+    for ran in ran.keys().filter_map(|name| atomos_programs::program(name)) {
+        let files: Vec<LaidFile> = trees
+            .of(ran)
+            .filter_map(|(file, _)| held(rootfs, format!("/{file}")))
+            .collect();
+        let outside = !DIRECTORIES
+            .iter()
+            .any(|directory| ran.path.trim_start_matches('/').starts_with(directory));
+        if outside || !files.is_empty() {
+            let binary = held(rootfs, ran.path.to_owned()).into_iter().collect();
+            laid.push(program(ran.name, None, binary, lists));
+        }
+        if !files.is_empty() {
+            laid.push(data(&format!("{}-trees", ran.name), Kind::Tree, files));
+        }
     }
     if let Some(desktop) = desktop {
         let mut files = Vec::new();
@@ -185,6 +208,7 @@ mod tests {
     use crate::desktop::Desktop;
     use crate::manifest::{Crate, Laid, Scope};
     use crate::manual::Manual;
+    use crate::places::Trees;
     use crate::sbom::crates::Lists;
 
     /// SHA-256 of the bytes `init`, as `sha256sum` says it.
@@ -228,6 +252,26 @@ mod tests {
         .into_iter()
         .map(|(program, name)| (program.to_owned(), vec![linked(name)]))
         .collect()
+    }
+
+    /// No program a module runs and no tree: what a build of those tests
+    /// names beside the init it reads from the tree alone.
+    fn none() -> (&'static crate::deliver::Programs, &'static Trees) {
+        static PROGRAMS: crate::deliver::Programs = std::collections::BTreeMap::new();
+        static TREES: std::sync::LazyLock<Trees> = std::sync::LazyLock::new(Trees::default);
+        (&PROGRAMS, &TREES)
+    }
+
+    /// What the record names of a tree fitted out with the desktop and the
+    /// manual, as [`fitted`] gives them, and nothing a module runs.
+    fn laid_fitted(rootfs: &Rootfs, desktop: &Desktop, manual: &Manual) -> Vec<Laid> {
+        laid(
+            rootfs,
+            b"init",
+            (Some(desktop), Some(manual)),
+            none(),
+            &lists(),
+        )
     }
 
     /// The one named `name` among `laid`.
@@ -286,7 +330,7 @@ mod tests {
         // Oracle: SHA-256 (FIPS 180-4) of each file's bytes, as sha256sum
         // gave them.
         let (rootfs, desktop, manual, _directories) = fitted();
-        let laid = laid(&rootfs, b"init", (Some(&desktop), Some(&manual)), &lists());
+        let laid = laid_fitted(&rootfs, &desktop, &manual);
         let names: Vec<&str> = laid.iter().map(|laid| laid.name.as_str()).collect();
         let mut sorted = names.clone();
         sorted.sort_unstable();
@@ -403,6 +447,7 @@ mod tests {
             &Rootfs::new(),
             b"init",
             (Some(&desktop), Some(&manual)),
+            none(),
             &lists(),
         );
         assert_eq!(
@@ -417,7 +462,7 @@ mod tests {
             ]
         );
         // A build without a desktop session names its init alone.
-        let alone = laid(&Rootfs::new(), b"init", (None, None), &Lists::new());
+        let alone = laid(&Rootfs::new(), b"init", (None, None), none(), &Lists::new());
         assert_eq!(alone.len(), 1);
     }
 
@@ -429,7 +474,7 @@ mod tests {
         // each -- a program with a list, one without, a list of a program
         // not laid, an object and a tree. Oracle: the lists, as handed.
         let (rootfs, desktop, manual, _directories) = fitted();
-        let laid = laid(&rootfs, b"init", (Some(&desktop), Some(&manual)), &lists());
+        let laid = laid_fitted(&rootfs, &desktop, &manual);
         for (program, name) in [
             ("atomos-init", "thiserror"),
             ("atomos-pools", "libc"),
@@ -470,7 +515,7 @@ mod tests {
         let lists: Lists = [("atomos-reflect".to_owned(), vec![linked("libc")])]
             .into_iter()
             .collect();
-        let laid = laid(&rootfs, b"init", (None, None), &lists);
+        let laid = laid(&rootfs, b"init", (None, None), none(), &lists);
         let reflect = found(&laid, "atomos-reflect");
         assert_eq!((reflect.kind, reflect.part), (Kind::Program, None));
         assert_eq!(
@@ -482,6 +527,80 @@ mod tests {
             [(atomos_config::reflection::PROGRAM, PROGRAM)]
         );
         assert_eq!(reflect.crates, Some(vec![linked("libc")]));
+    }
+
+    #[test]
+    fn a_command_a_module_runs_is_named_with_the_files_of_its_trees() {
+        // Requirement: the record names every program atomos lays, a
+        // command in /usr/bin among them -- the atomos Shell, which no
+        // directory of atomos's own holds -- by its one file, and the trees
+        // it carries as a tree of their own, each file by its path (roadmap
+        // M4.102, M24.47; decision 0318: one build of each); a program the
+        // modules run in atomos's directories with no tree is named as it
+        // is found.
+        // Technique: example, the Shell and the reflector laid by the one
+        // writer of every program a module runs. Oracle: SHA-256 (FIPS
+        // 180-4) of the bytes laid, as sha256sum gave them.
+        let directory = tempfile::tempdir().expect("a directory");
+        for tree in ["usr/share/aosh", "etc/aosh"] {
+            std::fs::create_dir_all(directory.path().join(tree)).expect("made");
+            std::fs::write(directory.path().join(tree).join("config.fish"), "data")
+                .expect("written");
+        }
+        let trees = Trees::read(directory.path(), &[&atomos_programs::AOSH]).expect("read");
+        let program = crate::desktop::tests::program();
+        let mut rootfs = Rootfs::new();
+        for (path, bytes) in [
+            (atomos_programs::AOSH.path, &program[..]),
+            (atomos_programs::REFLECT.path, &program[..]),
+            ("/usr/share/aosh/config.fish", b"data"),
+            ("/etc/aosh/config.fish", b"data"),
+        ] {
+            rootfs.write(path, bytes, 0o644).expect("laid");
+        }
+        let ran: crate::deliver::Programs = ["aosh", "atomos-reflect"]
+            .into_iter()
+            .map(|name| (name.to_owned(), Vec::new()))
+            .collect();
+        let lists: Lists = [("aosh".to_owned(), vec![linked("nix")])]
+            .into_iter()
+            .collect();
+        let laid = laid(&rootfs, b"init", (None, None), (&ran, &trees), &lists);
+        let shell = found(&laid, "aosh");
+        assert_eq!((shell.kind, shell.part), (Kind::Program, None));
+        assert_eq!(
+            shell
+                .files
+                .iter()
+                .map(|file| (file.path.as_str(), file.sha256.as_str()))
+                .collect::<Vec<_>>(),
+            [("/usr/bin/aosh", PROGRAM)]
+        );
+        assert_eq!(shell.crates, Some(vec![linked("nix")]));
+        let carried = found(&laid, "aosh-trees");
+        assert_eq!(
+            (carried.kind, carried.part, &carried.crates),
+            (Kind::Tree, None, &None)
+        );
+        assert_eq!(
+            carried
+                .files
+                .iter()
+                .map(|file| (file.path.as_str(), file.sha256.as_str()))
+                .collect::<Vec<_>>(),
+            [
+                ("/etc/aosh/config.fish", DATA),
+                ("/usr/share/aosh/config.fish", DATA)
+            ]
+        );
+        // The reflector, found in atomos's directory, once.
+        assert_eq!(
+            laid.iter()
+                .filter(|laid| laid.name == "atomos-reflect")
+                .map(|laid| laid.files.len())
+                .collect::<Vec<_>>(),
+            [1]
+        );
     }
 
     proptest::proptest! {
@@ -515,7 +634,7 @@ mod tests {
                     programs.insert(path, crate::manifest::digest(&bytes));
                 }
             }
-            let laid = laid(&rootfs, b"init", (None, None), &Lists::new());
+            let laid = laid(&rootfs, b"init", (None, None), none(), &Lists::new());
             let mut named = std::collections::BTreeMap::new();
             for laid in laid.iter().filter(|laid| laid.name != "atomos-init") {
                 proptest::prop_assert_eq!((laid.kind, laid.part), (Kind::Program, None));

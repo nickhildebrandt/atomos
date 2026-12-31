@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! Where atomos finds what it lays into an image of its own making: the
-//! programs a release puts beside it, the atomos Manual, the atomos Desktop
-//! and the list of the crates each program is built from -- all in one
+//! programs a release puts beside it, the trees they carry, the atomos
+//! Manual, the atomos Desktop and the list of the crates each program is
+//! built from -- all in one
 //! directory ([`Directory`]): the one `--programs` names, or the one this
 //! program is in, where a release puts them (the Debian package's
 //! `/usr/lib/atomos`, Q-042, decision 0069). One place, found one way, for
@@ -19,7 +20,7 @@ use anyhow::{Context as _, Error};
 // What a release calls the atomos Manual's HTML and the atomos Desktop's
 // tree in the directory: the names the one build of the programs lays them
 // under, named once for it and for this program.
-use atomos_programs::{DESKTOP, MANUAL, Program};
+use atomos_programs::{DATA, DESKTOP, MANUAL, Program};
 
 /// The directory atomos's own programs for the images are in: the one
 /// `--programs` names, or the one this program is in, where a release puts
@@ -94,6 +95,30 @@ impl<'a> Directory<'a> {
             );
         }
         Ok(binary)
+    }
+
+    /// The trees `programs` carry ([`Program::trees`]), read whole before
+    /// anything is built from the directory the release gathers them into
+    /// ([`DATA`]), and refused where they are not this atomos's -- a tree
+    /// missing, or a file below no place of any program's. Nothing is read
+    /// where none of them carries a tree.
+    pub(crate) fn trees(
+        self,
+        programs: &[&'static Program],
+    ) -> Result<atomos_engine::places::Trees, Error> {
+        if programs.iter().all(|program| program.trees().is_empty()) {
+            return Ok(atomos_engine::places::Trees::default());
+        }
+        let directory = self.path()?;
+        let path = directory.join(DATA);
+        atomos_engine::places::Trees::read(&path, programs).with_context(|| {
+            format!(
+                "cannot read the trees of the programs at {}, where this atomos takes its \
+                 programs from (--programs, or beside it): {}",
+                path.display(),
+                advice(&directory, DATA, Made::ByTheBuild)
+            )
+        })
     }
 
     /// What each of `programs` is built from, by its name: the list the
@@ -176,9 +201,9 @@ enum Made<'a> {
         /// The package, as `cargo build -p` names it.
         package: &'a str,
     },
-    /// The atomos Desktop's tree and the atomos Manual, which the one
-    /// build of the programs lays beside them ([`atomos_programs::BUILT_BY`]),
-    /// always into the target's `release`.
+    /// The atomos Desktop's tree, the atomos Manual and the trees the
+    /// programs carry, which the one build of the programs lays beside them
+    /// ([`atomos_programs::BUILT_BY`]), always into the target's `release`.
     ByTheBuild,
 }
 
@@ -238,7 +263,7 @@ mod tests {
 
     use std::path::Path;
 
-    use atomos_programs::{DESKTOP, INIT, MANUAL, Program, TESTD, TIME};
+    use atomos_programs::{AOSH, DESKTOP, INIT, MANUAL, Program, TESTD, TIME};
 
     use super::{Directory, Made, advice};
 
@@ -391,6 +416,45 @@ mod tests {
             said.starts_with(&format!("atomos-time is not in {}, ", nowhere.display())),
             "{said}"
         );
+    }
+
+    /// Requirement: the trees the programs a machine runs carry are read
+    /// from beside them, and a directory without them is refused with what
+    /// builds them; nothing is read for programs that carry none (roadmap
+    /// M24.47). Technique: equivalence classes -- the Shell laid with its
+    /// trees, the Shell without them, programs with no tree in no
+    /// directory. Oracle: the files laid, and the sentence.
+    #[test]
+    fn the_trees_of_the_programs_are_read_beside_them_or_refused_with_their_build() {
+        let at = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = laid(at.path(), &[&AOSH]);
+        let trees = Directory::named(&directory)
+            .trees(&[&AOSH, &TIME])
+            .expect("read");
+        assert_eq!(format!("{trees:?}"), "Trees(2 files, 36 bytes)");
+        let bare = at.path().join("bare");
+        std::fs::create_dir_all(&bare).expect("made");
+        let said = format!(
+            "{:#}",
+            Directory::named(&bare)
+                .trees(&[&AOSH])
+                .expect_err("no trees")
+        );
+        assert!(
+            said.starts_with(&format!(
+                "cannot read the trees of the programs at {0}/data, where this atomos takes its \
+                 programs from (--programs, or beside it): a working copy builds it with `{1}`, \
+                 and target/release/data belongs into {0}",
+                bare.display(),
+                atomos_programs::BUILT_BY
+            )),
+            "{said}"
+        );
+        // Programs that carry no tree read nothing, wherever they are.
+        let nowhere = Directory::named(Path::new("/nonexistent"))
+            .trees(&[&TIME, &INIT])
+            .expect("nothing to read");
+        assert_eq!(nowhere, atomos_engine::places::Trees::default());
     }
 
     #[test]
