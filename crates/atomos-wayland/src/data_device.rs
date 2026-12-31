@@ -911,7 +911,7 @@ where
                     let (live, source) = live_source(client, data);
                     selection::forward::<Clipboard>(
                         live,
-                        &client.id(),
+                        &crate::access::holder_of(client),
                         &source,
                         mime_type,
                         fd.get().as_fd(),
