@@ -35,9 +35,13 @@ ignore = []
 # Not on it: GPL-2.0-only and CC-BY-SA-3.0, open but joinable neither
 # with atomos's Apache-2.0 nor with the GPL, version 3, which every program
 # of atomos's carries one of -- the graph job names them with the way out
-# -- and every licence whose source is not open. No crate is excepted: the
-# list is the whole policy. A crate whose manifest states no expression
-# has the one its licence files say in a [[licenses.clarify]] entry.
+# -- and every licence whose source is not open. No crate is excepted but
+# the atomos Shell's, each by name for GPL-2.0-only, fish's licence, which
+# it keeps (D-20261223-0532; the coordinator's ruling of 2026-12-29, 3):
+# the deps stage's graph job holds them to that, keeps every crate of
+# atomos's and of the Shell's apart, and the Shell's programs to code its
+# licence takes in. A crate whose manifest states no expression has the
+# one its licence files say in a [[licenses.clarify]] entry.
 allow = [
     # Permissive.
     "0BSD",
@@ -78,6 +82,16 @@ confidence-threshold = 0.93
 # The list is §11's policy, word for word, not what the tree holds today: a
 # licence on it that no crate has at the moment is not a mistake to warn of.
 unused-allowed-license = "allow"
+# The atomos Shell's crates, by name, for their licence alone (above).
+exceptions = [
+    { crate = "atomos-aosh-fallback", allow = ["GPL-2.0-only"] },
+    { crate = "atomos-aosh-feature-flags", allow = ["GPL-2.0-only"] },
+    { crate = "atomos-aosh-printf", allow = ["GPL-2.0-only"] },
+    { crate = "atomos-aosh-util", allow = ["GPL-2.0-only"] },
+    { crate = "atomos-aosh-wcstringutil", allow = ["GPL-2.0-only"] },
+    { crate = "atomos-aosh-widecharwidth", allow = ["GPL-2.0-only"] },
+    { crate = "atomos-aosh-widestring", allow = ["GPL-2.0-only"] },
+]
 
 [bans]
 # §4: two versions of the same crate means two behaviours in one binary.

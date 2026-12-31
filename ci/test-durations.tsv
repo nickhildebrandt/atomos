@@ -10,6 +10,8 @@
 # kind: data
 # columns:	path	the literal	why
 # subjects:	path: path
+crates/atomos-aosh-util/src/lib.rs	Duration::from_micros(1_500_002)	a moment on either side of the epoch, whose microseconds the time counts signed (REQ-SHELL-461)
+crates/atomos-aosh-util/src/lib.rs	Duration::from_secs(10_000_000_000_000)	a moment on either side of the epoch past what an i64 of microseconds holds, which the time reads as its bound (REQ-SHELL-461)
 crates/atomos-engine/src/manifest.rs	Duration::from_secs(1_796_779_859)	a moment, 2026-12-09T01:30:59Z, which a build is dated and versioned by
 crates/atomos-cache/src/lease.rs	Duration::from_hours(48)	a lease's age, set as its modification time
 crates/atomos-cache/tests/collection.rs	Duration::from_hours(48)	an entry's age, set as its modification time
