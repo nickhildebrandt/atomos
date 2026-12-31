@@ -71,6 +71,7 @@ pub mod capture;
 pub mod claims;
 pub mod closing;
 pub mod command;
+pub mod disk;
 pub mod energy;
 pub mod guard;
 pub mod injection;

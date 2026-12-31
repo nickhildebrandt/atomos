@@ -391,10 +391,12 @@ which a module runs through the image's preset (`presets::enable`) as their
 | `atomos-power.service` | the machine's | sleep | at every boot, `multi-user.target`; by its socket | the power profile is held, and an empty battery powers the machine off, whether or not a person asks anything of it |
 | `atomos-profile@atomos-device-vault-kept.service` | the machine's | keyring | when another unit or a program asks for it |  |
 | `atomos-profile@atomos-device-vault-record.service` | the machine's | keyring | when another unit or a program asks for it |  |
+| `atomos-profile@atomos-resident.service` | the machine's | sleep | when another unit or a program asks for it |  |
 | `atomos-profile@atomos-zfs-arc.service` | the machine's | storage | when another unit or a program asks for it |  |
 | `atomos-realtime.service` | the machine's | desktop | when another unit or a program asks for it |  |
 | `atomos-reflect@mdns.service` | the machine's | reflect | at every boot, `multi-user.target` | what it reflects between the networks comes at any time, which nothing asks for |
 | `atomos-reflect@ssdp.service` | the machine's | reflect | at every boot, `multi-user.target` | what it reflects between the networks comes at any time, which nothing asks for |
+| `atomos-resident.service` | the machine's | sleep | at every boot, `multi-user.target` | what the way to sleep and back reads is in memory before the lid first closes, which no request announces |
 | `atomos-restore-check-data.service` | the machine's | backup | when another unit or a program asks for it |  |
 | `atomos-restore-fetch-data.service` | the machine's | backup | when another unit or a program asks for it |  |
 | `atomos-restore-release-data.service` | the machine's | backup | at every boot, `multi-user.target` | what a fetch a stop of the machine cut short left is taken away at the next start |

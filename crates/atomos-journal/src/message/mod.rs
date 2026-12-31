@@ -73,6 +73,7 @@ pub mod portal;
 pub mod printd;
 pub mod realtime;
 pub mod reflect;
+pub mod resident;
 pub mod search;
 pub mod search_feed;
 pub mod secret_service;
@@ -346,6 +347,11 @@ pub static PROGRAMS: &[Program] = &[
     Program {
         name: "atomos-reflect",
         messages: reflect::MESSAGES,
+        said_on: SaidOn::Machine,
+    },
+    Program {
+        name: "atomos-resident",
+        messages: resident::MESSAGES,
         said_on: SaidOn::Machine,
     },
     Program {

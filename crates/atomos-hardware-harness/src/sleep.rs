@@ -22,7 +22,10 @@
 //! `/sys/power/suspend_stats/last_hw_sleep`, the microseconds the last
 //! sleep spent in the deepest hardware state the platform reports (S0ix on
 //! Intel's, from `intel_pmc_core`), read against the wall clock's time
-//! asleep as a share.
+//! asleep as a share. A platform whose firmware does not say it idles in
+//! low power (`ACPI_FADT_LOW_POWER_S0`) reports none -- the kernel shows
+//! the file only where it does --, as QEMU's, which sleeps in S3; its
+//! sleep is held to every other bound.
 
 use std::time::Duration;
 
@@ -140,8 +143,10 @@ pub struct Statistics {
     pub success: i64,
     /// Sleeps that failed.
     pub fail: i64,
-    /// The microseconds the last sleep spent in the deepest hardware state.
-    pub last_hardware_sleep: i64,
+    /// The microseconds the last sleep spent in the deepest hardware state;
+    /// none on a platform that reports none, one whose firmware does not
+    /// idle in low power.
+    pub last_hardware_sleep: Option<i64>,
 }
 
 impl Statistics {
@@ -154,7 +159,14 @@ impl Statistics {
         Ok(Self {
             success: machine.integer(&format!("{STATISTICS}/success"))?,
             fail: machine.integer(&format!("{STATISTICS}/fail"))?,
-            last_hardware_sleep: machine.integer(&format!("{STATISTICS}/last_hw_sleep"))?,
+            last_hardware_sleep: {
+                let reported = format!("{STATISTICS}/last_hw_sleep");
+                if machine.path(&reported).exists() {
+                    Some(machine.integer(&reported)?)
+                } else {
+                    None
+                }
+            },
         })
     }
 }
@@ -167,8 +179,9 @@ pub struct Slept {
     /// Nanoseconds from the alarm to the program running again: negative
     /// where the machine woke before its alarm.
     pub resume: i64,
-    /// Microseconds the platform spent in its deepest state.
-    pub hardware: i64,
+    /// Microseconds the platform spent in its deepest state; none where it
+    /// reports none ([`Statistics::last_hardware_sleep`]).
+    pub hardware: Option<i64>,
     /// Whether the kernel counted exactly one more successful sleep and no
     /// failed one.
     pub counted: bool,
@@ -203,22 +216,34 @@ impl Slept {
     }
 
     /// The share of the time asleep spent in the deepest state, in
-    /// thousandths; none of a sleep of no time.
+    /// thousandths -- 0 of a sleep of no time --; none where the platform
+    /// reports no deepest state.
     #[must_use]
-    pub fn hardware_share(&self) -> i64 {
-        if self.asleep <= 0 {
+    pub fn hardware_share(&self) -> Option<i64> {
+        let hardware = self.hardware?;
+        Some(if self.asleep <= 0 {
             0
         } else {
-            self.hardware.saturating_mul(1_000_000) / self.asleep
-        }
+            hardware.saturating_mul(1_000_000) / self.asleep
+        })
     }
 
     /// The microseconds of the time asleep the platform was not in its
     /// deepest state: what the share leaves out, whatever the sleep's
-    /// length.
+    /// length; none where it reports no deepest state.
     #[must_use]
-    pub fn awake(&self) -> i64 {
-        self.asleep / 1_000 - self.hardware
+    pub fn awake(&self) -> Option<i64> {
+        Some(self.asleep / 1_000 - self.hardware?)
+    }
+
+    /// The deepest state's share as a sentence's words: `<n> per mille`, or
+    /// that the platform reports none.
+    #[must_use]
+    pub fn said_share(&self) -> String {
+        self.hardware_share().map_or_else(
+            || "not reported by the platform, whose firmware does not idle in low power".to_owned(),
+            |share| format!("{share} per mille"),
+        )
     }
 
     /// Whether the resume took longer than its bound,
@@ -247,10 +272,11 @@ impl Slept {
                 RESUME_MOST_US / 1_000
             ));
         }
-        if self.hardware_share() < HARDWARE_SLEEP_LEAST {
+        if let Some(share) = self.hardware_share()
+            && share < HARDWARE_SLEEP_LEAST
+        {
             faults.push(format!(
-                "the platform's deepest state held {} per mille of the time asleep, less than {HARDWARE_SLEEP_LEAST}",
-                self.hardware_share()
+                "the platform's deepest state held {share} per mille of the time asleep, less than {HARDWARE_SLEEP_LEAST}"
             ));
         }
         faults
@@ -389,11 +415,18 @@ pub(crate) mod tests {
             Statistics {
                 success: 4,
                 fail: 1,
-                last_hardware_sleep: 0
+                last_hardware_sleep: Some(0)
             }
         );
+        // A platform whose firmware does not idle in low power has no
+        // deepest state to report.
         std::fs::remove_file(machine.path("/sys/power/suspend_stats/last_hw_sleep"))
             .expect("removed");
+        assert_eq!(
+            Statistics::of(&machine).expect("read").last_hardware_sleep,
+            None
+        );
+        std::fs::remove_file(machine.path("/sys/power/suspend_stats/fail")).expect("removed");
         assert!(Statistics::of(&machine).is_err());
     }
 
@@ -405,12 +438,12 @@ pub(crate) mod tests {
         let before = Statistics {
             success: 4,
             fail: 1,
-            last_hardware_sleep: 0,
+            last_hardware_sleep: Some(0),
         };
         let after = Statistics {
             success,
             fail,
-            last_hardware_sleep: hardware_ms * 1_000,
+            last_hardware_sleep: Some(hardware_ms * 1_000),
         };
         Slept::measured(
             &alarm,
@@ -427,8 +460,9 @@ pub(crate) mod tests {
         assert_eq!(sleep.alarm, 20_000_000_000);
         assert_eq!(sleep.asleep, 15_000_000_000);
         assert_eq!(sleep.resume, 640_000_000);
-        assert_eq!(sleep.hardware_share(), 993);
-        assert_eq!(sleep.awake(), 100_000);
+        assert_eq!(sleep.hardware_share(), Some(993));
+        assert_eq!(sleep.awake(), Some(100_000));
+        assert_eq!(sleep.said_share(), "993 per mille");
         assert!(sleep.faults().is_empty(), "{:?}", sleep.faults());
     }
 
@@ -452,12 +486,33 @@ pub(crate) mod tests {
         let instant = Slept {
             asleep: 0,
             resume: 0,
-            hardware: 5,
+            hardware: Some(5),
             counted: true,
             uncertainty: 0,
             alarm: 0,
         };
-        assert_eq!(instant.hardware_share(), 0);
+        assert_eq!(instant.hardware_share(), Some(0));
+        // A sleep in S3, which reports no deepest state, is held to every
+        // other bound, and says so.
+        let deep = Slept {
+            hardware: None,
+            ..slept(640, 0, 5, 1)
+        };
+        assert_eq!(deep.hardware_share(), None);
+        assert_eq!(deep.awake(), None);
+        assert!(deep.faults().is_empty(), "{:?}", deep.faults());
+        assert_eq!(
+            deep.said_share(),
+            "not reported by the platform, whose firmware does not idle in low power"
+        );
+        assert_eq!(
+            Slept {
+                hardware: None,
+                ..slept(1_200, 0, 5, 1)
+            }
+            .faults(),
+            ["the resume took 1200 ms, more than 1000 ms"]
+        );
     }
 
     proptest! {
@@ -467,7 +522,7 @@ pub(crate) mod tests {
             hardware_ms in 0_i64..20_000, resume_ms in 0_i64..1_000
         ) {
             let sleep = slept(resume_ms, hardware_ms, 5, 1);
-            let low = sleep.hardware_share() < HARDWARE_SLEEP_LEAST;
+            let low = sleep.hardware_share().is_some_and(|share| share < HARDWARE_SLEEP_LEAST);
             prop_assert_eq!(low, !sleep.faults().is_empty());
         }
     }

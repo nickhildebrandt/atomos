@@ -414,6 +414,10 @@ atomos-profile@atomos-node-overlap.service 1.3
     UserOrDynamicUser
     CapabilityBoundingSet_CAP_MAC
     AmbientCapabilities
+atomos-profile@atomos-resident.service 1.3
+    UserOrDynamicUser
+    CapabilityBoundingSet_CAP_MAC
+    AmbientCapabilities
 atomos-profile@atomos-zfs-arc.service 1.3
     UserOrDynamicUser
     CapabilityBoundingSet_CAP_MAC
@@ -434,6 +438,8 @@ atomos-reflect@ssdp.service 1.4
     RestrictAddressFamilies_AF_INET_INET6
     RestrictAddressFamilies_AF_UNIX
     IPAddressDeny
+atomos-resident.service 0.6
+    RestrictAddressFamilies_AF_UNIX
 atomos-restore-check-projects.service 1.8
     UserOrDynamicUser
     CapabilityBoundingSet_CAP_SYS_ADMIN

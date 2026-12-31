@@ -78,7 +78,7 @@ impl Units<'_> {
             .flat_map(|unit| {
                 ["Wants", "Requires", "Requisite", "BindsTo", "Upholds"]
                     .into_iter()
-                    .flat_map(|key| unit.unit.listed(key))
+                    .flat_map(|key| unit.unit.added(key))
             })
             .collect();
         // The links of an alias's directories are the unit's it names:
@@ -114,7 +114,7 @@ impl Units<'_> {
         let mut out: BTreeSet<String> = self
             .of(name)
             .into_iter()
-            .flat_map(|unit| unit.unit.listed("After"))
+            .flat_map(|unit| unit.unit.added("After"))
             .collect();
         out.extend(self.before.get(name).into_iter().flatten().cloned());
         if name.ends_with(".target") && self.default_dependencies(name) {
@@ -151,13 +151,37 @@ fn template_of(name: &str) -> Option<String> {
 }
 
 /// Every name the boot starts in `image`: the targets of the boot and, on,
-/// whatever a name started pulls in ([`Units::pulled`]), as the aliases it
-/// is known by, an instance's template beside it.
+/// whatever a name started pulls in ([`pulled_from`]).
 fn started(units: &Units<'_>) -> BTreeSet<String> {
+    pulled_from(units, &THE_BOOT_S)
+}
+
+/// Every name `image`'s manager starts with `names`: each of them and, on,
+/// whatever a name started pulls in ([`Units::pulled`]), as PID 1 follows
+/// them -- the names the way to sleep starts with its own units, for the
+/// files the machine holds in memory (decision 0400).
+pub(crate) fn pulled_in(image: &Rootfs, names: &[&str]) -> BTreeSet<String> {
+    let services = services(image);
+    let targets = targets(image);
+    let units = Units {
+        loaded: services
+            .iter()
+            .chain(&targets)
+            .map(|unit| (file_name(&unit.path).to_owned(), unit))
+            .collect(),
+        before: BTreeMap::new(),
+        image,
+    };
+    pulled_from(&units, names)
+}
+
+/// `names` and, on, whatever a name started pulls in ([`Units::pulled`]),
+/// as the aliases it is known by, an instance's template beside it.
+fn pulled_from(units: &Units<'_>, names: &[&str]) -> BTreeSet<String> {
     let mut out = BTreeSet::new();
-    let mut queue: VecDeque<String> = THE_BOOT_S
+    let mut queue: VecDeque<String> = names
         .iter()
-        .map(|target| aliased(units.image, target))
+        .map(|name| aliased(units.image, name))
         .collect();
     while let Some(name) = queue.pop_front() {
         if !out.insert(name.clone()) {
@@ -200,7 +224,7 @@ pub(crate) fn the_boot_waits_for_the_network(image: &Rootfs) -> Option<Vec<Strin
         if !started.contains(&name) {
             continue;
         }
-        for later in unit.unit.listed("Before") {
+        for later in unit.unit.added("Before") {
             units
                 .before
                 .entry(aliased(image, &later))

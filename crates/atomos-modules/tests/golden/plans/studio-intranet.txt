@@ -20,6 +20,7 @@ hostname	Set hostname: intranet
 ingress	Compile the XDP ingress program and attach it: 1:servers/20=early
 journal	Configure the journal: on the pool backups, 90 days
 setup	Write atomos Setup's target, its install program's service and what the image declares its installation lays out
+sleep	Install the power service: the power profiles and the empty battery's power-off
 ssh	Close OpenSSH's own server, which nothing starts: an `ssh` block runs it
 identity	Write OS identification: intranet
 locale	Set system locale: C.UTF-8
@@ -31,6 +32,5 @@ storage	Create and import the pools backups and mount /var/log/journal, /var/lib
 timezone	Set timezone: Europe/Berlin
 layers	Place the base and the workload in slices, PID 1 beside the base
 openssl	Hold every program's TLS to the cryptography standard
-sleep	Install the power service: the power profiles and the empty battery's power-off
 sleep	Never sleep: lid, keys and idling ignored
 keyring	Write the units that run atomos-keyring

@@ -886,6 +886,26 @@ pub const REFLECT: Program = Program {
     opens_beneath: false,
 };
 
+/// `atomos-resident`, built by `crates/atomos-resident`.
+pub const RESIDENT: Program = Program {
+    name: "atomos-resident",
+    package: "atomos-resident",
+    role: Role::Service,
+    path: "/usr/lib/atomos/atomos-resident",
+    identifier: None,
+    data: &[],
+    desktop: false,
+    set: None,
+    needs: &[],
+    packages: &[],
+    opens: &[],
+    reach: Reach::Carried,
+    preview: None,
+    profile: "release",
+    undumpable: false,
+    opens_beneath: false,
+};
+
 /// `atomos-scand`, built by `crates/atomos-scand`.
 pub const SCAND: Program = Program {
     name: "atomos-scand",
@@ -1312,6 +1332,7 @@ pub const PROGRAMS: &[Program] = &[
     PRINTD,
     REALTIME,
     REFLECT,
+    RESIDENT,
     SCAND,
     SEARCH,
     SEARCH_FEED,

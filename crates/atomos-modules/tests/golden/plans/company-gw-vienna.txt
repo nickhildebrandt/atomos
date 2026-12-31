@@ -23,6 +23,7 @@ hostname	Set hostname: gw-vienna
 ingress	Compile the XDP ingress program and attach it: 1:vienna-office/10=early,dhcp,storm@10.2.0.0 2:vienna-line=early
 journal	Configure the journal: on the pool system, 90 days
 setup	Write atomos Setup's target, its install program's service and what the image declares its installation lays out
+sleep	Install the power service: the power profiles and the empty battery's power-off
 identity	Write OS identification: gw-vienna
 networks	Configure DHCP and DNS for network vienna-office
 networks	Observe vienna-line for a network that overlaps what a tunnel carries
@@ -30,6 +31,5 @@ storage	Create and import the pools system and mount /var/log/journal, /var/lib/
 timezone	Set timezone: Europe/Vienna
 layers	Place the base and the workload in slices, PID 1 beside the base
 openssl	Hold every program's TLS to the cryptography standard
-sleep	Install the power service: the power profiles and the empty battery's power-off
 sleep	Never sleep: lid, keys and idling ignored
 keyring	Write the units that run atomos-keyring

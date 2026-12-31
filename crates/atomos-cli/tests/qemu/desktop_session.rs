@@ -234,6 +234,26 @@ fn a_desktop_session_s_timer_wakes_the_suspended_machine_at_its_end() {
 }
 
 #[test]
+fn the_way_to_sleep_and_back_reads_no_disk() {
+    // Decision 0400, measurement 0451: on the desktop machine, which may
+    // sleep, built for hardware (the way is held there alone, item 12), the
+    // files its way into sleep reads are held in memory.
+    // The page cache and the kernel's names dropped and the system disk
+    // held back by QEMU's throttling, the hardware harness's own `lid` claim
+    // closes a lid in the guest: from just before the lid to the resume
+    // recorded a block trace finds no read by the way's programs, and no
+    // file of the list grows in memory. The breaker: the service that holds
+    // the way stopped, the same lid's programs read the disk, and every file
+    // that grew then and not with the way held is one the list names.
+    use crate::acceptance::alarms::a_desktop_installed_to_log_in_to;
+    use crate::acceptance::sleeping::the_way_to_sleep_and_back_reads_no_disk;
+
+    let at = workspace();
+    let desktop = a_desktop_installed_to_log_in_to(&at);
+    the_way_to_sleep_and_back_reads_no_disk(&desktop);
+}
+
+#[test]
 fn a_desktop_session_plays_and_records_sound_through_its_card() {
     // Decision 0220, measurement 0157: `ada`, whose session the desktop
     // logs in on the first console, has the card by her seat -- in no group

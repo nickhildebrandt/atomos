@@ -194,6 +194,23 @@ messages! {
         finding: None,
     };
 
+    /// The files the way to sleep and back reads, listed for the service
+    /// that holds them in memory.
+    WAY_TO_SLEEP_LISTED = Message {
+        id: 0x19d4_d224_6c18_4aca_9f06_3b52_8ebe_9dd6,
+        name: "way-to-sleep-listed",
+        subject: "The files the way to sleep reads were listed",
+        explanation: "The image carries atomos-resident, the service that \
+                      holds every file the way to sleep and back reads in \
+                      memory, so that no step of it waits for a disk that \
+                      sleeps inside itself (decision 0400). The build \
+                      derived those files from the finished image and laid \
+                      their list where the service reads it: the line says \
+                      how many files it holds, and their size.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
     /// Where a download is fetched from, as the lock list pins it.
     DOWNLOAD_SOURCE_PINNED = Message {
         id: 0xe5c4_b10f_a8c6_4f54_9306_5e7a_b30c_45b3,

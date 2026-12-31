@@ -238,6 +238,34 @@ messages! {
         finding: None,
     };
 
+    /// The service holds its own program and libraries in memory.
+    USB_OWN_FILES_HELD = Message {
+        id: 0xb36e_bc1e_a753_42f0_b178_5be6_e061_2e7f,
+        name: "usb-own-files-held",
+        subject: "The USB service holds its own files in memory",
+        explanation: "Where a person sits at the machine, logind waits for the \
+                      service's delay of the sleep before the machine sleeps, so the \
+                      service holds its own program and libraries in memory, locked, \
+                      for as long as it serves: the round it runs then reads none of \
+                      them from a disk that sleeps (decision 0400). The entry says how \
+                      many files and how much memory they hold.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// A file of the service's own could not be held in memory.
+    USB_OWN_FILE_UNHELD = Message {
+        id: 0x2cc1_4718_a12c_43bc_b37d_a777_13b3_288c,
+        name: "usb-own-file-unheld",
+        subject: "A file of the USB service's own is not held in memory",
+        explanation: "The service could not open, map or lock one of its own program's \
+                      files or libraries; the entry names it and why. The round before \
+                      the machine sleeps may then wait for a disk that sleeps.",
+        remedy: "Where the lock was refused, the unit's bound of locked memory is too \
+                 small: report it.",
+        finding: None,
+    };
+
     /// Signals of logind's were lost to a full connection.
     LOGIND_SIGNALS_LOST = Message {
         id: 0x38b3_0ab9_effc_499d_80fd_4694_a537_954b,

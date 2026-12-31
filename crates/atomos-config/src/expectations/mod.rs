@@ -127,7 +127,7 @@ pub use ssh::{
     SSH_POLICY, SSH_REVOKED_HOSTS, SSH_SERVER_CONFIGURATION, SSH_SFTP, SSH_SFTP_REFUSED,
     SshDirective, authorised_keys,
 };
-pub use system::{SLEEP_CONFIGURATION, SLEEP_LOGIND, UPDATED_IN_THE_BUILD};
+pub use system::{SLEEP_CONFIGURATION, SLEEP_LOGIND, SLEEP_RESIDENT_UNIT, UPDATED_IN_THE_BUILD};
 pub use unit_baseline::baseline_as_systemd_shows;
 
 /// How much a check proves (§7).

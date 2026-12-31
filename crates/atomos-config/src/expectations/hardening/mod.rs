@@ -249,7 +249,8 @@ pub const CEILING: &str = "X-AtomosExposure";
 /// (D-20261230-0038-3), and the atomos Network Manager, which holds
 /// `CAP_NET_ADMIN` and reads what strangers send, where it owns the links
 /// (decision 0338; the coordinator's ruling of 2026-12-30 that it gets no
-/// debt row): each runs under its profile,
+/// debt row), and the holder of the way to sleep and back, a new unit too
+/// (decision 0400): each runs under its profile,
 /// loaded into the kernel by a unit of its own before it starts
 /// ([`atomos_program_manifest::facts::profile_loader`]) and attached by
 /// `AppArmorProfile=` without `-`, so that it never runs unconfined -- each
@@ -263,16 +264,19 @@ pub const ENFORCED: &[&str] = &[
     crate::schema::vault::KEPT_UNIT,
     crate::schema::networks::OVERLAP_UNIT,
     crate::machine::NETWORK_MANAGER_UNIT,
+    super::SLEEP_RESIDENT_UNIT,
 ];
 
 /// The units of [`ENFORCED`] a machine of `config` runs, in the order
 /// `confined_daemons` lists them: of the parts of that list an enforced
-/// unit comes from -- the device vault's, the observer of overlaps, what
-/// owns the links and the sizing units -- and not the whole list, which
-/// every machine's claims and its hardening module's packages ask this of.
+/// unit comes from -- the device vault's, the holder of the way to sleep,
+/// the observer of overlaps, what owns the links and the sizing units --
+/// and not the whole list, which every machine's claims and its hardening
+/// module's packages ask this of.
 #[must_use]
 pub fn enforced_on(config: &Config) -> Vec<String> {
     let mut units = device_vault(config);
+    units.extend(resident(config));
     units.extend(overlap_observer(config));
     units.extend(links_owner(config));
     units.extend(sizing(config));
@@ -1885,6 +1889,7 @@ fn confined_daemons(config: &Config) -> Vec<String> {
     if config.keeps_its_domain() {
         daemons.push(crate::schema::dyndns::UNIT.to_owned());
     }
+    daemons.extend(resident(config));
     daemons.extend(shipping(config));
     // And the observer of the networks kept apart it is a client of,
     // where there is one (roadmap M5.74).
@@ -1984,6 +1989,14 @@ fn device_vault(config: &Config) -> Vec<String> {
     } else {
         Vec::new()
     }
+}
+
+/// The holder of the way to sleep and back, where it is held: a machine of
+/// hardware that may sleep (decision 0400).
+fn resident(config: &Config) -> Option<String> {
+    config
+        .holds_the_way_to_sleep()
+        .then(|| super::SLEEP_RESIDENT_UNIT.to_owned())
 }
 
 /// The observer of its leased ways out, where one may be numbered into

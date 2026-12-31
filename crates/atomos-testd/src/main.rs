@@ -50,7 +50,9 @@
 //! and the memory each unit holds -- which the bench's image scenarios
 //! compare ([`measured`]). And, run by the desktop session's QEMU test as
 //! root, it traces a rest of the desktop's through the kernel, its wakeups
-//! and its frames, as `trace-rest` ([`rest_trace`]).
+//! and its frames, as `trace-rest` ([`rest_trace`]); and, for a test of the
+//! way to sleep, it says which of the system's files are in memory and which
+//! grew since a snapshot, as `resident-pages` ([`resident_pages`]).
 //!
 //! The format it reads and the report it writes are one document,
 //! [`docs/boot/testd.md`](../../../docs/boot/testd.md), because the other half
@@ -106,6 +108,7 @@ mod provider;
 mod quorum;
 mod radios;
 mod read_cost;
+mod resident_pages;
 mod rest_trace;
 mod restricted;
 mod routes;
@@ -647,6 +650,9 @@ fn subcommand(arguments: &[String]) -> Option<ExitCode> {
         // How long an app's draft takes to be kept, for a measurement
         // (measurement 0494).
         Some("draft-writes") => draft_writes::draft_writes(rest),
+        // Which of the system's files are in memory, and which grew since a
+        // snapshot: what the way to sleep read (decision 0400).
+        Some("resident-pages") => resident_pages::resident_pages(rest),
         // The kernel's PPP driven as a PPPoE client drives it, every
         // refusal on the way, in a QEMU test's guest (roadmap M21.7).
         Some("attach-ppp") => probe::ppp::attach_ppp(rest),
@@ -2001,6 +2007,7 @@ mod tests {
             "read-cost",
             "trace-rest",
             "draft-writes",
+            "resident-pages",
             "serve-scanners",
             "ask-scanner",
             "weighed",

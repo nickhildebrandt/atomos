@@ -1831,6 +1831,7 @@ enable atomos-setup.service
 # The units the sleep module runs:
 enable atomos-power.service
 enable atomos-power.socket
+enable atomos-resident.service
 
 # The units the storage module runs:
 enable atomos-session-places-ada.service
@@ -2259,12 +2260,6 @@ network: {}
 == /usr/share/atomos/app-profiles/de.ts13.atomos.Calculator.yaml  file, 0644, 0:0
 # atomos-app-profile
 app: de.ts13.atomos.Calculator
-bus: {}
-confinement: {}
-network: {}
-== /usr/share/atomos/app-profiles/de.ts13.atomos.Camera.yaml  file, 0644, 0:0
-# atomos-app-profile
-app: de.ts13.atomos.Camera
 bus: {}
 confinement: {}
 network: {}

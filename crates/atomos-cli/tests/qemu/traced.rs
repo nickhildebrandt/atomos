@@ -34,6 +34,7 @@
 //! runs (its stage 3 follows `atomos`, `mkdir` and `cd` alone): this test
 //! is what runs them, and the page links to it.
 
+use atomos_config::schema::Target;
 use atomos_testkit::qemu::workspace;
 
 use crate::acceptance::alarms::{Desktop, a_desktop_with};
@@ -171,6 +172,7 @@ fn a_desktop_session_s_debugger_traces_what_it_starts_and_nothing_else() {
         DEBUGGERS,
         |network| its_hardware(&at, network),
         &[],
+        Target::Vm,
     );
     assert!(claim_held(&said, "hardening:ptrace"), "{said}");
     assert_eq!(

@@ -163,7 +163,7 @@ impl Section {
 
     /// The words a list setting holds once every assignment is read: each
     /// value's words added, and an empty value taking back every word before
-    /// it.
+    /// it. A dependency is read by [`Section::added`].
     pub(crate) fn listed(&self, key: &str) -> Vec<String> {
         let mut out = Vec::new();
         for value in self.assigned(key) {
@@ -174,6 +174,18 @@ impl Section {
             }
         }
         out
+    }
+
+    /// The words a dependency -- `Wants=`, `Requires=`, `Requisite=`,
+    /// `BindsTo=`, `Upholds=`, `After=`, `Before=` -- holds once every
+    /// assignment is read: each value's words added, as systemd adds them;
+    /// an empty value takes none back (systemd.unit(5): a dependency cannot
+    /// be reset to an empty list, so a drop-in only adds to it).
+    pub(crate) fn added(&self, key: &str) -> Vec<String> {
+        self.assigned(key)
+            .filter(|value| !value.trim().is_empty())
+            .flat_map(words)
+            .collect()
     }
 }
 
@@ -290,7 +302,7 @@ impl Loaded {
     /// `<its name>-console.service` that holds no terminal as its own input.
     fn held_for_it(&self) -> bool {
         let holder = self.name().replace(".service", "-console.service");
-        self.unit.listed("BindsTo").contains(&holder)
+        self.unit.added("BindsTo").contains(&holder)
             && !self
                 .service
                 .last("StandardInput")
@@ -1116,7 +1128,7 @@ fn lines_of(path: &str, contents: &str, section: &str, read: Read) -> Vec<Line> 
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     //! The directories the managers read, against the one list of them;
     //! where systemd puts a unit in a mount namespace of its own.
 
@@ -1130,7 +1142,7 @@ mod tests {
         clippy::disallowed_methods,
         reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
     )]
-    fn packaged(image: &mut Rootfs, path: &str, entry: Entry) {
+    pub(crate) fn packaged(image: &mut Rootfs, path: &str, entry: Entry) {
         image
             .undergo(&[], vec![(path.trim_start_matches('/').to_owned(), entry)])
             .expect("a unit's path");
