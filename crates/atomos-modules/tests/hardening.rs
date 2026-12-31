@@ -14,6 +14,7 @@ use atomos_config::expectations;
 use atomos_engine::plan::{self, Auxiliary};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::rootfs::Rootfs;
+use atomos_modulekit::sources::Sources;
 use atomos_modules::systemd::exposure::{
     Exposure, Reading, badnesses, exposure, exposure_read, said,
 };
@@ -646,6 +647,214 @@ fn the_step_says_which_of_the_two_it_is() {
     assert_eq!(
         steps[0].step.summary,
         "Harden kernel settings, and enable IP forwarding"
+    );
+}
+
+/// Verifies: STD-SEC-77, M4.9 (the coordinator's ruling of 2026-12-30 on
+/// simpler-r31 E2). Technique: partition -- a machine with a pool, whose
+/// ARC's unit is enforced, and one without -- and every machine of every
+/// example project. Oracle: the claims' own list
+/// (`expectations::enforced_on`).
+///
+/// Where a unit is enforced, the module plans a step of its own that lays
+/// the one loader of the enforced profiles, naming exactly the profiles
+/// the claims ask enforced there; where none is, no such step.
+#[test]
+fn the_one_loader_is_a_step_of_its_own_where_a_profile_is_enforced() {
+    for example in common::every_example_machine() {
+        let (config, _) = common::assembled_as_built(&example);
+        let plan = common::plan_of(&example);
+        let named: Vec<&str> = plan::steps_of(&plan, atomos_modules::hardening::ID)
+            .iter()
+            .filter_map(|planned| planned.step.inputs.get("enforced"))
+            .map(String::as_str)
+            .collect();
+        let profiles: Vec<String> = expectations::enforced_on(&config)
+            .iter()
+            .map(|unit| unit.trim_end_matches(".service").to_owned())
+            .collect();
+        let wanted = profiles.join(" ");
+        assert_eq!(
+            named,
+            if profiles.is_empty() {
+                Vec::new()
+            } else {
+                vec![wanted.as_str()]
+            },
+            "{example}"
+        );
+    }
+    let pooled = common::alone(
+        "pools:\n  - name: data\n    disks: 2\n    datasets:\n      - name: srv\n        \
+         path: /srv\n",
+    );
+    let registry = atomos_modules::registry().expect("it registers");
+    for (config, loads) in [(&pooled, true), (&consumer(), false)] {
+        let plan = plan::derive(config, &registry, &Auxiliary::new()).expect("a plan");
+        let steps = plan::steps_of(&plan, atomos_modules::hardening::ID);
+        let loading: Vec<_> = steps
+            .iter()
+            .filter(|planned| planned.step.inputs.contains_key("enforced"))
+            .collect();
+        assert_eq!(loading.len(), usize::from(loads), "{} steps", steps.len());
+        for planned in loading {
+            assert_eq!(
+                planned.step.summary,
+                "Load the enforced AppArmor profiles at each start"
+            );
+            let profiles: Vec<String> = expectations::enforced_on(config)
+                .iter()
+                .map(|unit| unit.trim_end_matches(".service").to_owned())
+                .collect();
+            assert_eq!(
+                planned.step.inputs.get("enforced"),
+                Some(&profiles.join(" "))
+            );
+            assert_eq!(profiles, ["atomos-zfs-arc"]);
+        }
+    }
+}
+
+/// The units of `list` the image `image` lays, by their unit files under
+/// systemd's directories of units.
+fn laid_of<'list>(image: &Rootfs, list: &[&'list str]) -> BTreeSet<&'list str> {
+    let laid: BTreeSet<&str> = image
+        .entries()
+        .keys()
+        // The image's keys are its paths without their leading `/`.
+        .map(|path| path.trim_start_matches('/'))
+        .filter(|path| {
+            path.starts_with("etc/systemd/system/") || path.starts_with("usr/lib/systemd/system/")
+        })
+        .filter_map(|path| path.rsplit('/').next())
+        .collect();
+    list.iter()
+        .copied()
+        .filter(|unit| laid.contains(unit))
+        .collect()
+}
+
+/// Whether every unit of `list` the machine `from` lays (`laid`) is among
+/// the units its configuration enforces (`reached`, `enforced_on`'s answer):
+/// the error names each missed unit and the machine.
+fn reached_where_laid(from: &str, laid: &BTreeSet<&str>, reached: &[String]) -> Result<(), String> {
+    let missed: Vec<&str> = laid
+        .iter()
+        .copied()
+        .filter(|unit| !reached.iter().any(|enforced| enforced == unit))
+        .collect();
+    if missed.is_empty() {
+        Ok(())
+    } else {
+        Err(format!(
+            "{from} lays {} of ENFORCED, which enforced_on does not reach: its profile is \
+             loaded by no loader",
+            missed.join(", ")
+        ))
+    }
+}
+
+/// Every configuration there is ([`common::projects::every_configuration`]),
+/// each machine built in process with what it copies read from beside its
+/// file, and the keys a build reads from beside its project.
+fn built_everywhere() -> Vec<(String, common::Built)> {
+    common::projects::every_configuration()
+        .into_iter()
+        .map(|(from, config)| {
+            let beside = std::path::Path::new(&from)
+                .parent()
+                .filter(|directory| directory.is_dir())
+                .map_or_else(common::nothing_to_read, Sources::new);
+            let built = common::built_config(common::as_built(config), &beside);
+            (from, built)
+        })
+        .collect()
+}
+
+/// Verifies: M4.9, D-20261230-1133 as amended (archreview-r152 R152-1
+/// (b)). Technique: property over every configuration the repository holds
+/// -- the pairwise variants, the examples and the CLI's fixtures, each
+/// built. Oracle: the image's own laid units against
+/// [`expectations::ENFORCED`], never `enforced_on`'s own parts.
+///
+/// Every unit of `ENFORCED` an image lays is one its configuration
+/// enforces (`enforced_on`), and the one loader of that image names its
+/// profile; a name of the list that no configuration lays is said.
+#[test]
+fn every_enforced_unit_an_image_lays_is_reached_and_its_profile_loaded() {
+    let mut laid_anywhere: BTreeSet<&str> = BTreeSet::new();
+    let built = built_everywhere();
+    assert!(built.len() > 1, "more than one configuration built");
+    for (from, built) in &built {
+        let laid = laid_of(&built.image, expectations::ENFORCED);
+        let reached = expectations::enforced_on(&built.config);
+        assert_eq!(reached_where_laid(from, &laid, &reached), Ok(()));
+        if !laid.is_empty() {
+            let loader = text(
+                &built.image,
+                &format!(
+                    "/etc/systemd/system/{}",
+                    expectations::profiles_loader_unit()
+                ),
+            );
+            for unit in &laid {
+                let profile = format!("/etc/apparmor.d/{}", unit.trim_end_matches(".service"));
+                assert!(
+                    loader.lines().any(|line| line.starts_with("ExecStart=")
+                        && line.split_whitespace().any(|word| word == profile)),
+                    "{from}: the one loader does not load {profile}:\n{loader}"
+                );
+            }
+        }
+        laid_anywhere.extend(laid);
+    }
+    let unlaid: Vec<&str> = expectations::ENFORCED
+        .iter()
+        .copied()
+        .filter(|unit| !laid_anywhere.contains(unit))
+        .collect();
+    eprintln!("the names of ENFORCED no configuration here lays: {unlaid:?}");
+    assert!(
+        laid_anywhere.contains(atomos_config::schema::storage::ARC_UNIT),
+        "{laid_anywhere:?}"
+    );
+}
+
+/// Verifies: the breaker of
+/// [`every_enforced_unit_an_image_lays_is_reached_and_its_profile_loaded`].
+/// Technique: mutation of the list, in the test alone. Oracle: the test's
+/// own message.
+///
+/// A unit planted in a copy of `ENFORCED` -- one the pooled machine lays,
+/// reached by none of `enforced_on`'s parts -- is missed, by its name and
+/// the machine's.
+#[test]
+fn a_planted_unit_laid_and_reached_by_nothing_is_missed_by_name() {
+    let built = common::built(
+        "pools:\n  - name: data\n    disks: 2\n    datasets:\n      - name: srv\n        \
+         path: /srv\n",
+    );
+    // A unit the pooled machine lays, which no part of `enforced_on`
+    // reaches: its pool's import.
+    let planted = "atomos-pool-import-data.service";
+    let image = built.image;
+    let mut list = expectations::ENFORCED.to_vec();
+    list.push(planted);
+    let laid = laid_of(&image, &list);
+    assert!(laid.contains(planted), "{laid:?}");
+    let reached = expectations::enforced_on(&built.config);
+    assert_eq!(
+        reached_where_laid("the pooled machine", &laid, &reached),
+        Err(format!(
+            "the pooled machine lays {planted} of ENFORCED, which enforced_on does not reach: \
+             its profile is loaded by no loader"
+        ))
+    );
+    // Without the planted unit, the same machine holds.
+    let shipped = laid_of(&image, expectations::ENFORCED);
+    assert_eq!(
+        reached_where_laid("the pooled machine", &shipped, &reached),
+        Ok(())
     );
 }
 

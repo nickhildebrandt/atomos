@@ -42,7 +42,8 @@
 //! - it holds `CAP_NET_ADMIN` and reads what strangers send, so it runs
 //!   under its `AppArmor` profile, enforced, from its first start
 //!   (`Enforcement::Enforced`, roadmap M4.9): compiled from this manifest,
-//!   loaded by its own loader before it, and never run unconfined --
+//!   loaded before it by the one loader of the enforced profiles
+//!   (`atomos-apparmor-profiles.service`), and never run unconfined --
 //!   `AppArmorProfile=` without `-`;
 //! - it starts once udev has been told of every card the kernel found
 //!   (`After=systemd-udev-trigger.service`), so that a card's name is the

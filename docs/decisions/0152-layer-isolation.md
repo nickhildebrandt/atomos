@@ -60,6 +60,19 @@ on its review): the attack round -- what the host took is said by the
 test daemon, first in every answer that did not pass; whether a machine
 is a virtual one is the daemon's one judgement, handed to the claims,
 which note a standstill in its words ·
+**Amended 2026-12-30** (block oneprofileloader, the coordinator's ruling of
+2026-12-30 on simpler-r31 E2 and his note of 21:5x on its review, finding
+3): §2 -- the one loader of the enforced AppArmor profiles,
+`atomos-apparmor-profiles.service`, is placed by this block in the clock's
+layer (`base.slice`), early: the enforced units of the storage and trust
+layers start after it, and one unit cannot stand in each of their layers
+as the loaders of one profile each did, so it stands in the lowest, below
+both; the placement is interim: the coordinator's addendum of
+2026-12-30 14:45 (the loader is never stopped ahead of a start a halt has
+queued) is unitwalls2's, and whichever of the two blocks is laid second
+makes the loader awaited at the halt (`AtShutdown::Awaited`, in
+`system.slice`, without `Conflicts=shutdown.target`) and adds the halting
+claim ·
 **Amends:** [0031](0031-the-vault-opened-at-boot.md)'s halt (the part of
 roadmap M7.34 and Q-499 that replaced it: on every machine, not only one that
 serves networks), [0067](0067-atomos-writes-its-own-updates.md)'s trial for
