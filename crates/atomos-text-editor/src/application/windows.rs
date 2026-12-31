@@ -129,6 +129,14 @@ impl Windows {
     /// The program was activated without files: the session is restored at
     /// the first activation, and a window shown.
     pub fn activate(&self) {
+        self.once_started(|windows| match windows.current() {
+            Some(window) => window.present(),
+            None => windows.new_window(),
+        });
+    }
+
+    /// Does `then` once the session is read and its windows restored.
+    fn once_started(&self, then: impl FnOnce(&Self) + 'static) {
         let windows = self.clone();
         // The launch is done when its handler returns, before its window
         // shows: the application is held until then, or a process with no
@@ -142,10 +150,7 @@ impl Windows {
             .map(|application| (application.hold(), application.mark_busy()));
         glib::spawn_future_local(async move {
             windows.start().await;
-            match windows.current() {
-                Some(window) => window.present(),
-                None => windows.new_window(),
-            }
+            then(&windows);
             drop(hold);
         });
     }
@@ -229,11 +234,11 @@ impl Windows {
     /// launch while another starts waits for it.
     async fn start(&self) {
         let session = &self.0.session;
-        if session.is_started() {
+        if session.started() {
             return;
         }
         if self.0.starting.replace(true) {
-            while !session.is_started() {
+            while !session.started() {
                 glib::timeout_future(START_TURN).await;
             }
             return;
@@ -313,8 +318,17 @@ impl Windows {
         self.0.session.remove_window(state);
     }
 
-    /// A new window with a new document, shown.
+    /// A new window with a new document, shown, once the session is read
+    /// and its windows restored: the desktop starts the program for its
+    /// New Window alone (`DBusActivatable`), and a window made before would
+    /// hold none of the session's drafts and history -- nor be kept, as no
+    /// session not read yet is written over. Where the session has started,
+    /// at once.
     pub fn new_window(&self) {
+        if !self.0.session.started() {
+            self.once_started(Self::new_window);
+            return;
+        }
         let window = self.empty_window();
         self.new_draft(&window);
         window.present();

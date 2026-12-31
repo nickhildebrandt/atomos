@@ -209,6 +209,18 @@ fn session_tests() -> Vec<Test> {
             "a_failed_session_write_is_said_and_retried",
             session::unsaved,
         ),
+        Test::new(
+            "a_quit_before_the_session_is_read_writes_nothing_over_it",
+            session::quit_unread,
+        ),
+        Test::new(
+            "a_new_window_before_the_session_is_read_opens_its_windows_first",
+            session::new_window_unread,
+        ),
+        Test::new(
+            "a_quit_after_the_last_window_closed_keeps_it",
+            session::quit_after_last_closed,
+        ),
     ]
 }
 

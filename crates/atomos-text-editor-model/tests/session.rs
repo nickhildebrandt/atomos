@@ -13,8 +13,8 @@ use atomos_text_editor_model::session::{
     DRAFTS_DIRECTORY, Draft, DraftId, Drafts, Encoding, Error, FILE_NAME, Full, History, Item,
     LARGEST_FILE, LONGEST_ENCODING, LONGEST_LANGUAGE, LONGEST_STAMP, LONGEST_TITLE, LONGEST_URI,
     Language, LanguageId, MOST_DRAFTS, MOST_PAGES, MOST_RECENTS, MOST_WINDOWS, Malformed, Page,
-    Position, Recent, Selection, SpellingLanguage, Stamp, State, Title, Uri, Window,
-    frequent_languages, read,
+    Pending, Position, Recent, Selection, SpellingLanguage, Stamp, State, Title, Uri, Window,
+    frequent_languages, read, read_pending,
 };
 use proptest::prelude::*;
 
@@ -1409,6 +1409,361 @@ mod drafts {
     }
 }
 
+mod held {
+    //! A session not read yet is never written: its windows go beside the
+    //! file, as a pending session in the file's own form, which the next
+    //! start takes into the session it reads.
+
+    use atomos_text_editor_model::session::{
+        Error, Held, MOST_PAGES, MOST_WINDOWS, PENDING_PREFIX, Pending, Position, Selection, State,
+        Window, Write, is_pending, kept_after, pending_name, read, read_pending,
+    };
+
+    use super::{draft, draft_id, full_session, page, uri, window, written};
+
+    /// What a write of `held` puts where, `windows` its windows.
+    fn written_of(held: &mut Held, windows: Vec<Window>, shutdown: bool, history: bool) -> Write {
+        held.written(windows, shutdown, history)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+    }
+
+    /// A pending session read back.
+    fn pending_of(bytes: &[u8]) -> Pending {
+        read_pending(bytes).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+    }
+
+    /// Verifies: the session file not read yet is never written over.
+    /// Technique: equivalence partitioning -- unread without windows,
+    /// unread with them, read. Oracle: specification -- an unread session
+    /// writes nothing, or its windows alone as a pending session, which
+    /// the session file's reader reads too; a read one is written whole as
+    /// the session's writer writes it, and keeps whether it ended.
+    #[test]
+    fn an_unread_session_is_never_written_and_its_windows_go_beside_it() {
+        let mut unread = Held::Unread;
+        assert_eq!(unread.state(), None);
+        assert_eq!(unread.state_mut(), None);
+        assert_eq!(
+            written_of(&mut unread, Vec::new(), true, true),
+            Write::Nothing
+        );
+        let windows = vec![window(vec![page(Some("named.txt"), 1, true)], true)];
+        let Write::Pending(bytes) = written_of(&mut unread, windows.clone(), true, true) else {
+            panic!("an unread session's windows are not written beside it");
+        };
+        assert_eq!(
+            pending_of(&bytes),
+            Pending {
+                windows: windows.clone(),
+                shutdown: true,
+            }
+        );
+        let as_session =
+            read(&bytes).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        assert!(as_session.drafts.is_empty() && as_session.history.is_empty());
+        assert_eq!(unread, Held::Unread, "a write read the session");
+
+        let state = full_session();
+        let mut held = Held::Read(State {
+            shutdown: false,
+            ..state.clone()
+        });
+        assert_eq!(held.state().map(|kept| kept.history.len()), Some(2));
+        let Write::Session(bytes) = written_of(&mut held, windows.clone(), true, true) else {
+            panic!("a read session is not written whole");
+        };
+        let expected = State {
+            windows: windows.clone(),
+            ..state.clone()
+        };
+        assert_eq!(bytes, written(&expected));
+        assert_eq!(held.state().map(|kept| kept.shutdown), Some(true));
+        assert_eq!(
+            held.state().map(|kept| kept.windows.clone()),
+            Some(state.windows.clone()),
+            "the windows written are the write's alone"
+        );
+        let Write::Session(private) = written_of(&mut held, windows, false, false) else {
+            panic!("a read session is not written whole");
+        };
+        let read_back =
+            read(&private).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        assert!(read_back.history.is_empty() && !read_back.shutdown);
+        assert_eq!(held.state().map(|kept| kept.history.len()), Some(2));
+        if let Some(kept) = held.state_mut() {
+            kept.history.clear();
+        }
+        assert_eq!(held.state().map(|kept| kept.history.len()), Some(0));
+    }
+
+    /// Verifies: what an unread session cannot write is refused as a read
+    /// one's is. Technique: error guessing -- two windows in front.
+    /// Oracle: specification -- the session's own refusal.
+    #[test]
+    fn an_unread_session_refuses_windows_a_session_cannot_hold() {
+        let two_in_front = vec![
+            window(vec![page(None, 1, true)], true),
+            window(vec![page(None, 2, true)], true),
+        ];
+        let refused = Held::Unread.written(two_in_front, true, true);
+        assert!(
+            matches!(
+                refused,
+                Err(Error::ActiveWindows {
+                    first: 0,
+                    second: 1
+                })
+            ),
+            "{refused:?}"
+        );
+    }
+
+    /// Verifies: a pending session holds windows alone. Technique:
+    /// equivalence partitioning -- drafts listed, a history, bytes no
+    /// session. Oracle: specification -- each refused.
+    #[test]
+    fn a_pending_session_with_drafts_or_a_history_is_refused() {
+        let mut with_drafts = State::default();
+        with_drafts
+            .drafts
+            .stash(draft(5, None, 1))
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let mut with_history = State::default();
+        with_history.history.visit(&uri("seen.txt"), 1);
+        for state in [with_drafts, with_history] {
+            assert!(matches!(
+                read_pending(&written(&state)),
+                Err(Error::PendingKeepsMore)
+            ));
+        }
+        assert!(matches!(read_pending(b"{ broken"), Err(Error::Json { .. })));
+        assert_eq!(pending_of(&written(&State::default())), Pending::default());
+    }
+
+    /// Verifies: a page opens from the draft listed for its file, with the
+    /// cursor and language its history remembers. Technique: equivalence
+    /// partitioning -- a file remembered, a file drafted, a file unknown,
+    /// a session unread. Oracle: specification.
+    #[test]
+    fn a_page_opens_from_what_the_session_knows_of_its_file() {
+        let state = full_session();
+        let cursor = Position { line: 3, column: 4 };
+        let remembered = state.opened_page(uri("notes.md"), draft_id(77));
+        assert_eq!(remembered.draft, draft_id(10), "not the listed draft");
+        assert_eq!(
+            remembered.selection,
+            Selection {
+                insert: cursor,
+                bound: cursor
+            }
+        );
+        assert_eq!(
+            remembered.language,
+            state
+                .history
+                .get(&uri("notes.md"))
+                .and_then(|recent| recent.language.clone())
+        );
+        assert!(!remembered.active && remembered.encoding.is_none());
+        let unknown = page(Some("unknown.txt"), 77, false);
+        assert_eq!(state.opened_page(uri("unknown.txt"), draft_id(77)), unknown);
+        assert_eq!(
+            Held::Read(state).opened_page(uri("notes.md"), draft_id(77)),
+            remembered
+        );
+        assert_eq!(
+            Held::Unread.opened_page(uri("notes.md"), draft_id(77)),
+            page(Some("notes.md"), 77, false),
+            "an unread session knows nothing of a file"
+        );
+    }
+
+    /// Verifies: a pending session joins the session read next. Technique:
+    /// equivalence partitioning -- a file the session shows already, a
+    /// file it lists a draft for, a page without a file, a window of
+    /// nothing new, a crash. Oracle: specification -- each window after
+    /// the session's, kept once, its files opened as a command's would be,
+    /// in front only where no window is; ended only where both ended.
+    #[test]
+    fn a_pending_session_joins_the_session_read_next() {
+        let cursor = Position { line: 3, column: 4 };
+        let mut state = State {
+            windows: vec![window(vec![page(Some("shown.txt"), 1, true)], true)],
+            shutdown: true,
+            ..State::default()
+        };
+        state.history.visit(&uri("remembered.txt"), 100);
+        state
+            .history
+            .remember_cursor(&uri("remembered.txt"), cursor);
+        state
+            .drafts
+            .stash(draft(10, Some("drafted.txt"), 100))
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let before = state.windows.clone();
+        let pending = Pending {
+            windows: vec![
+                window(
+                    vec![
+                        page(Some("shown.txt"), 40, false),
+                        page(Some("remembered.txt"), 41, false),
+                        page(Some("drafted.txt"), 42, false),
+                        page(None, 43, true),
+                    ],
+                    true,
+                ),
+                window(vec![page(Some("shown.txt"), 44, true)], false),
+            ],
+            shutdown: true,
+        };
+        assert_eq!(state.merge(pending), 0);
+        assert!(state.shutdown);
+        assert_eq!(state.windows.len(), 2, "{:?}", state.windows);
+        assert_eq!(state.windows[..1], before[..]);
+        let joined = &state.windows[1];
+        assert!(!joined.active, "a second window in front");
+        assert_eq!(
+            joined.pages,
+            [
+                atomos_text_editor_model::session::Page {
+                    selection: Selection {
+                        insert: cursor,
+                        bound: cursor
+                    },
+                    ..page(Some("remembered.txt"), 41, false)
+                },
+                page(Some("drafted.txt"), 10, false),
+                page(None, 43, true),
+            ],
+            "the shown file kept twice, or a file not opened as a command's"
+        );
+        let crashed = Pending {
+            windows: Vec::new(),
+            shutdown: false,
+        };
+        assert_eq!(state.merge(crashed), 0);
+        assert!(!state.shutdown, "a crash beside is not ended");
+        assert!(state.json().is_ok());
+    }
+
+    /// Verifies: a merge holds the session's bounds. Technique: boundary
+    /// value analysis -- the most windows, then the most pages. Oracle:
+    /// specification -- the windows past the room are left out and
+    /// counted.
+    #[test]
+    fn a_pending_session_past_the_session_s_room_is_left_out() {
+        let pending = |name: &str, draft: u64| Pending {
+            windows: vec![window(vec![page(Some(name), draft, false)], false)],
+            shutdown: true,
+        };
+        let mut windowed = State {
+            windows: (1_u64..)
+                .take(MOST_WINDOWS - 1)
+                .map(|number| window(vec![page(None, number, false)], false))
+                .collect(),
+            ..State::default()
+        };
+        assert_eq!(
+            windowed.merge(pending("last.txt", 5000)),
+            0,
+            "the last room"
+        );
+        assert_eq!(windowed.windows.len(), MOST_WINDOWS);
+        assert_eq!(windowed.merge(pending("late.txt", 5001)), 1);
+        assert_eq!(windowed.windows.len(), MOST_WINDOWS);
+        let mut paged = State {
+            windows: vec![window(
+                (1_u64..)
+                    .take(MOST_PAGES - 1)
+                    .map(|number| page(None, number, false))
+                    .collect(),
+                false,
+            )],
+            ..State::default()
+        };
+        assert_eq!(paged.merge(pending("last.txt", 5000)), 0, "the last page");
+        assert_eq!(paged.windows.len(), 2);
+        assert_eq!(paged.merge(pending("late.txt", 5001)), 1);
+        assert_eq!(paged.windows.len(), 2);
+        assert!(paged.json().is_ok() && windowed.json().is_ok());
+    }
+
+    /// Verifies: a window being opened keeps no page whose draft or file a
+    /// page before it has, in the windows before or in itself; it is in
+    /// front only where no window before is, and none where it is left
+    /// with neither page nor folder. Technique: equivalence partitioning.
+    /// Oracle: specification.
+    #[test]
+    fn a_window_kept_after_others_keeps_no_draft_or_file_twice_nor_a_second_front() {
+        let before = [window(
+            vec![page(Some("shown.txt"), 1, false), page(None, 2, false)],
+            true,
+        )];
+        let opening = window(
+            vec![
+                page(None, 1, false),
+                page(Some("shown.txt"), 3, false),
+                page(None, 4, false),
+                page(Some("new.txt"), 4, false),
+                page(Some("other.txt"), 3, false),
+            ],
+            true,
+        );
+        assert_eq!(
+            kept_after(&before, opening),
+            Some(window(
+                vec![page(None, 4, false), page(Some("other.txt"), 3, false)],
+                false
+            ))
+        );
+        assert_eq!(
+            kept_after(&before, window(vec![page(None, 2, false)], false)),
+            None
+        );
+        let folder = Window {
+            folder: Some(uri("folder")),
+            ..window(vec![page(None, 2, false)], true)
+        };
+        assert_eq!(
+            kept_after(&before, folder.clone()),
+            Some(Window {
+                active: false,
+                pages: Vec::new(),
+                ..folder.clone()
+            })
+        );
+        assert_eq!(kept_after(&[], folder.clone()), Some(folder));
+    }
+
+    /// Verifies: a pending session's name is the prefix and 16 lowercase
+    /// hexadecimal digits. Technique: boundary value analysis. Oracle:
+    /// specification.
+    #[test]
+    fn a_pending_session_s_name_is_its_prefix_and_sixteen_digits() {
+        assert_eq!(
+            pending_name(0xab),
+            format!("{PENDING_PREFIX}00000000000000ab")
+        );
+        assert_eq!(
+            pending_name(u64::MAX),
+            format!("{PENDING_PREFIX}ffffffffffffffff")
+        );
+        assert!(is_pending(&pending_name(7)));
+        for name in [
+            "session.json",
+            "session.json.refused",
+            "session.json.pending-",
+            "session.json.pending-000000000000000",
+            "session.json.pending-0000000000000000.refused",
+            "session.json.pending-000000000000000A",
+            "session.json.pending-000000000000000g",
+            ".atomos-draft-0000000000000000",
+        ] {
+            assert!(!is_pending(name), "{name}");
+        }
+    }
+}
+
 #[test]
 fn a_session_without_its_history_keeps_the_rest() {
     let state = full_session();
@@ -1584,6 +1939,57 @@ proptest! {
         prop_assert!(bytes.len() <= LARGEST_FILE);
         let again = read(&bytes);
         prop_assert_eq!(again.as_ref().ok(), Some(&state));
+    }
+
+    #[test]
+    fn any_pending_session_joins_any_session_as_one_written_and_read_back(state in any_state(), beside in any_state()) {
+        // The pending session's pages are of drafts and files the session
+        // does not know: a file of an address no session of `any_state`
+        // names, a draft of a number past its own.
+        let mut fresh = 0_u64;
+        let windows: Vec<Window> = beside
+            .windows
+            .iter()
+            .map(|kept| Window {
+                pages: kept
+                    .pages
+                    .iter()
+                    .map(|page| {
+                        fresh += 1;
+                        Page {
+                            draft: draft_id(1_000_000 + fresh),
+                            uri: page.uri.as_ref().map(|_| word(&format!("file:///p%20/{fresh}"))),
+                            ..page.clone()
+                        }
+                    })
+                    .collect(),
+                ..kept.clone()
+            })
+            .collect();
+        let pending = Pending { windows: windows.clone(), shutdown: beside.shutdown };
+        let bytes = pending.json();
+        prop_assert_eq!(bytes.as_ref().ok().and_then(|bytes| read_pending(bytes).ok()), Some(pending.clone()));
+        let mut merged = state.clone();
+        prop_assert_eq!(merged.merge(pending), 0);
+        prop_assert_eq!(&merged.windows[..state.windows.len()], &state.windows[..]);
+        let added: Vec<&Window> = windows
+            .iter()
+            .filter(|kept| !kept.pages.is_empty() || kept.folder.is_some())
+            .collect();
+        prop_assert_eq!(merged.windows.len(), state.windows.len() + added.len());
+        let front = state.windows.iter().any(|kept| kept.active);
+        for (joined, was) in merged.windows[state.windows.len()..].iter().zip(added) {
+            prop_assert_eq!(&joined.folder, &was.folder);
+            prop_assert_eq!(joined.active, was.active && !front);
+            let pages: Vec<_> = joined.pages.iter().map(|page| (&page.draft, &page.uri, page.active)).collect();
+            let expected: Vec<_> = was.pages.iter().map(|page| (&page.draft, &page.uri, page.active)).collect();
+            prop_assert_eq!(pages, expected);
+        }
+        prop_assert_eq!(merged.shutdown, state.shutdown && beside.shutdown);
+        prop_assert_eq!(&merged.drafts, &state.drafts);
+        prop_assert_eq!(&merged.history, &state.history);
+        let again = read(&written(&merged));
+        prop_assert_eq!(again.ok(), Some(merged));
     }
 
     #[test]

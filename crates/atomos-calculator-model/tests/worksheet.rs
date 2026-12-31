@@ -18,7 +18,7 @@ use atomos_calculator_model::variables::Variables;
 use atomos_calculator_model::workspace::scope::MOST_FUNCTIONS;
 use atomos_calculator_model::workspace::view::View;
 use atomos_calculator_model::workspace::worksheet::{
-    self, Conversion, Error, KeptWindow, LARGEST_FILE, MOST_TABS, WINDOWS_HEADER, Worksheet,
+    self, Conversion, Error, KeptWindow, Known, LARGEST_FILE, MOST_TABS, WINDOWS_HEADER, Worksheet,
 };
 use atomos_multiprecision::{Complex, Float, Integer, Rational};
 use proptest::prelude::*;
@@ -803,4 +803,22 @@ fn a_carriage_return_in_a_field_comes_back_as_written() {
 fn the_most_precision_a_number_takes_is_the_most_a_variable_claims() {
     let read = only_sheet(&with_entries("variable\tx\texact\t65536\t1/3\n"));
     assert_eq!(read.variables.get("x").map(Number::precision), Some(65536));
+}
+
+/// Verifies: a file of kept windows not read yet is never written over.
+/// Technique: state transition -- unread, read, taken again. Oracle:
+/// specification -- nothing is taken to write before the read; after it,
+/// the windows taken are the ones known.
+#[test]
+fn windows_not_read_yet_are_never_taken_to_write() {
+    let mut known = Known::default();
+    assert!(known.windows().is_none());
+    assert!(known.take(one_window(Worksheet::default())).is_none());
+    assert!(known.windows().is_none(), "an unread file took windows");
+    let mut read = Known::Taken(Vec::new());
+    assert_eq!(read.windows().map(<[KeptWindow]>::len), Some(0));
+    let taken = read.take(one_window(Worksheet::default()));
+    assert_eq!(taken.map(|windows| windows.len()), Some(1));
+    assert_eq!(read.windows().map(<[KeptWindow]>::len), Some(1));
+    assert!(matches!(known, Known::Unread));
 }
