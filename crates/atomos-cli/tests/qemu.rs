@@ -1479,7 +1479,8 @@ fn a_right_held_on_a_machine_makes_no_login_there_and_its_people_log_in_as_decla
     // with a login are those bounded declares, sshd lets in exactly
     // `ssh.users`, dora's key is refused as each declared account and for
     // a name no declaration makes -- sshd's journal saying of that very
-    // connection that there is no such user -- and ada still logs in.
+    // connection that there is no such user -- and ada still logs in;
+    // then TR-03148-P's two asks of sshd, each with its breaker.
     let at = workspace();
     let mut dora = None;
     // The memory its image recommends: a machine of a project with an
@@ -1619,11 +1620,11 @@ fn a_right_held_on_a_machine_makes_no_login_there_and_its_people_log_in_as_decla
         connection.contains(&wanted.as_str()),
         "{wanted:?} is not in sshd's journal:\n{journal}"
     );
-    drop(machine);
+    sshd_penalties::asked_as_tr_03148_s_tester(machine, port, (&root, &dora, &ada), &read);
 }
 
-// sshd's penalties of an address whose keys were refused, read as the
-// refusals leave them (split from this file, CONTRIBUTING.md §5d rule 10).
+// sshd's penalties of an address whose keys were refused, and TR-03148-P's
+// asks of sshd (split from this file, CONTRIBUTING.md §5d rule 10).
 #[path = "qemu/sshd_penalties.rs"]
 mod sshd_penalties;
 
