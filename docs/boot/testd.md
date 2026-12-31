@@ -175,6 +175,9 @@ unescaped is part of the field it is in.
 | `answered-afar` | network, `tcp/<port>`; on one of a machine's several ways out (Q-272), the claim is that a handshake from afar is answered by that way out, whichever is first. After the same control as `unspoofed`'s, the prober, which stands for the provider and the internet behind it on the network, holds `5.1.255.66/32` -- an address of the internet's, globally reachable and of no network of the test's -- on its wire there for the while, sends a SYN from it to the port at the machine's address, and watches three seconds for a SYN-ACK to `5.1.255.66` at the port it sent from; it takes the address away again whatever came of it. It holds where the SYN-ACK comes: the reverse-path check asked the table of the way out the SYN arrived by, and the answer left by it. A network where the prober does not stand for the internet is not asked |
 | `audited`, `audited-not` | network, the network whose address of this machine is asked, `ssh` or a TLS server's name; the claim is that the daemon's SSH auditor ([below](#an-ssh-server-audited)), or the TLS checker against the server on 443 as it asks a page, trusting the instance's root where the prober has it, finds nothing it counts weak -- or, `audited-not`, finds something. An auditor that could not audit fails either |
 | `resolves`, `resolves-not` | network, the network whose address of this machine is asked, the name, an address or `-`, `dnssec` or `plain`; the claim is that the machine's resolver there, asked by `dig` from that network, answers the name with an address -- that one among them, where one is named, and marked authenticated where `dnssec` -- or, `resolves-not`, answers and gives no address, or not that one. A resolver that does not answer at all fails either |
+| `authenticated` | network, the network whose address of this machine is asked, the name, `A` or `TLSA`; the claim is that the machine's resolver there, asked by `dig` from that network with DNSSEC's bit for the name's records of that type, answers NOERROR with them, a signature covering them beside them, and the flag that says it validated them (AD) -- what a client that validates nothing itself takes from its resolver: TR-03148-P's procedures TP.G.4.1 for an address and TP.G.5.1 for DANE's TLSA. Its value says the status, the types answered and signed, and whether it was authenticated |
+| `unpredictable` | network, the network whose address of this machine is asked, a zone the world delegated without signing it, how many names, the source ports the resolver may use, `<low>-<high>`; the claim is that the questions the machine's resolver sends in the clear for that many names never asked before -- `q<n>.<label>.<zone>`, the label new each time it is asked -- asked of it by `dig` from that network in bursts of 50 a quarter of a second apart, half the burst and at the rate of the firewall's limit on one client's questions to its resolver, reach the world with source ports and IDs a forger cannot guess (RFC 5452, TR-03148-P's procedure TP.G.3.1): what the world's resolver [noted](#the-worlds-resolvers) of them, by UDP, judged by `atomos_dns::forgery::judged` -- 95 in a hundred of the names each with an ID and a port of its own, the ports reaching over half the range at least and none outside it, and no step between consecutive values repeating in more than one in twenty |
+| `protocols` | network, the IP protocols that are to answer by number, joined by commas, or `-` for none; the claim is that nmap's scan of every protocol (`-sO`) from that network, at the machine's address there, hears an answer -- any, in the protocol or an ICMP unreachable -- for those protocols and no other but TCP's and UDP's, which the scans of their ports ask: TR-03148-P's procedures TP.A.2.2, TP.B.2.3 and TP.B.8.2. Silence (`open|filtered`) is no answer. Each probe sent twice at a thousand a second: under a second a network on the gateway's four |
 | `ssh-audited` | network, the network whose address is audited; the claim is that the daemon's SSH auditor, run from that network against this machine's SSH server, finds nothing ([below](#an-ssh-server-audited)) |
 | `ssh-identified` | network, the network whose address is connected to; the claim is that this machine's SSH server, connected to from that network by the daemon again as `identify-ssh`, identifies itself with neither Debian's name nor a package's revision: the first line it sends every client is the protocol, the software and its version alone, `SSH-2.0-OpenSSH_<version>` ([below](#an-ssh-server-audited)) |
 | `logs-in` | the network, the account; the claim is that the account logs in over SSH from that network at the machine's address there, with the private half of the key the build made it, which the prober was handed, and the server says it let that account in |
@@ -806,6 +809,7 @@ about something not built yet as the claim inside it:
 | `leased` | Kea's answers dropped as they leave the network's device, from 67, at nftables' `egress` hook in a `netdev` table of the breaker's own: Kea hears a client on a packet socket, which a frame reaches before any ingress or input rule ([measurement 0095](../measurements/0095-what-a-packet-socket-sees-before-the-filters.md)) |
 | `exposed` | A port more than the ones named answered from the network, by the breaker's own listener, ahead of atomos's own rules |
 | `exposed-not` | The first port named answered from the network, by the breaker's own listener, ahead of atomos's own rules |
+| `protocols` | IP protocol 253, which RFC 3692 keeps for experiments, let in from the network ahead of atomos's own rules: the kernel, handed it, says the protocol is unreachable, which answers |
 | `encrypted` | Its port answered in the clear, by the breaker's own listener, ahead of atomos's own rules |
 | `latency` | Dropped on its way in at the port from the network it is asked from, in a table of the breaker's own |
 | `not-echoed` | Its echo let through ahead of atomos's own rules |
@@ -962,6 +966,7 @@ The kinds that carry values, and which:
 | `arc-limits` | `c_min` and `c_max` as derived, in bytes | `c_min` and `c_max` as the cache's statistics say them |
 | `http` (the prober's) | the status, and the text the page is to hold where the test names one; `not` before both for a test turned round | the status, and the body's first 60 characters |
 | `resolves` (the prober's) | the address the test names, `an address`, or for a test turned round `no address` or `not` the address | every address the answer holds, comma-separated, or its status and `no address` |
+| `authenticated` (the prober's) | `NOERROR`, the type, `signed` and the type, and `authenticated` | the status, the types the answer holds and those a signature covers, and `authenticated` where the flag says so |
 | `latency` (the prober's) | `within` the bound, or `over` it for a test turned round | the middle of the five connections timed |
 | `unit-active` | `active` | the state its manager says |
 | `unit-inactive` | `not active` | the state its manager says |
@@ -2031,6 +2036,18 @@ it forwards authenticated and refuses it under another key. One name,
 both refuse it: what a validating machine refuses and one that does not
 validate passes on.
 
+Two names a client of a machine's resolver asks are in the zone for it:
+`dane.example`, an address, and `_443._tcp.dane.example`, the TLSA record
+of DANE (RFC 6698) for the world's certificate -- `2 1 1`, its authority's
+key -- each signed as every name is. And one zone beneath the root is
+delegated and not signed: `unsigned.example`, its NS at the cut and the
+NSEC there without a DS (RFC 4035, 5.2), proving the delegation insecure.
+Beneath it a wildcard answers every name with `198.19.255.254`, outside the
+NSEC chain and the file `dnssec-verify` checks: a resolver that validates
+holds no signed denial for a name there, and so asks the world for each
+name it never asked before -- which aggressive use of the chain (RFC 8198)
+would otherwise answer from what it holds.
+
 After its summary it goes on serving what it serves on each wire until it is
 stopped: the machine on the other end still asks it for names, an address and
 the time while its own claims settle and while a breaking run breaks and mends
@@ -2262,6 +2279,19 @@ namespace -- the daemon at both of Quad9's addresses, Unbound on the
 module's configuration with the test's layer, the claim and its breaker --
 and finds every answer authenticated, the forgery refused, and, not told the
 authority, no answer believed (`crates/atomos-testd/tests/resolvers.rs`).
+
+Each question for a name beneath a delegated zone it notes, before it
+answers, in the file `questions-<address>` beside its zone's, the address
+it serves on (`/run/atomos-probe/questions-<address>` on the prober): a
+line each, the transport, the source port, the ID and the name as it was
+asked, tab-separated -- what [`unpredictable`](#the-file-it-reads) judges.
+A line it could not write -- a full `/run` -- it says on its standard
+error with the file, which the prober's console shows, and answers on, so
+that a claim that fails on the notes points at the prober.
+Beneath the cut it answers as the delegated zone's server would, without
+a signature: the wildcard's address for any name, and nothing of a type it
+lacks; at the cut, the parent's NS, and asked for the DS there, the signed
+NSEC that proves none.
 
 ### The world's clock
 

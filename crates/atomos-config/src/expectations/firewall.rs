@@ -90,6 +90,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     out.extend(reached_apart(config));
     out.extend(core_services(config));
     out.extend(echoes(config));
+    out.extend(protocols(config));
     out.extend(within_the_subnet(config));
     out.extend(ceilings(config));
     out.extend(opening_limits(config));
@@ -1411,6 +1412,18 @@ fn core_services(config: &Config) -> Vec<Expectation> {
     out
 }
 
+/// Where what `network` answers -- an echo where it is `answered`, which
+/// its role decides, and nothing else -- comes from: the line of its role
+/// where it answers one, of its way to the internet where it is one, and
+/// the firewall's default otherwise.
+fn echoed_at(network: &Network, answered: bool) -> Origin {
+    match network.reaches_internet() {
+        _ if answered => Origin::declared("networks.role", network.role.defined.line()),
+        Some(internet) => Origin::declared("networks.internet", internet.defined.line()),
+        None => Origin::defaulted("firewall"),
+    }
+}
+
 /// Where this machine answers an echo, and where an echo crosses it (Q-255):
 /// on each network it serves, and on none other -- one the internet is
 /// behind least of all; and through each route that names no port, which
@@ -1431,13 +1444,7 @@ fn echoes(config: &Config) -> Vec<Expectation> {
                     if answered { "echo" } else { "no_echo" }
                 ),
                 level: Level::Four,
-                origin: match network.reaches_internet() {
-                    _ if answered => Origin::declared("networks.role", network.role.defined.line()),
-                    Some(internet) => {
-                        Origin::declared("networks.internet", internet.defined.line())
-                    }
-                    None => Origin::defaulted("firewall"),
-                },
+                origin: echoed_at(network, answered),
                 check: Check::EchoAnswered {
                     network: name.clone(),
                     answered,
@@ -1464,6 +1471,41 @@ fn echoes(config: &Config) -> Vec<Expectation> {
         });
     }
     out
+}
+
+/// Which IP protocols answer at this machine's address on each of its
+/// networks, asked from that network by a scan of every protocol: ICMP
+/// where the machine answers an echo there (Q-255), and nothing else --
+/// TCP and UDP being the scans' of their ports (`firewall:answers/`), and
+/// no other protocol one the configuration has a way to open (§12: what is
+/// not written is forbidden). Broken by its kind: one more protocol, 253,
+/// which RFC 3692 keeps for experiments and no handler of the kernel's
+/// takes, let in ahead of atomos's rules -- and so answered by the
+/// kernel's protocol unreachable.
+fn protocols(config: &Config) -> Vec<Expectation> {
+    let echoed = crate::openings::echoed(config);
+    config
+        .networks
+        .iter()
+        .map(|network| {
+            let name = &network.name.value;
+            let answered = echoed.contains(&name.as_str());
+            Expectation {
+                breaker: Breaker::OfItsKind,
+                id: format!("firewall:protocols/{name}"),
+                level: Level::Four,
+                origin: echoed_at(network, answered),
+                check: Check::ProtocolsAnswer {
+                    network: name.clone(),
+                    protocols: if answered {
+                        vec![atomos_packet::protocol::ICMP]
+                    } else {
+                        Vec::new()
+                    },
+                },
+            }
+        })
+        .collect()
 }
 
 /// What an inward service on a network the internet is behind, and does not

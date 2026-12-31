@@ -32,6 +32,10 @@ const ANSWERING: u16 = 47_391;
 /// everything back.
 const OWN_TABLE: &str = "inet atomos_broken";
 
+/// The IP protocol a `protocols` claim is broken by: 253, which RFC 3692
+/// keeps for experiments and tests.
+const EXPERIMENTAL: u8 = 253;
+
 /// A breaker's own table at a device, where what leaves it is dropped after
 /// every other hook: the last a packet socket's frame passes.
 const ANSWERS_TABLE: &str = "netdev atomos_broken";
@@ -106,6 +110,19 @@ fn answered_after_all(network: &str, asked: &str) -> Result<ByItsKind, String> {
             "(systemctl stop atomos-broken-listen.service 2>/dev/null || true) && nft add \
              table {OWN_TABLE} && nft delete table {OWN_TABLE} && {PUT_BACK_RULESET}"
         ),
+    })
+}
+
+/// [`EXPERIMENTAL`] let in from `network` ahead of atomos's rules, and the
+/// ruleset put back as it was.
+fn experimental_let_in(network: &str) -> Result<ByItsKind, String> {
+    Ok(ByItsKind::Scripted {
+        breaks: format!(
+            "{SAVE_RULESET} && nft insert rule inet atomos input iifname {} meta l4proto \
+             {EXPERIMENTAL} accept",
+            device(network)?
+        ),
+        mends: PUT_BACK_RULESET.to_owned(),
     })
 }
 
@@ -220,6 +237,11 @@ pub(super) fn by_kind(kind: &str, fields: &[&str]) -> Result<ByItsKind, String> 
             ),
             mends: PUT_BACK_RULESET.to_owned(),
         },
+        // One IP protocol more let in on the network, ahead of atomos's
+        // rules: 253, which RFC 3692 keeps for experiments and no service
+        // speaks -- the kernel, handed it, says the protocol is unreachable,
+        // and that is an answer.
+        ("protocols", [network, _]) => experimental_let_in(network)?,
         // Let through -- and forwarded at all, on a machine that forwards
         // nothing, where a rule alone lets nothing cross: a machine on two
         // networks of other people's.
@@ -443,5 +465,19 @@ mod tests {
                 "{kind}: {breaks}"
             );
         }
+        // The IP protocols that answer: one more let in ahead of atomos's
+        // rules, for the kernel to say it is unreachable, and the ruleset
+        // put back.
+        let (breaks, mends) = planned("protocols", &["uplink", "-"]);
+        assert_eq!(
+            breaks,
+            "nft list table inet atomos > /run/atomos-broken.nft && nft insert rule inet atomos \
+             input iifname '\"uplink\"' meta l4proto 253 accept"
+        );
+        assert!(
+            mends.ends_with("cat /run/atomos-broken.nft; } | nft -f -"),
+            "{mends}"
+        );
+        assert!(by_its_kind("protocols", &["a b", "1"]).is_err());
     }
 }

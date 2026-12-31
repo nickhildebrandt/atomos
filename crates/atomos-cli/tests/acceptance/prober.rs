@@ -420,6 +420,9 @@ pub(crate) fn the_prober_asked_every_one(
                     | Check::DhcpAlone { .. }
                     | Check::Reflected { .. }
                     | Check::ReflectedUnderFlood { .. }
+                    | Check::ProtocolsAnswer { .. }
+                    | Check::Authenticated { .. }
+                    | Check::Unpredictable { .. }
             )
         })
         .map(|claim| claim.id.as_str())

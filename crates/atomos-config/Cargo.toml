@@ -178,8 +178,9 @@ atomos-oci = { workspace = true }
 atomos-output = { workspace = true }
 # A run's captures in pcap's format and each frame walked through its
 # headers, by the one reader of a packet's headers (decision 0440), which
-# the classification of what crossed the wires reads (`traffic:encrypted`):
-# a leaf.
+# the classification of what crossed the wires reads (`traffic:encrypted`),
+# and the IP protocols' numbers the firewall's claims name
+# (`firewall:protocols/`): a leaf.
 atomos-packet = { workspace = true }
 # The project's password policy (decision 0270): the minimum its
 # `passwords` block writes, held to the policy's range.

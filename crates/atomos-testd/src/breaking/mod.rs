@@ -496,7 +496,7 @@ fn by_its_kind(kind: &str, fields: &[&str]) -> Result<ByItsKind, String> {
             kind @ ("port-open" | "port-closed" | "routes" | "forwards-port" | "no-route"
             | "echoed" | "not-echoed" | "http" | "http-node" | "tls" | "tls-audited"
             | "clocked" | "leased" | "exposed" | "exposed-not" | "encrypted"
-            | "answers-not-for" | "latency"),
+            | "answers-not-for" | "latency" | "protocols"),
             _,
         ) => return network::by_kind(kind, fields),
         // An echo, broken as a port is, by the prober's word for it (Q-255):

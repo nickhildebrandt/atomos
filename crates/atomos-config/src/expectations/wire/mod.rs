@@ -823,6 +823,46 @@ fn check(check: &Check) -> Vec<String> {
                 &ports,
             )
         }
+        Check::ProtocolsAnswer { network, protocols } => {
+            let protocols: Vec<String> = protocols.iter().map(ToString::to_string).collect();
+            two(
+                "protocols",
+                network,
+                &if protocols.is_empty() {
+                    "-".to_owned()
+                } else {
+                    protocols.join(",")
+                },
+            )
+        }
+        Check::Authenticated {
+            network,
+            on,
+            name,
+            kind,
+        } => [
+            "authenticated",
+            network.as_str(),
+            on.as_str(),
+            name.as_str(),
+            kind.word(),
+        ]
+        .map(str::to_owned)
+        .to_vec(),
+        Check::Unpredictable {
+            network,
+            on,
+            zone,
+            asked,
+            ports,
+        } => vec![
+            "unpredictable".to_owned(),
+            network.clone(),
+            on.clone(),
+            zone.clone(),
+            asked.to_string(),
+            format!("{}-{}", ports.start(), ports.end()),
+        ],
         Check::Encrypted {
             network,
             on,
