@@ -22,7 +22,13 @@
 //! far as the windows let it go, trailers, a reset. No queue holds a
 //! caller's content: [`Server::send`] writes what the windows and
 //! [`Limits::output`] allow and says how much, and an [`Event::Window`]
-//! says when more may go, `transmit` when the output emptied; content
+//! says when more may go, `transmit` when the output emptied. Every byte
+//! the machine writes counts against that one bound, its own replies --
+//! acknowledgements, resets, GOAWAY -- as much as the caller's content:
+//! while what it wrote and has not transmitted holds [`Limits::output`] or
+//! more, it takes nothing and reads no frame, so a peer that does not read
+//! what it is sent stops being read, its replies never more than the bound
+//! and those of one frame; content
 //! that comes is handed out of the receive buffer without a copy, and
 //! granted to the peer again as the caller says it consumed it
 //! ([`Server::consume`]). Nothing here reads a socket, keeps a clock or
@@ -50,6 +56,12 @@
 //! past the streams of its life the connection goes away gracefully, and a
 //! field list past its limit is refused on its stream (past four times it,
 //! the connection ends).
+//!
+//! A request that does not read as HTTP/2 carries one, or whose field list
+//! is past its limit, is handed to the caller ([`Event::Malformed`]) before
+//! any frame is written, its stream kept for the caller's one final
+//! response -- its problem, `400` or `431` -- for at most two spans, and
+//! counted with the streams this endpoint resets because of its peer.
 
 mod connection;
 mod fields;
@@ -83,8 +95,29 @@ pub struct Footprint {
     /// The bytes received and not yet read as frames: at most a frame of
     /// [`Limits::frame`] and its head.
     pub input: usize,
-    /// The bytes written and not yet transmitted.
+    /// The bytes written and not yet transmitted: at most
+    /// [`Limits::output`] and the replies to one frame, and what a caller
+    /// wrote since -- heads, and the reset after an answer to a malformed
+    /// request that had not ended -- and the resets [`Server::next_span`]
+    /// writes for malformed requests left unanswered.
     pub output: usize,
+    /// The bytes its buffers hold allocated, used or not: the receive
+    /// buffer (at most a frame and its head), the output's (as large as
+    /// `output` came to be, or the buffer a `transmit` gave it in its
+    /// place), and a field block's, its decoded fields' and its strings'
+    /// buffers, each given back to 4 KiB once its block is read or
+    /// written; the storage of its map of streams and of its queues of
+    /// events, resets and window updates (not what an event waiting there
+    /// owns, a request's fields, which are the caller's once taken); and
+    /// the storage of its field compression's tables, the decoder's list
+    /// of entries and the encoder's index and list, which keep their room
+    /// once entries are evicted.
+    pub buffers: usize,
+    /// The bytes its field compression's two dynamic tables take, as RFC
+    /// 7541 section 4.1 counts them: at most [`Limits::field_table`] (or
+    /// 4,096 until the peer acknowledged it) and the 4,096 the peer's
+    /// table is kept at.
+    pub tables: usize,
 }
 
 /// What an endpoint takes from its peer before it refuses: each the
@@ -118,18 +151,25 @@ pub struct Limits {
     /// The CONTINUATION frames a field block may take.
     pub continuations: u32,
     /// The streams the peer resets in a span, and, apart, those this
-    /// endpoint resets because of the peer.
+    /// endpoint resets because of the peer, a malformed request handed to
+    /// the caller among them.
     pub resets: u32,
     /// The PING frames the peer sends in a span.
     pub pings: u32,
     /// The SETTINGS frames the peer sends in a span.
     pub settings: u32,
     /// The frames that carry nothing the peer sends in a span: empty DATA
-    /// frames that do not end a stream, PRIORITY frames, empty
-    /// CONTINUATION frames that do not end a block, frames of types this
-    /// endpoint does not know, empty DATA frames on a stream reset or
-    /// passed over, acknowledgements of PING frames this endpoint never
-    /// sent, and GOAWAY frames after the first.
+    /// frames that do not end a stream, PRIORITY frames whatever they
+    /// depend on, empty CONTINUATION frames that do not end a block, frames
+    /// of types this endpoint does not know, empty DATA frames on a stream
+    /// reset or passed over, a field block on a stream this endpoint reset
+    /// and each past the first [`Limits::streams`] on streams the peer
+    /// opened after this endpoint's GOAWAY, a `WINDOW_UPDATE` on a stream
+    /// closed, acknowledgements of PING frames this endpoint never sent,
+    /// and GOAWAY frames after the first. A span lets one more pass for
+    /// every stream that closed or was reset in it or in the span before:
+    /// the frame a peer may send before it learns of the close, a round
+    /// trip later.
     pub futile: u32,
     /// The streams the peer opens in the connection's life: past it the
     /// connection goes away gracefully, as nginx's `keepalive_requests`
@@ -139,10 +179,12 @@ pub struct Limits {
     /// by.
     pub interim: usize,
     /// The bytes written and not yet transmitted past which `send` takes
-    /// no more content, however open the peer's windows: what a caller's
-    /// content may hold of the connection's memory before `transmit` (the
-    /// frames' heads besides), whatever windows of up to 2^31-1 the peer
-    /// announces.
+    /// no more content, however open the peer's windows, and the machine
+    /// takes and reads nothing more: what everything it writes, the
+    /// caller's content and its own replies, may hold of the connection's
+    /// memory before `transmit` (the content frames' heads and the replies
+    /// to one frame besides), whatever windows of up to 2^31-1 the peer
+    /// announces and however few of its replies the peer reads.
     pub output: u32,
 }
 
@@ -219,10 +261,12 @@ pub enum Violation {
         kind: &'static str,
     },
     /// A stream opened where its opener may not open it: a number below
-    /// one already used, or of the other side's.
+    /// one already used, a number used before, or one of the other
+    /// side's.
     #[error("{0} was opened where its opener may not open it (RFC 9113 section 5.1.1)")]
     Opened(StreamId),
-    /// A head on a stream closed long ago.
+    /// A response's head on a stream this client closed and no longer
+    /// keeps.
     #[error("a field block on {0}, closed (RFC 9113 section 5.1)")]
     Closed(StreamId),
     /// A `PUSH_PROMISE`, which this endpoint never enabled (RFC 9113 section
@@ -398,10 +442,20 @@ pub enum Event<'connection, H> {
         /// Whether the peer reset it.
         remote: bool,
     },
-    /// A message on `stream` did not read as HTTP/2 carries one -- a
-    /// request a server never handed out, a client's response or trailers
-    /// -- and the stream was reset with `PROTOCOL_ERROR`: said for the
-    /// driver's diagnostics. A client's stream also says its reset.
+    /// A message on `stream` did not read as HTTP/2 carries one, or its
+    /// field list passed [`Limits::field_list`].
+    ///
+    /// A server's request: said before any frame is written, the stream
+    /// kept for the caller's one final response -- its problem, `431` for
+    /// [`Malformed::Large`] and `400` for the others (RFC 9113 section
+    /// 8.1.1, RFC 6585 section 5) -- or its reset; its content is passed
+    /// over. Once answered, the stream is reset (`PROTOCOL_ERROR`) where
+    /// the request had not ended; unanswered when the second span after it
+    /// begins, it is reset and an [`Event::Reset`] says so.
+    ///
+    /// A server's trailers, a client's response or trailers: the stream was
+    /// reset with `PROTOCOL_ERROR`, said for the driver's diagnostics; a
+    /// client's stream also says its reset.
     Malformed {
         /// The stream.
         stream: StreamId,
@@ -470,7 +524,9 @@ macro_rules! shared {
     () => {
         /// Takes as many of `bytes` as its buffer has room for -- a frame
         /// of the largest size it announced and its head -- and says how
-        /// many: take its events, then give it the rest.
+        /// many: take its events, then give it the rest. It takes nothing
+        /// while what it wrote and has not transmitted holds
+        /// [`Limits::output`] or more: transmit first.
         pub fn receive(&mut self, bytes: &[u8]) -> usize {
             self.connection.receive(bytes)
         }
@@ -501,7 +557,8 @@ macro_rules! shared {
 
         /// A new span of the counted limits begins: the driver calls it at
         /// its own interval (the server library each second). Without it,
-        /// they count over the connection's life.
+        /// they count over the connection's life. A malformed request not
+        /// answered by the second span after it is reset.
         pub fn next_span(&mut self) {
             self.connection.next_span();
         }
@@ -585,7 +642,8 @@ impl Client {
         }
     }
 
-    /// The next event; none until more is received.
+    /// The next event; none until more is received, or until what it wrote
+    /// is transmitted where that holds [`Limits::output`] or more.
     pub fn event(&mut self) -> Option<Event<'_, Response>> {
         let next = self.connection.next()?;
         event(next, Message::response)
@@ -628,7 +686,8 @@ impl Server {
         }
     }
 
-    /// The next event; none until more is received.
+    /// The next event; none until more is received, or until what it wrote
+    /// is transmitted where that holds [`Limits::output`] or more.
     pub fn event(&mut self) -> Option<Event<'_, Inbound>> {
         let next = self.connection.next()?;
         event(next, Message::inbound)
@@ -646,7 +705,8 @@ impl Server {
 
     /// The response on `stream`, its content as `content` says: on a
     /// request of `HEAD`, the stream ends with it whatever `content` says,
-    /// its length written where it is one.
+    /// its length written where it is one. A request said
+    /// [`Event::Malformed`] is answered so too, with its problem.
     ///
     /// A whole response sent before the request's content ended leaves the
     /// stream open, and counted among the streams at once, for as long as
