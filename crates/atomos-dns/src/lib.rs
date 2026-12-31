@@ -16,6 +16,10 @@
 //! - [`svcb`]: a service binding's parameters (RFC 9460 section 2.2), read
 //!   and written once, for an SVCB record and for the encrypted resolvers
 //!   DHCP and IPv6's router advertisements name (RFC 9463).
+//! - [`forgery`]: what RFC 5452 asks of the IDs and the source ports of a
+//!   resolver's questions in the clear, judged by what the server they were
+//!   sent to saw -- the one judgment the prober's claim and a test of a
+//!   resolver hold a sample to.
 //!
 //! Every byte a reader here is handed may come from anyone on a network: a
 //! resolver's answer, a zone's primary server, a printer on the link, a
@@ -35,6 +39,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod forgery;
 pub mod message;
 pub mod name;
 pub mod svcb;
