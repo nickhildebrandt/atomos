@@ -186,6 +186,16 @@ an Ethernet link of 1500.
   forwards each of them to it; `atomos validate` names the numbers. In
   front of the end that dials, nothing is opened: its keepalive holds the
   way back open.
+- A link carries the networks it names and no other. Its `networks` lists,
+  of the networks its two routers run, the ones that cross -- one of each
+  router's at least; a connection may be opened from one named at one end
+  toward one named at the other, either way, on every port. A network left
+  out -- the administrators', the guests', a branch's desks -- crosses in
+  neither direction, and its addresses are neither let in from the other
+  end nor routed into the tunnel. A link that names none is refused; one
+  that names a network neither router runs, or none of one router's, is
+  refused saying which networks each end runs. `atomos validate` says what
+  crosses each way.
 - The firewall checks a packet's source loosely on a WireGuard tunnel,
   where cryptokey routing holds each inner source to its peer's key, and
   keeps forged datagrams to the
