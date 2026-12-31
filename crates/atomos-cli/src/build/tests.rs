@@ -800,6 +800,7 @@ fn built() -> Built {
         module: "files",
         summary: summary.to_owned(),
         key: key.to_owned(),
+        stored: None,
         cost: (!outcome.from_the_cache()).then(atomos_engine::accounting::Cost::default),
         outcome,
     };
@@ -868,6 +869,7 @@ fn a_build_says_why_its_steps_ran_from_the_build_before() {
                     module: "files",
                     summary: summary.to_owned(),
                     key: key.to_owned(),
+                    stored: None,
                     outcome: Outcome::Ran(Miss::Absent),
                     cost: Some(atomos_engine::accounting::Cost::default()),
                 })
@@ -896,6 +898,7 @@ fn the_summary_says_the_steps_bound_with_its_basis_or_why_not() {
         module: "files",
         summary: "Write files".to_owned(),
         key: key.to_owned(),
+        stored: None,
         outcome: if cost.is_none() {
             Outcome::FromTheCache
         } else {

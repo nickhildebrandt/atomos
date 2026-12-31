@@ -631,6 +631,7 @@ fn a_warm_build_of_which_one_step_ran_fails_the_gate() {
             module: "packages",
             summary: "Install packages".to_owned(),
             key: "a key".to_owned(),
+            stored: None,
             outcome: atomos_engine::miss::Outcome::Ran(atomos_engine::miss::Miss::Absent),
             cost: Some(atomos_engine::accounting::Cost::default()),
         }],

@@ -97,6 +97,59 @@ fn a_step_whose_result_was_kept_does_not_have_to_run() {
     );
 }
 
+/// Verifies: REQ-BUILD-725. Technique: equivalence partitions of the key
+/// named -- one a result is kept under, one nothing is, one that is no key,
+/// and a cache with no store. Oracle: `Cache::touched`'s documentation:
+/// what names, of two builds that differ in a file, the step that wrote it.
+#[test]
+fn the_paths_a_kept_step_touched_are_read_by_the_key_its_record_names() {
+    let workspace = common::directory("touched");
+    let cache = cache_at(&workspace);
+    let mut image = Rootfs::new();
+    image
+        .put("/etc/hostname", Entry::file("gw01\n", 0o644))
+        .expect("written");
+    image
+        .put("/etc/motd", Entry::file("gone next\n", 0o644))
+        .expect("written");
+    image.take_changes();
+    image
+        .put("/etc/hostname", Entry::file("gw02\n", 0o644))
+        .expect("written");
+    image.remove("/etc/motd").expect("taken away");
+    let changed = image.take_changes();
+    cache
+        .keep(
+            &key(),
+            &image,
+            (
+                (&changed, &std::collections::BTreeSet::new()),
+                &std::collections::BTreeSet::new(),
+            ),
+            ("a step", "a module"),
+        )
+        .expect("kept");
+    let touched = cache.touched(&key().to_string());
+    assert_eq!(
+        touched,
+        Some(
+            ["/etc/hostname", "/etc/motd"]
+                .map(str::to_owned)
+                .into_iter()
+                .collect()
+        ),
+        "what it left and what it took away"
+    );
+    assert_eq!(
+        cache.touched(&crate_key(b"another step").to_string()),
+        None,
+        "nothing kept"
+    );
+    assert_eq!(cache.touched("not a key"), None);
+    assert_eq!(cache.touched(&"ab".repeat(16)), None, "too short");
+    assert_eq!(Cache::none().touched(&key().to_string()), None);
+}
+
 #[test]
 fn a_build_with_no_cache_asks_nothing_and_keeps_nothing() {
     let cache = Cache::none();

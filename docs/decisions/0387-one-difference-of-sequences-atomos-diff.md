@@ -38,6 +38,16 @@ no input or output and no dependency of this project:
    newline at end of file`); changes whose contexts touch are one hunk.
 3. Its users: atomos-ci's fold merge (`matched`) and atomos-testkit's
    golden files (`unified`), each a dependency of its own.
+4. **Amended 2026-12-29** (imagerepeat; roadmap M24.72, REQ-BUILD-725;
+   the owner's D-20261225-0413-5 and the brief's "no second comparer"):
+   **`first_unlike(first, second)`**, the first name where two lists of
+   named values, each in the order of its names, part -- a name both
+   hold of other values, or one a list holds alone, and which -- by one
+   walk of both side by side. It is the one comparison of two builds'
+   results: `release compare`'s two lists of sums (atomos-ci), a recipe
+   the engine's variations harness built twice, path by path, and an
+   image built twice are compared by it; the engine links the crate for
+   it.
 
 ## Consequences
 

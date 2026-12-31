@@ -11,11 +11,11 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use atomos_engine::line::{self, CertificateFile, Definition, Failure, Grounds, Item, Unmade};
-use atomos_engine::sandbox::{self, Access, Realisation, Realised};
+use atomos_engine::sandbox::{self, Access, Description, Realisation, Realised};
 use atomos_engine::store::{Cache, RECIPES_SERVED_ONLY};
 use atomos_modulekit::facility::Made;
 use atomos_modulekit::rootfs::{Content, Entry, Rootfs};
-use atomos_recipe::key::{Environment, Issued};
+use atomos_recipe::key::Issued;
 use atomos_recipe::outputs::Kind;
 use atomos_recipe::proof::Proof;
 use atomos_recipe::system::Build;
@@ -73,15 +73,13 @@ const CERTIFICATE: &[u8] = b"-----BEGIN CERTIFICATE-----\na test's\n-----END CER
 fn grounds<'a>(environment: &'a Rootfs, llvm: &'a Rootfs) -> Grounds<'a> {
     Grounds {
         environment,
-        digests: Environment {
-            output: [1; 32],
-            description: [2; 32],
-        },
+        holds: [1; 32],
         clang: [3; 32],
         rust: [4; 32],
         llvm,
         protocol: [5; 32],
         jobs: 16,
+        room: atomos_modulekit::room::Room::mebibytes(64, 1024),
         module_certificate: Some(CertificateFile {
             issued: Issued::Test,
             pem: CERTIFICATE,
@@ -147,6 +145,45 @@ struct Handed {
     jobs: u32,
 }
 
+impl Handed {
+    /// What the stand-in was handed by `realisation`: its releases, its
+    /// crates, each tree laid and where in memory it is.
+    fn of(realisation: &Realisation<'_>) -> Self {
+        Self {
+            release: realisation.release.map(str::to_owned),
+            releases: (realisation.releases.iter())
+                .map(|release| release.file.to_owned())
+                .collect(),
+            bytes: (realisation.releases.iter())
+                .map(|release| (release.file.to_owned(), release.bytes.to_vec()))
+                .collect(),
+            certificate: realisation.certificate,
+            crates: (realisation.crates.iter())
+                .map(|each| format!("{} {} {}", each.name, each.version, each.sha256))
+                .collect(),
+            laid: (realisation.laid.iter())
+                .map(|laid| (laid.path.to_owned(), laid.access))
+                .collect(),
+            root: (realisation.laid.iter())
+                .filter(|laid| laid.path == "/" && laid.access == Access::Over)
+                .map(|laid| laid.tree)
+                .chain([realisation.root])
+                .flat_map(|tree| tree.entries().keys().cloned())
+                .collect(),
+            trees: (realisation.laid.iter()).fold(BTreeMap::new(), |mut trees, laid| {
+                let paths: &mut BTreeSet<String> = trees.entry(laid.path.to_owned()).or_default();
+                paths.extend(laid.tree.entries().keys().cloned());
+                trees
+            }),
+            root_at: std::ptr::from_ref(realisation.root).addr(),
+            laid_at: (realisation.laid.iter())
+                .map(|laid| std::ptr::from_ref(laid.tree).addr())
+                .collect(),
+            jobs: realisation.jobs,
+        }
+    }
+}
+
 /// A stand-in for the sandbox: each plan it was asked to realise, by its
 /// title, what it was handed, and what it makes of each -- a recipe of
 /// `recipes` what it declares, with `salted`'s salt where it names it and
@@ -163,6 +200,12 @@ struct Builder<'a> {
     passes_make: Vec<(&'a str, &'a [u8])>,
     effective: Option<&'a [u8]>,
     debug_linked: bool,
+    /// What every build sees: the machine's description.
+    seen: Description,
+    /// The recipe whose build sees another machine.
+    seeing_otherwise: Option<&'a str>,
+    /// How often the machine was described.
+    described: Mutex<usize>,
     asked: Mutex<Vec<String>>,
     handed: Mutex<BTreeMap<String, Handed>>,
 }
@@ -177,6 +220,9 @@ impl<'a> Builder<'a> {
             passes_make: Vec::new(),
             effective: None,
             debug_linked: false,
+            seen: Description::of(b"uname\tnode\t\"localhost\"\n".to_vec()),
+            seeing_otherwise: None,
+            described: Mutex::new(0),
             asked: Mutex::new(Vec::new()),
             handed: Mutex::new(BTreeMap::new()),
         }
@@ -194,47 +240,32 @@ impl<'a> Builder<'a> {
         clippy::disallowed_methods,
         reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
     )]
-    fn realise(&self, realisation: &Realisation<'_>) -> Result<Realised, sandbox::Error> {
+    fn realise(
+        &self,
+        realisation: &Realisation<'_>,
+    ) -> Result<(Realised, Description), sandbox::Error> {
+        let nothing = || Realised {
+            destination: Rootfs::new(),
+            debug: Rootfs::new(),
+            effective: None,
+            carried: BTreeMap::new(),
+        };
+        if realisation.recipe == line::DESCRIBING {
+            assert!(
+                realisation.plan.steps.is_empty() && realisation.laid.is_empty(),
+                "the machine is described by a plan of nothing, handed nothing"
+            );
+            *self.described.lock().expect("the record") += 1;
+            return Ok((nothing(), self.seen.clone()));
+        }
         self.asked
             .lock()
             .expect("the record")
             .push(realisation.recipe.to_owned());
-        self.handed.lock().expect("the record").insert(
-            realisation.recipe.to_owned(),
-            Handed {
-                release: realisation.release.map(str::to_owned),
-                releases: (realisation.releases.iter())
-                    .map(|release| release.file.to_owned())
-                    .collect(),
-                bytes: (realisation.releases.iter())
-                    .map(|release| (release.file.to_owned(), release.bytes.to_vec()))
-                    .collect(),
-                certificate: realisation.certificate,
-                crates: (realisation.crates.iter())
-                    .map(|each| format!("{} {} {}", each.name, each.version, each.sha256))
-                    .collect(),
-                laid: (realisation.laid.iter())
-                    .map(|laid| (laid.path.to_owned(), laid.access))
-                    .collect(),
-                root: (realisation.laid.iter())
-                    .filter(|laid| laid.path == "/" && laid.access == Access::Over)
-                    .map(|laid| laid.tree)
-                    .chain([realisation.root])
-                    .flat_map(|tree| tree.entries().keys().cloned())
-                    .collect(),
-                trees: (realisation.laid.iter()).fold(BTreeMap::new(), |mut trees, laid| {
-                    let paths: &mut BTreeSet<String> =
-                        trees.entry(laid.path.to_owned()).or_default();
-                    paths.extend(laid.tree.entries().keys().cloned());
-                    trees
-                }),
-                root_at: std::ptr::from_ref(realisation.root).addr(),
-                laid_at: (realisation.laid.iter())
-                    .map(|laid| std::ptr::from_ref(laid.tree).addr())
-                    .collect(),
-                jobs: realisation.jobs,
-            },
-        );
+        self.handed
+            .lock()
+            .expect("the record")
+            .insert(realisation.recipe.to_owned(), Handed::of(realisation));
         assert!(
             self.unwinding != Some(realisation.recipe),
             "{} unwinds",
@@ -292,12 +323,20 @@ impl<'a> Builder<'a> {
                 )
                 .expect("a hard link");
         }
-        Ok(Realised {
-            destination,
-            debug,
-            effective: recipe.and(self.effective).map(<[u8]>::to_vec),
-            carried,
-        })
+        let seen = if self.seeing_otherwise == Some(realisation.recipe) {
+            Description::of(b"uname\tnode\t\"elsewhere\"\n".to_vec())
+        } else {
+            self.seen.clone()
+        };
+        Ok((
+            Realised {
+                destination,
+                debug,
+                effective: recipe.and(self.effective).map(<[u8]>::to_vec),
+                carried,
+            },
+            seen,
+        ))
     }
 }
 
@@ -1280,5 +1319,70 @@ fn a_proof_s_system_refuses_a_path_laid_twice() {
             .iter()
             .any(|title| title.starts_with("the proof of mpfr")),
         "nothing compiled"
+    );
+}
+
+/// Roadmap M24.72, REQ-BUILD-724 (requirement: the description of the
+/// machine a build sees is the sandbox's, read once a run before anything
+/// is keyed, and a part of every key; technique: partition -- one line run
+/// on two machines that the sandbox describes apart, everything else the
+/// same; oracle: the keys: every node's moves with the description, and
+/// the machine is described once a run, by a plan of nothing).
+#[test]
+fn every_key_holds_the_machine_the_sandbox_describes() {
+    let written = written();
+    let mut keyed = Vec::new();
+    for machine in ["localhost", "elsewhere"] {
+        let directory = tempfile::tempdir().expect("a directory");
+        let mut builder = Builder::new(&written.recipes);
+        builder.seen = Description::of(format!("uname\tnode\t\"{machine}\"\n").into_bytes());
+        let built = run_line(&written, &cache(directory.path()), &builder)
+            .unwrap_or_else(|failure| panic!("{}", atomos_error::said(&failure)));
+        assert_eq!(
+            *builder.described.lock().expect("the record"),
+            1,
+            "described once a run"
+        );
+        keyed.push(keys(&built));
+    }
+    let (first, second) = (&keyed[0], &keyed[1]);
+    assert_eq!(first.len(), second.len());
+    for (node, key) in first {
+        assert_ne!(Some(key), second.get(node), "{node}: keyed by the machine");
+    }
+}
+
+/// Roadmap M24.72, REQ-BUILD-724 (requirement: a build that saw another
+/// machine than the one the line's keys name is refused, naming the first
+/// line of what it saw that differs, and nothing is kept under the key;
+/// technique: fault-injection -- one recipe's build sees another machine;
+/// oracle: the failure's recipe and cause, and the store, which keeps
+/// nothing of it).
+#[test]
+fn a_build_that_saw_another_machine_is_refused_naming_the_difference() {
+    let written = written();
+    let directory = tempfile::tempdir().expect("a directory");
+    let mut builder = Builder::new(&written.recipes);
+    builder.seeing_otherwise = Some("zstd");
+    match run_line(&written, &cache(directory.path()), &builder) {
+        Err(Failure::Unmade { item, cause }) => {
+            assert_eq!(item, Item::Recipe("zstd".to_owned()));
+            match *cause {
+                Unmade::Seen { difference } => assert_eq!(
+                    difference,
+                    "uname node \"elsewhere\" where it was uname node \"localhost\""
+                ),
+                other => panic!("{other:?}"),
+            }
+        }
+        other => panic!("{other:?}"),
+    }
+    let again = Builder::new(&written.recipes);
+    let built = run_line(&written, &cache(directory.path()), &again)
+        .unwrap_or_else(|failure| panic!("{}", atomos_error::said(&failure)));
+    assert_eq!(
+        built[&Item::Recipe("zstd".to_owned())].made,
+        Made::Built,
+        "nothing was kept of what saw another machine"
     );
 }

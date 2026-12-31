@@ -1,10 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The same bytes twice (§13): the flagship example built, and built again
-//! from its record (Q-328: a second build uses that list alone), each time
-//! in a cache of its own, is one file byte for byte, and two records that
-//! say the same thing but when and where the second took its release files
-//! from; and the record with one package's SHA-256 changed is refused,
+//! The same bytes twice (§13; the owner's D-20261225-0413-5, "the same
+//! image built twice on the same machine and compared"): the flagship
+//! example built, built again from its record (Q-328: a second build uses
+//! that list alone) and built a third time from its lock list, each time in
+//! a cache of its own -- the first and the third each with a store of
+//! recipe results of its own too, so that every recipe is compiled again,
+//! OpenZFS's module among them -- is one image, compared file by file by
+//! the comparer `release compare` holds two releases to, its first
+//! difference named with the step that wrote it and the key its result is
+//! kept under; and the first two records say the same thing but when and
+//! where the second took its release files from; and the record with one
+//! package's SHA-256 changed is refused,
 //! naming the package, before any step runs. The first is built on a state
 //! of the archive snapshot.debian.org holds already, which its lock list
 //! names: a build from a record takes its state from there, and a test that
@@ -14,13 +21,14 @@ use atomos_testkit::qemu::workspace;
 
 use crate::acceptance::atomos_test::its_steps_are_its_own;
 use crate::acceptance::building::{
-    atomos_build_answered, build_alone, built_alone, built_from_record, flagship_in, signing_keys,
-    the_flagship_is_as_checked_out, the_keys_of,
+    atomos_build_answered, build_alone, built_alone, built_from_record, flagship_in,
+    recipes_of_its_own, recipes_taken_from, signing_keys, the_flagship_is_as_checked_out,
+    the_keys_of,
 };
 use crate::acceptance::desktop::a_desktop_project;
 use crate::acceptance::reproducible::{
     archive_state, every_account_was_made_on_the_archive_s_day, record_of,
-    the_same_build_again_is_its_cache_s, what_was_built, what_was_listed,
+    the_same_build_again_is_its_cache_s, the_same_file_by_file, what_was_built, what_was_listed,
 };
 
 /// The warning a build from the record of a dirty atomos raises.
@@ -107,10 +115,12 @@ fn warned_dirty(at: &std::path::Path) -> bool {
 }
 
 /// Verifies: REQ-BUILD-710, REQ-BUILD-709. Technique: scenario -- a build,
-/// a build from its record into a cache of its own, and a build from the
-/// record changed in one package's SHA-256. Oracle: Q-328 -- the same
-/// inputs give the same result, byte for byte; a record changed after it
-/// was written is refused, naming the input.
+/// a build from its record into a cache of its own, a build from its lock
+/// list into a cache and a store of recipe results of its own, and a build
+/// from the record changed in one package's SHA-256. Oracle: Q-328 as
+/// narrowed by D-20261225-0413-5 -- the same inputs give the same result,
+/// file by file and byte for byte; a record changed after it was written
+/// is refused, naming the input.
 #[test]
 fn the_same_configuration_built_twice_is_the_same_image() {
     // §13 as a standing check rather than a measurement: the flagship example,
@@ -127,7 +137,16 @@ fn the_same_configuration_built_twice_is_the_same_image() {
     // the image carries (Q-489). A vault the second build sealed again for
     // nothing would be another image.
     // Each its own version (Q-325): no version is in the image's bytes.
-    // Both from one copy of the project, outside the source tree. The
+    // The first with a store of recipe results of its own, which the
+    // second takes: a build from a record compiles no recipe, as its record
+    // names none of the packages a recipe's build installs, and refuses
+    // them -- a workaround for the defect findings.tsv imagerepeat-r1-7
+    // names (high; dispatch/queue/03-recordrecipes.brief), gone with it,
+    // and roadmap M24.72's waits. The third, from the lock list the
+    // first wrote, with a store of its own: it compiles OpenZFS's module
+    // and the XDP program again (D-20261225-0413-5: "perhaps without the
+    // cache"). None takes what the effect stage's recipes job built.
+    // All from one copy of the project, outside the source tree. The
     // second takes the first's record and nothing else: the archive's state
     // it names from snapshot.debian.org whatever Debian published since, and
     // every package it names, from the downloads every test shares.
@@ -136,6 +155,8 @@ fn the_same_configuration_built_twice_is_the_same_image() {
     let flagship = flagship_in(&first);
     let held = held_by_the_lock_list(flagship.parent().expect("the project's directory"));
     let flagship = flagship.display().to_string();
+    recipes_of_its_own(&first);
+    recipes_taken_from(&second, &first);
     let one = built_alone(&first, &flagship, false);
     assert_eq!(
         archive_state(&record_of(&first)),
@@ -175,9 +196,10 @@ fn the_same_configuration_built_twice_is_the_same_image() {
         (false, dirty)
     );
     assert_eq!(what_was_listed(&first), what_was_listed(&second));
-    // Compared after the records, which say what went into each: a byte of
-    // the UKI says nothing, its first difference is the checksum in its
-    // header, whatever changed below it.
+    // Compared after the records, which say what went into each, and file
+    // by file: a byte of the UKI says nothing, its first difference is the
+    // checksum in its header, whatever changed below it.
+    the_same_file_by_file(&first, &second);
     assert!(
         one == other,
         "a build and the build from its record, recorded alike, differ: {} and {} bytes, \
@@ -187,6 +209,21 @@ fn the_same_configuration_built_twice_is_the_same_image() {
         one.iter().zip(&other).position(|(a, b)| a != b),
         one.iter().zip(&other).rposition(|(a, b)| a != b)
     );
+    // And built a third time, every recipe compiled again: one image.
+    let third = at.directory("third");
+    recipes_of_its_own(&third);
+    the_keys_of(&first, &third);
+    let again = built_alone(&third, &flagship, false);
+    assert_eq!(
+        archive_state(&record_of(&first)),
+        archive_state(&record_of(&third)),
+        "one lock list, one state"
+    );
+    the_same_file_by_file(&first, &third);
+    assert!(
+        one == again,
+        "a build and the build of its lock list with every recipe compiled again differ"
+    );
     every_account_was_made_on_the_archive_s_day(&first);
     a_record_changed_in_one_package_is_refused_naming_it(
         &at.directory("changed"),
@@ -195,7 +232,7 @@ fn the_same_configuration_built_twice_is_the_same_image() {
     );
     the_same_build_again_is_its_cache_s(&first, &flagship, &one);
     the_flagship_is_as_checked_out();
-    each_in_a_cache_of_its_own(&[&first, &second]);
+    each_in_a_cache_of_its_own(&[&first, &second, &third]);
 }
 
 /// Each build of `built`, compared with another, was built into a cache of
@@ -220,9 +257,13 @@ fn the_desktop_built_twice_is_the_same_image() {
     // the linker's -- each a program's output, which records what it read.
     // The desktop holds every one of them, so its image built twice, each
     // time in a cache of its own and from one project and one set of keys,
-    // is one file byte for byte, as the flagship's is.
+    // is one file byte for byte, as the flagship's is -- each with a store of
+    // recipe results of its own too, so that nothing one built is the
+    // other's.
     let at = workspace();
     let (first, second) = (at.directory("first"), at.directory("second"));
+    recipes_of_its_own(&first);
+    recipes_of_its_own(&second);
     let public = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHCqk2kP4xB2tfuL6WwqnMvFtPKy6WkZf0iZ4Jr0lXl3 \
                   desktop@test";
     let (machine, its_copy) = (
@@ -243,6 +284,7 @@ fn the_desktop_built_twice_is_the_same_image() {
         // no step's key, and the first build's own cache answered all 41
         // steps of it (part 1 of QA's look at d13bb87ea43).
         std::fs::remove_dir_all(first.join("cache")).expect("the first build's cache removed");
+        recipes_of_its_own(&first);
         image = build_alone(&first, &machine.display().to_string());
     }
     assert_eq!(
@@ -252,6 +294,7 @@ fn the_desktop_built_twice_is_the_same_image() {
     );
     assert_eq!(what_was_built(&first), what_was_built(&second));
     each_in_a_cache_of_its_own(&[&first, &second]);
+    the_same_file_by_file(&first, &second);
     assert!(
         image == rebuilt,
         "the desktop built twice, recorded alike, differs: {} and {} bytes, first at byte \

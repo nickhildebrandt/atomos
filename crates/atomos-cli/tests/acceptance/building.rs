@@ -1474,6 +1474,32 @@ pub(crate) fn atomos_build(at: &Path, configuration: &str, settings: Option<&Pat
         .timeout(Timeout::Build)
 }
 
+/// A store of recipe results of the build into `at`'s own, made before the
+/// build: the acceptance tests otherwise share one across a run, where the
+/// first build of a pool compiles OpenZFS for every other
+/// ([`shared_with_every_test`]). A build with one compiles every recipe it
+/// asks for itself, as a person's first build does.
+pub(crate) fn recipes_of_its_own(at: &Path) -> PathBuf {
+    let recipes = at.join("cache").join(atomos_cache::places::RECIPES);
+    std::fs::create_dir_all(&recipes).expect("a store of recipe results");
+    recipes
+}
+
+/// The store of recipe results of the build into `other`
+/// ([`recipes_of_its_own`]), the build into `at`'s too, linked before the
+/// build: what one machine holds for two builds of one person's. A build
+/// from a record needs it until it compiles recipes itself (findings.tsv
+/// imagerepeat-r1-7).
+pub(crate) fn recipes_taken_from(at: &Path, other: &Path) {
+    let cache = at.join("cache");
+    std::fs::create_dir_all(&cache).expect("a cache");
+    std::os::unix::fs::symlink(
+        other.join("cache").join(atomos_cache::places::RECIPES),
+        cache.join(atomos_cache::places::RECIPES),
+    )
+    .expect("the other build's recipe results, linked in");
+}
+
 /// A file a test's build downloads from a publisher that signs nothing
 /// ([`atomos_modulekit::download`]), pinned for it as `atomos lock update`
 /// pins one: its name and its pin -- and, where the harness keeps its

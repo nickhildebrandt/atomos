@@ -1199,6 +1199,7 @@ mod tests {
                 module: "packages",
                 summary: "Install packages: vim".to_owned(),
                 key: key.clone(),
+                stored: None,
                 outcome: crate::miss::Outcome::Ran(crate::miss::Miss::Absent),
                 cost: Some(crate::accounting::Cost::default()),
             }],

@@ -2317,7 +2317,7 @@ can test.
 | `atomos-dhcp` | DHCPv4 and the IPv4 address a link learns (decision 0137): one codec of DHCP's messages and the IPv4 and UDP around them, on `atomos-packet`'s headers, shared by the client, atomos-testd's server and the installer's probe; the client as a state machine that decides and does nothing; the option policy and the privacy of each network; conflict detection by the authority over an address; IPv4 link-local; and public suffixes refused as search domains |
 | `atomos-dns` | DNS's wire format, read and written once (decision 0271): names with their compression pointers held to RFC 1035's and RFC 9267's bounds and a host name's text to RFC 1123's, the header, questions and the records atomos reads, the framing of a transaction signature, and a message's two octets of length on a stream the caller hands it, with no socket, clock or state of its own |
 | `atomos-cbor` | CBOR (RFC 8949), read and written once (decision 0322): definite-length items read strictly, within the bounds, tags and floats their caller admits and with no key twice, and written by one writer in RFC 8949's deterministic form or CTAP2's canonical form, with no input or output |
-| `atomos-diff` | The difference of two sequences, once for the workspace (decision 0387): a longest common subsequence by Myers' linear-space algorithm, and two texts' difference in the unified format, with no input or output |
+| `atomos-diff` | The difference of two sequences, once for the workspace (decision 0387): a longest common subsequence by Myers' linear-space algorithm, two texts' difference in the unified format, and the first name where two ordered lists of named values part -- the one comparison of two builds' results --, with no input or output |
 | `atomos-acme` | ACME (RFC 8555) for both ends, protocol only (decision 0385): the objects, the JWS a request is signed in and its verification, a client as an automaton its caller drives over any transport, the server's verification and state transitions over a store its caller keeps, ACME Renewal Information (RFC 9773), device-attest-01's attestation object and External Account Binding |
 | `atomos-ecosystem` | A project's dependencies as its language's ecosystem pins them (decision 0326 point 21): npm's `package-lock.json`, Cargo's `Cargo.lock` and Go's `go.sum` with `go.mod` read within their bounds, each entry a download pinned by its hash -- HTTPS from the registry or a host the project declares, SHA-512 or SHA-256, Go's `h1:` over a module's files -- or a refusal naming the entry and why, and a pinned crate unpacked as Cargo's directory source reads it, with no input or output |
 | `atomos-netlink` | Netlink, framed and read once (decisions 0312 and 0360): a request with its sequence number and flags, and the kernel's answer to it -- its messages in order, its acknowledgement or refusal with the errno and the kernel's words, the end of a dump and whether the kernel changed it meanwhile -- for every family, with no input or output; the route family's links, addresses, routes, rules and neighbours as the kernel says them and its announcements change them, with bridge ports' flags and VLANs, and the machine's on-link networks by one rule; the generic families by the numbers their controller says, ethtool's, nl80211's and WireGuard's messages of them, and nf_tables' tables, sets and elements, read, and written as one transaction committed whole or refused at its change; every socket of a network namespace as the sockets' diagnostics say it; and the connection tracker's requests and its entries as its dump gives them |
@@ -3746,7 +3746,9 @@ inherited from the workspace, each by the crate it is:
   or output (decision 0387) -- so that a fold's merge, which aligns rows
   by it, and a golden file's failure, which is said in its unified format,
   take one algorithm, and the driver still builds while the product does
-  not.
+  not; and so that `release compare`'s two lists of sums and a recipe the
+  engine's variations harness built twice are compared by one comparison
+  of two builds' results.
 - `atomos-acme` depends on `atomos-cryptography`, which makes and checks
   every signature, digest, MAC and base64url of the protocol (decision
   0074); `atomos-cbor`, which reads device-attest-01's attestation object;
@@ -13104,11 +13106,21 @@ step inside "the development machine runs stages 1 and 2", no stage of its
 own: a selection of what stage 2 runs, judged as stage 2 judges, which
 lands nothing ([docs/ci.md](docs/ci.md#the-first-answer)).
 
-`outstanding` names three: the update from the last release with its
-fallback (M9), reproducibility as Q-328 means it (M2), and the TLS audit
-beyond the claims. `main` moves on a release run whose only skips are these
-(Q-322); the list only shrinks, a skip added to it needs the owner's consent,
-and every release names its gaps in its release notes.
+`outstanding` names two: the update from the last release with its
+fallback (M9), and the TLS audit beyond the claims. The third it named,
+reproducibility as Q-328 meant it, is built as the owner narrowed it
+(D-20261225-0413-5, "the same image built twice on the same machine and
+compared ... nothing beyond that"): its driver job `repeated` builds the
+flagship and the desktop again, each build in a cache of its own -- the
+flagship from its record, which takes the first build's recipe results
+(findings.tsv imagerepeat-r1-7: a record names no package a recipe's
+build installs), and from its lock list with every recipe compiled again
+in a store of recipe results of its own, as both of the desktop's are --
+and compares the images file by file by `release compare`'s comparer, a
+difference named with the step that wrote it and its store key. `main`
+moves on a release run whose only skips are these (Q-322); the list only
+shrinks, a skip added to it needs the owner's consent, and every release
+names its gaps in its release notes.
 
 **The driver today.** `cargo xtask ci` names the three stages as its tiers
 -- `commit`, `feature` and `release` -- and runs each of its stages in the

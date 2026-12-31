@@ -249,6 +249,7 @@ mod tests {
                     processor_microseconds: None,
                     memory_peak_bytes: Some(4096),
                 }),
+                stored: None,
             }],
             durations: vec![manifest::Timing {
                 step: "Install packages: vim".to_owned(),

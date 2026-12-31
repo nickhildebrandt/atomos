@@ -231,6 +231,130 @@ pub fn materialise(image: &Rootfs, root: &Path) -> Result<Manifest, io::Error> {
     Ok(manifest)
 }
 
+/// The order a tree is laid in, entry by entry: what a directory of a file
+/// system that lists its entries as they were made -- a file system in
+/// memory, a small directory of ext4's -- says of it to a program that
+/// reads it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
+pub enum Laying {
+    /// Each directory's entries in the order of their names: every build's
+    /// root, read-only trees and carried places (`laid_in_order`).
+    #[default]
+    InOrder,
+    /// Each directory's entries the other way round: the variations
+    /// harness's second build, so that a build that reads a directory's
+    /// order is found by what it made ([`crate::sandbox::Sandbox::repeated`]).
+    Reversed,
+}
+
+/// [`materialise`] with every directory's entries made in `laying`'s
+/// order, so that a directory made here lists them in one order on a file
+/// system that lists them as they were made -- a build that read them in
+/// the order writers raced to would be one that differs from itself. The
+/// order is part of the work split, not a reason to lay one entry after the
+/// other: each directory's entries are made by one worker, the directories
+/// of one depth on every core at once, after those of the depth above,
+/// which made them (a toolchain's 20,000 files, laid one after the other,
+/// took 1.1 s on a build VM; laid so, 0.16 to 0.18 s on another, where
+/// every entry on every core in no one order took 0.15 s). A directory the
+/// tree names no entry for is made first, in the order of its first entry;
+/// the hard links last, in order, once what they name is there. Every mode
+/// given ([`give_modes`]); no owner, which the builder alone owns here.
+///
+/// # Errors
+///
+/// [`io::Error`], from a path that could not be written, naming it.
+pub(super) fn laid_in_order(image: &Rootfs, root: &Path, laying: Laying) -> Result<(), io::Error> {
+    let manifest = made_in_order(image, root, laying)?;
+    give_modes(root, &manifest)
+}
+
+/// [`laid_in_order`]'s every entry made, its modes not yet given: what
+/// they are given by, once every tree laid at one place is there, so that
+/// a directory one tree keeps read-only refuses nothing another lays in it.
+///
+/// # Errors
+///
+/// [`io::Error`], from a path that could not be written, naming it.
+pub(super) fn made_in_order(
+    image: &Rootfs,
+    root: &Path,
+    laying: Laying,
+) -> Result<Manifest, io::Error> {
+    fs::create_dir_all(root)?;
+    fs::set_permissions(root, fs::Permissions::from_mode(0o755))?;
+    let mut manifest = Manifest::default();
+    let mut links: Vec<(&String, &String)> = Vec::new();
+    let mut by_depth: Vec<BTreeMap<&str, Vec<(&String, &Entry)>>> = Vec::new();
+    for (path, entry) in in_laying_order(image, laying) {
+        manifest.entries.push(belongs(path, entry));
+        let parent = path.rsplit_once('/').map_or("", |(parent, _)| parent);
+        if !parent.is_empty() && !image.entries().contains_key(parent) {
+            fs::create_dir_all(root.join(parent)).map_err(at(path))?;
+        }
+        if let Content::HardLink(to) = &entry.content {
+            links.push((path, to));
+            continue;
+        }
+        let depth = path.split('/').count();
+        if by_depth.len() < depth {
+            by_depth.resize_with(depth, BTreeMap::new);
+        }
+        if let Some(directories) = by_depth.get_mut(depth - 1) {
+            directories.entry(parent).or_default().push((path, entry));
+        }
+    }
+    for directories in &by_depth {
+        let each: Vec<&Vec<(&String, &Entry)>> = directories.values().collect();
+        on_every_core(&each, |entries| laid_one_after_the_other(root, entries))
+            .into_iter()
+            .collect::<Result<(), io::Error>>()?;
+    }
+    for (path, to) in links {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "a build tree's hard links laid as data, as the layer records them (§5d rule 52)"
+        )]
+        fs::hard_link(root.join(to), root.join(path)).map_err(at(path))?;
+    }
+    Ok(manifest)
+}
+
+/// The `entries` of one directory under `root`, made one after the other
+/// in their order: a hard link is never among them.
+fn laid_one_after_the_other(root: &Path, entries: &[(&String, &Entry)]) -> Result<(), io::Error> {
+    for (path, entry) in entries {
+        let target = root.join(path);
+        match &entry.content {
+            Content::Directory => fs::create_dir_all(&target),
+            Content::File(contents) => fs::write(&target, contents),
+            Content::Symlink(to) => std::os::unix::fs::symlink(to, &target),
+            Content::HardLink(_) => Ok(()),
+        }
+        .map_err(at(path))?;
+    }
+    Ok(())
+}
+
+/// The entries of `image` in `laying`'s order: by the paths' parts, not
+/// their bytes, so that each directory's entries come in the order of
+/// their names, or the other way round -- by bytes `b-x` lies between `b`
+/// and `b/c`, and reversed, `b` would still be made before `b-x`, as the
+/// parent of `b/c`.
+fn in_laying_order(image: &Rootfs, laying: Laying) -> Vec<(&String, &Entry)> {
+    let mut entries: Vec<(&String, &Entry)> = image.entries().iter().collect();
+    entries.sort_by(|(one, _), (other, _)| {
+        let order = Path::new(one.as_str())
+            .components()
+            .cmp(Path::new(other.as_str()).components());
+        match laying {
+            Laying::InOrder => order,
+            Laying::Reversed => order.reverse(),
+        }
+    });
+    entries
+}
+
 /// What only the inside of the sandbox can put on a path of the image.
 pub(super) fn belongs(path: &str, entry: &Entry) -> Belongs {
     Belongs {
@@ -833,9 +957,161 @@ fn acl_dropped(attribute: &str, relative: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::{
-        acl_dropped, at_shipped_times, attributes, capability_dropped, carried, held, not_carried,
-        read_entry, set_id_dropped,
+        acl_dropped, at_shipped_times, attributes, capability_dropped, carried, held,
+        in_laying_order, not_carried, read_entry, set_id_dropped,
     };
+
+    /// What laying a tree the size of a toolchain costs, on every core
+    /// ([`super::materialise`], its directories' entries in the order its
+    /// writers race to) and in one fixed order ([`super::laid_in_order`]):
+    /// 2,000 directories of ten files of 48 KiB each, some 940 MiB, laid
+    /// into the test's own directory under `TMPDIR`. What decides whether a
+    /// handed tree may be laid in one order one entry after the other, or
+    /// needs the order made part of the work split (the coordinator's
+    /// ruling on imagerepeat's review, 2026-12-29: above one second).
+    #[test]
+    #[ignore = "a measurement: run it with --ignored when what laying a handed tree in one \
+                order costs is in question"]
+    fn a_toolchain_sized_tree_laid_on_every_core_and_in_one_order() {
+        use atomos_modulekit::rootfs::{Entry, Rootfs};
+        let mut image = Rootfs::new();
+        for top in 0..200 {
+            image
+                .put(&format!("/d{top}"), Entry::directory(0o755))
+                .expect("put");
+            for below in 0..10 {
+                let directory = format!("/d{top}/e{below}");
+                image.put(&directory, Entry::directory(0o755)).expect("put");
+                for file in 0..10 {
+                    image
+                        .put(
+                            &format!("{directory}/f{file}"),
+                            Entry::file(vec![7u8; 48 * 1024], 0o644),
+                        )
+                        .expect("put");
+                }
+            }
+        }
+        let scratch = tempfile::Builder::new()
+            .prefix("atomos-laid-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let started = std::time::Instant::now();
+        let every_core = scratch.path().join("every-core");
+        let manifest = super::materialise(&image, &every_core).expect("laid");
+        super::give_modes(&every_core, &manifest).expect("modes");
+        let on_every_core = started.elapsed();
+        let started = std::time::Instant::now();
+        super::laid_in_order(
+            &image,
+            &scratch.path().join("in-order"),
+            super::Laying::InOrder,
+        )
+        .expect("laid");
+        let in_one_order = started.elapsed();
+        eprintln!(
+            "20,000 files, 2,200 directories, under {}: on every core {on_every_core:?}, in one \
+             order {in_one_order:?}",
+            scratch.path().display()
+        );
+    }
+
+    /// Verifies: REQ-BUILD-725. Technique: equivalence partitions of what
+    /// a tree holds -- directories three deep, files, a link and a second
+    /// name of a file -- laid in
+    /// either order. Oracle: `laid_in_order`'s documentation: the order is
+    /// how the tree is made, never what it holds; every entry is there,
+    /// with its content and its mode, whichever worker made it.
+    #[test]
+    fn a_tree_laid_by_directories_on_every_core_holds_every_entry_in_either_order() {
+        use atomos_modulekit::rootfs::{Content, Entry, Rootfs};
+        let mut image = Rootfs::new();
+        for directory in ["/usr", "/usr/lib", "/usr/lib/deep", "/etc"] {
+            image.put(directory, Entry::directory(0o755)).expect("put");
+        }
+        for (path, contents) in [
+            ("/usr/lib/deep/one", "1"),
+            ("/usr/lib/two", "2"),
+            ("/etc/three", "3"),
+            ("/etc/four", "4"),
+        ] {
+            image
+                .write(path, contents.as_bytes(), 0o640)
+                .expect("write");
+        }
+        image
+            .put("/usr/lib/link", Entry::symlink("two"))
+            .expect("put");
+        let mut second = Entry::file(Vec::new(), 0o640);
+        second.content = Content::HardLink("usr/lib/two".to_owned());
+        image.put("/usr/lib/again", second).expect("put");
+        let scratch = tempfile::Builder::new()
+            .prefix("atomos-in-order-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let laid = |laying, name: &str| -> Vec<(String, Content, u32)> {
+            let at = scratch.path().join(name);
+            super::laid_in_order(&image, &at, laying).expect("laid");
+            let read = super::read_output(&at).expect("read back");
+            read.entries()
+                .iter()
+                .map(|(path, entry)| (path.clone(), entry.content.clone(), entry.mode))
+                .collect()
+        };
+        let in_order = laid(super::Laying::InOrder, "in-order");
+        assert_eq!(in_order, laid(super::Laying::Reversed, "reversed"));
+        let paths: Vec<&str> = in_order.iter().map(|(path, ..)| path.as_str()).collect();
+        assert_eq!(
+            paths,
+            [
+                "etc",
+                "etc/four",
+                "etc/three",
+                "usr",
+                "usr/lib",
+                "usr/lib/again",
+                "usr/lib/deep",
+                "usr/lib/deep/one",
+                "usr/lib/link",
+                "usr/lib/two",
+            ]
+        );
+        assert!(
+            in_order
+                .iter()
+                .any(|(path, content, mode)| path == "etc/three"
+                    && *content == Content::File(b"3".to_vec())
+                    && *mode == 0o640)
+        );
+    }
+
+    /// Verifies: REQ-BUILD-725. Technique: boundary -- a name that sorts
+    /// between a directory and its entries by bytes (`b-x` between `b` and
+    /// `b/c`). Oracle: `Laying`'s documentation: each directory's entries
+    /// in the order of their names, or reversed, whatever lies below them.
+    #[test]
+    fn each_directory_s_entries_are_laid_in_their_order_or_reversed() {
+        use atomos_modulekit::rootfs::{Entry, Rootfs};
+        let mut image = Rootfs::new();
+        for (path, entry) in [
+            ("/b", Entry::directory(0o755)),
+            ("/b/c", Entry::file("c", 0o644)),
+            ("/b-x", Entry::file("x", 0o644)),
+            ("/a", Entry::file("a", 0o644)),
+        ] {
+            image.put(path, entry).expect("put");
+        }
+        let laid = |laying| -> Vec<&str> {
+            in_laying_order(&image, laying)
+                .into_iter()
+                .map(|(path, _)| path.as_str())
+                .collect()
+        };
+        assert_eq!(laid(super::Laying::InOrder), ["a", "b", "b/c", "b-x"]);
+        // Reversed, the root's entries are made `b-x`, then `b` (with
+        // `b/c`, its parent first), then `a`: the other way round.
+        assert_eq!(laid(super::Laying::Reversed), ["b-x", "b/c", "b", "a"]);
+    }
 
     /// Verifies: a tree that cannot be read for the times it ships with is
     /// refused naming the path. Technique: error guessing, the tree gone.

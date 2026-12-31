@@ -8,7 +8,9 @@
 //! beside it, in `target/debug`, where the effect stage builds nothing
 //! (2026-12-17).
 //!
-//! And the package's maintainer is the project, at its one address.
+//! And the package's maintainer is the project, at its one address; and
+//! the images the release tier's outstanding stage builds twice, which it
+//! runs by their names, are tests of the program `qemu` that run.
 
 #[expect(
     dead_code,
@@ -22,6 +24,9 @@ use std::path::Path;
 /// The script whose `release_set` reads the set a release builds and whose
 /// `release_lay` lays the lists a release lays beside its programs.
 const FLAGS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../ci/release-flags.sh");
+/// The script whose stages the CI's driver plans: the release tier's
+/// tests it names, `REPEATED_TESTS` among them.
+const LEGACY: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../ci/legacy.sh");
 /// The release set, as the CI's driver writes it, from a checkout's root.
 const SET_FILE: &str = "crates/atomos-epoch/data/release-set.tsv";
 /// The lock, which pins the SHA-256 of every crate a program is built from.
@@ -904,4 +909,43 @@ fn the_acceptance_tests_run_atomos_alone_and_never_the_one_beside_the_debug_prog
         })
         .collect();
     assert_eq!(named, ["acceptance/manual.rs"]);
+}
+
+/// Verifies: REQ-CI-337. Technique: consistency check of the names the
+/// release tier's outstanding stage runs the images built twice by
+/// (ci/legacy.sh's `REPEATED_TESTS`, to which atomos-ci's plan holds its
+/// job `repeated`) against the tests themselves. Oracle: libtest runs
+/// nothing of a name it does not list, and an ignored test not at all,
+/// and still passes: each name is a test of this crate's program `qemu`,
+/// by its module's file, and none is ignored.
+#[test]
+fn the_images_built_twice_are_tests_the_release_tier_runs_by_name() {
+    let script = std::fs::read_to_string(LEGACY)
+        .unwrap_or_else(|error| panic!("{LEGACY}: {}", atomos_error::said(&error)));
+    let names: Vec<&str> = script
+        .split_once("REPEATED_TESTS=(")
+        .and_then(|(_, rest)| rest.split_once(')'))
+        .map(|(names, _)| names.split_whitespace().collect())
+        .expect("ci/legacy.sh names REPEATED_TESTS");
+    assert!(!names.is_empty(), "REPEATED_TESTS names no test");
+    for test in names {
+        let (module, name) = test.split_once("::").expect("a module and a name");
+        let file = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/qemu")
+            .join(format!("{module}.rs"));
+        let source = std::fs::read_to_string(&file)
+            .unwrap_or_else(|error| panic!("{}: {}", file.display(), atomos_error::said(&error)));
+        let Some((head, _)) = source.split_once(&format!("fn {name}() {{")) else {
+            panic!("{} has no test {name}", file.display());
+        };
+        let attributes = head.rsplit_once("\n}").map_or(head, |(_, after)| after);
+        assert!(
+            attributes.contains("#[test]"),
+            "{test} is a test: {attributes}"
+        );
+        assert!(
+            !attributes.contains("#[ignore"),
+            "{test} is not ignored: {attributes}"
+        );
+    }
 }

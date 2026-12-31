@@ -1,8 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The difference of two sequences, once for the workspace: the pairs of
-//! places a longest common subsequence matches ([`matched`]), and two
-//! texts' difference written in the unified format ([`unified`]).
+//! places a longest common subsequence matches ([`matched`]), two texts'
+//! difference written in the unified format ([`unified`]), and the first
+//! name where two lists of named values, each in the order of its names,
+//! part ([`first_unlike`]) -- the one comparison of two builds' results:
+//! `release compare`'s lists of sums, a recipe built twice, an image built
+//! twice.
 //!
 //! The merge of a fold aligns three sides' rows by the first; a test that
 //! holds an output to its golden file shows the two as `diff -u` shows
@@ -28,7 +32,9 @@
 #![forbid(unsafe_code)]
 
 mod matched;
+mod ordered;
 mod unified;
 
 pub use matched::matched;
+pub use ordered::{Side, Unlike, first_unlike};
 pub use unified::{Labels, unified};

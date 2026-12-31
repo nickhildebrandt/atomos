@@ -446,12 +446,23 @@ fn over() -> Vec<(OsString, OsString)> {
 /// build sees, beside the tree: read by the build once the run has ended.
 pub(super) const DESCRIPTION: &str = "description";
 
-/// The machine's files laid for the programs' process of a recipe: a file
-/// system in memory of its own at the recipe's place for them, and every
-/// file of [`files`] bound from it over its place in `merged`, the root to
-/// be -- before the root is changed, while the place is still in sight.
-pub(super) fn the_machine_laid(work: &Path, merged: &Path) -> Result<(), Error> {
-    let machine = work.join(super::recipe::PLACE).join(super::recipe::MACHINE);
+/// Where the files of the machine a build sees are laid, in the place a
+/// recipe's or a plan's build is laid: a file system in memory of the
+/// programs' process's own, bound from ([`lay_files`]).
+pub(super) const MACHINE: &str = "machine";
+
+/// The files the sandbox binds over a build's root's own: the one
+/// account's databases ([`files`]), made in it, where missing, before it
+/// becomes read-only.
+pub(super) const BOUND_OVER: [&str; 2] = ["etc/passwd", "etc/group"];
+
+/// The machine's files laid for the programs' process of a recipe's build
+/// -- a recipe's, or a plan's, laid in `place` --: a file system in memory
+/// of its own at [`MACHINE`] in it, and every file of [`files`] bound from
+/// it over its place in `merged`, the root to be -- before the root is
+/// changed, while the place is still in sight.
+pub(super) fn the_machine_laid(place: &Path, merged: &Path) -> Result<(), Error> {
+    let machine = place.join(MACHINE);
     atomos_syscall::mount::mount(
         "tmpfs",
         &machine,
@@ -477,9 +488,14 @@ pub(super) fn name_the_machine() -> Result<(), Error> {
 /// The description of what a program this process starts now sees,
 /// written to `file`: the variables the sandbox gives it over the build's
 /// own and those it gives where the build names none -- the build's own
-/// are the recipe's, which its key holds --, and the filter it runs under,
-/// `answered` handed to the listener.
-pub(super) fn described(mut file: std::fs::File, answered: &[SystemCall]) -> Result<(), Error> {
+/// are the recipe's, which its key holds --, the filter it runs under,
+/// `answered` handed to the listener, and the machine but the places that
+/// hold what the build is handed, `apart` ([`super::description::mounts`]).
+pub(super) fn described(
+    mut file: std::fs::File,
+    answered: &[SystemCall],
+    apart: &[String],
+) -> Result<(), Error> {
     use std::io::Write as _;
     let under: Vec<(OsString, OsString)> = DEFAULTS
         .iter()
@@ -488,6 +504,7 @@ pub(super) fn described(mut file: std::fs::File, answered: &[SystemCall]) -> Res
     let record = super::description::describe(
         (&over(), &under),
         &atomos_confinement::program::filter(answered),
+        apart,
     );
     file.write_all(&record)
         .or_unavailable("the description of what a build sees could not be written")

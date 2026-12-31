@@ -13,7 +13,7 @@ use atomos_recipe::plan::{Plan, Step};
 use atomos_recipe::system::Configuration;
 use atomos_recipe::value::{Sha256, Word};
 
-use super::{directories, sandbox_in, with_a_shell};
+use super::{ROOM, directories, sandbox_in, with_a_shell};
 
 /// A gzip-compressed tar of `members` below the one top directory `top`,
 /// each a path and its bytes.
@@ -40,12 +40,12 @@ fn archived(top: &str, members: &[(&str, &[u8])]) -> Vec<u8> {
     gzip.finish().expect("the gzip stream")
 }
 
-fn words(words: &[&str]) -> Vec<String> {
+pub(super) fn words(words: &[&str]) -> Vec<String> {
     words.iter().map(|word| (*word).to_owned()).collect()
 }
 
 /// A plan of `steps` and no variables.
-fn plan(steps: Vec<Step>) -> Plan {
+pub(super) fn plan(steps: Vec<Step>) -> Plan {
     Plan {
         environment: Vec::new(),
         steps,
@@ -148,35 +148,39 @@ fn realised_pinned(work: &Path, plan: &Plan, pinned: &str) -> Result<Realised, s
             access: Access::Over,
         },
     ];
-    sandbox_in(work).realise(&Realisation {
-        recipe: "hello",
-        root: &root,
-        plan,
-        release: Some("hello-1.0.tar.gz"),
-        releases: &[
-            Release {
-                file: "hello-1.0.tar.gz",
-                bytes: &release,
-            },
-            Release {
-                file: &configured,
-                bytes: CONFIGURATION,
-            },
-            Release {
-                file: &certified,
-                bytes: CERTIFICATE,
-            },
-        ],
-        certificate: Some(certificate),
-        crates: &[Crate {
-            name: "itoa",
-            version: "1.0.15",
-            sha256: pinned.to_owned(),
-            bytes: &itoa,
-        }],
-        laid: &laid,
-        jobs: 2,
-    })
+    sandbox_in(work)
+        .realise(&Realisation {
+            recipe: "hello",
+            root: &root,
+            plan,
+            release: Some("hello-1.0.tar.gz"),
+            releases: &[
+                Release {
+                    file: "hello-1.0.tar.gz",
+                    bytes: &release,
+                },
+                Release {
+                    file: &configured,
+                    bytes: CONFIGURATION,
+                },
+                Release {
+                    file: &certified,
+                    bytes: CERTIFICATE,
+                },
+            ],
+            certificate: Some(certificate),
+            crates: &[Crate {
+                name: "itoa",
+                version: "1.0.15",
+                sha256: pinned.to_owned(),
+                bytes: &itoa,
+            }],
+            laid: &laid,
+            jobs: 2,
+            room: ROOM,
+            laying: sandbox::Laying::InOrder,
+        })
+        .map(|(realised, _)| realised)
 }
 
 /// Roadmap M24.4, the one executor (requirement: a plan's steps are taken
@@ -374,13 +378,21 @@ pub(super) fn a_failed_step_ends_the_plan(work: &Path) {
                 lines: words(&["not taken"]),
             },
         ]);
+        // Refused, and said with what its programs held of their room by
+        // then, as a recipe's failed build is.
         match realised(work, &plan) {
-            Err(sandbox::Error::Refused { program, status }) => {
-                assert_eq!(program, "the plan", "{case}");
-                assert!(
-                    status.contains("step 2 of the plan failed") && status.contains(cause),
-                    "{case}: {status}"
-                );
+            Err(sandbox::Error::Held { failed, said }) => {
+                match *failed {
+                    sandbox::Error::Refused { program, status } => {
+                        assert_eq!(program, "the plan", "{case}");
+                        assert!(
+                            status.contains("step 2 of the plan failed") && status.contains(cause),
+                            "{case}: {status}"
+                        );
+                    }
+                    other => panic!("{case}: {other:?}"),
+                }
+                assert!(said.contains("their run may hold"), "{case}: {said}");
             }
             other => panic!("{case}: {other:?}"),
         }
@@ -416,6 +428,8 @@ pub(super) fn two_releases_of_one_name_are_refused(work: &Path) {
             crates: &[],
             laid: &[],
             jobs: 1,
+            room: ROOM,
+            laying: sandbox::Laying::InOrder,
         })
         .expect_err("two releases of one name");
     let said = atomos_error::said(&refused);
@@ -447,13 +461,17 @@ pub(super) fn a_laid_crate_is_read_only_and_only_the_one_pinned(work: &Path) {
             directory: "/build".to_owned(),
             command: words(&["busybox", "sh", "-c", script]),
         }]);
+        // Refused, said with what its programs held of their room by then.
         match realised(work, &plan) {
-            Err(sandbox::Error::Refused { status, .. }) => {
-                assert!(
-                    status.contains("step 1 of the plan failed"),
-                    "{script}: {status}"
-                );
-            }
+            Err(sandbox::Error::Held { failed, .. }) => match *failed {
+                sandbox::Error::Refused { status, .. } => {
+                    assert!(
+                        status.contains("step 1 of the plan failed"),
+                        "{script}: {status}"
+                    );
+                }
+                other => panic!("{script}: {other:?}"),
+            },
             other => panic!("{script}: {other:?}"),
         }
         assert!(directories(work).is_empty(), "{script}: nothing is left");

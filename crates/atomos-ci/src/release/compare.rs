@@ -10,7 +10,10 @@
 //! it compares two directories of a list and a statement each, and no CI
 //! build writes those (decision 0115, §6) -- until one does, the
 //! repeatability test that runs is `ci/package-check.sh`'s second package
-//! of the same commit on the same machine.
+//! of the same commit on the same machine. The comparison itself is the
+//! workspace's one of two builds' results ([`atomos_diff::first_unlike`]):
+//! a recipe built twice by the variations harness and an image built twice
+//! are compared by it as these lists are.
 //!
 //! The comparison is the one way to an [`Agreed`] list: its constructor is
 //! private to this module. Where they differ, the refusal names the first
@@ -104,41 +107,32 @@ pub fn compare(first: &[u8], second: &[u8]) -> Result<Agreed, Disagreement> {
 }
 
 /// The first artefact, in the order of the names, in which two ordered
-/// lists differ; none where they are the same.
+/// lists differ; none where they are the same -- by the one comparison of
+/// two builds' results ([`atomos_diff::first_unlike`]), which a recipe
+/// built twice and an image built twice are compared by too.
 fn first_difference(first: &[Entry], second: &[Entry]) -> Option<Disagreement> {
-    let (mut left, mut right) = (first.iter().peekable(), second.iter().peekable());
-    loop {
-        match (left.peek(), right.peek()) {
-            (None, None) => return None,
-            (Some(one), None) => return Some(alone(one, Side::First)),
-            (None, Some(other)) => return Some(alone(other, Side::Second)),
-            (Some(one), Some(other)) if one.name < other.name => {
-                return Some(alone(one, Side::First));
-            }
-            (Some(one), Some(other)) if other.name < one.name => {
-                return Some(alone(other, Side::Second));
-            }
-            (Some(one), Some(other)) if one.digest != other.digest => {
-                return Some(Disagreement::Differs {
-                    name: one.name.clone(),
-                    first: one.digest.clone(),
-                    second: other.digest.clone(),
-                });
-            }
-            (Some(_), Some(_)) => {
-                left.next();
-                right.next();
-            }
-        }
-    }
-}
-
-/// `entry`, made by `side` alone.
-fn alone(entry: &Entry, side: Side) -> Disagreement {
-    Disagreement::Alone {
-        name: entry.name.clone(),
-        side,
-    }
+    let unlike = atomos_diff::first_unlike(
+        first.iter().map(|entry| (&entry.name, &entry.digest)),
+        second.iter().map(|entry| (&entry.name, &entry.digest)),
+    )?;
+    Some(match unlike {
+        atomos_diff::Unlike::Differs {
+            name,
+            first,
+            second,
+        } => Disagreement::Differs {
+            name: name.clone(),
+            first: first.clone(),
+            second: second.clone(),
+        },
+        atomos_diff::Unlike::Alone { name, side, .. } => Disagreement::Alone {
+            name: name.clone(),
+            side: match side {
+                atomos_diff::Side::First => Side::First,
+                atomos_diff::Side::Second => Side::Second,
+            },
+        },
+    })
 }
 
 #[cfg(test)]

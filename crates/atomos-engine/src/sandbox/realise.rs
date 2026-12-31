@@ -23,6 +23,8 @@
 //!   /destination /debug /effective        writable, empty: read back
 //!   /tools /sysroot   a toolchain pass's, as the pass before left them:
 //!                     writable, read back
+//!   /proc, /dev, /sys, /etc/passwd, /etc/group, and procfs's files that
+//!                     name the kernel: the machine's, as a recipe's
 //! ```
 //!
 //! A tree may be laid *over* another rather than at a place of its own
@@ -33,6 +35,17 @@
 //! the toolchain's root with the recipes it proves laid over it, so that no
 //! copy of the tree beneath is ever made. A path both hold is refused, but
 //! where both hold a directory ([`clash`]).
+//!
+//! Its programs see the machine a recipe's do (roadmap M24.72,
+//! [`super::hermetic`]): the kernel's answers of the sandbox's listener,
+//! its files bound over procfs's, the one account, the fixed environment
+//! over the plan's ([`carried_out`]), and every writable place a directory
+//! of one file system in memory held to the realisation's room
+//! ([`Realisation::room`]) -- the carried places laid into it as they are
+//! mounted, in the order of their names. What the build is handed -- its
+//! releases, crates, inputs, compilers and carried places -- is no part of
+//! the machine's description ([`Ordered::handed`]): the key names each of
+//! them.
 //!
 //! What runs the steps is `atomos-recipe-runner`, inside, once the root is
 //! the programs' own: its programs through the sandbox's one door for a
@@ -45,11 +58,13 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
+use atomos_modulekit::room::Room;
 use atomos_modulekit::rootfs::{Content, Entry, Rootfs};
 use atomos_recipe::plan::{BUILD, CRATES, DESTINATION, EFFECTIVE, Plan, SOURCE, Step};
 use atomos_recipe_runner::{DEBUG, RELEASES};
 
-use super::{Error, MERGED, OrUnavailable as _, RESULT, recipe, tree};
+use super::tree::Laying;
+use super::{Description, Error, MERGED, OrUnavailable as _, RESULT, hermetic, recipe, tree};
 
 /// Where in the sandbox's directory a plan's build is laid.
 pub(super) const PLACE: &str = "realise";
@@ -57,18 +72,25 @@ pub(super) const PLACE: &str = "realise";
 /// The build environment on disk, in [`PLACE`].
 const ROOT: &str = "root";
 
-/// Where what is read back lies on disk, in [`PLACE`]: each place a
-/// directory of its own, named by its one component.
+/// Where the places read back are laid on disk, in [`PLACE`]: each place a
+/// directory of its own, named by its one component, a carried one holding
+/// what it carries -- laid into the places' file system in memory as it is
+/// mounted, and read back from there, by the same name below it.
 const KEPT: &str = "kept";
 
 /// Where the trees laid read-only lie on disk, in [`PLACE`], by their
 /// order.
 const LAID: &str = "laid";
 
-/// The writable places nothing is read back from, and the places read back
-/// that every plan has.
-const SCRATCH: [&str; 3] = [SOURCE, BUILD, "/tmp"];
+/// The writable places nothing is read back from, each with its mode, and
+/// the places read back that every plan has.
+const SCRATCH: [(&str, u32); 3] = [(SOURCE, 0o755), (BUILD, 0o755), ("/tmp", 0o1777)];
 const READ_BACK: [&str; 3] = [DESTINATION, DEBUG, EFFECTIVE];
+
+/// Whether `path` is one of the writable places nothing is read back from.
+fn scratch(path: &str) -> bool {
+    SCRATCH.iter().any(|(place, _)| *place == path)
+}
 
 /// A release laid under [`RELEASES`] by its file's name.
 #[derive(Debug, Clone, Copy)]
@@ -150,6 +172,14 @@ pub struct Realisation<'a> {
     pub laid: &'a [Laid<'a>],
     /// How many programs the build may run at once.
     pub jobs: u32,
+    /// The room of the step it is built for (Q-308): what the one file
+    /// system in memory its writable places share holds besides the
+    /// carried places laid into it -- a bound, never a reservation.
+    pub room: Room,
+    /// The order its handed trees and carried places are laid in: in the
+    /// order of their names, but by the variations harness
+    /// ([`super::Sandbox::repeated`]).
+    pub laying: Laying,
 }
 
 /// What a plan built.
@@ -182,6 +212,11 @@ pub(super) struct Ordered {
     pub(super) jobs: u32,
     /// The trees laid read-only, as the first process mounts them.
     pub(super) placed: Vec<Placed>,
+    /// The carried places but those every plan reads back.
+    pub(super) carried: Vec<String>,
+    /// The order the carried places are laid in, in the places' file
+    /// system in memory.
+    pub(super) laying: Laying,
 }
 
 impl Ordered {
@@ -194,7 +229,26 @@ impl Ordered {
             steps: realisation.plan.steps.clone(),
             jobs: realisation.jobs,
             placed: Placed::all(realisation.laid),
+            carried: (realisation.laid.iter())
+                .filter(|each| each.access == Access::Carried && !READ_BACK.contains(&each.path))
+                .map(|each| each.path.to_owned())
+                .collect(),
+            laying: realisation.laying,
         }
+    }
+
+    /// The places of the root that hold what the build is handed -- its
+    /// releases, its crates, each tree laid read-only and each carried
+    /// place but those every plan reads back --, which its key names one by
+    /// one and the description of the machine leaves out
+    /// ([`super::description::mounts`]).
+    pub(super) fn handed(&self) -> Vec<String> {
+        [RELEASES, CRATES]
+            .into_iter()
+            .map(str::to_owned)
+            .chain(self.placed.iter().map(|each| each.path.clone()))
+            .chain(self.carried.iter().cloned())
+            .collect()
     }
 
     /// Carry it out in the programs' own root, every program started
@@ -230,7 +284,7 @@ pub fn clash<'a>(over: &'a Rootfs, under: &Rootfs) -> Option<&'a str> {
 }
 
 /// Lay `first` at `on_disk`, and each tree of `laid` that is laid over
-/// the one at `path` with it -- each refused where it holds a path that
+/// the one at `path` with it, each in `laying`'s order -- each refused where it holds a path that
 /// one or a tree laid over it before holds ([`clash`]) -- every mode
 /// given once all are written, so that a directory one keeps read-only
 /// refuses nothing another lays in it, and the first tree's last: a
@@ -240,8 +294,9 @@ fn laid_with_those_over(
     path: &str,
     first: &Rootfs,
     laid: &[Laid<'_>],
+    laying: Laying,
 ) -> Result<(), std::io::Error> {
-    let mut manifests = vec![tree::materialise(first, on_disk)?];
+    let mut manifests = vec![tree::made_in_order(first, on_disk, laying)?];
     let mut under = vec![first];
     for each in (laid.iter()).filter(|each| each.access == Access::Over && each.path == path) {
         if let Some(twice) = under.iter().find_map(|tree| clash(each.tree, tree)) {
@@ -250,7 +305,7 @@ fn laid_with_those_over(
                 format!("/{twice} is laid twice at {path}: a tree laid over another holds it too"),
             ));
         }
-        manifests.push(tree::materialise(each.tree, on_disk)?);
+        manifests.push(tree::made_in_order(each.tree, on_disk, laying)?);
         under.push(each.tree);
     }
     manifests
@@ -277,9 +332,12 @@ fn read_back<'a>(laid: &'a [Laid<'a>]) -> impl Iterator<Item = &'a str> {
 
 /// Lay `realisation` down in `place`, as the builder: the environment as
 /// the root, every mode as it says, and the trees laid over it; the
-/// releases; each tree laid, and those laid over it; each
-/// place to mount on made in the root; the writable places empty, but a
-/// carried one, which holds what it carries.
+/// releases; each tree laid, and those laid over it, in the realisation's
+/// order; each place to mount on made in the root, and the files the
+/// machine's are bound over; each place read back a directory, a carried
+/// one holding what it carries; and the room the places' file system is
+/// held to: the realisation's, and what the carried places take of it
+/// besides.
 ///
 /// # Errors
 ///
@@ -288,8 +346,17 @@ fn read_back<'a>(laid: &'a [Laid<'a>]) -> impl Iterator<Item = &'a str> {
 /// be handed; a tree laid over another that holds a path the other holds,
 /// or laid over nothing.
 pub(super) fn laid(place: &Path, realisation: &Realisation<'_>) -> Result<(), std::io::Error> {
+    // Every tree in the realisation's one order, each directory's entries
+    // in it: a plan that lists a directory of its root or of an input reads
+    // them as every build of it does (`tree::laid_in_order`).
     let root = place.join(ROOT);
-    laid_with_those_over(&root, "/", realisation.root, realisation.laid)?;
+    laid_with_those_over(
+        &root,
+        "/",
+        realisation.root,
+        realisation.laid,
+        realisation.laying,
+    )?;
     // The tree a tree laid over a place goes with: the last laid there
     // read-only, the one mounted over any other there, so seen.
     let shown_at = |path: &str| {
@@ -331,18 +398,16 @@ pub(super) fn laid(place: &Path, realisation: &Realisation<'_>) -> Result<(), st
     }
     recipe::mount_point(&root, RELEASES.trim_start_matches('/'))?;
     let crates = place.join(CRATES.trim_start_matches('/'));
-    let manifest = tree::materialise(&unpacked(realisation.crates)?, &crates)?;
-    tree::give_modes(&crates, &manifest)?;
+    tree::laid_in_order(&unpacked(realisation.crates)?, &crates, realisation.laying)?;
     recipe::mount_point(&root, CRATES.trim_start_matches('/'))?;
-    for directory in SCRATCH {
-        std::fs::create_dir(place.join(directory.trim_start_matches('/')))?;
+    for (directory, _) in SCRATCH {
         recipe::mount_point(&root, directory.trim_start_matches('/'))?;
     }
     let kept = place.join(KEPT);
     std::fs::create_dir(&kept)?;
     for path in read_back(realisation.laid) {
-        let name = component(path)
-            .filter(|name| !SCRATCH.contains(&path) && path != RELEASES && !name.is_empty());
+        let name =
+            component(path).filter(|name| !scratch(path) && path != RELEASES && !name.is_empty());
         let Some(name) = name else {
             return Err(std::io::Error::new(
                 std::io::ErrorKind::InvalidInput,
@@ -353,10 +418,7 @@ pub(super) fn laid(place: &Path, realisation: &Realisation<'_>) -> Result<(), st
         let carried = (realisation.laid.iter())
             .find(|each| each.access == Access::Carried && each.path == path);
         match carried {
-            Some(carried) => {
-                let manifest = tree::materialise(carried.tree, &on_disk)?;
-                tree::give_modes(&on_disk, &manifest)?;
-            }
+            Some(carried) => tree::laid_in_order(carried.tree, &on_disk, realisation.laying)?,
             None => std::fs::create_dir(&on_disk)?,
         }
         recipe::mount_point(&root, name)?;
@@ -378,13 +440,39 @@ pub(super) fn laid(place: &Path, realisation: &Realisation<'_>) -> Result<(), st
             each.path,
             each.tree,
             over,
+            realisation.laying,
         )?;
         recipe::mount_point(&root, each.path.trim_start_matches('/'))?;
     }
     for inside in recipe::MOUNTED {
         recipe::mount_point(&root, inside)?;
     }
+    the_machine_s_places(place, &root, realisation)?;
     std::fs::create_dir(place.join(MERGED))
+}
+
+/// What of `place` the machine a build sees takes, as [`laid`] makes it:
+/// in `root` the files the machine's are bound over; the machine's own
+/// directory; where the places' file system in memory is mounted; and the
+/// room it is held to, [`held_to`].
+///
+/// # Errors
+///
+/// What could not be written.
+fn the_machine_s_places(
+    place: &Path,
+    root: &Path,
+    realisation: &Realisation<'_>,
+) -> Result<(), std::io::Error> {
+    for inside in hermetic::BOUND_OVER {
+        recipe::file_to_mount_on(root, inside)?;
+    }
+    std::fs::create_dir(place.join(hermetic::MACHINE))?;
+    std::fs::create_dir(place.join(recipe::WRITTEN))?;
+    std::fs::write(
+        place.join(recipe::ROOM),
+        super::room::written(held_to(realisation)),
+    )
 }
 
 /// The crates of a build, `crates`, unpacked as cargo's directory source
@@ -432,15 +520,45 @@ pub(crate) fn crates_tree(
     Ok(tree)
 }
 
+/// The room a realisation's places are held to: its own, grown by what
+/// its carried places take of the file system in memory they are laid
+/// into, as a recipe's room grows by its sources -- what the machine must
+/// have free before anything is laid (REQ-BUILD-723), what the places' file
+/// system is mounted with, and what a failed run is said against.
+fn held_to(realisation: &Realisation<'_>) -> Room {
+    let carried = (realisation.laid.iter())
+        .filter(|each| each.access == Access::Carried)
+        .flat_map(|each| sizes(each.tree));
+    super::room::with_sources(realisation.room, carried)
+}
+
+/// What each entry of `tree` takes of a file system in memory, as
+/// [`super::room::with_sources`] counts a source: a file its bytes, every
+/// other entry none, and each one file.
+fn sizes(tree: &Rootfs) -> impl Iterator<Item = u64> + '_ {
+    tree.entries().values().map(|entry| match &entry.content {
+        Content::File(bytes) => bytes.len() as u64,
+        Content::Directory | Content::Symlink(_) | Content::HardLink(_) => 0,
+    })
+}
+
 /// The first process of a plan's sandbox: the places mounted, the programs'
 /// process started, and what the plan made read back and handed back.
-pub(super) fn first_process(work: &Path, commands: &[u8], laid: &[Placed]) -> Result<(), Error> {
+pub(super) fn first_process(work: &Path, commands: &[u8], order: &Ordered) -> Result<(), Error> {
     let _previous_mask =
         atomos_syscall::process::umask(atomos_syscall::fs::Mode::from_raw_mode(0o022));
     let place = work.join(PLACE);
     let result = std::fs::File::create(work.join(RESULT)).map_err(io_at(work))?;
-    let merged = mount(&place, laid)?;
+    let (merged, own) = mount(&place, order)?;
     let ran = super::run_the_programs(work, commands);
+    // What the programs wrote of their room, said back whichever way they
+    // ended, as a recipe's is: their PID namespace is gone, so nothing
+    // writes to it any more.
+    let written = place.join(recipe::WRITTEN);
+    let _ = atomos_syscall::fs::statvfs(&written).map(|counted| {
+        let held = super::room::Held::of(&counted, own);
+        std::fs::write(work.join(super::HELD), held.encode())
+    });
     // An instrumented build's record of what the programs' process ran --
     // this plan's steps, the runner's code among them -- copied out whether
     // they succeeded or not, as a recipe's sandbox does.
@@ -452,11 +570,11 @@ pub(super) fn first_process(work: &Path, commands: &[u8], laid: &[Placed]) -> Re
     #[cfg(not(coverage))]
     let _ = merged;
     ran?;
-    handed_back(&place.join(KEPT), &result)
+    handed_back(&written.join(KEPT), &result)
 }
 
-/// What the plan left in `kept` handed back into `result`: read where it
-/// is on disk, never through the root the programs had.
+/// What the plan left in `kept` handed back into `result`: read in this
+/// process's own mounts, never through the root the programs had.
 fn handed_back(kept: &Path, result: &std::fs::File) -> Result<(), Error> {
     let tree = tree::read_output(kept).map_err(io_at(kept))?;
     super::hand_back(result, &tree, &[]).map_err(io_at(kept))
@@ -534,8 +652,13 @@ impl Placed {
 }
 
 /// Every place of `place` mounted in its root, as [`laid`] made them: the
-/// root, where it is mounted.
-fn mount(place: &Path, laid: &[Placed]) -> Result<std::path::PathBuf, Error> {
+/// root, the releases and the crates read-only, the writable places each a directory
+/// of one file system in memory held to the room [`laid`] wrote -- the
+/// places read back below its [`KEPT`], each carried one laid into it in
+/// the order of its names --, the trees laid read-only, and the sandbox's
+/// own `/sys` and `/dev`. Answers where the root is, and what the sandbox
+/// took of the room in laying it.
+fn mount(place: &Path, order: &Ordered) -> Result<(std::path::PathBuf, super::room::Own), Error> {
     use atomos_syscall::mount::MountFlags;
     atomos_syscall::mount::mount_change(
         "/",
@@ -560,14 +683,25 @@ fn mount(place: &Path, laid: &[Placed]) -> Result<std::path::PathBuf, Error> {
         &inside(CRATES),
         flags | MountFlags::RDONLY,
     )?;
-    for directory in SCRATCH {
-        let on_disk = place.join(directory.trim_start_matches('/'));
-        recipe::bound(&on_disk, &inside(directory), flags)?;
+    let written = place.join(recipe::WRITTEN);
+    recipe::in_memory(&written, recipe::room(place)?)?;
+    for (directory, mode) in SCRATCH {
+        let made = written.join(directory.trim_start_matches('/'));
+        std::fs::create_dir(&made).map_err(io_at(&made))?;
+        std::fs::set_permissions(&made, std::os::unix::fs::PermissionsExt::from_mode(mode))
+            .map_err(io_at(&made))?;
+        recipe::bound(&made, &inside(directory), flags)?;
     }
+    let kept = written.join(KEPT);
+    std::fs::create_dir(&kept).map_err(io_at(&kept))?;
     for name in kept_places(&place.join(KEPT))? {
-        recipe::bound(&place.join(KEPT).join(&name), &merged.join(&name), flags)?;
+        let on_disk = place.join(KEPT).join(&name);
+        let carried = tree::read_output(&on_disk).map_err(io_at(&on_disk))?;
+        let made = kept.join(&name);
+        tree::laid_in_order(&carried, &made, order.laying).map_err(io_at(&made))?;
+        recipe::bound(&made, &merged.join(&name), flags)?;
     }
-    for each in laid {
+    for each in &order.placed {
         let mut read_only = flags | MountFlags::RDONLY;
         if !each.executable {
             read_only |= MountFlags::NOEXEC;
@@ -578,12 +712,17 @@ fn mount(place: &Path, laid: &[Placed]) -> Result<std::path::PathBuf, Error> {
             read_only,
         )?;
     }
+    // Laid: what the sandbox itself holds of the room, which the programs'
+    // own is counted without.
+    let own = atomos_syscall::fs::statvfs(&written)
+        .map(|counted| super::room::Own::of(&counted))
+        .or_unavailable("the places a build writes could not be counted")?;
     super::system::a_sys_of_its_own(&merged.join("sys"))?;
     let dev = merged.join("dev");
     super::dev::a_dev_of_its_own(&dev)?;
     #[cfg(coverage)]
     super::coverage::mounted_in(&dev)?;
-    Ok(merged)
+    Ok((merged, own))
 }
 
 /// What came back, `kept`, as the places it holds: each place's tree by its
@@ -635,14 +774,32 @@ impl super::Sandbox {
     /// read back: the destination, the debug information, the effective
     /// switches and the places a toolchain pass carries.
     ///
+    /// Its programs see the machine the sandbox describes, never this one
+    /// (roadmap M24.72), as a recipe's do ([`Self::build`]), and what they
+    /// saw comes back beside what they made: held to what every build of
+    /// the sandbox saw ([`Self::described`]) -- a realisation of an empty
+    /// plan describes the sandbox before anything is built, the
+    /// description a line's keys hold (`crate::line::run`).
+    ///
     /// Nothing of it outlasts the build: the sandbox's warden takes it away,
     /// before and after, and when the build is killed.
     ///
     /// # Errors
     ///
     /// [`Error`]: setting the sandbox up, the tree on the way in or out, or
-    /// [`Error::Refused`] naming the step of the plan that failed and why.
-    pub fn realise(&self, realisation: &Realisation<'_>) -> Result<Realised, Error> {
+    /// [`Error::Refused`] naming the step of the plan that failed and why;
+    /// a run that failed says what its programs held of their room
+    /// ([`Error::Held`]); before anything is laid, a build machine below
+    /// the floor ([`Error::BelowTheFloor`]) and a room more than it has
+    /// free as the build starts ([`Error::Unavailable`]); and a build that
+    /// saw another machine than the sandbox's first ([`Error::Unavailable`]).
+    pub fn realise(&self, realisation: &Realisation<'_>) -> Result<(Realised, Description), Error> {
+        hermetic::kernel_at_the_floor()?;
+        let room = held_to(realisation);
+        super::room::Free::now()
+            .map_err(|unread| super::said(&unread))
+            .and_then(|free| free.holds(room).map_err(|crowded| super::said(&crowded)))
+            .map_err(|why| Error::Unavailable { why })?;
         self.warded()?;
         let _one = self
             .kept
@@ -651,6 +808,7 @@ impl super::Sandbox {
         let place = self.work.join(PLACE);
         let in_work = io_at(&self.work);
         self.take_away(&place)?;
+        let _ = std::fs::remove_file(self.work.join(super::HELD));
         let order = Ordered::of(realisation);
         let read = laid(&place, realisation)
             .map_err(io_at(&place))
@@ -659,15 +817,33 @@ impl super::Sandbox {
                     (super::handoff::Shape::Realise, &in_work),
                     Some(&order),
                     &[],
-                    // A recipe's sandbox: no upper layer, so no room.
-                    (&BTreeMap::new(), None),
+                    (&BTreeMap::new(), Some(room)),
                 )
             });
         let removed = self.take_away(&place);
         let (gone, left) = read?;
         removed?;
-        places(kept_of(&self.work, &gone, left)?, realisation.laid)
+        let described = self.note_the_description()?;
+        Ok((
+            places(kept_of(&self.work, &gone, left)?, realisation.laid)?,
+            described,
+        ))
     }
+}
+
+/// A plan's program's `variables` -- the runner's and the plan's own, which
+/// its key holds -- with the environment a recipe's build is given over
+/// them, and its default where they name none of the same name
+/// ([`hermetic::environment`]): one variable of a name, the fixed one's
+/// value where both name it, as the start orders them -- by their names'
+/// bytes.
+fn fixed_over(variables: &[(String, String)]) -> Vec<(std::ffi::OsString, std::ffi::OsString)> {
+    let named = |name: &str| variables.iter().any(|(own, _)| own == name);
+    let mut given: BTreeMap<std::ffi::OsString, std::ffi::OsString> = (variables.iter())
+        .map(|(name, value)| (name.into(), value.into()))
+        .collect();
+    given.extend(hermetic::environment(named));
+    given.into_iter().collect()
 }
 
 /// Carry a plan's `order` out, its programs started by the sandbox's one
@@ -695,11 +871,7 @@ pub(super) fn carried_out(order: &Ordered, status_file: &mut std::fs::File) -> R
                 program: Path::new(first),
                 name: first.into(),
                 arguments: arguments.iter().map(Into::into).collect(),
-                environment: super::Environment::Only(
-                    (program.variables.iter())
-                        .map(|(name, value)| (name.into(), value.into()))
-                        .collect(),
-                ),
+                environment: super::Environment::Only(fixed_over(program.variables)),
                 directory: super::Directory::At(Path::new(program.directory)),
                 group: super::Group::TheStarters,
                 streams: super::Streams {
@@ -733,8 +905,8 @@ mod tests {
     use atomos_recipe::plan::Plan;
 
     use super::{
-        Access, LAID, Laid, Placed, ROOT, Realisation, Release, clash, ended, handed_back, kept_of,
-        kept_places, laid, places,
+        Access, LAID, Laid, Placed, ROOT, Realisation, Release, clash, ended, handed_back, held_to,
+        kept_of, kept_places, laid, places,
     };
 
     /// A plan of nothing.
@@ -764,7 +936,49 @@ mod tests {
             crates: &[],
             laid,
             jobs: 1,
+            room: atomos_modulekit::room::Room::mebibytes(1, 64),
+            laying: super::Laying::InOrder,
         }
+    }
+
+    /// Verifies: REQ-BUILD-723. Technique: boundary -- a carried place
+    /// eight times the realisation's own room, and a read-only tree of the
+    /// same size beside it. Oracle: `held_to`'s documentation: the machine
+    /// is asked for the room the places are mounted with, the carried
+    /// places in it, and a read-only tree, which lies on disk, is no part of
+    /// it.
+    #[test]
+    fn the_room_asked_of_the_machine_holds_what_is_carried() {
+        let root = Rootfs::new();
+        let plan = plan_of_nothing();
+        let mut tools = Rootfs::new();
+        tools
+            .write("/bin/cc", &vec![1u8; 8 * 1024 * 1024], 0o755)
+            .unwrap();
+        let carried = [Laid {
+            path: "/tools",
+            tree: &tools,
+            access: Access::Carried,
+        }];
+        let read_only = [Laid {
+            path: "/inputs/zlib",
+            tree: &tools,
+            access: Access::Linked,
+        }];
+        let own = realisation_of(&root, &plan, &[], &[]);
+        let with_tools = realisation_of(&root, &plan, &[], &carried);
+        let with_input = realisation_of(&root, &plan, &[], &read_only);
+        assert_eq!(
+            held_to(&own),
+            super::super::room::with_sources(own.room, std::iter::empty())
+        );
+        assert_eq!(held_to(&with_input), held_to(&own));
+        assert!(
+            held_to(&with_tools).bytes() >= own.room.bytes() + 8 * 1024 * 1024,
+            "{:?} holds the 8 MiB carried beside {:?}",
+            held_to(&with_tools),
+            own.room
+        );
     }
 
     #[test]

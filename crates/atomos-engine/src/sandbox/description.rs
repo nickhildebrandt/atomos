@@ -4,15 +4,14 @@
 //! what a recipe's build sees, read by the sandbox itself where the
 //! programs would read it -- in their namespaces, under their
 //! confinement, just before the first of them starts -- and kept in one
-//! canonical form, whose digest is to go into every key a recipe's result
-//! is kept under: no key holds it yet, and nothing outside the tests asks
-//! for it (roadmap M24.72, its waits).
+//! canonical form, whose digest every key of the base line holds
+//! (`crate::line::run`, roadmap M24.72).
 //!
 //! Never written by hand: a change of the sandbox that changes what a
-//! build sees changes the description; once the digest is in the keys, it
-//! changes every key and every recipe is built again, and a change that
-//! does not changes nothing, which the canary recipes, rebuilt and
-//! compared, are to prove (M24.72's waits).
+//! build sees changes the description, and so every key, and every recipe
+//! is built again; a change that does not changes nothing, which the
+//! variations harness, rebuilding and comparing, proves recipe by recipe
+//! (`crate::sandbox::repeated`).
 //!
 //! The form is lines of three fields apart by tabs -- what is described,
 //! which of it, and its value quoted (`atomos_terminal_text`), so that no
@@ -32,8 +31,8 @@ use super::Error;
 pub struct Description {
     /// The record, as the probe wrote it.
     pub record: Vec<u8>,
-    /// Its SHA-256: what a recipe's key is to hold of the environment it
-    /// was built in, once the keys take it (roadmap M24.72, its waits).
+    /// Its SHA-256: what a recipe's key holds of the machine it was built
+    /// on (`atomos_recipe::key::Environment::description`).
     pub digest: [u8; 32],
 }
 
@@ -43,6 +42,13 @@ impl Description {
     pub fn of(record: Vec<u8>) -> Self {
         let digest = atomos_cryptography::digest::content(&record);
         Self { record, digest }
+    }
+
+    /// The first line where `now` differs from this one, as each says it:
+    /// what changed of what a build sees.
+    #[must_use]
+    pub fn first_difference(&self, now: &Self) -> String {
+        first_difference(&self.record, &now.record)
     }
 }
 
@@ -118,10 +124,14 @@ type Variables = [(OsString, OsString)];
 /// The record of what a program started now would see: given the
 /// variables the sandbox gives it over the build's own and those it gives
 /// where the build names none, `over` and `under`, each in their order,
-/// and the filter it would run under, by its instructions.
+/// the filter it would run under, by its instructions, and the places of
+/// the root that hold what the build is handed, `apart`: a plan's releases,
+/// inputs, compilers and carried places, which its key names one by one
+/// and the machine's description never does ([`mounts`]).
 pub(super) fn describe(
     (over, under): (&Variables, &Variables),
     filter: &[atomos_syscall::seccomp::Instruction],
+    apart: &[String],
 ) -> Vec<u8> {
     let mut record = String::new();
     let mut line = |part: &str, name: &str, value: &[u8]| {
@@ -169,7 +179,7 @@ pub(super) fn describe(
         }
     }
     let table = atomos_mounts::table().map(|table| {
-        mounts(&table)
+        mounts(&table, apart)
             .into_iter()
             .map(|(name, value)| (name, value.into_bytes()))
             .collect()
@@ -324,10 +334,15 @@ fn filtered(filter: &[atomos_syscall::seccomp::Instruction]) -> [u8; 32] {
 /// the builder's own ID outside) and say nothing of what a build sees
 /// there; and of the root, a bind of the build machine's directory, its
 /// options alone, never the build machine's file system. Sorted by where
-/// they are mounted.
-pub(super) fn mounts(table: &[atomos_mounts::Mount]) -> Vec<(String, String)> {
+/// they are mounted. A mount at or below a place of `apart` is left out:
+/// what is laid there is what the build is handed -- one plan's inputs,
+/// another's none --, which its key names, so that every build of a
+/// sandbox describes one machine whatever it is handed.
+pub(super) fn mounts(table: &[atomos_mounts::Mount], apart: &[String]) -> Vec<(String, String)> {
+    let handed = |point: &Path| apart.iter().any(|place| point.starts_with(place));
     let mut mounts: Vec<(String, String)> = table
         .iter()
+        .filter(|mount| !handed(&mount.point))
         .map(|mount| {
             let options = mount.options.join(",");
             let said = if mount.point == Path::new("/") {
@@ -438,9 +453,10 @@ impl super::Sandbox {
     /// What a recipe's build sees in this sandbox, described by a build of
     /// `root` that runs nothing (roadmap M24.72): the environment's
     /// description, worked out before any recipe is built, and held by
-    /// every build after it ([`Self::described`]). Its digest is to go into
-    /// every key a recipe's result is kept under; no caller outside the
-    /// tests asks for it until then (M24.72's waits).
+    /// every build after it ([`Self::described`]): a recipe's build by its
+    /// commands. A plan's is described by a realisation of an empty plan,
+    /// in the places a plan is laid in ([`Self::realise`]), as the base
+    /// line keys it (`crate::line::run`).
     ///
     /// # Errors
     ///
@@ -546,9 +562,9 @@ mod tests {
         let there = "71 1 0:31 /home/b/root / ro,nosuid,nodev - btrfs /dev/nvme0n1p2 rw,ssd\n\
                      72 71 0:44 / /build rw,nosuid - tmpfs none rw,size=1k,uid=60027,gid=60027\n\
                      73 72 0:9 / /proc rw - proc proc rw\n";
-        assert_eq!(mounts(&table(here)), mounts(&table(there)));
+        assert_eq!(mounts(&table(here), &[]), mounts(&table(there), &[]));
         assert_eq!(
-            mounts(&table(here)),
+            mounts(&table(here), &[]),
             [
                 ("/".to_owned(), "ro,nosuid,nodev".to_owned()),
                 ("/build".to_owned(), "tmpfs rw,nosuid".to_owned()),
@@ -556,7 +572,36 @@ mod tests {
             ]
         );
         let writable = here.replace("/build rw,nosuid", "/build rw");
-        assert_ne!(mounts(&table(here)), mounts(&table(&writable)));
+        assert_ne!(mounts(&table(here), &[]), mounts(&table(&writable), &[]));
+    }
+
+    /// Verifies: REQ-BUILD-724. Technique: partition -- a plan's build
+    /// handed an input and a carried place, and one handed none, beside a
+    /// place whose name only begins as a handed one's does. Oracle: the
+    /// key names what a build is handed ([`atomos_recipe::key`]), the
+    /// description the machine: the handed places and everything mounted
+    /// below them are left out by their components, and nothing else.
+    #[test]
+    fn what_a_build_is_handed_is_no_part_of_the_machine() {
+        let table = |text: &str| atomos_mounts::read(text.as_bytes()).expect("a table");
+        let handed = "35 1 98:0 /r / ro - ext4 /dev/sda1 rw\n\
+                      36 35 98:0 /l/0 /inputs/zlib ro,noexec - ext4 /dev/sda1 rw\n\
+                      37 35 98:0 /l/1 /inputs/zlib/lib ro - ext4 /dev/sda1 rw\n\
+                      38 35 0:40 /tools /tools rw - tmpfs tmpfs rw\n\
+                      39 35 0:40 /tools2 /tools2 rw - tmpfs tmpfs rw\n\
+                      40 35 0:40 /build /build rw - tmpfs tmpfs rw\n";
+        let bare = "35 1 98:0 /r / ro - ext4 /dev/sda1 rw\n\
+                    39 35 0:40 /tools2 /tools2 rw - tmpfs tmpfs rw\n\
+                    40 35 0:40 /build /build rw - tmpfs tmpfs rw\n";
+        let apart = ["/inputs/zlib".to_owned(), "/tools".to_owned()];
+        assert_eq!(mounts(&table(handed), &apart), mounts(&table(bare), &[]));
+        assert_eq!(
+            mounts(&table(handed), &apart)
+                .into_iter()
+                .map(|(point, _)| point)
+                .collect::<Vec<_>>(),
+            ["/", "/build", "/tools2"]
+        );
     }
 
     /// Verifies: REQ-BUILD-724. Technique: partition of two builders'
@@ -602,7 +647,7 @@ mod tests {
         use atomos_syscall::seccomp::{Action, Instruction};
 
         let described = |fixed: &[(OsString, OsString)], filter: &[Instruction]| {
-            let record = super::describe((fixed, &[]), filter);
+            let record = super::describe((fixed, &[]), filter, &[]);
             let kept: Vec<u8> = String::from_utf8_lossy(&record)
                 .lines()
                 .filter(|line| {
@@ -745,7 +790,7 @@ mod tests {
     /// its name whether it reads or not.
     #[test]
     fn the_record_names_the_security_modules_and_the_kernel_s_settings() {
-        let record = String::from_utf8_lossy(&super::describe((&[], &[]), &[])).into_owned();
+        let record = String::from_utf8_lossy(&super::describe((&[], &[]), &[], &[])).into_owned();
         for named in [
             "security\tcurrent\t",
             "security\texec\t",

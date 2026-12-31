@@ -431,6 +431,17 @@ A path two of them hold is refused, naming it, but where both hold a
 directory, which keeps the mode of the tree beneath; a tree laid over
 nothing is refused.
 
+Its programs see the machine a recipe's do (below): the listener's
+answers, the machine's files bound over procfs's and the root's account,
+the fixed environment over the plan's and the facility's variables, and
+every writable place a directory of one file system in memory held to the
+realisation's room -- the carried places laid into it, one entry after the
+other in the order of their names, as the first process mounts it, and
+read back from there. A plan's handed trees -- its releases, crates,
+inputs, compilers and carried places -- are no part of the machine's
+description: the key names each of them, and a plan handed nothing
+describes the same machine as one handed much.
+
 The steps are taken inside, by the namespace's programs' process once the
 root is its own, with the code of `atomos-recipe-runner`: a program --
 `Run`, `Capture` -- started by its path, no shell, with the plan's variables
@@ -493,10 +504,70 @@ that does not, does not. Every build of a sandbox is held to its first
 description; a build that saw otherwise is refused, naming the first line
 that differs. A step's room is not in it -- the places' sizes and counts of
 files are left out of their `statfs` -- for it is the step's data, as its
-commands are. The digest is to be the environment's part of every key a
-recipe's result is kept under, which the plan executor adds: no key holds
-it yet, and the description is asked only by the tests (roadmap M24.72,
-its waits).
+commands are. The base line's run describes the machine once, before it
+keys anything, by realising a plan of nothing on the build environment
+(`atomos_engine::line::run`), and the digest is the environment's part of
+every key of the line, beside what the environment holds: no caller hands
+it. Every build of the run is held to it, and one that saw another
+machine is refused, naming the first line that differs, before anything
+is kept under its key. A module's recipe, built by its own commands
+(`Sandbox::describe`), is described the same way, of its own places --
+`/source`, `/build`, `/destination` and `/tmp` where a plan has
+`/crates`, `/debug` and `/effective` besides -- so that one sandbox that
+built a recipe by its commands and then realised a plan would describe
+two machines and refuse the second build; none does both yet, and a
+recipe's keys do not hold the digest yet (roadmap M24.72, its waits).
+
+**Built twice and compared.** The variations harness
+(`Sandbox::repeated`, REQ-BUILD-725; the owner's D-20261225-0413-5: the
+same build twice on the same machine, nothing beyond that) realises a
+plan, then again in a second sandbox's own directory, at a later second
+of the wall clock than the first ended in, with one job where the first
+had the realisation's own (two where that is one), and with its
+releases, crates and trees handed the other way round -- each tree, and
+each carried place in the places' file system, laid with every
+directory's entries in reverse order. A realisation lays every tree --
+its root, its inputs and compilers, its carried places -- in one order
+always, each directory's entries in the order of their names by one
+worker and the directories of one depth on every core, so that what a
+build lists never hangs on which core came first. A toolchain's 20,000
+files took 1.1 s laid by one worker; laid so, 0.16 to 0.18 s, where
+every entry on every core in no one order took 0.15 s. It
+compares every place the plan reads back -- the destination, the debug
+information, the record of the switches, each carried place -- path by
+path, each entry whole (what it is and holds, its mode, owner and
+attributes), and the two descriptions, by the one comparison of two
+builds' results that `release compare` compares its lists of sums by
+(`atomos_diff::first_unlike`). The first path where they part is named,
+with what of it differs, or the build that made it alone; no difference
+is allowed. A handed tree lies on the build machine's disk, so a file
+system that lists a directory by its names' hashes (ZFS, a large
+directory of ext4) lists it in one order however it was laid, and there
+the reversal shows nothing; the carried places, in the file system in
+memory, list as they were laid, always.
+
+**The whole image, twice.** Before a release, the outstanding stage's
+job `repeated` (the driver's, `atomos_ci::plan::REPEATED`) builds the
+office gateway three times on the same machine -- from its lock list,
+from the first build's record, and from the lock list again -- and the
+desktop twice, each build in a cache of its own and, but for the build
+from a record, with a store of recipe results of its own -- every step
+runs and every recipe, OpenZFS's module among them, is compiled again;
+a build from a record takes the first's recipe results, as its record
+names none of the packages a recipe's build installs -- and compares
+each image with the first file by file by the same comparison: every
+file of the image but the record and the bill of materials, which say
+when it was built and are compared field by field, and where the
+system's file differs, every file the system holds, by its listing and
+its bytes -- the system first wherever it differs, as its verity tree
+and the UKI, which hold its root hash, differ with it and come before it
+by name. The first file that differs is named, with the step of the
+second build that wrote it last and the key the build's cache keeps
+that step's result under: the record names that key beside each step
+(`steps[].stored`), and the cache reads which paths a kept result
+touched (`Cache::touched`). The release tier's effect stage runs neither
+test, so that a release builds each image again and no more; the effect
+stage named in another tier runs them.
 
 **What is not hidden** -- named, never pretended (the owner ruled out a
 virtual machine):

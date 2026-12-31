@@ -39,13 +39,25 @@ pub(super) enum Shape {
 }
 
 impl Shape {
+    /// Where its build is laid, in the sandbox's directory `work`.
+    pub(super) fn place(self, work: &Path) -> PathBuf {
+        match self {
+            Self::Packages | Self::Asked => work.join(super::ROOT),
+            Self::Recipe => work.join(super::recipe::PLACE),
+            Self::Realise => work.join(super::realise::PLACE),
+        }
+    }
+
     /// Where the programs' root is laid, in the sandbox's directory `work`.
     pub(super) fn merged(self, work: &Path) -> PathBuf {
-        match self {
-            Self::Packages | Self::Asked => work.join(super::ROOT).join(super::MERGED),
-            Self::Recipe => work.join(super::recipe::PLACE).join(super::MERGED),
-            Self::Realise => work.join(super::realise::PLACE).join(super::MERGED),
-        }
+        self.place(work).join(super::MERGED)
+    }
+
+    /// Whether its programs see the machine the sandbox describes, never
+    /// the build machine (roadmap M24.72): a recipe's build, either way it
+    /// is built -- by its commands or by its plan.
+    pub(super) fn hermetic(self) -> bool {
+        matches!(self, Self::Recipe | Self::Realise)
     }
 
     /// The ids its namespace is given.
@@ -256,8 +268,20 @@ mod tests {
             variables: vec![("CC".to_owned(), "clang".to_owned())],
             steps: Vec::new(),
             jobs: 4,
-            placed: Vec::new(),
+            placed: vec![super::super::realise::Placed {
+                path: "/inputs/zlib".to_owned(),
+                index: 0,
+                executable: false,
+            }],
+            carried: vec!["/tools".to_owned()],
+            laying: super::super::tree::Laying::Reversed,
         };
+        // What a plan is handed is no part of the machine it sees: its
+        // releases, its crates, the trees laid and the carried places.
+        assert_eq!(
+            order.handed(),
+            ["/releases", "/crates", "/inputs/zlib", "/tools"]
+        );
         for (shape, order) in [
             (super::Shape::Packages, None),
             (super::Shape::Asked, None),
@@ -267,6 +291,17 @@ mod tests {
             let handed = super::decoded(super::encoded(shape, &commands, order).expose_secret())
                 .expect("read back");
             assert_eq!(handed.shape, shape);
+            assert_eq!(
+                (shape.hermetic(), shape.merged(std::path::Path::new("/w"))),
+                match shape {
+                    super::Shape::Packages | super::Shape::Asked => {
+                        (false, std::path::PathBuf::from("/w/root/merged"))
+                    }
+                    super::Shape::Recipe => (true, std::path::PathBuf::from("/w/recipe/merged")),
+                    super::Shape::Realise => (true, std::path::PathBuf::from("/w/realise/merged")),
+                },
+                "a recipe's build, by its commands or its plan, sees the described machine"
+            );
             let words: Vec<Vec<&str>> = handed
                 .commands
                 .iter()

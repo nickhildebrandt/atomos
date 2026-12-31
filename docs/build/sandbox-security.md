@@ -181,10 +181,13 @@ sandbox run, each of these is checked, and a difference makes the build fail
   the tree itself and each name in it, by inode, size and change time --
   before the programs run and after, a difference failing the run as
   `Error::LowerLayerChanged` and nothing of it kept);
-- two builds of the same input give the same bytes (built: the effect
-  stage's `the_same_configuration_built_twice_is_the_same_image`, the
-  office gateway with its packages built twice, each in a cache
-  of its own so that every step runs again, one image byte for byte).
+- two builds of the same input give the same bytes (built: the
+  outstanding stage's `the_same_configuration_built_twice_is_the_same_image`
+  and `the_desktop_built_twice_is_the_same_image`, the office gateway --
+  from its record, and again with every recipe compiled anew -- and the
+  desktop each built again, each build in a cache of its own so that
+  every step runs, one image file by file, a difference named with the
+  step that wrote it and its store key).
 
 A check of each file a package installed against its `.deb`'s tar header
 was built and measured, and run by no build after 2026-12-07, since nothing

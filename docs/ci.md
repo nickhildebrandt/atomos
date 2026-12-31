@@ -410,7 +410,8 @@ its two bounds, sized from what the stages took on the build machines
 
 | Stages | Floor | Never measured |
 |---|---|---|
-| commit, format, lint, secrets, docs, outstanding | 5 min | 30 min |
+| commit, format, lint, secrets, docs | 5 min | 30 min |
+| outstanding, its skips and the images built again | 1 h | 3 h |
 | unsafe, deps | 15 min | 30 min |
 | contract, clippy, docbuild, replay, models | 30 min | 1 h |
 | package | 30 min | 2 h |

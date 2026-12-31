@@ -446,8 +446,17 @@ pub struct Step {
     pub module: &'static str,
     /// What it did, in the module's words.
     pub summary: String,
-    /// Its key, whole: what the cache keeps its result under.
+    /// Its key, whole: what joins it with its line in `durations`, and what
+    /// two plans are compared by.
     pub key: String,
+    /// The key the build's cache keeps its result under, whole: its key
+    /// beyond the archive's state from the first step that installs on,
+    /// and for a step that signs beyond its signer too; not written where
+    /// it may not be kept or could not be. What names, of two builds of one
+    /// image that differ in a file, the store key behind the step that
+    /// wrote it ([`crate::store::Cache::touched`]).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stored: Option<String>,
     /// Its result from the cache, or why it ran as far as the run knew it:
     /// written down as whether its result came from the cache, the reason
     /// being what the build says when it ends (Q-312).
@@ -1286,6 +1295,7 @@ pub(crate) mod tests {
             module: "files",
             summary: "Write files".to_owned(),
             key: "1".to_owned(),
+            stored: None,
             cost: (!outcome.from_the_cache()).then(crate::accounting::Cost::default),
             outcome,
         };

@@ -243,6 +243,14 @@ pub struct Report {
     /// (§11c), and what its golden files hold (Q-230).
     pub wrote: Vec<std::collections::BTreeSet<String>>,
 
+    /// For every step of the plan, in its order: the key the build's cache
+    /// keeps its result under -- past the packages beyond the archive's
+    /// state, for a step that signs beyond its signer too -- or none where
+    /// it may not be kept or could not be. What names, of two builds of one
+    /// image that differ in a file, the store key behind the step that
+    /// wrote it ([`crate::store::Cache::touched`]).
+    pub stored: Vec<Option<crate::keys::Key>>,
+
     /// The steps whose result could not be kept, and why.
     ///
     /// Not a failure: a build that produced an image and could not write it
@@ -279,6 +287,21 @@ pub struct Report {
 }
 
 impl Report {
+    /// Where the result of the step of `summary` that ran is kept, or why it
+    /// is not.
+    fn kept(&mut self, summary: &str, kept: Result<crate::keys::Key, crate::store::Error>) {
+        match kept {
+            Ok(stored) => self.stored.push(Some(stored)),
+            Err(error) => {
+                self.stored.push(None);
+                self.unstored.push(Unstored {
+                    summary: summary.to_owned(),
+                    why: error.to_string(),
+                });
+            }
+        }
+    }
+
     /// What a step noted, taken out of the image, after what the steps before
     /// it noted.
     fn noted(&mut self, image: &mut Rootfs) {
@@ -294,11 +317,17 @@ impl Report {
         }
     }
 
-    /// A step whose result came from the cache: what its module wrote, and
-    /// what it noted in the image. Its time is the one its line says, by its
-    /// key (REQ-BUILD-17): a step from the cache runs no program, and costs
-    /// nothing else.
-    fn restored(&mut self, summary: &str, by_module: BTreeSet<String>, image: &mut Rootfs) {
+    /// A step whose result came from the cache, kept under `stored`: what
+    /// its module wrote, and what it noted in the image. Its time is the one
+    /// its line says, by its key (REQ-BUILD-17): a step from the cache runs
+    /// no program, and costs nothing else.
+    fn restored(
+        &mut self,
+        (summary, stored): (&str, Option<crate::keys::Key>),
+        by_module: BTreeSet<String>,
+        image: &mut Rootfs,
+    ) {
+        self.stored.push(stored);
         self.wrote.push(by_module);
         self.noted(image);
         self.reused.push(summary.to_owned());
@@ -1549,7 +1578,7 @@ pub fn stepped(
             written.wrote(module, &by_module);
             report.unkept(step, noted);
             said_of_step((position, total), &step.summary, key, None);
-            report.restored(&step.summary, by_module, image);
+            report.restored((&step.summary, stored), by_module, image);
             let key = key.to_string();
             progress.ended(index, Ended::FromTheCache { key });
             if let Some(lease) = lease {
@@ -1581,7 +1610,9 @@ pub fn stepped(
         let kept = stored.map_or(Err(crate::store::Error::Unstated), |stored| {
             let step = (step.summary.as_str(), module.to_string());
             let written = ((&changed, &by_module), &references);
-            cache.keep(&stored, image, written, (step.0, &step.1))
+            cache
+                .keep(&stored, image, written, (step.0, &step.1))
+                .map(|()| stored)
         });
         // Kept with the step's layer first, so that a step from the cache
         // notes them again.
@@ -1595,7 +1626,7 @@ pub fn stepped(
         );
         // Not a warning in the log as well: the command says it once, last,
         // where it says the result's other warnings.
-        report.unkept(step, kept);
+        report.kept(&step.summary, kept);
         report.ran_step(&step.summary, (miss, cost), by_module);
         let key = key.to_string();
         progress.ended(index, Ended::Ran { key });

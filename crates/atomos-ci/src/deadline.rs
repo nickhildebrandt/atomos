@@ -439,12 +439,18 @@ pub fn bounds_of(stage: Stage, work: &Work) -> Bounds {
     match stage {
         // Nothing compiled: a test step's bounds (decision 0144); the
         // slowest of 2 241 passing runs took 76 s.
-        Stage::Commit
-        | Stage::Format
-        | Stage::Lint
-        | Stage::Secrets
-        | Stage::Docs
-        | Stage::Outstanding => STEP,
+        Stage::Commit | Stage::Format | Stage::Lint | Stage::Secrets | Stage::Docs => STEP,
+        // What stage 3 asks for and is not built yet, said as skips in no
+        // time, beside the images built again (crate::plan::REPEATED): the
+        // flagship three times and the desktop twice, OpenZFS's module
+        // compiled in two of them, one after the other, each build within
+        // its test's ten minutes (`Timeout::Build`): fifty minutes for the
+        // five, after the test program's build. Its one run measured, on a
+        // build VM (imagerepeat, 2026-12-29), took 22 min 27 s, 19 min 44 s
+        // of it the two tests, the release's programs built before it: an
+        // hour at the floor, above twice that and the five builds' bound,
+        // and three hours where never measured.
+        Stage::Outstanding => Bounds::new(minutes(60), hours(3)),
         // Nothing compiled either, but slower on a loaded machine: 347 s
         // (unsafe) and 162 s (deps) at most.
         Stage::Unsafe | Stage::Deps => Bounds::new(minutes(15), minutes(30)),

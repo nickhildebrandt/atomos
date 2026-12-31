@@ -54,6 +54,16 @@
 //! a program changed runs it again and builds nothing. A program that
 //! fails fails the run, naming the proof; nothing waits for a proof, so
 //! the builds go on beside it.
+//!
+//! **Keyed by the machine its builds see** (roadmap M24.72, REQ-BUILD-724).
+//! Before anything is keyed, the run realises an empty plan on the build
+//! environment, and the description its programs saw -- the sandbox's own
+//! reading of the machine a build sees ([`crate::sandbox::Description`]) --
+//! is the environment's part of every key, beside what the environment
+//! holds: no caller hands a digest of it. Every build after it is held to
+//! it, and one that saw another machine is refused, naming the first line
+//! that differs ([`Unmade::Seen`]): a result kept under a key is one built
+//! on the machine the key names.
 
 use std::collections::BTreeMap;
 use std::fmt::{self, Write as _};
@@ -68,7 +78,7 @@ use atomos_recipe::toolchain::{LLVM, Toolchain};
 use atomos_recipe::value::Sha256;
 use atomos_recipe::{Line, Recipe};
 
-use crate::sandbox::{Access, Crate, Laid, Realisation, Realised, Release};
+use crate::sandbox::{Access, Crate, Description, Laid, Laying, Realisation, Realised, Release};
 use crate::store::Cache;
 
 /// The tokens one node holds while it runs, and the parallelism its build
@@ -125,8 +135,9 @@ pub struct Grounds<'a> {
     /// The build environment: the Debian stable root the toolchain's
     /// passes and every recipe run on (D-20261224-0205).
     pub environment: &'a Rootfs,
-    /// Its two digests: what it holds, and its description.
-    pub digests: Environment,
+    /// The digest of what it holds. Its description's is the sandbox's,
+    /// read by the run itself ([`run`]).
+    pub holds: Digest,
     /// The official Clang and LLVM release's identity: its archive's
     /// SHA-256. GCC's is the toolchain's artefact, which this run builds.
     pub clang: Digest,
@@ -138,6 +149,9 @@ pub struct Grounds<'a> {
     pub protocol: [u8; 32],
     /// The tokens there are: how many programs may run at once.
     pub jobs: u32,
+    /// The room of the step the line is built for (Q-308): what each
+    /// build's writable places may hold besides what they are laid.
+    pub room: atomos_modulekit::room::Room,
     /// The certificate a kernel's modules are trusted by, issued before
     /// the build (roadmap M24.11); none where the run is given none, and
     /// then a kernel is refused unkeyed, by its name.
@@ -173,6 +187,9 @@ pub enum Failure {
     /// An input that names no recipe of the line.
     #[error("{0} is no recipe of the line")]
     Unknown(String),
+    /// The machine a build sees could not be described.
+    #[error("the machine a build sees could not be described")]
+    Undescribed(#[source] crate::sandbox::Error),
     /// A node was not made.
     #[error("{item} was not made")]
     Unmade {
@@ -227,6 +244,12 @@ pub enum Unmade {
         path: String,
         /// The recipe that lays it the second time.
         recipe: String,
+    },
+    /// It saw another machine than the one the line's keys name.
+    #[error("it saw another machine than the one its key names: {difference}")]
+    Seen {
+        /// The first line of what it saw that differs.
+        difference: String,
     },
     /// A file the toolchain's root holds names its build environment.
     #[error("/{path} of the toolchain's root")]
@@ -448,6 +471,11 @@ pub struct Made {
 /// The releases a node's build unpacks: each file by its name and bytes.
 pub type Releases = Vec<(String, Vec<u8>)>;
 
+/// What carries a plan out: what it built, and what its programs saw
+/// ([`crate::sandbox::Sandbox::realise`]).
+pub type Realise<'a> =
+    dyn Fn(&Realisation<'_>) -> Result<(Realised, Description), crate::sandbox::Error> + Sync + 'a;
+
 /// The line built: what each node made.
 pub type Built = BTreeMap<Item, Made>;
 
@@ -472,11 +500,17 @@ pub fn run(
     grounds: &Grounds<'_>,
     cache: &Cache,
     releases: &(dyn Fn(&Recipe) -> Result<Releases, Unmade> + Sync),
-    realise: &(dyn Fn(&Realisation<'_>) -> Result<Realised, crate::sandbox::Error> + Sync),
+    realise: &Realise<'_>,
 ) -> Result<Built, Failure> {
+    let described = described(grounds, realise)?;
     let job = Job {
         definition: planned.definition,
         grounds,
+        environment: Environment {
+            output: grounds.holds,
+            description: described.digest,
+        },
+        described: &described,
         cache,
         releases,
         realise,
@@ -520,14 +554,7 @@ pub fn run(
                     list.finish(started);
                     continue;
                 };
-                let made: Vec<(String, Made)> = read
-                    .into_iter()
-                    .filter_map(|named| {
-                        built
-                            .get(&Item::Recipe(named.clone()))
-                            .map(|made| (named, made.clone()))
-                    })
-                    .collect();
+                let made = made_of(&built, read);
                 let (ended, toolchain) = (&ended, &toolchain);
                 out += 1;
                 scope.spawn(atomos_journal::event::inherited(move || {
@@ -579,6 +606,18 @@ pub fn run(
     failure.or(unproved).map_or(Ok(built), Err)
 }
 
+/// What of `built` a node reads, `read` by name: each recipe it names, as
+/// made before the list started the node.
+fn made_of(built: &Built, read: Vec<String>) -> Vec<(String, Made)> {
+    read.into_iter()
+        .filter_map(|named| {
+            built
+                .get(&Item::Recipe(named.clone()))
+                .map(|made| (named, made.clone()))
+        })
+        .collect()
+}
+
 /// What a node the list started is made by: a recipe's build, or a
 /// proof's run.
 #[derive(Clone, Copy)]
@@ -610,6 +649,40 @@ impl<'a> Work<'a> {
     }
 }
 
+/// The title of the empty plan a run realises to describe the machine its
+/// builds see ([`run`]): no recipe's, and no build's.
+pub const DESCRIBING: &str = "the description of the machine a build sees";
+
+/// What a build on `grounds` sees, as `realise` describes it: an empty
+/// plan realised on the build environment, which builds nothing.
+///
+/// # Errors
+///
+/// [`Failure::Undescribed`], where the sandbox could not realise it.
+fn described(grounds: &Grounds<'_>, realise: &Realise<'_>) -> Result<Description, Failure> {
+    let nothing = atomos_recipe::plan::Plan {
+        environment: Vec::new(),
+        steps: Vec::new(),
+        outputs: atomos_recipe::outputs::Outputs::default(),
+        effective: None,
+    };
+    let (_, described) = realise(&Realisation {
+        recipe: DESCRIBING,
+        root: grounds.environment,
+        plan: &nothing,
+        release: None,
+        releases: &[],
+        certificate: None,
+        crates: &[],
+        laid: &[],
+        jobs: 1,
+        room: grounds.room,
+        laying: Laying::InOrder,
+    })
+    .map_err(Failure::Undescribed)?;
+    Ok(described)
+}
+
 /// Where each node's thread says it ended: the node the list started,
 /// the node and what it made -- an unwound build as [`Unmade::Ended`].
 type Ended<'a> = (
@@ -630,9 +703,14 @@ struct Beside<'a> {
 struct Job<'a> {
     definition: Definition<'a>,
     grounds: &'a Grounds<'a>,
+    /// The build environment's part of every key: what it holds, and what
+    /// a build on it sees.
+    environment: Environment,
+    /// What a build on it sees, which every build is held to.
+    described: &'a Description,
     cache: &'a Cache,
     releases: &'a (dyn Fn(&Recipe) -> Result<Releases, Unmade> + Sync),
-    realise: &'a (dyn Fn(&Realisation<'_>) -> Result<Realised, crate::sandbox::Error> + Sync),
+    realise: &'a Realise<'a>,
 }
 
 impl<'a> Job<'a> {
@@ -645,7 +723,7 @@ impl<'a> Job<'a> {
             .key(
                 definition.toolchain_recipes,
                 definition.line,
-                (&self.grounds.digests, &self.grounds.protocol),
+                (&self.environment, &self.grounds.protocol),
             )
             .map_err(Failure::Toolchain)?;
         let plans = definition
@@ -708,18 +786,22 @@ impl<'a> Job<'a> {
                     tree,
                     access: Access::Carried,
                 }));
-                let realised = (self.realise)(&Realisation {
-                    recipe: title,
-                    root: self.grounds.environment,
-                    plan,
-                    release: recipe.and(files.first().map(|(file, _)| file.as_str())),
-                    releases: &released,
-                    certificate: None,
-                    crates: &[],
-                    laid: &laid,
-                    jobs: GRANT.min(self.grounds.jobs.max(1)),
-                })
-                .map_err(|error| unbuilt(title, error))?;
+                let realised = self.realised(
+                    title,
+                    &Realisation {
+                        recipe: title,
+                        root: self.grounds.environment,
+                        plan,
+                        release: recipe.and(files.first().map(|(file, _)| file.as_str())),
+                        releases: &released,
+                        certificate: None,
+                        crates: &[],
+                        laid: &laid,
+                        jobs: GRANT.min(self.grounds.jobs.max(1)),
+                        room: self.grounds.room,
+                        laying: Laying::InOrder,
+                    },
+                )?;
                 // What the pass left is the next one's: its places, the
                 // destination it added to and the debug information it split off.
                 carried.extend(realised.carried);
@@ -754,7 +836,7 @@ impl<'a> Job<'a> {
         // environment's part of the key; the toolchain it is keyed by as
         // GCC, which the toolchain built. Once a recipe builds against the
         // toolchain's root, that root joins its environment.
-        let environment = self.grounds.digests;
+        let environment = self.environment;
         // The certificate a kernel's key names, and its file by the same
         // digest: what the build is handed is what the key says.
         let certificate = (self.grounds.module_certificate).map(|given| {
@@ -808,21 +890,39 @@ impl<'a> Job<'a> {
                     },
                 });
             }
-            let realised = (self.realise)(&Realisation {
-                recipe: recipe.name.as_str(),
-                root: self.grounds.environment,
-                plan: &plan,
-                release: files.first().map(|(file, _)| file.as_str()),
-                releases: &released,
-                certificate: handed.certificate,
-                crates: &crates,
-                laid: &laid,
-                jobs: GRANT.min(self.grounds.jobs.max(1)),
-            })
-            .map_err(|error| unbuilt(recipe.name.as_str(), error))?;
+            let realised = self.realised(
+                recipe.name.as_str(),
+                &Realisation {
+                    recipe: recipe.name.as_str(),
+                    root: self.grounds.environment,
+                    plan: &plan,
+                    release: files.first().map(|(file, _)| file.as_str()),
+                    releases: &released,
+                    certificate: handed.certificate,
+                    crates: &crates,
+                    laid: &laid,
+                    jobs: GRANT.min(self.grounds.jobs.max(1)),
+                    room: self.grounds.room,
+                    laying: Laying::InOrder,
+                },
+            )?;
             Ok(joined(&realised))
         };
         self.kept(&item, keyed.key().digest(), build, Some(recipe))
+    }
+
+    /// `realisation`, of the plan `title`, carried out, and held to the
+    /// machine the line's keys name: one that saw another is refused,
+    /// naming the first line that differs.
+    fn realised(&self, title: &str, realisation: &Realisation<'_>) -> Result<Realised, Unmade> {
+        let (realised, seen) =
+            (self.realise)(realisation).map_err(|error| unbuilt(title, error))?;
+        if seen != *self.described {
+            return Err(Unmade::Seen {
+                difference: self.described.first_difference(&seen),
+            });
+        }
+        Ok(realised)
     }
 
     /// What `recipe`'s build is handed beside its releases, each by its
@@ -882,7 +982,7 @@ impl<'a> Job<'a> {
                 definition.toolchain,
                 &proof::Given {
                     protocol: &self.grounds.protocol,
-                    environment: &self.grounds.digests,
+                    environment: &self.environment,
                     compiler: &self.grounds.clang,
                     root: &toolchain.digests.output,
                     laid: &digests,
@@ -922,19 +1022,26 @@ impl<'a> Job<'a> {
             .into_iter()
             .chain(over(proof::SYSTEM))
             .collect();
-            let programs = (self.realise)(&Realisation {
-                recipe: &title,
-                root: self.grounds.environment,
-                plan: &compiled,
-                release: None,
-                releases: &[],
-                certificate: None,
-                crates: &[],
-                laid: &compiling,
-                jobs,
-            })
-            .map_err(|error| unbuilt(&title, error))?
-            .destination;
+            // Compiled in the build environment, held to the machine the
+            // key names as a build is; run in the system, another root.
+            let programs = self
+                .realised(
+                    &title,
+                    &Realisation {
+                        recipe: &title,
+                        root: self.grounds.environment,
+                        plan: &compiled,
+                        release: None,
+                        releases: &[],
+                        certificate: None,
+                        crates: &[],
+                        laid: &compiling,
+                        jobs,
+                        room: self.grounds.room,
+                        laying: Laying::InOrder,
+                    },
+                )?
+                .destination;
             let title = format!("{item}, run");
             let running: Vec<Laid<'_>> = over("/")
                 .chain([Laid {
@@ -953,6 +1060,8 @@ impl<'a> Job<'a> {
                 crates: &[],
                 laid: &running,
                 jobs,
+                room: self.grounds.room,
+                laying: Laying::InOrder,
             })
             .map_err(|error| unbuilt(&title, error))?;
             Ok(Rootfs::new())

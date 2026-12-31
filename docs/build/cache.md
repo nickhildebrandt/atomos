@@ -367,7 +367,8 @@ taken from the cache, and its downloads are, each held to its checksum
 produces: a build from a full cache and a build from an empty one produce the
 same image, and that is the property the tests are about.
 
-And a build done again is its cache's (round 16): the `effect` stage's
+And a build done again is its cache's (round 16): the release tier's
+`outstanding` stage's (and the `effect` stage's, named in another tier)
 `the_same_configuration_built_twice_is_the_same_image` builds the office
 gateway once more where it was just built, and holds that every step came from
 the cache -- as the summary and the record say -- within a minute (it takes

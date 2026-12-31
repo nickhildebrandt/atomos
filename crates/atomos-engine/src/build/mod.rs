@@ -1214,12 +1214,14 @@ fn the_record(
                     .report
                     .outcomes
                     .iter()
-                    .zip(&assembled.report.costs),
+                    .zip(&assembled.report.costs)
+                    .zip(&assembled.report.stored),
             )
-            .map(|(planned, (outcome, cost))| manifest::Step {
+            .map(|(planned, ((outcome, cost), stored))| manifest::Step {
                 module: planned.module.word(),
                 summary: planned.step.summary.clone(),
                 key: planned.key.to_string(),
+                stored: stored.as_ref().map(ToString::to_string),
                 outcome: outcome.clone(),
                 cost: *cost,
             })

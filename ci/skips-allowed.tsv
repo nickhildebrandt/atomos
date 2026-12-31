@@ -1,10 +1,10 @@
 # The skips a run may make, each with why (CONTRIBUTING §10): <the skip's reason, a pattern of the shell's><TAB><why>. Any other skip fails the run; an allowed one still makes it exit 4, never 0 (2 until 2026-12-28, decision 0424). The list only shrinks: a row is a check that does not run.
 # Exceptions: each row is a check that does not run: the owner's grant (Q-322
-# names three) or a debt.
+# named three; two stand since the images built twice took the third's place,
+# D-20261225-0413-5) or a debt.
 # kind: exceptions
 # columns:	reason	why
 the update from the last release, with its fallback: not built yet (M9)	granted: Q-322	stage 3's outstanding, which names each check it asks for and is not built yet; added to only with the owner's consent (§10, Q-322)
-reproducibility: a second build from the first's lock list, in a fresh sandbox with no cache and its surroundings changed, the same byte for byte (Q-328): not built yet (M2)	granted: Q-322	stage 3's outstanding, as above
 the TLS audit beyond the claims a serving machine answers: not built yet (M2.38)	granted: Q-322	stage 3's outstanding, as above
 docs/modules/*.md was last checked against its sources on *, and is due again (§12e)	until: 2027-01-31	row: M0.165	§12e's own rule: a page checked more than half a year ago is reported as skipped until it is checked again
 *: the registry is rate-limiting anonymous callers right now	until: 2027-01-31	row: M0.165	stage 3: the public registry's limit on anonymous pulls, another's service

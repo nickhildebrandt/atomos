@@ -856,6 +856,49 @@ pub const DELEGATED_SCOPE: [&str; 7] = [
 /// a gate runs; class T, the examples run as tests.
 pub const DOC_TESTS: [&str; 4] = ["test", "--locked", "--doc", "--workspace"];
 
+/// What cargo is asked for the image built twice on the same machine and
+/// compared (the owner's D-20261225-0413-5, "the same image built twice on
+/// the same machine and compared, in our tests and before a release,
+/// perhaps without the cache; nothing beyond that"): the QEMU tests of
+/// atomos-cli that build the flagship three times (from its record, with
+/// the first build's recipe results, and from its lock list with every
+/// recipe compiled again in a store of recipe results of its own) and the
+/// desktop twice, each build in a cache of its own, and compare the images
+/// file by file by `release compare`'s comparer, a difference named with
+/// the step that wrote it and its store key -- one after the other, as
+/// each build takes the machine. The release tier's effect stage runs
+/// neither ([`REPEATED_TESTS`]), so that a release builds each image again
+/// and no more.
+pub const REPEATED: [&str; 14] = [
+    "test",
+    "--locked",
+    "-p",
+    "atomos-cli",
+    "--test",
+    "qemu",
+    "--features",
+    "qemu",
+    "--",
+    "--exact",
+    "--test-threads",
+    "1",
+    REPEATED_TESTS[0],
+    REPEATED_TESTS[1],
+];
+
+/// The tests [`REPEATED`] runs, by their names in atomos-cli's program
+/// `qemu`: what the release tier's effect stage leaves out of that
+/// program's tests (ci/legacy.sh's `REPEATED_TESTS`), each a test of that
+/// program that is not ignored -- libtest runs none of a name it does not
+/// list, and passes: the first held by
+/// `the_effect_stage_leaves_out_what_the_repeated_job_runs`, the second by
+/// atomos-cli's `the_images_built_twice_are_tests_the_release_tier_runs_by_name`,
+/// which reads the script's names beside the tests.
+pub const REPEATED_TESTS: [&str; 2] = [
+    "reproduced::the_same_configuration_built_twice_is_the_same_image",
+    "reproduced::the_desktop_built_twice_is_the_same_image",
+];
+
 /// What cargo is asked for the compositor's protocol code's panics: the
 /// lints that refuse an index or a slice that may panic, and `panic!`, on
 /// `atomos-wayland`'s own code and on the server's side of the wire,
@@ -969,20 +1012,7 @@ fn jobs_of(
         // at the least, which a small machine's eighth would be below.
         Stage::Docbuild => vec![
             legacy(arguments),
-            job(
-                "doctests",
-                Work::Cargo {
-                    arguments: DOC_TESTS.iter().map(|word| (*word).to_owned()).collect(),
-                },
-                Need {
-                    cores: (machine.cores / 8).max(2).min(machine.cores),
-                    memory: 8 * GIB,
-                    tests: Tests::Threaded,
-                    build: Some(TARGET),
-                    alone: false,
-                    own: &[],
-                },
-            ),
+            job("doctests", run_by_cargo(&DOC_TESTS), doctests_need(machine)),
         ],
         // The driver's alone: every target built and every corpus
         // replayed, in either tier -- 3 min 18 s on a loaded build VM from
@@ -1068,7 +1098,42 @@ fn jobs_of(
         // The driver's alone (decision 0200): the mutants of the core's
         // lines the block changed in stage 2, of the whole core in stage 3.
         Stage::Mutation => vec![job("mutants", Work::Mutation, needed)],
+        // What stage 3 asks for and is not built yet, each said as a skip by
+        // the script, beside what of it is built: the image built twice on
+        // this machine and compared (D-20261225-0413-5), the driver's job
+        // (decision 0200). Its builds take the machine as the acceptance
+        // tests' do, on the programs and lists the effect stage built and
+        // laid before it, as the package stage's do.
+        Stage::Outstanding => vec![
+            legacy(arguments),
+            job(
+                "repeated",
+                run_by_cargo(&REPEATED),
+                need_of(Stage::Effect, tier, machine),
+            ),
+        ],
         _ => vec![legacy(arguments)],
+    }
+}
+
+/// The driver's job that runs Cargo with `words`.
+fn run_by_cargo(words: &[&str]) -> Work {
+    Work::Cargo {
+        arguments: words.iter().map(|word| (*word).to_owned()).collect(),
+    }
+}
+
+/// What the doc tests' job takes of `machine`: an eighth of its cores, two
+/// at the least, and the workspace's build directory (`jobs_of`'s
+/// docbuild stage says why).
+fn doctests_need(machine: &Machine) -> Need {
+    Need {
+        cores: (machine.cores / 8).max(2).min(machine.cores),
+        memory: 8 * GIB,
+        tests: Tests::Threaded,
+        build: Some(TARGET),
+        alone: false,
+        own: &[],
     }
 }
 
@@ -2176,6 +2241,52 @@ mod tests {
             line("clippy/sanitizer-targets"),
             "1 core, 8 GiB, builds in target/sanitizers; named",
             "{planned}"
+        );
+    }
+
+    /// Verifies: REQ-CI-337. Technique: consistency check of the two places
+    /// the tests are named, and the plan of the release tier's stage.
+    /// Oracle: D-20261225-0413-5 -- the image built twice before a release,
+    /// by the driver's job of the outstanding stage, and the effect stage
+    /// building neither of them too.
+    #[test]
+    fn the_effect_stage_leaves_out_what_the_repeated_job_runs() {
+        let script = include_str!("../../../ci/legacy.sh");
+        let said = format!("REPEATED_TESTS=({})", super::REPEATED_TESTS.join(" "));
+        assert_eq!(script.matches(&said).count(), 1, "{said}");
+        let planned = plan(
+            &Asked {
+                tier: Some(Tier::Release),
+                stages: vec![Stage::Outstanding],
+                ..Asked::default()
+            },
+            &machine(64, 128),
+            Inputs::default(),
+        );
+        let jobs: Vec<(&str, &Work, usize)> = planned
+            .jobs
+            .iter()
+            .map(|job| (job.name, &job.work, job.need.cores))
+            .collect();
+        let repeated = Work::Cargo {
+            arguments: super::REPEATED.map(str::to_owned).to_vec(),
+        };
+        assert_eq!(
+            jobs,
+            [
+                (
+                    "legacy",
+                    &Work::Legacy {
+                        arguments: Vec::new()
+                    },
+                    1
+                ),
+                ("repeated", &repeated, 64),
+            ]
+        );
+        assert!(
+            super::REPEATED.ends_with(&super::REPEATED_TESTS),
+            "the job runs the tests the effect stage leaves out"
         );
     }
 
