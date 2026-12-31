@@ -249,6 +249,18 @@ impl<Data> EventLoop<Data> {
             .next_deadline()
     }
 
+    /// Whether the last dispatch's wait took in as many ready descriptors
+    /// as one wait takes (32): more may have been ready, which the next
+    /// wait tells -- a level-triggered descriptor left over is told again,
+    /// and the kernel tells those left over before those it told. A holder
+    /// that handles what one moment made ready as one dispatches again
+    /// without a wait while this holds (the bus's broker, whose hang-ups
+    /// go before what others sent after them).
+    #[must_use]
+    pub fn filled(&self) -> bool {
+        self.handle.inner.poll.borrow().filled()
+    }
+
     /// Dispatches until a stop is asked ([`Stop`]): before each dispatch,
     /// `turn` is handed `data` -- for the work a service does between two
     /// waits -- and answers how long that dispatch may wait, `None` until a
@@ -342,6 +354,7 @@ impl<Data> EventLoop<Data> {
                         return true;
                     };
                     told.writable |= readiness.writable;
+                    told.hung_up |= readiness.hung_up;
                     false
                 });
                 held.iter()
@@ -559,6 +572,7 @@ impl<Data> LoopHandle<Data> {
 const HELD: Readiness = Readiness {
     readable: true,
     writable: false,
+    hung_up: false,
 };
 
 /// The place of a registration, as an index of the loop's places.

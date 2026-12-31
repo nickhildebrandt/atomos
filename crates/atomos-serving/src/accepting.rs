@@ -49,9 +49,12 @@
 //! atomos-reactor's threads, 64 a turn and a rest of 500 ms ended by a
 //! close (decision 0381).
 //!
-//! A socket is a [`Listener`]: a Unix one, and atomos-reactor's threads
-//! give their own, one of a `SO_REUSEPORT` group; [`Accepting::exclusive`]
-//! makes a socket many loops wait on wake one of them.
+//! A socket is a [`Listener`]: a Unix one, one whose connections come
+//! not blocking ([`Unblocked`]: the bus's broker), and atomos-reactor's
+//! threads give their own, one of a `SO_REUSEPORT` group;
+//! [`Accepting::exclusive`] makes a socket many loops wait on wake one of
+//! them. A holder that takes only so many connections at once bounds a
+//! readiness by its [`Room`].
 //!
 //! A program that answers one connection at a time on a thread of its own
 //! accepts by [`serve`] until it is on a loop: the same pauses and lines,
@@ -66,7 +69,7 @@
 use std::cell::Cell;
 use std::convert::Infallible;
 use std::io;
-use std::os::fd::{AsFd, BorrowedFd};
+use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
@@ -250,6 +253,75 @@ impl Listener for UnixListener {
     }
 }
 
+/// A Unix listening socket whose connections `accept4(2)` itself makes
+/// not blocking and closed on exec, each a descriptor of its own: for a
+/// holder that reads and writes its connections only without waiting, and
+/// may change no descriptor's flags after -- the bus's broker, whose list
+/// of system calls refuses the `fcntl(2)` that would (decision 0139).
+#[derive(Debug)]
+pub struct Unblocked(OwnedFd);
+
+impl Unblocked {
+    /// `listener`, a listening Unix socket that does not wait: its maker
+    /// made it so -- the launcher or systemd, as the broker is handed it.
+    #[must_use]
+    pub const fn new(listener: OwnedFd) -> Self {
+        Self(listener)
+    }
+}
+
+impl AsFd for Unblocked {
+    fn as_fd(&self) -> BorrowedFd<'_> {
+        self.0.as_fd()
+    }
+}
+
+impl Listener for Unblocked {
+    type Stream = OwnedFd;
+
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "atomos-serving's one paused accept (decision 0381)"
+    )]
+    fn accept_stream(&self) -> Result<Option<OwnedFd>, io::Error> {
+        match atomos_syscall::net::accept_from(&self.0, atomos_syscall::net::Waiting::Returns) {
+            Ok((stream, _address)) => Ok(Some(stream)),
+            Err(Errno::AGAIN) => Ok(None),
+            Err(errno) => Err(errno.into()),
+        }
+    }
+}
+
+/// How many more connections a socket's holder takes, shared between the
+/// holder and the socket's [`Accepting`] ([`Accepting::within`]): the
+/// holder sets it, each connection accepted takes one, and at none a
+/// readiness accepts nothing more -- the next connections wait in the
+/// socket's queue. A holder that takes only so many at once -- the bus's
+/// broker, at most `AWAITING` connections waiting for their verdict --
+/// sets the room it has before each wait, and takes the socket out of its
+/// loop while it has none (`LoopHandle::disable`): a socket that is ready
+/// and accepts nothing would end every wait at once.
+#[derive(Debug, Clone, Default)]
+pub struct Room(Rc<Cell<usize>>);
+
+impl Room {
+    /// Room for `connections` more, none taken since.
+    pub fn set(&self, connections: usize) {
+        self.0.set(connections);
+    }
+
+    /// How many more are taken.
+    #[must_use]
+    pub fn left(&self) -> usize {
+        self.0.get()
+    }
+
+    /// One taken.
+    fn took(&self) {
+        self.0.set(self.0.get().saturating_sub(1));
+    }
+}
+
 /// What accepting hands its callback.
 #[derive(Debug)]
 pub enum Accepted<S> {
@@ -285,6 +357,8 @@ pub struct Accepting<L: Listener> {
     at_once: usize,
     /// Whether it pauses, shared with its holder's [`Closing`].
     rest: Rc<Cell<Rest>>,
+    /// How many more its holder takes, where it bounds them.
+    room: Option<Room>,
 }
 
 /// Where a socket's accepting stands.
@@ -332,6 +406,7 @@ impl<L: Listener> Accepting<L> {
             failures: Failures::default(),
             at_once: AT_ONCE,
             rest: Rc::new(Cell::new(Rest::Accepting)),
+            room: None,
         }
     }
 
@@ -349,6 +424,14 @@ impl<L: Listener> Accepting<L> {
     #[must_use]
     pub fn pausing(mut self, first: Duration, longest: Duration) -> Self {
         self.failures = Failures::pausing(first, longest);
+        self
+    }
+
+    /// At most as many connections a readiness as `room` has left, each
+    /// taking one of it: a holder that takes only so many at once.
+    #[must_use]
+    pub fn within(mut self, room: Room) -> Self {
+        self.room = Some(room);
         self
     }
 
@@ -385,6 +468,9 @@ impl<L: Listener> Accepting<L> {
             Ok(Some(stream)) => {
                 if let Some(said) = self.failures.accepted(&self.name) {
                     callback(Accepted::Resumed(said));
+                }
+                if let Some(room) = &self.room {
+                    room.took();
                 }
                 callback(Accepted::Connection(stream));
                 None
@@ -456,6 +542,10 @@ impl<L: Listener> EventSource for Accepting<L> {
             return Ok(PostAction::Continue);
         }
         for attempt in 0..self.at_once {
+            // The holder's room taken: the rest wait in the socket's queue.
+            if self.room.as_ref().is_some_and(|room| room.left() == 0) {
+                return Ok(PostAction::Continue);
+            }
             let result = self.socket.get_ref().accept_stream();
             if result.as_ref().is_err_and(gone) {
                 continue;
@@ -1059,5 +1149,88 @@ mod tests {
         assert_eq!(*message, &ACCEPTING_AGAIN);
         assert_eq!(line, "socket: accepting again, after 1 failure(s) in a row");
         drop(full);
+    }
+
+    /// Verifies: REQ-SERVING-4. Technique: boundary -- a room of two before
+    /// three connections, and a room taken whole. Oracle: specification.
+    ///
+    /// A readiness accepts no more than its holder's room has left, each
+    /// connection taking one of it; the rest wait in the socket's queue and
+    /// are taken once the holder gives room again.
+    #[test]
+    fn a_readiness_accepts_no_more_than_its_holder_s_room() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let (listener, path) = listening(&directory);
+        let room = super::Room::default();
+        room.set(2);
+        let mut event_loop = EventLoop::<Vec<Accepted<UnixStream>>>::new().expect("a loop");
+        event_loop
+            .handle()
+            .insert_source(
+                Accepting::new(listener, "socket").within(room.clone()),
+                |accepted, taken: &mut Vec<Accepted<UnixStream>>| taken.push(accepted),
+            )
+            .expect("inserted");
+        let _clients: Vec<UnixStream> = (0..3)
+            .map(|_| UnixStream::connect(&path).expect("connected"))
+            .collect();
+        let mut taken = Vec::new();
+        event_loop
+            .dispatch(Some(Timeout::Answer.duration()), &mut taken)
+            .expect("dispatched");
+        assert_eq!((taken.len(), room.left()), (2, 0));
+        // No room: a readiness takes nothing, the third waits.
+        event_loop
+            .dispatch(Some(Duration::ZERO), &mut taken)
+            .expect("dispatched");
+        assert_eq!(taken.len(), 2);
+        room.set(5);
+        event_loop
+            .dispatch(Some(Timeout::Answer.duration()), &mut taken)
+            .expect("dispatched");
+        assert_eq!((taken.len(), room.left()), (3, 4));
+        assert!(
+            taken
+                .iter()
+                .all(|accepted| matches!(accepted, Accepted::Connection(_)))
+        );
+    }
+
+    /// Verifies: REQ-SERVING-4. Technique: partition -- a connection
+    /// waiting, none, a socket that does not listen. Oracle: specification,
+    /// fcntl(2)'s status flags and accept(2)'s `EINVAL`.
+    ///
+    /// An unblocked listener hands each connection not blocking and closed
+    /// on exec, as `accept4(2)` made it; none where none waits; and what
+    /// the kernel refuses as the refusal.
+    #[test]
+    fn an_unblocked_listener_hands_its_connections_not_blocking() {
+        use atomos_syscall::fs::{OFlags, fcntl_getfl};
+
+        let directory = tempfile::tempdir().expect("a directory");
+        let (listener, path) = listening(&directory);
+        let unblocked = super::Unblocked::new(listener.into());
+        assert!(matches!(unblocked.accept_stream(), Ok(None)));
+        let _client = UnixStream::connect(&path).expect("connected");
+        let stream = unblocked
+            .accept_stream()
+            .expect("accepted")
+            .expect("a connection");
+        assert!(
+            fcntl_getfl(&stream)
+                .expect("its status")
+                .contains(OFlags::NONBLOCK)
+        );
+        assert!(
+            atomos_syscall::io::fcntl_getfd(&stream)
+                .expect("its flags")
+                .contains(atomos_syscall::io::FdFlags::CLOEXEC)
+        );
+        // A socket that does not listen cannot be accepted from.
+        let (unlistening, _) = UnixStream::pair().expect("a pair");
+        let refused = super::Unblocked::new(unlistening.into())
+            .accept_stream()
+            .expect_err("refused");
+        assert_eq!(Errno::from_io_error(&refused), Some(Errno::INVAL));
     }
 }

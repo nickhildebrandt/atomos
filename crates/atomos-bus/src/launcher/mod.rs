@@ -6,7 +6,9 @@
 //! control groups -- and the broker's supervisor.
 //!
 //! 1. **Its socket from systemd.** The bus's listening socket is handed
-//!    by systemd's protocol ([`listening`]), exactly one.
+//!    by systemd's protocol, exactly one, taken by
+//!    [`atomos_syscall::io::take_inherited`], which reads `LISTEN_PID`,
+//!    `LISTEN_FDS` and `LISTEN_FDNAMES` as `sd_listen_fds(3)` does.
 //! 2. **The bus compiled.** A GUID drawn at random, the machine's ID read
 //!    (`machine-id(5)`), the bus's policy compiled from the machine's files
 //!    by the one compiler ([`atomos_bus_policy::compile`]), and the bus's
@@ -67,7 +69,6 @@
 //! M22.309).
 
 pub mod activation;
-pub mod listening;
 
 use std::cell::RefCell;
 use std::convert::Infallible;
@@ -153,9 +154,10 @@ pub enum Error {
     /// It was started with arguments it does not know.
     #[error("usage: atomos-bus-launch system [--monitored] | session <user ID> [--monitored]")]
     Usage,
-    /// systemd handed no socket as its protocol says.
-    #[error("the socket systemd handed could not be read")]
-    Listening(#[source] listening::Error),
+    /// systemd handed this process no socket, or more than one, as its
+    /// protocol says (`sd_listen_fds(3)`): a bus listens on one.
+    #[error("systemd handed no socket or more than one; a bus listens on exactly one")]
+    NotOne,
     /// The socket systemd handed could not be taken.
     #[error("the socket systemd handed could not be taken")]
     Taken(#[source] atomos_syscall::io::Inheritance),
@@ -360,23 +362,9 @@ pub fn main(broker: &Path, places: Places<'_>) -> ExitCode {
             return ExitCode::from(USAGE);
         }
     };
-    let variable = |name: &str| std::env::var(name).ok();
-    let handed = listening::read(
-        variable("LISTEN_PID").as_deref(),
-        variable("LISTEN_FDS").as_deref(),
-        variable("LISTEN_FDNAMES").as_deref(),
-        std::process::id(),
-    )
-    .map_err(Error::Listening)
-    .and_then(|()| atomos_syscall::io::take_inherited(&[]).map_err(Error::Taken))
-    .and_then(|mut handed| {
-        handed
-            .listening()
-            .into_iter()
-            .next()
-            .map(|(_, socket)| socket)
-            .ok_or(Error::Listening(listening::Error::Unhanded))
-    });
+    let handed = atomos_syscall::io::take_inherited(&[])
+        .map_err(Error::Taken)
+        .and_then(|mut handed| handed.one_listening().ok_or(Error::NotOne));
     match handed {
         Ok(listener) => ExitCode::from(run(
             launch,

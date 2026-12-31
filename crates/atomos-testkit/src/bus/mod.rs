@@ -61,7 +61,7 @@
 mod scripted;
 mod service;
 
-use std::os::fd::{AsFd as _, OwnedFd};
+use std::os::fd::OwnedFd;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError, mpsc};
@@ -345,7 +345,9 @@ impl Bus {
                         atomos_bus::program::descriptor_limit(),
                     ),
                 )
-                .run(&mut Local::new(stopped.as_fd(), &mut ended));
+                .and_then(|mut served| {
+                    served.run(&mut Local::new(OwnedFd::from(stopped), &mut ended))
+                });
                 let _ = done.send(served);
             })
             .expect("the bus's thread");

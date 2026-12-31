@@ -108,6 +108,52 @@ fn a_readable_descriptor_is_dispatched_with_the_loop_s_data_until_it_is_read() {
     assert_eq!(bytes, b"ab");
 }
 
+/// A wait takes in 32 ready descriptors at most: one that took in as many
+/// says so, and the next tells those it left first; one that took in fewer
+/// does not.
+#[test]
+fn a_wait_that_took_in_all_it_takes_says_so_and_the_next_tells_the_rest() {
+    let mut event_loop = EventLoop::<Vec<usize>>::new().expect("a loop");
+    let mut writers = Vec::new();
+    for index in 0..40 {
+        let (reader, mut writer) = pipe();
+        writer.write_all(b"x").expect("written");
+        writers.push(writer);
+        event_loop
+            .handle()
+            .insert_source(Readable::new(reader), move |_, told: &mut Vec<usize>| {
+                told.push(index);
+                Ok(PostAction::Continue)
+            })
+            .expect("inserted");
+    }
+    let mut told = Vec::new();
+    event_loop
+        .dispatch(Some(Duration::ZERO), &mut told)
+        .expect("dispatched");
+    assert!(event_loop.filled());
+    assert_eq!(told.len(), 32);
+    event_loop
+        .dispatch(Some(Duration::ZERO), &mut told)
+        .expect("dispatched");
+    told.sort_unstable();
+    told.dedup();
+    assert_eq!(told, (0..40).collect::<Vec<_>>());
+    let mut few = EventLoop::<Vec<usize>>::new().expect("a loop");
+    let (reader, mut writer) = pipe();
+    writer.write_all(b"x").expect("written");
+    few.handle()
+        .insert_source(Readable::new(reader), |_, told: &mut Vec<usize>| {
+            told.push(0);
+            Ok(PostAction::Continue)
+        })
+        .expect("inserted");
+    let mut told = Vec::new();
+    few.dispatch(Some(Duration::ZERO), &mut told)
+        .expect("dispatched");
+    assert_eq!((told, few.filled()), (vec![0], false));
+}
+
 #[test]
 fn a_source_inserted_by_a_callback_is_dispatched_from_the_next_wait_on() {
     let mut event_loop = EventLoop::<Vec<&'static str>>::new().expect("a loop");
@@ -880,6 +926,7 @@ fn patience(event_loop: &EventLoop<Told>) {
 const READABLE: Readiness = Readiness {
     readable: true,
     writable: false,
+    hung_up: false,
 };
 
 /// Verifies: decision 0149, its amendment of 2026-12-29 (a source asked
@@ -897,7 +944,8 @@ fn a_source_that_holds_events_is_told_them_once_with_what_the_wait_found() {
         told.handed,
         [Readiness {
             readable: false,
-            writable: true
+            writable: true,
+            hung_up: false
         }]
     );
     // Held: told readable, and writable as the wait found it -- once,
@@ -908,6 +956,7 @@ fn a_source_that_holds_events_is_told_them_once_with_what_the_wait_found() {
     let both = Readiness {
         readable: true,
         writable: true,
+        hung_up: false,
     };
     assert_eq!(told.handed, [both], "what the source held was slept over");
     there.write_all(b"x").expect("written");

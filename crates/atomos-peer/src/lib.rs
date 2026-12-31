@@ -78,6 +78,10 @@
 //! A service that judges or records a caller by its account names the
 //! [`User`] by the machine's [`accounts`].
 //!
+//! A message bus names a connection whole -- its user and group, its
+//! supplementary groups, its process -- by its [`Credentials`]: the bus's
+//! broker, whose policy judges users and groups.
+//!
 //! The same reader of a process's group tells a program which unit it runs
 //! in itself, and so what that unit held at most ([`peak`]): what a unit
 //! instantiated for one connection, or one whose machine reboots after it,
@@ -452,16 +456,184 @@ impl User {
     /// [`Refusal::Untold`] where the kernel cannot say who connected, as
     /// for a descriptor that is no socket.
     pub fn of(stream: &impl AsFd) -> Result<Self, Refusal> {
-        let credentials = atomos_syscall::net::sockopt::socket_peercred(stream).map_err(untold)?;
-        Ok(Self {
-            uid: credentials.uid.as_raw(),
-        })
+        named(stream).map(|(user, _)| user).map_err(untold)
     }
 
     /// The user's ID.
     #[must_use]
     pub fn uid(self) -> u32 {
         self.uid
+    }
+}
+
+/// Who is at the other end of a Unix socket, whole, as a message bus names
+/// its connections (D-Bus's `GetConnectionCredentials`) and judges them by
+/// its policy of users and groups: the [`User`] and the group it connected
+/// as (`SO_PEERCRED`), its supplementary groups (`SO_PEERGROUPS`), its
+/// process's number where this process's PID namespace sees it, and the
+/// process itself by its pidfd (`SO_PEERPIDFD`) where the kernel names one
+/// -- each as the kernel kept it at `connect(2)`. The bus's broker
+/// (`atomos-bus`) names every connection by it.
+#[derive(Debug)]
+pub struct Credentials {
+    /// The user it ran as when it connected.
+    user: User,
+    /// Its effective group then.
+    gid: u32,
+    /// Its supplementary groups then, in the kernel's order.
+    groups: Vec<u32>,
+    /// Its process's number, where this process's PID namespace sees it.
+    pid: Option<u32>,
+    /// Its pidfd, where the kernel named the process: `None` for a process
+    /// ended and waited for before it was asked, whose number alone is
+    /// known then.
+    process: Option<OwnedFd>,
+}
+
+/// Why who is at the other end of a socket was not had whole
+/// ([`Credentials::of`]): each refuses that connection alone, never the
+/// service.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum Untold {
+    /// The kernel could not say who connected (`SO_PEERCRED`), or its
+    /// groups (`SO_PEERGROUPS`): the peer gone already, among the causes,
+    /// which no policy of users or groups could judge.
+    #[error("who is at its other end could not be read")]
+    Kernel(#[source] Errno),
+    /// No descriptor is left to hold its process by (`EMFILE`, the
+    /// process's own limit, or `ENFILE`, the machine's), which it is judged
+    /// by.
+    #[error("no descriptor is left for the process of its user {uid}")]
+    Unheld {
+        /// The user it connected as.
+        uid: u32,
+        /// What the kernel answered.
+        #[source]
+        errno: Errno,
+    },
+}
+
+impl Credentials {
+    /// Who is at the other end of `stream`, as the kernel named it.
+    ///
+    /// # Errors
+    ///
+    /// [`Untold::Kernel`] where the kernel cannot say who connected or its
+    /// groups; [`Untold::Unheld`] where no descriptor is left for its
+    /// process's pidfd. A process that ended since it connected is no error
+    /// here: its user still speaks for the connection.
+    pub fn of(stream: &impl AsFd) -> Result<Self, Untold> {
+        let (user, peer) = named(stream).map_err(Untold::Kernel)?;
+        let process = held(Pidfd::of(stream), user.uid)?;
+        let groups = atomos_syscall::net::sockopt::socket_peergroups(stream)
+            .map_err(Untold::Kernel)?
+            .into_iter()
+            .map(atomos_syscall::process::Gid::as_raw)
+            .collect();
+        Ok(Self {
+            user,
+            gid: peer.gid.as_raw(),
+            groups,
+            pid: peer
+                .pid
+                .and_then(|pid| u32::try_from(pid.as_raw_nonzero().get()).ok()),
+            process,
+        })
+    }
+
+    /// The user it connected as.
+    #[must_use]
+    pub const fn user(&self) -> User {
+        self.user
+    }
+
+    /// The group it connected as: its effective one.
+    #[must_use]
+    pub const fn gid(&self) -> u32 {
+        self.gid
+    }
+
+    /// Its supplementary groups, in the kernel's order.
+    #[must_use]
+    pub fn groups(&self) -> &[u32] {
+        &self.groups
+    }
+
+    /// Its process's number, where this process's PID namespace sees it.
+    #[must_use]
+    pub const fn pid(&self) -> Option<u32> {
+        self.pid
+    }
+
+    /// Its process's pidfd, taken: `None` where the kernel named none.
+    #[must_use]
+    pub fn into_process(self) -> Option<OwnedFd> {
+        self.process
+    }
+}
+
+/// The user at the other end of `stream`, and the rest of what the kernel
+/// kept of the peer at `connect(2)` (`SO_PEERCRED`): the one reader of it,
+/// for [`User`], [`Caller`] and [`Credentials`] alike.
+fn named(stream: &impl AsFd) -> Result<(User, atomos_syscall::net::sockopt::UCred), Errno> {
+    let peer = atomos_syscall::net::sockopt::socket_peercred(stream)?;
+    Ok((
+        User {
+            uid: peer.uid.as_raw(),
+        },
+        peer,
+    ))
+}
+
+/// What the kernel answered asked for the process at the other end of a
+/// socket (`SO_PEERPIDFD`), told apart once for every reader of it:
+/// [`Caller`]'s judgment and [`Credentials`]' naming.
+#[derive(Debug)]
+enum Pidfd {
+    /// The process, held by its pidfd.
+    Held(OwnedFd),
+    /// The process ended and was waited for before the kernel was asked --
+    /// its number free for any other: Linux 6.12 answers `EINVAL` then
+    /// (`pidfd_prepare` finds no task), later kernels `ESRCH`.
+    Gone,
+    /// No descriptor is left to hold it by (`EMFILE`, the process's own
+    /// limit, or `ENFILE`, the machine's).
+    Unheld(Errno),
+    /// Any other answer of the kernel's.
+    Untold(Errno),
+}
+
+impl Pidfd {
+    /// The process at the other end of `stream`, as the kernel answers.
+    fn of(stream: &impl AsFd) -> Self {
+        Self::answered(atomos_syscall::net::sockopt::socket_peerpidfd(stream))
+    }
+
+    /// What the kernel's `answer` is.
+    fn answered(answer: Result<OwnedFd, Errno>) -> Self {
+        match answer {
+            Ok(pidfd) => Self::Held(pidfd),
+            Err(Errno::SRCH | Errno::INVAL) => Self::Gone,
+            Err(errno @ (Errno::MFILE | Errno::NFILE)) => Self::Unheld(errno),
+            Err(errno) => Self::Untold(errno),
+        }
+    }
+}
+
+/// The pidfd of a peer of user `uid` as [`Credentials`] keeps it: `None`
+/// for a process gone, whose user still speaks for the connection.
+///
+/// # Errors
+///
+/// [`Untold::Unheld`] where no descriptor is left for it (`EMFILE`,
+/// `ENFILE`), and [`Untold::Kernel`] for any other answer but a process
+/// gone.
+fn held(pidfd: Pidfd, uid: u32) -> Result<Option<OwnedFd>, Untold> {
+    match pidfd {
+        Pidfd::Held(pidfd) => Ok(Some(pidfd)),
+        Pidfd::Gone => Ok(None),
+        Pidfd::Unheld(errno) => Err(Untold::Unheld { uid, errno }),
+        Pidfd::Untold(errno) => Err(Untold::Kernel(errno)),
     }
 }
 
@@ -486,7 +658,7 @@ pub struct Caller {
     /// The user it ran as when it connected.
     user: User,
     /// Its pidfd, or what the kernel answered where it named none.
-    process: Result<OwnedFd, Errno>,
+    process: Pidfd,
 }
 
 impl Caller {
@@ -501,7 +673,7 @@ impl Caller {
     pub fn of(stream: &impl AsFd) -> Result<Self, Refusal> {
         Ok(Self {
             user: User::of(stream)?,
-            process: atomos_syscall::net::sockopt::socket_peerpidfd(stream),
+            process: Pidfd::of(stream),
         })
     }
 
@@ -524,9 +696,9 @@ impl Caller {
     /// the kernel's, as for a table of descriptors that is full.
     fn pidfd(&self) -> Result<BorrowedFd<'_>, Refusal> {
         match &self.process {
-            Ok(pidfd) => Ok(pidfd.as_fd()),
-            Err(Errno::SRCH | Errno::INVAL) => Err(Refusal::Gone),
-            Err(errno) => Err(untold(*errno)),
+            Pidfd::Held(pidfd) => Ok(pidfd.as_fd()),
+            Pidfd::Gone => Err(Refusal::Gone),
+            Pidfd::Unheld(errno) | Pidfd::Untold(errno) => Err(untold(*errno)),
         }
     }
 
@@ -925,9 +1097,93 @@ mod tests {
     use atomos_testkit::peers::written;
 
     use super::{
-        Caller, InSession, Refusal, Roots, Rule, SessionKind, User, UserUnit, absent, group_of,
-        judged_session_process, manager_group, present,
+        Caller, Credentials, InSession, Pidfd, Refusal, Roots, Rule, SessionKind, Untold, User,
+        UserUnit, absent, group_of, held, judged_session_process, manager_group, present,
     };
+
+    /// Verifies: REQ-PERM-289 -- a connection whose process cannot be held
+    /// is refused alone, and said, naming its user. Technique: partition --
+    /// the kernel's answer for the process's pidfd: one, none for a process
+    /// gone, and no descriptor left, the process's own or the machine's.
+    /// Oracle: getsockopt(2)'s `SO_PEERPIDFD`, and the errors of a
+    /// descriptor not to be had (`EMFILE`, `ENFILE`).
+    #[test]
+    fn a_peer_whose_process_cannot_be_held_is_untold_naming_its_user() {
+        let null = std::fs::File::open("/dev/null").expect("null");
+        assert!(matches!(
+            held(Pidfd::answered(Ok(std::os::fd::OwnedFd::from(null))), 7),
+            Ok(Some(_))
+        ));
+        for errno in [Errno::SRCH, Errno::INVAL] {
+            assert!(matches!(held(Pidfd::answered(Err(errno)), 7), Ok(None)));
+        }
+        assert_eq!(
+            held(Pidfd::answered(Err(Errno::NODATA)), 7).map(|_| ()),
+            Err(Untold::Kernel(Errno::NODATA))
+        );
+        for errno in [Errno::MFILE, Errno::NFILE] {
+            let untold = held(Pidfd::answered(Err(errno)), 7).map(|_| ());
+            assert_eq!(untold, Err(Untold::Unheld { uid: 7, errno }));
+            assert_eq!(
+                untold.map_err(|why| said(&why)),
+                Err(format!(
+                    "no descriptor is left for the process of its user 7: {}",
+                    said(&errno)
+                ))
+            );
+        }
+        assert_eq!(
+            said(&Untold::Kernel(Errno::NOTCONN)),
+            format!(
+                "who is at its other end could not be read: {}",
+                said(&Errno::NOTCONN)
+            )
+        );
+    }
+
+    /// Verifies: REQ-PERM-76. Technique: scenario -- the test at both ends
+    /// of a socket pair; and a descriptor that is no socket. Oracle: the
+    /// test's own user, groups and process, as the kernel says them in
+    /// `/proc/self/status` and a pidfd's information; getsockopt(2)'s
+    /// `ENOTSOCK`.
+    #[test]
+    fn a_peer_s_credentials_are_its_user_its_groups_and_its_process() {
+        let (ours, _theirs) = std::os::unix::net::UnixStream::pair().expect("a pair");
+        let credentials = Credentials::of(&ours).expect("told");
+        assert_eq!(
+            credentials.user().uid(),
+            atomos_syscall::process::getuid().as_raw()
+        );
+        assert_eq!(
+            credentials.gid(),
+            atomos_syscall::process::getegid().as_raw()
+        );
+        let status = std::fs::read_to_string("/proc/self/status").expect("the status");
+        let groups: Vec<u32> = status
+            .lines()
+            .find_map(|line| line.strip_prefix("Groups:"))
+            .expect("a line of groups")
+            .split_whitespace()
+            .map(|group| group.parse().expect("a group"))
+            .collect();
+        assert_eq!(credentials.groups(), groups.as_slice());
+        assert_eq!(credentials.pid(), Some(std::process::id()));
+        let process = credentials.into_process().expect("a pidfd");
+        let information = std::fs::read_to_string(format!(
+            "/proc/self/fdinfo/{}",
+            std::os::fd::AsRawFd::as_raw_fd(&process)
+        ))
+        .expect("its information");
+        assert_eq!(
+            super::fdinfo::read(&information).expect("a process"),
+            std::process::id()
+        );
+        let file = std::fs::File::open("/dev/null").expect("null");
+        assert_eq!(
+            Credentials::of(&file).map(|_| ()),
+            Err(Untold::Kernel(Errno::NOTSOCK))
+        );
+    }
 
     /// Verifies: REQ-PERM-172. Technique: fault-injection. Oracle: specification.
     ///
@@ -1320,7 +1576,7 @@ mod tests {
         ] {
             let caller = Caller {
                 user: User { uid: 1000 },
-                process: Err(errno),
+                process: Pidfd::answered(Err(errno)),
             };
             assert_eq!(caller.user().uid(), 1000);
             let refusal = caller.pidfd().map(drop).expect_err("no process");

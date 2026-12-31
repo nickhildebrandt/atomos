@@ -14,9 +14,10 @@ mod common;
 
 use std::io::{Read as _, Write as _};
 use std::ops::ControlFlow;
-use std::os::fd::{AsFd as _, AsRawFd as _, BorrowedFd, OwnedFd};
+use std::os::fd::{AsRawFd as _, OwnedFd};
 use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
+use std::rc::Rc;
 use std::sync::mpsc;
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
@@ -26,6 +27,7 @@ use atomos_bus::event_loop::{self, Departure, EventLoop, Local, Supervisor};
 use atomos_cryptography::tls::Uninterrupted;
 use atomos_dbus::authentication::GREETING;
 use atomos_dbus::connection::Connection;
+use atomos_journal::Said;
 use atomos_syscall_process::limit::{Resource, Rlimit, getrlimit, setrlimit};
 
 use common::bus::{PATIENCE, listening, options};
@@ -39,7 +41,7 @@ struct Telling<'a> {
 }
 
 impl Supervisor for Telling<'_> {
-    fn descriptor(&self) -> BorrowedFd<'_> {
+    fn descriptor(&self) -> Rc<OwnedFd> {
         self.local.descriptor()
     }
 
@@ -71,6 +73,10 @@ impl Supervisor for Telling<'_> {
         let _ = self.refused.send(why.clone());
     }
 
+    fn accepting(&mut self, said: &Said) {
+        self.local.accepting(said);
+    }
+
     fn handled(&mut self, broker: &mut Broker, now: Instant) -> ControlFlow<(), Option<Duration>> {
         self.local.handled(broker, now)
     }
@@ -100,10 +106,11 @@ impl Told {
             );
             let mut ended = |_: PeerId, _: &Ending| {};
             let mut telling = Telling {
-                local: Local::new(stopped.as_fd(), &mut ended),
+                local: Local::new(OwnedFd::from(stopped), &mut ended),
                 refused: refusing,
             };
-            EventLoop::new(OwnedFd::from(listener), broker).run(&mut telling)
+            EventLoop::new(OwnedFd::from(listener), broker)
+                .and_then(|mut served| served.run(&mut telling))
         });
         Self {
             path,
@@ -184,10 +191,10 @@ fn the_bus_out_of_descriptors_refuses_one_connection_and_goes_on() {
     // And said, naming its user.
     assert_eq!(
         bus.refused.recv_timeout(PATIENCE),
-        Ok(Unadmitted::ProcessDescriptor {
-            user: atomos_syscall::process::getuid().as_raw(),
+        Ok(Unadmitted::Untold(atomos_peer::Untold::Unheld {
+            uid: atomos_syscall::process::getuid().as_raw(),
             errno: atomos_syscall_process::Errno::MFILE,
-        })
+        }))
     );
     // Room for a client's socket alone: the bus cannot accept, and waits.
     limit(free + 1, before.maximum);
@@ -209,5 +216,5 @@ fn the_bus_out_of_descriptors_refuses_one_connection_and_goes_on() {
     let mut last = bus.connect();
     assert!(last.name_owner(":1.1", PATIENCE).expect("asked").is_none());
     drop(last);
-    assert_eq!(bus.stopped(), Ok(()));
+    bus.stopped().expect("the bus stopped as told");
 }

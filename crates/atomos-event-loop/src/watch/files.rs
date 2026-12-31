@@ -906,6 +906,7 @@ mod tests {
     const READABLE: Readiness = Readiness {
         readable: true,
         writable: false,
+        hung_up: false,
     };
 
     /// The events `held` settles, each read handing the next of `reads`

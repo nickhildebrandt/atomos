@@ -60,7 +60,8 @@
 
 use std::collections::BTreeMap;
 use std::ops::ControlFlow;
-use std::os::fd::{AsFd as _, BorrowedFd, OwnedFd};
+use std::os::fd::OwnedFd;
+use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use atomos_confinement::layers::{self, Confinement, Limits};
@@ -71,12 +72,12 @@ use atomos_journal::message::bus::{
     BUS_CALL_REFUSED, BUS_CONNECTION_CLOSED, BUS_CONNECTION_ENDED, BUS_CONNECTION_REFUSED,
     BUS_CONTROLLER_FAILED, BUS_LOOP_FAILED, BUS_NOT_STARTED, BUS_STOPPED,
 };
-use atomos_journal::{Journal, Priority};
+use atomos_journal::{Journal, Priority, Said};
 use atomos_syscall_process::limit::{Resource, getrlimit};
 
 use crate::broker::{Broker, Ending, Instance, PeerId, Unadmitted};
 use crate::controller::{Command, Report};
-use crate::event_loop::{Departure, EventLoop, Supervisor};
+use crate::event_loop::{self, Departure, EventLoop, Supervisor, Waiting};
 use crate::identity::Unidentified;
 
 /// The descriptor the broker is handed its end of the controller at:
@@ -114,8 +115,9 @@ pub const RELEASED: u8 = 0;
 /// bus, or broke the controller's set: `EX_PROTOCOL` of sysexits(3).
 pub const FAULT: u8 = 76;
 
-/// The status the broker ends with where its listening socket failed:
-/// `EX_OSERR` of sysexits(3).
+/// The status the broker ends with where its listening socket was shut
+/// by another holder of it, or its loop failed: `EX_OSERR` of
+/// sysexits(3).
 pub const BROKEN: u8 = 71;
 
 /// The broker's list of system calls, compiled in: the trace of its
@@ -202,23 +204,56 @@ pub fn confine() -> u64 {
     limits.descriptors
 }
 
-/// The broker's work on `controller`, the end of its launcher's socket
-/// pair, its process able to hold `descriptors` -- which its users share,
-/// less the bus's reserve ([`crate::broker::RESERVED_DESCRIPTORS`]) --, its
-/// journal written to `journal`: the status it ends with.
-pub fn serve(controller: OwnedFd, descriptors: u64, journal: &mut dyn Journal) -> u8 {
-    let (connection, mut event_loop) = match started(controller, descriptors) {
-        Ok(started) => started,
-        Err(why) => {
-            journal.say(
-                Priority::Error,
-                &BUS_NOT_STARTED,
-                format_args!("the bus could not be started: {}", atomos_error::said(&why)),
-            );
-            return FAULT;
-        }
-    };
-    let mut supervisor = Controlled::new(connection, journal);
+/// What the broker makes of its controller before it confines itself,
+/// which its list of system calls refuses it after (decision 0139): the
+/// controller's socket, a copy of it for the bus's loop to wait on beside
+/// the connection that reads it, and the loop's wait.
+#[derive(Debug)]
+pub struct Prepared {
+    controller: OwnedFd,
+    watched: OwnedFd,
+    waiting: Waiting,
+}
+
+impl Prepared {
+    /// What the broker makes of `controller`, the end of its launcher's
+    /// socket pair, before it confines itself.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Copied`] where the socket cannot be copied, [`Error::Loop`]
+    /// where the loop's wait cannot be made: each said once the broker is
+    /// confined, as it serves ([`serve`]).
+    pub fn of(controller: OwnedFd) -> Result<Self, Error> {
+        let watched = controller.try_clone().map_err(Error::Copied)?;
+        let waiting = Waiting::new().map_err(Error::Loop)?;
+        Ok(Self {
+            controller,
+            watched,
+            waiting,
+        })
+    }
+}
+
+/// The broker's work on what it `prepared` of its controller, its process
+/// able to hold `descriptors` -- which its users share, less the bus's
+/// reserve ([`crate::broker::RESERVED_DESCRIPTORS`]) --, its journal
+/// written to `journal`: the status it ends with. A preparation that
+/// failed is said, and the broker ends.
+pub fn serve(prepared: Result<Prepared, Error>, descriptors: u64, journal: &mut dyn Journal) -> u8 {
+    let (connection, watched, mut event_loop) =
+        match prepared.and_then(|prepared| started(prepared, descriptors)) {
+            Ok(started) => started,
+            Err(why) => {
+                journal.say(
+                    Priority::Error,
+                    &BUS_NOT_STARTED,
+                    format_args!("the bus could not be started: {}", atomos_error::said(&why)),
+                );
+                return FAULT;
+            }
+        };
+    let mut supervisor = Controlled::new(connection, watched, journal);
     match event_loop.run(&mut supervisor) {
         Ok(()) => supervisor.status,
         Err(error) => {
@@ -251,12 +286,29 @@ pub enum Error {
     /// A report could not be written.
     #[error("a report could not be written")]
     Report(#[source] crate::controller::Error),
+    /// The controller's socket could not be copied for the bus's loop to
+    /// wait on.
+    #[error("the controller's socket could not be copied for the bus's loop")]
+    Copied(#[source] std::io::Error),
+    /// The bus's loop could not be made: its wait, or on the socket the
+    /// launcher handed it.
+    #[error("the bus's loop could not be made")]
+    Loop(#[source] event_loop::Error),
 }
 
-/// The launcher at the other end of `controller` authenticated, and the
-/// bus it says to serve made: the connection to the launcher, and the
-/// bus's loop.
-fn started(controller: OwnedFd, descriptors: u64) -> Result<(PeerConnection, EventLoop), Error> {
+/// The launcher at the other end of the controller `prepared`
+/// authenticated, and the bus it says to serve made: the connection to
+/// the launcher, the copy of its socket the loop waits on, and the bus's
+/// loop.
+fn started(
+    prepared: Prepared,
+    descriptors: u64,
+) -> Result<(PeerConnection, OwnedFd, EventLoop), Error> {
+    let Prepared {
+        controller,
+        watched,
+        waiting,
+    } = prepared;
     let mut connection = PeerConnection::client(controller, PATIENCE).map_err(Error::Controller)?;
     let first = connection
         .receive(PATIENCE)
@@ -277,8 +329,9 @@ fn started(controller: OwnedFd, descriptors: u64) -> Result<(PeerConnection, Eve
         own_uid: atomos_syscall::process::getuid().as_raw(),
         own_pid: std::process::id(),
     });
-    let event_loop = EventLoop::new(listener, Broker::new(options, descriptors));
-    Ok((connection, event_loop))
+    let event_loop =
+        EventLoop::on(waiting, listener, Broker::new(options, descriptors)).map_err(Error::Loop)?;
+    Ok((connection, watched, event_loop))
 }
 
 /// What the broker knows of a connection beyond the broker's own: whom
@@ -298,6 +351,8 @@ struct Known {
 /// controller.
 struct Controlled<'a> {
     connection: PeerConnection,
+    /// A copy of the connection's socket, which the loop waits on.
+    watched: Rc<OwnedFd>,
     journal: &'a mut dyn Journal,
     known: BTreeMap<PeerId, Known>,
     /// The status the broker ends with, once the loop is told to stop.
@@ -311,11 +366,13 @@ struct Controlled<'a> {
 }
 
 impl<'a> Controlled<'a> {
-    /// The supervisor at the other end of `connection`, saying what the
-    /// bus does to `journal`.
-    fn new(connection: PeerConnection, journal: &'a mut dyn Journal) -> Self {
+    /// The supervisor at the other end of `connection`, the loop waiting
+    /// on `watched`, a copy of its socket, saying what the bus does to
+    /// `journal`.
+    fn new(connection: PeerConnection, watched: OwnedFd, journal: &'a mut dyn Journal) -> Self {
         Self {
             connection,
+            watched: Rc::new(watched),
             journal,
             known: BTreeMap::new(),
             status: RELEASED,
@@ -409,8 +466,8 @@ impl<'a> Controlled<'a> {
 }
 
 impl Supervisor for Controlled<'_> {
-    fn descriptor(&self) -> BorrowedFd<'_> {
-        self.connection.as_fd()
+    fn descriptor(&self) -> Rc<OwnedFd> {
+        Rc::clone(&self.watched)
     }
 
     fn pending(&self) -> bool {
@@ -525,6 +582,10 @@ impl Supervisor for Controlled<'_> {
             &BUS_CONNECTION_REFUSED,
             format_args!("the bus refused a connection: {}", atomos_error::said(why)),
         );
+    }
+
+    fn accepting(&mut self, (priority, message, line): &Said) {
+        self.journal.say(*priority, message, line);
     }
 
     fn handled(&mut self, broker: &mut Broker, now: Instant) -> ControlFlow<(), Option<Duration>> {

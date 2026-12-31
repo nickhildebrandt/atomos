@@ -1,7 +1,8 @@
 # 0240 -- The broker's name ownership and each connection's budget
 
 **Date:** 2026-12-21, amended 2026-12-26 (name ownership by the compiled
-policy, below) · **Status:** amended; accepted 2026-12-25 (the coordinator, on the
+policy, below), amended 2026-12-31 (the bus's own reserve of
+descriptors, below) · **Status:** amended; accepted 2026-12-25 (the coordinator, on the
 review of M0.129: built, a detail of the implementation); before: proposed · **Paragraphs:** §3, §5, §12
 ("Everything has a rate limit") · **Amends:** [decision
 0228](0228-the-d-bus-broker-s-core.md) · [measurement
@@ -426,19 +427,27 @@ in row M22.38.
 
 ### The bus's own reserve of descriptors
 
-The bus keeps `RESERVED_DESCRIPTORS`, **258**, for itself, out of every
-user's share:
+The bus keeps `RESERVED_DESCRIPTORS`, **261** (258 until 2026-12-31),
+for itself, out of every user's share:
 
-- its own five: three standard streams, its end of the controller and its
-  listening socket;
+- its own eight: three standard streams, its end of the controller and its
+  listening socket, and since its wait moved onto the event loop
+  (amended 2026-12-31, decision 0228's amendment "One wait on the event
+  loop") the loop's epoll instance and timer and the copy of the
+  controller the loop watches;
 - what one read of the controller may bring, as many as a message carries
   (253), which the launcher, no user, sends.
 
 The two a connection takes as it is accepted -- its socket and its
 process's pidfd, taken before its user is known, and so before a share
 can be asked -- fit in the room of that read: the bus never reads its
-controller while it accepts, and a connection accepted is counted in its
-user's share or closed before the next is accepted. (The first form built
+controller while it holds a connection accepted and not counted, and a
+connection accepted is counted in its user's share or closed before the
+next one's pidfd is taken. (Amended 2026-12-31: on the event loop a wake
+accepts up to the 64 connections that may await their verdict, a socket
+each, before any is counted -- 65 descriptors with the pidfd of the one
+being counted, within the read's 253 -- and counts or closes them all
+before it reads the controller.) (The first form built
 kept the two besides, 260; a reserve two larger than the bus can use
 would have left the socket test below unable to tell a sixth descriptor of
 the bus's own from none.)

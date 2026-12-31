@@ -76,13 +76,20 @@ impl Interest {
 /// What a descriptor was ready for at one wait, as its source is told: a
 /// hang-up or a failure makes it both readable and writable, as the next
 /// read or write is then answered at once -- with its end or its error --,
-/// as the polling crate under calloop reads epoll's flags.
+/// as the polling crate under calloop reads epoll's flags; and is said
+/// apart besides ([`Readiness::hung_up`]), for a holder that handles the
+/// ends of its descriptors before what the others sent (the bus's broker,
+/// decision 0228).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub struct Readiness {
     /// A read answers at once.
     pub readable: bool,
     /// A write answers at once.
     pub writable: bool,
+    /// It hung up or failed (`EPOLLHUP`, `EPOLLERR`): its peer closed, or
+    /// both ways are shut, or an error is pending -- which epoll reports
+    /// however little it was asked.
+    pub hung_up: bool,
 }
 
 impl Readiness {
@@ -90,6 +97,7 @@ impl Readiness {
     pub const EMPTY: Self = Self {
         readable: false,
         writable: false,
+        hung_up: false,
     };
 
     /// What epoll's `flags` say.
@@ -98,6 +106,7 @@ impl Readiness {
         Self {
             readable: ended || flags.contains(EventFlags::IN),
             writable: ended || flags.contains(EventFlags::OUT),
+            hung_up: ended,
         }
     }
 }
@@ -147,6 +156,9 @@ pub struct Poll {
     clock: OwnedFd,
     /// The moment `clock` is armed for, until it fires.
     armed: Option<Instant>,
+    /// Whether the last wait took in as many events as one wait takes:
+    /// more descriptors may have been ready than it told.
+    filled: bool,
 }
 
 impl std::fmt::Debug for Poll {
@@ -187,6 +199,7 @@ impl Poll {
             timers: Rc::new(Timers::new(clock)),
             clock: descriptor,
             armed: None,
+            filled: false,
         })
     }
 
@@ -254,6 +267,7 @@ impl Poll {
         ready: &mut Vec<(Token, Readiness)>,
     ) -> Result<(), Error> {
         ready.clear();
+        self.filled = false;
         let now = self.timers.now();
         let due = self.timers.deadlines().borrow().next_deadline();
         // A timeout past what an `Instant` holds is none.
@@ -268,6 +282,7 @@ impl Poll {
         }
         epoll::wait(&*self.epoll, &mut self.events, look.then_some(&LOOK))
             .map_err(Error::kernel("epoll_pwait2"))?;
+        self.filled = self.events.iter().count() == EVENTS_A_WAIT;
         for event in self.events.iter() {
             if event.data == CLOCK {
                 drained(&self.clock).map_err(Error::kernel("read"))?;
@@ -286,6 +301,12 @@ impl Poll {
             ready.push((token, Readiness::EMPTY));
         }
         Ok(())
+    }
+
+    /// Whether the last wait took in as many ready descriptors as one wait
+    /// takes, [`EVENTS_A_WAIT`]: more may be ready, told at the next wait.
+    pub(crate) const fn filled(&self) -> bool {
+        self.filled
     }
 
     /// The timer descriptor armed to fire at `end`, or disarmed for `None`,
@@ -353,6 +374,7 @@ mod tests {
     const READABLE: Readiness = Readiness {
         readable: true,
         writable: false,
+        hung_up: false,
     };
 
     #[test]
@@ -465,25 +487,30 @@ mod tests {
     /// Verifies: REQ-SERVING-1. Technique: decision-table. Oracle: specification.
     ///
     /// epoll's flags read as the polling crate reads them: something to
-    /// read readable, room to write writable, a hang-up or a failure both;
-    /// and an interest asks epoll for exactly its flags.
+    /// read readable, room to write writable, a hang-up or a failure both
+    /// and said apart as a hang-up; and an interest asks epoll for exactly
+    /// its flags.
     #[test]
     fn epoll_s_flags_are_read_as_what_a_descriptor_is_ready_for() {
         use atomos_syscall::event::epoll::EventFlags;
 
         let table = [
-            (EventFlags::empty(), (false, false)),
-            (EventFlags::IN, (true, false)),
-            (EventFlags::OUT, (false, true)),
-            (EventFlags::IN | EventFlags::OUT, (true, true)),
-            (EventFlags::HUP, (true, true)),
-            (EventFlags::ERROR, (true, true)),
-            (EventFlags::IN | EventFlags::HUP, (true, true)),
+            (EventFlags::empty(), (false, false, false)),
+            (EventFlags::IN, (true, false, false)),
+            (EventFlags::OUT, (false, true, false)),
+            (EventFlags::IN | EventFlags::OUT, (true, true, false)),
+            (EventFlags::HUP, (true, true, true)),
+            (EventFlags::ERROR, (true, true, true)),
+            (EventFlags::IN | EventFlags::HUP, (true, true, true)),
         ];
-        for (flags, (readable, writable)) in table {
+        for (flags, (readable, writable, hung_up)) in table {
             assert_eq!(
                 Readiness::of(flags),
-                Readiness { readable, writable },
+                Readiness {
+                    readable,
+                    writable,
+                    hung_up
+                },
                 "{flags:?}"
             );
         }

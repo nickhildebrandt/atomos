@@ -7,7 +7,9 @@ controller, identity at connect and the broker's confinement built,
 "The program and its launcher" below; amended 2026-12-26: a person's
 bus starts its names, the session half of B5, "A person's bus starts its
 names" below; amended 2026-12-26: the policy compiled from the machine's
-files and judged at every message, "The policy" below). · **Paragraphs:** §3, §5, §14 · **Amends:** [decision
+files and judged at every message, "The policy" below; amended
+2026-12-31: the broker's wait on the event loop, "One wait on the event
+loop" under "The thread"). · **Paragraphs:** §3, §5, §14 · **Amends:** [decision
 0150](0150-atomos-dbus.md) · [measurement
 0162](../measurements/0162-the-broker-s-in-place-body-check.md) · Q-590 ·
 **Amended by:**
@@ -177,7 +179,8 @@ connection's `Outbox`, as bytes and descriptors, in order.
   among them. M22.38 keeps a reserve of descriptors for the bus itself
   and gives each principal its share (research §4.4). (Amended
   2026-12-26, decision 0240's amendment: built. The bus keeps 258
-  descriptors for itself, and its users share the rest; a connection is
+  descriptors for itself -- 261 since 2026-12-31, its loop's own three
+  among them --, and its users share the rest; a connection is
   accepted only where its user's share admits what it takes, and read
   only where what it holds itself and what all users hold admit a read,
   so the bus never comes to the limit where the kernel drops a sender's
@@ -336,10 +339,50 @@ socket takes it.
   its last message and closed fails, and the message still reaches its
   listener; and a client let go after a failed write has its next write
   refused.
-- **`poll(2)` for now.** It waits with `poll(2)`, the one wait
-  `atomos-syscall` has on this tree. `epoll(7)` comes with the event-loop
-  lane's system calls (decision 0149), and the loop moves to it then. That
-  is named in row M22.36's amendment.
+- **One wait on the event loop** (amended 2026-12-31, servingusers5;
+  until then "`poll(2)` for now": it waited with `poll(2)`, the one wait
+  `atomos-syscall` had, and handed the kernel every connection at every
+  wait). The broker's thread is one `atomos-event-loop` (decision 0149)
+  on `epoll(7)`: the listening socket is atomos-serving's `Accepting`, its
+  failures paused and said through `accepting::Failures`, a shut socket
+  the bus's end; each connection a `Generic` source, watched for reading
+  only while the bus would read it (its `Hello` not held for the
+  supervisor's verdict, its budget admitting a read) and for writing only
+  while its outbox holds something, the watch changed only where that
+  changed; the supervisor's controller a source too. A connection that
+  sends nothing costs a wake nothing: measurement
+  [0572](../measurements/0572-a-wake-of-the-bus-on-poll-and-on-the-event-loop.md)
+  counts the descriptors handed the kernel for a call beside 10, 100 and
+  1,000 idle connections -- 13, 103 and 1,002 a wake on `poll(2)`, none
+  on the loop; and a wake writes only to the connections something was
+  queued for (`Broker::queued`) or that the wait told writable, where
+  every wake walked every connection twice before. A pause after a
+  failure to accept ends once a connection of the bus closes
+  (`accepting::Closing`, REQ-SERVING-2), as the other holders of an
+  `Accepting` end theirs, not at its timer. The order above is the
+  loop's dispatch, kept: a wake's
+  hang-ups (the loop tells `EPOLLHUP` and `EPOLLERR` apart,
+  `Readiness::hung_up`) drained and closed before anybody else is read,
+  each open connection read to the fairness bound once a round. A wait
+  takes in 32 ready descriptors at most; one that took in as many
+  (`EventLoop::filled`) is looked at again without a wait, until a look
+  tells no connection more, so that a hang-up the kernel had at that
+  moment is never left behind what others sent after it. Room for
+  the connections awaiting their verdict is the `Accepting`'s
+  (`accepting::Room`): it accepts no more than is left of `AWAITING`, and
+  is not watched while none is; what a wake accepted is counted in its
+  user's share, or closed, before the controller is read, as the bus's
+  reserve of descriptors (decision 0240) counts on -- three larger now,
+  261, for the loop's epoll instance and timer and the controller's
+  copy the loop watches. A socket that does not listen is refused
+  as the loop is made (`SO_ACCEPTCONN`), no longer found at the first
+  accept. A connection the kernel will not let the bus watch
+  (`ENOSPC`, `max_user_watches`) is refused alone and said, as one whose
+  process cannot be held is. The admission stays `Broker::connect`'s, the
+  one count of a user's connections; who is at the other end is read
+  through `atomos_peer::Credentials` (its user, its groups by
+  `SO_PEERGROUPS`, its process by `SO_PEERPIDFD`, `EMFILE` there its
+  user's refusal).
 
 ### What waits, and where
 
@@ -350,7 +393,7 @@ socket takes it.
 | Activation through systemd, `StartServiceByName` and `UpdateActivationEnvironment`, the units, the images' switch (a person's bus's activation is built, amended 2026-12-26; the system bus's, `ActivationRequest` and `ActivationFailure`, the units and the images' switch wait) | M22.39, B5 |
 | More transcripts, the driver cases of `dbus-daemon`'s and `dbus-broker`'s suites, breakers, a performance gate, QEMU claims | M22.40, B6 |
 | A monitor's rule `destination=':1.N'` held to the connection a well-known destination resolves to, as `dbus-daemon` holds it; the bus compares the name the message carries | M22.40, B6 |
-| The wait on `epoll(7)` | M22.36's amendment, after decision 0149 lands |
+| The wait on `epoll(7)` (built 2026-12-31, "One wait on the event loop" above) | M22.108 |
 
 ## The program and its launcher (amended 2026-12-23, M22.37 part 1)
 
@@ -368,7 +411,8 @@ app's profile and the names bound to units (part 3) are still M22.37's.
   constructor of a bus's options and the judgment of a connection, so
   that the broker's own tests drive it with the broker they built.
 - **The launcher.** It takes the bus's listening socket by systemd's
-  protocol, read by atomos's own code (`launcher::listening`, as
+  protocol, read by atomos's own code (`atomos_syscall::io::take_inherited`
+  since 2026-12-31, `launcher::listening` before it, as
   `sd_listen_fds(3)` reads `LISTEN_PID`, `LISTEN_FDS` and
   `LISTEN_FDNAMES`; exactly one socket), draws the GUID, reads the
   machine's ID (`/etc/machine-id`), and compiles the bus's options for its

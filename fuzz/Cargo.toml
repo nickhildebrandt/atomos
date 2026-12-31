@@ -89,8 +89,7 @@ atomos-tsv = { path = "../crates/atomos-tsv" }
 atomos-kiosk-options = { path = "../crates/atomos-kiosk-options" }
 # atomos's own D-Bus broker, driven by what its connections send
 # (`drive_dbus_broker`); what its launcher and broker say to each other
-# (`read_bus_controller`) and the sockets systemd hands the launcher
-# (`read_listen_fds`).
+# (`read_bus_controller`).
 atomos-bus = { path = "../crates/atomos-bus" }
 # The bus's policy files, read and compiled (`read_bus_policy`), and the
 # policy the driven broker judges by.
@@ -2399,10 +2398,6 @@ path = "targets/read_bus_controller.rs"
 [[bin]]
 name = "read_bus_policy"
 path = "targets/read_bus_policy.rs"
-
-[[bin]]
-name = "read_listen_fds"
-path = "targets/read_listen_fds.rs"
 
 [[bin]]
 name = "scan_modeline"

@@ -78,7 +78,7 @@ const QUICK: ReverseDomainName = name!("Quick");
 
 /// The descriptors the limited broker may hold (`RLIMIT_NOFILE`): its
 /// users share [`SHARED`] of them.
-const LIMITED: u64 = 1774;
+const LIMITED: u64 = 1777;
 
 /// What the limited broker's users share: [`LIMITED`] less the bus's
 /// reserve.
@@ -309,6 +309,7 @@ fn played(role: &OsStr) -> ExitCode {
             else {
                 return ExitCode::from(90);
             };
+            let prepared = program::Prepared::of(controller);
             let limits = program::limits();
             layers::confine(&Confinement {
                 limits,
@@ -316,7 +317,7 @@ fn played(role: &OsStr) -> ExitCode {
                 beneath: &[],
             });
             ExitCode::from(program::serve(
-                controller,
+                prepared,
                 limits.descriptors,
                 &mut std::io::stderr(),
             ))
@@ -429,9 +430,10 @@ fn limited() -> ExitCode {
     else {
         return ExitCode::from(90);
     };
+    let prepared = program::Prepared::of(controller);
     let descriptors = program::confine();
     ExitCode::from(program::serve(
-        controller,
+        prepared,
         descriptors,
         &mut std::io::stderr(),
     ))
@@ -2171,16 +2173,17 @@ fn ended_saying(
     Ok(())
 }
 
-/// Requirement: a broker handed no listening socket, one whose launcher
-/// reads no more, or one sent bytes of no message ends and says why
-/// (roadmap M22.37, one life). Technique: fault injection, each way the
-/// socket or the controller fails the broker. Oracle: sysexits(3) --
-/// `EX_OSERR`, `EX_PROTOCOL`.
+/// Requirement: a broker handed a socket that does not listen, one whose
+/// listening socket another holder shut, one whose launcher reads no
+/// more, or one sent bytes of no message ends and says why (roadmap
+/// M22.37, one life; REQ-BUS-170, REQ-SERVING-10). Technique: fault
+/// injection, each way the socket or the controller fails the broker.
+/// Oracle: sysexits(3) -- `EX_OSERR`, `EX_PROTOCOL`.
 fn a_broker_whose_controller_or_socket_fails_ends_and_says_why() -> Result<(), Failed> {
-    // A socket that is no listening socket, made readable.
+    // A socket that is no listening socket: refused as the bus is made.
     let journal = kept_journal();
     let (mut helper, mut controller) = untold(&journal.file);
-    let (listener, mut other) = UnixStream::pair().expect("a pair");
+    let (listener, _other) = UnixStream::pair().expect("a pair");
     let start = Command::Start {
         listener: OwnedFd::from(listener),
         guid: Guid::new([4; 16]),
@@ -2190,12 +2193,34 @@ fn a_broker_whose_controller_or_socket_fails_ends_and_says_why() -> Result<(), F
     controller
         .send(&start.message().expect("Start"), PATIENCE)
         .expect("told");
-    other.write_all(b"x").expect("written");
+    ended_saying(
+        &mut helper,
+        program::FAULT,
+        &journal,
+        "the bus could not be started: the bus's loop could not be made: the bus's socket does not listen",
+    )?;
+    // A listening socket another holder of it shut for reading: it
+    // accepts nothing any more, and the bus ends.
+    let journal = kept_journal();
+    let (mut helper, mut controller) = untold(&journal.file);
+    let directory = atomos_testkit::shallow::directory("shut").expect("a directory");
+    let listener = UnixListener::bind(directory.path().join("bus")).expect("listening");
+    listener.set_nonblocking(true).expect("not blocking");
+    let start = Command::Start {
+        listener: OwnedFd::from(listener.try_clone().expect("a copy")),
+        guid: Guid::new([4; 16]),
+        machine_id: None,
+        configuration: session(),
+    };
+    controller
+        .send(&start.message().expect("Start"), PATIENCE)
+        .expect("told");
+    atomos_syscall::net::shutdown_reading(&listener).map_err(|errno| atomos_error::said(&errno))?;
     ended_saying(
         &mut helper,
         program::BROKEN,
         &journal,
-        "the bus's listening socket failed",
+        "the bus's socket was shut for reading, and accepts no connection any more",
     )?;
     // A launcher that reads no more: the broker's report of a connection
     // is refused.
@@ -2410,7 +2435,7 @@ fn a_launcher_started_wrongly_ends_and_says_why() -> Result<(), Failed> {
         ),
         (
             &["session", "1000"][..],
-            "LISTEN_PID or LISTEN_FDS is not set",
+            "systemd handed no socket or more than one; a bus listens on exactly one",
         ),
     ] {
         let (code, text) = run(arguments, "launcher");

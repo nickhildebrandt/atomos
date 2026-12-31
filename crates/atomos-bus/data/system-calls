@@ -4,6 +4,8 @@ accept4
 brk
 clock_gettime  # the clock read where the machine's clock source has no vDSO reading
 close
+epoll_ctl
+epoll_pwait2
 exit_group  # the broker ends itself once its launcher has ended
 fcntl  # the standard library's check, in a build with debug assertions, that a descriptor it closes is open (F_GETFD); the broker built as it ships makes none, and the filter lets it run with F_GETFD alone: every socket it reads comes to it not blocking
 getpid
@@ -13,9 +15,11 @@ getuid
 mmap
 mremap
 munmap
-ppoll
+ppoll  # a socket's state looked at without a wait -- a connection whose write failed, a listening socket ready with nothing to accept --, which a run need not meet
+read  # the loop's timer descriptor read once it fired: a wait that ended at a deadline -- a verdict's, a stalled outbox's, the end of a listening socket's pause --, which a run need not reach
 recvmsg
 rt_sigprocmask
 sendmsg
 shutdown
+timerfd_settime  # the loop's timer descriptor armed for the end of a wait that has a deadline, which a run need not have
 write

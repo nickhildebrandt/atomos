@@ -23,10 +23,13 @@ fn a_launcher_started_wrongly_ends_at_once_and_says_why() {
         (&["user"][..], usage),
         (&[][..], usage),
         (&["session"][..], usage),
-        (&["system"][..], "LISTEN_PID or LISTEN_FDS is not set"),
+        (
+            &["system"][..],
+            "systemd handed no socket or more than one; a bus listens on exactly one",
+        ),
         (
             &["session", "1000"][..],
-            "LISTEN_PID or LISTEN_FDS is not set",
+            "systemd handed no socket or more than one; a bus listens on exactly one",
         ),
     ] {
         let output = Run::new(LAUNCHER)

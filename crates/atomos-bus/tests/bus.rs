@@ -299,34 +299,6 @@ fn a_client_whose_socket_refuses_what_the_bus_writes_is_let_go() {
 }
 
 #[test]
-fn a_listener_that_fails_ends_the_loop_with_its_reason() {
-    // A connected socket given as the listener: readable, and accepting on
-    // it fails.
-    let (listener, mut other) = UnixStream::pair().expect("a pair");
-    let (_stop, stopped) = UnixStream::pair().expect("a pair");
-    other.write_all(b"x").expect("written");
-    let mut event_loop = EventLoop::new(
-        OwnedFd::from(listener),
-        Broker::new(
-            options(Monitoring::Refused),
-            atomos_bus::program::descriptor_limit(),
-        ),
-    );
-    assert_eq!(event_loop.broker().peers().count(), 0);
-    let mut said = |_: atomos_bus::broker::PeerId, _: &atomos_bus::broker::Ending| {};
-    let ended = event_loop.run(&mut event_loop::Local::new(stopped.as_fd(), &mut said));
-    assert!(matches!(ended, Err(event_loop::Error::Listener(_))));
-    assert_eq!(
-        ended.map_err(|error| error.to_string()),
-        Err("the bus's listening socket failed".to_owned())
-    );
-    assert_eq!(
-        event_loop::Error::Wait(atomos_syscall_process::Errno::INVAL).to_string(),
-        "waiting on the bus's sockets failed"
-    );
-}
-
-#[test]
 fn a_reader_that_takes_nothing_is_closed_after_its_patience_and_a_flood_ends_nobody() {
     let (directory, listener) = listening("bus");
     let limits = Limits {
@@ -416,11 +388,14 @@ fn a_connection_s_end_comes_before_what_another_sent_after_it_in_the_same_round(
                 options(Monitoring::Refused),
                 atomos_bus::program::descriptor_limit(),
             ),
-        );
+        )
+        .expect("the bus's loop");
         loop {
             let mut said = |_: atomos_bus::broker::PeerId, _: &atomos_bus::broker::Ending| {};
+            // The loop's own copy of the pair's end, for one run.
+            let stop = pausing.try_clone().expect("a copy of the pair's end");
             event_loop
-                .run(&mut event_loop::Local::new(pausing.as_fd(), &mut said))
+                .run(&mut event_loop::Local::new(OwnedFd::from(stop), &mut said))
                 .expect("the loop ran");
             // A byte is a pause; the pair's end, the loop's.
             let mut byte = [0_u8; 1];

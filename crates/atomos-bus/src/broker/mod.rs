@@ -40,7 +40,7 @@ mod peer;
 mod principal;
 mod scope;
 
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::num::NonZeroU32;
 use std::os::fd::OwnedFd;
 use std::rc::Rc;
@@ -73,20 +73,23 @@ pub use peer::{Ending, Unadmitted, Violation};
 pub use scope::{Instance, Monitoring, Options};
 
 /// The descriptors the bus keeps for itself, out of every user's share
-/// (decision 0240, amended 2026-12-26): its own five -- its three standard
-/// streams, its end of the controller and its listening socket -- and what
-/// one read of the controller may bring, as many as a message carries
-/// ([`MAX_DESCRIPTORS`]), which the launcher, no user, sends. The two a
-/// connection takes as it is accepted, its socket and its process's pidfd,
-/// taken before its user is known, fit in the room of that read: the bus
-/// never reads its controller while it accepts, and a connection accepted
-/// is counted in its user's share or closed before the next is. The users
-/// share the rest ([`Broker::descriptors_charged`]), so that what one
-/// user's connections hold and pass never brings the bus to its limit,
-/// where the kernel drops the descriptors a sender passes (`MSG_CTRUNC`)
-/// and the bus must end that sender (decision 0228, "What exhaustion still
-/// costs").
-pub const RESERVED_DESCRIPTORS: usize = 5 + MAX_DESCRIPTORS;
+/// (decision 0240, amended 2026-12-26 and 2026-12-31): its own eight --
+/// its three standard streams, its end of the controller and the copy of
+/// it its loop watches, its listening socket, and its loop's epoll
+/// instance and timer -- and what one read of the controller may bring,
+/// as many as a message carries ([`MAX_DESCRIPTORS`]), which the
+/// launcher, no user, sends. What connections take as they are accepted,
+/// before their users are known -- a socket each, at most
+/// [`crate::event_loop::AWAITING`] in one wake, and the pidfd of the one
+/// being admitted -- fits in the room of that read: the bus never reads
+/// its controller while it holds a connection accepted and not admitted,
+/// and a connection accepted is counted in its user's share or closed
+/// before the next one's pidfd is taken. The users share the rest
+/// ([`Broker::descriptors_charged`]), so that what one user's connections
+/// hold and pass never brings the bus to its limit, where the kernel drops
+/// the descriptors a sender passes (`MSG_CTRUNC`) and the bus must end
+/// that sender (decision 0228, "What exhaustion still costs").
+pub const RESERVED_DESCRIPTORS: usize = 8 + MAX_DESCRIPTORS;
 
 /// A connection's number on its bus, which its unique name, `:1.N`, says.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -181,6 +184,9 @@ pub struct Broker {
     /// ([`Broker::refused`]), each with its connection and what it was
     /// told: what the journal says.
     refusals: Vec<(PeerId, String)>,
+    /// The connections something was queued for since the bus was last
+    /// asked ([`Broker::queued`]): those its loop writes to.
+    queued: BTreeSet<PeerId>,
     /// What waits for activatable names to be started.
     activations: Activations,
 }
@@ -208,6 +214,7 @@ impl Broker {
             reloads: Vec::new(),
             reload_asked: false,
             refusals: Vec::new(),
+            queued: BTreeSet::new(),
             activations: Activations::new(activation::QUEUED),
         }
     }
@@ -461,6 +468,14 @@ impl Broker {
     /// What waits to be written to `peer`, to be written.
     pub fn outbox(&mut self, peer: PeerId) -> Option<&mut Outbox> {
         self.peers.get_mut(&peer).map(|peer| &mut peer.outbox)
+    }
+
+    /// The connections something was queued for since the bus was last
+    /// asked, each once, in their order -- some of them gone since, or
+    /// written to already: what its loop writes to, rather than every
+    /// connection it holds at every wake.
+    pub fn queued(&mut self) -> BTreeSet<PeerId> {
+        std::mem::take(&mut self.queued)
     }
 
     /// What waits to be written to `peer`.
@@ -1143,10 +1158,13 @@ impl Broker {
         match self.lacks(peer, frame.cost(), charge, frame.sender()) {
             None => {
                 let frame = self.charged(peer, frame);
-                self.peers
+                let queued = self
+                    .peers
                     .get_mut(&peer)
                     .map(|connection| connection.outbox.push(frame, charge))
-                    .is_some()
+                    .is_some();
+                self.queued.extend(queued.then_some(peer));
+                queued
             }
             Some(Lack::Outbox) if *charge == Charge::Bus => {
                 self.end(peer, Ending::Unread);

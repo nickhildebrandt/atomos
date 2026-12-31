@@ -4796,17 +4796,18 @@ inherited from the workspace, each by the crate it is:
   `atomos-wayland` and `atomos-reactor`'s threads accept by its
   `Accepting`, the reactor with decision 0381's bounds, and the reactor
   holds its peers to its `Census` (D-20261226-2153); forecasts and the
-  keyring's give and keep accept by its blocking `accepting::serve`. The
-  thirteen accept loops still written by hand move onto it, twelve with
-  the block that carries it: the network manager's and login's (the block
-  servingusers2); location's, wake's, printing's, scanning's, the device
-  signer's and the keyring's early socket's (servingusers3, which takes
-  forecasts and the keyring's give and keep off the blocking path too);
-  the bus's broker's (oneserving, then servingusers5; roadmap M22.108);
-  the time daemon's two, its NTS-KE server's and its steering socket's
-  (servingusers5); and Bluetooth's, which leaves with Bluetooth (the
-  block bluetoothout). The instance listener's vsock accept, the
-  thirteenth, has no block that carries it yet.
+  keyring's give and keep accept by its blocking `accepting::serve`; the
+  bus's broker waits on the loop and accepts by its `Accepting` too
+  (roadmap M22.108, 2026-12-31). The twelve accept loops still written
+  by hand move onto it, eleven with the block that carries it: the
+  network manager's and login's (the block servingusers2); location's,
+  wake's, printing's, scanning's, the device signer's and the keyring's
+  early socket's (servingusers3, which takes forecasts and the keyring's
+  give and keep off the blocking path too); the time daemon's two, its
+  NTS-KE server's and its steering socket's (05-servingtime, roadmap
+  M22.108's rest, once `atomos-serving` accepts on TCP); and Bluetooth's,
+  which leaves with Bluetooth (the block bluetoothout). The instance
+  listener's vsock accept, the twelfth, has no block that carries it yet.
 - `atomos-wayland-server` depends on `atomos-syscall` and
   `atomos-syscall-process` alone of this project, and
   `atomos-wayland-protocols`' server side, `atomos-wayland` and
