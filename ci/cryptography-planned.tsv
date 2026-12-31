@@ -24,5 +24,4 @@ SchemeHashes	until: 2027-03-22	row: M4.31	phase 2, item 3: SHA-384, SHAKE256, SH
 Passphrases	until: 2027-03-22	row: M4.19	phase 2, item 4: 11 words of the recovery engine's list of the person's language (BIP-39 English, dys2p de-2048), generated
 KeyDerivation	until: 2027-03-22	row: M4.31	phase 2, item 3: HKDF-SHA-256
 InternalCertificates	until: 2027-03-22	row: M4.31	phase 2, item 18: ECDSA P-384 with SHA-384
-SecureBoot	until: 2027-03-22	row: M4.26	phase 2, item 13: RSA-4096; RSA-3072 for a machine whose firmware refuses 4096; never RSA-2048
 PcrPolicyKey	until: 2027-03-22	row: M4.27	phase 2, item 14: RSA-2048, PKCS#1 v1.5 over SHA-256, rotated at every update

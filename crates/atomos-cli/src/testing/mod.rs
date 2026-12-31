@@ -201,7 +201,9 @@ pub(crate) struct Asked<'a> {
     /// own (`crate::reading::Place::shared_keys`); for an image, the one
     /// above the machine's keys directory `--keys` names, as a project lays
     /// them out -- `atomos.project.keys/` of `atomos.project.keys/<machine>/`
-    /// ([`image_s_project_keys`]). None where no keys directory is named.
+    /// ([`image_s_project_keys`]). Where the machine's record names a
+    /// further set, that set's directory below them
+    /// (`crate::enrolment::set_of`). None where no keys directory is named.
     pub(crate) project_keys: Option<&'a Path>,
     /// What a build here is given -- the prober's, and the image's for a
     /// configuration: the cache, where the prober and the runs' files are
@@ -742,7 +744,8 @@ struct Built {
     vault: PathBuf,
     keys: PathBuf,
     root: PathBuf,
-    /// The project's keys, where its db certificate is.
+    /// The directory of the machine's key set, where its db certificate
+    /// is: the project's keys, or a further set's below them.
     project_keys: PathBuf,
 }
 
@@ -812,6 +815,9 @@ fn built_for_a_test(
         (output, asked.asking),
         (Afterwards::Told, seat),
     )?;
+    // The set the machine's record names, which its build signed with
+    // (crypto-policy section 3.6).
+    let (project_keys, _) = crate::enrolment::set_of(&place.shared_keys(), &keys)?;
     Ok(Built {
         place: place.clone(),
         run,
@@ -819,7 +825,7 @@ fn built_for_a_test(
         vault,
         keys,
         root,
-        project_keys: place.shared_keys(),
+        project_keys,
     })
 }
 

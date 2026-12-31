@@ -6,10 +6,11 @@
 //! with their key (decision 0057); the project's one recovery key (Q-384),
 //! its words shown once -- or written to the file named -- and kept nowhere else; the
 //! project's vault beside it, encrypted to both; the project's keys
-//! directory, with its one Secure Boot db key and certificate in it (Q-405,
-//! D-20261213-0062), and the machine's own below it, with its two PCR policy
-//! keys (decision 0065); and the line `.gitignore` needs so that the keys are
-//! not.
+//! directory, with its first Secure Boot key set in it, `rsa-4096` (Q-405,
+//! D-20261213-0062, crypto-policy section 3.6) -- its PK and KEK in the
+//! vault, its db key and three certificates there -- and the machine's own
+//! below it, with its two PCR policy keys (decision 0065); and the line
+//! `.gitignore` needs so that the keys are not.
 //! A single machine is a project of one: a second joins without anything of
 //! the first rewritten.
 //!
@@ -107,7 +108,10 @@ pub(crate) fn init(
     }
     let keys = crate::material::beside(&project);
     keys_directory(&keys)?;
-    let secure_boot = secure_boot_keys(&keys, &name)?;
+    // Its PK and KEK kept in the vault under the lock init holds already.
+    let secure_boot = secure_boot_keys(&keys, &name, |vaulted| {
+        crate::vault::secure_boot_kept_under(&mut guard, asking, vaulted)
+    })?;
     let policy = policy_keys(&keys.join(&name))?;
     let ignored = keys_ignored(&project)?;
     let agents = agents_written(&agents_file, agents_planned(&agents_file)?)?;
@@ -318,24 +322,37 @@ fn keys_directory(keys: &Path) -> Result<(), Error> {
         .with_context(|| format!("making {}", keys.display()))
 }
 
-/// The project's Secure Boot db key and its certificate in `keys`, the
+/// The project's first Secure Boot key set, `rsa-4096`, in `keys`, the
 /// project's keys directory, above its machines' own, made for the project
-/// `project` (Q-405): every build of every machine of it signs with them,
-/// and none is built without them. The key the builder's alone, beside its
-/// certificate, each written whole or not at all; a pair there already is
-/// kept. What was done, as the summary says it.
+/// `project` (Q-405, crypto-policy section 3.6): every build of every
+/// machine of it signs with its db key, and none is built without it. PK's
+/// and KEK's private halves handed to `vaulted`, the vault's writer; the db
+/// key the builder's alone, beside the three certificates, each written
+/// whole or not at all. A set there already is kept; a part of one is never
+/// made over. What was done, as the summary says it.
 ///
 /// # Errors
 ///
-/// A directory or a file that cannot be made or written, or a key OpenSSL
-/// could not make.
-fn secure_boot_keys(keys: &Path, project: &str) -> Result<String, Error> {
+/// A directory or a file that cannot be made or written, a part of a set
+/// there, a key OpenSSL could not make, or the vault's refusal.
+fn secure_boot_keys(
+    keys: &Path,
+    project: &str,
+    vaulted: impl FnOnce(atomos_engine::secure_boot::set::Vaulted) -> Result<(), Error>,
+) -> Result<String, Error> {
     keys_directory(keys)?;
-    Ok(if crate::material::secure_boot_made(keys, project)? {
-        format!("db key and certificate made in {}", keys.display())
-    } else {
-        format!("kept in {}", keys.display())
-    })
+    let set = atomos_cryptography::policy::SecureBootSet::Rsa4096;
+    Ok(
+        if crate::material::secure_boot_made(keys, (project, set), vaulted)? {
+            format!(
+                "key set {set} made: PK and KEK in the vault, the db key and the certificates \
+                 in {}",
+                keys.display()
+            )
+        } else {
+            format!("kept in {}", keys.display())
+        },
+    )
 }
 
 /// The machine's PCR policy keys in `keys`, its own keys directory
@@ -382,7 +399,7 @@ fn file_name(path: &Path) -> String {
 /// `.gitignore` of the project's directory where it is not yet: the private
 /// halves in it are in the clear, and git takes none of them. The one writer
 /// of that line, for `atomos init` and for `atomos key create
-/// secure-boot-db` in a project begun by no `init`. The lines added, none
+/// secure-boot` in a project begun by no `init`. The lines added, none
 /// where it said them already.
 ///
 /// # Errors
@@ -1074,8 +1091,6 @@ mod tests {
 
     #[test]
     fn a_gitignore_that_cannot_be_read_or_keys_that_cannot_be_made_say_where() {
-        use std::os::unix::fs::PermissionsExt as _;
-
         let temporary = tempfile::Builder::new()
             .prefix("atomos-init-unmade-")
             .tempdir()
@@ -1094,40 +1109,89 @@ mod tests {
         assert_eq!(error.to_string(), format!("making {}", keys.display()));
         // Where they are already, nothing is made.
         keys_directory(root).unwrap();
-        // A db key where its directory cannot be made is not made either.
-        let said = secure_boot_keys(&keys, "office").unwrap_err().to_string();
+        // A key set where its directory cannot be made is not made either,
+        // and the vault is not asked.
+        let unasked = |_| -> Result<(), anyhow::Error> { panic!("the vault asked") };
+        let said = secure_boot_keys(&keys, "office", unasked)
+            .unwrap_err()
+            .to_string();
         assert_eq!(said, format!("making {}", keys.display()));
-        // A pair there already is kept.
+    }
+
+    #[test]
+    fn a_key_set_is_made_once_kept_after_and_never_made_over_a_part() {
+        use std::os::unix::fs::PermissionsExt as _;
+
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-init-set-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let root = temporary.path();
+        let unasked = |_| -> Result<(), anyhow::Error> { panic!("the vault asked") };
+        // A set there already, every file of it, is kept (crypto-policy
+        // section 3.6: never made over).
         let held = root.join("held");
         keys_directory(&held).unwrap();
+        let mut vaulted = 0;
         assert_eq!(
-            secure_boot_keys(&held, "office").unwrap(),
-            format!("db key and certificate made in {}", held.display())
+            secure_boot_keys(&held, "office", |_| {
+                vaulted += 1;
+                Ok(())
+            })
+            .unwrap(),
+            format!(
+                "key set rsa-4096 made: PK and KEK in the vault, the db key and the \
+                 certificates in {}",
+                held.display()
+            )
+        );
+        assert_eq!(vaulted, 1, "the vault is given PK and KEK once");
+        for file in crate::material::SECURE_BOOT_FILES {
+            assert!(held.join(file).is_file(), "{file}");
+        }
+        assert!(
+            !held.join(crate::enrolment::RECORD).exists(),
+            "no machine's record: its first build writes it"
         );
         assert_eq!(
-            secure_boot_keys(&held, "office").unwrap(),
+            secure_boot_keys(&held, "office", unasked).unwrap(),
             format!("kept in {}", held.display()),
-            "a pair there already is kept"
+            "a set there already is kept"
         );
-        // Half of one is neither kept nor made whole: no build signs with
-        // it, and the half there may be the one a machine trusts.
-        std::fs::remove_file(held.join("secure-boot-db.crt")).unwrap();
-        let said = format!("{:#}", secure_boot_keys(&held, "office").unwrap_err());
+        // A part of one is neither kept nor made whole: no build signs with
+        // it, and the part there may be the one a machine trusts.
+        let (platform, key_exchange) = (
+            held.join("secure-boot-pk.crt"),
+            held.join("secure-boot-kek.crt"),
+        );
+        std::fs::remove_file(&key_exchange).unwrap();
+        let said = format!(
+            "{:#}",
+            secure_boot_keys(&held, "office", unasked).unwrap_err()
+        );
         assert_eq!(
             said,
             format!(
-                "{key} is there and {certificate} is not: half of a Secure Boot db key pair, \
-                 which no build signs with, and which atomos neither makes whole nor makes a \
-                 new pair over. If nothing has been signed with it yet -- a first `atomos init` \
-                 stopped before it ended -- delete {key} and run the command again; otherwise \
-                 restore {certificate} from your backup",
-                key = held.join("secure-boot-db.key").display(),
-                certificate = held.join("secure-boot-db.crt").display()
+                "{there} is there and {missing} is not: a part of a Secure Boot key set, which \
+                 no build signs with, and which atomos neither makes whole nor makes a new set \
+                 over. If nothing has been signed with it yet -- a first `atomos init` stopped \
+                 before it ended -- delete the set's files that are there and run the command \
+                 again; otherwise restore {missing} from your backup",
+                there = platform.display(),
+                missing = key_exchange.display()
             )
         );
-        std::fs::remove_file(held.join("secure-boot-db.key")).unwrap();
+        for file in [
+            "secure-boot-db.key",
+            "secure-boot-db.crt",
+            "secure-boot-pk.crt",
+        ] {
+            std::fs::remove_file(held.join(file)).unwrap();
+        }
         std::fs::create_dir(held.join("secure-boot-db.crt")).unwrap();
-        let said = secure_boot_keys(&held, "office").unwrap_err().to_string();
+        let said = secure_boot_keys(&held, "office", unasked)
+            .unwrap_err()
+            .to_string();
         assert!(
             said.starts_with(&format!(
                 "{} is there and {} is not: ",
@@ -1137,11 +1201,21 @@ mod tests {
             "{said}"
         );
         assert!(!held.join("secure-boot-db.key").exists(), "nothing made");
+        // Nothing written where the vault refuses.
+        let refused = root.join("refused");
+        let said = secure_boot_keys(&refused, "office", |_| anyhow::bail!("no vault"))
+            .unwrap_err()
+            .to_string();
+        assert_eq!(said, "no vault");
+        assert!(crate::material::secure_boot_half(&refused).is_none());
         // Nor where its file cannot be written.
         let unwritable = root.join("unwritable");
         std::fs::create_dir_all(&unwritable).unwrap();
         std::fs::set_permissions(&unwritable, std::fs::Permissions::from_mode(0o500)).unwrap();
-        let said = format!("{:#}", secure_boot_keys(&unwritable, "office").unwrap_err());
+        let said = format!(
+            "{:#}",
+            secure_boot_keys(&unwritable, "office", unasked).unwrap_err()
+        );
         std::fs::set_permissions(&unwritable, std::fs::Permissions::from_mode(0o700)).unwrap();
         // The lock the pair is made under is the first file it writes.
         assert!(
