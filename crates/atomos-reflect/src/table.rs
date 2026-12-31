@@ -14,22 +14,23 @@
 //! announcements go to the listener, and the listener's questions to the
 //! announcer, never the other way -- and a reflection back needs a pair of
 //! its own, which only an allowance the other way makes.
+//!
+//! A network's name is its interface's, read as the file is read by the
+//! one reader of a network card's name ([`InterfaceName::read`]): the
+//! table holds an [`InterfaceName`], which the kernel's calls that ask a
+//! card's index and bind a socket to it take.
 
 use std::collections::BTreeSet;
 use std::fmt;
 use std::net::{IpAddr, Ipv4Addr};
 use std::str::FromStr;
 
+use atomos_interface_name::InterfaceName;
 use atomos_ip_address::Prefix;
 use serde::{Deserialize, Serialize};
 
-/// The longest name the kernel gives a network card (`IFNAMSIZ` less its
-/// NUL): a network's name is its interface's.
-pub const LONGEST_NAME: usize = 15;
-
 /// The table.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Table {
     /// The port the SSDP reflector sends its searches from on an announcing
     /// network, and the answers come back to: the build's, as the firewall
@@ -42,11 +43,11 @@ pub struct Table {
 }
 
 /// A network the reflector hears and speaks on.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Network {
     /// Its name, which is its interface's.
-    pub name: String,
+    #[serde(serialize_with = "name_written")]
+    pub name: InterfaceName,
     /// The machine's own address on it: what the reflector sends from, and
     /// what it never reflects (its own packets, which a loop would be).
     pub address: Ipv4Addr,
@@ -59,7 +60,7 @@ pub struct Network {
     /// heard from them is never reflected again -- the two would pass one
     /// announcement back and forth -- and none is a client's. Empty, and
     /// left out of the file, on a machine of no pair.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub routers: Vec<Ipv4Addr>,
 }
 
@@ -131,9 +132,18 @@ pub enum Error {
         "the reflector's table names the search port {0}: it is neither 0 nor SSDP's or mDNS's own"
     )]
     SearchPort(u16),
-    /// A network's name no interface can have.
-    #[error("the reflector's table names a network {0:?}, which no interface can be called")]
-    Name(String),
+    /// A network's name no interface can have, as the one reader of a
+    /// network card's name refuses it.
+    #[error(
+        "the reflector's table names a network {name:?}, which no interface can be called: \
+         {refused}"
+    )]
+    Name {
+        /// The name, as the table says it.
+        name: String,
+        /// Why no interface can be called so.
+        refused: atomos_interface_name::Error,
+    },
     /// A network declared twice.
     #[error("the reflector's table declares the network {0} twice")]
     Twice(String),
@@ -188,7 +198,9 @@ impl Table {
     /// The network called `name`.
     #[must_use]
     pub fn network(&self, name: &str) -> Option<&Network> {
-        self.networks.iter().find(|network| network.name == name)
+        self.networks
+            .iter()
+            .find(|network| network.name.as_str() == name)
     }
 
     /// The pairs whose announcer is `network`: where what is heard there is
@@ -356,6 +368,59 @@ impl FromStr for Port {
     }
 }
 
+/// A table as its file holds it, its networks' names not yet read: what
+/// [`read`] reads a [`Table`] from.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct TableWritten {
+    /// [`Table::search_port`].
+    search_port: u16,
+    /// [`Table::networks`], each as written.
+    networks: Vec<NetworkWritten>,
+    /// [`Table::pairs`].
+    pairs: Vec<Pair>,
+}
+
+/// A network as the file holds it, its name not yet read.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct NetworkWritten {
+    /// Its name, as the file says it.
+    name: String,
+    /// [`Network::address`].
+    address: Ipv4Addr,
+    /// [`Network::prefix`].
+    prefix: u8,
+    /// [`Network::routers`]: none where the file names none.
+    #[serde(default)]
+    routers: Vec<Ipv4Addr>,
+}
+
+impl NetworkWritten {
+    /// The network, its name read.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Name`] where its name is no interface's.
+    fn read(self) -> Result<Network, Error> {
+        let name = InterfaceName::read(self.name.as_bytes()).map_err(|refused| Error::Name {
+            name: self.name.clone(),
+            refused,
+        })?;
+        Ok(Network {
+            name,
+            address: self.address,
+            prefix: self.prefix,
+            routers: self.routers,
+        })
+    }
+}
+
+/// A network's name as the file holds it: its text.
+fn name_written<S: serde::Serializer>(name: &InterfaceName, to: S) -> Result<S::Ok, S::Error> {
+    to.serialize_str(name.as_str())
+}
+
 /// How [`Ports`] is written: a word or a list.
 #[derive(Serialize, Deserialize)]
 #[serde(untagged)]
@@ -407,7 +472,16 @@ impl From<Ports> for PortsWritten {
 /// [`Error`], naming the first thing that is not as the reflector needs
 /// it.
 pub fn read(input: &[u8]) -> Result<Table, Error> {
-    let table: Table = atomos_json::from_slice(input).map_err(Error::Malformed)?;
+    let written: TableWritten = atomos_json::from_slice(input).map_err(Error::Malformed)?;
+    let table = Table {
+        search_port: written.search_port,
+        networks: written
+            .networks
+            .into_iter()
+            .map(NetworkWritten::read)
+            .collect::<Result<_, _>>()?,
+        pairs: written.pairs,
+    };
     held_together(&table)?;
     Ok(table)
 }
@@ -420,26 +494,16 @@ fn held_together(table: &Table) -> Result<(), Error> {
     let mut names = BTreeSet::new();
     for network in &table.networks {
         let name = &network.name;
-        if name.is_empty()
-            || name.len() > LONGEST_NAME
-            || name == "."
-            || name == ".."
-            || name
-                .bytes()
-                .any(|byte| matches!(byte, b'/' | b':') || !byte.is_ascii_graphic())
-        {
-            return Err(Error::Name(name.clone()));
-        }
-        if !names.insert(name.as_str()) {
-            return Err(Error::Twice(name.clone()));
+        if !names.insert(name) {
+            return Err(Error::Twice(name.to_string()));
         }
         if !(8..=30).contains(&network.prefix) {
-            return Err(Error::Prefix(name.clone(), network.prefix));
+            return Err(Error::Prefix(name.to_string(), network.prefix));
         }
         let mut routers = BTreeSet::new();
         for &router in &network.routers {
             if !network.is_other_host(router) || !routers.insert(router) {
-                return Err(Error::Router(name.clone(), router));
+                return Err(Error::Router(name.to_string(), router));
             }
         }
     }

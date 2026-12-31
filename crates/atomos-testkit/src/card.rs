@@ -4,7 +4,8 @@
 //! frame sent out of it leaves it ([`transmitting`]); and the cards a test
 //! makes there, down: a wire's two ends ([`wire`]) and a card of a kind
 //! that needs nothing but its name ([`made`]); an address put on one
-//! ([`addressed`]), one brought up ([`up`]), and its MTU set ([`mtu`]).
+//! ([`addressed`]), one brought up ([`up`]), its MTU set ([`mtu`]), and
+//! one renamed to any bytes ([`renamed`]).
 //!
 //! **Why a test waits.** A card up says `IFF_RUNNING` before it has a queue
 //! its frames leave by. A wire's end (veth(4)) is made with its carrier on,
@@ -49,7 +50,7 @@ use atomos_netlink::route::{self, KernelLink, LINK_ANNOUNCEMENTS};
 use atomos_syscall::fs::MemfdFlags;
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::process::{Pid, Signal};
-use netlink_packet_core::{NLM_F_CREATE, NLM_F_EXCL};
+use netlink_packet_core::{DefaultNla, NLM_F_CREATE, NLM_F_EXCL};
 use netlink_packet_route::address::{AddressAttribute, AddressHeaderFlags, AddressMessage};
 use netlink_packet_route::link::{
     InfoData, InfoKind, InfoVeth, LinkAttribute, LinkInfo, LinkMessage,
@@ -338,6 +339,32 @@ pub fn mtu(name: &str, mtu: u32) -> Result<(), Error> {
     kernel
         .asked(RouteNetlinkMessage::SetLink(message), 0, drop)
         .map_err(failed(name, &format!("its MTU set to {mtu}")))
+}
+
+/// `IFLA_IFNAME` (`linux/if_link.h`): the attribute a card's name is
+/// given in.
+const NAME_ATTRIBUTE: u16 = 3;
+
+/// The card whose index is `index` renamed to `name`: the bytes handed to
+/// the kernel as they are, a NUL after them (`IFLA_IFNAME`), whatever they
+/// are -- so that an oracle test asks the kernel of a name a reader
+/// refuses as well, a byte no text has among them.
+///
+/// # Errors
+///
+/// What the kernel answered: `EINVAL` for a name it refuses, `EEXIST` for
+/// one another card of the namespace has, `ENODEV` for no card of the
+/// index.
+pub fn renamed(index: u32, name: &[u8]) -> Result<(), std::io::Error> {
+    let mut kernel = Rtnetlink::new()?;
+    let mut message = LinkMessage::default();
+    message.header.index = index;
+    let mut value = name.to_vec();
+    value.push(0);
+    message
+        .attributes
+        .push(LinkAttribute::Other(DefaultNla::new(NAME_ATTRIBUTE, value)));
+    kernel.asked(RouteNetlinkMessage::SetLink(message), 0, drop)
 }
 
 /// The card `name` brought up.

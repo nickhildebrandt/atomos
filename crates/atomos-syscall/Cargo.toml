@@ -37,6 +37,11 @@ harness = false
 name = "stack"
 
 [dependencies]
+# A network card's name as its one reader took it: a socket bound to a
+# card (`SO_BINDTODEVICE`) and a PPPoE session's address name the card by
+# it, laid whole into the kernel's field, and no name no card can have
+# reaches the call.
+atomos-interface-name = { workspace = true }
 # A process's own calls -- the error number, its signals, the process
 # groups and children it ends and waits for, its mask, its terminal --
 # moved beneath this crate so that the CI's driver builds without it

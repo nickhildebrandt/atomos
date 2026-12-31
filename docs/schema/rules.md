@@ -339,7 +339,10 @@ vault entry, a test, a variable — is one grammar:
     letter and not ending with a hyphen;
   - **at most 63 characters**, which is one DNS label: machines become host
     names, `<name>.<domain>`;
-  - **at most 15 for a network**, which is what an interface name holds.
+  - **at most 15 for a network**, which is what an interface name holds;
+    and a network's, a bond's or a link's name is never `all` or
+    `default`, which the kernel keeps for the settings of every interface
+    and of a new one (M3.388).
 
   No underscore anywhere: a name that becomes a host name cannot carry one,
   and a grammar that held for some names and not others would be one more
@@ -1522,7 +1525,7 @@ Each row names the rules it holds by their identifiers.
 | S-WORD-7 | `atomos-config`'s tests, over every field of the schema registry's walk (`tests/registry`) |
 | S-WORD-8 | The schema's types: each enumeration's words are its `rename_all`, a term of its owner's its own spelling |
 | S-BLOCK-1, S-BLOCK-3 | Review |
-| S-NAME-1 | One reader for every name |
+| S-NAME-1 | One reader for every name; a network's, bond's or link's name also the one reader of a network card's name (`atomos-interface-name`, M3.388) |
 | S-NAME-2 | The reader of each name the operator writes, which takes no underscore, no `atomos-` dataset, no `-wg` network and no network, bond or link beginning `veth` |
 | S-NAME-3 | The check, as the project assembles its machines |
 | S-NAME-4 | The check, at the network's `role` |

@@ -115,6 +115,10 @@ atomos-image = { workspace = true }
 # expectations are derived as: its definition, a leaf that links none of
 # the loader and reaches nothing of the build.
 atomos-ingress-definition = { workspace = true }
+# A network card's name, read by its one reader (M3.388): a network's,
+# a link's and a bond's name becomes an interface's, and the kernel keeps
+# words the configuration's grammar lets through. A leaf.
+atomos-interface-name = { workspace = true }
 # An address's prefix and scope, by the one vocabulary every reader of an
 # address shares (decision 0364): the firewall's bogons and martians, a
 # resolver's and a host's refusals.

@@ -22,6 +22,7 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::os::fd::OwnedFd;
 use std::time::{Duration, Instant};
 
+use atomos_interface_name::InterfaceName;
 use atomos_packet::checksum::{ipv4_pseudo_header, ipv6_pseudo_header};
 use atomos_packet::frame::{Network, Transport};
 use atomos_packet::{arp, ethernet, icmp, ipv4, ipv6, protocol, tcp};
@@ -746,8 +747,9 @@ impl World {
         ip(&["address", "add", &format!("{}/24", marker.0), "dev", name]);
         let socket = net::socket(AddressFamily::PACKET, SocketType::RAW, Some(net::eth::ALL))
             .expect("a packet socket in the namespace");
-        let index =
-            atomos_syscall_process::netdevice::name_to_index(&socket, end).expect("the wire's end");
+        let end = InterfaceName::read(end.as_bytes()).expect("the wire's end's name");
+        let index = atomos_syscall_process::netdevice::name_to_index(&socket, &end)
+            .expect("the wire's end");
         net::bind(&socket, &SocketAddrLink::new(net::eth::ALL, index, [0; 6]))
             .expect("bound to the wire's end");
         Wire {

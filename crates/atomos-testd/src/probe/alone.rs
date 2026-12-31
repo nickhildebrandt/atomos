@@ -35,6 +35,7 @@ use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
 use atomos_dhcp::message::Kind;
+use atomos_interface_name::InterfaceName;
 use atomos_syscall::net::{self, AddressFamily, SocketAddrLink, SocketAddress, SocketType, eth};
 
 use super::forged::handed_until;
@@ -145,12 +146,12 @@ impl Heard {
 ///
 /// No card of the name here, or a socket the kernel refused.
 pub(crate) fn on_the_wire() -> Result<(OwnedFd, SocketAddrLink), std::io::Error> {
-    on_card(announcing::CARD)
+    on_card(&announcing::CARD)
 }
 
 /// [`on_the_wire`] on the card of `name`: its address, then the packet
 /// socket.
-fn on_card(name: &str) -> Result<(OwnedFd, SocketAddrLink), std::io::Error> {
+fn on_card(name: &InterfaceName) -> Result<(OwnedFd, SocketAddrLink), std::io::Error> {
     let asking = net::socket(AddressFamily::INET, SocketType::DGRAM, None)?;
     let index = atomos_syscall_process::netdevice::name_to_index(asking, name)?;
     let card = SocketAddrLink::new(eth::ALL, index, [0xff; 6]);
@@ -415,6 +416,7 @@ mod tests {
 
     use atomos_dhcp::message::{self, Kind, Message};
     use atomos_dhcp::option;
+    use atomos_interface_name::InterfaceName;
 
     use super::super::hardware::Card;
     use super::super::tests::standing;
@@ -1077,7 +1079,7 @@ mod tests {
         // found, and the packet socket opened on it or refused for want of
         // CAP_NET_RAW, as `starvation::packet_socket` is: never another
         // failure.
-        let opened = on_card("lo");
+        let opened = on_card(&InterfaceName::LOOPBACK);
         assert!(
             opened.as_ref().is_ok()
                 || opened

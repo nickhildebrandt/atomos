@@ -16,6 +16,7 @@
 
 mod common;
 
+use atomos_interface_name::InterfaceName;
 use atomos_ip_address::Prefix;
 use atomos_netlink::{
     AddressAttribute, AddressFamily, AddressMessage, InfoKind, LinkAttribute, LinkFlags, LinkInfo,
@@ -44,7 +45,9 @@ fn card(name: &str) -> Result<u32, String> {
         NLM_F_CREATE | NLM_F_EXCL,
         &format!("the card {name}"),
     )?;
-    let index = kernel::link(name)
+    let named =
+        InterfaceName::read(name.as_bytes()).map_err(|refused| atomos_error::said(&refused))?;
+    let index = kernel::link(&named)
         .map_err(|error| atomos_error::said(&error))?
         .ok_or_else(|| format!("{name} is not there"))?;
     let mut up = LinkMessage::default();

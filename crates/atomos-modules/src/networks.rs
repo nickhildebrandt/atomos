@@ -36,6 +36,7 @@ use atomos_config::machine::Subsystem;
 use atomos_config::schema::dns::{Forwarding, Resolution};
 use atomos_config::schema::networks::{Network, Role, Served};
 use atomos_config::schema::{Config, at};
+use atomos_interface_name::InterfaceName;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
@@ -745,7 +746,8 @@ fn observer_manifest() -> atomos_program_manifest::ProgramManifest {
 ///
 /// [`Error::Unsupported`] where a provider's address is no IP address, or
 /// its hardware address none: a mistake of the project's assembly, which
-/// tells a client its provider's served address and its socket.
+/// tells a client its provider's served address and its socket; and where
+/// a network's name is no interface's ([`systemfile::interface`]).
 pub fn observed(
     config: &Config,
 ) -> Result<Option<atomos_node::isolation::settings::Settings>, Error> {
@@ -755,6 +757,7 @@ pub fn observed(
         .observed_apart()
         .into_iter()
         .map(|(network, provider)| {
+            let name = systemfile::interface(ID, &network.name.value, "a network kept apart")?;
             let address = provider.parse().map_err(|_| Error::Unsupported {
                 module: ID,
                 problem: format!(
@@ -780,7 +783,7 @@ pub fn observed(
                 })
                 .transpose()?;
             Ok(Kept {
-                network: network.name.value.clone(),
+                network: name,
                 providers: vec![address],
                 answers: answers.into_iter().collect(),
             })
@@ -880,39 +883,54 @@ fn overlap_manifest() -> atomos_program_manifest::ProgramManifest {
 /// numbers, and every prefix each tunnel carries -- none where there is no
 /// such way out or no tunnel that carries anything
 /// ([`Config::observed_for_overlap`]).
-#[must_use]
-pub fn overlapping(config: &Config) -> Option<atomos_node::overlap::settings::Settings> {
-    let (ways, carried) = config.observed_for_overlap()?;
-    Some(atomos_node::overlap::settings::Settings {
-        ways: ways
-            .into_iter()
-            .map(|network| network.name.value.clone())
-            .collect(),
-        carried: carried
-            .into_iter()
-            .flat_map(|tunnel| {
-                let interface = tunnel.interface;
-                tunnel
-                    .prefixes
-                    .into_iter()
-                    .map(move |prefix| (interface.clone(), prefix.network()))
-            })
-            .fold(Vec::new(), |mut kept, pair| {
-                if !kept.contains(&pair) {
-                    kept.push(pair);
-                }
-                kept
-            }),
-    })
+///
+/// # Errors
+///
+/// [`Error::Unsupported`] where a way out's or a tunnel's name is no
+/// interface's ([`systemfile::interface`]).
+pub fn overlapping(
+    config: &Config,
+) -> Result<Option<atomos_node::overlap::settings::Settings>, Error> {
+    let Some((ways, carried)) = config.observed_for_overlap() else {
+        return Ok(None);
+    };
+    let ways = ways
+        .into_iter()
+        .map(|network| systemfile::interface(ID, &network.name.value, "a way out a lease numbers"))
+        .collect::<Result<Vec<_>, Error>>()?;
+    // Each tunnel's prefix once, in the order the tunnels carry them.
+    let mut kept = Vec::new();
+    let mut seen = std::collections::BTreeSet::new();
+    for tunnel in carried {
+        let name = systemfile::interface(ID, &tunnel.interface, "a tunnel's interface")?;
+        kept.extend(
+            tunnel
+                .prefixes
+                .into_iter()
+                .map(|prefix| (name.clone(), prefix.network()))
+                .filter(|pair| seen.insert(pair.clone())),
+        );
+    }
+    Ok(Some(atomos_node::overlap::settings::Settings {
+        ways,
+        carried: kept,
+    }))
 }
 
 /// The step that has the agent observe the ways out a lease numbers for a
 /// network that overlaps what a tunnel carries: its settings and its unit,
 /// declared at the first such way out.
-fn overlap_watching(config: &Config) -> Option<Step> {
+///
+/// # Errors
+///
+/// As [`overlapping`].
+fn overlap_watching(config: &Config) -> Result<Option<Step>, Error> {
     use atomos_config::schema::networks::OVERLAP_UNIT;
     use atomos_node::overlap::settings::FILE;
-    let settings = overlapping(config)?;
+    let Some(settings) = overlapping(config)? else {
+        return Ok(None);
+    };
+    let names: Vec<&str> = settings.ways.iter().map(InterfaceName::as_str).collect();
     let first = config
         .observed_for_overlap()
         .and_then(|(ways, _)| ways.first().map(|network| at(&network.name)));
@@ -920,7 +938,7 @@ fn overlap_watching(config: &Config) -> Option<Step> {
         ID,
         format!(
             "Observe {} for a network that overlaps what a tunnel carries",
-            settings.ways.join(", ")
+            names.join(", ")
         ),
         crate::limits::WRITES,
     )
@@ -933,7 +951,7 @@ fn overlap_watching(config: &Config) -> Option<Step> {
     }
     // The observer's line in the preset, added to the preset as the steps
     // before it left it (Q-106).
-    Some(systemd::presets::deciding(step))
+    Ok(Some(systemd::presets::deciding(step)))
 }
 
 /// Write the observer of overlaps' settings, held to the program's own
@@ -1237,7 +1255,7 @@ impl Legacy for Networks {
         // Each way out a lease numbers, where a tunnel carries anything,
         // observed for a network that overlaps what it carries
         // (attack-r7-1).
-        steps.extend(overlap_watching(config));
+        steps.extend(overlap_watching(config)?);
 
         // Which socket each network is on, when the build is for one machine
         // whose wiring it was given (Q-052): the profiles the installer would

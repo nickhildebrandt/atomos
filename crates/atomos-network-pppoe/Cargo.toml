@@ -41,6 +41,10 @@ atomos-serving = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# The card the interoperability measurement drives the client over, its
+# name read by the one reader of a network card's name, which the call that
+# asks its index takes.
+atomos-interface-name = { workspace = true }
 # The provider the end-to-end tests dial, and the description of the card
 # that reaches it.
 atomos-provider-simulator = { workspace = true }
