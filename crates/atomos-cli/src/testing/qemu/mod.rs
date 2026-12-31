@@ -138,7 +138,8 @@ impl Clock {
 }
 
 /// The firmware every machine of a run starts in -- Secure Boot always,
-/// enforced (owner, 2026-12-13): Debian's OVMF built for Secure Boot,
+/// enforced (owner, 2026-12-13): atomos's OVMF built for Secure Boot, as
+/// atomos's sysroot lays it ([`atomos_qemu::firmware::Firmware::laid`]),
 /// starting from these variables, which enrol a project's db certificate
 /// ([`super::enrolling`]); on QEMU's Q35, with the system management mode
 /// it keeps its variables in and its flash secure, as that build needs. Its
@@ -146,6 +147,8 @@ impl Clock {
 /// on every machine.
 #[derive(Debug)]
 pub(crate) struct Firmware {
+    /// Its code, read-only: the file of a firmware held to its pin.
+    pub(crate) code: PathBuf,
     /// The variable store it starts from.
     variables: Vec<u8>,
     /// What the kernel of a machine started on it says of Secure Boot, as
@@ -155,20 +158,22 @@ pub(crate) struct Firmware {
 }
 
 impl Firmware {
-    /// The firmware that starts from the store `variables`, and what its
-    /// machines' kernels are to say of Secure Boot, read from it
+    /// The firmware whose code is `code` -- a firmware's held to its pin
+    /// -- that starts from the store `variables`, and what its machines'
+    /// kernels are to say of Secure Boot, read from it
     /// ([`atomos_qemu::variables::Store::secure_boot`]).
     ///
     /// # Errors
     ///
     /// `variables` is no OVMF variable store.
-    pub(crate) fn of(variables: Vec<u8>) -> Result<Self, Error> {
+    pub(crate) fn of(code: &Path, variables: Vec<u8>) -> Result<Self, Error> {
         let secure_boot = Verdict::of(
             atomos_qemu::variables::read(&variables)
                 .map_err(|error| anyhow!("the firmware's variables: {}", said(&error)))?
                 .secure_boot(),
         );
         Ok(Self {
+            code: code.to_owned(),
             variables,
             secure_boot,
         })
@@ -186,11 +191,13 @@ impl Firmware {
         self.secure_boot
     }
 
-    /// A firmware for a test that starts no machine on it: `variables` as
-    /// given, unread, and its machines held to Secure Boot enforced.
+    /// A firmware for a test that starts no machine on it: its code where
+    /// a sysroot at `/sysroot` would lay it, `variables` as given, unread,
+    /// and its machines held to Secure Boot enforced.
     #[cfg(test)]
-    pub(crate) const fn enforcing_unread(variables: Vec<u8>) -> Self {
+    pub(crate) fn enforcing_unread(variables: Vec<u8>) -> Self {
         Self {
+            code: Path::new("/sysroot").join(atomos_qemu::firmware::CODE),
             variables,
             secure_boot: Verdict::Enabled,
         }
@@ -646,6 +653,7 @@ impl Machine<'_> {
             start: Start::Running,
             clock: None,
             directory: directory.to_owned(),
+            firmware: self.firmware.code.clone(),
             variables: variables.to_owned(),
             tpm: Some(tpm.clone()),
             serial: match self.vault.map(|vault| vault.by) {

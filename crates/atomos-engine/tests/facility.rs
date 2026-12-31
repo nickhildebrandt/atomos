@@ -19,7 +19,7 @@ use atomos_engine::upstream::Unfetched;
 use atomos_journal::event::inherited;
 use atomos_journal::message::Message;
 use atomos_journal::message::build::{RECIPE_AWAITED, RECIPE_BUILT, RECIPE_FROM_THE_CACHE};
-use atomos_modulekit::facility::{Made, Package, Pinned};
+use atomos_modulekit::facility::{Content, Listed, Made, Package, Pinned, Vouched};
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_testkit::heard::{Heard, Told, listen};
 
@@ -42,14 +42,28 @@ fn after_the_release() -> SystemTime {
     SystemTime::UNIX_EPOCH + Duration::from_hours(498_984)
 }
 
-fn the_release<'a>(sha256: &'a str, key_sha256: &'a str) -> Pinned<'a> {
-    Pinned {
-        url: "https://example.org/zfs-2.4.5.tar.gz",
+/// OpenZFS's release as its list of checksums names it, pinned to
+/// `sha256` and to the key `key_sha256`.
+fn the_list<'a>(sha256: &'a str, key_sha256: &'a str) -> Listed<'a> {
+    Listed {
         sha256,
         size: 35_165_348,
         checksums: "https://example.org/zfs-2.4.5.sha256.asc",
         key: KEY,
         key_sha256,
+    }
+}
+
+/// OpenZFS's release, pinned as [`the_list`] names it.
+fn the_release<'a>(sha256: &'a str, key_sha256: &'a str) -> Pinned<'a> {
+    listed(the_list(sha256, key_sha256))
+}
+
+/// The release at OpenZFS's address, pinned as `listed`.
+fn listed(listed: Listed<'_>) -> Pinned<'_> {
+    Pinned {
+        url: "https://example.org/zfs-2.4.5.tar.gz",
+        vouched: Vouched::Listed(listed),
     }
 }
 
@@ -197,35 +211,35 @@ fn openzfs_s_list_of_checksums_names_its_release_under_its_key_and_nothing_else(
     let name = "zfs-2.4.5.tar.gz";
     let now = after_the_release();
     assert!(
-        facility::signed_for(&the_release(SHA256, KEY_SHA256), name, CHECKSUMS, now).is_ok(),
+        facility::signed_for(&the_list(SHA256, KEY_SHA256), name, CHECKSUMS, now).is_ok(),
         "OpenZFS's own list, by OpenZFS's own key"
     );
-    let refused = |pinned: Pinned<'_>, name: &str, checksums: &[u8], why: &str| {
+    let refused = |pinned: Listed<'_>, name: &str, checksums: &[u8], why: &str| {
         let refusal = facility::signed_for(&pinned, name, checksums, now).expect_err("refused");
         assert!(refusal.0.contains(why), "{why}: {}", refusal.0);
     };
     refused(
-        the_release(SHA256, KEY_SHA256),
+        the_list(SHA256, KEY_SHA256),
         "zfs-2.4.4.tar.gz",
         CHECKSUMS,
         "does not name",
     );
     let other = SHA256.replace('d', "e");
     refused(
-        the_release(&other, KEY_SHA256),
+        the_list(&other, KEY_SHA256),
         name,
         CHECKSUMS,
         "does not name",
     );
     refused(
-        the_release(SHA256, &"0".repeat(64)),
+        the_list(SHA256, &"0".repeat(64)),
         name,
         CHECKSUMS,
         "is not the key whose SHA-256 is",
     );
     // Its fingerprint is a name, never a pin: SHA-1 vouches for nothing.
     refused(
-        the_release(SHA256, "4F3BA9AB6D1F8D683DC2DFB56AD860EED4598027"),
+        the_list(SHA256, "4F3BA9AB6D1F8D683DC2DFB56AD860EED4598027"),
         name,
         CHECKSUMS,
         "is not the key whose SHA-256 is",
@@ -233,12 +247,12 @@ fn openzfs_s_list_of_checksums_names_its_release_under_its_key_and_nothing_else(
     // And a list that does not name the release says who signed it, by the
     // fingerprint that names the key.
     refused(
-        the_release(SHA256, KEY_SHA256),
+        the_list(SHA256, KEY_SHA256),
         "zfs-2.4.3.tar.gz",
         CHECKSUMS,
         "signed by 4F3BA9AB6D1F8D683DC2DFB56AD860EED4598027",
     );
-    let mut garbled = the_release(SHA256, KEY_SHA256);
+    let mut garbled = the_list(SHA256, KEY_SHA256);
     garbled.key = b"not a key";
     refused(garbled, name, CHECKSUMS, "the release key atomos carries");
     // A file holding the pinned key and another certificate is refused: the
@@ -248,7 +262,7 @@ fn openzfs_s_list_of_checksums_names_its_release_under_its_key_and_nothing_else(
         .read(include_bytes!("fixtures/release/signer.asc"))
         .expect("a key");
     let signer = signer.pins().remove(0);
-    let mut beside = the_release(SHA256, &signer);
+    let mut beside = the_list(SHA256, &signer);
     beside.key = include_bytes!("fixtures/release/signer-and-other.pgp");
     refused(
         beside,
@@ -258,7 +272,7 @@ fn openzfs_s_list_of_checksums_names_its_release_under_its_key_and_nothing_else(
     );
     let changed = String::from_utf8_lossy(CHECKSUMS).replace("d67b", "d67c");
     refused(
-        the_release(SHA256, KEY_SHA256),
+        the_list(SHA256, KEY_SHA256),
         name,
         changed.as_bytes(),
         "the signed list of checksums",
@@ -284,9 +298,11 @@ fn a_source_comes_from_the_store_or_is_fetched_and_held_to_its_signature_and_has
         .keep_file(Retention::Retained, &digest, b"release")
         .expect("kept");
     // Pinned as what it is: its hash and its size, seven bytes.
-    let small_release = || Pinned {
-        size: 7,
-        ..the_release(&small, KEY_SHA256)
+    let small_release = || {
+        listed(Listed {
+            size: 7,
+            ..the_list(&small, KEY_SHA256)
+        })
     };
     assert_eq!(
         facility::source(&cache, (&unasked, &unasked), &small_release(), now).expect("kept"),
@@ -355,6 +371,83 @@ fn a_source_comes_from_the_store_or_is_fetched_and_held_to_its_signature_and_has
             .into_bytes())
     };
     refused(&forged, the_release(SHA256, KEY_SHA256), "the signed list");
+}
+
+/// Requirement: a module's recipe takes a forge's archive of a commit on
+/// the content it holds -- git's tree and atomos's canonical SHA-256 --
+/// fetched each time it is asked for, an archive made anew each time having
+/// no bytes to keep it under, and refused where either pin differs, where a
+/// pin is no hexadecimal of its length, or where nothing answers (ovmfsipi:
+/// edk2 at the commit decision 0300's exception names). Technique: one
+/// example asked twice, and a breaker per pin. Oracle: the fixture's
+/// content as `git write-tree` and the canonical form computed apart name
+/// it (`tests/release.rs`, 2026-12-24).
+#[test]
+fn a_commit_s_archive_is_taken_on_its_content_and_fetched_each_time() {
+    const TREE: &str = "09f0c5449f85bcb8986bc8dbe0f924cd7f9064dc";
+    const CONTENT: &str = "79b8bb56ae9e8a95f61376858af01383ec516b8e435edb1c169b68735f68f948";
+    const URL: &str = "https://example.org/archive/1.0.tar.gz";
+    let directory = tempfile::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
+    let cache = Cache::at(directory.path()).expect("a store");
+    let archive = include_bytes!("fixtures/release/release-1.0.tar.gz");
+    let asked = std::sync::atomic::AtomicUsize::new(0);
+    let answering = |url: &str, _: u64| -> Result<Vec<u8>, Unfetched> {
+        assert_eq!(url, URL, "the archive alone is fetched: no list beside it");
+        asked.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        Ok(archive.to_vec())
+    };
+    let pinned = |tree, sha256| Pinned {
+        url: URL,
+        vouched: Vouched::Content(Content { tree, sha256 }),
+    };
+    let now = after_the_release();
+    for _ in 0..2 {
+        assert_eq!(
+            facility::source(
+                &cache,
+                (&answering, &answering),
+                &pinned(TREE, CONTENT),
+                now
+            )
+            .expect("the commit's content"),
+            archive
+        );
+    }
+    assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), 2);
+    let refused = |pinned: Pinned<'_>, why: &str| {
+        let refusal =
+            facility::source(&cache, (&answering, &answering), &pinned, now).expect_err("refused");
+        assert!(refusal.0.contains(why), "{why}: {}", refusal.0);
+    };
+    let other_tree = "2".repeat(40);
+    refused(
+        pinned(&other_tree, CONTENT),
+        &format!("holds the tree {TREE} with the content SHA-256 {CONTENT}"),
+    );
+    let other_content = "3".repeat(64);
+    refused(
+        pinned(TREE, &other_content),
+        &format!("pins the tree {TREE} with {other_content}"),
+    );
+    refused(pinned("not hex", CONTENT), "the pinned tree of");
+    refused(pinned(TREE, &CONTENT[..62]), "the pinned SHA-256 of");
+    let unasked = |url: &str, _: u64| -> Result<Vec<u8>, Unfetched> {
+        Err(Unfetched::from(atomos_oci::fetch::Error::Refused {
+            url: url.to_owned(),
+            status: 404,
+        }))
+    };
+    let refusal = facility::source(&cache, (&unasked, &unasked), &pinned(TREE, CONTENT), now)
+        .expect_err("nothing answers");
+    assert!(refusal.0.contains("answered 404"), "{}", refusal.0);
+    let garbled = |_: &str, _: u64| -> Result<Vec<u8>, Unfetched> { Ok(b"no archive".to_vec()) };
+    let refusal = facility::source(&cache, (&garbled, &garbled), &pinned(TREE, CONTENT), now)
+        .expect_err("no archive");
+    assert!(
+        refusal.0.contains("its content does not read"),
+        "{}",
+        refusal.0
+    );
 }
 
 #[test]
@@ -837,11 +930,13 @@ impl atomos_modulekit::module::Legacy for Recipe {
         let source = facility
             .source(&Pinned {
                 url: "https://example.org/release.tar.gz",
-                sha256: &sha256,
-                size: 7,
-                checksums: "https://example.org/release.sha256.asc",
-                key: KEY,
-                key_sha256: KEY_SHA256,
+                vouched: Vouched::Listed(Listed {
+                    sha256: &sha256,
+                    size: 7,
+                    checksums: "https://example.org/release.sha256.asc",
+                    key: KEY,
+                    key_sha256: KEY_SHA256,
+                }),
             })
             .expect("kept");
         say(String::from_utf8_lossy(&source).into_owned());

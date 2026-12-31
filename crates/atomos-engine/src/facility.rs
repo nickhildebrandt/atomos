@@ -41,7 +41,7 @@ use std::collections::BTreeSet;
 use std::io::Read as _;
 use std::time::SystemTime;
 
-use atomos_modulekit::facility::{Made, Package, Pinned};
+use atomos_modulekit::facility::{Content, Listed, Made, Package, Pinned, Vouched};
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::sandbox::Refusal;
 use atomos_oci::digest::Digest;
@@ -208,45 +208,77 @@ pub fn packages(
     })
 }
 
-/// `pinned`, held to its SHA-256 and to its project's signature, as of `now`:
-/// from the source store, where an earlier build kept it once it held -- a
-/// fresh build's too, held to the pin on every read (Q-307) -- or
-/// fetched -- its list of checksums first, by `download`, so that a
-/// signature that does not hold costs no download of the release, and the
-/// release by `files` (`fetched`).
+/// `pinned`, held to what it is vouched by, as of `now`: a release's file
+/// to its SHA-256 and to its project's signature -- from the source store,
+/// where an earlier build kept it once it held -- a fresh build's too, held
+/// to the pin on every read (Q-307) -- or fetched -- its list of checksums
+/// first, by `download`, so that a signature that does not hold costs no
+/// download of the release, and the release by `files` (`fetched`); a
+/// forge's archive of a commit to the content it holds, fetched by
+/// `download` on every build that asks for it, as a branch's commit of the
+/// line is ([`releases`]), since an archive made anew each time has no
+/// bytes to keep it under.
 ///
 /// # Errors
 ///
 /// A [`Refusal`]: what could not be fetched, a key that is not the pinned
 /// one, a signature that does not hold, a list that does not name the hash,
-/// or a file that is not the one pinned.
+/// or a file or a content that is not the one pinned.
 pub fn source(
     cache: &Cache,
     (download, files): (&Download<'_>, &dyn crate::pool::Fetcher),
     pinned: &Pinned<'_>,
     now: SystemTime,
 ) -> Result<Vec<u8>, Refusal> {
-    let digest = Digest::read(&format!("sha256:{}", pinned.sha256)).map_err(|error| {
+    let listed = match &pinned.vouched {
+        Vouched::Listed(listed) => listed,
+        Vouched::Content(content) => return committed(download, pinned.url, content),
+    };
+    let digest = Digest::read(&format!("sha256:{}", listed.sha256)).map_err(|error| {
         Refusal(format!(
             "the pinned SHA-256 of {}: {}",
             pinned.url,
             atomos_error::said(&error)
         ))
     })?;
-    let named = (pinned.url, pinned.sha256, pinned.size);
-    let had = cache.download(Retention::Retained, &digest, Some(pinned.size), || {
+    let named = (pinned.url, listed.sha256, listed.size);
+    let had = cache.download(Retention::Retained, &digest, Some(listed.size), || {
         let name = pinned
             .url
             .rsplit('/')
             .next()
             .filter(|name| !name.is_empty())
             .ok_or_else(|| Refusal(format!("{} names no file", pinned.url)))?;
-        let checksums = download(pinned.checksums, LARGEST_CHECKSUMS)
+        let checksums = download(listed.checksums, LARGEST_CHECKSUMS)
             .map_err(|error| Refusal(atomos_error::said(&error)))?;
-        signed_for(pinned, name, &checksums, now)?;
+        signed_for(listed, name, &checksums, now)?;
         arrived((cache, Retention::Retained), files, named, &digest)
     });
     held_to_pin(named, had)
+}
+
+/// The forge's archive at `url`, fetched by `download` and held to the
+/// content `pinned` names ([`crate::release::held_to_content`]).
+///
+/// # Errors
+///
+/// A [`Refusal`]: a pin that is no tree or SHA-256 in hex, an archive that
+/// could not be fetched, or one whose content does not read or is another.
+fn committed(download: &Download<'_>, url: &str, pinned: &Content<'_>) -> Result<Vec<u8>, Refusal> {
+    let unreadable = |what: &str, written: &str| {
+        Refusal(format!(
+            "the pinned {what} of {url}, {written:?}, is no {what} in hexadecimal digits"
+        ))
+    };
+    let tree: [u8; 20] =
+        atomos_hexadecimal::decode(pinned.tree).map_err(|_| unreadable("tree", pinned.tree))?;
+    let sha256: [u8; 32] = atomos_hexadecimal::decode(pinned.sha256)
+        .map_err(|_| unreadable("SHA-256", pinned.sha256))?;
+    let bytes =
+        download(url, LARGEST_TREE_ARCHIVE).map_err(|error| Refusal(atomos_error::said(&error)))?;
+    crate::release::held_to_content(url, &bytes, (&tree, &sha256))
+        .map_err(|error| Refusal(atomos_error::said(&error)))?;
+    Ok(bytes)
 }
 
 /// What the line carries beside its recipes that verifies a release: each
@@ -721,7 +753,7 @@ fn held_to_pin(
 ///
 /// A [`Refusal`] saying which of the three it is not.
 pub fn signed_for(
-    pinned: &Pinned<'_>,
+    pinned: &Listed<'_>,
     name: &str,
     checksums: &[u8],
     now: SystemTime,
@@ -858,7 +890,6 @@ mod tests {
         BUILT_RESULT_NOT_KEPT, CACHED_RESULT_UNREAD, FETCHED_NOT_KEPT, RECIPE_BUILT,
         RECIPE_FROM_THE_CACHE,
     };
-    use atomos_modulekit::facility::Pinned;
     use atomos_modulekit::sandbox::Refusal;
     use atomos_oci::digest::Digest;
     use atomos_testkit::read_only::{ReadOnly, directories};
@@ -1181,25 +1212,13 @@ mod tests {
             "nothing kept in it yet"
         );
         let read_only = ReadOnly::of([recipes, first_folder, blobs]).expect("read-only");
-        let pinned = Pinned {
-            url: "https://example.org/release.tar.gz",
-            sha256: &sha256,
-            size: 7,
-            checksums: "https://example.org/release.sha256.asc",
-            key: b"",
-            key_sha256: "",
-        };
+        let url = "https://example.org/release.tar.gz";
         let answering = |_: &str, _: u64| -> Result<Vec<u8>, crate::upstream::Unfetched> {
             Ok(b"release".to_vec())
         };
         assert_eq!(
-            fetched(
-                &cache,
-                &answering,
-                (pinned.url, pinned.sha256, pinned.size),
-                &digest,
-            )
-            .expect("not kept, not refused"),
+            fetched(&cache, &answering, (url, sha256.as_str(), 7), &digest,)
+                .expect("not kept, not refused"),
             b"release"
         );
         assert_eq!(cache.blob(&digest, None), None, "nothing kept");

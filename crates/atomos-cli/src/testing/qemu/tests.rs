@@ -216,7 +216,8 @@ pub(in crate::testing) const BOOTED: &str =
     "[ 0.0] Linux version 6.12.0\n[ 0.0] Secure boot enabled\n[ 1.0] booted\n";
 
 /// The firmware the tests' machines start in.
-static FIRMWARE: super::Firmware = super::Firmware::enforcing_unread(Vec::new());
+static FIRMWARE: std::sync::LazyLock<super::Firmware> =
+    std::sync::LazyLock::new(|| super::Firmware::enforcing_unread(Vec::new()));
 
 /// A card on the wire `socket`, bound to `slot` where it is.
 fn card(address: &str, slot: Option<u8>, socket: &str) -> Card {
@@ -418,6 +419,7 @@ fn a_machine_starts_from_its_one_disk_never_written_and_ends_at_its_reboot() {
             // Started in the run's directory, which its sockets are
             // named in.
             directory: PathBuf::from("/run"),
+            firmware: PathBuf::from("/sysroot/usr/share/OVMF/OVMF_CODE_4M.secboot.fd"),
             variables: PathBuf::from("/run/gw.vars.fd"),
             // With its TPM (decision 0063), as the harness's.
             tpm: Some(tpm),
@@ -566,7 +568,7 @@ fn a_firmware_whose_variables_are_no_store_is_refused_for_what_its_kernel_would_
     // Boundary: bytes that are no OVMF variable store say nothing of
     // Secure Boot, and no machine is started on them. Oracle: the
     // store's reader's refusal, named.
-    let refused = super::Firmware::of(b"the store".to_vec())
+    let refused = super::Firmware::of(Path::new("/code.fd"), b"the store".to_vec())
         .expect_err("no store")
         .to_string();
     assert!(

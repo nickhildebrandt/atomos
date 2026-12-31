@@ -54,6 +54,9 @@ struct Module {
     name: Vec<String>,
     /// The line and column of its `ID`.
     place: (usize, usize),
+    /// Whether it is a builder the build facility alone runs, its `ID`
+    /// `ModuleId::builder("<id>")`, which no image composes.
+    builder: bool,
 }
 
 /// Every module of atomos-modules `tree` holds, in the order of their
@@ -69,12 +72,13 @@ fn modules(tree: &Tree, rule: &'static str) -> (Vec<Module>, Vec<Finding>) {
         match syntax::lexed(path, bytes, rule) {
             Err(unread) => findings.push(unread),
             Ok((_, tokens)) => {
-                if let Some((id, place)) = declared_id(tokens.stream()) {
+                if let Some((id, place, builder)) = declared_id(tokens.stream()) {
                     modules.push(Module {
                         path: path.to_owned(),
                         id,
                         name: module_name(path),
                         place,
+                        builder,
                     });
                 }
             }
@@ -84,9 +88,10 @@ fn modules(tree: &Tree, rule: &'static str) -> (Vec<Module>, Vec<Finding>) {
 }
 
 /// The id the file's own items declare, `pub const ID: <type> =
-/// ModuleId::new("<id>");`, and the place of its `ID`; none where no item of
-/// the file's own does.
-fn declared_id(tokens: Stream<'_>) -> Option<(String, (usize, usize))> {
+/// ModuleId::new("<id>");` -- or `ModuleId::builder("<id>")`, a builder's --
+/// the place of its `ID`, and whether it is a builder's; none where no item
+/// of the file's own does.
+fn declared_id(tokens: Stream<'_>) -> Option<(String, (usize, usize), bool)> {
     let items: Vec<Token<'_>> = tokens.into_iter().collect();
     items.iter().enumerate().find_map(|(at, token)| {
         let declares = matches!(token, Token::Ident(word) if word == "pub")
@@ -99,11 +104,15 @@ fn declared_id(tokens: Stream<'_>) -> Option<(String, (usize, usize))> {
         // Its type to the `=`, then the value, then the `;`.
         let assigned = (at + 4..items.len())
             .find(|&each| is_punct(items.get(each), '=') || is_punct(items.get(each), ';'))?;
-        // `ModuleId::new("<id>")`, then the `;`.
+        // `ModuleId::new("<id>")` or `ModuleId::builder("<id>")`, then the
+        // `;`.
+        let builder =
+            matches!(items.get(assigned + 4), Some(Token::Ident(word)) if word == "builder");
         let made = matches!(items.get(assigned + 1), Some(Token::Ident(word)) if word == "ModuleId")
             && is_punct(items.get(assigned + 2), ':')
             && is_punct(items.get(assigned + 3), ':')
-            && matches!(items.get(assigned + 4), Some(Token::Ident(word)) if word == "new")
+            && (builder
+                || matches!(items.get(assigned + 4), Some(Token::Ident(word)) if word == "new"))
             && is_punct(items.get(assigned + 6), ';');
         if !is_punct(items.get(assigned), '=') || !made {
             return None;
@@ -119,7 +128,7 @@ fn declared_id(tokens: Stream<'_>) -> Option<(String, (usize, usize))> {
         if inside.next().is_some() {
             return None;
         }
-        Some((id, place(items[at + 2].span())))
+        Some((id, place(items[at + 2].span()), builder))
     })
 }
 
@@ -158,6 +167,10 @@ mod tests {
             (
                 "crates/atomos-modules/src/backup/mod.rs",
                 "pub const ID: ModuleId = ModuleId::new(r#\"backup\"#);\n",
+            ),
+            (
+                "crates/atomos-modules/src/ovmf.rs",
+                "pub const ID: ModuleId = ModuleId::builder(\"ovmf\");\n",
             ),
             (
                 "crates/atomos-modules/src/raw.rs",
@@ -207,12 +220,21 @@ mod tests {
                     id: "backup".to_owned(),
                     name: vec!["backup".to_owned()],
                     place: (1, 11),
+                    builder: false,
+                },
+                Module {
+                    path: "crates/atomos-modules/src/ovmf.rs".to_owned(),
+                    id: "ovmf".to_owned(),
+                    name: vec!["ovmf".to_owned()],
+                    place: (1, 11),
+                    builder: true,
                 },
                 Module {
                     path: "crates/atomos-modules/src/time.rs".to_owned(),
                     id: "time".to_owned(),
                     name: vec!["time".to_owned()],
                     place: (3, 11),
+                    builder: false,
                 },
             ]
         );

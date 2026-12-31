@@ -201,18 +201,41 @@ impl Package {
     }
 }
 
-/// A source taken from upstream, pinned by atomos: where it is, what it
-/// hashes to, and the signature its project puts on that hash.
+/// A source taken from upstream, pinned by atomos: where it is, and what it
+/// is held to before anything of it is read ([`Vouched`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Pinned<'a> {
     /// Where the release is: an HTTPS address.
     pub url: &'a str,
+    /// What it is held to.
+    pub vouched: Vouched<'a>,
+}
+
+/// What a pinned source is held to: a release's file, by its hash and the
+/// signature its project puts on that hash; or a forge's archive of a
+/// project's commit, by what it holds -- the two kinds of
+/// `atomos_recipe::source` a module's recipe takes, verified by the one
+/// verifier (`atomos_engine::release`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Vouched<'a> {
+    /// The release's file, named with its SHA-256 by its project's
+    /// clear-signed list of checksums (OpenZFS's).
+    Listed(Listed<'a>),
+    /// A forge's archive of a commit the project names, made on demand and
+    /// so of no stable bytes: pinned by the content it holds, never by the
+    /// archive's hash ([`Content`]).
+    Content(Content<'a>),
+}
+
+/// A release's file as its project's signed list of checksums names it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Listed<'a> {
     /// The SHA-256 atomos pins it to, in hex.
     pub sha256: &'a str,
     /// Its size in bytes.
     pub size: u64,
     /// Where its project's clear-signed list of checksums is, which names
-    /// [`Pinned::sha256`] beside the file's name.
+    /// [`Listed::sha256`] beside the file's name.
     pub checksums: &'a str,
     /// The key that signs that list, as its project publishes it: an
     /// OpenPGP public key, armoured or not.
@@ -223,6 +246,22 @@ pub struct Pinned<'a> {
     /// fingerprint, SHA-1, which names a key without vouching for it (the
     /// cryptography standard of 2026-12-13).
     pub key_sha256: &'a str,
+}
+
+/// What a forge's archive of a commit holds, as atomos pins it: the git
+/// tree its files make and atomos's SHA-256 over them in canonical form
+/// (`atomos_recipe::source::Content`, read by `atomos_engine::content`).
+/// No word of the project's vouches for it -- no commit is signed -- so
+/// the content is what is trusted, and that the tree is the commit's was
+/// proven once, in the project's own repository, when it was pinned.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Content<'a> {
+    /// The git tree of its files, forty hexadecimal digits: a name, never
+    /// a protection.
+    pub tree: &'a str,
+    /// atomos's SHA-256 over its files in canonical form, sixty-four
+    /// hexadecimal digits: what the content is trusted by.
+    pub sha256: &'a str,
 }
 
 /// What a step of a recipe gave: its tree, the content address the
@@ -304,7 +343,8 @@ pub trait Facility: Sync {
     ) -> Result<(Rootfs, Made), crate::module::Error>;
 
     /// The source `pinned` names: fetched, or taken from where an earlier
-    /// build kept it, and held to its hash and its project's signature.
+    /// build kept it, and held to what it is vouched by -- its hash and its
+    /// project's signature, or the content it holds.
     ///
     /// # Errors
     ///

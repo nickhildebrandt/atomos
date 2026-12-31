@@ -1593,16 +1593,17 @@ fn a_machine_s_tpm_is_swtpm_on_a_socket_of_its_own_and_qemu_is_told_of_it() {
     );
 }
 
-/// What `machine` tells QEMU, one argument a line, held to the golden
-/// copy `case` in `tests/golden/machine/`; `ATOMOS_BLESS=1` writes it
-/// again, for its diff to be read. What each copy changed of the command
-/// lines before the description is in that directory's README.
+/// What `machine` tells QEMU, one argument a line, its firmware's sysroot
+/// said `<sysroot>`, held to the golden copy `case` in `tests/golden/machine/`
+/// (`ATOMOS_BLESS=1` writes it again; its README says what each changed).
 #[track_caller]
 fn golden(case: &str, machine: &atomos_qemu::machine::Machine) {
+    let code = super::laid().code().display().to_string();
     let mut written = machine
         .arguments()
         .expect("a machine QEMU can be told of")
-        .join("\n");
+        .join("\n")
+        .replace(&code, "<sysroot>/usr/share/OVMF/OVMF_CODE_4M.secboot.fd");
     written.push('\n');
     crate::golden::held(
         Path::new(env!("CARGO_MANIFEST_DIR"))

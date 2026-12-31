@@ -12,8 +12,8 @@ declared on, and run the test again.
 ## Before you begin
 
 - A project whose machines build: `atomos validate` passes, and the build
-  machine has QEMU, OVMF, swtpm and KVM, which `atomos test` names where one
-  is missing.
+  machine has QEMU, swtpm, KVM and atomos's own OVMF, which `atomos test`
+  names where one is missing.
 - What a claim is, and the tests a project adds of its own, are explained in
   [expectations and claims](../../concepts/expectations-and-claims.md) and
   [write tests of your own](write-tests-of-your-own.md). What a test does

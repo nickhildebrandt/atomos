@@ -29,7 +29,7 @@ use atomos_engine::mirror::Mirrors;
 use atomos_engine::sandbox::Sandbox;
 use atomos_engine::standalone::{self, Error, Made, Means};
 use atomos_modulekit::build::Build;
-use atomos_modulekit::facility::{Facility, Pinned};
+use atomos_modulekit::facility::{Facility, Listed, Pinned, Vouched};
 use atomos_modulekit::module::{Error as Refused, ModuleId};
 use atomos_modulekit::packages::Variant;
 use atomos_modulekit::rootfs::Rootfs;
@@ -301,11 +301,13 @@ fn refusals(work: &Path) {
             assert!(refusal.0.contains("signs no module"), "{}", refusal.0);
             let unpinned = facility.source(&Pinned {
                 url: &format!("{}/nothing.tar.gz", served.root()),
-                sha256: &"00".repeat(32),
-                size: 1,
-                checksums: &format!("{}/nothing.sha256.asc", served.root()),
-                key: b"",
-                key_sha256: &"00".repeat(32),
+                vouched: Vouched::Listed(Listed {
+                    sha256: &"00".repeat(32),
+                    size: 1,
+                    checksums: &format!("{}/nothing.sha256.asc", served.root()),
+                    key: b"",
+                    key_sha256: &"00".repeat(32),
+                }),
             });
             assert!(unpinned.is_err(), "a source nothing serves is refused");
             environments_refused(facility);

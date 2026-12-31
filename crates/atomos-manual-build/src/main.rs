@@ -848,15 +848,24 @@ fn sysroot_task(
         .atomos(atomos_directories::Base::Cache)
         .ok();
     // Every component of the sysroot, by the recipe whose result an image
-    // installs.
+    // installs: OpenZFS's userland, and the firmware every test machine
+    // starts on.
     // FFmpeg's (`sysroot::FFMPEG`) joins once a build's inputs are laid in
     // one root (brief 00-oneinputroot; the coordinator, 2026-12-30).
-    let components = [sysroot::Component {
-        name: "openzfs",
-        release: atomos_modules::zfs::VERSION,
-        making: sysroot::Making::Facility(&atomos_modules::zfs::userland),
-        room: atomos_modules::zfs::ROOM,
-    }];
+    let components = [
+        sysroot::Component {
+            name: "openzfs",
+            release: atomos_modules::zfs::VERSION,
+            making: sysroot::Making::Facility(&atomos_modules::zfs::userland),
+            room: atomos_modules::zfs::ROOM,
+        },
+        sysroot::Component {
+            name: "ovmf",
+            release: atomos_modules::ovmf::VERSION,
+            making: sysroot::Making::Facility(&atomos_modules::ovmf::firmware),
+            room: atomos_modules::ovmf::ROOM,
+        },
+    ];
     let mirrors = oracles::mirrors()?;
     let with = sysroot::With {
         registry,

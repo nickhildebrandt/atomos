@@ -340,6 +340,8 @@ mod from_outside;
 // to atomos's sandbox and to no code a person brings into it (REQ-SEC-11).
 #[path = "qemu/ubuntu.rs"]
 mod ubuntu;
+#[path = "qemu/early_stop.rs"]
+mod early_stop;
 // The hardware's rules on a real guest: a virtual machine judged one, with
 // no finding only its host can have (D-20261224-0220).
 #[path = "qemu/judged.rs"]
