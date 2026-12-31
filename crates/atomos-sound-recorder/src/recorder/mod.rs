@@ -91,26 +91,24 @@ impl From<Status> for State {
     }
 }
 
-/// Why a recording failed.
+/// Why a recording failed: never by the recording's path, which is below
+/// the person's home, nor by `GStreamer`'s details, which name the file --
+/// a person's content, which no journal entry holds (CONTRIBUTING §12d).
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     /// `GStreamer` could not start.
     #[error("GStreamer could not start")]
     Started(#[source] glib::Error),
     /// The recordings directory could not be made.
-    #[error("the recordings directory {path} could not be made")]
+    #[error("the recordings directory could not be made")]
     Directory {
-        /// The directory.
-        path: PathBuf,
         /// What the file system said.
         #[source]
         source: std::io::Error,
     },
     /// The recording's file could not be made.
-    #[error("the recording {path} could not be created")]
+    #[error("the recording's file could not be created")]
     File {
-        /// The file.
-        path: PathBuf,
         /// What the file system said.
         #[source]
         source: std::io::Error,
@@ -156,10 +154,8 @@ pub enum Error {
         source: gstreamer::StateChangeError,
     },
     /// The pipeline failed while it recorded.
-    #[error("the recording's pipeline failed{}", debug.as_ref().map_or_default(|debug| format!(" ({debug})")))]
+    #[error("the recording's pipeline failed")]
     Stream {
-        /// `GStreamer`'s details, for the journal.
-        debug: Option<String>,
         /// What `GStreamer` said.
         #[source]
         source: glib::Error,
@@ -470,7 +466,6 @@ impl Recorder {
             }
             MessageView::Eos(_) => self.ended(None),
             MessageView::Error(failure) => self.ended(Some(Error::Stream {
-                debug: failure.debug().map(|debug| debug.to_string()),
                 source: failure.error(),
             })),
             MessageView::Warning(warning) => atomos_journal::say(
@@ -478,7 +473,7 @@ impl Recorder {
                 &SOUND_RECORDER_RECORDING_WARNED,
                 format_args!(
                     "the recording's pipeline warns: {}",
-                    atomos_error::said(&warning.error())
+                    atomos_desktop_kit::journal::said(&warning.error())
                 ),
             ),
             _ => {}
@@ -555,10 +550,7 @@ impl Recorder {
 /// name shown without its extension -- made exclusively, so that no other
 /// recording is written over.
 fn created(directory: &Path, template: &str, extension: &str) -> Result<PathBuf, Error> {
-    std::fs::create_dir_all(directory).map_err(|source| Error::Directory {
-        path: directory.to_owned(),
-        source,
-    })?;
+    std::fs::create_dir_all(directory).map_err(|source| Error::Directory { source })?;
     // Read before the file is made; a name taken meanwhile is refused by
     // the exclusive creation, and the next one tried.
     let files = crate::places::files(directory);
@@ -571,7 +563,7 @@ fn created(directory: &Path, template: &str, extension: &str) -> Result<PathBuf,
         {
             Ok(_) => return Ok(path),
             Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
-            Err(source) => return Err(Error::File { path, source }),
+            Err(source) => return Err(Error::File { source }),
         }
     }
     Err(Error::Unnamed)
@@ -722,5 +714,33 @@ mod tests {
                 "{refused:?}"
             );
         }
+    }
+
+    /// Verifies: REQ-SEC-250. Technique: partition -- the recordings
+    /// directory refused, the recording's file refused, and the pipeline
+    /// failed with `GStreamer`'s error. Oracle: the journal's content rule
+    /// (CONTRIBUTING §12d): each says what failed, never the recording's
+    /// path nor `GStreamer`'s text, which names the file.
+    #[test]
+    fn a_failure_says_what_failed_and_never_the_recording_s_path() {
+        let refused = || std::io::Error::from(std::io::ErrorKind::PermissionDenied);
+        assert_eq!(
+            Error::Directory { source: refused() }.to_string(),
+            "the recordings directory could not be made"
+        );
+        assert_eq!(
+            Error::File { source: refused() }.to_string(),
+            "the recording's file could not be created"
+        );
+        assert_eq!(
+            Error::Stream {
+                source: glib::Error::new(
+                    gstreamer::ResourceError::OpenWrite,
+                    "Could not open file \"/home/ada/Music/Recordings/Recording 1.ogg\" for writing."
+                ),
+            }
+            .to_string(),
+            "the recording's pipeline failed"
+        );
     }
 }

@@ -166,7 +166,7 @@ impl Microphones {
             &MICROPHONES_NOT_LISTED,
             format_args!(
                 "the microphones cannot be listed: {}",
-                atomos_error::said(error)
+                atomos_gstreamer::said(error)
             ),
         );
         self.set_unlistable(true);

@@ -760,10 +760,12 @@ fn accounts_refusing() {
         "{:?}",
         texts(&page)
     );
-    let refused = journal::awaited(Sought::Failure(
+    // The bus's refusal by its D-Bus name, its text withheld (CONTRIBUTING
+    // §12d).
+    let refused = journal::awaited(Sought::Text(
         "the service of the page users could not be followed: \
          the service on the bus could not be asked: \
-         GDBus.Error:org.freedesktop.DBus.Error.AccessDenied",
+         org.freedesktop.DBus.Error.AccessDenied (its text withheld)",
     ));
     assert_eq!(refused.priority, Priority::Notice);
     buses.refusing(false);
@@ -786,11 +788,12 @@ fn accounts_absent() {
         "{:?}",
         texts(&page)
     );
+    // GIO's error by its code's name, its text withheld (CONTRIBUTING
+    // §12d).
     let unanswered = journal::awaited(Sought::Text(
         "the service of the page users could not be followed: \
          the service on the bus could not be asked: \
-         Cannot determine bus address because the DBUS_STARTER_BUS_TYPE environment variable is \
-         not set",
+         G_IO_ERROR_INVALID_ARGUMENT (its text withheld)",
     ));
     assert_eq!(unanswered.priority, Priority::Notice);
     window.destroy();

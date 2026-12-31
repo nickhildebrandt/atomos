@@ -176,14 +176,24 @@ pub enum Error {
         /// The file's length in bytes.
         length: usize,
     },
-    /// The file is no JSON document of the session's form; the cause says
-    /// where, by line and column. (Writing a session, which cannot fail so,
+    /// The file is no JSON document of the session's form: said by what
+    /// JSON's reader found and where, by line and column, never by its
+    /// text, which quotes the value it refused -- a title, a document's
+    /// URI: the person's content, which no journal entry holds
+    /// (CONTRIBUTING §12d). (Writing a session, which cannot fail so,
     /// would say the same.)
-    #[error("the session is not JSON of the session's form")]
+    #[error(
+        "the session is not JSON of the session's form: {fault}, at line {line}, column {column}"
+    )]
     Json {
-        /// What JSON's reader found.
-        #[from]
-        source: atomos_json::Error,
+        /// What JSON's reader found, in the one wording
+        /// (`atomos_json::Error::fault`).
+        fault: &'static str,
+        /// The line, from 1.
+        line: usize,
+        /// The column, as JSON's reader counts it: from 1, and 0 where a
+        /// line ends before its first character.
+        column: usize,
     },
     /// The session holds more windows than a session can.
     #[error("the session holds {count} windows, more than the {MOST_WINDOWS} it can")]
@@ -212,19 +222,19 @@ pub enum Error {
     /// More than one window says it was the one in front.
     #[error("windows {first} and {second} both say they were in front")]
     ActiveWindows {
-        /// The first window that says so, from zero.
+        /// The first window that says so, counted from 1.
         first: usize,
-        /// The second, from zero.
+        /// The second, counted from 1.
         second: usize,
     },
     /// More than one page of a window says it was the one shown.
     #[error("window {window} shows two pages, {first} and {second}")]
     ActivePages {
-        /// The window, from zero.
+        /// The window, counted from 1.
         window: usize,
-        /// The first page that says so, from zero.
+        /// The first page that says so, counted from 1.
         first: usize,
-        /// The second, from zero.
+        /// The second, counted from 1.
         second: usize,
     },
     /// Two pages keep their text in one draft, and would write over each
@@ -240,18 +250,32 @@ pub enum Error {
         /// The identifier.
         id: DraftId,
     },
-    /// The history holds one file twice.
-    #[error("the history holds {uri} twice")]
+    /// The history holds one file twice: said by the documents' positions,
+    /// never by the file's URI, the person's content (CONTRIBUTING §12d).
+    #[error("documents {first} and {second} of the history are one file")]
     RecentTwice {
-        /// The file.
-        uri: Uri,
+        /// The first document of the file, counted from 1.
+        first: usize,
+        /// The second, counted from 1.
+        second: usize,
     },
     /// The history is not ordered by the time of its visits.
     #[error("document {position} of the history was visited later than the one before it")]
     Unordered {
-        /// The document's position in the history, from zero.
+        /// The document's position in the history, counted from 1.
         position: usize,
     },
+}
+
+impl From<atomos_json::Error> for Error {
+    /// What JSON's reader found and where, without its text.
+    fn from(error: atomos_json::Error) -> Self {
+        Self::Json {
+            fault: error.fault(),
+            line: error.line(),
+            column: error.column(),
+        }
+    }
 }
 
 /// What the Text Editor keeps between runs.
@@ -395,7 +419,7 @@ fn check_windows(windows: &[Window]) -> Result<(), Error> {
         return Err(Error::ActiveWindows { first, second });
     }
     let mut drafts = BTreeSet::new();
-    for (position, window) in windows.iter().enumerate() {
+    for (position, window) in (1..).zip(windows) {
         if let [first, second, ..] = positions(window.pages.iter().map(|page| page.active))[..] {
             return Err(Error::ActivePages {
                 window: position,
@@ -412,10 +436,11 @@ fn check_windows(windows: &[Window]) -> Result<(), Error> {
     Ok(())
 }
 
-/// The positions of the true values.
+/// The positions of the true values, counted from 1 as an error says
+/// them.
 fn positions(flags: impl Iterator<Item = bool>) -> Vec<usize> {
-    flags
-        .enumerate()
+    (1..)
+        .zip(flags)
         .filter(|&(_, flag)| flag)
         .map(|(position, _)| position)
         .collect()

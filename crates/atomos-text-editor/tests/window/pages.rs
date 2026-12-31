@@ -1875,11 +1875,13 @@ fn draft_unwritten() {
         ended_slot("the write", &running),
         ended_slot("the later write", &later),
     ] {
+        // Its folder's place is a file: GIO's code for it, which the
+        // journal says, kept (REQ-SEC-250).
         assert!(
-            failed.is_err_and(
-                |error| error.matches(gio::IOErrorEnum::Failed) && !error.message().is_empty()
-            ),
-            "a draft in no directory was written"
+            failed.is_err_and(|error| {
+                error.matches(gio::IOErrorEnum::NotDirectory) && !error.message().is_empty()
+            }),
+            "a draft in no directory was written, or said without GIO's code for it"
         );
     }
     assert!(homeless.draft_failed());

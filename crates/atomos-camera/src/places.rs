@@ -19,33 +19,43 @@ const FOLDER: &str = "Camera";
 /// How many names a capture tries before it says it cannot be written.
 pub const ATTEMPTS: u32 = 100;
 
-/// Why no file could be made for a capture.
+/// Why no file could be made for a capture: by the folder's kind, never
+/// its path, which is below the person's home and so their content, which
+/// no journal entry holds (CONTRIBUTING §12d).
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    /// The directory could not be made.
-    #[error("the directory {path} could not be made")]
+    /// The folder could not be made.
+    #[error("the {} could not be made", folder(*.kind))]
     Directory {
-        /// The directory.
-        path: PathBuf,
+        /// The kind of capture whose folder it is.
+        kind: Kind,
         /// Why.
         #[source]
         source: std::io::Error,
     },
     /// The file could not be made.
-    #[error("the file {path} could not be made")]
+    #[error("a file in the {} could not be made", folder(*.kind))]
     File {
-        /// The file.
-        path: PathBuf,
+        /// The kind of capture the file is for.
+        kind: Kind,
         /// Why.
         #[source]
         source: std::io::Error,
     },
     /// Every name tried is taken.
-    #[error("{ATTEMPTS} names in {path} are taken")]
+    #[error("{ATTEMPTS} names in the {} are taken", folder(*.kind))]
     Taken {
-        /// The directory.
-        path: PathBuf,
+        /// The kind of capture whose folder it is.
+        kind: Kind,
     },
+}
+
+/// The folder of a capture of `kind`, as an error says it: by its kind.
+const fn folder(kind: Kind) -> &'static str {
+    match kind {
+        Kind::Picture => "pictures folder",
+        Kind::Video => "videos folder",
+    }
 }
 
 /// The directories a window's pictures and videos go to.
@@ -119,10 +129,7 @@ impl Places {
         stamp: &str,
     ) -> Result<PathBuf, Error> {
         let directory = self.of(kind);
-        std::fs::create_dir_all(directory).map_err(|source| Error::Directory {
-            path: directory.to_owned(),
-            source,
-        })?;
+        std::fs::create_dir_all(directory).map_err(|source| Error::Directory { kind, source })?;
         for attempt in 1..=ATTEMPTS {
             let path = directory.join(naming::file_name(kind, template, stamp, attempt, extension));
             match std::fs::OpenOptions::new()
@@ -132,12 +139,10 @@ impl Places {
             {
                 Ok(_) => return Ok(path),
                 Err(source) if source.kind() == std::io::ErrorKind::AlreadyExists => {}
-                Err(source) => return Err(Error::File { path, source }),
+                Err(source) => return Err(Error::File { kind, source }),
             }
         }
-        Err(Error::Taken {
-            path: directory.to_owned(),
-        })
+        Err(Error::Taken { kind })
     }
 }
 
@@ -232,7 +237,15 @@ mod tests {
                 .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         }
         let refused = places.reserved(Kind::Picture, "jpeg", "Photo from {date}", stamp);
-        assert!(matches!(refused, Err(Error::Taken { .. })), "{refused:?}");
+        assert!(
+            matches!(
+                refused,
+                Err(Error::Taken {
+                    kind: Kind::Picture
+                })
+            ),
+            "{refused:?}"
+        );
     }
 
     #[test]
@@ -244,7 +257,13 @@ mod tests {
         let refused =
             places(root.path()).reserved(Kind::Picture, "jpeg", "Photo from {date}", "stamp");
         assert!(
-            matches!(refused, Err(Error::Directory { .. })),
+            matches!(
+                refused,
+                Err(Error::Directory {
+                    kind: Kind::Picture,
+                    ..
+                })
+            ),
             "{refused:?}"
         );
     }
@@ -257,7 +276,68 @@ mod tests {
         // A name longer than a file system takes is refused, not taken.
         let long = "x".repeat(300);
         let refused = places.reserved(Kind::Picture, "jpeg", &format!("{long} {{date}}"), "stamp");
-        assert!(matches!(refused, Err(Error::File { .. })), "{refused:?}");
+        assert!(
+            matches!(
+                refused,
+                Err(Error::File {
+                    kind: Kind::Picture,
+                    ..
+                })
+            ),
+            "{refused:?}"
+        );
+    }
+
+    /// Verifies: REQ-SEC-250. Technique: partition -- each refusal, of a
+    /// picture's folder and of a video's. Oracle: the journal's content
+    /// rule (CONTRIBUTING §12d): a refusal names the folder by the kind of
+    /// capture it holds, never by its path below the person's home.
+    #[test]
+    fn a_refusal_names_the_folder_by_its_kind_and_never_its_path() {
+        let source = || std::io::Error::from(std::io::ErrorKind::PermissionDenied);
+        assert_eq!(
+            Error::Directory {
+                kind: Kind::Picture,
+                source: source(),
+            }
+            .to_string(),
+            "the pictures folder could not be made"
+        );
+        assert_eq!(
+            Error::Directory {
+                kind: Kind::Video,
+                source: source(),
+            }
+            .to_string(),
+            "the videos folder could not be made"
+        );
+        assert_eq!(
+            Error::File {
+                kind: Kind::Picture,
+                source: source(),
+            }
+            .to_string(),
+            "a file in the pictures folder could not be made"
+        );
+        assert_eq!(
+            Error::File {
+                kind: Kind::Video,
+                source: source(),
+            }
+            .to_string(),
+            "a file in the videos folder could not be made"
+        );
+        assert_eq!(
+            Error::Taken {
+                kind: Kind::Picture
+            }
+            .to_string(),
+            "100 names in the pictures folder are taken"
+        );
+        assert_eq!(
+            Error::Taken { kind: Kind::Video }.to_string(),
+            "100 names in the videos folder are taken"
+        );
     }
 
     #[test]

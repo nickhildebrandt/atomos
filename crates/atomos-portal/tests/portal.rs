@@ -749,12 +749,15 @@ fn a_database_that_cannot_be_read_holds_nothing_the_site_s_is_kept_and_said() {
     nothing_said(&mut client, &version);
     bus.stop();
     let journal = portal.join().expect("the portal ended");
-    // Said once, at warning, naming the person's database.
+    // Said once, at warning, naming the person's database by its role in
+    // the profile, never by its path below the home (CONTRIBUTING §12d).
     let unread = journal.of(&PORTAL_SETTINGS_DATABASE_UNREAD);
     assert_eq!(unread.len(), 1, "{journal:?}");
     assert_eq!(unread[0].priority, atomos_journal::Priority::Warning);
     assert!(
-        unread[0].text.contains("/.config/dconf/user is damaged"),
+        unread[0].text.starts_with(
+            "a dconf database is read as empty: the dconf database user-db:user is damaged: "
+        ),
         "{journal:?}"
     );
 }
@@ -860,13 +863,19 @@ fn trash_file(client: &mut Connection, file: OwnedFd) -> Value {
     answer(client, &call)
 }
 
+/// Verifies: REQ-SEC-250. Technique: scenario -- a document of a rare
+/// word's name trashed twice, the second numbered in the trash. Oracle:
+/// the Trash specification 1.0 (its place and record), and the journal's
+/// content rule (D-20261225-0413 as the coordinator reads it): the entry
+/// says who trashed a file, and no word of the file's name stands in any
+/// entry.
 #[test]
 fn a_file_handed_over_is_moved_to_the_person_s_trash_with_its_record() {
     let mut bus = Bus::start("portal");
     let home = directory();
     let portal = serving(&bus, places(home.path()));
     let mut client = bus.connect();
-    let path = document(home.path(), "report one.pdf");
+    let path = document(home.path(), "quillwort one.pdf");
     let file = std::fs::OpenOptions::new()
         .read(true)
         .write(true)
@@ -876,21 +885,21 @@ fn a_file_handed_over_is_moved_to_the_person_s_trash_with_its_record() {
     let trash = home.path().join(".local/share/Trash");
     assert!(!path.exists());
     assert_eq!(
-        std::fs::read_to_string(trash.join("files/report one.pdf")).expect("there"),
+        std::fs::read_to_string(trash.join("files/quillwort one.pdf")).expect("there"),
         "text"
     );
     let record =
-        std::fs::read_to_string(trash.join("info/report one.pdf.trashinfo")).expect("a record");
+        std::fs::read_to_string(trash.join("info/quillwort one.pdf.trashinfo")).expect("a record");
     let escaped = path.display().to_string().replace(' ', "%20");
     assert!(
         record.starts_with(&format!("[Trash Info]\nPath={escaped}\nDeletionDate=")),
         "{record}"
     );
     // A second of the name is numbered.
-    let again = document(home.path(), "report one.pdf");
+    let again = document(home.path(), "quillwort one.pdf");
     let file = std::fs::File::open(&again).expect("opened");
     assert_eq!(trash_file(&mut client, file.into()), Value::Uint32(1));
-    assert!(trash.join("files/report one.2.pdf").exists());
+    assert!(trash.join("files/quillwort one.2.pdf").exists());
     bus.stop();
     let journal = portal.join().expect("the portal ended");
     // Each trashing is said by the app and the act alone, never by the
@@ -901,6 +910,20 @@ fn a_file_handed_over_is_moved_to_the_person_s_trash_with_its_record() {
         ["the host trashed a file", "the host trashed a file"],
         "{journal:?}"
     );
+    let named: Vec<&str> = journal
+        .entries
+        .iter()
+        .flat_map(|entry| {
+            std::iter::once(entry.text.as_str())
+                .chain(entry.fields.iter().map(|(_, value)| value.as_str()))
+        })
+        .filter(|said| {
+            ["quillwort", ".pdf", "Documents"]
+                .iter()
+                .any(|part| said.contains(part))
+        })
+        .collect();
+    assert_eq!(named, Vec::<&str>::new(), "{journal:?}");
 }
 
 #[test]

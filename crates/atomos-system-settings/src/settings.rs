@@ -40,7 +40,7 @@ pub fn written(result: Result<(), glib::BoolError>, journal: &mut dyn atomos_jou
             format_args!(
                 "the last panel could not be kept ({}): {}",
                 keys::LAST_PANEL,
-                atomos_error::said(&error)
+                atomos_desktop_kit::journal::said(&error)
             ),
         );
     }

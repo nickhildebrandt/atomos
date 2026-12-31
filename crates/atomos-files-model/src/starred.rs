@@ -60,8 +60,10 @@ pub enum Error {
     /// The file is not text.
     #[error("the list is not UTF-8 text")]
     NotText,
-    /// The path to save the list at is not absolute, or is the root.
-    #[error("{} names no folder to write the list in", path.display())]
+    /// The path to save the list at is not absolute, or is the root: kept
+    /// for the caller, never said, as it lies in the person's home
+    /// (CONTRIBUTING §12d).
+    #[error("the place given the starred list names no folder to write it in")]
     NoFolder {
         /// The path.
         path: PathBuf,
@@ -69,8 +71,9 @@ pub enum Error {
     /// A starred path is relative, which no `file:` URI names.
     #[error(transparent)]
     Unnamed(#[from] atomos_uri::file::NotAbsolute),
-    /// The file could not be read or written.
-    #[error("{} could not be read or written", path.display())]
+    /// The file could not be read or written: its path kept for the
+    /// caller, never said (CONTRIBUTING §12d).
+    #[error("the starred list could not be read or written")]
     Io {
         /// The file, or the folder it is written in.
         path: PathBuf,

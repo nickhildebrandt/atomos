@@ -294,7 +294,7 @@ impl Bell {
             atomos_journal::say(
                 Priority::Warning,
                 &ALARMS_BELL_SILENT,
-                format_args!("the bell fell silent: {}", atomos_error::said(&error)),
+                format_args!("the bell fell silent: {}", atomos_gstreamer::said(&error)),
             );
             self.fell_silent();
         }
@@ -573,6 +573,16 @@ mod tests {
                         "x"
                     ))),
                     "the bell's sound failed as it played: x"
+                );
+                // The journal's line withholds GStreamer's text, which
+                // names the sound's file.
+                assert_eq!(
+                    atomos_gstreamer::said(&Error::Played(glib::Error::new(
+                        gstreamer::ResourceError::OpenRead,
+                        "Could not open resource /home/ada/bell.oga for reading."
+                    ))),
+                    "the bell's sound failed as it played: GST_RESOURCE_ERROR_OPEN_READ (its \
+                     text withheld)"
                 );
             })
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));

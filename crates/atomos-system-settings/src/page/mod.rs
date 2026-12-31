@@ -469,8 +469,8 @@ fn picture(item: &glib::Object, sources: Option<Sources>) -> gtk::Widget {
                                 Priority::Notice,
                                 &SYSTEM_SETTINGS_PICTURE_NOT_READ,
                                 format_args!(
-                                    "the person's picture {file} could not be shown: {}",
-                                    atomos_error::said(&error)
+                                    "the person's picture could not be shown: {}",
+                                    atomos_desktop_kit::journal::said(&error)
                                 ),
                             );
                         }

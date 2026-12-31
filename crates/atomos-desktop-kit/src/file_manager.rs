@@ -23,9 +23,11 @@
 
 use gtk::prelude::*;
 
-/// Why a folder could not be shown.
+/// Why a folder could not be shown. Its text names no folder: a folder's
+/// address is a person's content, which no journal entry holds
+/// (CONTRIBUTING §12d); it is kept as a field, for its caller to show.
 #[derive(Debug, thiserror::Error)]
-#[error("the folder {folder} could not be opened in the app that opens folders")]
+#[error("a folder could not be opened in the app that opens folders")]
 pub struct Error {
     /// The folder, by its address.
     pub folder: String,

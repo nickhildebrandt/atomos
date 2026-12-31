@@ -215,7 +215,7 @@ pub(super) fn gone(page: &Page, panel: Panel, error: &Error) {
             format_args!(
                 "the service of the page {} could not be followed: {}",
                 panel.word(),
-                atomos_error::said(error)
+                atomos_desktop_kit::journal::said(error)
             ),
         );
         page.show(away);
@@ -533,7 +533,7 @@ async fn minutely(
                 &SYSTEM_SETTINGS_SERVICE_NOT_REACHED,
                 format_args!(
                     "timedated could not be asked: {}",
-                    atomos_error::said(error)
+                    atomos_desktop_kit::journal::said(error)
                 ),
             );
         }
@@ -632,9 +632,8 @@ async fn registry(path: &Path) -> Registry {
                 Priority::Notice,
                 &SYSTEM_SETTINGS_LAYOUTS_NOT_READ,
                 format_args!(
-                    "XKB's list of layouts {} is malformed: {}",
-                    path.display(),
-                    atomos_error::said(&error)
+                    "XKB's list of layouts is malformed: {}",
+                    atomos_desktop_kit::journal::said(&error)
                 ),
             );
             Registry::default()
@@ -644,9 +643,8 @@ async fn registry(path: &Path) -> Registry {
                 Priority::Notice,
                 &SYSTEM_SETTINGS_LAYOUTS_NOT_READ,
                 format_args!(
-                    "XKB's list of layouts {} could not be read: {}",
-                    path.display(),
-                    atomos_error::said(&error)
+                    "XKB's list of layouts could not be read: {}",
+                    atomos_desktop_kit::journal::said(&error)
                 ),
             );
             Registry::default()
@@ -702,7 +700,7 @@ async fn keyboard_fed(page: Page, sources: Sources) {
                 &SYSTEM_SETTINGS_SERVICE_NOT_REACHED,
                 format_args!(
                     "localed could not be reached: {}",
-                    atomos_error::said(&error)
+                    atomos_desktop_kit::journal::said(&error)
                 ),
             );
             page.show(waiting::unreachable(Panel::Keyboard));
@@ -796,7 +794,7 @@ async fn person_reread(proxy: gio::DBusProxy, page: Page, answer: std::time::Dur
             &SYSTEM_SETTINGS_SERVICE_NOT_REACHED,
             format_args!(
                 "AccountsService could not read the person's properties again: {}",
-                atomos_error::said(&Error::Bus(error))
+                atomos_desktop_kit::journal::said(&Error::Bus(error))
             ),
         ),
     }

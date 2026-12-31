@@ -310,7 +310,7 @@ impl FolderPane {
                     atomos_journal::say(
                         Priority::Warning,
                         &TEXT_EDITOR_FOLDER_NOT_SHOWN,
-                        atomos_error::said(&error),
+                        atomos_desktop_kit::journal::said(&error),
                     );
                     if let Some(window) = pane.root() {
                         toast::show(&window, &translated(messages::FOLDER_NOT_SHOWN));

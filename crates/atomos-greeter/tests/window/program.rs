@@ -135,10 +135,14 @@ fn the_greeter_serves_until_it_is_ended() {
             b"{\"method\":\"de.ts13.atomos.Login.ListPeople\",\"parameters\":{}}\0"
         );
         // Without the bus, the power menu offers nothing, which is said,
-        // first, with the bus's error.
+        // first, with the bus's error by its code's name, GLib's text
+        // withheld (REQ-SEC-250).
         let entries = said.entries();
         assert_eq!(
-            said.holds(&GREETER_POWER_MENU_NOT_OFFERED, "no bus here"),
+            said.holds(
+                &GREETER_POWER_MENU_NOT_OFFERED,
+                "G_IO_ERROR_NOT_FOUND (its text withheld)"
+            ) && !said.holds(&GREETER_POWER_MENU_NOT_OFFERED, "no bus here"),
             !bus,
             "{entries:?}"
         );

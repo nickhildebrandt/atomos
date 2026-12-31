@@ -66,6 +66,20 @@ impl Profile {
     }
 }
 
+impl Key {
+    /// How a journal line names it: by its owner alone, never by its
+    /// name, which a person gave it -- a person for themselves, or an
+    /// administrator for everyone -- and is their content (CONTRIBUTING
+    /// §12d).
+    #[must_use]
+    pub fn said(&self) -> String {
+        match self.owner {
+            Owner::User(uid) => format!("a profile of uid {uid}"),
+            Owner::Everyone => "a profile of everyone".to_owned(),
+        }
+    }
+}
+
 impl std::fmt::Display for Key {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self.owner {
@@ -432,8 +446,8 @@ impl Layer {
                     && self.link_of(key).is_none()
                     && matches!(&profile.kind, Kind::Wired(Wired { card: own }) if own == card)
             });
-            let key = if let Some((key, _)) = kept {
-                key.clone()
+            let (key, joined) = if let Some((key, _)) = kept {
+                (key.clone(), key.said())
             } else {
                 let profile = automatic(card);
                 let key = profile.key();
@@ -445,10 +459,12 @@ impl Layer {
                 }
                 self.profiles.insert(key.clone(), profile);
                 self.made.insert(key.clone());
-                key
+                // Made by the service and named for the card, which the
+                // line names already.
+                (key, "the profile made for it".to_owned())
             };
             said.push(format!(
-                "the card {card} has a carrier, and {key} is joined on it by itself"
+                "the card {card} has a carrier, and {joined} is joined on it by itself"
             ));
             self.joined.insert(card.clone(), key);
         }

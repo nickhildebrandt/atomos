@@ -203,12 +203,12 @@ impl Inner {
                     }
                     Some((_, Err(unreadable))) => refused(&format!(
                         "the login daemon's reply is refused: {}",
-                        atomos_error::said(&unreadable)
+                        atomos_desktop_kit::journal::said(&unreadable)
                     )),
                     None => refused("the login daemon replied where no call was made"),
                 }
             }
-            Heard::Lost(error) => refused(&atomos_error::said(&error)),
+            Heard::Lost(error) => refused(&atomos_desktop_kit::journal::said(&error)),
         };
         let was = self.model.borrow().unavailable();
         self.on(event);

@@ -48,7 +48,9 @@
 //! catalogue and every script drawn with the image's faces, Han in each
 //! region's forms, by GTK's fontconfig, by Chromium and by the Text Editor,
 //! Han there on a machine of each region's locale (the owner, 2026-12-26
-//! 17:02; the fonts library).
+//! 17:02; the fonts library). And a document's name, a search's words and a
+//! path below the home in no entry of the journal however a document is
+//! handled (roadmap M22.681).
 
 use std::path::Path;
 use std::time::Duration;
@@ -794,6 +796,31 @@ fn chromium_copies_cuts_and_drags_nothing_out_of_a_password_field() {
         &desktop.key,
     );
     nothing_failed_to_start(&plain(&desktop.machine.said()));
+}
+
+/// Verifies: REQ-SEC-250. Technique: scenario. Oracle: observation.
+#[test]
+fn a_document_s_name_is_in_no_entry_of_the_journal_however_it_is_handled() {
+    // Roadmap M22.681, D-20261225-0413: no document's name, no search's
+    // words and no path below the home in a log, at any level. Technique:
+    // scenario, a marked letter handed to the Text Editor by `Open`, and
+    // the mark searched for through the central search; the breaker an app
+    // started by its path with the document; the apps at GLib's debug
+    // level. Oracle: every entry of each store of the journal the machine
+    // keeps, and every process's command line, read as root.
+    use acceptance::documents::a_document_s_name_is_in_no_entry_however_it_is_handled;
+
+    let at = workspace();
+    let DesktopMachine {
+        machine, port, key, ..
+    } = a_desktop_machine(&at).session();
+    until_logged_in(&machine, port, &key);
+    a_document_s_name_is_in_no_entry_however_it_is_handled(
+        &machine,
+        port,
+        &key,
+        &at.join("keys/ssh-root"),
+    );
 }
 
 /// Verifies: R23.15. Technique: scenario. Oracle: observation.

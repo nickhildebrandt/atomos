@@ -491,8 +491,9 @@ fn started() {
 /// runs on the settings' defaults; one that is hers reads them.
 /// Technique: state against the harness's settings, changed before the
 /// start. Oracle: the clock shows no seconds though her setting says so,
-/// and the journal is told once, naming the place; handed her own
-/// directory, the settings are hers, and nothing is said.
+/// and the journal is told once, by the directory's role, never its place
+/// (REQ-SEC-250); handed her own directory, the settings are hers, and
+/// nothing is said.
 fn started_on_the_defaults_where_her_settings_are_not_hers() {
     let directory = tempfile::tempdir().expect("a test's directory");
     let link = directory.path().join("dconf");
@@ -509,8 +510,18 @@ fn started_on_the_defaults_where_her_settings_are_not_hers() {
     assert_eq!(journal.said(), ["shell-settings-not-own"]);
     let foreign = &journal.of(&SHELL_SETTINGS_NOT_OWN)[0];
     assert_eq!(foreign.priority, Priority::Warning);
+    // Whose settings they are, never where they lie (REQ-SEC-250).
     assert!(
-        foreign.text.contains(&link.display().to_string()),
+        foreign.text.starts_with(
+            "the settings handed as the person's dconf directory are not the person's own"
+        ),
+        "{}",
+        foreign.text
+    );
+    assert!(
+        !foreign
+            .text
+            .contains(&directory.path().display().to_string()),
         "{}",
         foreign.text
     );

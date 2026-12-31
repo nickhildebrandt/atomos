@@ -244,8 +244,8 @@ messages! {
         name: "settingsd-power-service-absent",
         subject: "The settings daemon found no power service",
         explanation: "The settings daemon could not connect to the power \
-                      service's socket, which the entry names with the \
-                      cause. The socket is systemd's, and a connection made \
+                      service's socket, for the cause the entry names. The \
+                      socket is systemd's, and a connection made \
                       while the service does not run waits for systemd to \
                       start it: a socket that is not there finds no service \
                       to come, so the daemon asks no more. The battery is \
@@ -470,8 +470,8 @@ messages! {
         explanation: "The settings daemon hosts the session's one client of \
                       BlueZ and its one pairing agent, and serves them to \
                       Settings and the shell over Varlink. The entry names \
-                      the interface and the socket in the person's runtime \
-                      directory.",
+                      the interface, served on its socket in the person's \
+                      runtime directory.",
         remedy: "Nothing.",
         finding: None,
     };
@@ -648,7 +648,7 @@ messages! {
         subject: "The settings daemon speaks to the sound server",
         explanation: "The settings daemon reaches the person's sound server \
                       -- PipeWire's PulseAudio server, at pulse/native in \
-                      their runtime directory, which the entry names -- to \
+                      their runtime directory -- to \
                       show and set the volume of the output and the input \
                       in the quick settings. It connected, and reads the \
                       server's devices and volumes.",
@@ -663,7 +663,7 @@ messages! {
         name: "settingsd-sound-server-unreached",
         subject: "The settings daemon could not reach the sound server",
         explanation: "The settings daemon could not connect to the sound \
-                      server's socket, which the entry names with the cause: \
+                      server's socket, for the cause the entry names: \
                       it is not there, refused the connection, or its \
                       backlog is full. Until it is tried again, after the \
                       wait the entry names and then at doubling intervals \

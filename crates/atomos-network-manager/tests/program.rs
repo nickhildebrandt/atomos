@@ -1681,8 +1681,8 @@ fn a_write_the_directory_refuses_is_said_and_the_profile_held_all_the_same() {
     assert_eq!(code, 0);
     assert!(
         journal.contains(&format!(
-            "<4>[network-manager-profile-not-kept] the profile \"Cafe\" of uid 1000 is held, but cannot be \
-             kept in its directory past the service's end: the profiles' directory {}",
+            "<4>[network-manager-profile-not-kept] a profile of uid 1000 is held, but cannot be kept in \
+             its directory past the service's end: the profiles' directory failed at the file {}",
             gone.display()
         )),
         "{journal}"
