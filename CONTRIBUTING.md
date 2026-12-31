@@ -9800,6 +9800,22 @@ once built (the brief tuicore), is the one crate that asks its terminal: it
 is to write the query that crate names and tell its decoder it asked. Today
 `atomos-tui` reads a line and asks nothing.
 
+**Nothing a remote host makes the terminal send is a key, but for three named
+exceptions.** Any program that
+writes to the terminal -- one a shell ran, a remote host's through ssh, a file
+shown -- can ask it for a report, and the reply comes to whoever reads the
+terminal next: the decoder reads every such reply as a reply or one
+unrecognised event, in 7 bits and in 8, but for the three exceptions
+REQ-CLI-294 names, each of which needs a setting of the terminal or a click
+of the person (ENQ's answerback a person set; xterm's mode 1005 mouse report
+before the reset; a title reported in 8 bits that ends in a character of
+UTF-8 not complete). **Whoever takes a
+terminal over** -- the Shell, a screen of `atomos-tui` -- writes
+`atomos_terminal_input::TAKEOVER_RESET` (`ESC <` out of VT52 mode, S7C1T, and
+xterm's mode 1005 off) at its start and after each program it ran, so that a
+program that switched the terminal to VT52 mode, to 8-bit controls, or to
+mouse values that are characters of UTF-8, leaves them behind it.
+
 **Enforcement:** `deny.toml` bans every terminal library — `console`,
 `indicatif`, `ratatui`, `crossterm`, `termion`, `cursive`, `dialoguer`,
 `inquire` — but as a dependency of `atomos-tui` and `atomos-output`, so
