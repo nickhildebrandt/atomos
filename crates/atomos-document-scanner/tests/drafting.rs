@@ -185,10 +185,11 @@ fn a_broken_index_is_refused_whole() {
     ));
     fs::write(draft.join("index"), vec![b'x'; draft::LONGEST + 1])
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    assert!(matches!(
-        drafting::restored(&draft),
-        Err(Error::TooLong { .. })
-    ));
+    let refused = drafting::restored(&draft);
+    assert!(
+        matches!(&refused, Err(Error::TooLong { file }) if file == "index"),
+        "{refused:?}"
+    );
 }
 
 #[test]
@@ -211,8 +212,37 @@ fn a_page_file_missing_or_undecodable_is_refused_whole() {
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let refused = drafting::restored(&draft);
     assert!(
-        matches!(&refused, Err(Error::File { path, .. }) if path.ends_with("page-2.png")),
+        matches!(
+            &refused,
+            Err(Error::File { path, .. }) if path.ends_with("page-2.png")
+        ),
         "{refused:?}"
+    );
+}
+
+/// Verifies: REQ-SEC-250. Technique: partition -- a draft's file that
+/// could not be read or written, and one longer than it may be. Oracle:
+/// the journal's content rule (CONTRIBUTING §12d): the error says the
+/// draft, and a file by the name the app gives it in the draft, never the
+/// draft's path below the person's home, which stays theirs to read.
+#[test]
+fn a_draft_s_failure_never_names_its_path() {
+    let path = Path::new("/home/ada/.local/share/atomos-document-scanner/draft/page-2.png");
+    let unread = Error::File {
+        path: path.to_path_buf(),
+        source: std::io::Error::from(std::io::ErrorKind::PermissionDenied),
+    };
+    assert_eq!(unread.to_string(), "the draft could not be read or written");
+    assert!(
+        matches!(&unread, Error::File { path: held, .. } if held == path),
+        "{unread:?}"
+    );
+    assert_eq!(
+        Error::TooLong {
+            file: String::from("index")
+        }
+        .to_string(),
+        "the draft's file index is longer than it may be"
     );
 }
 

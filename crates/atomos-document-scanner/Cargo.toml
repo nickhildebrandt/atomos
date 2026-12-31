@@ -46,8 +46,6 @@ atomos-desktop-kit = { workspace = true }
 # The model: the pages, their rotation and crop, and the document saved,
 # without a screen.
 atomos-document-scanner-model = { workspace = true }
-# An error said with every cause under it (§5d rule 39).
-atomos-error = { workspace = true }
 # The desktop's one message type, and its one way of filling a translated
 # message's placeholders, upstream's printf style (`%s`, `%d`), so that every
 # translation taken over from GNOME Document Scanner fills as it was written.
@@ -72,6 +70,9 @@ thiserror = { workspace = true }
 # The headless display, the harness, the reference pictures and the
 # accessibility trees of the UI tests (decision 0104).
 atomos-desktop-testkit = { workspace = true }
+# What a test says of a failure, with every cause under it (§5d rule
+# 39).
+atomos-error = { workspace = true }
 # The replies of the tests' scan service.
 atomos-json = { workspace = true }
 # The desktop's smallest size (R23.7), which the windows are held to.

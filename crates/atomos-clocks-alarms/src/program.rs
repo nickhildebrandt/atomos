@@ -8,7 +8,7 @@ use std::path::Path;
 
 use atomos_clocks_interface::{files, interface, messages};
 use atomos_directories::{Base, Directories};
-use atomos_error::said;
+use atomos_gstreamer::said;
 use atomos_journal::Priority;
 use atomos_journal::message::clocks_alarms::{
     ALARMS_SERVICE_NOT_STARTED, ALARMS_ZONE_NOT_FOLLOWED,

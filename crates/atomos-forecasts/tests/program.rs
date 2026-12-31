@@ -407,14 +407,11 @@ fn the_program_is_started_by_its_socket_with_its_cache_or_says_why_not() {
         ),
         1
     );
-    // Said by the file, and the kind of the fault.
-    let refused = not_started(&said);
-    assert!(
-        refused.ends_with(&format!(
-            " {} could not be read: entity not found",
-            unreadable.display()
-        )),
-        "{refused}"
+    // Said by the file's role, never its path, and the kind of the fault.
+    assert_eq!(
+        not_started(&said),
+        "it holds forecasts for the persons of the machine's accounts, and the accounts' file \
+         could not be read: entity not found"
     );
     // Accounts it could not read end it before it sweeps: nothing is taken.
     for kept in [&before, &removed, &person] {

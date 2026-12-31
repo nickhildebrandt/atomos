@@ -1147,15 +1147,16 @@ fn the_program_starts_with_its_settings_key_and_offset_or_says_why_not() {
     );
     std::fs::remove_file(directory.path().join("socket")).expect("the socket gone");
     // Settings that are not there, and that do not read: said by their
-    // file.
+    // file's role, never its path, which is below the person's home.
     let missing = Places {
         settings: directory.path().join("missing"),
         ..unkeyed.clone()
     };
     let (code, said) = ran(directory.path(), &missing);
     assert_eq!(code, 1);
+    // Each file named by what it is, never by its path (C-JOURNAL-2).
     assert!(
-        why_not_started(&said).starts_with(&format!("{} ", missing.settings.display())),
+        why_not_started(&said).starts_with("the location's settings could not be read: "),
         "{said:?}"
     );
     std::fs::remove_file(directory.path().join("socket")).expect("the socket gone");
@@ -1163,11 +1164,11 @@ fn the_program_starts_with_its_settings_key_and_offset_or_says_why_not() {
     let (code, said) = ran(directory.path(), &unread);
     assert_eq!(code, 1);
     assert!(
-        why_not_started(&said).starts_with(&format!("{} ", unread.settings.display())),
+        why_not_started(&said).starts_with("the location's settings could not be read: "),
         "{said:?}"
     );
     std::fs::remove_file(directory.path().join("socket")).expect("the socket gone");
-    // An offset that cannot be kept: said by where.
+    // An offset that cannot be kept: said by what it is, never where.
     let unkept = Places {
         offset: directory.path().join("nowhere").join("offset"),
         ..places(
@@ -1179,7 +1180,7 @@ fn the_program_starts_with_its_settings_key_and_offset_or_says_why_not() {
     let (code, said) = ran(directory.path(), &unkept);
     assert_eq!(code, 1);
     assert!(
-        why_not_started(&said).contains(&format!(" {}: ", unkept.offset.display())),
+        why_not_started(&said).starts_with("the offset could not be kept: "),
         "{said:?}"
     );
 }

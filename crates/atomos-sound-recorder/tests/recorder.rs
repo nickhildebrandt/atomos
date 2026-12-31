@@ -406,10 +406,7 @@ fn every_failure_is_said_and_the_recorder_goes_idle() {
         assert!(matches!(error, Error::Directory { .. }));
         assert_eq!(
             atomos_error::said(&error),
-            format!(
-                "the recordings directory {} could not be made: Not a directory (os error 20)",
-                blocked.join("inner").display()
-            )
+            "the recordings directory could not be made: Not a directory (os error 20)"
         );
         // A translation that names nothing.
         recorder.start(

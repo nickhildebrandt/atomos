@@ -2065,9 +2065,8 @@ async fn deleted(draft: &gio::File) {
             atomos_journal::Priority::Warning,
             &TEXT_EDITOR_DRAFT_NOT_DELETED,
             format_args!(
-                "the draft {} could not be deleted: {}",
-                draft.uri(),
-                atomos_error::said(&error)
+                "a draft could not be deleted: {}",
+                atomos_desktop_kit::journal::said(&error)
             ),
         );
     }

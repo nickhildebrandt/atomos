@@ -23,7 +23,7 @@
 
 use std::os::fd::AsFd as _;
 use std::os::unix::ffi::OsStrExt as _;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::ExitCode;
 use std::sync::{Arc, RwLock};
 use std::time::Duration;
@@ -104,15 +104,10 @@ enum Error {
          without them"
     )]
     NoBus,
-    /// The home could not be opened.
-    #[error("the home {} could not be opened", path.display())]
-    Home {
-        /// The home.
-        path: PathBuf,
-        /// What the kernel answered.
-        #[source]
-        source: Errno,
-    },
+    /// The home could not be opened: what the kernel answered. Said
+    /// without its path, a person's place (CONTRIBUTING §12d).
+    #[error("the home could not be opened")]
+    Home(#[source] Errno),
     /// The signals of the session's end could not be taken.
     #[error("the signals of the session's end could not be taken")]
     Signals(#[source] Errno),
@@ -162,10 +157,7 @@ fn served() -> Result<(), Error> {
         OFlags::RDONLY | OFlags::DIRECTORY,
         Mode::empty(),
     )
-    .map_err(|source| Error::Home {
-        path: home_path.clone(),
-        source,
-    })?;
+    .map_err(Error::Home)?;
     let asked = client::requested(Path::new(atomos_search_feed_interface::SOCKET), &opened);
     let (home, source) = follower::followed(opened, asked, OwnGroup::new, &say);
     let kept = home_path.join(KEPT);
@@ -178,11 +170,7 @@ fn served() -> Result<(), Error> {
     say(
         Priority::Info,
         &SEARCH_SERVING,
-        &format!(
-            "serving {} for {}",
-            atomos_search::interface::NAME,
-            home_path.display()
-        ),
+        &format!("serving {} for the home", atomos_search::interface::NAME),
     );
     let stop = serving::stop().map_err(Error::Descriptors)?;
     let ended = serving::stop().map_err(Error::Descriptors)?;
@@ -234,8 +222,8 @@ fn kept_names(kept: &Path) -> Names {
         Priority::Notice,
         &SEARCH_KEPT_INDEX_UNREAD,
         &format!(
-            "the index kept at {} is not read, and the home is walked before it answers: {refused}",
-            kept.display()
+            "the index kept by the last session is not read, and the home is walked before it \
+             answers: {refused}"
         ),
     );
     Names::new()

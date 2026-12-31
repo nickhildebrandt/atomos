@@ -323,6 +323,8 @@ fn asked_what_the_machine_draws_with_it_writes_one_of_the_two_environments_and_s
     assert_eq!(left, [OsStr::new("drawing.env")]);
 }
 
+/// Verifies: REQ-SEC-250. Oracle: the journal's content rule (CONTRIBUTING
+/// §12d): the file is said by its role, never by its path.
 #[test]
 fn an_environment_that_cannot_be_written_is_said_and_fails_the_drawing_unit() {
     let (code, said) = ended_with_error(
@@ -332,8 +334,8 @@ fn an_environment_that_cannot_be_written_is_said_and_fails_the_drawing_unit() {
     assert_eq!(
         said,
         format!(
-            "{}/nonexistent/atomos-drawing/drawing.env could not be written: No such file or \
-             directory (os error 2)\n",
+            "{}the drawing's environment could not be written: No such file or directory (os \
+             error 2)\n",
             opening(Priority::Error, &COMPOSITOR_DRAWING_NOT_WRITTEN)
         )
     );
@@ -867,12 +869,14 @@ fn a_state_that_is_no_directory_is_said_and_kept_no_window_s_place() {
     let all = format!("{before}{said}");
     assert!(
         all.contains(&format!(
-            "{}the state handed at {} is not the person's own directory (",
+            "{}the state directory handed is not the person's own (",
             opening(Priority::Error, &COMPOSITOR_STATE_NOT_HERS),
-            state.display()
         )),
         "{all}"
     );
+    // The directory is said by its role, never by its path, which lies in
+    // the person's home (REQ-SEC-250).
+    assert!(!all.contains(&*state.to_string_lossy()), "{all}");
     assert!(all.contains("so no window's place is kept\n"), "{all}");
     assert_eq!(std::fs::read(&state).expect("the file"), b"a file");
     let beside: Vec<_> = std::fs::read_dir(place.path())

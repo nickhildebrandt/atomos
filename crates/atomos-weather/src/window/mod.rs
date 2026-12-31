@@ -175,7 +175,7 @@ fn placed(identifier: &str, target: Result<Target, Unplaced>, show: impl FnOnce(
                 &WEATHER_FORECAST_NOT_PLACED,
                 format_args!(
                     "the forecast of {place} is not shown: {}",
-                    atomos_error::said(&error)
+                    atomos_desktop_kit::journal::said(&error)
                 ),
             );
         }
@@ -493,7 +493,10 @@ impl Window {
             Err(error) => atomos_journal::say(
                 Priority::Warning,
                 &WEATHER_PLACE_NOT_KEPT,
-                format_args!("a place could not be kept: {}", atomos_error::said(&error)),
+                format_args!(
+                    "a place could not be kept: {}",
+                    atomos_desktop_kit::journal::said(&error)
+                ),
             ),
         }
     }
@@ -637,7 +640,10 @@ impl Window {
                 atomos_journal::say(
                     Priority::Warning,
                     &WEATHER_FORECAST_NOT_RECEIVED,
-                    format_args!("no forecast came: {}", atomos_error::said(&error)),
+                    format_args!(
+                        "no forecast came: {}",
+                        atomos_desktop_kit::journal::said(&error)
+                    ),
                 );
                 if self.report().is_none() {
                     self.set_report(Some(Report::empty(name, units)));
@@ -807,7 +813,7 @@ impl Window {
                     &WEATHER_LOCATION_UNKNOWN,
                     format_args!(
                         "the current location is not known: {}",
-                        atomos_error::said(&error)
+                        atomos_desktop_kit::journal::said(&error)
                     ),
                 );
                 self.set_location(Location::Unavailable);

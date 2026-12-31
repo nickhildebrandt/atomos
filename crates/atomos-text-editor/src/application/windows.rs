@@ -91,7 +91,10 @@ impl Windows {
                     atomos_journal::say(
                         Priority::Warning,
                         &APP_FILE_ACTION_NOT_OFFERED,
-                        format_args!("a file action was refused: {}", atomos_error::said(refusal)),
+                        format_args!(
+                            "a file action was refused: {}",
+                            atomos_desktop_kit::journal::said(refusal)
+                        ),
                     );
                 })
             })
@@ -412,7 +415,7 @@ impl Windows {
                     &TEXT_EDITOR_DOCUMENT_NOT_READ,
                     format_args!(
                         "standard input could not be read: {}",
-                        atomos_error::said(&error)
+                        atomos_desktop_kit::journal::said(&error)
                     ),
                 );
             }

@@ -634,13 +634,13 @@ impl Window {
 
     /// Says that the system could not be read: in the journal each time,
     /// to the person once a window.
-    fn failed(&self, error: &dyn std::error::Error) {
+    fn failed(&self, error: &(dyn std::error::Error + 'static)) {
         atomos_journal::say(
             Priority::Warning,
             &SYSTEM_MONITOR_SYSTEM_UNREAD,
             format_args!(
                 "the system could not be read: {}",
-                atomos_error::said(error)
+                atomos_desktop_kit::journal::said(error)
             ),
         );
         let imp = self.imp();

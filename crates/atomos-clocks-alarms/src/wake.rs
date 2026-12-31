@@ -167,7 +167,7 @@ impl Waker {
                             &ALARMS_WAKE_NOT_HELD,
                             format_args!(
                                 "the wake broker could not be reached: {}",
-                                atomos_error::said(&error)
+                                atomos_gstreamer::said(&error)
                             ),
                         );
                     }
@@ -188,7 +188,7 @@ impl Waker {
                 &ALARMS_WAKE_NOT_HELD,
                 format_args!(
                     "the wake could not be asked for: {}",
-                    atomos_error::said(&error)
+                    atomos_gstreamer::said(&error)
                 ),
             );
             self.lost();

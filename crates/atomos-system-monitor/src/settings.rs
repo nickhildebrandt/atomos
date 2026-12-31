@@ -102,7 +102,10 @@ pub fn kept(result: Result<(), glib::BoolError>, journal: &mut dyn Journal) {
         journal.say(
             Priority::Warning,
             &APP_SETTING_NOT_WRITTEN,
-            format_args!("a setting is not kept: {}", atomos_error::said(&error)),
+            format_args!(
+                "a setting is not kept: {}",
+                atomos_desktop_kit::journal::said(&error)
+            ),
         );
     }
 }

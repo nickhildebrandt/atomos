@@ -164,20 +164,70 @@ pub(crate) fn writer_error(path: &Path) -> impl Fn(io::Error) -> Error + '_ {
 }
 
 /// What a failure of the ZIP writer at `path` is said as: the archive not
-/// written, with the writer's error under it.
+/// written, with the writer's error under it ([`zip_cause`]).
 pub(crate) fn zip_error(path: &Path, error: zip::Error) -> Error {
     Error::Write {
         path: path.to_owned(),
-        source: io::Error::other(error),
+        source: zip_cause(error, io::ErrorKind::Other),
     }
 }
 
-/// What a failure of the tar writer at `path` is said as.
+/// What a failure of the tar writer at `path` is said as: the archive not
+/// written, with the writer's error under it ([`tar_cause`]).
 fn tar_error(path: &Path, error: tar::Error) -> Error {
     Error::Write {
         path: path.to_owned(),
-        source: io::Error::other(error),
+        source: tar_cause(error),
     }
+}
+
+/// The ZIP writer's `error`, as the error of `kind` under the archive it
+/// failed on: said whole where it names no entry, and by what failed
+/// alone where it does. The writer's words name the entry
+/// (`atomos_archive`'s "the ZIP archive's entry `report.pdf` ..."), which no
+/// error's text holds (CONTRIBUTING §12d, REQ-SEC-250); the system's reason
+/// is said by its kind.
+pub(crate) fn zip_cause(error: zip::Error, kind: io::ErrorKind) -> io::Error {
+    let said = match error {
+        zip::Error::Data { source, .. } => format!(
+            "the data of an entry of the ZIP archive could not be read: {}",
+            source.kind()
+        ),
+        zip::Error::Size { size, .. } => format!(
+            "the data of an entry of the ZIP archive is not the {size} bytes it was said to be"
+        ),
+        zip::Error::Unwritable { why, .. } => format!("an entry of the ZIP archive {why}"),
+        unnamed @ (zip::Error::Read(_) | zip::Error::Short(_) | zip::Error::Write(_)) => {
+            return io::Error::new(kind, unnamed);
+        }
+    };
+    io::Error::new(kind, said)
+}
+
+/// The tar writer's `error`, as the error under the archive it failed on,
+/// as [`zip_cause`] says the ZIP writer's: whole where it names no member,
+/// by what failed alone where it does.
+fn tar_cause(error: tar::Error) -> io::Error {
+    let said = match error {
+        tar::Error::Data { source, .. } => format!(
+            "the data of a member of the tar archive could not be read: {}",
+            source.kind()
+        ),
+        tar::Error::Short { size, got, .. } => {
+            format!("the data of a member of the tar archive ended after {got} of its {size} bytes")
+        }
+        tar::Error::Unholdable { what, .. } => {
+            format!("a member of the tar archive has a {what} ustar cannot hold")
+        }
+        tar::Error::Unwritable { .. } => {
+            "a member of the tar archive is of a kind a writer does not write".to_owned()
+        }
+        tar::Error::Slashed { .. } => {
+            "a member of the tar archive is a file whose name ends in a slash".to_owned()
+        }
+        unnamed @ tar::Error::Write(_) => return io::Error::other(unnamed),
+    };
+    io::Error::other(said)
 }
 
 /// An entry's name as a path, its bytes as they are.
@@ -472,8 +522,9 @@ mod tests {
     use std::path::Path;
 
     use atomos_archive::name::{Bounds, Form, Name};
+    use atomos_archive::{tar, zip};
 
-    use super::{Holder, Meta, Payload, Sink, sink};
+    use super::{Holder, Meta, Payload, Sink, sink, tar_error, zip_error};
     use crate::codec::Level;
     use crate::control::Control;
     use crate::error::Error;
@@ -507,7 +558,7 @@ mod tests {
     /// What a failed read is said as.
     fn unreadable(source: io::Error) -> Error {
         Error::Source {
-            path: "a.txt".into(),
+            path: std::path::PathBuf::from("a.txt"),
             source,
         }
     }
@@ -563,6 +614,109 @@ mod tests {
                 matches!(result, Err(Error::Source { .. })),
                 "{holder:?}: {result:?}"
             );
+        }
+    }
+
+    /// Verifies: REQ-SEC-250. Technique: partition -- every failure of the
+    /// tar and the ZIP writer that names an entry, and one of each that
+    /// names none. Oracle: the journal's content rule (CONTRIBUTING §12d):
+    /// the archive not written is said whole, exactly, by what failed --
+    /// never the archive's path nor the entry's name.
+    #[test]
+    fn a_writer_s_failure_is_said_without_the_entry_it_failed_on() {
+        let path = Path::new("/home/ada/letters.zip");
+        let name = || "to Lovelace.txt".to_owned();
+        let denied = || io::Error::from(io::ErrorKind::PermissionDenied);
+        let said = [
+            (
+                zip_error(
+                    path,
+                    zip::Error::Data {
+                        name: name(),
+                        source: denied(),
+                    },
+                ),
+                "a file could not be written: the data of an entry of the ZIP archive could \
+                 not be read: permission denied",
+            ),
+            (
+                zip_error(
+                    path,
+                    zip::Error::Size {
+                        name: name(),
+                        size: 5,
+                    },
+                ),
+                "a file could not be written: the data of an entry of the ZIP archive is not \
+                 the 5 bytes it was said to be",
+            ),
+            (
+                zip_error(
+                    path,
+                    zip::Error::Unwritable {
+                        name: name(),
+                        why: "has a name ZIP cannot hold",
+                    },
+                ),
+                "a file could not be written: an entry of the ZIP archive has a name ZIP \
+                 cannot hold",
+            ),
+            (
+                zip_error(path, zip::Error::Short("entry")),
+                "a file could not be written: the ZIP archive's entry is cut short or out of it",
+            ),
+            (
+                tar_error(
+                    path,
+                    tar::Error::Data {
+                        name: name(),
+                        source: denied(),
+                    },
+                ),
+                "a file could not be written: the data of a member of the tar archive could \
+                 not be read: permission denied",
+            ),
+            (
+                tar_error(
+                    path,
+                    tar::Error::Short {
+                        name: name(),
+                        size: 10,
+                        got: 5,
+                    },
+                ),
+                "a file could not be written: the data of a member of the tar archive ended \
+                 after 5 of its 10 bytes",
+            ),
+            (
+                tar_error(
+                    path,
+                    tar::Error::Unholdable {
+                        name: name(),
+                        what: "name",
+                    },
+                ),
+                "a file could not be written: a member of the tar archive has a name ustar \
+                 cannot hold",
+            ),
+            (
+                tar_error(path, tar::Error::Unwritable { name: name() }),
+                "a file could not be written: a member of the tar archive is of a kind a \
+                 writer does not write",
+            ),
+            (
+                tar_error(path, tar::Error::Slashed { name: name() }),
+                "a file could not be written: a member of the tar archive is a file whose name \
+                 ends in a slash",
+            ),
+            (
+                tar_error(path, tar::Error::Write(denied())),
+                "a file could not be written: the tar archive could not be written: \
+                 permission denied",
+            ),
+        ];
+        for (error, text) in said {
+            assert_eq!(atomos_error::said(&error), text);
         }
     }
 
@@ -625,7 +779,10 @@ mod tests {
                     continue;
                 }
                 assert!(
-                    matches!(result, Err(Error::Write { path, .. }) if path == Path::new("archive")),
+                    matches!(
+                        result,
+                        Err(Error::Write { path, .. }) if path == Path::new("archive")
+                    ),
                     "{holder:?} {at}: {result:?}"
                 );
             }

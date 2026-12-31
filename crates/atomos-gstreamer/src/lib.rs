@@ -128,9 +128,27 @@ fn started_by(
 }
 
 /// What the journal says of a start that failed: the error, with every
-/// cause under it.
+/// cause under it, as [`said`] says it.
 fn failure(error: &glib::Error) -> String {
-    format!("GStreamer could not start: {}", atomos_error::said(error))
+    format!("GStreamer could not start: {}", said(error))
+}
+
+/// `error` and every cause under it, as one line for the journal, each
+/// error of GLib's -- GStreamer's, GIO's, GLib's own -- by its code alone,
+/// its text withheld, since it names the file it failed on
+/// (`atomos_journal::foreign::said`; CONTRIBUTING §12d): the way a program
+/// on `GStreamer` that is not on the desktop kit says an error in its
+/// journal, as one on the kit says it by `atomos_desktop_kit::journal::said`.
+/// An error a peer answered over D-Bus is said by GIO's code for it -- this
+/// crate links no GIO to read its name on the bus, which the kit's form
+/// says.
+#[must_use]
+pub fn said(error: &(dyn std::error::Error + 'static)) -> String {
+    atomos_journal::foreign::said(error, |cause| {
+        cause.downcast_ref::<glib::Error>().map(|error| {
+            atomos_journal::foreign::Coded::new(error.domain().as_str().as_str(), error.code())
+        })
+    })
 }
 
 /// Registers the types of `GStreamer`'s base libraries that write
@@ -148,7 +166,8 @@ mod tests {
     /// Verifies: R12.4. Technique: fault injection -- a start that fails,
     /// given in place of `gst_init`, and the journal's sayer in place of
     /// the journal. Oracle: specification -- it ends in its error, is said
-    /// once, as an error, with the error whole, and registers nothing; the
+    /// once, as an error, by its code's name and never its text
+    /// (`gsterror.h`), and registers nothing; the
     /// start that succeeds is the integration test's, in a process of its
     /// own.
     #[test]
@@ -168,7 +187,7 @@ mod tests {
             [(
                 atomos_journal::Priority::Error,
                 super::GSTREAMER_NOT_STARTED.id(),
-                "GStreamer could not start: a test refuses".to_owned()
+                "GStreamer could not start: GST_CORE_ERROR_FAILED (its text withheld)".to_owned()
             )]
         );
         assert_eq!(

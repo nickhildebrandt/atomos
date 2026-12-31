@@ -135,7 +135,7 @@ pub fn of(window: &impl IsA<gtk::Window>, program: &Program) -> Vec<Command> {
             Err(error) => atomos_journal::say(
                 Priority::Warning,
                 &APP_COMMAND_LEFT_OUT,
-                atomos_error::said(&error),
+                crate::journal::said(&error),
             ),
         }
     }

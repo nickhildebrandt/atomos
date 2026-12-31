@@ -324,7 +324,7 @@ pub fn bind_or_warn(domain: &str, directory: &Path) {
         atomos_journal::say(
             atomos_journal::Priority::Warning,
             &APP_TRANSLATIONS_NOT_BOUND,
-            atomos_error::said(&error),
+            crate::journal::said(&error),
         );
     }
 }

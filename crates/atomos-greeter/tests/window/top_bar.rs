@@ -209,12 +209,18 @@ fn a_refusal_is_said_to_the_journal() {
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     respond(&window, "Power Off");
     until("the refusal is said", || !said.entries().is_empty());
-    // An entry of the refusal, naming the action asked and logind's why.
+    // An entry of the refusal, naming the action asked and logind's why:
+    // the D-Bus error's name, the text logind gave withheld as every
+    // error of GLib's is (CONTRIBUTING §12d).
     let entries = said.entries();
     assert_eq!(said.said(), [GREETER_POWER_ACTION_REFUSED.name]);
     assert_eq!(entries[0].priority, Priority::Error);
     assert!(
-        entries[0].text.contains("power-off") && entries[0].text.contains("refused by the test"),
+        entries[0].text.contains("power-off")
+            && entries[0]
+                .text
+                .ends_with(": org.freedesktop.login1.BlockedByInhibitor (its text withheld)")
+            && !entries[0].text.contains("refused by the test"),
         "{entries:?}"
     );
     window.destroy();

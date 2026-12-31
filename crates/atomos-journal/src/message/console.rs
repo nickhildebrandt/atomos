@@ -18,8 +18,9 @@ messages! {
         id: 0x858e_5aa3_ef40_4ff7_b719_184e_3496_7512,
         name: "console-directory-not-utf8",
         subject: "A shell starts in the home, not in the directory asked for",
-        explanation: "The Console was asked to open a shell in the \
-                      directory the entry names, whose name is not UTF-8: \
+        explanation: "The Console was asked to open a shell in a \
+                      directory whose name is not UTF-8 -- the entry names \
+                      none, as a directory's name is the person's: \
                       neither the session bus nor the service manager, \
                       whose working directory is a string, can be told it. \
                       The shell starts in the person's home instead.",

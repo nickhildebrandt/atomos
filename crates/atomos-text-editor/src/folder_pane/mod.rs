@@ -215,7 +215,7 @@ impl FolderPane {
         } else {
             file.parent()?
         };
-        self.shown_in_files(folder);
+        self.shown_in_files(&folder);
         Some(())
     }
 
@@ -292,7 +292,7 @@ impl FolderPane {
         // The action is enabled only while the pane shows a folder.
         self.folder()
             .into_iter()
-            .for_each(|folder| self.shown_in_files(folder));
+            .for_each(|folder| self.shown_in_files(&folder));
     }
 
     /// Opens `folder` in Files -- the app that opens folders -- through
@@ -301,9 +301,9 @@ impl FolderPane {
     /// serves `org.freedesktop.FileManager1`, which the pane asked before
     /// (2026-12-29), so a file's folder opens without the file marked:
     /// Files's own interface brings that (its port's row).
-    fn shown_in_files(&self, folder: gio::File) {
+    fn shown_in_files(&self, folder: &gio::File) {
         let window = self.root().and_downcast::<gtk::Window>();
-        let launcher = gtk::FileLauncher::new(Some(&folder));
+        let launcher = gtk::FileLauncher::new(Some(folder));
         glib::spawn_future_local(glib::clone!(
             #[weak(rename_to = pane)]
             self,
@@ -315,9 +315,8 @@ impl FolderPane {
                         Priority::Warning,
                         &TEXT_EDITOR_FOLDER_NOT_SHOWN,
                         format_args!(
-                            "the folder {} could not be opened in Files: {}",
-                            folder.uri(),
-                            atomos_error::said(&error)
+                            "a folder could not be opened in Files: {}",
+                            atomos_desktop_kit::journal::said(&error)
                         ),
                     );
                     if let Some(window) = pane.root() {

@@ -130,7 +130,7 @@ fn the_program_ends_unavailable_without_a_session_a_bus_or_polkitd() {
     let ended = said.of(&POLKIT_AGENT_ENDED);
     for expected in [
         "the agent is in no open desktop session",
-        "the system bus cannot be reached: no bus here",
+        "the system bus cannot be reached: G_IO_ERROR_NOT_FOUND (its text withheld)",
         "polkitd did not take the agent's registration",
     ] {
         assert!(
@@ -138,6 +138,11 @@ fn the_program_ends_unavailable_without_a_session_a_bus_or_polkitd() {
             "{expected}: {ended:?}"
         );
     }
+    // GLib's text is withheld (REQ-SEC-250).
+    assert!(
+        ended.iter().all(|text| !text.contains("no bus here")),
+        "{ended:?}"
+    );
 }
 
 fn a_polkitd_that_comes_back_refusing_ends_the_program() {

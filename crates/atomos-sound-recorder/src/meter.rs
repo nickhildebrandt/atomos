@@ -70,7 +70,7 @@ impl Meter {
                         &SOUND_RECORDER_LEVEL_NOT_MEASURED,
                         format_args!(
                             "a microphone's level cannot be measured: {}",
-                            atomos_error::said(&failure.error())
+                            atomos_desktop_kit::journal::said(&failure.error())
                         ),
                     );
                 }

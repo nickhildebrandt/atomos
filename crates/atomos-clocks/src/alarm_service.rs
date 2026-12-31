@@ -285,14 +285,15 @@ impl AlarmService {
             move |answer| match answer {
                 Ok(answer) => then(answer),
                 Err(error) => {
-                    let named = gio::DBusError::remote_error(&error)
-                        .map_or_else(String::new, |name| format!(" ({name})"));
+                    // The service's error by its D-Bus name, its text
+                    // withheld: what is kept is said in the journal
+                    // (CONTRIBUTING §12d).
                     Self::failed_for(
                         &weak,
                         change,
                         &format!(
-                            "the alarm service did not take {method}{named}: {}",
-                            error.message()
+                            "the alarm service did not take {method}: {}",
+                            atomos_desktop_kit::journal::said(&error)
                         ),
                     );
                     otherwise();
@@ -372,7 +373,7 @@ fn reached(bus: Result<gio::DBusConnection, glib::Error>) -> Option<gio::DBusCon
             &CLOCKS_ALARM_SERVICE_UNREACHED,
             format_args!(
                 "the session bus, and with it the alarm service, could not be reached: {}",
-                atomos_error::said(error)
+                atomos_desktop_kit::journal::said(error)
             ),
         );
     })
