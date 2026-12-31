@@ -299,6 +299,20 @@ entries! {
     /// intermediate ends with it, and no build issues past it.
     CA_ROOT_ENDING = "ca-root-ending", Security, Operational, Configuration, None,
         "The project's CA root ends within two months, or has ended";
+    /// A machine's issuing intermediate, as the newest build of it left it
+    /// beside the project's keys, ends within
+    /// `atomos_pki::authority::LAGGING_WITHIN` days (decision 0392,
+    /// REQ-VAULT-366): its NTS and its DNS over TLS stop that day unless
+    /// it is built and updated before.
+    ISSUING_INTERMEDIATE_ENDING = "issuing-intermediate-ending", Security, Operational, Configuration, None,
+        "A machine's issuing intermediate ends within thirty days";
+    /// A machine's issuing intermediate, as the newest build of it left it
+    /// beside the project's keys, has ended (decision 0392,
+    /// REQ-VAULT-366): its NTS and its DNS over TLS stopped, and the
+    /// machines behind it are answered no name over TLS until it is built
+    /// and updated -- the stronger finding of `issuing-intermediate-ending`.
+    ISSUING_INTERMEDIATE_ENDED = "issuing-intermediate-ended", Security, Operational, Configuration, None,
+        "A machine's issuing intermediate has ended";
     /// An entry of a project's vault no machine of the project refers to
     /// (round 15): the vault's contents, not the configuration.
     VAULT_ENTRY_UNUSED = "vault-entry-unused", Security, Operational, Configuration, None,
