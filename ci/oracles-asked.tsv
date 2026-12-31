@@ -408,6 +408,7 @@ atomos-scan/test/scan/the_step_holds_back_what_debian_itself_says_a_released_ver
 atomos-search-feed-interface/test/client/systemd_s_varlinkctl_finds_the_interface_s_description_valid
 atomos-settings/test/profiles/nmcli_reads_every_profile_as_written
 atomos-testd/bin/atomos-testd/disc::image::tests::seven_zip_reads_the_udf_volume_and_the_iso_9660_note_beside_it
+atomos-testd/bin/atomos-testd/dns::tests::unbound_asks_the_world_unpredictably_and_passes_on_what_it_validated
 atomos-testd/bin/atomos-testd/dns::tests::unbound_validates_and_reports_a_refusal_to_no_agent_its_answer_names
 atomos-testd/bin/atomos-testd/dns::tests::unbound_validates_the_world_it_forwards_to_and_refuses_it_under_another_key
 atomos-testd/bin/atomos-testd/probe::dhcp::tests::a_router_that_forgot_its_leases_hands_a_client_of_the_prober_s_no_address_its_wire_holds

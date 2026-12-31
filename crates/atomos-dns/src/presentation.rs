@@ -18,7 +18,7 @@ use std::fmt::Write as _;
 use crate::message::{
     CLASS_ANY, CLASS_IN, CLASS_NONE, Data, Record, TYPE_A, TYPE_AAAA, TYPE_ANY, TYPE_CNAME,
     TYPE_DNSKEY, TYPE_MX, TYPE_NS, TYPE_NSEC, TYPE_OPT, TYPE_PTR, TYPE_RRSIG, TYPE_SOA, TYPE_SRV,
-    TYPE_TSIG, TYPE_TXT,
+    TYPE_TLSA, TYPE_TSIG, TYPE_TXT,
 };
 use crate::name::Name;
 
@@ -74,6 +74,7 @@ pub fn kind(kind: u16) -> String {
         TYPE_RRSIG => "RRSIG",
         TYPE_NSEC => "NSEC",
         TYPE_DNSKEY => "DNSKEY",
+        TYPE_TLSA => "TLSA",
         TYPE_TSIG => "TSIG",
         TYPE_ANY => "ANY",
         other => return format!("TYPE{other}"),
