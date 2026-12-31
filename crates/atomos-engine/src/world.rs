@@ -892,7 +892,7 @@ mod tests {
         assert!(certificate.certifies(&key), "the key is the certificate's");
         // Every server by the name it is asked by, and the address by an
         // address, as the `openssl` command reads them.
-        assert_eq!(certificate.dns_names(), clocks[..2]);
+        assert_eq!(certificate.dns_names().expect("its names"), clocks[..2]);
         let directory = tempfile::tempdir().expect("a directory");
         let path = directory.path().join("clock.pem");
         std::fs::write(&path, &world.clock[..at]).expect("written");
@@ -958,7 +958,7 @@ mod tests {
         .expect("signed");
         let certificate = Certificate::read_pem(world.clock.as_bytes()).expect("one");
         assert_eq!(
-            certificate.dns_names(),
+            certificate.dns_names().expect("its names"),
             ["ptbtime1.ptb.de", "dns.quad9.net"]
         );
         assert!(!world.master.contains("quad9"), "{}", world.master);
