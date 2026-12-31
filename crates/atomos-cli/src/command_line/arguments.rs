@@ -1903,11 +1903,15 @@ pub struct TestArguments {
     pub unbroken: Vec<Unbroken>,
 
     /// For an image whose vault opens at boot: the vault it was built
-    /// with, which the test opens a copy of under a passphrase of its own
-    /// -- the vault's own is asked for. A configuration's is the one
-    /// beside it; a machine of a project's is the one its project's vault
-    /// keeps, which `atomos vault show <project>
-    /// machines/<machine>/vault --reveal` prints.
+    /// with, which the test opens a copy of under a passphrase of its own.
+    /// The project's vault, `atomos.project.vault`: the machine's vault
+    /// and its passphrase as the project's vault keeps them, opened with
+    /// your administrator key -- the machine is the one whose keys
+    /// directory `--keys` names. Or a machine's vault in a file of its
+    /// own, as `atomos vault show <project> machines/<machine>/vault
+    /// --reveal` prints it, whose passphrase is asked for. Refused for a
+    /// configuration, whose build makes the machine's own vault from the
+    /// project's.
     #[arg(long)]
     pub vault: Option<PathBuf>,
 
