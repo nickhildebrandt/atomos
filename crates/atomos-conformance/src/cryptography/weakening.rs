@@ -32,7 +32,9 @@
 //!   (`Session::grant_lock_role`, roadmap M22.109), a test's helper --
 //!   `atomos-config`'s `recommended`, `atomos-wayland`'s `reference` -- and
 //!   a gate of tests on what is outside the machine ([`GATES`]: `network`,
-//!   `qemu`, `real-world`, `kms`) -- and `atomos-cryptography`'s `probe`,
+//!   `qemu`, `real-world`, `kms`), and the tests' own TPM on the loopback,
+//!   `atomos-tss2`'s and `atomos-cryptography`'s `tpm-emulator` (roadmap
+//!   M4.302) -- and `atomos-cryptography`'s `probe`,
 //!   which compiles `KeyKind::probe`: the root of the workspace with its
 //!   tests' dependencies alone may, where the tests that use them are
 //!   built, no root a program is built in.
@@ -424,11 +426,18 @@ const THE_HELPER: (&str, &str) = (
     "[package]\nname = \"atomos-config\"\n\n[package.metadata.atomos]\ntesting-only = [\"recommended\"]\n\n[features]\nrecommended = []\n",
 );
 
+/// The cryptography crate, naming its TPM on the loopback, `tpm-emulator`,
+/// only the tests may turn on, beside the TPM a program reaches.
+const THE_EMULATOR: (&str, &str) = (
+    "crates/atomos-cryptography/Cargo.toml",
+    "[package]\nname = \"atomos-cryptography\"\n\n[package.metadata.atomos]\ntesting-only = [\"tpm-emulator\"]\n\n[features]\ntpm = []\ntpm-emulator = [\"tpm\"]\n",
+);
+
 /// The rule.
 pub(crate) const WEAKENING: Rule = Rule {
     id: ID,
     paragraph: ID,
-    holds: "a crate's weakening feature is turned on only by its sanctioned builder, as the resolved features cargo unifies for every build root of the main workspace say: a feature a crate's manifest names fuzzing-only in [package.metadata.atomos] -- atomos-cryptography's harness, which opens the link's binder for the fuzz targets, and every other crate's harness -- by the fuzz targets' workspace, no root of the main workspace; a feature it names testing-only -- atomos-syscall-process's fault-injection, atomos-compositor's harness, the lock role granted a test's session, a test's helper such as atomos-config's recommended and atomos-wayland's reference compositor, and a gate of tests on what is outside the machine, which a crate's feature named network, qemu, real-world or kms is and its testing-only lists -- and atomos-cryptography's probe, a test's key of an algorithm it names, by a dev-dependency, the root of the workspace with its tests' dependencies alone",
+    holds: "a crate's weakening feature is turned on only by its sanctioned builder, as the resolved features cargo unifies for every build root of the main workspace say: a feature a crate's manifest names fuzzing-only in [package.metadata.atomos] -- atomos-cryptography's harness, which opens the link's binder for the fuzz targets, and every other crate's harness -- by the fuzz targets' workspace, no root of the main workspace; a feature it names testing-only -- atomos-syscall-process's fault-injection, atomos-compositor's harness, the lock role granted a test's session, a test's helper such as atomos-config's recommended and atomos-wayland's reference compositor, and a gate of tests on what is outside the machine, which a crate's feature named network, qemu, real-world or kms is and its testing-only lists, and the tests' TPM emulator, atomos-tss2's and atomos-cryptography's tpm-emulator -- and atomos-cryptography's probe, a test's key of an algorithm it names, by a dev-dependency, the root of the workspace with its tests' dependencies alone",
     // The absence is the security property itself: a build of a product
     // that holds what the crate exists to keep, or makes a key the
     // register does not hold (decision 0279, class S).
@@ -599,6 +608,17 @@ pub(crate) const WEAKENING: Rule = Rule {
             links: &[],
         },
         Case {
+            name: "a program's build that turns on the tests' TPM emulator",
+            files: &[
+                THE_EMULATOR,
+                (
+                    "crates/atomos-epoch/data/resolved-features.tsv",
+                    "inputs\t0123456789abcdef\nworkspace\tatomos-cryptography 0.1.0\ttpm\nworkspace-tests\tatomos-cryptography 0.1.0\ttpm,tpm-emulator\natomos-update\tatomos-cryptography 0.1.0\ttpm,tpm-emulator\n",
+                ),
+            ],
+            links: &[],
+        },
+        Case {
             name: "a testing-only fence that is no list",
             files: &[
                 (
@@ -734,7 +754,9 @@ mod tests {
     /// on what is outside the machine the tests' build's alone; and the
     /// coordinator's answer on coretech-r151-7, 2027-01-01 -- `atomos-pki`'s
     /// `network` and `atomos-time`'s `real-world` marked, no gate left
-    /// unmarked.
+    /// unmarked; and the ruling of coretech-r104 A-5b, 2026-12-30 -- the
+    /// tests' TPM emulator, `atomos-tss2`'s and `atomos-cryptography`'s
+    /// `tpm-emulator`, turned on by the tests' build alone.
     #[test]
     fn atomos_s_own_workspace_holds_its_weakening_features_to_their_builders() {
         // The resolution, named beneath the repository as it is read.
@@ -784,6 +806,7 @@ mod tests {
                     "atomos-syscall-process",
                     "atomos-testkit",
                     "atomos-time",
+                    "atomos-tss2",
                     "atomos-wayland",
                     "atomos-xml",
                 ]
@@ -805,6 +828,11 @@ mod tests {
                 ("atomos-cryptography", "harness", super::Builder::Fuzzing),
                 ("atomos-cryptography", "network", super::Builder::Testing),
                 ("atomos-cryptography", "probe", super::Builder::Testing),
+                (
+                    "atomos-cryptography",
+                    "tpm-emulator",
+                    super::Builder::Testing
+                ),
                 ("atomos-dbus", "harness", super::Builder::Fuzzing),
                 ("atomos-http", "harness", super::Builder::Fuzzing),
                 ("atomos-manual-build", "network", super::Builder::Testing),
@@ -826,6 +854,7 @@ mod tests {
                 ("atomos-testkit", "network", super::Builder::Testing),
                 ("atomos-testkit", "qemu", super::Builder::Testing),
                 ("atomos-time", "real-world", super::Builder::Testing),
+                ("atomos-tss2", "tpm-emulator", super::Builder::Testing),
                 ("atomos-wayland", "harness", super::Builder::Fuzzing),
                 ("atomos-wayland", "reference", super::Builder::Testing),
                 ("atomos-xml", "network", super::Builder::Testing),
