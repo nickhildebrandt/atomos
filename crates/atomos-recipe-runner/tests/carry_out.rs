@@ -618,7 +618,8 @@ fn the_files_a_plan_removes_are_gone_and_a_link_as_itself() {
 /// Requirement: the steps carried out in Rust do as the plan says -- a
 /// file made empty where the release has none and refused where it has
 /// one, a file written with its lines, a file installed with its mode, a
-/// link made -- and a mode that is none is refused (roadmap M24.4).
+/// link made -- and a mode that is none is refused, and so is a file
+/// installed where the build installed one (roadmap M24.4; REQ-BUILD-793).
 /// Technique: equivalence partitioning, each kind of step once taken and
 /// once refused where it refuses. Oracle: the file system, and the cause.
 #[test]
@@ -662,12 +663,28 @@ fn the_runners_own_steps_do_as_the_plan_says() {
         PathBuf::from("tool")
     );
 
-    let refused: [Refusing; 3] = [
+    let refused: [Refusing; 4] = [
         (
             Step::Create {
                 path: "/source/ChangeLog".to_owned(),
             },
             |cause| matches!(cause, Cause::Exists(_)),
+        ),
+        // A file the build installed is never replaced by the plan's own
+        // install (REQ-BUILD-793): the tool is there from the steps above.
+        (
+            Step::Install {
+                from: "/build/tool".to_owned(),
+                to: "/destination/usr/bin/tool".to_owned(),
+                mode: "644".to_owned(),
+            },
+            |cause| {
+                matches!(cause, Cause::Installed(path) if path.ends_with("destination/usr/bin/tool"))
+                    && cause.to_string().ends_with(
+                        "is installed already: the plan lays only a file the build did not \
+                         install",
+                    )
+            },
         ),
         (
             Step::Install {
@@ -1365,14 +1382,47 @@ fn a_configuring_script_is_held_to_taking_every_option() {
     }
 }
 
-/// Requirement: a step whose file cannot be laid, or whose program cannot
-/// be started, ends the build, named for what failed, with the path or the
-/// start that failed (roadmap M24.4; clarity round 22, A22-11). Technique:
-/// equivalence partitioning -- a file of the release removed that the
-/// release lacks (roadmap M24.86), a file made where no directory is, a
-/// directory to make where a file is, a file that is the root itself, a
-/// file installed that the build did not leave, a door that cannot start
-/// the program. Oracle: the cause's kind, its paths and its sentence.
+/// Verifies: REQ-BUILD-793. Technique: fault-injection. Oracle: specification.
+///
+/// A file the plan installs where no file can be made -- a name past the
+/// 255 bytes a file's name has (`NAME_MAX`), refused by the kernel with
+/// `ENAMETOOLONG`, not as a file that is there -- ends the build named by
+/// both its places, as one the build did not leave does.
+#[test]
+fn a_file_installed_where_none_can_be_made_ends_the_build() {
+    let root = root(&[]);
+    std::fs::create_dir_all(below(root.path(), "/build")).expect("the build directory");
+    std::fs::write(below(root.path(), "/build/present"), b"built").expect("a built file");
+    let to = format!("/destination/usr/bin/{}", "n".repeat(256));
+    let steps = [Step::Install {
+        from: "/build/present".to_owned(),
+        to: to.clone(),
+        mode: "755".to_owned(),
+    }];
+    let (_, ended) = carried(root.path(), &order(None, &steps), succeeded);
+    match ended {
+        Err(Failed::Step {
+            cause: cause @ Cause::Uncopied { .. },
+            ..
+        }) => assert_eq!(
+            cause.to_string(),
+            format!(
+                "{} could not be copied to {}",
+                below(root.path(), "/build/present").display(),
+                below(root.path(), &to).display()
+            )
+        ),
+        other => panic!("{other:?}"),
+    }
+}
+
+/// Requirement: a step whose file cannot be laid ends the build, named for
+/// what failed, with the path that failed (roadmap M24.4; clarity round 22,
+/// A22-11). Technique: equivalence partitioning -- a file of the release
+/// removed that the release lacks (roadmap M24.86), a file made where no
+/// directory is, a directory to make where a file is, a file that is the
+/// root itself, a file installed that the build did not leave. Oracle: the
+/// cause's kind, its paths and its sentence.
 #[test]
 fn a_step_that_cannot_be_taken_ends_the_build() {
     let root = root(&[]);
@@ -1447,9 +1497,14 @@ fn a_step_that_cannot_be_taken_ends_the_build() {
                         path == "/source/README/.config" && *made == at("/source/README")
                     }
                     (Step::Write { .. }, Cause::Unwritten { path, .. }) => *path == at("/"),
-                    (Step::Install { .. }, Cause::Uncopied { from, to, .. }) => {
-                        *from == at("/build/absent") && *to == at("/destination/usr/bin/absent")
-                    }
+                    (
+                        Step::Install {
+                            from: asked,
+                            to: into,
+                            ..
+                        },
+                        Cause::Uncopied { from, to, .. },
+                    ) => *from == at(asked) && *to == at(into),
                     _ => false,
                 };
                 assert!(kind, "{}: {}", steps[0], atomos_error::said(&cause));
@@ -1458,7 +1513,15 @@ fn a_step_that_cannot_be_taken_ends_the_build() {
             other => panic!("{}: {other:?}", steps[0]),
         }
     }
+}
 
+/// Requirement: a step whose program cannot be started ends the build,
+/// named for the start that failed (roadmap M24.4; clarity round 22,
+/// A22-11). Technique: fault-injection -- a door that cannot start the
+/// program. Oracle: the cause's kind.
+#[test]
+fn a_program_that_cannot_be_started_ends_the_build() {
+    let root = root(&[]);
     let steps = [Step::Run {
         directory: "/build".to_owned(),
         command: words(&["make"]),

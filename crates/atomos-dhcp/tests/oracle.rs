@@ -352,7 +352,7 @@ impl<'a> Driven<'a> {
 static SUFFIXES: LazyLock<Arc<SuffixList>> = LazyLock::new(|| {
     Arc::new(
         atomos_publicsuffix::read(
-            &std::fs::read_to_string(atomos_publicsuffix::DEBIAN)
+            &std::fs::read_to_string(atomos_publicsuffix::LIST)
                 .expect("Debian's Public Suffix List"),
         )
         .expect("Debian's list read"),
