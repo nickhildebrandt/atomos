@@ -48,7 +48,7 @@ use std::process::ExitCode;
 use atomos_arguments::Invocation;
 use atomos_output::Output;
 use atomos_statistics::{Level, Sample};
-use atomos_task_grammar::partition::{PARTS_RAN, PARTS_SELECT, RUN_VERIFY};
+use atomos_task_grammar::partition::{PARTS_RAN, PARTS_SELECT, RELEASE_TIER, RUN_VERIFY};
 
 use crate::model::Kept;
 use crate::task::grammar::{HISTORY, TIER};
@@ -75,14 +75,33 @@ pub const UNMEASURED: u64 = 6_000;
 pub const LAST_RUNS: usize = 5;
 
 /// The measured time of each test, in tenths of a second, by its target
-/// (`<crate>/<target>`) and its name.
+/// (`<crate>/<target>`) and its name: as a merge runs it, which divides the
+/// stage into parts, and as the release tier runs it -- asking what a merge
+/// leaves out (Q-189), some tests several times as long -- which bounds it
+/// there ([`crate::deadline::Recorded`]).
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Times {
     measured: BTreeMap<String, BTreeMap<String, u64>>,
+    released: BTreeMap<String, BTreeMap<String, u64>>,
+}
+
+/// Which of the times' columns: a merge's, or the release tier's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Column {
+    /// `seconds`: as every run but the release tier's runs the test.
+    Merge,
+    /// `release`: as the release tier runs it, measured where it runs --
+    /// the release host's history.
+    Release,
 }
 
 /// The columns of a row of the times' file, as its header declares them.
-const TIMES_FORM: atomos_tsv::Form<3> = atomos_tsv::Form::new(["target", "test", "seconds"]);
+const TIMES_FORM: atomos_tsv::Form<4> =
+    atomos_tsv::Form::new(["target", "test", "seconds", "release"]);
+
+/// What a cell of the times' file holds where its column has no time of
+/// the test.
+const UNTIMED: &str = "-";
 
 /// A line of the times' file out of its form, or its header.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -116,8 +135,9 @@ pub enum Untimed {
 
 impl Times {
     /// The times of `file`, the text of [`TIMES`]: a comment line `#`, or a
-    /// row of the target, the test and its seconds with at most one
-    /// decimal, tab-separated.
+    /// row of the target, the test, its seconds in a merge and its seconds
+    /// in the release tier, each with at most one decimal or `-`
+    /// where that column has none -- but never both --, tab-separated.
     ///
     /// # Errors
     ///
@@ -126,7 +146,7 @@ impl Times {
         let mut found = Self::default();
         for row in TIMES_FORM.rows(file) {
             let row = row.map_err(Untimed::Form)?;
-            let [target, test, seconds] = row.values;
+            let [target, test, seconds, release] = row.values;
             let untimed = || Untimed::Row {
                 line: row.line,
                 text: file
@@ -135,21 +155,78 @@ impl Times {
                     .unwrap_or_default()
                     .to_owned(),
             };
-            if !is_target(target) {
+            let cell = |cell: &str| match cell {
+                UNTIMED => Some(None),
+                timed => tenths(timed).map(Some),
+            };
+            let (Some(seconds), Some(release)) = (cell(seconds), cell(release)) else {
+                return Err(untimed());
+            };
+            if !is_target(target) || (seconds.is_none() && release.is_none()) {
                 return Err(untimed());
             }
-            let tenths = tenths(seconds).ok_or_else(untimed)?;
-            let tests = found.measured.entry(target.to_owned()).or_default();
-            if tests.insert(test.to_owned(), tenths).is_some() {
+            let twice = found
+                .measured
+                .get(target)
+                .is_some_and(|tests| tests.contains_key(test))
+                || found
+                    .released
+                    .get(target)
+                    .is_some_and(|tests| tests.contains_key(test));
+            if twice {
                 return Err(Untimed::Twice {
                     line: row.line,
                     target: target.to_owned(),
                     test: test.to_owned(),
                 });
             }
+            for (column, tenths) in [
+                (&mut found.measured, seconds),
+                (&mut found.released, release),
+            ] {
+                if let Some(tenths) = tenths {
+                    column
+                        .entry(target.to_owned())
+                        .or_default()
+                        .insert(test.to_owned(), tenths);
+                }
+            }
         }
         TIMES_FORM.declared(file).map_err(Untimed::Undeclared)?;
         Ok(found)
+    }
+
+    /// These times, measured into `written` alone, beside `tree`'s other
+    /// column: a history written into one column, the tree's file keeping
+    /// the other as it was.
+    #[must_use]
+    pub fn beside(mut self, tree: &Self, written: Column) -> Self {
+        match written {
+            Column::Merge => self.released.clone_from(&tree.released),
+            Column::Release => self.measured.clone_from(&tree.measured),
+        }
+        self
+    }
+
+    /// What the release tier took of each test of `target` its column
+    /// holds, in seconds.
+    pub fn released_of(&self, target: &str) -> impl Iterator<Item = (&str, f64)> {
+        self.released
+            .get(target)
+            .into_iter()
+            .flatten()
+            .map(|(test, tenths)| (test.as_str(), seconds_of(*tenths)))
+    }
+
+    /// The longest the release tier took of any test the file holds, in
+    /// seconds: none where its column holds no time at all.
+    #[must_use]
+    pub fn longest_released(&self) -> Option<f64> {
+        self.released
+            .values()
+            .flat_map(BTreeMap::values)
+            .max()
+            .map(|tenths| seconds_of(*tenths))
     }
 
     /// What `test` of `target` weighs, in tenths of a second: its measured
@@ -174,28 +251,56 @@ impl Times {
     /// [`atomos_tsv::Unwritable`]: a test's name no row may hold -- a tab
     /// or a line's end in it.
     pub fn written(&self) -> Result<String, atomos_tsv::Unwritable> {
-        let mut text = String::from(HEADER);
+        let mut rows: BTreeMap<(&str, &str), Cells> = BTreeMap::new();
         for (target, tests) in &self.measured {
             for (test, tenths) in tests {
-                let seconds = format!("{}.{}", tenths / 10, tenths % 10);
-                let _ = writeln!(text, "{}", TIMES_FORM.write([target, test, &seconds])?);
+                rows.entry((target.as_str(), test.as_str())).or_default().0 = Some(*tenths);
             }
+        }
+        for (target, tests) in &self.released {
+            for (test, tenths) in tests {
+                rows.entry((target.as_str(), test.as_str())).or_default().1 = Some(*tenths);
+            }
+        }
+        let cell = |tenths: Option<u64>| {
+            tenths.map_or_else(
+                || UNTIMED.to_owned(),
+                |tenths| format!("{}.{}", tenths / 10, tenths % 10),
+            )
+        };
+        let mut text = String::from(HEADER);
+        for ((target, test), (seconds, release)) in rows {
+            let (seconds, release) = (cell(seconds), cell(release));
+            let _ = writeln!(
+                text,
+                "{}",
+                TIMES_FORM.write([target, test, &seconds, &release])?
+            );
         }
         Ok(text)
     }
 }
 
+/// A row's two times in tenths of a second, where measured: the merge
+/// tier's (`seconds`) and the release tier's (`release`).
+type Cells = (Option<u64>, Option<u64>);
+
 /// The header of the file [`TIMES`].
 const HEADER: &str = "\
-# The measured time of each of the effect stage's tests, which divides the
-# stage into parts (docs/ci.md, \"The effect stage in parts\"; roadmap
+# The measured time of each of the effect stage's tests (docs/ci.md, \"The
+# effect stage in parts\" and \"Each acceptance test's deadline\"; roadmap
 # M0.306): its target, the test, and the median of the seconds of its last
-# five passed runs in the tier the history was asked for. Written by `cargo
-# xtask build part-times` alone, from a machine's history; a test it does not
-# hold weighs as the longest of its target. The times only divide: a stale
-# one makes the parts unequal, never a test left out.
+# five passed runs in the tier the history was asked for -- as a merge runs
+# it, which divides the stage into parts, and as the release tier runs it,
+# asking what a merge leaves out, which bounds it there: three times that
+# is its deadline on a machine that never ran it (roadmap M0.693). `-`
+# where a column has none. Written by `cargo xtask build part-times` alone,
+# a column from a machine's history: `release` from the release host's,
+# with `--release-tier`. A test the file does not hold weighs as the
+# longest of its target. The times only divide and bound: a stale one makes
+# the parts unequal or a deadline loose, never a test left out.
 # kind: data
-# columns:\ttarget\ttest\tseconds
+# columns:\ttarget\ttest\tseconds\trelease
 ";
 
 /// Whether `word` is a target as the times name it: `<crate>/<target>`,
@@ -209,6 +314,15 @@ fn is_target(word: &str) -> bool {
     };
     word.split_once('/')
         .is_some_and(|(krate, target)| named(krate) && named(target))
+}
+
+/// `tenths` of a second in seconds.
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "a test's time in tenths of a second is far below 2^52, which f64 holds exactly"
+)]
+fn seconds_of(tenths: u64) -> f64 {
+    tenths as f64 / 10.0
 }
 
 /// `seconds` -- digits, and at most one decimal after a point -- in tenths
@@ -461,9 +575,9 @@ enum Task {
     Ran(String),
     /// `run verify`: the runs.
     Verify(Vec<String>),
-    /// `build part-times`: the histories' directory, the tier and the
-    /// targets.
-    Update(PathBuf, Kept, Vec<String>),
+    /// `build part-times`: the histories' directory, the tier, the column
+    /// written and the targets.
+    Update(PathBuf, Kept, Column, Vec<String>),
 }
 
 /// The command `invocation` names, read.
@@ -487,6 +601,11 @@ fn asked(invocation: &Invocation) -> Result<Task, Misread> {
         Task::Update(
             task::required(invocation, &HISTORY)?,
             task::required(invocation, &TIER)?,
+            if invocation.flag(&RELEASE_TIER) {
+                Column::Release
+            } else {
+                Column::Merge
+            },
             task::operands(invocation, 0)?,
         )
     })
@@ -505,7 +624,9 @@ pub(crate) fn run(invocation: &Invocation, output: &Output) -> Result<ExitCode, 
         Task::Verify(runs) => return Ok(verdict::verdict(&runs, output)),
         Task::Select(part, target, times) => select(part, &target, &times, output),
         Task::Ran(target) => ran(&target),
-        Task::Update(history, tier, targets) => times(&history, tier.word(), &targets, output),
+        Task::Update(history, tier, column, targets) => {
+            times(&history, (tier.word(), column), &targets, output)
+        }
     };
     Ok(match done {
         Ok(()) => ExitCode::SUCCESS,
@@ -677,14 +798,29 @@ fn append(path: &Path, line: &str) -> Result<(), Error> {
     )
 }
 
-/// `build part-times --history DIRECTORY --tier TIER TARGET...`: the file
-/// [`TIMES`] answered through `output`, from the histories of the targets
-/// named -- the effect stage's, as `cargo xtask suite list` lists them -- in
-/// the directory `history`,
-/// `acceptance-<crate>-<target>.tsv` as the stage keeps them, in `tier`.
-/// A target with no history yet has no times, nor one whose history is of
-/// an older form, left behind ([`crate::history::Read::left_behind`]).
-fn times(history: &Path, tier: &str, targets: &[String], output: &Output) -> Result<(), Error> {
+/// `build part-times [--release-tier] --history DIRECTORY --tier TIER
+/// TARGET...`: the file [`TIMES`] answered through `output`, its `column`
+/// -- the merge's, or with `--release-tier` the release tier's -- from
+/// the histories of the targets named -- the effect stage's, as `cargo
+/// xtask suite list` lists them -- in the directory `history`,
+/// `acceptance-<crate>-<target>.tsv` as the stage keeps them, in `tier`;
+/// its other column as the tree's file in the checkout, [`TIMES`] in the
+/// directory it is asked in, holds it: each column is measured on the
+/// machines that run it, the merge's on a build machine, the release
+/// tier's on the release host. A target with no history yet has no times,
+/// nor one whose history is of an older form, left behind
+/// ([`crate::history::Read::left_behind`]).
+fn times(
+    history: &Path,
+    (tier, column): (&str, Column),
+    targets: &[String],
+    output: &Output,
+) -> Result<(), Error> {
+    let tree = Path::new(TIMES);
+    let kept = Times::read(&read(tree)?).map_err(|source| Error::Times {
+        path: tree.to_owned(),
+        source,
+    })?;
     let mut rows = Vec::new();
     for target in targets {
         let Some((krate, name)) = target.split_once('/').filter(|_| is_target(target)) else {
@@ -695,7 +831,8 @@ fn times(history: &Path, tier: &str, targets: &[String], output: &Output) -> Res
                 .kept;
         rows.push((target.clone(), kept));
     }
-    output.answer(&measured(&rows, tier).written().map_err(Error::Unwritable)?);
+    let times = measured(&rows, tier, column).beside(&kept, column);
+    output.answer(&times.written().map_err(Error::Unwritable)?);
     Ok(())
 }
 
@@ -705,11 +842,19 @@ fn times(history: &Path, tier: &str, targets: &[String], output: &Output) -> Res
 /// ([`Sample::upper_quantile`]), as the effect stage orders its tests
 /// (`ci/legacy.sh`'s `acceptance_tests`, which `atomos-xtask`'s test holds
 /// equal; both go when the stage moves to the driver) -- rounded to a
-/// tenth of a second. A test with no such run has no time, nor one whose
-/// history holds a time that is not a finite number.
+/// tenth of a second, in `column`. A test with no such run has no time, nor
+/// one whose history holds a time that is not a finite number.
 #[must_use]
-pub fn measured(histories: &[(String, Vec<crate::history::Row>)], tier: &str) -> Times {
+pub fn measured(
+    histories: &[(String, Vec<crate::history::Row>)],
+    tier: &str,
+    column: Column,
+) -> Times {
     let mut times = Times::default();
+    let into = match column {
+        Column::Merge => &mut times.measured,
+        Column::Release => &mut times.released,
+    };
     for (target, rows) in histories {
         let mut runs: BTreeMap<&str, Vec<f64>> = BTreeMap::new();
         for row in rows {
@@ -729,9 +874,7 @@ pub fn measured(histories: &[(String, Vec<crate::history::Row>)], tier: &str) ->
                           below nought: a negative one is taken as nought"
             )]
             let tenths = (median.max(0.0) * 10.0).round() as u64;
-            times
-                .measured
-                .entry(target.clone())
+            into.entry(target.clone())
                 .or_default()
                 .insert(test.to_owned(), tenths);
         }
@@ -755,8 +898,8 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{
-        Divided, Division, HEADER, Part, Task, Times, UNMEASURED, Unpartitioned, Untimed, asked,
-        checked, divided, measured, selected,
+        Column, Divided, Division, HEADER, Part, Task, Times, UNMEASURED, Unpartitioned, Untimed,
+        asked, checked, divided, measured, selected,
     };
     use crate::history::Row;
     use crate::model::Kept;
@@ -796,6 +939,9 @@ mod tests {
     /// read as `Part` reads it).
     #[test]
     fn every_command_of_the_parts_reads_its_words_by_the_tree() {
+        let merge = |tier, targets: &[&str]| {
+            Task::Update(PathBuf::from("h"), tier, Column::Merge, names(targets))
+        };
         assert_eq!(
             read(&[
                 "build",
@@ -808,11 +954,11 @@ mod tests {
                 "c/d"
             ])
             .expect("read"),
-            Task::Update(PathBuf::from("h"), Kept::RELEASE, names(&["a/b", "c/d"]))
+            merge(Kept::RELEASE, &["a/b", "c/d"])
         );
         assert_eq!(
             read(&["build", "part-times", "a/b", "--tier=none", "--history=h"]).expect("read"),
-            Task::Update(PathBuf::from("h"), Kept::NONE, names(&["a/b"]))
+            merge(Kept::NONE, &["a/b"])
         );
         assert_eq!(
             refused(&["build", "part-times", "--history", "h", "--tier", "release"]),
@@ -892,6 +1038,30 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-CI-6213, M0.693. Technique: syntax. Oracle:
+    /// specification (the tree: `build part-times --release-tier` writes
+    /// the release tier's column, without it the merge's).
+    #[test]
+    fn the_release_column_is_asked_by_its_flag_alone() {
+        assert_eq!(
+            read(&[
+                "build",
+                "part-times",
+                "--release-tier",
+                "--history=h",
+                "--tier=release",
+                "a/b"
+            ])
+            .expect("read"),
+            Task::Update(
+                PathBuf::from("h"),
+                Kept::RELEASE,
+                Column::Release,
+                names(&["a/b"])
+            )
+        );
+    }
+
     /// Verifies: M0.306. Technique: partition -- a part, a word that is
     /// none, a word that is no UTF-8. Oracle: specification (a part on the
     /// command line reads as `Part::from_str`, its refusal says the form).
@@ -915,6 +1085,14 @@ mod tests {
 
     fn names(words: &[&str]) -> Vec<String> {
         words.iter().map(|word| (*word).to_owned()).collect()
+    }
+
+    /// What the release tier took of `test` of `target` in `times`.
+    fn released(times: &Times, target: &str, test: &str) -> Option<f64> {
+        times
+            .released_of(target)
+            .find(|(each, _)| *each == test)
+            .map(|(_, seconds)| seconds)
     }
 
     /// The times of `rows`, under the file's header.
@@ -964,24 +1142,36 @@ mod tests {
         );
     }
 
-    // Requirement: M0.306, the tree's times are a target, a test and its
-    // seconds to a tenth, each test once. Technique: partition over well-
-    // and malformed rows. Oracle: the file's declared columns.
+    // Requirement: M0.306 and M0.693, the tree's times are a target, a test
+    // and its seconds to a tenth in a merge and in the release tier, `-`
+    // where one column has none, each test once. Technique: partition over
+    // well- and malformed rows. Oracle: the file's declared columns.
     #[test]
     fn the_times_are_read_as_their_file_declares_them() {
-        let read = times("# a comment\natomos-cli/qemu\ta\t12.5\natomos-cli/qemu\tb\t7\n");
+        let read = times("# a comment\natomos-cli/qemu\ta\t12.5\t-\natomos-cli/qemu\tb\t7\t-\n");
         assert_eq!(read.weight("atomos-cli/qemu", "a"), 125);
         assert_eq!(read.weight("atomos-cli/qemu", "b"), 70);
+        assert_eq!(released(&read, "atomos-cli/qemu", "a"), None);
+        assert_eq!(read.longest_released(), None);
+        // Each column on its own: a test the release tier alone measured
+        // weighs as unmeasured in a merge, and the other way round.
+        let apart = times("t/q\tmerged\t4\t-\nt/q\treleased\t-\t90.5\nt/q\tboth\t2\t30\n");
+        assert_eq!(apart.weight("t/q", "released"), 40);
+        assert_eq!(released(&apart, "t/q", "released"), Some(90.5));
+        assert_eq!(released(&apart, "t/q", "both"), Some(30.0));
+        assert_eq!(released(&apart, "t/q", "merged"), None);
+        assert_eq!(released(&apart, "other/q", "both"), None);
+        assert_eq!(apart.longest_released(), Some(90.5));
         for (text, misfit) in [
-            ("atomos-cli/qemu\ta", Misfit::Missing("seconds")),
+            ("atomos-cli/qemu\ta\t1", Misfit::Missing("release")),
             (
-                "atomos-cli/qemu\ta\t1\textra",
+                "atomos-cli/qemu\ta\t1\t-\textra",
                 Misfit::Extra {
-                    count: 3,
+                    count: 4,
                     extra: "extra".to_owned(),
                 },
             ),
-            ("atomos-cli/qemu\t\t1", Misfit::Empty("test")),
+            ("atomos-cli/qemu\t\t1\t-", Misfit::Empty("test")),
         ] {
             assert_eq!(
                 Times::read(text),
@@ -990,13 +1180,17 @@ mod tests {
             );
         }
         for (line, text) in [
-            (1, "atomos-cli\ta\t1"),
-            (1, "atomos cli/qemu\ta\t1"),
-            (1, "atomos-cli/qemu\ta\t1.25"),
-            (1, "atomos-cli/qemu\ta\t1."),
-            (1, "atomos-cli/qemu\ta\t.5"),
-            (1, "atomos-cli/qemu\ta\t-1"),
-            (1, "atomos-cli/qemu\ta\t99999999999999999999"),
+            (1, "atomos-cli\ta\t1\t-"),
+            (1, "atomos cli/qemu\ta\t1\t-"),
+            (1, "atomos-cli/qemu\ta\t1.25\t-"),
+            (1, "atomos-cli/qemu\ta\t1.\t-"),
+            (1, "atomos-cli/qemu\ta\t.5\t-"),
+            (1, "atomos-cli/qemu\ta\t-1\t-"),
+            (1, "atomos-cli/qemu\ta\t99999999999999999999\t-"),
+            (1, "atomos-cli/qemu\ta\t1\t1.25"),
+            (1, "atomos-cli/qemu\ta\t-\t--"),
+            // A row that times nothing.
+            (1, "atomos-cli/qemu\ta\t-\t-"),
         ] {
             assert_eq!(
                 Times::read(text),
@@ -1008,7 +1202,16 @@ mod tests {
             );
         }
         assert_eq!(
-            Times::read("t/q\ta\t1\nt/q\ta\t2\n"),
+            Times::read("t/q\ta\t1\t-\nt/q\ta\t2\t-\n"),
+            Err(Untimed::Twice {
+                line: 2,
+                target: "t/q".to_owned(),
+                test: "a".to_owned()
+            })
+        );
+        // Twice, whichever column each row times.
+        assert_eq!(
+            Times::read("t/q\ta\t-\t1\nt/q\ta\t2\t-\n"),
             Err(Untimed::Twice {
                 line: 2,
                 target: "t/q".to_owned(),
@@ -1024,9 +1227,20 @@ mod tests {
             "line 2: t/q a is written twice"
         );
         assert!(matches!(
-            Times::read("# kind: data\n# columns:\ttarget\ttest\twhy\nt/q\ta\t1\n"),
+            Times::read("# kind: data\n# columns:\ttarget\ttest\tseconds\twhy\nt/q\ta\t1\t-\n"),
             Err(Untimed::Undeclared(_))
         ));
+    }
+
+    /// Verifies: REQ-CI-6213. Technique: round trip. Oracle: the writer's bytes.
+    /// The tree's own file is in the form the driver writes (M0.306,
+    /// M0.693), so that `build part-times` rewrites one column of it and leaves
+    /// the other as it is.
+    #[test]
+    fn the_tree_s_times_are_as_the_driver_writes_them() {
+        let tracked = include_str!("../../../../ci/effect-times.tsv");
+        let read = Times::read(tracked).expect("the tree's times");
+        assert_eq!(read.written().as_deref(), Ok(tracked));
     }
 
     // Requirement: M0.306, a test the file does not hold may be the
@@ -1035,18 +1249,19 @@ mod tests {
     // rule in Times::weight's documentation.
     #[test]
     fn an_unmeasured_test_weighs_as_the_longest_of_its_target() {
-        let read = times("t/q\tquick\t1.0\nt/q\tslow\t300.0\nt/q\tnone\t0\n");
+        let read = times("t/q\tquick\t1.0\t-\nt/q\tslow\t300.0\t-\nt/q\tnone\t0\t-\n");
         assert_eq!(read.weight("t/q", "quick"), 10);
         assert_eq!(read.weight("t/q", "new"), 3_000);
         assert_eq!(read.weight("other/q", "new"), UNMEASURED);
         assert_eq!(read.weight("t/q", "none"), 1);
     }
 
-    // Requirement: M0.306, the file is written as it is read. Technique:
-    // round trip. Oracle: reading what was written gives the same times.
+    // Requirement: M0.306 and M0.693, the file is written as it is read,
+    // both columns. Technique: round trip. Oracle: reading what was written
+    // gives the same times.
     #[test]
     fn the_times_written_read_back_as_they_were() {
-        let read = times("b/q\tz\t12.5\na/q\tx\t3\n");
+        let read = times("b/q\tz\t12.5\t-\na/q\tx\t3\t60\na/q\tw\t-\t7.5\n");
         let written = read.written().expect("written");
         assert!(
             written.starts_with("# The measured time of each"),
@@ -1054,7 +1269,8 @@ mod tests {
         );
         assert!(
             written.ends_with(
-                "# kind: data\n# columns:\ttarget\ttest\tseconds\na/q\tx\t3.0\nb/q\tz\t12.5\n"
+                "# kind: data\n# columns:\ttarget\ttest\tseconds\trelease\n\
+                 a/q\tw\t-\t7.5\na/q\tx\t3.0\t60.0\nb/q\tz\t12.5\t-\n"
             ),
             "{written}"
         );
@@ -1066,6 +1282,7 @@ mod tests {
                 "a/q".to_owned(),
                 std::collections::BTreeMap::from([("x\ty".to_owned(), 1)]),
             )]),
+            released: std::collections::BTreeMap::new(),
         };
         assert_eq!(
             tabbed.written(),
@@ -1078,7 +1295,9 @@ mod tests {
     // hand, each step written out below.
     #[test]
     fn the_longest_go_first_each_to_the_part_that_holds_the_least() {
-        let read = times("t/q\ta\t9\nt/q\tb\t7\nt/q\tc\t5\nt/q\td\t4\nt/q\te\t4\nt/q\tf\t1\n");
+        let read = times(
+            "t/q\ta\t9\t-\nt/q\tb\t7\t-\nt/q\tc\t5\t-\nt/q\td\t4\t-\nt/q\te\t4\t-\nt/q\tf\t1\t-\n",
+        );
         // a 9 -> 1 (9, 0); b 7 -> 2 (9, 7); c 5 -> 2 (9, 12); d 4 -> 1
         // (13, 12); e 4 -> 2 (13, 16); f 1 -> 1 (14, 16).
         let division =
@@ -1091,7 +1310,7 @@ mod tests {
             }
         );
         // Equal times go by name, and an empty part is a part.
-        let even = times("t/q\tx\t1\nt/q\ty\t1\n");
+        let even = times("t/q\tx\t1\t-\nt/q\ty\t1\t-\n");
         assert_eq!(
             divided("t/q", &names(&["y", "x"]), &even, 3).map(|division| division.parts),
             Ok(vec![names(&["x"]), names(&["y"]), Vec::new()])
@@ -1174,7 +1393,7 @@ mod tests {
     // above, and its line read back.
     #[test]
     fn a_part_answers_its_tests_and_writes_the_whole_division() {
-        let read = times("t/q\ta\t9\nt/q\tb\t7\nt/q\tc\t5\n");
+        let read = times("t/q\ta\t9\t-\nt/q\tb\t7\t-\nt/q\tc\t5\t-\n");
         let listed = names(&["c", "b", "a"]);
         let first = Part::new(1, 2).expect("a part");
         let second = Part::new(2, 2).expect("a part");
@@ -1246,7 +1465,11 @@ mod tests {
             run("release", 16.0, "ok", "b"),
             run("release", 7.0, "failed", "c"),
         ];
-        let read = measured(&[("t/q".to_owned(), rows)], "release");
+        let read = measured(
+            &[("t/q".to_owned(), rows.clone())],
+            "release",
+            Column::Merge,
+        );
         // a's last five passed: 10, 30, 20, 50, 40 -- 1000 is the sixth;
         // their median 30. b's two: the higher, 16. c none.
         assert_eq!(read.weight("t/q", "a"), 300);
@@ -1262,6 +1485,7 @@ mod tests {
         let rounded = measured(
             &[("t/q".to_owned(), vec![run("release", 12.34, "ok", "b")])],
             "release",
+            Column::Merge,
         );
         assert_eq!(rounded.weight("t/q", "b"), 123);
         // A history whose time is no finite number times that test not.
@@ -1274,12 +1498,41 @@ mod tests {
                 ],
             )],
             "release",
+            Column::Merge,
         );
         assert!(
             !unreadable.measured["t/q"].contains_key("d"),
             "{unreadable:?}"
         );
         assert_eq!(unreadable.weight("t/q", "e"), 30);
+        // Into the release tier's column by the same rule, the merge's
+        // left to the tree's file, which keeps its release column beside a
+        // merge's measured anew.
+        let anew = measured(&[("t/q".to_owned(), rows)], "release", Column::Release);
+        assert_eq!(released(&anew, "t/q", "a"), Some(30.0));
+        assert_eq!(released(&anew, "t/q", "b"), Some(16.0));
+        assert_eq!(anew.weight("t/q", "a"), UNMEASURED);
+        let tree = times("t/q\ta\t7\t-\nt/q\told\t1\t500\n");
+        let both = anew.beside(&tree, Column::Release);
+        assert_eq!(
+            (both.weight("t/q", "a"), both.weight("t/q", "old")),
+            (70, 10)
+        );
+        assert_eq!(released(&both, "t/q", "a"), Some(30.0));
+        assert_eq!(
+            released(&both, "t/q", "old"),
+            None,
+            "measured anew, not kept"
+        );
+        let merged = measured(
+            &[("t/q".to_owned(), vec![run("release", 9.0, "ok", "a")])],
+            "release",
+            Column::Merge,
+        )
+        .beside(&tree, Column::Merge);
+        assert_eq!(merged.weight("t/q", "a"), 90);
+        assert_eq!(merged.weight("t/q", "old"), 90, "the longest of its target");
+        assert_eq!(released(&merged, "t/q", "old"), Some(500.0));
     }
 
     fn any_listing() -> impl Strategy<Value = (Vec<String>, Times, usize)> {
@@ -1296,7 +1549,7 @@ mod tests {
                     .zip(&seconds)
                     .filter(|(_, tenths)| *tenths % 2 == 0)
                     .fold(String::new(), |mut rows, (test, tenths)| {
-                        let _ = writeln!(rows, "t/q\t{test}\t{}.{}", tenths / 10, tenths % 10);
+                        let _ = writeln!(rows, "t/q\t{test}\t{}.{}\t-", tenths / 10, tenths % 10);
                         rows
                     });
                 let file = format!("{HEADER}{rows}");
