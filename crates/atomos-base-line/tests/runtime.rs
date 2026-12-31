@@ -183,7 +183,7 @@ fn every_shipped_link_reaches_a_shipped_file() {
                     path = format!("{directory}/{target}");
                 }
                 Kind::File { .. } => return path,
-                Kind::Directory => panic!("{path} is a directory"),
+                Kind::Directory { .. } => panic!("{path} is a directory"),
             }
         }
         panic!("{start} loops")
