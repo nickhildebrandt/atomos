@@ -74,13 +74,18 @@
 //!   the call used [`quota::ACCOUNTED_TIME`] ([`account`]); a call past it
 //!   is said with its account ([`Held`]), and a client ended for its time
 //!   is said with the kind its time went to most.
-//! - **A client that makes objects without end.** The backend bounds no
-//!   client's objects. Each message makes one object at most, so a client
-//!   is counted, after a dispatch, only when the messages since its last
-//!   count could have taken it past [`quota::OBJECTS`], and no more often
-//!   than once in [`RECOUNT`] messages -- an amortised constant per message
-//!   -- and past it the client is told `wl_display.no_memory` and
-//!   disconnected ([`Dropped::Objects`]).
+//! - **A client that makes objects without end.** The backend bounds the
+//!   ids a client's objects take, as the compositor gives it them
+//!   ([`quota::IDS`]), not how many it holds. Each message makes one object
+//!   at most, so a client is counted, after a dispatch, only when the
+//!   messages since its last count could have taken it past
+//!   [`quota::OBJECTS`], and no more often than once in [`RECOUNT`]
+//!   messages -- an amortised constant per message -- and past it the
+//!   client is told `wl_display.no_memory` and disconnected
+//!   ([`Dropped::Objects`]). One that names ever new ids, its earlier
+//!   objects gone, holds few and is ended by the backend at the id past
+//!   [`quota::IDS`], with `no_memory` in words that name the bound, said as
+//!   [`Dropped::Refused`].
 //!
 //! - **A process that connects without end.** Each connection is a socket
 //!   the compositor holds, and the descriptors its client may have it keep
@@ -1692,7 +1697,7 @@ mod tests {
     #[test]
     fn a_wake_looks_up_the_clients_ready_alone_whatever_the_number_served() {
         let looked_up = |connected: usize| {
-            let mut display = Display::<()>::new().expect("a display");
+            let mut display = Display::<()>::new(crate::quota::IDS).expect("a display");
             // A machine that takes nothing, none of its sources there.
             let none = Path::new("/nonexistent/atomos-wayland-test");
             let machine = Machine::at(none.join("stat"), none.join("task"), None);
@@ -1746,7 +1751,7 @@ mod tests {
     /// it held is let go and the second's send goes.
     #[test]
     fn the_bound_on_all_is_put_down_to_the_holder_and_to_no_one_while_one_ended_holds_it() {
-        let mut display = Display::<()>::new().expect("a display");
+        let mut display = Display::<()>::new(crate::quota::IDS).expect("a display");
         let none = Path::new("/nonexistent/atomos-wayland-test");
         let machine = Machine::at(none.join("stat"), none.join("task"), None);
         let mut clients = Clients::on(machine, Monotonic, ThreadClocks).expect("the clients");
@@ -1850,7 +1855,7 @@ mod tests {
     /// send goes once the hoarder's peers closed.
     #[test]
     fn the_bound_of_the_apps_is_put_down_to_the_holder_of_the_most_over_its_connections() {
-        let mut display = Display::<()>::new().expect("a display");
+        let mut display = Display::<()>::new(crate::quota::IDS).expect("a display");
         let none = Path::new("/nonexistent/atomos-wayland-test");
         let machine = Machine::at(none.join("stat"), none.join("task"), None);
         let mut clients = Clients::on(machine, Monotonic, ThreadClocks).expect("the clients");
@@ -1959,7 +1964,7 @@ mod tests {
     /// ending said once, for the bound on all.
     #[test]
     fn a_client_the_holder_and_past_what_may_wait_at_one_turn_is_ended_once() {
-        let mut display = Display::<()>::new().expect("a display");
+        let mut display = Display::<()>::new(crate::quota::IDS).expect("a display");
         let none = Path::new("/nonexistent/atomos-wayland-test");
         let machine = Machine::at(none.join("stat"), none.join("task"), None);
         let mut clients = Clients::on(machine, Monotonic, ThreadClocks).expect("the clients");
@@ -2029,7 +2034,7 @@ mod tests {
     /// it for good.
     #[test]
     fn a_client_ended_whose_watch_failed_is_kept_and_let_go_of_once_its_peer_closed() {
-        let mut display = Display::<()>::new().expect("a display");
+        let mut display = Display::<()>::new(crate::quota::IDS).expect("a display");
         let none = Path::new("/nonexistent/atomos-wayland-test");
         let machine = Machine::at(none.join("stat"), none.join("task"), None);
         let mut clients = Clients::on(machine, Monotonic, ThreadClocks).expect("the clients");

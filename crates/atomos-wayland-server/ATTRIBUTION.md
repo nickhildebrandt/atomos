@@ -69,7 +69,10 @@ file that follows one of the upstream files says so in its header.
   `wl_connection_demarshal` reads it, and a client's next request is
   judged in libwayland's order (`wire`, `client`).
 - **A client's objects by their ids**, with the id reserved while a
-  request's handler makes or refuses its object (`map`).
+  request's handler makes or refuses its object, and each side holding at
+  most the ids the display is given (`map`, `Display::new`): upstream's
+  map grows to the highest id a client named and never shrinks, so a
+  client naming ever new ids grew the server without end.
 - **A new object is made or refused.** The refusal of a new object
   (`DataInit::refuse`) and the receipt (`Taken`) that makes a handler make
   or refuse each new object, checked by the compiler, are atomos's own.
@@ -206,7 +209,7 @@ followed declares it.
 ## Files
 
 - `wayland-backend:src/core_interfaces.rs` -> `src/core.rs` -- the tables of `wl_display`, `wl_registry` and `wl_callback`, with the error codes and opcodes the server answers by beside them: the server serves these three interfaces itself, rather than a handler
-- `wayland-backend:src/rs/map.rs` -> `src/map/mod.rs` -- a client's objects by their ids, the id reserved while a handler makes or refuses its object, `Object` named `Entry`: no object without its data is ever served, where upstream held one of no data from the request's parse until its handler gave it some, and panicked under its lock where the handler gave none; not-forwarded: waits for the owner
+- `wayland-backend:src/rs/map.rs` -> `src/map/mod.rs` -- a client's objects by their ids, the id reserved while a handler makes or refuses its object, `Object` named `Entry`: no object without its data is ever served, where upstream held one of no data from the request's parse until its handler gave it some, and panicked under its lock where the handler gave none; and each side holding at most the ids the display is given, the next past them refused and its client ended with `wl_display.no_memory`: upstream's map grows to the highest id a client named, bound by nothing short of the server's first id, and never shrinks (archreview-r168-2); not-forwarded: waits for the owner
 - `wayland-backend:src/rs/server_impl/client.rs` -> `src/client/mod.rs` -- a client's next request judged in libwayland's order, the reserved ids, and an event of an opcode or signature its object's interface does not have, or naming an object of another client, refused in place of a panic: a request is judged as libwayland's `wl_client_connection_data` judges it, and nothing panics under the display's lock; not-forwarded: waits for the owner
 - `wayland-backend:src/rs/server_impl/common_poll.rs` -> `src/display/mod.rs` -- the dispatch of one client at a time on the one epoll instance, and the clean-up of its own: a client is dispatched on its own, each handler called with the display's lock let go
 - `wayland-backend:src/rs/server_impl/handle.rs` -> `src/state.rs` -- the display's state behind a lock that no panic poisons, let go before a handler runs, the refusals in place of its panics and the descriptors counted: upstream panicked under its lock, which poisoned it, and every later call panicked in turn, which ended the session; not-forwarded: waits for the owner
