@@ -9,6 +9,7 @@
 use std::path::PathBuf;
 use std::process::ExitCode;
 
+use atomos_dbus::address::{self, Bus};
 use atomos_dbus::connection::{self, Connection};
 use atomos_document_store::service::{self, NAME, PATIENCE, Places, Store};
 use atomos_document_store::view::VALID;
@@ -27,11 +28,13 @@ const PRIMARY_OWNER: u32 = 1;
 /// Why the store ended, or never began.
 #[derive(Debug, thiserror::Error)]
 enum Stopped {
-    /// The session's bus or its runtime directory is not named.
-    #[error(
-        "the session is not named: DBUS_SESSION_BUS_ADDRESS and XDG_RUNTIME_DIR must both be set"
-    )]
-    Unnamed,
+    /// The session's bus is not named ([`address::of`]).
+    #[error("the session's bus is not named")]
+    Unnamed(#[source] address::Unnamed),
+    /// The person's runtime directory is not named: its variable is not
+    /// set.
+    #[error("XDG_RUNTIME_DIR is not set")]
+    RuntimeDirectory,
     /// The store's own namespaces could not be entered.
     #[error("no view can be mounted")]
     Namespaces(#[source] mount::Error),
@@ -72,12 +75,8 @@ fn main() -> ExitCode {
 
 /// The store, served until the bus closes it.
 fn run(journal: &mut dyn atomos_journal::Journal) -> Result<(), Stopped> {
-    let (Some(address), Some(runtime)) = (
-        std::env::var("DBUS_SESSION_BUS_ADDRESS").ok(),
-        std::env::var_os("XDG_RUNTIME_DIR"),
-    ) else {
-        return Err(Stopped::Unnamed);
-    };
+    let address = address::of_the_process(Bus::Session).map_err(Stopped::Unnamed)?;
+    let runtime = std::env::var_os("XDG_RUNTIME_DIR").ok_or(Stopped::RuntimeDirectory)?;
     let places = Places {
         uid: atomos_syscall::process::getuid().as_raw(),
         gid: atomos_syscall::process::getgid().as_raw(),
