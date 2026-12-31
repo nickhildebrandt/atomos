@@ -28,6 +28,7 @@
 
 use std::path::Path;
 
+use atomos_backup_moment::keeping::{ORDERED, ORDERS, RESTORED};
 use atomos_error::said;
 use atomos_pools_model::acts::Told;
 use atomos_pools_model::datasets::{Given, Named};
@@ -131,7 +132,7 @@ fn given_and_loaded(
 }
 
 /// Nothing of the pool `pool`'s restore due: no restore order its image
-/// carries ([`restoring::ORDERS`]), or none the pool -- read anew here, in
+/// carries ([`ORDERS`]), or none the pool -- read anew here, in
 /// the act's own process -- marks begun ([`restoring::REPLACED`]), has moved
 /// one of `datasets` aside for ([`restoring::moved_aside`]) and does not
 /// record carried out on its root ([`restoring::due`]).
@@ -142,7 +143,7 @@ fn given_and_loaded(
 /// restore due, an order's file that says no order or cannot be read, or
 /// the pool's root or its `REPLACED` that cannot be read.
 fn no_restore_due(zfs: &Zfs, pool: &str, datasets: &[Named]) -> Result<(), String> {
-    let carried = restoring::carried(Path::new(restoring::ORDERS), pool).map_err(|why| {
+    let carried = restoring::carried(Path::new(ORDERS), pool).map_err(|why| {
         format!(
             "the image's restore order of the pool {pool} could not be read: nothing of its key \
              is loaded ({})",
@@ -154,13 +155,13 @@ fn no_restore_due(zfs: &Zfs, pool: &str, datasets: &[Named]) -> Result<(), Strin
     };
     let restored = zfs
         .dataset(pool)
-        .and_then(|root| root.user_property(restoring::RESTORED))
+        .and_then(|root| root.user_property(RESTORED))
         .map_err(|why| said(&why))?;
     let replaced = format!("{pool}/{}", restoring::REPLACED);
     let (begun, moved) = if zfs.exists(&replaced).map_err(|why| said(&why))? {
         let begun = zfs
             .dataset(&replaced)
-            .and_then(|replaced| replaced.user_property(restoring::ORDERED))
+            .and_then(|replaced| replaced.user_property(ORDERED))
             .map_err(|why| said(&why))?;
         let mut moved = false;
         let names: Vec<String> = datasets.iter().map(|one| one.name.clone()).collect();

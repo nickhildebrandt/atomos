@@ -2798,6 +2798,7 @@ dependencies = [
 name = "atomos-pools-model"
 version = "0.1.0"
 dependencies = [
+ "atomos-backup-moment",
  "atomos-cryptography",
  "atomos-error",
  "atomos-hardware",
