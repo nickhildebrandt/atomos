@@ -26,10 +26,10 @@ use super::forged::{PROXY_WINDOW, SEQUENCE, handed_until, sent_once};
 /// third.
 pub(super) const SPOKEN_TRIES: u16 = 3;
 
-/// The first byte the flood's client that speaks first sends: a TLS
-/// record's of a handshake, as a client's `ClientHello` begins (RFC 8446,
-/// 5.1).
-const FIRST_BYTE: u8 = 0x16;
+/// The first byte the flood's client that speaks first sends, and each of
+/// its connections writes once made: a TLS record's of a handshake, as a
+/// client's `ClientHello` begins (RFC 8446, 5.1).
+pub(super) const FIRST_BYTE: u8 = 0x16;
 
 /// What became of the flood's client that speaks first, whose handshake's
 /// last ACK was lost ([`spoke`]): handed on to the server, so long after it

@@ -29,6 +29,7 @@ mod arrival;
 mod audits;
 mod beside;
 pub(crate) mod clock;
+mod connecting;
 pub(crate) mod crossing;
 mod dhcp;
 pub(crate) mod forged;
