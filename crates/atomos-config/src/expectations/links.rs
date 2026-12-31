@@ -99,6 +99,31 @@ fn routed(config: &Config, link: &LinkEnd) -> Vec<super::RouteAsked> {
         .collect()
 }
 
+/// How long `links:carries/` waits, on an end its peer dials, for the peer
+/// to have come through the link, in seconds: the other end dials as it
+/// comes up and keeps the way open, and a site's hub may be booted before
+/// or after the sites that dial it -- half of what any claim may take at
+/// most ([`super::ANSWERED_WITHIN`]).
+const DIALLED_WITHIN: u32 = 300;
+
+/// A wait, each second and [`DIALLED_WITHIN`] seconds at most, until the link
+/// `device` has taken a packet from its peer, a handshake's counted as any
+/// (`/sys/class/net/<device>/statistics/rx_packets`), read by the shell itself,
+/// as no product image carries `wg`: the event `links:carries/` needs on an end
+/// its peer dials -- which can only answer what that end sends, as it keeps the
+/// way open (its link end's `keepalive`) -- asked before, it failed, and held
+/// only as the settling asked it again (QA's protection matrix on 1e482aeb1c7,
+/// Hamburg and Munich dialling Berlin). Once taken, a packet stays counted
+/// while the device stands, so a claim asked broken is not held back. A shell
+/// fragment, ending in `; `.
+fn dialled(device: &str) -> String {
+    format!(
+        "waited=0; until read -r taken 2>/dev/null < {} && [ \"$taken\" -gt 0 ]; do \
+         [ $waited -lt {DIALLED_WITHIN} ] || break; sleep 1; waited=$((waited + 1)); done; ",
+        super::quoted(&format!("/sys/class/net/{device}/statistics/rx_packets"))
+    )
+}
+
 /// Every claim of one end of one link.
 fn claimed(config: &Config, link: &LinkEnd) -> Vec<Expectation> {
     let device = link.name.as_str();
@@ -186,11 +211,25 @@ fn claimed(config: &Config, link: &LinkEnd) -> Vec<Expectation> {
             &origin,
             Level::Four,
             // The other end, through the tunnel and back: from this end's
-            // address there to its own.
+            // address there to its own -- on an end the other dials, once
+            // it came through ([`dialled`]); an end that dials asks it
+            // itself.
             Check::CommandSucceeds {
-                argv: ["ping", "-c", "1", "-W", "3", "-I", own, theirs]
-                    .map(str::to_owned)
-                    .to_vec(),
+                argv: if link.peer.endpoint.is_none() {
+                    super::reading::waiting(
+                        DIALLED_WITHIN,
+                        format!(
+                            "{}exec ping -c 1 -W 3 -I {} {}",
+                            dialled(device),
+                            super::quoted(own),
+                            super::quoted(theirs)
+                        ),
+                    )
+                } else {
+                    ["ping", "-c", "1", "-W", "3", "-I", own, theirs]
+                        .map(str::to_owned)
+                        .to_vec()
+                },
             },
             super::dropped_on_the_way_out(&format!("oifname '\"{device}\"'")),
         ),
