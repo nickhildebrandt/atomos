@@ -271,6 +271,7 @@ the memory the claims and tests beside it needed.
 | `exhaustion:log_flood` | Two units writing lines to the journal as fast as a shell writes, without end, at the lowest priority | No bound the attackers are held to: journald's limits spared it no processor, and the base's lines reached it all the same (measurement 0140), so what it kept of each is noted, not held. Both attackers still flooding once the base had written, and twenty lines a base service wrote meanwhile all reached the journal, in at most ten seconds for the two they take | The base's service limited to one line a minute (`LogRateLimitBurst=1`), which loses the rest as a base whose lines journald dropped |
 | `exhaustion:memory_files` | Four units filling `/tmp` and `/dev/shm` until each is full, with words no compressor shrinks at memory's speed (`atomos-testd fill-memory <file>`) | The workload standing at its bound -- `memory.max` met, its swap filled past its throttle, or a process of it killed: what a unit writes to a file in memory is its memory. **Not held:** that the base can still write there. The base shares both with the workload, and a file system in memory is bounded by its own size before any slice's, so where the workload's bound is more than that size the base is refused there; the claim notes whether it was, on every image, until each layer has its own (roadmap M4.89) | The attackers placed in the base, each unit held to a tenth of the memory and none of it swapped |
 | `exhaustion:disk_fill` | Where the machine keeps a pool: a dataset of the attacker's filled with zeroes, uncompressed, until the pool refuses it | The attacker's `dd` ended with less than a MiB of the pool left to its dataset; every dataset whose room the pool keeps -- the journal's (decision 0094) and every other with a reservation -- wherever the kernel has it mounted (`findmnt`: a dataset a unit of atomos's mounts says `mountpoint=legacy`) -- takes twelve files made, written, synced and renamed, half a second apart, every place written at once, one writer in each, each write held 20 s at most (its room is OpenZFS's worst case for one writer on a full pool, decision 0094 amended 2026-12-24); the journal brought first to journald's own most, as journald says it as it starts, by a file in its dataset, and journald rotates once every place took its writes, every journal file it keeps -- the system's and each user's -- archived and made again; the most the pool dirtied in three transaction groups since it was filled is noted, with each group's dirt and what each dataset was written since, the group open when it was filled counted and the pool synced before it is read (OpenZFS counts a group's dirt once it is synced), and a reading below one 4 KiB block, which every group holding a write dirtied, fails as measuring nothing, and one above `schema::journal::DIRTIED`, 35245056 bytes -- twice the worst measured with journald's files of 16 MiB, a tripwire -- fails as a load the journal's room was not proven under; and the journal takes a line | The journal's dataset keeping what journald fills and no room above it (its reservation journald's most), every other left as it is; mended by the unit that keeps them |
+| `exhaustion:out_of_memory` | Not from the workload: the machine's memory taken whole by root's own hog (`atomos-testd take-memory`, words no compressor shrinks at 512 MiB a second), itself out of the killer's reach (`oom_score_adj` -1000) in a scope of its own directly under the root of the machine's groups, so that no slice's bound holds it and only the kernel's out-of-memory killer answers -- speed-r8's shortage, which the hypervisor's balloon made. The claim's own shell stands out of reach as the hog does; it logs nobody in, and turns off the kernel's list of every task at each kill while it runs (`vm.oom_dump_tasks`, given back as it ends), more lines than journald reads of the kernel's log under the shortage -- a kernel line journald missed would fail `hardening:apparmor/nothing_denied`. Beside the hog a decoy of the claim's, holding 64 MiB at -999, the least weight the killer still takes: of everything the killer may take, among the last -- the kernel takes the highest score, a process's size less its weight's share of the machine's memory, below nought where the weight outweighs the size (not floored since Linux 5.9), so the decoy outlives only a process weighed -999, or nearly, that holds less: a service of the protected list with a bound of its own (see [the protected list](#the-protected-list)) | The kernel's killer ended the decoy: it has ended every process that scored above it, each at the machine's ordinary weights, and the hog, which watches the decoy and stops before its next step, never asks for memory once nothing is left, where the kernel would panic. The hog stops too at the end of a main process of the protected list, or after 150 seconds, a failure. Said before the run: every service of the protected list running before the hog has the same `MainPID` and `NRestarts` after it, judged first, so that the claim is red by a service's end and never by a login alone; the killer ended something, the decoy among it by its `SIGKILL` -- else the claim fails, never passes; where the machine runs sshd, its unit is active and a login's key exchange, the host key signed by its agent, is answered within 60 seconds of the hog's end (`ssh-keyscan`: the claim has no person's key); and a person's own login is the attacks' oracle: once the image's attack round is over, `atomos test` asks the prober every `ssh:logs_in/<account>` again, which logs in from the network with the account's key (the step "Log in again from the network by the prober, the machine's attacks made"), a refused login failing the run. What the kernel ended is noted from its lines, and every service that ran before the hog and does not now is started again | logind's main process weighed as any process's (its unit starts it again: `Restart=always`, its sessions kept by PID 1): the kernel takes it before the decoy, and the claim names it |
 
 The flood is written at the lowest priority, `debug`, which journald keeps
 as every other line but does not forward to a console: a test image forwards
@@ -296,6 +297,98 @@ start held up -- reach the console by its unit's stream
 (`StandardOutput=journal+console`), which journald forwards whatever its
 own forwarding; the rest of the round stays in the journal, and the
 console has the journal again from the round's end.
+
+## The protected list
+
+Where the machine as a whole runs out of memory, the kernel's
+out-of-memory killer picks its victim among every process of the machine,
+by its size and its weight (`oom_score_adj` of proc(5)), and knows nothing
+of slices or of what a process is for. speed-r8 took the memory away
+from a pooled server with its hypervisor's balloon: the kernel ended
+sixteen processes, the vault's keyring and the SSH host key's agent
+among them, each at systemd's weight 0; the keyring is never started
+again (Q-499), the agent cannot start without it (Q-128), and `ssh.service`,
+which requires the agent, refused every login for the rest of the boot.
+Decision 0354 names what must never be ended -- PID 1's helpers,
+journald, logind, the network, sshd, the vault, storage, the update, the
+session's compositor -- and its list lands with oomd (item 5); the
+kernel's killer acts before oomd and without it, so the same list is laid
+for the kernel now, by purpose (item 2), as the coordinator ruled
+(speed-r8's D-R8-1 (a), 2026-12-30: "never ended"). Each listed unit's
+processes weigh -1000, out of the killer's reach, which the kernel never
+picks (`OOM_SCORE_ADJ_MIN`); everything else is taken first, and a
+machine where nothing else is left panics and starts again
+(`kernel.panic`), its way in back, rather than running on without it.
+
+**A bound of its own** (the coordinator's ruling of 2026-12-31 on
+oomprotected's review, 1 (c)): a listed unit whose unit bounds its memory
+itself (`MemoryMax=`) weighs -999 instead (`WITHIN_ITS_BOUND`), the least
+the killer still takes. At its own bound, a group whose every process is
+out of reach leaves the killer nothing to end, and the process that asks
+for memory retries its fault without end; at -999 its own bound ends it
+and its unit starts it again, and the machine's killer takes it only once
+everything at an ordinary weight is gone. -1000 stands only where no bound
+is set; a block that bounds a listed unit says -999 in its row
+(`Protected::bounded`), which a test holds to the unit it writes.
+
+The weight is inherited across `fork` and `exec`, so the table says what
+each unit's children get, and why:
+
+| Unit | For (decision 0354) | Weight until now | Weight | Its children |
+| --- | --- | --- | --- | --- |
+| `atomos-keyring.service` | the vault | 0 | -1000 | none: it starts no program |
+| `atomos-ssh-host-key-agent.service` | sshd: the host key every login is answered with | 0 | -999: its unit bounds it at 64 MiB (`MemoryMax=`), which ends it and its unit starts it again | `ssh-agent` starts none for a key held in a file; `ssh-add` and `ssh-keygen` run once at its start (`ExecStartPost=`) and end there, within the unit's 64 MiB |
+| `ssh.service` | sshd | 0; its listener -1000, which sshd sets itself | 0, and `OOMPolicy=continue` | each connection 0: sshd hands every connection the weight it started with, so that a person's shell and everything it runs stay the killer's to take, and the end of one connection's process never stops the listener |
+| `systemd-logind.service` | logind, PID 1's helper | 0 | -1000 | none |
+| `systemd-journald.service` | journald | -250, systemd's | -1000 | none |
+| `dbus.service` | the bus, an addition by purpose: logind, NetworkManager, the keyring and `systemctl` speak over it, and it is not started again (its unit names no `Restart=`) | -900, Debian's | -1000, what it keeps for others bounded by its limits (`/etc/dbus-1/system.d/atomos-limits.conf`, `memory:bus_bounded`): a connection's queue, what is read from it and a message 1 MiB each, twice the most measured for any connection (530 141 bytes, measurement 0171); 96 connections an account, 1.6 times the 61 of a desktop's person; 192 in all, 2.2 times that bus's 86 (0171's addendum). A connection so holds at most 4 MiB of the bus, an account 384 MiB, all 768 MiB, each share ending with its process, which the killer may take; Debian's own limits (127 MiB a queue, 256 connections an account) bound nothing a small machine has | none: every service it starts names a unit of systemd's (`SystemdService=`), which PID 1 starts at that unit's own weight -- but systemd's own name, which PID 1 holds itself, whose file runs `/bin/false` |
+| `NetworkManager.service` | the network, where NetworkManager owns the links (every image that ships, decision 0338) | 0 | -1000 | on a machine that dials, `pppd`: out of reach as well, as the session it holds is the network itself, a process of a few MiB that grows with nothing a person sends |
+| `atomos-network-manager.service` | the network, where the atomos Network Manager owns the links in NetworkManager's place (the preview `atomos test`'s world asks for, decision 0338): the network `survivors` keeps, either way | 0 | -1000, in the unit atomos writes from its description | none of its own: it drives the links over netlink and speaks to `wpa_supplicant` over the bus |
+| `zfs-zed.service` | storage | 0 | -1000 | the scripts it runs for the pools' events, out of reach as well: each runs for one event and ends with it, and storage's response to a failing disk is theirs |
+| `atomos-update-push-<slot>@.service` | the update: the writer of a pushed version into its slot | 0 | -1000 | none: it starts no program |
+
+Left out, each with why:
+
+- **`atomos-update-receive@.service`**, the receiver of a push: it reads
+  what the network sends, a parser of what a stranger may shape, which the
+  machine's killer may take before anything of the list; a push it lost is
+  sent again.
+- **The session's compositor** keeps systemd's 0, below the 200 of a
+  person's apps, by the coordinator's ruling of 2026-12-24: a part of the
+  session that grows without end is still the one killed once it outgrows
+  the apps. Decision 0354 lists it for oomd; the kernel's weight does not
+  follow it, the brief's list changed so (the coordinator's ruling of
+  2026-12-31 on oomprotected's review, 3 (a)).
+- **`systemd-udevd.service`** is at -1000 by systemd's own unit already;
+  **PID 1** the kernel never picks.
+- **Units with no process of their own**: the vault's gate
+  (`atomos-vault-opened`, which stays `active (exited)`) and the early key's
+  unit, which ends once it has handed the key on.
+- **The clock's steerer**: its end leaves the clock unsteered, nothing of
+  the way in; it comes back by itself once 03-steerrestart lands (decision
+  0207 as that block amends it).
+
+The list is one table, `atomos_config::memory::protected`: the units atomos
+writes take their weight from it into their description
+(`ProgramManifest::oom_score_adjust`), the memory module lays it over the
+units a package ships in a drop-in of its own read after every other
+(`95-atomos-out-of-memory.conf`), and the claims below read the running
+machine for each of its rows. A project's own service is never on it: a
+project's addition, which decision 0354 allows, is told here when a field
+for it exists.
+
+Held on every image by the claims `memory:protected/<unit>` -- the unit's
+`OOMScoreAdjust`, and the weight of every process in its group, its main
+process's among them -- `ssh:connection_weighed`, the weight of a
+connection's process at sshd beside its listener's -1000, and
+`ssh:outlives_a_killed_connection` (`OOMPolicy=continue`),
+`memory:bus_bounded`, the bus keeping `nobody`, sent eight queues' worth
+it never reads, at most two and answering another connection of its
+meanwhile, and admitting no more than 96 of its connections,
+`memory:protected_child/zfs-zed.service`, a script zed runs for a pool's
+event weighing -1000, each with its breaker; and by the catalogue's attack `exhaustion:out_of_memory`, which
+runs the machine out of memory whole and reads that the killer ended
+what scored above its decoy and nothing of the list.
 
 ## Next
 

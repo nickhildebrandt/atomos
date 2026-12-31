@@ -31,13 +31,13 @@ use super::record::Listening;
 use super::report::Given;
 use super::running::lines_of;
 use super::telling::{
-    Asking, Counting, answer_told, answered_by_the_machines, answers_of, asked_once, last_said,
-    operators_step,
+    Asking, Counting, answer_told, answered_by_the_machines, answers_of, asked_once, asking_steps,
+    last_said, logins_again,
 };
 use super::{
-    ANSWERING, ASKED_INSIDE, ASKED_OUTSIDE, Beside, Besides, Boot, Carried, Ends, FLOODS,
-    MACHINE_STARTED, Neighbour, PROBER_MEMORY, PROBER_PROCESSORS, PROBER_STARTED, PROBING,
-    STANDING, Shadow, Wiring, disturbing, measuring, plan, pulling, qemu, report, steps, switch,
+    ANSWERING, ASKED_INSIDE, ASKED_OUTSIDE, Beside, Besides, Boot, Carried, Ends, MACHINE_STARTED,
+    Neighbour, PROBER_MEMORY, PROBER_PROCESSORS, PROBER_STARTED, PROBING, STANDING, Shadow, Wiring,
+    disturbing, measuring, plan, pulling, qemu, report, steps, switch,
 };
 
 /// The machine `name` of the project, which `carried` describes, as its
@@ -1289,11 +1289,8 @@ pub(super) fn asked_by_both(
     let starting = route.add_timed(format!("Start {display}"), MACHINE_STARTED);
     let answering = route.add_timed(FROM_INSIDE, ASKED_INSIDE);
     let probing = prober.map(|_| route.add_timed(FROM_EVERY_NETWORK, ASKED_OUTSIDE));
-    let testing = operators_step(&route, carried, prober);
     let floods = super::flooding::flooded(&carried.claims);
-    let flooding = prober
-        .filter(|_| !floods.is_empty())
-        .map(|_| route.add_timed("Count its connection table around each flood", FLOODS));
+    let (testing, anew, flooding) = asking_steps(&route, carried, prober, &floods);
     let measuring = measuring::step(&route, measured);
     route.plan();
     let counting = Counting::said(output, answered_by_the_machines(carried, left));
@@ -1344,6 +1341,9 @@ pub(super) fn asked_by_both(
         }
         _ => prober_said,
     };
+    // The image's attack round is over with its answers: the prober logs in
+    // again, a login the attacks' oracle (decision 0354).
+    let prober_said = logins_again(&route, (anew, prober_running.as_mut()), output, prober_said)?;
     let prober_said = match (flooding, prober_running.as_mut()) {
         (Some(step), Some(prober)) => {
             let counted = route.run(step, || {

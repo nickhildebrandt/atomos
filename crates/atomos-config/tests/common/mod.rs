@@ -15,6 +15,7 @@ pub(crate) mod fields;
 pub(crate) mod projects;
 pub(crate) mod refusals;
 pub(crate) mod variables;
+pub(crate) mod weighed;
 pub(crate) mod words;
 
 use std::path::{Path, PathBuf};

@@ -11,12 +11,13 @@ use atomos_config::expectations::{
     MEMORY_COMMAND_LINE, Origin, derive,
 };
 use atomos_config::machine::{NETWORK_MANAGER_UNIT, Subsystem};
-use atomos_config::memory::{Shares, survivors};
+use atomos_config::memory::{Described, Shares, listed, protected, survivors, weight_of};
 use atomos_config::seat::SeatSession;
 use proptest::prelude::*;
 
 use common::claims::{claim, claims};
-use common::projects::alone;
+use common::projects::{alone, on};
+use common::weighed::{Unit, decided};
 
 /// The person of a desktop session, and the session.
 const DESKTOP: &str = "users:\n  - name: ada\n    service: false\n    shell: /bin/bash\ndesktop:\n  \
@@ -669,6 +670,316 @@ fn the_word_every_image_boots_with_is_the_mode_its_claim_reads_and_its_mend_writ
     assert_eq!(*mends, format!("echo {mode} > {HUGE_PAGES_SETTING}"));
 }
 
+/// A project of one network.
+const LAN: &str = "domain: home.arpa\nnetworks:\n  - name: lan\n    vlan: 10\n    range: \
+                   192.168.10.0/24\n";
+
+/// A machine that runs every service the protected list has a row for: its
+/// vault opened at boot, SSH, the network, a pool -- and, once
+/// [`everything`] has it pushed to, the update's writer.
+const EVERYTHING: &str = "users:\n  - name: ada\n    service: false\nvault:\n  unlock: \
+                          passphrase\nnetworks:\n  - network: lan\n    role: provider\nssh:\n  \
+                          reachable_from: [lan]\n  users:\n    - user: ada\n      keys:\n        \
+                          - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse ada@ws\n\
+                          pools:\n  - name: data\n    disks: 1\n    datasets:\n      - name: \
+                          srv\n        path: /srv\n";
+
+/// [`EVERYTHING`], pushed to from its network as a project's administrator
+/// publishes its versions.
+fn everything() -> atomos_config::schema::Config {
+    let mut config = on(LAN, EVERYTHING)
+        .unwrap_or_else(|error| panic!("accepted:\n{}", atomos_error::said(&error)));
+    config.published = Some(atomos_config::schema::update::Published {
+        project: "office".to_owned(),
+        at: atomos_config::error::Location { line: 1, column: 1 },
+        administrators: Vec::new(),
+        brake: atomos_brake::limits::Limits::default(),
+        entries: atomos_brake::kept::Kept::default(),
+    });
+    config.updates =
+        atomos_config::project::image("gw.atomos.yaml", "updates: { reachable_from: [lan] }\n")
+            .expect("it reads")
+            .updates;
+    assert!(config.receives_pushes());
+    config
+}
+
+/// The units of the protected list on `config`, in its order.
+fn units(config: &atomos_config::schema::Config) -> Vec<String> {
+    protected(config)
+        .into_iter()
+        .map(|protected| protected.unit)
+        .collect()
+}
+
+/// Verifies: speed-r8's D-R8-1 (a); decision 0354, item 2. Technique:
+/// equivalence classes of the machine -- one that runs none of what a
+/// configuration brings, one that runs all of it. Oracle: the protected
+/// list of `docs/boot/exhaustion-attacks.md`, written out here.
+#[test]
+fn the_protected_list_holds_by_purpose_what_the_machine_runs() {
+    // Every machine: logind, the journal, the bus -- each described by its
+    // package, weighed by a drop-in.
+    let bare = protected(&alone("").expect("an empty file is a machine"));
+    assert_eq!(
+        bare.iter().map(|row| row.unit.as_str()).collect::<Vec<_>>(),
+        [
+            "systemd-logind.service",
+            "systemd-journald.service",
+            "dbus.service"
+        ]
+    );
+    assert!(
+        bare.iter()
+            .all(|row| row.described == Described::ByItsPackage),
+        "{bare:?}"
+    );
+    // A machine of everything: the vault, sshd's host key, the network,
+    // storage and the update's writer besides, each slot's.
+    assert_eq!(
+        units(&everything()),
+        [
+            "atomos-keyring.service",
+            "atomos-ssh-host-key-agent.service",
+            "systemd-logind.service",
+            "systemd-journald.service",
+            "dbus.service",
+            "NetworkManager.service",
+            "zfs-zed.service",
+            "atomos-update-push-a@.service",
+            "atomos-update-push-b@.service",
+        ]
+    );
+    // The same machine not pushed to has no writer.
+    let unpushed = units(&on(LAN, EVERYTHING).expect("accepted"));
+    assert_eq!(unpushed.len(), 7, "{unpushed:?}");
+    assert!(
+        !unpushed.iter().any(|unit| unit.contains('@')),
+        "{unpushed:?}"
+    );
+    // Its links owned by the atomos Network Manager (decision 0338): the
+    // network's row is that service's, whose unit atomos writes, in
+    // NetworkManager's place -- the network `survivors` keeps.
+    let mut previewed = everything();
+    previewed.subsystem = Subsystem::AtomosNetworkManager;
+    let rows = protected(&previewed);
+    let network: Vec<_> = rows
+        .iter()
+        .filter(|row| row.what == "The network")
+        .collect();
+    assert_eq!(network.len(), 1, "{rows:?}");
+    assert_eq!(network[0].unit, NETWORK_MANAGER_UNIT);
+    assert_eq!(network[0].described, Described::ByAtomos);
+    assert_eq!(weight_of(NETWORK_MANAGER_UNIT), Some(-1000));
+    for subsystem in [Subsystem::NetworkManager, Subsystem::AtomosNetworkManager] {
+        let mut machine = everything();
+        machine.subsystem = subsystem;
+        let kept: Vec<&str> = survivors(subsystem)
+            .iter()
+            .map(|survivor| survivor.unit)
+            .collect();
+        let listed: Vec<String> = units(&machine);
+        let network = subsystem.unit();
+        assert!(kept.contains(&network), "{subsystem:?}");
+        assert!(
+            listed.iter().any(|unit| unit == network),
+            "{subsystem:?}: {listed:?}"
+        );
+    }
+}
+
+/// Verifies: decision 0354, item 2; the coordinator's ruling of 2026-12-31
+/// on a bound of its own. Technique: decision table over the units the
+/// list names -- bounded by their unit or not -- and those it leaves out by
+/// reason. Oracle: the table's weights and its "left out" rows.
+#[test]
+fn only_a_listed_unit_is_weighed_out_of_the_killer_s_reach() {
+    for row in protected(&everything()) {
+        // The host key's agent, bounded at 64 MiB by its unit, at -999 so
+        // that its bound still ends it; every other row out of reach.
+        let weight = if row.unit == "atomos-ssh-host-key-agent.service" {
+            -999
+        } else {
+            -1000
+        };
+        assert_eq!(weight_of(&row.unit), Some(weight), "{row:?}");
+        assert_eq!(row.bounded, weight == -999, "{row:?}");
+        assert_eq!(listed(&row.unit), Some(row.clone()));
+        assert_eq!(row.template(), row.unit.contains('@'), "{row:?}");
+        assert_eq!(
+            row.described == Described::ByAtomos,
+            row.unit.starts_with("atomos-"),
+            "{row:?}"
+        );
+    }
+    // sshd keeps its connections at any process's weight; the receiver
+    // parses what the network sends; a unit without a process has nothing
+    // to weigh; udevd and PID 1 are out of reach by their package already.
+    for left_out in [
+        "ssh.service",
+        "atomos-update-receive@.service",
+        "atomos-vault-opened.service",
+        "systemd-udevd.service",
+        "init.scope",
+    ] {
+        assert_eq!(weight_of(left_out), None, "{left_out}");
+        assert_eq!(listed(left_out), None, "{left_out}");
+    }
+}
+
+/// Verifies: speed-r8's D-R8-1 (a). Technique: the one table both the
+/// modules and the claims read, walked whole. Oracle: every row a machine
+/// runs is claimed, and nothing else is claimed protected.
+#[test]
+fn every_protected_unit_is_claimed_out_of_the_killer_s_reach() {
+    for config in [alone("").expect("a machine"), everything()] {
+        let asked = derive(&config);
+        let claimed: Vec<&str> = asked
+            .iter()
+            .filter_map(|claim| claim.id.strip_prefix("memory:protected/"))
+            .collect();
+        assert_eq!(claimed, units(&config));
+        for unit in &claimed {
+            let protected = claim(&asked, &format!("memory:protected/{unit}"));
+            assert_eq!(protected.level, Level::Three, "{unit}");
+            // A running unit's main process weighed as any process's; a
+            // template's weight said as any unit's.
+            let Breaker::Commands { breaks, .. } = &protected.breaker else {
+                panic!("{unit}: {:?}", protected.breaker);
+            };
+            let broken = if unit.contains('@') {
+                "OOMScoreAdjust=0\n"
+            } else {
+                "echo 0 > /proc/$(systemctl show -P MainPID "
+            };
+            assert!(breaks.contains(broken), "{unit}: {breaks}");
+        }
+    }
+}
+
+/// What the claim that `unit` is protected decides on a machine of
+/// `everything`, where systemd says its weight is `said` and its processes
+/// are `processes`, `laid` the files besides.
+fn protected_holds(
+    unit: &str,
+    said: &str,
+    processes: &[(u32, i16)],
+    laid: &[(&str, &str)],
+) -> (bool, String) {
+    let asked = derive(&everything());
+    let asked_of = unit.replacen("@.service", "@claim.service", 1);
+    decided(
+        &claim(&asked, &format!("memory:protected/{unit}")).check,
+        &[Unit {
+            name: &asked_of,
+            said: &[("OOMScoreAdjust", said)],
+            processes,
+        }],
+        laid,
+    )
+}
+
+/// Verifies: speed-r8's D-R8-1 (a). Technique: decision table over what
+/// systemd says, whether the main process runs and what each process
+/// weighs. Oracle: every process of the unit weighs -1000, its main one
+/// among them, and the unit says so.
+#[test]
+fn a_protected_unit_holds_where_its_unit_and_each_of_its_processes_weigh_minus_1000() {
+    let logind = "systemd-logind.service";
+    let (held, said) = protected_holds(logind, "-1000", &[(310, -1000)], &[]);
+    assert!(held, "{said}");
+    assert!(
+        said.contains("its 1 processes weigh -1000, its main process 310"),
+        "{said}"
+    );
+    // Its breaker: the main process weighed as any process's.
+    let (held, said) = protected_holds(logind, "-1000", &[(310, 0)], &[]);
+    assert!(
+        !held && said.contains("process 310 (stand-in) of systemd-logind.service weighs 0"),
+        "{said}"
+    );
+    // A child that does not inherit -- a helper started at another weight.
+    let (held, said) = protected_holds(logind, "-1000", &[(310, -1000), (311, 500)], &[]);
+    assert!(!held && said.contains("process 311"), "{said}");
+    // The unit saying another weight, or not running.
+    let (held, said) = protected_holds(logind, "0", &[(310, -1000)], &[]);
+    assert!(
+        !held && said.contains("says OOMScoreAdjust=0, not -1000"),
+        "{said}"
+    );
+    let (held, said) = protected_holds(logind, "-1000", &[], &[]);
+    assert!(!held && said.contains("has no main process"), "{said}");
+    // The host key's agent, bounded by its unit, is held to -999: at
+    // -1000 its own bound would have nothing to end.
+    let agent = "atomos-ssh-host-key-agent.service";
+    let (held, said) = protected_holds(agent, "-999", &[(320, -999)], &[]);
+    assert!(held, "{said}");
+    let (held, said) = protected_holds(agent, "-1000", &[(320, -1000)], &[]);
+    assert!(
+        !held && said.contains("says OOMScoreAdjust=-1000, not -999"),
+        "{said}"
+    );
+}
+
+/// Verifies: decision 0354, item 2 (the bus, an addition by purpose).
+/// Technique: equivalence classes of the bus's services. Oracle: a
+/// service the bus would start itself, out of reach with it, fails.
+#[test]
+fn the_bus_holds_only_where_every_service_of_it_is_started_by_systemd() {
+    let bus = "dbus.service";
+    let service = "/usr/share/dbus-1/system-services/org.example.Thing.service";
+    let (held, said) = protected_holds(
+        bus,
+        "-1000",
+        &[(400, -1000)],
+        &[(
+            service,
+            "[D-BUS Service]\nName=org.example.Thing\nExec=/usr/bin/thing\nSystemdService=thing.service\n",
+        )],
+    );
+    assert!(held, "{said}");
+    let (held, said) = protected_holds(
+        bus,
+        "-1000",
+        &[(400, -1000)],
+        &[(
+            service,
+            "[D-BUS Service]\nName=org.example.Thing\nExec=/usr/bin/thing\n",
+        )],
+    );
+    assert!(
+        !held && said.contains("names no unit of systemd's"),
+        "{said}"
+    );
+    // But systemd's own name, which PID 1 holds and whose file runs
+    // /bin/false where the bus is asked to start it (Debian's systemd).
+    let (held, said) = protected_holds(
+        bus,
+        "-1000",
+        &[(400, -1000)],
+        &[(
+            "/usr/share/dbus-1/system-services/org.freedesktop.systemd1.service",
+            "[D-BUS Service]\nName=org.freedesktop.systemd1\nExec=/bin/false\nUser=root\n",
+        )],
+    );
+    assert!(held, "{said}");
+}
+
+/// Verifies: decision 0354, item 2 (the update's writer). Technique:
+/// equivalence classes of what the template's instance says. Oracle: the
+/// instance systemd makes of the template weighs -1000.
+#[test]
+fn the_writer_is_asked_of_an_instance_systemd_makes_of_its_template() {
+    let writer = "atomos-update-push-a@.service";
+    let (held, said) = protected_holds(writer, "-1000", &[], &[]);
+    assert!(held, "{said}");
+    let (held, said) = protected_holds(writer, "0", &[], &[]);
+    assert!(
+        !held && said.contains("atomos-update-push-a@claim.service says OOMScoreAdjust=0"),
+        "{said}"
+    );
+}
+
 proptest! {
     #![proptest_config(atomos_testkit::properties::configuration())]
     /// On a machine of any size, as systemd and the kernel round each share
@@ -713,4 +1024,138 @@ proptest! {
             );
         }
     }
+}
+
+/// What the bus's claim decides where its hoarder, run as `nobody`, says
+/// `hoarded` and ends with `status`: held, and what it printed.
+fn bus_bounded_holds(hoarded: &str, status: u8) -> (bool, String) {
+    let claims = derive(&everything());
+    let check = &claim(&claims, "memory:bus_bounded").check;
+    let status = status.to_string();
+    decided(
+        check,
+        &[],
+        &[("/hoarded", hoarded), ("/hoarded-status", &status)],
+    )
+}
+
+/// Verifies: decision 0354, amended 2026-12-30 (the bus's limits).
+/// Technique: decision table and boundary values -- what the bus kept of
+/// eight queues' worth (none, one, two queues, a message more, all of it),
+/// the connections it admitted (the limit, one more) and the hoarder
+/// failing. Oracle: the bus keeps a connection that reads nothing at most
+/// two queues, serves others meanwhile, and admits 96 connections of an
+/// account; its breaker sets the limits aside.
+#[test]
+fn the_bus_holds_where_it_keeps_a_hoarder_two_queues_and_admits_96_connections() {
+    let hoarded = |received: u32, admitted: u32| {
+        format!("received {received} of 8388608\nadmitted {admitted} of 96\n")
+    };
+    for (received, admitted, holds) in [
+        (1_179_648, 96, true),
+        (2_097_152, 3, true),
+        (65_536, 96, true),
+        (0, 96, false),
+        (2_162_688, 96, false),
+        (8_388_608, 96, false),
+        (1_179_648, 97, false),
+    ] {
+        let (held, said) = bus_bounded_holds(&hoarded(received, admitted), 0);
+        assert_eq!(held, holds, "{received} {admitted}: {said}");
+    }
+    let (held, said) = bus_bounded_holds(&hoarded(8_388_608, 96), 0);
+    assert!(
+        !held && said.contains("the bus kept 8388608 bytes of 8388608 for a connection that read none: more than 2097152"),
+        "{said}"
+    );
+    let (held, said) = bus_bounded_holds(&hoarded(1_179_648, 97), 0);
+    assert!(
+        !held && said.contains("the bus admitted 97 connections of one account: more than 96"),
+        "{said}"
+    );
+    // The hoarder failed: the bus served no other connection, or could
+    // not be reached.
+    let (held, said) = bus_bounded_holds("", 1);
+    assert!(!held, "{said}");
+    let claims = derive(&everything());
+    let bus = claim(&claims, "memory:bus_bounded");
+    assert_eq!(bus.level, Level::Three);
+    let Breaker::Commands { breaks, mends } = &bus.breaker else {
+        panic!("{:?}", bus.breaker);
+    };
+    assert_eq!(
+        breaks,
+        "mv /etc/dbus-1/system.d/atomos-limits.conf /run/atomos-limits.conf && systemctl reload dbus.service"
+    );
+    assert_eq!(
+        mends,
+        "mv /run/atomos-limits.conf /etc/dbus-1/system.d/atomos-limits.conf && systemctl reload dbus.service"
+    );
+    assert!(
+        script(&claims, "memory:bus_bounded")
+            .contains("setpriv --reuid=65534 --regid=65534 --clear-groups /"),
+        "{}",
+        script(&claims, "memory:bus_bounded")
+    );
+}
+
+/// Verifies: decision 0354, amended 2026-12-30 (a listed unit's children;
+/// oomprotected's review, item 6). Technique: equivalence classes of what
+/// zed's child weighs -- -1000, 0, and no child run. Oracle: the table's
+/// "Its children" of `zfs-zed.service`: the scripts it runs for the pools'
+/// events, out of reach as well; broken by zed's main process weighed 0.
+#[test]
+fn a_script_zed_runs_for_a_pool_s_event_is_out_of_the_killer_s_reach_too() {
+    let claims = derive(&everything());
+    let zed = claim(&claims, "memory:protected_child/zfs-zed.service");
+    assert_eq!(zed.level, Level::Three);
+    let Breaker::Commands { breaks, mends } = &zed.breaker else {
+        panic!("{:?}", zed.breaker);
+    };
+    assert_eq!(
+        breaks,
+        "echo 0 > /proc/$(systemctl show -P MainPID zfs-zed.service)/oom_score_adj"
+    );
+    assert_eq!(
+        mends,
+        "echo -1000 > /proc/$(systemctl show -P MainPID zfs-zed.service)/oom_score_adj"
+    );
+    // zed's main process, a program of the test's own that a `SIGHUP`
+    // ends where zed reads its zedlets again.
+    let zed_running = |weighs: &[(&str, &str)]| {
+        let started = atomos_testkit::run::Kept::started("sleep", ["600"]).expect("sleep starts");
+        let processes = [(started.id(), -1000)];
+        let units = [Unit {
+            name: "zfs-zed.service",
+            said: &[],
+            processes: &processes,
+        }];
+        decided(&zed.check, &units, weighs)
+    };
+    let (held, said) = zed_running(&[("/zedlet-weighs", "-1000\n")]);
+    assert!(
+        held && said.contains("a zedlet zed ran for an event of data weighed -1000"),
+        "{said}"
+    );
+    let (held, said) = zed_running(&[("/zedlet-weighs", "0\n")]);
+    assert!(
+        !held && said.contains("a zedlet zed ran for an event of data weighed '0', not -1000"),
+        "{said}"
+    );
+    let (held, said) = zed_running(&[]);
+    assert!(!held && said.contains("weighed '', not -1000"), "{said}");
+    // zed not running: no zedlet is laid.
+    let (held, said) = decided(&zed.check, &[], &[("/zedlet-weighs", "-1000\n")]);
+    assert!(
+        !held && said.contains("zfs-zed.service has no main process to lay a zedlet for"),
+        "{said}"
+    );
+    // A machine without a pool runs no zed, and has no such claim.
+    let without = derive(&alone(DESKTOP).expect("it parses"));
+    assert!(
+        !without
+            .iter()
+            .any(|claim| claim.id.starts_with("memory:protected_child/")),
+        "{without:?}"
+    );
 }

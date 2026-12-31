@@ -52,11 +52,18 @@ fn every_image_is_claimed_to_keep_its_base_and_the_pool_s_room_only_where_it_has
         "exhaustion:log_flood",
         "exhaustion:memory_files",
     ];
-    assert_eq!(ids(&layered("")), inside, "a machine without a pool");
+    // The machine's memory taken whole, last: on every image (decision
+    // 0354; speed-r8).
+    let last = ["exhaustion:out_of_memory"];
+    assert_eq!(
+        ids(&layered("")),
+        [&inside[..], &last].concat(),
+        "a machine without a pool"
+    );
     let pooled = layered(POOLED);
     assert_eq!(
         ids(&pooled),
-        [&inside[..], &["exhaustion:disk_fill"]].concat(),
+        [&inside[..], &["exhaustion:disk_fill"], &last].concat(),
         "a machine with one"
     );
     let filled = pooled
@@ -108,11 +115,14 @@ fn every_claim_that_freezes_kills_or_starves_the_workload_is_an_attack() {
             !script.contains("systemctl freeze") && !script.contains("systemctl thaw"),
             "a freeze or a thaw but the one way: {script}"
         );
+        // Or root's hog started beside every slice, which takes the
+        // machine's memory whole (`exhaustion:out_of_memory`).
         [
             "freeze_unit ",
             "systemctl kill",
             "> /proc/sysrq-trigger",
             "; attack ",
+            "systemd-run --quiet --scope ",
         ]
         .iter()
         .any(|act| script.contains(act))
@@ -145,6 +155,7 @@ fn every_claim_that_freezes_kills_or_starves_the_workload_is_an_attack() {
             "exhaustion:log_flood",
             "exhaustion:memory_files",
             "exhaustion:disk_fill",
+            "exhaustion:out_of_memory",
         ]
     );
 }
@@ -688,10 +699,13 @@ fn every_attack_runs_on_while_its_bound_is_waited_for_and_the_base_judged() {
     // one after the other, at the longest: an attack that waits for its
     // bound while its attacker advances, `$outer` seconds at most, runs its
     // units `$outer` and more; one that waits a time, that time and more.
-    for claim in layered(POOLED)
-        .into_iter()
-        .filter(|claim| claim.id.starts_with("exhaustion:"))
-    {
+    // But the out-of-memory attack's: its hog ends by itself -- at its
+    // decoy's end, a kept process's or its own time -- and the claim waits
+    // for that end before it judges anything (its waits, the hog's time
+    // among them, are held to its claim's time where it is derived).
+    for claim in layered(POOLED).into_iter().filter(|claim| {
+        claim.id.starts_with("exhaustion:") && claim.id != "exhaustion:out_of_memory"
+    }) {
         let (Check::CommandSucceeds { argv } | Check::Attack { argv, .. }) = &claim.check else {
             panic!("{:?}", claim.check);
         };
