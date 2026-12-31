@@ -152,8 +152,9 @@ fn seen(unit: &str, record: &Path, asking: &Asking<'_>) -> Answer {
 /// The machine `inventory` says, whose signs of a hypervisor are `signs`,
 /// judged by the hardware's rules as the image that runs and takes the
 /// processors' microcode: a virtual machine fails where it holds a finding
-/// or its flaws are not its host's -- what only a host can have -- and is
-/// named a virtual one by its signs; a machine of its own is named so,
+/// or a fact only a host can have is not its host's -- its flaws, whether
+/// its memory is encrypted, the kernel's use of AMD's SME -- and is named a
+/// virtual one by its signs; a machine of its own is named so,
 /// with what was found, which is its acknowledgement's to answer, not
 /// this claim's.
 fn judged(
@@ -162,7 +163,10 @@ fn judged(
 ) -> Answer {
     use atomos_hardware::fitness::{self, Configuration, Image, Running};
     let image = Image {
-        configuration: Configuration { microcode: true },
+        configuration: Configuration {
+            microcode: true,
+            ..Configuration::default()
+        },
         running: Running::TheImage,
     };
     let (findings, not_judged) = fitness::judged_by(fitness::RULES, &image, inventory);
@@ -183,12 +187,25 @@ fn judged(
         ));
     }
     let named: Vec<String> = signs.iter().map(ToString::to_string).collect();
-    if !found.is_empty() || !matches!(inventory.flaws, atomos_hardware::fact::Reading::Host) {
+    let hosts = [
+        ("its processor's flaws", inventory.flaws.word()),
+        (
+            "its memory's encryption",
+            inventory.memory_encryption.word(),
+        ),
+        ("its kernel's use of SME", inventory.kernel_sme.word()),
+    ];
+    let own: Vec<String> = hosts
+        .iter()
+        .filter(|(_, word)| *word != "host")
+        .map(|(fact, word)| format!("{fact} read `{word}`"))
+        .collect();
+    if !found.is_empty() || !own.is_empty() {
         return Answer::Failed(format!(
-            "judged a virtual machine ({}) by what only its host can have: its processor's flaws \
-             read `{}` where they are `host`, and found {}",
+            "judged a virtual machine ({}) by what only its host can have: {} where each is \
+             `host`, and found {}",
             named.join(", "),
-            inventory.flaws.word(),
+            or_nothing(&own),
             listed(&found)
         ));
     }
@@ -301,21 +318,40 @@ mod tests {
     }
 
     /// A machine whose flaws are said by `flaws`, as its record writes them,
-    /// read back as the reader reads a record.
+    /// its memory's facts the host's, read back as the reader reads a
+    /// record.
     fn of_flaws(flaws: &str) -> atomos_hardware::inventory::Inventory {
+        of_facts(flaws, "host", "host")
+    }
+
+    /// A machine of nothing whose flaws, memory's encryption and kernel's
+    /// use of SME read `flaws`, `memory` and `sme`, as a record writes each.
+    fn of_facts(flaws: &str, memory: &str, sme: &str) -> atomos_hardware::inventory::Inventory {
         let nothing = atomos_hardware::inventory::Inventory::default().lines();
-        let record = nothing.replace("flaws not-reported:not\\x20read", &format!("flaws {flaws}"));
-        assert_ne!(record, nothing);
+        let record = nothing
+            .replace("flaws not-reported:not\\x20read", &format!("flaws {flaws}"))
+            .replace(
+                "memory-encryption known none",
+                &format!("memory-encryption {memory}"),
+            )
+            .replace("kernel-sme known not-offered", &format!("kernel-sme {sme}"));
+        assert!(record.contains(&format!(
+            "flaws {flaws}\nmemory-encryption {memory}\nkernel-sme {sme}\n"
+        )));
         atomos_hardware::inventory::read(&record).expect("a record")
     }
 
-    /// Requirement: D-20261224-0220 (no false alarm, by construction) and
-    /// the review of 2026-12-25 -- a virtual machine's judgement names it
-    /// a virtual one and holds no finding only a host can have. Technique:
-    /// decision table over the signs (none, one) and the flaws (the host's,
-    /// known unmitigated, not reported). Oracle: the hardware's rule table
-    /// ([`atomos_hardware::fitness::PROCESSOR_VULNERABLE`]) and the kernel's
-    /// lines as a machine of its own writes them.
+    /// Verifies: D-20261224-0220, M4.202. Technique: decision-table. Oracle: specification.
+    ///
+    /// No false alarm, by construction (the review of 2026-12-25): a virtual
+    /// machine's judgement names it a virtual one and holds no finding only
+    /// a host can have -- its flaws, whether its memory is encrypted, the
+    /// kernel's use of SME. Inputs: the signs (none, two) and each such
+    /// fact the host's or read as the machine's own. Decided by: the
+    /// hardware's rule table ([`atomos_hardware::fitness::RULES`]) and the
+    /// kernel's lines as a machine of its own writes them. The breakers: a
+    /// reader blind to the signs, which reads the guest's flaws, or its
+    /// memory's encryption (KVM hides SME's bit: `none`), as its own.
     #[test]
     fn a_virtual_machine_is_named_so_and_holds_no_finding_only_its_host_can_have() {
         use atomos_hardware::hypervisor::Sign;
@@ -326,7 +362,9 @@ mod tests {
                 "judged a virtual machine (the processor's hypervisor bit, the firmware's \
                  sys_vendor): found nothing; not judged the processor's flaws, for \
                  processor-vulnerable: a virtual machine: its host has it, and lets the guest \
-                 see it only in part"
+                 see it only in part; whether the processor encrypts memory, for \
+                 memory-readable-after-reset: a virtual machine: its host has it, and lets the \
+                 guest see it only in part"
                     .to_owned()
             )
         );
@@ -338,8 +376,8 @@ mod tests {
         };
         assert!(
             why.contains(
-                "read `known` where they are `host`, and found the kernel says the \
-                          processor is affected"
+                "its processor's flaws read `known` where each is `host`, and found the kernel \
+                 says the processor is affected"
             ),
             "{why}"
         );
@@ -348,13 +386,44 @@ mod tests {
             panic!("held");
         };
         assert!(
-            why.ends_with("read `not-reported` where they are `host`, and found nothing"),
+            why.ends_with(
+                "its processor's flaws read `not-reported` where each is `host`, and found nothing"
+            ),
             "{why}"
+        );
+        // The breaker of memory encryption: a guest of KVM read as its own
+        // says no way offered -- known, raising nothing, yet only its
+        // host's to say.
+        let encryption_its_own = of_facts("host", "known none", "known not-offered");
+        assert_eq!(
+            super::judged(&virtual_machine, &encryption_its_own),
+            Answer::Failed(
+                "judged a virtual machine (the processor's hypervisor bit, the firmware's \
+                 sys_vendor) by what only its host can have: its memory's encryption read \
+                 `known`, its kernel's use of SME read `known` where each is `host`, and found \
+                 nothing"
+                    .to_owned()
+            )
+        );
+        assert_eq!(
+            super::judged(
+                &virtual_machine,
+                &of_facts("host", "host", "known not-offered"),
+            ),
+            Answer::Failed(
+                "judged a virtual machine (the processor's hypervisor bit, the firmware's \
+                 sys_vendor) by what only its host can have: its kernel's use of SME read \
+                 `known` where each is `host`, and found nothing"
+                    .to_owned()
+            )
         );
         // A machine of its own: named so, and what was found said, never
         // failed -- a finding is its acknowledgement's to answer.
         assert_eq!(
-            super::judged(&[], &of_flaws("known mds:Vulnerable")),
+            super::judged(
+                &[],
+                &of_facts("known mds:Vulnerable", "known none", "known not-offered")
+            ),
             Answer::Measured(
                 "judged a machine of its own: found the kernel says the processor is affected, \
                  and no mitigation in effect, by mds (Vulnerable); not judged nothing"
