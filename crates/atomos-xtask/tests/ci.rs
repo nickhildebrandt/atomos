@@ -196,7 +196,7 @@ struct Fixture {
 /// features, derived where a tree is put together, and the files of the
 /// browser's seam protocol generated from its schema.
 const GENERATED: &str = "# kind: data\n\
-     # columns:\tpath\tgenerator\tinputs\t[part:]\t[unmarked:]\t[held:]\t[derived:]\twhy\n\
+     # columns:\tpath\tgenerator\tinputs\t[source:]\t[part:]\t[unmarked:]\t[held:]\t[derived:]\twhy\n\
      Cargo.lock\tcargo update\tCargo.toml\theld: cargo --locked\tthe lock\n\
      fuzz/Cargo.lock\tcargo update --manifest-path fuzz/Cargo.toml\t\
      fuzz/Cargo.toml\theld: cargo --locked\tthe fuzz targets' lock\n\
@@ -204,6 +204,10 @@ const GENERATED: &str = "# kind: data\n\
      every member's manifest\theld: cargo xtask validate features\tthe release set\n\
      crates/atomos-epoch/data/resolved-features.tsv\tcargo xtask build features\t\
      Cargo.lock\tderived: read by build scripts alone\tthe features\n\
+     crates/atomos-terminal-emulator/src/colour/names.rs\t\
+     cargo xtask format (atomos_conformance::terminal_tables)\t\
+     crates/atomos-terminal-emulator/data/x11/rgb.txt\t\
+     source: X.Org's rgb 1.1.1's rgb.txt\theld: C-TERMINAL-1\tthe colour names\n\
      crates/atomos-web-protocol/src/generated/\tcargo xtask build generated web-protocol\t\
      crates/atomos-web-protocol/protocol.cddl\tthe seam protocol's Rust\n\
      engine/web/protocol/protocol.h\tcargo xtask build generated web-protocol\t\
@@ -322,6 +326,14 @@ impl Fixture {
         }
         fixture.character_database();
         fixture_texts::ledger(&fixture);
+        // An rgb.txt of one colour and the table of names it makes: what
+        // the rule of the terminal emulator's tables (C-TERMINAL-1) reads.
+        let rgb = "255 250 250\t\tsnow\n";
+        fixture.write(atomos_conformance::terminal_tables::RGB, rgb);
+        fixture.write(
+            atomos_conformance::terminal_tables::NAMES,
+            &atomos_conformance::terminal_tables::colour_names(rgb).expect("a table of names"),
+        );
         let said = Run::new("date")
             .args(["-u", "+%Y-%m-%dT%H:%M:%SZ"])
             .output()
