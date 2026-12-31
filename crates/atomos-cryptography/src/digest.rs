@@ -471,6 +471,21 @@ pub fn tpm(hash: Sha2, of: TpmDigest, bytes: &[u8]) -> Vec<u8> {
     }
 }
 
+/// The digest of `bytes` an event of a firmware's log records in the PCR
+/// bank of `hash` (the TCG PC Client Platform Firmware Profile, version
+/// 1.06, revision 52, section 10.2.2 and table 27: the tagged hash of the
+/// event for each PCR bank), at once: [`Standard::TcgPcClientEvent`] in the
+/// SHA-256 bank, the same bytes' digest by SHA-384 or SHA-512 in theirs --
+/// the firmware hashes one event's bytes into every bank it extends.
+#[must_use]
+pub fn tcg_event(hash: Sha2, bytes: &[u8]) -> Vec<u8> {
+    match hash {
+        Sha2::Sha256 => standard(Standard::TcgPcClientEvent, bytes).to_vec(),
+        Sha2::Sha384 => atomos_openssl::sha::sha384(bytes).to_vec(),
+        Sha2::Sha512 => atomos_openssl::sha::sha512(bytes).to_vec(),
+    }
+}
+
 /// RFC 8446, section 4.4.1: a TLS 1.3 handshake's transcript hash, the
 /// digest of `messages` by the hash of its suite, `suite`, at once:
 /// [`Standard::Tls13Transcript`] where that is SHA-256, the same digest by
@@ -863,7 +878,7 @@ mod tests {
     use super::{
         Checksum, Checksummer, Framed, Hashing, HashingWriter, PIECE, Pinned, Revoking, Sha2,
         Shared, SignatureFormat, Standard, content, content_sha512, framed, framed_sha512,
-        git_object_name, md5_listed, sha1_fingerprint, shared, standard, transcript,
+        git_object_name, md5_listed, sha1_fingerprint, shared, standard, tcg_event, transcript,
     };
 
     /// Verifies: [`Standard::GoModuleHash`] is Go's `h1:` -- two real
@@ -1047,6 +1062,30 @@ mod tests {
                 "{}",
                 suite.word()
             );
+        }
+    }
+
+    /// Verifies: REQ-TPM-34, an event's digest is taken in each SHA-2 bank
+    /// of a firmware's log over the same bytes. Technique: known answer,
+    /// each bank, over three bytes. Oracle: FIPS 180-2's SHA-256 (B.1) and
+    /// FIPS 180-4's SHA-384 and SHA-512 of the same.
+    #[test]
+    fn an_event_s_digest_is_taken_by_its_bank_s_hash_over_the_same_bytes() {
+        let known: [(Sha2, &str); 3] = [
+            (Sha2::Sha256, KNOWN[1].1),
+            (
+                Sha2::Sha384,
+                "cb00753f45a35e8bb5a03d699ac65007272c32ab0eded1631a8b605a43ff5bed8086072ba1e7cc2358baeca134c825a7",
+            ),
+            (
+                Sha2::Sha512,
+                "ddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a2192992a274fc1a836ba3c23a3feebbd454d4423643ce80e2a9ac94fa54ca49f",
+            ),
+        ];
+        for (bank, expected) in known {
+            let digest = tcg_event(bank, b"abc");
+            assert_eq!(digest.len(), bank.length(), "{bank:?}");
+            assert_eq!(atomos_hexadecimal::encode(digest), expected, "{bank:?}");
         }
     }
 

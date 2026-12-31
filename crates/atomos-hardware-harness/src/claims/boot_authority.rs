@@ -21,10 +21,23 @@
 //! PCR 7 by the one computation of PCR 7 atomos has
 //! ([`atomos_attestation::event_log::Log::verify`]): the log replays to the
 //! PCR 7 the TPM holds, and each event of PCR 7 whose digest the profile
-//! says is of its data -- a variable's, an action's, a separator's --
-//! extended its data's digest. A log that does not hold so is not the
-//! record of this boot, or says one thing and extended another, and
-//! nothing of it is judged. The claim takes the `db` the firmware measured
+//! says is of its data -- a variable's, an action's, an SPDM device's
+//! policy's and authority's, a separator's -- extended its data's digest
+//! in every SHA-2 bank the log carries -- a separator's error form the
+//! value 1's.
+//! A log that does not hold so is not the record of this boot, or says one
+//! thing and extended another, and nothing of it is judged. PCR 7's events
+//! are then believed only as the prediction believes them, by the one gate
+//! of them ([`atomos_attestation::event_log::replay::Verified::believed`]):
+//! an event of a type its digest does not bind to its data -- an authority
+//! or `db` relabelled so, its digest kept --, or an SPDM event whose data
+//! are no variable of `devdb`, fails the claim, naming it, and so does the
+//! separator's error form, the firmware saying it could not measure. A
+//! firmware's SPDM events of `devdb` are believed and not judged: they say
+//! what validated a device, not what verified the boot's images. The
+//! firmware's debug mode measured in PCR 7 is said as a warning and
+//! counted, never a verdict by itself (D-20261223-0423-2). The
+//! claim takes the `db` the firmware measured
 //! (`EV_EFI_VARIABLE_DRIVER_CONFIG`, read as signature lists by
 //! [`atomos_image::signature_list`]) and holds every authority measured of
 //! `db` to it, byte for byte. An authority of another variable -- a
@@ -38,9 +51,9 @@
 //! certificate, serial or key is said: an authority is said by the SHA-256
 //! of its data.
 
-use atomos_attestation::event_log::replay::Disagreement;
+use atomos_attestation::event_log::replay::{Disagreement, Verified};
 use atomos_attestation::event_log::variable::{self, Variable};
-use atomos_attestation::event_log::{self, Event, Kind};
+use atomos_attestation::event_log::{self, Event, KERNEL_LOG, Kind};
 use atomos_cryptography::digest::{Standard, content, standard};
 use atomos_image::boot_order;
 use atomos_image::pcr::SHA256_BANK;
@@ -55,9 +68,6 @@ pub const CLAIM: &str = "boot-authority";
 
 /// What the claim traces to.
 pub const REQUIREMENTS: [&str; 4] = ["M9.67", "Q-489", "0065", "0263"];
-
-/// Where the kernel hands on the firmware's event log.
-pub const EVENT_LOG: &str = "/sys/kernel/security/tpm0/binary_bios_measurements";
 
 /// Where the kernel reads PCR 7's SHA-256 bank: hexadecimal, one line.
 pub const PCR_7: &str = "/sys/class/tpm/tpm0/pcr-sha256/7";
@@ -173,7 +183,7 @@ fn judgement(
 ) -> Result<(Verdict, Vec<Measure>), Verdict> {
     let (secure_boot_path, setup_mode_path) = (global(SECURE_BOOT), global(SETUP_MODE));
     let files = (
-        file(machine, EVENT_LOG, evidence),
+        file(machine, KERNEL_LOG, evidence),
         file(machine, PCR_7, evidence),
         file(machine, &secure_boot_path, evidence),
         file(machine, &setup_mode_path, evidence),
@@ -200,7 +210,8 @@ fn judgement(
         ));
         Verdict::Invalid
     })?;
-    held_to_the_kernel(&log, kernel, evidence)?;
+    let verified = held_to_the_kernel(&log, kernel, evidence)?;
+    let debug_mode = believed(&verified, evidence)?;
     let measured: Vec<&Event> = log
         .events()
         .iter()
@@ -241,25 +252,26 @@ fn judgement(
                 count(authorities.of_their_entry_alone),
                 Unit::Count,
             ),
+            Measure::new("firmware-debug-mode", i64::from(debug_mode), Unit::Count),
         ],
     ))
 }
 
-/// That `log` is the record of this boot -- it replays to `kernel`, the
-/// PCR 7 the TPM holds, and each of its events of PCR 7 extended what its
-/// data say -- or why not said in `evidence`.
-fn held_to_the_kernel(
-    log: &event_log::Log,
+/// `log` as the record of this boot -- it replays to `kernel`, the PCR 7
+/// the TPM holds, and each of its events of PCR 7 extended what its data
+/// say -- or why not said in `evidence`.
+fn held_to_the_kernel<'a>(
+    log: &'a event_log::Log,
     kernel: [u8; 32],
     evidence: &mut Vec<String>,
-) -> Result<(), Verdict> {
+) -> Result<Verified<'a>, Verdict> {
     let kernel_said = atomos_hexadecimal::encode(kernel);
     match log.verify(&[(PCR, kernel)]) {
-        Ok(_) => {
+        Ok(verified) => {
             evidence.push(format!(
                 "the event log replays PCR 7 to {kernel_said}, and the kernel reads {kernel_said}: the log is the record of this boot"
             ));
-            Ok(())
+            Ok(verified)
         }
         Err(Disagreement::Value { replayed, .. }) => {
             evidence.push(format!(
@@ -273,6 +285,31 @@ fn held_to_the_kernel(
                 atomos_error::said(&disagreement)
             ));
             Err(Verdict::Invalid)
+        }
+    }
+}
+
+/// Whether the firmware measured its debug mode into PCR 7, said in
+/// `evidence` as a warning where it did, once every event of `verified`'s
+/// PCR 7 is believed for what its type says -- the claim failed, naming the
+/// event, where one is not, or where the firmware said it could not
+/// measure.
+fn believed(verified: &Verified<'_>, evidence: &mut Vec<String>) -> Result<bool, Verdict> {
+    let debug_mode = verified.believed().and_then(|()| verified.debug_mode());
+    match debug_mode {
+        Ok(None) => Ok(false),
+        Ok(Some(event)) => {
+            evidence.push(format!(
+                "warning: event {event} of PCR 7 measured the firmware's debug mode (\"UEFI Debug Mode\", PFP section 3.3.4.8): its debugger could change what the firmware ran, and whatever is sealed to this PCR 7 is sealed to that state"
+            ));
+            Ok(true)
+        }
+        Err(error) => {
+            evidence.push(format!(
+                "PCR 7's events are not believed for what they say: {}",
+                atomos_error::said(&error)
+            ));
+            Err(Verdict::Failed)
         }
     }
 }
@@ -403,8 +440,11 @@ fn verdict(secure_boot: bool, authorities: &Authorities, evidence: &mut Vec<Stri
 #[cfg(test)]
 mod tests {
     use atomos_attestation::event_log::variable::Variable;
-    use atomos_attestation::event_log::{Algorithm, Digest, Event, Kind, Log, Specification, read};
-    use atomos_cryptography::digest::{Standard, content, standard};
+    use atomos_attestation::event_log::{
+        Algorithm, DEBUG_MODE, DEVICE_DATABASE, DEVICE_SECURITY_DATABASE, Digest, Event,
+        KERNEL_LOG, Kind, Log, MEASUREMENT_ERROR, Specification, read,
+    };
+    use atomos_cryptography::digest::{Sha2, Standard, content, standard, tcg_event};
     use atomos_image::gpt::Guid;
     use atomos_image::pcr::{SHA256_BANK, extend};
     use atomos_image::signature_list::{
@@ -412,7 +452,7 @@ mod tests {
     };
     use proptest::prelude::*;
 
-    use super::{EVENT_LOG, PCR_7, SECURE_BOOT, SETUP_MODE, global, run};
+    use super::{PCR_7, SECURE_BOOT, SETUP_MODE, global, run};
     use crate::command::Settings;
     use crate::machine::Machine;
     use crate::record::{Measure, Record, Unit, Verdict};
@@ -426,6 +466,31 @@ mod tests {
 
     /// `TPM_ALG_SHA1`.
     const SHA1_BANK: u16 = 0x0004;
+
+    /// `TPM_ALG_SHA384`.
+    const SHA384_BANK: u16 = 0x000C;
+
+    /// The 2011 start of OVMF under Secure Boot, its log and the PCRs its
+    /// kernel read: atomos-attestation's recorded oracle (its
+    /// `tests/recorded.rs` says how they were recorded).
+    const OVMF_2011: (&[u8], &str) = (
+        include_bytes!("../../../atomos-attestation/data/ovmf/2011.log"),
+        include_str!("../../../atomos-attestation/data/ovmf/2011.pcrs"),
+    );
+
+    /// The same firmware's start after Microsoft's update of 2023.
+    const OVMF_2023: (&[u8], &str) = (
+        include_bytes!("../../../atomos-attestation/data/ovmf/2023.log"),
+        include_str!("../../../atomos-attestation/data/ovmf/2023.pcrs"),
+    );
+
+    /// The SHA-384 digest of [`MEASUREMENT_ERROR`], the error separator's
+    /// in that bank (by coreutils' `sha384sum`).
+    const MEASUREMENT_ERROR_SHA384: &str = "7210af19145ec2a8e250a7fe8e9eeeac1301e524daab82366c36be614dc35402a289101e48cad61c45337f2f32c14fdc";
+
+    /// The SHA-384 digest of the 2011 start's authority with its last byte
+    /// changed, [`foreign_authority`]'s data (by Python's `hashlib`).
+    const FOREIGN_SHA384: &str = "644a6f9d9fa6e655b5a28737c6a6f0f7018c72cdc053a2ab9349caba0ab4a681c736247e2f3946b64835daea35296757";
 
     /// One event as a firmware logs it: its PCR, its type and its data.
     type Logged = (u32, Kind, Vec<u8>);
@@ -560,7 +625,7 @@ mod tests {
     /// `machine` laid out as the kernel shows a boot that logged `log`, its
     /// PCR 7 `pcr`, with Secure Boot `secure_boot` and setup mode off.
     fn lay_out(machine: &Machine, log: &[u8], pcr: [u8; 32], secure_boot: bool) {
-        write(machine, EVENT_LOG, log);
+        write(machine, KERNEL_LOG, log);
         write(
             machine,
             PCR_7,
@@ -639,7 +704,8 @@ mod tests {
                 ("pcr7-events", 9),
                 ("secure-boot", 1),
                 ("setup-mode", 0),
-                ("authorities-of-their-entry-alone", 0)
+                ("authorities-of-their-entry-alone", 0),
+                ("firmware-debug-mode", 0)
             ]
         );
         let pcr = atomos_hexadecimal::encode(pcr_7(&events));
@@ -688,7 +754,7 @@ mod tests {
         assert_eq!(
             empty.evidence,
             [
-                missing(EVENT_LOG),
+                missing(KERNEL_LOG),
                 missing(PCR_7),
                 missing(&global(SECURE_BOOT)),
                 missing(&global(SETUP_MODE)),
@@ -761,7 +827,7 @@ mod tests {
         invalid(
             &judged_after(|machine| {
                 lay_out(machine, &log(&events), pcr_7(&events), true);
-                write(machine, EVENT_LOG, b"not a log");
+                write(machine, KERNEL_LOG, b"not a log");
             }),
             "the event log is not read: not a firmware's event log: at byte 8, the log ends inside an event",
         );
@@ -849,7 +915,7 @@ mod tests {
         invalid(
             &judged_after(|machine| lay_out(machine, &logged.bytes(), pcr_7(&misled), true)),
             &format!(
-                "the event log is not held to PCR 7: event {authority} (EV_EFI_VARIABLE_AUTHORITY) records a SHA-256 digest that is not its data's: the log says another thing than was measured"
+                "the event log is not held to PCR 7: event {authority} (EV_EFI_VARIABLE_AUTHORITY) records a SHA-256 digest that is not of what the PFP says it measured: the log says another thing than was measured"
             ),
         );
     }
@@ -912,7 +978,8 @@ mod tests {
                 ("pcr7-events", 7),
                 ("secure-boot", 1),
                 ("setup-mode", 0),
-                ("authorities-of-their-entry-alone", 1)
+                ("authorities-of-their-entry-alone", 1),
+                ("firmware-debug-mode", 0)
             ]
         );
         let leaf = signature_data(&([1; 16], b"the signer's leaf".to_vec()));
@@ -1033,13 +1100,372 @@ mod tests {
                 ("pcr7-events", 1),
                 ("secure-boot", 1),
                 ("setup-mode", 0),
-                ("authorities-of-their-entry-alone", 0)
+                ("authorities-of-their-entry-alone", 0),
+                ("firmware-debug-mode", 0)
             ]
         );
         assert_eq!(
             record.measures[0],
             Measure::new("authorities-from-db", 0, Unit::Count)
         );
+    }
+
+    /// The claim's record of a boot of `events` with Secure Boot on, each
+    /// event's SHA-256 digest the one `digest` gives it and PCR 7 what a TPM
+    /// that extended those digests holds.
+    fn judged_measuring(events: &[Logged], digest: impl Fn(&Logged) -> [u8; 32]) -> Record {
+        let mut log = Log::new(specification(&[(SHA256_BANK, 32)])).expect("one bank");
+        let mut pcr = [0; 32];
+        for logged in events {
+            let (number, kind, data) = logged;
+            log.push(Event {
+                pcr: *number,
+                kind: *kind,
+                digests: vec![Digest {
+                    algorithm: SHA256_BANK,
+                    value: digest(logged).to_vec(),
+                }],
+                data: data.clone(),
+            })
+            .expect("an event of the bank");
+            if *number == 7 {
+                pcr = extend(&pcr, &digest(logged));
+            }
+        }
+        judged_after(|machine| lay_out(machine, &log.bytes(), pcr, true))
+    }
+
+    /// That `record` failed, measures nothing and says last that PCR 7's
+    /// events are not believed, `why`.
+    fn unbelieved(record: &Record, why: &str) {
+        assert_eq!(record.verdict, Verdict::Failed, "{record:?}");
+        assert_eq!(
+            record.evidence.last().map(String::as_str),
+            Some(format!("PCR 7's events are not believed for what they say: {why}").as_str()),
+            "{record:?}"
+        );
+        assert_eq!(record.measures, Vec::<Measure>::new(), "{record:?}");
+    }
+
+    /// What the gate says of an event `at` of PCR 7 of a type its digest
+    /// does not bind.
+    fn relabelled_said(at: usize) -> String {
+        format!(
+            "event {at} of PCR 7 is of a type its digest does not bind to its data, or its data are not what its type says: it may be a variable of the policy or an authority, relabelled"
+        )
+    }
+
+    /// What the gate says of the separator's error form at `at`.
+    fn measurement_error_said(at: usize) -> String {
+        format!(
+            "event {at} of PCR 7 is the firmware's measurement error, the separator's error form (PFP section 3.3.2.2): the firmware could not measure, and PCR 7 records no policy"
+        )
+    }
+
+    /// What verification says of an event `at` of `kind` whose digest in
+    /// `bank` is not of what the PFP says.
+    fn digest_said(at: usize, kind: &str, bank: &str) -> String {
+        format!(
+            "the event log is not held to PCR 7: event {at} ({kind}) records a {bank} digest that is not of what the PFP says it measured: the log says another thing than was measured"
+        )
+    }
+
+    /// Verifies: REQ-TPM-34. Technique: decision-table. Oracle:
+    /// specification (PFP table 27). An authority of a leaf no db holds,
+    /// or the measurement of db, relabelled a type whose digest is of
+    /// something else, or an SPDM authority, whose data name `devdb` and
+    /// these name db, its data and digest kept so that the replay still
+    /// holds, fails the claim naming the event -- PCR 7 is judged through
+    /// the prediction's own gate --; relabelled a separator, its digest is
+    /// no longer the PFP's, and the log is not the boot's record.
+    #[test]
+    fn an_event_of_pcr_7_relabelled_where_its_digest_still_holds_fails_naming_it() {
+        let entries = entries();
+        let leaf = signature_data(&([1; 16], b"the signer's leaf".to_vec()));
+        let events = firmware(&entries, &[signature_data(&entries[0]), leaf]);
+        let (leaf_authority, db) = (8, 3);
+        assert_eq!(events[leaf_authority].1, Kind::VariableAuthority);
+        assert_eq!(judged(&events, true).verdict, Verdict::Failed);
+        for (at, kind) in [
+            (leaf_authority, Kind::SpdmDeviceAuthority),
+            (leaf_authority, Kind::Other(0x8000_00ff)),
+            (db, Kind::PlatformFirmwareBlob),
+        ] {
+            let mut forged = events.clone();
+            forged[at].1 = kind;
+            assert_eq!(pcr_7(&forged), pcr_7(&events), "{kind:?}: the replay holds");
+            unbelieved(&judged(&forged, true), &relabelled_said(at));
+        }
+        let mut separator = events;
+        separator[leaf_authority].1 = Kind::Separator;
+        invalid(
+            &judged(&separator, true),
+            &digest_said(leaf_authority, "EV_SEPARATOR", "SHA-256"),
+        );
+    }
+
+    /// Verifies: REQ-TPM-34. Technique: decision-table. Oracle:
+    /// specification (PFP section 3.3.2.2 and table 27). The separator's
+    /// error form -- its data the firmware's word of what failed, its
+    /// digest the value 1's -- fails the claim as the firmware's
+    /// measurement error; the same separator whose digest is of its data
+    /// is no record of the boot.
+    #[test]
+    fn the_separator_s_error_form_fails_the_claim_as_the_firmware_s_measurement_error() {
+        let entries = entries();
+        let mut events = firmware(&entries, &[signature_data(&entries[0])]);
+        let separator = 5;
+        assert_eq!(events[separator].1, Kind::Separator);
+        events[separator].2 = b"the firmware could not measure its drivers".to_vec();
+        let as_the_pfp_says = |(_, kind, data): &Logged| {
+            let measured = if *kind == Kind::Separator {
+                &MEASUREMENT_ERROR[..]
+            } else {
+                &data[..]
+            };
+            standard(Standard::TcgPcClientEvent, measured)
+        };
+        unbelieved(
+            &judged_measuring(&events, as_the_pfp_says),
+            &measurement_error_said(separator),
+        );
+        invalid(
+            &judged(&events, true),
+            &digest_said(separator, "EV_SEPARATOR", "SHA-256"),
+        );
+    }
+
+    /// Verifies: REQ-TPM-34. Technique: decision-table. Oracle:
+    /// specification (PFP section 3.3.4.8; D-20261223-0423-2). The
+    /// firmware's debug mode measured in PCR 7 is said as a warning and
+    /// counted, and changes no verdict.
+    #[test]
+    fn the_firmware_s_debug_mode_is_said_as_a_warning_and_changes_no_verdict() {
+        let entries = entries();
+        let mut events = firmware(&entries, &[signature_data(&entries[0])]);
+        events.insert(5, (7, Kind::EfiAction, DEBUG_MODE.to_vec()));
+        let record = judged(&events, true);
+        assert_eq!(record.verdict, Verdict::Held, "{record:?}");
+        assert_eq!(
+            record.evidence[1],
+            "warning: event 5 of PCR 7 measured the firmware's debug mode (\"UEFI Debug Mode\", PFP section 3.3.4.8): its debugger could change what the firmware ran, and whatever is sealed to this PCR 7 is sealed to that state"
+        );
+        assert_eq!(counts(&record).last(), Some(&("firmware-debug-mode", 1)));
+        assert_eq!(counts(&record)[4], ("pcr7-events", 8));
+    }
+
+    /// The PCRs of a recorded start, each with its value.
+    fn recorded_pcrs(text: &str) -> Vec<(u32, [u8; 32])> {
+        text.lines()
+            .map(|line| {
+                let (pcr, value) = line.split_once(' ').expect("a PCR and its value");
+                let value = atomos_hexadecimal::decode::<Vec<u8>>(value).expect("hexadecimal");
+                (
+                    pcr.parse().expect("a PCR's number"),
+                    value.try_into().expect("32 bytes"),
+                )
+            })
+            .collect()
+    }
+
+    /// The claim's record of the start that logged `log`, its PCR 7 what
+    /// `log` replays to -- a TPM's that extended its digests --, under
+    /// Secure Boot.
+    fn judged_replayed(log: &Log) -> Record {
+        let pcr = log.replay().expect("a log of the SHA-256 bank").value(7);
+        let pcr = pcr.expect("PCR 7 is the firmware's");
+        judged_after(|machine| lay_out(machine, &log.bytes(), pcr, true))
+    }
+
+    /// A log of `log`'s banks and `events`, by atomos's one writer.
+    fn rewritten(log: &Log, events: Vec<Event>) -> Log {
+        let mut rewritten = Log::new(log.specification().clone()).expect("the banks");
+        for event in events {
+            rewritten.push(event).expect("an event of the banks");
+        }
+        rewritten
+    }
+
+    /// The 2011 start's authority with its last byte changed: an entry no
+    /// db holds, measured as an authority of db.
+    fn foreign_authority(start: &Log, authority: usize) -> Event {
+        let mut data = start.events()[authority].data.clone();
+        let last = data.len() - 1;
+        data[last] ^= 0xff;
+        Event {
+            pcr: 7,
+            kind: Kind::VariableAuthority,
+            digests: vec![
+                Digest {
+                    algorithm: SHA256_BANK,
+                    value: standard(Standard::TcgPcClientEvent, &data).to_vec(),
+                },
+                Digest {
+                    algorithm: SHA384_BANK,
+                    value: atomos_hexadecimal::decode::<Vec<u8>>(FOREIGN_SHA384)
+                        .expect("hexadecimal"),
+                },
+            ],
+            data,
+        }
+    }
+
+    /// Verifies: REQ-TPM-34. Technique: decision-table. Oracle: recorded
+    /// (OVMF 2025.02 with swtpm; PFP table 27). Both recorded OVMF starts
+    /// hold, with no debug mode; and norms-r18's four variants of the 2011
+    /// start, each built by atomos's writer: the separator's error form as
+    /// the PFP has it fails as the firmware's measurement error, the same
+    /// data with the digest of 0 is no record of the boot, a second
+    /// authority no db holds fails, and that authority relabelled a
+    /// separator, its digests kept, is no record of the boot, and
+    /// relabelled an SPDM authority fails unbelieved.
+    #[test]
+    fn the_recorded_ovmf_starts_hold_and_norms_r18_s_variants_do_not() {
+        for (log, pcrs) in [OVMF_2011, OVMF_2023] {
+            let pcr = recorded_pcrs(pcrs)
+                .into_iter()
+                .find(|(number, _)| *number == 7)
+                .map(|(_, value)| value)
+                .expect("PCR 7 read");
+            let record = judged_after(|machine| lay_out(machine, log, pcr, true));
+            assert_eq!(record.verdict, Verdict::Held, "{record:?}");
+            assert_eq!(counts(&record)[0], ("authorities-from-db", 1));
+            assert_eq!(counts(&record).last(), Some(&("firmware-debug-mode", 0)));
+        }
+        let start = read(OVMF_2011.0).expect("OVMF's log");
+        let of_pcr_7 = |kind| {
+            start
+                .events()
+                .iter()
+                .rposition(|event| event.pcr == 7 && event.kind == kind)
+                .expect("an event of PCR 7")
+        };
+        let (separator, authority) = (of_pcr_7(Kind::Separator), of_pcr_7(Kind::VariableAuthority));
+        let mut error_form = start.events().to_vec();
+        error_form[separator].data = MEASUREMENT_ERROR.to_vec();
+        let wrong = rewritten(&start, error_form.clone());
+        error_form[separator].digests = vec![
+            Digest {
+                algorithm: SHA256_BANK,
+                value: standard(Standard::TcgPcClientEvent, &MEASUREMENT_ERROR).to_vec(),
+            },
+            Digest {
+                algorithm: SHA384_BANK,
+                value: atomos_hexadecimal::decode::<Vec<u8>>(MEASUREMENT_ERROR_SHA384)
+                    .expect("hexadecimal"),
+            },
+        ];
+        unbelieved(
+            &judged_replayed(&rewritten(&start, error_form.clone())),
+            &measurement_error_said(separator),
+        );
+        invalid(
+            &judged_replayed(&wrong),
+            &digest_said(separator, "EV_SEPARATOR", "SHA-256"),
+        );
+        // The error form whose SHA-256 digest is the value 1's and whose
+        // SHA-384 digest is still 0's: no bank is passed over.
+        let mut half = error_form.clone();
+        half[separator].digests[1] = start.events()[separator].digests[1].clone();
+        invalid(
+            &judged_replayed(&rewritten(&start, half)),
+            &digest_said(separator, "EV_SEPARATOR", "SHA-384"),
+        );
+        let mut foreign = start.events().to_vec();
+        foreign.insert(authority + 1, foreign_authority(&start, authority));
+        let record = judged_replayed(&rewritten(&start, foreign.clone()));
+        assert_eq!(record.verdict, Verdict::Failed, "{record:?}");
+        assert!(
+            record
+                .evidence
+                .iter()
+                .any(|line| line.ends_with(": not from db")),
+            "{record:?}"
+        );
+        let pcr = rewritten(&start, foreign.clone())
+            .replay()
+            .expect("a log of the SHA-256 bank")
+            .value(7)
+            .expect("PCR 7");
+        for (kind, judgement) in [
+            (Kind::Separator, None),
+            (
+                Kind::SpdmDeviceAuthority,
+                Some(relabelled_said(authority + 1)),
+            ),
+        ] {
+            let mut relabelled = foreign.clone();
+            relabelled[authority + 1].kind = kind;
+            let relabelled = rewritten(&start, relabelled);
+            let record = judged_after(|machine| lay_out(machine, &relabelled.bytes(), pcr, true));
+            match judgement {
+                Some(why) => unbelieved(&record, &why),
+                None => invalid(
+                    &record,
+                    &digest_said(authority + 1, "EV_SEPARATOR", "SHA-256"),
+                ),
+            }
+        }
+    }
+
+    /// Verifies: REQ-TPM-34. Technique: partition by the variable the
+    /// events name. Oracle: specification (PFP section 3.3.4.8, items 4 and
+    /// 5, and table 27; UEFI 2.11, section 32.7.2). The 2011 start with a
+    /// firmware's SPDM events in PCR 7 -- devdb's policy before the
+    /// separator, a device's authority after the boot's -- holds where
+    /// they name devdb, believed and not judged as an image's authority;
+    /// naming db, they are not what they say, and the claim fails naming
+    /// the first.
+    #[test]
+    fn a_firmware_s_spdm_events_of_devdb_hold_and_of_another_variable_fail() {
+        let start = read(OVMF_2011.0).expect("OVMF's log");
+        let separator = start
+            .events()
+            .iter()
+            .rposition(|event| event.pcr == 7 && event.kind == Kind::Separator)
+            .expect("PCR 7's separator");
+        let device = |kind, vendor, name: &str, data: Vec<u8>| {
+            let data = Variable::new(vendor, name, data).bytes();
+            Event {
+                pcr: 7,
+                kind,
+                digests: [(SHA256_BANK, Sha2::Sha256), (SHA384_BANK, Sha2::Sha384)]
+                    .into_iter()
+                    .map(|(algorithm, bank)| Digest {
+                        algorithm,
+                        value: tcg_event(bank, &data),
+                    })
+                    .collect(),
+                data,
+            }
+        };
+        for ((vendor, name), judgement) in [
+            ((DEVICE_SECURITY_DATABASE, DEVICE_DATABASE), None),
+            (
+                (IMAGE_SECURITY_DATABASE, "db"),
+                Some(relabelled_said(separator)),
+            ),
+        ] {
+            let mut events = start.events().to_vec();
+            events.push(device(
+                Kind::SpdmDeviceAuthority,
+                vendor,
+                name,
+                vec![0x0d; 24],
+            ));
+            events.insert(
+                separator,
+                device(Kind::SpdmDevicePolicy, vendor, name, vec![0x0d; 40]),
+            );
+            let record = judged_replayed(&rewritten(&start, events));
+            match judgement {
+                None => {
+                    assert_eq!(record.verdict, Verdict::Held, "{record:?}");
+                    assert_eq!(counts(&record)[0], ("authorities-from-db", 1));
+                }
+                Some(why) => unbelieved(&record, &why),
+            }
+        }
     }
 
     /// Any db of one to four entries, and the entries that verified the

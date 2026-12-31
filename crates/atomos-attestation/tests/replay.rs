@@ -8,19 +8,25 @@
 //! replayed is the replayed value extended by it; partitions of what a
 //! replay refuses (no bank, a PCR the PFP allots no firmware, an event
 //! without the bank's digest, a Startup Locality out of its place); and,
-//! for [`Log::verify`], the first event whose digest is not its data's and
+//! for [`Log::verify`], the first event whose digest is not of what the PFP
+//! says -- its data, or the value 1 for the separator's error form -- and
 //! the PCR read that parts first.
 
 mod common;
 
 use atomos_attestation::event_log::replay::{self, Disagreement, PCRS, Pcrs, STARTUP_LOCALITY};
 use atomos_attestation::event_log::variable::Variable;
-use atomos_attestation::event_log::{Algorithm, Event, Kind, Log, Specification};
-use atomos_cryptography::digest::{Hashing, Standard, standard};
+use atomos_attestation::event_log::{
+    Algorithm, DEVICE_DATABASE, DEVICE_SECURITY_DATABASE, Digest, Event, Kind, Log,
+    MEASUREMENT_ERROR, Specification,
+};
+use atomos_cryptography::digest::{Hashing, Sha2, Standard, standard, tcg_event};
 use atomos_image::signature_list::IMAGE_SECURITY_DATABASE;
 use proptest::prelude::*;
 
-use common::{SHA384_BANK, entry, event, log, measuring, no_action, specification};
+use common::{
+    SHA256_BANK, SHA384_BANK, entry, event, log, measured_as, measuring, no_action, specification,
+};
 
 /// The TPM's extend, written apart from the crate's.
 fn extended(pcr: [u8; 32], digest: &[u8]) -> [u8; 32] {
@@ -47,7 +53,8 @@ fn folded(events: &[Event]) -> [[u8; 32]; PCRS] {
 /// The PCRs the PFP allots the firmware (its table 1).
 const ALLOTTED: [u32; 18] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 23];
 
-/// An event of any type into a PCR the PFP allots, its digest of its data.
+/// An event of any type into a PCR the PFP allots, its digest of its data:
+/// any but the separator's error form, whose digest is of the value 1.
 fn any_event_into_an_allotted_pcr() -> impl Strategy<Value = Event> {
     (
         prop::sample::select(ALLOTTED.to_vec()),
@@ -55,6 +62,9 @@ fn any_event_into_an_allotted_pcr() -> impl Strategy<Value = Event> {
         prop::collection::vec(any::<u8>(), 0..32),
     )
         .prop_map(|(pcr, kind, data)| event(pcr, Kind::of(kind), &data))
+        .prop_filter("a digest of its data", |event| {
+            !event.is_measurement_error()
+        })
 }
 
 proptest! {
@@ -285,7 +295,8 @@ fn the_first_event_whose_digest_is_not_its_data_s_is_where_the_log_parts() {
         held(&built),
         Err(Disagreement::Digest {
             event: 1,
-            kind: "EV_EFI_VARIABLE_DRIVER_CONFIG"
+            kind: "EV_EFI_VARIABLE_DRIVER_CONFIG",
+            bank: Sha2::Sha256
         })
     );
     let action_alone = log(vec![measuring(
@@ -298,7 +309,8 @@ fn the_first_event_whose_digest_is_not_its_data_s_is_where_the_log_parts() {
         held(&action_alone),
         Err(Disagreement::Digest {
             event: 0,
-            kind: "EV_EFI_ACTION"
+            kind: "EV_EFI_ACTION",
+            bank: Sha2::Sha256
         })
     );
     // Only the PCRs read are held: an event of another PCR is the TPM's
@@ -316,6 +328,8 @@ fn the_first_event_whose_digest_is_not_its_data_s_is_where_the_log_parts() {
     );
 }
 
+/// Verifies: REQ-TPM-34. Technique: partition. Oracle: specification (PFP
+/// table 27).
 #[test]
 fn a_separator_s_digest_is_its_data_s_and_its_error_form_is_the_firmware_s() {
     // PFP table 27: a separator of 00000000h or FFFFFFFFh records its data's
@@ -326,50 +340,239 @@ fn a_separator_s_digest_is_its_data_s_and_its_error_form_is_the_firmware_s() {
             held(&log(vec![measuring(4, Kind::Separator, &data, [0; 32])])),
             Err(Disagreement::Digest {
                 event: 0,
-                kind: "EV_SEPARATOR"
+                kind: "EV_SEPARATOR",
+                bank: Sha2::Sha256
             })
         );
     }
-    let error_form = log(vec![measuring(
+    let error_form = log(vec![measured_as(
         4,
         Kind::Separator,
         b"the firmware's own word",
-        standard(Standard::TcgPcClientEvent, &1u32.to_le_bytes()),
+        &1u32.to_le_bytes(),
     )]);
     assert!(held(&error_form).is_ok());
+    assert_eq!(MEASUREMENT_ERROR, [1, 0, 0, 0]);
+    // Any other digest of the error form is refused, its data's or the
+    // digest of 0 that a separator of the value 1 would carry relabelled
+    // (norms-r18's variant), in whichever PCR of 0 to 7 it stands.
+    for (pcr, data, digest) in [
+        (
+            7,
+            &b"the firmware's own word"[..],
+            &b"the firmware's own word"[..],
+        ),
+        (0, &[1, 0, 0, 0][..], &[0, 0, 0, 0][..]),
+        (4, &[0, 0, 0, 1][..], &[0, 0, 0, 1][..]),
+        (7, &[][..], &[][..]),
+    ] {
+        let separator = measured_as(pcr, Kind::Separator, data, digest);
+        assert!(separator.is_measurement_error(), "{data:?}");
+        assert_eq!(
+            held(&log(vec![event(7, Kind::Separator, &[0; 4]), separator])),
+            Err(Disagreement::Digest {
+                event: 1,
+                kind: "EV_SEPARATOR",
+                bank: Sha2::Sha256
+            }),
+            "{data:?}"
+        );
+    }
+    for data in [[0; 4], [0xff; 4]] {
+        assert!(!event(7, Kind::Separator, &data).is_measurement_error());
+    }
+    assert!(!event(7, Kind::EfiAction, &[1, 0, 0, 0]).is_measurement_error());
+    assert_eq!(
+        Disagreement::Digest {
+            event: 1,
+            kind: "EV_SEPARATOR",
+            bank: Sha2::Sha256
+        }
+        .to_string(),
+        "event 1 (EV_SEPARATOR) records a SHA-256 digest that is not of what the PFP says it \
+         measured: the log says another thing than was measured"
+    );
 }
 
 #[test]
 fn an_authority_s_digest_is_of_the_event_or_in_pfp_1_05_s_form_of_the_entry_alone() {
     let measured = Variable::new(IMAGE_SECURITY_DATABASE, "db", entry(b"key")).bytes();
-    let of_the_event = measuring(
-        7,
-        Kind::VariableAuthority,
-        &measured,
-        standard(Standard::TcgPcClientEvent, &measured),
-    );
-    let of_the_entry = measuring(
-        7,
-        Kind::VariableAuthority,
-        &measured,
-        standard(Standard::TcgPcClientEvent, &entry(b"key")),
-    );
-    let of_neither = measuring(
-        7,
-        Kind::VariableAuthority,
-        &measured,
-        standard(Standard::TcgPcClientEvent, b"key"),
-    );
+    let of_the_event = measured_as(7, Kind::VariableAuthority, &measured, &measured);
+    let of_the_entry = measured_as(7, Kind::VariableAuthority, &measured, &entry(b"key"));
+    let of_neither = measured_as(7, Kind::VariableAuthority, &measured, b"key");
     assert!(held(&log(vec![of_the_event, of_the_entry])).is_ok());
     assert_eq!(
         held(&log(vec![of_neither])),
         Err(Disagreement::Digest {
             event: 0,
-            kind: "EV_EFI_VARIABLE_AUTHORITY"
+            kind: "EV_EFI_VARIABLE_AUTHORITY",
+            bank: Sha2::Sha256
         })
     );
     let not_a_variable = measuring(7, Kind::VariableAuthority, b"no variable", [0; 32]);
     assert!(held(&log(vec![not_a_variable])).is_err());
+}
+
+/// `TPM_ALG_SHA1`: a bank of a hash atomos computes none of.
+const SHA1_BANK: u16 = 0x0004;
+
+/// `TPM_ALG_SHA512`.
+const SHA512_BANK: u16 = 0x000D;
+
+/// An event of a log of four banks: its PCR, its type, its data, and the
+/// bytes its SHA-256, SHA-384 and SHA-512 digests are of.
+type OfFourBanks<'a> = (u32, Kind, &'a [u8], [&'a [u8]; 3]);
+
+/// A log of four banks -- SHA-1's, SHA-256's, SHA-384's and SHA-512's --
+/// and of `events`, SHA-1's digests a stand-in: [`held`] to itself.
+fn of_four_banks(events: &[OfFourBanks<'_>]) -> Result<Pcrs, Disagreement> {
+    let mut built = Log::new(Specification {
+        algorithms: [
+            (SHA1_BANK, 20),
+            (SHA256_BANK, 32),
+            (SHA384_BANK, 48),
+            (SHA512_BANK, 64),
+        ]
+        .into_iter()
+        .map(|(id, size)| Algorithm { id, size })
+        .collect(),
+        ..specification()
+    })
+    .expect("four banks");
+    for (pcr, kind, data, [sha256, sha384, sha512]) in events {
+        built
+            .push(Event {
+                pcr: *pcr,
+                kind: *kind,
+                digests: vec![
+                    Digest {
+                        algorithm: SHA1_BANK,
+                        value: vec![0x51; 20],
+                    },
+                    Digest {
+                        algorithm: SHA256_BANK,
+                        value: tcg_event(Sha2::Sha256, sha256),
+                    },
+                    Digest {
+                        algorithm: SHA384_BANK,
+                        value: tcg_event(Sha2::Sha384, sha384),
+                    },
+                    Digest {
+                        algorithm: SHA512_BANK,
+                        value: tcg_event(Sha2::Sha512, sha512),
+                    },
+                ],
+                data: data.to_vec(),
+            })
+            .expect("an event of the log's banks");
+    }
+    held(&built)
+}
+
+/// Verifies: REQ-TPM-34. Technique: partition, each SHA-2 bank wrong alone,
+/// and a bank of no SHA-2. Oracle: specification (PFP section 10.2.2 and
+/// table 27: the tagged hash of the event for each PCR bank).
+#[test]
+fn every_sha_2_bank_an_event_carries_is_held_to_what_it_measured_and_no_other() {
+    let normal: &[u8] = &[0; 4];
+    let error: &[u8] = &MEASUREMENT_ERROR;
+    let word: &[u8] = b"the firmware's own word";
+    // Each SHA-2 bank right holds, SHA-1's stand-in is passed over; the
+    // separator's error form is the value 1's in every bank.
+    assert!(
+        of_four_banks(&[
+            (7, Kind::Separator, normal, [normal; 3]),
+            (4, Kind::Separator, word, [error; 3]),
+        ])
+        .is_ok()
+    );
+    // One bank wrong is refused naming it, the first in the event's order.
+    for (banks, bank) in [
+        ([normal, error, normal], Sha2::Sha384),
+        ([normal, normal, error], Sha2::Sha512),
+        ([normal, error, error], Sha2::Sha384),
+    ] {
+        assert_eq!(
+            of_four_banks(&[(7, Kind::Separator, normal, banks)]),
+            Err(Disagreement::Digest {
+                event: 0,
+                kind: "EV_SEPARATOR",
+                bank
+            }),
+            "{bank:?}"
+        );
+    }
+    // The error form held in SHA-256 alone, its data's in another bank, is
+    // refused there: the rule is the same in every bank.
+    assert_eq!(
+        of_four_banks(&[(7, Kind::Separator, word, [error, word, error])]),
+        Err(Disagreement::Digest {
+            event: 0,
+            kind: "EV_SEPARATOR",
+            bank: Sha2::Sha384
+        })
+    );
+    for (bank, said) in [
+        (Sha2::Sha256, "SHA-256"),
+        (Sha2::Sha384, "SHA-384"),
+        (Sha2::Sha512, "SHA-512"),
+    ] {
+        assert_eq!(
+            Disagreement::Digest {
+                event: 3,
+                kind: "EV_EFI_ACTION",
+                bank
+            }
+            .to_string(),
+            format!(
+                "event 3 (EV_EFI_ACTION) records a {said} digest that is not of what the PFP says \
+                 it measured: the log says another thing than was measured"
+            )
+        );
+    }
+}
+
+/// Verifies: REQ-TPM-34. Technique: partition. Oracle: specification (PFP
+/// table 27 and section 3.3.4.8, items 4 and 5: an SPDM device's policy
+/// and authority are each a `UEFI_VARIABLE_DATA`, their digests the tagged
+/// hash of the event).
+#[test]
+fn an_spdm_device_s_policy_and_authority_are_held_to_their_data() {
+    // UEFI 2.11, section 32.7.2: EFI_DEVICE_SECURITY_DATABASE_GUID and its
+    // variable's name.
+    assert_eq!(
+        DEVICE_SECURITY_DATABASE.written(),
+        "b9c2b4f4-bf5f-462d-8adf-c5c70ac35dad"
+    );
+    assert_eq!(DEVICE_DATABASE, "devdb");
+    let policy = Variable::new(DEVICE_SECURITY_DATABASE, DEVICE_DATABASE, vec![1, 2]).bytes();
+    let authority =
+        Variable::new(DEVICE_SECURITY_DATABASE, DEVICE_DATABASE, entry(b"device")).bytes();
+    for (kind, data) in [
+        (Kind::SpdmDevicePolicy, &policy),
+        (Kind::SpdmDeviceAuthority, &authority),
+    ] {
+        assert!(held(&log(vec![event(7, kind, data)])).is_ok(), "{kind:?}");
+        assert_eq!(
+            held(&log(vec![measured_as(7, kind, data, b"another thing")])),
+            Err(Disagreement::Digest {
+                event: 0,
+                kind: kind.word(),
+                bank: Sha2::Sha256
+            }),
+            "{kind:?}"
+        );
+    }
+    // An SPDM authority's entry alone is no form the PFP gives it.
+    assert!(
+        held(&log(vec![measured_as(
+            7,
+            Kind::SpdmDeviceAuthority,
+            &authority,
+            &entry(b"device")
+        )]))
+        .is_err()
+    );
 }
 
 #[test]
