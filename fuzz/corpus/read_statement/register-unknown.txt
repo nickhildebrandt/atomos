@@ -1,0 +1,13 @@
+atomos-statement
+namespace atomos-register/quarantine
+project office
+id 6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b
+subject service 5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f
+until the next audit
+signature ed25519
+-----BEGIN SSH SIGNATURE-----
+U1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAg+7bPxmOZQ9aIF5T9PVQIKpY7s2
+HgZecD2VZLEC0r0DcAAAAaYXRvbW9zLXJlZ2lzdGVyL3F1YXJhbnRpbmUAAAAAAAAABnNo
+YTUxMgAAAFMAAAALc3NoLWVkMjU1MTkAAABA2k/+yL0jEso1f+Xaisa/3anEORAlE6kJwW
+xmFCqcwY3A0Aux4DpOF1fBKY5vQVxEiEsEuE5VObKBXO66cjtDBQ==
+-----END SSH SIGNATURE-----

@@ -86,38 +86,42 @@ fn a_signature_over_another_act_or_in_another_namespace_does_not_hold() {
     let mut office = Office::staffed();
     let (laptop, _) = endpoints(&mut office, None);
     // Made over the act, then the act changed: its id.
-    let mut changed = signed(bare(Kind::Lock, Subject::Device, laptop), &[&office.anna]);
-    changed.act.id = atomos_register::act::ActId([9; 32]);
+    let made = signed(bare(Kind::Lock, Subject::Device, laptop), &[&office.anna]);
+    let changed_id = atomos_register::act::ActId([9; 32]).to_string();
+    let changed = atomos_register::act::read(
+        made.text()
+            .replacen(&made.act().id.to_string(), &changed_id, 1)
+            .as_bytes(),
+    )
+    .expect("an act, its signature over another");
     let refused = office.register.judge(&changed).expect_err("a changed act");
     assert_eq!(
         said(&refused),
         format!(
             "the signature of {} does not hold over the act in its namespace \
-             atomos-register-lock",
+             atomos-register/lock",
             public(&office.anna).fingerprint()
         )
     );
     // Made over the very lines, for an unlock's namespace.
-    let lock = bare(Kind::Lock, Subject::Device, laptop);
-    let signature = Signature::made(
-        &office.anna,
-        "atomos-register-unlock",
-        lock.statement().as_bytes(),
-    )
-    .expect("a signature");
-    let elsewhere = atomos_register::act::Signed {
-        act: lock,
-        signatures: vec![Schemed::Ed25519(signature)],
-    };
+    let lock = bare(Kind::Lock, Subject::Device, laptop)
+        .statement()
+        .expect("a statement")
+        .text();
+    let signature = Signature::made(&office.anna, "atomos-register/unlock", lock.as_bytes())
+        .expect("a signature");
+    let elsewhere =
+        atomos_register::act::read(format!("{lock}{}", Schemed::Ed25519(signature)).as_bytes())
+            .expect("a lock, signed for an unlock");
     assert!(matches!(
         office.register.judge(&elsewhere),
-        Err(Refusal::Forged { namespace, .. }) if namespace == "atomos-register-lock"
+        Err(Refusal::Forged { namespace, .. }) if namespace == "atomos-register/lock"
     ));
     // A composite signature, which no act takes yet (decision 0452 item
     // 7): the act refused by its scheme, whatever else signed it.
-    let mut composite = signed(bare(Kind::Lock, Subject::Device, laptop), &[&office.anna]);
-    let statement = composite.act.statement();
-    composite.signatures.push(Schemed::Composite(
+    let by_anna = signed(bare(Kind::Lock, Subject::Device, laptop), &[&office.anna]);
+    let statement = by_anna.act().statement().expect("a statement").text();
+    let signature = Schemed::Composite(
         atomos_vault::administrator::seed::Seed::generate()
             .expect("a seed")
             .identity()
@@ -128,7 +132,9 @@ fn a_signature_over_another_act_or_in_another_namespace_does_not_hold() {
                 statement.as_bytes(),
             )
             .expect("signed"),
-    ));
+    );
+    let composite = atomos_register::act::read(format!("{}{signature}", by_anna.text()).as_bytes())
+        .expect("a lock, a composite signature after anna's");
     let refused = office.register.judge(&composite).expect_err("a composite");
     assert_eq!(
         said(&refused),
@@ -910,9 +916,9 @@ fn an_act_of_another_project_or_whose_id_is_logged_is_refused() {
     );
     let lock = signed(bare(Kind::Lock, Subject::Device, laptop), &[&office.anna]);
     office.register.apply(&lock).expect("the lock");
-    assert!(office.register.holds(&lock.act.id));
+    assert!(office.register.holds(&lock.act().id));
     let mut unlock = bare(Kind::Unlock, Subject::Device, laptop);
-    unlock.id = lock.act.id;
+    unlock.id = lock.act().id;
     assert_eq!(
         said(&refusal(
             &office.register,
@@ -921,7 +927,7 @@ fn an_act_of_another_project_or_whose_id_is_logged_is_refused() {
         )),
         format!(
             "an act with the id {} is logged already: an act counts once",
-            lock.act.id
+            lock.act().id
         )
     );
 }
