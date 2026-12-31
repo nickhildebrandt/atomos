@@ -1680,12 +1680,12 @@ fn a_client_s_lease_is_named_as_kea_hands_it_out() {
          held top '^com\\.[[:space:]]' && held elsewhere 'example\\.org'\n\
          lease 02:00:00:00:00:0f desk && lease 02:00:00:00:00:10 wpad && lease 02:00:00:00:00:11 \
          laptop\n\
-         until_said impostor 'refused desk.lan.office.example.com to 02:00:00:00:00:0f at \
-         192.168.10.105: the name of a machine of the project'\n\
-         until_said wpad 'refused wpad.lan.office.example.com to 02:00:00:00:00:10 at \
-         192.168.10.106: a name no client is given'\n\
-         until_said second 'refused laptop.lan.office.example.com to 02:00:00:00:00:11 at \
-         192.168.10.107: held by another lease while it lasts'\n\
+         until_said impostor 'refused a lease the name its client asked for: the name of a \
+         machine of the project'\n\
+         until_said wpad 'refused a lease the name its client asked for: a name no client is \
+         given'\n\
+         until_said second 'refused a lease the name its client asked for: held by another \
+         lease while it lasts'\n\
          until_asked kept desk.lan.office.example.com '192.168.10.100 '\n\
          until_asked unnamed wpad.lan.office.example.com ''\n\
          until_asked first laptop.lan.office.example.com '192.168.10.104 '\n\

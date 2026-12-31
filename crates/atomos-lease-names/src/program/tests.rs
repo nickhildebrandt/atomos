@@ -218,8 +218,8 @@ fn every_name_is_told_at_the_start_and_again_after_a_reload_and_a_refusal_said_o
     let said = said(&journal);
     assert_eq!(
         said.matches(
-            "[lease-name-refused] refused wpad.lan.example.com to 02:00:00:00:00:02 at \
-                      192.168.10.102: a name no client is given"
+            "[lease-name-refused] refused a lease the name its client asked for: a name no \
+             client is given"
         )
         .count(),
         1,
@@ -267,14 +267,17 @@ fn started_again(machine: &Machine) {
     // event alone, never for a while (measurement 0166's wake-ups).
     assert_eq!(idle.longest, [None]);
     let said = self::said(&journal);
-    assert!(!said.contains("wpad"), "{said}");
+    // wpad's refusal said before is not said again; the impostor's is, and
+    // its text names nothing of the client.
+    assert!(!said.contains("a name no client is given"), "{said}");
     assert!(
         said.contains(
-            "refused desk.lan.example.com to 02:00:00:00:00:03 at 192.168.10.103: the \
-                       name of a machine of the project"
+            "[lease-name-refused] refused a lease the name its client asked for: the name \
+             of a machine of the project"
         ),
         "{said}"
     );
+    assert!(!said.contains("02:00:00:00:00:03"), "{said}");
     let Command::LocalDatas(records) = &resolver.commands[0] else {
         panic!("{:?}", resolver.commands);
     };
