@@ -163,26 +163,38 @@ fn recorded_phases(
     Ok((crate::judge::Phases { history, of }, left_behind))
 }
 
-/// `cargo xtask deadlines <history> <tier> <floor> <unmeasured> <counted>`:
-/// the deadline of each name on standard input, a line each -- its whole
-/// seconds, a tab, the name -- by the CI's one rule over its runs in the
-/// history kept under the tier whose result is one of the words of
-/// `counted`, `floor` seconds at the least and `unmeasured` where none
-/// counts, which is the ceiling of a run that hung too. The shell script's
-/// test steps and acceptance tests are held to it, rather than to a rule
-/// of the script's own.
+/// What `deadlines` takes.
+const DEADLINES_WORDS: &str = "deadlines takes a history, a tier, a floor, a bound and the \
+                               results counted, and the release tier's times of a target where \
+                               they are drawn from: deadlines <history> <tier> <floor> \
+                               <unmeasured> <counted> [--recorded <times> <crate>/<target>]";
+
+/// `cargo xtask deadlines <history> <tier> <floor> <unmeasured> <counted>
+/// [--recorded <times> <target>]`: the deadline of each name on standard
+/// input, a line each -- its whole seconds, a tab, the name -- by the CI's
+/// one rule over its runs in the history kept under the tier whose result
+/// is one of the words of `counted`, `floor` seconds at the least and
+/// `unmeasured` where none counts, which is the ceiling of a run that hung
+/// too. With `--recorded`, a name none of whose runs counts is given three
+/// times what the release tier's column of the times' file `times` holds of
+/// it as a test of `target`, or three times the longest the column holds,
+/// no more than `unmeasured`, and each name the column does not hold said
+/// with what it was given ([`deadline::of_recorded`], roadmap M0.693):
+/// the release tier's acceptance tests. The shell script's test steps and
+/// acceptance tests are held to it, rather than to a rule of the script's
+/// own.
 pub(crate) fn deadlines(arguments: &[String], output: &Output) -> ExitCode {
     if let Some((first, histories)) = arguments.split_first()
         && first == "--replay"
     {
         return replayed(output, histories);
     }
-    let [path, tier, floor, unmeasured, counted] = arguments else {
-        usage_error(
-            output,
-            "deadlines takes a history, a tier, a floor, a bound and the results counted: \
-             deadlines <history> <tier> <floor> <unmeasured> <counted>",
-        );
+    let (asked, recorded) = match arguments {
+        [asked @ .., flag, times, target] if flag == "--recorded" => (asked, Some((times, target))),
+        asked => (asked, None),
+    };
+    let [path, tier, floor, unmeasured, counted] = asked else {
+        usage_error(output, DEADLINES_WORDS);
         return ExitCode::from(USAGE);
     };
     let (Ok(floor), Ok(unmeasured)) = (floor.parse::<u64>(), unmeasured.parse::<u64>()) else {
@@ -211,13 +223,46 @@ pub(crate) fn deadlines(arguments: &[String], output: &Output) -> ExitCode {
             ),
         );
     }
-    output.answer_bytes(&deadline::said(
+    let asked_recorded = recorded.is_some();
+    let recorded = match recorded {
+        None => deadline::Recorded::default(),
+        Some((times, target)) => {
+            match std::fs::read_to_string(times)
+                .map_err(|error| atomos_error::said(&error))
+                .and_then(|file| {
+                    crate::partition::Times::read(&file).map_err(|error| atomos_error::said(&error))
+                }) {
+                Ok(read) => deadline::Recorded::released(&read, target),
+                Err(why) => {
+                    return failed(
+                        output,
+                        &format!("the release tier's times could not be read from {times}: {why}"),
+                    );
+                }
+            }
+        }
+    };
+    let (answer, unrecorded) = deadline::said_recorded(
         &history::fields(&history),
-        tier,
-        counted,
+        (tier, counted),
         &names,
         Bounds::new(Duration::from_secs(floor), Duration::from_secs(unmeasured)),
-    ));
+        &recorded,
+    );
+    // Named only where the tree's times were asked for: without them every
+    // test never run here is the never measured, as it always was.
+    if asked_recorded {
+        for (name, given) in &unrecorded {
+            output.note(&format!(
+                "{}: no time of it in the release tier recorded in the tree, and none run here: \
+                 given {} ({})",
+                String::from_utf8_lossy(name),
+                atomos_output::duration(given.within),
+                given.basis
+            ));
+        }
+    }
+    output.answer_bytes(&answer);
     ExitCode::SUCCESS
 }
 

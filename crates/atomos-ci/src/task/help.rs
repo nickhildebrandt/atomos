@@ -17,10 +17,11 @@ const TASKS: &str = "usage: cargo xtask <task>\n\n\
     \x20                    repository that holds it: 0 proven, 2 proven with every failure\n\
     \x20                    classified, 1 not proven, each red named (decision 0424)\n\
     \x20 parts select <index>/<count> <crate>/<target> <times>, parts verdict <run>...,\n\
-    \x20 parts times <history> <tier> <crate>/<target>...\n\
+    \x20 parts times [--release] <history> <tier> <crate>/<target>...\n\
     \x20                    a part's tests of a target, read from standard input; the one\n\
     \x20                    verdict over the parts' runs (0, 2 classified, 4 skipped, 1); the\n\
-    \x20                    times' file written from a machine's history of the effect stage\n\
+    \x20                    times' file written from a machine's history of the effect stage,\n\
+    \x20                    its release column where --release\n\
     \x20 fix [<path>...]    the mechanical form written: derive order, import groups, a crate\n\
     \x20                    root's attributes, a manifest's sections and keys, then rustfmt,\n\
     \x20                    in the files the change touches or under the paths named; and the\n\
@@ -85,6 +86,7 @@ const TASKS: &str = "usage: cargo xtask <task>\n\n\
     \x20                    a test step's programs: recorded as cargo starts them, and run side\n\
     \x20                    by side, each in a network of its own (decision 0144)\n\
     \x20 deadlines <history> <tier> <floor> <unmeasured> <counted>\n\
+    \x20           [--recorded <times> <crate>/<target>]\n\
     \x20                    the deadline of each name on standard input, by its runs\n\
     \x20 deadlines --replay <history>...\n\
     \x20                    stage histories replayed against the deadlines of the jobs\n\
