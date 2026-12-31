@@ -54,7 +54,7 @@ The table is fixed: it is part of the code, and a class without a required layer
 | C11 the link's control plane abused: rogue DHCP or RA, ARP forged, storms, MAC flooding | required | required | required |  | required |  |  | required |  |
 | C12 discovery, mDNS and SSDP |  | required | required |  |  |  |  | required |  |
 | C13 WireGuard peers to the networks they reach | required | required | required | required | required | required |  | required |  |
-| C14 a link between two sites | required |  | required | required | required | required |  | required |  |
+| C14 a network one site's link names to one the other's names | required |  | required | required | required | required |  | required |  |
 
 - **C3 / Intrusion detection, by design:** a direct path between two atomos servers is one the configuration allows for exactly those ends and services, through the switch's bridge firewall; no tenant of the intrusion detection system sits on it (Q-492).
 

@@ -999,7 +999,7 @@ impl Config {
                 .peer
                 .carries
                 .iter()
-                .filter_map(|range| range.parse::<atomos_ip_address::Prefix>().ok())
+                .filter_map(|carried| carried.range.parse::<atomos_ip_address::Prefix>().ok())
                 .map(atomos_ip_address::Prefix::network)
                 .collect(),
             beside: Vec::new(),
