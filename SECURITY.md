@@ -92,27 +92,23 @@ We agree with you on the date the weakness is disclosed, and until that
 date neither of us publishes its details. The advisory is published on that
 date, or earlier if you agree.
 
-We handle vulnerabilities by these frameworks:
+What atomos keeps of the frameworks for handling vulnerabilities:
 
 - **The Cyber Resilience Act**, Regulation (EU) 2024/2847 of the European
   Parliament and of the Council of 23 October 2024 on horizontal
   cybersecurity requirements for products with digital elements and
   amending Regulations (EU) No 168/2013 and (EU) 2019/1020 and Directive
-  (EU) 2020/1828 (Cyber Resilience Act): a single point of contact for
-  reporting vulnerabilities (Article 13(17)), a policy on coordinated
-  vulnerability disclosure (Annex I, Part II, point (5)), and the
-  reporting obligations of manufacturers (Article 14). Where a reported
-  vulnerability is actively exploited, we notify it as Article 14 sets
-  out -- to the CSIRT designated as coordinator and to ENISA through the
-  single reporting platform: an early warning within 24 hours of becoming
-  aware of it, a vulnerability notification within 72 hours, and a final
-  report no later than 14 days after a corrective or mitigating measure is
-  available. That notification is no publication
-  and leaves the agreed date as it is. Article 14(8) asks too that the
-  users the exploited vulnerability affects are informed of it and of
-  what they can do to limit its impact; that notice, which gives the risk
-  and its remedy and not the weakness's details, can come before the
-  agreed date, and you hear of it first.
+  (EU) 2020/1828 (Cyber Resilience Act): atomos keeps a single point of
+  contact for reporting vulnerabilities (Article 13(17)), the address
+  above, and a policy on coordinated vulnerability disclosure (Annex I,
+  Part II, point (5)), this page. atomos is free software offered as is,
+  without warranty; the duties of a manufacturer are those of whoever
+  places a product with atomos on the market. The reporting obligations
+  of Article 14 are among them: the notification of an actively exploited
+  vulnerability, or of a severe incident, to the CSIRT designated as
+  coordinator and to ENISA through the single reporting platform, and the
+  notice of Article 14(8) to the users it affects. atomos's own advisory
+  tells every user of atomos the risk and its remedy.
 - **IEC 62443-4-1:2018**, Security for industrial automation and control
   systems -- Part 4-1: Secure product development lifecycle requirements:
   its management of security-related issues and of security updates.
