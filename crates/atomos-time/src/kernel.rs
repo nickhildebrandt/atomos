@@ -334,6 +334,10 @@ mod tests {
     /// capability, and with the kernel's own values where they have one (a
     /// step of nought), so that nothing would move even where it was not.
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test thread without CAP_SYS_TIME: atomos_syscall::thread::set_capabilities, the one way a thread's three capability sets are set (ci/owners.tsv, D-20261231-0912)"
+    )]
     fn a_thread_without_the_capability_reads_the_clock_s_discipline_and_sets_none_of_it() {
         use atomos_syscall::thread::{
             CapabilitySet, CapabilitySets, capabilities, set_capabilities,
