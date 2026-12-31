@@ -1518,8 +1518,93 @@ mod tests {
         assert_eq!(evicted(&many, NOW), ["064", "065"]);
     }
 
+    /// A person's request for a cell's forecast: whose, and the cell's row
+    /// and column.
+    #[derive(Debug, Clone, PartialEq)]
+    struct Request {
+        uid: u32,
+        row: i64,
+        column: i64,
+    }
+
+    impl Request {
+        /// The cell asked for: of the row's latitude, and of the longitude
+        /// of the column's centre in that row.
+        fn cell(&self) -> Cell {
+            #[expect(
+                clippy::cast_precision_loss,
+                reason = "at most 18000 hundredths, exact in a double"
+            )]
+            let degrees = |hundredths: i64| hundredths as f64 / 100.0;
+            let latitude = degrees(2 * self.row);
+            let width = Cell::of(latitude, 0.0).expect("a row").width_hundredths();
+            Cell::of(latitude, degrees(self.column * width)).expect("a cell")
+        }
+    }
+
+    /// Where the forecast a [`Request`] is answered from is kept, and found
+    /// again ([`Cache::held`]): the person's own directory, and the cell's
+    /// file in it -- what `loaded` holds to the cell whole besides.
+    struct KeptIn;
+
+    impl atomos_testkit::cache_key::Keyed for KeptIn {
+        type Inputs = Request;
+        type Key = Option<std::path::PathBuf>;
+
+        fn unset(&self) -> Request {
+            Request {
+                uid: USER,
+                row: 0,
+                column: 0,
+            }
+        }
+
+        fn inputs(&self) -> Vec<atomos_testkit::cache_key::Input<Request>> {
+            use atomos_testkit::cache_key::Input;
+            vec![
+                Input::new(
+                    "the person",
+                    prop_oneof![Just(USER), Just(OTHER)],
+                    |request: &mut Request, uid| request.uid = uid,
+                ),
+                Input::new(
+                    "the row",
+                    -4_500_i64..=4_500,
+                    |request: &mut Request, row| {
+                        request.row = row;
+                    },
+                ),
+                // The columns every row has: a row of the widest cells has
+                // a hundred either side of naught.
+                Input::new(
+                    "the column",
+                    -100_i64..100,
+                    |request: &mut Request, column| {
+                        request.column = column;
+                    },
+                ),
+            ]
+        }
+
+        fn key(&self, request: &Request) -> Option<std::path::PathBuf> {
+            Cache::new("/cache".into(), people()).file(request.uid, &request.cell())
+        }
+    }
+
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Verifies: REQ-NET-729. Technique: property (the person and the
+        /// cell's row and column, each changed alone). Oracle: relation --
+        /// MET is asked of the cell, for its person, so another of either
+        /// is another forecast, kept in another file (CONTRIBUTING §13, a
+        /// kept answer's key).
+        #[test]
+        fn every_input_of_a_forecast_reaches_the_file_it_is_kept_in(
+            case in atomos_testkit::cache_key::cases(&KeptIn),
+        ) {
+            atomos_testkit::cache_key::held(&KeptIn, &case)?;
+        }
+
         #[test]
         fn eviction_is_the_same_in_every_order_the_directory_lists(
             (held, shuffled) in proptest::collection::vec((0_u16..400, 0_i64..20), 0..300)
