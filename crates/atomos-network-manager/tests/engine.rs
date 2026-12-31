@@ -1416,6 +1416,10 @@ fn the_engine_s_list_is_its_trace() {
     let card = lldp_socket("a0", Waiting::Returns);
     let neighbour = lldp_socket("a1", Waiting::Blocks);
     let none = atomos_syscall::thread::CapabilitySet::empty();
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the engine's trace taken with no capability to drop: atomos_syscall::thread::set_capabilities, the one way a thread's three capability sets are set (ci/owners.tsv, D-20261231-0912)"
+    )]
     atomos_syscall::thread::set_capabilities(atomos_syscall::thread::CapabilitySets {
         effective: none,
         permitted: none,
