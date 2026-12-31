@@ -3163,7 +3163,7 @@ workload in k3s, which the coverage run does not reach (roadmap M5.87).
 The project's file lists its administrators (decision 0057), and nothing
 else says who is one: Identity never does. Each is a person with a key of
 their own, which `atomos admin init` makes under a passphrase and which
-OpenSSH, and so Git, signs with too, with their mail address and the rights
+OpenSSH signs with too, with their mail address and the rights
 they hold, of atomos's fixed catalogue ([decision
 0096](../decisions/0096-the-administrators-rights.md)). The project's vault is
 encrypted to every administrator who holds `full` ([the project's

@@ -19,8 +19,10 @@
 //! encoding's types (RFC 4251, section 5) and a public key's blob (RFC 4253,
 //! section 6.6; RFC 8709) -- the vault's administrators, certificates and
 //! revocation lists, and the offer of a server the test daemon's SSH
-//! auditor reads.
+//! auditor reads -- and the messages a key is handed to an SSH agent with
+//! ([`agent`]).
 
+pub mod agent;
 pub mod wire;
 
 use atomos_secret::Buffer;

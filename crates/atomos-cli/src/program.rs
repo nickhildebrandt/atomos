@@ -273,6 +273,12 @@ fn ssh_hosts(what: &SshHosts, output: &Output) -> Result<(), Error> {
             ssh_directory.as_deref(),
             output,
         ),
+        SshHosts::Add { project, rehearsal } => crate::ssh_agent::add(
+            &reading::found(project.project.as_deref())?,
+            rehearsal.dry_run,
+            &vault::Asking::new(false),
+            output,
+        ),
     }
 }
 
@@ -334,20 +340,9 @@ fn devices(what: &Devices, confirming: (bool, Option<&str>), output: &Output) ->
 fn administrators(what: &Administrators, yes: bool, output: &Output) -> Result<(), Error> {
     let asking = vault::Asking::new(yes);
     match what {
-        Administrators::Init {
-            words,
-            mail,
-            sign_commits,
-        } => {
+        Administrators::Init { words, mail } => {
             let (config, words) = reading::with_words(words, 1)?;
-            admin::init(
-                &config,
-                (&words[0], mail.as_deref()),
-                *sign_commits,
-                None,
-                &asking,
-                output,
-            )
+            admin::init(&config, (&words[0], mail.as_deref()), None, &asking, output)
         }
         Administrators::Add {
             words,

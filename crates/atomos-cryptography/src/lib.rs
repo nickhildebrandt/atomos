@@ -20,7 +20,9 @@
 //! travels in where a format asks for CMS or PKCS #7 ([`cms`]:
 //! Authenticode, a kernel module's signature), HPKE with MLKEM1024-P384,
 //! the suite the vault's key will be wrapped to its holders by (roadmap
-//! M4.18; [`hpke`]), the key that signs SSH's certificates ([`ssh`]), the
+//! M4.18; [`hpke`]), every key of an identity made from one seed --
+//! its composite signing key, its HPKE recipient key and its SSH login key
+//! ([`identity`]), the key that signs SSH's certificates ([`ssh`]), the
 //! cipher a time packet of NTS is sealed with ([`nts`]), a key's public
 //! half and its signatures in the forms the standards write them
 //! ([`public_key`]), QUIC's packet protection and TLS handshake for the
@@ -63,6 +65,7 @@ mod der;
 pub mod derive;
 pub mod digest;
 pub mod hpke;
+pub mod identity;
 pub mod kem;
 pub mod key;
 pub mod mac;

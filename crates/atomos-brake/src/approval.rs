@@ -334,9 +334,9 @@ impl Signed {
     /// signed already.
     #[must_use]
     pub fn signed_by(&self, key: &PublicKey) -> bool {
-        self.signatures
-            .iter()
-            .any(|Schemed::Ed25519(signature)| signature.signer() == key)
+        self.signatures.iter().any(
+            |schemed| matches!(schemed, Schemed::Ed25519(signature) if signature.signer() == key),
+        )
     }
 
     /// What it names of the statement whose SHA-256 is `digest`: none where
@@ -374,8 +374,16 @@ impl Signed {
         }
         let statement = self.approval.statement();
         let mut approvers = Approvers::default();
-        for (place, Schemed::Ed25519(signature)) in self.signatures.iter().enumerate() {
+        for (place, schemed) in self.signatures.iter().enumerate() {
             let number = place + 1;
+            let Schemed::Ed25519(signature) = schemed else {
+                approvers.passed_over.push(format!(
+                    "signature {number} is {}, and an approval is signed by an administrator's \
+                     Ed25519 key",
+                    schemed.scheme()
+                ));
+                continue;
+            };
             if let Err(error) = signature.verify(NAMESPACE, statement.as_bytes()) {
                 approvers.passed_over.push(format!(
                     "signature {number} is not over what the approval says: {}",
@@ -982,6 +990,32 @@ mod tests {
         assert_eq!(approvers.passed_over.len(), 1);
         assert!(
             approvers.passed_over[0].starts_with("signature 2 is not over what the approval says")
+        );
+        // A composite signature, which an approval does not take yet
+        // (decision 0452 item 7): passed over by its scheme, voiding none.
+        let mut composite = signed.clone();
+        composite
+            .signatures
+            .push(atomos_vault::administrator::Schemed::Composite(
+                atomos_vault::administrator::seed::Seed::generate()
+                    .expect("a seed")
+                    .identity()
+                    .expect("its keys")
+                    .signing()
+                    .sign(
+                        atomos_cryptography::signature::Namespace::Ledger,
+                        statement.as_bytes(),
+                    )
+                    .expect("signed"),
+            ));
+        let approvers = composite
+            .approvers("office", &administrators, None, today())
+            .expect("of the project");
+        assert_eq!(approvers.names, ["nick", "anna"]);
+        assert_eq!(
+            approvers.passed_over[1],
+            "signature 4 is composite, and an approval is signed by an administrator's Ed25519 \
+             key"
         );
         // Lines changed after it was signed: every signature passed over.
         let mut changed = signed.clone();

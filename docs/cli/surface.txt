@@ -32,7 +32,6 @@ atomos admin confirm
 atomos admin init
     <CONFIG> [NAME]  hidden
     --mail <MAIL>
-    --sign-commits
 
 atomos admin list
     [CONFIG]
@@ -285,6 +284,10 @@ atomos scan
     --cache-size <CACHE_SIZE>
 
 atomos ssh
+
+atomos ssh add
+    -p, --project <PATH>
+    -n, --dry-run
 
 atomos ssh admit
     <CONFIG> [MACHINE]  hidden
