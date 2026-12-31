@@ -171,9 +171,10 @@ impl Acceptor {
     ///
     /// # Errors
     ///
-    /// [`Error::Unmade`] where OpenSSL read no certificate or key, or the
-    /// key is not the certificate's, or a protocol's name is empty or
-    /// longer than 255 bytes.
+    /// [`Error::Unmade`] where OpenSSL read no certificate or key, the key
+    /// is not the certificate's, a DNS name of the certificate holds a NUL
+    /// or a byte past 0x7F, or a protocol's name is empty or longer than
+    /// 255 bytes.
     pub fn presenting(certificate: &[u8], key: &[u8], protocols: &[&[u8]]) -> Result<Self, Error> {
         let made = (|| -> Result<_, ErrorStack> {
             let own = X509::from_pem(certificate)?;
@@ -225,7 +226,7 @@ impl Acceptor {
             Ok(Self {
                 server: acceptor.build(),
                 certificate: String::from_utf8_lossy(&own.to_pem()?).into_owned(),
-                site: server::site_of(own),
+                site: server::site_of(own)?,
             })
         })();
         made.map_err(unmade)

@@ -113,7 +113,7 @@ pub fn verify(
             host,
         },
     )?;
-    let hosts = leaf.dns_names();
+    let hosts = leaf.dns_names().map_err(certificate::Unverified::from)?;
     if !matches!(expected.subject, Subject::Workload(_))
         && (hosts.is_empty() || hosts.len() != leaf.alternative_names())
     {
@@ -133,7 +133,7 @@ pub fn verify(
     }
     if let Subject::Workload(id) = expected.subject {
         id.clone().of_workload(expected.domain)?;
-        let named = leaf.uris();
+        let named = leaf.uris().map_err(certificate::Unverified::from)?;
         if leaf.alternative_names() != 1 || named.first().map(String::as_str) != Some(id.as_str()) {
             return Err(Unverified::Workload {
                 named,
