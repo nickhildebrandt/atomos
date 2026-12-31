@@ -14,8 +14,8 @@ use atomos_dbus::names::ObjectPath;
 use atomos_dbus::value::Value;
 use atomos_login::session::{Sessions as _, Systemd};
 use atomos_namespace::{ReverseDomainName, Standard};
-use atomos_testkit::bus::{Bus, Configuration};
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_bus::bus::{Bus, Configuration};
 
 /// A systemd on the bus: each `StartUnit` answered with a job and its unit
 /// and mode sent to `started`.

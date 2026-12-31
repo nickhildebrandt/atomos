@@ -8,8 +8,8 @@
 
 use atomos_config::coverage::record::{self, Connection};
 use atomos_config::schema::firewall::Port;
-use atomos_testkit::qemu::workspace;
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::qemu::workspace;
 
 use crate::acceptance::atomos_test::{SERVED_CONFIGURATION, atomos_test_told};
 use crate::acceptance::vm::changed_in_its_project;

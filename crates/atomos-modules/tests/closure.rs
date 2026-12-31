@@ -2,7 +2,7 @@
 
 //! A machine's modules, closed over their needs on it (Q-464, roadmap
 //! M3.60), over the configuration's pairwise variants
-//! ([`atomos_testkit::variants`]): a covering array over the schema's
+//! ([`atomos_testkit_machines::variants`]): a covering array over the schema's
 //! blocks, which are what selects the modules, every two levels of every
 //! two blocks in one variant. That every one of them validates and builds is
 //! `tests/pairwise.rs`'s; here, what each machine's modules are.
@@ -20,7 +20,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use atomos_engine::plan;
 use atomos_modulekit::instances::Presence;
 use atomos_modulekit::module::ModuleId;
-use atomos_testkit::variants;
+use atomos_testkit_machines::variants;
 
 /// Requirement: a machine's modules are the ones its configuration asks
 /// for work and everything those need on it, each pulled one with a chain

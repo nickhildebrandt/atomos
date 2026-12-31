@@ -52,8 +52,8 @@ use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::time::Timespec;
 use atomos_syscall_process::Errno;
 use atomos_systemd_client::unit::UnitPath;
-use atomos_testkit::peers::{own_uid, written};
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_bus::peers::{own_uid, written};
 use atomos_wayland_protocols::role::ShellRole;
 
 use common::logind::Bus;

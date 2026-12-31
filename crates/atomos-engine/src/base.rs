@@ -890,7 +890,7 @@ pub(crate) mod tests {
     use atomos_modulekit::rootfs::{Content, Entry, Owner, Rootfs};
     use atomos_recipe::Recipe;
     use atomos_recipe::outputs::{Kind, Output};
-    use atomos_testkit::elf::{Taken, interface};
+    use atomos_testkit_programs::elf::{Taken, interface};
     use proptest::prelude::*;
 
     use super::{Built, By, Error, Fixed, Laid, Placed, Tree, lay};

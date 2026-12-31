@@ -9,11 +9,11 @@
 use std::path::Path;
 
 use atomos_qemu::machine;
-use atomos_testkit::qemu::{
+use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::qemu::{
     Machine, Moment, Step, booted_from, card, credential, described, workspace,
 };
-use atomos_testkit::simulation::{Draws, SEED_VARIABLE, seed_of_the_run};
-use atomos_testkit::timeout::Timeout;
+use atomos_testkit_simulation::{Draws, SEED_VARIABLE, seed_of_the_run};
 
 use crate::acceptance::booted::{
     every_claim_it_makes_about_itself, it_handed_over, reported, tail,

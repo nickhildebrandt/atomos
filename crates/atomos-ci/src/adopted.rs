@@ -1096,7 +1096,7 @@ mod tests {
         }
     }
 
-    /// The manifest of crates/atomos-a, adopted from `upstream` at
+    /// The manifest of the tree's crate atomos-a, adopted from `upstream` at
     /// `version`, following `follows`, the `.crate` of SHA-256
     /// `checksum`.
     fn adopted(upstream: &str, version: &str, follows: &str, checksum: &str) -> String {
@@ -1107,8 +1107,8 @@ mod tests {
         )
     }
 
-    /// A tree whose record is whole: crates/atomos-a adopts src/a.rs of
-    /// `upstream` 1.0.0, taken from 1.0.0; crates/atomos-own is atomos's
+    /// A tree whose record is whole: its crate atomos-a adopts src/a.rs of
+    /// `upstream` 1.0.0, taken from 1.0.0; its crate atomos-own is atomos's
     /// own.
     fn whole(root: &Path) {
         written(

@@ -31,7 +31,7 @@ use atomos_namespace::{ReverseDomainName, name};
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::net::{AddressFamily, SocketAddrUnix, SocketType};
 use atomos_syscall::time::Timespec;
-use atomos_testkit::bus::Scripted;
+use atomos_testkit_bus::bus::Scripted;
 
 use common::bus::PATIENCE;
 use common::descriptors::file;

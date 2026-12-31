@@ -26,10 +26,10 @@ use std::sync::LazyLock;
 use atomos_journal::message::test_setup::TEST_SETUP_KEY_MADE;
 use atomos_qemu::machine;
 use atomos_test_image::fitting::Laid;
-use atomos_testkit::qemu::{
+use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::qemu::{
     Machine, Said, booted_from, card, credential, described, plain, user_network, workspace,
 };
-use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::booted::{
     claim_held, it_handed_over, nothing_failed_to_start, reported, tail,
@@ -472,7 +472,7 @@ impl Installation {
     /// what it said, its console in its words and its daemon's transcript.
     fn started(
         &self,
-        firmware: &atomos_testkit::qemu::Firmware,
+        firmware: &atomos_testkit_machines::qemu::Firmware,
         handed: &[machine::Credential],
         patience: std::time::Duration,
     ) -> Said {
@@ -490,7 +490,7 @@ impl Installation {
     /// said.
     fn set_up(
         &self,
-        firmware: &atomos_testkit::qemu::Firmware,
+        firmware: &atomos_testkit_machines::qemu::Firmware,
         handed: &[machine::Credential],
         patience: std::time::Duration,
     ) -> (Said, Said) {
@@ -507,7 +507,7 @@ impl Installation {
     /// machine halted is ended as it is dropped.
     fn halted(
         &self,
-        firmware: &atomos_testkit::qemu::Firmware,
+        firmware: &atomos_testkit_machines::qemu::Firmware,
         handed: &[machine::Credential],
         patience: std::time::Duration,
     ) -> Said {
@@ -519,7 +519,7 @@ impl Installation {
     /// The machine of [`Self::started`], started.
     fn machine(
         &self,
-        firmware: &atomos_testkit::qemu::Firmware,
+        firmware: &atomos_testkit_machines::qemu::Firmware,
         handed: &[machine::Credential],
     ) -> Machine {
         Machine::start(
@@ -541,7 +541,7 @@ impl Installation {
     /// vault with at each of both starts, every claim of `held` held.
     fn installed(
         &self,
-        firmware: &atomos_testkit::qemu::Firmware,
+        firmware: &atomos_testkit_machines::qemu::Firmware,
         handed: &[machine::Credential],
         held: &[&str],
     ) -> String {

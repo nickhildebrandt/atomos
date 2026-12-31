@@ -53,6 +53,11 @@ atomos-error = { workspace = true }
 # a root, a server certificate and `openssl s_server`, the server the client
 # is asked against.
 atomos-testkit = { workspace = true }
+# The networks and ports of a test's own: `listening` (§5d rule 3).
+atomos-testkit-network = { workspace = true }
+# The servers a test stands up on the loopback: `http`, `published` (§5d rule
+# 3).
+atomos-testkit-servers = { workspace = true }
 # Property tests of the readers of a proxy's address and of its answers
 # (§7: every parser boundary).
 proptest = { workspace = true }

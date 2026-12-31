@@ -1362,11 +1362,11 @@ pub(super) fn started_with(asked: &[&str], numbers: &Numbers) -> Vec<String> {
 
 /// `starts`, the words of each the harness's program is started with,
 /// held to this crate's golden of `place` for the harness's own tests to
-/// read by its tree (REQ-ARG-17, `atomos_testkit::command_line::held_starts`):
+/// read by its tree (REQ-ARG-17, `atomos_testkit_programs::command_line::held_starts`):
 /// this crate links no program's library (C-DEPS-3).
 #[cfg(test)]
 fn held_by_the_harness(place: &str, starts: &[Vec<String>]) {
-    atomos_testkit::command_line::held_starts(
+    atomos_testkit_programs::command_line::held_starts(
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")),
         atomos_programs::HARDWARE_HARNESS.name,
         place,

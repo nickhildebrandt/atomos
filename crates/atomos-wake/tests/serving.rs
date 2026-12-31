@@ -24,9 +24,9 @@ use atomos_syscall::time::{
     ClockId, Itimerspec, TimerfdClockId, TimerfdFlags, TimerfdTimerFlags, Timespec, timerfd_create,
     timerfd_settime,
 };
-use atomos_testkit::peers::{own_uid, readable, waiting, written};
 use atomos_testkit::run::test_started;
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_bus::peers::{own_uid, readable, waiting, written};
 use atomos_wake::peer::{RULES, UNIT};
 use atomos_wake::serving::Broker;
 use atomos_wake::wakes::{CONNECTIONS_A_MINUTE, REQUESTS_A_MINUTE};

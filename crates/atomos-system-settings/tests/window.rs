@@ -29,8 +29,8 @@ use atomos_system_settings::settings;
 use atomos_system_settings::sources::Sources;
 use atomos_system_settings::window::Window;
 use atomos_system_settings_model::system::Release;
-use atomos_testkit::bus::Configuration;
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_bus::bus::Configuration;
 
 pub(crate) use atomos_desktop_testkit::wait::{drained, until};
 pub(crate) use services::{Buses, Place, Service};

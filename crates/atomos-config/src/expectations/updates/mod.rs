@@ -1235,7 +1235,7 @@ mod tests {
             let kept = at.join("counter");
             let raised_to = at.join("counter-raised");
             std::fs::write(&raised_to, 347_u64.to_be_bytes()).expect("written");
-            atomos_testkit::executable::write(
+            atomos_testkit_programs::executable::write(
                 at.join("programs/systemctl"),
                 format!(
                     "#!/bin/sh\ncase \"$*\" in\n  'show -P \
@@ -1369,7 +1369,7 @@ mod tests {
             seconds,
             unset,
         });
-        let out = atomos_testkit::run::pinned(&argv[0])
+        let out = atomos_testkit_oracles::oracle::pinned(&argv[0])
             .args(&argv[1..])
             .env("PATH", first_on_the_path(&programs))
             .output()
@@ -1862,7 +1862,7 @@ mod tests {
     fn ordered_asked(after: &str, requires: &str) -> (bool, String) {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let systemctl = directory.path().join("systemctl");
-        atomos_testkit::executable::write(
+        atomos_testkit_programs::executable::write(
             &systemctl,
             format!(
                 "#!/bin/sh\ncase \"$3\" in After) echo \"{after}\";; Requires) echo \"{requires}\";; \
@@ -1870,7 +1870,7 @@ mod tests {
             ),
             0o755,
         );
-        let out = atomos_testkit::run::pinned("bash")
+        let out = atomos_testkit_oracles::oracle::pinned("bash")
             .args(["-c", super::CHECKS_ORDERED])
             .env("PATH", first_on_the_path(directory.path()))
             .output()
@@ -1894,7 +1894,7 @@ mod tests {
         let index = at.join("index");
         std::fs::write(&index, b"347").expect("written");
         let program = at.join("atomos-test-setup");
-        atomos_testkit::executable::write(
+        atomos_testkit_programs::executable::write(
             &program,
             format!(
                 "#!/bin/sh
@@ -1932,7 +1932,7 @@ esac
                 .replace(super::NAMED_AGAIN, &format!("rm {}", renamed.display()))
         };
         let ran = |command: &str| {
-            let out = atomos_testkit::run::pinned("sh")
+            let out = atomos_testkit_oracles::oracle::pinned("sh")
                 .args(["-c", &here(command)])
                 .output()
                 .expect("sh runs");
@@ -1996,8 +1996,8 @@ esac
             }
         }
         answers.push_str("*) echo \"asked $*\" >&2; exit 1;;\nesac\n");
-        atomos_testkit::executable::write(&systemctl, answers, 0o755);
-        let out = atomos_testkit::run::pinned("bash")
+        atomos_testkit_programs::executable::write(&systemctl, answers, 0o755);
+        let out = atomos_testkit_oracles::oracle::pinned("bash")
             .args(["-c", &checks_fall_back_asked()])
             .env("PATH", first_on_the_path(directory.path()))
             .output()
@@ -2100,7 +2100,7 @@ esac
         let answers = states.join("\n") + "\n";
         std::fs::write(at.join("answers"), answers).expect("written");
         let bless_boot = at.join("systemd-bless-boot");
-        atomos_testkit::executable::write(
+        atomos_testkit_programs::executable::write(
             &bless_boot,
             format!(
                 "#!/bin/sh\n\
@@ -2117,7 +2117,7 @@ esac
             ),
             0o755,
         );
-        atomos_testkit::executable::write(
+        atomos_testkit_programs::executable::write(
             at.join("systemctl"),
             format!(
                 "#!/bin/sh\n[ \"$*\" = '--failed --plain --no-legend' ] || exit 1\necho \
@@ -2139,7 +2139,7 @@ esac
             esp: &text(&esp),
             seconds: 2,
         });
-        let out = atomos_testkit::run::pinned(&argv[0])
+        let out = atomos_testkit_oracles::oracle::pinned(&argv[0])
             .args(&argv[1..])
             .env("PATH", first_on_the_path(at))
             .output()
@@ -2288,7 +2288,7 @@ esac
                 variable.extend_from_slice(&unit.to_le_bytes());
             }
             std::fs::write(&file, variable).expect("written");
-            atomos_testkit::run::pinned("bash")
+            atomos_testkit_oracles::oracle::pinned("bash")
                 .args(["-c", &super::selected(&path)])
                 .env("IMAGE_VERSION", version)
                 .status()
@@ -2314,7 +2314,7 @@ esac
         }
         // What does not hold, said: the entry started beside the version.
         held("atomos_20261213t0900z.conf", "20261214t0900z");
-        let said = atomos_testkit::run::pinned("bash")
+        let said = atomos_testkit_oracles::oracle::pinned("bash")
             .args(["-c", &super::selected(&path)])
             .env("IMAGE_VERSION", "20261214t0900z")
             .output()
@@ -2345,7 +2345,7 @@ esac
             script.starts_with(&format!("cat \"{path}\" | ")),
             "{script}"
         );
-        let out = atomos_testkit::run::pinned("bash")
+        let out = atomos_testkit_oracles::oracle::pinned("bash")
             .args(["-c", &script])
             .output()
             .expect("bash runs");
@@ -2379,7 +2379,7 @@ esac
             std::fs::write(esp.join("loader/loader.conf"), conf).expect("written");
         }
         let text = |path: &Path| path.display().to_string();
-        let out = atomos_testkit::run::pinned("bash")
+        let out = atomos_testkit_oracles::oracle::pinned("bash")
             .args(["-c", &super::unpinned(&text(&efivars), &text(&esp))])
             .output()
             .expect("bash runs");
@@ -2499,7 +2499,7 @@ esac
                     .replace("/run/", &format!("{}/", run.display()))
             };
             let ran = |script: &str| {
-                atomos_testkit::run::pinned("bash")
+                atomos_testkit_oracles::oracle::pinned("bash")
                     .args(["-c", script])
                     .output()
                     .expect("bash runs")

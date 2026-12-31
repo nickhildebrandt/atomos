@@ -921,7 +921,7 @@ mod tests {
             .read_to_string(&mut read)
             .expect("read");
         assert_eq!(read, "held");
-        atomos_testkit::told::pipe(&directory.path().join("pipe"));
+        atomos_testkit_programs::told::pipe(&directory.path().join("pipe"));
         fs::create_dir(directory.path().join("beneath")).expect("made");
         for (name, kind) in [
             ("pipe", Irregular::NamedPipe),

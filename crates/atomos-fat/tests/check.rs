@@ -1054,7 +1054,7 @@ fn in_a_file(image: &[u8]) -> tempfile::NamedTempFile {
 /// What the pinned mtools program `program` says of the volume at `path`,
 /// asked with `arguments`: its standard output, where it succeeded.
 fn mtools_output(program: &str, path: &std::path::Path, arguments: &[&str]) -> Vec<u8> {
-    let produced = atomos_testkit::run::pinned(program)
+    let produced = atomos_testkit_oracles::oracle::pinned(program)
         .arg("-i")
         .arg(path)
         .args(arguments)
@@ -1140,7 +1140,7 @@ fn mtools_reads_fat12_and_fat16_trees_and_the_volumes_either_side_of_each_kind_s
 /// oracle is unavailable, which fails the test rather than pass it.
 fn fsck_fat_finds_clean(image: &[u8], case: &str) -> bool {
     let file = in_a_file(image);
-    let checked = atomos_testkit::run::pinned("/usr/sbin/fsck.fat")
+    let checked = atomos_testkit_oracles::oracle::pinned("/usr/sbin/fsck.fat")
         .arg("-n")
         .arg(file.path())
         .output()

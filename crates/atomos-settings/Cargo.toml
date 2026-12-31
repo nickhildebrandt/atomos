@@ -45,6 +45,8 @@ atomos-desktop-entry = { workspace = true }
 # Debian's nmcli, pinned and laid over the machine's in a namespace of the
 # oracle test's own (decision 0077).
 atomos-testkit = { workspace = true }
+# Debian's programs a test asks as its oracles: `oracle` (§5d rule 3).
+atomos-testkit-oracles = { workspace = true }
 # The network plan held to one result in every order of its inputs
 # (§5d rule 41).
 proptest = { workspace = true }

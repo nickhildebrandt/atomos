@@ -23,8 +23,8 @@ use atomos_node::program::{Context, Https};
 use atomos_node::sampling::{self, Sampler};
 use atomos_node::settings::METRICS;
 use atomos_pki::authority::{Issued, Root};
-use atomos_testkit::received::Received;
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_servers::received::Received;
 
 /// The provider the test reads.
 const PROVIDER: &str = "de.ts13.atomos.Brake";

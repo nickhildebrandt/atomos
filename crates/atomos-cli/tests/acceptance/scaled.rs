@@ -56,9 +56,9 @@ use std::path::Path;
 
 use atomos_palette::BACKGROUND;
 use atomos_qemu::machine::Monitor;
-use atomos_testkit::qemu::{Machine, Said, plain};
-use atomos_testkit::screen::{Button, Picture, click, point};
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::qemu::{Machine, Said, plain};
+use atomos_testkit_machines::screen::{Button, Picture, click, point};
 
 use super::booted::tail;
 use super::desktop::{
@@ -183,7 +183,7 @@ fn reference(name: &str) -> std::path::PathBuf {
 /// the bar's clock left out ([`clock_left_out`]).
 fn held_to_its_reference(shown: &Picture, name: &str) {
     let reference = reference(name);
-    let held = atomos_testkit::screen::held_to(&clock_left_out(shown), &reference, SLACK)
+    let held = atomos_testkit_machines::screen::held_to(&clock_left_out(shown), &reference, SLACK)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert!(
         held.holds(),
@@ -276,8 +276,9 @@ pub(crate) fn an_app_is_drawn_at_the_scale_and_its_keys_are_where_they_are_drawn
     her_settings_for_the_pictures(machine, port, key);
     let empty = every_app_stopped_below(machine, port, key, scaled(BAR_HEIGHT));
     assert_eq!((pixel(empty.width), pixel(empty.height)), SCREEN);
-    let at_one = atomos_testkit::screen::reference(&reference(APP), "every_app_draws's own")
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let at_one =
+        atomos_testkit_machines::screen::reference(&reference(APP), "every_app_draws's own")
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let logical = body(&at_one).expect("the Calculator's window in its reference");
     // The pointer parked off where the window comes, as the references
     // have it: a window mapped under the pointer is hovered, and what it

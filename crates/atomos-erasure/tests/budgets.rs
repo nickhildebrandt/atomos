@@ -31,8 +31,8 @@ use std::time::Duration;
 
 use atomos_erasure::{Code, Codec, Decoder};
 use atomos_test_harness::{Failed, Threads};
-use atomos_testkit::budget::trial;
 use atomos_testkit::own_time::own_time;
+use atomos_testkit_programs::budget::trial;
 
 /// A budget, its work done as many times over as it is given.
 type Budget = fn(usize) -> Result<(), Failed>;

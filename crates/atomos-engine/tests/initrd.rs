@@ -11,7 +11,7 @@
 mod common;
 
 use atomos_engine::deliver;
-use atomos_testkit::kernel_module::LINUX_7_3;
+use atomos_testkit_programs::kernel_module::LINUX_7_3;
 
 use common::bootable::{
     CAPABLE, DECLARED, VERSION, bootable, entries_of, initrd_of, kernel, uki, with_modules, without,

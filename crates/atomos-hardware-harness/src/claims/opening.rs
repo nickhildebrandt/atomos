@@ -772,7 +772,7 @@ mod tests {
             machine
                 .kept(
                     &format!("{journal}/system.journal"),
-                    atomos_testkit::journal_files::ARCHIVED,
+                    atomos_testkit_oracles::journal_files::ARCHIVED,
                 )
                 .expect("written");
             machine

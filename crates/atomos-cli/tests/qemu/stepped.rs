@@ -7,7 +7,7 @@
 //! failing the act at the bound, naming the claim that did not hold again;
 //! the worlds beside each other, as many at once as the host holds.
 
-use atomos_testkit::qemu::workspace;
+use atomos_testkit_machines::qemu::workspace;
 
 use crate::acceptance::atomos_test::{
     FIREWALL_ANSWERS, atomos_test_told, broken_because, held_when_first_told,

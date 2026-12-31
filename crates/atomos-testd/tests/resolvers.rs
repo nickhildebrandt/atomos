@@ -250,7 +250,7 @@ fn the_world_s_resolvers_over_tls_answer_the_machine_as_a_test_image_trusts_them
          sh -c {mends} || exit 1\n\
          asked reaches-mended env {daemon_s} {asked}\n\
          echo '== end'\n",
-        laid = atomos_testkit::oracle::laid_over_with(&[&layer]),
+        laid = atomos_testkit_oracles::oracle::laid_over_with(&[&layer]),
         world = serving_dns("$resolver", at, true),
         at = at.display(),
         asked = reaches.asked,
@@ -444,7 +444,7 @@ fn asked_of(upstream: &atomos_modules::unbound::Upstream, world: &str) -> String
          asked reverse-asked unbound-control lookup 1.10.168.192.in-addr.arpa\n\
          asked world dig @127.0.0.1 +tries=1 +time=5 a.root-servers.net A\n\
          echo '== end'\n",
-        laid = atomos_testkit::oracle::laid_over_with(&[&layer]),
+        laid = atomos_testkit_oracles::oracle::laid_over_with(&[&layer]),
         world = serving_dns("$resolver", at, true),
         project_s = serving_dns(PROJECT_S, at, false),
         at = at.display(),
@@ -552,7 +552,7 @@ fn the_resolvers_are_started_as_the_daemon_s_tree_reads_them() {
     for (certified, flags) in [(true, 2), (false, 0)] {
         let line = serving_dns(RESOLVERS[0], Path::new("/at"), certified);
         let words: Vec<&str> = line.split(' ').skip(1).collect();
-        let invocation = atomos_testkit::command_line::started(
+        let invocation = atomos_testkit_programs::command_line::started(
             &atomos_testd::command_line::COMMAND_LINE,
             &words,
         )

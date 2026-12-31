@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! Every pairwise variant ([`atomos_testkit::variants`]) read as `atomos
+//! Every pairwise variant ([`atomos_testkit_machines::variants`]) read as `atomos
 //! test` reads it, without booting it: made ready as the acceptance tests
 //! hand it over -- its administrator admitted, its vault filled, every
 //! choice it leaves out written -- and then validated, which reads it the
@@ -10,7 +10,7 @@
 //! boots it; this is where stage 2 sees it (2026-12-17: after 56891677 every
 //! variant was refused, and only the release tier, booting, said so).
 //!
-//! Its network is one of its own (`atomos_testkit::network_namespace`,
+//! Its network is one of its own (`atomos_testkit_network::network_namespace`,
 //! CONTRIBUTING §5d rule 33), entered by `main` before any thread is made:
 //! the resolvers the variants name, which the validation asks, are
 //! stand-ins of the target's own there (`common::RESOLVERS`), and nothing
@@ -19,7 +19,7 @@
 use std::path::Path;
 use std::process::ExitCode;
 
-use atomos_testkit::namespaces::Test;
+use atomos_testkit_network::namespaces::Test;
 
 #[expect(
     dead_code,
@@ -40,7 +40,7 @@ const KEY: &str = concat!(
 );
 
 fn every_variant_is_read_as_atomos_test_reads_it() {
-    let rows = atomos_testkit::variants::rows();
+    let rows = atomos_testkit_machines::variants::rows();
     assert!(!rows.is_empty(), "no pairwise variant");
     let at = common::Workspace::new("variants");
     let refused: Vec<String> = rows
@@ -61,7 +61,10 @@ fn every_variant_is_read_as_atomos_test_reads_it() {
 const READ_AGAIN: &str = "cargo test -p atomos-cli --test variants";
 
 /// `variant` made ready in `directory` and validated: what refused it.
-fn read(directory: &Path, variant: &atomos_testkit::variants::Variant) -> Result<(), String> {
+fn read(
+    directory: &Path,
+    variant: &atomos_testkit_machines::variants::Variant,
+) -> Result<(), String> {
     let configuration = common::variants::prepared(directory, variant, Path::new(KEY), PASSPHRASE)
         .map_err(|why| format!("{why}\n-- `{READ_AGAIN}` reads it again"))?;
     let validated = common::atomos()
@@ -95,7 +98,7 @@ fn read(directory: &Path, variant: &atomos_testkit::variants::Variant) -> Result
 /// machine's file acknowledges it as a test's bench, and it reads. No row of the generator is such a
 /// machine today; the next one that is reads the same way.
 fn a_variant_on_no_network_its_project_runs_acknowledges_versions_by_stick_alone() {
-    let variant = atomos_testkit::variants::Variant {
+    let variant = atomos_testkit_machines::variants::Variant {
         levels: "a vault, and its way out to a provider alone".to_owned(),
         name: "stick".to_owned(),
         project: "name: stick\nsites:\n  - name: here\n    timezone: UTC\nnetworks:\n  - name: \
@@ -119,7 +122,7 @@ fn a_variant_on_no_network_its_project_runs_acknowledges_versions_by_stick_alone
 }
 
 fn main() -> ExitCode {
-    atomos_testkit::network_namespace::run(&common::RESOLVERS, TESTS)
+    atomos_testkit_network::network_namespace::run(&common::RESOLVERS, TESTS)
 }
 
 /// This target's tests, each named as its function is.

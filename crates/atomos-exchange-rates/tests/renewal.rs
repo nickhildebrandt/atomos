@@ -13,7 +13,7 @@ use atomos_exchange_rates::fetch::{Error, Fetcher, USER_AGENT};
 use atomos_exchange_rates::program;
 use atomos_exchange_rates::renewal::{Renewed, renew};
 use atomos_http_agent::policy::EXCHANGE_RATES;
-use atomos_testkit::published::{Document, Published};
+use atomos_testkit_servers::published::{Document, Published};
 use jiff::civil::date;
 
 use common::{Said, at, directory, fetched, of_day, unsaid};
@@ -331,7 +331,7 @@ fn each_failed_fetch_keeps_the_rates_held() {
     );
     // The largest document itself is read whole, and one a byte longer
     // refused for its length.
-    let largest = atomos_testkit::bound::holds(
+    let largest = atomos_testkit_servers::bound::holds(
         atomos_exchange_rates::rates::LARGEST as u64,
         |length| {
             let published = Published::start();

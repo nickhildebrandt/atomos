@@ -488,7 +488,7 @@ impl Places {
 
     /// The process `child` placed in `unit`, as the kernel says it is.
     fn place(&self, child: &std::process::Child, unit: &str) {
-        atomos_testkit::peers::placed(self.processes.path(), child.id(), &unit_group(unit));
+        atomos_testkit_bus::peers::placed(self.processes.path(), child.id(), &unit_group(unit));
     }
 }
 
@@ -496,7 +496,7 @@ impl Places {
 /// manager -- the test's own user's, as the session's.
 fn unit_group(unit: &str) -> String {
     atomos_peer::group_of(
-        atomos_testkit::peers::own_uid(),
+        atomos_testkit_bus::peers::own_uid(),
         &atomos_peer::UserUnit {
             slice: atomos_peer::unit::APP_SLICE,
             name: unit,

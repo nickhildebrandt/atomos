@@ -36,6 +36,8 @@ atomos-error = { workspace = true }
 # Credentials systemd 257 sealed itself, every way it seals one, and the
 # configuration every property test runs by (§5d rule 51).
 atomos-testkit = { workspace = true }
+# Debian's programs a test asks as its oracles: `credentials` (§5d rule 3).
+atomos-testkit-oracles = { workspace = true }
 # The credential's headers are a parser boundary (§7): asked for their
 # properties on every run, and fuzzed by fuzz/targets/check_sealed_key.rs.
 proptest = { workspace = true }

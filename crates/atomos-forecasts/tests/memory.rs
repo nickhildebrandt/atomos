@@ -28,8 +28,8 @@ use atomos_forecasts::program::{CONNECTIONS, CONNECTIONS_A_USER, SERVICE_UNIT};
 use atomos_forecasts::service::{Answer, Service};
 use atomos_forecasts_interface::forecast::{LARGEST, STEPS};
 use atomos_json::{Value, json};
-use atomos_testkit::http::{self, Asked, Greeting, Origin, Settings};
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_servers::http::{self, Asked, Greeting, Origin, Settings};
 
 use common::{Moved, PATH, Said, cache_in, oslo_answer, packed};
 

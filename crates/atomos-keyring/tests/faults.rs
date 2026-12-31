@@ -12,7 +12,7 @@
 //! beside the file the one before the failure or the one after it, never
 //! one between; the secret the device vault keeps in no file there and in
 //! nothing the keyring said; and this process unable to dump a core
-//! (`atomos_testkit::faults`).
+//! (`atomos_testkit_programs::faults`).
 
 mod holding;
 mod made;
@@ -27,9 +27,11 @@ use atomos_journal::message::keyring::{KEYRING_DEVICE_VAULT_MADE, KEYRING_DEVICE
 use atomos_keyring::device_vault::{self, Failure, Kept, Place, Refusal};
 use atomos_secret::{Buffer, SecretBox};
 use atomos_syscall_process::replacement::{STAGING_PREFIX, Step, injected};
-use atomos_testkit::faults::{Node, Placed, Tree, changed, cores_refused, holding, placed};
 use atomos_testkit::read_only::ReadOnly;
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_programs::faults::{
+    Node, Placed, Tree, changed, cores_refused, holding, placed,
+};
 use atomos_vault::Vault;
 
 use crate::holding::holds_exactly;

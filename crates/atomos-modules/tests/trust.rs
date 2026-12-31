@@ -27,7 +27,7 @@ fn inside(at: &Path, script: &str) -> (bool, String) {
          mount --bind {at}/local /usr/local/share/ca-certificates && \
          mount --bind {at}/hooks /etc/ca-certificates/update.d && \
          mount -t tmpfs tmpfs /run && PATH=/usr/sbin:/usr/bin:/sbin:/bin && {script}",
-        laid = atomos_testkit::oracle::laid_over(),
+        laid = atomos_testkit_oracles::oracle::laid_over(),
         at = at.display()
     );
     let out = atomos_testkit::run::command("unshare")
@@ -183,7 +183,7 @@ fn update_ca_certificates_puts_the_package_s_roots_and_the_module_s_as_the_modul
     }
     // A root as the build makes one: ECDSA over P-384, self-signed, by the
     // image's OpenSSL, Debian's pinned (decision 0077).
-    let made = atomos_testkit::run::pinned("openssl")
+    let made = atomos_testkit_oracles::oracle::pinned("openssl")
         .args([
             "req",
             "-x509",
@@ -228,7 +228,7 @@ fn update_ca_certificates_puts_the_package_s_roots_and_the_module_s_as_the_modul
     // package lists them -- by their paths, sorted as the C locale sorts --
     // and the module's: a fresh run, into a directory that holds nothing.
     let mut roots = BTreeMap::new();
-    let laid = atomos_testkit::oracle::path(bundle::DISTRIBUTED);
+    let laid = atomos_testkit_oracles::oracle::path(bundle::DISTRIBUTED);
     distributed(&laid, &laid, &mut roots);
     assert!(roots.len() > 100, "the package's roots: {}", roots.len());
     let mut listed = String::new();
@@ -435,7 +435,7 @@ fn a_machine_asks_another_of_its_project_as_its_tests_say() {
         // (decision 0077).
         .arg(format!(
             "PATH=/usr/sbin:/usr/bin:/sbin:/bin; {}; {script}",
-            atomos_testkit::oracle::laid_over()
+            atomos_testkit_oracles::oracle::laid_over()
         ))
         .output()
         .expect("unshare runs");

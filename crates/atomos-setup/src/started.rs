@@ -558,7 +558,7 @@ pub(crate) mod tests {
     /// A stub of systemd's at its least, for x86-64, with room in its
     /// headers for the one section a test's UKI carries and the data
     /// directories a signature's table is named in: what
-    /// `atomos_testkit::uki::stub` is, and signable.
+    /// `atomos_testkit_machines::uki::stub` is, and signable.
     fn stub() -> Vec<u8> {
         let mut stub = vec![0u8; 1024];
         stub[0..2].copy_from_slice(b"MZ");
@@ -601,7 +601,7 @@ pub(crate) mod tests {
     }
 
     /// `uki` signed with `key`, as a build signs one.
-    fn signed_with(uki: Vec<u8>, key: &atomos_testkit::secure_boot::DbKey) -> Vec<u8> {
+    fn signed_with(uki: Vec<u8>, key: &atomos_testkit_machines::secure_boot::DbKey) -> Vec<u8> {
         atomos_image::signed_data::Signatory::of(&key.certificate)
             .expect("a db certificate")
             .signed(uki, &key.key)
@@ -613,7 +613,7 @@ pub(crate) mod tests {
     fn uki(line: &str) -> Vec<u8> {
         signed_with(
             unsigned(line, &release(VERSION)),
-            &atomos_testkit::secure_boot::PROJECT,
+            &atomos_testkit_machines::secure_boot::PROJECT,
         )
     }
 
@@ -827,7 +827,9 @@ pub(crate) mod tests {
         // What the running image names and says of itself, in its /usr.
         made(
             &root.join(atomos_image::admission::SIGNERS.trim_start_matches('/')),
-            atomos_testkit::secure_boot::PROJECT.pem().as_bytes(),
+            atomos_testkit_machines::secure_boot::PROJECT
+                .pem()
+                .as_bytes(),
         );
         made(
             &root.join("usr/lib/os-release"),
@@ -1051,7 +1053,7 @@ pub(crate) mod tests {
         // breaker (the running image naming the other key admits what it
         // refused). Oracle: the certificates and the os-release the running
         // root carries, and Authenticode as the build signs.
-        use atomos_testkit::secure_boot::{ANOTHER, NEXT, PROJECT};
+        use atomos_testkit_machines::secure_boot::{ANOTHER, NEXT, PROJECT};
         let directory = tempfile::tempdir().expect("a directory");
         let root = directory.path();
         let laid = laid(root);

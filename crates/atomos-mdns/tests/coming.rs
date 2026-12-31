@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! A card that comes up while a browse runs, in a network of the test
-//! process's own (`atomos_testkit::network_namespace::administered`): the
+//! process's own (`atomos_testkit_network::network_namespace::administered`): the
 //! browse asks it once it transmits, and its query leaves it -- the frame
 //! a card just brought up would have dropped, its send succeeding, had the
 //! browse asked it as soon as it said `IFF_RUNNING`. A process of its own,
@@ -18,14 +18,14 @@ use atomos_mdns::browse::{Browse, MULTICAST};
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::net::{self, AddressFamily, RecvFlags, SocketAddrLink, SocketType, eth};
 use atomos_syscall::time::Timespec;
-use atomos_testkit::card;
-use atomos_testkit::namespaces::Test;
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_network::card;
+use atomos_testkit_network::namespaces::Test;
 
 use common::{Card, Responder, complete, reply, sent, uscan};
 
 fn main() -> ExitCode {
-    atomos_testkit::network_namespace::administered(&[Test {
+    atomos_testkit_network::network_namespace::administered(&[Test {
         name: "a_card_that_comes_up_while_a_browse_runs_is_asked_once_it_transmits",
         body: a_card_that_comes_up_while_a_browse_runs_is_asked_once_it_transmits,
     }])

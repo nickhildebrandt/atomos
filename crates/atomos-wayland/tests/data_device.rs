@@ -17,7 +17,7 @@ use std::os::fd::AsFd as _;
 
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::net::UNREAD_DESCRIPTORS;
-use atomos_testkit::kernel_user;
+use atomos_testkit_programs::kernel_user;
 use atomos_wayland::clients::passing::{ASKED_PASSES, ASKER_PASSES, HELD_PASSES};
 use atomos_wayland::data_device::{DATA_DEVICE_MANAGER_VERSION, DataDeviceData, DataSourceData};
 use atomos_wayland::quota;

@@ -681,7 +681,7 @@ if grep -q '"vanishing"' "$lock"; then rm -f "$lock"; fi
         let place = directory.path().join("advisory-dbs");
         std::fs::create_dir_all(&place).expect("made");
         let audit_file = directory.path().join("cargo-audit");
-        atomos_testkit::executable::write(&audit_file, AUDIT, 0o755);
+        atomos_testkit_programs::executable::write(&audit_file, AUDIT, 0o755);
         let audit = Program::new(&audit_file);
         let database = place.join("advisory-db-0123");
         for _ in 0..2 {
@@ -720,7 +720,7 @@ if grep -q '"vanishing"' "$lock"; then rm -f "$lock"; fi
         let place = directory.path().join("advisory-dbs");
         std::fs::create_dir_all(&place).expect("made");
         let audit_file = directory.path().join("cargo-audit");
-        atomos_testkit::executable::write(&audit_file, AUDIT, 0o755);
+        atomos_testkit_programs::executable::write(&audit_file, AUDIT, 0o755);
         let audit = Program::new(&audit_file);
         let database = place.join("advisory-db-0123");
         let link = || {
@@ -863,7 +863,7 @@ if grep -q '"vanishing"' "$lock"; then rm -f "$lock"; fi
         let beside = place.join(format!(".atomos-index.lock.{}", std::process::id()));
         std::fs::create_dir_all(&beside).expect("made");
         let audit_file = directory.path().join("cargo-audit");
-        atomos_testkit::executable::write(&audit_file, AUDIT, 0o755);
+        atomos_testkit_programs::executable::write(&audit_file, AUDIT, 0o755);
         let audit = Program::new(&audit_file);
         let database = place.join("advisory-db-0123");
         let failed = refresh(
@@ -919,7 +919,7 @@ if grep -q '"vanishing"' "$lock"; then rm -f "$lock"; fi
         let place = directory.path().join("advisory-dbs");
         std::fs::create_dir_all(&place).expect("made");
         let audit_file = directory.path().join("cargo-audit");
-        atomos_testkit::executable::write(&audit_file, AUDIT, 0o755);
+        atomos_testkit_programs::executable::write(&audit_file, AUDIT, 0o755);
         let audit = Program::new(&audit_file);
         // An entry fetched without the version followed: named, no link.
         let fresh = directory.path().join("fresh");

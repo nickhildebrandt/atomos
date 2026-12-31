@@ -20,8 +20,8 @@ use atomos_node::journal::Journal;
 use atomos_node::journal::cursor::Cursor;
 use atomos_node::journal::file::Entry;
 use atomos_node::journal::file::File;
-use atomos_testkit::journal_files;
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_oracles::journal_files;
 
 /// How journald is asked to write a journal.
 struct Asked {
@@ -87,7 +87,7 @@ fn written(directory: &Path, asked: &Asked) -> Vec<PathBuf> {
            | logger --journald; \
          journalctl --sync; kill $journald; wait $journald || true; \
          mv \"$directory\"/*.journal \"$journal\"/",
-        atomos_testkit::oracle::laid_over()
+        atomos_testkit_oracles::oracle::laid_over()
     );
     let out = atomos_testkit::run::command("timeout")
         .arg(Timeout::Start.duration().as_secs().to_string())
@@ -140,7 +140,9 @@ fn written(directory: &Path, asked: &Asked) -> Vec<PathBuf> {
 fn exported(selection: &str) -> Vec<Exported> {
     let out = atomos_testkit::run::command("timeout")
         .arg(Timeout::Start.duration().as_secs().to_string())
-        .args(atomos_testkit::oracle::words(journal_files::JOURNALCTL))
+        .args(atomos_testkit_oracles::oracle::words(
+            journal_files::JOURNALCTL,
+        ))
         .args([selection, "-o", "export"])
         .envs(journal_files::ENVIRONMENT)
         .output()

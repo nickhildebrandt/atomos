@@ -26,8 +26,8 @@ use std::time::Duration;
 
 use atomos_config::schema::desktop::ALARMS_BUS_NAME;
 use atomos_qemu::machine;
-use atomos_testkit::qemu::{ClaimsTold, Machine, Said, asked, booted_from, plain};
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::qemu::{ClaimsTold, Machine, Said, asked, booted_from, plain};
 
 use super::booted::{claim_held, every_claim_it_makes_about_itself, it_handed_over, tail};
 use super::building::{build_from, enrolled_firmware, started_from};

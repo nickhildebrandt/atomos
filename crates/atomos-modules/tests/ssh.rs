@@ -1809,7 +1809,7 @@ fn sshd_reads_the_file_this_build_writes_for_it() {
 fn the_register_s_ssh_lists_are_the_highest_the_image_s_openssh_offers() {
     let ssh = atomos_cryptography::policy::SSH;
     let asked = |arguments: &[&str]| -> String {
-        let read = atomos_testkit::run::pinned("ssh")
+        let read = atomos_testkit_oracles::oracle::pinned("ssh")
             .args(arguments)
             .output()
             .expect("unshare runs");
@@ -1892,7 +1892,7 @@ fn the_image_s_openssh_reads_the_machine_s_client_block_and_refuses_a_classical_
     let configuration = at.join("10-atomos.conf");
     std::fs::write(&configuration, &client).expect("written");
 
-    let read = atomos_testkit::run::pinned("ssh")
+    let read = atomos_testkit_oracles::oracle::pinned("ssh")
         .arg("-G")
         .arg("-F")
         .arg(&configuration)
@@ -1918,7 +1918,7 @@ fn the_image_s_openssh_reads_the_machine_s_client_block_and_refuses_a_classical_
     }
 
     let (mut sshd, port, log) = classical_server(at);
-    let tried = atomos_testkit::run::pinned("ssh")
+    let tried = atomos_testkit_oracles::oracle::pinned("ssh")
         .arg("-F")
         .arg(&configuration)
         .args([
@@ -1952,9 +1952,9 @@ fn the_image_s_openssh_reads_the_machine_s_client_block_and_refuses_a_classical_
 /// exchange alone, `curve25519-sha256`, on a port of 127.0.0.1 proven its
 /// own: the server, its port and the file its words go to.
 fn classical_server(at: &std::path::Path) -> (std::process::Child, u16, std::path::PathBuf) {
-    use atomos_testkit::listening::{self, Transport};
+    use atomos_testkit_network::listening::{self, Transport};
     let key = at.join("host_key");
-    let made = atomos_testkit::run::pinned("ssh-keygen")
+    let made = atomos_testkit_oracles::oracle::pinned("ssh-keygen")
         .args(["-q", "-t", "ed25519", "-N", "", "-C", "", "-f"])
         .arg(&key)
         .output()
@@ -1977,7 +1977,7 @@ fn classical_server(at: &std::path::Path) -> (std::process::Child, u16, std::pat
                     at.join("sshd.pid").display()
                 ),
             )?;
-            atomos_testkit::run::pinned_orphanless("/usr/sbin/sshd")
+            atomos_testkit_oracles::oracle::pinned_orphanless("/usr/sbin/sshd")
                 .args(["-D", "-e", "-f"])
                 .arg(&file)
                 .stderr(std::fs::File::create(&log)?)
@@ -2038,7 +2038,7 @@ fn sshd_gives_sftp_to_the_persons_alone() {
 /// the unit module writes, read back by the harness's one reader of a
 /// unit's command lines.
 fn unit_commands(unit: &str, directive: &str) -> Vec<Vec<String>> {
-    atomos_testkit::command_line::unit_commands(unit, directive)
+    atomos_testkit_programs::command_line::unit_commands(unit, directive)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
         .into_iter()
         .map(|(_, words)| words)
@@ -2073,7 +2073,7 @@ fn run_by_its_words(
     environment: &[(String, String)],
 ) -> Option<std::process::Output> {
     let argv: Vec<String> = argv.iter().map(|word| here(word)).collect();
-    atomos_testkit::run::pinned(argv.first()?)
+    atomos_testkit_oracles::oracle::pinned(argv.first()?)
         .args(&argv[1..])
         .envs(environment.iter().cloned())
         .stdin(std::process::Stdio::null())
@@ -2086,7 +2086,7 @@ fn asked_of_the_agent(
     socket: &std::path::Path,
     arguments: &[&str],
 ) -> Option<std::process::Output> {
-    atomos_testkit::run::pinned("ssh-add")
+    atomos_testkit_oracles::oracle::pinned("ssh-add")
         .args(arguments)
         .env("SSH_AUTH_SOCK", socket)
         .output()
@@ -2096,7 +2096,7 @@ fn asked_of_the_agent(
 /// What a client, the pinned `ssh-keyscan`, is shown asking the server on
 /// `port` for its Ed25519 key.
 fn scanned(port: u16) -> Option<std::process::Output> {
-    atomos_testkit::run::pinned("ssh-keyscan")
+    atomos_testkit_oracles::oracle::pinned("ssh-keyscan")
         .args(["-T", "10", "-t", "ed25519", "-p"])
         .arg(port.to_string())
         .arg("127.0.0.1")
@@ -2183,7 +2183,7 @@ fn shown_by_sshd(
     pid: &str,
     socket: &std::path::Path,
 ) -> ([Option<std::process::Output>; 3], String) {
-    use atomos_testkit::listening::{self, Transport};
+    use atomos_testkit_network::listening::{self, Transport};
     let file = at.join("sshd_config");
     let log = at.join("sshd.log");
     let sshd = listening::started(
@@ -2197,7 +2197,7 @@ fn shown_by_sshd(
                     at.join("sshd.pid").display()
                 ),
             )?;
-            atomos_testkit::run::pinned_orphanless("/usr/sbin/sshd")
+            atomos_testkit_oracles::oracle::pinned_orphanless("/usr/sbin/sshd")
                 .args(["-D", "-e", "-f"])
                 .arg(&file)
                 .stderr(std::fs::File::create(&log)?)
@@ -2257,7 +2257,7 @@ fn sshd_signs_through_the_agent_and_a_client_sees_the_key_sshd_never_holds() {
     // The key the agent is given, as systemd gives it: a file of the key's
     // name alone, nothing beside it.
     let key = credentials.join("ssh_host_ed25519_key");
-    let made = atomos_testkit::run::pinned("ssh-keygen")
+    let made = atomos_testkit_oracles::oracle::pinned("ssh-keygen")
         .args(["-q", "-t", "ed25519", "-N", "", "-C", "", "-f"])
         .arg(&key)
         .output()
@@ -2340,7 +2340,7 @@ fn sshd_signs_through_the_agent_and_a_client_sees_the_key_sshd_never_holds() {
 /// in the tree at `root` at `threshold` tenths or under, and the line that
 /// says its score.
 fn scored_under(root: &std::path::Path, unit: &str, threshold: u32) -> (bool, String) {
-    let out = atomos_testkit::run::pinned("systemd-analyze")
+    let out = atomos_testkit_oracles::oracle::pinned("systemd-analyze")
         .arg("security")
         .arg("--offline=true")
         .arg(format!("--root={}", root.display()))

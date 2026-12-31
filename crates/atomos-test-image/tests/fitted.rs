@@ -1457,7 +1457,7 @@ fn the_daemon_s_unit_starts_it_on_its_claims(said: &str) {
 /// words systemd hands the daemon (D-20261223-0659-4). A test's: it fails
 /// where a line starts another program.
 fn daemon_started(unit: &str) -> Vec<Vec<String>> {
-    atomos_testkit::command_line::unit_commands(unit, "ExecStart")
+    atomos_testkit_programs::command_line::unit_commands(unit, "ExecStart")
         .unwrap_or_else(|why| panic!("{why}"))
         .into_iter()
         .map(|(_, words)| {
@@ -1473,10 +1473,10 @@ fn daemon_started(unit: &str) -> Vec<Vec<String>> {
 
 /// `starts`, the test daemon's own words of each, held to this crate's
 /// golden of `place` for the daemon's own tests to read by its tree
-/// (REQ-ARG-17, `atomos_testkit::command_line::held_starts`): this crate
+/// (REQ-ARG-17, `atomos_testkit_programs::command_line::held_starts`): this crate
 /// links no program's library (C-DEPS-3).
 fn held_by_testd(place: &str, starts: &[Vec<String>]) {
-    atomos_testkit::command_line::held_starts(
+    atomos_testkit_programs::command_line::held_starts(
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")),
         "atomos-testd",
         place,

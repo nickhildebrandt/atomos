@@ -254,8 +254,8 @@ mod tests {
     use atomos_syscall::event::{PollFd, PollFlags};
     use atomos_syscall::time::Timespec;
     use atomos_testd::command_line::COMMAND_LINE;
-    use atomos_testkit::command_line::started;
     use atomos_testkit::timeout::Timeout;
+    use atomos_testkit_programs::command_line::started;
     use atomos_varlink::client::Client;
     use atomos_varlink::connection::{Connection, Descriptors, Filled};
     use atomos_varlink::message::{Message, Reply};

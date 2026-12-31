@@ -36,8 +36,8 @@ use std::path::Path;
 use atomos_hardware_harness::claims::clicks::{CLAIM, Click, clicks};
 use atomos_palette::BACKGROUND;
 use atomos_syscall::uinput::BUTTON_RIGHT;
-use atomos_testkit::qemu::Machine;
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::qemu::Machine;
 
 use super::app_start::line_parsed;
 use super::desktop::{as_ada, every_app_stopped, settled};

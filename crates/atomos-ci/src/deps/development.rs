@@ -29,11 +29,18 @@ pub const DEVELOPMENT_ONLY: &str = "tempfile";
 /// library, and the manual's build, whose mdBook driver builds it in --
 /// none of them in an image (CONTRIBUTING §5's table: "never shipped"),
 /// which the release set is held to ([`released`]).
-pub const UNSHIPPED: [&str; 6] = [
+pub const UNSHIPPED: [&str; 13] = [
     "atomos-ci",
     "atomos-desktop-testkit",
     "atomos-manual-build",
     "atomos-testkit",
+    "atomos-testkit-bus",
+    "atomos-testkit-machines",
+    "atomos-testkit-network",
+    "atomos-testkit-oracles",
+    "atomos-testkit-programs",
+    "atomos-testkit-servers",
+    "atomos-testkit-simulation",
     "atomos-watch",
     "atomos-xtask",
 ];
@@ -137,13 +144,16 @@ pub fn released(set: &str) -> Vec<String> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::{Carried, DEVELOPMENT_ONLY, carried, released};
     use crate::deps::metadata::read;
 
     /// A graph of `members` and `tempfile`, its edges `edges`: from, to,
     /// and the kinds that declare it (`null` for `[dependencies]`).
-    fn graph(members: &[&str], edges: &[(&str, &str, &str)]) -> crate::deps::metadata::Metadata {
+    pub(in crate::deps) fn graph(
+        members: &[&str],
+        edges: &[(&str, &str, &str)],
+    ) -> crate::deps::metadata::Metadata {
         let mut names: Vec<&str> = members.to_vec();
         names.push(DEVELOPMENT_ONLY);
         let packages: Vec<String> = names
@@ -180,9 +190,9 @@ mod tests {
         read(said.as_bytes()).expect("its form")
     }
 
-    const NORMAL: &str = r#"{"kind": null}"#;
-    const DEV: &str = r#"{"kind": "dev"}"#;
-    const BUILD: &str = r#"{"kind": "build"}"#;
+    pub(in crate::deps) const NORMAL: &str = r#"{"kind": null}"#;
+    pub(in crate::deps) const DEV: &str = r#"{"kind": "dev"}"#;
+    pub(in crate::deps) const BUILD: &str = r#"{"kind": "build"}"#;
     /// An edge Cargo said no section of.
     const UNSAID: &str = "";
 

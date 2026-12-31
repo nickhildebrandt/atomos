@@ -985,7 +985,7 @@ mod tests {
     use std::os::unix::fs::PermissionsExt as _;
     use std::path::{Path, PathBuf};
 
-    use atomos_testkit::published::{Document, Published};
+    use atomos_testkit_servers::published::{Document, Published};
 
     use super::{
         Context, Invocation, Origin, Unasked, compiled_kind, invoked, late, refused_file, run,

@@ -48,11 +48,11 @@ use atomos_syscall::fs::{Mode, OFlags};
 use atomos_syscall::io::COUNTED;
 use atomos_syscall::process::ChildStatus;
 use atomos_syscall_process::process::{Pid, Signal, kill_process};
-use atomos_testkit::bus::{Bus, SESSION_BUS};
 use atomos_testkit::processes;
-use atomos_testkit::run::{self, Run};
+use atomos_testkit::run::{self, Run, SESSION_BUS};
 use atomos_testkit::timeout::Timeout;
 use atomos_testkit::watched;
+use atomos_testkit_bus::bus::Bus;
 use tempfile::TempDir;
 
 use common::places::directory;

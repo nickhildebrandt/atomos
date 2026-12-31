@@ -28,10 +28,12 @@ pub(crate) fn every(project_source: &str, sources: &[&str]) -> Result<Vec<Config
     atomos_config::recommended::every(project_source, sources)
 }
 
-/// The pairwise variant `variant` ([`atomos_testkit::variants`]): the one
+/// The pairwise variant `variant` ([`atomos_testkit_machines::variants`]): the one
 /// machine of its project, read from the two files it is written as and
 /// assembled, as the acceptance tests boot it.
-pub(crate) fn variant(variant: &atomos_testkit::variants::Variant) -> Result<Config, Error> {
+pub(crate) fn variant(
+    variant: &atomos_testkit_machines::variants::Variant,
+) -> Result<Config, Error> {
     machine(&variant.project, &variant.name, &variant.machine)
 }
 
@@ -60,15 +62,16 @@ pub(crate) fn project_of(blocks: &str) -> String {
 /// splits into, a single machine's file the CLI's tests build, and every
 /// machine of each example and fixture project.
 pub(crate) fn every_configuration() -> Vec<(String, atomos_config::schema::Config)> {
-    let mut found: Vec<(String, atomos_config::schema::Config)> = atomos_testkit::variants::rows()
-        .into_iter()
-        .map(|variant| {
-            let config = self::variant(&variant).unwrap_or_else(|error| {
-                panic!("{}: {}", variant.levels, atomos_error::said(&error))
-            });
-            (variant.levels, config)
-        })
-        .collect();
+    let mut found: Vec<(String, atomos_config::schema::Config)> =
+        atomos_testkit_machines::variants::rows()
+            .into_iter()
+            .map(|variant| {
+                let config = self::variant(&variant).unwrap_or_else(|error| {
+                    panic!("{}: {}", variant.levels, atomos_error::said(&error))
+                });
+                (variant.levels, config)
+            })
+            .collect();
     assert_ne!(found.len(), 0, "no pairwise variant");
     let here = Path::new(env!("CARGO_MANIFEST_DIR"));
     for parent in [

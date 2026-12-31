@@ -23,11 +23,11 @@ use std::fmt::Write as _;
 use std::path::PathBuf;
 
 /// Where the effect stage builds `program`: beside the release's programs
-/// ([`atomos_testkit::measured::programs`]) for the release profile, and in
+/// ([`atomos_testkit_machines::measured::programs`]) for the release profile, and in
 /// its own profile's directory beside them for another (the compositor's
 /// `release-compositor`, ci/release-flags.sh's `release_desktop`).
 fn where_it_ships(program: &atomos_programs::Program) -> PathBuf {
-    let release = atomos_testkit::measured::programs();
+    let release = atomos_testkit_machines::measured::programs();
     match release.parent() {
         Some(target) if program.profile != "release" => {
             target.join(program.profile).join(program.name)
@@ -63,7 +63,7 @@ fn every_library_a_shipped_program_needs_is_provided_by_the_base() {
             path.display(),
             crate::common::released::lay()
         );
-        let linked = atomos_testkit::linked::read(&path)
+        let linked = atomos_testkit_programs::linked::read(&path)
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let unprovided = list.unprovided(linked.libraries.iter().map(String::as_str));
         if !unprovided.is_empty() {

@@ -3,7 +3,7 @@
 //! `atomos scan` through the binary: the fixtures' image `gw` scanned
 //! against the fixtures' feeds, kept in a cache the test fills from a
 //! publisher on the loopback as a scan with the network fills it
-//! ([`atomos_testkit::published::Published::feeds`]) -- the report as a
+//! ([`atomos_testkit_servers::published::Published::feeds`]) -- the report as a
 //! table and as JSON held to its golden copy, the exit that says the
 //! software-advisory step holds the image back, its machine's file that
 //! acknowledges what it holds it back by -- the step alone run again -- the
@@ -20,7 +20,7 @@ use std::path::{Path, PathBuf};
 
 use atomos_scan::feeds::{Addresses, Kept};
 use atomos_scan::fetch::{Keeper, Taking};
-use atomos_testkit::published::{Published, YEARS};
+use atomos_testkit_servers::published::{Published, YEARS};
 
 use common::Workspace;
 use common::summary::report_line;
@@ -53,7 +53,7 @@ fn kept_feeds_in(at: &Path, with_nvd: bool, report: &Path) {
             nvd: published.url("/nvd"),
             kev: published.url("/kev.json"),
             epss: published.url("/epss/current.csv.gz"),
-            chromiumdash: published.url(atomos_testkit::published::CHROMIUMDASH),
+            chromiumdash: published.url(atomos_testkit_servers::published::CHROMIUMDASH),
         },
     )
     .expect("a keeper");
@@ -476,7 +476,7 @@ fn kept_with_and_without_releases(at: &Path) {
             nvd: published.url("/nvd"),
             kev: published.url("/kev.json"),
             epss: published.url("/epss/current.csv.gz"),
-            chromiumdash: published.url(atomos_testkit::published::CHROMIUMDASH),
+            chromiumdash: published.url(atomos_testkit_servers::published::CHROMIUMDASH),
         },
     )
     .expect("a keeper");
@@ -708,11 +708,11 @@ fn feeds_no_fetch_here_confirmed_leave_no_verdict() {
     let published = Published::feeds(&fixtures());
     published.publish(
         "/kev.json",
-        atomos_testkit::published::Document {
+        atomos_testkit_servers::published::Document {
             body: b"{\"catalogVersion\": \"1\", \"dateReleased\": \"2026-12-12T20:00:00Z\", \
                 \"vulnerabilities\": []}"
                 .to_vec(),
-            ..atomos_testkit::published::Document::default()
+            ..atomos_testkit_servers::published::Document::default()
         },
     );
     let elsewhere = Keeper::open(

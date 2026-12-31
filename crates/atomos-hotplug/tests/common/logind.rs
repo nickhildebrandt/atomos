@@ -21,8 +21,8 @@ use atomos_dbus::specified::{ACCESS_DENIED, PROPERTIES, UNKNOWN_PROPERTY};
 use atomos_dbus::value::{Array, Value};
 use atomos_hotplug::presence::logind::LOGIND;
 use atomos_namespace::{ReverseDomainName, Standard};
-use atomos_testkit::bus::Bus;
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_bus::bus::Bus;
 
 /// How long the played logind waits for a call before it looks for a
 /// signal the test handed it: a moment, so that a signal is sent soon.

@@ -30,8 +30,10 @@ use std::path::Path;
 
 use atomos_provider_simulator::Proof;
 use atomos_qemu::machine::{self, Card};
-use atomos_testkit::qemu::{Machine, booted_from, credential, described, plain, workspace};
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::qemu::{
+    Machine, booted_from, credential, described, plain, workspace,
+};
 
 use crate::acceptance::building::{
     enrolled_firmware, its_raw_disk, on_what_it_needs, started_from,

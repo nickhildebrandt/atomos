@@ -38,7 +38,7 @@ fn checkout_file(path: &str) -> PathBuf {
 fn writer(directory: &Path, name: &str) {
     let bin = directory.join("bin");
     std::fs::create_dir_all(&bin).expect("bin made");
-    atomos_testkit::executable::write(bin.join(name), WRITER, 0o755);
+    atomos_testkit_programs::executable::write(bin.join(name), WRITER, 0o755);
 }
 
 /// `text` as plain lines: its last line `}` and the last line `{` before

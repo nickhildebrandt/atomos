@@ -31,6 +31,8 @@ atomos-error = { workspace = true }
 # beside the test (§5d rule 51), and glibc's localedef, the oracle's
 # compiler, run within its bound (§5d rule 35).
 atomos-testkit = { workspace = true }
+# Debian's programs a test asks as its oracles: `oracle` (§5d rule 3).
+atomos-testkit-oracles = { workspace = true }
 # The locale's radix and digit group separator the oracle reads of the
 # locales it compiles (decision 0331).
 atomos-textdomain = { workspace = true }

@@ -30,10 +30,10 @@
 
 use atomos_program_manifest::facts::{PARSER, POLICY_PROFILES, PROFILES};
 use atomos_test_image::fitting::Laid;
-use atomos_testkit::qemu::{
+use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::qemu::{
     asked, booted_from, card, credential, described, enclosing, plain, workspace,
 };
-use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::atomos_test::{THE_FLAGSHIP_ATTACKS, atomos_test_told};
 use crate::acceptance::booted::tail;
@@ -979,11 +979,11 @@ fn berlin_started(
     project: &std::path::Path,
     workspace: &std::path::Path,
     own: &str,
-) -> (atomos_testkit::qemu::Machine, u16) {
+) -> (atomos_testkit_machines::qemu::Machine, u16) {
     let vault = crate::acceptance::kept::machine_vault(project, "gw-berlin");
     std::fs::create_dir_all(workspace).expect("a directory for the start");
     crate::acceptance::kept::with_ssh_forwarded_to(Some(on_lan_ber()), |network| {
-        atomos_testkit::qemu::Machine::start(
+        atomos_testkit_machines::qemu::Machine::start(
             &crate::acceptance::building::enrolled_firmware(&project.join("keys"), project),
             workspace,
             &crate::acceptance::building::on_what_it_needs(

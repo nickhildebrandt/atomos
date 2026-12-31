@@ -47,8 +47,8 @@ use atomos_fat::edit::Editor;
 use atomos_image::sector::Size;
 use atomos_qemu::machine;
 use atomos_qemu::write_log::{Log, Point};
-use atomos_testkit::qemu::{Firmware, booted_from, plain, workspace};
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::qemu::{Firmware, booted_from, plain, workspace};
 
 use crate::acceptance::booted::tail;
 use crate::acceptance::crash_points::{

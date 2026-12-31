@@ -112,7 +112,7 @@ fn as_declared(recipe: &Recipe, salt: &str) -> Rootfs {
                 .put(
                     &path,
                     Entry::file(
-                        atomos_testkit::elf::Builder::new()
+                        atomos_testkit_programs::elf::Builder::new()
                             .comment(&format!("{path}{salt}"))
                             .bytes(),
                         0o644,

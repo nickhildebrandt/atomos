@@ -5,8 +5,8 @@
 //! every one of them, reads the kernel's audit status, and names a line a
 //! program forged for nothing.
 
-use atomos_testkit::qemu::{Transcript, workspace};
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::qemu::{Transcript, workspace};
 
 use crate::acceptance::booted::{reported, tail};
 use crate::acceptance::login::{a_machine_to_log_in_to, logged_in_as};

@@ -10,8 +10,8 @@ use std::process::{Child, ChildStdin, Command, ExitStatus, Output, Stdio};
 use std::time::{Duration, Instant};
 
 use atomos_qemu::machine;
-use atomos_testkit::qemu::{Machine, asked, booted_from, card, described, plain};
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::qemu::{Machine, asked, booted_from, card, described, plain};
 
 use super::booted::{every_claim_it_makes_about_itself, it_handed_over, reported, tail};
 use super::building::{

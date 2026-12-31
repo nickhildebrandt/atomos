@@ -4,7 +4,7 @@
 //! tree says, as every atomos program says it. A word it does not know is
 //! refused where it says what it did, the kernel's log, which
 //! `tests/program.rs` holds with every other refusal: not on standard error
-//! alone, as `atomos_testkit::command_line::unanswered` expects it.
+//! alone, as `atomos_testkit_programs::command_line::unanswered` expects it.
 
 use atomos_testkit::run::Run;
 

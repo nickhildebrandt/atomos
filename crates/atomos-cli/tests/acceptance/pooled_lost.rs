@@ -7,8 +7,8 @@
 
 use std::path::Path;
 
-use atomos_testkit::qemu::Machine;
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::qemu::Machine;
 
 use super::booted::every_claim_it_makes_about_itself;
 use super::building::refitted;

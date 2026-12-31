@@ -6,11 +6,11 @@
 //! 0176's (`real_world`).
 
 use atomos_qemu::machine;
-use atomos_testkit::qemu::{
+use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::qemu::{
     Machine, Transcript, asked, attacked, booted_from, card, deferred, described, enclosing, plain,
     workspace,
 };
-use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::booted::{
     claim_held, every_attack_made, every_claim_it_makes_about_itself, it_handed_over, tail,

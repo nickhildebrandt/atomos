@@ -25,10 +25,10 @@ use atomos_calculator_model::number::{
 use atomos_calculator_model::text::{self, Text};
 use atomos_calculator_model::units::Units;
 use atomos_calculator_model::variables::Variables;
-use atomos_testkit::address_space;
-use atomos_testkit::budget::held::thread_time;
 use atomos_testkit::own_time::own_time;
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_programs::address_space;
+use atomos_testkit_programs::budget::held::thread_time;
 use proptest::prelude::*;
 
 /// Evaluates an expression in decimal and degrees, with the person's

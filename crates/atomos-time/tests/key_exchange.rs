@@ -292,7 +292,7 @@ fn a_key_exchange_is_agreed_only_with_a_trusted_certificate_that_proves_the_name
 #[test]
 fn no_server_listening_is_said_as_no_connection() {
     // A port held bound and never listening refuses (§5d rule 37).
-    let (_held, at) = atomos_testkit::listening::refusing();
+    let (_held, at) = atomos_testkit_network::listening::refusing();
     let address = SocketAddr::V4(at);
     let client = NtsClient::trusting_only(
         Server::self_certified("localhost")

@@ -1174,7 +1174,7 @@ mod tests {
             .expect("a directory of the test's own");
         std::fs::create_dir(root.path().join(super::super::BASE)).expect("the lower layer");
         let program = root.path().join(super::super::BASE).join("program");
-        atomos_testkit::executable::write(&program, b"#!/bin/sh\nexit 0\n", 0o755);
+        atomos_testkit_programs::executable::write(&program, b"#!/bin/sh\nexit 0\n", 0o755);
         let held = std::fs::OpenOptions::new()
             .append(true)
             .open(&program)

@@ -503,7 +503,7 @@ fn sourced(line: &[u8]) -> Option<Vec<Option<PathBuf>>> {
     let root = tempfile::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
     let file = root.path().join("user-dirs.dirs");
     std::fs::write(&file, line).expect("the file");
-    let shell = atomos_testkit::run::pinned("sh")
+    let shell = atomos_testkit_oracles::oracle::pinned("sh")
         .args([
             OsString::from("-c"),
             OsString::from(SOURCED),

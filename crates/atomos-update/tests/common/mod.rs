@@ -262,7 +262,10 @@ pub(crate) fn unsigned_uki_of(sections: &[(&str, &[u8])]) -> Vec<u8> {
 }
 
 /// `uki` signed with `key`, as a build signs one (Authenticode).
-pub(crate) fn signed_with(uki: Vec<u8>, key: &atomos_testkit::secure_boot::DbKey) -> Vec<u8> {
+pub(crate) fn signed_with(
+    uki: Vec<u8>,
+    key: &atomos_testkit_machines::secure_boot::DbKey,
+) -> Vec<u8> {
     atomos_image::signed_data::Signatory::of(&key.certificate)
         .expect("a db certificate")
         .signed(uki, &key.key)
@@ -274,7 +277,7 @@ pub(crate) fn signed_with(uki: Vec<u8>, key: &atomos_testkit::secure_boot::DbKey
 pub(crate) fn uki_of(sections: &[(&str, &[u8])]) -> Vec<u8> {
     signed_with(
         unsigned_uki_of(sections),
-        &atomos_testkit::secure_boot::PROJECT,
+        &atomos_testkit_machines::secure_boot::PROJECT,
     )
 }
 
@@ -299,20 +302,20 @@ pub(crate) fn os_release(version: &str, declared: &Declared) -> String {
 /// declares `declared`, as the build makes one: its command line names the
 /// root hash, its `.osrel` says the version and carries the declaration's
 /// digest -- by the one maker of a test's UKIs, an entry systemd-boot makes
-/// of it ([`atomos_testkit::uki`]) -- signed with the project's key, as the
+/// of it ([`atomos_testkit_machines::uki`]) -- signed with the project's key, as the
 /// build signs it ([`signed_as_built`]).
 pub(crate) fn image_uki(root_hash: &[u8; 32], version: &str, declared: &Declared) -> Vec<u8> {
     let line = format!(
         "roothash={} systemd.verity_root_options=superblock=false",
         atomos_hexadecimal::encode(root_hash)
     );
-    signed_as_built(atomos_testkit::uki::with_release(
+    signed_as_built(atomos_testkit_machines::uki::with_release(
         &os_release(version, declared),
         &line,
     ))
 }
 
-/// `uki`, one of [`atomos_testkit::uki`]'s, signed with the project's key
+/// `uki`, one of [`atomos_testkit_machines::uki`]'s, signed with the project's key
 /// as a build signs one: its stub's optional header first says its sixteen
 /// data directories, the certificate table's among them, which the maker's
 /// stub leaves uncounted (`NumberOfRvaAndSizes`, 108 bytes into the
@@ -320,7 +323,7 @@ pub(crate) fn image_uki(root_hash: &[u8; 32], version: &str, declared: &Declared
 /// signature.
 fn signed_as_built(mut uki: Vec<u8>) -> Vec<u8> {
     uki[152 + 108..152 + 112].copy_from_slice(&16u32.to_le_bytes());
-    signed_with(uki, &atomos_testkit::secure_boot::PROJECT)
+    signed_with(uki, &atomos_testkit_machines::secure_boot::PROJECT)
 }
 
 /// The UKI of the version that runs, [`RUNNING`]: its `.osrel` says the
@@ -328,7 +331,7 @@ fn signed_as_built(mut uki: Vec<u8>) -> Vec<u8> {
 /// one machine's says alike ([`os_release`]), and its command line names
 /// [`RUNNING_ROOT`].
 pub(crate) fn running_uki() -> Vec<u8> {
-    atomos_testkit::uki::with_release(
+    atomos_testkit_machines::uki::with_release(
         &format!("NAME=\"atomos\"\nIMAGE_ID=gw\nIMAGE_VERSION={RUNNING}\n"),
         &format!(
             "quiet roothash={} systemd.verity_root_options=superblock=false",
@@ -922,7 +925,7 @@ impl Machine {
         // the image: what a version pushed is admitted by (roadmap M8.51).
         self.write(
             atomos_image::admission::SIGNERS.trim_start_matches('/'),
-            atomos_testkit::secure_boot::PROJECT.pem(),
+            atomos_testkit_machines::secure_boot::PROJECT.pem(),
         );
         self.entries_of(RUNNING, "");
         // The ESP atomos's own, as its installation laid it out: systemd-boot's

@@ -201,7 +201,7 @@ fn a_file_withheld_keeps_its_text_without_the_secrets_the_scan_finds() {
 fn the_driver_closes_both_buses_at_the_testkit_s_own_closed_address() {
     // One address, named twice: atomos-ci depends on the testkit only
     // for its tests.
-    assert_eq!(NO_BUS, atomos_testkit::bus::CLOSED);
+    assert_eq!(NO_BUS, atomos_testkit::run::CLOSED);
 }
 
 #[test]

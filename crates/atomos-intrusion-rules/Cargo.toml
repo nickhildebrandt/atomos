@@ -43,6 +43,8 @@ atomos-error = { workspace = true }
 # The configuration every property test runs by, its failing cases kept
 # beside the test (§5d rule 51).
 atomos-testkit = { workspace = true }
+# The programs a test writes, reads and measures: `budget` (§5d rule 3).
+atomos-testkit-programs = { workspace = true }
 # The pin of the vendored set read in the form its header declares, by the
 # one reader of the workspace's tables (decision 0200, roadmap M0.296).
 atomos-tsv = { workspace = true }

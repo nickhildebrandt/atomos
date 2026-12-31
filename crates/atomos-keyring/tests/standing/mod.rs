@@ -48,6 +48,6 @@ pub(crate) fn processes(at: &Path, unit: Option<&str>) -> PathBuf {
         || "/system.slice".to_owned(),
         |unit| format!("/system.slice/{unit}"),
     );
-    atomos_testkit::peers::placed(&processes, std::process::id(), &group);
+    atomos_testkit_bus::peers::placed(&processes, std::process::id(), &group);
     processes
 }

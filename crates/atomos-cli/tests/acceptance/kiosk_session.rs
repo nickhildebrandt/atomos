@@ -42,9 +42,9 @@ use atomos_journal::message::compositor::{
     COMPOSITOR_SWITCH_NOT_MADE,
 };
 use atomos_qemu::machine::Display;
-use atomos_testkit::qemu::{ClaimsTold, Machine, PoweredOn, Workspace, plain};
-use atomos_testkit::timed::kernel_time;
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::qemu::{ClaimsTold, Machine, PoweredOn, Workspace, plain};
+use atomos_testkit_machines::timed::kernel_time;
 
 use super::booted::{every_claim_it_makes_about_itself, it_handed_over, tail};
 use super::building::{Starting, around, built_for, output, say_what_was_built};

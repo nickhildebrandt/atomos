@@ -43,8 +43,8 @@
 
 use std::path::Path;
 
-use atomos_testkit::qemu::Machine;
-use atomos_testkit::screen::{Button, click, drag};
+use atomos_testkit_machines::qemu::Machine;
+use atomos_testkit_machines::screen::{Button, click, drag};
 
 use super::desktop::{SCREEN, as_ada, as_ada_until, settled};
 

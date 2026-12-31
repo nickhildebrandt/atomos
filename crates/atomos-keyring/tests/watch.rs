@@ -32,8 +32,8 @@ use atomos_keyring::watch::Watch;
 use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_pki::authority::{PairAuthority, Root, written};
 use atomos_secret::{Buffer, SecretBox};
-use atomos_testkit::bus::Configuration;
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_bus::bus::Configuration;
 use atomos_vault::Vault;
 
 use common::Bus;
@@ -71,7 +71,7 @@ const DAY: u64 = 24 * 60 * 60;
 /// so that a restart asked by mistake is refused at once rather than put to
 /// the systemd of the machine the test runs on, which the watch's client
 /// reaches where it is named no bus (CONTRIBUTING §7, decision 0150).
-const NO_BUS: &str = atomos_testkit::bus::CLOSED;
+const NO_BUS: &str = atomos_testkit::run::CLOSED;
 
 /// `days` after `from`.
 fn after(from: SystemTime, days: u64) -> SystemTime {

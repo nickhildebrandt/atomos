@@ -79,7 +79,7 @@ pub(super) fn recipe_said(
 mod tests {
     use atomos_journal::Priority;
     use atomos_journal::message::build::PROGRAM_WROTE;
-    use atomos_testkit::heard::listen;
+    use atomos_testkit_programs::heard::listen;
 
     /// Verifies: REQ-OUT-1, REQ-OUT-2. Technique: scenario (a program
     /// writing an operating system command, a clear, malformed UTF-8 and a

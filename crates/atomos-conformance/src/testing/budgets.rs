@@ -2,7 +2,7 @@
 
 //! §5d rule 45: an absolute budget -- the code's cost held to a number of
 //! processor time, not a share of a reference beside it -- is judged
-//! through the one judgement, `atomos_testkit::budget::Absolute`, and is a
+//! through the one judgement, `atomos_testkit_programs::budget::Absolute`, and is a
 //! row of `ci/budgets.tsv` that the judgement measures, scoped to its test,
 //! which the `budgets` stage of stage 3 runs one program at a time on a
 //! machine reserved for it. On a shared machine the judgement leaves a
@@ -51,7 +51,7 @@ const FORM: &str = "test:<crate>/<target>/<test>, the target as cargo names it (
                     lib/<name>) and the test as its program lists it";
 
 /// The judgement's own module, whose tests' budgets are made up.
-const JUDGEMENT: &str = "crates/atomos-testkit/src/budget/";
+const JUDGEMENT: &str = "crates/atomos-testkit-programs/src/budget/";
 
 /// The kinds of target a row may name.
 const KINDS: [&str; 2] = ["lib", "test"];
@@ -147,14 +147,14 @@ fn declared_in(tokens: Stream<'_>, declared: &mut Vec<Declared>) {
     }
 }
 
-/// Whether `tokens` name the testkit's budgets, `atomos_testkit::budget`,
+/// Whether `tokens` name the testkit's budgets, `atomos_testkit_programs::budget`,
 /// whose `Absolute` alone is an absolute budget.
 fn names_the_judgement(tokens: Stream<'_>) -> bool {
     let mut words = Vec::new();
     words_in(tokens, &mut words);
     words
         .windows(2)
-        .any(|pair| pair[0] == "atomos_testkit" && pair[1] == "budget")
+        .any(|pair| pair[0] == "atomos_testkit_programs" && pair[1] == "budget")
 }
 
 /// The identifiers of `tokens`, in order, those inside each group with
@@ -227,7 +227,7 @@ fn unsaid(readers: &Listed, reading: &[(&str, (usize, usize))]) -> Vec<Finding> 
             rule: ID,
             message: format!(
                 "its tests read processor time and it declares no absolute budget: judge the \
-                 budget through atomos_testkit::budget::Absolute, or say the kind of the \
+                 budget through atomos_testkit_programs::budget::Absolute, or say the kind of the \
                  reading -- {} -- in a row of {READERS} ({READER_FORM})",
                 READINGS.join(", ")
             ),
@@ -381,7 +381,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
         {
             findings.push(finding(format!(
                 "names {} of {} in {}, which no absolute budget of that target of {CRATES}{} \
-                 names as its test (atomos_testkit::budget::Absolute's `test`): take the row \
+                 names as its test (atomos_testkit_programs::budget::Absolute's `test`): take the row \
                  off, or judge the test's budget through it",
                 row.test, row.target, row.krate, row.krate
             )));
@@ -402,7 +402,7 @@ const ID: &str = "C-BUDGETS-3";
 pub(crate) const RULE: Rule = Rule {
     id: ID,
     paragraph: PARAGRAPH,
-    holds: "every absolute budget is judged through atomos_testkit::budget::Absolute and named \
+    holds: "every absolute budget is judged through atomos_testkit_programs::budget::Absolute and named \
             by a row of ci/budgets.tsv that the judgement measures, its scope the test its \
             `test` names, which the budgets stage runs, and every such row names the test of \
             one; a test that reads processor time without one is a row of \
@@ -425,7 +425,7 @@ pub(crate) const RULE: Rule = Rule {
                 (LIST, HEADER),
                 (
                     "crates/atomos-a/tests/speed.rs",
-                    "use atomos_testkit::budget::Absolute;\n\
+                    "use atomos_testkit_programs::budget::Absolute;\n\
                      const WORK: Absolute = Absolute { test: \"the_work_keeps_its_budget\" };\n\
                      const MORE: Absolute = Absolute { what: \"more\" };\n\
                      #[test]\nfn the_work_keeps_its_budget() {}\n",
@@ -442,16 +442,16 @@ pub(crate) const RULE: Rule = Rule {
                      instrument\tmeasurement\trule\tbreaker\t[accepted:]\t[follows:]\twhy\n\
                      speed\twork\tprocessor-seconds\t\
                      test:atomos-a/test/speed/the_work_keeps_its_budget\tcpu-gate\t<= 0.01\t\
-                     alone\tcrates/atomos-testkit/src/budget/mod.rs::judged_where\t0427\t\
-                     STD-PERF-03\tcrates/atomos-testkit/src/budget/mod.rs::fails\tten ms\n\
+                     alone\tcrates/atomos-testkit-programs/src/budget/mod.rs::judged_where\t0427\t\
+                     STD-PERF-03\tcrates/atomos-testkit-programs/src/budget/mod.rs::fails\tten ms\n\
                      other\twork\tprocessor-seconds\t\
                      test:atomos-a/test/other/the_work_that_went\tcpu-gate\t<= 0.01\t\
-                     alone\tcrates/atomos-testkit/src/budget/mod.rs::judged_where\t0427\t\
-                     STD-PERF-03\tcrates/atomos-testkit/src/budget/mod.rs::fails\tten ms\n",
+                     alone\tcrates/atomos-testkit-programs/src/budget/mod.rs::judged_where\t0427\t\
+                     STD-PERF-03\tcrates/atomos-testkit-programs/src/budget/mod.rs::fails\tten ms\n",
                 ),
                 (
                     "crates/atomos-a/tests/speed.rs",
-                    "use atomos_testkit::budget::Absolute;\n\
+                    "use atomos_testkit_programs::budget::Absolute;\n\
                      const WORK: Absolute = Absolute { test: \"the_work_keeps_its_budget\" };\n\
                      #[test]\nfn the_work_keeps_its_budget() {}\n",
                 ),
@@ -472,24 +472,24 @@ pub(crate) const RULE: Rule = Rule {
                      instrument\tmeasurement\trule\tbreaker\t[accepted:]\t[follows:]\twhy\n\
                      crate\twork\tprocessor-seconds\t\
                      test:atomos-b/test/speed/the_work_keeps_its_budget\tcpu-gate\t<= 0.01\t\
-                     alone\tcrates/atomos-testkit/src/budget/mod.rs::judged_where\t0427\t\
-                     STD-PERF-03\tcrates/atomos-testkit/src/budget/mod.rs::fails\tten ms\n\
+                     alone\tcrates/atomos-testkit-programs/src/budget/mod.rs::judged_where\t0427\t\
+                     STD-PERF-03\tcrates/atomos-testkit-programs/src/budget/mod.rs::fails\tten ms\n\
                      target\twork\tprocessor-seconds\t\
                      test:atomos-a/test/slow/the_work_keeps_its_budget\tcpu-gate\t<= 0.01\t\
-                     alone\tcrates/atomos-testkit/src/budget/mod.rs::judged_where\t0427\t\
-                     STD-PERF-03\tcrates/atomos-testkit/src/budget/mod.rs::fails\tten ms\n\
+                     alone\tcrates/atomos-testkit-programs/src/budget/mod.rs::judged_where\t0427\t\
+                     STD-PERF-03\tcrates/atomos-testkit-programs/src/budget/mod.rs::fails\tten ms\n\
                      kind\twork\tprocessor-seconds\t\
                      test:atomos-a/bin/speed/the_work_keeps_its_budget\tcpu-gate\t<= 0.01\t\
-                     alone\tcrates/atomos-testkit/src/budget/mod.rs::judged_where\t0427\t\
-                     STD-PERF-03\tcrates/atomos-testkit/src/budget/mod.rs::fails\tten ms\n\
+                     alone\tcrates/atomos-testkit-programs/src/budget/mod.rs::judged_where\t0427\t\
+                     STD-PERF-03\tcrates/atomos-testkit-programs/src/budget/mod.rs::fails\tten ms\n\
                      untested\twork\tprocessor-seconds\t\
                      test:atomos-a/test/speed\tcpu-gate\t<= 0.01\t\
-                     alone\tcrates/atomos-testkit/src/budget/mod.rs::judged_where\t0427\t\
-                     STD-PERF-03\tcrates/atomos-testkit/src/budget/mod.rs::fails\tten ms\n",
+                     alone\tcrates/atomos-testkit-programs/src/budget/mod.rs::judged_where\t0427\t\
+                     STD-PERF-03\tcrates/atomos-testkit-programs/src/budget/mod.rs::fails\tten ms\n",
                 ),
                 (
                     "crates/atomos-a/tests/speed.rs",
-                    "use atomos_testkit::budget::Absolute;\n\
+                    "use atomos_testkit_programs::budget::Absolute;\n\
                      const WORK: Absolute = Absolute { test: \"the_work_keeps_its_budget\" };\n\
                      #[test]\nfn the_work_keeps_its_budget() {}\n",
                 ),
@@ -530,41 +530,41 @@ pub(crate) const RULE: Rule = Rule {
                  instrument\tmeasurement\trule\tbreaker\t[accepted:]\t[follows:]\twhy\n\
                  speed\twork\tprocessor-seconds\t\
                  test:atomos-a/test/speed/the_work_keeps_its_budget\tcpu-gate\t<= 0.01\t\
-                 alone\tcrates/atomos-testkit/src/budget/mod.rs::judged_where\t0427\t\
-                 STD-PERF-03\tcrates/atomos-testkit/src/budget/mod.rs::fails\tten ms\n\
+                 alone\tcrates/atomos-testkit-programs/src/budget/mod.rs::judged_where\t0427\t\
+                 STD-PERF-03\tcrates/atomos-testkit-programs/src/budget/mod.rs::fails\tten ms\n\
                  frame\twork\tprocessor-seconds\t\
                  test:atomos-b/test/confined/the_frame_keeps_its_budget\tcpu-gate\t<= 0.1\t\
-                 alone\tcrates/atomos-testkit/src/budget/mod.rs::judged_where\t0427\t\
-                 STD-PERF-03\tcrates/atomos-testkit/src/budget/mod.rs::fails\ta hundred ms\n\
+                 alone\tcrates/atomos-testkit-programs/src/budget/mod.rs::judged_where\t0427\t\
+                 STD-PERF-03\tcrates/atomos-testkit-programs/src/budget/mod.rs::fails\ta hundred ms\n\
                  conversion\twork\tprocessor-seconds\t\
                  test:atomos-c/lib/atomos_c/way::tests::the_frame_is_converted_in_time\t\
                  cpu-gate\t<= 0.033\talone\t\
-                 crates/atomos-testkit/src/budget/mod.rs::judged_where\t0427\t\
-                 STD-PERF-03\tcrates/atomos-testkit/src/budget/mod.rs::fails\ta frame\n\
+                 crates/atomos-testkit-programs/src/budget/mod.rs::judged_where\t0427\t\
+                 STD-PERF-03\tcrates/atomos-testkit-programs/src/budget/mod.rs::fails\ta frame\n\
                  stage-one\tthe commit tier's processor time\tprocessor-seconds\tstage:commit\t\
                  cpu-gate\t<= 230\tthe spread\tcrates/atomos-ci/src/times.rs::said\t0220\t\
                  STD-BUILD-09\tcrates/atomos-ci/src/times.rs::fails\tno absolute budget\n",
             ),
             (
                 "crates/atomos-a/tests/speed.rs",
-                "use atomos_testkit::budget::Absolute;\n\
+                "use atomos_testkit_programs::budget::Absolute;\n\
                  const WORK: Absolute = Absolute { test: \"the_work_keeps_its_budget\" };\n\
                  #[test]\nfn the_work_keeps_its_budget() {}\n",
             ),
             (
                 "crates/atomos-b/tests/confined/main.rs",
-                "use atomos_testkit::budget::Absolute;\n\
+                "use atomos_testkit_programs::budget::Absolute;\n\
                  const FRAME: Absolute = Absolute {\n    test: \"the_frame_keeps_its_budget\",\n    \
                  what: \"the frame\",\n};\n",
             ),
             (
                 "crates/atomos-c/src/way.rs",
-                "use atomos_testkit::budget::Absolute;\n\
+                "use atomos_testkit_programs::budget::Absolute;\n\
                  #[cfg(test)]\nmod tests {\n    #[test]\n    fn the_frame_is_converted_in_time() {\n        \
                  const C: Absolute = Absolute { test: \"way::tests::the_frame_is_converted_in_time\" };\n    }\n}\n",
             ),
             (
-                "crates/atomos-testkit/src/budget/mod.rs",
+                "crates/atomos-testkit-programs/src/budget/mod.rs",
                 "pub struct Absolute { pub test: &'static str }\n\
                  #[cfg(test)]\nmod tests {\n    const B: Absolute = Absolute { test: \"made_up\" };\n}\n",
             ),
@@ -642,7 +642,7 @@ mod tests {
             [
                 "ci/budgets.tsv:4: names the_work_that_went of test/other in atomos-a, which no \
                  absolute budget of that target of crates/atomos-a names as its test \
-                 (atomos_testkit::budget::Absolute's `test`): take the row off, or judge the \
+                 (atomos_testkit_programs::budget::Absolute's `test`): take the row off, or judge the \
                  test's budget through it"
             ],
         );
@@ -668,7 +668,7 @@ mod tests {
         assert_eq!(
             misplaced[5],
             "ci/budgets.tsv:6: untested: an absolute budget, measured by \
-             crates/atomos-testkit/src/budget/mod.rs::judged_where, whose scope \
+             crates/atomos-testkit-programs/src/budget/mod.rs::judged_where, whose scope \
              test:atomos-a/test/speed names no test: write test:<crate>/<target>/<test>, the \
              target as cargo names it (test/<name> or lib/<name>) and the test as its program \
              lists it"
@@ -692,7 +692,7 @@ mod tests {
             found(&RULE, unsaid.files),
             [
                 "crates/atomos-a/tests/clock.rs:3: its tests read processor time and it declares \
-                 no absolute budget: judge the budget through atomos_testkit::budget::Absolute, \
+                 no absolute budget: judge the budget through atomos_testkit_programs::budget::Absolute, \
                  or say the kind of the reading -- share, liveness, lower-bound, kept-bound, \
                  measurement, subject -- in a row of ci/processor-time-tests.tsv (<path>, a tab, \
                  the kind of its reading, a tab, why)",

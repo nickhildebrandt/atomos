@@ -23,9 +23,7 @@ use atomos_cryptography::public_key::{Curve, ecdsa_verified};
 use atomos_cryptography::signature::Namespace;
 use atomos_cryptography::tpm::{self as binding, Tpm};
 use atomos_ledger::key::{self as ledger, Distrusted, Signer as _};
-use atomos_testkit::tpm::{
-    Emulator, Interposed, PARENTS, PolicyKey as PolicyKeyFile, TPM_CC_NV_READ_PUBLIC,
-};
+use atomos_testkit_machines::tpm::{self, Emulator, Interposed, PARENTS, TPM_CC_NV_READ_PUBLIC};
 use atomos_tpm::attestation::{self, ATTRIBUTES};
 use atomos_tpm::endorsement::{self, Departure, Endorsement, KEPT, NoCertificate, Unreadable};
 use atomos_tpm::key::KeyBlob;
@@ -1154,16 +1152,16 @@ fn a_usage_key_is_certified_by_the_attestation_key_under_its_name() {
 
 /// `count` identity approval keys and the boot approval key, made in
 /// `directory`.
-fn approvers(directory: &Path, count: usize) -> (Approvers, Vec<PolicyKeyFile>) {
-    let files: Vec<PolicyKeyFile> = (0..count)
-        .map(|index| PolicyKeyFile::made(directory, &format!("identity-{index}")))
+fn approvers(directory: &Path, count: usize) -> (Approvers, Vec<tpm::PolicyKey>) {
+    let files: Vec<tpm::PolicyKey> = (0..count)
+        .map(|index| tpm::PolicyKey::made(directory, &format!("identity-{index}")))
         .collect();
     let keys = files.iter().map(read_key).collect();
     (Approvers::new(keys).expect("approvers"), files)
 }
 
 /// The key of `file`, as the crate reads it.
-fn read_key(file: &PolicyKeyFile) -> PolicyKey {
+fn read_key(file: &tpm::PolicyKey) -> PolicyKey {
     PolicyKey::read(&std::fs::read(file.public()).expect("read")).expect("a policy key")
 }
 
@@ -1171,8 +1169,8 @@ fn read_key(file: &PolicyKeyFile) -> PolicyKey {
 /// image, as they stand.
 fn approvals(
     machine: &mut Bench,
-    boot: &PolicyKeyFile,
-    image: &PolicyKeyFile,
+    boot: &tpm::PolicyKey,
+    image: &tpm::PolicyKey,
     directory: &Path,
 ) -> (Approval, Approval) {
     let boot_values = machine.tpm.pcrs(&usage::BOOT_PCRS).expect("read");
@@ -1207,7 +1205,7 @@ fn a_usage_key_signs_where_one_of_its_signers_approved_the_state_and_nowhere_els
             .extend(pcr, format!("PCR {pcr}").as_bytes());
     }
     let (approvers, files) = approvers(directory.path(), 2);
-    let boot = PolicyKeyFile::made(directory.path(), "boot");
+    let boot = tpm::PolicyKey::made(directory.path(), "boot");
     let boot_key = read_key(&boot);
     let (usage, public) =
         usage::create(&mut machine.tpm, &machine.parent, &approvers).expect("made");
@@ -1297,7 +1295,7 @@ fn a_usage_key_signs_a_note_the_ledger_s_verifier_trusts_under_its_namespace_alo
     let directory = atomos_testkit::shallow::directory("tpm-usage-note").expect("a directory");
     let mut machine = Bench::uncertified(directory.path());
     let (approvers, files) = approvers(directory.path(), 1);
-    let boot = PolicyKeyFile::made(directory.path(), "boot");
+    let boot = tpm::PolicyKey::made(directory.path(), "boot");
     let boot_key = read_key(&boot);
     let (usage, public) =
         usage::create(&mut machine.tpm, &machine.parent, &approvers).expect("made");
@@ -1362,7 +1360,7 @@ fn a_usage_key_of_one_signer_alone_signs_without_a_policy_or() {
     let lone = atomos_testkit::shallow::directory("tpm-usage-lone").expect("a directory");
     let mut machine = Bench::uncertified(lone.path());
     let (approvers, files) = self::approvers(lone.path(), 1);
-    let boot = PolicyKeyFile::made(lone.path(), "boot");
+    let boot = tpm::PolicyKey::made(lone.path(), "boot");
     let (usage, public) =
         usage::create(&mut machine.tpm, &machine.parent, &approvers).expect("made");
     let (boot_approval, image_approval) = approvals(&mut machine, &boot, &files[0], lone.path());

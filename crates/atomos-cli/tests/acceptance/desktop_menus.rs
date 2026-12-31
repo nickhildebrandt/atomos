@@ -15,8 +15,8 @@ use std::path::Path;
 
 use atomos_journal::message::compositor::COMPOSITOR_GRAB_REFUSED;
 use atomos_palette::BACKGROUND;
-use atomos_testkit::qemu::Machine;
-use atomos_testkit::screen::Picture;
+use atomos_testkit_machines::qemu::Machine;
+use atomos_testkit_machines::screen::Picture;
 
 use super::compositor;
 use super::desktop::{PARKED, SCREEN, SLACK, as_ada, first_screen_that, settled};
@@ -57,7 +57,7 @@ fn the_menu_after_a_drag(machine: &Machine, before: &Picture) {
             y.saturating_add_signed(CALCULATOR_DRAGGED.1),
         )
     };
-    atomos_testkit::screen::drag(
+    atomos_testkit_machines::screen::drag(
         &mut machine.monitor().expect("QMP"),
         CALCULATOR_HEADER,
         shifted(CALCULATOR_HEADER),
@@ -74,11 +74,11 @@ fn the_menu_after_a_drag(machine: &Machine, before: &Picture) {
         "the Calculator did not follow the drag of its header bar"
     );
     // Its menu's button, where the drag took it, clicked.
-    atomos_testkit::screen::click(
+    atomos_testkit_machines::screen::click(
         &mut machine.monitor().expect("QMP"),
         shifted(CALCULATOR_MENU),
         SCREEN,
-        atomos_testkit::screen::Button::Left,
+        atomos_testkit_machines::screen::Button::Left,
         1,
     )
     .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
@@ -102,14 +102,14 @@ fn the_menu_after_a_drag(machine: &Machine, before: &Picture) {
         changed(&clicked, now)
     });
     let mut qmp = machine.monitor().expect("QMP");
-    atomos_testkit::screen::drag(
+    atomos_testkit_machines::screen::drag(
         &mut qmp,
         shifted(CALCULATOR_HEADER),
         CALCULATOR_HEADER,
         SCREEN,
     )
     .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    atomos_testkit::screen::point(&mut qmp, PARKED, SCREEN)
+    atomos_testkit_machines::screen::point(&mut qmp, PARKED, SCREEN)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     drop(qmp);
     let _ = settled(machine, "the Calculator taken back");
@@ -150,7 +150,7 @@ pub(crate) fn a_menu_opened_by_its_key_leaves_its_window_taking_clicks(
         {
             let mut qmp = machine.monitor().expect("QMP");
             for down in [true, false] {
-                atomos_testkit::screen::hold(&mut qmp, "f10", down)
+                atomos_testkit_machines::screen::hold(&mut qmp, "f10", down)
                     .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
             }
         }
