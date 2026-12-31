@@ -1567,7 +1567,7 @@ mod tests {
     /// Positive: a `default` that takes every version's system entry and no
     /// Setup entry, as systemd-boot reads the line -- a tab before it,
     /// quoted, in capitals, which systemd-boot folds -- leaves the trial
-    /// armed, as the writer and the claim `updates:unpinned` judge it
+    /// armed, as the writer and the claim `updates:unheld` judge it
     /// (review of setupentrylay, findings 1 and 4). Oracle:
     /// `atomos_image::entries::unpinned` and `boot_entries::value`.
     #[test]

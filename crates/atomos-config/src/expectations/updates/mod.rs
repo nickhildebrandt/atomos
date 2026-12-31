@@ -39,6 +39,13 @@
 //!   of this start, as only a start of atomos's writes it -- and what it
 //!   held written back; where no record is there yet, as `updates:floor`
 //!   is broken.
+//! - `updates:unheld`: nothing holds the machine back from its updates, as
+//!   the machine judges it itself and says at every start
+//!   (`atomos-update held-back`): no pin, no version that did not start
+//!   here, no line of the refused list, no version below its floor, no
+//!   entry started under another version's name, no older version chosen
+//!   at the menu; inputs older than a release's days are said but fail it
+//!   not. Broken by a `loader.conf` that pins the entry chosen last.
 //! - `updates:brake_<class>`, a claim for each class of the velocity brake
 //!   (decision 0097): `/etc/atomos/brake`, which the writer counts every
 //!   publish by, holds the class's limits over an hour and a day as the
@@ -61,7 +68,7 @@
 use atomos_brake::class::Class;
 use atomos_brake::limits::Scope;
 use atomos_tpm_model::NvIndex;
-use atomos_uefi_variables::{EFIVARS, Variable, Vendor};
+use atomos_uefi_variables::{EFIVARS, Variable};
 
 use super::delivery::THE_COMMAND_LINE;
 use super::{Breaker, Check, Expectation, Level, Origin};
@@ -69,8 +76,8 @@ use crate::schema::Config;
 use crate::schema::update::{
     BRAKE, BRAKE_CLOCK, FALLBACK, FLOOR, FLOOR_CLAIM, FLOOR_EPOCH_DAY, FLOOR_READ_COUNT,
     FLOOR_READ_COUNT_REFUSED, FLOOR_READ_NO_RECORD, FLOOR_READ_RECORD, FLOOR_READ_RECORD_REFUSED,
-    FLOOR_READ_RECORD_UNBOUND, FLOOR_READ_RECORD_UNWRITTEN, HARDWARE, RAISE, RAISE_TIMEOUT,
-    RECOVERY,
+    FLOOR_READ_RECORD_UNBOUND, FLOOR_READ_RECORD_UNWRITTEN, HARDWARE, PROGRAM, RAISE,
+    RAISE_TIMEOUT, RECOVERY,
 };
 
 mod pushed;
@@ -251,7 +258,6 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
                 argv: blessed(&ON_THE_MACHINE),
             },
         },
-        pinned_to_nothing(origin),
     ];
     let published = config.published.as_ref();
     if let Some(published) = published {
@@ -306,6 +312,7 @@ fn published_claims(
     claims.push(results::floor_passed(origin.clone()));
     claims.push(results::trial_restarts_by_its_reason(origin.clone()));
     claims.push(recorded(origin.clone(), settable));
+    claims.push(unheld(origin.clone()));
     // The writer's claims last of a push's: each starts a writer, which
     // starts after the raise of the minimum the claims above wait out, and
     // asks the kernel itself whether the clock is set, as `updates:units`
@@ -937,64 +944,21 @@ fn selected(file: &str) -> String {
     )
 }
 
-/// What `updates:unpinned` asks, the firmware's variables under `efivars`
-/// and the ESP at `esp`: that nothing tells systemd-boot to start an entry
-/// by its name rather than the newest version by itself -- no
-/// `LoaderEntryOneShot` nor `LoaderEntryDefault` but one empty or leaving
-/// the choice to the versions' order, and no `default` in its `loader.conf`
-/// but such a one. A pattern leaves it where it takes every version's
-/// system entry and no Setup entry, as atomos's own does
-/// ([`atomos_image::entries::DEFAULT`]): judged as the one judge judges it
-/// ([`atomos_image::entries::unpinned`]), over its probes
-/// ([`atomos_image::entries::SYSTEM_PROBES`] and `SETUP_PROBES`), folded
-/// to lower case as systemd-boot folds it. The guest's shell matches by
-/// fnmatch(3), which `efi_fnmatch` follows in `*` and `?` but not in a set,
-/// which may be negated there and not in systemd-boot: a pattern with a set
-/// or an escape other than atomos's own is said as a pin, never let pass.
-/// `*` and `atomos_*` take Setup's entries too, which systemd-boot would
-/// start unasked where no system entry has a try left: pins. A pin left
-/// from long ago would keep every version written from being started, or
-/// kept; the writer refuses to write while there is one, and this says so
-/// on the first version already. What it found, said.
-fn unpinned(efivars: &str, esp: &str) -> String {
-    use atomos_image::entries::{DEFAULT, SETUP_PROBES, SYSTEM_PROBES};
-    let (systems, setups) = (SYSTEM_PROBES.join(" "), SETUP_PROBES.join(" "));
-    format!(
-        "unpinned() {{ p=$(printf %s \"$1\" | tr '[:upper:]' '[:lower:]'); \
-         [ \"$p\" = '{DEFAULT}' ] && return 0; \
-         case \"$p\" in *'['*|*'\\'*) return 1;; esac; \
-         for id in {systems}; do case \"$id\" in $p) ;; *) return 1;; esac; done; \
-         for id in {setups}; do case \"$id\" in $p) return 1;; esac; done; }}; \
-         for name in {} {}; do \
-         file={efivars}/$name-{}; \
-         [ -e \"$file\" ] || continue; \
-         entry=$({}); \
-         [ -z \"$entry\" ] || unpinned \"$entry\" || \
-         {{ echo \"$name names $entry, which the boot loader starts rather than the newest \
-         version\"; exit 1; }}; done; \
-         entry=$(sed -n 's/^[[:space:]]*default[[:space:]]*//p' {esp}/loader/loader.conf \
-         2>/dev/null | tail -n 1); \
-         if [ -z \"$entry\" ]; then \
-         ! grep -qs '^[[:space:]]*default' {esp}/loader/loader.conf || \
-         {{ echo 'loader.conf names an empty default'; exit 1; }}; \
-         elif ! unpinned \"$entry\"; then \
-         echo \"loader.conf names $entry as the default, which the boot loader starts \
-         rather than the newest version\"; exit 1; fi",
-        Variable::LOADER_ENTRY_ONE_SHOT.name(),
-        Variable::LOADER_ENTRY_DEFAULT.name(),
-        Vendor::BOOT_LOADER_INTERFACE.word(),
-        variable("$file")
-    )
-}
-
-/// The claim `updates:unpinned` ([`unpinned`]), on the machine's own: broken
-/// by a `default` that pins the entry chosen last, put after any the
-/// machine's `loader.conf` holds -- atomos's own on an ESP it owns;
-/// systemd-boot reads the last -- and mended by the file as it was, kept
-/// under `/run` as the other breakers keep what they change, or by none
-/// where there was none. Nothing is kept on the ESP, whose readers would
-/// find a file they do not know.
-fn pinned_to_nothing(origin: Origin) -> Expectation {
+/// The claim `updates:unheld`, on a machine whose administrators sign its
+/// versions: nothing holds it back from its updates, as the machine judges
+/// it itself and says at every start -- `atomos-update held-back`, the one
+/// judgement the writer refuses and waits by too (`atomos_update::held_back`,
+/// decision 0067 as amended 2026-12-30), which exits
+/// [`crate::schema::update::HELD_BACK_STATUS`] where something does, each
+/// state said. A pin left from long ago, a line of the refused list naming
+/// a version to come, an older version chosen at the menu: each would keep
+/// versions from being written, or started. Broken by a `default` that pins
+/// the entry chosen last, put after any the machine's `loader.conf` holds --
+/// atomos's own on an ESP it owns; systemd-boot reads the last -- and mended
+/// by the file as it was, kept under `/run` as the other breakers keep what
+/// they change, or by none where there was none. Nothing is kept on the ESP,
+/// whose readers would find a file they do not know.
+fn unheld(origin: Origin) -> Expectation {
     Expectation {
         breaker: Breaker::Commands {
             breaks: "[ ! -e /run/atomos-loader-conf.kept ] && mkdir -p /efi/loader && \
@@ -1008,10 +972,12 @@ fn pinned_to_nothing(origin: Origin) -> Expectation {
                     else rm /efi/loader/loader.conf; fi"
                 .to_owned(),
         },
-        id: "updates:unpinned".to_owned(),
+        id: "updates:unheld".to_owned(),
         level: Level::Two,
         origin,
-        check: bash(&unpinned(EFIVARS, "/efi")),
+        check: Check::CommandSucceeds {
+            argv: vec![PROGRAM.to_owned(), "held-back".to_owned()],
+        },
     }
 }
 
@@ -2412,165 +2378,33 @@ esac
         );
     }
 
-    /// What `updates:unpinned` says, asked of `variables` -- each by its
-    /// name, with what it holds -- and of a `loader.conf` holding `conf`:
-    /// whether it holds, and what it said.
-    fn pinned(variables: &[(&str, &str)], conf: Option<&str>) -> (bool, String) {
-        let temporary = tempfile::tempdir().expect("a directory");
-        let (efivars, esp) = (temporary.path().join("vars"), temporary.path().join("esp"));
-        std::fs::create_dir_all(&efivars).expect("made");
-        std::fs::create_dir_all(esp.join("loader")).expect("made");
-        for (name, entry) in variables {
-            let mut held = vec![7, 0, 0, 0];
-            for unit in entry.encode_utf16().chain([0]) {
-                held.extend_from_slice(&unit.to_le_bytes());
+    #[test]
+    fn the_unheld_claim_asks_the_machine_s_own_judgement_and_a_pin_breaks_it() {
+        let claim = super::unheld(super::super::Origin::defaulted("administrators"));
+        assert_eq!(claim.id, "updates:unheld");
+        // The program the writer judges by, never a reading of its own.
+        assert_eq!(
+            claim.check,
+            Check::CommandSucceeds {
+                argv: vec![
+                    crate::schema::update::PROGRAM.to_owned(),
+                    "held-back".to_owned()
+                ]
             }
-            std::fs::write(
-                efivars.join(format!("{name}-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f")),
-                held,
-            )
-            .expect("written");
-        }
-        if let Some(conf) = conf {
-            std::fs::write(esp.join("loader/loader.conf"), conf).expect("written");
-        }
-        let text = |path: &Path| path.display().to_string();
-        let out = atomos_testkit::run::pinned("bash")
-            .args(["-c", &super::unpinned(&text(&efivars), &text(&esp))])
-            .output()
-            .expect("bash runs");
-        let mut said = String::from_utf8_lossy(&out.stdout).into_owned();
-        said.push_str(&String::from_utf8_lossy(&out.stderr));
-        (out.status.success(), said)
-    }
-
-    #[test]
-    #[ignore = "an oracle: needs the pinned bash, tail, tr, sed and grep, and the mechanism stage runs it"]
-    fn the_unpinned_claim_fails_where_the_boot_loader_is_told_to_start_an_entry() {
-        // Nothing named, or the newest version by itself: holds.
-        for (variables, conf) in [
-            (&[][..], None),
-            (&[("LoaderEntryDefault", "")][..], Some("timeout 3\n")),
-            (
-                &[("LoaderEntryDefault", atomos_image::entries::DEFAULT)][..],
-                Some("default ATOMOS_????????T????Z.CONF\n"),
-            ),
-            (
-                &[("LoaderEntryOneShot", "atomos_*z.conf")][..],
-                Some("default\tatomos_*z.conf\n"),
-            ),
-            // atomos's own: every version's system entry, never a Setup's.
-            (
-                &[][..],
-                Some(&*format!("default {}\n", atomos_image::entries::DEFAULT)),
-            ),
-            (&[][..], Some(&*atomos_image::entries::loader_conf())),
-        ] {
-            assert_eq!(
-                pinned(variables, conf),
-                (true, String::new()),
-                "{variables:?} {conf:?}"
-            );
-        }
-        // A version's entry, or anything else, named: fails, and says what.
-        for (variables, conf, says) in [
-            (
-                &[("LoaderEntryDefault", "atomos_20261201t0800z.conf")][..],
-                None,
-                "LoaderEntryDefault names atomos_20261201t0800z.conf",
-            ),
-            (
-                &[("LoaderEntryOneShot", "windows.conf")][..],
-                None,
-                "LoaderEntryOneShot names windows.conf",
-            ),
-            (
-                &[][..],
-                Some("default @saved\n"),
-                "names @saved as the default",
-            ),
-            (&[][..], Some("default\n"), "names an empty default"),
-            // Every version's and Setup's too: Setup would start unasked
-            // where no system entry has a try left (review of
-            // setupentrylay, finding 1).
-            (
-                &[("LoaderEntryDefault", "atomos_*")][..],
-                None,
-                "LoaderEntryDefault names atomos_*",
-            ),
-            (&[][..], Some("default *\n"), "names * as the default"),
-            // A set other than atomos's own default: said, as the shell's
-            // sets are not systemd-boot's.
-            (
-                &[][..],
-                Some("default atomos_*[!p].conf\n"),
-                "names atomos_*[!p].conf as the default",
-            ),
-            // atomos's own, followed by another: the last is read.
-            (
-                &[][..],
-                Some(&*format!(
-                    "{}default @saved\n",
-                    atomos_image::entries::loader_conf()
-                )),
-                "names @saved as the default",
-            ),
-        ] {
-            let (held, said) = pinned(variables, conf);
-            assert!(!held, "{variables:?} {conf:?} held");
-            assert!(said.contains(says), "{said}");
-        }
-    }
-
-    /// Verifies: `updates:unpinned`'s breaker breaks the claim on an ESP
-    /// atomos owns -- whose `loader.conf` names atomos's default -- and on
-    /// one with none, and its mend gives back the file byte for byte, or
-    /// none. Technique: scenario, the commands run with `/efi` and `/run`
-    /// in a directory of the test's own. Oracle: the claim itself.
-    #[test]
-    #[ignore = "an oracle: needs the pinned bash, tail, tr, sed, grep, cp and rm, and the mechanism stage runs it"]
-    fn the_unpinned_breaker_pins_after_atomos_s_default_and_its_mend_gives_the_file_back() {
-        let claim = super::pinned_to_nothing(crate::expectations::Origin::defaulted("update"));
+        );
         let Breaker::Commands { breaks, mends } = &claim.breaker else {
-            panic!("{:?}", claim.breaker);
+            panic!("broken by commands: {:?}", claim.breaker);
         };
-        for before in [Some(atomos_image::entries::loader_conf()), None] {
-            let temporary = tempfile::tempdir().expect("a directory");
-            let (efivars, esp, run) = (
-                temporary.path().join("vars"),
-                temporary.path().join("esp"),
-                temporary.path().join("run"),
-            );
-            for directory in [&efivars, &esp, &run] {
-                std::fs::create_dir_all(directory).expect("made");
-            }
-            let conf = esp.join("loader/loader.conf");
-            if let Some(before) = &before {
-                std::fs::create_dir_all(esp.join("loader")).expect("made");
-                std::fs::write(&conf, before).expect("written");
-            }
-            let here = |commands: &str| {
-                commands
-                    .replace("/efi/", &format!("{}/", esp.display()))
-                    .replace("/run/", &format!("{}/", run.display()))
-            };
-            let ran = |script: &str| {
-                atomos_testkit::run::pinned("bash")
-                    .args(["-c", script])
-                    .output()
-                    .expect("bash runs")
-                    .status
-                    .success()
-            };
-            let check = super::unpinned(&efivars.display().to_string(), &esp.display().to_string());
-            assert!(ran(&check), "{before:?}: holds before");
-            assert!(ran(&here(breaks)), "{before:?}: broken");
-            assert!(!ran(&check), "{before:?}: the claim bites");
-            assert!(ran(&here(mends)), "{before:?}: mended");
-            assert!(ran(&check), "{before:?}: holds again");
-            assert_eq!(std::fs::read_to_string(&conf).ok(), before);
-            assert_eq!(std::fs::read_dir(&run).expect("listed").count(), 0);
-        }
+        // After any default the machine's file holds, atomos's own on an
+        // ESP it owns, as systemd-boot reads the last; and given back.
+        assert!(
+            breaks.contains("echo 'default @saved' >> /efi/loader/loader.conf"),
+            "{breaks}"
+        );
+        assert!(
+            mends.contains("cp /run/atomos-loader-conf.kept /efi/loader/loader.conf"),
+            "{mends}"
+        );
     }
 
     #[test]
@@ -2650,10 +2484,7 @@ esac
                 .map(|claim| claim.id)
                 .collect()
         };
-        assert_eq!(
-            ids(&config),
-            ["updates:slot", "updates:blessed", "updates:unpinned"]
-        );
+        assert_eq!(ids(&config), ["updates:slot", "updates:blessed"]);
         // Pushed to, on no network and with no vault: no receiver, and so
         // nothing of a push's -- the minimum and
         // the fallback alone, and nothing listening, claimed.
@@ -2669,7 +2500,6 @@ esac
             [
                 "updates:slot",
                 "updates:blessed",
-                "updates:unpinned",
                 "updates:by_stick_alone",
                 "updates:floor",
                 "updates:checks_ordered",
@@ -2678,6 +2508,7 @@ esac
                 "updates:floor_passed",
                 "updates:trial_restarts_by_its_reason",
                 "updates:recorded",
+                "updates:unheld",
                 "updates:hardware",
                 "updates:hardware_secure_boot",
                 "updates:hardware_disks",

@@ -398,6 +398,7 @@ pub(crate) mod tests {
                 rejoin: Rejoin::None,
                 published: None,
                 pending: None,
+                held: Vec::new(),
             })
             .expect("kept");
     }
@@ -741,6 +742,7 @@ pub(crate) mod tests {
             rejoin: Rejoin::None,
             published: None,
             pending: None,
+            held: Vec::new(),
         };
         let kept = said(store.reported(&report).expect_err("refused"));
         assert!(

@@ -348,7 +348,7 @@ fn of_two_publications_from_one_read_the_machine_keeps_the_first_and_refuses_the
         update.after
     );
     assert!(
-        matches!(&verdict, Ok(Verdict::Refused { said }) if said.starts_with(&naming)),
+        matches!(&verdict, Ok(Verdict::Refused { said, .. }) if said.starts_with(&naming)),
         "{verdict:?}"
     );
     assert_eq!(asked, [], "files asked of a publication refused");

@@ -253,9 +253,10 @@ fn inside(argv: Vec<String>) -> (String, Vec<String>) {
 /// their sandboxes (decision 0207, `ClockAccess::Read`): the minimum's
 /// read and raise, which wait for it, and what runs `atomos-update` with
 /// the clocks read -- each push's writer, the velocity brake's clock and
-/// its keeper.
+/// its keeper, and the reporter, whose report says the inputs older than a
+/// release's days by the clock (decision 0067 as amended 2026-12-30).
 fn reads_the_clock(name: &str) -> bool {
-    [FLOOR, RAISE, BRAKE_CLOCK, BRAKE_KEEP].contains(&name)
+    [FLOOR, RAISE, BRAKE_CLOCK, BRAKE_KEEP, REPORTER].contains(&name)
         || SLOTS.iter().any(|slot| name == writer(slot))
 }
 

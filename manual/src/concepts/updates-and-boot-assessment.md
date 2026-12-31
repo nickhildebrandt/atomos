@@ -685,8 +685,34 @@ machine's name typed out at its console
   through a newer signed release index or the administrator's next command.
 - **Two builds of the same inputs are the same version**: a version is the
   moment of the build's locked inputs, to the minute, in UTC.
-- **A version pinned at the boot loader is not updated**, and the claim that
-  updates are not pinned fails, so a forgotten pin is seen.
+- **A version pinned at the boot loader is not updated**, and the machine
+  says so at every start, so a forgotten pin is seen. atomos never lifts a
+  pin: `bootctl set-default ''` does, or the `default` line taken out of
+  `loader.conf`.
+- **A machine held back from its updates says so, whoever held it back.**
+  At every start, and at every push, the machine writes into its journal
+  each thing that keeps it from its updates, with its cause and the one
+  step that ends it: a pin; a version that did not start, which is never
+  tried again; a line in the ESP's list of refused versions; a version
+  that runs below the machine's floor; a boot entry started under a name
+  other than the version that runs; an older version chosen at the boot
+  menu. Each of these is a plain file or variable that someone at the
+  machine at power-on, or with its disk, can make. A version that runs
+  built from inputs older than thirty days is said too, as a reminder to
+  lock newer inputs (`atomos lock update`); `atomos validate` and
+  `atomos publish` warn `inputs-past-release-days` of it. Where your
+  project names a telemetry receiver, the journal goes there by itself;
+  the report `atomos publish` asks of a machine carries each state, and
+  `atomos publish` warns of it; alerts by mail come with the Management
+  Plane.
+- **A version chosen at the boot menu is that start's alone.** If someone
+  starts an older version at the menu, the newer version marked good stays
+  in the other slot, and an update offered meanwhile is not written over
+  it: the machine says it waits, and starts the newer version at its next
+  start. A choice that is to hold is `bootctl set-default`, a pin.
+- **A push's answer says a version below the floor.** `atomos publish`
+  says `warning[running-below-floor]` where the machine runs a version
+  older than its floor, whatever it answered.
 - **A machine without a vault is not pushed to.** Nothing gives its
   receiver the key the project made, so no receiver runs.
 - **The machine's clock judges the certificate.** Each certificate is valid

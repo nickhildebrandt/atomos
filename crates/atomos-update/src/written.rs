@@ -20,7 +20,11 @@
 //!    as the slot written is the one the machine falls back to; a version
 //!    whose system entry is on the ESP with no tries left did not start
 //!    here, and
-//!    one whose bytes were not the manifest's is not taken again; and **the
+//!    one whose bytes were not the manifest's is not taken again; while the
+//!    boot loader is told to start another entry, or an older version chosen
+//!    at its menu runs beside a newer one marked good, nothing is written --
+//!    each judged as the machine says what holds it back
+//!    ([`crate::held_back`]); and **the
 //!    velocity brake** passed it ([`crate::braked`], decision
 //!    0097): what it does to the administrators the machine trusts, counted
 //!    against the limits the running image carries, or an approval that
@@ -124,7 +128,8 @@ use atomos_init::direct::{Alignment, Direct};
 use atomos_vault::administrator::Day;
 
 use crate::braked::{self, Blocked, Passed, Publish, Trusting};
-use crate::esp::{Esp, Unheld, hash_held, streamed};
+use crate::esp::{Esp, Pinner, Unheld, hash_held, streamed};
+use crate::held_back::{Facts, HeldBack, Unread, held_back};
 use crate::judged::{Refusal, Running, Verdict, judged};
 use crate::machine::{self, Machine, SlotName};
 use crate::manifest::{self, LARGEST, Manifest, Part};
@@ -175,17 +180,17 @@ pub enum Newest {
         /// It.
         version: String,
     },
-    /// A newer version that did not start here: its system entry has no
-    /// tries left.
-    Failed {
-        /// It.
-        version: String,
-    },
-    /// A newer version written and in place, with tries left or marked
-    /// good, and another running ([`Esp::in_place`]): neither written again
-    /// nor started again by the updater -- started since and fallen back
-    /// from, or the version that runs counted ([`Newest::Unstarted`]
-    /// otherwise).
+    /// A newer version not written for what holds it ([`crate::held_back`]):
+    /// it did not start here -- its system entry has no tries left -- or a
+    /// line of the ESP's refused list names it; or the boot loader started
+    /// an entry under another version's name, which it would start before
+    /// any version written.
+    Held(HeldBack),
+    /// A newer version written and in place with tries left, and another
+    /// running ([`Esp::in_place`]): neither written again nor started again
+    /// by the updater -- started since and fallen back from, or the version
+    /// that runs counted ([`Newest::Unstarted`] otherwise). One marked good
+    /// while an older one runs is [`Error::Waiting`]'s.
     Passed {
         /// It.
         version: String,
@@ -389,20 +394,33 @@ pub enum Error {
         free: SlotName,
     },
     /// The boot loader told to start another entry than the newest version
-    /// ([`Esp::pinned`]).
+    /// ([`Esp::pinned`], [`HeldBack::Pinned`]).
     #[error(
-        "{version} is not written: {by} tells the boot loader to start {entry}, so a version \
-         written would not be started, or not kept -- `bootctl set-default ''` and \
-         `bootctl set-oneshot ''` let the newest version start, and so does a `default` \
-         taken out of loader.conf"
+        "{version} is not written: {by} tells the boot loader to start {}, so a version \
+         written would not be started, or not kept -- where it was not set on purpose, {}",
+        entry.escape_debug(),
+        by.lifted()
     )]
     Pinned {
         /// The newest version.
         version: String,
         /// Where the boot loader is told.
-        by: String,
+        by: Pinner,
         /// What it is told to start.
         entry: String,
+    },
+    /// An older version than one marked good on the ESP runs, chosen at the
+    /// boot loader's menu ([`HeldBack::ChosenOlder`]): the free slot holds
+    /// the newest version marked good, and nothing is written over it --
+    /// said as what the version offered is to it: newer, the same, or older.
+    #[error("{}", waiting(version, running, good))]
+    Waiting {
+        /// The newest version offered.
+        version: String,
+        /// The version that runs.
+        running: String,
+        /// The newest version marked good.
+        good: String,
     },
     /// Newer and signed, and blocked by the velocity brake (decision
     /// 0097): not written until an approval names its acts.
@@ -593,6 +611,25 @@ fn braked_newer(
     })
 }
 
+/// The clock a pass judges by, as `pass` read it: its day where the kernel
+/// says the clock is set.
+const fn clock(pass: Pass) -> crate::floor::Clock {
+    if pass.now.synchronised {
+        crate::floor::Clock::Synchronised(pass.today)
+    } else {
+        crate::floor::Clock::Unsynchronised
+    }
+}
+
+impl From<Unread> for Error {
+    fn from(unread: Unread) -> Self {
+        match unread {
+            Unread::Machine(error) => Self::Machine(error),
+            Unread::Esp(error) => Self::Esp(error),
+        }
+    }
+}
+
 /// The manifest `handed` holds, opened in the order of decision 0067
 /// (REQ-SIGN-215): its signatures held apart from its lines by their mark
 /// alone, checked by `verifier` over the lines' raw bytes on `today`, and
@@ -670,18 +707,12 @@ pub fn newest(machine: &Machine, source: &dyn Source, pass: Pass) -> Result<Newe
             signer,
             hardware: held,
         } => {
-            if esp.failed(&manifest.version)? {
-                return Ok(Newest::Failed {
-                    version: manifest.version,
-                });
-            }
-            if let Some(pin) = esp.pinned(&machine.variables()) {
-                return Err(Error::Pinned {
-                    version: manifest.version,
-                    by: pin.by,
-                    entry: pin.entry,
-                });
-            }
+            // An older version chosen at the menu waits once the version
+            // offered is not M9.84's, written and never started.
+            let waiting = match holding(machine, pass, &manifest.version)? {
+                Holding::Held(kept) => return Ok(Newest::Held(kept)),
+                Holding::Waiting(waiting) => waiting,
+            };
             if esp.in_place(&manifest.version)? {
                 let tried = esp.started(&manifest.version)?;
                 // Taken again only as the very image signed for now:
@@ -696,10 +727,19 @@ pub fn newest(machine: &Machine, source: &dyn Source, pass: Pass) -> Result<Newe
                         deadline: manifest.deadline,
                     });
                 }
-                return Ok(Newest::Passed {
-                    tried,
+                if waiting.is_none() {
+                    return Ok(Newest::Passed {
+                        tried,
+                        version: manifest.version,
+                        running,
+                    });
+                }
+            }
+            if let Some(good) = waiting {
+                return Err(Error::Waiting {
                     version: manifest.version,
                     running,
+                    good,
                 });
             }
             let trusting = Trusting {
@@ -721,6 +761,55 @@ pub fn newest(machine: &Machine, source: &dyn Source, pass: Pass) -> Result<Newe
             )
         }
     }
+}
+
+/// What holds `machine` back from writing the version `offered`
+/// ([`holding`]).
+enum Holding {
+    /// A state that keeps it from being written: said as it is.
+    Held(HeldBack),
+    /// None, or an older version chosen at the menu runs: the newest
+    /// version marked good, which the update waits for.
+    Waiting(Option<String>),
+}
+
+/// What holds `machine` back from writing the version `offered`, judged as
+/// its report judges it ([`held_back`]) by the clock `pass` read: a version
+/// that did not start here or that the refused list names, or an entry
+/// under another version's name, first; then a pin; then an older version
+/// chosen at the menu.
+///
+/// # Errors
+///
+/// [`Error::Pinned`] where a pin holds it; and what [`Facts::read`] does
+/// not read.
+fn holding(machine: &Machine, pass: Pass, offered: &str) -> Result<Holding, Error> {
+    let holding = held_back(&Facts::read(machine, clock(pass))?);
+    if let Some(kept) = holding.iter().find(|held| match held {
+        HeldBack::OutOfTries { version } | HeldBack::Refused { version } => version == offered,
+        // An entry under another version's name, which the boot loader
+        // starts before any written: none is written.
+        HeldBack::Misnamed { .. } => true,
+        _ => false,
+    }) {
+        return Ok(Holding::Held(kept.clone()));
+    }
+    if let Some(HeldBack::Pinned { pin, .. }) = holding
+        .iter()
+        .find(|held| matches!(held, HeldBack::Pinned { .. }))
+    {
+        return Err(Error::Pinned {
+            version: offered.to_owned(),
+            by: pin.by,
+            entry: pin.entry.clone(),
+        });
+    }
+    Ok(Holding::Waiting(holding.into_iter().find_map(
+        |held| match held {
+            HeldBack::ChosenOlder { good, .. } => Some(good),
+            _ => None,
+        },
+    )))
 }
 
 /// That `manifest`, handed over as `handed` to `machine`, named `name`,
@@ -754,6 +843,33 @@ fn followed_as_laid(
         superseded,
         kept: Box::default(),
     })
+}
+
+/// What [`Error::Waiting`] says of `version`, offered while `running`,
+/// chosen at the menu, runs and `good` is the newest version marked good:
+/// the version marked good itself starts at the next start; a newer one is
+/// written by the pass after it; an older one is not written then either,
+/// as it is older than the version that then runs.
+fn waiting(version: &str, running: &str, good: &str) -> String {
+    match version.cmp(good) {
+        std::cmp::Ordering::Greater => format!(
+            "{version} is not written now: {running} runs, chosen at the boot loader's menu, \
+             and {good}, newer and marked good, is in the free slot, which a version written \
+             would take away -- the machine starts {good} at its next start, whatever its \
+             cause, and the pass after it writes {version}"
+        ),
+        std::cmp::Ordering::Equal => format!(
+            "{version} is written already and marked good, and {running} runs, chosen at the \
+             boot loader's menu: nothing is written while it runs, and the machine starts \
+             {version} at its next start, whatever its cause"
+        ),
+        std::cmp::Ordering::Less => format!(
+            "{version} is not written: {running} runs, chosen at the boot loader's menu, and \
+             {good}, newer than it and marked good, is in the free slot, which a version \
+             written would take away -- the machine starts {good} at its next start, whatever \
+             its cause, and {version}, older than {good}, is not written then either"
+        ),
+    }
 }
 
 /// A slot's partition as the writer writes it: opened exclusively -- what
@@ -877,12 +993,7 @@ pub fn written(
             ..
         } => return laid(machine, slot, (version, signer), deadline),
         Newest::Running { version } => return Err(nothing(format!("{version} runs already"))),
-        Newest::Failed { version } => {
-            return Err(nothing(format!(
-                "{version} did not start here, or was not what it was signed as, and is not \
-                 tried again"
-            )));
-        }
+        Newest::Held(held) => return Err(nothing(held.to_string())),
         Newest::Passed {
             version,
             running,

@@ -65,7 +65,7 @@ pub(crate) fn pushed_started_and_marked_good(at: &Path, laid: (Size, Laying)) {
             "updates:blessed",
             "updates:floor",
             "updates:recorded",
-            "updates:unpinned",
+            "updates:unheld",
             "target:root/slot",
         ],
     );

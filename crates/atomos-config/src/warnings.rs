@@ -389,6 +389,20 @@ entries! {
     /// and what needs one does not start.
     VAULT_NOT_OPENED = "vault-not-opened", Security, Operational, Operation, None,
         "The machine's vault did not open: it runs without its secrets";
+    /// A machine a version was pushed to runs a version below its floor
+    /// -- of an earlier day than the minimum its TPM holds or the last
+    /// version it marked good, started from the boot menu or from an ESP
+    /// changed -- as its writer says in its answer to the push
+    /// (`atomos_update::held_back`, Q-383).
+    RUNNING_BELOW_FLOOR = "running-below-floor", Security, Operational, Operation, None,
+        "A machine runs a version below its floor";
+    /// The newest moment of the inputs a version is built from -- the
+    /// project's lock list's, or the version's own -- is more than the
+    /// thirty days a release is signed for before today: a machine that
+    /// runs it says it runs an expired release from its first start
+    /// (`atomos_update::held_back`, Q-383; the coordinator, 2026-12-30).
+    INPUTS_PAST_RELEASE_DAYS = "inputs-past-release-days", Security, Operational, Operation, None,
+        "The inputs are older than a release's days";
     /// `ssh.users` names root, which logs in by a generated key (Q-178).
     ROOT_OVER_SSH = "root-over-ssh", Security, Held(High), Configuration, None,
         "Root may log in over SSH, by key";

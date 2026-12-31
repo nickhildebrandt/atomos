@@ -15,13 +15,14 @@
 //! | `atomos-update floor raise` | `atomos-update-raise.service`, once the version that runs is marked good and the clock set | reads the boot's assessment itself first, and counts nothing where the version that runs is not marked good, or that cannot be said, 1, said; then counts the TPM's counter up to the day of the version that runs as its image says it; 0; 1 where it is raised to none: for an image that says no version, one of no day, one built after tomorrow, or a minimum ahead of the clock -- said at the highest priority, the unit failed on every start -- or where the TPM refused |
 //! | `atomos-update trial` | `atomos-update-fallback.service`, confined, started by its timer the trial window after the vault is open and by a check of the boot's assessment that failed for good | takes away the reason to start the machine again an earlier run of its own left ([`Machine::restart_cleared_of`]) -- 1 where it cannot; a version a push wrote keeps its own, its restart waiting for its moment (M9.63) -- then leaves the reason to start the machine again in `/run/atomos-update-restart` ([`Restart::Trial`]), its last act, where the boot that runs is counted, its file not renamed since, and a version's UKI on the ESP keeps a try -- the reason starts the unit that starts the machine again by itself, as it is there -- 0; 0 where it is not counted, or renamed since -- where it is not counted, started by a check that failed rather than by its timer (`$TRIGGER_UNIT`), and a version's UKI on the ESP has no try left, said at the highest priority, the versions named and what a person can do, nothing repaired; 1 where no version keeps one -- said at the highest priority: the machine stays where it is rather than start again into what has no try left -- and 1 where the ESP or the firmware's variable does not read, or the reason could not be left |
 //! | `atomos-update marked-good` | `atomos-update-raise.service`, confined, as its first `ExecCondition=` | exits 0 where the version that runs is marked good, as the Boot Loader Interface's assessment says it -- on this boot (`good`) or before it (`clean`); 1 where it is on trial or marked bad (`indeterminate`, `bad`); 255 where that cannot be said -- the firmware's variable or the ESP unread, the file counted in under none of the names its assessment gives it -- said at an alert's priority |
-//! | `atomos-update take <slot>` | the writer of a push, systemd's instance for each connection accepted on `<slot>`'s socket, the connection its standard input and output (decision 0098) | writes into `<slot>`, which has to be the free one, what the administrator's command hands over as it asks -- the manifest first, an approval of it where the velocity brake blocks it, then each file, as it asks the administrator's command -- taking away every reason to start the machine again earlier runs left ([`Machine::restart_cleared`]) as it first changes the free slot, and no sooner, so that a push refused leaves a version written before and its restart alone (decision 0067, amended 2026-12-29) -- 1 where they cannot be, nothing changed -- and says its verdict on the connection last: 0 where it wrote -- said as a warning where its acts reach half a limit -- the reason to start the machine again into it left in `/run/atomos-update-restart` with the version and the deadline its manifest signs ([`Machine::restart_into`]; [`Restart::Written`]; on a server of a site's cluster, once it asked the administrator's word on the cluster's quorum, [`Restart::Risked`] where they risk it), which the unit its success starts is started on; a version written before and never started beside the running one counting no boots -- the restart into it not made -- is taken so again, nothing written, only as the very image signed for now; 3 where it took nothing and nothing is wrong with the machine -- a manifest it refuses, one the velocity brake blocks, said at the highest priority with how to release it, a version on trial, nothing newer, a connection cut and what was written of it cleared -- which its unit counts as a success, so that a push a machine refuses fails no unit, and no trial, and takes no reason to start the machine again away; 1 where writing failed, or the reason could not be left |
+//! | `atomos-update take <slot>` | the writer of a push, systemd's instance for each connection accepted on `<slot>`'s socket, the connection its standard input and output (decision 0098) | says every state that holds the machine back from its updates, as `held-back` does, then writes into `<slot>`, which has to be the free one, what the administrator's command hands over as it asks -- the manifest first, an approval of it where the velocity brake blocks it, then each file, as it asks the administrator's command -- taking away every reason to start the machine again earlier runs left ([`Machine::restart_cleared`]) as it first changes the free slot, and no sooner, so that a push refused leaves a version written before and its restart alone (decision 0067, amended 2026-12-29) -- 1 where they cannot be, nothing changed -- and says its verdict on the connection last -- the version that runs below its floor said in it, whatever it is --: 0 where it wrote -- said as a warning where its acts reach half a limit -- the reason to start the machine again into it left in `/run/atomos-update-restart` with the version and the deadline its manifest signs ([`Machine::restart_into`]; [`Restart::Written`]; on a server of a site's cluster, once it asked the administrator's word on the cluster's quorum, [`Restart::Risked`] where they risk it), which the unit its success starts is started on; a version written before and never started beside the running one counting no boots -- the restart into it not made -- is taken so again, nothing written, only as the very image signed for now; 3 where it took nothing and nothing is wrong with the machine -- a manifest it refuses, one the velocity brake blocks, a pin, an older version chosen at the boot loader's menu beside a newer one marked good -- the update waits for the machine's next start, which nothing here asks --, said at the highest priority with how to release it, a version on trial, nothing newer, a connection cut and what was written of it cleared -- which its unit counts as a success, so that a push a machine refuses fails no unit, and no trial, and takes no reason to start the machine again away; 1 where writing failed, or the reason could not be left |
 //! | `atomos-update restart` | `atomos-update-restart.service`, confined, the `OnSuccess=` of each writer, started on systemd's condition that a reason is left in `/run/atomos-update-restart`; its success starts the unit that starts the machine again -- on a server of a site's cluster the admission first | decides when the machine starts again, never whether: 0 at that moment -- at once for a version on trial ([`Restart::Trial`]), and for a version written ([`Restart::Written`], [`Restart::Risked`]) at the moment a person in front of it, logind's block inhibitors and the deadline its reason carries -- a version marked security-critical's alone -- decide ([`crate::restart`], M9.63), waiting on logind's changes, the wall clock and the reasons -- decided anew where they change, by the deadline of the oldest version not yet run and the warning already said, and waited for where a later push's writer took them away -- its reason still left; 1, said, where the reasons or the settings do not read, or logind fails it: a failure starts nothing, and systemd starts the unit again while a reason is left |
 //! | `atomos-update admission` | `atomos-update-admission.service` on a server of a site's cluster, the success of `atomos-update restart` once the restart's moment came (M9.63) -- the turn's lease never held through the restart's wait --, where a reason to start the machine again is left, as a user of the moment with k3s's client of etcd as its credentials and the loopback alone (roadmap M5.244) | says how the restart stands in `/run/atomos-update-admission/standing` as it goes; 0 where a version the administrator risked the quorum for is written, said as a warning, or where its restart is admitted ([`crate::quorum`]) -- the unit that starts the machine again started on its success; 1 where it is not within one start of k3s, the cluster's turn given back and the refusal said at the highest priority with the counts and what to do: the version stays laid, and the next push of it restarts the machine |
 //! | `atomos-update rejoin` | `atomos-update-rejoin.service` on a server of a site's cluster where versions are pushed, at every start once k3s started, as the admission's user and with its credentials | says how its look stands in `/run/atomos-update-rejoin/standing`; its member back and the others keeping the quorum without it, the cluster's turn given back; 0 either way, said: a cluster not whole within one start of k3s is no fault of this machine's |
 //! | `atomos-update report` | the report's unit, for each connection accepted on its socket, the connection its standard output | says what the machine is ([`crate::report`]) on its standard output -- the version written and not yet run among it, and its deadline, as its reason says them ([`Machine::waiting`]) --, 0 -- also where its reader ended the connection first, said at debug (CONTRIBUTING §6) --; 1 where it could not be read or its connection failed on its own side, said |
 //! | `atomos-update receive` | the receiver, systemd's instance for each connection accepted on its port, the connection its standard input (decision 0098) | completes mutual TLS on the connection under the key its credential holds, admitting an administrator's certificate for the machine's `update:` or `report:` principal alone, and hands it to the free slot's push socket or to the report's ([`crate::receive`]): 0 however the connection ended for its client -- refused, cut, or the version refused by the writer --, said; 1 where the machine's settings, administrators or key could not be read, or its writer or report could not be reached |
 //! | `atomos-update hardware` | `atomos-update-hardware.service`, at every start and again before each of the writer's instances, which want and start after it, where the machine's network interfaces can be seen (decision 0099) | reads the hardware the machine has -- its processor's answer to CPUID, its kernel's files -- and records it for the writer, the last record taken away first: 0 where it was recorded; 1, each cause said at the highest priority, where it could not be read or recorded -- the writer then holds each version to nothing this machine has, and writes only one that asks nothing of it -- or where Secure Boot is off or in setup mode, or where the machine is short of the floor its image carries or that floor does not read (Q-513), for none of which an update is refused |
+//! | `atomos-update held-back` | `atomos-update-held-back.service`, at every start once the minimum is read and the start complete, and again once the clock is set; and the claim `updates:unheld` | says every state that holds the machine back from its updates ([`crate::held_back`]) -- a pin, a version that did not start here, a line of the refused list (at most as many as the writer keeps; a longer list once), an entry under another version's name, the version that runs below its floor, an expired release, an older version chosen at the menu -- each at its priority with its cause and its one next step, as every pass of the writer says them too; 0 where none holds but an expired release, which is said and fails no claim, 4 where another does -- which its unit counts as a success, so that no start fails for it --, 1 where the version that runs, the ESP or the firmware's variables do not read, said |
 //! | `atomos-update slot-of <device>` | udev, for each disk and partition the machine could start from | says `ATOMOS_SLOT=<link>` where the device is one of the slots' partitions of the disk the machine started from ([`Machine::linked`]), nothing for any other; 0 always |
 //! | `atomos-update brake` | a person, or a test, on the machine | says on its standard output what the velocity brake counts (decision 0097): an epoch and the publishes still blocked first, as alerts, then each class's limits -- one administrator's and all together -- and the counts in both windows, then the plans and releases, from the ledger on the ESP, which it reads and never writes; 0, 1 where the ledger or what the image carries do not read |
 //! | `atomos-update brake metrics` | `atomos-brake-metrics@.service`, an instance a connection to the brake's socket `/run/systemd/report/de.ts13.atomos.Brake`, where versions are pushed | answers the connection -- its standard input and output -- with the same as its metric families ([`atomos_brake::metrics`]), every class, scope and window, by `io.systemd.Metrics` ([`atomos_metrics::serving`]), which `atomos-node` reads and ships (roadmap M7.2); a ledger or an image that does not read said and answered as an error; 0 -- also where the connection carried what is no call, said at debug (CONTRIBUTING §6) --; 1 where its stream failed on its own side |
@@ -54,6 +55,7 @@ use atomos_vault::administrator::Day;
 
 use crate::braked::Clocks;
 use crate::floor::{Ahead, Clock, Lost, Minimum, Proven};
+use crate::held_back::HeldBack;
 use crate::kept::{Kept, Unkept};
 use crate::machine::{Machine, Restart, Sensing, SlotName};
 use crate::push::{Pushed, Verdict};
@@ -64,6 +66,13 @@ use crate::written;
 /// the machine: what its unit counts as a success (`SuccessExitStatus=`),
 /// `atomos_config::schema::update::TAKE_REFUSED`.
 pub const REFUSED: u8 = 3;
+
+/// What `held-back` exits with where something holds the machine back from
+/// its updates, said: what its unit counts as a success
+/// (`SuccessExitStatus=`), so that no start fails for it,
+/// `atomos_config::schema::update::HELD_BACK_STATUS`; and what the claim
+/// `updates:unheld` fails on.
+pub const HELD_BACK: u8 = 4;
 
 /// Where systemd listens for a push into a slot, under the machine's root:
 /// this followed by the slot's name.
@@ -256,7 +265,7 @@ pub const MODES: &[Mode] = &[
         words: &["report"],
         starter: Starter::Unit,
         says_held: true,
-        run: |machine, _, _, _, output| report(machine, output),
+        run: |machine, context, _, _, output| report(machine, context, output),
     },
     Mode {
         words: &["receive"],
@@ -314,6 +323,12 @@ pub const MODES: &[Mode] = &[
         starter: Starter::Unit,
         says_held: true,
         run: |machine, context, _, _, _| hardware(machine, context.credentials.as_deref()),
+    },
+    Mode {
+        words: &["held-back"],
+        starter: Starter::Unit,
+        says_held: true,
+        run: |machine, context, _, _, _| held_back(machine, context),
     },
     Mode {
         words: &["trial"],
@@ -1148,10 +1163,10 @@ fn unwritten(error: &written::Error, journal: &mut dyn Journal) -> (Verdict, u8)
     }
     if let Some(message) = refusal(error) {
         journal.say(Priority::Notice, message, &said);
-        (Verdict::Refused { said }, REFUSED)
+        (Verdict::Refused { said, held: None }, REFUSED)
     } else {
         journal.say(Priority::Error, &update::UPDATE_NOT_WRITTEN, &said);
-        (Verdict::Failed { said }, 1)
+        (Verdict::Failed { said, held: None }, 1)
     }
 }
 
@@ -2290,7 +2305,16 @@ pub fn take(
     stream: std::os::unix::net::UnixStream,
 ) -> u8 {
     let pushed = Pushed::over(stream, context.idle);
+    // What holds the machine back, said at every pass whatever it brings;
+    // the version that runs below its floor said in the verdict too.
+    let held = said_held_back(machine, clock_by(context, day_of_the_wall), &mut Process);
+    let below = held.ok().and_then(|held| {
+        held.into_iter()
+            .find(|held| matches!(held, HeldBack::BelowFloor(_)))
+            .map(|below| below.to_string())
+    });
     let (verdict, status) = taken(machine, context, slot, &pushed);
+    let verdict = with_the_floor(verdict, below);
     if let Err(error) = pushed.told(&verdict) {
         say(
             Priority::Warning,
@@ -2299,6 +2323,63 @@ pub fn take(
         );
     }
     status
+}
+
+/// `verdict`, and the version that runs below its floor, `below`, where it
+/// is, carried beside whatever the verdict is -- a machine below its floor
+/// says so in its answer to every push, which `atomos publish` raises as a
+/// warning of its own.
+fn with_the_floor(verdict: Verdict, below: Option<String>) -> Verdict {
+    let held = below;
+    match verdict {
+        Verdict::Written { version, .. } => Verdict::Written { version, held },
+        Verdict::Refused { said, .. } => Verdict::Refused { said, held },
+        Verdict::Failed { said, .. } => Verdict::Failed { said, held },
+    }
+}
+
+/// `held-back`: every state that holds the machine back from its updates
+/// ([`crate::held_back`]) said, by the clock as the kernel says it stands:
+/// 0 where none holds that fails the claim -- an expired release alone is
+/// said and fails none ([`HeldBack::fails_the_claim`]) --, [`HELD_BACK`]
+/// where one does, 1 where what it reads does not read, said.
+fn held_back(machine: &Machine, context: &Context) -> u8 {
+    match said_held_back(machine, clock_by(context, day_of_the_wall), &mut Process) {
+        Ok(held) if held.iter().any(HeldBack::fails_the_claim) => HELD_BACK,
+        Ok(_) => 0,
+        Err(_) => 1,
+    }
+}
+
+/// What holds `machine` back from its updates, by `clock`, each said in
+/// `journal` at its priority with its cause and its one next step; where
+/// it could not be read, why, said.
+///
+/// # Errors
+///
+/// [`crate::held_back::Unread`], said.
+fn said_held_back(
+    machine: &Machine,
+    clock: Clock,
+    journal: &mut dyn Journal,
+) -> Result<Vec<HeldBack>, crate::held_back::Unread> {
+    match crate::held_back::Facts::read(machine, clock) {
+        Ok(facts) => {
+            let held = crate::held_back::held_back(&facts);
+            for each in &held {
+                journal.say(each.priority(), each.message(), each);
+            }
+            Ok(held)
+        }
+        Err(unread) => {
+            journal.say(
+                Priority::Error,
+                &update::HELD_BACK_UNREAD,
+                atomos_error::said(&unread),
+            );
+            Err(unread)
+        }
+    }
 }
 
 /// What the fallback says where the reason an earlier run of it left could
@@ -2321,6 +2402,7 @@ fn taken(machine: &Machine, context: &Context, slot: &str, pushed: &Pushed) -> (
         None => (
             Verdict::Failed {
                 said: format!("asked to write into {slot:?}, which is no slot"),
+                held: None,
             },
             1,
         ),
@@ -2329,7 +2411,7 @@ fn taken(machine: &Machine, context: &Context, slot: &str, pushed: &Pushed) -> (
         Some(_) if clocks.as_ref().is_ok_and(|clocks| !clocks.synchronised) => {
             let said = UNSET_CLOCK.to_owned();
             say(Priority::Notice, &update::UPDATE_NOT_TAKEN, &said);
-            (Verdict::Refused { said }, REFUSED)
+            (Verdict::Refused { said, held: None }, REFUSED)
         }
         Some(slot) => {
             let written = clocks.map_err(written::Error::from).and_then(|now| {
@@ -2362,6 +2444,7 @@ fn taken(machine: &Machine, context: &Context, slot: &str, pushed: &Pushed) -> (
                     (
                         Verdict::Refused {
                             said: atomos_error::said(error),
+                            held: None,
                         },
                         REFUSED,
                     )
@@ -2434,6 +2517,7 @@ fn restarted_into(
         Ok(()) => (
             Verdict::Written {
                 version: waiting.version,
+                held: None,
             },
             0,
         ),
@@ -2445,7 +2529,7 @@ fn restarted_into(
                 atomos_error::said(&error)
             );
             say(Priority::Error, &update::RESTART_NOT_LEFT, &said);
-            (Verdict::Failed { said }, 1)
+            (Verdict::Failed { said, held: None }, 1)
         }
     }
 }
@@ -2485,6 +2569,7 @@ fn refusal(error: &written::Error) -> Option<&'static Message> {
             &update::UPDATE_RANKED_BEHIND
         }
         written::Error::Refused(Refusal::Twin { .. })
+        | written::Error::Waiting { .. }
         | written::Error::Asked { .. }
         | written::Error::Cut { .. }
         | written::Error::OnTrial { .. }
@@ -2512,8 +2597,11 @@ impl atomos_error::Sided for Unsaid {
     }
 }
 
-/// `report`: what the machine is, said on `output` ([`crate::report`]).
-fn report(machine: &Machine, output: &mut dyn Write) -> u8 {
+/// `report`: what the machine is, said on `output` ([`crate::report`]) --
+/// what holds it back from its updates among it, judged by the clock as
+/// the kernel says it stands, where it reads; where it does not, the
+/// report all the same, without them, as the unit that says them says why.
+fn report(machine: &Machine, context: &Context, output: &mut dyn Write) -> u8 {
     let read = || -> Result<crate::report::Report, Box<dyn std::error::Error + Send + Sync>> {
         let settings = machine.settings()?;
         // The report all the same where the minimum was not read -- a TPM
@@ -2549,6 +2637,19 @@ fn report(machine: &Machine, output: &mut dyn Write) -> u8 {
             minimum: machine.floor().ok().map(crate::floor::day),
             published,
             pending,
+            // What holds the machine back, or, where it is not read, that
+            // it is not: the report is said all the same, as with its
+            // minimum, and an unread state is never shown as none.
+            held: match crate::held_back::Facts::read(machine, clock_by(context, day_of_the_wall)) {
+                Ok(facts) => crate::held_back::held_back(&facts)
+                    .iter()
+                    .map(ToString::to_string)
+                    .collect(),
+                Err(error) => vec![format!(
+                    "what holds this machine back from its updates is not read: {}",
+                    atomos_error::said(&error)
+                )],
+            },
         })
     };
     match read() {

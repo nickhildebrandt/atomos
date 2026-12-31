@@ -181,7 +181,7 @@ impl Link for Receiver<'_> {
         // once, in the one line a refusal is said in (decision 0098,
         // amended 2026-12-26): its words shown as every text of another is
         // (§6b), never read as a report.
-        if let Some(Verdict::Refused { said }) =
+        if let Some(Verdict::Refused { said, .. }) =
             std::str::from_utf8(&said).ok().and_then(Verdict::read)
         {
             anyhow::bail!(
@@ -333,6 +333,7 @@ mod tests {
         let key = PrivateKey::generate().expect("a key");
         let line = Verdict::Refused {
             said: atomos_update::receive::under_way("gw", Some("ada")),
+            held: None,
         }
         .line();
         let (port, pin) = machine(&key, move |mut tls| {
@@ -369,7 +370,8 @@ mod tests {
         assert_eq!(
             verdict.expect("a verdict"),
             Verdict::Refused {
-                said: "on trial".to_owned()
+                said: "on trial".to_owned(),
+                held: None,
             }
         );
         let (port, pin) = machine(&key, |mut tls| {

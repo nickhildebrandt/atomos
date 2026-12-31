@@ -117,7 +117,7 @@ impl Minimum {
 
 /// What is said, loudly and on every start, of a minimum ahead of the clock
 /// (decision 0078): what it means, what is done instead, and the way back.
-#[derive(Debug, PartialEq, Eq, thiserror::Error)]
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error(
     "this machine's TPM holds a minimum version of {day}, after tomorrow, {tomorrow}: no version \
      was marked good on a day to come, so its counter was counted ahead -- by a process that may \
@@ -242,7 +242,7 @@ pub enum Clock {
 
 /// Why the version that runs is not held to the minimum, or the minimum
 /// not raised to it.
-#[derive(Debug, PartialEq, Eq, thiserror::Error)]
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Error {
     /// A version of no day.
     #[error("the version that runs, {version:?}, is no moment, and is not held to the minimum")]

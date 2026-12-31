@@ -134,6 +134,38 @@ fn kernel_of(machine: &Machine, blocks: u32, secure_boot: u8) {
 }
 
 #[test]
+fn what_holds_the_machine_back_is_said_and_its_exit_is_the_claim_s_verdict() {
+    // Oracle: the module's table -- 0 where nothing holds the machine
+    // back, 4 where something does (its unit's success, the claim
+    // `updates:unheld`'s failure), 1 where what it reads does not read.
+    let machine = Machine::new(None);
+    let context = clocked(&context(&machine), true);
+    assert_eq!(answered(&context, &["held-back"]), (0, String::new()));
+    machine.write("efi/loader/loader.conf", "default @saved\n");
+    assert_eq!(
+        answered(&context, &["held-back"]),
+        (atomos_update::program::HELD_BACK, String::new())
+    );
+    std::fs::remove_file(machine.path("efi/loader/loader.conf")).expect("taken away");
+    // Past its release's thirty days by a clock its keeper set: said, and
+    // no failure of the claim, so that the publication that cures it is
+    // never refused for it (the coordinator, 2026-12-30 20:45); with a pin
+    // beside it, the pin fails it still.
+    WALL.with(|wall| wall.set(Some(today().days_later(30))));
+    assert_eq!(answered(&context, &["held-back"]).0, 0);
+    machine.write("efi/loader/loader.conf", "default @saved\n");
+    assert_eq!(
+        answered(&context, &["held-back"]).0,
+        atomos_update::program::HELD_BACK
+    );
+    std::fs::remove_file(machine.path("efi/loader/loader.conf")).expect("taken away");
+    assert_eq!(answered(&clocked(&context, false), &["held-back"]).0, 0);
+    WALL.with(|wall| wall.set(None));
+    std::fs::remove_file(machine.path(atomos_update::release::FILE)).expect("taken away");
+    assert_eq!(answered(&context, &["held-back"]).0, 1);
+}
+
+#[test]
 fn the_hardware_is_read_where_it_is_seen_and_recorded() {
     let machine = Machine::new(None);
     let context = context(&machine);

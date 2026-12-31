@@ -347,7 +347,7 @@ fn a_push_ended_unwritten_is_said_after_what_the_pass_kept() {
         [(update::UPDATE_SUPERSEDED.name, Priority::Notice)]
     );
     assert!(
-        matches!(&verdict, Verdict::Refused { said } if said.starts_with("20261216t0100z was signed following")),
+        matches!(&verdict, Verdict::Refused { said, .. } if said.starts_with("20261216t0100z was signed following")),
         "{verdict:?}"
     );
     assert_eq!(status, REFUSED);

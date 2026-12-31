@@ -293,13 +293,7 @@ fn serving<S: Read + Write + Bounded>(
                 &update::PUSH_UNDER_WAY,
                 format_args!("refused {administrator} at {peer}: {said}"),
             );
-            // One record, closed as TLS closes a connection: a client that
-            // went before it was written meets neither, and is told nothing
-            // it could take for more than the refusal.
-            let _ = tls
-                .write_all(push::Verdict::Refused { said }.line().as_bytes())
-                .and_then(|()| tls.flush());
-            tls.close();
+            refused_at_once(tls, said);
             return Ok(());
         }
     };
@@ -349,6 +343,21 @@ fn serving<S: Read + Write + Bounded>(
         ),
     }
     Ok(())
+}
+
+/// A push refused before anything is handed to the writer, `said` its
+/// reason: one record, closed as TLS closes a connection -- a client that
+/// went before it was written meets neither, and is told nothing it could
+/// take for more than the refusal.
+fn refused_at_once<S: Read + Write>(mut tls: Stream<S>, said: String) {
+    let _ = tls
+        .write_all(
+            push::Verdict::Refused { said, held: None }
+                .line()
+                .as_bytes(),
+        )
+        .and_then(|()| tls.flush());
+    tls.close();
 }
 
 /// Writes `report` over `tls` to `who`, the administrator who asked for it,

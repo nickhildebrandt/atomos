@@ -507,9 +507,10 @@ pub fn state_of(releases: &[ReleaseFile]) -> [u8; 32] {
 }
 
 /// The moment of these release files: the date of the release's own suite's,
-/// where one of them is it (Q-277).
+/// where one of them is it (Q-277) -- the inputs' moment a build from them
+/// is versioned by, which `atomos validate` reads of a project's lock list.
 #[must_use]
-fn moment_of(releases: &[ReleaseFile]) -> Option<u64> {
+pub fn moment_of(releases: &[ReleaseFile]) -> Option<u64> {
     releases
         .iter()
         .filter(|release| own(&release.path))

@@ -1108,6 +1108,14 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`update-restart-comes`](#update-restart-comes) | `atomos-update` | The machine starts again into the version written |
 | [`update-restart-warned`](#update-restart-warned) | `atomos-update` | The machine starts again in a quarter of an hour |
 | [`update-restart-awaited`](#update-restart-awaited) | `atomos-update` | The machine starts again into the version written later |
+| [`update-held-back-pinned`](#update-held-back-pinned) | `atomos-update` | The boot loader is told to start an entry other than the newest version |
+| [`update-held-back-out-of-tries`](#update-held-back-out-of-tries) | `atomos-update` | A version that did not start here is not written again |
+| [`update-held-back-refused`](#update-held-back-refused) | `atomos-update` | A version on the list of versions not taken again is never written |
+| [`update-held-back-below-floor`](#update-held-back-below-floor) | `atomos-update` | The version that runs is below this machine's floor |
+| [`update-held-back-expired`](#update-held-back-expired) | `atomos-update` | The version that runs is built from inputs older than a release's days |
+| [`update-held-back-misnamed`](#update-held-back-misnamed) | `atomos-update` | The boot loader started an entry under another version's name |
+| [`update-held-back-chosen-older`](#update-held-back-chosen-older) | `atomos-update` | An older version chosen at the menu runs, and no update is written over the newer |
+| [`update-held-back-unread`](#update-held-back-unread) | `atomos-update` | What holds this machine back from its updates could not be read |
 | [`weather-date-menu-not-served`](#weather-date-menu-not-served) | `atomos-weather` | The Weather's entry of the date menu could not be served |
 | [`weather-date-menu-not-updated`](#weather-date-menu-not-updated) | `atomos-weather` | A change of the Weather's date-menu entry could not be signalled |
 | [`weather-places-unread`](#weather-places-unread) | `atomos-weather` | The Weather's table of places could not be read |
@@ -13721,7 +13729,7 @@ Where an entry of the version that runs is sorted by another key than `atomos`, 
 
 ### What it says
 
-The writer took nothing of a push, and nothing is wrong with the machine: the version that runs is on trial, there is nothing newer, the version pushed is another system than the one that runs under the same version -- two images of one moment of their inputs, which nothing a machine orders by tells apart -- the boot loader is told to start a pinned entry, the slot asked for is the one the machine runs from, the clock is not set by a source that proved who it is, or the connection was cut and what was written cleared, or kept for the next push to take up. The entry says which.
+The writer took nothing of a push, and nothing is wrong with the machine: the version that runs is on trial, there is nothing newer, the version pushed is another system than the one that runs under the same version -- two images of one moment of their inputs, which nothing a machine orders by tells apart -- the boot loader is told to start a pinned entry, an older version chosen at the boot loader's menu runs beside a newer one marked good -- the update waits for the next start --, the slot asked for is the one the machine runs from, the clock is not set by a source that proved who it is, or the connection was cut and what was written cleared, or kept for the next push to take up. The entry says which.
 
 ### What to do
 
@@ -14386,6 +14394,102 @@ A version is written, and the machine starts again into it at the moment the ent
 ### What to do
 
 Nothing. To run the version sooner, start the machine again by hand.
+
+## update-held-back-pinned
+
+**The boot loader is told to start an entry other than the newest version.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=e9ef8d63eb1c4c228dadd45f9ffe8c2d`
+
+### What it says
+
+The firmware's variable LoaderEntryOneShot or LoaderEntryDefault, or `default` in loader.conf on the ESP, tells systemd-boot to start an entry by its name rather than the newest version by itself. A version written would not be started, or not kept, so the writer writes none while it does, and atomos never lifts it by itself: a pin is a person's choice (decision 0067). Whoever stands at the machine at power-on can set one -- the menu's key d writes LoaderEntryDefault -- and whoever holds the disk can write loader.conf; so it is said at every start and every pass of the writer while it stands. The entry says which, what it names and the version that runs.
+
+### What to do
+
+Where it was set on purpose, nothing: the machine stays on the version that runs. Where it was not, lift it as the entry says -- `bootctl set-default ''`, `bootctl set-oneshot ''`, or the `default` line taken out of loader.conf -- and the next pass writes the newest version.
+
+## update-held-back-out-of-tries
+
+**A version that did not start here is not written again.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=ba573f25d4334c8d86089f76ddfd3cd9`
+
+### What it says
+
+The system entry of the version the entry names is on the ESP with no try left: it did not complete a start three times, and the machine went back to the version before it. It is never written again; the machine stays on the version that runs until a newer one is published. Said at every start and every pass of the writer while its system entry is there.
+
+### What to do
+
+Read in the journal of its starts why it did not complete one, mend that, and publish a newer version.
+
+## update-held-back-refused
+
+**A version on the list of versions not taken again is never written.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=60e4445672364c0ca553fe4637acfafe`
+
+### What it says
+
+The ESP's list EFI/ATOMOS/update-refused names the version the entry says, and the writer never writes a version it names. The writer adds a line where a write's bytes were not what the version was signed as; but the list is plain text on the ESP, which nothing signs, so whoever held the disk can add one, and a line naming a version to come keeps that version from ever being written. Each line is said, at every start and every pass of the writer -- as many as the writer keeps, sixteen, the first; a longer list, which the writer never writes, is said once as such, and the rest of it is not read.
+
+### What to do
+
+Where the journal holds the write of that version that left the line, publish a newer version. Where it holds none, the line was written by someone else: take it out of the list.
+
+## update-held-back-below-floor
+
+**The version that runs is below this machine's floor.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=61c26f1affcd4f0aad54bda2d0ff84c4`
+
+### What it says
+
+The version that runs is of an earlier day than the minimum version the TPM holds, or than the last version the TPM records marked good, or, where neither holds, older than the days a version's own moment admits it in (decisions 0078 and 0094): a version marked good was gone back from, started from the boot loader's menu or from an ESP changed. One on trial falls back; one marked good before runs on, its unit of the minimum failed. The holes a newer version mended are open while it runs. Said at every start and every pass of the writer, and in the answer to a push.
+
+### What to do
+
+Start the newest version marked good, or publish a newer version: once it is written and marked good, the state is gone.
+
+## update-held-back-expired
+
+**The version that runs is built from inputs older than a release's days.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=0587777b04744d338c2927fb9611cdca`
+
+### What it says
+
+The version that runs is the newest moment of the inputs it was built from, and that moment is more than thirty days -- as many as a release is signed for -- before today, by the clock its keeper set: no newer inputs were locked for this machine, or no version built from them runs here. Signed releases expire so that withholding updates cannot hold a device on an old image unnoticed, and the device reports an expired release (Q-383). Said at every start and every pass of the writer while it holds; it fails no claim, so that the publication that cures it is never refused for it.
+
+### What to do
+
+Lock newer inputs (`atomos lock update`) and publish the version built from them; where one is published, read the entries of the writer's passes for why it was not taken.
+
+## update-held-back-misnamed
+
+**The boot loader started an entry under another version's name.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=9dc724741ef14a75b7eca0be2c277b8d`
+
+### What it says
+
+systemd-boot says it started an entry (LoaderEntrySelected) whose name is another version's entry's, or begins as one's and is none exactly, while the version that runs, as its verified root says it, is another: an entry was put on the ESP under a name the writer never gives it. systemd-boot starts the newest name first, so it would start that entry before any version written, and no version is written while it stands. Said at every start and every pass of the writer.
+
+### What to do
+
+Take the file of that name off the ESP: the version marked good under its own name starts at the next start, and the next pass writes.
+
+## update-held-back-chosen-older
+
+**An older version chosen at the menu runs, and no update is written over the newer.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=2e067cbefe7743c389f5a427ccfaad71`
+
+### What it says
+
+The version that runs is older than a version marked good on the ESP: a person started an older entry at the boot loader's menu, a choice that start's alone. A version written now would go into the free slot, which holds the newest version marked good, and take it away; so nothing is written while the older version runs, and the update waits. The machine starts the newest version marked good at its next start, whatever its cause, and the next pass after it writes a version newer than that one. Nothing here starts the machine again. Where a pin holds, the pin is said instead: the next start is its entry's.
+
+### What to do
+
+Restart the machine when nobody's work is in the way; a choice that is to hold is `bootctl set-default`, which the writer honours as a pin.
+
+## update-held-back-unread
+
+**What holds this machine back from its updates could not be read.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=d41269023d0c47cda9370326119147e5`
+
+### What it says
+
+atomos-update held-back reads the version that runs, the ESP and the firmware's variables to say what holds the machine back from its updates, and one of them did not read, as the entry says: nothing is said of the rest.
+
+### What to do
+
+Mend what the entry names; the writer refuses a push on the same fault.
 
 ## weather-date-menu-not-served
 

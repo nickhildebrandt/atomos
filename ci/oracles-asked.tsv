@@ -67,8 +67,6 @@ atomos-config/lib/atomos_config/expectations::updates::tests::the_floor_claim_as
 atomos-config/lib/atomos_config/expectations::updates::tests::the_floor_claim_holds_where_the_counter_is_the_day_of_the_version_that_runs
 atomos-config/lib/atomos_config/expectations::updates::tests::the_ordering_claim_holds_where_the_target_is_after_every_check
 atomos-config/lib/atomos_config/expectations::updates::tests::the_record_s_breaker_writes_it_a_day_lower_and_its_mend_writes_it_back
-atomos-config/lib/atomos_config/expectations::updates::tests::the_unpinned_breaker_pins_after_atomos_s_default_and_its_mend_gives_the_file_back
-atomos-config/lib/atomos_config/expectations::updates::tests::the_unpinned_claim_fails_where_the_boot_loader_is_told_to_start_an_entry
 atomos-config/lib/atomos_config/expectations::updates::uncredentialed::tests::the_uncredentialed_claim_fails_naming_what_was_not_handed_and_leaves_nothing
 atomos-config/lib/atomos_config/expectations::updates::uncredentialed::tests::the_uncredentialed_claim_holds_where_a_copy_of_the_renewal_reads_every_credential
 atomos-config/lib/atomos_config/expectations::updates::waiting::tests::a_claim_that_finds_no_wait_holds_nothing_and_says_why

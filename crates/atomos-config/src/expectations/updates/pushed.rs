@@ -858,7 +858,6 @@ mod tests {
             [
                 "updates:slot",
                 "updates:blessed",
-                "updates:unpinned",
                 "updates:by_stick_alone",
                 "updates:floor",
                 "updates:checks_ordered",
@@ -867,6 +866,7 @@ mod tests {
                 "updates:floor_passed",
                 "updates:trial_restarts_by_its_reason",
                 "updates:recorded",
+                "updates:unheld",
                 "updates:hardware",
                 "updates:hardware_secure_boot",
                 "updates:hardware_disks",
@@ -879,7 +879,7 @@ mod tests {
             .chain(["updates:clock_wait_unprivileged".to_owned()])
             .collect::<Vec<_>>()
         );
-        let stick = &claims[3];
+        let stick = &claims[2];
         assert_eq!(
             (stick.origin.field(), stick.origin.line()),
             ("updates.reachable_from", Some(5))
@@ -934,7 +934,6 @@ mod tests {
             [
                 "updates:slot",
                 "updates:blessed",
-                "updates:unpinned",
                 "updates:floor",
                 "updates:checks_ordered",
                 "updates:checks_fall_back",
@@ -942,6 +941,7 @@ mod tests {
                 "updates:floor_passed",
                 "updates:trial_restarts_by_its_reason",
                 "updates:recorded",
+                "updates:unheld",
                 "updates:receiver",
                 "updates:receive_reached",
                 "updates:receiver_powerless",

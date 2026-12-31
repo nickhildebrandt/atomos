@@ -796,7 +796,9 @@ messages! {
                       the version pushed is another system than the one that runs under the \
                       same version -- two images of one moment of their inputs, which \
                       nothing a machine orders by tells apart -- the boot loader is told to \
-                      start a pinned entry, the slot asked for is the one the machine runs \
+                      start a pinned entry, an older version chosen at the boot loader's menu \
+                      runs beside a newer one marked good -- the update waits for the next \
+                      start --, the slot asked for is the one the machine runs \
                       from, the clock is not set by a source that proved who it is, or the \
                       connection was cut and what was written cleared, or kept for the \
                       next push to take up. The entry says which.",
@@ -1606,6 +1608,158 @@ messages! {
                       moment the entry names at the earliest: at its deadline, or as the \
                       warning or an inhibitor allows (M9.63). Each moment is said once.",
         remedy: "Nothing. To run the version sooner, start the machine again by hand.",
+        finding: None,
+    };
+
+    /// The boot loader is told to start an entry other than the newest
+    /// version: no version is written while it is.
+    HELD_BACK_PINNED = Message {
+        id: 0xe9ef_8d63_eb1c_4c22_8dad_d45f_9ffe_8c2d,
+        name: "update-held-back-pinned",
+        subject: "The boot loader is told to start an entry other than the newest version",
+        explanation: "The firmware's variable LoaderEntryOneShot or LoaderEntryDefault, or \
+                      `default` in loader.conf on the ESP, tells systemd-boot to start an \
+                      entry by its name rather than the newest version by itself. A version \
+                      written would not be started, or not kept, so the writer writes none \
+                      while it does, and atomos never lifts it by itself: a pin is a \
+                      person's choice (decision 0067). Whoever stands at the machine at \
+                      power-on can set one -- the menu's key d writes LoaderEntryDefault -- \
+                      and whoever holds the disk can write loader.conf; so it is said at every \
+                      start and every pass of the writer while it stands. The entry says \
+                      which, what it names and the version that runs.",
+        remedy: "Where it was set on purpose, nothing: the machine stays on the version that \
+                 runs. Where it was not, lift it as the entry says -- `bootctl set-default \
+                 ''`, `bootctl set-oneshot ''`, or the `default` line taken out of \
+                 loader.conf -- and the next pass writes the newest version.",
+        finding: None,
+    };
+
+    /// A version did not start here three times, and is never written
+    /// again.
+    HELD_BACK_OUT_OF_TRIES = Message {
+        id: 0xba57_3f25_d433_4c8d_8608_9f76_ddfd_3cd9,
+        name: "update-held-back-out-of-tries",
+        subject: "A version that did not start here is not written again",
+        explanation: "The system entry of the version the entry names is on the ESP with no \
+                      try left: \
+                      it did not complete a start three times, and the machine went back to \
+                      the version before it. It is never written again; the machine stays on \
+                      the version that runs until a newer one is published. Said at every \
+                      start and every pass of the writer while its system entry is there.",
+        remedy: "Read in the journal of its starts why it did not complete one, mend that, and \
+                 publish a newer version.",
+        finding: None,
+    };
+
+    /// A line of the ESP's list of versions not taken again names a
+    /// version.
+    HELD_BACK_REFUSED = Message {
+        id: 0x60e4_4456_7236_4c0c_a553_fe46_37ac_fafe,
+        name: "update-held-back-refused",
+        subject: "A version on the list of versions not taken again is never written",
+        explanation: "The ESP's list EFI/ATOMOS/update-refused names the version the entry \
+                      says, and the writer never writes a version it names. The writer adds a \
+                      line where a write's bytes were not what the version was signed as; \
+                      but the list is plain text on the ESP, which nothing signs, so whoever \
+                      held the disk can add one, and a line naming a version to come keeps \
+                      that version from ever being written. Each line is said, at every start \
+                      and every pass of the writer -- as many as the writer keeps, sixteen, \
+                      the first; a longer list, which the writer never writes, is said once \
+                      as such, and the rest of it is not read.",
+        remedy: "Where the journal holds the write of that version that left the line, \
+                 publish a newer version. Where it holds none, the line was written by \
+                 someone else: take it out of the list.",
+        finding: None,
+    };
+
+    /// The version that runs is of an earlier day than its floor.
+    HELD_BACK_BELOW_FLOOR = Message {
+        id: 0x61c2_6f1a_ffcd_4f0a_ad54_bda2_d0ff_84c4,
+        name: "update-held-back-below-floor",
+        subject: "The version that runs is below this machine's floor",
+        explanation: "The version that runs is of an earlier day than the minimum version the \
+                      TPM holds, or than the last version the TPM records marked good, or, \
+                      where neither holds, older than the days a version's own moment admits \
+                      it in (decisions 0078 and 0094): a version marked good was gone back \
+                      from, started from the boot loader's menu or from an ESP changed. One \
+                      on trial falls back; one marked good before runs on, its unit of the \
+                      minimum failed. The holes a newer version mended are open while it \
+                      runs. Said at every start and every pass of the writer, and in the \
+                      answer to a push.",
+        remedy: "Start the newest version marked good, or publish a newer version: once it is \
+                 written and marked good, the state is gone.",
+        finding: None,
+    };
+
+    /// The version that runs -- its inputs' newest moment -- is past the
+    /// days a release is signed for.
+    HELD_BACK_EXPIRED = Message {
+        id: 0x0587_777b_0474_4d33_8c29_27fb_9611_cdca,
+        name: "update-held-back-expired",
+        subject: "The version that runs is built from inputs older than a release's days",
+        explanation: "The version that runs is the newest moment of the inputs it was built \
+                      from, and that moment is more than thirty days -- as many as a release \
+                      is signed for -- before today, by the clock its keeper set: no newer \
+                      inputs were locked for this machine, or no version built from them runs \
+                      here. Signed releases expire so that withholding updates cannot hold a \
+                      device on an old image unnoticed, and the device reports an expired \
+                      release (Q-383). Said at every start and every pass of the writer while \
+                      it holds; it fails no claim, so that the publication that cures it is \
+                      never refused for it.",
+        remedy: "Lock newer inputs (`atomos lock update`) and publish the version built from \
+                 them; where one is published, read the entries of the writer's passes for \
+                 why it was not taken.",
+        finding: None,
+    };
+
+    /// The boot loader started an entry whose name says another version
+    /// than the one that runs.
+    HELD_BACK_MISNAMED = Message {
+        id: 0x9dc7_2474_1ef1_4a75_b7ec_a0be_2c27_7b8d,
+        name: "update-held-back-misnamed",
+        subject: "The boot loader started an entry under another version's name",
+        explanation: "systemd-boot says it started an entry (LoaderEntrySelected) whose name \
+                      is another version's entry's, or begins as one's and is none exactly, \
+                      while the version that runs, as its verified root says it, is another: \
+                      an entry was put on the ESP under a name the writer never gives it. \
+                      systemd-boot starts the newest name first, so it would start that entry \
+                      before any version written, and no version is written while it stands. \
+                      Said at every start and every pass of the writer.",
+        remedy: "Take the file of that name off the ESP: the version marked good under its \
+                 own name starts at the next start, and the next pass writes.",
+        finding: None,
+    };
+
+    /// The version that runs is older than a version marked good on the
+    /// ESP: chosen at the boot loader's menu.
+    HELD_BACK_CHOSEN_OLDER = Message {
+        id: 0x2e06_7cbe_fe77_43c3_89f5_a427_ccfa_ad71,
+        name: "update-held-back-chosen-older",
+        subject: "An older version chosen at the menu runs, and no update is written over the newer",
+        explanation: "The version that runs is older than a version marked good on the ESP: a \
+                      person started an older entry at the boot loader's menu, a choice that \
+                      start's alone. A version written now would go into the free slot, which \
+                      holds the newest version marked good, and take it away; so nothing is \
+                      written while the older version runs, and the update waits. The \
+                      machine starts the newest version marked good at its next start, \
+                      whatever its cause, and the next pass after it writes a version newer \
+                      than that one. Nothing here starts the machine again. Where a pin \
+                      holds, the pin is said instead: the next start is its entry's.",
+        remedy: "Restart the machine when nobody's work is in the way; a choice that is to \
+                 hold is `bootctl set-default`, which the writer honours as a pin.",
+        finding: None,
+    };
+
+    /// What holds the machine back from its updates could not be read.
+    HELD_BACK_UNREAD = Message {
+        id: 0xd412_6902_3d0c_47cd_a937_0326_1191_47e5,
+        name: "update-held-back-unread",
+        subject: "What holds this machine back from its updates could not be read",
+        explanation: "atomos-update held-back reads the version that runs, the ESP and the \
+                      firmware's variables to say what holds the machine back from its \
+                      updates, and one of them did not read, as the entry says: nothing is \
+                      said of the rest.",
+        remedy: "Mend what the entry names; the writer refuses a push on the same fault.",
         finding: None,
     };
 }

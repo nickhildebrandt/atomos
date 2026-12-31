@@ -428,6 +428,44 @@ profile "atomos-update-hardware" {
   /sys/fs/cgroup/base.slice/base-agent.slice/atomos-update-hardware.service/memory.peak r,
   /sys/kernel/iommu_groups/ r,
 }
+== /etc/apparmor.d/atomos-update-held-back  file, 0644, 0:0
+# Written by atomos: the AppArmor profile of the atomos-update-held-back service, compiled from its manifest as its unit is (decision 0323).
+# Changes here are replaced on the next build; change the configuration instead.
+# The profile of the atomos-update-held-back service, named as its unit is.
+abi <abi/4.0>,
+
+profile "atomos-update-held-back" {
+  # Every program: the loader's cache, the libraries, the pseudo devices (DevicePolicy=closed), and the journal's stream as its standard output and error.
+  /etc/ld.so.cache r,
+  /usr/lib/x86_64-linux-gnu/** mr,
+  /dev/null rw,
+  /dev/zero r,
+  /dev/full rw,
+  /dev/random r,
+  /dev/urandom r,
+  network unix stream,
+  # Its program and every command its manager runs under the profile (ExecStart= and the others).
+  /usr/lib/atomos/atomos-update mr,
+  # BindReadOnlyPaths (its own /run)=/run/atomos-update-floor
+  /run/atomos-update-floor r,
+  /run/atomos-update-floor/ r,
+  /run/atomos-update-floor/** r,
+  # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
+  /tmp/ r,
+  owner /tmp/** rwkl,
+  /var/tmp/ r,
+  owner /var/tmp/** rwkl,
+  /dev/shm/ r,
+  owner /dev/shm/** rwkl,
+  # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
+  owner /proc/[0-9]*/** r,
+  # RestrictAddressFamilies=none
+  # The signals its manager stops it with, and those among its own processes.
+  signal (receive) peer=unconfined,
+  signal (send, receive) peer="atomos-update-held-back",
+  # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
+  ptrace (readby),
+}
 == /etc/apparmor.d/atomos-update-networks  file, 0644, 0:0
 # Written by atomos: the AppArmor profile of the atomos-update-networks service, compiled from its manifest as its unit is (decision 0323).
 # Changes here are replaced on the next build; change the configuration instead.
@@ -914,6 +952,7 @@ atomos-restart:!:::::::
 atomos-networks:!:::::::
 atomos-ingress:!:::::::
 == /etc/systemd/system-generators/atomos-trial-generator  link to /usr/lib/atomos/atomos-trial-generator, 0777, 0:0
+== /etc/systemd/system/atomos-time-synchronised.target.wants/atomos-update-held-back.service  link to ../atomos-update-held-back.service, 0777, 0:0
 == /etc/systemd/system/atomos-time-synchronised.target.wants/atomos-update-raise.service  link to ../atomos-update-raise.service, 0777, 0:0
 == /etc/systemd/system/atomos-update-brake-clock.service  file, 0644, 0:0
 # Written by atomos: the atomos-update-brake-clock service.
@@ -1251,6 +1290,71 @@ X-AtomosExposure=1.6
 [Install]
 WantedBy=multi-user.target
 X-AtomosStartedBecause=a reader's fault or Secure Boot turned off is said at every start, on every machine
+== /etc/systemd/system/atomos-update-held-back.service  file, 0644, 0:0
+# Written by atomos: the atomos-update-held-back service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Say what holds this machine back from its updates
+DefaultDependencies=no
+StartLimitIntervalSec=0
+Conflicts=shutdown.target
+After=basic.target atomos-update-floor.service boot-complete.target
+Before=shutdown.target
+
+[Service]
+Type=oneshot
+Slice=base-agent.slice
+OOMScoreAdjust=-999
+# By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
+UnsetEnvironment=JOURNAL_STREAM
+ExecStart=/usr/lib/atomos/atomos-update held-back
+Restart=no
+KillSignal=SIGKILL
+SuccessExitStatus=4
+# As root (§12b): this unit keeps the machine's versions: the slots' partitions, the ESP, the TPM and the firmware's variables are root's.
+User=root
+Group=root
+PrivatePIDs=yes
+TemporaryFileSystem=/run
+BindReadOnlyPaths=-/run/atomos-update-floor
+TimeoutStartSec=1min
+
+# Decided by atomos, not by the service (§12).
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=none
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+# ProtectClock= left out: it reads the kernel's discipline of the clock, which ProtectClock= refuses; without CAP_SYS_TIME the kernel refuses every change.
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service memfd_secret
+SystemCallFilter=@clock
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+X-AtomosExposure=1.4
+
+[Install]
+WantedBy=multi-user.target atomos-time-synchronised.target
+X-AtomosStartedBecause=what holds the machine back from its updates is said at every start (Q-383)
+X-AtomosStartedBecause=an expired release is judged by a clock its keeper set, and said once it is
 == /etc/systemd/system/atomos-update-networks.service  file, 0644, 0:0
 # Written by atomos: the atomos-update-networks service.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -1763,7 +1867,7 @@ ProtectKernelTunables=yes
 ProtectKernelModules=yes
 ProtectKernelLogs=yes
 ProtectControlGroups=yes
-ProtectClock=yes
+# ProtectClock= left out: it reads the kernel's discipline of the clock, which ProtectClock= refuses; without CAP_SYS_TIME the kernel refuses every change.
 ProtectHostname=yes
 RestrictSUIDSGID=yes
 RemoveIPC=yes
@@ -1772,11 +1876,12 @@ RestrictNamespaces=yes
 LockPersonality=yes
 SystemCallArchitectures=native
 SystemCallFilter=@system-service memfd_secret
+SystemCallFilter=@clock
 SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
 UMask=0077
 DevicePolicy=closed
-X-AtomosExposure=1.1
+X-AtomosExposure=1.4
 == /etc/systemd/system/atomos-update-restart.service  file, 0644, 0:0
 # Written by atomos: the atomos-update-restart service.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -1867,6 +1972,7 @@ AssertPathExists=/run/atomos-update-floor/held
 == /etc/systemd/system/multi-user.target.wants/atomos-update-fallback.timer  link to ../atomos-update-fallback.timer, 0777, 0:0
 == /etc/systemd/system/multi-user.target.wants/atomos-update-floor.service  link to ../atomos-update-floor.service, 0777, 0:0
 == /etc/systemd/system/multi-user.target.wants/atomos-update-hardware.service  link to ../atomos-update-hardware.service, 0777, 0:0
+== /etc/systemd/system/multi-user.target.wants/atomos-update-held-back.service  link to ../atomos-update-held-back.service, 0777, 0:0
 == /etc/systemd/system/multi-user.target.wants/atomos-update-networks.service  link to ../atomos-update-networks.service, 0777, 0:0
 == /etc/systemd/system/multi-user.target.wants/atomos-update-raise.service  link to ../atomos-update-raise.service, 0777, 0:0
 == /etc/systemd/system/paths.target.wants/atomos-update-trial-restart.path  link to ../atomos-update-trial-restart.path, 0777, 0:0
@@ -1987,6 +2093,7 @@ enable atomos-update-brake-keep.timer
 enable atomos-update-fallback.timer
 enable atomos-update-floor.service
 enable atomos-update-hardware.service
+enable atomos-update-held-back.service
 enable atomos-update-networks.service
 enable atomos-update-push-a.socket
 enable atomos-update-push-b.socket
