@@ -979,7 +979,7 @@ fn refused_second(front: &[u8]) -> Option<Error> {
 #[test]
 fn an_entry_read_is_held_to_the_usable_sectors_at_each_boundary() {
     // Boundary values of one entry's range against the UEFI Specification
-    // 2.10, 5.3.2 and 5.3.3 (oracle): a partition lies from its first
+    // 2.11, 5.3.2 and 5.3.3 (oracle): a partition lies from its first
     // sector to its last, both inside FirstUsableLBA (34 here) to
     // LastUsableLBA (SECTORS - 34), and on no other's sectors -- the first
     // entry holds 2048 to 67583. Each refusal names the entry by its number.
@@ -1063,7 +1063,7 @@ fn an_entry_read_is_held_to_the_usable_sectors_at_each_boundary() {
 #[test]
 fn a_header_s_usable_sectors_lie_between_its_entries_and_its_backup_s() {
     // Boundary values of the header's FirstUsableLBA, LastUsableLBA and
-    // AlternateLBA (the UEFI Specification 2.10, 5.3.2; oracle): the usable
+    // AlternateLBA (the UEFI Specification 2.11, 5.3.2; oracle): the usable
     // sectors begin after the 32 of the primary's entries, end no earlier
     // than they begin, and end before the 32 of the backup's, which lie
     // right before the backup header.
@@ -1230,7 +1230,7 @@ proptest::proptest! {
     fn every_table_read_holds_disjoint_partitions_inside_its_usable_sectors(
         (usable, entries) in proptest::prop_oneof![a_laid_table(), a_said_table()],
     ) {
-        // Property (invariant of the UEFI Specification 2.10, 5.3.2 and
+        // Property (invariant of the UEFI Specification 2.11, 5.3.2 and
         // 5.3.3): whatever a header and its entries say, sealed so that
         // the checksums hold, a table `read` accepts holds partitions inside
         // its usable sectors, none on another's sectors, whose sectors sum

@@ -113,9 +113,10 @@ pub enum Attested {
 }
 
 /// The TPM's clock as an attestation says it (`TPMS_CLOCK_INFO`, Part 2,
-/// §10.11.1). Under a key of the storage or the endorsement hierarchy the
-/// reset and restart counts are offset by a constant of the key's (Part 1,
-/// §36.3); the clock never is.
+/// §10.11.1). Under a key outside the endorsement and the platform
+/// hierarchies -- the storage hierarchy's, the null hierarchy's -- the reset
+/// and restart counts are offset by a constant of the key's (Part 3, §18.1);
+/// the clock never is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Clock {
     /// Milliseconds the TPM has run since it was first started or its
@@ -138,8 +139,8 @@ pub struct Attest {
     pub extra_data: Vec<u8>,
     /// The TPM's clock.
     pub clock: Clock,
-    /// The TPM's firmware version, offset under a key of the storage or the
-    /// endorsement hierarchy.
+    /// The TPM's firmware version, offset under a key outside the
+    /// endorsement and the platform hierarchies (Part 3, §18.1).
     pub firmware_version: u64,
     /// What it attests.
     pub attested: Attested,

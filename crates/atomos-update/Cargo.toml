@@ -23,7 +23,9 @@ kind = "own"
 # ledger on the ESP, judged, and approved.
 atomos-brake = { workspace = true }
 # The manifest's hashes: the policy's SHA-256 (§4, decision 0074); and the
-# TPM, through its module `tpm`, the one place atomos's code talks to one.
+# TPM, through its module `tpm`, where the programs that link the TPM
+# Software Stack ask it (REQ-TPM-11; the hardware harness's own commands
+# and the brake's `tpm2_readclock` move onto it by roadmap M3.309).
 atomos-cryptography = { features = ["tpm"], workspace = true }
 # NetworkManager asked over the system bus, through atomos's own client
 # (decision 0150), for the boot's check of the version's own networks: a

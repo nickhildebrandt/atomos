@@ -299,7 +299,7 @@ impl Variable {
 }
 
 /// What a firmware starting from a store does about Secure Boot, as edk2's
-/// `AuthVariableLib` decides it when it starts (UEFI 2.10, section 32.3):
+/// `AuthVariableLib` decides it when it starts (UEFI 2.11, section 32.3):
 /// a platform key in the store is user mode, `SetupMode` 0, and none is
 /// setup mode, `SetupMode` 1; in user mode it enforces Secure Boot,
 /// `SecureBoot` 1, unless `SecureBootEnable` says it is switched off -- a
@@ -402,7 +402,7 @@ impl Store {
     /// `data` written as the variable `name` of `vendor` under
     /// `attributes`, straight into the store as the firmware itself writes
     /// a variable of no authenticated kind -- a boot entry, `Boot####`, and
-    /// `BootOrder` (UEFI 2.10, section 3.3): added, with a monotonic count,
+    /// `BootOrder` (UEFI 2.11, section 3.3): added, with a monotonic count,
     /// a time stamp and a public key's index of noughts, which edk2 keeps
     /// for such a variable in a store of authenticated ones. Every copy of
     /// it that was in the store before is taken out of it.

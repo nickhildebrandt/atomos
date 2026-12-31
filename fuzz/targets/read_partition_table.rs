@@ -36,7 +36,7 @@ fn exercise(data: &[u8]) {
 
 /// `data` as the front of a disk of `size`-byte sectors, noughts past its
 /// end up to a whole front, with the checksums a GPT carries taken anew
-/// over it as the specification says (the UEFI Specification 2.10, 5.3.2):
+/// over it as the specification says (the UEFI Specification 2.11, 5.3.2):
 /// the entry array's at the header's byte 88, then the header's own over
 /// its 92 bytes with that field nought, at byte 16.
 fn sealed(data: &[u8], size: sector::Size) -> Vec<u8> {

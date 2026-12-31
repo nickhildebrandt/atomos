@@ -20,11 +20,17 @@
 //!   attestation key's Name ([`credential`]).
 //!
 //! The one computation of PCR 7 atomos has (the coordinator's intake of
-//! archreview-r22, R22-3; archreview-r28, R28-3): a machine that seals a
-//! secret to PCR 7 before an update changes its Secure Boot databases, a
-//! guest whose firmware is pinned, a verifier that judges a quote, and the
-//! enrolment that reads which option ROMs a machine's firmware starts each
-//! ask it here, and none keeps a reader of its own.
+//! archreview-r22, R22-3; archreview-r28, R28-3) is for a machine that
+//! seals a secret to PCR 7 before an update changes its Secure Boot
+//! databases, a guest whose firmware is pinned, a verifier that judges a
+//! quote, and the enrolment that reads which option ROMs a machine's
+//! firmware starts, none keeping a reader of its own. None of them asks it
+//! yet: its callers are tests -- the QEMU claim of PCR 7 in `atomos-testkit`
+//! asks its prediction, and the hardware harness's claim `boot-authority`
+//! holds a log to the TPM's PCR 7 by it, and `atomos_tpm::device`'s
+//! `firmware_debug_mode`, which the test stand-in for atomos Setup asks
+//! before it seals --, and its first caller in the product is the seal made anew before a change atomos makes to db, dbx,
+//! KEK or PK (06-keychangereseal).
 //!
 //! The crate opens no device and reads no file: a caller reads the log and
 //! the PCRs from the machine and hands them over as bytes and values, so
