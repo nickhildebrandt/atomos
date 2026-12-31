@@ -41,6 +41,7 @@ pub(crate) mod device_vault_lost;
 pub(crate) mod disclosure;
 pub(crate) mod dock_progress;
 pub(crate) mod entries;
+pub(crate) mod esp_cuts;
 pub(crate) mod extraction;
 pub(crate) mod faces;
 pub(crate) mod frames;
