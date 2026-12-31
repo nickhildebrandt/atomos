@@ -42,9 +42,10 @@
 //! `send` waits for its source's client because another client asked it,
 //! with a `receive` (`crate::selection::forward`), and no client gets
 //! another ended (the coordinator's ruling of 2026-12-31): such sends are
-//! counted by the client that asked them, which may have
-//! [`ASKER_PASSES`] waiting for one client, all that ask together
-//! [`ASKED_PASSES`]. Past either, the asked send is refused: nothing waits
+//! counted by the holder of the client that asked them -- its process, or
+//! its sandboxed app's instance, as its connections count --, which may
+//! have [`ASKER_PASSES`] waiting for one client over all its connections,
+//! all that ask together [`ASKED_PASSES`]. Past either, the asked send is refused: nothing waits
 //! for it, the asker's descriptor closes with its request -- it reads the
 //! data's end --, and the source's client is told nothing. A send of the
 //! client's own finding its queue at [`HELD_PASSES`] refuses the newest
@@ -68,7 +69,7 @@ use std::sync::{Arc, Mutex, OnceLock, Weak};
 
 use atomos_syscall::net::{UNREAD_DESCRIPTORS, Unread};
 use atomos_wayland_protocols::role::ShellRole;
-use atomos_wayland_server::{Client, ClientId};
+use atomos_wayland_server::Client;
 
 use super::connections::Holder;
 use crate::access::ClientAccess;
@@ -100,10 +101,13 @@ pub const HELD_PASSES: usize = 16;
 /// half. Past it, an asked send is refused (`Passing::asked`).
 pub const ASKED_PASSES: usize = HELD_PASSES / 2;
 
-/// Of [`ASKED_PASSES`], what one asking client may have waiting for one
-/// client: a quarter of [`HELD_PASSES`] -- a paste asks one type, a
-/// clipboard manager a few --, so that one asker that floods a source
-/// leaves the others room. Past it, its send is refused.
+/// Of [`ASKED_PASSES`], what one asker -- a holder of connections, a
+/// process or a sandboxed app's instance, over all its connections -- may
+/// have waiting for one client: a quarter of [`HELD_PASSES`] -- a paste
+/// asks one type, a clipboard manager a few --, so that a program that
+/// floods a source, however many connections it opens, leaves the others
+/// room (the coordinator's ruling of 2026-12-31). Past it, its send is
+/// refused.
 pub const ASKER_PASSES: usize = HELD_PASSES / 4;
 
 const _: () = assert!(
@@ -344,9 +348,10 @@ struct Ledger {
 struct State {
     unread: Unread,
     held: VecDeque<Held>,
-    /// The sends waiting that other clients asked, by the client that
-    /// asked them, each once: none at none. [`ASKED_PASSES`] at most.
-    asked: Vec<(ClientId, usize)>,
+    /// The sends waiting that other clients asked, by the holder of the
+    /// client that asked them, each once: none at none. [`ASKED_PASSES`]
+    /// at most.
+    asked: Vec<(Holder, usize)>,
     /// Whether a send found [`HELD_PASSES`] waiting.
     overflowed: bool,
 }
@@ -355,8 +360,9 @@ struct State {
 struct Held {
     /// The descriptors it carries.
     descriptors: usize,
-    /// The client that asked it of this one, where another did.
-    asker: Option<ClientId>,
+    /// The holder of the client that asked it of this one, where another
+    /// did.
+    asker: Option<Holder>,
     send: Later,
 }
 
@@ -364,14 +370,14 @@ impl State {
     /// Whether a send `asker` asked may wait: the queue below
     /// [`HELD_PASSES`], all asked below [`ASKED_PASSES`] and `asker`'s
     /// below [`ASKER_PASSES`].
-    fn admits_asked(&self, asker: &ClientId) -> bool {
+    fn admits_asked(&self, asker: &Holder) -> bool {
         self.held.len() < HELD_PASSES
             && self.asked.iter().map(|(_, count)| count).sum::<usize>() < ASKED_PASSES
             && self.count_of(asker) < ASKER_PASSES
     }
 
     /// The sends `asker` asked that wait.
-    fn count_of(&self, asker: &ClientId) -> usize {
+    fn count_of(&self, asker: &Holder) -> usize {
         self.asked
             .iter()
             .find(|(asking, _)| asking == asker)
@@ -379,7 +385,7 @@ impl State {
     }
 
     /// `send` held last, counted by its asker.
-    fn hold(&mut self, descriptors: usize, asker: Option<&ClientId>, send: Later) {
+    fn hold(&mut self, descriptors: usize, asker: Option<&Holder>, send: Later) {
         if let Some(asker) = asker {
             match self.asked.iter_mut().find(|(asking, _)| asking == asker) {
                 Some((_, count)) => *count = count.saturating_add(1),
@@ -412,7 +418,7 @@ impl State {
     }
 
     /// A send `asker` asked waits no longer.
-    fn uncount(&mut self, asker: Option<&ClientId>) {
+    fn uncount(&mut self, asker: Option<&Holder>) {
         let Some(asker) = asker else {
             return;
         };
@@ -488,13 +494,14 @@ impl Passing {
         self.passed(descriptors, None, later) == Passed::Now
     }
 
-    /// A send of one descriptor that `asker`, another client, asked of
-    /// this one -- a source's `send`, for its `receive` --: passed now, or
+    /// A send of one descriptor that a client of `asker`, another holder's
+    /// or this one's own, asked of this one -- a source's `send`, for its
+    /// `receive` --: passed now, or
     /// held as [`Passing::passes_now`] holds while `asker` has fewer than
     /// [`ASKER_PASSES`] waiting and all that ask fewer than
     /// [`ASKED_PASSES`], the queue below [`HELD_PASSES`]; else refused,
     /// `later` never asked, and the client marked for nothing.
-    pub(super) fn asked(&self, asker: &ClientId, later: impl FnOnce() -> Option<Later>) -> Passed {
+    pub(super) fn asked(&self, asker: &Holder, later: impl FnOnce() -> Option<Later>) -> Passed {
         self.passed(1, Some(asker), later)
     }
 
@@ -503,7 +510,7 @@ impl Passing {
     fn passed(
         &self,
         descriptors: usize,
-        asker: Option<&ClientId>,
+        asker: Option<&Holder>,
         later: impl FnOnce() -> Option<Later>,
     ) -> Passed {
         let Some((_, whole, holder)) = self.ledger() else {
@@ -597,14 +604,15 @@ fn admitted(unread: &mut Unread, whole: &Whole, holder: &Holder, descriptors: us
     true
 }
 
-/// What becomes of a send of one descriptor that `asker` asked of
-/// `client` -- a source's `send`, for `asker`'s `receive` --
+/// What becomes of a send of one descriptor that a client of `asker`, a
+/// holder of connections, asked of `client` -- a source's `send`, for the
+/// asking client's `receive` --
 /// ([`Passing::asked`]): where it is refused, or waits, the caller sends
 /// nothing now. A client gone, or taken in otherwise, is passed it, as
 /// [`passes_now`] passes it.
 pub(crate) fn asked(
     client: Option<Client>,
-    asker: &ClientId,
+    asker: &Holder,
     later: impl FnOnce() -> Option<Later>,
 ) -> Passed {
     let Some(client) = client else {
@@ -644,7 +652,6 @@ mod tests {
 
     use atomos_syscall::net::{SendFlags, sendmsg};
     use atomos_wayland_protocols::role::ShellRole;
-    use atomos_wayland_server::{ClientId, Display};
 
     use super::{
         ASKED_PASSES, ASKER_PASSES, Bounds, HELD_PASSES, Later, Part, Passed, Passing,
@@ -732,26 +739,12 @@ mod tests {
         assert!(passing.overflowed());
     }
 
-    /// `N` clients of one display of the test's, told apart: their ids,
-    /// which outlive it.
-    fn askers<const N: usize>() -> [ClientId; N] {
-        let display = Display::<()>::new().expect("a display");
-        let mut handle = display.handle();
-        std::array::from_fn(|_| {
-            let (theirs, _ours) = UnixStream::pair().expect("a pair");
-            handle
-                .insert_client(theirs, Arc::new(()))
-                .expect("inserted")
-                .id()
-        })
-    }
-
     /// Verifies: R22.64 (the coordinator's ruling of 2026-12-31: no client
     /// gets another ended). Technique: boundary, state-transition. Oracle:
     /// the documentation of [`Passing::asked`] and [`Passing::passes_now`].
     ///
-    /// A client that reads nothing: one asker has [`ASKER_PASSES`] of its
-    /// sends waiting and its next refused, never made; all askers together
+    /// A client that reads nothing: one asker, a holder, has
+    /// [`ASKER_PASSES`] of its sends waiting and its next refused, never made; all askers together
     /// [`ASKED_PASSES`], a third refused. Released, they count no longer.
     /// The client's own sends past [`HELD_PASSES`] refuse the newest asked
     /// send each -- what it held let go of -- and end the client only once
@@ -770,7 +763,7 @@ mod tests {
             Some(Box::new(move || drop(held)) as Later)
         };
         let never = || -> Option<Later> { panic!("a refused send is never made") };
-        let [one, two, three] = askers();
+        let (one, two, three) = (process(10), process(11), process(12));
         for _ in 0..ASKER_PASSES {
             assert_eq!(passing.asked(&one, send), Passed::Waits);
         }
