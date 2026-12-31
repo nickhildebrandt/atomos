@@ -619,7 +619,9 @@ fn row(fields: &Fields) -> (String, &'static str, String) {
 /// `path` with each step that names a person or a login session said by
 /// its token, which the unit builder compiles to a pattern
 /// (`atomos_program_manifest::apparmor`'s traced steps): a person's user ID
-/// as `%U` -- `user-<uid>.slice`, `user@<uid>.service`, the step after
+/// as `%U` -- `user-<uid>.slice`, `user@<uid>.service`, their session
+/// slice `user-<uid>-session.slice` and a service's instance of theirs in
+/// it, `<name>@<uid>.service` (decision 0220), the step after
 /// `/run/systemd/users/` and after `/run/user/` -- and a session's ID as `%L`
 /// -- `session-<id>.scope` and the step after `/run/systemd/sessions/`. The
 /// test guest's person and session are no machine's: a profile that named
@@ -639,6 +641,14 @@ fn unpersonal(path: &str) -> String {
         let parent = said.join("/");
         let step = if between(step, "user-", ".slice").is_some_and(|uid| number(&uid)) {
             "user-%U.slice".to_owned()
+        } else if between(step, "user-", "-session.slice").is_some_and(|uid| number(&uid)) {
+            "user-%U-session.slice".to_owned()
+        } else if let Some((stem, _)) = step
+            .strip_suffix(".service")
+            .and_then(|name| name.rsplit_once('@'))
+            .filter(|(_, uid)| number(uid) && parent.ends_with("-session.slice"))
+        {
+            format!("{stem}@%U.service")
         } else if between(step, "user@", ".service").is_some_and(|uid| number(&uid)) {
             "user@%U.service".to_owned()
         } else if between(step, "session-", ".scope").is_some_and(|id| session(&id)) {

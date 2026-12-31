@@ -261,9 +261,12 @@ atomos-pool-room-data	read	/usr/lib/locale/C.utf8/LC_TIME
 atomos-power	read	/sys/class/power_supply/
 atomos-realtime	read	/run/systemd/sessions/
 atomos-realtime	read	/run/systemd/sessions/%L
+atomos-realtime	read	/run/systemd/users/
 atomos-realtime	read	/run/systemd/users/%U
 atomos-realtime	read	/sys/fs/cgroup/user.slice/user-%U.slice/
 atomos-realtime	read	/sys/fs/cgroup/user.slice/user-%U.slice/session-%L.scope/cgroup.procs
+atomos-realtime	read	/sys/fs/cgroup/user.slice/user-%U.slice/user-%U-session.slice/pipewire-pulse@%U.service/cgroup.procs
+atomos-realtime	read	/sys/fs/cgroup/user.slice/user-%U.slice/user-%U-session.slice/pipewire@%U.service/cgroup.procs
 atomos-realtime	read	/sys/fs/cgroup/user.slice/user-%U.slice/user@%U.service/session.slice/pipewire-pulse.service/cgroup.procs
 atomos-realtime	read	/sys/fs/cgroup/user.slice/user-%U.slice/user@%U.service/session.slice/pipewire.service/cgroup.procs
 atomos-scrub-data	read	/sys/module/zfs/features.pool/
@@ -288,6 +291,7 @@ atomos-session-places-ada	file	/home/ada/.config/dconf/ c
 atomos-session-places-ada	file	/home/ada/.local/ c
 atomos-session-places-ada	file	/home/ada/.local/state/ c
 atomos-session-places-ada	file	/home/ada/.local/state/atomos-compositor/ c
+atomos-session-places-ada	file	/home/ada/.local/state/wireplumber/ c
 atomos-session-places-ada	other	getattr Failed name lookup - disconnected path
 atomos-session-places-ada	read	/etc/atomos/session-places.conf
 atomos-session-places-ada	read	/etc/group
