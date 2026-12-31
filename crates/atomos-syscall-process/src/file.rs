@@ -290,6 +290,10 @@ mod tests {
     };
     use crate::Errno;
 
+    /// The variable a test of this module started again in a process of its
+    /// own is told so by.
+    const ALONE: &str = "ATOMOS_SYSCALL_PROCESS_FILE_TEST_ALONE";
+
     /// The C string of `path`.
     fn c(path: &std::path::Path) -> CString {
         CString::new(path.as_os_str().as_bytes()).expect("no NUL")
@@ -408,12 +412,9 @@ mod tests {
     }
 
     /// Technique: state transition of a pipe's ends opened anew -- empty, a
-    /// byte written, read, empty again, nobody reading. Oracle: pipe(7) and
-    /// proc(5) -- `/proc/self/fd/<n>` of a pipe opens a description of its
-    /// own, which `O_NONBLOCK` makes answer `EAGAIN` while the pipe is
-    /// empty; its writing end opens at once even where nobody reads (the
-    /// kernel's `ENXIO` is a named FIFO's alone), and a write to it then
-    /// answers `EPIPE`.
+    /// byte written, read, empty again. Oracle: pipe(7) and proc(5) --
+    /// `/proc/self/fd/<n>` of a pipe opens a description of its own, which
+    /// `O_NONBLOCK` makes answer `EAGAIN` while the pipe is empty.
     ///
     /// Verifies: SC-1, SC-5
     #[test]
@@ -446,8 +447,47 @@ mod tests {
         written.write_all(b"-").expect("written");
         assert_eq!(anew.read(&mut byte).expect("read"), 1);
         assert_eq!(&byte, b"-");
-        // A pipe nobody reads any more: its writing end opens, and a write
-        // is refused at once rather than waiting.
+    }
+
+    /// Technique: state transition of a pipe's writing end opened anew once
+    /// nobody reads. Oracle: pipe(7) and proc(5) -- its writing end opens
+    /// at once even where nobody reads (the kernel's `ENXIO` is a named
+    /// FIFO's alone), and a write to it then answers `EPIPE` at once rather
+    /// than waiting.
+    ///
+    /// Nobody reads once the last reading end is let go, which a close is
+    /// not where another process holds a copy (CONTRIBUTING.md §5d rule
+    /// 42): a program another test of this binary starts holds a copy of
+    /// every descriptor from its fork until it executes (rule 36). A probe
+    /// of 2026-12-31 on a build VM saw the write taken 68 and 104 times in
+    /// 20,000 rounds beside a thread starting programs. So the test runs in
+    /// a process of its own -- this binary started again for it alone, on
+    /// one thread ([`atomos_testkit::address_space::alone`]) -- where no
+    /// program is started at all.
+    ///
+    /// Verifies: SC-1, SC-5
+    #[test]
+    fn a_pipe_nobody_reads_refuses_a_write_to_its_end_opened_anew_at_once() {
+        use std::os::fd::AsRawFd as _;
+        if std::env::var_os(ALONE).is_none() {
+            let ran = atomos_testkit::address_space::alone(
+                "file::tests::a_pipe_nobody_reads_refuses_a_write_to_its_end_opened_anew_at_once",
+                ALONE,
+                "1",
+                atomos_testkit::timeout::Timeout::Start,
+            );
+            assert!(
+                matches!(&ran, Ok(output) if output.status.success()),
+                "{ran:?}"
+            );
+            return;
+        }
+        let (reading, writing) = std::io::pipe().expect("a pipe");
+        let path = CString::new(format!("/proc/self/fd/{}", reading.as_raw_fd())).expect("no NUL");
+        let anew = openat2(At::WorkingDirectory, &path, OpenHow::READ_WITHOUT_WAITING)
+            .expect("opened anew");
+        let writing_path =
+            CString::new(format!("/proc/self/fd/{}", writing.as_raw_fd())).expect("no NUL");
         drop((anew, reading));
         let mut unread = std::fs::File::from(
             openat2(
