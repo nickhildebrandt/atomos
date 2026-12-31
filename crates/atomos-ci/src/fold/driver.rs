@@ -54,36 +54,13 @@
 
 use std::path::Path;
 
-use atomos_arguments::{Argument, Flag, Invocation, Kind};
+use atomos_arguments::Invocation;
 use atomos_output::Output;
+use atomos_task_grammar::fold::{ANCESTOR, OURS, THEIRS};
 
 use super::{Error, Merge, Merged, merged};
 use crate::repository;
 use crate::task::{Misread, optional, required};
-
-/// `--ancestor`: the common ancestor's version of the path, as Git hands
-/// its merge driver (`%O`); `fold merge`'s and `build derived`'s.
-pub static ANCESTOR: Flag = Flag::long(
-    "ancestor",
-    "the common ancestor's version of the path, a file Git hands its merge driver (%O)",
-)
-.takes(Argument::new("FILE", Kind::Path).read_as::<String>());
-
-/// `--ours`: ours's version of the path, where a merge driver writes its
-/// result (`%A`).
-pub static OURS: Flag = Flag::long(
-    "ours",
-    "ours's version of the path, a file Git hands its merge driver and takes the result from (%A)",
-)
-.takes(Argument::new("FILE", Kind::Path).read_as::<String>());
-
-/// `--theirs`: theirs' version of the path, as Git hands its merge driver
-/// (`%B`).
-pub static THEIRS: Flag = Flag::long(
-    "theirs",
-    "theirs' version of the path, a file Git hands its merge driver (%B)",
-)
-.takes(Argument::new("FILE", Kind::Path).read_as::<String>());
 
 /// A driver's form the tree cannot refuse: what its versions and its path
 /// say of each other. A usage error, said before anything is done.

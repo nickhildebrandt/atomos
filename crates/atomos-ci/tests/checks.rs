@@ -26,8 +26,9 @@ use std::fmt::Write as _;
 use std::path::PathBuf;
 
 use atomos_ci::machine::Machine;
-use atomos_ci::model::{Stage, Tier};
+use atomos_ci::model::Stage;
 use atomos_ci::plan::{self, Asked, GIB, Job, Work};
+use atomos_task_grammar::model::Tier;
 
 /// The checks the driver's jobs run that the shell at f5c315f82 did not,
 /// each with its stage: the rules added with the driver (decision 0200).

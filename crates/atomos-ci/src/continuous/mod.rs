@@ -32,9 +32,9 @@
 //!   mutation job's units frozen while a gate claims the machine, thawed
 //!   once none does ([`claims`]); 0 done, 1 it could not, 3 a usage error;
 //! - `cargo xtask __continuous record RESULTS TARGET REVISION
-//!   completed|failed` ([`RECORD`]) -- a campaign that ended, recorded in
-//!   the results' `fuzzing.tsv` ([`campaigns`]): what the fuzzing job's
-//!   state is read from;
+//!   completed|failed` ([`atomos_task_grammar::continuous::RECORD`]) -- a
+//!   campaign that ended, recorded in the results' `fuzzing.tsv`
+//!   ([`campaigns`]): what the fuzzing job's state is read from;
 //! - `cargo xtask campaign verify --repository DIRECTORY --revision COMMIT`
 //!   ([`VERIFY`]) -- each of the router's jobs' last good run said with its
 //!   age from the table at a commit, and a job without one in the last 24
@@ -64,10 +64,11 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Duration;
 
-use atomos_arguments::{
-    Argument, Arity, Command, Example, Exit, Flag, Invocation, Kind, Operand, Relation,
-};
+use atomos_arguments::Invocation;
 use atomos_output::Output;
+use atomos_task_grammar::continuous::{
+    IMPORT, MUTATION_RUN, MUTATION_YIELD, PRUNE, REVISION, Share, VERIFY,
+};
 use jiff::Timestamp;
 
 use self::campaigns::{Campaign, Ended};
@@ -76,206 +77,17 @@ use self::programs::Programs;
 use self::tables::Second;
 use crate::model::Stage;
 use crate::process::Program;
-use crate::task::grammar::{self, TASK_EXITS};
+use crate::task::grammar;
 use crate::task::{Misread, operand, operands, path_of, required};
 use crate::tools;
 
-/// `--revision`: the commit of the repository whose table is read.
-pub static REVISION: Flag = Flag::long(
-    "revision",
-    "the commit whose table of jobs is read, as Git names it",
-)
-.takes(Argument::new("COMMIT", Kind::Text).read_as::<String>());
-
-/// What a command exits with that names what a person must look at.
-static FINDING_EXITS: &[&Exit] = &[
-    &grammar::DONE,
-    &grammar::FAILED,
-    &grammar::USAGE,
-    &grammar::FOUND,
-];
-
-/// `campaign verify`: the router's jobs' last good runs, held to a day.
-pub static VERIFY: Command = Command {
-    description: "Reads ci/continuous-jobs.tsv as the commit of the repository holds it, and \
-                  says each of the router's jobs, fuzzing and mutation, with the age of its \
-                  last good run; a job whose last good run ended more than a day ago, or that \
-                  has none, is warned of by name (rule C-CONTINUOUS-1). It fails no gate: no \
-                  change of a block mends a job's age.",
-    flags: &[&grammar::REPOSITORY, &REVISION],
-    relations: &[
-        Relation::AtLeastOne(&[&grammar::REPOSITORY]),
-        Relation::AtLeastOne(&[&REVISION]),
-    ],
-    examples: &[Example {
-        line: "cargo xtask campaign verify --repository . --revision develop",
-        says: "each router job's last good run, as develop records it",
-    }],
-    exits: FINDING_EXITS,
-    ..Command::named(
-        "verify",
-        "Name each router job whose last good run is older than a day",
-    )
-};
-
-/// `campaign prune`: the survivors of code that is gone struck from
-/// their table.
-pub static PRUNE: Command = Command {
-    description: "Strikes from ci/mutants-survived.tsv every survivor of code that is gone -- \
-                  a file the checkout no longer has, or a function its file no longer names -- \
-                  by the import's own rule, with no results, and says each file's once; the \
-                  rest of the table stays as it was. The commit that takes code away runs it, \
-                  so that no row of the lists names what the tree no longer has (rule \
-                  C-LISTS-3).",
-    examples: &[Example {
-        line: "cargo xtask campaign prune",
-        says: "the survivors' table without the rows of code that is gone",
-    }],
-    exits: TASK_EXITS,
-    ..Command::named(
-        "prune",
-        "Strike the survivors of code that is gone from their table",
-    )
-};
-
-/// The noun `campaign`.
-pub static CAMPAIGN: Command = Command {
-    description: "Fuzzing and mutation run on the router's VM around the clock, in none of \
-                  the three stages (decision 0059); what they find comes back into the \
-                  repository by their own job.",
-    commands: &[&PRUNE, &VERIFY],
-    ..Command::named("campaign", "The router's campaigns of fuzzing and mutation")
-};
-
-/// The results directory a command of the router's reads.
-const RESULTS: Operand = Operand::new(
-    Argument::new("RESULTS", Kind::Path),
-    Arity::One,
-    "the router's results directory",
-);
-
-/// `__continuous import`: the router's finds brought into the checkout.
-pub static IMPORT: Command = Command {
-    operands: &[RESULTS],
-    exits: FINDING_EXITS,
-    ..Command::named("import", "Bring the router's finds into the checkout")
-};
-
-/// `__continuous record`: a campaign that ended, recorded.
-pub static RECORD: Command = Command {
-    operands: &[
-        RESULTS,
-        Operand::new(
-            Argument::new("TARGET", Kind::Text).read_as::<String>(),
-            Arity::One,
-            "the fuzz target the campaign ran",
-        ),
-        Operand::new(
-            Argument::new("REVISION", Kind::Text).read_as::<String>(),
-            Arity::One,
-            "the revision of the targets it ran, seven to forty hexadecimal digits",
-        ),
-        Operand::new(
-            Argument::choice::<Ended>("OUTCOME"),
-            Arity::One,
-            "how it ended",
-        ),
-    ],
-    exits: TASK_EXITS,
-    ..Command::named("record", "Record a campaign that ended in the results")
-};
-
-/// `__continuous`: what the router's units start.
-pub static CONTINUOUS: Command = Command {
-    shown: false,
-    commands: &[&IMPORT, &RECORD],
-    ..Command::named(
-        "__continuous",
-        "Bring the router's finds in, and record its campaigns",
-    )
-};
-
-/// What the mutation job's step exits with: 5 where every crate is done at
-/// its key and nothing ran ([`DONE`]).
-static MUTATION_EXITS: &[&Exit] = &[
-    &grammar::DONE,
-    &grammar::FAILED,
-    &grammar::USAGE,
-    &NOTHING_TO_DO,
-];
-
-/// 5: every crate done at its key, nothing run; in the program's table
-/// (the grammar's `EXITS`).
-pub(crate) static NOTHING_TO_DO: Exit = Exit {
-    status: DONE,
-    meaning: "if every crate is done at its key: nothing was run",
-};
-
-/// `__mutation run`: the mutation job's step.
-pub static MUTATION_RUN: Command = Command {
-    description: "The next part of the workspace's mutants the plan names -- the crates by \
-                  risk, each run again only where what decides its mutants moved -- run in \
-                  copies of the checkout and recorded in the results' mutation.tsv. I/N names \
-                  this machine's share of the plan where several machines run it.",
-    operands: &[
-        Operand::new(
-            Argument::new("RESULTS", Kind::Path),
-            Arity::One,
-            "the mutation job's results directory",
-        ),
-        Operand::new(
-            Argument::new("SHARE", Kind::Text).read_as::<Share>(),
-            Arity::Optional,
-            "this machine's share of the plan, I/N, I below N",
-        ),
-    ],
-    exits: MUTATION_EXITS,
-    ..Command::named("run", "Run the next part of the workspace's mutants")
-};
-
-/// `__mutation yield`: the mutation job's units frozen while a gate claims
-/// the machine.
-pub static MUTATION_YIELD: Command = Command {
-    operands: &[Operand::new(
-        Argument::new("CLAIMS", Kind::Path),
-        Arity::One,
-        "the directory the gates' claims on the machine are made in",
-    )],
-    exits: TASK_EXITS,
-    ..Command::named(
-        "yield",
-        "Freeze the mutation job while a gate claims the machine",
-    )
-};
-
-/// `__mutation`: what the mutation job's units start.
-pub static MUTATION: Command = Command {
-    shown: false,
-    commands: &[&MUTATION_RUN, &MUTATION_YIELD],
-    ..Command::named("__mutation", "Run the mutation job's steps")
-};
-
-/// A machine's share of the mutation plan, `i/n`, `i` below `n`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Share(pub usize, pub usize);
-
-impl atomos_arguments::FromArgument for Share {
-    fn from_argument(word: &std::ffi::OsStr) -> Result<Self, atomos_arguments::Unreadable> {
-        String::from_argument(word)?
-            .split_once('/')
-            .and_then(|(index, count)| Some((index.parse().ok()?, count.parse().ok()?)))
-            .filter(|(index, count): &(usize, usize)| index < count)
-            .map(|(index, count)| Self(index, count))
-            .ok_or_else(|| atomos_arguments::Unreadable::because("no share I/N, I below N"))
-    }
+// How a campaign ended, named on the command line by the tree's words, the
+// words its record writes ([`Ended::word`]), in this order, which a test
+// holds.
+impl atomos_arguments::Choice for Ended {
+    const NAMES: &'static [&'static [&'static str]] = &atomos_task_grammar::continuous::ENDED;
+    const VALUES: &'static [Self] = &[Self::Completed, Self::Failed];
 }
-
-// How a campaign ended, named on the command line by the word its record
-// writes ([`Ended::word`]).
-atomos_arguments::choice!(Ended {
-    ["completed"] => Completed,
-    ["failed"] => Failed,
-});
 
 /// The status of an import that found something new.
 pub const FOUND: u8 = 4;
@@ -284,7 +96,7 @@ pub const FOUND: u8 = 4;
 /// its unit keeps from starting again (`RestartPreventExitStatus=`, which a
 /// test holds to this) until the checkout it follows moves (docs/ci.md,
 /// "Mutation").
-pub const DONE: u8 = 5;
+pub const DONE: u8 = atomos_task_grammar::continuous::NOTHING_TO_DO.status;
 
 /// How long the fuzz targets' build may take.
 const BUILD: Duration = Duration::from_secs(3600);

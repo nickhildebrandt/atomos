@@ -155,6 +155,10 @@ atomos-instance-listener = { path = "../crates/atomos-instance-listener" }
 # and what the coverage stage's settlement reads (`read_coverage`,
 # measurement 0243).
 atomos-ci = { path = "../crates/atomos-ci" }
+# The tree of `cargo xtask`, declared once for the driver and the manual's
+# builder (M3.221): the command lines both read (`read_ci_command`) and
+# the signer's lane's refusals (`read_release_statements`).
+atomos-task-grammar = { path = "../crates/atomos-task-grammar" }
 # The upstream watch, a program of its own beside the driver (decision
 # 0200, amended 2026-12-30): an upstream's archive, a crate's `.crate` or
 # a Git revision's, as it reads one in memory (`read_upstream_archive`,

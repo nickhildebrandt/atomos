@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The command lines of `cargo xtask`, as the CI's driver reads them: by
-//! its one tree, `atomos_ci::task::grammar::PROGRAM`, through the one
+//! its one tree, `atomos_task_grammar::grammar::PROGRAM`, through the one
 //! reader of command lines, `atomos-arguments` (decisions 0200 and 0285,
 //! roadmap M3.221 and M15.49): the words a person, the commit hook, a
 //! script, a QEMU suite or a machine's timer hands it, a line each.
@@ -23,10 +23,11 @@ use std::ffi::{OsStr, OsString};
 
 use atomos_arguments::{Asked as Read, Environment};
 use atomos_ci::commits::Messages;
-use atomos_ci::model::{Stage, Tier};
+use atomos_ci::model::Stage;
 use atomos_ci::task::asked_of;
-use atomos_ci::task::grammar::{self, FOR, PROGRAM};
 use atomos_ci::tools::{Scope, scope};
+use atomos_task_grammar::grammar::{self, FOR, PROGRAM};
+use atomos_task_grammar::model::Tier;
 
 /// One run: the input's lines read as one command line.
 fn exercise(data: &[u8]) {
