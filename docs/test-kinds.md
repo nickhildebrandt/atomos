@@ -360,6 +360,8 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-cbor | yes | yes | yes | yes |
 | atomos-cddl | yes | no -- its one surface, `generate`, is a pure function its unit tests and its example take whole; its callers, `cargo xtask generate` and the lint stage's C-GENERATED-3, hold what it makes to the tree | yes | yes |
 | atomos-web-protocol | yes | yes | yes | yes |
+| atomos-preferences-model | yes | no -- a library of pure functions without a file or a process, every module held by its unit tests and its root's doc test | yes | yes |
+| atomos-preferences | yes | yes | yes | no -- it reads what `atomos-preferences-model` reads, whose readers `read_preferences_file` and `read_image_settings_file` fuzz; its own part is the file on the disk, held by fault injection |
 | atomos-pki | yes | yes | yes | yes |
 | atomos-protobuf | yes | no -- a leaf of functions with no input or output: its unit tests read and write every wire type, error and bound within the crate, and the OTLP agent tests it through its messages | yes | yes |
 | atomos-security-documents | yes | yes | yes | yes |

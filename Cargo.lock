@@ -4331,6 +4331,40 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-preferences"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-directories",
+ "atomos-error",
+ "atomos-event-loop",
+ "atomos-gettext",
+ "atomos-journal",
+ "atomos-preferences-model",
+ "atomos-syscall",
+ "atomos-syscall-process",
+ "atomos-test-harness",
+ "atomos-testkit",
+ "jiff",
+ "proptest",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-preferences-model"
+version = "0.1.0"
+dependencies = [
+ "atomos-cbor",
+ "atomos-error",
+ "atomos-gettext",
+ "atomos-hexadecimal",
+ "atomos-testkit",
+ "proptest",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-printd"
 version = "0.1.0"
 dependencies = [
@@ -4388,9 +4422,12 @@ dependencies = [
  "atomos-cargo-workspace",
  "atomos-desktop-entry",
  "atomos-error",
+ "atomos-gettext",
  "atomos-namespace",
+ "atomos-preferences-model",
  "atomos-testkit",
  "proptest",
+ "thiserror",
 ]
 
 [[package]]

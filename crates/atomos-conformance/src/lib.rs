@@ -136,6 +136,7 @@ mod rustdoc;
 mod said_tests;
 mod search;
 mod secrets;
+mod setting_handles;
 mod settings;
 mod shipped;
 pub mod spdx;
@@ -692,6 +693,7 @@ pub const RULES: &[Rule] = &[
     helpers::RECORD,
     helpers::VERIFIER,
     digests::RULE,
+    setting_handles::RULE,
     hardening::BASELINE,
     hardening::UNIT_WRITERS,
     hardening::SWITCHES,
@@ -1258,6 +1260,7 @@ mod tests {
         "C-HELPERS-4",
         "C-HELPERS-5",
         "C-DIGEST-1",
+        "C-SETTINGS-1",
         "C-HARDENING-1",
         "C-HARDENING-2",
         "C-HARDENING-3",

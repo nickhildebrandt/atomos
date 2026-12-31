@@ -1,12 +1,16 @@
 # 0227 -- The portal front end is atomos's own: a caller told by its unit, Settings read from dconf, Trash by descriptor
 
-**Date:** 2026-12-21 · **Status:** amended; accepted (roadmap M22.42, its
+**Date:** 2026-12-21 · **Status:** superseded in part 2026-12-26 by 0398
+(its Settings read from dconf: the portal serves the desktop's settings
+file); amended; accepted (roadmap M22.42, its
 first slice; the rest in M22.98, M22.99 and M22.107) · **Paragraphs:** §3,
 §4, §5, §7 · Q-592 · builds on [decision 0150](0150-atomos-dbus.md) ·
 **Amended by:** [0298](0298-development-environments.md) (2026-12-24: the
 caller kind "environment", handed a file's own path only where it sees the
 same file there); the owner's D-20261226-1638 (2026-12-27: `contrast`
-always 0)
+always 0) · **Superseded in part by:** [0398](0398-a-person-s-preferences-one-typed-file-per-program-written-whole-and-watched-no-service.md)
+(2026-12-26: the Settings part; the readers of dconf's profile and
+databases, GVDB and GVariant go with 05-prefsdesktop)
 
 > **Superseded in part 2026-12-23** (Nick, 07:20, 08:02 and 08:22;
 > D-20261223-0720-3, D-20261223-0802, D-20261223-0822): the service manager
@@ -173,7 +177,12 @@ sandbox gives it no write to the person's delegated group tree
 manager (`org.freedesktop.systemd1`), which could start it elsewhere: M22.3
 must hold both, and its breakers must show it.
 
-**Settings, version 2, read from dconf without GLib.**
+**Settings, version 2, read from dconf without GLib.** *(Superseded in
+part 2026-12-26 by [decision 0398](0398-a-person-s-preferences-one-typed-file-per-program-written-whole-and-watched-no-service.md):
+the portal reads and watches the desktop's settings file, which the
+Settings alone write, and serves it under the same names; this section's
+readers of dconf's profile and databases go with 05-prefsdesktop, and
+stand until it lands.)*
 
 - The portal reads dconf's profile in dconf's order: the mandatory
   profile, `DCONF_PROFILE`, the runtime profile, `/etc/dconf/profile/user`,

@@ -830,3 +830,28 @@
 - term: drain
   definition: The planned emptying of a machine before it stops, its workloads moved elsewhere one at a time under their disruption budgets.
   explained: concepts/planned-operations-and-outages.md
+
+- term: deciding level
+  definition: The one level that decides a setting of a program -- atomos, which fixes it at its standard; the project; the machine; or the person -- declared beside the setting.
+  also: [level of a setting]
+
+- term: locked
+  definition: Said of a setting the image holds at one value, which no person or machine changes while the lock holds, shown as "Set by" and its holder, the organisation or else the administrators.
+
+- term: initial value
+  definition: The value a program's declaration gives a person's or a project's setting while nobody has set it.
+
+- term: preset
+  definition: The value the image gives a person's or a machine's setting until the person or the machine chooses its own.
+
+- term: offer of a setting
+  definition: The values the image allows a person's or a machine's setting, among which the person or the machine selects while it runs -- not a choice of the configuration's rulebook, which the project writes in its files where it applies and which is refused unwritten (`choice-not-written`); an offer bounds a selection the project's files leave open.
+
+- term: selection
+  definition: The value a machine selected for one of its settings while it runs, in force while its bound holds it -- made at the machine, never written in the project's files as a choice of the configuration's rulebook is (`choice-not-written`), where a person's is their own value instead.
+
+- term: machine setting
+  definition: A setting the machine decides, such as its time zone or its keyboard layout, selected at the machine within a bound a decision admits -- unlike a choice of the configuration's rulebook (`choice-not-written`), which the project decides in its files before the build.
+
+- term: source of a value
+  definition: What gave a setting the value in force, one of eight -- the standard, the initial value, the preset, the only value offered, the selection, the person's, the project's, or a lock.
