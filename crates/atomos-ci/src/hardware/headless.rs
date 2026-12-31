@@ -21,40 +21,11 @@
 
 use std::path::PathBuf;
 
-use atomos_arguments::{Command, Relation};
 use atomos_output::Output;
 
 use super::record::{Measure, Record, Row, Unit, Verdict};
 use super::remote::{CONNECT, Remote};
-use super::{
-    DIRECTORY, EXITS, Fault, HOST, KNOWN_HOSTS, STEP, TREND, cleared, identity, kept, now,
-    renderer_of, step,
-};
-
-/// `compositor verify`: the compositor started headless on the machine
-/// under test, held to the render node it names.
-pub static VERIFY: Command = Command {
-    description: "The compositor is started headless on the machine, a unit of root's until it \
-                  serves: held where it names the GPU's render node it draws on and serves \
-                  DMA-BUF buffers at version 5 on that node; then stopped, and its record kept \
-                  in the trend.",
-    flags: &[&HOST, &KNOWN_HOSTS, &TREND],
-    relations: &[Relation::AtLeastOne(&[&HOST])],
-    exits: EXITS,
-    ..Command::named(
-        "verify",
-        "Hold the headless compositor to the render node it draws on",
-    )
-};
-
-/// The noun `compositor`.
-pub static NOUN: Command = Command {
-    commands: &[&VERIFY],
-    ..Command::named(
-        "compositor",
-        "The compositor of a machine under test, started headless",
-    )
-};
+use super::{DIRECTORY, Fault, STEP, cleared, identity, kept, now, renderer_of, step};
 
 /// The claim's word, in the trend.
 pub const CLAIM: &str = "headless-node";

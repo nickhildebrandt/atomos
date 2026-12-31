@@ -33,7 +33,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::process::ExitCode;
 
-use atomos_arguments::{Argument, Arity, Command, Example, Invocation, Kind, Operand, Relation};
+use atomos_arguments::Invocation;
 use atomos_output::Output;
 use atomos_quantity_notation::{Memory, Notation, Rounding};
 
@@ -41,50 +41,8 @@ use crate::evidence::{self, Ends, Evidence, Opening, Read, Verdict};
 use crate::machine::Machine;
 use crate::model::Tier;
 use crate::plan;
-use crate::task::grammar::{DONE, FAILED, FOUND, ONTO, PARTLY, TREE, USAGE};
+use crate::task::grammar::{ONTO, TREE};
 use crate::task::{Misread, operands, required};
-
-/// What the verdict exits with: 0 proven, 2 proven with every failure
-/// classified, 4 a check did not run, 1 not proven.
-static VERDICT_EXITS: &[&atomos_arguments::Exit] = &[&DONE, &FAILED, &PARTLY, &USAGE, &FOUND];
-
-/// `landing verify`: the verdict over the runs named, whether they prove
-/// the tree for the landing's tier.
-pub static LANDING_VERIFY: Command = Command {
-    description: "Says whether the runs whose evidence is named prove the tree for the feature \
-                  tier, landing onto the commit --onto names: each run of that tree, unnarrowed, \
-                  judged against that commit or one before it, the runs' jobs covering the \
-                  tier's plan, every failure classified and named. Asked in the repository \
-                  whose history holds the commit.",
-    flags: &[&TREE, &ONTO],
-    operands: &[Operand::new(
-        Argument::new("RUN", Kind::Path).read_as::<String>(),
-        Arity::Some,
-        "a run's evidence, its directory",
-    )],
-    relations: &[
-        Relation::AtLeastOne(&[&TREE]),
-        Relation::AtLeastOne(&[&ONTO]),
-    ],
-    examples: &[Example {
-        line: "cargo xtask landing verify --tree TREE --onto COMMIT target/ci/1797700000-1",
-        says: "whether that run proves the tree landing onto the commit",
-    }],
-    exits: VERDICT_EXITS,
-    ..Command::named(
-        "verify",
-        "Say whether runs prove a tree for the landing's tier",
-    )
-};
-
-/// The noun `landing`.
-pub static LANDING: Command = Command {
-    commands: &[&LANDING_VERIFY],
-    ..Command::named(
-        "landing",
-        "A tree moved onto develop, by the runs that prove it",
-    )
-};
 
 /// The tier a landing is proven by: stage 2, the feature tier (decision
 /// 0424 point 2: the queue runs the very tier the lane runs).

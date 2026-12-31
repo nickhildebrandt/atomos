@@ -10,9 +10,10 @@
 //! this program, built in the product's own debug profile beside the
 //! crates it links, so that the CI's driver links none of them. It reads
 //! its words by the one tree of `cargo xtask`
-//! (`atomos_ci::task::grammar::PROGRAM`, its commands declared in
-//! `atomos_ci::task::manual`), so that both programs take the same words
-//! and refuse the same (roadmap M3.221).
+//! (`atomos_task_grammar::grammar::PROGRAM`, its commands declared in
+//! `atomos_task_grammar::manual`), so that both programs take the same
+//! words and refuse the same (roadmap M3.221) -- the tree alone, not the
+//! CI's driver, which this program, built for a release, never links.
 //!
 //! Ten tasks: the atomos Manual (decision 0070), built from `manual/` and
 //! checked, its command reference rendered from the command line's own
@@ -63,12 +64,13 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use atomos_arguments::{Asked, Command, Environment, Invocation};
-use atomos_ci::task::grammar::{self, INTO, OUTPUT, PROGRAM};
-use atomos_ci::task::manual as declared;
-use atomos_ci::task::{Misread, every, operand, operands, optional, required};
 use atomos_compliance::grundschutz;
 use atomos_modulekit::registry::Registry;
 use atomos_output::Output;
+use atomos_task_grammar::grammar::{self, INTO, OUTPUT, PROGRAM};
+use atomos_task_grammar::manual as declared;
+use atomos_task_grammar::model::{Kept, Tier};
+use atomos_task_grammar::{Misread, every, operand, operands, optional, required};
 
 /// The tasks of the workspace.
 #[derive(Debug, PartialEq, Eq)]
@@ -197,7 +199,7 @@ enum PdfLabTask {
         /// The tier the gate runs in, as the CI's driver names it in
         /// `ATOMOS_CI_TIER`, which the gate reads: none, a run by hand,
         /// lays the sample.
-        tier: Option<atomos_ci::model::Tier>,
+        tier: Option<Tier>,
         /// The most seconds the lay may take: the deadline of the job that
         /// lays it (`cargo xtask __corpus lay`), so that the lay says
         /// where it stood before its job is ended. None: the bound of the
@@ -407,8 +409,8 @@ fn main() -> ExitCode {
             output.answer(&atomos_arguments::help(&PROGRAM, &path));
             ExitCode::SUCCESS
         }
-        Ok(Asked::Version) => atomos_ci::task::versioned(&output),
-        Err(error) => atomos_ci::task::refused(&error, &output),
+        Ok(Asked::Version) => atomos_task_grammar::versioned(&output),
+        Err(error) => atomos_task_grammar::refused(&error, &output),
     }
 }
 
@@ -441,7 +443,7 @@ fn ran(invocation: &Invocation, output: &Output) -> ExitCode {
     if invocation.flag(&grammar::JSON) {
         output.error(&format!(
             "{} answers no JSON document yet: run it without --json (CLI-041)",
-            atomos_ci::task::path_of(invocation)
+            atomos_task_grammar::path_of(invocation)
         ));
         return ExitCode::from(grammar::FAILED.status);
     }
@@ -451,11 +453,11 @@ fn ran(invocation: &Invocation, output: &Output) -> ExitCode {
             output.error(&format!(
                 "{} is a command of the CI's driver, which atomos-manual-build does not run: run \
                  it as cargo xtask",
-                atomos_ci::task::path_of(invocation)
+                atomos_task_grammar::path_of(invocation)
             ));
             return ExitCode::FAILURE;
         }
-        Err(error) => return atomos_ci::task::misread(output, &error),
+        Err(error) => return atomos_task_grammar::misread(output, &error),
     };
     let task = match task {
         Task::Workspace(task) => task,
@@ -611,8 +613,7 @@ fn pinned_task(invocation: &Invocation) -> Result<Option<Task>, Misread> {
         return workspace(WorkspaceTask::PdfLab {
             what: PdfLabTask::Lay {
                 into: optional(invocation, &INTO)?,
-                tier: optional::<atomos_ci::model::Kept>(invocation, &grammar::TIER)?
-                    .and_then(|kept| kept.0),
+                tier: optional::<Kept>(invocation, &grammar::TIER)?.and_then(|kept| kept.0),
                 within: optional::<std::num::NonZeroU32>(invocation, &grammar::WITHIN)?
                     .map(|seconds| u64::from(seconds.get())),
             },

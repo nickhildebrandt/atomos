@@ -2035,6 +2035,23 @@ fn a_command_line_the_bench_does_not_take_is_refused() {
     }
 }
 
+/// Verifies: REQ-ARG-4, the tree's words of the scenarios and of the rows
+/// the bench measures alone are the bench's own, in their order.
+/// Technique: exhaustive. Oracle: [`super::scenario::ALL`]'s names and the
+/// instruments' rows.
+#[test]
+fn the_tree_s_scenarios_and_rows_are_the_benchs_own() {
+    let names: Vec<&str> = super::scenario::ALL
+        .iter()
+        .map(|scenario| scenario.name)
+        .collect();
+    assert_eq!(names, atomos_task_grammar::bench::SCENARIO_NAMES);
+    assert_eq!(
+        [super::instructions::ROW, super::synthetic::ROW],
+        atomos_task_grammar::bench::BUDGET_ROWS
+    );
+}
+
 /// Verifies: REQ-ARG-4 (the choice of `--scenario` is the bench's
 /// scenarios). Technique: exhaustive. Oracle: specification (the names
 /// [`super::scenario::ALL`] holds, each read through the command).

@@ -73,7 +73,8 @@ stage names, the tiers and the exit codes stay; what runs them changes.
 | Crate | Holds | Links |
 | --- | --- | --- |
 | `atomos-xtask` | the one entry, `cargo xtask <command>`: the tiers `validate`, `test` and `publish`, `validate times`, `component verify`, `setup` and `doctor`, and `build manual`, `build desktop`, `build site` and `build oracles` handed on | `atomos-ci` |
-| `atomos-ci` | the driver: the model of stages and tiers, the planner, the ledger, the supervision of programs, the reaper, the history, the judge, the report, the host's tools, the fold, the resolved features' generator; and the checks written new since CI-2 that a legacy stage asks, as tasks (adopted code's record and advisories, decision 0125) | `atomos-accounts`, `atomos-arguments`, `atomos-cargo`, `atomos-cargo-workspace`, `atomos-checksum`, `atomos-concordance`, `atomos-conformance`, `atomos-cryptography`, `atomos-debian`, `atomos-diff`, `atomos-directories`, `atomos-dns`, `atomos-elf`, `atomos-error`, `atomos-example-operation`, `atomos-fnmatch`, `atomos-frametrace`, `atomos-gettext`, `atomos-graph`, `atomos-hexadecimal`, `atomos-image-names`, `atomos-intake`, `atomos-journal-export`, `atomos-json`, `atomos-lexical-path`, `atomos-output`, `atomos-programs`, `atomos-quantity-notation`, `atomos-secret-patterns`, `atomos-statistics`, `atomos-synthetic`, `atomos-syscall-process`, `atomos-test-world`, `atomos-text-location`, `atomos-toolchain-file`, `atomos-tsv`, `atomos-unit-file`, `atomos-uri`, `atomos-version`; `jiff`, `jobserver`, `serde`, `tempfile`, `thiserror`, `toml` |
+| `atomos-ci` | the driver: the model of stages and tiers, the planner, the ledger, the supervision of programs, the reaper, the history, the judge, the report, the host's tools, the fold, the resolved features' generator; and the checks written new since CI-2 that a legacy stage asks, as tasks (adopted code's record and advisories, decision 0125) | `atomos-accounts`, `atomos-arguments`, `atomos-cargo`, `atomos-cargo-workspace`, `atomos-checksum`, `atomos-concordance`, `atomos-conformance`, `atomos-cryptography`, `atomos-debian`, `atomos-diff`, `atomos-directories`, `atomos-dns`, `atomos-elf`, `atomos-error`, `atomos-example-operation`, `atomos-fnmatch`, `atomos-frametrace`, `atomos-gettext`, `atomos-graph`, `atomos-hexadecimal`, `atomos-image-names`, `atomos-intake`, `atomos-journal-export`, `atomos-json`, `atomos-lexical-path`, `atomos-output`, `atomos-programs`, `atomos-quantity-notation`, `atomos-secret-patterns`, `atomos-statistics`, `atomos-synthetic`, `atomos-syscall-process`, `atomos-task-grammar`, `atomos-test-world`, `atomos-text-location`, `atomos-toolchain-file`, `atomos-tsv`, `atomos-unit-file`, `atomos-uri`; `jiff`, `jobserver`, `serde`, `tempfile`, `thiserror`, `toml` |
+| `atomos-task-grammar` | the command line of `cargo xtask` and of `atomos-manual-build`, declared once as data in the one reader's model: the tree both programs read their words by, the words its choices take and the types its arguments are read as, none of the work its commands name (amendment of 2026-12-31) | `atomos-arguments`, `atomos-error`, `atomos-frametrace`, `atomos-output`, `atomos-programs`, `atomos-version`; `thiserror` |
 | `atomos-accounts` | the one reader of the account databases' lines ([decision 0290](0290-one-reader-of-the-account-databases.md)): subuid(5), subgid(5) and nsswitch's `subid:` read as `newuidmap` reads them, which the host's check of the build sandbox's range asks; atomos-accounts is a leaf with thiserror alone, so the driver still builds while the product does not, which is what the rule protects; one reader is right (amendment of 2026-12-28) | `thiserror` |
 | `atomos-arguments` | atomos's one reader of command lines: GNU's getopt_long beneath a command tree declared as data, from which the help, the completion and the surface are written; `cargo xtask`'s tree and the conformance checks over it (decision 0285; amendment of 2026-12-29) | `thiserror` |
 | `atomos-cargo` | Cargo's files read -- the resolved features, Cargo's configuration (amendment of 2026-12-24) -- the resolved features written (FNV-1a moved to `atomos-checksum`, amendment of 2026-12-26); a manifest moved to `atomos-cargo-workspace` (amendment of 2026-12-28); the lock read strictly, line by line as cargo writes it, its one reader, which a shipped program's build of a project reads too (amended the same day) | `atomos-checksum`, `atomos-json`, `atomos-tsv`; `thiserror` |
@@ -1404,7 +1405,9 @@ The CI stays this program; its command is spelled as
 commands ([decision 0285](0285-the-command-line-standard.md); the owner's
 decision of 2026-12-23, D-20261223-0659-4: one reader of command lines in
 all of atomos, GNU's). `cargo xtask` is read by `atomos-arguments` from a
-tree declared as data (`atomos_ci::task::grammar`), from which its help
+tree declared as data (`atomos_ci::task::grammar`; in a crate of its
+own, `atomos_task_grammar::grammar`, since the amendment of 2026-12-31),
+from which its help
 and its surface are written, and a word it does not take is refused in
 GNU's words before anything is done. Wherever this record writes `cargo
 xtask ci`, read the verb of the tier:
@@ -1504,3 +1507,40 @@ of its lines: the leaf the bench writes its projects with now links that
 reader, itself a leaf on the place type alone, and `serde` and
 `thiserror` with it, so that the driver still builds while the product
 does not.
+
+## Amendment of 2026-12-31: the command tree in a crate of its own (M3.221, block commandtree)
+
+The tree of `cargo xtask` -- its root and verbs, every command of the
+driver's declared beside its work, the manual's tasks, the words its
+choices take, the types its arguments are read as, and the reading of an
+invocation by it, its version and its refusals -- moves out of
+`atomos-ci` into `atomos-task-grammar`, a crate of its own that holds the
+grammar and its words alone, none of the work its commands name (the
+coordinator's ruling of 2026-12-31). `atomos-manual-build`, a program
+the release builds (`crates/atomos-epoch/data/release-set.tsv`), read its
+words by the tree in `atomos-ci` since the amendment of 2026-12-29, and
+so linked the driver and the repository's rules beneath it, which are
+never shipped; it now links the tree alone, and `atomos-ci`'s "never
+shipped" holds again. The crate stands on crates the driver links
+already -- `atomos-arguments`, `atomos-error`, `atomos-frametrace`,
+`atomos-output`, `atomos-programs` and `atomos-version`, with `thiserror`
+-- so that nothing more is built or linked than before (the table above),
+and the release builds no crate it did not build already.
+
+What the driver decides by stays in the driver: the stages and what each
+runs, the suites, the scheduled jobs and the bench's scenarios keep their
+registries there, and the tree holds their words alone, in the order of
+the registry, which a test of the driver's holds word for word. The tiers
+-- `commit`, `feature`, `after-landing`, `release` -- are words and
+nothing more, and move whole with the words a run keeps (`Tier`, `Kept`),
+which both programs read `--tier` by. The closed lists of the command-line
+standard `cargo xtask` is held to (`atomos_ci::task::standard`) stay in
+the driver: they are the conformance checks' own types, and a check,
+which the manual's builder never links. Where the tree reads an argument
+by the fluidity harness's own words -- a trigger's name, by the harness's
+reading of a mark (`Marker::trigger`), and where tracefs is mounted by
+default (`tracefs::ROOT`) -- it reads them from `atomos-frametrace`
+itself, so that each stands once: the coordinator granted that edge on
+2026-12-31, as the harness is in the release's closure already and
+brings no crate into it.
+

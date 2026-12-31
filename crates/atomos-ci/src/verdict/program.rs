@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! `cargo xtask __verdict JOB ROOT RUN SHARE` ([`VERDICT`]): the tests of
-//! the test job `JOB` of the run whose directory is `RUN` judged as its
-//! program ended ([`super::judged`]) -- the driver's own program, which the
-//! run starts as the job's program ends ([`crate::run`]), so that the
-//! judging is a program as every job is: held to what is left of the job's
-//! deadline, ended with its group, and what its repetitions spend of the
-//! processor counted as the job's. `ROOT` is the repository whose
-//! `ci/quarantine.tsv` is read, `SHARE` the seconds of the job's deadline
-//! the repetitions may take ([`super::JUDGING_SHARE`]).
+//! `cargo xtask __verdict JOB ROOT RUN SHARE`
+//! ([`atomos_task_grammar::verdict::VERDICT`]): the tests of the test job `JOB`
+//! of the run whose directory is `RUN` judged as its program ended
+//! ([`super::judged`]) -- the driver's own program, which the run starts as the
+//! job's program ends ([`crate::run`]), so that the judging is a program as
+//! every job is: held to what is left of the job's deadline, ended with its
+//! group, and what its repetitions spend of the processor counted as the job's.
+//! `ROOT` is the repository whose `ci/quarantine.tsv` is read, `SHARE` the
+//! seconds of the job's deadline the repetitions may take
+//! ([`super::JUDGING_SHARE`]).
 //!
 //! What the run needs of it -- whether the stage's log found something,
 //! and the tests in quarantine it said -- and what a reader of the run
@@ -26,80 +27,25 @@
 //! does not read.
 
 use std::collections::BTreeSet;
-use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 use std::time::{Duration, Instant};
 
-use atomos_arguments::{
-    Argument, Arity, Command, FromArgument, Invocation, Kind, Operand, Unreadable,
-};
+use atomos_arguments::Invocation;
 use atomos_conformance::quarantine::{self, Admitted, LIST};
 use atomos_output::Output;
 use atomos_syscall_process::process::{Signal, note_signals, noted_signal};
+use atomos_task_grammar::verdict::Share;
 use serde::{Deserialize, Serialize};
 
 use super::{Judging, Verdict, honoured, judged, today};
-use crate::task::grammar::TASK_EXITS;
 use crate::task::{self, Misread};
-
-/// `__verdict`: a test job's tests judged as its program ends, as the run
-/// starts it ([`crate::run`]).
-pub static VERDICT: Command = Command {
-    description: "The tests of the test job JOB of the run whose directory is RUN judged, in \
-                  the repository ROOT, within SHARE seconds of the job's deadline; the verdict \
-                  written beside the job's log. Ends 128 and the signal's number where a signal \
-                  ended the repetitions, and writes no verdict then.",
-    shown: false,
-    operands: &[
-        Operand::new(
-            Argument::new("JOB", Kind::Text).read_as::<String>(),
-            Arity::One,
-            "the job, as the run's plan names it",
-        ),
-        Operand::new(
-            Argument::new("ROOT", Kind::Path),
-            Arity::One,
-            "the repository whose ci/quarantine.tsv is read",
-        ),
-        Operand::new(
-            Argument::new("RUN", Kind::Path),
-            Arity::One,
-            "the run's directory",
-        ),
-        Operand::new(
-            Argument::new("SHARE", Kind::Text).read_as::<Share>(),
-            Arity::One,
-            "the seconds of the job's deadline the repetitions may take",
-        ),
-    ],
-    exits: TASK_EXITS,
-    ..Command::named(
-        "__verdict",
-        "Judge a test job's tests when its program ends",
-    )
-};
 
 /// The extension of the file a job's verdict is written to, beside its
 /// log.
 pub const EXTENSION: &str = "verdict.json";
-
-/// The repetitions' share of a job's deadline, as the command line names
-/// it: seconds, a decimal fraction among them, as the run writes it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Share(pub Duration);
-
-impl FromArgument for Share {
-    fn from_argument(word: &OsStr) -> Result<Self, Unreadable> {
-        word.to_str()
-            .and_then(|text| text.parse::<f64>().ok())
-            .and_then(|seconds| Duration::try_from_secs_f64(seconds).ok())
-            .map(Self)
-            .ok_or_else(|| Unreadable::because("not a number of seconds"))
-    }
-}
 
 /// What the run reads of a judging: whether the stage's log found
 /// something, and the tests in quarantine the judging said, each a line
@@ -737,7 +683,7 @@ echo 'test closes ... ok'
         let status = crate::task::dispatch(
             [
                 "xtask",
-                super::VERDICT.name,
+                atomos_task_grammar::verdict::VERDICT.name,
                 "affected/legacy",
                 &root.display().to_string(),
                 &run.display().to_string(),
@@ -1230,7 +1176,9 @@ exit 101
         );
         let (output, kept) = atomos_output::Output::kept(false);
         let usage = crate::task::dispatch(
-            ["xtask", super::VERDICT.name].map(Into::into).to_vec(),
+            ["xtask", atomos_task_grammar::verdict::VERDICT.name]
+                .map(Into::into)
+                .to_vec(),
             &output,
         );
         assert_eq!(
