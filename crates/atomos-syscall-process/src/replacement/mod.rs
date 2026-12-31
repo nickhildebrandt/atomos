@@ -373,12 +373,7 @@ pub(crate) fn one_name(name: &OsStr) -> Result<&OsStr, io::Error> {
 /// (255) is moved as any other, and the same for the same target, so that
 /// the next move to it takes away what an earlier one left.
 fn moving_name(target: &OsStr) -> OsString {
-    let hash = target
-        .as_bytes()
-        .iter()
-        .fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| {
-            (hash ^ u64::from(*byte)).wrapping_mul(0x0100_0000_01b3)
-        });
+    let hash = atomos_checksum::fnv::hash(target.as_bytes(), atomos_checksum::fnv::START);
     OsString::from(format!("{MOVING_PREFIX}{hash:016x}"))
 }
 
