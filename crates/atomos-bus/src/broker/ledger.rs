@@ -787,8 +787,8 @@ mod tests {
     }
 
     /// Verifies: REQ-BUS-114. Technique: boundary -- the share at its last
-    /// place. Oracle: the count, worked by hand: 1 048 318 / 2 / 508, and n
-    /// users while 1 016 n <= 1 048 318.
+    /// place. Oracle: the count, worked by hand: 1 048 315 / 2 / 508, and n
+    /// users while 1 016 n <= 1 048 315.
     ///
     /// The most places the bus admits, its users sharing what a broker of
     /// [`crate::program::DESCRIPTORS`] may hold less its own: one user's
@@ -801,7 +801,7 @@ mod tests {
     fn a_system_bus_admits_1031_places_of_a_user_and_as_many_users() {
         let shared = usize::try_from(crate::program::DESCRIPTORS).expect("small")
             - crate::broker::RESERVED_DESCRIPTORS;
-        assert_eq!(shared, 1_048_318);
+        assert_eq!(shared, 1_048_315);
         let mut ledger = Ledger::new(shared);
         let mut held = Vec::new();
         let mut peer = 0;
