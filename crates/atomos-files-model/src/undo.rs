@@ -511,16 +511,15 @@ pub fn undo(
             // it was by a redo.
             moved(&items, placed, cancel, progress, swapped)
         }
-        Record::Renamed(renamed) => {
-            let back =
-                operation::renamed_as(&renamed.to, name(&renamed.from)).map_err(|error| {
-                    stopped_by(error, None, record.clone(), Operation::Rename, &renamed.to)
-                })?;
-            Ok(Record::Renamed(Placed {
+        Record::Renamed(renamed) => renamed_record(
+            operation::renamed_as(&renamed.to, name(&renamed.from)),
+            record,
+            |back| Placed {
                 from: back,
                 to: renamed.to.clone(),
-            }))
-        }
+            },
+            &renamed.to,
+        ),
         Record::Trashed(trashed) => {
             let total = trashed.len();
             for (index, entry) in trashed.iter().enumerate().rev() {
@@ -675,22 +674,15 @@ pub fn redo(
                 .collect();
             moved(&items, placed, cancel, progress, std::convert::identity)
         }
-        Record::Renamed(renamed) => {
-            let again =
-                operation::renamed_as(&renamed.from, name(&renamed.to)).map_err(|error| {
-                    stopped_by(
-                        error,
-                        None,
-                        record.clone(),
-                        Operation::Rename,
-                        &renamed.from,
-                    )
-                })?;
-            Ok(Record::Renamed(Placed {
+        Record::Renamed(renamed) => renamed_record(
+            operation::renamed_as(&renamed.from, name(&renamed.to)),
+            record,
+            |again| Placed {
                 from: renamed.from.clone(),
                 to: again,
-            }))
-        }
+            },
+            &renamed.from,
+        ),
         Record::Trashed(trashed) => {
             let mut again = Vec::with_capacity(trashed.len());
             for (index, entry) in trashed.iter().enumerate() {
@@ -813,6 +805,32 @@ fn counted(done: usize, total: usize) -> Progress {
     }
 }
 
+/// What the rename of `record`'s undo or redo, done to `path`, answered
+/// (`given`): the record that reverses it, its placement as `placed` makes
+/// it of the name given -- also where a sync after the name failed (a FAT
+/// stick that answers `EIO`): the name stands, so that record is kept with
+/// the failure, for what was renamed to be put back.
+fn renamed_record(
+    given: Result<operation::Given, operation::Error>,
+    record: &Record,
+    placed: impl FnOnce(PathBuf) -> Placed,
+    path: &Path,
+) -> Result<Record, Stopped> {
+    let given =
+        given.map_err(|error| stopped_by(error, None, record.clone(), Operation::Rename, path))?;
+    let done = Record::Renamed(placed(given.path));
+    match given.unsynced {
+        None => Ok(done),
+        Some(error) => Err(stopped_by(
+            error,
+            Some(done),
+            record.clone(),
+            Operation::Rename,
+            path,
+        )),
+    }
+}
+
 /// The stop by `error` of `operation`, done to `path`, after what `done`
 /// reverses: a cancel keeps `remaining`, which it did not reach; a
 /// failure drops it.
@@ -844,5 +862,63 @@ fn trash_stopped_by(error: atomos_trash::Error, done: Option<Record>) -> Stopped
         cause: Cause::Failed(Error::Trash {
             source: Box::new(error),
         }),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::{Path, PathBuf};
+
+    use atomos_syscall_process::Errno;
+
+    use super::{Cause, Error, Record, renamed_record};
+    use crate::operation::{self, Placed};
+
+    /// Verifies: REQ-FILE-10. Technique: fault injection -- the rename of
+    /// an undo whose sync after the name failed (a FAT stick that answers
+    /// `EIO`), beside one that went well and one refused. Oracle:
+    /// specification -- the name given is kept in the record that reverses
+    /// it, with its failure said; a name not given keeps nothing.
+    #[test]
+    fn an_undone_rename_whose_sync_failed_is_kept_to_be_put_back() {
+        let (photos, pictures) = (
+            PathBuf::from("/media/stick/Photos"),
+            PathBuf::from("/media/stick/Pictures"),
+        );
+        let record = Record::Renamed(Placed {
+            from: photos.clone(),
+            to: pictures.clone(),
+        });
+        let undone = |answered| {
+            renamed_record(
+                answered,
+                &record,
+                |back| Placed {
+                    from: back,
+                    to: pictures.clone(),
+                },
+                Path::new(&pictures),
+            )
+        };
+        let given = |unsynced| {
+            Ok(operation::Given {
+                path: photos.clone(),
+                unsynced,
+            })
+        };
+        let failed = |path: &Path| operation::Error::Write {
+            path: path.to_owned(),
+            source: Errno::IO.into(),
+        };
+        assert_eq!(undone(given(None)).ok(), Some(record.clone()));
+        let stopped = undone(given(Some(failed(&photos)))).expect_err("its failure said");
+        assert_eq!(stopped.done, Some(record.clone()));
+        let cause = format!("{:?}", stopped.cause);
+        assert!(
+            matches!(&stopped.cause, Cause::Failed(Error::Operation { .. })),
+            "{cause}"
+        );
+        let refused = undone(Err(failed(&photos))).expect_err("refused");
+        assert_eq!(refused.done, None);
     }
 }
