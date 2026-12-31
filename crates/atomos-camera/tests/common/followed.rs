@@ -93,7 +93,7 @@ impl Followed {
         // Bounded on the process's own time, which a loaded machine's run
         // queue does not spend (§5d rule 44): each receive waits at most
         // the bound, and the bound is looked at after each.
-        let within = Within::new(Timeout::Answer.duration());
+        let within = Within::new(Timeout::Answer);
         let mut read = Vec::new();
         let Some(lines) = &self.lines else {
             return Err(read);
