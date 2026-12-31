@@ -606,6 +606,11 @@ fn test(arguments: &TestArguments, yes: bool, output: &Output) -> Result<(), Err
             output,
         ),
         |findings| {
+            // A file a build wrote beside the image is no image: the image is
+            // named before anything is read.
+            if let Some(file) = file.as_deref() {
+                testing::beside_its_uki(file)?;
+            }
             let reading::Located {
                 places, reminders, ..
             } = reading::located(file.as_deref())?;
