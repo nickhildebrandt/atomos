@@ -43,6 +43,11 @@
 //! Oracles: the steerer's lines, the boot's whole journal read back in
 //! order, and the claims.
 //!
+//! And a router whose names do not resolve, its clock dead and its
+//! resolver's upstream certified only after the image's date: set at the
+//! addresses shipped beside its time servers' names, or written beside
+//! them in its project, and kept unset without either ([`hints`]).
+//!
 //! And a claim's own mark on the clock: `updates:clock_wait_unprivileged`,
 //! which needs the clock not set while it looks, taken through its
 //! breaking run on the pooled machine's daemon line, leaves the clock
@@ -2347,11 +2352,12 @@ fn a_desktop_on_trial_offline_is_marked_good_without_waiting_for_the_clock() {
 /// network the internet is behind, two operators' servers in its project.
 const SKEWED_CONFIGURATION: &str = "data/machines/skewed/skewed.atomos.yaml";
 
-/// The servers its project names: PTB's and Netnod's, one each.
-const TWO_OPERATORS: &str = "[ptbtime1.ptb.de, sth1.nts.netnod.se]";
+/// The servers its project names: PTB's and Netnod's, one each, as its
+/// file writes their entries.
+const TWO_OPERATORS: &str = "\n    - name: ptbtime1.ptb.de\n    - name: sth1.nts.netnod.se\n";
 
 /// One operator's in their place: PTB's two.
-const ONE_OPERATOR: &str = "[ptbtime1.ptb.de, ptbtime4.ptb.de]";
+const ONE_OPERATOR: &str = "\n    - name: ptbtime1.ptb.de\n    - name: ptbtime4.ptb.de\n";
 
 /// The machine's card on the prober's one wire, and the slot its socket
 /// names.
@@ -2607,6 +2613,11 @@ mod trial;
 // §5d rule 10).
 #[path = "clocked_said.rs"]
 mod said;
+
+// A router whose names do not resolve until its clock is set, set at the
+// addresses shipped beside its time servers' names (the brief clockhints).
+#[path = "clocked_hints.rs"]
+mod hints;
 
 #[cfg(test)]
 #[path = "clocked_tests.rs"]

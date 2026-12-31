@@ -1051,7 +1051,7 @@ fn a_network_named_as_the_machine_is_refused() {
 fn a_network_named_as_a_server_the_machine_reaches_is_refused() {
     let kiosk = "users:\n  - name: kiosk\n    service: true\nkiosk:\n  user: kiosk\n  url: \
                  https://www.office.example.com:8443/welcome\n";
-    let time = "time:\n  servers: [192.0.2.1, www.office.example.com]\n";
+    let time = "time:\n  servers:\n    - name: 192.0.2.1\n    - name: www.office.example.com\n";
     let dyndns2 = "dyndns:\n  dyndns2: https://www.office.example.com/nic/update\n  username: \
                    office\n  password: vault:dyndns\n";
     let rfc2136 = "dyndns:\n  rfc2136: www.office.example.com:5353\n  key_name: office-update\n  \

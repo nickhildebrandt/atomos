@@ -427,7 +427,7 @@ mod tests {
                     &mut journal,
                 );
                 let (agreed, opening, sealing) = agreed(8);
-                synchroniser.asking(0, agreed, address, &mut journal);
+                synchroniser.asking(0, agreed, address, None, &mut journal);
                 synchroniser.timers(&mut journal);
                 answered_over(
                     &responder,
@@ -698,7 +698,7 @@ mod tests {
             // The clock set already, as a set clock alone is slewed.
             let mut synchroniser = synchroniser(&["localhost"], true, directory.path());
             synchroniser.clock_set(&mut journal);
-            synchroniser.asking(0, agreed(8).0, address, &mut journal);
+            synchroniser.asking(0, agreed(8).0, address, None, &mut journal);
             let mut hypervisor = Ahead {
                 behind: Arc::clone(&behind),
                 second: 0,

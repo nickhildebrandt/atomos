@@ -104,18 +104,25 @@ pub fn listed(feed: atomos_feeds::feed::Feed) -> String {
     }
 }
 
-/// Where the time servers every machine keeps time from by default stand
-/// (Q-150): at their addresses in the real world, as the world's names do
-/// where they can. The world adds them to its names for a machine that keeps
-/// time from them, and serves the time there.
-pub const CLOCKS: [(&str, [u8; 4]); 6] = [
-    ("ptbtime1.ptb.de", [192, 53, 103, 108]),
-    ("ptbtime4.ptb.de", [194, 94, 95, 123]),
-    ("sth1.nts.netnod.se", [194, 58, 207, 69]),
-    ("sth2.nts.netnod.se", [194, 58, 207, 74]),
-    ("ntppool3.time.nl", [145, 102, 0, 156]),
-    ("ntppool4.time.nl", [145, 102, 0, 154]),
-];
+/// Where the time servers atomos recommends stand (Q-150): at their
+/// addresses in the real world, as the world's names do where they can --
+/// each at the first IPv4 address atomos ships beside its name
+/// ([`atomos_time_interface::hints::shipped`]), in the table's order, so that
+/// a machine that asks one there, its name not resolving, finds it where it
+/// asked. The world adds them to its names for a machine that keeps time
+/// from them, and serves the time there.
+#[must_use]
+pub fn clocks() -> Vec<(&'static str, std::net::Ipv4Addr)> {
+    let mut out: Vec<(&'static str, std::net::Ipv4Addr)> = Vec::new();
+    for hint in atomos_time_interface::hints::shipped() {
+        if let std::net::IpAddr::V4(address) = hint.address
+            && !out.iter().any(|(placed, _)| *placed == hint.server)
+        {
+            out.push((hint.server, address));
+        }
+    }
+    out
+}
 
 #[cfg(test)]
 mod tests {
@@ -252,9 +259,28 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-TIME-280. Technique: exhaustive. Oracle: specification.
+    /// The world places every server atomos recommends once, in the recommendation's order, at the
+    /// first IPv4 address shipped beside its name -- and the shipped table holds the recommended
+    /// servers and no other.
     #[test]
     fn the_world_has_a_place_for_every_server_a_machine_keeps_time_from() {
-        let placed: Vec<&str> = super::CLOCKS.iter().map(|(name, _)| *name).collect();
+        let placed: Vec<&str> = super::clocks().iter().map(|(name, _)| *name).collect();
         assert_eq!(placed, crate::choices::TIME_SERVERS);
+        let mut shipped: Vec<&str> = atomos_time_interface::hints::shipped()
+            .iter()
+            .map(|hint| hint.server)
+            .collect();
+        shipped.dedup();
+        assert_eq!(shipped, crate::choices::TIME_SERVERS);
+        for (name, address) in super::clocks() {
+            assert_eq!(
+                atomos_time_interface::hints::of(name)
+                    .into_iter()
+                    .find(std::net::IpAddr::is_ipv4),
+                Some(std::net::IpAddr::V4(address)),
+                "{name}"
+            );
+        }
     }
 }

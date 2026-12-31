@@ -693,7 +693,9 @@ fn countries_on_a_port_the_machine_sends_from_are_refused() {
 #[test]
 fn every_address_the_machine_reaches_by_its_address_is_needed() {
     let config = on(
-        &format!("{OFFICE}time:\n  servers: [192.53.103.108, ptbtime1.ptb.de]\n"),
+        &format!(
+            "{OFFICE}time:\n  servers:\n    - name: 192.53.103.108\n    - name: ptbtime1.ptb.de\n"
+        ),
         GATEWAY,
     )
     .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));

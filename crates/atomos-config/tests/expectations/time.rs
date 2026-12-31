@@ -237,7 +237,7 @@ fn the_clock_can_be_set_where_a_server_is_reached_or_a_hypervisor_reads_it() {
     assert_eq!(settable(LAN, LAN_ROUTER), (false, false));
     assert_eq!(
         settable(
-            &format!("{LAN}time:\n  servers: [clock.example.net]\n"),
+            &format!("{LAN}time:\n  servers:\n    - name: clock.example.net\n"),
             LAN_ROUTER
         ),
         (false, false)
@@ -246,7 +246,7 @@ fn the_clock_can_be_set_where_a_server_is_reached_or_a_hypervisor_reads_it() {
     // world's: set.
     assert_eq!(
         settable(
-            &format!("{LAN}time:\n  servers: [192.168.10.5]\n"),
+            &format!("{LAN}time:\n  servers:\n    - name: 192.168.10.5\n"),
             LAN_ROUTER
         ),
         (true, true)
@@ -538,7 +538,7 @@ fn the_time_service_synchronises_the_clock_where_anything_can_set_it() {
     assert_eq!(synchronised.level, Level::Four);
     assert_eq!(
         synchronised.origin.field(),
-        "time.servers",
+        "time.servers.name",
         "where the clock comes from"
     );
     let Check::CommandSucceeds { argv } = &synchronised.check else {
@@ -984,5 +984,93 @@ fn a_router_that_serves_time_asks_the_router_of_its_own_way_out_first() {
         !claims
             .iter()
             .any(|claim| claim.id.starts_with("time:router"))
+    );
+}
+
+/// Verifies: REQ-TIME-279. Technique: partition. Oracle: specification.
+/// Where the project writes addresses beside a server's name, the time service's file is claimed
+/// to hold the first of them beside it, as Rust writes an address, at the address's line; a
+/// server with none is claimed nothing of, and an address that is none (which `validate`
+/// refuses first) neither.
+#[test]
+fn the_addresses_a_project_writes_beside_a_name_are_claimed_beside_it_in_the_file() {
+    let blocks = format!(
+        "{OUTSIDE}time:\n  servers:\n    - name: clock.example.net\n      addresses: \
+         ['2001:DB8::10', 192.0.2.10]\n    - name: clock.example.org\n"
+    );
+    let mut config = atomos_config::recommended::on(&blocks, OUT_THERE).expect("it reads");
+    let located = |config: &atomos_config::schema::Config| -> Vec<(String, Check, u64)> {
+        atomos_config::expectations::derive(config)
+            .into_iter()
+            .filter(|claim| claim.id.starts_with("time:located/"))
+            .map(|claim| {
+                assert_eq!(claim.level, Level::One);
+                (
+                    claim.id,
+                    claim.check,
+                    claim.origin.line().unwrap_or_default(),
+                )
+            })
+            .collect()
+    };
+    assert_eq!(
+        located(&config),
+        [(
+            "time:located/clock.example.net".to_owned(),
+            Check::FileContains {
+                path: "/etc/atomos/time.yaml".to_owned(),
+                needle: "\n  - name: clock.example.net\n    addresses:\n      - '2001:db8::10'\n"
+                    .to_owned(),
+            },
+            7,
+        )]
+    );
+    let time = config.time.as_mut().expect("a time block");
+    time.value.servers[0].value.addresses[0].value = "no address".to_owned();
+    assert_eq!(located(&config), []);
+    config.time = None;
+    assert_eq!(located(&config), []);
+}
+
+/// Verifies: REQ-TIME-279. Technique: partition. Oracle: specification.
+/// A router's clock the project names in `time.servers` too, with addresses and in another case,
+/// is written once as the router's -- asked first, `nearby`, in the router's spelling -- so no
+/// claim of addresses right after its name is made of it; another server keeps its claim.
+#[test]
+fn a_router_s_clock_the_project_names_with_addresses_is_claimed_as_the_router_s() {
+    let blocks = format!(
+        "{OUTSIDE}time:\n  servers:\n    - name: GW.Home.Arpa\n      addresses: [192.168.10.1]\n    \
+         - name: clock.example.net\n      addresses: [192.0.2.10]\n"
+    );
+    let mut config = atomos_config::recommended::on(&blocks, OUT_THERE).expect("it reads");
+    let located = |config: &atomos_config::schema::Config| -> Vec<String> {
+        atomos_config::expectations::derive(config)
+            .into_iter()
+            .filter(|claim| claim.id.starts_with("time:located/"))
+            .map(|claim| claim.id)
+            .collect()
+    };
+    assert_eq!(
+        located(&config),
+        [
+            "time:located/GW.Home.Arpa",
+            "time:located/clock.example.net"
+        ]
+    );
+    config.networks[0].named_by = Some(atomos_config::project::NamedBy {
+        address: "192.168.10.1".to_owned(),
+        resolver: Some("192.168.10.1".to_owned()),
+        entered: atomos_config::error::Location { line: 7, column: 5 },
+        also: Vec::new(),
+        hardware: None,
+        domain: None,
+        clock: Some("gw.home.arpa".to_owned()),
+    });
+    assert_eq!(located(&config), ["time:located/clock.example.net"]);
+    assert!(
+        atomos_config::expectations::derive(&config)
+            .iter()
+            .any(|claim| claim.id == "time:router/external"),
+        "the router's own claim"
     );
 }

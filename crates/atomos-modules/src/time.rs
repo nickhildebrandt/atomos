@@ -49,6 +49,16 @@
 //!   a target stays active -- and never by a wait running out: the
 //!   minimum's raise, which a clock later than its own wait leaves
 //!   outstanding, is started again by it (the brief raiseunsaid).
+//! - **A server is found without its name where names need a clock** (the
+//!   brief clockhints): beside each server's name the build writes its
+//!   addresses -- those atomos ships for the servers it recommends
+//!   ([`atomos_time_interface::hints`]), after those the project writes
+//!   beside it -- which the time service asks where the name gives none,
+//!   or none that agrees keys: a router's own resolver asks the world over
+//!   DNS over TLS, whose certificate its clock judges, so that a clock
+//!   outside that certificate's dates resolves no name. A locator, never a
+//!   proof: the key exchange proves the name all the same. Never resolved
+//!   while the image is built, which stays reproducible.
 //! - **The image's date bounds the clock** (Q-244): no step lands before
 //!   the date the build stamps (Q-277), nor past five years after it; a
 //!   certificate is judged at no earlier moment. PID 1 reads the same date
@@ -193,6 +203,13 @@ const NTS: &str = "nts";
 /// [`atomos_time::steering::SOCKET`]).
 const RUNTIME: &str = "atomos-time";
 
+/// The step's input that names the addresses each server is asked at
+/// beside its name, `<name>=<address>,<address>` for each that has any,
+/// separated by spaces: the project's first, then those atomos ships for
+/// it ([`atomos_time_interface::hints`]), each once -- so that a new table
+/// of them is a new step.
+const ADDRESSES: &str = "addresses";
+
 /// The step's input that says whether anything can set the machine's clock
 /// ([`atomos_config::schema::time::settable`]): `true` or `false`.
 const SETTABLE: &str = "settable";
@@ -294,12 +311,18 @@ impl Legacy for Time {
             .flat_map(|time| time.named())
             .map(|(_, server)| server)
             .collect();
+        let addresses: Vec<String> = time
+            .iter()
+            .flat_map(|time| &time.servers)
+            .filter_map(|server| located(&server.value))
+            .collect();
         let kept = |summary: String| {
             systemd::Failed::carried(
                 apt::installing(Step::new(ID, summary, crate::limits::INSTALLS), packages()),
                 config,
             )
             .with("servers", servers.join(" "))
+            .with(ADDRESSES, addresses.join(" "))
             .with("routers", routers.join(" "))
             .with(
                 SETTABLE,
@@ -334,16 +357,17 @@ impl Legacy for Time {
     }
 
     fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
-        let (Some(servers), Some(routers), Some(settable)) = (
+        let (Some(servers), Some(addresses), Some(routers), Some(settable)) = (
             step.inputs.get("servers"),
+            step.inputs.get(ADDRESSES),
             step.inputs.get("routers"),
             step.inputs.get(SETTABLE),
         ) else {
             return Err(Error::Unsupported {
                 module: ID,
-                problem: "a step of the time service without its servers, its routers or whether \
-                          anything can set the clock -- not even none, which is what the planner \
-                          produces for a machine that asks none"
+                problem: "a step of the time service without its servers, their addresses, its \
+                          routers or whether anything can set the clock -- not even none, which \
+                          is what the planner produces for a machine that asks none"
                     .to_owned(),
             });
         };
@@ -361,7 +385,12 @@ impl Legacy for Time {
                 });
             }
         };
-        kept_by_the_time_service(step, build, servers, routers, settable == "true")?;
+        kept_by_the_time_service(
+            step,
+            build,
+            (servers, addresses, routers),
+            settable == "true",
+        )?;
         if let Some((addresses, networks)) = serving {
             let nts = step.inputs.get(NTS).map_or("", String::as_str);
             let issuing = step.inputs.get(ISSUING).map_or("", String::as_str);
@@ -373,16 +402,16 @@ impl Legacy for Time {
 
 /// The clock kept by the time service, on every machine (decision 0207):
 /// the authorities and the Public Suffix List it reads, the account it
-/// synchronises as, its file -- read back as the program reads it before
-/// the image has it -- the image's date where PID 1 reads it, the place it
+/// synchronises as, its file -- `servers` with their `addresses` and the
+/// `routers` before them, read back as the program reads it before the
+/// image has it -- the image's date where PID 1 reads it, the place it
 /// keeps the last time it knew, and its units: the steerer and the
 /// synchronising one, a check of the boot's assessment (Q-383), always;
 /// the wait for the clock where anything can set it (`settable`).
 fn kept_by_the_time_service(
     step: &Step,
     build: &mut Build<'_>,
-    servers: &str,
-    routers: &str,
+    (servers, addresses, routers): (&str, &str, &str),
     settable: bool,
 ) -> Result<(), Error> {
     apt::install(build, &Request::of(packages())?)?;
@@ -395,6 +424,7 @@ fn kept_by_the_time_service(
         &Account::service(&atomos_config::accounts::TIME_STEERER),
     )?;
     let guest = step.inputs.get(HYPERVISOR).is_some_and(|word| word == KVM);
+    let located = read_located(addresses)?;
     // The routers first, asked from every sixteen seconds on; then the
     // project's servers, each once.
     let mut named: Vec<Server> = Vec::new();
@@ -409,6 +439,10 @@ fn kept_by_the_time_service(
             named.push(Server {
                 name: name.to_owned(),
                 nearby,
+                addresses: located
+                    .iter()
+                    .find(|(server, _)| server.eq_ignore_ascii_case(name))
+                    .map_or_else(Vec::new, |(_, addresses)| addresses.clone()),
             });
         }
     }
@@ -764,6 +798,60 @@ fn server(addresses: Vec<String>, networks: Vec<String>, certified: bool) -> Ser
     service
 }
 
+/// What the step's input [`ADDRESSES`] says of `server`: its name, in the
+/// form it is asked in as the step's `servers` say it, and the addresses
+/// it is asked at beside it -- the project's, then those atomos ships for
+/// it, each once however the project wrote it, each as Rust writes an
+/// address -- none where it has none. An address the project writes that
+/// is none stays as written, for the step's reader to refuse
+/// ([`read_located`]); `validate` refused it first.
+fn located(server: &atomos_config::schema::time::Server) -> Option<String> {
+    let name = server.asked();
+    let mut addresses: Vec<String> = Vec::new();
+    let written = server.addresses.iter().map(|address| {
+        address
+            .value
+            .parse::<core::net::IpAddr>()
+            .map_or_else(|_| address.value.clone(), |parsed| parsed.to_string())
+    });
+    let shipped = atomos_time_interface::hints::of(name)
+        .into_iter()
+        .map(|address| address.to_string());
+    for address in written.chain(shipped) {
+        if !addresses.contains(&address) {
+            addresses.push(address);
+        }
+    }
+    (!addresses.is_empty()).then(|| format!("{name}={}", addresses.join(",")))
+}
+
+/// What the step's input [`ADDRESSES`] says: each server it names, and
+/// the addresses it is asked at beside its name.
+///
+/// # Errors
+///
+/// [`Error::Unsupported`] where a word of it is none the planner writes:
+/// no `=`, or an address that is none.
+fn read_located(input: &str) -> Result<Vec<(&str, Vec<core::net::IpAddr>)>, Error> {
+    let unwritten = |word: &str| Error::Unsupported {
+        module: ID,
+        problem: format!(
+            "a step of the time service whose addresses beside a server's name, {word:?}, are \
+             none the planner writes"
+        ),
+    };
+    names(input)
+        .map(|word| {
+            let (server, located) = word.split_once('=').ok_or_else(|| unwritten(word))?;
+            let addresses = located
+                .split(',')
+                .map(|address| address.parse().map_err(|_| unwritten(word)))
+                .collect::<Result<_, _>>()?;
+            Ok((server, addresses))
+        })
+        .collect()
+}
+
 /// `step`, told it is a virtual machine's where `config` is one: a virtual
 /// machine reads its hypervisor's clock, where that is KVM.
 fn as_a_guest(config: &Config, step: Step) -> Step {
@@ -785,8 +873,111 @@ fn names(input: &str) -> impl Iterator<Item = &str> {
 #[cfg(test)]
 mod tests {
     use atomos_modulekit::rootfs::{Owner, Rootfs};
+    use atomos_text_location::Location;
+    use atomos_yaml::Spanned;
 
-    use super::{CLOCK_EPOCH, SAVED_TIME, dated};
+    use super::{CLOCK_EPOCH, SAVED_TIME, dated, located, read_located};
+
+    /// A server of the project's, named `name`, with `addresses` beside it.
+    fn written(name: &str, addresses: &[&str]) -> atomos_config::schema::time::Server {
+        atomos_config::schema::time::Server {
+            name: Spanned::new(name.to_owned(), Location::UNKNOWN),
+            addresses: addresses
+                .iter()
+                .map(|address| Spanned::new((*address).to_owned(), Location::UNKNOWN))
+                .collect(),
+        }
+    }
+
+    /// Verifies: REQ-TIME-279. Technique: partition. Oracle: specification.
+    /// The addresses beside a server's name are the project's, then those atomos ships for it, each
+    /// once; a server with none has no word (the brief clockhints).
+    #[test]
+    fn a_server_s_addresses_are_the_project_s_then_the_shipped_ones() {
+        let shipped: Vec<String> = atomos_time_interface::hints::of("ptbtime1.ptb.de")
+            .iter()
+            .map(ToString::to_string)
+            .collect();
+        assert_ne!(shipped.len(), 0);
+        assert_eq!(
+            located(&written("ptbtime1.ptb.de", &[])),
+            Some(format!("ptbtime1.ptb.de={}", shipped.join(",")))
+        );
+        // The project's first; one it shares with the table once.
+        assert_eq!(
+            located(&written("ptbtime1.ptb.de", &["192.0.2.1", &shipped[0]])),
+            Some(format!("ptbtime1.ptb.de=192.0.2.1,{}", shipped.join(",")))
+        );
+        // One address however it is written: the shipped IPv6 address in
+        // capitals and every zero, written once as Rust writes it.
+        let six = atomos_time_interface::hints::of("ptbtime1.ptb.de")
+            .into_iter()
+            .find_map(|address| match address {
+                core::net::IpAddr::V6(six) => Some(six),
+                core::net::IpAddr::V4(_) => None,
+            })
+            .expect("an IPv6 address shipped");
+        let spelled: Vec<String> = six
+            .segments()
+            .iter()
+            .map(|segment| format!("{segment:04X}"))
+            .collect();
+        assert_eq!(
+            located(&written("ptbtime1.ptb.de", &[&spelled.join(":")])),
+            Some(format!(
+                "ptbtime1.ptb.de={six},{}",
+                shipped
+                    .iter()
+                    .filter(|address| **address != six.to_string())
+                    .cloned()
+                    .collect::<Vec<_>>()
+                    .join(",")
+            ))
+        );
+        // A word that is no address stays as written, for the reader to
+        // refuse.
+        assert_eq!(
+            located(&written("clock.example.net", &["no-address"])),
+            Some("clock.example.net=no-address".to_owned())
+        );
+        assert_eq!(
+            located(&written("clock.example.net", &["192.0.2.1", "2001:db8::1"])),
+            Some("clock.example.net=192.0.2.1,2001:db8::1".to_owned())
+        );
+        assert_eq!(located(&written("clock.example.net", &[])), None);
+        // A name written absolute is located as it is asked, relative.
+        assert_eq!(
+            located(&written("clock.example.net.", &["192.0.2.1"])),
+            Some("clock.example.net=192.0.2.1".to_owned())
+        );
+    }
+
+    /// Verifies: REQ-TIME-279. Technique: syntax. Oracle: relation.
+    /// The step's word of addresses reads back as the planner wrote it, and a word it never writes
+    /// is refused naming it.
+    #[test]
+    fn the_addresses_beside_the_names_read_back_and_nothing_else_is_taken() {
+        let read = read_located("a.example=192.0.2.1,2001:db8::1 b.example=192.0.2.2")
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        assert_eq!(
+            read,
+            [
+                (
+                    "a.example",
+                    vec![
+                        "192.0.2.1".parse().expect("an address"),
+                        "2001:db8::1".parse().expect("an address"),
+                    ]
+                ),
+                ("b.example", vec!["192.0.2.2".parse().expect("an address")]),
+            ]
+        );
+        assert_eq!(read_located("").map(|read| read.len()).ok(), Some(0));
+        for word in ["a.example", "a.example=", "a.example=192.0.2.300"] {
+            let said = read_located(word).expect_err(word).to_string();
+            assert!(said.contains(&format!("{word:?}")), "{said}");
+        }
+    }
 
     #[test]
     fn the_image_s_date_and_the_saved_time_s_place_are_refused_where_something_else_stands() {

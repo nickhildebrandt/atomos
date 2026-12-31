@@ -83,7 +83,7 @@ fn a_project_s_files_are_given_every_choice_its_refusal_proposes_once() {
             "{project_file}"
         );
         assert!(
-            project_file.contains("\ntime:\n  servers: ["),
+            project_file.contains("\ntime:\n  servers:"),
             "{project_file}"
         );
         assert!(

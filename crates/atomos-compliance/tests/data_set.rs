@@ -297,7 +297,7 @@ fn fixtures() -> Vec<atomos_config::schema::Config> {
     certified.ssh_hosts.certificate = Some("ssh-ed25519-cert-v01@openssh.com AAAA".to_owned());
     let uncertified = ssh();
     let mut published = on(
-        "domain: home.arpa\nnetworks:\n  - name: lan\n    range: 192.168.10.0/24\n    vlan: 10\ntime:\n  servers: [192.168.10.123]\ntelemetry:\n  to: https://telemetry.home.arpa\n",
+        "domain: home.arpa\nnetworks:\n  - name: lan\n    range: 192.168.10.0/24\n    vlan: 10\ntime:\n  servers:\n    - name: 192.168.10.123\ntelemetry:\n  to: https://telemetry.home.arpa\n",
         "networks:\n  - network: lan\n    role: provider\nvault:\n  unlock: passphrase\n",
     );
     // `updates` in a machine's file is refused where the project admits no

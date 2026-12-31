@@ -250,7 +250,15 @@ fn written(project: &mut Project, files: &mut [(usize, String, ImageFile)], fill
         Fill::Location(lookup) => chosen_location(project, lookup),
         Fill::TimeServers(servers) => {
             project.time = Some(nowhere(crate::schema::time::Time {
-                servers: servers.into_iter().map(nowhere).collect(),
+                servers: servers
+                    .into_iter()
+                    .map(|name| {
+                        nowhere(crate::schema::time::Server {
+                            name: nowhere(name),
+                            addresses: Vec::new(),
+                        })
+                    })
+                    .collect(),
             }));
         }
         Fill::Threats(feeds) => {

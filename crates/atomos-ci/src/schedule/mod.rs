@@ -23,6 +23,7 @@ use atomos_syscall_process::replacement::{Attributes, Existing, Name, exchanged,
 use atomos_syscall_process::temporary::TemporaryDirectory;
 use jiff::Timestamp;
 
+use crate::clock_hints::{self, Resolver};
 use crate::model::Stage;
 use crate::process::Program;
 use crate::snapshot::adopted::Given;
@@ -176,6 +177,15 @@ pub enum Work {
     /// own the job builds and starts with `cargo run`): the items said and
     /// published, and every source not read.
     Watch,
+    /// The addresses shipped beside the names of the time servers atomos
+    /// recommends held to what the machine's resolver answers for them now
+    /// ([`crate::clock_hints`]): each change said; the names resolved by
+    /// its [`Resolver`].
+    Hints(Resolver),
+    /// The same, and the table the findings make written in the checkout
+    /// the job runs in: [`CLOCK_HINTS_WRITTEN`], `run clock-hints --write`,
+    /// a person's run, which no timer runs.
+    HintsWritten(Resolver),
     /// Every absolute budget of the checkout the job runs in found judged
     /// in the last run of stage 3's `budgets` step, by the record the step
     /// keeps in the machine's history ([`crate::budgets::record`]): what
@@ -219,9 +229,15 @@ impl Job {
             // A stage's too: the run that installs what the stage builds
             // with and runs it under the pinned release, never the stage
             // alone, which would build with whatever rustup chooses.
-            Work::Refresh(_) | Work::Watch | Work::Judged | Work::Stage(_) | Work::Compared => {
+            Work::Refresh(_)
+            | Work::Watch
+            | Work::Hints(_)
+            | Work::Judged
+            | Work::Stage(_)
+            | Work::Compared => {
                 format!("cargo xtask schedule run {}", self.name)
             }
+            Work::HintsWritten(_) => format!("cargo xtask schedule run {} --write", self.name),
             Work::Lane(command) | Work::Step(command) => command.to_owned(),
         }
     }
@@ -380,6 +396,28 @@ pub const UPSTREAM_WATCH: Job = Job {
     place: Place::RouterVm,
 };
 
+/// The addresses shipped beside the names of the time servers atomos
+/// recommends, resolved again (decision 0207; the brief clockhints): a
+/// locator where names cannot be asked, written into every image's time
+/// service file, never resolved while an image is built.
+pub const CLOCK_HINTS: Job = Job {
+    name: "clock-hints",
+    title: "Clock hints",
+    does: "resolves the names of the time servers atomos recommends through the machine's resolver and holds their addresses, IPv4's before IPv6's, to the table shipped beside them (`crates/atomos-time-interface/data/hints.tsv`), naming each server whose addresses changed, the table lacks or holds beyond the list, and each name that gave no address, whose rows stay; failing where one is (`ci/jobs/atomos-clock-hints.{service,timer}`); `cargo xtask schedule run clock-hints --write` writes the table again in the checkout it runs in, a changed server's rows dated the day, for its diff to be read before it is committed",
+    work: Work::Hints(Resolver(clock_hints::resolved)),
+    schedule: Schedule::Every { hours: 24 },
+    needs: "the network to the world's DNS through the machine's resolver; a checkout of `develop` at `~/atomos-develop/atomos`, which the unit brings to the newest `develop` of `~/atomos.bundle` before each run, as the upstream watch's job does",
+    place: Place::RouterVm,
+};
+
+/// [`CLOCK_HINTS`] as a person runs it to write the table again
+/// (`cargo xtask schedule run clock-hints --write`): no job of the table,
+/// which no timer runs.
+pub const CLOCK_HINTS_WRITTEN: Job = Job {
+    work: Work::HintsWritten(Resolver(clock_hints::resolved)),
+    ..CLOCK_HINTS
+};
+
 /// A release built where stage 3 tested it (decision 0115).
 pub const RELEASE_BUILD: Job = Job {
     name: "release-build",
@@ -406,7 +444,7 @@ pub const RELEASE_SIGNATURE: Job = Job {
 };
 
 /// Every scheduled job, in the order the table says them.
-pub const JOBS: [Job; 12] = [
+pub const JOBS: [Job; 13] = [
     FUZZING,
     MUTATION,
     AFTER_LANDING,
@@ -417,6 +455,7 @@ pub const JOBS: [Job; 12] = [
     ADVISORY_SNAPSHOT,
     TOOLCHAIN_SNAPSHOT,
     UPSTREAM_WATCH,
+    CLOCK_HINTS,
     RELEASE_BUILD,
     RELEASE_SIGNATURE,
 ];
@@ -736,6 +775,10 @@ pub enum Failed {
         /// Its exit status, which the command's is.
         status: i32,
     },
+    /// The clock hints' job could not judge or write its table, or found
+    /// it wanting ([`crate::clock_hints`]).
+    #[error(transparent)]
+    Hints(clock_hints::Failed),
     /// Absolute budgets are not found judged in the last run of stage 3's
     /// `budgets` step.
     #[error(
@@ -895,6 +938,9 @@ pub fn read(arguments: &[String]) -> Result<Command, Misused> {
     {
         [] | ["list"] => Ok(Command::List),
         ["run", name] => job(name).map(|job| Command::Run(job, Given::Recorded)),
+        ["run", name, "--write"] if *name == CLOCK_HINTS.name => {
+            Ok(Command::Run(&CLOCK_HINTS_WRITTEN, Given::Recorded))
+        }
         ["run", name, checkout] if advisories(name) => path(checkout)
             .map(|checkout| Command::Run(&ADVISORY_SNAPSHOT, Given::Checkout(checkout)))
             .ok_or_else(|| Misused::NoCommand(arguments.join(" "))),
@@ -908,9 +954,13 @@ pub fn read(arguments: &[String]) -> Result<Command, Misused> {
         ["check", name] => match job(name)?.work {
             Work::Refresh(kind) => Ok(Command::Check(kind)),
             Work::Compared => Ok(Command::CheckGuard),
-            Work::Stage(_) | Work::Lane(_) | Work::Watch | Work::Judged | Work::Step(_) => {
-                Err(Misused::NoSnapshot((*name).to_owned()))
-            }
+            Work::Stage(_)
+            | Work::Lane(_)
+            | Work::Watch
+            | Work::Hints(_)
+            | Work::HintsWritten(_)
+            | Work::Judged
+            | Work::Step(_) => Err(Misused::NoSnapshot((*name).to_owned())),
         },
         ["check", name, checkout] if advisories(name) => path(checkout)
             .map(Command::CheckAdopted)
@@ -935,6 +985,10 @@ pub fn read(arguments: &[String]) -> Result<Command, Misused> {
 pub const USAGE: &str = "usage: cargo xtask schedule [list | run <job> | check <job> [<release>] | code | install | lay <into> <home> | read-item <directory> <upstream> <release>]\n\n\
     \x20 list           the CI's scheduled jobs, each defined once (docs/ci.md, \"Scheduled jobs\")\n\
     \x20 run <job>      the job, here and now\n\
+    \x20 run clock-hints --write\n\
+    \x20                the same, and the table of addresses its findings make written in the\n\
+    \x20                checkout, a changed server's rows dated the day, for its diff to be read\n\
+    \x20                before it is committed; exit 1 only where a name gave no address\n\
     \x20 run advisory-snapshot <checkout>\n\
     \x20                the same, the index entries of the crates the checkout's adopted code\n\
     \x20                follows recorded and kept, fetched with the Rust release it pins; a\n\
@@ -1062,7 +1116,12 @@ fn handed_on(failed: &Failed) -> ExitCode {
 }
 
 /// `job` run now, the advisories' refresh `given` what it is given.
-fn run(job: &Job, given: &Given, places: &Places, output: &Output) -> Result<(), Failed> {
+pub(crate) fn run(
+    job: &Job,
+    given: &Given,
+    places: &Places,
+    output: &Output,
+) -> Result<(), Failed> {
     match job.work {
         Work::Refresh(kind) => {
             // The verifier is the toolchain's alone, the copy beside the
@@ -1088,6 +1147,12 @@ fn run(job: &Job, given: &Given, places: &Places, output: &Output) -> Result<(),
             place: job.place.said(),
         }),
         Work::Watch => watched(Program::cargo(), Path::new("."), places.home.as_deref()),
+        Work::Hints(Resolver(mut resolve)) => {
+            clock_hints::hinted(Path::new("."), false, &mut resolve, output).map_err(Failed::Hints)
+        }
+        Work::HintsWritten(Resolver(mut resolve)) => {
+            clock_hints::hinted(Path::new("."), true, &mut resolve, output).map_err(Failed::Hints)
+        }
         Work::Judged => budgets_judged(
             crate::budgets::record::daily(Path::new("."), std::time::SystemTime::now()),
             output,

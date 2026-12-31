@@ -8,9 +8,26 @@
 //!
 //! ```yaml
 //! time:
-//!   servers: [ptbtime1.ptb.de, ptbtime4.ptb.de, sth1.nts.netnod.se, sth2.nts.netnod.se,
-//!             ntppool3.time.nl, ntppool4.time.nl]
+//!   servers:
+//!     - name: ptbtime1.ptb.de
+//!     - name: ptbtime4.ptb.de
+//!     - name: sth1.nts.netnod.se
+//!     - name: sth2.nts.netnod.se
+//!     - name: ntppool3.time.nl
+//!     - name: ntppool4.time.nl
+//!     - name: clock.example.net
+//!       addresses: [192.0.2.10]
 //! ```
+//!
+//! **A server stands beside its name.** Its `addresses` are where it is
+//! asked where its name gives none -- a router whose resolver asks the
+//! world over DNS over TLS cannot judge its upstream's certificate by a
+//! clock not set yet, and resolves no name until the clock is set. They
+//! are a locator, never a proof: the key exchange is made with the name as
+//! the name TLS asks for and its certificate must carry, so an address that
+//! answers for another name is no answer. For the servers atomos
+//! recommends, atomos ships their addresses itself
+//! (`atomos_time_interface::hints`), refreshed by the CI.
 //!
 //! What atomos recommends is [`crate::choices::TIME_SERVERS`]: two servers
 //! each of three operators (decision 0207) -- PTB's, which keeps Germany's
@@ -326,11 +343,26 @@ pub fn served_name(config: &super::Config, network: &super::networks::Network) -
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Time {
-    /// The servers to keep time from: names or IPv4 addresses, one at
-    /// least -- an empty list is refused (D1). A name may be written
-    /// absolute, with one final dot; it is read through [`Time::named`].
+    /// The servers to keep time from, one at least -- an empty list is
+    /// refused (D1).
     #[serde(default)]
-    pub servers: Vec<Spanned<String>>,
+    pub servers: Vec<Spanned<Server>>,
+}
+
+/// A server to keep time from: its name, and where it stands beside it.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Server {
+    /// Its name or IPv4 address, asked over NTS: the name its key
+    /// exchange's certificate must carry. A name may be written absolute,
+    /// with one final dot; it is read through [`Time::named`].
+    pub name: Spanned<String>,
+    /// Addresses it is asked at where its name gives none (the brief
+    /// clockhints, decision 0207): a locator, never a proof -- its key
+    /// exchange still proves `name`. Beside the addresses atomos ships
+    /// for the servers it recommends (`atomos_time_interface::hints`).
+    #[serde(default)]
+    pub addresses: Vec<Spanned<String>>,
 }
 
 impl Described for Time {
@@ -347,33 +379,98 @@ impl Described for Time {
             fields: &[Field::of(
                 servers,
                 "servers",
-                Kind::Choice,
-                Absence::Unwritten(
+                Kind::List,
+                Absence::Nothing(
                     "choice-not-written: where a machine of the project reaches the internet; \
                         PTB's, Netnod's and TimeNL's, two each over NTS, are recommended",
                 ),
-                "The servers to keep time from: names or IPv4 addresses, one at least -- an empty \
-                    list is refused (D1).",
-            )
-            .recommending(crate::choices::recommended_time_servers)],
+                "The servers to keep time from, each by its name, one at least -- an empty list \
+                    is refused (D1).",
+            )],
         }
     };
 }
 
 impl Time {
-    /// The servers named, each beside where it is written: as it is
-    /// asked, an IPv4 address as written and a name in its relative form
-    /// -- written relative or absolute, with one final dot (RFC 1034
-    /// section 3.1), as an NTS server names itself too (RFC 8915 section
-    /// 4.1.7) and [`atomos_dns::name::relative_host_name`] reads both --
-    /// so that every reader of the block takes one form of each.
+    /// The servers named, each by its `name` beside where it is written:
+    /// as it is asked, an IPv4 address as written and a name in its
+    /// relative form -- written relative or absolute, with one final dot
+    /// (RFC 1034 section 3.1), as an NTS server names itself too (RFC 8915
+    /// section 4.1.7) and [`atomos_dns::name::relative_host_name`] reads
+    /// both -- so that every reader of the block takes one form of each.
     pub fn named(&self) -> impl Iterator<Item = (&Spanned<String>, &str)> {
-        self.servers.iter().map(|server| {
-            let name = atomos_dns::name::relative_host_name(&server.value)
-                .unwrap_or(server.value.as_str());
-            (server, name)
-        })
+        self.servers
+            .iter()
+            .map(|server| (&server.value.name, server.value.asked()))
     }
+}
+
+impl Server {
+    /// Its name as it is asked: an IPv4 address as written, a name in its
+    /// relative form, however it is written ([`Time::named`]).
+    #[must_use]
+    pub fn asked(&self) -> &str {
+        atomos_dns::name::relative_host_name(&self.name.value).unwrap_or(self.name.value.as_str())
+    }
+}
+
+impl Described for Server {
+    const BLOCK: &'static Block = {
+        let (name, addresses) = match None::<&Self> {
+            Some(Self { name, addresses }) => (Some(name), Some(addresses)),
+            None => (None, None),
+        };
+        &Block {
+            name: "Server",
+            help: "A server to keep time from: its name, and where it stands beside it.",
+            closed: true,
+            fields: &[
+                Field::of(
+                    name,
+                    "name",
+                    Kind::Identity,
+                    Absence::Refused(
+                        "the server's name or IPv4 address, which its key exchange proves over \
+                            NTS",
+                    ),
+                    "Its name or IPv4 address, asked over NTS: the name its key exchange's \
+                        certificate must carry.",
+                ),
+                Field::of(
+                    addresses,
+                    "addresses",
+                    Kind::Fact,
+                    Absence::Nothing(
+                        "none but those atomos ships beside the servers it recommends: the name \
+                            alone says where the server stands",
+                    ),
+                    "Addresses the server is asked at where its name gives none: a locator, never \
+                        a proof, as its key exchange still proves its name.",
+                ),
+            ],
+        }
+    };
+}
+
+/// What to write where a server is written as a text where its entry
+/// goes -- `servers: [ptbtime1.ptb.de]`, the list of names it was until the
+/// servers took their addresses beside them (the brief clockhints): no old
+/// spelling is kept before 1.0 (decision 0082), and the reader's refusal at
+/// its line says the new one. None for any other refusal.
+pub(crate) fn mend(error: &atomos_yaml::Error) -> Option<String> {
+    let atomos_yaml::Kind::Mismatch {
+        expected: atomos_yaml::Expected::Mapping,
+        found: atomos_yaml::Found::Shaped(atomos_yaml::Shape::Text | atomos_yaml::Shape::Quoted),
+    } = error.kind()
+    else {
+        return None;
+    };
+    (error.field() == "time.servers").then(|| {
+        "a server is an entry: write `- name: <the server's name>` under `servers`, one entry \
+         a server, its `addresses` beside the name where it has any (decision 0082: no old \
+         spelling is kept before 1.0)"
+            .to_owned()
+    })
 }
 
 /// Check the block on its own terms.
@@ -383,14 +480,19 @@ impl Time {
 /// The first [`Error::Invalid`] found.
 pub(crate) fn validate(path: &str, block: &Spanned<Time>) -> Result<(), Error> {
     let time = &block.value;
-    let refuse = |location, found: String, problem: &str, remedy: &str| {
+    let refuse = |location, field: &str, found: String, problem: &str, remedy: &str| {
+        let expected = if field.ends_with("addresses") {
+            "the addresses the server answers NTS's key exchange at, such as 192.0.2.10 or \
+             2001:db8::10"
+        } else {
+            "the names or IPv4 addresses of time servers, such as clock.example.net"
+        };
         Err(crate::error::Invalid {
             path: path.to_owned(),
             location,
-            field: "time.servers".to_owned(),
+            field: field.to_owned(),
             problem: problem.to_owned(),
-            expected: "the names or IPv4 addresses of time servers, such as clock.example.net"
-                .to_owned(),
+            expected: expected.to_owned(),
             found,
             remedy: remedy.to_owned(),
         }
@@ -401,6 +503,7 @@ pub(crate) fn validate(path: &str, block: &Spanned<Time>) -> Result<(), Error> {
         // block it is in.
         return refuse(
             at(block),
+            "time.servers",
             "an empty list".to_owned(),
             "no server to keep time from",
             "name at least one: where the machines keep time from is the project's choice, \
@@ -408,13 +511,14 @@ pub(crate) fn validate(path: &str, block: &Spanned<Time>) -> Result<(), Error> {
         );
     }
     let named: Vec<(&Spanned<String>, &str)> = time.named().collect();
-    for (index, (server, name)) in named.iter().copied().enumerate() {
-        let written = server.value.as_str();
-        if atomos_dns::name::relative_host_name(written).is_none()
-            && super::networks::parse_octets(written).is_none()
-        {
+    for (index, (server, (written, name))) in
+        time.servers.iter().zip(named.iter().copied()).enumerate()
+    {
+        let named_by_address = super::networks::parse_octets(&written.value).is_some();
+        if atomos_dns::name::relative_host_name(&written.value).is_none() && !named_by_address {
             return refuse(
-                at(server),
+                at(written),
+                "time.servers.name",
                 format!("{name:?}"),
                 "not a name or an IPv4 address a server could have",
                 "a name of letters, digits, hyphens and dots, or four numbers: a port is not \
@@ -426,10 +530,69 @@ pub(crate) fn validate(path: &str, block: &Spanned<Time>) -> Result<(), Error> {
             .any(|(_, earlier)| earlier.eq_ignore_ascii_case(name))
         {
             return refuse(
-                at(server),
+                at(written),
+                "time.servers.name",
                 format!("{name:?}, twice"),
                 "the same server named twice",
                 "name each once: a server counted twice outvotes the others with one answer",
+            );
+        }
+        validate_addresses(&server.value, named_by_address, &refuse)?;
+    }
+    Ok(())
+}
+
+/// Check `server`'s `addresses`, `named_by_address` where its name is an
+/// address itself, refusing through `refuse`.
+fn validate_addresses(
+    server: &Server,
+    named_by_address: bool,
+    refuse: &impl Fn(crate::error::Location, &str, String, &str, &str) -> Result<(), Error>,
+) -> Result<(), Error> {
+    const FIELD: &str = "time.servers.addresses";
+    if let (true, Some(first)) = (named_by_address, server.addresses.first()) {
+        return refuse(
+            at(first),
+            FIELD,
+            format!("{:?} beside an address", first.value),
+            "addresses beside a server named by its address",
+            "take `addresses` out: a server named by its address is asked there, and an address \
+             beside it locates nothing more",
+        );
+    }
+    for (index, address) in server.addresses.iter().enumerate() {
+        let written = address.value.as_str();
+        let Ok(parsed) = written.parse::<std::net::IpAddr>() else {
+            return refuse(
+                at(address),
+                FIELD,
+                format!("{written:?}"),
+                "not an IP address",
+                "an IPv4 address of four numbers or an IPv6 address, without a port, a prefix \
+                 length or a zone: the key exchange is asked on NTS's own port",
+            );
+        };
+        if !atomos_time_interface::hints::locator(parsed) {
+            return refuse(
+                at(address),
+                FIELD,
+                format!("{written:?}"),
+                "an address no server can stand at",
+                "an address a host's interface may have, reached without a zone: never this \
+                 network, the loopback, a multicast group, reserved space, a broadcast or an \
+                 IPv6 link-local address",
+            );
+        }
+        if server.addresses[..index]
+            .iter()
+            .any(|earlier| earlier.value.parse::<std::net::IpAddr>().ok() == Some(parsed))
+        {
+            return refuse(
+                at(address),
+                FIELD,
+                format!("{written:?}, twice"),
+                "the same address written twice",
+                "write each address once",
             );
         }
     }
@@ -444,22 +607,28 @@ mod tests {
         for (source, said) in [
             ("time:\n  servers: []\n", "no server to keep time from"),
             (
-                "time:\n  servers: [clock.example.net:4460]\n",
+                "time:\n  servers:\n    - name: clock.example.net:4460\n",
                 "a port is not written",
             ),
             (
-                "time:\n  servers: [-clock.example.net]\n",
+                "time:\n  servers:\n    - name: -clock.example.net\n",
                 "not a name or an IPv4 address",
             ),
             (
-                "time:\n  servers: [clock.example.net, Clock.Example.Net]\n",
+                "time:\n  servers:\n    - name: clock.example.net\n    - name: Clock.Example.Net\n",
                 "the same server named twice",
             ),
             // Plain NTP is no longer a choice (Q-243).
             (
-                "time:\n  servers: [clock.example.net]\n  nts: false\n",
+                "time:\n  servers:\n    - name: clock.example.net\n  nts: false\n",
                 "unknown field",
             ),
+            (
+                "time:\n  servers:\n    - name: clock.example.net\n      port: 123\n",
+                "unknown field",
+            ),
+            // A server's entry names it.
+            ("time:\n  servers:\n    - addresses: [192.0.2.10]\n", "name"),
         ] {
             let error = refused(source);
             assert!(
@@ -469,7 +638,7 @@ mod tests {
             );
         }
         // Where it is wrong, not where the block begins.
-        let error = refused("time:\n  servers:\n    - a.example\n    - a.example\n");
+        let error = refused("time:\n  servers:\n    - name: a.example\n    - name: a.example\n");
         assert!(
             error.to_string().contains(":4:"),
             "{}",
@@ -493,7 +662,7 @@ mod tests {
             ("10.0.0.123", Some("10.0.0.123")),
             ("clock_1.example.net.", None),
         ] {
-            let source = format!("time:\n  servers: ['{written}']\n");
+            let source = format!("time:\n  servers:\n    - name: '{written}'\n");
             match crate::recommended::on(&source, "") {
                 Ok(config) => {
                     let time = &config.time.expect("written").value;
@@ -511,7 +680,7 @@ mod tests {
             }
         }
         let error = crate::recommended::on(
-            "time:\n  servers: [clock.example.net, clock.example.net.]\n",
+            "time:\n  servers:\n    - name: clock.example.net\n    - name: clock.example.net.\n",
             "",
         )
         .expect_err("twice");
@@ -522,13 +691,121 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-TIME-278. Technique: partition, boundary. Oracle: specification.
+    /// An address beside a server's name is an IP address a server can stand at, written once, and
+    /// only beside a name -- each refusal at the address's own line.
+    #[test]
+    fn an_address_beside_a_server_is_one_it_can_stand_at_refused_at_its_line() {
+        let refused = |addresses: &str| {
+            let source = format!(
+                "time:\n  servers:\n    - name: clock.example.net\n      addresses:\n        \
+                 - 192.0.2.10\n        - {addresses}\n"
+            );
+            let error = crate::recommended::on(&source, "").expect_err("refused");
+            let said = error.to_string();
+            assert!(said.contains(":6:"), "{addresses}: {said}");
+            assert_eq!(error.field(), "time.servers.addresses", "{addresses}");
+            said
+        };
+        for (address, said) in [
+            ("clock.example.net", "not an IP address"),
+            ("192.0.2.10:4460", "not an IP address"),
+            ("192.0.2.0/24", "not an IP address"),
+            ("'fe80::1%eth0'", "not an IP address"),
+            ("0.0.0.0", "an address no server can stand at"),
+            ("127.0.0.1", "an address no server can stand at"),
+            ("224.0.0.1", "an address no server can stand at"),
+            ("255.255.255.255", "an address no server can stand at"),
+            ("'::1'", "an address no server can stand at"),
+            ("'fe80::1'", "an address no server can stand at"),
+            ("192.0.2.10", "the same address written twice"),
+        ] {
+            let found = refused(address);
+            assert!(found.contains(said), "{address}: {found}");
+        }
+        // Beside a server named by its address, no address locates more.
+        let error = crate::recommended::on(
+            "time:\n  servers:\n    - name: 10.0.0.123\n      addresses: [10.0.0.124]\n",
+            "",
+        )
+        .expect_err("refused");
+        assert!(
+            error
+                .to_string()
+                .contains("addresses beside a server named by its address"),
+            "{}",
+            atomos_error::said(&error)
+        );
+    }
+
+    /// Verifies: REQ-TIME-281. Technique: partition. Oracle: specification.
+    /// A server written as a name where its entry goes -- the list of names it was -- is refused at
+    /// its line, the help saying the entry to write and the decision that keeps no old spelling.
+    #[test]
+    fn a_server_written_as_a_name_is_refused_with_the_entry_to_write() {
+        let error = crate::recommended::on("time:\n  servers: [ptbtime1.ptb.de]\n", "")
+            .expect_err("refused");
+        let said: Vec<String> = error
+            .diagnostics()
+            .into_iter()
+            .filter_map(|diagnostic| diagnostic.help)
+            .collect();
+        assert!(
+            said.iter()
+                .any(|help| help.contains("- name: <the server's name>")
+                    && help.contains("decision 0082")),
+            "{said:?}: {}",
+            atomos_error::said(&error)
+        );
+        assert!(
+            error.to_string().contains(":2:"),
+            "{}",
+            atomos_error::said(&error)
+        );
+        // Anywhere else a text where a table goes says the reader's words alone.
+        let other = crate::recommended::on("location: google\n", "").expect_err("refused");
+        assert!(
+            other
+                .diagnostics()
+                .iter()
+                .filter_map(|diagnostic| diagnostic.help.as_deref())
+                .all(|help| !help.contains("decision 0082")),
+            "{}",
+            atomos_error::said(&other)
+        );
+    }
+
     #[test]
     fn names_and_addresses_are_servers() {
-        let config =
-            crate::recommended::on("time:\n  servers: [clock.example.net, 10.0.0.123]\n", "")
-                .expect("parses");
+        let config = crate::recommended::on(
+            "time:\n  servers:\n    - name: clock.example.net\n      addresses: [192.0.2.10, \
+             '2001:db8::10']\n    - name: 10.0.0.123\n",
+            "",
+        )
+        .expect("parses");
         let time = &config.time.expect("written").value;
-        assert_eq!(time.servers.len(), 2);
+        let servers: Vec<(&str, Vec<&str>)> = time
+            .servers
+            .iter()
+            .map(|server| {
+                (
+                    server.value.name.value.as_str(),
+                    server
+                        .value
+                        .addresses
+                        .iter()
+                        .map(|address| address.value.as_str())
+                        .collect(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            servers,
+            [
+                ("clock.example.net", vec!["192.0.2.10", "2001:db8::10"]),
+                ("10.0.0.123", vec![]),
+            ]
+        );
     }
 
     #[test]
