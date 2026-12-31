@@ -187,6 +187,10 @@ fn retention_unit() -> String {
 /// desktop module lays on every machine with a desktop session.
 pub const REALTIME_UNIT: &str = "atomos-realtime.service";
 
+/// The authority's unit (decision 0297 point 4), which the authority module
+/// lays on every machine.
+pub const AUTHORITY_UNIT: &str = super::authority::AUTHORITY_UNIT;
+
 /// The unit that finds what a desktop machine draws with before each start
 /// of its person's session (the coordinator's ruling of 2026-12-24), which
 /// the desktop module lays wherever a desktop opens a session: ready once
@@ -1225,6 +1229,7 @@ pub const UNPROFILED: &[Debt] = &[
     unprofiled(crate::schema::time::WAITER_UNIT),
     unprofiled("atomos-time-retain-journal.service"),
     unprofiled(REALTIME_UNIT),
+    unprofiled(AUTHORITY_UNIT),
     unprofiled(SCAND_UNIT),
     unprofiled(DRAWING_UNIT),
     unprofiled(SESSION_MANAGER_UNIT),
@@ -1579,7 +1584,9 @@ fn confinement_of(units: Vec<String>) -> Vec<Expectation> {
         // and ends is not running after, and what it did is its own claims'
         // (`dns:threats/`, `ingress:`); the grant of realtime scheduling is
         // started by the bus for its name's first call, whenever that comes,
-        // and serves the calls its own tests make; the time service's
+        // and serves the calls its own tests make, and so is the authority,
+        // whose claim asks it over the bus (`authority:answers`); the time
+        // service's
         // steerer starts once a boot, by its socket, which a stop would end
         // for the boot -- whether it runs is `time:steerer_alone`'s; the
         // login screen and its compositor are laid, and started only by
@@ -1587,6 +1594,7 @@ fn confinement_of(units: Vec<String>) -> Vec<Expectation> {
         if unit == super::health::UNIT
             || unit == BLUETOOTH
             || unit == REALTIME_UNIT
+            || unit == AUTHORITY_UNIT
             || once(unit)
             || unit == crate::schema::time::STEERER_UNIT
             || unit == GREETER_SESSION_UNIT
@@ -1816,6 +1824,8 @@ fn confined(config: &Config) -> Vec<String> {
 /// [`confined`]'s daemons but the loaders of their profiles.
 fn confined_daemons(config: &Config) -> Vec<String> {
     let mut daemons = timekeeping(config);
+    // atomos's own polkit, on every machine (decision 0297 point 4).
+    daemons.push(AUTHORITY_UNIT.to_owned());
     daemons.push(super::health::UNIT.to_owned());
     // The power service, on every machine as the sleep module lays it
     // (Q-631, roadmap M12.104).

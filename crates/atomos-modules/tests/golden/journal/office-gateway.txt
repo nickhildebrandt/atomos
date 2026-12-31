@@ -184,6 +184,22 @@ As it starts, the Archive Manager removes the partial files and the folders of o
 
 What to do: See that the person's cache folder can be written. A folder or a partial file left may be removed by hand while no Archive Manager runs.
 
+-- b69fe30106a8f1dc4de6b5d4bbd1b00f
+Subject: The authority stopped as the system bus ended
+Defined-By: atomos
+
+The system bus closed atomos's authority's connection, as it does when the machine stops, and the authority stopped with it. Until the bus starts it again for the next check, logind, systemd and every other mechanism that asks polkit's name are answered that nobody serves it, and they grant nothing that needs a check.
+
+What to do: Nothing while the machine stops. Otherwise the bus's own entries say why it ended.
+
+-- 927574902c089e2008309890914608f9
+Subject: The authority could not serve and stopped
+Defined-By: atomos
+
+atomos's authority stopped for the reason the entry gives: its table of the image's actions or the machine's accounts could not be read, the system bus could not be reached, or its connection failed while it served. Nobody answers polkit's name meanwhile, so logind, systemd and every mechanism grant nothing that needs a check.
+
+What to do: Where the table cannot be read, the image is not as its build laid it: build it again. Otherwise the reason names what failed; systemd starts the authority again at the next check.
+
 -- d001a67102d74e6785132a8045a477d4
 Subject: The bus's launcher or broker was started wrongly
 Defined-By: atomos

@@ -241,6 +241,13 @@ pub const REALTIME: Own = Own {
     module: "desktop",
 };
 
+/// atomos's own polkit, the authority, on every machine (decision 0297
+/// point 4; roadmap M4.125).
+pub const AUTHORITY: Own = Own {
+    name: "atomos-authority",
+    module: "authority",
+};
+
 /// The signer, which uses a key the machine's TPM holds, in the TPM's group
 /// (roadmap M4.69): `atomos_signer::USER`.
 pub const SIGNER: Own = Own {
@@ -320,6 +327,7 @@ pub const ATOMOS: &[Own] = &[
     SCANNER,
     SIGNER,
     NETWORK_MANAGER,
+    AUTHORITY,
 ];
 
 /// The accounts of [`ATOMOS`] that always have the number their name leads

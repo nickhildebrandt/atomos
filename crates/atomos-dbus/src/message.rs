@@ -793,6 +793,22 @@ impl Message {
         self.unix_fds
     }
 
+    /// How many bytes its body is on the wire: a message read, the bytes
+    /// it came with; one made here, as it is written. What a service that
+    /// keeps calls waiting bounds them by.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Body`] where a body made here breaks the wire's rules.
+    pub fn body_length(&self) -> Result<usize, Error> {
+        match &self.body {
+            Body::Read { bytes, .. } => Ok(bytes.len()),
+            Body::Values(values) => marshalling::encode(values, self.endianness, self.unix_fds)
+                .map(|bytes| bytes.len())
+                .map_err(Error::Body),
+        }
+    }
+
     /// The descriptors it carries, borrowed.
     #[must_use]
     pub fn fds(&self) -> &[OwnedFd] {
@@ -1363,6 +1379,21 @@ mod tests {
                 proptest::prop_assert_eq!(read.body().map(<[Value]>::to_vec), Ok(values.clone()));
             }
         }
+    }
+
+    #[test]
+    fn a_body_s_length_is_the_one_its_header_says_made_or_read() {
+        let made = Message::method_call("/a", "Get")
+            .and_then(|call| call.with_body(vec!["text".into(), Value::Uint64(7)]))
+            .expect("a call")
+            .with_endianness(Endianness::Little);
+        let written = made.encode(SERIAL).expect("written");
+        let said = u32::from_le_bytes(written[4..8].try_into().expect("four bytes"));
+        let said = usize::try_from(said).expect("small");
+        assert_eq!(made.body_length().expect("measured"), said);
+        assert_eq!(round_trip(&made).body_length().expect("measured"), said);
+        let empty = Message::method_call("/a", "Get").expect("a call");
+        assert_eq!(empty.body_length().expect("measured"), 0);
     }
 
     #[test]
