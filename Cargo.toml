@@ -244,6 +244,7 @@ members = [
     "crates/atomos-frametrace",
     "crates/atomos-synthetic",
     "crates/atomos-matching",
+    "crates/atomos-find",
     "crates/atomos-terminal-text",
     "crates/atomos-terminal-input",
     "crates/atomos-search",
@@ -828,6 +829,7 @@ atomos-login-client = { path = "crates/atomos-login-client", version = "0.1.0" }
 atomos-password-policy = { path = "crates/atomos-password-policy", version = "0.1.0" }
 atomos-pdf-lab = { path = "crates/atomos-pdf-lab", version = "0.1.0" }
 atomos-matching = { path = "crates/atomos-matching", version = "0.1.0" }
+atomos-patterns = { path = "crates/atomos-patterns", version = "0.1.0" }
 atomos-search = { path = "crates/atomos-search", version = "0.1.0" }
 atomos-terminal-text = { path = "crates/atomos-terminal-text", version = "0.1.0" }
 atomos-search-feed-interface = { path = "crates/atomos-search-feed-interface", version = "0.1.0" }
@@ -1158,6 +1160,18 @@ opt-level = 3
 # processor time on a loaded build machine against the budget's 10.9
 # (2026-12-28).
 [profile.dev.package.atomos-intrusion-detection]
+opt-level = 3
+
+# The one search over chunked text, held by its budget to the first match
+# over a million lines within 50 ms of processor time (decision 0453,
+# atomos-find's test budgets): measured as a release builds it, its loop
+# over each chunk's bytes optimised as the lazy DFA's own is, and memchr,
+# which reads to the next place its literal's rarest character stands --
+# unoptimised its vectorised scans ran at a sixth of their speed.
+[profile.dev.package.atomos-find]
+opt-level = 3
+
+[profile.dev.package.memchr]
 opt-level = 3
 
 [profile.dev.package.atomos-budget]

@@ -2587,7 +2587,7 @@ can test.
 | `atomos-watch` | The upstream watch, run as `cargo xtask schedule run upstream-watch`: every upstream the code of a checkout follows or is generated from, and every crate its locks pin, read for newer releases, each kept as a dated work item due by the intake's rule, an upstream's archive read in memory by atomos's own tar reader; started by the build program as a program of its own, so that the build program links no C library but OpenSSL; never shipped |
 | `atomos-secret-patterns` | What reads as a secret: whether a text holds a private key, the one judgement of it both sides ask; the words that name a secret in a field's name, by which no derived Debug prints one (CONTRIBUTING §5d rule 48); and, behind its feature, the secrets scan of one file (decision 0059) and the one redaction of evidence, each finding withheld |
 | `atomos-example-operation` | How each example project that builds only with an administrator is operated to its first build: the writes its administrator makes, each keyed by the refusal of atomos's it answers, and the vault entries made -- one data, and the one loop that answers atomos's refusals by it, which the bench operates its copies by and the effect stage's test founds them by -- and the settings files its operator binds each machine by to test it |
-| `atomos-patterns` | The one matcher of inspection and validation (roadmap M5.254): a set of thousands of literals found in one pass, and regular expressions read from their dialects into one program and run in bounded time, by a lazy automaton that gives up into a Pike machine whose every step the caller grants, resumable across a stream's segments |
+| `atomos-patterns` | The one matcher of inspection and validation (roadmap M5.254): a set of thousands of literals found in one pass, and regular expressions read from their dialects into one program and run in bounded time, by a lazy automaton that gives up into a Pike machine whose every step the caller grants, resumable across a stream's segments; and a query typed into a find bar, read the same way and run over a person's own text in memory alone by regex-automata's lazy DFA |
 | `atomos-conformance` | The repository's rules as pure functions over the tree a commit holds, each read from the syntax tree of its files -- Rust by syn, Markdown by its CommonMark parser, a settings schema by the one XML reader -- each with the breakers that show it can fail |
 | `atomos-manual-build` | The atomos Manual built and checked, the atomos Desktop gathered as a release lays it, the website built with the manual, the Debian packages the oracles ask pinned and laid out, the Wayland protocols' code generated, checked and updated, the PDF engine's corpus surveyed and fetched, the Grundschutz++ catalogue pinned and checked, the sysroot pinned and laid from the build facility's results, and a release of Rust's verified by its signed manifest for the CI's toolchain snapshot: the workspace's tasks that link the product, started by `cargo xtask` as a program of their own; never shipped |
 | `atomos-openssl` | OpenSSL's binding, libssl and libcrypto of OpenSSL 3.5 (the LTS series): rust-openssl adopted, trimmed to what atomos calls and to OpenSSL 3.5, its bindings generated once from OpenSSL's headers -- the one crate whose `unsafe` touches OpenSSL, which `atomos-cryptography` alone depends on (decision 0261) |
@@ -2730,6 +2730,7 @@ can test.
 | `atomos-encoding` | The one catalogue of encodings (decision 0296, roadmap M22.213): formats, what each container accepts, the encoders of each codec in order with the graphics card first, the five quality steps measured at equal perceived quality, the machine's ability read at run time, and the sentence that explains each choice's effect on quality, size and load -- without GTK or GStreamer, which the Camera records by and Files converts by |
 | `atomos-camera` | The Camera of the atomos Desktop: GNOME Camera ported to Rust on GTK 4, libadwaita and GStreamer, reaching the camera through the Camera portal and PipeWire |
 | `atomos-matching` | How every list, filter and search of the atomos Desktop matches what a person types and orders names: one folding of case, accents and compatibility forms, the words of a text, one score for a fuzzy or a contained match, the same for every source, the ranking from what a person used and chose before, and one order of names |
+| `atomos-find` | Find in a text held in chunks, the one search the Console's history and the Text Editor's documents are searched by (decision 0453): a literal or a regular expression with its case, read by atomos-patterns and walked over the caller's chunks without a copy by its fast runner of a person's own text, a match across a chunk's border found, the next and the one before, every new query cancelling the last, the count capped at 1000 |
 | `atomos-search` | The atomos Desktop's central search: every name of a person's home and the datasets beneath it held in memory, kept current by the fanotify feed atomos-search-feed relays, and searched by the one match of atomos-matching as the desktop shell's search provider |
 | `atomos-search-feed` | The central search's one privileged step: a fanotify group marking a person's home dataset and its child datasets, granted over Varlink where the home is a home dataset atomos made and the person's, its events relayed after every capability is given up |
 | `atomos-search-feed-interface` | What the central search's feed service and the person's search speak (decision 0205): de.ts13.atomos.SearchFeed's description, its refusals and its frames written and read, and the client that asks for the feed and reads it |
@@ -4901,6 +4902,16 @@ inherited from the workspace, each by the crate it is:
   what a record means, so that every log of a program's state -- the
   browser's history, the operations journal -- is torn, read and cut one
   way.
+- `atomos-find` depends on `atomos-patterns` alone of this project, and
+  on memchr and thiserror ([decision
+  0453](docs/decisions/0453-find-in-a-text-held-in-chunks-by-regex-automata-s-lazy-dfa.md),
+  the coordinator's ruling of 2026-12-31): a search over chunks the
+  caller holds and walks through one cursor trait, its offsets the
+  caller's, its query read by `atomos-patterns`' one reading and walked
+  by its fast runner of a person's own text, regex-automata's lazy DFA,
+  which find never links itself (a test of its manifest holds it), and
+  nothing of a ring, a rope, a screen or a highlight, so that the Console
+  and the Text Editor find one way and each holds its text as it must.
 - `atomos-debian` depends on nothing of this project, and of the libraries
   on `thiserror` alone. It is Debian's own formats, read once ([decision
   0273](docs/decisions/0273-debian-s-formats-read-once.md)): a control
@@ -5529,11 +5540,14 @@ inherited from the workspace, each by the crate it is:
   a machine atomos builds.
 - `atomos-patterns` depends on regex-automata and regex-syntax, the regex
   stack beneath `regex` -- whose high-level representation is the one
-  program form every dialect reader writes, and whose Thompson automaton
-  its own runners run (roadmap M5.254) -- and on thiserror for its errors,
-  nothing else: a leaf, so that the intrusion detection engine, the
-  reverse proxy's inspection and the schemas' patterns match with one
-  matcher and none of them reaches another through it.
+  program form every dialect reader writes, whose Thompson automaton its
+  own runners run (roadmap M5.254), and whose hybrid lazy DFA is its fast
+  runner of a person's own text in memory alone, never a stream's nor a
+  foreign pattern's (decision 0425 as amended 2026-12-31) -- and on
+  thiserror for its errors, nothing else: a leaf, so that the intrusion
+  detection engine, the reverse proxy's inspection, the schemas' patterns
+  and find match with one matcher and none of them reaches another
+  through it.
 - `atomos-manual-build` depends on `atomos-cli`, whose grammar the manual's command
   reference is written from (decision 0071), on `atomos-output`, on
   `atomos-error`, whose one line it says its last word in (§5d rule 39),

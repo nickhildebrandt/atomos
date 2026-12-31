@@ -8,7 +8,10 @@ lazy automaton atomos's own in place of regex-automata's hybrid one, which
 the brief named, ruled by the coordinator 2026-12-28 on two conditions:
 that it is measured against the hybrid on the same rules and traffic, in
 time and in memory a flow, and that the differential test over the corpus
-proves its answers equal to the hybrid's · **Paragraphs:** §4, §5
+proves its answers equal to the hybrid's; amended 2026-12-31 by the
+coordinator's ruling on find (a query dialect, and the hybrid a second
+runner for a person's own text in memory alone, by measurement 0587) ·
+**Paragraphs:** §4, §5
 
 ## Context
 
@@ -137,3 +140,59 @@ that copy with it, so that the workspace never holds two.
   hundred lines of our own.
 - **A backtracking engine for every pattern**: unbounded time on hostile
   input; backtracking stays with the patterns that need it (05-idsbacktrack).
+
+## Amended 2026-12-31: find's query, and a second runner for a person's own text
+
+The coordinator's ruling of 2026-12-31 puts `atomos-find`
+([decision 0453](0453-find-in-a-text-held-in-chunks-by-regex-automata-s-lazy-dfa.md))
+on this crate: one reading of a pattern, one set of dialects and errors.
+Which runner find walks a person's text with was left to a measurement:
+if the stepped runner answered within one frame's time for what is on
+the screen and no slower than today's search for the rest, find would
+take it and the hybrid would go; if not, the hybrid would become a
+second module here, for a person's own text in memory alone.
+
+1. **A dialect of a person's query, `query`**: what a person types into a
+   find bar, each character for itself or regex-syntax's grammar, with
+   its case -- sensitive, insensitive by Unicode's simple folding, or
+   smart, folded until a capital letter is written, decided over the
+   syntax tree so that a class's name such as `\S` is no capital --, read
+   into the one program form as `pcre` reads Suricata's and CRS's. Its
+   refusals are the dialect's errors (nothing typed, a malformed query
+   with its place, a word boundary of Unicode's words, an automaton too
+   large); a literal also gives each character's forms of its case,
+   which a search may wait for.
+2. **The measurement** ([0587](../measurements/0587-the-stepped-runner-against-the-fast-one-on-what-people-search.md)),
+   on atomos-build19 in a release build, the least of nine runs each: on
+   a screen's 200 lines either runner answered in under 0.03 ms, within a
+   frame; read whole, the stepped runner took 7.99 to 8.05 ms over a
+   history of 100,000 lines (4.99 MB) and 16.76 to 16.77 ms over a text
+   of 10 MB, where find took 1.80 and 2.05 ms (history) and 4.02 and
+   4.14 ms (text) for a word with and without case -- waiting for its
+   rarest character by memchr, 3.9 to 4.5 times faster -- and 7.72 and
+   16.21 ms for a pattern of alternatives, read byte by byte by the
+   hybrid, 1.035 times faster. Runner against runner the stepped one took
+   1.034 to 1.041 times the hybrid's time, and in two earlier runs on two
+   machines 1.034 to 1.069 times. It is slower than today's search for
+   the rest: the ruling's second branch.
+3. **A second runner, `held`: regex-automata's hybrid lazy DFAs of a
+   person's own query**, forward (leftmost-first) and reverse (every
+   match), stepped a byte at a time by its caller, each cache bounded
+   (2 MiB, the automaton 10 MiB, `regex`'s own defaults) and never given
+   up unless asked. It is built from a `query` alone -- never from a
+   foreign pattern, a rule's, a request's or a schema's -- and runs over a
+   text a person holds in memory, never over a stream: it resumes across
+   no segments and its steps are no caller's to grant, which inspection
+   and validation need and the stepped runners alone give. So the
+   alternative this record declined, the hybrid as the runner, stays
+   declined for what it was weighed for; for a person's own text it is
+   the faster, by the figures above.
+4. **find links this crate and not regex-automata**: its reading, its
+   refusals and its runner are this crate's, a test of its manifest holds
+   that it names neither regex-automata nor regex-syntax among what it
+   links. The dependencies row of regex-automata names both uses -- the
+   Thompson NFA of the stepped runners and the hybrid of `held` -- and
+   that of regex-syntax the query's grammar beside the program form; the
+   crate takes regex-automata's `hybrid` and `perf-inline` features and
+   regex-syntax's `unicode` with them. Both stay in the lock beneath
+   `regex` as before.
