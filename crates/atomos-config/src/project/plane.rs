@@ -23,7 +23,18 @@
 //!
 //! **A managed project has exactly one plane, written** (Q-511: "chosen
 //! explicitly in the YAML"; Q-394: never placed by atomos): the project's
-//! `plane`, the one field naming the machine it runs on. Where it is not written,
+//! `plane`, the one field naming the machine it runs on -- a single machine,
+//! or one member of a router pair by its own name (`<pair>-a`, `<pair>-b`;
+//! the coordinator's ruling of 2026-12-29 on Q-622, which lets a router host
+//! it): the pair's one file is read as its two members before anything is
+//! derived ([`super::Member`]), so the member `plane` names is the plane's
+//! machine and its partner a consumer of it, as any other machine is, and
+//! no part of the plane is the partner's. Lost, that member is not
+//! replaced by its partner: the partner serves the pair's networks on by
+//! VRRP, its own function never depending on the plane (Q-622, F11), and
+//! the plane is down until its member is back or the plane's signed move
+//! takes it elsewhere (Q-511; roadmap M9.58), never by itself
+//! (D-20261226-1644, D-20261227-2253). Where it is not written,
 //! [`crate::choices`] refuses the files with the triggers and the machine
 //! best suited ([`super::placement::best`]); where it is, the project is managed by it -- there
 //! is no plane of an image project to write. A second plane cannot be
@@ -39,23 +50,27 @@
 //!
 //! **Where it runs best** is the one placement model's
 //! ([`super::placement::best`], which places the project's builds and tests
-//! too), from facts the configuration has, in this order: a machine the internet does not
-//! reach and that serves no network to others -- a plane on the perimeter
-//! is where an attack arrives first (Q-345's precedent, read without kinds
-//! of machine, D-20261223-0828); one with no desktop session, as the people
-//! working at it are no place for the project's management (Q-622); one
+//! too), among the machines that may run it -- the single machines and the
+//! pairs' members --, from facts the configuration has, in this order: one
+//! with no desktop session, as the people working at it are no place for
+//! the project's management (Q-622: "only a desktop should not carry
+//! them"); a machine the internet does not reach and that serves no network
+//! to others -- a plane on the perimeter is where an attack arrives first
+//! (Q-345's precedent, read without kinds of machine, D-20261223-0828); one
 //! with a redundant pool, which repairs what it reads; one that never
 //! sleeps. Its cores, its memory and whether it stands where only its
 //! administrators reach it are not facts of the files before the machine
 //! is installed (M17.3 attests them), so the model reads none of them;
 //! the floor the installer holds the machine to is the requirements'
-//! (`crate::requirements`). Ties go to the machine the project lists
-//! first.
+//! (`crate::requirements`), and it holds the plane's machine alone: a
+//! pair's named member, never its partner. Ties go to the machine the
+//! project lists first, a pair's member `a` before `b`.
 
 use std::fmt;
 
 use atomos_yaml::Spanned;
 
+use super::pair::Member;
 use super::placement::{self, Facts, Placement};
 use super::{Entry, ImageFile, Instances, Project, refused};
 use crate::error::{Error, Location};
@@ -201,17 +216,22 @@ pub enum Management {
     /// a stick, no plane to report to -- and why its project has none.
     Image(Unmanaged),
     /// A machine of a managed project that consumes the plane another
-    /// machine runs.
+    /// machine runs -- a pair's member whose partner `plane` names among
+    /// them, which never runs any part of it.
     Consumer {
-        /// The machine the plane runs on.
+        /// The machine the plane runs on, a pair's member by its own name.
         plane: String,
     },
-    /// The machine the project's plane runs on.
+    /// The machine the project's plane runs on: a single machine, or the
+    /// one member of a pair `plane` names.
     Plane {
         /// Where it stands on the perimeter while another machine of the
-        /// project does not: the warning's
+        /// project with no desktop session does not: the warning's
         /// ([`crate::warnings::PLANE_ON_THE_PERIMETER`]).
         perimeter: Option<Perimeter>,
+        /// Where the project's images are built, as its plane says it:
+        /// none where not every machine of the project is read.
+        builds: Option<Builds>,
     },
 }
 
@@ -226,7 +246,24 @@ pub enum Unmanaged {
     Alone,
 }
 
-/// A plane on the perimeter, where another machine is not.
+/// Where a managed project's images are built (Q-472; D-20261229-1147-11:
+/// "Images are built in the management; the way for images built
+/// elsewhere is the coordinator's to choose, signed by an administrator").
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Builds {
+    /// On the pool of a single machine that holds `builds`, which the
+    /// files are asked for once the plane's scheduler is built (roadmap
+    /// M9.24; [`super::placement::UNPLACED`]).
+    OnAPool,
+    /// No single machine of the project has a pool to build on: an
+    /// administrator builds the project's signed version with the plane's
+    /// own atomos version and hands it to the plane, which checks the
+    /// signature and rolls it out in its own order.
+    ByAnAdministrator,
+}
+
+/// A plane on the perimeter, where another machine with no desktop session
+/// is not.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Perimeter {
     /// Why its machine is on the perimeter: what the internet reaches,
@@ -239,7 +276,8 @@ pub struct Perimeter {
 }
 
 /// What each machine of `files` is to the plane of `project`, in their
-/// order: its [`Management`].
+/// order: its [`Management`]. A pair is read as its two members, so that
+/// where `plane` names one, its partner is told the plane runs there.
 #[must_use]
 pub fn managed(project: &Project, files: &[(&Entry, &str, &ImageFile)]) -> Vec<Management> {
     let Some(plane) = &project.plane else {
@@ -252,34 +290,40 @@ pub fn managed(project: &Project, files: &[(&Entry, &str, &ImageFile)]) -> Vec<M
         return files.iter().map(|_| Management::Image(why)).collect();
     };
     let on = plane;
-    let perimeter_of = |name: &str| {
+    let facts_of = |name: &str| {
         files
             .iter()
             .find(|(entry, ..)| entry.name.value == name)
             .map(|(entry, _, file)| {
-                Facts::of(project, (entry.name.value.as_reference(), file), None).perimeter
+                Facts::of(project, (entry.name.value.as_reference(), file), None)
             })
     };
+    // The plane on the perimeter is told so only where the model finds a
+    // machine with no desktop session off it (Q-622 before Q-345): at a
+    // site whose only such machines are a pair's members, the plane on one
+    // of them is where the model puts it.
     let perimeter = || {
-        let why = perimeter_of(&on.value)?;
+        let why = facts_of(&on.value)?.perimeter;
         if why.is_empty() {
             return None;
         }
         let instead = placement::best(project, files, Placement::Plane, None)?;
-        perimeter_of(&instead)
-            .is_some_and(|there| there.is_empty())
+        facts_of(&instead)
+            .is_some_and(|there| there.perimeter.is_empty() && !there.desktop)
             .then(|| Perimeter {
                 why,
                 instead,
                 at: at(on),
             })
     };
+    let builds = placement::builds(project, files);
     files
         .iter()
         .map(|(entry, ..)| {
             if entry.name.value == on.value {
                 Management::Plane {
                     perimeter: perimeter(),
+                    builds,
                 }
             } else {
                 Management::Consumer {
@@ -291,9 +335,11 @@ pub fn managed(project: &Project, files: &[(&Entry, &str, &ImageFile)]) -> Vec<M
 }
 
 impl Project {
-    /// The plane's place on its own terms: a single machine of the
-    /// project's -- never a class, whose devices are any number, nor a
-    /// router pair, whose two members would be two planes.
+    /// The plane's place on its own terms, read before the pairs are
+    /// expanded: a single machine of the project's, or one member of a
+    /// router pair by its own name -- never a class, whose devices are any
+    /// number, nor a pair by the pair's name, whose two members would be
+    /// two planes.
     pub(super) fn check_plane(&self, path: &str) -> Result<(), Error> {
         let Some(plane) = &self.plane else {
             return Ok(());
@@ -304,13 +350,22 @@ impl Project {
             .iter()
             .find(|entry| entry.name.value == named.value)
         else {
+            if self.machines.iter().any(|entry| {
+                entry.instances.value == Instances::Pair
+                    && Member::BOTH
+                        .iter()
+                        .any(|member| member.of(&entry.name.value) == named.value)
+            }) {
+                return Ok(());
+            }
             return Err(refused(
                 path,
                 at(named),
                 "plane",
                 ("a machine the project does not have", "one of its machines"),
                 format!("{:?}", named.value),
-                "name a single machine of the project's `machines`, the one the plane runs on",
+                "name a single machine of the project's `machines`, or a member of a router \
+                 pair by its own name, the one the plane runs on",
             ));
         };
         match entry.instances.value {
@@ -321,24 +376,31 @@ impl Project {
                 "plane",
                 (
                     "a class as the plane's machine",
-                    "a single machine, `instances: one`",
+                    "a single machine, `instances: one`, or one member of a router pair",
                 ),
                 format!("{:?}, a class", named.value),
                 "the plane runs on one machine, with its own keys in its own TPM: a class's \
                  devices are any number",
             )),
-            Instances::Pair => Err(refused(
-                path,
-                at(named),
-                "plane",
-                (
-                    "a router pair as the plane's machine",
-                    "a single machine, `instances: one`",
-                ),
-                format!("{:?}, `instances: pair`", named.value),
-                "a pair's two members would each run the plane, and a project has one: put it \
-                 on a single machine",
-            )),
+            Instances::Pair => {
+                let [a, b] = Member::BOTH.map(|member| member.of(&named.value));
+                Err(refused(
+                    path,
+                    at(named),
+                    "plane",
+                    (
+                        "a router pair as the plane's machine",
+                        &format!("one member of the pair, {a} or {b}"),
+                    ),
+                    format!("{:?}, `instances: pair`", named.value),
+                    &format!(
+                        "the plane runs on one member of the pair: name it, {a} or {b}. The \
+                         pair's two members are built from one file, and a project has one \
+                         plane; the other member serves the pair's networks on where the \
+                         plane's is lost, and the plane is down until that member is back"
+                    ),
+                ))
+            }
         }
     }
 }

@@ -7,9 +7,9 @@ Validate ./router.atomos.yaml · 6 steps
 error[choice-not-written]: ./atomos.project.yaml: `plane` is not written
  --> ./atomos.project.yaml, after line 33
   |
-  | plane: laptop-a  # where the atomos Management Plane runs, whole
+  | plane: router  # where the atomos Management Plane runs, whole
   |
-  = every choice is written where it applies (rules.md, D7); laptop-a is recommended: the project is managed -- router offers the service web -- and a managed project has one atomos Management Plane, indivisible, on the one machine it writes (Q-511, Q-621); laptop-a suits it best: the internet reaches nothing of it and it serves no network; it writes `sleep: allowed`, which goes once the plane is written there, as the plane's machine never sleeps
+  = every choice is written where it applies (rules.md, D7); router is recommended: the project is managed -- router offers the service web -- and a managed project has one atomos Management Plane, indivisible, on the one machine it writes (Q-511, Q-621); router suits it best: nobody works at it in a desktop session; no machine of the project with no desktop session that could carry it stands off the perimeter, and on it it serves lan, the internet reaches it on uplink; it never sleeps
   = or run, once the assistant is built (M3.61):
-      atomos project set plane=laptop-a
+      atomos project set plane=router
 error: refused: 1 refusal above

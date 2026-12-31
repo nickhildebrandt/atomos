@@ -1157,14 +1157,19 @@ fn not_admitted(config: &Config) -> Vec<Warning> {
 
 /// The project's Management Plane on this machine, which stands on the
 /// perimeter -- the internet reaches it, or it serves networks to others --
-/// while the placement model finds another single machine of the project
-/// that does not (Q-345's precedent, read without kinds of machine,
-/// D-20261223-0828): an attack on the perimeter reaches the project's keys,
-/// its directory and its CA at once. Q-622 lets a machine there carry it,
-/// the home router of 16 GB among them: acknowledged, then, with why.
+/// while the placement model finds another single machine of the project,
+/// with no desktop session, that does not (Q-345's precedent, read without
+/// kinds of machine, D-20261223-0828; Q-622 first: a desktop should not
+/// carry it): an attack on the perimeter reaches the project's keys, its
+/// directory and its CA at once. Q-622 lets a machine there carry it, the
+/// home router of 16 GB among them: acknowledged, then, with why. Where the
+/// machines off the perimeter all have a desktop session -- a router, or a
+/// pair's member, and the laptops it serves -- nothing is said: the plane
+/// is where the model puts it.
 fn plane_on_the_perimeter(config: &Config) -> Option<Warning> {
     let crate::project::plane::Management::Plane {
         perimeter: Some(perimeter),
+        ..
     } = &config.management
     else {
         return None;
@@ -1180,8 +1185,8 @@ fn plane_on_the_perimeter(config: &Config) -> Option<Warning> {
             format!(
                 "the project's Management Plane runs on {} (plane, line {}), and {}: \
                  what attacks the perimeter reaches the project's signing key, its directory and \
-                 its CA with it -- {} stands off the perimeter, and is where the placement model \
-                 puts the plane",
+                 its CA with it -- {} stands off the perimeter with no desktop session, and is \
+                 where the placement model puts the plane",
                 config.name.value,
                 perimeter.at.line,
                 perimeter.why.join(", "),
