@@ -121,13 +121,17 @@ struct Laid {
 }
 
 /// Units held stopped: what releases them, the units that trigger them
-/// and were active when they were held, and where the journal stood before
-/// they were held.
+/// and were active when they were held, the units their stop took with
+/// them that were active, and where the journal stood before they were
+/// held.
 #[derive(Debug)]
 pub(crate) struct Held {
     units: Vec<String>,
     laid: Vec<Laid>,
     triggers: Vec<String>,
+    /// The active units a stop by systemd takes with the held ones
+    /// ([`active_dependents`]): started again as they are released.
+    dependents: Vec<String>,
     /// The journal's cursor before, or why it could not be read.
     cursor: Result<String, String>,
 }
@@ -177,6 +181,7 @@ pub(crate) fn held(stopped: &Stopped, units: Units<'_>) -> Result<Held, String> 
         units: stopped.units.clone(),
         laid: Vec::new(),
         triggers: Vec::new(),
+        dependents: Vec::new(),
         cursor,
     };
     match hold(stopped.stop, units, &mut held) {
@@ -230,7 +235,9 @@ fn hold(stop: Stop, units: Units<'_>, held: &mut Held) -> Result<(), String> {
     held.triggers = active_triggers(&held.units, units)?;
     let mut argv = vec![units.systemctl, "stop"];
     match stop {
-        Stop::WithWhatRequiresThem => {}
+        Stop::WithWhatRequiresThem => {
+            held.dependents = active_dependents(&held.units, &held.triggers, units)?;
+        }
         Stop::Alone => argv.push("--job-mode=ignore-dependencies"),
         Stop::ByTheScript => return Ok(()),
     }
@@ -273,6 +280,49 @@ fn primary_names(named: &[String], units: Units<'_>) -> Result<Vec<String>, Stri
     Ok(ids)
 }
 
+/// The units a stop of `held` by systemd takes with it, and are active,
+/// each once: those that require one of them, need it there, are bound to
+/// it or part of it (`RequiredBy=`, `RequisiteOf=`, `BoundBy=`,
+/// `ConsistsOf=`, systemd.unit(5)), and in turn those of these -- none of
+/// `held` itself, nor of its `triggers`, which are started again anyway.
+/// A breaker that stopped the barrier before the pools took the journal's
+/// flush with it, and the flush, never started again, left journald off
+/// the pool for the rest of the round: what it wrote then was a journal in
+/// memory, which a flood of lines emptied (open-reds bc1cd99fdb).
+fn active_dependents(
+    held: &[String],
+    triggers: &[String],
+    units: Units<'_>,
+) -> Result<Vec<String>, String> {
+    let mut found: Vec<String> = Vec::new();
+    let mut next: Vec<String> = held.to_vec();
+    while let Some(unit) = next.pop() {
+        let by = run(&[
+            units.systemctl,
+            "show",
+            "--property=RequiredBy",
+            "--property=RequisiteOf",
+            "--property=BoundBy",
+            "--property=ConsistsOf",
+            "--value",
+            "--",
+            &unit,
+        ])?;
+        for dependent in by.split_whitespace() {
+            if !held
+                .iter()
+                .chain(triggers)
+                .chain(&found)
+                .any(|named| named == dependent)
+            {
+                found.push(dependent.to_owned());
+                next.push(dependent.to_owned());
+            }
+        }
+    }
+    only_active(found, units)
+}
+
 /// The units that trigger any of `held` -- its socket, path unit or timer
 /// -- and are active, each once: none of `held` itself.
 fn active_triggers(held: &[String], units: Units<'_>) -> Result<Vec<String>, String> {
@@ -292,34 +342,41 @@ fn active_triggers(held: &[String], units: Units<'_>) -> Result<Vec<String>, Str
             }
         }
     }
-    if triggers.is_empty() {
-        return Ok(triggers);
+    only_active(triggers, units)
+}
+
+/// Of `named`, the units systemd says are active, in their order: none
+/// asked where there are none.
+fn only_active(named: Vec<String>, units: Units<'_>) -> Result<Vec<String>, String> {
+    if named.is_empty() {
+        return Ok(named);
     }
     // One state a line, in the order asked; not active is no failure here.
     let mut argv = vec![units.systemctl, "is-active", "--"];
-    argv.extend(triggers.iter().map(String::as_str));
+    argv.extend(named.iter().map(String::as_str));
     let states = ran(&argv)?.printed;
     let states: Vec<&str> = states.lines().collect();
-    if states.len() != triggers.len() {
+    if states.len() != named.len() {
         return Err(format!(
             "{} said {} states of {} units: {}",
             argv.join(" "),
             states.len(),
-            triggers.len(),
+            named.len(),
             states.join(" ")
         ));
     }
-    Ok(triggers
+    Ok(named
         .iter()
         .zip(states)
         .filter(|(_, state)| *state == "active")
-        .map(|(trigger, _)| trigger.clone())
+        .map(|(unit, _)| unit.clone())
         .collect())
 }
 
 impl Held {
     /// Take the drop-ins away, have systemd read the units without them,
-    /// start the units again with their triggers that were active, and
+    /// start the units again with their triggers that were active and what
+    /// their stop took with them ([`active_dependents`]), and
     /// show that systemd lists none of the drop-ins any more: why not, each
     /// step taken all the same. A directory the daemon made that holds
     /// another's drop-in since is left with it.
@@ -338,7 +395,13 @@ impl Held {
         }
         let reloaded = run(&[units.systemctl, "daemon-reload"]);
         let mut argv = vec![units.systemctl, "start", "--"];
-        argv.extend(self.units.iter().chain(&self.triggers).map(String::as_str));
+        argv.extend(
+            self.units
+                .iter()
+                .chain(&self.triggers)
+                .chain(&self.dependents)
+                .map(String::as_str),
+        );
         why.extend(reloaded.err());
         why.extend(run(&argv).err());
         for laid in &self.laid {
@@ -554,6 +617,8 @@ pub(crate) mod tests {
                     "#!/bin/sh\necho \"$*\" >> {calls}\ncase \"$1\" in\n\
                      show) case \"$2\" in --property=TriggeredBy) \
                      cat {at}/triggers-\"$5\" 2>/dev/null; echo ;; \
+                     --property=RequiredBy) for last; do :; done; \
+                     cat {at}/dependents-\"$last\" 2>/dev/null; echo ;; \
                      --property=Id) if [ -e {at}/id-\"$5\" ]; then cat {at}/id-\"$5\"; \
                      else echo \"$5\"; fi ;; *) {shown} ;; esac ;;\n\
                      is-active) shift 2; for unit; do if [ -e {at}/inactive-\"$unit\" ]; \
@@ -625,6 +690,15 @@ pub(crate) mod tests {
                 triggers,
             )
             .expect("its triggers");
+        }
+
+        /// Say `dependents` require `unit`, or are bound to it or part of it.
+        pub(crate) fn required_by(&self, unit: &str, dependents: &str) {
+            std::fs::write(
+                self.directory.path().join(format!("dependents-{unit}")),
+                dependents,
+            )
+            .expect("its dependents");
         }
 
         /// Say systemd keeps `unit` under the name `id`, or under none
@@ -700,6 +774,10 @@ pub(crate) mod tests {
                 "show --property=TriggeredBy --value -- dev-zram0.swap",
                 "show --property=TriggeredBy --value -- a.service",
                 "is-active -- a.socket a.timer",
+                "show --property=RequiredBy --property=RequisiteOf --property=BoundBy \
+                 --property=ConsistsOf --value -- a.service",
+                "show --property=RequiredBy --property=RequisiteOf --property=BoundBy \
+                 --property=ConsistsOf --value -- dev-zram0.swap",
                 "stop -- dev-zram0.swap a.service",
             ]
         );
@@ -723,7 +801,7 @@ pub(crate) mod tests {
                 .exists()
         );
         assert_eq!(
-            of_the_manager(&manager.calls())[9..],
+            of_the_manager(&manager.calls())[11..],
             [
                 "daemon-reload",
                 "start -- dev-zram0.swap a.service a.socket",
@@ -731,6 +809,51 @@ pub(crate) mod tests {
                 "show --property=DropInPaths --value -- a.service",
             ]
         );
+    }
+
+    /// Requirement: open-reds bc1cd99fdb -- what a breaker's stop took with
+    /// its units, active before, is started again with them: the journal's
+    /// flush, taken with the barrier before the pools, left journald off
+    /// the pool for the rest of the round. Technique: partition -- a unit
+    /// that requires the held one, one that requires that one, a trigger
+    /// among them and one not active. Oracle: systemd.unit(5)'s stop
+    /// propagation (`RequiredBy=`, `RequisiteOf=`, `BoundBy=`,
+    /// `ConsistsOf=`).
+    #[test]
+    fn what_a_stop_takes_with_it_is_started_again_with_the_units() {
+        let manager = StandIn::reading("");
+        manager.triggered("pools.service", "pools.timer");
+        manager.required_by("pools.service", "flush.service pools.timer idle.service");
+        manager.required_by("flush.service", "endpoint.service pools.service");
+        manager.inactive("idle.service");
+        let held = held(
+            &stopped(&["pools.service"], Stop::WithWhatRequiresThem),
+            manager.units(),
+        )
+        .expect("held");
+        let calls = manager.calls();
+        let calls = of_the_manager(&calls);
+        assert_eq!(
+            calls[calls.len() - 2..],
+            [
+                "is-active -- flush.service idle.service endpoint.service",
+                "stop -- pools.service",
+            ]
+        );
+        held.released(manager.units()).expect("released");
+        assert!(
+            of_the_manager(&manager.calls())
+                .contains(&"start -- pools.service pools.timer flush.service endpoint.service"),
+            "{:?}",
+            manager.calls()
+        );
+        // Stopped alone, nothing is taken with it, and nothing more started.
+        let manager = StandIn::reading("");
+        manager.required_by("pools.service", "flush.service");
+        let alone =
+            super::held(&stopped(&["pools.service"], Stop::Alone), manager.units()).expect("held");
+        alone.released(manager.units()).expect("released");
+        assert!(of_the_manager(&manager.calls()).contains(&"start -- pools.service"));
     }
 
     #[test]
@@ -1050,6 +1173,7 @@ pub(crate) mod tests {
             units: vec!["a.service".to_owned()],
             laid: Vec::new(),
             triggers: Vec::new(),
+            dependents: Vec::new(),
             cursor: Ok("c".to_owned()),
         };
         assert_eq!(
@@ -1075,6 +1199,7 @@ pub(crate) mod tests {
             units: vec!["a.service".to_owned()],
             laid: Vec::new(),
             triggers: Vec::new(),
+            dependents: Vec::new(),
             cursor: Err("no cursor".to_owned()),
         };
         assert_eq!(

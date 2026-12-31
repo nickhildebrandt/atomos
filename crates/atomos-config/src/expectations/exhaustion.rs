@@ -44,6 +44,8 @@
 //! Floods over the network and parser bombs are the catalogue's next rows
 //! (roadmap M4.89).
 
+use atomos_journal::room::{FILLED_MOST, FILLED_SHARE};
+
 use super::layers::{ENDING, MEASURED, bash, judged, none_killed, on_every_end};
 use super::{
     ANSWERED_WITHIN, Breaker, Check, Expectation, Level, Origin, Section, Takes, dropped_in,
@@ -1044,7 +1046,7 @@ const FILLED: u32 = 90;
 /// its `mv`, "cannot stat", with the place's write taken (QA's effect run
 /// of 2026-12-31 on d2e9486d5de, the breaking round's first round, twice).
 /// Before the pool is filled, the journal is brought to journald's own most,
-/// as it says it as it starts -- by a file of the attacker's in its dataset,
+/// by its setting -- by a file of the attacker's in its dataset,
 /// which ZFS counts as it counts journald's (journald's own files reach it
 /// at tens of kilobytes a second) --, and once every place took its writes,
 /// journald rotates every journal file it keeps, the system's and each
@@ -1148,7 +1150,7 @@ fn disk_fill(config: &Config, takes: Takes) -> Option<Expectation> {
 }
 
 /// [`disk_fill`]'s journal brought to journald's own most before the pool
-/// is filled, as journald says it as it starts: a file of the attacker's in
+/// is filled, by its setting ([`journald_s_most`]): a file of the attacker's in
 /// the journal's dataset of `journal` on the pool `name`, which ZFS counts
 /// as it counts journald's own files (those reach it at tens of kilobytes
 /// a second); taken away, with the attacker's dataset `attacker`, however
@@ -1175,27 +1177,40 @@ fn at_journald_s_most(name: &str, journal: &str, attacker: &str) -> String {
          done; zpool wait -t free {name}; \
          zpool sync {name}; zpool sync {name}; }}; {taken}; \
          most={most}; \
-         [ -n \"$most\" ] || fail \"journald said no most for the journal it keeps on the pool\"; \
+         [ -n \"$most\" ] || fail \"journald's most for the journal it keeps on the pool could not \
+         be reckoned: it is told one of its own, $(systemd-analyze cat-config \
+         systemd/journald.conf | grep '^SystemMaxUse=' | paste -sd ' '), or {journal} is mounted \
+         nowhere\"; \
          used=$(zfs get -Hp -o value used {journal}); [ \"$most\" -le \"$used\" ] || dd \
          if=/dev/urandom of=\"$journaled/.atomos-attack-journal\" bs=1M count=$(((most - used) \
          / 1048576)) conv=fsync >/dev/null 2>&1 || fail \"the journal's dataset took no file up \
          to journald's most, $most bytes: $(zfs get -Hp -o value used,available,reservation \
          {journal} | paste -sd ' ')\"; ",
-        most = journald_s_most(),
+        most = journald_s_most(journal),
         taken = on_every_end("taken", "exit 124", "TERM"),
     )
 }
 
-/// The most journald keeps of the journal on the pool, in bytes, as it said
-/// it the first time it started this boot (`System Journal (...) is ...,
-/// max ...`); empty where it said none. A substitution.
-fn journald_s_most() -> String {
+/// The most journald keeps of the journal on the pool, in bytes, by its
+/// setting: told no `SystemMaxUse=` -- atomos tells it none --, its own
+/// rule of systemd 257.13 (`journal_default_metrics`,
+/// `src/libsystemd/sd-journal/journal-file.c`), a tenth
+/// ([`FILLED_SHARE`]) of the size of the filesystem
+/// the journal's dataset `journal` is mounted as, `statvfs`'s fragment size
+/// times its blocks, rounded up to a page and between a mebibyte and
+/// [`FILLED_MOST`]; empty where it is told a most of
+/// its own or the dataset is mounted nowhere. Not what journald said as it
+/// started (`System Journal (...) is ..., max ...`): a flood of lines may
+/// have pushed that out of the journal before the claim is asked, and
+/// `exhaustion:log_flood`'s did, on a boot whose journal was kept in memory
+/// alone (open-reds bc1cd99fdb). A substitution.
+fn journald_s_most(journal: &str) -> String {
     format!(
-        "$({started} | sed -n 's/^System Journal (.*) is .*, \
-         max \\([0-9.]*\\)\\([KMGT]\\)\\{{0,1\\}}, .*/\\1 \\2/p' | head -n 1 | \
-         awk '{{ m = 1; if ($2 == \"K\") m = 2^10; if ($2 == \"M\") m = 2^20; if \
-         ($2 == \"G\") m = 2^30; if ($2 == \"T\") m = 2^40; printf \"%d\", $1 * m }}')",
-        started = reading::read("-b -u systemd-journald -o cat"),
+        "$(told=$(systemd-analyze cat-config systemd/journald.conf | sed -n \
+         's/^SystemMaxUse=//p' | tail -n 1); at=$(findmnt -rn -S {journal} -o TARGET | head -n \
+         1); [ -z \"$told\" ] && [ -n \"$at\" ] && stat -f -c '%S %b' \"$at\" | awk '{{ m = \
+         int($1 * $2 / {FILLED_SHARE}); m = int((m + 4095) / 4096) * 4096; if (m < 1048576) m = \
+         1048576; if (m > {FILLED_MOST}) m = {FILLED_MOST}; printf \"%.0f\", m }}')"
     )
 }
 
@@ -1329,7 +1344,7 @@ fn written_since(name: &str) -> String {
 fn broken(journal: &str) -> String {
     format!(
         "most={most} && [ -n \"$most\" ] && zfs set reservation=$most {journal}",
-        most = journald_s_most(),
+        most = journald_s_most(journal),
     )
 }
 
