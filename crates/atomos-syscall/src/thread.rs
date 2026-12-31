@@ -128,6 +128,10 @@ pub fn set_capabilities(sets: CapabilitySets) -> Result<(), Errno> {
 /// [`Errno::PERM`] for a capability asked that the permitted set does not
 /// hold, before the kernel is asked, as capset(2) itself would answer;
 /// otherwise what the kernel answered.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the effective set changed by the call itself, its own crate: atomos_syscall::thread::set_capabilities, the one way a thread's three capability sets are set (ci/owners.tsv, D-20261231-0912)"
+)]
 pub fn set_effective_capabilities(effective: CapabilitySet) -> Result<(), Errno> {
     let held = capabilities()?;
     if !held.permitted.contains(effective) {
@@ -136,7 +140,7 @@ pub fn set_effective_capabilities(effective: CapabilitySet) -> Result<(), Errno>
     if held.effective == effective {
         return Ok(());
     }
-    set_capabilities(CapabilitySets { effective, ..held })
+    self::set_capabilities(CapabilitySets { effective, ..held })
 }
 
 /// `prctl(PR_CAPBSET_DROP)`: one capability taken out of the bounding set,
@@ -168,6 +172,10 @@ pub fn remove_capability_from_bounding_set(capability: CapabilitySet) -> Result<
 /// # Errors
 ///
 /// What the kernel answered.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "every set emptied by the call itself, its own crate: atomos_syscall::thread::set_capabilities, the one way a thread's three capability sets are set (ci/owners.tsv, D-20261231-0912)"
+)]
 pub fn give_up_capabilities() -> Result<(), Errno> {
     let held = capabilities()?;
     let none = CapabilitySet::empty();
@@ -177,7 +185,7 @@ pub fn give_up_capabilities() -> Result<(), Errno> {
     if held.effective.contains(CapabilitySet::SETPCAP) {
         (0..u64::BITS).try_for_each(out_of_bounds)?;
     }
-    set_capabilities(CapabilitySets {
+    self::set_capabilities(CapabilitySets {
         effective: none,
         permitted: none,
         inheritable: none,

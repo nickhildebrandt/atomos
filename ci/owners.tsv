@@ -135,6 +135,13 @@ method	atomos_syscall::userfaultfd::Userfaultfd::open	crates/atomos-syscall/test
 # CAP_LINUX_IMMUTABLE for the immutable flag of a marker's directory alone
 # (coretech-r115); the call's own tests ask it each in a child of its own.
 method	atomos_syscall::thread::set_effective_capabilities	crates/atomos-backup/src/marker.rs,crates/atomos-search-feed/src/service.rs,crates/atomos-syscall/tests/processes/thread.rs	where-depended	makes a capability effective or not: the search feed's, for its marks alone and none while it reads its peer, the backup marker's, for the immutable flag of a marker's directory alone, and the call's own tests (decision 0139, D-20261227-1526-6)
+# A thread's three capability sets -- effective, permitted and
+# inheritable -- are set by set_capabilities alone, and only by the
+# callers that stood when the row came (D-20261231-0912): the document
+# store's mount helper and the engine's sandbox, which give capabilities
+# up, the call's own crate, and the tests that start a thread or a
+# namespace holding none. A new caller is the owner's to grant.
+method	atomos_syscall::thread::set_capabilities	crates/atomos-confinement/tests/confinement.rs,crates/atomos-document-store/src/mount.rs,crates/atomos-engine/src/sandbox/withheld.rs,crates/atomos-keyring/tests/full.rs,crates/atomos-network-manager/tests/engine.rs,crates/atomos-network-manager/tests/kernel.rs,crates/atomos-syscall/src/thread.rs,crates/atomos-syscall/tests/processes/thread.rs,crates/atomos-testd/src/io_uring.rs,crates/atomos-testkit/src/network_namespace.rs,crates/atomos-time/src/kernel.rs	where-depended	sets a thread's effective, permitted and inheritable capability sets: the callers that stood when the row came alone, each giving capabilities up -- the document store's mount helper, the engine's sandbox, the call's own crate, and tests that run holding none (D-20261231-0912)
 # A desktop program starts a helper of its own by the parent's side alone,
 # `atomos_confinement::parent::Started::start`: the one map of descriptors,
 # the one wait and the one failure (decision 0350). The launcher's other
