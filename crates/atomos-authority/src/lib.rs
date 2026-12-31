@@ -9,10 +9,9 @@
 //! NetworkManager and every other mechanism of the image ask polkit, by
 //! atomos's own model (`atomos_authority_model`): the image's actions
 //! compiled at build into one table (`atomos_authority_model::table::LAID`),
-//! the actions that grant root an administrator's alone, the rules decided
-//! elsewhere,
-//! Q-364's optional absence of the prompt for an administrator the signed
-//! list declares it for, and every check decided fail closed.
+//! the actions that grant root refused to everybody but root until the
+//! certificate check at the screen stands (D-20261231-0133), the rules
+//! decided elsewhere, and every check decided fail closed.
 //!
 //! - [`resolve`]: the caller and the subject resolved through the kernel
 //!   and logind, never by a number a caller says;

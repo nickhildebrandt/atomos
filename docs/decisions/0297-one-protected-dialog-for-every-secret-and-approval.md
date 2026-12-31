@@ -531,13 +531,14 @@ numbered question 5 below as its "Q4" and question 6 as its "Q5".)
   `atomos-authority` answers polkit's interface by the model, resolving
   the caller and the subject through the kernel and logind: a process is
   told by its number and start time together, read while its pidfd is
-  held, and refused where it ended meanwhile. Q-364's optional absence of
-  the prompt is one predicate, `decide::unprompted`, over the table's
-  `unprompted` administrators, each one of its `administrators` or the
-  build fails; it meets an administrator's own `auth_admin*` challenge,
-  never an `auth_self*` one, and reads nothing of where the session came
-  from, so that question 7's conditions, if the owner answers yes, are
-  added there alone. Until the protected dialog is wired, a check that
+  held, and refused where it ended meanwhile. The table names no
+  administrator and nobody without the prompt (D-20261231-0133, which
+  amends the coordinator's R3-2 of 2026-12-30): until 44-rootatscreen's
+  certificate check stands, the administrator's one way to root, every
+  administrator's (`auth_admin*`) challenge and every challenge of an
+  action that grants root is refused, with one sentence that says what
+  to do instead; only a person's own challenges and the presence check
+  reach the prompt dialog. Until the protected dialog is wired, a check that
   would ask a person is refused at once with its reason under the result
   detail `de.ts13.atomos.Authority.reason`, and no check waits, so a
   cancellation finds none. The presence check of point 4 is the model's

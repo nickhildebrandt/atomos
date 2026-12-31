@@ -9,11 +9,11 @@
 //!
 //! **What it is made from.** The image's actions' files ([`ACTIONS`],
 //! `*.policy`), its packages' rules files ([`RULES`], `*.rules`), its
-//! `/etc/passwd` and `/etc/group`, and what the project declares: the
-//! administrators who hold `full` (decision 0096) and have an account on
-//! the machine -- one without an account has no process here to authorise
-//! -- and its persons, by [`atomos_authority_model::table::compile`]. It is
-//! made where the image holds the authority's program, and nowhere else.
+//! `/etc/passwd` and `/etc/group`, and what the project declares: its
+//! persons, by [`atomos_authority_model::table::compile`] -- no list of
+//! administrators, which the authority grants nothing from
+//! (D-20261231-0133). It is made where the image holds the authority's
+//! program, and nowhere else.
 //!
 //! **What it passes over.** An actions' file of a mechanism the image does
 //! not hold -- no activation file of the system bus, unit or Varlink socket
@@ -29,7 +29,7 @@
 //!
 //! **The build fails** where the model refuses -- an actions' file that does
 //! not read, an action no row classifies that a person could be granted, a
-//! rule that would grant root to anybody but the administrators -- before
+//! rule that would grant root -- before
 //! the image is.
 
 use atomos_authority_model::table::{self, ACTIONS, RULES, Sources};
@@ -59,12 +59,10 @@ const GROUP: &str = "/etc/group";
 /// no image (D-20261226-1707).
 const NETWORKD_RULES: &str = "/usr/share/polkit-1/rules.d/systemd-networkd.rules";
 
-/// Who the project declares for the table: the administrators who hold
-/// `full` and its persons, each by their account's name.
+/// Who the project declares for the table: its persons, each by their
+/// account's name.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Declared {
-    /// The administrators who hold `full` (decision 0096).
-    pub administrators: Vec<String>,
     /// The persons, whose session units the login daemon starts.
     pub persons: Vec<String>,
 }
@@ -74,12 +72,6 @@ impl Declared {
     #[must_use]
     pub fn of(config: &Config) -> Self {
         Self {
-            administrators: config
-                .administration
-                .iter()
-                .flat_map(|administration| &administration.administrators)
-                .cloned()
-                .collect(),
             persons: config
                 .desktop
                 .iter()
@@ -177,17 +169,6 @@ pub(crate) fn made(view: &View<'_>, declared: &Declared) -> Result<Option<Vec<u8
     }
     let text = |path: &str| String::from_utf8_lossy(view.read(path).unwrap_or_default());
     let (passwd, group) = (text(PASSWD), text(GROUP));
-    // An administrator with no account here has no process to authorise.
-    let accounts: Vec<&str> = passwd
-        .lines()
-        .filter_map(|line| line.split(':').next())
-        .collect();
-    let administrators: Vec<&str> = declared
-        .administrators
-        .iter()
-        .map(String::as_str)
-        .filter(|name| accounts.contains(name))
-        .collect();
     let persons: Vec<&str> = declared.persons.iter().map(String::as_str).collect();
     let mechanisms = mechanisms(view);
     let policies: Vec<(&str, &[u8])> = files(view, ACTIONS, ".policy")
@@ -207,10 +188,6 @@ pub(crate) fn made(view: &View<'_>, declared: &Declared) -> Result<Option<Vec<u8
         scripts: &scripts,
         passwd: &passwd,
         group: &group,
-        administrators: &administrators,
-        // The signed list's field that declares the prompt's absence is
-        // M4.125's item 3: nobody is declared without it yet.
-        unprompted: &[],
         persons: &persons,
         groups: &[],
         ordinary: &[],
@@ -247,8 +224,8 @@ mod tests {
   </action>\n\
 </policyconfig>\n";
 
-    /// The image's accounts: root, an administrator `ada` and the login
-    /// daemon's account.
+    /// The image's accounts: root, a person `ada` and the login daemon's
+    /// account.
     const PASSWD: &str = "root:x:0:0:root:/root:/bin/sh\n\
                           ada:x:1000:1000:Ada:/home/ada:/bin/bash\n\
                           atomos-login:x:990:990::/:/usr/sbin/nologin\n";
@@ -320,9 +297,8 @@ mod tests {
 
     /// Requirement: the authority's table is compiled from the image as it
     /// holds when every package is in -- its actions' files, nothing else
-    /// in their directory -- with the administrators who hold `full` and
-    /// have an account here, where the image holds the authority, and the
-    /// build fails where the model refuses (decision 0297 point 4).
+    /// in their directory -- with its persons and no administrator, where
+    /// the image holds the authority, and the build fails where the model refuses (decision 0297 point 4).
     /// Technique: the phase's table made of images of each kind. Oracle:
     /// the model's own compilation of the same files.
     #[test]
@@ -340,14 +316,11 @@ mod tests {
             .link(&format!("{ACTIONS}/linked.policy"), "elsewhere")
             .expect("linked");
         let declared = Declared {
-            administrators: vec!["ada".to_owned(), "grace".to_owned()],
             persons: vec!["ada".to_owned()],
         };
         let table = table_of(&image, &declared)
             .expect("compiled")
             .expect("made");
-        // grace holds `full` and has no account here: nobody to authorise.
-        assert_eq!(table.administrators.into_iter().collect::<Vec<_>>(), [1000]);
         assert_eq!(
             table.actions.keys().map(String::as_str).collect::<Vec<_>>(),
             ["org.freedesktop.login1.chvt"]

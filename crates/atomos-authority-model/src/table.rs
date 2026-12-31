@@ -1,21 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The authority's table: the image's actions, the administrators'
-//! accounts and the rules, compiled at build ([`compile`]) from the image's
-//! actions' files, its packages' rules files, its `/etc/passwd` and
-//! `/etc/group`, and what the project declares -- the administrators the
-//! signed list names for the machine, its persons, its groups and its
-//! ordinary actions -- written as JSON ([`Table::json`]) to its place on
+//! The authority's table: the image's actions and the rules, compiled at
+//! build ([`compile`]) from the image's actions' files, its packages'
+//! rules files, its `/etc/passwd` and `/etc/group`, and what the project
+//! declares -- its persons, its groups and its ordinary actions -- with no
+//! list of administrators and none without the prompt (D-20261231-0133),
+//! written as JSON ([`Table::json`]) to its place on
 //! the verified root, and read by the authority at its start ([`read`]):
 //! one format between the two, and no XML at run time.
 //!
 //! **The build fails** on an actions' file that does not read, on an action
-//! two files declare, on an action's owner, an administrator or a person
-//! that no account of the image is, on a package's rules file that is no
-//! declarative form ([`crate::script`]), on one that authorises an action
-//! that grants root for anybody but the administrators, on one that keys on
-//! a group the project does not declare, and on an action no row
-//! classifies that a person who is no administrator could be granted, by
+//! two files declare, on an action's owner or a person that no account of
+//! the image is, on a package's rules file that is no declarative form
+//! ([`crate::script`]), on one that authorises an action that grants root
+//! for anybody but the administrative groups, whose rules grant nobody, on
+//! one that keys on a group the project does not declare, and on an action
+//! no row classifies that a person could be granted, by
 //! its defaults, a rule or an action that implies it ([`crate::rights`]).
 //! Compiling the same files in another order gives the same table: the
 //! actions are kept by their identifier, and a duplicate is refused
@@ -123,8 +123,8 @@ pub enum Error {
     },
     /// A package's rule that would authorise an action granting root.
     #[error(
-        "the rules file {file} authorises {action}, which grants root: only the project's \
-         administrators holding full become root"
+        "the rules file {file} authorises {action}, which grants root: no package's rule \
+         grants root"
     )]
     RootGranting {
         /// The file.
@@ -204,15 +204,15 @@ struct Named<'a> {
 /// [`Error::Group`] for a group the project does not declare,
 /// [`Error::RootGranting`] for a rule that authorises an action that
 /// grants root, or the beginning of one, for anybody but the
-/// administrators.
+/// administrative groups -- whose rules grant nobody (D-20261231-0133).
 fn packaged(
     file: &str,
     translated: script::Translated,
     named: &Named<'_>,
 ) -> Result<Option<Rule>, Error> {
     let group = translated.group.as_deref();
-    let administrators = group.is_some_and(|group| ADMINISTRATIVE.contains(&group));
-    if let Some(group) = group.filter(|group| !administrators && !named.declared.contains(group)) {
+    let administrative = group.is_some_and(|group| ADMINISTRATIVE.contains(&group));
+    if let Some(group) = group.filter(|group| !administrative && !named.declared.contains(group)) {
         return Err(Error::Group {
             file: file.to_owned(),
             action: translated.action.clone(),
@@ -227,7 +227,7 @@ fn packaged(
             granting.names(&translated.action)
         }
     });
-    if root && translated.implicit != Implicit::No && !administrators {
+    if root && translated.implicit != Implicit::No && !administrative {
         return Err(Error::RootGranting {
             file: file.to_owned(),
             action: translated.action,
@@ -235,9 +235,13 @@ fn packaged(
     }
     // The root-granting refusal comes before a group or an account the
     // image lacks is passed over, so that a file is refused whatever image
-    // it is compiled for.
+    // it is compiled for. A rule for the administrative groups grants
+    // nobody: no list names an administrator to the authority until the
+    // certificate check at the screen stands (D-20261231-0133).
+    if administrative {
+        return Ok(None);
+    }
     let gid = match group {
-        Some(_) if administrators => None,
         Some(group) => match named.groups.get(group) {
             Some(gid) => Some(*gid),
             None => return Ok(None),
@@ -263,7 +267,6 @@ fn packaged(
         prefix: translated.prefix,
         uid,
         gid,
-        administrators,
         standing,
         details: Vec::new(),
         implicit: translated.implicit,
@@ -305,7 +308,6 @@ fn decided_rule(
         prefix: false,
         uid,
         gid: None,
-        administrators: false,
         standing,
         details,
         implicit: decided.implicit,
@@ -356,10 +358,9 @@ fn declared_actions(
     Ok(actions)
 }
 
-/// Every action of `table` a person who is no administrator could be
-/// granted stands on a row of the classification: one the decision may
-/// authorise them for, or ask them for, by its defaults or by a rule not
-/// for the administrators alone, or through an action that implies it and
+/// Every action of `table` a person could be granted stands on a row of
+/// the classification: one the decision may authorise them for, or ask
+/// them for, by its defaults or by a rule, or through an action that implies it and
 /// that they could be granted so -- one step, as the decision takes it
 /// ([`decide::granted_to_a_person`], which may ask a row the decision
 /// would never use, and never fewer).
@@ -421,9 +422,9 @@ fn classified(table: &Table, ordinary: &[Ordinary<'_>]) -> Result<(), Error> {
 /// # Errors
 ///
 /// [`Error`]: a file that does not read, an action declared twice, an
-/// owner, administrator or person that is no account, a rules file that is
-/// no declarative form, that authorises an action granting root for
-/// anybody but the administrators or that keys on a group the project does
+/// owner or person that is no account, a rules file that is no
+/// declarative form, that authorises an action granting root for anybody
+/// but the administrative groups or that keys on a group the project does
 /// not declare, or an action a person could be granted that no row
 /// classifies.
 pub fn compile(sources: &Sources<'_>) -> Result<Table, Error> {
@@ -497,8 +498,8 @@ impl Table {
     /// declaration, in the order of identifiers: those whose authorisation
     /// without a question may meet `action`'s challenge or implicit refusal
     /// (polkit(8), `org.freedesktop.policykit.imply`; one step, as polkit
-    /// takes it) -- never where `action` grants root and the subject is no
-    /// administrator (`decide::decide`, its step 5).
+    /// takes it) -- never where `action` grants root (`decide::decide`, its
+    /// step 5).
     pub fn implying<'t>(&'t self, action: &'t str) -> impl Iterator<Item = (&'t str, &'t Action)> {
         self.actions
             .iter()

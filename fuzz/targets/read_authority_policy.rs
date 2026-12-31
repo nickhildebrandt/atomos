@@ -21,8 +21,6 @@ fn exercise(data: &[u8]) {
         scripts: &[],
         passwd: "root:x:0:0:root:/root:/bin/sh\n",
         group: "root:x:0:\n",
-        administrators: &[],
-        unprompted: &[],
         persons: &[],
         groups: &[],
         ordinary: &[],

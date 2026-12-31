@@ -2,21 +2,20 @@
 
 //! What the project adds to the actions' own implicit authorisations: the
 //! classification of the image's actions -- those that make their subject
-//! root, which only an administrator holds, and the ordinary ones -- the
-//! administrative groups, and the rules decided elsewhere, each with its
-//! reason.
+//! root, or reach another person's data or the machine's configuration,
+//! and the ordinary ones -- the administrative groups, and the rules
+//! decided elsewhere, each with its reason.
 //!
-//! **Becoming root is for the project's administrators alone** (the
-//! owner, 2026-12-23 08:18; the coordinator's 2026-12-22 22:31 from
-//! Q-364, Q-392 and decision 0096): an action that grants root
-//! ([`ROOT_GRANTING`]) is authorised only for an administrator -- the
-//! account of an administrator who holds `full` on the machine in the
-//! signed list, decision 0096's one right that allows everything
-//! (decision 0297 point 4) -- or where a rule below names it. No group of
-//! the image's grants it, and no other right: there is no sixth right to
-//! elevate (0297, question 6, settled no). `auth_admin` means an
-//! administrator authenticates as themselves, never another person over
-//! their shoulder.
+//! **Nobody becomes root through the authority from a list**
+//! (D-20261231-0133, amending the coordinator's R3-2 of 2026-12-30): an
+//! action that grants root ([`ROOT_GRANTING`]) is authorised only where a
+//! rule below names it, and refused to everybody else but root itself.
+//! The administrator's one way to root is the certificate check at the
+//! screen (44-rootatscreen), refused until it stands; no group of the
+//! image's grants it, no list of the project's, and no other right: there
+//! is no sixth right to elevate (0297, question 6, settled no). Until
+//! then an `auth_admin*` challenge is refused too, and no other person
+//! authenticates over the subject's shoulder.
 //!
 //! **Every action a person who is no administrator could be granted is
 //! classified** (the coordinator's 2026-12-24 01:35 ruling on the
@@ -32,8 +31,8 @@
 //! is an administrator's ([`ROOT_GRANTING`]).
 //!
 //! **An administrative group** ([`ADMINISTRATIVE`]) is never the image's
-//! `/etc/group`'s to fill: a package's rule that names one is met by the
-//! signed list's administrators alone (Q-364).
+//! `/etc/group`'s to fill: a package's rule that names one grants nobody
+//! (Q-364; D-20261231-0133).
 //!
 //! **The rules** are declarative, the forms the rules Debian's packages
 //! ship use (trusteddialog section 5.2): an action, the subject's account,
@@ -365,8 +364,8 @@ pub const ORDINARY: [Ordinary<'static>; 17] = [
 ];
 
 /// The groups that name administrators wherever Debian's packages key on
-/// them: never the image's `/etc/group`'s to fill, only the signed list's
-/// (Q-364).
+/// them: never the image's `/etc/group`'s to fill, and a rule keyed on one
+/// grants nobody (Q-364; D-20261231-0133).
 pub const ADMINISTRATIVE: [&str; 3] = ["adm", "sudo", "wheel"];
 
 /// The account of the login daemon, which starts a person's session
@@ -722,10 +721,6 @@ pub struct Rule {
     /// A group the subject is in, where the rule is for a group's members.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gid: Option<u32>,
-    /// Whether the rule is for the signed list's administrators alone: a
-    /// package's rule that names an administrative group.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub administrators: bool,
     /// The least standing the subject has, where the rule asks one: an
     /// inactive local session or better, or the active one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -754,20 +749,17 @@ impl Rule {
         }
     }
 
-    /// Whether it is for `subject`, an administrator or not, checked for
-    /// `action` with `details`.
+    /// Whether it is for `subject`, checked for `action` with `details`.
     #[must_use]
     pub fn applies<I>(
         &self,
         action: &str,
         subject: &crate::decide::Subject<I>,
-        administrator: bool,
         details: &crate::subject::Details,
     ) -> bool {
         self.names(action)
             && self.uid.is_none_or(|own| own == subject.uid)
             && self.gid.is_none_or(|own| subject.groups.contains(&own))
-            && (administrator || !self.administrators)
             && self.standing.is_none_or(|least| subject.standing >= least)
             && self.details.iter().all(|condition| {
                 details

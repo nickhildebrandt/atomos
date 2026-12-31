@@ -12,8 +12,8 @@
 //!   ([`atomos_access::record`]) of every check, whatever it answered.
 //! - **No question is asked yet** (decision 0297 point 4; the protected
 //!   dialog comes with roadmap M22.229): a check that would challenge a
-//!   person -- `auth_self*`, `auth_admin*`, an administrator's without the
-//!   signed list's absence of the prompt -- is refused at once, its reason
+//!   person -- `auth_self*`; `auth_admin*` the model refuses already -- is
+//!   refused at once, its reason
 //!   saying that the protected dialog is not there. Never a hang: no check
 //!   waits, so `CancelCheckAuthorization` finds none of its caller's
 //!   pending, whatever identifier it names.
