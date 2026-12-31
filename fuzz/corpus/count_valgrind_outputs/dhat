@@ -1,0 +1,4 @@
+==4242== DHAT, a dynamic heap analysis tool
+==4242== 
+==4242== Total:     1,234,567 bytes in 8,910 blocks
+==4242== At t-gmax:  45,678 bytes in 123 blocks
