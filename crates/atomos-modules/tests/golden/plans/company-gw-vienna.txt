@@ -26,6 +26,7 @@ ingress	Compile the XDP ingress program and attach it: 1:vienna-office/10=early,
 journal	Configure the journal: on the pool system, 90 days
 setup	Write atomos Setup's target, its install program's service and what the image declares its installation lays out
 sleep	Install the power service: the power profiles and the empty battery's power-off
+ssh	Write OpenSSH's client configuration whole
 telemetry	Serve the machine's status (atomos-node serve-status)
 identity	Write OS identification: gw-vienna
 keyring	Write the unit that says the keyring's end

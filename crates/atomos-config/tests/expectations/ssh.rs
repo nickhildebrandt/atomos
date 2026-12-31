@@ -1593,3 +1593,350 @@ fn every_key_revoked_is_claimed_refused_by_the_list_the_client_reads() {
             .any(|claim| claim.id == "ssh:hosts_revoked")
     );
 }
+
+/// The lines OpenSSH reads for a server outside the project, as `ssh -G`
+/// prints them.
+fn read_outside() -> Vec<String> {
+    use atomos_cryptography::policy::{SSH, SSH_FOREIGN_HOST_KEYS};
+    vec![
+        "hashknownhosts yes".to_owned(),
+        "stricthostkeychecking ask".to_owned(),
+        "requiredrsasize 2048".to_owned(),
+        format!("ciphers {}", SSH.ciphers),
+        format!("hostkeyalgorithms {SSH_FOREIGN_HOST_KEYS}"),
+        format!("kexalgorithms {}", SSH.key_exchange),
+        format!("macs {}", SSH.macs),
+        format!("pubkeyacceptedalgorithms {}", SSH.person_keys),
+    ]
+}
+
+/// What `ssh -G <name>` prints where the client reads `lines` for it: its
+/// `host` line first, then the lines.
+fn printed(name: &str, lines: &[String]) -> String {
+    format!("host {name}\nuser root\n{}\n", lines.join("\n"))
+}
+
+/// The claim `id` of `claims`, a command's output asked of `ssh -G` for
+/// `name` alone: its needle, which is `line` as a line of its own.
+fn asks_the_client(
+    claims: &[atomos_config::expectations::Expectation],
+    id: &str,
+    name: &str,
+    line: &str,
+) -> String {
+    let Check::CommandOutputContains { argv, needle } = &claim(claims, id).check else {
+        panic!("{id}: a command's output");
+    };
+    assert_eq!(*argv, ["ssh", "-G", name], "{id}");
+    assert_eq!(*needle, format!("\n{line}\n"), "{id}");
+    needle.clone()
+}
+
+/// The `sed` script of the breaker of the claim `id` of `claims`.
+fn broken_by(claims: &[atomos_config::expectations::Expectation], id: &str) -> String {
+    let Breaker::Commands { breaks, mends, .. } = &claim(claims, id).breaker else {
+        panic!("{id}: the module's breaker");
+    };
+    assert_eq!(
+        mends, "mv /run/atomos-broken-ssh_config /etc/ssh/ssh_config",
+        "{id}"
+    );
+    breaks
+        .strip_prefix("cp /etc/ssh/ssh_config /run/atomos-broken-ssh_config && sed '")
+        .and_then(|rest| rest.strip_suffix("' /run/atomos-broken-ssh_config > /etc/ssh/ssh_config"))
+        .unwrap_or_else(|| panic!("{id}: {breaks}"))
+        .to_owned()
+}
+
+/// The keyword of a line `ssh -G` prints.
+fn keyword(line: &str) -> &str {
+    line.split_once(' ').map_or(line, |(keyword, _)| keyword)
+}
+
+/// Verifies: REQ-CRYPTO-157, D-20261227-2253-12. Technique: partition --
+/// the file as OpenSSH reads it, its `Host *` part gone, a server a
+/// declared exception names read without its classical exchanges, and a
+/// client that reads nothing. Oracle: the cryptography register's lists, as
+/// the image's `ssh -G` prints them.
+///
+/// The machine's own client is claimed as OpenSSH reads its configuration
+/// for a server outside the project and for each server a declared
+/// exception names, one claim a line, each asking `ssh -G` with no shell;
+/// the outside's broken by the `Host *` part left out, an excepted
+/// server's by its `Host` line renamed.
+#[test]
+fn the_machine_s_client_is_claimed_as_openssh_reads_it_for_every_server() {
+    use atomos_cryptography::policy::{
+        SSH_FOREIGN_CIPHERS, SSH_FOREIGN_CLASSICAL, SSH_FOREIGN_MACS,
+    };
+    let machine = on(
+        "networks:\n  - name: lan\n    internet: none\ncryptographic_exceptions:\n  - server: \
+         ssh://legacy.example.net\n    allows: classical_key_agreement\n  - server: \
+         s3.example.net\n    protocol: tls\n    allows: classical_key_agreement\n  - served: \
+         time.example.net\n    allows: classical_key_agreement\n",
+        "networks:\n  - network: lan\nusers:\n  - name: ada\n    service: false\nssh:\n  \
+         reachable_from: [lan]\n  users:\n    - user: ada\n      keys:\n        - ssh-ed25519 \
+         AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse ada@laptop\n",
+    )
+    .unwrap_or_else(|error| panic!("accepted:\n{}", atomos_error::said(&error)));
+    assert_eq!(
+        atomos_config::expectations::ssh_client_excepted(&machine),
+        ["legacy.example.net"],
+        "a server's exception over SSH, never one over TLS or a site's"
+    );
+    let expectations = derive(&machine);
+    let outside = read_outside();
+    let excepted = [
+        format!("kexalgorithms {SSH_FOREIGN_CLASSICAL}"),
+        format!("ciphers {SSH_FOREIGN_CIPHERS}"),
+        format!("macs {SSH_FOREIGN_MACS}"),
+    ];
+    let mut ids: Vec<String> = outside
+        .iter()
+        .map(|line| format!("ssh:client/{}", keyword(line)))
+        .chain(
+            excepted
+                .iter()
+                .map(|line| format!("ssh:client/legacy.example.net/{}", keyword(line))),
+        )
+        .collect();
+    let mut claimed: Vec<String> = expectations
+        .iter()
+        .filter(|claim| claim.id.starts_with("ssh:client/"))
+        .map(|claim| claim.id.clone())
+        .collect();
+    ids.sort();
+    claimed.sort();
+    assert_eq!(claimed, ids, "one claim a line, none for TLS's servers");
+    for claim in expectations
+        .iter()
+        .filter(|claim| claim.id.starts_with("ssh:client/"))
+    {
+        assert_eq!(claim.level, Level::Two, "{}", claim.id);
+    }
+    let held = printed("atomos-claim.invalid", &outside);
+    // The `Host *` part left out: OpenSSH's own twelve key exchanges.
+    let defaults = held.replace(
+        "\nkexalgorithms mlkem768x25519-sha256\n",
+        "\nkexalgorithms mlkem768x25519-sha256,sntrup761x25519-sha512,curve25519-sha256\n",
+    );
+    for line in &outside {
+        let id = format!("ssh:client/{}", keyword(line));
+        let needle = asks_the_client(&expectations, &id, "atomos-claim.invalid", line);
+        assert!(held.contains(&needle), "{id}");
+        assert_eq!(broken_by(&expectations, &id), "/^Host \\*$/,$d", "{id}");
+        assert_eq!(
+            defaults.contains(&needle),
+            keyword(line) != "kexalgorithms",
+            "{id}"
+        );
+    }
+    let legacy = printed("legacy.example.net", &excepted);
+    // Without its classical exchanges: the `Host *` part's alone.
+    let strict = printed(
+        "legacy.example.net",
+        &[
+            "kexalgorithms mlkem768x25519-sha256".to_owned(),
+            excepted[1].clone(),
+            excepted[2].clone(),
+        ],
+    );
+    // Its classical exchanges, but the register's ciphers alone.
+    let narrow = printed(
+        "legacy.example.net",
+        &[
+            excepted[0].clone(),
+            "ciphers aes256-gcm@openssh.com".to_owned(),
+            excepted[2].clone(),
+        ],
+    );
+    for (line, (unstrict, unnarrow)) in
+        excepted
+            .iter()
+            .zip([(false, true), (true, false), (true, true)])
+    {
+        let id = format!("ssh:client/legacy.example.net/{}", keyword(line));
+        let needle = asks_the_client(&expectations, &id, "legacy.example.net", line);
+        assert!(legacy.contains(&needle), "{id}");
+        assert_eq!(strict.contains(&needle), unstrict, "{id}");
+        assert_eq!(narrow.contains(&needle), unnarrow, "{id}");
+        assert_eq!(
+            broken_by(&expectations, &id),
+            "0,/^Host legacy\\.example\\.net$/s/^Host legacy\\.example\\.net$/Host \
+             atomos-broken.invalid/",
+            "{id}"
+        );
+    }
+    // A client that reads nothing prints no line of the file's.
+    let nothing = "line 3: Bad configuration option: x\n";
+    for line in &outside {
+        assert!(!nothing.contains(&format!("\n{line}\n")), "{line}");
+    }
+}
+
+/// Verifies: REQ-CRYPTO-157, D-20261227-2253-12, decision 0268. Technique:
+/// partition -- a server's name the project's patterns take, one they do
+/// not, and the machine trusting no authority. Oracle: OpenSSH's first
+/// `Host` block that matches a name is the one it reads (`ssh_config(5)`),
+/// and the project's comes first.
+///
+/// A server an exception over SSH names that the project's patterns take
+/// is a machine of the project's to the client -- its `Host` block first,
+/// taken by its certificate and the register's lists -- so it is no
+/// exception of the client's: neither written nor claimed, where a block
+/// of its own would never be read and its claim fail at every boot. Where
+/// the machine trusts no authority there is no such block, and the
+/// exception is the client's.
+#[test]
+fn a_server_the_project_s_patterns_take_is_never_the_client_s_exception() {
+    use atomos_config::expectations::{ssh_client_excepted, ssh_client_project};
+    let mut machine = on(
+        "networks:\n  - name: lan\n    internet: none\ncryptographic_exceptions:\n  - server: \
+         ssh://printer.home.arpa\n    allows: classical_key_agreement\n  - server: \
+         ssh://legacy.example.net\n    allows: classical_key_agreement\n",
+        "networks:\n  - network: lan\nusers:\n  - name: ada\n    service: false\nssh:\n  \
+         reachable_from: [lan]\n  users:\n    - user: ada\n      keys:\n        - ssh-ed25519 \
+         AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse ada@laptop\n",
+    )
+    .unwrap_or_else(|error| panic!("accepted:\n{}", atomos_error::said(&error)));
+    machine.ssh_hosts.patterns = vec!["*.home.arpa".to_owned()];
+    assert_eq!(ssh_client_project(&machine), None, "no authority trusted");
+    assert_eq!(
+        ssh_client_excepted(&machine),
+        ["printer.home.arpa", "legacy.example.net"]
+    );
+    machine.ssh_hosts.authority = Some(atomos_vault::ssh::host_key(AUTHORITY).expect("a key"));
+    assert_eq!(ssh_client_project(&machine).as_deref(), Some("*.home.arpa"));
+    assert_eq!(ssh_client_excepted(&machine), ["legacy.example.net"]);
+    let mut asked: Vec<String> = derive(&machine)
+        .iter()
+        .filter(|claim| claim.id.starts_with("ssh:client/"))
+        .filter_map(|claim| match &claim.check {
+            Check::CommandOutputContains { argv, .. } => argv.get(2).cloned(),
+            _ => None,
+        })
+        .collect();
+    asked.dedup();
+    assert_eq!(asked, ["atomos-claim.invalid", "legacy.example.net"]);
+}
+
+/// Verifies: decision 0268, REQ-CRYPTO-157. Technique: partition -- a
+/// machine trusting the authority, with names and without (a class's), as
+/// OpenSSH reads the file and without its `RevokedHostKeys` line or its
+/// project's `Host` block. Oracle: the client's lists of the project's
+/// machines, as the image's `ssh -G` prints them.
+///
+/// Every host key is held to the project's revocation list and a machine
+/// of the project taken by its certificate alone, never asked about, as the
+/// machine's own client reads its configuration, one claim a line; the
+/// list broken by its line left out, the project's lists by its `Host`
+/// block renamed.
+#[test]
+fn the_machine_s_client_is_claimed_to_hold_every_key_to_the_list_and_the_project_s_lists() {
+    use atomos_config::expectations::{SSH_CLIENT_POLICY, SSH_CLIENT_TRANSPORT};
+    let machine = bound(true, true, &[]);
+    let expectations = derive(&machine);
+    let listed = "revokedhostkeys /etc/atomos/ssh-revoked-hosts.krl";
+    let id = "ssh:client_revoking/revokedhostkeys";
+    assert_eq!(
+        where_said(claim(&expectations, id)),
+        (
+            "atomos.project.yaml: ".to_owned(),
+            "revoked_host_keys",
+            Some(40)
+        )
+    );
+    asks_the_client(&expectations, id, "gw.home.arpa", listed);
+    assert_eq!(broken_by(&expectations, id), "/^RevokedHostKeys /d");
+    let project: Vec<String> = SSH_CLIENT_POLICY
+        .iter()
+        .chain(SSH_CLIENT_TRANSPORT)
+        .map(|(keyword, value)| {
+            let value = if *value == "yes" { "true" } else { value };
+            format!("{} {value}", keyword.to_ascii_lowercase())
+        })
+        .collect();
+    let read = printed(
+        "gw.home.arpa",
+        &std::iter::once(listed.to_owned())
+            .chain(project.iter().cloned())
+            .collect::<Vec<_>>(),
+    );
+    for line in &project {
+        let id = format!("ssh:client_revoking/{}", keyword(line));
+        let needle = asks_the_client(&expectations, &id, "gw.home.arpa", line);
+        assert!(read.contains(&needle), "{id}");
+        assert_eq!(
+            broken_by(&expectations, &id),
+            "0,/^Host .*$/s/^Host .*$/Host atomos-broken.invalid/",
+            "{id}"
+        );
+    }
+    assert_eq!(
+        expectations
+            .iter()
+            .filter(|claim| claim.id.starts_with("ssh:client_revoking/"))
+            .count(),
+        1 + project.len()
+    );
+    // A class has no names of its own: the list alone, for any server.
+    let mut class = bound(true, false, &[]);
+    class.ssh_hosts.principals.clear();
+    let classed = derive(&class);
+    asks_the_client(&classed, id, "atomos-claim.invalid", listed);
+    assert_eq!(
+        classed
+            .iter()
+            .filter(|claim| claim.id.starts_with("ssh:client_revoking/"))
+            .count(),
+        1
+    );
+    // No authority: nothing to hold a key to.
+    assert!(
+        !derive(&bound(false, false, &[]))
+            .iter()
+            .any(|claim| claim.id.starts_with("ssh:client_revoking"))
+    );
+}
+
+/// Verifies: REQ-CRYPTO-157. Technique: partition -- the `ssh` block, a
+/// package named, and neither. Oracle: specification (what brings
+/// OpenSSH's client into an image; the backup's in `tests/backup.rs`).
+///
+/// The machine's own client is claimed wherever the image carries it, and
+/// nowhere else.
+#[test]
+fn the_client_is_claimed_where_the_image_carries_it_alone() {
+    use atomos_config::expectations::ssh_client_carried;
+    let without = |packages: &str| {
+        on(
+            "networks:\n  - name: lan\n    internet: none\n",
+            &format!("networks:\n  - network: lan\n{packages}"),
+        )
+        .unwrap_or_else(|error| panic!("accepted:\n{}", atomos_error::said(&error)))
+    };
+    // `None`: the `ssh` block's machine; else the packages of one without.
+    for (packages, carried) in [
+        (None, true),
+        (Some("packages: [openssh-client]\n"), true),
+        (Some("packages: [openssh-server]\n"), true),
+        (Some("packages: [rsync]\n"), false),
+        (Some(""), false),
+    ] {
+        let machine = packages.map_or_else(|| letting_ada_in(""), without);
+        assert_eq!(
+            ssh_client_carried(&machine),
+            carried,
+            "{:?}",
+            machine.packages
+        );
+        assert_eq!(
+            derive(&machine)
+                .iter()
+                .any(|claim| claim.id.starts_with("ssh:client/")),
+            carried,
+            "{:?}",
+            machine.packages
+        );
+    }
+}

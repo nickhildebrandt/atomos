@@ -6,7 +6,7 @@ exit: 0
 │ Packages      0                                                                                  │
 │ Users         0                                                                                  │
 │ Expectations  325                                                                                │
-│ Build steps   29                                                                                 │
+│ Build steps   30                                                                                 │
 ├─ Decisions ──────────────────────────────────────────────────────────────────────────────────────┤
 │ Decision     Decided                          Why                                                │
 │ host name    box                              its name in the project, line 12                   │

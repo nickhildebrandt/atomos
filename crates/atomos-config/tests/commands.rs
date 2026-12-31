@@ -74,6 +74,10 @@ const PROGRAMS: &[(&str, &str)] = &[
     // the firmware's record (`base:firmware`, roadmap M24.15), checked file
     // by file as `sha256sum` wrote it.
     ("sha256sum", "coreutils"),
+    // OpenSSH's client asked for the configuration it reads for a server
+    // (`ssh -G`, `ssh:client/*`), which connects to nobody: every image
+    // that carries the client, the claims' one condition.
+    ("ssh", "openssh-client"),
     ("systemctl", "systemd"),
     // A helper laid under the walls a manifest compiles to, in a unit of its
     // own (`hardening:confined_helpers/*`).

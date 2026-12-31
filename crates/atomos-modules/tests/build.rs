@@ -288,15 +288,16 @@ fn the_base_module_contributes_nothing_on_its_own() {
     // status agent (decision 0302) enforced.
     assert_eq!(
         plan.len(),
-        27,
+        28,
         "the root laid, hostname, identity, the kernel, keyboard, locale, \
          timezone, hardening, the loader of the enforced profiles, the firewall, the clock, the journal, the manual pages, the \
          system bus, the machine's OpenSSL configuration, compressed memory, the layers' \
          slices, the made-up accounts' names, the disks' health, the power service, a new \
-         version's boots counted, atomos Setup: its install program's libraries and its \
-         target, the way to sleep and back held in memory, as a machine that provides \
-         nothing may sleep, the machine's status: atomos-node's libraries and its agent, \
-         and the roots trusted with atomos's own store"
+         version's boots counted, OpenSSH's client configuration, atomos Setup: its \
+         install program's libraries and its target, the way to sleep and back held \
+         in memory, as a machine that provides nothing may sleep, the machine's \
+         status: atomos-node's libraries and its agent, and the roots trusted with \
+         atomos's own store"
     );
 }
 

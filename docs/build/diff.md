@@ -72,7 +72,7 @@ Plan gw from docs/listings/diff/project/gw.atomos.yaml · 6 steps
 ┌─ Changes to gw ──────────────────────────────────────────────────────────────────────────────────┐
 │ Baseline     docs/listings/diff/baseline/gw.atomos.yaml                                          │
 │ Project      docs/listings/diff/project/gw.atomos.yaml                                           │
-│ Build steps  13 run anew, 0 gone; 15 keep their keys, and a build takes their results from the   │
+│ Build steps  14 run anew, 0 gone; 15 keep their keys, and a build takes their results from the   │
 │              cache where it holds them                                                           │
 ├─ Build ──────────────────────────────────────────────────────────────────────────────────────────┤
 │ Step  Does                          Why                           From                           │
@@ -90,22 +90,24 @@ Plan gw from docs/listings/diff/project/gw.atomos.yaml · 6 steps
 │ 20.   Install the power service:    built on "Install packages:                                  │
 │       the power profiles and the    tcpdump", which is new                                       │
 │       empty battery's power-off                                                                  │
-│ 21.   Serve the machine's status    built on "Install packages:                                  │
+│ 21.   Write OpenSSH's client        built on "Install packages:                                  │
+│       configuration whole           tcpdump", which is new                                       │
+│ 22.   Serve the machine's status    built on "Install packages:                                  │
 │       (atomos-node serve-status)    tcpdump", which is new                                       │
-│ 22.   Write OS identification: gw   built on "Install packages:   atomos.project.yaml:           │
+│ 23.   Write OS identification: gw   built on "Install packages:   atomos.project.yaml:           │
 │                                     tcpdump", which is new        machines.name:15               │
-│ 23.   Set system locale: C.UTF-8    built on "Install packages:   locale:6                       │
+│ 24.   Set system locale: C.UTF-8    built on "Install packages:   locale:6                       │
 │                                     tcpdump", which is new                                       │
-│ 24.   Sleep: the way to sleep and   built on "Install packages:   sleep:7                        │
+│ 25.   Sleep: the way to sleep and   built on "Install packages:   sleep:7                        │
 │       back held in memory           tcpdump", which is new                                       │
-│ 25.   Set timezone: UTC             built on "Install packages:   atomos.project.yaml:           │
+│ 26.   Set timezone: UTC             built on "Install packages:   atomos.project.yaml:           │
 │                                     tcpdump", which is new        sites.timezone:8               │
-│ 26.   Load the enforced AppArmor    built on "Install packages:                                  │
+│ 27.   Load the enforced AppArmor    built on "Install packages:                                  │
 │       profiles at each start        tcpdump", which is new                                       │
-│ 27.   Place the base and the        built on "Install packages:                                  │
+│ 28.   Place the base and the        built on "Install packages:                                  │
 │       workload in slices, PID 1     tcpdump", which is new                                       │
 │       beside the base                                                                            │
-│ 28.   Hold every program's TLS to   built on "Install packages:                                  │
+│ 29.   Hold every program's TLS to   built on "Install packages:                                  │
 │       the cryptography standard     tcpdump", which is new                                       │
 ├─ Packages ───────────────────────────────────────────────────────────────────────────────────────┤
 │ Change  Package  From                                                                            │
