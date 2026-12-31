@@ -2,18 +2,19 @@
 
 //! What `atomos-node-health` does as a program, and its watch driven by a
 //! test over a sysfs of the test's own: it says its version; it refuses
-//! words; started by systemd it says it is ready with its verdict and that
-//! it is alive; and over rounds it says each change once, tells the verdict
-//! when it changes, and lists the monitors again when one comes.
+//! words; started by systemd it says it is ready with its verdict and rests
+//! while nothing changes; and over rounds it says each change once, tells
+//! the verdict when it changes, and lists the monitors again when one
+//! comes.
 
 use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::os::unix::net::UnixDatagram;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
-use atomos_journal::notify::Told;
+use atomos_journal::notify::{ALIVE, RESTING, Told};
 use atomos_node_health::kernel::{self, Waiting, Wake};
 use atomos_node_health::program::{Places, watch};
 use atomos_syscall::event::{PollFd, PollFlags};
@@ -54,14 +55,18 @@ fn words_it_does_not_take_are_refused_with_its_usage() {
     }
 }
 
-/// Verifies: REQ-OBSERVE-7. Technique: scenario. Oracle: observation.
+/// Verifies: REQ-OBSERVE-7, REQ-OBSERVE-392. Technique: scenario. Oracle:
+/// observation.
 /// The program as systemd starts it, told the socket to notify, its
 /// runtime directory and a watchdog of 200 ms: its first datagram says it
-/// is ready, its verdict and that it is alive, and it goes on saying it is
-/// alive within the watchdog's time. The machine's own sysfs is read,
-/// never written.
+/// is ready and its verdict, and with nothing due within half the
+/// watchdog's time -- a build machine's sensors are read each minute, a
+/// virtual one's never -- it says next that it rests. Alive before it, at
+/// each half its first round outlasted, where that round is slow: a loaded
+/// machine's, or one measured for coverage. The machine's own sysfs is
+/// read, never written.
 #[test]
-fn started_by_systemd_it_says_it_is_ready_with_its_verdict_and_stays_alive() {
+fn started_by_systemd_it_says_it_is_ready_with_its_verdict_and_rests() {
     let directory = tempfile::tempdir().expect("a directory");
     let path = directory.path().join("notify");
     let notify = UnixDatagram::bind(&path).expect("a socket");
@@ -72,43 +77,55 @@ fn started_by_systemd_it_says_it_is_ready_with_its_verdict_and_stays_alive() {
         .env_remove("JOURNAL_STREAM")
         .spawn()
         .expect("started");
-    let mut heard = [0_u8; 512];
-    let length = told(&notify, &mut heard);
-    let first = String::from_utf8_lossy(&heard[..length]).into_owned();
-    let lines: Vec<&str> = first.lines().collect();
-    assert_eq!(lines.first(), Some(&"READY=1"), "{first}");
-    assert!(
-        lines.get(1).is_some_and(|line| line.starts_with("STATUS=")),
-        "{first}"
-    );
-    assert_eq!(lines.last(), Some(&"WATCHDOG=1"), "{first}");
-    // Alive again, within the watchdog's time: half of it, each wait.
-    let length = told(&notify, &mut heard);
-    assert_eq!(&heard[..length], b"WATCHDOG=1");
+    // What it tells until it rests, read before anything is asserted, so
+    // that a test that fails still ends the program it started.
+    let mut words = Vec::new();
+    while words.len() < WORDS_AT_MOST
+        && let Some(said) = told(&notify)
+    {
+        let rests = said == RESTING;
+        words.push(said);
+        if rests {
+            break;
+        }
+    }
     child.kill().expect("ended");
     assert!(
         atomos_testkit::run::ended(&child, Timeout::Answer).expect("waited for"),
         "it ends once killed"
     );
     child.wait().expect("reaped");
+    let (first, after) = words.split_first().expect("told something");
+    let lines: Vec<&str> = first.lines().collect();
+    assert_eq!(lines.first(), Some(&"READY=1"), "{first}");
+    assert!(
+        lines.get(1).is_some_and(|line| line.starts_with("STATUS=")),
+        "{first}"
+    );
+    assert_eq!(lines.len(), 2, "{first}");
+    let (rest, alive) = after.split_last().expect("told more");
+    assert_eq!(rest, RESTING, "{words:?}");
+    assert!(alive.iter().all(|said| said == ALIVE), "{words:?}");
 }
 
-/// The next datagram `notify` is told, into `heard`: its length. Waited
-/// for within [`Timeout::Start`] by `poll(2)`, so that a program that tells
-/// nothing fails the test instead of holding it.
-fn told(notify: &UnixDatagram, heard: &mut [u8]) -> usize {
+/// How many datagrams the test reads at the most: a program that says it
+/// is alive and never rests fails it instead of holding it.
+const WORDS_AT_MOST: usize = 64;
+
+/// The next datagram `notify` is told, as text; none where nothing is told
+/// within [`Timeout::Start`], waited for by `poll(2)`, so that a program
+/// that tells nothing fails the test instead of holding it.
+fn told(notify: &UnixDatagram) -> Option<String> {
     let mut asked = [PollFd::new(notify, PollFlags::IN)];
     let ready = atomos_syscall::io::retry_on_intr(|| {
         atomos_syscall::event::poll(&mut asked, Some(&Timespec::from(Timeout::Start.duration())))
     })
     .expect("waited for");
-    assert_eq!(
-        ready,
-        1,
-        "told nothing within {:?}",
-        Timeout::Start.duration()
-    );
-    notify.recv(heard).expect("received")
+    let mut heard = [0_u8; 512];
+    let length = (ready == 1).then(|| notify.recv(&mut heard).expect("received"))?;
+    heard
+        .get(..length)
+        .map(|said| String::from_utf8_lossy(said).into_owned())
 }
 
 /// A sysfs of the test's own, laid out as the kernel lays out a machine's
@@ -154,10 +171,15 @@ impl Machine {
 /// the watch, and what it wakes it with -- none ends the watch.
 type Step = (Box<dyn Fn(&Path)>, Option<Wake>);
 
-/// The waits of a test, in turn, and what the watch asked of them.
+/// The waits of a test, in turn, and what the watch asked of them, on a
+/// clock of the test's own: a wait woken with nothing moves it by the
+/// whole of its longest where it has one, as a wait that ran out; any
+/// other moves it not.
 struct Scripted {
     root: PathBuf,
     steps: VecDeque<Step>,
+    /// The moment now.
+    clock: Instant,
     /// The periods it was paced with.
     paced: Rc<RefCell<Vec<Option<Duration>>>>,
     /// How many alarms each wait was handed, and with what.
@@ -182,7 +204,23 @@ impl Waiting for Scripted {
         self.held.borrow_mut().push((alarms.len(), longest));
         let (change, wake) = self.steps.pop_front().expect("a step for every wait");
         change(&self.root);
+        // The clock moves as the wake says: to the bound where the wait
+        // ran out, by the timer's period where it brought the round.
+        if wake == Some(Wake::default())
+            && let Some(longest) = longest
+        {
+            self.clock += longest;
+        }
+        if wake == Some(ROUND)
+            && let Some(Some(period)) = self.paced.borrow().last()
+        {
+            self.clock += *period;
+        }
         wake.ok_or(kernel::Error::Wait(Errno::BADF))
+    }
+
+    fn now(&self) -> Instant {
+        self.clock
     }
 }
 
@@ -207,12 +245,14 @@ const ROUND: Wake = Wake {
 
 /// Verifies: REQ-OBSERVE-1, REQ-OBSERVE-2, REQ-OBSERVE-3, REQ-OBSERVE-5, REQ-OBSERVE-7. Technique: scenario. Oracle: specification.
 /// The watch over rounds: ready with its verdict after the first; a fan's
-/// alarm said once, and nothing in a round where nothing changed; the
-/// watchdog's time alone told as alive, without a round; the fan back, a
-/// processor past its mark and corrected errors in one round, each said;
-/// a monitor that came listed again and its alarm held and said; the wait
-/// failing ends the watch with the failure. Every wait is handed the
-/// alarms held, and half the watchdog's time.
+/// alarm said once, and nothing in a round where nothing changed; the fan
+/// back, a processor past its mark and corrected errors in one round, each
+/// said; a monitor that came listed again and its alarm held and said; the
+/// wait failing ends the watch with the failure. Its timer's rounds come
+/// within half the watchdog's time: it never rests, and says it is alive
+/// before each wait whose round would come past the half, never woken for
+/// the watchdog. Every wait is handed the alarms held, and half the
+/// watchdog's time.
 #[test]
 fn each_change_is_said_once_and_the_verdict_told_when_it_changes() {
     let machine = Machine::new();
@@ -223,7 +263,7 @@ fn each_change_is_said_once_and_the_verdict_told_when_it_changes() {
         steps: VecDeque::from([
             writes("class/hwmon/hwmon1/fan1_alarm", "1\n", ROUND),
             writes("class/hwmon/hwmon1/name", "nct6775\n", ROUND),
-            writes("class/hwmon/hwmon1/name", "nct6775\n", Wake::default()),
+            writes("class/hwmon/hwmon1/name", "nct6775\n", ROUND),
             (
                 Box::new(|root: &Path| {
                     std::fs::write(root.join("class/hwmon/hwmon1/fan1_alarm"), "0\n")
@@ -247,6 +287,7 @@ fn each_change_is_said_once_and_the_verdict_told_when_it_changes() {
         ]),
         paced: Rc::clone(&paced),
         held: Rc::clone(&held),
+        clock: Instant::now(),
     };
     let mut journal: Vec<u8> = Vec::new();
     let mut heard = Told::watched(Duration::from_secs(180));
@@ -278,12 +319,14 @@ fn each_change_is_said_once_and_the_verdict_told_when_it_changes() {
     assert_eq!(
         heard.states(),
         [
-            "READY=1\nSTATUS=No sensor past a critical limit, none past another; no memory error counted\nWATCHDOG=1",
-            "STATUS=1 sensor past a critical limit, none past another; no memory error counted\nWATCHDOG=1",
-            "WATCHDOG=1",
-            "WATCHDOG=1",
-            "STATUS=1 sensor past a critical limit, none past another; 2 corrected and 0 uncorrected memory errors counted\nWATCHDOG=1",
-            "STATUS=1 sensor past a critical limit, 1 past another; 2 corrected and 0 uncorrected memory errors counted\nWATCHDOG=1",
+            "READY=1\nSTATUS=No sensor past a critical limit, none past another; no memory error counted",
+            "STATUS=1 sensor past a critical limit, none past another; no memory error counted",
+            ALIVE,
+            ALIVE,
+            ALIVE,
+            "STATUS=1 sensor past a critical limit, none past another; 2 corrected and 0 uncorrected memory errors counted",
+            ALIVE,
+            "STATUS=1 sensor past a critical limit, 1 past another; 2 corrected and 0 uncorrected memory errors counted",
         ]
     );
     // Paced once: the machine has sensors and a controller.
@@ -339,6 +382,7 @@ fn a_machine_without_sensors_runs_no_timer_until_one_comes() {
         ]),
         paced: Rc::clone(&paced),
         held: Rc::new(RefCell::new(Vec::new())),
+        clock: Instant::now(),
     };
     let mut journal: Vec<u8> = Vec::new();
     let mut heard = Told::default();
@@ -385,6 +429,7 @@ fn watched(machine: &Machine, kept: &Path, steps: Vec<Step>) -> (Vec<String>, Ve
         steps: steps.into(),
         paced: Rc::new(RefCell::new(Vec::new())),
         held: Rc::new(RefCell::new(Vec::new())),
+        clock: Instant::now(),
     };
     let mut journal: Vec<u8> = Vec::new();
     let mut heard = Told::default();

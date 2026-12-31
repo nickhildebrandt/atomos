@@ -193,6 +193,17 @@ const fn group(number: u32) -> u32 {
 /// larger all the same.
 const DATAGRAM: usize = 32 * 1024;
 
+/// What ended a wait of the service's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Waited {
+    /// A reason to look at the kernel came: an announcement of its, or
+    /// udev's of a card.
+    pub announced: bool,
+    /// Anything waited on was ready as the wait ended -- a descriptor, an
+    /// announcement among them --, and not only the time passed.
+    pub ready: bool,
+}
+
 /// A netlink socket of one protocol.
 #[derive(Debug)]
 pub struct Socket {
@@ -320,8 +331,8 @@ impl Socket {
 
     /// Waits for an announcement or for one of `beside` to be ready,
     /// `longest` at most where it says a time, and says whether an
-    /// announcement came: every one waiting is read. A wait a signal
-    /// interrupts is made again.
+    /// announcement came and whether anything was ready: every announcement
+    /// waiting is read. A wait a signal interrupts is made again.
     ///
     /// # Errors
     ///
@@ -330,12 +341,15 @@ impl Socket {
         &mut self,
         beside: &[PollFd<'_>],
         longest: Option<Duration>,
-    ) -> Result<bool, Error> {
+    ) -> Result<Waited, Error> {
         let timeout = longest.map(Timespec::from);
         let mut watched = vec![PollFd::new(&self.fd, PollFlags::IN)];
         watched.extend_from_slice(beside);
-        atomos_syscall::event::poll(&mut watched, timeout.as_ref()).map_err(failed)?;
-        self.announced()
+        let ready = atomos_syscall::event::poll(&mut watched, timeout.as_ref()).map_err(failed)?;
+        Ok(Waited {
+            announced: self.announced()?,
+            ready: ready > 0,
+        })
     }
 
     /// Every datagram waiting read and passed over: announcements that only

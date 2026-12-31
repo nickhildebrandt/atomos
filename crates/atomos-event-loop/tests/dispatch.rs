@@ -162,6 +162,54 @@ fn a_failing_callback_ends_the_dispatch_with_its_own_error_as_the_cause() {
     );
 }
 
+/// Verifies: REQ-OBSERVE-392. Technique: state-transition. Oracle:
+/// specification.
+///
+/// The wake is told first: after a wait a descriptor ended, before its
+/// callback, as having events; after a wait its timeout ended with
+/// nothing, as having none; and not at all by a loop that has ended,
+/// which waits for nothing.
+#[test]
+fn a_wake_is_told_after_the_wait_and_before_every_callback() {
+    let mut event_loop = EventLoop::<Vec<&str>>::new().expect("a loop");
+    let (reader, mut writer) = pipe();
+    let file = File::from(reader.try_clone().expect("a second descriptor"));
+    event_loop
+        .handle()
+        .insert_source(Readable::new(reader), move |_, said: &mut Vec<&str>| {
+            (&file).read_exact(&mut [0])?;
+            said.push("read");
+            Ok(PostAction::Continue)
+        })
+        .expect("inserted");
+    let mut said = Vec::new();
+    let woken =
+        |said: &mut Vec<&str>, ready: bool| said.push(if ready { "woken" } else { "nothing" });
+    event_loop
+        .dispatch_woken(Some(Duration::ZERO), &mut said, woken)
+        .expect("dispatched");
+    assert_eq!(said, ["nothing"]);
+    writer.write_all(b"x").expect("written");
+    event_loop
+        .dispatch_woken(Some(Timeout::Answer.duration()), &mut said, woken)
+        .expect("dispatched");
+    assert_eq!(said, ["nothing", "woken", "read"]);
+    // The pipe's writer gone, its reader is ready with nothing to read:
+    // the callback fails the dispatch, and the loop ends.
+    drop(writer);
+    assert!(matches!(
+        event_loop.dispatch_woken(Some(Timeout::Answer.duration()), &mut said, woken),
+        Err(Error::Source(_))
+    ));
+    assert_eq!(said, ["nothing", "woken", "read", "woken"]);
+    said.clear();
+    assert!(matches!(
+        event_loop.dispatch_woken(None, &mut said, woken),
+        Err(Error::Ended)
+    ));
+    assert_eq!(said, Vec::<&str>::new());
+}
+
 /// Verifies: decision 0149 §4, its amendment of 2026-12-23 (a failed
 /// dispatch ends the loop). Technique: state-transition, every event --
 /// a dispatch, an insertion, a removal -- in the state after a failure.

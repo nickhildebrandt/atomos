@@ -388,9 +388,10 @@ fn a_desktop_s_machine_claims_its_compositor_root_s_and_breaks_it_another_s() {
     );
 }
 
-/// Verifies: M22.634. Technique: partition. Oracle: specification,
-/// `systemd.service(5)` (`WatchdogSec=0` switches the watchdog off;
-/// `systemctl show` says `WatchdogUSec`, which a run keeps from its start).
+/// Verifies: M22.634, REQ-OBSERVE-392. Technique: partition. Oracle:
+/// specification, `systemd.service(5)` (`WatchdogSec=0` switches the
+/// watchdog off) and `sd_watchdog_enabled(3)` (a run is handed its time in
+/// `WATCHDOG_USEC` as it starts).
 /// A desktop's session compositor is watched by systemd as the kiosk's is,
 /// and a drop-in that turns the watchdog off, with the unit started again
 /// over it, breaks the claim.
@@ -401,19 +402,13 @@ fn a_desktop_s_machine_claims_its_compositor_watched_and_breaks_it_by_a_drop_in(
         .find(|expectation| expectation.id == "desktop:watched")
         .unwrap_or_else(|| panic!("no claim that the session's compositor is watched"));
     assert_eq!(claim.level, Level::Three);
-    let Check::CommandOutputContains { argv, needle } = claim.check else {
-        panic!("a command's output: {:?}", claim.check);
-    };
     assert_eq!(
-        argv,
-        [
-            "systemctl",
-            "show",
-            "--property=WatchdogUSec",
-            "atomos-desktop.service"
-        ]
+        claim.check,
+        Check::RunWatched {
+            unit: "atomos-desktop.service".to_owned(),
+            micros: 10_000_000,
+        }
     );
-    assert_eq!(needle, "WatchdogUSec=10s");
     let Breaker::Commands { breaks, mends } = claim.breaker else {
         panic!("a breaker of commands: {:?}", claim.breaker);
     };

@@ -370,16 +370,7 @@ pub(crate) fn asked(claim: &Claim, asking: &Asking) -> Answer {
     if let Some(answer) = crate::ingress::about(kind, &fields) {
         return answer;
     }
-    if let Some(answer) = crate::hardware::about(kind, &fields) {
-        return answer;
-    }
-    if let Some(answer) = crate::iommu::about(kind, &fields) {
-        return answer;
-    }
-    if let Some(answer) = crate::memory::about(kind, &fields) {
-        return answer;
-    }
-    if let Some(answer) = crate::mounted::about(kind, &fields) {
+    if let Some(answer) = about_the_machine(kind, &fields) {
         return answer;
     }
     if let Some(answer) = crate::enforced::about(kind, &fields) {
@@ -637,6 +628,17 @@ fn about_a_command(kind: &str, fields: &[&str]) -> Option<Answer> {
             command(argv)
         )),
     })
+}
+
+/// The claims about the machine itself, each answered by its module: its
+/// hardware, its IOMMU, its memory, a service's run as systemd's watchdog
+/// watches it, and what is mounted; none where `kind` is none of theirs.
+fn about_the_machine(kind: &str, fields: &[&str]) -> Option<Answer> {
+    crate::hardware::about(kind, fields)
+        .or_else(|| crate::iommu::about(kind, fields))
+        .or_else(|| crate::memory::about(kind, fields))
+        .or_else(|| crate::watched::about(kind, fields))
+        .or_else(|| crate::mounted::about(kind, fields))
 }
 
 /// The claims about the room the machine has: memory available, as the

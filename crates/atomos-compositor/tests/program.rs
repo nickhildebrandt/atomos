@@ -34,6 +34,7 @@ use atomos_journal::message::compositor::{
     COMPOSITOR_STATE_NOT_HERS, COMPOSITOR_STOPPING, COMPOSITOR_SYSTEMD_NOT_TOLD, FRAMES_PRESENTED,
 };
 use atomos_journal::message::journal::{ACCEPTING_AGAIN, CONNECTION_NOT_ACCEPTED};
+use atomos_journal::notify::{ALIVE, RESTING};
 use atomos_serving::accepting::{FIRST_PAUSE, LONGEST_PAUSE};
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::limit::{Resource, Rlimit, getrlimit, prlimit};
@@ -1597,43 +1598,108 @@ fn a_kiosk_tells_systemd_it_is_ready_and_serves_one_client_at_a_time_on_wayland_
     );
 }
 
+/// Verifies: REQ-OBSERVE-392, R22.5. Technique: state-transition. Oracle:
+/// specification, `atomos_journal::notify::Watch`.
 #[test]
-fn a_watched_kiosk_tells_systemd_it_is_alive_every_half_of_the_watchdog_s_time() {
-    // systemd's watchdog (WatchdogSec=, sd_watchdog_enabled(3)): told from
-    // the loop, so that a loop that stands still falls silent. Two seconds
-    // watched: alive every second, never as late as the two, in the
-    // loop's own time (CONTRIBUTING.md 5d, rule 45). The span runs from
-    // the first sign's send to the second's, as the kernel stamped them,
-    // so that the test's own reading does not move it. A loop kept from
-    // its processor tells late by that wait, as any loop does, and
-    // systemd's watchdog rightly counts it against the service; the test
-    // counts what the loop controls. So the longest any one of the
-    // compositor's threads waited for a processor since it began -- at
-    // least the loop's own waits within the span -- is taken from the span
-    // for the upper bound and added to it for the lower (a wait between
-    // the loop's reading of its clock and its first send shortens the
-    // span): neither bound fails where the loop kept its time, and on a
-    // quiet machine both are as strict as the clock. The flakes stage's starved row (1 %
-    // of one processor for 0.2 to 2 s) held the second sign 2 s and more
-    // after the first on the clock (release run of 2026-12-29, round 28).
+fn a_watched_kiosk_rests_unwoken_and_is_watched_again_first_as_a_client_comes() {
+    // systemd's watchdog (WatchdogSec=, sd_watchdog_enabled(3)) as the loop
+    // keeps it. Two seconds watched: it says it lives while it works -- a
+    // deadline of its own comes about a second after it is ready (traced
+    // on 2026-12-30: 1.02 s), which keeps it from resting just before --,
+    // and once it has nothing to do it says it rests (WATCHDOG_USEC=0) half
+    // of them after it last told systemd anything, never as late as the
+    // two, in the loop's own time (CONTRIBUTING.md 5d, rule 45). The span
+    // runs from that last word's send to the rest's, as the kernel stamped
+    // them, so that the test's own reading does not move it; a loop kept from its processor says it late by that wait, as any
+    // loop does, so the longest any one of the compositor's threads waited
+    // for a processor since it began is taken from the span for the upper
+    // bound and added to it for the lower: neither bound fails where the
+    // loop kept its time, and on a quiet machine both are as strict as the
+    // clock. At rest its loop's thread sleeps -- not once switched in for
+    // three times the watchdog's time, by the kernel's count, from a second
+    // into the rest, and woken for no work, which would have it tell
+    // systemd it is watched again -- and a client that comes has it
+    // watched again first: the unit's time is told by the time the
+    // client's round trip is answered.
     let (program, systemd, _directory) = started_as_watched_kiosk(Some("2000000"));
-    assert_eq!(systemd_was_told(&systemd), "READY=1");
-    let (first, first_sent) = systemd_was_told_at(&systemd);
-    let (second, second_sent) = systemd_was_told_at(&systemd);
-    assert_eq!(
-        (first.as_str(), second.as_str()),
-        ("WATCHDOG=1", "WATCHDOG=1")
-    );
-    let between = second_sent.saturating_sub(first_sent);
-    let queued = own_time::longest_queued_of(program.child.0.id());
+    let (ready, mut last_sent) = systemd_was_told_at(&systemd);
+    assert_eq!(ready, "READY=1");
+    let rest_sent = loop {
+        let (said, sent) = systemd_was_told_at(&systemd);
+        if said == RESTING {
+            break sent;
+        }
+        assert_eq!(said, ALIVE, "told while it worked");
+        last_sent = sent;
+    };
+    let between = rest_sent.saturating_sub(last_sent);
+    let pid = program.child.0.id();
+    let queued = own_time::longest_queued_of(pid);
     assert!(
-        between + queued >= Duration::from_millis(500)
+        between + queued >= Duration::from_secs(1)
             && between.saturating_sub(queued) < Duration::from_secs(2),
-        "{between:?} between two signs of life, {queued:?} waited for a processor by one \
-         of the compositor's threads at the longest"
+        "{between:?} between the last word and the rest, {queued:?} waited for a processor by \
+         one of the compositor's threads at the longest"
+    );
+    // The rest begun: the loop's thread, which told it, goes on into its
+    // wait, switched out as it blocks there -- a moment nothing says --,
+    // and is counted from a second on.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the rest begun: the thread blocks into its wait after its word, which no event says; a second of the rest let pass before its switches are counted"
+    )]
+    std::thread::sleep(Duration::from_secs(1));
+    let switched = switches_of(pid);
+    // The rest itself, a time chosen: how long the loop sleeps unwoken.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the rest observed: three times the watchdog's time with nothing to wake the loop, which no event ends"
+    )]
+    std::thread::sleep(Duration::from_secs(6));
+    assert_eq!(switches_of(pid), switched, "the resting loop's thread woke");
+    assert_eq!(
+        told_now(&systemd),
+        Vec::<String>::new(),
+        "the resting loop was woken for work"
+    );
+    let _client = connected_and_served(&program.runtime.path().join("wayland-0"));
+    assert_eq!(
+        told_now(&systemd).first().map(String::as_str),
+        Some("WATCHDOG_USEC=2000000")
     );
     let (succeeded, said, _runtime) = stopped(program);
     assert!(succeeded, "{said}");
+}
+
+/// How often the thread of `pid` that runs its loop -- its first, whose
+/// number is the process's -- was switched in since it began, by its own
+/// wait or by the scheduler: `proc(5)`'s `voluntary_ctxt_switches` and
+/// `nonvoluntary_ctxt_switches`, together, each a time it ran again.
+fn switches_of(pid: u32) -> u64 {
+    std::fs::read_to_string(format!("/proc/{pid}/task/{pid}/status"))
+        .expect("the thread's status")
+        .lines()
+        .filter_map(|line| {
+            line.strip_prefix("voluntary_ctxt_switches:")
+                .or_else(|| line.strip_prefix("nonvoluntary_ctxt_switches:"))
+        })
+        .map(|count| count.trim().parse::<u64>().expect("a count"))
+        .sum()
+}
+
+/// Every word systemd was told that is queued now, in order, read without
+/// a wait.
+fn told_now(systemd: &UnixDatagram) -> Vec<String> {
+    let mut told = Vec::new();
+    let mut buffer = [0; 64];
+    while let Ok(received) = atomos_syscall::net::recvmsg(
+        systemd,
+        &mut buffer,
+        atomos_syscall::net::RecvFlags::DONTWAIT,
+    ) {
+        told.push(String::from_utf8_lossy(&buffer[..received.length]).into_owned());
+    }
+    told
 }
 
 #[test]

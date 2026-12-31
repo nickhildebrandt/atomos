@@ -19,15 +19,19 @@
 //! rest as one request of OpenTelemetry's logs, and keeps the cursor once
 //! the receiver took them ([`shipping`]). A round that found nothing waits
 //! until journald writes again ([`Watch`]), and then [`LINGER`], so that a
-//! burst of lines goes as one request. A receiver that does not take a
+//! burst of lines goes as one request -- or [`LOOK`] at the most, after
+//! which it looks all the same. A receiver that does not take a
 //! batch is asked again after the backoff, and the entries wait in the
 //! journal meanwhile: nothing is lost while it is away, unless journald
 //! removes a file before its entries were shipped, which is said, at
 //! error, with how many.
 //!
-//! It tells systemd it is ready after its first round (`READY=1`), and that
-//! it is alive at every round and every half of the watchdog's time
-//! (`WATCHDOG=1`).
+//! It tells systemd it is ready after its first round (`READY=1`), and
+//! keeps systemd's watch ([`atomos_journal::notify::Watch`]): alive within
+//! its rounds and its pauses at every half of the watchdog's time; at rest
+//! once an idle wait for journald ran half of it out, and watched again
+//! before the round journald's write or its own look brings. Where the directory cannot be
+//! watched it looks every [`POLL`], work of its own, and never rests.
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -36,7 +40,7 @@ use std::time::{Duration, Instant};
 use atomos_cryptography::tls;
 use atomos_error::said;
 use atomos_journal::Priority;
-use atomos_journal::notify::{Supervisor, Systemd};
+use atomos_journal::notify::{self, Supervisor, Systemd};
 use atomos_journal::reader::LARGEST;
 
 use crate::journal::cursor::Cursor;
@@ -109,9 +113,20 @@ pub const LINGER: Duration = Duration::from_secs(1);
 /// How often the directory is looked at where it cannot be watched.
 pub const POLL: Duration = Duration::from_secs(10);
 
-/// The longest the program waits without telling systemd it is alive,
-/// where systemd does not watch: the shipper's, and the observer of
-/// isolation's ([`crate::isolation::program`]).
+/// The longest an idle shipper waits for journald before it looks at the
+/// journal all the same, watched by systemd or not and at rest too: a
+/// change inotify missed is found by the next look (REQ-OBSERVE-354). Ten
+/// minutes (the coordinator, 2026-12-30, on block watchdogatrest's review):
+/// at rest six looks an hour, each a wake at which systemd watches the
+/// shipper again and one half its watchdog's time later at which it rests
+/// again -- twelve wakes of the shipper and twelve words to systemd an hour,
+/// where its beat at each half of the watchdog's three minutes was forty.
+pub const LOOK: Duration = Duration::from_mins(10);
+
+/// A beat where systemd does not watch: how long the observer of isolation
+/// pauses after a wait for the kernel failed
+/// ([`crate::isolation::program`]), and the longest the sampler sleeps at
+/// once ([`crate::sampling`]).
 pub(crate) const BEAT: Duration = Duration::from_secs(60);
 
 /// The cursor's file in the state directory.
@@ -591,19 +606,28 @@ impl<R: Receiver> Shipper<R> {
     }
 }
 
-/// What wakes an idle shipper: journald writing its directory.
+/// What wakes an idle shipper: journald writing its directory; and the
+/// clock it waits by.
 pub trait Woken {
-    /// Until journald writes, or `longest` passes: whether it wrote.
+    /// Until journald writes, or `longest` passes where it is one: whether
+    /// it wrote.
     ///
     /// # Errors
     ///
     /// Where the waiting itself failed.
-    fn woken(&mut self, longest: Duration) -> Result<bool, std::io::Error>;
+    fn woken(&mut self, longest: Option<Duration>) -> Result<bool, std::io::Error>;
+
+    /// The moment now, on the clock the waits are measured by.
+    fn now(&self) -> Instant;
 }
 
 impl Woken for Watch {
-    fn woken(&mut self, longest: Duration) -> Result<bool, std::io::Error> {
+    fn woken(&mut self, longest: Option<Duration>) -> Result<bool, std::io::Error> {
         Ok(!self.waited(longest)?.is_empty())
+    }
+
+    fn now(&self) -> Instant {
+        Instant::now()
     }
 }
 
@@ -614,20 +638,35 @@ fn now() -> u64 {
         .map_or(0, |since| since.as_secs())
 }
 
-/// `wait` waited out, systemd told the shipper is alive every `beat`.
-fn waited(supervisor: &mut dyn Supervisor, wait: Duration, beat: Duration) {
+/// `wait` waited out, systemd told the shipper is alive at every half of
+/// the watchdog's time in it (`watched`): first as it begins, where the
+/// round before it took the half -- a send that waited for its receiver
+/// --, then each time the half comes, never a whole half after it.
+pub(crate) fn waited(supervisor: &mut dyn Supervisor, watched: &mut notify::Watch, wait: Duration) {
     let mut left = wait;
+    let now = Instant::now();
+    // The first step ends at the half since systemd last heard, which the
+    // round before may have taken a part of, or all; each after it is a
+    // half.
+    let mut first = watched
+        .until(supervisor, now, None)
+        .map(|until| until.saturating_duration_since(now))
+        .filter(|first| !first.is_zero());
     while !left.is_zero() {
-        let step = left.min(beat);
+        let step = first
+            .take()
+            .or_else(|| watched.beat())
+            .map_or(left, |step| left.min(step));
         #[expect(
             clippy::disallowed_methods,
             reason = "the shipper's pauses, cut into the watchdog's beats: a retry's backoff, \
                       the linger that lets journald write the rest, a look where the journal's \
-                      directory cannot be watched -- each a time chosen, which no event ends"
+                      directory cannot be watched; and the isolation observer's after a wait \
+                      that failed -- each a time chosen, which no event ends"
         )]
         std::thread::sleep(step);
-        left -= step;
-        supervisor.tell("WATCHDOG=1");
+        left = left.saturating_sub(step);
+        watched.alive(supervisor, Instant::now());
     }
 }
 
@@ -659,67 +698,82 @@ pub fn serve<R: Receiver>(
     (out, pace): (&mut dyn atomos_journal::Journal, Pace),
     rounds: Option<u64>,
 ) {
-    let beat = supervisor.watchdog().map_or(BEAT, |watchdog| watchdog / 2);
+    let mut watched = notify::Watch::of(supervisor, Instant::now());
     let mut round = 0;
     loop {
-        // Told it is alive within a round too, every beat, as a round of a
-        // journal that is long behind reads for a while.
-        let mut told = Instant::now();
         // From the first round on that systemd watches: it watches from
-        // READY=1, told after it.
-        let watched = round > 0;
+        // READY=1, told after it. Told it is alive within a round too, as a
+        // round of a journal that is long behind reads for a while.
+        let watching = round > 0;
         let came = shipper.round(out, (now(), shipping::draw()), &mut || {
-            if watched && told.elapsed() >= beat {
-                supervisor.tell("WATCHDOG=1");
-                told = Instant::now();
+            if watching {
+                watched.alive(supervisor, Instant::now());
             }
         });
         round += 1;
         if round == 1 {
             supervisor.tell("READY=1");
         }
-        supervisor.tell("WATCHDOG=1");
         if rounds.is_some_and(|rounds| round >= rounds) {
             return;
         }
         match came {
             Round::Again => {}
-            Round::Wait(wait) => waited(supervisor, wait, beat),
-            Round::Idle => idle(watch.as_deref_mut(), supervisor, (out, pace), beat),
+            Round::Wait(wait) => waited(supervisor, &mut watched, wait),
+            Round::Idle => idle(watch.as_deref_mut(), supervisor, &mut watched, (out, pace)),
         }
     }
 }
 
 /// A round that found nothing new waited out: until journald writes again,
-/// or the pace's poll where the directory is not watched, then its linger.
+/// then the linger -- a wait that runs out with nothing written brings no
+/// round, and may begin a rest (`watched`) --, or [`LOOK`] after the round,
+/// the look of its own, which has no linger as nothing was written; or the
+/// pace's poll where the directory is not watched, then the linger.
 fn idle<W: Woken + ?Sized>(
     watch: Option<&mut W>,
     supervisor: &mut dyn Supervisor,
+    watched: &mut notify::Watch,
     (out, pace): (&mut dyn atomos_journal::Journal, Pace),
-    beat: Duration,
 ) {
-    let changed = if let Some(watch) = watch {
-        watch.woken(beat).unwrap_or_else(|error| {
-            say(
-                out,
-                Priority::Warning,
-                format_args!(
-                    "the journal's directory cannot be waited on, and is looked at again in {} \
-                     seconds: {}",
-                    pace.poll.as_secs(),
-                    said(&error)
-                ),
-            );
-            waited(supervisor, pace.poll, beat);
-            true
-        })
+    if let Some(watch) = watch {
+        let look = watch.now().checked_add(LOOK);
+        loop {
+            let now = watch.now();
+            let longest = watched
+                .until(supervisor, now, look)
+                .into_iter()
+                .chain(look)
+                .min()
+                .map(|until| until.saturating_duration_since(now));
+            let woken = watch.woken(longest);
+            let after = watch.now();
+            let looks = look.is_some_and(|look| after >= look);
+            watched.woken(supervisor, after, looks || !matches!(woken, Ok(false)));
+            match woken {
+                Ok(true) => break,
+                Ok(false) if looks => return,
+                Ok(false) => {}
+                Err(error) => {
+                    say(
+                        out,
+                        Priority::Warning,
+                        format_args!(
+                            "the journal's directory cannot be waited on, and is looked at again \
+                             in {} seconds: {}",
+                            pace.poll.as_secs(),
+                            said(&error)
+                        ),
+                    );
+                    waited(supervisor, watched, pace.poll);
+                    break;
+                }
+            }
+        }
     } else {
-        waited(supervisor, pace.poll, beat);
-        true
-    };
-    if changed {
-        waited(supervisor, pace.linger, beat);
+        waited(supervisor, watched, pace.poll);
     }
+    waited(supervisor, watched, pace.linger);
 }
 
 /// A file read, or why not.
@@ -949,11 +1003,11 @@ pub fn ship_journal(
 mod tests {
     use std::collections::VecDeque;
     use std::path::{Path, PathBuf};
-    use std::time::Duration;
+    use std::time::{Duration, Instant};
 
     use atomos_journal::Priority;
     use atomos_journal::file::OBJECT_HEADER;
-    use atomos_journal::notify::Told;
+    use atomos_journal::notify::{self, ALIVE, RESTING, Told};
     use atomos_journal::reader::SMALL;
     use atomos_syscall_process::replacement::{Existing, Name, moved};
     use atomos_testkit::journal_files::{ARCHIVED, UNSEALED, WIDE};
@@ -961,9 +1015,9 @@ mod tests {
     use atomos_vault::authority::{Issued, Root};
 
     use super::{
-        BUDGET, CODED, CURSOR, Context, ENTRY_LARGEST, Https, LARGEST, LARGEST_REQUEST, MEMORY,
-        MOST, Pace, Receiver, Round, Shipper, Started, Woken, idle, serve, ship_journal, shipper,
-        started, waited, watched,
+        BEAT, BUDGET, CODED, CURSOR, Context, ENTRY_LARGEST, Https, LARGEST, LARGEST_REQUEST, LOOK,
+        MEMORY, MOST, Pace, Receiver, Round, Shipper, Started, Woken, idle, serve, ship_journal,
+        shipper, started, waited, watched,
     };
     use crate::journal::file::ZSTD;
     use crate::otlp;
@@ -986,15 +1040,37 @@ mod tests {
         }
     }
 
-    /// A wake that says what it is told to.
-    struct Waking(std::io::Result<bool>);
+    /// A wake that says what it is told to, each in turn and then that
+    /// journald wrote, at once, on the machine's clock moved on by the
+    /// whole of every wait it answers with nothing written, as a wait that
+    /// ran out.
+    #[derive(Default)]
+    struct Waking {
+        answers: std::collections::VecDeque<std::io::Result<bool>>,
+        moved: Duration,
+    }
+
+    impl Waking {
+        /// A wake that answers `answers`, in turn.
+        fn answering(answers: impl IntoIterator<Item = std::io::Result<bool>>) -> Self {
+            Self {
+                answers: answers.into_iter().collect(),
+                moved: Duration::ZERO,
+            }
+        }
+    }
 
     impl Woken for Waking {
-        fn woken(&mut self, _longest: Duration) -> std::io::Result<bool> {
-            match &self.0 {
-                Ok(changed) => Ok(*changed),
-                Err(error) => Err(std::io::Error::new(error.kind(), error.to_string())),
+        fn woken(&mut self, longest: Option<Duration>) -> std::io::Result<bool> {
+            let answer = self.answers.pop_front().unwrap_or(Ok(true));
+            if matches!(answer, Ok(false)) {
+                self.moved += longest.expect("a wait that runs out");
             }
+            answer
+        }
+
+        fn now(&self) -> Instant {
+            Instant::now() + self.moved
         }
     }
 
@@ -1468,10 +1544,10 @@ mod tests {
 
     #[test]
     fn systemd_is_told_the_shipper_is_alive_within_a_long_round() {
-        // A watchdog so short that every entry read is a beat. The first
-        // round, before READY=1, says nothing as it reads; its batch too
-        // large, the second -- which systemd watches -- reads half of it
-        // again, and says it is alive at each of the four entries.
+        // A watchdog so short that every entry read is past its half. The
+        // first round, before READY=1, says nothing as it reads; its batch
+        // too large, the second -- which systemd watches -- reads half of
+        // it again, and says it is alive at each of the four entries.
         let (journal, state) = journal(&[("system.journal", ARCHIVED)]);
         let (mut shipper, _) = shipping(journal.path(), state.path(), vec![Outcome::TooLarge]);
         let mut told = Told::watched(Duration::from_nanos(2));
@@ -1487,9 +1563,9 @@ mod tests {
             Some(2),
         );
         assert_eq!(records(&shipper), [8, 4]);
-        assert_eq!(told.states()[..2], ["READY=1", "WATCHDOG=1"]);
-        assert_eq!(told.states().len(), 2 + 4 + 1, "{:?}", told.states());
-        assert!(told.states()[2..].iter().all(|state| state == "WATCHDOG=1"));
+        assert_eq!(told.states()[..1], ["READY=1"]);
+        assert_eq!(told.states().len(), 1 + 4, "{:?}", told.states());
+        assert!(told.states()[1..].iter().all(|state| state == ALIVE));
     }
 
     #[test]
@@ -1507,7 +1583,7 @@ mod tests {
         shipper.most = 5;
         let mut told = Told::watched(Duration::from_millis(2));
         let mut out = Vec::new();
-        let mut waking = Waking(Ok(true));
+        let mut waking = Waking::default();
         // Away, then a full batch, then the rest, then idle: woken, and
         // lingering after.
         serve(
@@ -1526,64 +1602,130 @@ mod tests {
                 .count(),
             1
         );
+        // Alive in the backoff's pause and the linger, each past the
+        // watchdog's half; never at rest, as journald wrote at once.
         assert!(
+            told.states()[1..].iter().all(|state| state == ALIVE) && told.states().len() >= 3,
+            "{:?}",
             told.states()
-                .iter()
-                .filter(|state| *state == "WATCHDOG=1")
-                .count()
-                >= 6
         );
-        // Not watched: looked at every poll.
+        // Not watched: looked at every poll, and nothing told but READY.
         let mut told = Told::default();
         serve(&mut shipper, None, &mut told, (&mut out, pace), Some(2));
-        assert_eq!(
-            told.states()[..2],
-            ["READY=1".to_owned(), "WATCHDOG=1".to_owned()]
-        );
+        assert_eq!(told.states(), ["READY=1"]);
     }
 
+    /// Verifies: REQ-OBSERVE-357, REQ-OBSERVE-392. Technique:
+    /// state-transition. Oracle: specification.
+    ///
+    /// An idle shipper waits for journald: a wait that runs out half the
+    /// watchdog's time with nothing written rests, and runs no round for
+    /// it; journald's write has it watched again, and it lingers. Without a
+    /// watch of the directory it looks every poll, work of its own, alive
+    /// at each half of the watchdog's time in it and in the linger; a watch
+    /// that fails is said and the directory looked at after a poll; a wait
+    /// after a round that took the half says first that it lives.
     #[test]
-    fn an_idle_shipper_waits_for_journald_and_lingers_only_after_it_wrote() {
+    fn an_idle_shipper_rests_until_journald_writes_and_lingers_after() {
         let pace = Pace {
             poll: Duration::from_millis(3),
             linger: Duration::from_millis(5),
         };
-        let beat = Duration::from_millis(1);
-        let mut told = Told::default();
+        let mut told = Told::watched(BEAT);
+        let mut watched = notify::Watch::of(&told, Instant::now());
         let mut out = Vec::new();
+        let mut waking = Waking::answering([Ok(false), Ok(true)]);
+        idle(Some(&mut waking), &mut told, &mut watched, (&mut out, pace));
+        assert_eq!(told.states(), [RESTING, "WATCHDOG_USEC=60000000"]);
+        assert!(waking.answers.is_empty());
+        let mut told = Told::default();
+        let mut watched = notify::Watch::of(&told, Instant::now());
+        let failed = Waking::answering([Err(std::io::Error::other("inotify is gone"))]);
         idle(
-            Some(&mut Waking(Ok(false))),
+            Some(&mut { failed }),
             &mut told,
+            &mut watched,
             (&mut out, pace),
-            beat,
         );
         assert_eq!(told.states(), Vec::<String>::new());
-        idle(
-            Some(&mut Waking(Ok(true))),
-            &mut told,
-            (&mut out, pace),
-            beat,
-        );
-        assert_eq!(told.states().len(), 5);
-        let mut told = Told::default();
-        let failed = Waking(Err(std::io::Error::other("inotify is gone")));
-        idle(Some(&mut { failed }), &mut told, (&mut out, pace), beat);
-        assert_eq!(told.states().len(), 8);
         assert_eq!(
             String::from_utf8_lossy(&out),
             "<4>atomos-node: the journal's directory cannot be waited on, and is looked at again \
              in 0 seconds: inotify is gone\n"
         );
-        let mut told = Told::default();
+        // Watched with 2 ms: each millisecond of the poll's three and the
+        // linger's five is a half, said.
+        let mut told = Told::watched(Duration::from_millis(2));
+        let mut watched = notify::Watch::of(&told, Instant::now());
         idle(
             None::<&mut Waking>,
             &mut told,
+            &mut watched,
             (&mut Vec::new(), pace),
-            beat,
         );
-        assert_eq!(told.states().len(), 8);
+        assert_eq!(told.states(), [ALIVE; 8]);
+        let mut told = Told::watched(Duration::from_millis(2));
+        let mut watched = notify::Watch::of(&told, Instant::now());
+        waited(&mut told, &mut watched, Duration::ZERO);
+        assert_eq!(told.states(), Vec::<String>::new());
+        // A round that took the half before the wait -- a send that waited
+        // for its receiver --: said as the wait begins, however short.
+        let mut told = Told::watched(Duration::from_millis(2));
+        let mut watched = notify::Watch::of(
+            &told,
+            Instant::now()
+                .checked_sub(Duration::from_millis(1))
+                .expect("a moment after the clock's start"),
+        );
+        waited(&mut told, &mut watched, Duration::ZERO);
+        assert_eq!(told.states(), [ALIVE]);
+    }
+
+    /// Verifies: REQ-OBSERVE-354, REQ-OBSERVE-392. Technique: boundary
+    /// value. Oracle: specification, the coordinator's ruling of
+    /// 2026-12-30 (ten minutes).
+    ///
+    /// However long journald says nothing, an idle shipper looks at the
+    /// journal [`LOOK`] after its round, at rest too -- watched again
+    /// first, as work of its own -- and without a linger, as nothing was
+    /// written; where systemd watches not, the look bounds its one wait.
+    #[test]
+    fn an_idle_shipper_looks_at_the_journal_ten_minutes_after_its_round_at_rest_too() {
+        let pace = Pace::default();
+        let mut told = Told::watched(BEAT);
+        let mut watched = notify::Watch::of(&told, Instant::now());
+        let mut waking = Waking::answering([Ok(false), Ok(false)]);
+        idle(
+            Some(&mut waking),
+            &mut told,
+            &mut watched,
+            (&mut Vec::new(), pace),
+        );
+        // Ten minutes in all, less what the clock moved between the two
+        // readings that began them.
+        assert!(waking.answers.is_empty());
+        assert!(
+            (LOOK.saturating_sub(BEAT)..=LOOK).contains(&waking.moved),
+            "{:?}",
+            waking.moved
+        );
+        assert_eq!(told.states(), [RESTING, "WATCHDOG_USEC=60000000"]);
+        assert!(!watched.resting());
         let mut told = Told::default();
-        waited(&mut told, Duration::ZERO, beat);
+        let mut watched = notify::Watch::of(&told, Instant::now());
+        let mut waking = Waking::answering([Ok(false)]);
+        idle(
+            Some(&mut waking),
+            &mut told,
+            &mut watched,
+            (&mut Vec::new(), pace),
+        );
+        assert!(waking.answers.is_empty());
+        assert!(
+            (LOOK.saturating_sub(BEAT)..=LOOK).contains(&waking.moved),
+            "{:?}",
+            waking.moved
+        );
         assert_eq!(told.states(), Vec::<String>::new());
     }
 
@@ -1600,13 +1742,16 @@ mod tests {
         let mut out = Vec::new();
         let mut watch = watched(directory.path(), &mut out).expect("watched");
         assert_eq!(String::from_utf8_lossy(&out), "");
-        // Woken by journald writing the directory, and only by that.
+        // Woken by journald writing the directory, and only by that; on the
+        // monotonic clock.
         let woken: &mut dyn Woken = &mut watch;
-        assert!(!woken.woken(Duration::from_millis(1)).expect("waited"));
+        let before = Instant::now();
+        assert!(woken.now() >= before);
+        assert!(!woken.woken(Some(Duration::from_millis(1))).expect("waited"));
         std::fs::write(directory.path().join("system.journal"), b"").expect("written");
         assert!(
             woken
-                .woken(atomos_testkit::timeout::Timeout::Answer.duration())
+                .woken(Some(atomos_testkit::timeout::Timeout::Answer.duration()))
                 .expect("waited")
         );
         assert!(watched(Path::new("/nonexistent/above/machine"), &mut out).is_none());

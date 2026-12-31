@@ -82,10 +82,11 @@
 //! **The session's compositor is watched** (archreview-r73 R73-22): its
 //! unit has systemd's watchdog of
 //! [`COMPOSITOR_WATCHDOG`](crate::schema::desktop::COMPOSITOR_WATCHDOG), as the kiosk's
-//! compositor has, so that a compositor whose loop stands still -- stopped
-//! by a signal, or caught in a turn -- is ended by systemd rather than
-//! leaving the person's screen frozen for good, and the unit's own restart
-//! policy acts on it.
+//! compositor has, so that a compositor whose loop stands still while it
+//! works -- stopped by a signal, or caught in a turn -- is ended by systemd
+//! rather than leaving the person's screen frozen for good, and the unit's
+//! own restart policy acts on it; at rest it is not watched, and is again
+//! as it wakes (`atomos_journal::notify::Watch`).
 //!
 //! **Its toolkit speaks its person's language** (roadmap M12.36): the
 //! catalogues of GTK, libadwaita and GLib, and of GtkSourceView and
@@ -505,17 +506,21 @@ fn root_s_compositor(origin: Origin) -> Expectation {
 /// That the atomos Desktop's compositor, run by `unit`, is watched -- a
 /// person's session's and a graphical kiosk's alike, one program with one
 /// loop: systemd ends it once its loop has said nothing for
-/// [`COMPOSITOR_WATCHDOG`] -- stopped by a signal, or caught in a turn --
-/// rather than leaving the screen frozen, and the unit's own `Restart=`
-/// acts on it. Broken by a drop-in that turns the watchdog off, and the
-/// unit started again over it, as over the drop-in's removal: systemd
-/// fixes a run's watchdog time as the run starts (`WatchdogUSec` of a
-/// running unit stays what it started with across a reload, seen on the
+/// [`COMPOSITOR_WATCHDOG`] while it works -- stopped by a signal, or caught
+/// in a turn -- rather than leaving the screen frozen, and the unit's own
+/// `Restart=` acts on it. Asked of the run, as systemd handed it its time
+/// (`RunWatched`), never of `systemctl show --property=WatchdogUSec`, which
+/// says nought while the compositor rests. Broken by a drop-in that turns
+/// the watchdog off, and the unit started again over it, as over the
+/// drop-in's removal: systemd fixes a run's watchdog time as the run starts
+/// (the reload alone left the claim holding in the broken run, seen on the
 /// desktop's machine, 2026-12-27).
 ///
 /// [`COMPOSITOR_WATCHDOG`]: crate::schema::desktop::COMPOSITOR_WATCHDOG
 pub(super) fn compositor_watched(unit: &str, id: &str, origin: Origin) -> Expectation {
     use crate::schema::desktop::COMPOSITOR_WATCHDOG;
+    // Whole seconds, as the schema holds it.
+    const MICROS: u64 = COMPOSITOR_WATCHDOG.as_secs() * 1_000_000;
     let restarted = format!("systemctl restart {unit}");
     Expectation {
         breaker: super::dropped_in_sections(
@@ -526,14 +531,9 @@ pub(super) fn compositor_watched(unit: &str, id: &str, origin: Origin) -> Expect
         id: id.to_owned(),
         level: Level::Three,
         origin,
-        check: Check::CommandOutputContains {
-            argv: vec![
-                "systemctl".to_owned(),
-                "show".to_owned(),
-                "--property=WatchdogUSec".to_owned(),
-                unit.to_owned(),
-            ],
-            needle: format!("WatchdogUSec={COMPOSITOR_WATCHDOG}"),
+        check: Check::RunWatched {
+            unit: unit.to_owned(),
+            micros: MICROS,
         },
     }
 }

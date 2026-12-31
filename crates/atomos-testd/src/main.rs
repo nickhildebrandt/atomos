@@ -122,6 +122,7 @@ mod translated;
 mod units;
 mod unsynchronised;
 mod usurped;
+mod watched;
 mod way;
 mod wireguard;
 mod woken;

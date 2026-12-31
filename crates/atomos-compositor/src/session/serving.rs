@@ -3,20 +3,21 @@
 //! A session served: the signals that stop it or switch what it does,
 //! the loop that turns it and the sources it reads -- the clients'
 //! sockets, the seat's devices and logind's bus, the sandboxes' listening
-//! sockets -- and the turns, which tell systemd the session is alive.
+//! sockets -- and the turns, which keep systemd's watch of the session.
 
 use std::time::{Duration, Instant};
 
 use atomos_event_loop::{EventLoop, Generic, LoopHandle, PostAction, RegistrationToken, Signals};
 use atomos_journal::entry::Entry;
 use atomos_journal::message::compositor::COMPOSITOR_FRAME_STATISTICS;
+use atomos_journal::notify::Watch;
 use atomos_journal::{Journal, Priority};
+use atomos_syscall_process::Errno;
 use atomos_syscall_process::process::Signal;
 use atomos_wayland::security_context::ContextAccepted;
 use atomos_wayland::socket::ListeningSocketSource;
 
 use super::{Error, Screen, Session, watch_questions, watch_read_backs};
-use crate::time::now_us;
 
 /// SIGTERM, SIGINT and SIGHUP, which stop the session, and the signals
 /// that would switch something while it runs -- SIGUSR1, SIGUSR2 and every
@@ -192,8 +193,24 @@ pub fn turn<S: Screen + 'static>(
     session: &mut Session<S>,
     longest: Duration,
 ) -> Result<(), Error> {
+    turn_woken(event_loop, session, longest, |_, _| ())
+}
+
+/// [`turn`], with `woken` handed the session and whether a source has
+/// events once the wait has ended, before anything is done: the loop's
+/// first act on waking ([`serve`]'s, telling systemd it is watched).
+///
+/// # Errors
+///
+/// When the loop or a frame fails.
+fn turn_woken<S: Screen + 'static>(
+    event_loop: &mut EventLoop<Session<S>>,
+    session: &mut Session<S>,
+    longest: Duration,
+    woken: impl FnOnce(&mut Session<S>, bool),
+) -> Result<(), Error> {
     let wait = wait_of(session, session.now_us()?, longest);
-    event_loop.dispatch(Some(wait), session)?;
+    event_loop.dispatch_woken(Some(wait), session, woken)?;
     listen_on_sandboxes(&event_loop.handle(), session);
     // Whatever was asked of logind in the turn may have read its signals
     // with the answer.
@@ -207,15 +224,56 @@ pub fn turn<S: Screen + 'static>(
 /// whichever comes first.
 #[must_use]
 pub fn wait_of<S: Screen>(session: &Session<S>, now_us: i64, longest: Duration) -> Duration {
-    let due = session
+    next_due(session, now_us).map_or(longest, |due| due.min(longest))
+}
+
+/// How long from `now_us` until the session's next deadline or its frame
+/// record's, whichever comes first: none where neither is set, nought
+/// where one has come.
+fn next_due<S: Screen>(session: &Session<S>, now_us: i64) -> Option<Duration> {
+    session
         .deadline()
         .into_iter()
         .chain(session.record_deadline())
-        .min();
-    due.map_or(longest, |deadline| {
-        Duration::from_micros(u64::try_from(deadline.saturating_sub(now_us)).unwrap_or(0))
-            .min(longest)
-    })
+        .min()
+        .map(|deadline| {
+            Duration::from_micros(u64::try_from(deadline.saturating_sub(now_us)).unwrap_or(0))
+        })
+}
+
+/// When the loop at `now` is next due of its own: the session's next
+/// deadline or its frame record's ([`next_due`]), or the time its apps'
+/// refusals unsaid are to be said ([`Session::refusals_due`]), whichever
+/// comes first; none where none is set.
+///
+/// # Errors
+///
+/// When the session's clock cannot be read.
+fn own_wake<S: Screen>(session: &Session<S>, now: Instant) -> Result<Option<Instant>, Error> {
+    let due = next_due(session, session.now_us()?).and_then(|due| now.checked_add(due));
+    Ok(due.into_iter().chain(session.refusals_due()).min())
+}
+
+/// Whether anything is due of `session` as a wait ends ([`due`]).
+fn due_on_waking<S: Screen>(session: &Session<S>, ready: bool) -> bool {
+    let next = session.now_us().map(|now_us| next_due(session, now_us));
+    due(ready, session.refusals_due(), Instant::now(), next)
+}
+
+/// Whether anything is due as a wait ends at `now`: a source with events
+/// (`ready`), its apps' refusals unsaid to be said by `refusals`, or a
+/// deadline of its own come by `next`, the time to the next -- the
+/// session's clock's failure where it could not be read, which is taken
+/// for one, so that a turn is never unwatched for want of it.
+fn due(
+    ready: bool,
+    refusals: Option<Instant>,
+    now: Instant,
+    next: Result<Option<Duration>, Errno>,
+) -> bool {
+    ready
+        || refusals.is_some_and(|due| due <= now)
+        || next.map_or(true, |next| next.is_some_and(|due| due.is_zero()))
 }
 
 /// Serves Wayland on `event_loop` -- [`event_loop`]'s, whose sources
@@ -223,11 +281,13 @@ pub fn wait_of<S: Screen>(session: &Session<S>, now_us: i64, longest: Duration) 
 /// one of them asks the session to stop, saying each entry through
 /// `record`, and saying last the frame statistics and each output's frame
 /// record (`journal` takes the record's entries);
-/// and telling `systemd` that it is alive (`WATCHDOG=1`) every half of the
-/// time it watches for, where it watches: from the loop itself, so that a
-/// loop that stands still -- the process stopped by a signal, or caught in
-/// a turn -- falls silent, and systemd kills it and starts it again. The
-/// session's end follows ([`crate::ending`]), which removes the socket.
+/// and keeping `systemd`'s watch where it watches ([`Watch`]): from the
+/// loop itself, so that a loop that stands still while it works -- the
+/// process stopped by a signal, or caught in a turn -- falls silent, and
+/// systemd kills it and starts it again; a loop with nothing to do for half
+/// the watchdog's time rests, and neither it nor systemd wakes for the
+/// watchdog until something is due. The session's end follows
+/// ([`crate::ending`]), which removes the socket.
 ///
 /// # Errors
 ///
@@ -239,14 +299,7 @@ pub fn serve<S: Screen + 'static>(
     journal: &mut dyn Journal,
     systemd: &mut impl atomos_journal::notify::Supervisor,
 ) -> Result<(), Error> {
-    // Half the time watched, a millisecond at the least, so that a watchdog
-    // of a microsecond is no loop that never waits.
-    let every_us = systemd.watchdog().map(|watched| {
-        i64::try_from(watched.as_micros() / 2)
-            .unwrap_or(i64::MAX)
-            .max(1_000)
-    });
-    let mut alive_at = now_us()?;
+    let mut watch = Watch::of(systemd, Instant::now());
     // What was said before the first turn is said before the loop first
     // waits; what giving the screen up says, in the last turn, before the
     // loop ends.
@@ -266,19 +319,19 @@ pub fn serve<S: Screen + 'static>(
         if stopping {
             break;
         }
-        let longest = match every_us {
-            Some(every) => {
-                let now = now_us()?;
-                if now - alive_at >= every {
-                    systemd.tell("WATCHDOG=1");
-                    alive_at = now;
-                }
-                let until = u64::try_from(alive_at.saturating_add(every) - now).unwrap_or(0);
-                Duration::from_micros(until).min(LONGEST_WAIT)
-            }
-            None => LONGEST_WAIT,
-        };
-        turn(event_loop, session, longest)?;
+        let now = Instant::now();
+        let own = own_wake(session, now)?;
+        let longest = watch
+            .until(systemd, now, own)
+            .into_iter()
+            .chain(own)
+            .min()
+            .map_or(LONGEST_WAIT, |until| {
+                until.saturating_duration_since(now).min(LONGEST_WAIT)
+            });
+        turn_woken(event_loop, session, longest, |session, ready| {
+            watch.woken(systemd, Instant::now(), due_on_waking(session, ready));
+        })?;
     }
     record(&Entry::new(
         Priority::Info,
@@ -292,3 +345,31 @@ pub fn serve<S: Screen + 'static>(
 
 /// The longest a turn of the loop sleeps without a reason to wake.
 const LONGEST_WAIT: Duration = Duration::from_secs(60);
+
+#[cfg(test)]
+mod tests {
+    use std::time::{Duration, Instant};
+
+    use atomos_syscall_process::Errno;
+
+    use super::due;
+
+    /// Verifies: REQ-OBSERVE-392. Technique: decision table. Oracle: the
+    /// watch's rule that a wake with something due is watched before any
+    /// work. Due by an event, by the apps' refusals whose time has come, by
+    /// a deadline of its own come, or by a clock that cannot be read; not
+    /// by refusals or a deadline still a second off, nor by nothing.
+    #[test]
+    fn a_wake_is_due_by_an_event_the_refusals_or_its_own_deadline_come() {
+        let now = Instant::now();
+        let second = Duration::from_secs(1);
+        let later = now.checked_add(second).expect("a second on");
+        assert!(due(true, None, now, Ok(None)));
+        assert!(due(false, Some(now), now, Ok(None)));
+        assert!(!due(false, Some(later), now, Ok(None)));
+        assert!(due(false, None, now, Ok(Some(Duration::ZERO))));
+        assert!(!due(false, None, now, Ok(Some(second))));
+        assert!(due(false, None, now, Err(Errno::INVAL)));
+        assert!(!due(false, None, now, Ok(None)));
+    }
+}

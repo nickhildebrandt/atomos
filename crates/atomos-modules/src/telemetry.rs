@@ -168,8 +168,9 @@ fn own_coding(stores: &[Store]) -> Result<Coding, Error> {
 
 /// How long the shipper may go without a sign of life before systemd takes
 /// it for hung: it says one at every round and every half of this while it
-/// waits, and the longest round sends one request, which its client gives
-/// up after a minute (`atomos_http_agent::policy::NODE`).
+/// works, and the longest round sends one request, which its client gives
+/// up after a minute (`atomos_http_agent::policy::NODE`); at rest it says
+/// so once and is watched again as it wakes (REQ-OBSERVE-392).
 const WATCHDOG: &str = "3min";
 
 /// How the shipper is started again after it failed or hung: soon, and

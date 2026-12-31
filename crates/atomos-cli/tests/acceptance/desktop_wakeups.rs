@@ -89,25 +89,15 @@ pub(crate) const FLIP_DONE: &str = "commit_work";
 /// 720 ms late at a turn of the bar's minute).
 pub(crate) const RECORD_LOOKS: u64 = 3;
 
-/// How far a sign of life of the compositor's watchdog may fall from half a
-/// period after the one before it: the loop tells systemd as the turn the
-/// timer woke begins, a little after the timer, and times the next tell from
-/// then (5.000 to 5.001 s apart at rest on atomos-build24, 2026-12-30).
-pub(crate) const WATCHDOG_SLACK: Duration = Duration::from_millis(50);
-
-/// Half the time systemd watches the person's compositor for
-/// (`atomos_config::schema::desktop::COMPOSITOR_WATCHDOG`, its unit's
-/// `WatchdogSec=`): how often the compositor's loop tells systemd it lives,
-/// from the loop itself, as `sd_watchdog_enabled(3)` asks.
-pub(crate) fn watchdog_half() -> Duration {
-    use atomos_config::schema::desktop::COMPOSITOR_WATCHDOG;
-
-    let watched: u64 = COMPOSITOR_WATCHDOG
-        .strip_suffix('s')
-        .and_then(|seconds| seconds.parse().ok())
-        .unwrap_or_else(|| panic!("the watchdog's time in seconds: {COMPOSITOR_WATCHDOG}"));
-    Duration::from_secs(watched) / 2
-}
+/// The longest the compositor's timer of its rest is armed for, in
+/// milliseconds: a loop that has waited half its watchdog's time
+/// (`atomos_config::schema::desktop::COMPOSITOR_WATCHDOG`) since it last
+/// told systemd it lives, with nothing due, tells systemd once that it
+/// rests (`atomos_journal::notify::Watch`) -- one wake after each turn of
+/// the bar's minute, the watchdog's 720 an hour before (roadmap M22.634)
+/// gone.
+pub(crate) const REST_ARMED_MS: u64 =
+    atomos_config::schema::desktop::COMPOSITOR_WATCHDOG.as_secs() * 500;
 
 /// A task's flag that it is a kernel thread (`PF_KTHREAD`,
 /// `include/linux/sched.h`), in the ninth field of its `stat`.
@@ -230,24 +220,184 @@ pub(crate) fn rested(port: u16, root: &Path, rest: Duration) -> Rest {
 /// records in the journal between the wall clock's seconds before and after
 /// the rest. Asked after a rest, not between two, as [`jobs`] is.
 pub(crate) fn drops_said(port: u16, root: &Path, rest: &Rest) -> u64 {
-    let (before, after) = rest.tasks.clock;
     let id = atomos_journal::message::compositor::FRAME_RATE_FELL.id();
+    let said = said_in(port, root, rest, &id, "drops");
+    u64::try_from(said.len()).unwrap_or(u64::MAX)
+}
+
+/// The ends of its periods the compositor's frame record said in `rest`,
+/// as [`drops_said`] asks: its `frames-presented` records, one an output at
+/// each end of its ten minutes (`atomos_compositor::frame_record::PERIOD_US`),
+/// counted once by the second they were said in. A period's end is a
+/// deadline of the compositor's own, which wakes it at rest by a timer
+/// armed for up to its longest wait.
+pub(crate) fn periods_said(port: u16, root: &Path, rest: &Rest) -> u64 {
+    let id = atomos_journal::message::compositor::FRAMES_PRESENTED.id();
+    let mut said = said_in(port, root, rest, &id, "periods");
+    said.dedup();
+    u64::try_from(said.len()).unwrap_or(u64::MAX)
+}
+
+/// The wall clock's second of each record of the message `id` in the
+/// journal of the machine reached through `port` as root by `root`'s key,
+/// between the seconds before and after `rest`, in order; `what`, said
+/// where they cannot be read.
+fn said_in(port: u16, root: &Path, rest: &Rest, id: &str, what: &str) -> Vec<u64> {
+    let (before, after) = rest.tasks.clock;
     let (ran, said) = logged_in_as(
         "root",
         port,
         root,
         &format!(
-            "journalctl --no-pager --quiet --output=cat --output-fields=MESSAGE_ID \
+            "journalctl --no-pager --quiet --output=short-unix \
              --since=@{before} --until=@{} MESSAGE_ID={id}",
             after + 1
         ),
     );
     assert!(
         ran,
-        "the frame record's drops could not be read:\n{}",
+        "the frame record's {what} could not be read:\n{}",
         tail_of(&said)
     );
-    u64::try_from(said.lines().filter(|line| line.trim() == id).count()).unwrap_or(u64::MAX)
+    seconds_of(&said)
+}
+
+/// The second of each record of `said`, journalctl's `short-unix` lines,
+/// each the wall clock's seconds and microseconds first.
+fn seconds_of(said: &str) -> Vec<u64> {
+    said.lines()
+        .filter_map(|line| line.split(['.', ' ']).next()?.parse().ok())
+        .collect()
+}
+
+/// The desktop's units systemd watches, at the end of a rest
+/// ([`watched_at_rest`]).
+#[derive(Debug, Default)]
+struct WatchedUnits {
+    /// Each unit the desktop module writes with a watchdog, and its time.
+    written: Vec<(String, String)>,
+    /// Those of them that run.
+    running: Vec<String>,
+    /// Those that run and do not rest, each said with what systemd says
+    /// its watchdog's time is.
+    awake: Vec<String>,
+}
+
+/// What `said` says of each unit, as [`watched_at_rest`] asks it: a line
+/// `UNIT <name>`, then systemd's `ActiveState=` and `WatchdogUSec=` of it,
+/// in any order. Each unit's state and watchdog's time.
+fn watches_said(said: &str) -> BTreeMap<String, (String, String)> {
+    let mut said_of: BTreeMap<String, (String, String)> = BTreeMap::new();
+    let mut unit = None;
+    for line in said.lines().map(str::trim) {
+        if let Some(name) = line.strip_prefix("UNIT ") {
+            unit = Some(name.to_owned());
+            said_of.entry(name.to_owned()).or_default();
+        } else if let Some(entry) = unit.as_ref().and_then(|name| said_of.get_mut(name)) {
+            if let Some(state) = line.strip_prefix("ActiveState=") {
+                state.clone_into(&mut entry.0);
+            } else if let Some(time) = line.strip_prefix("WatchdogUSec=") {
+                time.clone_into(&mut entry.1);
+            }
+        }
+    }
+    said_of
+}
+
+/// The desktop's watched units (`atomos_modules::desktop::watched_units`,
+/// held by the desktop module's golden case to every unit it writes with
+/// a watchdog) on the machine reached through `port` as root by `root`'s
+/// key, asked after a rest: each that
+/// runs rests where systemd says its watchdog's time is nought (its
+/// `WATCHDOG_USEC=0`, `atomos_journal::notify::Watch`). Asked between the
+/// bar clock's turns -- from ten seconds past its minute, by when the
+/// compositor's rest after the turn, half its watchdog's time after it, is
+/// told, to fifty --, as a turn wakes the compositor for that half.
+fn watched_at_rest(port: u16, root: &Path) -> WatchedUnits {
+    use std::fmt::Write as _;
+
+    let written = atomos_modules::desktop::watched_units(PERSON);
+    let mut asked = String::from(
+        "s=$(date +%-S); if [ \"$s\" -lt 10 ]; then sleep $((10 - s)); \
+         elif [ \"$s\" -gt 50 ]; then sleep $((70 - s)); fi",
+    );
+    for (unit, _) in &written {
+        write!(
+            asked,
+            "; echo 'UNIT {unit}'; systemctl show -p ActiveState -p WatchdogUSec {unit}"
+        )
+        .expect("written to a string");
+    }
+    let (ran, said) = logged_in_as("root", port, root, &asked);
+    assert!(
+        ran,
+        "the desktop's watched units could not be asked:\n{}",
+        tail_of(&said)
+    );
+    let said_of = watches_said(&said);
+    let mut watched = WatchedUnits {
+        written,
+        ..WatchedUnits::default()
+    };
+    for (unit, time) in &watched.written {
+        let Some((state, now)) = said_of.get(unit) else {
+            watched
+                .awake
+                .push(format!("{unit}: systemd said nothing of it"));
+            continue;
+        };
+        if state != "active" {
+            continue;
+        }
+        watched.running.push(unit.clone());
+        if now != "0" {
+            watched.awake.push(format!(
+                "{unit}, watched every {time}, does not rest: its watchdog's time is {now}"
+            ));
+        }
+    }
+    watched
+}
+
+/// The wakes a process of the session, named `<name> (<unit>)` as the rest
+/// names it, may take in a rest for systemd's watch, where its unit is one
+/// of the desktop's watched units (`atomos_modules::desktop::watched_units`):
+/// one, its rest, told
+/// half its watchdog's time after work that came before the rest began --
+/// the session manager's, after a message of its bus late in the minute of
+/// settling (measured in QEMU, 2026-12-30) --, never a beat, which comes
+/// twice in a rest of two minutes; none for any other process.
+pub(crate) fn a_watched_unit_s_rest(process: &str) -> u64 {
+    u64::from(
+        atomos_modules::desktop::watched_units(PERSON)
+            .iter()
+            .any(|(unit, _)| process.ends_with(&format!("({unit})"))),
+    )
+}
+
+/// Every watched unit of the desktop that runs on the machine reached
+/// through `port` as root by `root`'s key rests, asked after a rest
+/// ([`watched_at_rest`]), and one at least runs: said, with how many the
+/// desktop module writes.
+pub(crate) fn every_watched_unit_rests(port: u16, root: &Path) {
+    let watched = watched_at_rest(port, root);
+    println!(
+        "{RESTED} no app: the desktop's watched units, as its module writes them: {}, {} of \
+         them running: {}",
+        watched.written.len(),
+        watched.running.len(),
+        watched.running.join(", ")
+    );
+    assert!(
+        watched.awake.is_empty(),
+        "watched units of the desktop that do not rest:\n{}",
+        watched.awake.join("\n")
+    );
+    assert!(
+        !watched.running.is_empty(),
+        "none of the desktop's {} watched units runs: no rest was judged",
+        watched.written.len()
+    );
 }
 
 /// The system manager's jobs under way on the machine reached through
@@ -691,37 +841,34 @@ impl Rest {
 
     /// What woke the compositor in the rest beyond its causes, each said: at
     /// an untouched desktop it is woken by the bar's commit, once a turn of
-    /// the minute, by the task of `bar`; and by the completion of the flip
-    /// it asked for of each frame shown, once a frame, by the kernel's
-    /// commit work ([`FLIP_DONE`]); where its frame record said `drops` in
-    /// the rest ([`drops_said`]), by the record's looks at them, timers of
-    /// its own, [`RECORD_LOOKS`] a drop at most -- matched to the drops it
-    /// said, never told from their rhythm; where systemd watches it, every
-    /// `watchdog` -- half the time watched ([`watchdog_half`]) -- by the
-    /// timer of its loop that tells systemd it lives ([`Rest::watchdog_ticks`]);
+    /// the minute, by the task of `bar`; by the completion of the flip it
+    /// asked for of each frame shown, once a frame, by the kernel's commit
+    /// work ([`FLIP_DONE`]); by the timer of its rest after each turn, a
+    /// timer of its own armed for [`REST_ARMED_MS`] at most, one a turn and
+    /// one of a turn in the seconds before the rest began; where its frame
+    /// record said `drops` in the rest ([`drops_said`]), by the record's
+    /// looks at them, timers of its own, [`RECORD_LOOKS`] a drop at most --
+    /// matched to the drops it said, never told from their rhythm; where
+    /// the record said the end of one of its periods, `periods` in the rest
+    /// ([`periods_said`]), by that deadline of its own, a timer armed for
+    /// as long as its wait was, and by the rest after it, two a period;
     /// and by nothing else -- no other timer of its own, no other work, no
     /// other task. Judged by cause, not by count: how often it falls asleep
-    /// between two of the kernel's events is the timing's (block restwakes; a
-    /// run of e7cd0057ba was woken by a third worker in one turn and by none
-    /// in another).
-    ///
-    /// The watchdog's wake is to go: queue/00-watchdogatrest has a loop that
-    /// rested a whole half period tell systemd it rests, so that an untouched
-    /// desktop's compositor wakes for no watchdog at all.
+    /// between two of the kernel's events is the timing's (block
+    /// restwakes; a run of e7cd0057ba was woken by a third worker in one
+    /// turn and by none in another).
     pub(crate) fn compositor_beyond_its_causes(
         &self,
         bar: &str,
         turns: u64,
-        drops: u64,
-        watchdog: Option<Duration>,
+        (drops, periods): (u64, u64),
     ) -> Vec<String> {
         let frames = u64::try_from(self.frames.len()).unwrap_or(u64::MAX);
         let (mut by_bar, mut by_flip) = (0_u64, 0_u64);
-        let mut looks = Vec::new();
+        let mut own = Vec::new();
         let mut beyond = Vec::new();
-        let ticks = watchdog.map_or_else(Vec::new, |half| self.watchdog_ticks(half));
-        for (index, (tid, source)) in self.wakeups.iter().enumerate() {
-            if !self.whose(*tid).0.starts_with(COMPOSITOR) || ticks.contains(&index) {
+        for (tid, source) in &self.wakeups {
+            if !self.whose(*tid).0.starts_with(COMPOSITOR) {
                 continue;
             }
             match source {
@@ -731,9 +878,14 @@ impl Rest {
                 }
                 Waker::Timer {
                     armed_by: Some(armer),
+                    after_ms,
                     ..
-                } if drops > 0 && self.whose(*armer).0.starts_with(COMPOSITOR) => {
-                    looks.push(self.said(source));
+                } if self.whose(*armer).0.starts_with(COMPOSITOR)
+                    && (drops > 0
+                        || periods > 0
+                        || after_ms.is_some_and(|after| after <= REST_ARMED_MS)) =>
+                {
+                    own.push(self.said(source));
                 }
                 other => beyond.push(format!(
                     "the compositor woken by {}: nothing it asked for at an untouched desktop",
@@ -753,72 +905,31 @@ impl Rest {
                  {frames} frames shown, one a frame allowed"
             ));
         }
-        let looked = u64::try_from(looks.len()).unwrap_or(u64::MAX);
-        if looked > RECORD_LOOKS.saturating_mul(drops) {
+        let timed = u64::try_from(own.len()).unwrap_or(u64::MAX);
+        let rests = turns + self.rest_of_the_turn_before();
+        let allowed = rests
+            .saturating_add(RECORD_LOOKS.saturating_mul(drops))
+            .saturating_add(periods.saturating_mul(2));
+        if timed > allowed {
             beyond.push(format!(
-                "the compositor woken {looked} times by timers of its own in a rest in which \
-                 its frame record said {drops} drops, {RECORD_LOOKS} looks a drop allowed: {}",
-                looks.join("; ")
+                "the compositor woken {timed} times by timers of its own in a rest its clock \
+                 turned {turns} minutes in and in which its frame record said {drops} drops and \
+                 {periods} ends of its period, {rests} rests, {RECORD_LOOKS} looks a drop and \
+                 two wakes a period's end allowed: {}",
+                own.join("; ")
             ));
-        }
-        if let Some(half) = watchdog {
-            let told = u64::try_from(ticks.len()).unwrap_or(u64::MAX);
-            let allowed = u64::try_from(self.lasted.as_nanos() / half.as_nanos().max(1))
-                .unwrap_or(u64::MAX)
-                .saturating_add(1);
-            if told > allowed {
-                beyond.push(format!(
-                    "the compositor woken {told} times by timers of its own half its watchdog's \
-                     time of {} ms from another in a rest of {} ms, one a half period allowed",
-                    half.as_millis(),
-                    self.lasted.as_millis()
-                ));
-            }
         }
         beyond
     }
 
-    /// The wakeups of the compositor, by their places in [`Rest::wakeups`],
-    /// that are the signs of life its loop tells systemd every `half` of the
-    /// time watched: each a timer of its loop's (`timerfd_tmrproc`), armed by
-    /// the compositor -- or before the rest -- for at most `half`, which
-    /// another such timer woke it [`WATCHDOG_SLACK`] at most from `half`
-    /// before or after. Told by their period, the watchdog's own, and so the
-    /// remainder of a wait another wake cut short is one of them too: the
-    /// loop times each tell from the last, whatever woke it between.
-    pub(crate) fn watchdog_ticks(&self, half: Duration) -> Vec<usize> {
-        let timers: Vec<(usize, Duration)> = self
-            .wakeups
-            .iter()
-            .zip(&self.woken_at)
-            .enumerate()
-            .filter(|(_, ((tid, source), _))| {
-                self.whose(*tid).0.starts_with(COMPOSITOR)
-                    && match source {
-                        Waker::Timer {
-                            function,
-                            armed_by,
-                            after_ms,
-                        } => {
-                            function == "timerfd_tmrproc"
-                                && armed_by
-                                    .is_none_or(|armer| self.whose(armer).0.starts_with(COMPOSITOR))
-                                && after_ms.is_none_or(|ms| u128::from(ms) <= half.as_millis())
-                        }
-                        Waker::Task(_) | Waker::Work { .. } | Waker::Interrupt => false,
-                    }
-            })
-            .map(|(index, (_, at))| (index, *at))
-            .collect();
-        timers
-            .iter()
-            .filter(|(_, at)| {
-                timers
-                    .iter()
-                    .any(|(_, other)| other.abs_diff(*at).abs_diff(half) <= WATCHDOG_SLACK)
-            })
-            .map(|(index, _)| *index)
-            .collect()
+    /// Whether the compositor's rest after a turn of the minute before
+    /// the rest began may fall in it: the turn within [`REST_ARMED_MS`]
+    /// before the clock read just before the rest's mark, in whole
+    /// seconds, the clock's turn at that very second counted by
+    /// [`Rest::turns`] already.
+    fn rest_of_the_turn_before(&self) -> u64 {
+        let (before, _) = self.tasks.clock;
+        u64::from((1..=REST_ARMED_MS.div_ceil(1000)).contains(&(before % 60)))
     }
 
     /// The wakeups of `class` an hour, at the rest's rate.
@@ -1091,7 +1202,7 @@ TRACE
         assert_eq!(rest.turns(), 1);
         assert_eq!(rest.frames.len(), 1);
         assert_eq!(
-            rest.compositor_beyond_its_causes(PANEL, 1, 0, None),
+            rest.compositor_beyond_its_causes(PANEL, 1, (0, 0)),
             Vec::<String>::new()
         );
     }
@@ -1103,7 +1214,7 @@ TRACE
     fn the_compositor_woken_beyond_its_causes_is_said_by_each_cause() {
         let second_commit = "    atomos-shell-10      [000] .....   101.200000: sched_waking: comm=atomos-composit pid=20 prio=120 target_cpu=000\n";
         assert_eq!(
-            one_turn_with(second_commit).compositor_beyond_its_causes(PANEL, 1, 0, None),
+            one_turn_with(second_commit).compositor_beyond_its_causes(PANEL, 1, (0, 0)),
             vec![
                 "the compositor woken 2 times by the bar's commits in a rest its clock turned 1 \
                  minutes in, one a turn allowed"
@@ -1117,7 +1228,7 @@ TRACE
           <idle>-0       [000] d.h1.   101.400002: hrtimer_expire_exit: hrtimer=00000000ee
 ";
         assert_eq!(
-            one_turn_with(own_timer).compositor_beyond_its_causes(PANEL, 1, 0, None),
+            one_turn_with(own_timer).compositor_beyond_its_causes(PANEL, 1, (0, 0)),
             vec![
                 "the compositor woken by timer hrtimer_wakeup armed by atomos-composit \
                  (session-1.scope) atomos-composit for 30000 ms: nothing it asked for at an \
@@ -1130,7 +1241,7 @@ TRACE
  kworker/u8:1-14      [001] .....   101.500001: sched_waking: comm=atomos-composit pid=20 prio=120 target_cpu=000
 ";
         assert_eq!(
-            one_turn_with(other_work).compositor_beyond_its_causes(PANEL, 1, 0, None),
+            one_turn_with(other_work).compositor_beyond_its_causes(PANEL, 1, (0, 0)),
             vec![
                 "the compositor woken by work vmstat_update of kworker/u8:1-events_unbound () \
                  kworker/u8:1-events_unbound: nothing it asked for at an untouched desktop"
@@ -1170,119 +1281,232 @@ TRACE
 
     /// Verifies the judgment of a drop: the frame record's looks at a drop
     /// it said, timers of the compositor's own, are the drop's, three a drop
-    /// at most; the same looks where it said none, and a fourth look at one,
-    /// are red -- a record that looked for ever is never taken for one that
-    /// looked at a drop. Technique: boundary value. Oracle: the frame
-    /// record's three looks at a still picture.
+    /// at most beside the turn's rest; the same looks where it said none,
+    /// past the turn's one rest, and a fifth timer of its own in a turn
+    /// with one drop, are red -- a record that looked for ever is never
+    /// taken for one that looked at a drop. Technique: boundary value.
+    /// Oracle: the frame record's three looks at a still picture.
     #[test]
     fn the_compositor_s_own_timers_are_its_frame_record_s_looks_at_a_drop_it_said_three_at_most() {
         let three = one_turn_with(&record_looks(3));
         assert_eq!(
-            three.compositor_beyond_its_causes(PANEL, 1, 1, None),
+            three.compositor_beyond_its_causes(PANEL, 1, (1, 0)),
             Vec::<String>::new()
         );
-        let unsaid = three.compositor_beyond_its_causes(PANEL, 1, 0, None);
-        assert_eq!(unsaid.len(), 3, "{unsaid:?}");
+        let unsaid = three.compositor_beyond_its_causes(PANEL, 1, (0, 0));
+        assert_eq!(unsaid.len(), 1, "{unsaid:?}");
         assert!(
             unsaid[0].starts_with(
-                "the compositor woken by timer timerfd_tmrproc armed by atomos-composit"
+                "the compositor woken 3 times by timers of its own in a rest its clock turned 1 \
+                 minutes in and in which its frame record said 0 drops and 0 ends of its period, \
+                 1 rests, 3 looks a drop and two wakes a period's end allowed: timer \
+                 timerfd_tmrproc armed by atomos-composit"
             ),
             "{unsaid:?}"
         );
-        let four = one_turn_with(&record_looks(4)).compositor_beyond_its_causes(PANEL, 1, 1, None);
-        assert_eq!(four.len(), 1, "{four:?}");
+        let five = one_turn_with(&record_looks(5)).compositor_beyond_its_causes(PANEL, 1, (1, 0));
+        assert_eq!(five.len(), 1, "{five:?}");
         assert!(
-            four[0].starts_with(
-                "the compositor woken 4 times by timers of its own in a rest in which its frame \
-                 record said 1 drops, 3 looks a drop allowed: timer timerfd_tmrproc armed by \
-                 atomos-composit (session-1.scope) atomos-composit for 250 ms"
+            five[0].starts_with(
+                "the compositor woken 5 times by timers of its own in a rest its clock turned 1 \
+                 minutes in and in which its frame record said 1 drops and 0 ends of its period, \
+                 1 rests, 3 looks a drop and two wakes a period's end allowed: timer \
+                 timerfd_tmrproc armed by atomos-composit (session-1.scope) atomos-composit for \
+                 250 ms"
             ),
-            "{four:?}"
+            "{five:?}"
         );
     }
 
-    /// Timers of the compositor's loop (`timerfd_tmrproc`) as trace lines for
-    /// [`one_turn_with`]: each `(armed, expires)` in seconds of the trace's
-    /// clock, armed by the compositor, or before the rest where `armed` is
-    /// none.
-    fn loop_timers(timers: &[(Option<f64>, f64)]) -> String {
+    /// `count` rests of the compositor's after the turn's flip, each the
+    /// timeout of its loop's wait armed for `lasting_ms`, as trace lines for
+    /// [`one_turn_with`]: the lines of their expiry within its two seconds,
+    /// which judge a timer by the time it was armed for.
+    fn rests(count: u32, lasting_ms: u64) -> String {
         use std::fmt::Write as _;
 
-        let nanos = |seconds: f64| format!("{:.0}", seconds * 1e9);
+        let at = |nanos: u64| {
+            format!(
+                "{}.{:06}",
+                nanos / 1_000_000_000,
+                nanos % 1_000_000_000 / 1000
+            )
+        };
         let mut lines = String::new();
-        for (number, (armed, expires)) in timers.iter().enumerate() {
-            if let Some(armed) = armed {
-                writeln!(
-                    lines,
-                    " atomos-composit-20      [000] .....   {armed:.6}: hrtimer_start: hrtimer=00000000c{number} function=timerfd_tmrproc expires={} softexpires={} mode=ABS",
-                    nanos(*expires),
-                    nanos(*expires),
-                )
-                .expect("written to a string");
-            }
+        for rest in 0..count {
+            let started_ns = 100_400_000_000 + u64::from(rest) * 1_000_000;
+            let expires_ns = started_ns + lasting_ms * 1_000_000;
+            let seen_ns = 101_500_000_000 + u64::from(rest) * 1_000_000;
             write!(
                 lines,
-                "          <idle>-0       [000] d.h1.   {expires:.6}: hrtimer_expire_entry: hrtimer=00000000c{number} function=timerfd_tmrproc now={}
-          <idle>-0       [000] d.h2.   {:.6}: sched_waking: comm=atomos-composit pid=20 prio=120 target_cpu=000
-          <idle>-0       [000] d.h1.   {:.6}: hrtimer_expire_exit: hrtimer=00000000c{number}
+                " atomos-composit-20      [000] .....   {}: hrtimer_start: hrtimer=00000000b{rest} function=hrtimer_wakeup expires={expires_ns} softexpires={expires_ns} mode=ABS
+          <idle>-0       [000] d.h1.   {}: hrtimer_expire_entry: hrtimer=00000000b{rest} function=hrtimer_wakeup now={expires_ns}
+          <idle>-0       [000] d.h2.   {}: sched_waking: comm=atomos-composit pid=20 prio=120 target_cpu=000
+          <idle>-0       [000] d.h1.   {}: hrtimer_expire_exit: hrtimer=00000000b{rest}
 ",
-                nanos(*expires),
-                expires + 0.000_001,
-                expires + 0.000_002,
+                at(started_ns),
+                at(seen_ns),
+                at(seen_ns + 1000),
+                at(seen_ns + 2000),
             )
             .expect("written to a string");
         }
         lines
     }
 
-    /// The watchdog's signs of life at a rest of half a second's half
-    /// period: one armed before the rest, then each half a second after the
-    /// last -- the one after the bar's turn armed for what was left of the
-    /// half, 400 ms.
-    const TICKS: [(Option<f64>, f64); 4] = [
-        (None, 100.1),
-        (Some(100.2), 100.6),
-        (Some(100.6), 101.1),
-        (Some(101.1), 101.6),
-    ];
-
-    /// Verifies the judgment of the watchdog's wake: the compositor's loop
-    /// timers half its watchdog's time apart -- the one a turn cut short
-    /// among them -- are its signs of life and nothing beyond its causes;
-    /// with no watchdog the same timers are red. The breaker: a second
-    /// periodic timer of the compositor's own, every 300 ms, is red by its
-    /// timers. Technique: partition, with the breaker. Oracle: the loop's
-    /// tells every half of `WATCHDOG_USEC` (`sd_watchdog_enabled(3)`).
+    /// Verifies the judgment of the compositor's rest
+    /// (`atomos_journal::notify::Watch`): a timer of its own armed for half
+    /// its watchdog's time at most, one a turn, and one more where a turn
+    /// came in the seconds before the rest began; a second in the turn, or
+    /// one armed a millisecond longer, are red -- the watchdog's beat that
+    /// woke it every half of its time is never taken for a rest.
+    /// Technique: boundary value. Oracle: the rest told once after a turn's
+    /// work, half the unit's time after the wake that began it.
     #[test]
-    fn the_compositor_s_watchdog_wakes_it_once_a_half_period_and_no_other_timer_with_it() {
-        let half = Duration::from_millis(500);
-        let ticked = one_turn_with(&loop_timers(&TICKS));
-        assert_eq!(ticked.watchdog_ticks(half).len(), 4);
+    fn the_compositor_s_rest_after_a_turn_is_one_timer_of_its_own_of_half_its_watchdog() {
+        let one = one_turn_with(&rests(1, REST_ARMED_MS));
         assert_eq!(
-            ticked.compositor_beyond_its_causes(PANEL, 1, 0, Some(half)),
+            one.compositor_beyond_its_causes(PANEL, 1, (0, 0)),
             Vec::<String>::new()
         );
-        let unwatched = ticked.compositor_beyond_its_causes(PANEL, 1, 0, None);
-        assert_eq!(unwatched.len(), 4, "{unwatched:?}");
-        let second: Vec<(Option<f64>, f64)> = TICKS
-            .into_iter()
-            .chain((0..5).map(|step| {
-                let expires = 100.45 + f64::from(step) * 0.3;
-                (Some(expires - 0.3), expires)
-            }))
-            .collect();
-        let broken = one_turn_with(&loop_timers(&second)).compositor_beyond_its_causes(
+        let longer = one_turn_with(&rests(1, REST_ARMED_MS + 1)).compositor_beyond_its_causes(
             PANEL,
             1,
-            0,
-            Some(half),
+            (0, 0),
+        );
+        assert_eq!(longer.len(), 1, "{longer:?}");
+        assert!(
+            longer[0].starts_with(
+                "the compositor woken by timer hrtimer_wakeup armed by atomos-composit"
+            ),
+            "{longer:?}"
+        );
+        let mut two = one_turn_with(&rests(2, REST_ARMED_MS));
+        let beyond = two.compositor_beyond_its_causes(PANEL, 1, (0, 0));
+        assert_eq!(beyond.len(), 1, "{beyond:?}");
+        assert!(
+            beyond[0].starts_with(
+                "the compositor woken 2 times by timers of its own in a rest its clock turned 1 \
+                 minutes in and in which its frame record said 0 drops and 0 ends of its period, \
+                 1 rests, 3 looks a drop and two wakes a period's end allowed"
+            ),
+            "{beyond:?}"
+        );
+        // A turn three seconds before the rest's mark: its rest may fall in
+        // the rest, the one after it too; one at the mark's very second is
+        // the rest's own turn, counted.
+        two.tasks.clock = (63, 121);
+        assert_eq!(two.turns(), 1);
+        assert_eq!(
+            two.compositor_beyond_its_causes(PANEL, two.turns(), (0, 0)),
+            Vec::<String>::new()
+        );
+        two.tasks.clock = (60, 119);
+        assert_eq!(two.turns(), 1);
+        assert_eq!(
+            two.compositor_beyond_its_causes(PANEL, two.turns(), (0, 0))
+                .len(),
+            1
+        );
+    }
+
+    /// Verifies the judgment of a period's end of the frame record
+    /// (block watchdogatrest's review, finding 2): a deadline of the
+    /// compositor's own, a timer armed for as long as its wait was, and the
+    /// rest after it, two a period's end the record said; the same where it
+    /// said none is red, by the timer and by the count, and so is a rest
+    /// more than the period's. Technique: boundary value. Oracle: the frame
+    /// record's period, its end a deadline of the compositor's own.
+    #[test]
+    fn a_period_s_end_the_frame_record_said_and_the_rest_after_it_are_the_compositor_s_own() {
+        let period = "\
+ atomos-composit-20      [000] .....   100.400000: hrtimer_start: hrtimer=00000000c0 function=hrtimer_wakeup expires=140400000000 softexpires=140400000000 mode=ABS
+          <idle>-0       [000] d.h1.   101.600000: hrtimer_expire_entry: hrtimer=00000000c0 function=hrtimer_wakeup now=140400000000
+          <idle>-0       [000] d.h2.   101.600001: sched_waking: comm=atomos-composit pid=20 prio=120 target_cpu=000
+          <idle>-0       [000] d.h1.   101.600002: hrtimer_expire_exit: hrtimer=00000000c0
+";
+        let rest = one_turn_with(&format!("{}{period}", rests(2, REST_ARMED_MS)));
+        assert_eq!(
+            rest.compositor_beyond_its_causes(PANEL, 1, (0, 1)),
+            Vec::<String>::new()
+        );
+        let unsaid = rest.compositor_beyond_its_causes(PANEL, 1, (0, 0));
+        assert_eq!(unsaid.len(), 2, "{unsaid:?}");
+        assert!(
+            unsaid[0].ends_with("for 40000 ms: nothing it asked for at an untouched desktop"),
+            "{unsaid:?}"
         );
         assert!(
-            broken.iter().any(|said| said.starts_with(
-                "the compositor woken by timer timerfd_tmrproc armed by atomos-composit \
-                 (session-1.scope) atomos-composit for 300 ms: nothing it asked for"
-            )),
-            "{broken:?}"
+            unsaid[1].starts_with(
+                "the compositor woken 2 times by timers of its own in a rest its clock turned 1 \
+                 minutes in and in which its frame record said 0 drops and 0 ends of its period"
+            ),
+            "{unsaid:?}"
+        );
+        let more = one_turn_with(&format!("{}{period}", rests(3, REST_ARMED_MS)))
+            .compositor_beyond_its_causes(PANEL, 1, (0, 1));
+        assert_eq!(more.len(), 1, "{more:?}");
+        assert!(
+            more[0].starts_with("the compositor woken 4 times by timers of its own"),
+            "{more:?}"
+        );
+    }
+
+    /// A watched unit's process may rest once in a rest, any other process
+    /// of the session not, its name's unit read as the rest names it.
+    #[test]
+    fn a_watched_unit_s_process_may_rest_once_and_no_other() {
+        assert_eq!(
+            a_watched_unit_s_rest("atomos-session- (atomos-session-manager.service)"),
+            1
+        );
+        assert_eq!(
+            a_watched_unit_s_rest("atomos-shell (atomos-shell-panel.service)"),
+            0
+        );
+        assert_eq!(
+            a_watched_unit_s_rest("atomos-session- (atomos-session-manager.service-x)"),
+            0
+        );
+    }
+
+    /// systemd's words of each unit asked, read by the unit's line before
+    /// them, in either order.
+    #[test]
+    fn what_systemd_says_of_each_watched_unit_is_read_by_its_line() {
+        let said = "\
+UNIT atomos-desktop.service
+WatchdogUSec=0
+ActiveState=active
+UNIT atomos-session-manager.service
+ActiveState=inactive
+WatchdogUSec=2min
+";
+        let said_of = watches_said(said);
+        assert_eq!(
+            said_of.get("atomos-desktop.service"),
+            Some(&("active".to_owned(), "0".to_owned()))
+        );
+        assert_eq!(
+            said_of.get("atomos-session-manager.service"),
+            Some(&("inactive".to_owned(), "2min".to_owned()))
+        );
+        assert_eq!(said_of.len(), 2);
+    }
+
+    /// The wall clock's second of each record, read from journalctl's
+    /// `short-unix` lines; a line that is none is passed over.
+    #[test]
+    fn the_seconds_of_journal_records_are_read_from_their_short_unix_lines() {
+        let said = "\
+1767100000.123456 desk atomos-compositor[20]: frames presented
+1767100000.123480 desk atomos-compositor[20]: frames presented
+-- Boot 0123 --
+1767100600.000001 desk atomos-compositor[20]: frames presented
+";
+        assert_eq!(
+            seconds_of(said),
+            [1_767_100_000, 1_767_100_000, 1_767_100_600]
         );
     }
 

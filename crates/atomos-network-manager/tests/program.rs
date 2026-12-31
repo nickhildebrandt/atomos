@@ -31,7 +31,7 @@ use atomos_journal::message::network_manager::{
     self, NETWORK_MANAGER_DEPARTED, NETWORK_MANAGER_ENGINE_ENDED, NETWORK_MANAGER_WRITE_REFUSED,
     NETWORK_MANAGER_WRITTEN,
 };
-use atomos_journal::notify::Told;
+use atomos_journal::notify::{RESTING, Told};
 use atomos_json::{Value, json};
 use atomos_netlink::route::{KernelKind, Observed};
 use atomos_network_manager::control::REFUSED;
@@ -76,6 +76,11 @@ fn ran(fake: &mut Fake, heard: &mut Heard, told: &mut Told, rounds: u64) -> (u8,
     ran
 }
 
+/// Verifies: REQ-OBSERVE-392. Technique: scenario. Oracle: specification.
+///
+/// Announcements that come each a whole half of the watchdog's time apart
+/// -- the waits' clock moved on by each wait's bound -- are each due, and
+/// told alive: the service never rests while something comes.
 #[test]
 fn the_service_is_ready_once_and_alive_at_every_half_of_its_watchdog() {
     let mut fake = Fake::with_cards(&CARDS);
@@ -691,22 +696,25 @@ fn every_event_queued_is_read_and_only_root_s_card_is_taken() {
     );
 }
 
+/// Verifies: REQ-OBSERVE-392. Technique: state-transition. Oracle:
+/// specification.
+///
+/// Converged, with nothing announced: the watchdog's half passes, the
+/// service says once that it rests, and its waits are bounded by nothing
+/// of the watchdog's after; no pass is made for any of it.
 #[test]
-fn the_watchdog_s_time_passing_makes_no_pass() {
+fn the_watchdog_s_time_passing_makes_no_pass_and_a_rest() {
     let mut once = Fake::with_cards(&CARDS);
     ran(&mut once, &mut Heard::default(), &mut Told::default(), 1);
     let mut fake = Fake::with_cards(&CARDS);
     let mut told = Told::watched(Duration::from_secs(10));
-    ran(&mut fake, &mut Heard::quiet(), &mut told, 4);
+    let mut heard = Heard::quiet();
+    ran(&mut fake, &mut heard, &mut told, 4);
     assert_eq!(
         told.states(),
-        [
-            "READY=1\nSTATUS=the kernel holds the network plan",
-            "WATCHDOG=1",
-            "WATCHDOG=1",
-            "WATCHDOG=1",
-        ]
+        ["READY=1\nSTATUS=the kernel holds the network plan", RESTING,]
     );
+    assert_eq!(heard.longest, [Some(Duration::from_secs(5)), None, None]);
     assert_eq!(fake.looks, once.looks, "converged, only systemd is told");
     // An announcement is looked at again.
     let mut again = Fake::with_cards(&CARDS);

@@ -1388,7 +1388,7 @@ pub(crate) fn written_by(service: &Service) -> Vec<Place> {
 
 /// The file `service` is written in: a template's, `<name>@.service`, for
 /// one an instance of which serves each connection its socket accepts.
-fn file_of(service: &Service) -> String {
+pub(crate) fn file_of(service: &Service) -> String {
     if service.accepting.is_some() {
         format!("{}@.service", service.program.name)
     } else {
