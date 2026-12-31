@@ -94,6 +94,7 @@ impl Job {
             | Work::PasswordLists
             | Work::Flakes
             | Work::Budgets
+            | Work::Counts
             | Work::Candidate
             | Work::Mutation
             | Work::Fuzz

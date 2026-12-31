@@ -52,7 +52,7 @@ fn a_whole_run_plans_its_tier_s_stages_and_names_the_rest() {
     );
     assert!(planned.whole && !planned.strict);
     assert_eq!(planned.kept, Some(Tier::Commit));
-    assert_eq!(planned.left_out.len(), 21);
+    assert_eq!(planned.left_out.len(), 22);
     assert_eq!(planned.left_out.last(), Some(&Stage::Sanitizers));
 }
 

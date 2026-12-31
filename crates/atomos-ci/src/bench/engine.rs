@@ -192,7 +192,8 @@ mod tests {
             checkout.join("ci/budgets.tsv"),
             format!(
                 "# kind: data\n# columns:\tid\tquantity\tunit\tscope\tclass\tbound\tnoise\t\
-                 instrument\tmeasurement\trule\tbreaker\t[accepted:]\t[follows:]\twhy\n{rows}"
+                 instrument\tmeasurement\trule\tbreaker\t[accepted:]\t[follows:]\t[inputs:]\t\
+                 why\n{rows}"
             ),
         )
         .expect("written");
