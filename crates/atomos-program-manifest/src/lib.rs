@@ -53,8 +53,8 @@ use atomos_programs::Program;
 
 pub use addresses::Group;
 pub use apparmor::{
-    ABI, Access, Class, Enforcement, Grant, Handed, Observed, Profile, Rule, SocketType,
-    TRACED_STEPS, Unsayable,
+    ABI, Access, Class, Disconnected, Enforcement, Grant, Handed, Observed, Profile, Rule,
+    SocketType, TRACED_STEPS, Unsayable,
 };
 pub use baseline::{BASELINE, OPENS_BENEATH};
 pub use compile::Walls;
@@ -65,7 +65,7 @@ pub use lifecycle::{
 };
 pub use paths::{
     Alone, BUS_DIRECTORY, DevSeen, Directories, GroupAccess, NOTIFY_SOCKET, PASSWORD_QUESTIONS,
-    PCR_POLICY, Preserved, SESSION_RECORDS, Shown,
+    PCR_EXTENSION, PCR_POLICY, Preserved, SESSION_RECORDS, Shown,
 };
 pub use resources::Limits;
 pub use session::{
@@ -365,6 +365,10 @@ pub struct ProgramManifest {
     /// Whether its `AppArmor` profile holds it ([`Enforcement`]): a system
     /// service's alone ([`Class::System`]).
     pub apparmor: Enforcement,
+    /// Why it reaches what no mount of its own namespace holds, which its
+    /// profile then attaches and reads beneath a place of its own
+    /// ([`Disconnected`]): `None` for every program that does not.
+    pub disconnected: Option<Disconnected>,
     /// How much of the machine it may use.
     pub limits: Limits,
 }
@@ -433,6 +437,7 @@ impl ProgramManifest {
             mounting: Mounting::Never,
             exception: None,
             apparmor: Enforcement::Laid,
+            disconnected: None,
             limits: Limits::default(),
         }
     }

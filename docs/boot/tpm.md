@@ -38,10 +38,24 @@ header of a credential `systemd-creds` sealed to the same key and values, by
 an oracle in the mechanism stage (`crates/atomos-tpm/tests/tpm.rs`, with
 `swtpm` and `systemd-creds`).
 
-When `systemd-pcrphase-sysinit.service` extends PCR 11, the moment ends: no
-signed value matches any more, and the TPM refuses until the next boot, root
-included. [`hold_the_pcr_barrier`](../decisions/0065-the-signed-pcr-policy.md)
-halts a machine whose `sysinit` could not be extended.
+The first phase word measured into PCR 11 ends the moment: no signed value
+matches any more, and the TPM refuses until the next boot, root included.
+On a machine with a pool that word is atomos's, **`atomos-pools`**, which
+`atomos-pcrphase-pools.service` has systemd's own `systemd-pcrextend`
+measure, through its Varlink service, before any pool is created or imported -- each of those
+units requires it -- and after the early unit has opened the vault's seal
+(decision 0065 as amended 2026-12-29, roadmap M4.60): ZFS reads what is on
+the disks, which nobody signed, only once nothing can open the seal. None of
+systemd's phases stands there -- `enter-initrd` and `leave-initrd` are a
+systemd initrd's, which atomos has none of, and `sysinit` comes after the
+local filesystems --, so the word is atomos's own, measured the way
+systemd's are, into systemd's record `/run/log/systemd/tpm2-measure.log`.
+Without a pool, `systemd-pcrphase-sysinit.service` ends the moment by
+measuring `sysinit`. Either barrier halts a machine whose word could not be
+measured ([`hold_the_pcr_barrier`](../decisions/0065-the-signed-pcr-policy.md)).
+What still reads untrusted storage while the moment is open is the
+kernel's reading of each disk's partition table and udev's probe of each
+block device, both before any unit of atomos's.
 
 ## The storage key
 
@@ -305,11 +319,14 @@ sealed for (Q-499), written on every ESP of the boot set at
 `EFI/ATOMOS/vault/vault.tpm` -- each as `vault.new`, synced, renamed,
 its directory synced, before the next is begun.
 
-It is opened by the keyring itself, in the moment: its unit, and the early
-unit where the first pool is encrypted, each in its own. Each reads the
-seal, loads it under the storage key, holds its kind, attributes and policy
-to the vault's seal's -- a seal planted on an ESP, which nothing signs, is
-refused and named -- and unseals it in a policy session walked through the
+It is opened once, in the moment, by the early unit
+(`atomos-early-unlock.service`, decision 0258 as amended 2026-12-29), which
+hands the unlock key to the keyring over its socket; the keyring never opens
+it itself (REQ-VAULT-117): where it was handed nothing it loads the seal and
+holds it to the moment to say the cause, and unseals nothing. The early unit
+reads the seal, loads it under the storage key, holds its kind, attributes
+and policy to the vault's seal's -- a seal planted on an ESP, which nothing
+signs, is refused and named -- and unseals it in a policy session walked through the
 moment's steps with the image's signature of PCR 11. A policy that is not
 the moment's is worked out again under the PCR 7 the seal names: where that
 is the policy the TPM loaded, the seal is this image's, for its key and
@@ -391,7 +408,9 @@ grants a unit `/dev/tpmrm0` and the group `tss`; whether a program may hold
 one is its manifest's to say. Today the signer's unit and the keyring's two
 units where the TPM opens the vault (`atomos-keyring.service`,
 `atomos-early-unlock.service`; the role `VaultOpener`) are written through
-their roles. The units that still open the TPM without one -- SSH's
+their roles. The barrier before the pools (`atomos-pcrphase-pools.service`,
+roadmap M4.60) needs none: it asks systemd's measuring service, which
+reaches the TPM in systemd's own unit. The units that still open the TPM without one -- SSH's
 sealing units, the update floor's and brake's -- go with the blocks that
 replace them. (Until 2026-12-23 the vault was opened by a unit of its own,
 `atomos-vault-open`, and sealed again and marked by two more, which opened

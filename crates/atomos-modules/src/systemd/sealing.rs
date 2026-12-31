@@ -68,9 +68,29 @@ pub const TPM_TOOLS_DEVICE: (Variable, &str) = (
 /// loading the modules before the switch to the root, would pay start
 /// time on every boot for it. The test is exact: every failed session
 /// carries that code alone and the same unseal's success follows it.
+///
+/// What waits before the pools waits for fewer: [`BEFORE_THE_POOLS`].
 pub const EARLY_TPM_UNITS: [&str; 4] = [
     "systemd-tpm2-setup-early.service",
     "systemd-tpm2-setup.service",
+    "systemd-pcrmachine.service",
+    "systemd-pcrfs-root.service",
+];
+
+/// Of [`EARLY_TPM_UNITS`], those the units before the pools wait for -- the
+/// early unit, which opens the vault's seal, and the barrier that ends the
+/// moment it opens in (roadmap M4.60; the coordinator's ruling of 2026-12-30
+/// on block earlywindow): every one but `systemd-tpm2-setup.service`. That
+/// unit makes nothing an opening needs (systemd 257.13's
+/// `units/systemd-tpm2-setup*.service.in` and `src/tpm2-setup/tpm2-setup.c`,
+/// read 2026-12-30): `systemd-tpm2-setup-early.service`, which it is ordered
+/// after, makes the storage root key where the TPM keeps none and keeps its
+/// public half in `/run`; the later unit finds the key the early one made
+/// and copies that half to `/var/lib/systemd`, which no opening reads, and
+/// measures nothing. The opening takes the key from the TPM
+/// (`atomos_tpm::parent`). So the pools wait for it no longer.
+pub const BEFORE_THE_POOLS: [&str; 3] = [
+    "systemd-tpm2-setup-early.service",
     "systemd-pcrmachine.service",
     "systemd-pcrfs-root.service",
 ];
@@ -84,9 +104,11 @@ pub enum TpmRole {
     /// The device signer, `atomos-device-signer` (roadmap M4.69): the one
     /// program that uses keys kept in the TPM.
     Signer,
-    /// The keyring's unit and the early unit, each of which opens the
-    /// vault's seal itself in the moment, before `sysinit.target` (decision
-    /// 0258 as amended 2026-12-23).
+    /// The early unit, which opens the vault's seal in the moment, before
+    /// `sysinit.target` and before any pool is read (decision 0258 as
+    /// amended 2026-12-29, roadmap M4.60), and the keyring's unit, which
+    /// loads a seal and holds it to the moment to say why it was handed
+    /// nothing, never opening one (REQ-VAULT-117).
     VaultOpener,
     /// atomos Setup's writer of the TPM's NV indices at installation
     /// (decision 0260).
@@ -164,7 +186,28 @@ pub fn hold_the_pcr_barrier(rootfs: &mut Rootfs, step: &Step) -> Result<(), Erro
 
 #[cfg(test)]
 mod tests {
-    use super::{Device, TPM_GROUP, TpmRole};
+    use super::{BEFORE_THE_POOLS, Device, EARLY_TPM_UNITS, TPM_GROUP, TpmRole};
+
+    /// Requirement: the coordinator's ruling of 2026-12-30 on block
+    /// earlywindow -- what waits before the pools waits for every early TPM
+    /// unit of systemd's but `systemd-tpm2-setup.service`, whose work no
+    /// opening needs. Technique: the two lists compared. Oracle: systemd
+    /// 257.13's units, read for the ruling: the early unit makes the storage
+    /// root key, the later one copies its public half to `/var`.
+    #[test]
+    fn the_units_before_the_pools_wait_for_every_early_tpm_unit_but_the_late_setup() {
+        let left_out: Vec<&str> = EARLY_TPM_UNITS
+            .into_iter()
+            .filter(|unit| !BEFORE_THE_POOLS.contains(unit))
+            .collect();
+        assert_eq!(left_out, ["systemd-tpm2-setup.service"]);
+        assert!(
+            BEFORE_THE_POOLS
+                .iter()
+                .all(|unit| EARLY_TPM_UNITS.contains(unit))
+        );
+        assert!(BEFORE_THE_POOLS.contains(&"systemd-tpm2-setup-early.service"));
+    }
 
     /// Verifies: M4.69. Technique: partition -- a service given the TPM in
     /// its role, and the same given it again. Oracle: the role's grant,

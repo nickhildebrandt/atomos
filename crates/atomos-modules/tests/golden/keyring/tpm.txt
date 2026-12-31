@@ -1,3 +1,57 @@
+== /etc/apparmor.d/atomos-early-unlock  file, 0644, 0:0
+# Written by atomos: the AppArmor profile of the atomos-early-unlock service, compiled from its manifest as its unit is (decision 0323).
+# Changes here are replaced on the next build; change the configuration instead.
+# The profile of the atomos-early-unlock service, named as its unit is.
+abi <abi/4.0>,
+
+profile "atomos-early-unlock" {
+  # Every program: the loader's cache, the libraries, the pseudo devices (DevicePolicy=closed), and the journal's stream as its standard output and error.
+  /etc/ld.so.cache r,
+  /usr/lib/x86_64-linux-gnu/** mr,
+  /dev/null rw,
+  /dev/zero r,
+  /dev/full rw,
+  /dev/random r,
+  /dev/urandom r,
+  network unix stream,
+  # Its program and every command its manager runs under the profile (ExecStart= and the others).
+  /usr/lib/atomos/atomos-keyring mr,
+  # RuntimeDirectory=atomos-early
+  /run/atomos-early/ rwkl,
+  /run/atomos-early/** rwkl,
+  # BindReadOnlyPaths (its own /run)=/run/systemd/tpm2-pcr-public-key.pem /run/systemd/tpm2-pcr-signature.json
+  /run/systemd/tpm2-pcr-public-key.pem r,
+  /run/systemd/tpm2-pcr-public-key.pem/ r,
+  /run/systemd/tpm2-pcr-public-key.pem/** r,
+  /run/systemd/tpm2-pcr-signature.json r,
+  /run/systemd/tpm2-pcr-signature.json/ r,
+  /run/systemd/tpm2-pcr-signature.json/** r,
+  # It tells its manager it is ready, or hands it what it keeps, over sd_notify (Type=notify, FileDescriptorStoreMax=).
+  /run/systemd/notify w,
+  network unix dgram,
+  # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
+  /tmp/ r,
+  owner /tmp/** rwkl,
+  /var/tmp/ r,
+  owner /var/tmp/** rwkl,
+  /dev/shm/ r,
+  owner /dev/shm/** rwkl,
+  # DeviceAllow=/dev/tpmrm0 rw
+  /dev/tpmrm0 rw,
+  # Other processes under /proc, which its unit shows it (ProtectProc= left out).
+  /proc/ r,
+  /proc/[0-9]*/** r,
+  ptrace (read),
+  # RestrictAddressFamilies=AF_UNIX
+  network unix seqpacket,
+  unix,
+  dbus,
+  # The signals its manager stops it with, and those among its own processes.
+  signal (receive) peer=unconfined,
+  signal (send, receive) peer="atomos-early-unlock",
+  # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
+  ptrace (readby),
+}
 == /etc/apparmor.d/atomos-keyring  file, 0644, 0:0
 # Written by atomos: the AppArmor profile of the atomos-keyring service, compiled from its manifest as its unit is (decision 0323).
 # Changes here are replaced on the next build; change the configuration instead.
@@ -19,13 +73,16 @@ profile "atomos-keyring" {
   # RuntimeDirectory=atomos-keyring
   /run/atomos-keyring/ rwkl,
   /run/atomos-keyring/** rwkl,
-  # BindReadOnlyPaths (its own /run)=/run/systemd/tpm2-pcr-public-key.pem /run/systemd/tpm2-pcr-signature.json
+  # BindReadOnlyPaths (its own /run)=/run/systemd/tpm2-pcr-public-key.pem /run/systemd/tpm2-pcr-signature.json /run/atomos-early
   /run/systemd/tpm2-pcr-public-key.pem r,
   /run/systemd/tpm2-pcr-public-key.pem/ r,
   /run/systemd/tpm2-pcr-public-key.pem/** r,
   /run/systemd/tpm2-pcr-signature.json r,
   /run/systemd/tpm2-pcr-signature.json/ r,
   /run/systemd/tpm2-pcr-signature.json/** r,
+  /run/atomos-early r,
+  /run/atomos-early/ r,
+  /run/atomos-early/** r,
   # It tells its manager it is ready, or hands it what it keeps, over sd_notify (Type=notify, FileDescriptorStoreMax=).
   /run/systemd/notify w,
   network unix dgram,
@@ -96,6 +153,78 @@ profile "atomos-vault-opened" {
   # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
   ptrace (readby),
 }
+== /etc/systemd/system/atomos-early-unlock.service  file, 0644, 0:0
+# Written by atomos: the atomos-early-unlock service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Open this machine's vault before any pool is read, for the keyring
+DefaultDependencies=no
+Conflicts=shutdown.target
+BindsTo=atomos-keyring.service
+After=tpm2.target systemd-tpm2-setup-early.service systemd-pcrmachine.service systemd-pcrfs-root.service
+Before=sysinit.target shutdown.target
+ConditionKernelCommandLine=!systemd.unit=atomos-setup.target
+
+[Service]
+Type=notify
+Slice=base-storage.slice
+OOMScoreAdjust=-999
+StandardError=journal+console
+# By its stream (decision 0256): what it says reaches the console as well, which only the stream reaches.
+UnsetEnvironment=JOURNAL_STREAM
+ExecStart=/usr/lib/atomos/atomos-keyring early tpm without-early-key
+Restart=no
+SuccessExitStatus=69
+TimeoutStartSec=1min
+# As root (§12b): this unit opens the vault's unlock key, and derives from it the early key of the first pool's encrypted datasets where it has any, both root's, before the local filesystems are mounted.
+User=root
+Group=root
+PrivateUsers=yes
+X-AtomosMachinePIDs=it reads which unit asks it for the early key or the unlock key from /proc/<pid>, the process the kernel names by its pidfd
+SupplementaryGroups=tss
+RuntimeDirectory=atomos-early
+RuntimeDirectoryMode=0700
+TemporaryFileSystem=/run
+BindReadOnlyPaths=/run/systemd/notify
+BindReadOnlyPaths=-/run/systemd/tpm2-pcr-public-key.pem
+BindReadOnlyPaths=-/run/systemd/tpm2-pcr-signature.json
+MemorySwapMax=0
+MemoryZSwapMax=0
+LimitCORE=0
+
+# Decided by atomos, not by the service (§12).
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=
+DeviceAllow=/dev/tpmrm0 rw
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+# ProtectProc= left out: it reads the machine's processes by number, which hidepid= would hide from it.
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service memfd_secret
+SystemCallFilter=~@privileged
+SystemCallFilter=~@resources
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+X-AtomosExposure=0.9
 == /etc/systemd/system/atomos-keyring.service  file, 0644, 0:0
 # Written by atomos: the atomos-keyring service.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -103,8 +232,8 @@ profile "atomos-vault-opened" {
 Description=Open this machine's vault and hold it
 DefaultDependencies=no
 Conflicts=shutdown.target
-Wants=systemd-tmpfiles-setup.service
-After=tpm2.target systemd-tpm2-setup-early.service systemd-tpm2-setup.service systemd-pcrmachine.service systemd-pcrfs-root.service systemd-tmpfiles-setup.service
+Wants=systemd-tmpfiles-setup.service atomos-early-unlock.service
+After=tpm2.target systemd-tpm2-setup-early.service systemd-tpm2-setup.service systemd-pcrmachine.service systemd-pcrfs-root.service systemd-tmpfiles-setup.service atomos-early-unlock.service
 Before=sysinit.target shutdown.target
 
 [Service]
@@ -131,6 +260,7 @@ BindReadOnlyPaths=/run/systemd/notify
 BindReadOnlyPaths=/run/dbus
 BindReadOnlyPaths=-/run/systemd/tpm2-pcr-public-key.pem
 BindReadOnlyPaths=-/run/systemd/tpm2-pcr-signature.json
+BindReadOnlyPaths=-/run/atomos-early
 MemorySwapMax=0
 MemoryZSwapMax=0
 LimitCORE=0

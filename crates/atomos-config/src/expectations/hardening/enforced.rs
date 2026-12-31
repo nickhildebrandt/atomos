@@ -19,6 +19,11 @@ use crate::schema::Config;
 /// with the machine's next start.
 const CONTROL: &str = "/run/systemd/system.control";
 
+/// The enforced units whose run is never repeated by a breaker: what they
+/// do happens once a boot and is not undone -- the barrier before the pools
+/// extends PCR 11 by its phase word.
+const ONCE_A_BOOT: [&str; 1] = [crate::schema::vault::BARRIER_UNIT];
+
 /// The claims of each unit whose profile is enforced on a machine of
 /// `config` ([`super::ENFORCED`], roadmap M4.9; the coordinator's ruling of
 /// 2026-12-29 09:55): its profile loaded and enforcing, and the unit
@@ -36,6 +41,8 @@ const CONTROL: &str = "/run/systemd/system.control";
 ///   not make every time, would be a refusal no breaker can declare.
 ///   Its failed state is reset before that start, so that a unit started
 ///   once a boot (`StartLimitBurst=1`, the device vault's two) starts again.
+///   A unit of [`ONCE_A_BOOT`] is neither stopped nor started again: its
+///   profile alone is taken away and loaded again.
 /// - `hardening:apparmor/loaded_before/<unit>`: the unit starts after the
 ///   loader (STD-SEC-77's confinement half: a service starts only once
 ///   what confines it is loaded), as systemd holds it; broken by a copy of
@@ -50,14 +57,27 @@ pub(super) fn enforced_profiles(config: &Config) -> Vec<Expectation> {
     let loader = profiles_loader_unit();
     for unit in enforced_on(config) {
         let profile = unit.strip_suffix(".service").unwrap_or(&unit).to_owned();
-        out.push(Expectation {
-            breaker: Breaker::Commands {
-                breaks: format!("printf %s {profile} > {POLICY_REMOVE} && systemctl stop {unit}"),
-                mends: format!(
+        // A unit whose run is not to be repeated keeps its state: the
+        // barrier before the pools measures its phase word into PCR 11, and
+        // a second measurement would move the PCR past every phase signed
+        // after it (decision 0065 as amended 2026-12-29). Its profile is
+        // taken away and loaded again alone.
+        let (breaks, mends) = if ONCE_A_BOOT.contains(&unit.as_str()) {
+            (
+                format!("printf %s {profile} > {POLICY_REMOVE}"),
+                format!("systemctl restart {loader}"),
+            )
+        } else {
+            (
+                format!("printf %s {profile} > {POLICY_REMOVE} && systemctl stop {unit}"),
+                format!(
                     "systemctl restart {loader} && systemctl reset-failed {unit} && systemctl \
                      restart {unit}"
                 ),
-            },
+            )
+        };
+        out.push(Expectation {
+            breaker: Breaker::Commands { breaks, mends },
             id: format!("hardening:apparmor/enforced/{profile}"),
             level: Level::Two,
             origin: Origin::defaulted("hardening"),
