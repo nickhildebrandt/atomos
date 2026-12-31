@@ -1,0 +1,57 @@
+[package]
+name = "atomos-resident"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The service that keeps every file the way to sleep and back reads in memory, locked, so that no step of it waits for a disk that sleeps inside itself (decision 0400): the list the image's build derives, read and held"
+
+[package.metadata.atomos]
+domain = "machine"
+# What this crate's program is, declared once for atomos's one table of
+# programs (crates/atomos-programs): who starts it, the data it carries,
+# what it needs, whether an image carries it yet.
+role = "service"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[dependencies]
+# Its command line's tree, by which it reads its words and answers `--help`
+# and `--version` (D-20261223-0659-4).
+atomos-arguments = { workspace = true }
+atomos-error = { workspace = true }
+# The signals that end it, waited for in the one place signals are taken
+# (decision 0149).
+atomos-event-loop = { workspace = true }
+# Its journal lines' priorities, an error said whole, and systemd told it
+# holds (§5d rules 27, 39).
+atomos-journal = { workspace = true }
+# Its command line answered on its streams: its help and its version on
+# standard output, a refusal where the program says it
+# (atomos_output::invoked, §6b).
+atomos-output = { workspace = true }
+# The memory it holds, written for a person by the one writer of a
+# quantity (CONTRIBUTING §5d, "A quantity for a person").
+atomos-quantity-notation = { workspace = true }
+# The list it reads at its start and each file of it held (decision 0400,
+# §5d rule 4).
+atomos-resident-interface = { workspace = true }
+# The signal that ended it, said in its last line.
+atomos-syscall-process = { workspace = true }
+# The line it says to `--version`, as every atomos program (decision 0068).
+atomos-version = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# A program's run bounded by its category (§7, §5d rule 35), what it is
+# linked against read, and its tree read as the modules' start lines.
+atomos-testkit = { workspace = true }
+# A test's directory, removed when the test ends (§5d rule 31, decision
+# 0052).
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

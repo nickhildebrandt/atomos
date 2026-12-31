@@ -335,6 +335,7 @@ enable atomos-setup.service
 # The units the sleep module runs:
 enable atomos-power.service
 enable atomos-power.socket
+enable atomos-resident.service
 
 # The units the storage module runs:
 enable atomos-session-places-ada.service

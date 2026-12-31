@@ -2,15 +2,19 @@
 
 //! atomos's own.
 //!
-//! Written from mmap(2) and munmap(2) (Linux 6.12, glibc 2.41).
+//! Written from mmap(2), munmap(2), mlock(2) and mincore(2) (Linux 6.12,
+//! glibc 2.41).
 //!
 //! The one `mmap(2)` of atomos, each use of it a [`Kind`] of its own, and
 //! `munmap(2)` at the end; the only reads and writes of memory it maps
 //! shared atomos makes -- through the disjoint areas one split of a
 //! mapping makes, each reached in one size of atomics: runs of bytes copied
-//! in and out, 32-bit words, 64-bit words (SC-19) -- and the one
-//! lending of what it maps as a slice: of a file nothing can change,
-//! mapped readable and private (SC-20, SC-21).
+//! in and out, 32-bit words, 64-bit words (SC-19) --, what is asked of a
+//! mapping's whole range by the value that owns it -- its pages locked
+//! into memory (`mlock(2)`), and which of them are there (`mincore(2)`),
+//! reading none of its bytes (SC-19) -- and the one lending of what it
+//! maps as a slice: of a file nothing can change, mapped readable and
+//! private (SC-20, SC-21).
 
 // The one place `mmap(2)` and `munmap(2)` are called (ci/owners.tsv): a
 // second call is refused by Clippy, not by care.
@@ -25,7 +29,7 @@ use std::rc::Rc;
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 
 use crate::Errno;
-use crate::mapping::{Kind, Unchanging};
+use crate::mapping::{Kind, SMALLEST_PAGE, Unchanging};
 
 /// Memory mapped, at `address` for `length` bytes; unmapped, whole, when it
 /// is dropped. Owned by this value alone (SC-19), or by the areas it was
@@ -233,6 +237,47 @@ impl Mapping {
     #[must_use]
     pub fn address(&self) -> usize {
         self.address.addr().get()
+    }
+
+    /// `mlock(2)`: every page of it read in, where it was not, and kept in
+    /// memory until it is unmapped -- the page cache's own pages, for a
+    /// file mapped shared, which every other mapping and read of the file
+    /// meets.
+    ///
+    /// # Errors
+    ///
+    /// The kernel's: [`Errno::NOMEM`] or [`Errno::PERM`] past the bound
+    /// the process may lock (`RLIMIT_MEMLOCK`), [`Errno::AGAIN`] where some
+    /// page could not be locked.
+    pub fn lock(&self) -> Result<(), Errno> {
+        // SAFETY: SC-19 -- the mapping's own range, whole, as the kernel
+        // made it for this value, which lives across the call; locking
+        // reads none of its bytes into the process's memory.
+        super::checked(unsafe { libc::mlock(self.address.as_ptr(), self.length) }).map(drop)
+    }
+
+    /// `mincore(2)`: for each page of it, a byte whose lowest bit says
+    /// whether the page is in memory, written into the first bytes of
+    /// `pages`, which holds at least one byte for each of the smallest page
+    /// Linux has ([`SMALLEST_PAGE`]) -- as many as the mapping's pages, or
+    /// more, whatever the machine's page is (SC-3). Asking brings no page
+    /// in.
+    ///
+    /// # Errors
+    ///
+    /// [`Errno::INVAL`] where `pages` holds fewer; the kernel's.
+    pub fn resident(&self, pages: &mut [u8]) -> Result<(), Errno> {
+        if pages.len() < self.length.div_ceil(SMALLEST_PAGE) {
+            return Err(Errno::INVAL);
+        }
+        // SAFETY: SC-19 -- the mapping's own range, whole, which lives
+        // across the call; SC-3 -- the kernel writes one byte for each page
+        // of that range, never more than one for each `SMALLEST_PAGE` of
+        // it, which `pages` was checked above to hold.
+        super::checked(unsafe {
+            libc::mincore(self.address.as_ptr(), self.length, pages.as_mut_ptr())
+        })
+        .map(drop)
     }
 
     /// Where its bytes that may be reached start, and how many there are:
