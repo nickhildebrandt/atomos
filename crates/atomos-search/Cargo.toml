@@ -32,19 +32,23 @@ atomos-journal = { workspace = true }
 # The one folding and score every search of the desktop ranks by (decision
 # 0205).
 atomos-matching = { workspace = true }
-# Its name on the session bus and the interface it serves, and Files'
-# name, built from atomos's namespace (decision 0319).
-atomos-namespace = { workspace = true }
 # The change feed: asked for, and read frame by frame, by the interface
 # the feed's service speaks -- never by the privileged program's own crate
 # (decision 0205, §5d rule 4).
 atomos-search-feed-interface = { workspace = true }
+# What the service and those who ask it speak on the session bus: its
+# name, its object's description, the shell's provider's calls and
+# answers, Files asked to open, and Files' Find (§5d rule 4).
+atomos-search-interface = { workspace = true }
 # openat2, getdents, statx, fstatfs, name_to_handle_at and fanotify's
 # events (decision 0125).
 atomos-syscall = { workspace = true }
 # The error number a call fails with (decision 0200); and the workspace's
 # one seeded stream, which a test's tree is drawn from (§5d rule 28).
 atomos-syscall-process = { workspace = true }
+# The one descriptor walk: a directory of the home opened beneath it,
+# its entries read with their types, by several threads at once.
+atomos-tree-walk = { workspace = true }
 # A result's identifier, its file's URI, written and read by the one
 # `file` URI codec, as Files writes one (decision 0366).
 atomos-uri = { workspace = true }
@@ -57,9 +61,17 @@ memchr = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# Files' model, this service's consumer: its search reads the names the
+# index answers and walks a folder the index does not hold, end to end in
+# tests/files.rs -- the end-to-end test lives with the program it runs
+# (§5d rule 4).
+atomos-files-model = { workspace = true }
 # The mount table, whose mounts beneath /dev the walk test finds held
 # closed.
 atomos-mounts = { workspace = true }
+# The interfaces the tests ask the service by beside its own, GNOME's
+# provider's and the standard ones, as typed names (decision 0319).
+atomos-namespace = { workspace = true }
 # The one definition of a quantile the measured latencies' median and
 # 99th percentile are said in (decision 0343).
 atomos-statistics = { workspace = true }

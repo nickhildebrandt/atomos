@@ -147,9 +147,11 @@ fn the_index_follows_names_made_renamed_and_removed() {
     assert!(matches!(followed.events, 5 | 6), "{followed:?}");
     assert_eq!(followed.walked, 1);
     assert!(!followed.lost);
+    // A name left out is held closed, without what lies beneath it.
     assert_eq!(
         paths(index.names()),
         [
+            ".git",
             "Documents",
             "Na\u{ef}ve notes.md",
             "Projects",

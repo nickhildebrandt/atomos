@@ -5,17 +5,18 @@
 //! dataset's child datasets mounted beneath it that are the person's
 //! (decision 0205).
 //!
-//! A directory is opened by its path from the home with `openat2(2)`,
-//! beneath it (`RESOLVE_BENEATH`) and following no symbolic link
-//! (`RESOLVE_NO_SYMLINKS`), and kept only where it lies on the home's own
-//! mount or a granted dataset's -- the mount `statx(2)` names it on: so a
-//! dataset is walked into, and any other file system mounted beneath the
-//! home is not, and is held closed, as `RESOLVE_NO_XDEV` would refuse it.
-//! A dataset is known by its mount, not by its path, so that a directory
-//! above it renamed -- which moves the mount with it -- leaves it a dataset
-//! where it went. A dataset's root is opened once, beneath the home, and
-//! its mount kept only where it is a mount's root: a name the feed's service
-//! gave that is no mount's root now is passed over.
+//! The home is the root of the one descriptor walk's tree
+//! ([`atomos_tree_walk::Root`]): a directory is opened by its path from the
+//! home with `openat2(2)`, beneath it (`RESOLVE_BENEATH`) and following no
+//! symbolic link (`RESOLVE_NO_SYMLINKS`), and kept only where it lies on the
+//! home's own mount or a granted dataset's -- the mount `statx(2)` names it
+//! on: so a dataset is walked into, and any other file system mounted
+//! beneath the home is not, and is held closed, as `RESOLVE_NO_XDEV` would
+//! refuse it. A dataset is known by its mount, not by its path, so that a
+//! directory above it renamed -- which moves the mount with it -- leaves it
+//! a dataset where it went. A dataset's root is opened once, beneath the
+//! home, and its mount kept only where it is a mount's root: a name the
+//! feed's service gave that is no mount's root now is passed over.
 //!
 //! **A home that is no home dataset** is granted no feed (decision 0205,
 //! point 6): the person's own service follows it with a group of its own,
@@ -32,22 +33,19 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use atomos_search_feed_interface::EVENTS;
+use atomos_syscall::fs::FileHandle;
 use atomos_syscall::fs::fanotify::{self, MarkFlags};
-use atomos_syscall::fs::{
-    AtFlags, FileHandle, Mode, OFlags, ResolveFlags, StatxAttributes, StatxFlags,
-};
 use atomos_syscall_process::Errno;
+use atomos_tree_walk::Root;
 
 use crate::names::Identity;
 
 /// The home and the datasets beneath it.
 #[derive(Debug)]
 pub struct Home {
-    /// The home's own directory.
-    root: OwnedFd,
-    /// The mounts a directory of the home may lie on: the home's own, then
-    /// each dataset's.
-    mounts: Vec<u64>,
+    /// The home's own directory, walked on its own mount and each
+    /// dataset's.
+    root: Root,
     /// The person's own group, which each directory opened is marked
     /// with, where the home is followed by it.
     marks: Option<Marks>,
@@ -121,24 +119,8 @@ impl Home {
     /// a mount's root.
     #[must_use]
     pub fn with_datasets(home: OwnedFd, datasets: &[String]) -> Self {
-        let mut mounts: Vec<u64> = mount_of(&home).map(|(id, _)| id).into_iter().collect();
-        mounts.extend(datasets.iter().filter_map(|path| {
-            let root = atomos_syscall::fs::openat2(
-                &home,
-                path.as_str(),
-                OFlags::PATH | OFlags::DIRECTORY | OFlags::NOFOLLOW,
-                Mode::empty(),
-                ResolveFlags::BENEATH | ResolveFlags::NO_SYMLINKS,
-            )
-            .ok()?;
-            match mount_of(&root) {
-                Ok((id, true)) => Some(id),
-                _ => None,
-            }
-        }));
         Self {
-            root: home,
-            mounts,
+            root: Root::with_mounts_at(home, datasets),
             marks: None,
         }
     }
@@ -146,57 +128,29 @@ impl Home {
     /// The home's own directory.
     #[must_use]
     pub fn directory(&self) -> &OwnedFd {
-        &self.root
+        self.root.directory()
     }
 
     /// How many datasets are kept.
     #[must_use]
     pub fn datasets(&self) -> usize {
-        self.mounts.len().saturating_sub(1)
+        self.root.other_mounts()
     }
 
     /// The directory at `path` beneath the home opened: beneath it,
-    /// following no link, on the home's mount or a dataset's -- and marked
-    /// with the person's own group, where the home is followed by one.
+    /// following no link, on the home's mount or a dataset's
+    /// ([`Root::opened`]) -- and marked with the person's own group, where
+    /// the home is followed by one.
     ///
     /// # Errors
     ///
     /// What the kernel answered, and [`Errno::XDEV`] for a directory on
     /// another mount than the home's or a dataset's.
     pub fn opened(&self, path: &[u8]) -> Result<OwnedFd, Errno> {
-        if path.is_empty() {
-            return atomos_syscall::fs::openat(
-                &self.root,
-                c".",
-                OFlags::RDONLY | OFlags::DIRECTORY,
-                Mode::empty(),
-            )
-            .map(|directory| self.marked(directory));
-        }
-        let directory = atomos_syscall::fs::openat2(
-            &self.root,
-            path,
-            OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW,
-            Mode::empty(),
-            ResolveFlags::BENEATH | ResolveFlags::NO_SYMLINKS,
-        )?;
-        let (mount, _) = mount_of(&directory)?;
-        if !self.mounts.contains(&mount) {
-            return Err(Errno::XDEV);
-        }
-        Ok(self.marked(directory))
+        self.root
+            .opened(path)
+            .map(|directory| self.marked(directory))
     }
-}
-
-/// The mount `file` lies on, and whether it is that mount's root.
-fn mount_of(file: &OwnedFd) -> Result<(u64, bool), Errno> {
-    // Every kernel atomos runs (6.12) says a file's mount (since 5.8).
-    let asked = atomos_syscall::fs::statx(file, "", AtFlags::EMPTY_PATH, StatxFlags::MNT_ID)?;
-    let root = StatxAttributes::MOUNT_ROOT;
-    Ok((
-        asked.stx_mnt_id,
-        asked.stx_attributes_mask.contains(root) && asked.stx_attributes.contains(root),
-    ))
 }
 
 /// The identity of the open file `file`: its file system's identifier and
