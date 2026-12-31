@@ -346,7 +346,7 @@ fn made((place, zone): Located, clock: &Clock) -> Option<WorldItem> {
                 format_args!(
                     "the world clock of {} is left out: {}",
                     place.identifier,
-                    atomos_error::said(error)
+                    atomos_desktop_kit::journal::said(error)
                 ),
             );
         })

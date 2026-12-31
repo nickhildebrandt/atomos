@@ -31,13 +31,16 @@ use atomos_journal::message::document_scanner::DOCUMENT_SCANNER_DRAFT_NOT_KEPT;
 use atomos_scanner_interface::service::MAXIMUM_PAGE_BYTES;
 use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 
-/// What keeping or reading a draft failed with.
+/// What keeping or reading a draft failed with: never by the draft's
+/// path, which is below the person's home and so their content, which no
+/// journal entry holds (CONTRIBUTING §12d); a file of the draft is said
+/// by its name in the draft, which the app gives it.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     /// The directory or a file could not be read or written.
-    #[error("the draft at {path} could not be read or written")]
+    #[error("the draft could not be read or written")]
     File {
-        /// The path.
+        /// The path, for the person.
         path: PathBuf,
         /// Why.
         #[source]
@@ -46,10 +49,10 @@ pub enum Error {
     /// The index is no draft's.
     #[error("the draft's index could not be read")]
     Index(#[source] draft::Error),
-    /// A page's file is longer than a page may be.
-    #[error("the draft's page {file} is longer than a page may be")]
+    /// The index's or a page's file is longer than it may be.
+    #[error("the draft's file {file} is longer than it may be")]
     TooLong {
-        /// The file's name.
+        /// The file's name in the draft.
         file: String,
     },
     /// A page's file could not be decoded.
@@ -171,10 +174,11 @@ fn work(directory: &Path, asked: &mpsc::Receiver<Job>) {
             atomos_journal::say(
                 Priority::Warning,
                 &DOCUMENT_SCANNER_DRAFT_NOT_KEPT,
+                // Never where: the draft lies below the person's home
+                // (CONTRIBUTING §12d).
                 format_args!(
-                    "the draft in {} could not be kept: {}",
-                    directory.display(),
-                    atomos_error::said(&error)
+                    "the draft could not be kept: {}",
+                    atomos_desktop_kit::journal::said(&error)
                 ),
             );
         }
@@ -279,7 +283,9 @@ fn bounded(path: &Path, limit: u64) -> Result<Vec<u8>, Error> {
         .map_err(at(path))?;
     if u64::try_from(bytes.len()).unwrap_or(u64::MAX) > limit {
         return Err(Error::TooLong {
-            file: path.to_string_lossy().into_owned(),
+            file: path
+                .file_name()
+                .map_or_else(String::new, |name| name.to_string_lossy().into_owned()),
         });
     }
     Ok(bytes)

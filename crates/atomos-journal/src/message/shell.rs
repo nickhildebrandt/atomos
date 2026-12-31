@@ -77,8 +77,8 @@ messages! {
                       component runs on the settings' defaults, and shows \
                       none of her choices -- the clock's format, the \
                       battery's percentage -- until it is started with her \
-                      own directory. The entry names the place and why it is \
-                      not hers.",
+                      own directory. The entry says why it is not hers, \
+                      never where it lies.",
         remedy: "Make ~/.config/dconf the person's own directory again -- \
                  remove a link laid in its place -- and end the session and \
                  log in again, or restart the component's unit.",

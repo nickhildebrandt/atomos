@@ -213,7 +213,7 @@ impl Provided {
                         &SHELL_PROVIDER_NOT_ANSWERED,
                         format_args!(
                             "a provider's items were not taken: {}",
-                            atomos_error::said(&error)
+                            atomos_desktop_kit::journal::said(&error)
                         ),
                     ),
                 }
@@ -248,7 +248,7 @@ impl Provided {
                 &SHELL_PROVIDER_NOT_ANSWERED,
                 format_args!(
                     "the items {bus_name} announced were not taken: {}",
-                    atomos_error::said(&error)
+                    atomos_desktop_kit::journal::said(&error)
                 ),
             ),
         }
@@ -375,7 +375,10 @@ impl Provided {
                     atomos_journal::say(
                         Priority::Warning,
                         &SHELL_PROVIDER_ACTION_FAILED,
-                        format_args!("a provider's action failed: {}", atomos_error::said(&error)),
+                        format_args!(
+                            "a provider's action failed: {}",
+                            atomos_desktop_kit::journal::said(&error)
+                        ),
                     );
                 }
             });
@@ -453,7 +456,7 @@ impl Provided {
                     &SHELL_PROVIDER_NOT_ANSWERED,
                     format_args!(
                         "a search provider's results could not be asked for: {}",
-                        atomos_error::said(&error)
+                        atomos_desktop_kit::journal::said(&error)
                     ),
                 );
                 return;
@@ -485,7 +488,7 @@ impl Provided {
                     &SHELL_PROVIDER_NOT_ANSWERED,
                     format_args!(
                         "a search provider did not describe its results: {}",
-                        atomos_error::said(&error)
+                        atomos_desktop_kit::journal::said(&error)
                     ),
                 );
             }
@@ -560,7 +563,7 @@ impl Provided {
                         &SHELL_PROVIDER_ACTION_FAILED,
                         format_args!(
                             "a search result could not be opened: {}",
-                            atomos_error::said(&error)
+                            atomos_desktop_kit::journal::said(&error)
                         ),
                     );
                 }

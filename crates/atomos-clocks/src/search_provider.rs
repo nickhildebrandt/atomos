@@ -91,7 +91,7 @@ impl Times {
             made.get_or_init(|| {
                 let clock = Clock::system(locale::words());
                 let made = clock.as_ref().ok().cloned();
-                atomos_journal::failed_if(
+                atomos_desktop_kit::journal::failed_if(
                     &clock,
                     Priority::Error,
                     &CLOCKS_KERNEL_CLOCK_REFUSED,
@@ -128,7 +128,7 @@ pub fn registered(
                 &APP_SEARCH_PROVIDER_NOT_SERVED,
                 format_args!(
                     "the search provider could not be served: {}",
-                    atomos_error::said(error)
+                    atomos_desktop_kit::journal::said(error)
                 ),
             );
         })

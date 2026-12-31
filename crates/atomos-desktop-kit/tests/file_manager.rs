@@ -112,12 +112,11 @@ fn unshown() {
         .err()
         .unwrap_or_else(|| panic!("a folder no app opens was shown"));
     assert_eq!(error.folder, address(scratch.path()));
+    // The text names no folder (CONTRIBUTING §12d): the address is the
+    // field's alone.
     assert_eq!(
         error.to_string(),
-        format!(
-            "the folder {} could not be opened in the app that opens folders",
-            address(scratch.path())
-        )
+        "a folder could not be opened in the app that opens folders"
     );
     assert!(
         error.source.matches(gtk::DialogError::Failed),

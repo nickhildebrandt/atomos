@@ -369,7 +369,7 @@ impl Row {
                             &SOUND_RECORDER_FILE_NOT_CHANGED,
                             format_args!(
                                 "a recording could not be renamed: {}",
-                                atomos_error::said(&error)
+                                atomos_desktop_kit::journal::said(&error)
                             ),
                         );
                         row.refuse(Some(&Text::of(messages::RENAME_FAILED)));

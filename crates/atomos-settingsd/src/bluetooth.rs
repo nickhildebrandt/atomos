@@ -100,9 +100,8 @@ impl Hosted {
                     Priority::Info,
                     &SETTINGSD_BLUETOOTH_SERVED,
                     format_args!(
-                        "serving {} at {}",
-                        atomos_bluetooth::service::INTERFACE,
-                        place.socket.display()
+                        "serving {} on its socket",
+                        atomos_bluetooth::service::INTERFACE
                     ),
                 );
                 Some(hosted)

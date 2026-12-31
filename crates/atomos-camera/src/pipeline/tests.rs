@@ -23,12 +23,12 @@ use atomos_statistics::Sample;
 use gstreamer::prelude::*;
 
 use super::{
-    CODE, Error, Frames, Kept, LONGEST_SIDE_READ, OFFERED, Owned, PART_INDEX, PART_PARITY,
+    CODE, Error, Failure, Frames, Kept, LONGEST_SIDE_READ, OFFERED, Owned, PART_INDEX, PART_PARITY,
     PART_TOTAL, Read, STALL_FLOOR, Span, TEXT, UNTAKEN, Uncopied, captured, carried, codes_branch,
-    codes_of, configured, conversion, copied, counted, decoder, delivered, downloader, drawn, held,
-    held_way, linked, made, needs_parser, owned, owned_at, played, plays, priority, recordable,
-    roots, sample_taken, shielded, shown, stall_bound, stalled, turns_by, turns_on_card,
-    uncopied_for_codes, untaken_bound, untaken_watched, withdrawn, withheld,
+    codes_of, configured, conversion, copied, counted, decoder, delivered, downloader, drawn,
+    flow_failure, held, held_way, linked, made, needs_parser, owned, owned_at, played, plays,
+    priority, recordable, roots, sample_taken, shielded, shown, stall_bound, stalled, turns_by,
+    turns_on_card, uncopied_for_codes, untaken_bound, untaken_watched, withdrawn, withheld,
 };
 use crate::codes::tests::{drawn as picture, symbol};
 use crate::codes::{Reasons, Unread};
@@ -745,10 +745,27 @@ fn a_camera_stalls_after_its_frame_periods_and_never_before_the_floor() {
     assert_eq!(stall_bound(rate(1, 2)), Duration::from_secs(50));
     assert_eq!(stall_bound(rate(0, 1)), STALL_FLOOR);
     assert_eq!(
-        stalled(Duration::from_millis(6250)).message(),
+        stalled(Duration::from_millis(6250)).to_string(),
         "the camera's stream stopped: no frame came for 7 s"
     );
-    assert!(stalled(STALL_FLOOR).matches(gstreamer::StreamError::Failed));
+    // The pipeline's own words are said whole, never as GStreamer's; an
+    // error of GStreamer's is its cause, whose text the kit's journal
+    // withholds (REQ-SEC-250).
+    let own = stalled(STALL_FLOOR);
+    assert_eq!(
+        atomos_desktop_kit::journal::said(&own),
+        "the camera's stream stopped: no frame came for 5 s"
+    );
+    let foreign = Failure::Foreign(glib::Error::new(
+        gstreamer::ResourceError::Write,
+        "Could not write to file \"/home/ada/Pictures/Camera/quillwort.jpg\".",
+    ));
+    let said = atomos_desktop_kit::journal::said(&foreign);
+    assert!(
+        said.starts_with("an error of GStreamer's: ") && said.ends_with(" (its text withheld)"),
+        "{said}"
+    );
+    assert!(!said.contains("quillwort"), "{said}");
 }
 
 #[test]
@@ -1054,6 +1071,33 @@ fn a_branch_s_failure_is_heard_by_the_tee_as_taken() {
         assert_eq!(shielded(Err(passed), unheard), Err(passed));
     }
     assert_eq!(shielded(Ok(FlowSuccess::Ok), unheard), Ok(FlowSuccess::Ok));
+}
+
+/// Verifies: REQ-SEC-250. A branch's failure keeps the flow's reason in
+/// GStreamer's code, which the journal says, its text withheld (decision
+/// table: each failure a branch says; oracle: `gsterror.h`'s codes for
+/// caps not agreed and an operation not supported).
+#[test]
+fn a_branch_s_failure_keeps_its_reason_in_gstreamer_s_code() {
+    use gstreamer::FlowError;
+    for (failed, code) in [
+        (FlowError::NotNegotiated, "GST_CORE_ERROR_NEGOTIATION"),
+        (FlowError::NotSupported, "GST_CORE_ERROR_NOT_IMPLEMENTED"),
+        (FlowError::Error, "GST_STREAM_ERROR_FAILED"),
+    ] {
+        let error = flow_failure(failed);
+        assert_eq!(
+            atomos_desktop_kit::journal::said(&error),
+            format!("{code} (its text withheld)"),
+            "{failed:?}"
+        );
+        assert!(
+            error
+                .message()
+                .starts_with("the recording's branch failed: "),
+            "{failed:?}"
+        );
+    }
 }
 
 #[test]

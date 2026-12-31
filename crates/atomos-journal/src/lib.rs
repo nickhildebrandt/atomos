@@ -4,7 +4,9 @@
 //! names the prefixes a program writes before a line on its standard error,
 //! its catalogue's [`message`], its fields and its place. An error said
 //! with every cause under it is `atomos_error::said`'s, beneath this crate,
-//! which the CI's driver reaches without it (decision 0200).
+//! which the CI's driver reaches without it (decision 0200); an error of a
+//! foreign library's, which names a person's file in its text, is said by
+//! its code alone, [`foreign`].
 //!
 //! ## Why it is a crate of its own
 //!
@@ -67,6 +69,7 @@ pub mod ending;
 pub mod entry;
 pub mod event;
 pub mod file;
+pub mod foreign;
 pub mod identity;
 pub mod limit;
 pub mod message;

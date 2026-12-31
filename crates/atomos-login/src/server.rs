@@ -964,7 +964,7 @@ impl Connection<'_> {
                     }
                 }
             }
-            Ok(Opened::Replaced(key, aside)) => self.replaced(account, uid, key, &aside, notes),
+            Ok(Opened::Replaced(key, _)) => self.replaced(account, uid, key, notes),
             Err(error) => {
                 self.not_opened(&account, &error);
                 self.opened(account, None, notes)
@@ -1064,10 +1064,10 @@ impl Connection<'_> {
                     }],
                 )
             }
-            Ok(Resealed::Replaced(key, aside)) => {
+            Ok(Resealed::Replaced(key, _)) => {
                 // The TPM judged no password: the guess was none.
                 self.settle(&asked.account, false);
-                self.replaced(asked.account, asked.uid, key, &aside, asked.notes)
+                self.replaced(asked.account, asked.uid, key, asked.notes)
             }
             Ok(Resealed::Held(lockout)) => {
                 // The TPM was not asked: the guess was none.
@@ -1134,10 +1134,9 @@ impl Connection<'_> {
         } = asked;
         match self.daemon.store_keys.forgotten(uid, &current, now) {
             Ok((key, aside)) => {
-                let aside = aside.map_or_else(
-                    || "no file was there".to_owned(),
-                    |aside| format!("{} is kept aside", aside.display()),
-                );
+                // Which file was set aside is the person's, and no entry
+                // names it (CONTRIBUTING §12d): whether one was.
+                let aside = aside.map_or("no file was there", |_| "the one before is kept aside");
                 self.record(
                     (Priority::Warning, &LOGIN_STORE_KEY_SET_ASIDE),
                     &format!(
@@ -1161,22 +1160,14 @@ impl Connection<'_> {
     }
 
     /// The store key of `account`'s person, `uid`, was another TPM's: set
-    /// aside at `aside` and `key` made -- a security event, said as one,
-    /// and the person told.
-    fn replaced(
-        &mut self,
-        account: String,
-        uid: u32,
-        key: Key,
-        aside: &std::path::Path,
-        mut notes: Vec<Note>,
-    ) -> Reply {
+    /// aside and `key` made -- a security event, said as one, and the
+    /// person told.
+    fn replaced(&mut self, account: String, uid: u32, key: Key, mut notes: Vec<Note>) -> Reply {
         self.record(
             (Priority::Warning, &LOGIN_STORE_KEY_REPLACED),
             &format!(
-                "the store key of {account} was sealed by another TPM: {} is kept aside, and a \
-                 new store key is made",
-                aside.display()
+                "the store key of {account} was sealed by another TPM: it is kept aside, and a \
+                 new store key is made"
             ),
             &account,
             &[],

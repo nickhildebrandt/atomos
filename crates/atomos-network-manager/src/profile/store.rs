@@ -19,7 +19,7 @@ use crate::profile::{self, LONGEST_FILE, MOST_PROFILES, Owner, Profile, file_nam
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     /// The directory or a file of it failed.
-    #[error("the profiles' directory {path} failed")]
+    #[error("the profiles' directory failed at {}", profile::file_said(path))]
     Io {
         /// What failed.
         path: PathBuf,

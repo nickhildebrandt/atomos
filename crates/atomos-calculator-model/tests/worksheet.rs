@@ -252,10 +252,7 @@ fn windows_larger_than_a_file_even_without_calculations_are_not_written() {
         ..Worksheet::default()
     };
     let refused = worksheet::write_windows(&path, &one_window(large));
-    assert!(
-        matches!(refused, Err(Error::TooLarge { .. })),
-        "{refused:?}"
-    );
+    assert!(matches!(refused, Err(Error::TooLarge)), "{refused:?}");
     assert_eq!(fs::read_to_string(&path).ok(), before, "the file is left");
 }
 
@@ -513,10 +510,51 @@ fn a_file_of_another_kind_is_refused() {
         let found = worksheet::read_windows_text(text).err();
         assert!(matches!(found, Some(Error::Header { .. })), "{text:?}");
     }
+}
+
+/// Verifies: REQ-SEC-250. Technique: partition -- a first line of another
+/// kind, which may be a calculation the person typed, a file that is no
+/// regular file, one beyond the bound, and one that cannot be written or
+/// read. Oracle: the journal's content rule (CONTRIBUTING §12d): each is
+/// said of "the worksheets' file", the first line by its length alone,
+/// never by its text nor by the file's path below the person's home.
+#[test]
+fn a_file_that_does_not_read_is_said_by_its_role_never_by_its_path_or_its_lines() {
     let said = worksheet::read_windows_text("x=1.5\n")
         .err()
         .map_or_else(String::new, |error| atomos_error::said(&error));
-    assert!(said.contains("\"x=1.5\""), "{said}");
+    assert_eq!(
+        said,
+        "the first line, of 5 bytes, is not \"atomos-calculator windows\""
+    );
+    let directory = scratch();
+    let irregular = worksheet::read_windows(directory.path())
+        .err()
+        .map(|error| error.to_string());
+    assert_eq!(
+        irregular.as_deref(),
+        Some("the worksheets' file is not a regular file")
+    );
+    let path = directory.path().join("windows");
+    fs::write(
+        &path,
+        "x".repeat(usize::try_from(LARGEST_FILE).unwrap_or(usize::MAX) + 1),
+    )
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let large = worksheet::read_windows(&path)
+        .err()
+        .map(|error| error.to_string());
+    assert_eq!(
+        large.as_deref(),
+        Some("the worksheets' file is larger than 67108864 bytes")
+    );
+    let blocked = directory.path().join("blocked");
+    fs::write(&blocked, "a file where a directory belongs")
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let unwritten = worksheet::write_windows(&blocked.join("windows"), &[])
+        .err()
+        .map(|error| error.to_string());
+    assert_eq!(unwritten.as_deref(), Some("the worksheets' file"));
 }
 
 #[test]
@@ -665,10 +703,10 @@ fn a_file_that_cannot_be_read_or_written_is_reported() {
     let error = worksheet::write_windows(&blocked.join("windows"), &[]).err();
     assert!(matches!(&error, Some(Error::File { path, .. }) if path.ends_with("windows")));
     let said = error.map_or_else(String::new, |error| atomos_error::said(&error));
-    assert!(said.contains("blocked"), "{said}");
+    assert!(said.starts_with("the worksheets' file: "), "{said}");
     let unreadable = worksheet::read_windows(directory.path()).err();
     assert!(
-        matches!(unreadable, Some(Error::Irregular { .. })),
+        matches!(unreadable, Some(Error::Irregular)),
         "a directory is no file"
     );
     let unreadable = worksheet::read_windows(&blocked.join("windows")).err();
@@ -712,8 +750,8 @@ fn a_file_beyond_the_bound_is_refused() {
     let said = error
         .as_ref()
         .map_or_else(String::new, |error| atomos_error::said(error));
-    assert!(matches!(error, Some(Error::TooLarge { .. })), "{said}");
-    assert!(said.contains("67108864 bytes"), "{said}");
+    assert!(matches!(error, Some(Error::TooLarge)), "{said}");
+    assert_eq!(said, "the worksheets' file is larger than 67108864 bytes");
     fs::write(&path, [0xff, 0xfe]).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let error = worksheet::read_windows(&path).err();
     assert!(matches!(error, Some(Error::File { .. })), "no UTF-8");

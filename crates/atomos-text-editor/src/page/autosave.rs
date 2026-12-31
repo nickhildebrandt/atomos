@@ -134,9 +134,8 @@ impl Page {
             atomos_journal::Priority::Warning,
             &TEXT_EDITOR_DOCUMENT_NOT_SAVED,
             format_args!(
-                "{} could not be saved by itself: {}",
-                self.document().title(),
-                atomos_error::said(&error)
+                "a document could not be saved by itself: {}",
+                atomos_desktop_kit::journal::said(&error)
             ),
         );
         let imp = self.imp();

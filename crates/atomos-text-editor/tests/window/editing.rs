@@ -795,7 +795,8 @@ fn not_autosaved() {
 /// Requirement: M12.22, a save by itself that fails is said once in a
 /// banner, and the document then saves itself no more until a save by
 /// hand succeeds, which takes the banner away; the journal holds it once,
-/// as a warning. Technique: fault injection -- the file and its directory
+/// as a warning, naming neither the document nor its folder (REQ-SEC-250).
+/// Technique: fault injection -- the file and its directory
 /// made read-only -- then state-based testing of the edits after. Oracle:
 /// the banner's title read back, the count of the document's saves, the
 /// journal's entries, and the bytes of the file.
@@ -825,8 +826,13 @@ fn autosave_failed() {
     assert_eq!(saves.get(), 1);
     let failure = journal::awaited(Sought::Message(&TEXT_EDITOR_DOCUMENT_NOT_SAVED));
     assert_eq!(failure.priority, Priority::Warning);
+    // The window names the document; the journal never does, nor its
+    // folder (CONTRIBUTING §12d, REQ-SEC-250).
     assert!(
-        failure.text.contains("could not be saved by itself: "),
+        failure
+            .text
+            .starts_with("a document could not be saved by itself: ")
+            && !failure.text.contains("locked"),
         "{}",
         failure.text
     );

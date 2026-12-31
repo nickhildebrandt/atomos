@@ -178,11 +178,12 @@ fn a_home_followed_by_nothing_is_walked_and_kept_once() {
             .starts_with("[search-home-walked] walked: 1 names"),
         "{lines:?}"
     );
+    // Said without its place, a path below the person's home (REQ-SEC-250).
     assert_eq!(
         lines[1],
         (
             Priority::Info,
-            format!("[search-index-kept] kept the index at {}", kept.display())
+            "[search-index-kept] kept the index".to_owned()
         )
     );
     assert_eq!(kept_paths(&kept), ["notes.txt"]);
@@ -419,17 +420,21 @@ fn a_feed_that_cannot_be_read_ends_the_follower_and_a_cache_refused_is_said() {
     assert_ne!(atomos_error::said(&ended), "");
     let (priority, text) = next_starting(
         &heard,
-        "[search-index-not-kept] the index could not be kept at ",
+        "[search-index-not-kept] the index could not be kept: ",
+    );
+    assert!(
+        !text.contains(&cache.path().display().to_string()),
+        "{text}"
     );
     assert_eq!(priority, Priority::Warning);
-    assert!(text.contains("file/names"), "{text}");
 }
 
-/// Requirement: a walk that could not list a directory says which, first,
-/// and why -- so that a home walked to nothing says its cause (decision
-/// 0205, point 3). Technique: error guessing -- two directories their
-/// owner took every permission from. Oracle: the line said, naming the
-/// first.
+/// Verifies: REQ-SEC-250. A walk that could not list a directory says
+/// whether the first was the home or a directory below it, and why -- so
+/// that a home walked to nothing says its cause (decision 0205, point 3)
+/// -- and never the directory's name, a person's content. Technique: error
+/// guessing -- two directories their owner took every permission from.
+/// Oracle: the line said.
 #[test]
 fn a_directory_that_cannot_be_listed_is_said_with_why() {
     let home = tempfile::tempdir().expect("a home");
@@ -459,7 +464,40 @@ fn a_directory_that_cannot_be_listed_is_said_with_why() {
     // The first of the two, as one thread lists them in order.
     let (_, walked) = next_starting(&heard, "[search-home-walked] walked: 2 names");
     assert!(
-        walked.contains("2 not listed (a-locked first: ") && walked.contains("ermission denied"),
+        walked.contains("2 not listed (a directory below the home first: ")
+            && walked.contains("ermission denied"),
+        "{walked}"
+    );
+}
+
+/// Verifies: REQ-SEC-250. A home that cannot be listed is said as the
+/// home, by the kernel's answer, so that a home walked to nothing says its
+/// cause (decision 0205, point 3). Technique: error guessing -- a home its
+/// owner took every permission from once it was opened. Oracle: the line
+/// said.
+#[test]
+fn a_home_that_cannot_be_listed_is_said_as_the_home() {
+    let home = tempfile::tempdir().expect("a home");
+    let index = RwLock::new(Index::new(Home::new(opened(home.path())), Names::new(), 1));
+    fs::set_permissions(home.path(), fs::Permissions::from_mode(0o000)).expect("locked");
+    let cache = tempfile::tempdir().expect("a cache");
+    let stop = serving::stop().expect("a stop");
+    let (say, heard) = heard();
+    serving::stopped(&stop).expect("stopped");
+    follower::follow(
+        &index,
+        None,
+        stop.as_fd(),
+        &CatchingUp::new().expect("the descriptors of catching up"),
+        &cache.path().join("names"),
+        follower::KEPT_AFTER,
+        &say,
+    )
+    .expect("ended as asked");
+    fs::set_permissions(home.path(), fs::Permissions::from_mode(0o700)).expect("unlocked");
+    let (_, walked) = next_starting(&heard, "[search-home-walked] walked: ");
+    assert!(
+        walked.contains("not listed (the home first: ") && walked.contains("ermission denied"),
         "{walked}"
     );
 }

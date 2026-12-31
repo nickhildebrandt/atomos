@@ -1949,15 +1949,15 @@ fn a_restarted_service_keeps_what_a_profile_learnt_and_writes_nothing() {
             let (journal, keeping) = served_at(places, &mut told, Vec::new(), 2);
             assert!(
                 journal.contains(
-                    "<4>[network-manager-profile-refused] the profile's file 1000-00.json is not taken: the \
+                    "<4>[network-manager-profile-refused] a profile's file of uid 1000 is not taken: the \
                      profile is not one: it is no JSON of a profile's form, from line 1, column 1"
                 ),
                 "{journal}"
             );
             assert!(
                 journal.contains(
-                    "<4>[network-manager-profile-refused] the profile \"Dock\" of uid 1000 is not taken: \
-                     the plan declares the link uplink: what is on it is the plan's\n"
+                    "<4>[network-manager-profile-refused] a profile of uid 1000 is not taken: the plan \
+                     declares the link uplink: what is on it is the plan's\n"
                 ),
                 "{journal}"
             );
@@ -2062,8 +2062,8 @@ fn a_restart_rolls_back_the_checkpoint_it_finds_open_and_says_so() {
             assert!(
                 journal.contains(&format!(
                     "<3>[network-manager-profiles-unread] the persons' profiles cannot be read, and none \
-                     is taken: the profiles' directory {} failed: No such file or directory (os \
-                     error 2)\n",
+                     is taken: the profiles' directory failed at the file {}: No such file or \
+                     directory (os error 2)\n",
                     profiles.display()
                 )),
                 "{journal}"

@@ -213,7 +213,7 @@ mod tests {
     /// The error a failed read is said as in these tests.
     fn failed(source: io::Error) -> Error {
         Error::Damaged {
-            path: "test".into(),
+            path: std::path::PathBuf::from("test"),
             source,
         }
     }

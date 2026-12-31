@@ -88,9 +88,8 @@ pub fn machine(root: &Path) -> Option<Box<dyn Source>> {
                 Priority::Error,
                 &SYSTEM_MONITOR_SYSTEM_UNREAD,
                 format_args!(
-                    "the system under {} could not be read: {}",
-                    root.display(),
-                    atomos_error::said(&error)
+                    "the system could not be read: {}",
+                    atomos_desktop_kit::journal::said(&error)
                 ),
             );
             None

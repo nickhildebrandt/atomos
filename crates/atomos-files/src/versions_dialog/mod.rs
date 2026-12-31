@@ -97,7 +97,7 @@ pub fn show(window: &Window, path: PathBuf) {
                             &FILES_BACKUP_KEEPING_NOT_READ,
                             format_args!(
                                 "what the backup keeps could not be read: {}",
-                                atomos_error::said(&error)
+                                atomos_desktop_kit::journal::said(&error)
                             ),
                         );
                         None

@@ -60,7 +60,7 @@ pub fn catalogue(installed: &Path) -> Catalogue {
                     atomos_journal::say(
                         Priority::Warning,
                         &APP_FILE_ACTION_NOT_OFFERED,
-                        atomos_error::said(refusal),
+                        atomos_desktop_kit::journal::said(refusal),
                     );
                 })
             })
@@ -167,7 +167,10 @@ pub fn run(window: &Window, app: &str) {
             atomos_journal::say(
                 Priority::Warning,
                 &APP_FILE_ACTION_NOT_RUN,
-                format_args!("a file action did not run: {}", atomos_error::said(&error)),
+                format_args!(
+                    "a file action did not run: {}",
+                    atomos_desktop_kit::journal::said(&error)
+                ),
             );
             if let Some(window) = window.upgrade() {
                 window.toast(

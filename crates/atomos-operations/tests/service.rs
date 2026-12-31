@@ -1583,19 +1583,14 @@ fn at_its_start_the_service_removes_journals_of_no_work_cuts_torn_ends_and_leave
     let runner = Arc::new(Gated::default());
     let mut service = service(&place, &runner, BOOT);
     assert_eq!(service.recover(Vec::new()).len(), 1);
-    let journal = |name: &str| place.journals().join(name).display().to_string();
+    // A journal is named by its work's id, never by its path below the
+    // person's home (REQ-SEC-250).
     assert_eq!(
         said(&mut service),
         [
-            format!(
-                "{} records no work, and is removed",
-                journal("0000000000000005.journal")
-            ),
+            "the journal of work 0000000000000005 records no work, and is removed".to_owned(),
             format!("{torn}: waits for the person: restart"),
-            format!(
-                "reading {}: Is a directory (os error 21)",
-                journal("0000000000000007.journal")
-            ),
+            "reading the journal of work 0000000000000007: Is a directory (os error 21)".to_owned(),
         ]
     );
     assert_eq!(fs::metadata(&torn_path).expect("there").len(), whole);
@@ -1642,8 +1637,8 @@ fn a_journal_with_a_record_no_crash_leaves_is_kept_and_its_work_not_run() {
     assert_eq!(lines[0], format!("{torn}: waits for the person: restart"));
     assert!(
         lines[1].starts_with(&format!(
-            "{} is kept as it is, and its work is not run: the journal holds a record no crash leaves",
-            damaged_path.display()
+            "the journal of work {damaged} is kept as it is, and its work is not run: the \
+             journal holds a record no crash leaves"
         )),
         "{lines:?}"
     );
@@ -1666,12 +1661,11 @@ fn journals_whose_folder_is_a_file_are_said_and_refuse_new_work() {
     let runner = Arc::new(Gated::default());
     let mut service = service(&place, &runner, BOOT);
     assert!(service.recover(Vec::new()).is_empty());
-    let shown = place.journals().display().to_string();
+    // The folder and each journal named by what they are, never by their
+    // path below the person's home (REQ-SEC-250).
     assert_eq!(
         said(&mut service),
-        [format!(
-            "reading the journals {shown}: Not a directory (os error 20)"
-        )]
+        ["reading the folder of journals: Not a directory (os error 20)"]
     );
     let refused = answer_to(
         &mut service,
@@ -1687,7 +1681,7 @@ fn journals_whose_folder_is_a_file_are_said_and_refuse_new_work() {
     assert!(
         refused.messages[0]
             .error_text()
-            .is_some_and(|text| text.starts_with(&format!("beginning {shown}/"))),
+            .is_some_and(|text| text.starts_with("beginning the journal of work ")),
         "{:?}",
         refused.messages[0].error_text()
     );
@@ -1720,15 +1714,10 @@ fn journals_that_cannot_be_written_are_said_and_refuse_what_needs_them() {
     let _ = service.recover(Vec::new());
     idle(&mut service);
     let lines = said(&mut service);
-    let journal = |name: &str| place.journals().join(name).display().to_string();
     for line in [
+        "removing the journal of work 0000000000000003: Permission denied (os error 13)".to_owned(),
         format!(
-            "removing {}: Permission denied (os error 13)",
-            journal("0000000000000003.journal")
-        ),
-        format!(
-            "cutting the torn end of {}: Permission denied (os error 13)",
-            torn_path.display()
+            "cutting the torn end of the journal of work {torn}: Permission denied (os error 13)"
         ),
     ] {
         assert!(lines.contains(&line), "{line} not in {lines:?}");
@@ -1753,8 +1742,7 @@ fn journals_that_cannot_be_written_are_said_and_refuse_what_needs_them() {
     assert_eq!(
         said(&mut service),
         [format!(
-            "removing {}: Permission denied (os error 13)",
-            journal(&format!("{ended}.journal"))
+            "removing the journal of work {ended}: Permission denied (os error 13)"
         )]
     );
     // Discarded, the waiting work's end cannot be recorded: refused, and
@@ -1796,7 +1784,7 @@ fn work_whose_journal_is_gone_when_it_is_resumed_fails_saying_so() {
     assert!(
         listed[0]
             .2
-            .starts_with(&format!("opening its journal {}: ", journal.display())),
+            .starts_with(&format!("opening the journal of work {id}: ")),
         "{listed:?}"
     );
     assert_eq!(place.copied(), Vec::<String>::new());

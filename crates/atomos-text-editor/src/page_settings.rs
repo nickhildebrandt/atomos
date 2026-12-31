@@ -661,7 +661,7 @@ fn editorconfig_answered(
                 journal.say(
                     Priority::Warning,
                     &TEXT_EDITOR_EDITORCONFIG_NOT_READ,
-                    atomos_error::said(unread),
+                    atomos_desktop_kit::journal::said(unread),
                 );
             }
             (read.layer, read.written_with)
@@ -672,7 +672,7 @@ fn editorconfig_answered(
                 &TEXT_EDITOR_EDITORCONFIG_NOT_READ,
                 format_args!(
                     "the .editorconfig files could not be matched: {}",
-                    atomos_error::said(&error)
+                    atomos_desktop_kit::journal::said(&error)
                 ),
             );
             (Layer::default(), WrittenWith::default())
@@ -701,27 +701,42 @@ struct EditorconfigRead {
     passed_over: Vec<Unread>,
 }
 
-/// Why an `.editorconfig` file above a document was passed over.
+/// Why an `.editorconfig` file above a document was passed over: the file
+/// said by how many folders above the document's own it stands, never by
+/// its path, which is below the person's home and so their content, which
+/// no journal entry holds (CONTRIBUTING §12d).
 #[derive(Debug, thiserror::Error)]
 enum Unread {
     /// It could not be opened, asked about or read as UTF-8.
-    #[error("{} could not be read", path.display())]
+    #[error("{} could not be read", placed(*.above))]
     Read {
-        /// The file.
-        path: PathBuf,
+        /// How many folders above the document's own it stands: none for
+        /// the document's own folder.
+        above: usize,
         /// Why.
         #[source]
         source: std::io::Error,
     },
     /// It is no `EditorConfig` file the model takes.
-    #[error("{} is no EditorConfig file this reader takes", path.display())]
+    #[error("{} is no EditorConfig file this reader takes", placed(*.above))]
     Parse {
-        /// The file.
-        path: PathBuf,
+        /// How many folders above the document's own it stands: none for
+        /// the document's own folder.
+        above: usize,
         /// Why.
         #[source]
         source: editorconfig::Error,
     },
+}
+
+/// The `.editorconfig` file `above` folders above a document's own, as
+/// [`Unread`] says it.
+fn placed(above: usize) -> String {
+    match above {
+        0 => String::from("the .editorconfig file in the document's folder"),
+        1 => String::from("the .editorconfig file one folder above the document's"),
+        _ => format!("the .editorconfig file {above} folders above the document's"),
+    }
 }
 
 /// Whether the setting of property `name` differs between `a` and `b`.
@@ -784,7 +799,8 @@ pub fn preferences(preferences: &gio::Settings) -> Settings {
 /// nearest first up to the first that is the root, each at most the
 /// model's bound. A file that is not there, or is no regular file, is
 /// passed over; one that cannot be read or parsed is passed over and
-/// named, with why, in what is read.
+/// placed -- by how many folders above the document's own it stands --,
+/// with why, in what is read.
 ///
 /// # Errors
 ///
@@ -794,7 +810,7 @@ fn editorconfig_read(document: &std::path::Path) -> Result<EditorconfigRead, std
     let candidates = editorconfig::candidates(document).map_err(std::io::Error::other)?;
     let mut files: Vec<(PathBuf, editorconfig::File)> = Vec::new();
     let mut passed_over = Vec::new();
-    for candidate in candidates {
+    for (above, candidate) in candidates.into_iter().enumerate() {
         // An `.editorconfig` file is UTF-8 (the specification, "File
         // Format"): other bytes are an error of reading it.
         let text = match crate::worker::regular_file(
@@ -811,20 +827,14 @@ fn editorconfig_read(document: &std::path::Path) -> Result<EditorconfigRead, std
             Ok(Some(text)) => text,
             Ok(None) => continue,
             Err(source) => {
-                passed_over.push(Unread::Read {
-                    path: candidate,
-                    source,
-                });
+                passed_over.push(Unread::Read { above, source });
                 continue;
             }
         };
         let parsed = match editorconfig::read(&text) {
             Ok(parsed) => parsed,
             Err(source) => {
-                passed_over.push(Unread::Parse {
-                    path: candidate,
-                    source,
-                });
+                passed_over.push(Unread::Parse { above, source });
                 continue;
             }
         };
@@ -899,7 +909,7 @@ mod tests {
             layer: layer.clone(),
             written_with,
             passed_over: vec![Unread::Read {
-                path: "/nowhere/.editorconfig".into(),
+                above: 0,
                 source: std::io::Error::from(std::io::ErrorKind::PermissionDenied),
             }],
         };
@@ -926,11 +936,13 @@ mod tests {
                 APP_WORK_PANICKED.name,
             ]
         );
+        // The file passed over is said by where it lies from the document,
+        // never by its path (REQ-SEC-250).
         assert!(
             journal.entries[0]
                 .text
-                .starts_with("/nowhere/.editorconfig could not be read: "),
-            "the file passed over is named: {}",
+                .starts_with("the .editorconfig file in the document's folder could not be read: "),
+            "{}",
             journal.entries[0].text
         );
         assert_eq!(journal.entries[2].priority, Priority::Error);
@@ -983,11 +995,14 @@ mod tests {
     }
 
     /// Each `.editorconfig` file that is there but cannot be opened, read as
-    /// UTF-8 or parsed is passed over and named with why, nearest first; one
-    /// that is not there, or is a FIFO, is passed over unnamed; the others
-    /// are read up to the root.
+    /// UTF-8 or parsed is passed over and placed with why, nearest first;
+    /// one that is not there, or is a FIFO, is passed over unsaid; the
+    /// others are read up to the root. Verifies: REQ-SEC-250. Technique:
+    /// partition -- a file there and unread, absent, a FIFO. Oracle:
+    /// specification (CONTRIBUTING §12d: placed by its distance, never its
+    /// path).
     #[test]
-    fn each_editorconfig_file_passed_over_is_named_with_why() {
+    fn each_editorconfig_file_passed_over_is_placed_with_why() {
         let scratch =
             tempfile::tempdir().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let root = scratch.path();
@@ -1034,45 +1049,74 @@ mod tests {
             let error = std::io::Error::from(errno);
             Why::Io(error.raw_os_error(), error.kind())
         };
-        let named: Vec<(&Path, Why)> = read
+        let placed: Vec<(usize, Why)> = read
             .passed_over
             .iter()
             .map(|unread| match unread {
-                Unread::Read { path, source } => (
-                    path.as_path(),
-                    Why::Io(source.raw_os_error(), source.kind()),
-                ),
-                Unread::Parse { path, source } => (path.as_path(), Why::Parse(source.clone())),
+                Unread::Read { above, source } => {
+                    (*above, Why::Io(source.raw_os_error(), source.kind()))
+                }
+                Unread::Parse { above, source } => (*above, Why::Parse(source.clone())),
             })
             .collect();
-        let malformed = root.join("a/b/c/.editorconfig");
-        let not_utf8 = root.join("a/b/.editorconfig");
-        let expected: Vec<(&Path, Why)> = [
-            (looped.as_path(), errno(atomos_syscall_process::Errno::LOOP)),
-            (
-                malformed.as_path(),
-                Why::Parse(editorconfig::Error::Malformed { line: 1 }),
-            ),
-            (
-                not_utf8.as_path(),
-                Why::Io(None, std::io::ErrorKind::InvalidData),
-            ),
-            (
-                denied.as_path(),
-                errno(atomos_syscall_process::Errno::ACCESS),
-            ),
+        // The document is in `a/b/c/d/e`: the loop in `d` is one folder
+        // above its own, the malformed file in `c` two, the one not UTF-8
+        // in `b` three, the denied one in `a` four.
+        let denied_above = 4;
+        let expected: Vec<(usize, Why)> = [
+            (1, errno(atomos_syscall_process::Errno::LOOP)),
+            (2, Why::Parse(editorconfig::Error::Malformed { line: 1 })),
+            (3, Why::Io(None, std::io::ErrorKind::InvalidData)),
+            (denied_above, errno(atomos_syscall_process::Errno::ACCESS)),
         ]
         .into_iter()
-        .filter(|(path, _)| refused || *path != denied.as_path())
+        .filter(|(above, _)| refused || *above != denied_above)
         .collect();
-        assert_eq!(named, expected);
+        assert_eq!(placed, expected);
         let nearest = read
             .passed_over
             .first()
             .map_or_else(String::new, |unread| atomos_error::said(unread));
         assert!(
-            nearest.starts_with(&format!("{} could not be read: ", looped.display())),
+            nearest.starts_with(
+                "the .editorconfig file one folder above the document's could not be read: "
+            ),
             "{nearest}"
+        );
+    }
+
+    /// Verifies: REQ-SEC-250. Technique: partition -- an `.editorconfig`
+    /// file unread and one unparsed, in the document's own folder, one
+    /// folder above it and several. Oracle: the journal's content rule
+    /// (CONTRIBUTING §12d): each is placed by how many folders above the
+    /// document's own it stands, never by its path below the person's home.
+    #[test]
+    fn an_editorconfig_file_passed_over_is_placed_and_never_named_by_its_path() {
+        let denied = || std::io::Error::from(std::io::ErrorKind::PermissionDenied);
+        assert_eq!(
+            Unread::Read {
+                above: 0,
+                source: denied(),
+            }
+            .to_string(),
+            "the .editorconfig file in the document's folder could not be read"
+        );
+        assert_eq!(
+            Unread::Read {
+                above: 1,
+                source: denied(),
+            }
+            .to_string(),
+            "the .editorconfig file one folder above the document's could not be read"
+        );
+        assert_eq!(
+            Unread::Parse {
+                above: 3,
+                source: editorconfig::Error::Malformed { line: 1 },
+            }
+            .to_string(),
+            "the .editorconfig file 3 folders above the document's is no EditorConfig file \
+             this reader takes"
         );
     }
 }

@@ -329,28 +329,36 @@ pub fn register(cache: &Path) -> Register {
     Register::at(cache.join(PARTIALS))
 }
 
+/// What the journal says of the partial files a sweep `removed`, where
+/// it removed any: how many, never which -- a partial file's path names
+/// the folder it was written in, which a person named (D-20261225-0413,
+/// roadmap M22.439).
+fn removed_said(removed: &[PathBuf]) -> Option<String> {
+    (!removed.is_empty()).then(|| {
+        format!(
+            "partial files ended processes left were removed: {}",
+            removed.len()
+        )
+    })
+}
+
 /// Removes from `cache` the folders members were opened into by a process
 /// that ended without removing them -- killed, or crashed -- and the
 /// partial files such a process left wherever it wrote ([`register`]); leaves
 /// those of a process still running.
 pub fn swept(cache: &Path) {
     match register(cache).swept() {
-        Ok(removed) => removed.iter().for_each(|partial| {
-            atomos_journal::say(
-                Priority::Notice,
-                &ARCHIVE_MANAGER_PARTIAL_REMOVED,
-                format_args!(
-                    "a partial file an ended process left was removed: {}",
-                    partial.display()
-                ),
-            );
-        }),
+        Ok(removed) => {
+            if let Some(line) = removed_said(&removed) {
+                atomos_journal::say(Priority::Notice, &ARCHIVE_MANAGER_PARTIAL_REMOVED, line);
+            }
+        }
         Err(error) => atomos_journal::say(
             Priority::Warning,
             &ARCHIVE_MANAGER_LEFTOVERS_NOT_REMOVED,
             format_args!(
                 "the partial files ended processes left could not be looked for: {}",
-                atomos_error::said(&error)
+                atomos_desktop_kit::journal::said(&error)
             ),
         ),
     }
@@ -367,7 +375,7 @@ pub fn swept(cache: &Path) {
                     &ARCHIVE_MANAGER_LEFTOVERS_NOT_REMOVED,
                     format_args!(
                         "a folder members were opened into could not be removed: {}",
-                        atomos_error::said(error)
+                        atomos_desktop_kit::journal::said(error)
                     ),
                 );
             });
@@ -463,5 +471,33 @@ pub fn open_chosen(application: &adw::Application, chosen: Result<gio::File, gli
     };
     if let Some(path) = chosen.ok().and_then(|file| file.path()) {
         free_window(application, &active).open(&path);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+
+    use super::removed_said;
+
+    /// Verifies: REQ-SEC-250. Technique: partition, no partial file
+    /// removed and two, whose paths name a person's folder and archive.
+    /// Oracle: specification (D-20261225-0413: how many, never which).
+    #[test]
+    fn a_sweep_says_how_many_partial_files_it_removed_and_never_which() {
+        assert_eq!(removed_said(&[]), None);
+        let removed = [
+            PathBuf::from("/home/ada/Interview-Dr-X/.atomos-partial-1/Letter.txt"),
+            PathBuf::from("/home/ada/Interview-Dr-X/.atomos-partial-2/Contract.pdf"),
+        ];
+        let line = removed_said(&removed).unwrap_or_default();
+        assert_eq!(line, "partial files ended processes left were removed: 2");
+        for part in removed.iter().flat_map(|path| path.iter()) {
+            let part = part.to_string_lossy();
+            assert!(
+                part == "/" || !line.contains(part.as_ref()),
+                "{line} names {part}"
+            );
+        }
     }
 }

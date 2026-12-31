@@ -138,9 +138,8 @@ pub fn run(
                 Priority::Error,
                 &FORECASTS_SERVICE_NOT_STARTED,
                 format_args!(
-                    "it holds forecasts for the persons of the machine's accounts, and {} could \
-                     not be read: {}",
-                    passwd.display(),
+                    "it holds forecasts for the persons of the machine's accounts, and the \
+                     accounts' file could not be read: {}",
                     why.kind()
                 ),
             );

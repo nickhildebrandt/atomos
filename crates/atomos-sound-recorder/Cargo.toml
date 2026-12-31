@@ -43,8 +43,6 @@ adw = { workspace = true }
 # and the about and shortcuts dialogs every app of the atomos Desktop is
 # built on.
 atomos-desktop-kit = { workspace = true }
-# A failure said whole, with every cause under it (§5d rule 39).
-atomos-error = { workspace = true }
 # The desktop's one message type, and its one way of filling a translated
 # message's placeholders, upstream's printf style (`%s`, `%d`), so that every
 # translation taken over from GNOME Sound Recorder fills as it was written.
@@ -84,6 +82,9 @@ thiserror = { workspace = true }
 # The headless display, the harness, the reference pictures and the
 # accessibility trees of the UI tests (decision 0104).
 atomos-desktop-testkit = { workspace = true }
+# What a test says of a failure, with every cause under it (§5d rule
+# 39).
+atomos-error = { workspace = true }
 # The desktop's smallest size (R23.7), which the window is held to.
 atomos-layout = { workspace = true }
 # The bounds of the tests' waits (§5d rule 35).

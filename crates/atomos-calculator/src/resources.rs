@@ -46,7 +46,7 @@ pub fn loaded(registered: Result<(), glib::Error>, journal: &mut dyn Journal) {
             &APP_RESOURCES_NOT_REGISTERED,
             format_args!(
                 "the views' icons could not be loaded: {}",
-                atomos_error::said(&error)
+                atomos_desktop_kit::journal::said(&error)
             ),
         );
     }
@@ -105,7 +105,7 @@ mod tests {
         assert_eq!(journal.entries[0].priority, Priority::Warning);
         assert_eq!(
             journal.entries[0].text,
-            "the views' icons could not be loaded: not a resource"
+            "the views' icons could not be loaded: G_RESOURCE_ERROR_INTERNAL (its text withheld)"
         );
     }
 }

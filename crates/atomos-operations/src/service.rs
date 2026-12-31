@@ -487,7 +487,7 @@ impl<R: Runner> Service<R> {
             self.released("no work", &strangers);
         }
         let ids = self.journals.ids().unwrap_or_else(|error| {
-            let said = said("reading the journals", self.journals.folder(), &error);
+            let said = said("reading", "the folder of journals", &error);
             self.say(Priority::Error, &OPERATIONS_JOURNAL_FAULT, said);
             Vec::new()
         });
@@ -580,14 +580,13 @@ impl<R: Runner> Service<R> {
     /// is: its work is not run, nor anything of it begun again from a
     /// guess.
     fn read(&mut self, id: &str) -> Option<recovery::State> {
-        let path = self.journals.path(id);
         let bytes = match self.journals.read(id) {
             Ok(bytes) => bytes,
             Err(error) => {
                 self.say(
                     Priority::Error,
                     &OPERATIONS_JOURNAL_FAULT,
-                    said("reading", &path, &error),
+                    said("reading", journal_of(id), &error),
                 );
                 return None;
             }
@@ -598,13 +597,13 @@ impl<R: Runner> Service<R> {
                 self.say(
                     Priority::Warning,
                     &OPERATIONS_JOURNAL_FAULT,
-                    format!("{} records no work, and is removed", path.display()),
+                    format!("{} records no work, and is removed", journal_of(id)),
                 );
                 if let Err(error) = self.journals.remove(id) {
                     self.say(
                         Priority::Error,
                         &OPERATIONS_JOURNAL_FAULT,
-                        said("removing", &path, &error),
+                        said("removing", journal_of(id), &error),
                     );
                 }
                 return None;
@@ -615,7 +614,7 @@ impl<R: Runner> Service<R> {
                     &OPERATIONS_JOURNAL_FAULT,
                     format!(
                         "{} is kept as it is, and its work is not run: {}",
-                        path.display(),
+                        journal_of(id),
                         atomos_error::said(&damaged)
                     ),
                 );
@@ -628,7 +627,7 @@ impl<R: Runner> Service<R> {
                 self.say(
                     Priority::Error,
                     &OPERATIONS_JOURNAL_FAULT,
-                    said("cutting the torn end of", &path, &error),
+                    said("cutting the torn end of", journal_of(id), &error),
                 );
             }
         }
@@ -730,11 +729,7 @@ impl<R: Runner> Service<R> {
         .map_err(io::Error::other)
         .and_then(|record| self.journals.begin(&id, &record));
         if let Err(error) = begun {
-            return Err(Refused::Failed(said(
-                "beginning",
-                &self.journals.path(&id),
-                &error,
-            )));
+            return Err(Refused::Failed(said("beginning", journal_of(&id), &error)));
         }
         self.kept(&id, &files);
         self.enqueue(
@@ -887,7 +882,7 @@ impl<R: Runner> Service<R> {
             }
             ("Dismiss", Shown::Finished | Shown::Failed | Shown::Cancelled, _) => {
                 if let Err(error) = self.journals.remove(&id) {
-                    let said = said("removing", &self.journals.path(&id), &error);
+                    let said = said("removing", journal_of(&id), &error);
                     self.say(Priority::Error, &OPERATIONS_JOURNAL_FAULT, said);
                 }
                 self.released(&id, &names(&id, folders(&held.work)));
@@ -1022,9 +1017,7 @@ impl<R: Runner> Service<R> {
                         &control,
                     )
                 }
-                Err(error) => {
-                    Ran::Broken(said("opening its journal", &journals.path(&ran), &error))
-                }
+                Err(error) => Ran::Broken(said("opening", journal_of(&ran), &error)),
             };
             // A removal that fails leaves the journal, and the work shown.
             let discard = discarded.then(|| {
@@ -1467,9 +1460,16 @@ fn description(id: &str, held: &Held) -> Description {
     }
 }
 
-/// `error`, said whole after what was done to `path`.
-fn said(doing: &str, path: &Path, error: &io::Error) -> String {
-    format!("{doing} {}: {}", path.display(), atomos_error::said(error))
+/// `error`, said whole after what was done to `what`: a journal by its
+/// work's id ([`journal_of`]), never by its path below the person's home,
+/// which no entry holds (CONTRIBUTING §12d, REQ-SEC-250).
+fn said(doing: &str, what: impl std::fmt::Display, error: &io::Error) -> String {
+    format!("{doing} {what}: {}", atomos_error::said(error))
+}
+
+/// The journal of work `id`, as an entry names it.
+fn journal_of(id: &str) -> String {
+    format!("the journal of work {id}")
 }
 
 /// The rule the bus tells by that connection `name` is gone: none for a

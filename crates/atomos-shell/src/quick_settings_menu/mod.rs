@@ -530,7 +530,7 @@ impl QuickSettingsMenu {
                     &SHELL_APP_NOT_STARTED,
                     format_args!(
                         "the Settings could not be started: {}",
-                        atomos_error::said(&error)
+                        atomos_desktop_kit::journal::said(&error)
                     ),
                 );
             }
