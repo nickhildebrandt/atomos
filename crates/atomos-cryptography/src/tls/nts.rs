@@ -565,8 +565,10 @@ impl NtsServer {
     ///
     /// # Errors
     ///
-    /// [`Error::Unmade`] where OpenSSL reads no certificate or key, or the
-    /// key is not the certificate's.
+    /// [`Error::Unmade`] where OpenSSL reads no certificate or key, the key
+    /// is not the certificate's, or a DNS name of the certificate holds a
+    /// NUL or a byte past 0x7F, which no `dNSName` does (RFC 5280,
+    /// 4.2.1.6).
     pub fn presenting(certificate: &[u8], key: &[u8]) -> Result<Self, Error> {
         Self::presenting_excepting(certificate, key, &Exceptions::default())
     }
@@ -600,7 +602,7 @@ impl NtsServer {
                 agreed(offered).ok_or(Unagreed::ALERT_FATAL)
             });
             let greeted = greeted_index()?;
-            let sites = server::sites_of(&own);
+            let sites = server::sites_of(&own)?;
             let exceptions = exceptions.clone();
             acceptor.set_client_hello_callback(move |ssl| {
                 let chosen = Greeted::of(&sites, &exceptions, ssl.client_hello_server_name());
