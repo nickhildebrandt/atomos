@@ -45,7 +45,9 @@ use atomos_init::esp::boot_count;
 use atomos_syscall_process::replacement::{Existing, Name, moved};
 use atomos_update::machine::SlotName;
 use atomos_update::written;
-use proptest::prelude::{Just, Strategy, any, prop_oneof};
+use proptest::prelude::{Just, Strategy, prop_oneof};
+use proptest::sample::select;
+use proptest::strategy::ValueTree;
 use proptest::test_runner::{Config, TestCaseError, TestError, TestRunner};
 
 use common::{Handing, Machine, NEWER, RUNNING, Update};
@@ -340,16 +342,70 @@ fn holds(machine: &Machine, update: &Update, modelled: Modelled) -> Result<(), S
     Ok(())
 }
 
+/// The pushes whose power is cut, at each question and at a question past
+/// the last.
+fn cuts() -> Vec<Befalls> {
+    (1..=QUESTIONS + 1)
+        .map(|n| Befalls::Pushed(Handed::Cut(n)))
+        .collect()
+}
+
+/// The pushes whose connection goes, after each question.
+fn gones() -> Vec<Befalls> {
+    (1..=QUESTIONS)
+        .map(|n| Befalls::Pushed(Handed::Gone(n)))
+        .collect()
+}
+
+/// The starts, one that fails and one that comes up.
+fn starts() -> Vec<Befalls> {
+    [false, true].map(|up| Befalls::Started { up }).to_vec()
+}
+
 /// What befalls a machine, as runs draw it: pushes whole, cut at each
 /// question and a question past the last, gone after each, and starts
 /// that come up or fail.
 fn befalling() -> impl Strategy<Value = Befalls> {
     prop_oneof![
         2 => Just(Befalls::Pushed(Handed::Whole)),
-        3 => (1..=QUESTIONS + 1).prop_map(|n| Befalls::Pushed(Handed::Cut(n))),
-        2 => (1..=QUESTIONS).prop_map(|n| Befalls::Pushed(Handed::Gone(n))),
-        4 => any::<bool>().prop_map(|up| Befalls::Started { up }),
+        3 => select(cuts()),
+        2 => select(gones()),
+        4 => select(starts()),
     ]
+}
+
+/// Every step a run may draw, each once, in the order its strategy shrinks
+/// towards: the arms in turn, each arm's from its first.
+fn every_befalling() -> Vec<Befalls> {
+    let mut every = vec![Befalls::Pushed(Handed::Whole)];
+    every.extend(cuts());
+    every.extend(gones());
+    every.extend(starts());
+    every
+}
+
+/// The fewest steps a run draws: no sequence that fails the model is
+/// shorter.
+const FEWEST: usize = 1;
+
+/// Every sequence of `length` steps, in the order of [`every_befalling`]
+/// from its first step to its last.
+fn of_length(length: usize) -> Vec<Vec<Befalls>> {
+    let every = every_befalling();
+    let mut sequences = vec![Vec::new()];
+    for _ in 0..length {
+        sequences = sequences
+            .into_iter()
+            .flat_map(|head| {
+                every.iter().map(move |&step| {
+                    let mut sequence = head.clone();
+                    sequence.push(step);
+                    sequence
+                })
+            })
+            .collect();
+    }
+    sequences
 }
 
 /// The cases a run of the model takes, its own count rather than its
@@ -359,23 +415,29 @@ fn befalling() -> impl Strategy<Value = Befalls> {
 // the bound, alongside the writer's own tests.
 const CASES: u32 = 64;
 
+/// `run` befallen a new machine, the writer with `plant` planted: where the
+/// machine stops holding to the model, after which step and why.
+fn ran(plant: Plant, run: &[Befalls]) -> Result<(), String> {
+    let machine = Machine::new(None);
+    let update = Update::of(NEWER, &machine.key);
+    let mut modelled = Modelled::default();
+    for &befalls in run {
+        if modelled.good {
+            break;
+        }
+        modelled = stepped((&machine, &update, plant), modelled, befalls)
+            .and_then(|next| holds(&machine, &update, next).map(|()| next))
+            .map_err(|why| format!("after {befalls:?}: {why}"))?;
+    }
+    Ok(())
+}
+
 /// The model run over generated sequences, the writer with `plant`
 /// planted: every sequence's machine holding to it after every step.
 fn held_through(plant: Plant, configuration: Config) -> Result<(), TestError<Vec<Befalls>>> {
     let mut runner = TestRunner::new(configuration);
-    runner.run(&proptest::collection::vec(befalling(), 1..16), |run| {
-        let machine = Machine::new(None);
-        let update = Update::of(NEWER, &machine.key);
-        let mut modelled = Modelled::default();
-        for befalls in run {
-            if modelled.good {
-                break;
-            }
-            modelled = stepped((&machine, &update, plant), modelled, befalls)
-                .and_then(|next| holds(&machine, &update, next).map(|()| next))
-                .map_err(|why| TestCaseError::fail(format!("after {befalls:?}: {why}")))?;
-        }
-        Ok(())
+    runner.run(&proptest::collection::vec(befalling(), FEWEST..16), |run| {
+        ran(plant, &run).map_err(TestCaseError::fail)
     })
 }
 
@@ -417,18 +479,53 @@ fn in_place_first(machine: &Machine, update: &Update) {
 /// Verifies: REQ-TEST-271. Technique: fault-injection, property. Oracle: invariant.
 ///
 /// The model's breaker: a writer that puts the UKI in place before the
-/// system is written fails the model where a cut finds it so, and the
-/// sequence it shrinks to is the smallest that shows it: one push, its
-/// power cut at the first question.
+/// system is written fails the model where a cut finds it so -- runs drawn
+/// at random find it -- and the smallest sequence that shows it is one
+/// push, its power cut at the first question. The smallest is searched in
+/// order of length, every sequence of the fewest steps a run draws first,
+/// never read from a shrunk run: proptest deletes a sequence's steps in one
+/// pass and keeps a step whose deletion passed while later steps stood,
+/// which need not leave the smallest.
 #[test]
 fn a_writer_that_puts_the_uki_first_fails_the_model_in_one_cut_push() {
-    // Its own count of cases, as CASES says why.
-    let unkept = atomos_testkit::properties::with_cases_unkept(CASES);
+    // Its own count of cases, as CASES says why; a failing run is not
+    // shrunk, as the smallest is searched below.
+    let mut unkept = atomos_testkit::properties::with_cases_unkept(CASES);
+    unkept.max_shrink_iters = 0;
     let failed = held_through(in_place_first, unkept).expect_err("the plant fails the model");
-    let TestError::Fail(why, run) = failed else {
-        panic!("not a failing sequence: {failed:?}");
+    assert!(
+        matches!(failed, TestError::Fail(..)),
+        "not a failing sequence: {failed:?}"
+    );
+    let smallest = of_length(FEWEST)
+        .into_iter()
+        .find_map(|run| ran(in_place_first, &run).err().map(|why| (run, why)));
+    let Some((run, why)) = smallest else {
+        panic!("no sequence of {FEWEST} step fails the model");
     };
     assert_eq!(run, [Befalls::Pushed(Handed::Cut(1))], "{why}");
+}
+
+/// Verifies: REQ-TEST-271. Technique: partition. Oracle: specification.
+///
+/// The steps the breaker's search tries are the steps a run draws: each a
+/// run draws is one of them, and each of them is drawn.
+#[test]
+fn the_steps_the_breaker_searches_are_those_a_run_draws() {
+    let every = every_befalling();
+    let mut runner = TestRunner::deterministic();
+    let mut drawn: Vec<Befalls> = Vec::new();
+    for _ in 0..4096 {
+        let step = befalling()
+            .new_tree(&mut runner)
+            .expect("a step drawn")
+            .current();
+        assert!(every.contains(&step), "{step:?} is drawn and not searched");
+        if !drawn.contains(&step) {
+            drawn.push(step);
+        }
+    }
+    assert_eq!(drawn.len(), every.len(), "drawn {drawn:?} of {every:?}");
 }
 
 /// Verifies: REQ-UPDATE-181, REQ-TEST-271. Technique: state-transition. Oracle: invariant.
