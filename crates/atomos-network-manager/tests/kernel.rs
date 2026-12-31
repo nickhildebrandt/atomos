@@ -1238,7 +1238,6 @@ fn a_service_out_of_descriptors_cannot_reach_the_kernel() {
                 Places {
                     plan: nowhere,
                     container: nowhere,
-                    congestion_controls: nowhere,
                     socket: nowhere,
                     passwd: nowhere,
                     devices: nowhere,
@@ -1282,15 +1281,11 @@ fn placed(directory: &std::path::Path) -> (std::path::PathBuf, std::path::PathBu
 fn served_once() -> (u8, String) {
     let directory = atomos_testkit::shallow::directory("network-manager").expect("a directory");
     let (plan, container) = placed(directory.path());
-    // A kernel with BBR, so that the firewall's word is all it says.
-    let congestion = directory.path().join("congestion");
-    std::fs::write(&congestion, "reno cubic bbr\n").expect("the kernel's word");
     let mut journal = Vec::new();
     let served = serve(
         Places {
             plan: &plan,
             container: &container,
-            congestion_controls: &congestion,
             socket: &directory.path().join("socket"),
             passwd: &directory.path().join("passwd"),
             devices: &directory.path().join("devices"),
@@ -1407,14 +1402,9 @@ fn the_service_makes_the_plan_and_says_it_is_ready() {
         // The machine runs in a container, as systemd says it.
         let container = directory.path().join("container");
         std::fs::write(&container, "containerd\n").expect("systemd's word");
-        // A kernel without BBR, as the build machines' user namespaces
-        // have it: no route names one.
-        let congestion = directory.path().join("congestion");
-        std::fs::write(&congestion, "reno cubic\n").expect("the kernel's word");
         let places = Places {
             plan: &path,
             container: &container,
-            congestion_controls: &congestion,
             socket: &directory.path().join("socket"),
             passwd: &directory.path().join("passwd"),
             devices: &directory.path().join("devices"),
@@ -1440,18 +1430,6 @@ fn the_service_makes_the_plan_and_says_it_is_ready() {
         assert_eq!(
             told.states()[0],
             "READY=1\nSTATUS=the kernel holds the network plan"
-        );
-        // Said once, at the start.
-        assert_eq!(
-            journal
-                .matches(
-                    "<4>[network-manager-congestion] the kernel has no bbr among its TCP congestion \
-                     controls (reno cubic): the ways out's default routes keep the kernel's \
-                     default\n"
-                )
-                .count(),
-            1,
-            "{journal}"
         );
         let line = |words: &str| {
             journal
@@ -1743,12 +1721,9 @@ fn a_restarted_service_takes_up_the_model_it_kept_and_its_lease() {
             std::fs::write(&path, gateway().json()).expect("the plan");
             let container = directory.path().join("container");
             std::fs::write(&container, "containerd\n").expect("systemd's word");
-            let congestion = directory.path().join("congestion");
-            std::fs::write(&congestion, "reno cubic\n").expect("the kernel's word");
             let places = Places {
                 plan: &path,
                 container: &container,
-                congestion_controls: &congestion,
                 socket: &directory.path().join("socket"),
                 passwd: &directory.path().join("passwd"),
                 devices: &directory.path().join("devices"),
@@ -1929,12 +1904,9 @@ fn a_restarted_service_keeps_what_a_profile_learnt_and_writes_nothing() {
             // over.
             std::fs::write(profiles.join("1000-00.json"), b"{").expect("a broken file");
             store.save(&wired_dock("uplink")).expect("kept");
-            let congestion = directory.path().join("congestion");
-            std::fs::write(&congestion, "reno cubic\n").expect("the kernel's word");
             let places = Places {
                 plan: &path,
                 container: &container,
-                congestion_controls: &congestion,
                 socket: &directory.path().join("socket"),
                 passwd: &directory.path().join("passwd"),
                 devices: &directory.path().join("devices"),
@@ -2010,12 +1982,9 @@ fn a_restart_rolls_back_the_checkpoint_it_finds_open_and_says_so() {
             // A profiles' directory that is not there: said, and no
             // profile taken -- the rollback stands all the same.
             let profiles = directory.path().join("profiles");
-            let congestion = directory.path().join("congestion");
-            std::fs::write(&congestion, "reno cubic\n").expect("the kernel's word");
             let places = Places {
                 plan: &path,
                 container: &container,
-                congestion_controls: &congestion,
                 socket: &directory.path().join("socket"),
                 passwd: &directory.path().join("passwd"),
                 devices: &directory.path().join("devices"),

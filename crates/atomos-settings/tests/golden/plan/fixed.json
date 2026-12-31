@@ -13,7 +13,8 @@
       "link": "office",
       "addressing": "fixed",
       "way_out": {
-        "place": null
+        "place": null,
+        "congestion": "bbr"
       },
       "resolvers": [
         "9.9.9.9",

@@ -1773,6 +1773,39 @@ fn a_card_s_breaker_lets_it_go_and_gives_it_back_once_it_was_judged_coming() {
     );
 }
 
+/// Verifies: REQ-NET-811. Technique: model equality with the claim's
+/// check and breaker. Oracle: specification (roadmap M5.26: the way out's
+/// default route names BBR as the kernel holds it, in whichever table;
+/// ip-route(8): `congctl`).
+///
+/// The way out's default route naming BBR, read back from the kernel;
+/// broken by the route changed by hand to name none, mended by naming it
+/// again.
+#[test]
+fn a_way_out_s_default_route_is_claimed_to_name_bbr_as_the_kernel_holds_it() {
+    let previewed = previewed_router(atomos_config::machine::Subsystem::AtomosNetworkManager);
+    let congestion = previewed
+        .iter()
+        .find(|claim| claim.id == "networks:congestion/wan")
+        .expect("the way out's congestion control");
+    let Check::CommandOutputContains { argv, needle } = &congestion.check else {
+        panic!("networks:congestion/wan: the route as the kernel holds it");
+    };
+    assert_eq!(argv.join(" "), "ip -4 route show table all default dev wan");
+    assert_eq!(needle, " congctl bbr");
+    assert_eq!(
+        congestion.breaker,
+        Breaker::Commands {
+            breaks: "ip route change $(ip -4 route show table all default dev 'wan' | sed \
+                     's/ congctl [^ ]*//')"
+                .to_owned(),
+            mends: "ip route change $(ip -4 route show table all default dev 'wan') congctl \
+                    bbr"
+            .to_owned(),
+        }
+    );
+}
+
 #[test]
 fn a_machine_the_atomos_network_manager_owns_claims_the_kernel_s_links_and_no_profile() {
     // Requirement: decision 0338 item 2 -- the claims follow the one
@@ -1797,6 +1830,7 @@ fn a_machine_the_atomos_network_manager_owns_claims_the_kernel_s_links_and_no_pr
             "networks:up/lan",
             "networks:served/lan",
             "networks:up/wan",
+            "networks:congestion/wan",
             "networks:way_out/wan",
             // The firewall's, read from nft whichever subsystem brings the
             // links up.
@@ -1871,6 +1905,110 @@ fn a_machine_the_atomos_network_manager_owns_claims_the_kernel_s_links_and_no_pr
                 .iter()
                 .any(|claim| claim.id == format!("hardening:confined/{unit}")),
             "{unit}"
+        );
+    }
+}
+
+/// Verifies: REQ-NET-811. Technique: partition (a way out whose address
+/// a DHCP server hands, one the machine dials). Oracle: specification
+/// (roadmap M5.26: a learnt way out's default names BBR as its lease makes
+/// it; M21.9: a dialled way out's default route is its session's, which
+/// names no congestion control of the plan's).
+#[test]
+fn a_learnt_way_out_s_congestion_control_is_claimed_and_a_dialled_one_s_is_not() {
+    use atomos_config::machine::Subsystem;
+    for (joined, claimed) in [
+        ("    address: dhcp\n", true),
+        // The session's password in the vault, which opens for it.
+        (
+            "    pppoe:\n      username: ISP-user\n      password: vault:pppoe-isp\nvault:\n  \
+             unlock: hypervisor\n",
+            false,
+        ),
+    ] {
+        let mut config = atomos_config::recommended::on(
+            "domain: home.arpa\nnetworks:\n  - name: wan\n    internet: exposed\n",
+            &format!("target: vm\nnetworks:\n  - network: wan\n{joined}"),
+        )
+        .unwrap_or_else(|error| panic!("accepted:\n{}", atomos_error::said(&error)));
+        config.subsystem = Subsystem::AtomosNetworkManager;
+        let claims = atomos_config::expectations::derive(&config);
+        let ids: Vec<&str> = claims
+            .iter()
+            .map(|claim| claim.id.as_str())
+            .filter(|id| id.ends_with("/wan"))
+            .collect();
+        assert!(ids.contains(&"networks:way_out/wan"), "{joined}{ids:?}");
+        let congestion = claims
+            .iter()
+            .find(|claim| claim.id == "networks:congestion/wan");
+        assert_eq!(congestion.is_some(), claimed, "{joined}{ids:?}");
+        if let Some(claim) = congestion {
+            // Where the network's address is placed: a DHCP server's.
+            assert_eq!(claim.origin.field, "networks.address");
+            assert!(claim.origin.line.is_some(), "{:?}", claim.origin);
+        }
+    }
+}
+
+/// Verifies: REQ-NET-703. Technique: partition (a member under the atomos
+/// Network Manager, the same member under NetworkManager, a machine of no
+/// cluster). Oracle: specification (roadmap M21.23 as amended 2026-12-30:
+/// `ExplainPacket` reads the pods' file the ruleset includes; varlinkctl(1)'s
+/// `--json=short`, the answer on one line).
+#[test]
+fn a_member_s_network_manager_explains_a_pod_s_packet_by_its_own_pods() {
+    use atomos_config::machine::Subsystem;
+    let mut member = on_two_networks(true);
+    member.subsystem = Subsystem::AtomosNetworkManager;
+    let claims = atomos_config::expectations::derive(&member);
+    let explained = claims
+        .iter()
+        .find(|claim| claim.id == "networks:pods_explained")
+        .expect("a pod's packet explained");
+    let Check::CommandOutputContains { argv, needle } = &explained.check else {
+        panic!("the service's answer");
+    };
+    assert_eq!(
+        argv,
+        &[
+            "varlinkctl",
+            "--json=short",
+            "call",
+            "/run/atomos-network-manager/de.ts13.atomos.NetworkManager",
+            "de.ts13.atomos.NetworkManager.ExplainPacket",
+            "{\"packet\": {\"input\": \"veth0\", \"protocol\": 17, \"source\": \"192.0.2.1\", \
+             \"destination\": \"9.9.9.9\", \"sourcePort\": 40000, \"destinationPort\": 53}}",
+        ]
+    );
+    // The answer's first fate assumes nothing and a rule decides it: the
+    // set is decided -- the keys in the order the service writes them,
+    // sorted, as atomos-network-manager's tests hold.
+    assert_eq!(
+        needle,
+        "{\"fates\":[{\"acceptedBy\":[],\"assuming\":[],\"decidedBy\":{\"chain\":"
+    );
+    assert_eq!(
+        explained.breaker,
+        Breaker::Commands {
+            breaks: "chmod 0700 '/run/atomos-k3s-pods'".to_owned(),
+            mends: "chmod 0755 '/run/atomos-k3s-pods'".to_owned(),
+        }
+    );
+    // Asked of the atomos Network Manager alone, on a member alone.
+    for (cluster, subsystem, asked) in [
+        (true, Subsystem::NetworkManager, false),
+        (false, Subsystem::AtomosNetworkManager, false),
+        (true, Subsystem::AtomosNetworkManager, true),
+    ] {
+        let mut config = on_two_networks(cluster);
+        config.subsystem = subsystem;
+        assert_eq!(
+            atomos_config::expectations::derive(&config)
+                .iter()
+                .filter(|claim| claim.id == "networks:pods_explained")
+                .count(),
+            usize::from(asked)
         );
     }
 }

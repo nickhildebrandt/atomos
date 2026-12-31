@@ -30,8 +30,8 @@ use std::str::FromStr;
 use atomos_ip_address::{Family, Prefix};
 use atomos_netlink::route::{BridgePort, Congestion, InetSetting, VlanMembership};
 use atomos_network_plan::{
-    Addressing, Country, InterfaceName, LinkKind, Network, OrderedPlan, Plan, Port, PortFlag,
-    Vlans, held_metric,
+    Addressing, CongestionControl, Country, InterfaceName, LinkKind, Network, OrderedPlan, Plan,
+    Port, PortFlag, Vlans, WayOut, held_metric,
 };
 
 use crate::hosting::reply::{Neighbour, NeighbourKey};
@@ -68,13 +68,6 @@ pub struct Facts {
     /// their key: what the model only publishes, and no restart keeps --
     /// an engine started again tells them anew.
     pub neighbours: BTreeMap<(InterfaceName, NeighbourKey), Neighbour>,
-    /// The TCP congestion controls the kernel has
-    /// (`tcp_available_congestion_control`), read at the service's start:
-    /// what the image loaded before it and the kernel has built in. A route
-    /// may name one of these and no other, which the kernel would refuse
-    /// with the route whole -- a way out without its default for the want
-    /// of a module.
-    pub congestion_controls: BTreeSet<Congestion>,
 }
 
 /// A card the plan does not declare, as the kernel says it.
@@ -91,14 +84,6 @@ pub struct Card {
     /// (decision 0338).
     pub permanent: Option<[u8; 6]>,
 }
-
-/// The TCP congestion control a way out's routes to the internet -- its
-/// default routes -- name where the kernel has it (roadmap M5.26,
-/// measurement 0397): what the machine itself sends and serves over a long
-/// path that loses a packet now and then keeps its rate, where CUBIC, the
-/// kernel's default, reads each loss as congestion. Every other route keeps
-/// the kernel's default.
-pub const WAY_OUT_CONGESTION: Congestion = Congestion::BBR;
 
 /// A lease a learnt network's engine holds (RFC 2131), as the intended
 /// state reads it: what `atomos_dhcp`'s policy took of it.
@@ -464,8 +449,9 @@ pub struct IntendedRoute {
     pub table: u32,
     /// Its metric.
     pub metric: u32,
-    /// The TCP congestion control it names: [`WAY_OUT_CONGESTION`] on a way
-    /// out's default route where the kernel has it, none on every other.
+    /// The TCP congestion control it names: on a way out's default route
+    /// the one the plan names for the way out, none on
+    /// every other, nor on any of a contained machine ([`intended`]).
     pub congestion: Option<Congestion>,
 }
 
@@ -509,10 +495,6 @@ pub struct IntendedRule {
 pub fn intended(plan: &OrderedPlan, profiles: &Layer, facts: &Facts) -> Intended {
     let mut links = links(plan);
     links.extend(joinable(plan, profiles, facts));
-    let congestion = facts
-        .congestion_controls
-        .contains(&WAY_OUT_CONGESTION)
-        .then_some(WAY_OUT_CONGESTION);
     let (filtering, ports, vlans) = bridges(plan);
     let mut intended = Intended {
         filtering,
@@ -542,8 +524,9 @@ pub fn intended(plan: &OrderedPlan, profiles: &Layer, facts: &Facts) -> Intended
                 link: route.link.clone(),
                 table: route.table,
                 metric: route.held_metric(),
-                congestion: congestion
-                    .filter(|_| route.destination.length() == 0 && way_out_on(plan, &route.link)),
+                congestion: way_out_on(plan, &route.link)
+                    .filter(|_| route.destination.length() == 0)
+                    .and_then(congestion_of),
             })
             .collect(),
         rules: plan
@@ -569,7 +552,7 @@ pub fn intended(plan: &OrderedPlan, profiles: &Layer, facts: &Facts) -> Intended
                 link: network.link.clone(),
                 local: lease.local,
             });
-            Some(learnt(network, lease, index, congestion))
+            Some(learnt(network, lease, index))
         })
         .collect();
     // Every table and the rules that ask it known first: a lease's route is
@@ -604,6 +587,9 @@ pub fn intended(plan: &OrderedPlan, profiles: &Layer, facts: &Facts) -> Intended
         taken.extend(routes);
     }
     intended.routes.extend(taken);
+    if facts.contained {
+        kernel_s_default(&mut intended.routes);
+    }
     intended
 }
 
@@ -622,12 +608,38 @@ fn held(plan: &Plan, facts: &Facts) -> Vec<Held> {
         .collect()
 }
 
+/// `routes` naming no congestion control, as a contained machine's do: it
+/// runs its host's kernel, not its image's, so that the image's kernel
+/// carrying the plan's congestion control says nothing of it, and a
+/// container cannot have it loaded -- the kernel loads it for a writer of
+/// the first user namespace alone, and refuses a route that names one it
+/// has not loaded, the default with it. They keep the kernel's default.
+fn kernel_s_default(routes: &mut [IntendedRoute]) {
+    for route in routes {
+        route.congestion = None;
+    }
+}
+
 /// Whether a way out of `plan` is on the link `link`: its default route is
 /// a route to the internet.
-fn way_out_on(plan: &Plan, link: &InterfaceName) -> bool {
+fn way_out_on(plan: &Plan, link: &InterfaceName) -> Option<WayOut> {
     plan.networks
         .iter()
-        .any(|network| network.link == *link && network.way_out.is_some())
+        .filter(|network| network.link == *link)
+        .find_map(|network| network.way_out)
+}
+
+/// The congestion control `way_out`'s default routes name, as the route
+/// names it to the kernel: the plan's, which the build names as a fact of
+/// the image -- its kernel carries the module, which the kernel loads as
+/// the route is written ([`CongestionControl::module`]) --, never a list
+/// read of the kernel, which names only what is loaded. None where the
+/// plan names none: the kernel's default.
+#[must_use]
+fn congestion_of(way_out: WayOut) -> Option<Congestion> {
+    way_out.congestion.map(|control| match control {
+        CongestionControl::Bbr => Congestion::BBR,
+    })
 }
 
 /// What a learnt network's lease asks: the routes the plan makes of it --
@@ -736,13 +748,8 @@ fn learnt_table(network: &Network, index: usize) -> u32 {
 /// lease may name -- none wider than a /8, none beyond the private ranges
 /// where the network is no way out -- is `atomos_dhcp`'s policy's; which
 /// of them stand beside the other tables' routes, [`intended`]'s. Its
-/// default names `congestion`, a way out's where the kernel has it.
-fn learnt(
-    network: &Network,
-    lease: &Lease,
-    index: usize,
-    congestion: Option<Congestion>,
-) -> Learnt {
+/// default names the way out's congestion control.
+fn learnt(network: &Network, lease: &Lease, index: usize) -> Learnt {
     let family = lease.local.family();
     let place = network.way_out.and_then(|way_out| way_out.place);
     let table = learnt_table(network, index);
@@ -758,12 +765,12 @@ fn learnt(
         congestion: None,
     };
     let mut routes = Vec::new();
-    if let (Some(_), Some(router)) = (network.way_out, lease.router) {
+    if let (Some(way_out), Some(router)) = (network.way_out, lease.router) {
         if !lease.local.contains(router) {
             routes.push(route(Prefix::host(router), None));
         }
         routes.push(IntendedRoute {
-            congestion,
+            congestion: congestion_of(way_out),
             ..route(Prefix::every(family), Some(router))
         });
     }

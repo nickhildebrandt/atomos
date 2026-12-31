@@ -151,7 +151,54 @@ fn held_by_the_kernel(config: &Config) -> Vec<Expectation> {
     }
     out.extend(lease_names(config));
     out.extend(paired(config));
+    out.extend(pods_explained(config));
     out
+}
+
+/// A packet a pod sends from an address outside the member's own pods' --
+/// a documentation address, no pod's (RFC 5737) -- on a pod's interface,
+/// as `ExplainPacket` takes it: UDP, so that no test of TCP's flags splits
+/// it.
+const FROM_NO_POD: &str = "{\"packet\": {\"input\": \"veth0\", \"protocol\": 17, \"source\": \
+                           \"192.0.2.1\", \"destination\": \"9.9.9.9\", \"sourcePort\": \
+                           40000, \"destinationPort\": 53}}";
+
+/// On a member of a site's cluster, the atomos Network Manager explaining
+/// a pod's packet by the member's own pods' addresses (roadmap M21.23):
+/// the set k3s's unit fills through the file the ruleset includes, read
+/// as it stands, so that a packet from no pod of the member's has one fate
+/// -- dropped where a pod is held to its own -- and it assumes nothing of
+/// the set: the answer `varlinkctl` says begins with a fate that assumes
+/// nothing and a rule that decides it, the keys in their order as the
+/// service writes them, sorted. Without the file read, the set is run
+/// time's and every fate assumes the packet's source in it or not. Broken by the file's directory closed to the service, which
+/// then says it cannot read it; mended by opening it again. None for
+/// another machine.
+fn pods_explained(config: &Config) -> Option<Expectation> {
+    let cluster = config.cluster.as_ref()?;
+    let (directory, _) = crate::project::PODS_FILE.rsplit_once('/')?;
+    let directory = quoted(directory);
+    Some(Expectation {
+        breaker: Breaker::Commands {
+            breaks: format!("chmod 0700 {directory}"),
+            mends: format!("chmod 0755 {directory}"),
+        },
+        id: "networks:pods_explained".to_owned(),
+        level: Level::Three,
+        origin: Origin::in_the_project("cluster", Some(cluster.entered.line)),
+        check: Check::CommandOutputContains {
+            argv: vec![
+                "varlinkctl".to_owned(),
+                "--json=short".to_owned(),
+                "call".to_owned(),
+                MODEL_SOCKET.to_owned(),
+                "de.ts13.atomos.NetworkManager.ExplainPacket".to_owned(),
+                FROM_NO_POD.to_owned(),
+            ],
+            needle: "{\"fates\":[{\"acceptedBy\":[],\"assuming\":[],\"decidedBy\":{\"chain\":"
+                .to_owned(),
+        },
+    })
 }
 
 /// Where a breaker keeps the card whose driver it let go of, and the driver.
@@ -1282,10 +1329,12 @@ fn way_out(config: &Config, network: &Network, subsystem: Subsystem) -> Vec<Expe
         return Vec::new();
     };
     // Several ways out in their order are NetworkManager's to claim until
-    // the atomos Network Manager's ways out are (roadmap M21.10).
+    // the atomos Network Manager's ways out are (roadmap M21.10); its
+    // default routes' congestion control is the atomos Network Manager's
+    // alone, as NetworkManager's profiles name none.
     let mut out = match subsystem {
         Subsystem::NetworkManager => ordered(config, network),
-        Subsystem::AtomosNetworkManager => Vec::new(),
+        Subsystem::AtomosNetworkManager => congestion(network).into_iter().collect(),
     };
     // Of several, the route the kernel takes is the first's (Q-272): each
     // other is there, at its metric, to take over.
@@ -1336,6 +1385,54 @@ fn way_out(config: &Config, network: &Network, subsystem: Subsystem) -> Vec<Expe
         },
     });
     out
+}
+
+/// A way out's default route, as the kernel holds it, naming the TCP
+/// congestion control the network plan names for it
+/// ([`atomos_network_plan::WAY_OUT_CONGESTION`], REQ-NET-811): read back by
+/// `ip` over netlink in whichever table holds it, the kernel having loaded
+/// the control's module as the atomos Network Manager wrote the route. None
+/// for a way out the machine dials, whose default route its session makes
+/// (roadmap M21.9). Broken by the route changed by hand to name none, which
+/// the service says and never writes back once it held the route; mended by
+/// naming it again.
+fn congestion(network: &Network) -> Option<Expectation> {
+    let origin = match (&network.gateway, network.address.value) {
+        (Some(gateway), Addressing::Fixed(_)) => {
+            Origin::declared("networks.gateway", gateway.defined.line())
+        }
+        (_, Addressing::Dhcp) => Origin::placed("networks.address", &network.address),
+        _ => return None,
+    };
+    let name = quoted(&network.name.value);
+    let control = atomos_network_plan::WAY_OUT_CONGESTION.word();
+    // IPv4's alone: `table all` asks every family, and a way out holds an
+    // IPv6 default too where a router advertises one -- two routes, which
+    // one `ip route change` cannot take.
+    let shown = format!("ip -4 route show table all default dev {name}");
+    Some(Expectation {
+        breaker: Breaker::Commands {
+            breaks: format!("ip route change $({shown} | sed 's/ congctl [^ ]*//')"),
+            mends: format!("ip route change $({shown}) congctl {control}"),
+        },
+        id: format!("networks:congestion/{}", network.name.value),
+        level: Level::Three,
+        origin,
+        check: Check::CommandOutputContains {
+            argv: vec![
+                "ip".to_owned(),
+                "-4".to_owned(),
+                "route".to_owned(),
+                "show".to_owned(),
+                "table".to_owned(),
+                "all".to_owned(),
+                "default".to_owned(),
+                "dev".to_owned(),
+                network.name.value.clone(),
+            ],
+            needle: format!(" congctl {control}"),
+        },
+    })
 }
 
 /// Each of several ways out in its place (Q-272): its default route in its

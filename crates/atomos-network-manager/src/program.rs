@@ -116,7 +116,6 @@ use atomos_journal::message::network_manager::{
 use atomos_journal::notify::{Supervisor, last_words};
 use atomos_json::{Map, Value};
 use atomos_monotonic::{Monotonic, Now as _};
-use atomos_netlink::route::Congestion;
 use atomos_network_plan::{InterfaceName, OrderedPlan, Plan};
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::net::netlink::udev::{self, Action, Heard, Refusal};
@@ -126,7 +125,7 @@ use crate::control::REFUSED;
 use crate::departure::Record;
 use crate::enumeration::{Enumeration, Presence};
 use crate::hosting::{self, Engines, Machine};
-use crate::intended::{WAY_OUT_CONGESTION, awaited};
+use crate::intended::awaited;
 use crate::kernel::Kernel;
 use crate::model::{CauseKind, Delta, Kind, Model, lineage_after};
 use crate::netlink::devices::DeviceFamilies;
@@ -147,10 +146,6 @@ pub const PLAN: &str = atomos_network_plan::PLACE;
 /// What systemd writes where the machine runs in a container (`systemd`'s
 /// `detect_container`, `/run/systemd/container`).
 pub const CONTAINER: &str = "/run/systemd/container";
-
-/// The TCP congestion controls the kernel has, each by its name, separated
-/// by spaces: those built in and those of the modules loaded.
-pub const CONGESTION_CONTROLS: &str = "/proc/sys/net/ipv4/tcp_available_congestion_control";
 
 /// The model's socket, `de.ts13.atomos.NetworkManager` (research section 4.7),
 /// in the service's runtime directory.
@@ -607,19 +602,28 @@ impl Said {
             .collect::<BTreeMap<_, _>>();
         for (words, finding) in &findings {
             if !self.findings.contains(words) {
-                // What a driver keeps of an offload or a radio's block
-                // weakens what was asked of it; the regulatory domain is the
-                // kernel's word.
-                let (priority, link) = match finding {
-                    Finding::Offload { link, .. } => (Priority::Warning, Some(link.as_str())),
-                    Finding::Radios { .. } => (Priority::Warning, None),
+                // What a driver keeps of an offload or a radio's block, and
+                // a congestion control the kernel cannot load, weaken what
+                // was asked; the regulatory domain is the kernel's word. A
+                // congestion control is said as its own message: a way out
+                // that keeps the kernel's.
+                let (priority, link, message) = match finding {
+                    Finding::Offload { link, .. } => (
+                        Priority::Warning,
+                        Some(link.as_str()),
+                        &NETWORK_MANAGER_FINDING,
+                    ),
+                    Finding::Radios { .. } => (Priority::Warning, None, &NETWORK_MANAGER_FINDING),
+                    Finding::Congestion { .. } => {
+                        (Priority::Warning, None, &NETWORK_MANAGER_CONGESTION)
+                    }
                     Finding::Country { .. } | Finding::Uncountried { .. } => {
-                        (Priority::Notice, None)
+                        (Priority::Notice, None, &NETWORK_MANAGER_FINDING)
                     }
                 };
                 say(
                     journal,
-                    (priority, &NETWORK_MANAGER_FINDING),
+                    (priority, message),
                     words,
                     &placed.fields(link, None),
                 );
@@ -1349,8 +1353,6 @@ pub struct Places<'a> {
     pub plan: &'a Path,
     /// What exists where the machine runs in a container.
     pub container: &'a Path,
-    /// The TCP congestion controls the kernel has.
-    pub congestion_controls: &'a Path,
     /// The model's socket.
     pub socket: &'a Path,
     /// The accounts, for the scope table.
@@ -1376,8 +1378,7 @@ pub struct Places<'a> {
 }
 
 impl Places<'static> {
-    /// The machine's own: [`PLAN`], [`CONTAINER`], [`CONGESTION_CONTROLS`],
-    /// [`SOCKET`], [`PASSWD`], [`DEVICES`], the engines' socket,
+    /// The machine's own: [`PLAN`], [`CONTAINER`], [`SOCKET`], [`PASSWD`], [`DEVICES`], the engines' socket,
     /// [`crate::engine::interface::SOCKET`], the radio switches,
     /// [`crate::wifi::rfkill::DEVICE`], [`SYS`], and the root `/`; and no
     /// profiles' directory, as the plan does not say yet whether persons
@@ -1388,7 +1389,6 @@ impl Places<'static> {
         Self {
             plan: Path::new(PLAN),
             container: Path::new(CONTAINER),
-            congestion_controls: Path::new(CONGESTION_CONTROLS),
             socket: Path::new(SOCKET),
             passwd: Path::new(PASSWD),
             devices: Path::new(DEVICES),
@@ -1399,65 +1399,6 @@ impl Places<'static> {
             sys: Path::new(SYS),
         }
     }
-}
-
-/// The TCP congestion controls the kernel has, read at `path` once at the
-/// start, before anything names one on a route: what the image loaded
-/// before the service and what the kernel has built in. Where the plan has
-/// a way out and the kernel has no [`WAY_OUT_CONGESTION`], or the file
-/// cannot be read, said once as a warning: the ways out's default routes
-/// then keep the kernel's default, as a route naming a congestion control
-/// the kernel has not is refused whole. A file that cannot be read is said
-/// on a machine without a way out too, as a notice: what the service could
-/// not read is never left unsaid. None where the file cannot be read.
-#[must_use]
-pub fn congestion_controls(
-    path: &Path,
-    plan: &Plan,
-    journal: &mut dyn atomos_journal::Journal,
-) -> BTreeSet<Congestion> {
-    let ways_out = plan
-        .networks
-        .iter()
-        .any(|network| network.way_out.is_some());
-    let listed = match std::fs::read_to_string(path) {
-        Ok(listed) => listed,
-        Err(error) => {
-            let (priority, named) = if ways_out {
-                (Priority::Warning, "no route names one")
-            } else {
-                (Priority::Notice, "no way out would name one")
-            };
-            say(
-                journal,
-                (priority, &NETWORK_MANAGER_CONGESTION),
-                format!(
-                    "the kernel's TCP congestion controls {} cannot be read: {}; {named}",
-                    path.display(),
-                    said(&error)
-                ),
-                &[],
-            );
-            return BTreeSet::new();
-        }
-    };
-    let found: BTreeSet<Congestion> = listed
-        .split_whitespace()
-        .filter_map(Congestion::named)
-        .collect();
-    if ways_out && !found.contains(&WAY_OUT_CONGESTION) {
-        say(
-            journal,
-            (Priority::Warning, &NETWORK_MANAGER_CONGESTION),
-            format!(
-                "the kernel has no {WAY_OUT_CONGESTION} among its TCP congestion controls ({}): \
-                 the ways out's default routes keep the kernel's default",
-                listed.trim()
-            ),
-            &[],
-        );
-    }
-    found
 }
 
 /// The plan at `path`, read, its links in the order they are made in
@@ -1679,8 +1620,6 @@ pub fn serve(
     layers.facts.awaited = awaited(&plan, &layers.facts);
     let store = places.profiles.map(Profiles::new);
     layers.profiles = profiles_at(store.as_ref(), &retained, &plan, journal);
-    layers.facts.congestion_controls =
-        congestion_controls(places.congestion_controls, &plan, journal);
     // Last before the first pass, which is the first write: the one
     // writer of links is made by the proof alone.
     let protected = match protection() {

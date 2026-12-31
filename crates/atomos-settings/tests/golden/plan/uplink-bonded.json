@@ -6,7 +6,8 @@
       "link": "external",
       "addressing": "session",
       "way_out": {
-        "place": null
+        "place": null,
+        "congestion": "bbr"
       },
       "resolvers": []
     },

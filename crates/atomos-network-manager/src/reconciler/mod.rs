@@ -56,12 +56,13 @@
 //! is read again before the pass ends, and one still there after it was
 //! answered so is a refusal: the kernel lists what its delete cannot find.
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use atomos_ip_address::Family;
 use atomos_netlink::route::{
-    KernelAddress, KernelKind, KernelLink, KernelRoute, KernelRule, Observed,
+    Congestion, KernelAddress, KernelKind, KernelLink, KernelRoute, KernelRule, Observed,
 };
 use atomos_network_plan::{Card, Country, InterfaceName, LinkKind};
 
@@ -215,6 +216,18 @@ pub enum Finding {
         /// What the kernel holds.
         holds: String,
     },
+    /// A TCP congestion control the kernel refused on a route -- it has
+    /// not loaded the module and could not load it -- told apart from any
+    /// other refusal by its errno (`EINVAL`) and by the same route then
+    /// taken without it: every route that names it is written with the
+    /// kernel's default for the rest of the run, so that a way out keeps
+    /// its default route (REQ-NET-811).
+    Congestion {
+        /// The congestion control.
+        control: Congestion,
+        /// What the kernel said as it refused it.
+        why: String,
+    },
 }
 
 impl fmt::Display for Finding {
@@ -267,6 +280,11 @@ impl fmt::Display for Finding {
                 formatter,
                 "the plan names no country: the kernel's regulatory domain, {holds}, is left as \
                  it is (00 is the world's, the most restrictive)"
+            ),
+            Self::Congestion { control, why } => write!(
+                formatter,
+                "the kernel refuses the congestion control {control} on a route ({why}): the \
+                 routes that name it are written with the kernel's default instead"
             ),
         }
     }
@@ -1048,6 +1066,10 @@ pub struct Reconciler {
     /// The indices of the links the kernel announced administratively
     /// down, until a pass finds each up again or gone.
     down: BTreeSet<u32>,
+    /// The congestion controls the kernel refused on a route, each with
+    /// what it said ([`Finding::Congestion`]): named on no route again in
+    /// this run.
+    uncontrolled: BTreeMap<Congestion, String>,
 }
 
 impl Reconciler {
@@ -1119,8 +1141,9 @@ impl Reconciler {
                 self.risen(&observed);
                 held.clone_from(&self.held);
             }
+            let wanted = controlled(intended, &self.uncontrolled);
             let mut comparison = compare(
-                intended,
+                &wanted,
                 &observed,
                 &devices,
                 self.adopted,
@@ -1167,6 +1190,19 @@ impl Reconciler {
                         gone.push(action);
                     }
                     Err(error) => {
+                        // A congestion control the kernel cannot load: the
+                        // same route taken without it tells it apart.
+                        if let Some((control, without)) =
+                            action.uncontrolled().filter(|_| error.invalid())
+                            && kernel.apply(&without).is_ok()
+                        {
+                            wrote = true;
+                            self.uncontrolled
+                                .entry(control)
+                                .or_insert_with(|| atomos_error::said(&error));
+                            pass.applied.push(without);
+                            continue;
+                        }
                         left = true;
                         blocked.extend(action.subject().map(str::to_owned));
                         // A bridge that does not filter as planned carries
@@ -1197,20 +1233,21 @@ impl Reconciler {
                 self.adopted = true;
                 continue;
             }
-            self.recorded(intended, comparison, &mut pass);
+            self.recorded(&wanted, comparison, &mut pass);
             return Ok(pass);
         }
         // A kernel that takes every write and never holds what it took: the
         // pass is given up unconverged, and the next one looks again.
         pass.converged = false;
+        let wanted = controlled(intended, &self.uncontrolled);
         let comparison = compare(
-            intended,
+            &wanted,
             &pass.observed,
             &pass.devices,
             self.adopted,
             (&held, &self.asked),
         );
-        self.recorded(intended, comparison, &mut pass);
+        self.recorded(&wanted, comparison, &mut pass);
         Ok(pass)
     }
 
@@ -1357,9 +1394,41 @@ impl Reconciler {
         pass.absent = last.absent;
         pass.missing = last.missing;
         pass.findings = last.findings;
+        pass.findings.extend(
+            self.uncontrolled
+                .iter()
+                .map(|(control, why)| Finding::Congestion {
+                    control: *control,
+                    why: why.clone(),
+                }),
+        );
         pass.departures.clone_from(&departures);
         self.departures = departures;
     }
+}
+
+/// `intended` as the kernel can hold it: each route that names a congestion
+/// control of `uncontrolled` -- one the kernel refused in this run -- with
+/// the kernel's default instead.
+fn controlled<'a>(
+    intended: &'a Intended,
+    uncontrolled: &BTreeMap<Congestion, String>,
+) -> Cow<'a, Intended> {
+    let refused = |route: &IntendedRoute| {
+        route
+            .congestion
+            .is_some_and(|control| uncontrolled.contains_key(&control))
+    };
+    if !intended.routes.iter().any(refused) {
+        return Cow::Borrowed(intended);
+    }
+    let mut controlled = intended.clone();
+    for route in &mut controlled.routes {
+        if refused(route) {
+            route.congestion = None;
+        }
+    }
+    Cow::Owned(controlled)
 }
 
 /// The departure `departed` is of, by the object it began at: the one it

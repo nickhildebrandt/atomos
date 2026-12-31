@@ -901,15 +901,31 @@ the bottleneck then is; until it does, a deep queue upstream -- a modem's
 -- lets forwarded CUBIC starve the router's own connections, and a
 shallow one lets them crowd it.
 
-**BBR is named where the kernel has it.** The manager reads the kernel's
-TCP congestion controls once at its start and names BBR only where they
-list it. Where a way out is planned and they do not, or cannot be read, it
-says so once in the journal and the routes keep the kernel's default -- a
-route naming an algorithm the kernel lacks is refused whole, and a way out
-without its default route would be no way out. So the image that runs
-this manager is to load `tcp_bbr` before it starts (roadmap M5.26,
-M21.27). A PPPoE session's default route names BBR once the session is
-the manager's own (roadmap M21.9). The atomos Network Manager writes it,
+**BBR is a fact of the image, and the kernel loads it.** The network
+plan names BBR on each way out (`congestion`), as the build writes it: a
+fact of the image, whose kernel carries `tcp_bbr` -- the build's kernel
+step refuses an image whose kernel's modules have it neither as a module
+nor built in. The manager names it on the way out's default routes as
+the plan says, and the kernel loads the module as the route is written,
+as it does for a writer that holds `CAP_NET_ADMIN` in the first user
+namespace, the kernel's own (measurement 0397); systemd-networkd's
+`TCPCongestionControlAlgorithm=` and `ip route ... congctl` work the same
+way. The manager reads no list of the kernel's: the one there is,
+`tcp_available_congestion_control`, names only what is loaded -- BBR is
+a module, which is loaded by the route that names it -- and lies in
+`/proc/sys`, which the service's walls hide. A kernel that refuses the
+control anyway -- its module missing or not loadable -- answers the
+route `EINVAL`; the manager writes the same route without `congctl`,
+and where the kernel takes it, the way out keeps its default with the
+kernel's own control, said once at `warning` with the control and the
+kernel's words, and no route names that control again until the service
+starts again; the claim `networks:congestion/<way out>` stays red. A
+route refused both ways is said as any refused route is (roadmap M5.26,
+M21.10).
+A contained machine names none: it runs its host's kernel, not its
+image's, and cannot have a module loaded. A
+PPPoE session's default route names BBR once the session is the
+manager's own (roadmap M21.9). The atomos Network Manager writes it,
 and NetworkManager's profiles name nothing, so it holds where an image
 runs that manager.
 
