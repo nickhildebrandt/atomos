@@ -648,8 +648,8 @@ fn a_stream_s_unconsumed_content_is_given_back_to_the_connection_as_it_closes() 
 fn settings_that_swing_the_initial_window_leave_the_connection_whole() {
     // RFC 9113 section 6.9.2: each setting moves the windows by the
     // difference; swings within 2^31-1 are no error. h2 once underflowed
-    // here after a malformed request. Oracle: the malformed request's
-    // reset alone, no GOAWAY, a clean end.
+    // here after a malformed request. Oracle: the malformed request handed
+    // out and answered, no reset and no GOAWAY, a clean end.
     let mut bytes = [opening(), frame(HEADERS, END_STREAM | END_HEADERS, 1, &[])].concat();
     for size in [1_329_018_135, 3_809_661, 1_467_177_332, 3_844_989] {
         bytes.extend(settings(&[(4, size)]));
@@ -659,8 +659,12 @@ fn settings_that_swing_the_initial_window_leave_the_connection_whole() {
         matches!(&events[..], [Seen::Malformed { stream: 1, .. }]),
         "{events:?}"
     );
-    assert_eq!(resets_in(&written), [(1, 1)]);
+    assert_none(&written, RST_STREAM);
     assert_none(&written, GOAWAY);
+    server
+        .respond(client_streams(1)[0], &response_of(400), Content::Empty)
+        .expect("the problem's head");
+    assert_eq!(resets_in(&written_by(&mut server)), []);
     server.end_of_input();
     assert_eq!(events_of(&mut server, &[], true), [ended("Closed")]);
 }

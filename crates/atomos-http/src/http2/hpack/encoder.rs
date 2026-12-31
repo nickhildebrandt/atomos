@@ -76,6 +76,12 @@ impl Encoder {
         };
     }
 
+    /// Its dynamic table's size, as RFC 7541 section 4.1 counts it, and
+    /// the bytes its table's index and list of entries hold allocated.
+    pub(crate) fn held(&self) -> (usize, usize) {
+        (self.table.size(), self.table.storage())
+    }
+
     /// One field block of `fields` written after what `out` holds, with no
     /// frame's header: the codec frames it. The caller gives every name in
     /// lower case and the pseudo-header fields first (RFC 9113 sections
