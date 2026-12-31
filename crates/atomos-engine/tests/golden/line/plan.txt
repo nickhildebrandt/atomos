@@ -23,6 +23,7 @@ gsl (critical path 2), after the toolchain
 kvazaar (critical path 2), after the toolchain
 lame (critical path 2), after the toolchain
 libcap-ng (critical path 2), after the toolchain
+libpsl (critical path 2), after the toolchain
 libsepol (critical path 2), after the toolchain
 libtheora (critical path 2), after the toolchain, libogg
 libvorbis (critical path 2), after the toolchain, libogg
@@ -50,7 +51,6 @@ kvazaar-main10 (critical path 1), after the toolchain
 libbz2-rs (critical path 1), after the toolchain
 libcap (critical path 1), after the toolchain
 libgcrypt (critical path 1), after the toolchain
-libpsl (critical path 1), after the toolchain, ninja
 libseccomp (critical path 1), after the toolchain
 libselinux (critical path 1), after the toolchain, libsepol, pcre2
 libtirpc (critical path 1), after the toolchain
@@ -62,5 +62,6 @@ vulkan-loader (critical path 1), after the toolchain, vulkan-headers
 xz (critical path 1), after the toolchain
 the proof of clang (critical path 1), after the toolchain
 the proof of glibc (critical path 1), after the toolchain
+the proof of libpsl (critical path 1), after the toolchain, libpsl, openssl
 the proof of mpfr (critical path 1), after the toolchain, gmp, mpfr
 the proof of openssl (critical path 1), after the toolchain, openssl
