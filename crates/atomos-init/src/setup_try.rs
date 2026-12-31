@@ -46,6 +46,7 @@ use atomos_init::esp::{self, boot_count};
 use atomos_init::slot::{self, CountedFile};
 use atomos_journal::Priority;
 use atomos_syscall_process::replacement::{Existing, Name, moved_durably};
+use atomos_uefi_variables::{Value, Variable};
 
 use crate::machine_id::{self, Modules};
 
@@ -111,7 +112,7 @@ pub(crate) fn give_back(root: &Path, setup: bool) {
         return;
     }
     let (priority, said) =
-        said(&counted().and_then(|variable| given_back(root, variable.as_deref())));
+        said(&counted().and_then(|variable| given_back(root, variable.as_ref())));
     crate::say(priority, &said);
 }
 
@@ -127,7 +128,7 @@ pub(crate) fn give_back(root: &Path, setup: bool) {
 /// kernel's log comes there in its own time.
 pub(crate) fn kept(
     setup: bool,
-    counted: impl FnOnce() -> Result<Option<Vec<u8>>, Error>,
+    counted: impl FnOnce() -> Result<Option<Value>, Error>,
     say: impl FnOnce(&str),
 ) {
     if !setup {
@@ -138,23 +139,23 @@ pub(crate) fn kept(
     }
 }
 
-/// systemd-boot's `LoaderBootCountPath`, as efivarfs gives it, read with
-/// the disks' drivers: nothing where the start counted no try.
-pub(crate) fn counted() -> Result<Option<Vec<u8>>, Error> {
+/// systemd-boot's `LoaderBootCountPath`, read with the disks' drivers:
+/// nothing where the start counted no try.
+pub(crate) fn counted() -> Result<Option<Value>, Error> {
     Modules::of(Path::new(atomos_init::boot::MODULE_DIRECTORY))
-        .and_then(|modules| machine_id::variable(&modules, slot::LOADER_BOOT_COUNT_PATH))
+        .and_then(|modules| machine_id::variable(&modules, &Variable::LOADER_BOOT_COUNT_PATH))
         .map_err(Error::Unread)
 }
 
 /// What [`kept`] says of `variable`, [`counted`]'s, and how loud: nothing
 /// for a start that counted no try.
-fn kept_said(variable: &Result<Option<Vec<u8>>, Error>) -> Option<(Priority, String)> {
+fn kept_said(variable: &Result<Option<Value>, Error>) -> Option<(Priority, String)> {
     let said = match variable {
         Ok(variable) => format!(
             "atomos-init: atomos Setup stopped before it gave back the try systemd-boot counted \
              for its start, so the try stays counted: {} has one fewer than before Setup \
              started\n",
-            variable.as_deref().and_then(slot::counted_file)?
+            variable.as_ref().and_then(slot::counted_file)?
         ),
         Err(error) => format!(
             "atomos-init: atomos Setup stopped before it could tell whether systemd-boot counted \
@@ -211,10 +212,10 @@ fn said(given: &Result<Given, Error>) -> (Priority, String) {
     }
 }
 
-/// [`give_back`]'s doing, `variable` systemd-boot's `LoaderBootCountPath`
-/// as efivarfs gives it, where it is set: the name before the start worked
-/// out, and the file renamed to it.
-fn given_back(root: &Path, variable: Option<&[u8]>) -> Result<Given, Error> {
+/// [`give_back`]'s doing, `variable` systemd-boot's `LoaderBootCountPath`,
+/// where it is set: the name before the start worked out, and the file
+/// renamed to it.
+fn given_back(root: &Path, variable: Option<&Value>) -> Result<Given, Error> {
     let Some(file) = variable.and_then(slot::counted_file) else {
         return Ok(Given::Uncounted);
     };
@@ -266,17 +267,13 @@ mod tests {
     use std::path::Path;
 
     use atomos_journal::Priority;
+    use atomos_uefi_variables::{Attributes, Value, Variable};
 
     use super::{Error, Given, given_back, kept, kept_said, renamed, said};
 
-    /// `path` as efivarfs gives `LoaderBootCountPath` holding it: four
-    /// bytes of attributes, then UTF-16 ended by a nought.
-    fn variable(path: &str) -> Vec<u8> {
-        let mut out = vec![6, 0, 0, 0];
-        for unit in path.encode_utf16().chain([0]) {
-            out.extend_from_slice(&unit.to_le_bytes());
-        }
-        out
+    /// `LoaderBootCountPath` holding `path`, as systemd-boot sets it.
+    fn variable(path: &str) -> Value {
+        Value::text_of(Attributes::PERSISTENT_RUNTIME, path)
     }
 
     /// A root whose ESP at `/efi` holds the UKI `name`.
@@ -433,10 +430,12 @@ mod tests {
 
     #[test]
     fn a_variable_that_does_not_read_is_said_as_not_known_and_by_its_name() {
-        let unread = Error::Unread(crate::machine_id::Error::VariableUnread {
-            name: atomos_init::slot::LOADER_BOOT_COUNT_PATH.to_owned(),
-            why: std::io::Error::from(std::io::ErrorKind::PermissionDenied),
-        });
+        let unread = Error::Unread(crate::machine_id::Error::VariableUnread(
+            atomos_uefi_variables::Error::Read {
+                file: std::path::PathBuf::from(Variable::LOADER_BOOT_COUNT_PATH.file_name()),
+                source: std::io::Error::from(std::io::ErrorKind::PermissionDenied),
+            },
+        ));
         assert_eq!(
             said(&Err(unread)),
             (

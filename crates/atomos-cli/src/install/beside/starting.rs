@@ -8,11 +8,11 @@
 //! cannot be written here, or why none is where atomos owns the fallback
 //! path -- and this machine's Secure Boot.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use anyhow::Error;
 use atomos_image::load_option::LoadOption;
-use atomos_installer::firmware::boot_entry::Efivars;
+use atomos_installer::firmware::boot_entry::BootEntries;
 use atomos_installer::firmware::{Firmware, device_path};
 
 use super::super::firmware::{self, SecureBoot};
@@ -81,8 +81,8 @@ pub(super) fn of(
     if machine.another {
         return Ok(elsewhere(FOR_ANOTHER));
     }
-    let efivars_at = match (&machine.firmware, needed) {
-        (Firmware::Variables(efivars_at), _) => efivars_at,
+    let variables = match (&machine.firmware, needed) {
+        (Firmware::Variables(variables), _) => variables,
         (Firmware::Unmounted(efivars_at), false) => {
             return Ok(unwritten(format!(
                 "this machine's firmware variables are not mounted at {}",
@@ -116,9 +116,8 @@ pub(super) fn of(
             at.display()
         ),
     };
-    let efivars = Efivars::at(efivars_at);
     let starts = firmware::starts_from(
-        &efivars,
+        variables,
         (plan.esp_guid(), numbers),
         (machine.root, devices),
     )?;
@@ -145,15 +144,15 @@ pub(super) fn of(
     // Named by the disk's path, as the firmware names the disk itself,
     // where the firmware confirms it (decision 0102: HP's firmware deletes
     // an entry that names the partition alone).
-    let (disk, named) = device_path::confirmed(&efivars, devices, numbers);
+    let (disk, named) = device_path::confirmed(&BootEntries::of(variables), devices, numbers);
     Ok(Starting {
         entry: Some(Entry::Here(
             plan.option(&disk),
-            efivars_at.clone(),
+            variables.clone(),
             why,
             named,
         )),
-        secure_boot: Some(firmware::secure_boot(&efivars, certificate)?),
+        secure_boot: Some(firmware::secure_boot(variables, certificate)?),
     })
 }
 
@@ -168,7 +167,7 @@ pub(super) enum Entry {
     /// ESP's partition alone, and why ([`device_path::confirmed`]).
     Here(
         LoadOption,
-        PathBuf,
+        atomos_uefi_variables::Variables,
         &'static str,
         Result<u16, atomos_installer::firmware::device_path::Unnamed>,
     ),
@@ -319,12 +318,11 @@ mod tests {
         let refused = said(asked(&needed, true, &uefi(&efivars)).expect_err("no certificate"));
         assert!(refused.contains("Secure Boot is on"), "{refused}");
         let unreadable = Machine {
-            firmware: Firmware::Variables(at.join("missing")),
+            firmware: Firmware::Variables(atomos_uefi_variables::Variables::at(at.join("missing"))),
             ..no_firmware()
         };
-        assert!(
-            said(asked(&needed, true, &unreadable).expect_err("unreadable")).starts_with("reading")
-        );
+        let why = said(asked(&needed, true, &unreadable).expect_err("unreadable"));
+        assert!(why.starts_with("listing the firmware's variables"), "{why}");
     }
 
     #[test]

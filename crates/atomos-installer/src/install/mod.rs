@@ -588,7 +588,7 @@ pub struct Written {
 /// entry for the disk confirms it ([`device_path::confirmed`]), or else its
 /// partition alone, and why. Nothing is deleted, an entry that names the
 /// same file on the same ESP already is taken again, and the boot order is
-/// written once ([`boot_entry::Efivars::all_first`]).
+/// written once ([`boot_entry::BootEntries::all_first`]).
 ///
 /// # Errors
 ///
@@ -601,9 +601,9 @@ pub fn entries_first(
     devices: &Path,
 ) -> std::result::Result<Vec<Written>, Unwritten> {
     use atomos_image::load_option::{FALLBACK, HardDrive, LoadOption};
-    let at = match (whose, firmware) {
+    let variables = match (whose, firmware) {
         (Destination::Another(why), _) => return Err(Unwritten(why.clone())),
-        (Destination::This, Firmware::Variables(at)) => at,
+        (Destination::This, Firmware::Variables(variables)) => variables,
         (Destination::This, Firmware::Unmounted(at)) => {
             return Err(Unwritten(format!(
                 "this machine's firmware variables are not mounted at {}",
@@ -615,7 +615,7 @@ pub fn entries_first(
         }
         (Destination::This, Firmware::Unread(why)) => return Err(Unwritten(Firmware::unread(why))),
     };
-    let efivars = boot_entry::Efivars::at(at);
+    let efivars = boot_entry::BootEntries::of(variables);
     let mut options = Vec::new();
     let mut named = Vec::new();
     for (layout, target) in layouts.iter().zip(targets) {
@@ -643,7 +643,7 @@ pub fn entries_first(
 }
 
 /// Why no boot entry stands: `error` stopped the writing, and `failed` is
-/// what of it could not be taken back ([`boot_entry::Efivars::undo`]).
+/// what of it could not be taken back ([`boot_entry::BootEntries::undo`]).
 fn not_written(error: &boot_entry::Error, failed: &[String]) -> String {
     let undone = if failed.is_empty() {
         "every one written was taken back".to_owned()
@@ -696,7 +696,7 @@ pub fn installed(
                 .map(|entry| {
                     format!(
                         "; {}: {}",
-                        atomos_image::boot_order::entry(entry.number),
+                        atomos_uefi_variables::Name::boot_entry(entry.number),
                         device_path::said(&entry.named)
                     )
                 })
@@ -707,7 +707,7 @@ pub fn installed(
                  boot order and handed no load options{named}",
                 written
                     .iter()
-                    .map(|entry| atomos_image::boot_order::entry(entry.number))
+                    .map(|entry| atomos_uefi_variables::Name::boot_entry(entry.number).to_string())
                     .collect::<Vec<_>>()
                     .join(", ")
             )

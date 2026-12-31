@@ -56,6 +56,8 @@
 use std::io::Write as _;
 use std::path::Path;
 
+use atomos_uefi_variables::{EFIVARS, Value, Variable, Variables};
+
 use crate::command::Settings;
 use crate::machine::Machine;
 use crate::record::{Measure, Record, Unit, Verdict};
@@ -85,18 +87,6 @@ pub const ARMED: &str = "atomos-rollback-trial+1.conf";
 
 /// The trial's entry once systemd-boot started it: no try left, one done.
 pub const SPENT: &str = "atomos-rollback-trial+0-1.conf";
-
-/// Where the kernel shows the firmware's variables.
-pub const EFIVARS: &str = "/sys/firmware/efi/efivars";
-
-/// The vendor of the boot loader's variables (the Boot Loader Interface).
-const LOADER: &str = "4a67b082-0a4c-41cf-b6c7-440b29bb8c4f";
-
-/// The vendor of the firmware's own variables (UEFI's global variables).
-const GLOBAL: &str = "8be4df61-93ca-11d2-aa0d-00e098032b8c";
-
-/// The firmware's Secure Boot state.
-const SECURE_BOOT: &str = "SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c";
 
 /// Where udev records what it knows of each block device, `b<major>:<minor>`.
 pub const UDEV_DATA: &str = "/run/udev/data";
@@ -232,16 +222,19 @@ impl Unarmed {
     }
 }
 
-/// The value of the firmware's variable `name`, without its attributes.
-fn variable(machine: &Machine, name: &str) -> Option<Vec<u8>> {
-    let bytes = std::fs::read(machine.path(&format!("{EFIVARS}/{name}"))).ok()?;
-    bytes.get(4..).map(<[u8]>::to_vec)
+/// The data of the firmware's `variable`, by the one reader of them:
+/// none where it is not there or does not read.
+fn variable(machine: &Machine, variable: &Variable) -> Option<Vec<u8>> {
+    Variables::at(machine.path(EFIVARS))
+        .read(variable)
+        .ok()
+        .flatten()
+        .map(Value::into_data)
 }
 
-/// The boot loader's variable `name`, UTF-16 texts each ended by a zero,
-/// read.
-fn loader_texts(machine: &Machine, name: &str) -> Option<Vec<String>> {
-    let bytes = variable(machine, &format!("{name}-{LOADER}"))?;
+/// The boot loader's `variable`, UTF-16 texts each ended by a zero, read.
+fn loader_texts(machine: &Machine, variable: &Variable) -> Option<Vec<String>> {
+    let bytes = self::variable(machine, variable)?;
     let units: Vec<u16> = bytes
         .as_chunks::<2>()
         .0
@@ -257,14 +250,14 @@ fn loader_texts(machine: &Machine, name: &str) -> Option<Vec<String>> {
     )
 }
 
-/// The boot loader's variable `name`, a UTF-16 text, read.
-fn loader_text(machine: &Machine, name: &str) -> Option<String> {
-    loader_texts(machine, name).map(|texts| texts.into_iter().next().unwrap_or_default())
+/// The boot loader's `variable`, a UTF-16 text, read.
+fn loader_text(machine: &Machine, variable: &Variable) -> Option<String> {
+    loader_texts(machine, variable).map(|texts| texts.into_iter().next().unwrap_or_default())
 }
 
 /// The path of the entry the loader counts this boot by, where it does.
 fn counted(machine: &Machine) -> Option<String> {
-    loader_text(machine, "LoaderBootCountPath")
+    loader_text(machine, &Variable::LOADER_BOOT_COUNT_PATH)
 }
 
 /// Whether the block device `name` is a partition, as the kernel says.
@@ -352,7 +345,7 @@ impl Esp {
 
 /// The ESP the loader started from, as the machine mounts it.
 fn esp(machine: &Machine) -> Result<Esp, Unarmed> {
-    let uuid = loader_text(machine, "LoaderDevicePartUUID")
+    let uuid = loader_text(machine, &Variable::LOADER_DEVICE_PART_UUID)
         .ok_or(Unarmed::Loader)?
         .to_ascii_lowercase();
     let partition = std::fs::read_link(machine.path(&format!("/dev/disk/by-partuuid/{uuid}")))
@@ -427,14 +420,18 @@ fn boot_entry(value: &[u8]) -> Option<String> {
 /// Whether the firmware starts this boot's entry again next: no
 /// `BootNext`, and `BootOrder` led by `BootCurrent`.
 fn starts_again(machine: &Machine) -> Result<(), Unarmed> {
-    let global = |name: &str| variable(machine, &format!("{name}-{GLOBAL}"));
-    if let Some(next) = global("BootNext") {
+    let global = |global: &Variable| variable(machine, global);
+    if let Some(next) = global(&Variable::BOOT_NEXT) {
         return Err(Unarmed::NextBoot(
             boot_entry(&next).unwrap_or_else(|| "BootNext".to_owned()),
         ));
     }
-    let current = global("BootCurrent").as_deref().and_then(boot_entry);
-    let first = global("BootOrder").as_deref().and_then(boot_entry);
+    let current = global(&Variable::BOOT_CURRENT)
+        .as_deref()
+        .and_then(boot_entry);
+    let first = global(&Variable::BOOT_ORDER)
+        .as_deref()
+        .and_then(boot_entry);
     match (current, first) {
         (Some(current), Some(first)) if current == first => Ok(()),
         (_, first) => Err(Unarmed::NextBoot(
@@ -464,9 +461,12 @@ fn listing(machine: &Machine, absolute: &str) -> Result<Vec<String>, Unarmed> {
 /// nothing in particular, the running UKI first of the entries it listed
 /// this boot, and nothing come onto the ESP since.
 fn falls_back_to_running(machine: &Machine, esp: &Esp, running: &str) -> Result<(), Unarmed> {
-    for told in ["LoaderEntryDefault", "LoaderEntryOneShot"] {
-        if variable(machine, &format!("{told}-{LOADER}")).is_some() {
-            return Err(Unarmed::Chosen(told.to_owned()));
+    for told in [
+        Variable::LOADER_ENTRY_DEFAULT,
+        Variable::LOADER_ENTRY_ONE_SHOT,
+    ] {
+        if variable(machine, &told).is_some() {
+            return Err(Unarmed::Chosen(told.name().to_string()));
         }
     }
     let conf = esp.at(LOADER_CONF);
@@ -480,7 +480,7 @@ fn falls_back_to_running(machine: &Machine, esp: &Esp, running: &str) -> Result<
     {
         return Err(Unarmed::Chosen(format!("default in {conf}")));
     }
-    let listed = loader_texts(machine, "LoaderEntries").unwrap_or_default();
+    let listed = loader_texts(machine, &Variable::LOADER_ENTRIES).unwrap_or_default();
     let name = Path::new(running)
         .file_name()
         .map_or_else(String::new, |name| name.to_string_lossy().into_owned());
@@ -544,7 +544,7 @@ fn uncounted(name: &str) -> String {
 
 /// The running UKI, as the trial's entry names it (`/EFI/Linux/<name>`).
 fn running_uki(machine: &Machine, esp: &Esp) -> Result<String, Unarmed> {
-    let selected = loader_text(machine, "LoaderEntrySelected").unwrap_or_default();
+    let selected = loader_text(machine, &Variable::LOADER_ENTRY_SELECTED).unwrap_or_default();
     machine
         .names(&esp.at(UKIS))
         .into_iter()
@@ -640,7 +640,7 @@ fn taken_away(directory: &Path, name: &str) -> Result<(), std::io::Error> {
 
 /// The trial armed on `machine`: the entry's path and the UKI it names.
 fn armed(machine: &Machine) -> Result<(String, String), Unarmed> {
-    match variable(machine, SECURE_BOOT) {
+    match variable(machine, &Variable::SECURE_BOOT) {
         None => return Err(Unarmed::Firmware),
         Some(state) if state.first() != Some(&0) => return Err(Unarmed::SecureBoot),
         Some(_) => {}
@@ -797,7 +797,7 @@ pub fn judged(machine: &Machine, _settings: &Settings) -> Record {
     });
     let entries = esp.at(ENTRIES);
     let found = trials(&machine.names(&entries));
-    let selected = loader_text(machine, "LoaderEntrySelected").unwrap_or_default();
+    let selected = loader_text(machine, &Variable::LOADER_ENTRY_SELECTED).unwrap_or_default();
     let fell_back = match &found[..] {
         [name] => {
             let text = machine
@@ -864,12 +864,26 @@ mod tests {
     use atomos_syscall_process::replacement::{Existing, Name, moved};
 
     use super::{
-        ARMED, EFIVARS, GLOBAL, LOADER, SECURE_BOOT, SPENT, TEMPLATE, UDEV_DATA, counter, judged,
-        numbers, trial, uncounted, whole_or_none,
+        ARMED, SPENT, TEMPLATE, UDEV_DATA, counter, judged, numbers, trial, uncounted,
+        whole_or_none,
     };
     use crate::command::Settings;
     use crate::machine::Machine;
     use crate::record::{Record, Verdict};
+
+    /// Where the kernel shows the firmware's variables.
+    const EFIVARS: &str = "/sys/firmware/efi/efivars";
+
+    /// The vendor of the boot loader's variables (the Boot Loader
+    /// Interface).
+    const LOADER: &str = "4a67b082-0a4c-41cf-b6c7-440b29bb8c4f";
+
+    /// The vendor of the firmware's own variables (UEFI's global
+    /// variables).
+    const GLOBAL: &str = "8be4df61-93ca-11d2-aa0d-00e098032b8c";
+
+    /// The firmware's Secure Boot state.
+    const SECURE_BOOT: &str = "SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c";
 
     /// The partition the loader started from, as the firmware names it.
     const PARTITION: &str = "3B599EEF-711F-4E85-848C-AEAF99AFC259";

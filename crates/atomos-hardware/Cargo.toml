@@ -27,6 +27,9 @@ atomos-error = { workspace = true }
 # `control_group`); and in the tests a block device renamed in a test's
 # tree, by the one move (§5d rule 52).
 atomos-syscall-process = { workspace = true }
+# The firmware's variables, read at their one place: Secure Boot's state
+# and its signature databases.
+atomos-uefi-variables = { workspace = true }
 # The hardware's parts as their record writes identifiers and digests, in
 # lowercase hexadecimal (decision 0053: the one place).
 hex = { workspace = true }

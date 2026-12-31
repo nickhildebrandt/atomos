@@ -26,21 +26,15 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context as _, Error};
 use atomos_image::gpt::Guid;
 use atomos_image::{boot_order, load_option, signature_list};
-use atomos_installer::firmware::boot_entry::Efivars;
-
-/// The variable that says whether the firmware enforces Secure Boot: one
-/// byte, 1 where it does.
-const SECURE_BOOT: &str = "SecureBoot";
-
-/// The variable that names the boot entry the firmware started this time.
-const BOOT_CURRENT: &str = "BootCurrent";
+use atomos_installer::firmware::boot_entry::BootEntries;
+use atomos_uefi_variables::{Variable, Variables};
 
 /// How deep a stack of devices -- device-mapper over device-mapper -- the
 /// root's disk is looked for beneath: deeper than any a system is built of.
 const STACKED: usize = 8;
 
 /// Why this machine starts from the disk of the kernel's `numbers`, whose
-/// ESP's unique GUID is `esp`: by its firmware's variables in `efivars`,
+/// ESP's unique GUID is `esp`: by its firmware's `variables`,
 /// and the numbers of the device its root is on, `root`, with every block
 /// device under `devices` ([`atomos_installer::install::DEVICES`]).
 /// Nothing where it does not.
@@ -49,15 +43,15 @@ const STACKED: usize = 8;
 ///
 /// A variable that cannot be read.
 pub(super) fn starts_from(
-    efivars: &Efivars<'_>,
+    variables: &Variables,
     (esp, numbers): (Guid, (u32, u32)),
     (root, devices): (Option<(u32, u32)>, &Path),
 ) -> Result<Option<&'static str>, Error> {
-    let entries = efivars.entries()?;
+    let entries = BootEntries::of(variables).entries()?;
     let on = |value: &[u8]| load_option::read(value).is_ok_and(|option| option.on(esp));
-    let current = efivars
-        .global(BOOT_CURRENT)?
-        .and_then(|value| boot_order::read(&value).ok())
+    let current = variables
+        .read(&Variable::BOOT_CURRENT)?
+        .and_then(|value| boot_order::read(value.data()).ok())
         .and_then(|numbers| numbers.first().copied());
     if entries
         .iter()
@@ -141,7 +135,7 @@ pub(super) enum SecureBoot {
     Trusted(PathBuf),
 }
 
-/// Whether the firmware whose variables are `efivars` starts what the key
+/// Whether the firmware whose variables are `variables` starts what the key
 /// of the project's db certificate at `certificate` signed: Secure Boot
 /// off, or on with `db` holding that certificate.
 ///
@@ -149,12 +143,21 @@ pub(super) enum SecureBoot {
 ///
 /// Secure Boot on, and the certificate not there, no certificate, or not
 /// in `db` -- the firmware would refuse atomos's boot loader, and start the
-/// next entry -- with the remedy; or a `db` that is no signature database,
-/// or a variable that cannot be read.
-pub(super) fn secure_boot(efivars: &Efivars<'_>, certificate: &Path) -> Result<SecureBoot, Error> {
-    let on = efivars
-        .global(SECURE_BOOT)?
-        .is_some_and(|value| value.first().is_some_and(|byte| *byte != 0));
+/// next entry -- with the remedy; or a `SecureBoot` that holds no UEFI
+/// boolean, which the hardware's reader and doctor call unknown; or a `db`
+/// that is no signature database, or a variable that cannot be read.
+pub(super) fn secure_boot(variables: &Variables, certificate: &Path) -> Result<SecureBoot, Error> {
+    let on = match variables.read(&Variable::SECURE_BOOT)? {
+        None => false,
+        Some(value) => value.switch().with_context(|| {
+            format!(
+                "this machine's firmware's SecureBoot holds no UEFI boolean -- {} byte(s) of \
+                 data, where a boolean is one, 0 or 1 -- so whether it starts atomos's boot \
+                 loader is unknown; nothing has been written",
+                value.data().len()
+            )
+        })?,
+    };
     if !on {
         return Ok(SecureBoot::Off);
     }
@@ -168,9 +171,9 @@ pub(super) fn secure_boot(efivars: &Efivars<'_>, certificate: &Path) -> Result<S
     })?;
     let vouching = atomos_image::signed_data::Vouching::read_pem(&text)
         .with_context(|| format!("{}", certificate.display()))?;
-    let db = efivars
-        .value(signature_list::DATABASE, signature_list::DATABASE_VENDOR)?
-        .unwrap_or_default();
+    let db = variables
+        .read(&Variable::SIGNATURES)?
+        .map_or_else(Vec::new, atomos_uefi_variables::Value::into_data);
     let lists = signature_list::read(&db).context("this machine's firmware's db")?;
     // Every certificate the file names, each a key a UKI may be signed by.
     if vouching.signatories().all(|signatory| {
@@ -193,20 +196,24 @@ pub(super) fn secure_boot(efivars: &Efivars<'_>, certificate: &Path) -> Result<S
 mod tests {
     use std::path::Path;
 
-    use atomos_image::boot_order::{self, VENDOR};
+    use atomos_image::boot_order;
     use atomos_image::gpt::Guid;
     use atomos_image::load_option::{HardDrive, LoadOption};
-    use atomos_image::signature_list::{self, DATABASE_VENDOR, List, Signature, X509};
-    use atomos_installer::firmware::boot_entry::Efivars;
+    use atomos_image::signature_list::{self, List, Signature, X509};
+    use atomos_uefi_variables::{Attributes, Name, Value, Variable, Variables, Vendor};
 
     use super::{SecureBoot, disks_beneath, root_device, secure_boot, starts_from};
 
-    /// The variable `name` of `vendor` written into `at` as efivarfs has
-    /// it: its attributes, then `value`.
-    fn variable(at: &Path, (name, vendor): (&str, &str), value: &[u8]) {
-        let mut whole = 7u32.to_le_bytes().to_vec();
-        whole.extend(value);
-        std::fs::write(at.join(format!("{name}-{vendor}")), whole).expect("written");
+    /// `variable` written into `at` as efivarfs has it: its attributes,
+    /// then `data`.
+    fn variable(at: &Path, variable: &Variable, data: &[u8]) {
+        let value = Value::new(Attributes::PERSISTENT_RUNTIME, data.to_vec());
+        std::fs::write(at.join(variable.file_name()), value.bytes()).expect("written");
+    }
+
+    /// The boot entry numbered `number`.
+    fn boot_entry(number: u16) -> Variable {
+        Variable::new(Name::boot_entry(number), Vendor::GLOBAL)
     }
 
     /// Another system's entry, on the partition of `guid`.
@@ -231,20 +238,20 @@ mod tests {
         std::fs::create_dir(&devices).expect("made");
         let esp = Guid::from_bytes([3; 16]);
         let disk = (8, 0);
-        let efivars = Efivars::at(at);
-        let asked = |root| starts_from(&efivars, (esp, disk), (root, &devices));
+        let variables = Variables::at(at);
+        let asked = |root| starts_from(&variables, (esp, disk), (root, &devices));
         // Nothing names it.
-        variable(at, ("Boot0000", VENDOR), &entry(Guid::from_bytes([4; 16])));
-        variable(at, ("BootCurrent", VENDOR), &[0, 0]);
+        variable(at, &boot_entry(0), &entry(Guid::from_bytes([4; 16])));
+        variable(at, &Variable::BOOT_CURRENT, &[0, 0]);
         assert_eq!(asked(None).expect("read"), None);
         // Another entry names its ESP: the other system's.
-        variable(at, ("Boot0001", VENDOR), &entry(esp));
+        variable(at, &boot_entry(1), &entry(esp));
         assert_eq!(
             asked(None).expect("read"),
             Some("a boot entry of its firmware names the disk's ESP")
         );
         // Started from it this time.
-        variable(at, ("BootCurrent", VENDOR), &boot_order::bytes(&[1]));
+        variable(at, &Variable::BOOT_CURRENT, &boot_order::bytes(&[1]));
         assert_eq!(
             asked(None).expect("read"),
             Some("its firmware started it from the disk's ESP")
@@ -252,7 +259,7 @@ mod tests {
         // Its root on it, through a partition and through device-mapper.
         let empty = at.join("empty");
         std::fs::create_dir(&empty).expect("made");
-        let bare = Efivars::at(&empty);
+        let bare = Variables::at(&empty);
         let tree = at.join("sys");
         for (path, dev) in [("sda", "8:0"), ("sda/sda2", "8:2"), ("dm-0", "253:0")] {
             std::fs::create_dir_all(tree.join(path)).expect("made");
@@ -286,7 +293,7 @@ mod tests {
         assert_eq!(disks_beneath(&devices, (253, 0), 0), Vec::new());
         // What cannot be read is said.
         let unreadable = at.join("unreadable");
-        assert!(starts_from(&Efivars::at(&unreadable), (esp, disk), (None, &devices)).is_err());
+        assert!(starts_from(&Variables::at(&unreadable), (esp, disk), (None, &devices)).is_err());
     }
 
     #[test]
@@ -312,21 +319,35 @@ mod tests {
         .first()
         .certificate()
         .to_vec();
-        let efivars = Efivars::at(at);
+        let variables = Variables::at(at);
         let said = |error: anyhow::Error| atomos_error::said(error.as_ref());
         // Off: no variable, or nought.
         assert_eq!(
-            secure_boot(&efivars, &certificate).expect("off"),
+            secure_boot(&variables, &certificate).expect("off"),
             SecureBoot::Off
         );
-        variable(at, ("SecureBoot", VENDOR), &[0]);
+        variable(at, &Variable::SECURE_BOOT, &[0]);
         assert_eq!(
-            secure_boot(&efivars, &certificate).expect("off"),
+            secure_boot(&variables, &certificate).expect("off"),
             SecureBoot::Off
         );
+        // Neither: no UEFI boolean, read as doctor and the hardware's
+        // reader read it (`Value::switch`), and refused.
+        for unknown in [&[2][..], &[1, 0], &[]] {
+            variable(at, &Variable::SECURE_BOOT, unknown);
+            assert_eq!(
+                said(secure_boot(&variables, &certificate).expect_err("unknown")),
+                format!(
+                    "this machine's firmware's SecureBoot holds no UEFI boolean -- {} byte(s) of \
+                     data, where a boolean is one, 0 or 1 -- so whether it starts atomos's boot \
+                     loader is unknown; nothing has been written",
+                    unknown.len()
+                )
+            );
+        }
         // On, and no db at all, or one of other certificates: refused.
-        variable(at, ("SecureBoot", VENDOR), &[1]);
-        let refused = said(secure_boot(&efivars, &certificate).expect_err("no db"));
+        variable(at, &Variable::SECURE_BOOT, &[1]);
+        let refused = said(secure_boot(&variables, &certificate).expect_err("no db"));
         assert!(
             refused.contains("its db does not hold the project's db certificate")
                 && refused.contains("Enrol the certificate in db"),
@@ -348,31 +369,33 @@ mod tests {
         };
         let mut other = der.clone();
         other[der.len() - 1] ^= 1;
-        variable(at, ("db", DATABASE_VENDOR), &lists(vec![other]));
+        variable(at, &Variable::SIGNATURES, &lists(vec![other]));
         assert!(
-            said(secure_boot(&efivars, &certificate).expect_err("other")).contains("does not hold")
+            said(secure_boot(&variables, &certificate).expect_err("other"))
+                .contains("does not hold")
         );
         // Holding it: trusted.
-        variable(at, ("db", DATABASE_VENDOR), &lists(vec![der]));
+        variable(at, &Variable::SIGNATURES, &lists(vec![der]));
         assert_eq!(
-            secure_boot(&efivars, &certificate).expect("trusted"),
+            secure_boot(&variables, &certificate).expect("trusted"),
             SecureBoot::Trusted(certificate.clone())
         );
         // A db that is no database, and a certificate that is not there or
         // none.
-        variable(at, ("db", DATABASE_VENDOR), b"no lists");
+        variable(at, &Variable::SIGNATURES, b"no lists");
         assert!(
-            said(secure_boot(&efivars, &certificate).expect_err("bad"))
+            said(secure_boot(&variables, &certificate).expect_err("bad"))
                 .starts_with("this machine's firmware's db")
         );
-        let missing = said(secure_boot(&efivars, &at.join("none.crt")).expect_err("none"));
+        let missing = said(secure_boot(&variables, &at.join("none.crt")).expect_err("none"));
         assert!(
             missing.contains("not there to hold its db to") && missing.contains("--keys"),
             "{missing}"
         );
         std::fs::write(at.join("bad.crt"), "not a certificate").expect("written");
         assert!(
-            said(secure_boot(&efivars, &at.join("bad.crt")).expect_err("bad")).contains("bad.crt")
+            said(secure_boot(&variables, &at.join("bad.crt")).expect_err("bad"))
+                .contains("bad.crt")
         );
     }
 }

@@ -9,84 +9,47 @@
 //! entry there again ([`Armed::of`]); once every disk is found, it spends
 //! the variable itself ([`Armed::spent`]), before anything is written.
 //!
-//! systemd-boot's variable is none the kernel knows, so efivarfs makes
-//! its file immutable (`FS_IMMUTABLE_FL`, `efivar_variable_is_removable`
-//! in `fs/efivarfs/vars.c`): opened again, it is refused. It is made new
-//! -- where it is already there, somebody chose the next start, and it is
-//! left to them -- and spent through the descriptor that made it: a write
-//! of the attributes alone, which efivarfs hands the firmware as the
-//! variable's deletion (`efivarfs_file_write`).
+//! systemd-boot's variable is none the kernel knows, so efivarfs makes its
+//! file immutable: the variable is made new -- where it is already there,
+//! somebody chose the next start, and it is left to them -- kept open, and
+//! spent through what made it ([`atomos_uefi_variables::Held`]).
 
-use std::io::Write as _;
-use std::path::{Path, PathBuf};
+use atomos_uefi_variables::{Attributes, Held, Value, Variable, Variables};
 
-/// The attributes systemd-boot's variables carry: kept across a start,
-/// and read by the boot loader and the running system
-/// (`EFI_VARIABLE_NON_VOLATILE`, `_BOOTSERVICE_ACCESS`, `_RUNTIME_ACCESS`).
-const ATTRIBUTES: [u8; 4] = [7, 0, 0, 0];
-
-/// Why the next start could not be held to Setup, or let go.
+/// Why the next start was not held to Setup, or not given back.
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum Error {
-    /// The variable could not be made, or spent.
-    #[error("{what} {}", path.display())]
-    Written {
-        /// What was done.
-        what: &'static str,
-        /// The variable's file.
-        path: PathBuf,
-        /// What the system said.
-        #[source]
-        source: std::io::Error,
-    },
+    /// Setup's entry could not be made the next start.
+    #[error("naming atomos Setup the next start")]
+    Armed(#[source] atomos_uefi_variables::Error),
+    /// Setup's entry, the next start, could not be spent.
+    #[error("taking atomos Setup back as the next start")]
+    Spent(#[source] atomos_uefi_variables::Error),
 }
 
 /// `LoaderEntryOneShot`, made by this program and naming its own entry.
 #[derive(Debug)]
-pub(crate) struct Armed {
-    file: std::fs::File,
-    path: PathBuf,
-}
+pub(crate) struct Armed(Held);
 
 impl Armed {
     /// The next start held to `entry`, the one systemd-boot started --
-    /// atomos Setup's -- in the variables at `efivars`: nothing where the
-    /// variable names a start already, somebody's choice, which is said.
+    /// atomos Setup's -- among the firmware's `variables`: nothing where
+    /// the variable names a start already, somebody's choice, which is
+    /// said.
     ///
     /// # Errors
     ///
     /// A variable that cannot be made.
-    pub(crate) fn of(efivars: &Path, entry: &str) -> Result<Option<Self>, Error> {
-        use std::os::unix::fs::OpenOptionsExt as _;
-        let path = efivars.join(atomos_init::slot::LOADER_ENTRY_ONE_SHOT);
-        let made = std::fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .mode(0o644)
-            .open(&path);
-        let mut file = match made {
-            Ok(file) => file,
-            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => return Ok(None),
-            Err(source) => {
-                return Err(Error::Written {
-                    what: "making",
-                    path,
-                    source,
-                });
-            }
-        };
-        let mut value = ATTRIBUTES.to_vec();
-        value.extend(
-            format!("{entry}\0")
-                .encode_utf16()
-                .flat_map(u16::to_le_bytes),
-        );
-        written(
-            &mut file,
-            &value,
-            ("naming atomos Setup the next start in", &path),
-        )?;
-        Ok(Some(Self { file, path }))
+    pub(crate) fn of(variables: &Variables, entry: &str) -> Result<Option<Self>, Error> {
+        let value = Value::text_of(Attributes::PERSISTENT_RUNTIME, entry);
+        Ok(variables
+            .make(
+                &Variable::LOADER_ENTRY_ONE_SHOT,
+                value.attributes(),
+                value.data(),
+            )
+            .map_err(Error::Armed)?
+            .map(Self))
     }
 
     /// The variable spent, as systemd-boot spends it: deleted, through
@@ -96,86 +59,105 @@ impl Armed {
     ///
     /// Where the firmware does not take it away: the machine would start
     /// Setup again.
-    pub(crate) fn spent(mut self) -> Result<(), Error> {
-        written(
-            &mut self.file,
-            &ATTRIBUTES,
-            (
-                "taking atomos Setup back as the next start from",
-                &self.path,
-            ),
-        )
+    pub(crate) fn spent(self) -> Result<(), Error> {
+        self.0.spent().map_err(Error::Spent)
     }
-}
-
-/// `bytes` written to the variable's `file` at `path` at once -- efivarfs
-/// hands the firmware what one write gives it -- `what` the writing does.
-fn written(
-    file: &mut std::fs::File,
-    bytes: &[u8],
-    (what, path): (&'static str, &Path),
-) -> Result<(), Error> {
-    file.write_all(bytes).map_err(|source| Error::Written {
-        what,
-        path: path.to_path_buf(),
-        source,
-    })
 }
 
 #[cfg(test)]
 mod tests {
+    use atomos_uefi_variables::{StandIn, Variable};
+
     use super::Armed;
 
     #[test]
     fn setup_names_itself_the_next_start_and_spends_it_through_what_made_it() {
         // Requirement: the one-shot entry is spent only once the disks were
         // found (setupinstall review, finding 4). Technique: example of
-        // each step on a directory standing for efivarfs, and the
-        // partition -- the variable there already, a place it cannot be
-        // made. Oracle: systemd-boot's encoding (four bytes of attributes,
-        // UTF-16LE ended by a nought), read back by atomos-init's reader,
-        // and efivarfs's deletion, a write of the attributes alone.
+        // each step on the stand-in for efivarfs, and the partition -- the
+        // variable there already, a place it cannot be made. Oracle:
+        // systemd-boot's encoding (four bytes of attributes, UTF-16LE
+        // ended by a nought), read back by the variables' reader, and
+        // efivarfs's deletion, a write of the attributes alone, through
+        // the descriptor that made the variable the kernel made immutable.
         let directory = tempfile::tempdir().expect("a directory");
-        let efivars = directory.path();
-        let path = efivars.join(atomos_init::slot::LOADER_ENTRY_ONE_SHOT);
-        let armed = Armed::of(efivars, "atomos_20261223t0900z.efi@setup")
+        let stand_in = StandIn::at(directory.path());
+        let variables = stand_in.variables();
+        let armed = Armed::of(&variables, "atomos_20261223t0900z.efi@setup")
             .expect("made")
             .expect("not there before");
-        let value = std::fs::read(&path).expect("there");
+        let value = std::fs::read(variables.file(&Variable::LOADER_ENTRY_ONE_SHOT)).expect("there");
         assert_eq!(value[..4], [7, 0, 0, 0]);
         assert_eq!(
-            atomos_init::slot::text(&value).as_deref(),
+            variables
+                .read(&Variable::LOADER_ENTRY_ONE_SHOT)
+                .expect("read")
+                .and_then(|value| value.text())
+                .as_deref(),
             Some("atomos_20261223t0900z.efi@setup")
         );
         assert_eq!(value[value.len() - 2..], [0, 0], "ended by a nought");
+        assert!(stand_in.immutable(&Variable::LOADER_ENTRY_ONE_SHOT));
         // Somebody's choice of the next start, while it is there, is left.
         assert!(
-            Armed::of(efivars, "atomos_20261223t0900z.efi@setup")
+            Armed::of(&variables, "atomos_20261223t0900z.efi@setup")
                 .expect("read")
                 .is_none()
         );
         armed.spent().expect("spent");
-        let after = std::fs::read(&path).expect("a directory keeps what a write gave it");
-        assert_eq!(after[after.len() - 4..], [7, 0, 0, 0]);
-        let refused = Armed::of(&efivars.join("absent"), "x").expect_err("nowhere to make it");
+        assert_eq!(
+            variables
+                .read(&Variable::LOADER_ENTRY_ONE_SHOT)
+                .expect("read"),
+            None
+        );
+        let refused = Armed::of(
+            &StandIn::at(directory.path().join("absent")).variables(),
+            "x",
+        )
+        .expect_err("nowhere to make it");
         assert!(
-            atomos_error::said(&refused).starts_with("making "),
+            atomos_error::said(&refused)
+                .starts_with("naming atomos Setup the next start: making the firmware's variable "),
             "{}",
             atomos_error::said(&refused)
         );
-        // A variable the firmware does not take away is said: the machine
-        // would start Setup again.
-        let full = Armed {
-            file: std::fs::OpenOptions::new()
-                .write(true)
-                .open("/dev/full")
-                .expect("the device that is always full"),
-            path: path.clone(),
-        };
-        let said = atomos_error::said(&full.spent().expect_err("not taken away"));
-        assert!(
-            said.starts_with("taking atomos Setup back as the next start from "),
-            "{said}"
+    }
+
+    #[test]
+    fn a_firmware_that_refuses_the_entry_or_its_spending_is_said() {
+        // Breakers of the writer: a firmware without room for the entry
+        // refuses it, and one whose entry somebody took away meanwhile
+        // refuses its spending, as UEFI's EFI_NOT_FOUND. Technique: fault
+        // injection on the stand-in for efivarfs. Oracle: the kernel's
+        // errors, ENOSPC and EIO, said under what was being done.
+        let directory = tempfile::tempdir().expect("a directory");
+        let stand_in = StandIn::at(directory.path());
+        let variables = stand_in.variables();
+        stand_in.bounded(StandIn::LARGEST, 8);
+        let full = Armed::of(&variables, "atomos_20261223t0900z.efi@setup").expect_err("no room");
+        assert_eq!(
+            atomos_error::said(&full),
+            format!(
+                "naming atomos Setup the next start: making the firmware's variable {}: No space \
+                 left on device (os error 28)",
+                variables.file(&Variable::LOADER_ENTRY_ONE_SHOT).display()
+            )
+        );
+        std::fs::remove_file(variables.file(&Variable::LOADER_ENTRY_ONE_SHOT)).expect("gone");
+        stand_in.bounded(StandIn::LARGEST, StandIn::ROOM);
+        let armed = Armed::of(&variables, "atomos_20261223t0900z.efi@setup")
+            .expect("made")
+            .expect("not there before");
+        std::fs::remove_file(variables.file(&Variable::LOADER_ENTRY_ONE_SHOT)).expect("taken");
+        let unspent = armed.spent().expect_err("not there");
+        assert_eq!(
+            atomos_error::said(&unspent),
+            format!(
+                "taking atomos Setup back as the next start: spending the firmware's variable {}: \
+                 Input/output error (os error 5)",
+                variables.file(&Variable::LOADER_ENTRY_ONE_SHOT).display()
+            )
         );
     }
 }

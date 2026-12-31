@@ -164,7 +164,7 @@ fn a_machine_is_held_to_what_its_image_needs_before_anything_is_written() {
             &Here {
                 root: &root,
                 processor: processor(),
-                efivars: Path::new("/nowhere"),
+                efivars: atomos_uefi_variables::Variables::at("/nowhere"),
                 mounts: Path::new("/nowhere"),
             },
             &output,
@@ -186,7 +186,7 @@ fn a_machine_is_held_to_what_its_image_needs_before_anything_is_written() {
             &Here {
                 root: &root,
                 processor: processor(),
-                efivars: Path::new("/nowhere"),
+                efivars: atomos_uefi_variables::Variables::at("/nowhere"),
                 mounts: Path::new("/nowhere"),
             },
             &output,
@@ -265,7 +265,7 @@ fn a_finding_acknowledged_is_said_and_a_flaw_list_that_does_not_read_is_warned_o
             &Here {
                 root: &root,
                 processor: processor(),
-                efivars: Path::new("/nowhere"),
+                efivars: atomos_uefi_variables::Variables::at("/nowhere"),
                 mounts: Path::new("/nowhere"),
             },
             &output,
@@ -352,7 +352,7 @@ fn nvidia_s_cards_alone_are_refused_a_screen_before_anything_is_written() {
             &Here {
                 root: &root,
                 processor: processor(),
-                efivars: Path::new("/nowhere"),
+                efivars: atomos_uefi_variables::Variables::at("/nowhere"),
                 mounts: Path::new("/nowhere"),
             },
             &output,
@@ -444,7 +444,7 @@ fn a_machine_below_the_floor_its_image_carries_is_refused_before_anything_is_wri
             &Here {
                 root: &root,
                 processor: processor(),
-                efivars: Path::new("/nowhere"),
+                efivars: atomos_uefi_variables::Variables::at("/nowhere"),
                 mounts: Path::new("/nowhere"),
             },
             &output,
@@ -602,7 +602,9 @@ impl Desk {
         let here = Here {
             root: &self.root,
             processor: processor(),
-            efivars: &self.root.join("sys/firmware/efi/efivars"),
+            efivars: atomos_uefi_variables::Variables::at(
+                self.root.join("sys/firmware/efi/efivars"),
+            ),
             mounts: &self.mounts,
         };
         let admitted = admitted(
@@ -886,7 +888,7 @@ fn refused_before_a_disk(directory: &Path, declared: &Declared, text: &str) -> S
             &Here {
                 root: directory,
                 processor: processor(),
-                efivars: Path::new("/nowhere"),
+                efivars: atomos_uefi_variables::Variables::at("/nowhere"),
                 mounts: Path::new("/nowhere"),
             },
             Disks {

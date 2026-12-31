@@ -232,6 +232,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-text | yes | yes | no -- its tests compare every code point of the whole code space, which a property test would only sample; the generator of the table they read is property-tested in atomos-conformance | no -- it reads no input: its data is compiled in, and the database's reader is fuzzed through atomos-conformance (`read_character_database`) |
 | atomos-testkit | yes | yes | yes | yes |
 | atomos-fat | yes | yes | yes | yes |
+| atomos-uefi-variables | yes | no -- its five calls are held by its unit tests on its stand-in, which holds a write to the kernel's rules of efivarfs, and on a directory of the test's own; and through its callers' integration tests -- the installer's boot entries, Setup's one-shot entry, the updater's -- and the QEMU tests, which write the boot entries through a real efivarfs | yes | yes |
 | atomos-feeds | yes | yes | yes | yes |
 | atomos-firewall | yes | yes | yes | yes |
 | atomos-firewall-interface | yes | yes | yes | yes |

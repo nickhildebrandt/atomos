@@ -557,11 +557,13 @@ fn on_trial() -> bool {
     let Ok(modules) = machine_id::Modules::of(Path::new(boot::MODULE_DIRECTORY)) else {
         return false;
     };
-    let Some(counted) = machine_id::variable(&modules, atomos_init::slot::LOADER_BOOT_COUNT_PATH)
-        .ok()
-        .flatten()
-        .and_then(|variable| atomos_init::slot::counted_file(&variable))
-    else {
+    let Some(counted) = machine_id::variable(
+        &modules,
+        &atomos_uefi_variables::Variable::LOADER_BOOT_COUNT_PATH,
+    )
+    .ok()
+    .flatten()
+    .and_then(|variable| atomos_init::slot::counted_file(&variable)) else {
         return false;
     };
     let state = machine_id::boot_images(&modules).map_or(Trial::Restarted, |names| {

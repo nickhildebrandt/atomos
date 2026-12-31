@@ -159,6 +159,14 @@ method	libc::link	-	where-depended	a name is given a file by atomos_syscall_proc
 method	libc::linkat	crates/atomos-syscall-process/src/raw/file.rs	where-depended	a name is given a file by atomos_syscall_process::replacement, the one way: synced before it is named, by linkat or RENAME_NOREPLACE where nothing may be replaced (§5d rule 52); a hard link laid as data is a lift with its reason; its one call is atomos-syscall-process's
 method	atomos_syscall_process::file::linkat	crates/atomos-syscall-process/src/file.rs,crates/atomos-syscall-process/src/replacement/mod.rs,crates/atomos-syscall/src/fs/mod.rs	where-depended	a name is given a file by atomos_syscall_process::replacement, the one way: synced before it is named, by linkat or RENAME_NOREPLACE where nothing may be replaced (§5d rule 52); a hard link laid as data is a lift with its reason
 method	atomos_syscall::fs::linkat	crates/atomos-archive-manager-model/src/destination.rs,crates/atomos-syscall/src/fs/mod.rs	where-depended	a name is given a file by atomos_syscall_process::replacement, the one way: synced before it is named, by linkat or RENAME_NOREPLACE where nothing may be replaced (§5d rule 52); a hard link laid as data is a lift with its reason
+# The firmware's variables are read and written at one place,
+# atomos-uefi-variables (roadmap M8.67, D-20261226-2153): its efivarfs
+# store alone reads an inode's flags and lifts and lays again the
+# immutable flag the kernel lays on a variable it does not know.
+# atomos-syscall's own test of both, inside the crate that defines
+# them, is no call Clippy resolves the path of, and needs no grant.
+method	atomos_syscall::fs::ioctl_getflags	crates/atomos-uefi-variables/src/efivarfs.rs	where-depended	an inode's flags -- the immutable flag efivarfs lays on a variable -- are read and set by the firmware's variables' one place alone (roadmap M8.67)
+method	atomos_syscall::fs::ioctl_setflags	crates/atomos-uefi-variables/src/efivarfs.rs	where-depended	an inode's flags -- the immutable flag efivarfs lays on a variable -- are read and set by the firmware's variables' one place alone (roadmap M8.67)
 # A program's state is appended in one form alone, the append form of rule
 # 52: records framed by their length and their CRC-32C, each appended and
 # its data synced before the step it records counts, a torn tail cut where

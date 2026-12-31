@@ -191,7 +191,7 @@ fn service() -> Service {
     program.restart = Restart::Never;
     program.user = User::Root(Root::Install);
     program.devices = vec![Device::Disks, Device::VerifiedSystem];
-    program.writable = vec![EFIVARS.to_owned()];
+    program.writable = vec![atomos_uefi_variables::EFIVARS.to_owned()];
     // What it cannot start without: the ESP it reads the UKI from, what
     // the image declares it lays out, and the certificates it admits the
     // UKI by (roadmap M8.51) -- an image without one is refused by systemd,
@@ -246,11 +246,6 @@ fn restart() -> Service {
     )];
     service
 }
-
-/// Where the firmware's variables are, which the install program writes
-/// its boot entries into: efivarfs, as systemd mounts it
-/// (`atomos_init::esp::EFIVARS`, held equal to it by a test).
-const EFIVARS: &str = "/sys/firmware/efi/efivars";
 
 /// The module.
 #[derive(Debug)]
@@ -341,7 +336,7 @@ impl Legacy for Setup {
 mod tests {
     use atomos_modulekit::rootfs::Rootfs;
 
-    use super::{EFIVARS, SETUP_TARGET, TARGET};
+    use super::{SETUP_TARGET, TARGET};
     use crate::systemd::outside_setup;
 
     #[test]
@@ -377,7 +372,6 @@ mod tests {
                 format!("!{key}={value}")
             )
         );
-        assert_eq!(EFIVARS, atomos_init::esp::EFIVARS);
     }
 
     #[test]

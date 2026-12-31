@@ -15,22 +15,16 @@
 
 use crate::gpt::Guid;
 
-/// The variable the database of allowed signatures is kept in.
-pub const DATABASE: &str = "db";
-
-/// `EFI_IMAGE_SECURITY_DATABASE_GUID`, the vendor of `db` and `dbx`, as
-/// efivarfs writes it after a variable's name.
-pub const DATABASE_VENDOR: &str = "d719b2cb-3d3a-4596-a3bc-dad00e67656f";
-
-/// `EFI_IMAGE_SECURITY_DATABASE_GUID` as a variable's data store and an
-/// event log hold it: [`DATABASE_VENDOR`]'s GUID.
+/// `EFI_IMAGE_SECURITY_DATABASE_GUID`, the vendor of `db` and `dbx`, as a
+/// variable's data store and an event log hold it -- the GUID efivarfs
+/// writes after their names, which `atomos-uefi-variables` names.
 pub const IMAGE_SECURITY_DATABASE: Guid = Guid::stored([
     0xcb, 0xb2, 0x19, 0xd7, 0x3a, 0x3d, 0x96, 0x45, 0xa3, 0xbc, 0xda, 0xd0, 0x0e, 0x67, 0x65, 0x6f,
 ]);
 
 /// `EFI_GLOBAL_VARIABLE`, the vendor of `PK` and `KEK`, of `SecureBoot`
 /// and of the boot order, as a variable's data store and an event log hold
-/// it: [`crate::boot_order::VENDOR`]'s GUID.
+/// it.
 pub const GLOBAL_VARIABLE: Guid = Guid::stored([
     0x61, 0xdf, 0xe4, 0x8b, 0xca, 0x93, 0xd2, 0x11, 0xaa, 0x0d, 0x00, 0xe0, 0x98, 0x03, 0x2b, 0x8c,
 ]);
@@ -184,21 +178,24 @@ pub fn certificates(lists: &[List]) -> impl Iterator<Item = &[u8]> {
 
 #[cfg(test)]
 mod tests {
+    use atomos_uefi_variables::Vendor;
     use proptest::prelude::*;
 
     use super::{
-        DATABASE_VENDOR, Error, GLOBAL_VARIABLE, IMAGE_SECURITY_DATABASE, List, SHA256, Signature,
-        X509, bytes, certificates, read,
+        Error, GLOBAL_VARIABLE, IMAGE_SECURITY_DATABASE, List, SHA256, Signature, X509, bytes,
+        certificates, read,
     };
-    use crate::boot_order;
     use crate::gpt::Guid;
 
     #[test]
     fn the_vendors_are_the_guids_efivarfs_writes() {
         // Oracle: UEFI 2.10, sections 3.3 and 32.6.1, the GUIDs as written,
         // which efivarfs puts after a variable's name.
-        assert_eq!(IMAGE_SECURITY_DATABASE.written(), DATABASE_VENDOR);
-        assert_eq!(GLOBAL_VARIABLE.written(), boot_order::VENDOR);
+        assert_eq!(
+            IMAGE_SECURITY_DATABASE.written(),
+            Vendor::IMAGE_SECURITY_DATABASE.word()
+        );
+        assert_eq!(GLOBAL_VARIABLE.written(), Vendor::GLOBAL.word());
     }
 
     /// A db as firmware holds one: a certificate's list, then a list of two

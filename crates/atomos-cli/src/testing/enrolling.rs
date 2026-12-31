@@ -117,6 +117,7 @@ impl Enrolled {
 pub(super) fn with_entry(variables: &[u8], entry: &LoadOption) -> Result<Vec<u8>, Error> {
     use atomos_image::boot_order;
     use atomos_qemu::variables::{BOOT, GLOBAL_VARIABLE, State};
+    use atomos_uefi_variables::{Name, Variable};
     let mut store =
         atomos_qemu::variables::read(variables).context("reading the firmware's variables")?;
     let taken: Vec<u16> = store
@@ -126,20 +127,30 @@ pub(super) fn with_entry(variables: &[u8], entry: &LoadOption) -> Result<Vec<u8>
             variable.vendor == GLOBAL_VARIABLE
                 && matches!(variable.state, State::Added | State::Replacing)
         })
-        .filter_map(|variable| boot_order::number(&variable.name))
+        .filter_map(|variable| Name::boot_entry_number(&variable.name))
         .collect();
     let number = boot_order::free(&taken).context("every boot entry of the firmware is taken")?;
-    let order = match store.find(boot_order::VARIABLE, GLOBAL_VARIABLE) {
+    let order = match store.find(Variable::BOOT_ORDER.name().as_str(), GLOBAL_VARIABLE) {
         Some(order) => boot_order::read(&order.data).context("the firmware's boot order")?,
         None => Vec::new(),
     };
     let value = entry.bytes().context("the disk's boot entry")?;
     store
-        .set(&boot_order::entry(number), GLOBAL_VARIABLE, BOOT, &value)
+        .set(
+            Name::boot_entry(number).as_str(),
+            GLOBAL_VARIABLE,
+            BOOT,
+            &value,
+        )
         .context("writing the disk's boot entry into the firmware's variables")?;
     let first = boot_order::bytes(&boot_order::with_first(&order, &[number]));
     store
-        .set(boot_order::VARIABLE, GLOBAL_VARIABLE, BOOT, &first)
+        .set(
+            Variable::BOOT_ORDER.name().as_str(),
+            GLOBAL_VARIABLE,
+            BOOT,
+            &first,
+        )
         .context("writing the boot order into the firmware's variables")?;
     Ok(store.bytes())
 }

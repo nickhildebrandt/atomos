@@ -413,7 +413,7 @@ fn atomos_setup_installs_the_image_it_started_onto_the_disk_its_settings_name() 
         .expect("a boot order");
     let first = store
         .find(
-            &atomos_image::boot_order::entry(order[0]),
+            atomos_uefi_variables::Name::boot_entry(order[0]).as_str(),
             atomos_qemu::variables::GLOBAL_VARIABLE,
         )
         .map(|entry| atomos_image::load_option::read(&entry.data).expect("a load option"))

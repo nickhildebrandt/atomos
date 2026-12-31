@@ -623,7 +623,7 @@ impl Machine {
         .expect("the receiver's runtime directory");
         // The firmware's variables, as efivarfs gives them on a machine the
         // firmware booted -- the boot not counted until a test counts it.
-        std::fs::create_dir_all(machine.path(atomos_update::machine::EFIVARS))
+        std::fs::create_dir_all(machine.updater().variables().place())
             .expect("the firmware's variables");
         machine
     }
@@ -798,19 +798,20 @@ impl Machine {
     pub(crate) fn counted_in(&self, file: Option<&str>) {
         let variable = format!(
             "{}/{}",
-            atomos_update::machine::EFIVARS,
-            atomos_init::slot::LOADER_BOOT_COUNT_PATH
+            atomos_uefi_variables::EFIVARS.trim_start_matches('/'),
+            atomos_uefi_variables::Variable::LOADER_BOOT_COUNT_PATH.file_name()
         );
         let entry = file.map(|file| format!("\\EFI\\Linux\\{file}"));
         let Some(entry) = entry else {
             let _ = std::fs::remove_file(self.path(&variable));
             return;
         };
-        let mut bytes = vec![6, 0, 0, 0];
-        for unit in entry.encode_utf16().chain([0]) {
-            bytes.extend_from_slice(&unit.to_le_bytes());
-        }
-        self.write(&variable, bytes);
+        let value = atomos_uefi_variables::Value::text_of(
+            atomos_uefi_variables::Attributes::BOOTSERVICE_ACCESS
+                | atomos_uefi_variables::Attributes::RUNTIME_ACCESS,
+            &entry,
+        );
+        self.write(&variable, value.bytes());
     }
 
     /// The root hash the running system was verified against, `root_hash`,

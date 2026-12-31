@@ -336,16 +336,17 @@ mod tests {
 
     use atomos_init::{esp, slot};
     use atomos_journal::Priority;
+    use atomos_uefi_variables::{Attributes, Value, Variable};
 
     use super::{Boot, Machine, Trial, boot_of, laid, said, told};
 
     /// `text` as efivarfs gives a variable holding it.
     fn variable(text: &str) -> Vec<u8> {
-        let mut out = vec![6, 0, 0, 0];
-        for unit in text.encode_utf16().chain([0]) {
-            out.extend_from_slice(&unit.to_le_bytes());
-        }
-        out
+        Value::text_of(
+            Attributes::BOOTSERVICE_ACCESS | Attributes::RUNTIME_ACCESS,
+            text,
+        )
+        .bytes()
     }
 
     /// `path` under `root` written with `bytes`, its directories made.
@@ -419,7 +420,11 @@ mod tests {
         if counted {
             put(
                 root,
-                &format!("{}/{}", esp::EFIVARS, slot::LOADER_BOOT_COUNT_PATH),
+                &format!(
+                    "{}/{}",
+                    atomos_uefi_variables::EFIVARS,
+                    Variable::LOADER_BOOT_COUNT_PATH
+                ),
                 &variable(&format!(
                     "\\EFI\\Linux\\{}",
                     ukis.first()
@@ -590,7 +595,11 @@ mod tests {
             let machine = machine(&at.path().join("root"), &[uki], true, false);
             put(
                 &machine.root,
-                &format!("{}/{}", esp::EFIVARS, slot::LOADER_BOOT_COUNT_PATH),
+                &format!(
+                    "{}/{}",
+                    atomos_uefi_variables::EFIVARS,
+                    Variable::LOADER_BOOT_COUNT_PATH
+                ),
                 &variable("\\EFI\\Linux\\atomos_20261223t0800z+2-1.efi"),
             );
             let output = at.path().join("generator");
@@ -642,7 +651,11 @@ mod tests {
             let machine = machine(&at.path().join("root"), ukis, true, false);
             put(
                 &machine.root,
-                &format!("{}/{}", esp::EFIVARS, slot::LOADER_BOOT_COUNT_PATH),
+                &format!(
+                    "{}/{}",
+                    atomos_uefi_variables::EFIVARS,
+                    Variable::LOADER_BOOT_COUNT_PATH
+                ),
                 &variable("\\loader\\entries\\other+2-1.conf"),
             );
             let output = at.path().join("generator");
@@ -707,7 +720,11 @@ mod tests {
         let machine = machine(&at.path().join("root"), &[], false, false);
         put(
             &machine.root,
-            &format!("{}/{}", esp::EFIVARS, slot::LOADER_BOOT_COUNT_PATH),
+            &format!(
+                "{}/{}",
+                atomos_uefi_variables::EFIVARS,
+                Variable::LOADER_BOOT_COUNT_PATH
+            ),
             &variable("\\EFI\\Linux\\"),
         );
         assert_eq!(boot_of(&machine), Boot::Read(Trial::Uncounted));
@@ -757,7 +774,10 @@ mod tests {
     #[test]
     fn the_machine_is_the_root_and_its_paths_are_under_it() {
         let machine = Machine::this();
-        assert_eq!(machine.at(esp::EFIVARS), Path::new(esp::EFIVARS));
+        assert_eq!(
+            machine.at(atomos_uefi_variables::EFIVARS),
+            Path::new(atomos_uefi_variables::EFIVARS)
+        );
         assert_eq!(machine.at(slot::UNITS), Path::new("/").join(slot::UNITS));
     }
 }

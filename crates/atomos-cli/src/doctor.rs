@@ -614,17 +614,12 @@ pub(crate) mod tests {
     use atomos_hardware::inventory::Inventory;
     use atomos_hardware::requirements::{Level, Requirements};
     use atomos_hardware::sysfs::SecureBoot;
+    use atomos_uefi_variables::{Attributes, Value, Variable, Variables};
 
     use super::{SHORT, answered, examined, found, judged_roles, required, running, unenforced};
     use crate::command_line::arguments::{DoctorArguments, DoctorRole};
 
     const GIB: u64 = 1 << 30;
-
-    /// The EFI variables of Secure Boot, under a root.
-    const SECURE_BOOT: [&str; 2] = [
-        "sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c",
-        "sys/firmware/efi/efivars/SetupMode-8be4df61-93ca-11d2-aa0d-00e098032b8c",
-    ];
 
     /// A machine's kernel as it says the machine's hardware, under `root`:
     /// `blocks` of memory of 128 MiB, one processor, UEFI enforcing Secure
@@ -660,11 +655,21 @@ pub(crate) mod tests {
             SecureBoot::Off => (Some(0), Some(0)),
             SecureBoot::On => (Some(1), Some(0)),
         };
-        for (variable, data) in SECURE_BOOT.into_iter().zip([enforced, setup]) {
-            let at = root.join(variable);
-            std::fs::create_dir_all(at.parent().expect("a parent")).expect("made");
+        let variables = Variables::under(root);
+        std::fs::create_dir_all(variables.place()).expect("made");
+        for (variable, data) in [Variable::SECURE_BOOT, Variable::SETUP_MODE]
+            .iter()
+            .zip([enforced, setup])
+        {
+            let at = variables.file(variable);
             match data {
-                Some(data) => std::fs::write(at, [6, 0, 0, 0, data]).expect("written"),
+                Some(data) => {
+                    let value = Value::new(
+                        Attributes::BOOTSERVICE_ACCESS | Attributes::RUNTIME_ACCESS,
+                        vec![data],
+                    );
+                    std::fs::write(at, value.bytes()).expect("written");
+                }
                 None => {
                     let _ = std::fs::remove_file(at);
                 }

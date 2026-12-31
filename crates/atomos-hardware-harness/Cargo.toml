@@ -126,6 +126,9 @@ atomos-syscall = { workspace = true }
 # one seeded stream, which the restore claim draws its files from
 # (CONTRIBUTING.md §5d rule 28).
 atomos-syscall-process = { workspace = true }
+# The firmware's variables, read at their one place: what `capture
+# variables` keeps and the claims hold the machine's start to.
+atomos-uefi-variables = { workspace = true }
 # What the program says to `--version`, as every atomos program says it
 # (decision 0068).
 atomos-version = { workspace = true }
