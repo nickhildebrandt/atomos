@@ -7,7 +7,7 @@
 # its tests' dependencies, the release -- every program of release-set.tsv
 # beside this file, built in one cargo invocation -- and each program whose
 # build works out a cache epoch.
-inputs	0c873d526f6028da
+inputs	6e248e4c273334e2
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -334,6 +334,7 @@ workspace	atomos-system-monitor-model 0.1.0	-
 workspace	atomos-system-settings 0.1.0	-
 workspace	atomos-system-settings-model 0.1.0	-
 workspace	atomos-systemd-client 0.1.0	-
+workspace	atomos-task-grammar 0.1.0	-
 workspace	atomos-template 0.1.0	-
 workspace	atomos-terminal-input 0.1.0	-
 workspace	atomos-terminal-text 0.1.0	-
@@ -1042,6 +1043,7 @@ workspace-tests	atomos-system-monitor-model 0.1.0	-
 workspace-tests	atomos-system-settings 0.1.0	-
 workspace-tests	atomos-system-settings-model 0.1.0	-
 workspace-tests	atomos-systemd-client 0.1.0	-
+workspace-tests	atomos-task-grammar 0.1.0	-
 workspace-tests	atomos-template 0.1.0	-
 workspace-tests	atomos-terminal-input 0.1.0	-
 workspace-tests	atomos-terminal-text 0.1.0	-
@@ -1469,7 +1471,6 @@ release	atomos-catalogue 0.1.0	-
 release	atomos-cbor 0.1.0	-
 release	atomos-cddl 0.1.0	-
 release	atomos-checksum 0.1.0	-
-release	atomos-ci 0.1.0	-
 release	atomos-cli 0.1.0	-
 release	atomos-clipboard-history 0.1.0	-
 release	atomos-clocks 0.1.0	-
@@ -1485,7 +1486,6 @@ release	atomos-compositor-interface 0.1.0	-
 release	atomos-concordance 0.1.0	-
 release	atomos-config 0.1.0	-
 release	atomos-confinement 0.1.0	-
-release	atomos-conformance 0.1.0	-
 release	atomos-connection-table 0.1.0	-
 release	atomos-console 0.1.0	-
 release	atomos-console-host 0.1.0	-
@@ -1508,7 +1508,6 @@ release	atomos-doc-model 0.1.0	-
 release	atomos-drafts 0.1.0	-
 release	atomos-dyndns 0.1.0	-
 release	atomos-dyndns-interface 0.1.0	-
-release	atomos-ecmascript-pattern 0.1.0	-
 release	atomos-ecosystem 0.1.0	-
 release	atomos-elf 0.1.0	-
 release	atomos-engine 0.1.0	-
@@ -1518,7 +1517,6 @@ release	atomos-escl 0.1.0	-
 release	atomos-escl-simulator 0.1.0	-
 release	atomos-etcd 0.1.0	-
 release	atomos-event-loop 0.1.0	-
-release	atomos-example-operation 0.1.0	-
 release	atomos-fat 0.1.0	-
 release	atomos-feeds 0.1.0	-
 release	atomos-files 0.1.0	-
@@ -1550,7 +1548,6 @@ release	atomos-intake 0.1.0	-
 release	atomos-ip-address 0.1.0	-
 release	atomos-jinja 0.1.0	-
 release	atomos-journal 0.1.0	-
-release	atomos-journal-export 0.1.0	-
 release	atomos-jpeg 0.1.0	-
 release	atomos-json 0.1.0	-
 release	atomos-jsonpath 0.1.0	-
@@ -1590,7 +1587,6 @@ release	atomos-node-health 0.1.0	-
 release	atomos-ntp 0.1.0	-
 release	atomos-objects 0.1.0	-
 release	atomos-oci 0.1.0	-
-release	atomos-openapi 0.1.0	-
 release	atomos-openssl 0.1.0	-
 release	atomos-operations 0.1.0	-
 release	atomos-oscal 0.1.0	-
@@ -1645,7 +1641,7 @@ release	atomos-search-feed 0.1.0	-
 release	atomos-search-feed-interface 0.1.0	-
 release	atomos-search-interface 0.1.0	-
 release	atomos-secret 0.1.0	-
-release	atomos-secret-patterns 0.1.0	scan
+release	atomos-secret-patterns 0.1.0	-
 release	atomos-secret-service 0.1.0	-
 release	atomos-security-documents 0.1.0	-
 release	atomos-serving 0.1.0	-
@@ -1663,7 +1659,6 @@ release	atomos-sound-recorder-model 0.1.0	-
 release	atomos-statement 0.1.0	-
 release	atomos-statistics 0.1.0	-
 release	atomos-status 0.1.0	-
-release	atomos-synthetic 0.1.0	-
 release	atomos-syscall 0.1.0	-
 release	atomos-syscall-process 0.1.0	-
 release	atomos-sysroot 0.1.0	-
@@ -1673,6 +1668,7 @@ release	atomos-system-monitor-model 0.1.0	-
 release	atomos-system-settings 0.1.0	-
 release	atomos-system-settings-model 0.1.0	-
 release	atomos-systemd-client 0.1.0	-
+release	atomos-task-grammar 0.1.0	-
 release	atomos-template 0.1.0	-
 release	atomos-terminal-text 0.1.0	-
 release	atomos-test-handed 0.1.0	-
@@ -1926,7 +1922,7 @@ release	string_cache_codegen 0.6.1	-
 release	strsim 0.11.1	-
 release	syn 2.0.119	clone-impls,default,derive,extra-traits,full,parsing,printing,proc-macro,visit
 release	syn 3.0.10	clone-impls,default,derive,extra-traits,fold,full,parsing,printing,proc-macro,visit,visit-mut
-release	syn 3.0.10	full,parsing,printing,visit
+release	syn 3.0.10	full,parsing
 release	synstructure 0.14.0	default,proc-macro
 release	system-deps 7.0.8	-
 release	system-deps 9.0.1	default
@@ -1937,7 +1933,7 @@ release	tendril 0.5.1	-
 release	thiserror 2.0.21	default,std
 release	thiserror-impl 2.0.21	-
 release	tinyvec 1.13.3	alloc,default
-release	toml 1.2.3+spec-1.1.0	default,display,parse,preserve_order,serde,std
+release	toml 1.2.3+spec-1.1.0	default,display,parse,serde,std
 release	toml 1.2.3+spec-1.1.0	display,parse,preserve_order,serde,std
 release	toml_datetime 1.1.3+spec-1.1.0	alloc,default,serde,std
 release	toml_datetime 1.1.3+spec-1.1.0	alloc,serde,std
@@ -2275,7 +2271,6 @@ atomos-manual-build	atomos-catalogue 0.1.0	-
 atomos-manual-build	atomos-cbor 0.1.0	-
 atomos-manual-build	atomos-cddl 0.1.0	-
 atomos-manual-build	atomos-checksum 0.1.0	-
-atomos-manual-build	atomos-ci 0.1.0	-
 atomos-manual-build	atomos-cli 0.1.0	-
 atomos-manual-build	atomos-clubcard 0.1.0	-
 atomos-manual-build	atomos-code-coverage 0.1.0	-
@@ -2286,7 +2281,6 @@ atomos-manual-build	atomos-compositor-interface 0.1.0	-
 atomos-manual-build	atomos-concordance 0.1.0	-
 atomos-manual-build	atomos-config 0.1.0	-
 atomos-manual-build	atomos-confinement 0.1.0	-
-atomos-manual-build	atomos-conformance 0.1.0	-
 atomos-manual-build	atomos-connection-table 0.1.0	-
 atomos-manual-build	atomos-cryptography 0.1.0	-
 atomos-manual-build	atomos-cryptography 0.1.0	tpm
@@ -2302,7 +2296,6 @@ atomos-manual-build	atomos-dns 0.1.0	-
 atomos-manual-build	atomos-doc-model 0.1.0	-
 atomos-manual-build	atomos-dyndns 0.1.0	-
 atomos-manual-build	atomos-dyndns-interface 0.1.0	-
-atomos-manual-build	atomos-ecmascript-pattern 0.1.0	-
 atomos-manual-build	atomos-ecosystem 0.1.0	-
 atomos-manual-build	atomos-elf 0.1.0	-
 atomos-manual-build	atomos-engine 0.1.0	-
@@ -2311,7 +2304,6 @@ atomos-manual-build	atomos-error 0.1.0	-
 atomos-manual-build	atomos-escl 0.1.0	-
 atomos-manual-build	atomos-etcd 0.1.0	-
 atomos-manual-build	atomos-event-loop 0.1.0	-
-atomos-manual-build	atomos-example-operation 0.1.0	-
 atomos-manual-build	atomos-fat 0.1.0	-
 atomos-manual-build	atomos-feeds 0.1.0	-
 atomos-manual-build	atomos-fnmatch 0.1.0	-
@@ -2335,7 +2327,6 @@ atomos-manual-build	atomos-intake 0.1.0	-
 atomos-manual-build	atomos-ip-address 0.1.0	-
 atomos-manual-build	atomos-jinja 0.1.0	-
 atomos-manual-build	atomos-journal 0.1.0	-
-atomos-manual-build	atomos-journal-export 0.1.0	-
 atomos-manual-build	atomos-jpeg 0.1.0	-
 atomos-manual-build	atomos-json 0.1.0	-
 atomos-manual-build	atomos-jsonpath 0.1.0	-
@@ -2366,7 +2357,6 @@ atomos-manual-build	atomos-node 0.1.0	-
 atomos-manual-build	atomos-ntp 0.1.0	-
 atomos-manual-build	atomos-objects 0.1.0	-
 atomos-manual-build	atomos-oci 0.1.0	-
-atomos-manual-build	atomos-openapi 0.1.0	-
 atomos-manual-build	atomos-openssl 0.1.0	-
 atomos-manual-build	atomos-oscal 0.1.0	-
 atomos-manual-build	atomos-output 0.1.0	-
@@ -2409,7 +2399,7 @@ atomos-manual-build	atomos-s3-generator 0.1.0	-
 atomos-manual-build	atomos-scan 0.1.0	-
 atomos-manual-build	atomos-scand 0.1.0	-
 atomos-manual-build	atomos-secret 0.1.0	-
-atomos-manual-build	atomos-secret-patterns 0.1.0	scan
+atomos-manual-build	atomos-secret-patterns 0.1.0	-
 atomos-manual-build	atomos-security-documents 0.1.0	-
 atomos-manual-build	atomos-serving 0.1.0	-
 atomos-manual-build	atomos-setting-lines 0.1.0	-
@@ -2417,11 +2407,11 @@ atomos-manual-build	atomos-settings 0.1.0	-
 atomos-manual-build	atomos-signer 0.1.0	-
 atomos-manual-build	atomos-statement 0.1.0	-
 atomos-manual-build	atomos-statistics 0.1.0	-
-atomos-manual-build	atomos-synthetic 0.1.0	-
 atomos-manual-build	atomos-syscall 0.1.0	-
 atomos-manual-build	atomos-syscall-process 0.1.0	-
 atomos-manual-build	atomos-sysroot 0.1.0	-
 atomos-manual-build	atomos-systemd-client 0.1.0	-
+atomos-manual-build	atomos-task-grammar 0.1.0	-
 atomos-manual-build	atomos-template 0.1.0	-
 atomos-manual-build	atomos-terminal-text 0.1.0	-
 atomos-manual-build	atomos-test-handed 0.1.0	-
@@ -2509,6 +2499,7 @@ atomos-manual-build	hybrid-array 0.4.15	-
 atomos-manual-build	ident_case 1.0.1	-
 atomos-manual-build	image-webp 0.2.5	-
 atomos-manual-build	indexmap 2.15.0	default,std
+atomos-manual-build	indexmap 2.15.0	std
 atomos-manual-build	itoa 1.0.18	-
 atomos-manual-build	jiff 1.1.1	alloc,std,tz-system,tzdb-zoneinfo
 atomos-manual-build	jiff-core 1.1.1	alloc,std
@@ -2593,14 +2584,15 @@ atomos-manual-build	string_cache_codegen 0.6.1	-
 atomos-manual-build	strsim 0.11.1	-
 atomos-manual-build	syn 2.0.119	clone-impls,default,derive,extra-traits,full,parsing,printing,proc-macro,visit
 atomos-manual-build	syn 3.0.10	clone-impls,default,derive,extra-traits,full,parsing,printing,proc-macro,visit-mut
-atomos-manual-build	syn 3.0.10	full,parsing,printing,visit
+atomos-manual-build	syn 3.0.10	full,parsing
 atomos-manual-build	target-lexicon 0.12.16	default
 atomos-manual-build	tempfile 3.27.0	default,getrandom
 atomos-manual-build	tendril 0.5.1	-
 atomos-manual-build	thiserror 2.0.21	default,std
 atomos-manual-build	thiserror-impl 2.0.21	-
 atomos-manual-build	tinyvec 1.13.3	alloc,default
-atomos-manual-build	toml 1.2.3+spec-1.1.0	default,display,parse,preserve_order,serde,std
+atomos-manual-build	toml 1.2.3+spec-1.1.0	default,display,parse,serde,std
+atomos-manual-build	toml 1.2.3+spec-1.1.0	display,parse,preserve_order,serde,std
 atomos-manual-build	toml_datetime 1.1.3+spec-1.1.0	alloc,serde,std
 atomos-manual-build	toml_parser 1.1.7+spec-1.1.0	alloc,std
 atomos-manual-build	toml_writer 1.2.0+spec-1.1.0	alloc,std

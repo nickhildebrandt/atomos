@@ -58,22 +58,11 @@ impl Network {
     }
 }
 
-/// The words of the networks, in the order of [`Network::ALL`]: the one
-/// list of them, which the command line's choice is written from.
-const NETWORK_WORDS: [&str; Network::ALL.len()] = {
-    let mut words = [""; Network::ALL.len()];
-    let mut index = 0;
-    while index < words.len() {
-        words[index] = Network::ALL[index].word();
-        index += 1;
-    }
-    words
-};
-
-// `--network` names a network by its word (`own`, `machine`).
+// `--network` names a network by its word (`own`, `machine`): the tree's
+// words, in the order of `Network::ALL`, each `Network::word`, which a test
+// holds.
 impl atomos_arguments::Choice for Network {
-    const NAMES: &'static [&'static [&'static str]] =
-        &crate::task::grammar::choices(&NETWORK_WORDS);
+    const NAMES: &'static [&'static [&'static str]] = &atomos_task_grammar::programs::NETWORKS;
     const VALUES: &'static [Self] = &Self::ALL;
 }
 
@@ -323,6 +312,16 @@ mod tests {
 
     use super::{Error, MachineBound, Network, Run, asked, program_name, stem};
     use crate::programs::recorded::Recorded;
+
+    /// Verifies: M3.221, the command line names a network by the word a
+    /// step's line writes: the tree's words of the networks are each
+    /// network's, in the order of `Network::ALL`. Technique: the whole
+    /// domain. Oracle: [`Network::word`].
+    #[test]
+    fn the_command_line_s_networks_are_the_steps_own() {
+        let words: Vec<&str> = Network::ALL.into_iter().map(Network::word).collect();
+        assert_eq!(words, atomos_task_grammar::programs::NETWORK_WORDS);
+    }
 
     fn words(words: &[&str]) -> Vec<String> {
         words.iter().map(|word| (*word).to_owned()).collect()

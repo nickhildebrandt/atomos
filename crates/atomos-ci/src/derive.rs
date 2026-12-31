@@ -39,72 +39,15 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use atomos_arguments::{Argument, Arity, Command, Example, Invocation, Kind, Operand, Relation};
+use atomos_arguments::Invocation;
 use atomos_conformance::generated::{DERIVATIONS, REGISTRY, registered};
 use atomos_output::{Outcome, Output};
+use atomos_task_grammar::derive::VALIDATE_DERIVED;
 
-use crate::fold::driver::{ANCESTOR, OURS, THEIRS};
 use crate::fold::{Merge, driver};
 use crate::process::Program;
 use crate::repository;
-use crate::task::grammar::TASK_EXITS;
 use crate::task::{Misread, operands};
-
-/// `build derived`: every derived file written again from the tree, or, as
-/// Git's merge driver, a derived file kept as ours had it; attached beneath
-/// `build`.
-pub static BUILD_DERIVED: Command = Command {
-    description: "Writes every file ci/generated.tsv marks derived: again from the tree, each \
-                  by its derivation, where it differs, and says the change; a fold's last step. \
-                  The table and .gitattributes must name one set of files. With --ancestor, \
-                  --ours and --theirs it is the merge driver Git's configuration defines for a \
-                  derived file, the one path named: ours's version stands, as the tree it is \
-                  derived from is not yet whole, and is derived again once it is.",
-    flags: &[&ANCESTOR, &OURS, &THEIRS],
-    operands: &[Operand::new(
-        Argument::new("FILE", Kind::Path).read_as::<String>(),
-        Arity::Optional,
-        "the derived file Git's versions are of, with --ancestor, --ours and --theirs alone",
-    )],
-    relations: &[
-        // Git's three versions, given together or not at all.
-        Relation::Requires(&ANCESTOR, &OURS),
-        Relation::Requires(&OURS, &THEIRS),
-        Relation::Requires(&THEIRS, &ANCESTOR),
-    ],
-    examples: &[
-        Example {
-            line: "cargo xtask build derived",
-            says: "every derived file written again from the tree",
-        },
-        Example {
-            line: "cargo xtask build derived --ancestor %O --ours %A --theirs %B %P",
-            says: "the merge driver Git's configuration defines for a derived file",
-        },
-    ],
-    exits: TASK_EXITS,
-    ..Command::named(
-        "derived",
-        "Write every derived file again from the tree, or keep ours's in a merge",
-    )
-};
-
-/// `validate derived`: every derived file held to its derivation, writing
-/// nothing; attached beneath `validate`.
-pub static VALIDATE_DERIVED: Command = Command {
-    description: "Writes nothing, and fails where a file ci/generated.tsv marks derived: is not \
-                  what its derivation writes from the tree now, byte for byte, saying the change, \
-                  or where the table and .gitattributes name other files.",
-    examples: &[Example {
-        line: "cargo xtask validate derived",
-        says: "every derived file held to what the tree derives",
-    }],
-    exits: TASK_EXITS,
-    ..Command::named(
-        "derived",
-        "Hold every derived file to what the tree derives",
-    )
-};
 
 /// A derivation `cargo xtask build derived` runs: one of the generators a
 /// `derived:` row may name ([`DERIVATIONS`]).

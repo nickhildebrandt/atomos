@@ -96,12 +96,12 @@ pub enum Environment {
     Changed,
 }
 
-// The surroundings named on the command line, by their words
-// ([`Environment::word`]): `build release --environment changed`.
-atomos_arguments::choice!(Environment {
-    ["reference"] => Reference,
-    ["changed"] => Changed,
-});
+// The surroundings named on the command line, by the tree's words, in this
+// order ([`Environment::word`]): `build release --environment changed`.
+impl atomos_arguments::Choice for Environment {
+    const NAMES: &'static [&'static [&'static str]] = &atomos_task_grammar::release::ENVIRONMENTS;
+    const VALUES: &'static [Self] = &[Self::Reference, Self::Changed];
+}
 
 /// The target directory a rebuild compiles into, under its `work`.
 #[must_use]

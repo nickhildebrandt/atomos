@@ -49,7 +49,7 @@ use std::fmt;
 use std::path::Path;
 use std::process::ExitCode;
 
-use atomos_arguments::{Argument, Arity, Command, Invocation, Kind, Operand};
+use atomos_arguments::Invocation;
 use atomos_conformance::Tree;
 use atomos_conformance::coverage::{
     EXCEPTIONS, Excepted, Lists, MACHINES, Marking, PLACES, TestLines, ranges, written_gaps,
@@ -57,7 +57,7 @@ use atomos_conformance::coverage::{
 use atomos_output::Output;
 
 use crate::repository;
-use crate::task::{Misread, grammar, operand};
+use crate::task::{Misread, operand};
 
 /// The protocols' generated code, not measured: the one rule for generated
 /// code (CONTRIBUTING §7, roadmap M22.74 and M22.701) -- the Wayland
@@ -960,29 +960,6 @@ pub enum Asked {
     /// The whole tree.
     Whole,
 }
-
-/// `__coverage`: what a coverage run measured judged against the lists,
-/// which the coverage stage starts and no person types (CLI-006).
-pub static COVERAGE: Command = Command {
-    shown: false,
-    operands: &[
-        Operand::new(
-            Argument::new("EXPORTS", Kind::Text).read_as::<String>(),
-            Arity::One,
-            "the run's lcov exports, a `:` between",
-        ),
-        Operand::new(
-            Argument::new("RAN", Kind::Text).read_as::<String>(),
-            Arity::One,
-            "what ran: host or machines",
-        ),
-    ],
-    exits: grammar::TASK_EXITS,
-    ..Command::named(
-        "__coverage",
-        "Judge what a coverage run measured against the lists",
-    )
-};
 
 /// `cargo xtask __coverage <EXPORTS> <RAN>`: the exports, a `:` between,
 /// and the left-out tests' passes [`LEFT_OUT`] names, judged at the

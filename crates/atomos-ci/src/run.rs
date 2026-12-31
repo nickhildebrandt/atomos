@@ -574,7 +574,7 @@ fn judging(job: &Job, setting: &Setting<'_>) -> Option<Program> {
         );
     tests.then(|| {
         let program = Program::new(setting.driver)
-            .arg(crate::verdict::program::VERDICT.name)
+            .arg(atomos_task_grammar::verdict::VERDICT.name)
             .arg(job.id())
             .arg(setting.root)
             .arg(setting.directory);
