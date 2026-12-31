@@ -18,6 +18,7 @@
 //!
 //! Checksums: none.
 
+use atomos_engine::image_caches::authority::Declared;
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::sandbox::Refusing;
 
@@ -53,7 +54,8 @@ fn tree(data: &[u8]) -> Rootfs {
 fn exercise(data: &[u8]) {
     let mut tree = tree(data);
     let mut again = self::tree(data);
-    match atomos_engine::image_caches::built(&mut tree, &Refusing, None) {
+    let declared = Declared::default();
+    match atomos_engine::image_caches::built(&mut tree, &Refusing, (None, &declared)) {
         Ok(made) => {
             assert!(made.ran.is_empty());
             let written = &made.written;
@@ -62,7 +64,8 @@ fn exercise(data: &[u8]) {
                 ["/etc/.updated", "/var/.updated"]
             );
             assert!(written.iter().all(|path| tree.read(path).is_some()));
-            atomos_engine::image_caches::built(&mut again, &Refusing, None).expect("made again");
+            atomos_engine::image_caches::built(&mut again, &Refusing, (None, &declared))
+                .expect("made again");
             assert_eq!(again.entries(), tree.entries());
         }
         Err(error) => {

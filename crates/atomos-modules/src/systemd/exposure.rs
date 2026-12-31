@@ -2041,6 +2041,7 @@ mod tests {
             Exception::ContainerHost,
             Exception::ChangeFeed,
             Exception::OwnHome,
+            Exception::Authority,
         ];
         // Exhaustive: a case added to the list of exceptions is a case
         // added here.
@@ -2052,7 +2053,8 @@ mod tests {
                 | Exception::RealtimeGrant
                 | Exception::ContainerHost
                 | Exception::ChangeFeed
-                | Exception::OwnHome => {}
+                | Exception::OwnHome
+                | Exception::Authority => {}
             }
         }
         let groups = [

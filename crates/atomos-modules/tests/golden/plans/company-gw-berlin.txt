@@ -20,6 +20,7 @@ networks	Configure DHCP (Kea) on: berlin-office
 threats	Threat feeds: refuse what feodo list; drop what feodo, drop list
 wireguard	Configure WireGuard: the link berlin-vienna to gw-vienna on port 62485, the link berlin-zurich to gw-zurich on port 63957
 account	Realise the 1 resource(s) account declares
+authority	Realise the 5 resource(s) authority declares
 hostname	Set hostname: gw-berlin
 ingress	Compile the XDP ingress program and attach it: 1:berlin-office/10=early,dhcp,storm@10.1.0.0 2:berlin-line=early
 ingress	Realise the 1 resource(s) ingress declares

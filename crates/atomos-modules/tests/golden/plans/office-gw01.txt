@@ -20,6 +20,7 @@ networks	Configure DHCP (Kea) on: private
 ssh	Install OpenSSH server
 threats	Threat feeds: refuse what feodo list; drop what feodo, drop list
 account	Realise the 1 resource(s) account declares
+authority	Realise the 5 resource(s) authority declares
 hostname	Set hostname: gw01
 ingress	Compile the XDP ingress program and attach it: 1:private/10=early,dhcp,storm@192.168.10.0 2:admin/11=early,storm
 ingress	Realise the 1 resource(s) ingress declares
