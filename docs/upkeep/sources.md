@@ -263,9 +263,12 @@ second key, and the way is quick (D-20261222-2237).
    ([releases.md](releases.md)); machines take it automatically (Q-620).
 5. **Exploited, and no fix released**: the owner is asked each time
    (D-20261223-0556-4); nothing is switched off by itself.
-6. **A report under embargo** ([the security policy](../../SECURITY.md))
-   is worked on out of the public tree and published when its embargo
-   ends.
+6. **A weakness not yet public** -- reported to atomos ([the security
+   policy](../../SECURITY.md)), or told to it by an upstream before its
+   disclosure -- is mended on a branch under `embargo/`, which the public
+   mirror never publishes, nor anything that reaches it, and lands with its
+   advisory on the date agreed with the reporter or set by the upstream
+   ([releases.md](releases.md#a-reported-weakness)).
 7. **A drill twice a year**: an advisory planted on a part kept for the
    drill is taken through to a signed release of a drill line and timed
    (the block releasegate).
