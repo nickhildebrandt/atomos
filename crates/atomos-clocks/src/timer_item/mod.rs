@@ -274,7 +274,7 @@ fn scheduled(result: Result<Schedule, Error>) -> Option<Schedule> {
                 &CLOCKS_KERNEL_CLOCK_REFUSED,
                 format_args!(
                     "a timer's countdown could not be woken: {}",
-                    atomos_error::said(error)
+                    atomos_desktop_kit::journal::said(error)
                 ),
             );
         })

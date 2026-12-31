@@ -698,10 +698,7 @@ fn an_archive_is_told_by_its_content_and_raw_lzma_by_its_name() {
             &Limits::default(),
             &Control::new(),
         );
-        assert!(
-            matches!(result, Err(Error::Unsupported { .. })),
-            "{result:?}"
-        );
+        assert!(matches!(result, Err(Error::Unsupported)), "{result:?}");
     }
     let missing = reading::open(
         &common::reader(),

@@ -977,3 +977,21 @@ it may still lose its unit, and is found by its `MESSAGE_ID` and its
 program's name, as the paragraph "Stated openly" says; so may an entry
 of a program that ends without telling its stop -- one whose last
 line is no error of its main's -- which review holds.
+
+## Amendment (2026-12-30, block journalnames2): a library's text withheld
+
+A library's message writes what the library was handed: GIO's and GTK's
+name a person's file, a window's title or a document's ("Error opening
+file /home/..."), which no entry holds at any level (CONTRIBUTING §12d,
+REQ-SEC-250; the coordinator's ruling of 2026-12-30). The one writer of
+GLib's messages, `atomos_desktop_kit::journal::library`, says each by its
+domain, its level and its place alone: its text is withheld at every
+level, debug too ("a message of Gtk's (its text withheld)"), and of the
+fields the library named only `GLIB_DOMAIN` is said. A message of GLib's
+older interface, which names no place, is placed at the function a failed
+check names at the head of its text (`gtk_widget_get_parent: assertion
+... failed`) where that head is a function's name and nothing else, so
+that each check keeps its own share of §3's limit; the head of any other
+form is not said, and such messages share their domain's line. A
+developer reads a library's text in a test, whose harness keeps it, or in
+the library's source at the place the entry names.

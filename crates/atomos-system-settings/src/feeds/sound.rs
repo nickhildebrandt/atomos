@@ -237,7 +237,7 @@ impl Unstarted {
         atomos_journal::say(
             Priority::Notice,
             message,
-            format_args!("{what}: {}", atomos_error::said(error)),
+            format_args!("{what}: {}", atomos_desktop_kit::journal::said(error)),
         );
     }
 
@@ -435,7 +435,7 @@ impl Streams {
                 &SYSTEM_SETTINGS_SPEAKER_TEST_NOT_PLAYED,
                 format_args!(
                     "the speaker test's sound was not said to have played: {}",
-                    atomos_error::said(&silent)
+                    atomos_desktop_kit::journal::said(&silent)
                 ),
             );
         }

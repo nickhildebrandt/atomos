@@ -290,7 +290,7 @@ pub fn joined<T>(worked: Result<T, Box<dyn Any + Send + 'static>>) -> Result<T, 
             &DOCUMENT_SCANNER_WORKER_ENDED,
             format_args!(
                 "a worker of the window ended: {}",
-                atomos_error::said(&panicked)
+                atomos_desktop_kit::journal::said(&panicked)
             ),
         );
         panicked

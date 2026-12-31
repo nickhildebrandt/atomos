@@ -214,7 +214,7 @@ pub fn run(
             journal.say(
                 Priority::Error,
                 &LOCATION_SERVICE_NOT_STARTED,
-                format_args!("{} could not be read: {why}", places.settings.display()),
+                format_args!("the location's settings could not be read: {why}"),
             );
             return 1;
         }
@@ -249,11 +249,7 @@ pub fn run(
             journal.say(
                 Priority::Error,
                 &LOCATION_SERVICE_NOT_STARTED,
-                format_args!(
-                    "the offset could not be kept at {}: {}",
-                    places.offset.display(),
-                    said(&error)
-                ),
+                format_args!("the offset could not be kept: {}", said(&error)),
             );
             return 1;
         }

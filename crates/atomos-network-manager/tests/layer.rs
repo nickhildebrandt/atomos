@@ -296,6 +296,23 @@ fn the_directory_s_bound_counts_kept_profiles_alone() {
     );
 }
 
+/// Verifies: REQ-SEC-250. Technique: partition, a person's profile and
+/// everyone's. Oracle: specification (CONTRIBUTING §12d: a name a person
+/// gave is their content, and a line says the profile by its owner).
+#[test]
+fn a_profile_is_said_by_its_owner_never_by_its_name() {
+    let mine = Key {
+        owner: Owner::User(1000),
+        name: "Flat of Ada Lovelace".to_owned(),
+    };
+    assert_eq!(mine.said(), "a profile of uid 1000");
+    let everyone = Key {
+        owner: Owner::Everyone,
+        name: "Ward 4 of the clinic".to_owned(),
+    };
+    assert_eq!(everyone.said(), "a profile of everyone");
+}
+
 #[test]
 fn a_card_with_a_carrier_is_joined_by_its_own_profile_or_one_made_for_it() {
     // State transitions of the automatic profile: no carrier, a carrier, a
@@ -309,10 +326,7 @@ fn a_card_with_a_carrier_is_joined_by_its_own_profile_or_one_made_for_it() {
     cards.insert(name("enx0"), wired_card(true));
     assert_eq!(
         layer.autoconnect(&cards),
-        [
-            "the card enx0 has a carrier, and the profile \"enx0\" of everyone is joined on it by \
-          itself"
-        ]
+        ["the card enx0 has a carrier, and the profile made for it is joined on it by itself"]
     );
     let made_for = automatic(&name("enx0"));
     assert_eq!(made_for.owner, Owner::Everyone);
@@ -353,10 +367,7 @@ fn a_card_with_a_carrier_is_joined_by_its_own_profile_or_one_made_for_it() {
     );
     assert_eq!(
         layer.autoconnect(&cards),
-        [
-            "the card enx1 has a carrier, and the profile \"Dock\" of uid 1000 is joined on it by \
-          itself"
-        ]
+        ["the card enx1 has a carrier, and a profile of uid 1000 is joined on it by itself"]
     );
     assert_eq!(layer.joined_on(&name("enx0")), None);
 }

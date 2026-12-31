@@ -75,7 +75,7 @@ fn failure(
 ) -> Option<String> {
     match joined(written) {
         Ok(Ok(())) => None,
-        Ok(Err(error)) => Some(atomos_error::said(&error)),
+        Ok(Err(error)) => Some(atomos_desktop_kit::journal::said(&error)),
         Err(panicked) => Some(format!("the writing thread panicked: {}", panicked.said)),
     }
 }
@@ -186,9 +186,8 @@ impl Session {
                     Priority::Warning,
                     &CALCULATOR_SESSION_NOT_READ,
                     format_args!(
-                        "the windows of the last session, {}, could not be read: {}",
-                        file.display(),
-                        atomos_error::said(&error)
+                        "the windows of the last session could not be read: {}",
+                        atomos_desktop_kit::journal::said(&error)
                     ),
                 );
                 self.set_aside(file)
@@ -227,9 +226,8 @@ impl Session {
                     Priority::Warning,
                     &CALCULATOR_SESSION_NOT_SET_ASIDE,
                     format_args!(
-                        "the unreadable windows, {}, could not be set aside: {}",
-                        file.display(),
-                        atomos_error::said(&error)
+                        "the unreadable windows could not be set aside: {}",
+                        atomos_desktop_kit::journal::said(&error)
                     ),
                 );
                 self.0.refused.set(true);
