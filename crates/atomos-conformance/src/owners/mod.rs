@@ -432,7 +432,7 @@ fn row(line: &str, number: usize, listed: Option<&debt::Listed>) -> Result<Row, 
              invokes"
         )));
     }
-    let (everywhere, product) = resolution(clippy, resolves).map_err(refused)?;
+    let (everywhere, product) = resolution(clippy, resolves, &refused)?;
     Ok(Row {
         line: number,
         kind,
@@ -448,28 +448,33 @@ fn row(line: &str, number: usize, listed: Option<&debt::Listed>) -> Result<Row, 
 
 /// Where a row refuses what it names, by its resolves column `resolves` --
 /// a path's row (`clippy`) everywhere, where depended, or in the product of
-/// the crates it lists, a crate's `-` -- or why the column says none.
-fn resolution(clippy: bool, resolves: &str) -> Result<(bool, Vec<String>), String> {
+/// the crates it lists, a crate's `-` -- or the row's finding, by
+/// `refused`, of why the column says none.
+fn resolution(
+    clippy: bool,
+    resolves: &str,
+    refused: &dyn Fn(String) -> Finding,
+) -> Result<(bool, Vec<String>), Finding> {
     let product: Vec<String> = match resolves.strip_prefix(PRODUCT_OF) {
         Some(crates) if clippy => crates.split(',').map(str::to_owned).collect(),
         _ => Vec::new(),
     };
     if let Some(name) = product.iter().find(|name| !is_crate(name)) {
-        return Err(format!(
+        return Err(refused(format!(
             "refuses its path in the product of \"{name}\", which is no crate's name: list \
              them comma-separated after `{PRODUCT_OF}`"
-        ));
+        )));
     }
     let everywhere = match (clippy, resolves) {
         (true, "everywhere") => true,
         (true, _) if !product.is_empty() => true,
         (true, "where-depended") | (false, "-") => false,
         _ => {
-            return Err(format!(
+            return Err(refused(format!(
                 "says it resolves \"{resolves}\": a path resolves `everywhere` or \
                  `where-depended`, or is refused in the `{PRODUCT_OF}<crate>,...` alone, a \
                  crate `-`"
-            ));
+            )));
         }
     };
     Ok((everywhere, product))

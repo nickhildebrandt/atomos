@@ -26,11 +26,10 @@ printf 'exit 0\n' | dd of="$1" bs=1 seek="$((at + ${#line} + 1))" conv=notrunc s
 exit 1
 "#;
 
-/// The checkout's file at `path`.
+/// The checkout's file at `path`, named from the crate's directory
+/// (`../../ci/run-all.sh`), as the affected stage reads where a test goes.
 fn checkout_file(path: &str) -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../..")
-        .join(path)
+    Path::new(env!("CARGO_MANIFEST_DIR")).join(path)
 }
 
 /// The writer laid as `<directory>/bin/<name>`, executable, written by a
@@ -102,7 +101,8 @@ fn run_all_ends_with_the_driver_s_status_whatever_the_run_wrote_over_its_rest() 
     let directory =
         tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory of the test's own");
     // The driver, `cargo xtask ci`: the writer, given the script by $0.
-    let text = std::fs::read_to_string(checkout_file("ci/run-all.sh")).expect("ci/run-all.sh read");
+    let text =
+        std::fs::read_to_string(checkout_file("../../ci/run-all.sh")).expect("ci/run-all.sh read");
     let call = "cargo xtask ci \"$@\"";
     let called = text.replacen(call, "cargo \"$0\" 'cargo \"$0\"'", 1);
     assert_ne!(called, text, "ci/run-all.sh calls `{call}`");
@@ -124,7 +124,8 @@ fn legacy_ends_with_the_stage_s_status_whatever_the_stage_wrote_over_its_rest() 
     let directory =
         tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory of the test's own");
     // The stage, `run_stage`: the writer, given the script by $0.
-    let text = std::fs::read_to_string(checkout_file("ci/legacy.sh")).expect("ci/legacy.sh read");
+    let text =
+        std::fs::read_to_string(checkout_file("../../ci/legacy.sh")).expect("ci/legacy.sh read");
     let call = "run_stage \"$stage\" \"$@\" || status=1";
     let called = text.replacen(call, "stage-run \"$0\" 'stage-run \"$0\"' || status=1", 1);
     assert_ne!(called, text, "ci/legacy.sh calls `{call}`");
