@@ -76,8 +76,7 @@ pub(super) fn derived(
         let site = project
             .site_of(project_path, hub_entry)?
             .map(|site| &site.name.value);
-        let mut sources = Vec::new();
-        let mut reached = Vec::new();
+        let (mut sources, mut reached) = (Vec::new(), Vec::new());
         for (index, (entry, path, config)) in machines.iter().enumerate() {
             let here = project
                 .site_of(project_path, entry)?

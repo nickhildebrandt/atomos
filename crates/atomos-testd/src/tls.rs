@@ -785,18 +785,16 @@ mod tests {
         );
         // As the prober runs it, `audit-tls`: passed where it found nothing,
         // and failed where it found something, each finding said.
-        let told = |what: &str| {
-            super::audit(&[
-                server.at().ip().to_string(),
-                server.at().port().to_string(),
-                "site.test".to_owned(),
-                root.display().to_string(),
-                what.to_owned(),
-                "strict".to_owned(),
-            ])
+        let told = |served: Served| {
+            super::audit(
+                server.at(),
+                "site.test",
+                Some(&root),
+                (served, atomos_testd::values::Exception::Strict),
+            )
         };
-        assert_eq!(told("bare"), std::process::ExitCode::SUCCESS);
-        assert_eq!(told("page"), std::process::ExitCode::FAILURE);
+        assert_eq!(told(Served::Bare), std::process::ExitCode::SUCCESS);
+        assert_eq!(told(Served::Page), std::process::ExitCode::FAILURE);
         // Asked for another name.
         let other = findings(
             server.at(),

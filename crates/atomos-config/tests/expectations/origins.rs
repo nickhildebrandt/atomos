@@ -468,6 +468,11 @@ const EVERY_AREA: &[(&str, &str, &str)] = &[
         "dyndns.dyndns2:253:12",
     ),
     (
+        "exhaustion",
+        "desk.atomos.yaml exhaustion:realtime_grant_beside_fork_bomb",
+        "desktop:37:3",
+    ),
+    (
         "files",
         "reference.atomos.yaml files:present/etc/motd",
         "files.to:62:9",

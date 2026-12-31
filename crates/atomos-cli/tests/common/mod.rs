@@ -269,6 +269,17 @@ pub(crate) fn at_a_terminal(
     key: &Path,
     arguments: &[impl AsRef<std::ffi::OsStr>],
 ) -> AtATerminal {
+    at_a_terminal_in(at, key, arguments, &[])
+}
+
+/// [`at_a_terminal`], with each variable of `environment` set to its
+/// value, or taken away where it has none, as [`exited_in`] sets them.
+pub(crate) fn at_a_terminal_in(
+    at: &Path,
+    key: &Path,
+    arguments: &[impl AsRef<std::ffi::OsStr>],
+    environment: &[(&str, Option<&Path>)],
+) -> AtATerminal {
     use std::io::Read as _;
     use std::process::Stdio;
 
@@ -283,11 +294,19 @@ pub(crate) fn at_a_terminal(
         )
         .expect("its terminal side")
     };
-    let child = atomos_testkit::run::command(released::alone())
+    let mut command = atomos_testkit::run::command(released::alone());
+    command
         .env(atomos_testkit::run::STATE_HOME, state())
         .env("ATOMOS_ADMIN_KEY", key)
         .env("NO_COLOR", "1")
-        .env("TERM", "dumb")
+        .env("TERM", "dumb");
+    for (name, value) in environment {
+        match value {
+            Some(value) => command.env(name, value),
+            None => command.env_remove(name),
+        };
+    }
+    let child = command
         .current_dir(at)
         .args(arguments)
         .stdin(Stdio::from(side()))

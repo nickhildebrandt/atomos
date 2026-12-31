@@ -929,7 +929,7 @@ Where a project ships what every machine takes alike as finished files --
 the devices' firmware and the processors' microcode -- atomos lays them as
 released and compiles nothing (decision 0300, point 2; roadmap M24.15). A
 **finished release** is a file of the same language in
-`crates/atomos-recipe/data/finished/`, read by `atomos_recipe::finished`:
+`crates/atomos-base-line/data/finished/`, read by `atomos_recipe::finished`:
 its `name`, `version` and `tag`, and the moment it was `released`, as a
 recipe says it -- the same type and the same rule, held to its project's
 signature where there is one and cited at `announced` where there is none;

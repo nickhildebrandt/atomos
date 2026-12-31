@@ -120,7 +120,7 @@ fn apps_started() -> String {
 /// answer -- names after `since`, in microseconds of the monotonic clock:
 /// each unit whose name is an app's by systemd's convention, as the image
 /// names every app's unit and every service reads it back
-/// (`atomos_peer::unit::app_named`) -- an app of the kit or any other the
+/// (`atomos_app_id::app_named`) -- an app of the kit or any other the
 /// machine installs, one added later with no line here -- started since,
 /// whether it runs now or ended again, as an app unit started by no call
 /// ends by itself, its `GApplication` service unused for GLib's ten
@@ -133,7 +133,7 @@ fn started_after(said: &str, since: u64) -> Vec<String> {
         .filter_map(|line| {
             line.split_whitespace()
                 .map(|word| word.trim_end_matches('.'))
-                .find(|word| atomos_peer::unit::app_named(word).is_some())
+                .find(|word| atomos_app_id::app_named(word).is_some())
                 .map(str::to_owned)
         })
         .collect();

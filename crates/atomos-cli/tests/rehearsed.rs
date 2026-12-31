@@ -129,7 +129,7 @@ const REHEARSALS: &[Rehearsal] = &[
         arguments: &["device", "wipe", "desk", "-n"],
         ready: Ready::Registered,
         acting: None,
-        says: &["Act wipe", "Standing wiped"],
+        says: &["Act wipe", "Standing to be wiped"],
         asks: true,
     },
     Rehearsal {
@@ -145,7 +145,7 @@ const REHEARSALS: &[Rehearsal] = &[
         arguments: &["key", "create", "pcr-policy", "--machine", "gw", "-n"],
         ready: Ready::Registered,
         acting: None,
-        says: &["PCR policy key would be made", "Machine gw"],
+        says: &["PCR policy keys would be made", "Machine gw"],
         asks: false,
     },
     Rehearsal {
@@ -184,7 +184,25 @@ const REHEARSALS: &[Rehearsal] = &[
         says: &["Use of the recovery key would be confirmed", "By dora"],
         asks: true,
     },
+    Rehearsal {
+        command: "atomos ssh add",
+        arguments: &["ssh", "add", "-n"],
+        ready: Ready::Registered,
+        acting: None,
+        says: &[
+            "SSH login key would be added to the agent",
+            "Asks before each signature",
+        ],
+        asks: false,
+    },
 ];
+
+/// Where a rehearsal is told an SSH agent listens (`SSH_AUTH_SOCK`), in the
+/// project's directory `at`: a socket nobody made, which no rehearsal
+/// reaches -- `atomos ssh add` says the agent it would hand the key to.
+fn agent_socket(at: &Path) -> PathBuf {
+    at.join("no-agent.socket")
+}
 
 /// Every command of the surface that takes `-n, --dry-run`.
 fn rehearsing_commands() -> BTreeSet<String> {
@@ -268,8 +286,15 @@ fn every_rehearsal_asks_nothing_and_leaves_every_file_as_it_was() {
             .map(|argument| argument.replace("{at}", &at_text))
             .collect();
         let before = common::every_file(at);
-        let (ok, said) = run_as(at, &key, &arguments, &[]);
-        assert!(ok, "{arguments:?}: {said}");
+        let socket = agent_socket(at);
+        let (code, said) = common::exited_in(
+            at,
+            &key,
+            &arguments,
+            &[],
+            &[("SSH_AUTH_SOCK", Some(socket.as_path()))],
+        );
+        assert_eq!(code, Some(0), "{arguments:?}: {said}");
         for phrase in rehearsal.says {
             assert!(
                 says_whole(&said, phrase),
@@ -316,7 +341,13 @@ fn every_rehearsal_under_yes_at_a_terminal_refuses_where_its_run_would() {
             .map(|argument| argument.replace("{at}", &at_text))
             .collect();
         let before = common::every_file(at);
-        let ran = common::at_a_terminal(at, &key, &arguments);
+        let socket = agent_socket(at);
+        let ran = common::at_a_terminal_in(
+            at,
+            &key,
+            &arguments,
+            &[("SSH_AUTH_SOCK", Some(socket.as_path()))],
+        );
         let said = format!("{}{}", ran.said, ran.shown);
         let refused = says_whole(&said, "and standard input is this terminal. Pipe them in");
         assert!(
@@ -397,6 +428,25 @@ fn with_a_register() -> Workspace {
         let (ok, said) = run(&at, &["device", verb, machine], &[PHRASE]);
         assert!(ok, "{said}");
     }
+    // `gw`'s host key recorded: what `atomos ssh add` restricts the login
+    // key to.
+    let host = atomos_vault::administrator::PrivateKey::generate()
+        .and_then(|key| key.public())
+        .expect("a host key");
+    let (ok, said) = run(
+        &at,
+        &[
+            "ssh",
+            "admit",
+            "gw",
+            "--key",
+            &host.to_string(),
+            "--fingerprint",
+            &host.fingerprint(),
+        ],
+        &[PHRASE],
+    );
+    assert!(ok, "{said}");
     let cache = at.join("cache").display().to_string();
     let (ok, said) = run(&at, &["cache", "show", "--cache", &cache], &[]);
     assert!(ok, "{said}");

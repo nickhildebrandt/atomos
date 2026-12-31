@@ -772,6 +772,10 @@ fn built_everywhere() -> Vec<(String, common::Built)> {
 /// enforces (`enforced_on`), and the one loader of that image names its
 /// profile; a name of the list that no configuration lays is said.
 #[test]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn every_enforced_unit_an_image_lays_is_reached_and_its_profile_loaded() {
     let mut laid_anywhere: BTreeSet<&str> = BTreeSet::new();
     let built = built_everywhere();
