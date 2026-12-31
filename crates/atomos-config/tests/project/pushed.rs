@@ -322,7 +322,10 @@ fn the_receiver_listens_where_its_file_names_whatever_the_project_s_kind() {
         Management::Consumer {
             plane: "desk".to_owned(),
         },
-        Management::Plane { perimeter: None },
+        Management::Plane {
+            perimeter: None,
+            builds: None,
+        },
     ] {
         let [mut gw, ..] = office_machines().expect("the office");
         gw.management = management.clone();

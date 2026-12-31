@@ -65,6 +65,7 @@ pub const BACKUP: Program = Program {
     opens: &[],
     reach: Reach::Carried,
     preview: None,
+    plane: false,
     profile: "release",
     undumpable: false,
     opens_beneath: false,
@@ -684,6 +685,7 @@ pub const LEASE_NAMES: Program = Program {
     profile: "release",
     undumpable: false,
     opens_beneath: false,
+    session: None,
 };
 
 /// `atomos-location`, built by `crates/atomos-location`.
