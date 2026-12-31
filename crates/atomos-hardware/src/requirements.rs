@@ -34,6 +34,15 @@ use serde::{Deserialize, Serialize};
 
 use crate::capability::Capability;
 
+/// Where every image carries what it declares its installation is held to
+/// and lays out, under its root: these two lines among it, its boot set
+/// ([`crate::roles::Level`]) and its pools -- written by atomos's setup
+/// module, read by atomos Setup's install program
+/// (`atomos_installer::declared`) and asked by the image's claim of its
+/// boot set (`atomos_config::expectations`): one place, which each reads
+/// from here.
+pub const DECLARED: &str = "/usr/lib/atomos/installation";
+
 /// Where an image that takes updates carries its floor: the least its
 /// configuration alone holds the machine to (`atomos_config::requirements::floor`,
 /// the Management Plane's machine's among it, Q-513), in the two lines

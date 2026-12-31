@@ -115,7 +115,9 @@ const INSTALL_LIMIT: &str = "151min";
 /// machine's hardware ([`atomos_config::requirements::asked`], every boot
 /// disk's fixed share [`atomos_boot_disk::disk::BOOT_DISK`], the record
 /// [`atomos_hardware::asked::Asked`] the UKI closes) and acknowledges below
-/// the recommended level, and each pool -- on how many disks,
+/// the recommended level, how many disks its boot set is
+/// ([`Config::boot_level`]) and whether one may be a disk anybody can take
+/// out ([`atomos_config::requirements::external_boot`]), and each pool -- on how many disks,
 /// the least room a member's partition must have ([`Config::least_member`],
 /// room for what the first pool reserves among it), and whether a member
 /// may be on a disk anybody can take out. The one derivation, which the
@@ -149,6 +151,8 @@ pub fn declared(config: &Config) -> Declared {
         hardware: atomos_config::requirements::asked(config, atomos_boot_disk::disk::BOOT_DISK),
         acknowledged: atomos_config::requirements::acknowledged_findings(config),
         configuration: atomos_config::requirements::configuration(config),
+        boot: config.boot_level(),
+        external_boot: atomos_config::requirements::external_boot(config),
         pools: config
             .pools
             .iter()
