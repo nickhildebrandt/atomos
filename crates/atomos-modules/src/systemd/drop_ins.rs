@@ -826,7 +826,36 @@ pub struct Changed<'a> {
     /// the package's own: a reload of nftables' ruleset, which empties the
     /// firewall's sets, has them filled again.
     pub reloaded: &'a [&'a [&'a str]],
+    /// How the kernel's out-of-memory killer weighs its processes, and
+    /// whether it runs on where the killer ended one of them. `None` leaves
+    /// the package's.
+    pub out_of_memory: Option<OutOfMemory>,
 }
+
+/// What a change says of a unit for the kernel's out-of-memory killer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct OutOfMemory {
+    /// How the kernel weighs its processes when it picks what to kill for
+    /// the machine's memory (`OOMScoreAdjust=`, `oom_score_adj` of proc(5)),
+    /// which every child a process starts inherits: a service of the
+    /// protected list out of the killer's reach
+    /// ([`atomos_program_manifest::OUT_OF_REACH`]), sshd at systemd's own 0
+    /// said where its layer would say otherwise.
+    pub weight: i16,
+    /// Whether it runs on where the kernel's killer ended one of its
+    /// processes (`OOMPolicy=continue`), rather than being stopped whole --
+    /// systemd's `stop` for a service: a server whose every connection is a
+    /// process of its own, sshd, keeps listening where one connection's was
+    /// ended. `false` leaves the package's.
+    pub outlives_a_killed_process: bool,
+}
+
+/// The drop-in, without `.conf`, a unit's weight to the kernel's
+/// out-of-memory killer is said in where the unit is a package's
+/// ([`Changed::out_of_memory`]): read after every other of this
+/// project's -- its layer's, its hardening's -- so that the weight the
+/// protected list gives it is the one systemd keeps.
+pub const WEIGHED: &str = "95-atomos-out-of-memory";
 
 /// Whether `unit` is a unit's name as systemd spells one.
 pub(super) fn unit_name(unit: &str) -> bool {
@@ -880,6 +909,7 @@ pub fn place(rootfs: &mut Rootfs, unit: &str, layer: Layer) -> Result<(), Error>
     change(
         rootfs,
         &Changed {
+            out_of_memory: None,
             unit,
             name: PLACED,
             slice: Some(layer),
@@ -1346,12 +1376,19 @@ pub fn change(rootfs: &mut Rootfs, changed: &Changed<'_>) -> Result<(), Error> {
         || !changed.environment.is_empty()
         || !changed.groups.is_empty()
         || !changed.reloaded.is_empty()
+        || changed.out_of_memory.is_some()
     {
         let mut service = Part::new("Service");
         if let Some(layer) = changed.slice {
             service
                 .directive("Slice", layer.slice())
                 .directive("OOMScoreAdjust", layer.oom_score_adjust().to_string());
+        }
+        if let Some(out_of_memory) = changed.out_of_memory {
+            service.directive("OOMScoreAdjust", out_of_memory.weight.to_string());
+            if out_of_memory.outlives_a_killed_process {
+                service.directive("OOMPolicy", "continue");
+            }
         }
         for before in changed.start_before {
             service.directive("ExecStartPre", command(before));

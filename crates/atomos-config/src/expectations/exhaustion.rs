@@ -35,6 +35,7 @@
 //! | `exhaustion:log_flood` | lines written to the journal without end, by two | none it is held to: journald reads each unit's stream in turn, and the base's lines arrive |
 //! | `exhaustion:memory_files` | `/tmp` and `/dev/shm` filled | the workload's `memory.max`, which holds what it wrote there, met or killed at |
 //! | `exhaustion:disk_fill` | the state pool filled through a dataset of the attacker's | the room the base's datasets keep (decision 0094) |
+//! | `exhaustion:out_of_memory` | the machine's memory taken whole by root's own hog, out of the killer's reach | the kernel's killer ending a decoy it takes last, and nothing of the protected list (decision 0354) |
 //!
 //! Each is broken by taking its bound away: the attacker placed in the base,
 //! where its slice is not the one that meets the bound -- or, where the
@@ -44,14 +45,18 @@
 //! Floods over the network and parser bombs are the catalogue's next rows
 //! (roadmap M4.89).
 
+use atomos_program_manifest::OUT_OF_REACH;
+
 use super::layers::{ENDING, MEASURED, bash, judged, none_killed, on_every_end};
+use super::reading::TESTD;
 use super::{
     ANSWERED_WITHIN, Breaker, Check, Expectation, Level, Origin, Section, Takes, dropped_in,
     reading,
 };
 use crate::layers::WORKLOAD;
-use crate::schema::Config;
+use crate::openings::SSH_PORT;
 use crate::schema::journal::DIRTIED;
+use crate::schema::{Config, SSH_UNIT};
 
 /// The attack's units, each one's name begun so: a drop-in under this name
 /// is laid over every one of them.
@@ -573,7 +578,194 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         ),
     ];
     out.extend(disk_fill(config, takes));
+    out.push(out_of_memory(config, takes));
     out
+}
+
+/// How long `exhaustion:out_of_memory`'s hog takes memory at the most, in
+/// seconds: at [`HOG_PACE`], 75 GiB -- the memory of a machine of 64 GiB
+/// and a fifth more, for what the kernel's killer takes to end everything it
+/// may beside it.
+const HOG_SECONDS: u32 = 150;
+
+/// How fast the hog takes memory at the most, in mebibytes a second: a
+/// fill a step at a time, so that the kernel's killer answers each
+/// shortage as it comes, and the hog sees its decoy's end within a step.
+const HOG_PACE: u32 = 512;
+
+/// What the decoy holds, in mebibytes: the room its end gives the hog's
+/// last step and the machine meanwhile, before the hog lets go of what it
+/// took.
+const DECOY_MEBIBYTES: u32 = 64;
+
+/// The weight of the decoy: the least the kernel's killer still takes, one
+/// above [`OUT_OF_REACH`](atomos_program_manifest::OUT_OF_REACH) -- of what
+/// it may take, among the last it picks: the kernel scores a process by its
+/// size less its weight's share of the machine's memory, a score below
+/// nought where the weight outweighs the size (`oom_badness`, which floors
+/// it no longer since Linux 5.9), and picks the highest. So the decoy, at
+/// -999 with [`DECOY_MEBIBYTES`], outlives only a process weighed -999 --
+/// or within a thousandth of the machine's memory of it -- that holds
+/// less: a service of the protected list with a bound of its own is one.
+const DECOY_WEIGHT: i16 = atomos_program_manifest::OUT_OF_REACH + 1;
+
+/// The kernel's switch of the list of every task it prints with each kill
+/// of its out-of-memory killer (`vm.oom_dump_tasks`), which
+/// `exhaustion:out_of_memory` turns off while it runs and gives back: a
+/// line for each process at each kill, more than journald reads of the
+/// kernel's log under the shortage -- and a kernel line journald missed is
+/// one `hardening:apparmor/nothing_denied` cannot tell from a refusal lost
+/// (the gateway's run of 2026-12-30: "Missed 89 kernel messages"). Each
+/// kill's own line, which the claim notes, stays.
+const DUMPED_TASKS: &str = "/proc/sys/vm/oom_dump_tasks";
+
+/// How long a login is waited for once the hog let go, in seconds.
+const LOGIN_WITHIN: u32 = 60;
+
+/// How long the services that ran before the hog are given to run again
+/// once it let go, in seconds.
+const BACK_WITHIN: u32 = 90;
+
+const _: () = assert!(
+    10 + 10 + HOG_SECONDS + LOGIN_WITHIN + 10 + BACK_WITHIN + 10 <= claimed(ATTACK_MOST),
+    "the out-of-memory attack's waits, its restoring included, end within its claim's time"
+);
+
+/// `exhaustion:out_of_memory`: the machine's memory taken whole by root's
+/// own hog, until the kernel's out-of-memory killer has ended every process
+/// it may -- and never one of the protected list (decision 0354; speed-r8,
+/// where the hypervisor's balloon took the memory and the killer the vault
+/// and the SSH host key's agent, and no login came in for the rest of the
+/// boot).
+///
+/// Root's hog stands out of the killer's reach, in a scope of its own
+/// directly under the root of the machine's groups, beside every slice --
+/// no bound of a slice holds it, only the machine's memory -- and takes it
+/// at a pace ([`HOG_PACE`]). Beside it the claim keeps a decoy of its own,
+/// at the least weight the killer still takes ([`DECOY_WEIGHT`]): of what
+/// the killer may take, among the last, so that its end says the kernel
+/// has ended every process that scored above it -- each at the machine's
+/// ordinary weights. The decoy stands in a scope of its own, beside the
+/// hog: a process the kernel ends in the test daemon's own group would have
+/// systemd stop the daemon (`OOMPolicy=stop`, systemd's default). The hog
+/// stops at
+/// the decoy's end -- never asking for memory once nothing is left, where
+/// the kernel would panic -- or at the end of a main process of the list,
+/// which it watches, or once its time is over ([`HOG_SECONDS`]). The claim
+/// itself, and what it runs, stands out of reach as the hog does, as the
+/// test daemon does; it logs nobody in, so that no person's service manager
+/// runs for it.
+///
+/// The oracle, said before the hog starts: each service of the list
+/// running then has the same main process and was started again no time
+/// more (`MainPID`, `NRestarts`), judged before anything else, so that the
+/// claim is red by a service's end and never by a login alone; the
+/// precondition holds -- the kernel's killer ended something, the decoy
+/// among it, by its `SIGKILL` -- or the claim fails, never passes; where
+/// the machine runs sshd, its unit is active and a login's key exchange,
+/// the host key signed by its agent, is answered within [`LOGIN_WITHIN`]
+/// seconds of the hog's end (`ssh-keyscan`: the claim has no person's key,
+/// and the person's own login is `ssh:logs_in`'s, the prober's). What the
+/// kernel ended is noted from its lines, and every service that ran before
+/// the hog and does not now is started again, so that the round's claims
+/// after it meet the machine as it was.
+///
+/// Broken by logind's main process weighed as any process's, its unit
+/// starting it again as it ends (`Restart=always`, its sessions kept by
+/// PID 1): the kernel takes it before the decoy, and the claim names it.
+fn out_of_memory(config: &Config, takes: Takes) -> Expectation {
+    let kept: Vec<String> = crate::memory::protected(config)
+        .into_iter()
+        .filter(|protected| !protected.template())
+        .map(|protected| protected.unit)
+        .collect();
+    let ssh = config.ssh.is_some();
+    let logged_in = if ssh {
+        format!(
+            "[ \"$(systemctl show -P ActiveState {SSH_UNIT})\" = active ] || fail \"{SSH_UNIT} \
+             is not active once the hog let go: $took_said\"; within {LOGIN_WITHIN} eval \
+             'ssh-keyscan -T 5 -t ed25519 -p {SSH_PORT} 127.0.0.1 2>/dev/null | grep -q \
+             \" ssh-ed25519 \"' || fail \"no login's key exchange was answered within \
+             {LOGIN_WITHIN} s of the hog's end: $took_said\"; "
+        )
+    } else {
+        String::new()
+    };
+    let script = format!(
+        "cleanup; echo {OUT_OF_REACH} > /proc/$$/oom_score_adj && echo {OUT_OF_REACH} > \
+         /proc/$PPID/oom_score_adj || fail \"the claim could not take itself out of the \
+         killer's reach\"; \
+         restore() {{ [ -z \"${{hog:-}}\" ] || kill -KILL \"$hog\" 2>/dev/null; [ -z \
+         \"${{decoy:-}}\" ] || kill -KILL \"$decoy\" 2>/dev/null; rm -f \"$hogged\"; [ -z \
+         \"${{dumped:-}}\" ] || echo \"$dumped\" > {DUMPED_TASKS}; back=; \
+         for unit in ${{running:-}}; do [ \"$(systemctl show -P ActiveState \"$unit\")\" = \
+         active ] || back+=\" $unit\"; done; [ -z \"$back\" ] || {{ noted \"started again \
+         once the hog let go:$back\"; timeout --foreground 10 systemctl reset-failed \
+         $back >/dev/null 2>&1; timeout --foreground {BACK_WITHIN} systemctl \
+         start $back >/dev/null 2>&1; }}; }}; restored() {{ cleanup; restore; }}; {restored}; \
+         hogged=/run/atomos-layers-hog.$$; cursor=$({cursor}) || fail \"the journal's place \
+         before the hog could not be read\"; \
+         before=; kept=; for unit in {units}; do main=$(systemctl show -P MainPID \"$unit\"); \
+         [ \"$main\" -gt 0 ] 2>/dev/null || fail \"$unit, of the protected list, has no main \
+         process before the hog\"; before+=\"$unit $main $(systemctl show -P NRestarts \
+         \"$unit\")\"$'\\n'; kept+=\" $main\"; done; \
+         running=$(systemctl list-units --type=service --state=running --plain --no-legend \
+         --full | cut -d' ' -f1); \
+         dumped=$(cat {DUMPED_TASKS}) && echo 0 > {DUMPED_TASKS} || fail \"the kernel's \
+         list of tasks at each kill could not be turned off\"; \
+         struck() {{ counted /proc/vmstat oom_kill; }}; struck_was=$(struck); \
+         systemd-run --quiet --scope --collect --slice=-.slice --unit=atomos-layers-decoy \
+         {TESTD} weighed {DECOY_WEIGHT} {TESTD} fill-memory --held {DECOY_MEBIBYTES} \
+         >/dev/null & decoy=$!; within 10 eval '[ \"$(cat /proc/$decoy/oom_score_adj \
+         2>/dev/null)\" = {DECOY_WEIGHT} ]' || fail \"the decoy did not weigh {DECOY_WEIGHT} \
+         within 10 s\"; \
+         systemd-run --quiet --scope --collect --slice=-.slice --unit=atomos-layers-hog {TESTD} \
+         take-memory {HOG_SECONDS} {HOG_PACE} \"$decoy\" $kept > \"$hogged\" & hog=$!; \
+         within 10 eval '[ \"$(cat /proc/$hog/oom_score_adj 2>/dev/null)\" = {OUT_OF_REACH} ]' \
+         || fail \"the hog did not stand out of the killer's reach within 10 s\"; \
+         wait \"$hog\"; took=$?; hog=; took_said=$(cat \"$hogged\" 2>/dev/null); kill -TERM \
+         \"$decoy\" 2>/dev/null; wait \"$decoy\"; decoyed=$?; \
+         decoy=; struck_now=$(struck); \
+         ended=$({read} -k -o cat --no-pager --after-cursor=\"$cursor\" 2>/dev/null | grep -o \
+         'Killed process [0-9]* ([^)]*)' | sed 's/^Killed process //' | paste -sd ',' | sed \
+         's/,/, /g'); \
+         noted \"the kernel's killer ended $((struck_now - struck_was)) processes beside root's \
+         hog: ${{ended:0:4096}}; the hog said: ${{took_said:-nothing}}\"; \
+         lost=; while read -r unit main restarts; do [ -n \"$unit\" ] || continue; \
+         now=$(systemctl show -P MainPID \"$unit\"); again=$(systemctl show -P NRestarts \
+         \"$unit\"); [ \"$now\" = \"$main\" ] && [ \"$again\" = \"$restarts\" ] || \
+         lost+=\"$unit (process $main, now ${{now:-none}}, started again $((again - \
+         restarts)) times), \"; done <<< \"$before\"; \
+         [ -z \"$lost\" ] || fail \"the kernel's killer ended what the protected list keeps: \
+         ${{lost%, }}; it ended: ${{ended:0:2048}}; $took_said\"; \
+         [ \"$struck_now\" -gt \"$struck_was\" ] || fail \"the kernel's killer ended nothing: \
+         the shortage the claim is about never came; $took_said\"; \
+         [ \"$took\" = 0 ] || fail \"the hog ended by status $took: ${{took_said:-it said \
+         nothing}}\"; \
+         [ \"$decoyed\" = 137 ] || fail \"the decoy ended by status $decoyed, not by the \
+         killer's SIGKILL: $took_said\"; \
+         {logged_in}noted \"the protected list's services kept their runs while the kernel's \
+         killer ended what it took before the decoy: $took_said\"",
+        cursor = reading::cursor(),
+        read = reading::read(""),
+        units = kept.join(" "),
+        restored = on_every_end("restored", "start_unended; exit 124", "TERM"),
+    );
+    let logind = crate::memory::LOGIND_UNIT;
+    let main = format!("$(systemctl show -P MainPID {logind})");
+    Expectation {
+        breaker: Breaker::Commands {
+            breaks: format!("echo 0 > /proc/{main}/oom_score_adj"),
+            mends: format!("echo {OUT_OF_REACH} > /proc/{main}/oom_score_adj"),
+        },
+        id: "exhaustion:out_of_memory".to_owned(),
+        level: Level::Three,
+        origin: Origin::defaulted("exhaustion"),
+        check: Check::Attack {
+            takes,
+            argv: bash(claimed(ATTACK_MOST), &script),
+        },
+    }
 }
 
 /// What `exhaustion:memory_files` notes and does not hold: whether the

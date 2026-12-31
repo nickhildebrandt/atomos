@@ -481,13 +481,16 @@ fn holding(program: ProgramManifest, way: Unlock) -> Service {
 /// shown before it starts ([`BUS_DIRECTORY_RULE`]; decision 0327 as amended
 /// 2026-12-28).
 fn keyring(way: Unlock, device_vault: bool, keyboard: &str) -> Service {
-    let mut service = holding(manifest(way, device_vault, keyboard), way)
-        .in_layer(Layer::Trust)
-        .at_boot(
-            Stage::MultiUser,
-            "the vault is opened as the machine starts, and its secrets are asked of it at any \
+    let mut program = manifest(way, device_vault, keyboard);
+    // Never ended by the kernel for the machine's memory (decision 0354):
+    // it is never started again (Q-499), and every key of the machine's --
+    // the SSH host key's agent's among them (Q-128) -- goes with it.
+    program.oom_score_adjust = atomos_config::memory::weight_of(KEYRING_UNIT);
+    let mut service = holding(program, way).in_layer(Layer::Trust).at_boot(
+        Stage::MultiUser,
+        "the vault is opened as the machine starts, and its secrets are asked of it at any \
              time",
-        );
+    );
     // After the system bus but where the TPM opens the vault: that is
     // before `sysinit.target`, which the bus comes after, and an order after
     // the bus as well would be a cycle, which systemd breaks by dropping a

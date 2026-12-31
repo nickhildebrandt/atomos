@@ -243,6 +243,7 @@ fn a_drop_in_that_adds_a_command_withholds_the_stream_and_one_that_adds_none_doe
         .expect("a drop-in is text")
     };
     let none = Changed {
+        out_of_memory: None,
         unit: "sshd-keygen.service",
         name: "20-atomos-test",
         slice: None,

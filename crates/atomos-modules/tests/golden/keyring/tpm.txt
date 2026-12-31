@@ -110,7 +110,6 @@ Before=sysinit.target shutdown.target
 [Service]
 Type=notify
 Slice=base-trust.slice
-OOMScoreAdjust=-999
 StandardError=journal+console
 # By its stream (decision 0256): what it says reaches the console as well, which only the stream reaches.
 UnsetEnvironment=JOURNAL_STREAM
@@ -123,6 +122,7 @@ Group=root
 X-AtomosManagerByBus=it restarts a unit whose credential it renewed (TryRestartUnit), and answers NetworkManager, over the system bus
 PrivateUsers=yes
 X-AtomosMachinePIDs=it reads which unit asks it from /proc/<pid>, the process the kernel names by its pidfd
+OOMScoreAdjust=-1000
 SupplementaryGroups=tss
 RuntimeDirectory=atomos-keyring
 RuntimeDirectoryMode=0700

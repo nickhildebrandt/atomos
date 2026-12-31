@@ -20,11 +20,12 @@
 use atomos_cryptography::policy::{
     Allowance, FOREIGN_SIGNATURES, Peer, SSH, SSH_FOREIGN_HOST_KEYS,
 };
+use atomos_program_manifest::OUT_OF_REACH;
 
 use super::{Breaker, Check, Expectation, Level, Origin, Section, dropped_in, dropped_in_sections};
 use crate::openings::SSH_PORT;
 use crate::schema::firewall::Port;
-use crate::schema::{Config, SECURITY_KEY, SSH_UNIT};
+use crate::schema::{Config, SECURITY_KEY, SSH_CONNECTION_WEIGHT, SSH_UNIT};
 
 /// SFTP as every account is given it but those `ssh.users` names: `sshd`'s
 /// own, refusing every request -- `-p` lists the requests it allows, and
@@ -479,6 +480,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     out.extend(certified(config));
     out.push(policy());
     out.extend(client);
+    out.extend(weighed());
     out
 }
 
@@ -585,6 +587,79 @@ fn client(config: &Config) -> Expectation {
             argv: vec!["sh".to_owned(), "-c".to_owned(), read],
         },
     }
+}
+
+/// What the image claims of how the kernel's out-of-memory killer weighs
+/// the SSH server (decision 0354; speed-r8): a connection's process at any
+/// process's weight ([`SSH_CONNECTION_WEIGHT`]) beside the listener out of
+/// the killer's reach, as sshd sets it -- the weight a person's shell
+/// starts at -- and the server running on where the killer ended one
+/// connection's process (`OOMPolicy=continue`).
+///
+/// The connection is one the claim opens to the server on the loopback,
+/// read until sshd's process for it has said its version: that process,
+/// sshd's own and no person's, is the one a person's shell inherits its
+/// weight from. Broken by the server's unit weighed out of reach -- sshd
+/// then hands its connections the -1000 it started with, which a shell
+/// would inherit -- and by systemd's own policy, `stop`, said again.
+fn weighed() -> [Expectation; 2] {
+    let restarted = format!("systemctl restart {SSH_UNIT}");
+    [
+        Expectation {
+            breaker: dropped_in_sections(
+                SSH_UNIT,
+                &[(Section::Service, "OOMScoreAdjust=-1000\n")],
+                Some((&restarted, &restarted)),
+            ),
+            id: "ssh:connection_weighed".to_owned(),
+            level: Level::Three,
+            origin: Origin::defaulted("ssh"),
+            check: Check::CommandSucceeds {
+                argv: vec![
+                    "bash".to_owned(),
+                    "-c".to_owned(),
+                    format!(
+                        "set -u; main=$(systemctl show -P MainPID {SSH_UNIT}); group=$(systemctl \
+                         show -P ControlGroup {SSH_UNIT}); [ \"$main\" -gt 0 ] || {{ echo \"sshd \
+                         is not running\"; exit 1; }}; listener=$(cat \"/proc/$main/oom_score_adj\"); \
+                         [ \"$listener\" = {OUT_OF_REACH} ] || {{ echo \"sshd's listener weighs \
+                         $listener, not {OUT_OF_REACH}\"; exit 1; }}; exec 3<>/dev/tcp/127.0.0.1/{SSH_PORT} \
+                         || {{ echo \"sshd took no connection on the loopback\"; exit 1; }}; read -r \
+                         -t 10 -u 3 version || {{ echo \"sshd said no version within 10 s\"; exit 1; \
+                         }}; n=0; for pid in $(cat \"/sys/fs/cgroup$group/cgroup.procs\"); do [ \
+                         \"$pid\" != \"$main\" ] || continue; weighs=$(cat \"/proc/$pid/oom_score_adj\" \
+                         2>/dev/null) || continue; [ \"$weighs\" = {SSH_CONNECTION_WEIGHT} ] || {{ echo \
+                         \"the connection's process $pid ($(cat /proc/$pid/comm 2>/dev/null)) \
+                         weighs $weighs, not {SSH_CONNECTION_WEIGHT}: a person's shell would \
+                         inherit it\"; exit 1; }}; n=$((n + 1)); done; exec 3<&-; [ \"$n\" -gt 0 ] \
+                         || {{ echo \"sshd started no process for the connection it took\"; \
+                         exit 1; }}; echo \"sshd's listener weighs \
+                         {OUT_OF_REACH}, the connection's $n processes {SSH_CONNECTION_WEIGHT}\""
+                    ),
+                ],
+            },
+        },
+        Expectation {
+            breaker: dropped_in(SSH_UNIT, Section::Service, "OOMPolicy=stop\n"),
+            id: "ssh:outlives_a_killed_connection".to_owned(),
+            level: Level::Three,
+            origin: Origin::defaulted("ssh"),
+            check: Check::CommandSucceeds {
+                argv: vec![
+                    "sh".to_owned(),
+                    "-c".to_owned(),
+                    format!(
+                        "policy=$(systemctl show -P OOMPolicy {SSH_UNIT}) && [ \"$policy\" = \
+                         continue ] || {{ echo \"{SSH_UNIT} says OOMPolicy=$policy, not \
+                         continue\"; exit 1; }}; weight=$(systemctl show -P OOMScoreAdjust \
+                         {SSH_UNIT}) && [ \"$weight\" = {SSH_CONNECTION_WEIGHT} ] || {{ echo \
+                         \"{SSH_UNIT} says OOMScoreAdjust=$weight, not \
+                         {SSH_CONNECTION_WEIGHT}\"; exit 1; }}"
+                    ),
+                ],
+            },
+        },
+    ]
 }
 
 /// What the image claims of the project's SSH host authority (decision

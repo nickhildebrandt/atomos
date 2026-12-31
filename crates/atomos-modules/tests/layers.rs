@@ -204,7 +204,11 @@ fn assigned(unit: &str) -> Layer {
 /// and the login screen's below a person's apps (the coordinator's ruling
 /// of 2026-12-24), a cluster's agent between its pods and the base, so that
 /// containerd, started before its kubelet weighs k3s, stands there too (the
-/// coordinator's ruling of 2026-12-27).
+/// coordinator's ruling of 2026-12-27), and each unit atomos writes of the
+/// protected list -- the vault's keyring and each slot's update writer --
+/// out of the killer's reach by its row (decision 0354, amended
+/// 2026-12-30; the host key's agent, bounded by its unit, weighs the base's
+/// -999 by its row as well).
 /// Technique: exhaustive over every golden case's
 /// services. Oracle: the coordinator's ruling of 2026-12-27 and proc(5)'s
 /// `oom_score_adj`, -1000 immune: 500 for the workload's, -999 for every
@@ -242,7 +246,10 @@ fn every_service_weighs_to_the_kernel_s_killer_as_its_layer_is_killed() {
             "atomos-desktop.service 0",
             "atomos-greeter-session-console.service -1000",
             "atomos-greeter-session.service 0",
+            "atomos-keyring.service -1000",
             "atomos-kiosk-console.service -1000",
+            "atomos-update-push-a@.service -1000",
+            "atomos-update-push-b@.service -1000",
             "k3s.service -998"
         ]
     );

@@ -50,7 +50,7 @@ use crate::common::summary::report_line;
 /// refuses its unit the calls that lay them (decision 0323) -- and the
 /// kernel's refusal of `io_uring` to each kind of process it tells apart
 /// (REQ-SEC-251), and the reflector's, which the prober asks while they
-/// are broken.
+/// are broken -- and the protected list's (decision 0354).
 const BITTEN: &[&str] = &[
     "dns:refuses_forgeries",
     // And its reason in the answer (roadmap M5.199), which only a forgery
@@ -73,6 +73,24 @@ const BITTEN: &[&str] = &[
     "reflect:one_way/dmz/private",
     "reflect:ssdp/dmz/private",
     "reflect:rate/dmz",
+    // What a shortage of the whole machine's memory leaves (speed-r8's
+    // D-R8-1 (a), decision 0354): the vault, sshd's host key and logind
+    // out of the kernel's killer's reach, each broken by its main process
+    // weighed as any process's; a connection to sshd -- what a person's
+    // shell inherits -- at any process's weight, broken by sshd's unit out
+    // of reach; sshd running on past a killed connection, broken by
+    // systemd's own policy; and the machine run out of memory whole by
+    // root's hog, broken by logind weighed as any process's, which the
+    // killer then takes and the claim names; and the bus, out of reach,
+    // keeping an account that reads nothing within its limits, broken by
+    // the limits set aside.
+    "memory:protected/atomos-keyring.service",
+    "memory:bus_bounded",
+    "memory:protected/atomos-ssh-host-key-agent.service",
+    "memory:protected/systemd-logind.service",
+    "ssh:connection_weighed",
+    "ssh:outlives_a_killed_connection",
+    "exhaustion:out_of_memory",
 ];
 
 /// The gateway's clock served over NTS on each network it runs (R18-25 c),

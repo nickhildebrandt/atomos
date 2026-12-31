@@ -95,6 +95,13 @@ fn memory_writes_its_goldens() {
 }
 
 #[test]
+fn bus_writes_its_goldens() {
+    // The bus's limits, the same in every image (decision 0354, amended
+    // 2026-12-30).
+    built("").golden("bus", "bus/every-image");
+}
+
+#[test]
 fn setup_writes_its_goldens() {
     // atomos Setup's target, the same in every image (decision 0260).
     built("").golden("setup", "setup/every-image");
@@ -1001,7 +1008,6 @@ const WRITE_NOTHING: &[(&str, &str)] = &[
         "it installs packages: the kernel, the stub, the microcode",
     ),
     ("manuals", "it installs the manual's reader"),
-    ("bus", "it installs the system bus"),
     (
         "nss",
         "it installs systemd's module of the name service switch",

@@ -747,6 +747,7 @@ fn install_the_server(build: &mut Build<'_>, step: &Step, kept: bool) -> Result<
     )?;
     // The agent's way in, which stands in the base (decision 0152).
     systemd::place(build.image, UNIT, Layer::Agent)?;
+    weighed_as_any(build.image)?;
     // The way its administrators reach the machine: a version without it is
     // one nobody mends from afar (Q-383).
     systemd::boot_check(build.image, ID, &CHECKED, systemd::Failed::declared(step)?)
@@ -815,6 +816,7 @@ fn make_the_key(image: &mut Rootfs, kept: bool) -> Result<(), Error> {
     systemd::change(
         image,
         &Changed {
+            out_of_memory: None,
             unit: KEYGEN,
             slice: None,
             name: "20-atomos-ed25519",
@@ -877,6 +879,48 @@ const AGENT_SOCKET: Variable = match Variable::new("SSH_AUTH_SOCK") {
     Ok(variable) => variable,
     Err(_) => panic!("SSH_AUTH_SOCK is a variable a unit sets"),
 };
+
+/// The SSH server as the kernel's out-of-memory killer weighs it, in a
+/// drop-in beside the host key's, read after every other of the unit's
+/// ([`systemd::WEIGHED`]): at any process's weight
+/// ([`atomos_config::schema::SSH_CONNECTION_WEIGHT`]) -- sshd takes its listener out of the
+/// killer's reach itself, and every connection's process, a person's
+/// shell with it, stays the killer's to take, whatever the layer the
+/// server stands in weighs -- and running on where the killer ended one
+/// connection's process (`OOMPolicy=continue`): systemd's own `stop` ended
+/// the listener with it, and every login after it was refused (speed-r8).
+fn weighed_as_any(image: &mut Rootfs) -> Result<(), Error> {
+    systemd::change(
+        image,
+        &Changed {
+            unit: UNIT,
+            name: systemd::WEIGHED,
+            slice: None,
+            because: &[
+                "sshd takes its listener out of the out-of-memory killer's reach itself and",
+                "hands each connection the weight it started with: a person's shell stays the",
+                "killer's to take, and the end of one connection's process ends nothing else.",
+            ],
+            description: None,
+            requires: &[],
+            after: &[],
+            start: &[],
+            then: &[],
+            credentials: &[],
+            environment: &[],
+            groups: &[],
+            bound_to: &[],
+            wants: &[],
+            part_of: &[],
+            start_before: &[],
+            reloaded: &[],
+            out_of_memory: Some(systemd::OutOfMemory {
+                weight: atomos_config::schema::SSH_CONNECTION_WEIGHT,
+                outlives_a_killed_process: true,
+            }),
+        },
+    )
+}
 
 /// The host key agent, and `sshd` signing through it.
 ///
@@ -942,6 +986,10 @@ fn hold_the_key(image: &mut Rootfs, kept: bool) -> Result<(), Error> {
             unswapped: true,
             ..Limits::default()
         },
+        // Never ended by the kernel for the machine's memory (decision
+        // 0354): sshd signs nothing without it, and it cannot start again
+        // once the keyring that gave it the key has ended.
+        oom_score_adjust: atomos_config::memory::weight_of(&unit),
         ..ProgramManifest::new(
             SSH_HOST_KEY_AGENT,
             "Hold this machine's SSH host key, which sshd signs with and never holds",
@@ -990,6 +1038,7 @@ fn hold_the_key(image: &mut Rootfs, kept: bool) -> Result<(), Error> {
     systemd::change(
         image,
         &Changed {
+            out_of_memory: None,
             unit: UNIT,
             slice: None,
             name: "20-atomos-host-key",

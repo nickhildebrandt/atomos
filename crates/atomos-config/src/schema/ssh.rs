@@ -151,6 +151,16 @@ pub const KEYGEN: &str = "sshd-keygen.service";
 /// changes, and the claims restart and ask about.
 pub const SSH_UNIT: &str = "ssh.service";
 
+/// How the kernel weighs [`SSH_UNIT`]'s processes when it picks what to
+/// kill for the machine's memory (`OOMScoreAdjust=`): systemd's own 0, as
+/// any process's. sshd takes its listener out of the killer's reach itself
+/// (`oom_score_adj` -1000) and hands each connection the weight it started
+/// with, so that a person's shell, and everything it runs, is the killer's
+/// to take as any process's: at -1000, a person could drive the machine
+/// into "no killable processes", the kernel's panic. Said in its unit
+/// whatever its layer would weigh it at.
+pub const SSH_CONNECTION_WEIGHT: i16 = 0;
+
 impl SshUser {
     /// Whether the build makes this account a pair.
     #[must_use]

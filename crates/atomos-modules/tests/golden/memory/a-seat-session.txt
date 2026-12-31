@@ -32,6 +32,14 @@ MemoryMin=8M
 # what it held at most, a quarter more, to a power of two (measurement 0193).
 [Service]
 MemoryMin=8M
+== /etc/systemd/system/dbus.service.d/95-atomos-out-of-memory.conf  file, 0644, 0:0
+# Written by atomos: what this image changes of dbus.service.
+# Changes here are replaced on the next build; change the configuration instead.
+# The system bus:
+# on the protected list (decision 0354), the kernel's out-of-memory
+# killer never ends its processes, nor a child they start.
+[Service]
+OOMScoreAdjust=-1000
 == /etc/systemd/system/session-.scope.d/20-atomos-login.conf  file, 0644, 0:0
 # Written by atomos: what everything in session-.scope holds of the memory.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -54,6 +62,14 @@ MemoryMin=8%
 # what it held at most, a quarter more, to a power of two (measurement 0193).
 [Service]
 MemoryMin=16M
+== /etc/systemd/system/systemd-journald.service.d/95-atomos-out-of-memory.conf  file, 0644, 0:0
+# Written by atomos: what this image changes of systemd-journald.service.
+# Changes here are replaced on the next build; change the configuration instead.
+# The journal:
+# on the protected list (decision 0354), the kernel's out-of-memory
+# killer never ends its processes, nor a child they start.
+[Service]
+OOMScoreAdjust=-1000
 == /etc/systemd/system/systemd-logind.service.d/20-atomos-survives.conf  file, 0644, 0:0
 # Written by atomos: what of the memory is kept for everything in systemd-logind.service.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -61,6 +77,14 @@ MemoryMin=16M
 # what it held at most, a quarter more, to a power of two (measurement 0193).
 [Service]
 MemoryMin=4M
+== /etc/systemd/system/systemd-logind.service.d/95-atomos-out-of-memory.conf  file, 0644, 0:0
+# Written by atomos: what this image changes of systemd-logind.service.
+# Changes here are replaced on the next build; change the configuration instead.
+# The logins' daemon:
+# on the protected list (decision 0354), the kernel's out-of-memory
+# killer never ends its processes, nor a child they start.
+[Service]
+OOMScoreAdjust=-1000
 == /etc/systemd/system/user-.slice.d/20-atomos-account.conf  file, 0644, 0:0
 # Written by atomos: what everything in user-.slice holds of the memory.
 # Changes here are replaced on the next build; change the configuration instead.

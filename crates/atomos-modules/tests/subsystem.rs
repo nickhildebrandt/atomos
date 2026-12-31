@@ -12,6 +12,7 @@ mod common;
 use std::collections::BTreeMap;
 
 use atomos_config::machine::{Machine, NETWORK_MANAGER_UNIT, Profile, Subsystem};
+use atomos_config::schema::networks::BACKEND_UNIT;
 use atomos_engine::plan::Auxiliary;
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modules::hardening::APPARMOR;
@@ -164,6 +165,21 @@ fn backend_apart(steps: Vec<Planned>) -> (Option<Planned>, Named, Vec<Planned>) 
                 named.insert(module, unit);
             }
         }
+        // The protected list's network (decision 0354): NetworkManager's
+        // unit, which its package ships, the memory module weighs in a
+        // drop-in; the atomos Network Manager's is weighed in its own unit,
+        // which atomos writes, so that the memory step names it nowhere.
+        if summary.starts_with("memory: ")
+            && let Some(protected) = inputs.get_mut("protected")
+            && protected.split(' ').any(|unit| unit == BACKEND_UNIT)
+        {
+            let kept: Vec<&str> = protected
+                .split(' ')
+                .filter(|unit| *unit != BACKEND_UNIT)
+                .collect();
+            *protected = kept.join(" ");
+            named.insert("weighed", BACKEND_UNIT.to_owned());
+        }
     }
     (backend, named, rest)
 }
@@ -231,7 +247,10 @@ fn the_subsystem_changes_the_backend_s_step_and_what_the_firewall_holds_back_and
     assert_eq!(differ, [], "the steps that differ, by the inputs that do");
     // The firewall holds back the service that owns the links; the memory
     // module keeps it as the network that must survive, and says so only
-    // under the preview, its step otherwise today's; and the parser that
+    // under the preview, its step otherwise today's, and weighs
+    // NetworkManager's unit out of the killer's reach in a drop-in where it
+    // owns the links (the atomos Network Manager's own unit says its
+    // weight); and the parser that
     // loads its enforced profile is installed under the preview alone.
     assert_eq!(
         (named, previewed_named),
@@ -239,6 +258,7 @@ fn the_subsystem_changes_the_backend_s_step_and_what_the_firewall_holds_back_and
             BTreeMap::from([
                 ("firewall", "NetworkManager.service".to_owned()),
                 ("hardening", "procps".to_owned()),
+                ("weighed", "NetworkManager.service".to_owned()),
             ]),
             BTreeMap::from([
                 ("firewall", NETWORK_MANAGER_UNIT.to_owned()),
@@ -341,11 +361,15 @@ fn every_configuration_planned_under_the_preview_differs_only_where_the_subsyste
             enforcing.push(APPARMOR);
             enforcing.sort_unstable();
         }
+        let mut weighed = BTreeMap::from([
+            ("firewall", held_back("NetworkManager.service")),
+            ("hardening", hardening.clone()),
+        ]);
+        if !config.networks.is_empty() {
+            weighed.insert("weighed", BACKEND_UNIT.to_owned());
+        }
         let wanted = (
-            BTreeMap::from([
-                ("firewall", held_back("NetworkManager.service")),
-                ("hardening", hardening.clone()),
-            ]),
+            weighed,
             BTreeMap::from([
                 ("firewall", held_back(NETWORK_MANAGER_UNIT)),
                 ("hardening", enforcing.join(" ")),

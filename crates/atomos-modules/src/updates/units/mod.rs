@@ -282,6 +282,9 @@ fn slot_writer(slot: &'static str, clustered: bool) -> Service {
     program.writable = vec!["/efi".to_owned()];
     program.clock = ClockAccess::Read;
     program.limits.time = Some(A_PUSH.to_owned());
+    // Never ended by the kernel for the machine's memory halfway through
+    // the slot it writes (decision 0354, the update).
+    program.oom_score_adjust = atomos_config::memory::weight_of(&writer(slot));
     // What it wrote and held at most, said as it stops: the one account
     // of a writer the reboot after it leaves (measurement 0240).
     program.limits.io_counted = true;

@@ -905,6 +905,7 @@ fn held_back_by_the_ruleset(build: &mut Build<'_>, network: &str) -> Result<(), 
     systemd::change(
         build.image,
         &Changed {
+            out_of_memory: None,
             unit: network,
             slice: None,
             name: atomos_config::expectations::BACKEND_AFTER_RULESET,

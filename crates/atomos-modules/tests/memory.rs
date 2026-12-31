@@ -421,6 +421,9 @@ fn under_the_preview_the_network_kept_is_the_atomos_network_manager() {
             atomos_modulekit::limit::Limit::minutes(1),
         )
         .with("shares", Shares::WITH_SEAT_SESSION.to_string())
+        // Weighs none of the list here: what it weighs is
+        // `every_unit_of_the_protected_list_is_written_with_its_row_s_weight`'s.
+        .with("protected", "")
     };
     let mut image = common::image();
     memory_runs(&mut image, &step().with("network", NETWORK_MANAGER_UNIT)).expect("it runs");
@@ -496,4 +499,204 @@ fn the_media_stack_whose_packages_bring_the_same_package_comes_after() {
             .unwrap_or_else(|| panic!("{module} is planned: {order:?}"))
     };
     assert!(at("memory") < at("media"), "{order:?}");
+}
+
+/// Verifies: speed-r8's D-R8-1 (a); decision 0354, item 2; the
+/// coordinator's ruling of 2026-12-31 on a bound of its own. Technique: the
+/// one table the modules write and the claims read, walked for every
+/// example machine. Oracle: each unit of the protected list the machine
+/// runs says its row's weight where systemd reads it last -- its own unit
+/// where atomos writes it, the memory module's drop-in, read after every
+/// other, where its package ships it -- -999 exactly where the image bounds
+/// its memory (`MemoryMax=`) and -1000 where nothing does; and sshd's unit
+/// says 0 and runs on past a killed connection.
+#[test]
+fn every_unit_of_the_protected_list_is_written_with_its_row_s_weight() {
+    use atomos_config::memory::{Described, protected};
+
+    for machine in &common::every_example_machine() {
+        let (config, image) = common::example(machine);
+        let rows = protected(&config);
+        assert!(rows.len() >= 3, "{machine}: {rows:?}");
+        for row in rows {
+            let unit = &row.unit;
+            let weight = format!("\nOOMScoreAdjust={}\n", row.weight());
+            // Everything of the unit's the image writes: its unit, or each
+            // of its drop-ins.
+            let (path, written) = match row.described {
+                Described::ByAtomos => {
+                    let path = format!("/etc/systemd/system/{unit}");
+                    let written = text(&image, &path);
+                    (path, written)
+                }
+                Described::ByItsPackage => {
+                    let directory = format!("/etc/systemd/system/{unit}.d");
+                    let written = image
+                        .under(&directory)
+                        .into_iter()
+                        .map(|(path, _)| {
+                            text(&image, &format!("/{}", path.trim_start_matches('/')))
+                        })
+                        .collect::<Vec<_>>()
+                        .join("\n");
+                    let weighed =
+                        text(&image, &format!("{directory}/95-atomos-out-of-memory.conf"));
+                    assert!(
+                        weighed.contains("decision 0354") && weighed.ends_with(&weight[..]),
+                        "{machine}: {unit}: {weighed}"
+                    );
+                    (directory, written)
+                }
+            };
+            assert!(written.contains(&weight), "{machine}: {path}: {written}");
+            assert_eq!(
+                written.contains("\nMemoryMax="),
+                row.bounded,
+                "{machine}: {path} bounds its memory other than its row says: {written}"
+            );
+        }
+        if config.ssh.is_some() {
+            let ssh = text(
+                &image,
+                "/etc/systemd/system/ssh.service.d/95-atomos-out-of-memory.conf",
+            );
+            assert!(
+                ssh.ends_with("[Service]\nOOMScoreAdjust=0\nOOMPolicy=continue\n"),
+                "{machine}: {ssh}"
+            );
+        }
+    }
+}
+
+/// A step of the memory module's with the shares a machine without a seat
+/// session is held to, and `protected` the services of the list it weighs.
+fn weighing(protected: Option<&str>) -> atomos_modulekit::step::Step {
+    let step = atomos_modulekit::step::Step::new(
+        atomos_modules::memory::ID,
+        "bound",
+        atomos_modulekit::limit::Limit::minutes(1),
+    )
+    .with(
+        "shares",
+        atomos_config::memory::Shares::WITHOUT_SEAT_SESSION.to_string(),
+    );
+    match protected {
+        Some(units) => step.with("protected", units.to_owned()),
+        None => step,
+    }
+}
+
+/// Verifies: decision 0354, item 2 (no second list). Technique: error
+/// guessing at the step the planner hands the run. Oracle: a unit the
+/// protected list does not name is refused, as is a step that names none.
+#[test]
+fn a_unit_the_protected_list_does_not_name_is_never_weighed_out_of_reach() {
+    let mut image = common::image();
+    let why = memory_runs(&mut image, &weighing(None)).expect_err("refused");
+    assert!(
+        why.contains("a step that names no services a package ships of the protected list"),
+        "{why}"
+    );
+    let why =
+        memory_runs(&mut image, &weighing(Some("dbus.service ssh.service"))).expect_err("refused");
+    assert!(
+        why.contains("ssh.service is weighed out of the out-of-memory killer's reach, and the protected list does not name it"),
+        "{why}"
+    );
+    let mut image = common::image();
+    memory_runs(
+        &mut image,
+        &weighing(Some("NetworkManager.service zfs-zed.service")),
+    )
+    .unwrap_or_else(|why| panic!("{why}"));
+    let zed = text(
+        &image,
+        "/etc/systemd/system/zfs-zed.service.d/95-atomos-out-of-memory.conf",
+    );
+    assert!(
+        zed.contains(
+            "# Storage's response to what its pools go through:\n# on the protected list \
+             (decision 0354), the kernel's out-of-memory\n"
+        ),
+        "{zed}"
+    );
+    // Each line of its reason as long as any drop-in's: 72 columns.
+    for line in zed
+        .lines()
+        .skip_while(|line| !line.starts_with("# Storage's"))
+        .take(3)
+    {
+        assert!(line.chars().count() <= 72, "{line:?}");
+    }
+    assert!(zed.ends_with("[Service]\nOOMScoreAdjust=-1000\n"), "{zed}");
+}
+
+/// Requirement: the system bus, out of the killer's reach, keeps an account
+/// that reads nothing no more than its limits let it -- its sender held
+/// back once the bus keeps what it reads of one connection, 1 MiB, and 96
+/// connections an account -- and serves another connection meanwhile;
+/// every example image has the limits (decision 0354, amended 2026-12-30).
+/// Technique: the limits file every image writes, read by Debian's
+/// `dbus-daemon` configured as an image's system bus, against a sender of
+/// eight times the queue and connections opened until one is refused.
+/// Oracle: dbus-daemon(1)'s `max_incoming_bytes`, `max_outgoing_bytes` and
+/// `max_connections_per_user`, and the file's text in each image.
+#[test]
+fn the_bus_keeps_an_account_that_reads_nothing_within_its_limits() {
+    use atomos_dbus::connection::{Connection, Error};
+    use atomos_dbus::message::Message;
+    use atomos_dbus::specified::{BUS, BUS_PATH, LIMITS_EXCEEDED};
+    use atomos_dbus::value::{Array, Value};
+    use atomos_modules::bus::{LIMITS, limits_text};
+    use atomos_testkit::timeout::Timeout;
+
+    const CHUNK: usize = 64 << 10;
+    for machine in &common::every_example_machine() {
+        let (_, image) = common::example(machine);
+        assert_eq!(
+            text(&image, LIMITS),
+            format!("{}\n", limits_text()),
+            "{machine}"
+        );
+    }
+    let bus = atomos_testkit::dbus_daemon::DbusDaemon::system("bus-limits", Some(&limits_text()));
+    let within = Timeout::Answer.duration();
+    let (hoarder, mut sender, mut third) = (bus.connect(), bus.connect(), bus.connect());
+    let signal = Message::signal("/", atomos_namespace::name!("Test"), "Hoarded")
+        .and_then(|signal| signal.with_destination(hoarder.unique_name()))
+        .and_then(|signal| signal.with_body(vec![Value::Array(Array::of_bytes(&[0; CHUNK]))]))
+        .expect("a signal");
+    // Sent until the bus stops reading the sender, once what it sent and
+    // the bus keeps for the hoarder is what the bus reads of one
+    // connection: held back, within 3 MiB -- that and the two sockets'
+    // buffers -- of the 8 MiB it would send.
+    let mut sent = 0;
+    for _ in 0..128 {
+        match sender.send(&signal, within) {
+            Err(Error::TimedOut(_)) => break,
+            done => {
+                done.expect("sent");
+                sent += CHUNK;
+            }
+        }
+    }
+    assert!(sent <= 3 << 20, "the bus took {sent} bytes for a hoarder");
+    let ask = Message::method_call(BUS_PATH, "GetId")
+        .and_then(|call| call.with_interface(BUS))
+        .and_then(|call| call.with_destination(BUS.word()))
+        .expect("a call");
+    third
+        .call(&ask, within)
+        .expect("another connection is served");
+    let mut held = vec![hoarder, sender, third];
+    let refused = loop {
+        match Connection::open(bus.address(), within) {
+            Ok(connection) if held.len() < 97 => held.push(connection),
+            Ok(_) => break None,
+            Err(Error::Refused { name, .. }) => break Some(name),
+            Err(error) => panic!("{}", atomos_error::said(&error)),
+        }
+    };
+    assert_eq!(refused.as_deref(), Some(LIMITS_EXCEEDED.word()));
+    assert_eq!(held.len(), 96);
 }

@@ -85,9 +85,10 @@ pub use activation::{Activation, AtBoot, STARTED_BECAUSE, Stage, With, is_reason
 pub use asking::{AGENT_AFTER_THE_KEYMAP, CONSOLE_AGENT, KEYMAP_LOADED, takes_what_is_typed};
 pub use drop_ins::{
     Amount, BOOT_CHECK, BootCheck, Bounded, Carried, Changed, Conditions, Daemon, DaemonUser,
-    Failed, PLACED, Prerequisite, Protection, UPHOLDS, boot_check, bound, carried, change,
-    condition, enable_for_people, enabled_for_people, for_root, for_root_at, harden, import_none,
-    importing_none, keeping, kept_on, made_a_boot_check, mask, masking, place, upheld, upholding,
+    Failed, OutOfMemory, PLACED, Prerequisite, Protection, UPHOLDS, WEIGHED, boot_check, bound,
+    carried, change, condition, enable_for_people, enabled_for_people, for_root, for_root_at,
+    harden, import_none, importing_none, keeping, kept_on, made_a_boot_check, mask, masking, place,
+    upheld, upholding,
 };
 pub use keyed::{IN_MEMORY, Keyed, asking_places, asking_written, kept_in_memory, on_its_dataset};
 pub(crate) use mounts::written_at_boot;

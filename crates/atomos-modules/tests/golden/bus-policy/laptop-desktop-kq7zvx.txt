@@ -311,6 +311,11 @@ the system bus:
 </policy>
 set aside: /usr/share/dbus-1/system.d/org.freedesktop.NetworkManager.conf, line 109: the limit max_replies_per_connection is set aside: a connection's budget is its bus's kind's (decision 0240)
 set aside: /usr/share/dbus-1/system.d/org.freedesktop.NetworkManager.conf, line 110: the limit max_match_rules_per_connection is set aside: a connection's budget is its bus's kind's (decision 0240)
+set aside: /etc/dbus-1/system.d/atomos-limits.conf, line 4: the limit max_outgoing_bytes is set aside: a connection's budget is its bus's kind's (decision 0240)
+set aside: /etc/dbus-1/system.d/atomos-limits.conf, line 5: the limit max_incoming_bytes is set aside: a connection's budget is its bus's kind's (decision 0240)
+set aside: /etc/dbus-1/system.d/atomos-limits.conf, line 6: the limit max_message_size is set aside: a connection's budget is its bus's kind's (decision 0240)
+set aside: /etc/dbus-1/system.d/atomos-limits.conf, line 7: the limit max_connections_per_user is set aside: a connection's budget is its bus's kind's (decision 0240)
+set aside: /etc/dbus-1/system.d/atomos-limits.conf, line 8: the limit max_completed_connections is set aside: a connection's budget is its bus's kind's (decision 0240)
 the session bus:
 <policy context="default">
   <allow own="*"/> <!-- the bus's defaults -->

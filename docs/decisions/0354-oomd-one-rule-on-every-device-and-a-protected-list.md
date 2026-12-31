@@ -4,7 +4,11 @@
 (Nick, 2026-12-23 08:52, D-20261223-0852, replacing the oomd clause of the
 owner's 08:28 rule, that oomd never ends a service; D-20261223-0828 itself
 stands); oomd itself off until it
-is measured on the laptop · **Paragraphs:** §12, §13 · roadmap M24.78 ·
+is measured on the laptop · **Amended 2026-12-30** (block oomprotected,
+roadmap M4.316; the coordinator's D-R8-1 (a) on speed-r8's finding: "0354
+says it already, sshd, the vault are never ended"): the protected list is
+laid for the kernel's own out-of-memory killer now, before oomd -- see
+"Amendment of 2026-12-30" · **Paragraphs:** §12, §13 · roadmap M24.78 ·
 **Builds on:** [0318](0318-one-build-for-every-image.md) (one build for
 every image), the owner's rule of 2026-12-23 08:28 (D-20261223-0828: no
 server or desktop distinction)
@@ -44,3 +48,42 @@ be known (D-20261223-0828), so the rule cannot depend on it.
   killer and each unit's limit bound memory meanwhile.
 - The protected list is configuration of the units' description (one
   description per program, D-20261223-0720), never a second list beside it.
+
+## Amendment of 2026-12-30: the kernel's killer keeps the list too
+
+speed-r8 took a pooled server's memory away with its hypervisor's
+balloon, and the kernel's out-of-memory killer -- which acts before oomd
+and without it, and weighs a process by its size and its `oom_score_adj`
+alone -- ended the vault's keyring and the SSH host key's agent: the
+keyring is never started again (Q-499), the agent cannot start without it
+(Q-128), and `ssh.service` refused every login for the rest of the boot.
+"Never ended" holds for the kernel as for oomd (the coordinator's D-R8-1
+(a)): the list of item 2, by purpose, is one table
+(`atomos_config::memory::protected`; the table with each unit's children
+in [the catalogue of exhaustion attacks](../boot/exhaustion-attacks.md#the-protected-list)),
+and each of its services' processes weighs -1000, which the kernel never
+picks -- or -999, the least it still takes, where the unit bounds its
+memory itself (`MemoryMax=`), so that its own bound still ends it (the
+coordinator's ruling of 2026-12-31 on the block's review) -- in the
+unit's description where atomos writes the unit, in a
+drop-in where a package ships it. It is no interim form: the weights stay
+once oomd lands, which adds `ManagedOOMPreference=omit` to the same list
+(item 5). sshd's unit itself stays at any process's weight: sshd takes
+its listener out of reach and hands each connection the weight it
+started with, so that a person's shell stays the killer's to take, and
+the unit runs on where one connection's process was ended
+(`OOMPolicy=continue`). The session's compositor is not weighed so yet:
+the coordinator's ruling of 2026-12-24 keeps it at 0, below a person's
+apps, and whether the kernel's weight follows this list there is asked
+(oomprotected's report). The system bus, out of reach too, keeps for
+others only what its limits let it (the coordinator's ruling of
+2026-12-31 on the block's review, item 2 (a)): atomos's
+`/etc/dbus-1/system.d/atomos-limits.conf` bounds a connection's queue,
+what is read from it and a message at 1 MiB each, an account's
+connections at 96 and all of them at 192, so that a connection holds at
+most 4 MiB of the bus and an account 384 MiB, each share ending with
+its process, which the killer may take (the figures and why in the
+table). Held by the claims `memory:protected/<unit>`,
+`memory:bus_bounded`, `ssh:connection_weighed`,
+`ssh:outlives_a_killed_connection` and the catalogue's
+`exhaustion:out_of_memory`.

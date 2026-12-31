@@ -9,6 +9,15 @@ is there because something else is, which is a dependency made in the shadow
 ([§6a](../../CONTRIBUTING.md)). This module installs Debian's own `dbus`, the
 reference daemon, on every image, as one step: one bus, one way.
 
+With it, the bus's limits (`/etc/dbus-1/system.d/atomos-limits.conf`): the
+bus stands on the [protected list](../boot/exhaustion-attacks.md#the-protected-list),
+out of the kernel's out-of-memory killer's reach, so what it keeps for others
+is bounded by its limits or by nothing. A connection's queue, what is read
+from it and a message are 1 MiB each, twice the most measured for any
+connection (measurement 0171); an account holds at most 96 connections and
+the bus 192, 1.6 and 2.2 times what a desktop's system bus held. A
+connection so holds at most 4 MiB of the bus, an account 384 MiB.
+
 ## Parameters
 
 None, and there will not be one
@@ -38,7 +47,8 @@ whom say is its policy files', which the packages that use it bring.
 | `bus:running` | L3 | its manager says `dbus.service` `active` ([`unit-active`](../boot/testd.md#the-file-it-reads)) | The daemon runs. Not broken: stopped, every service on the machine would lose the bus with it |
 | `bus:answers` | L3 | `busctl --system call org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus GetId`, within three seconds, answers a string | The bus answers on the running machine, asked over the bus as every service on it asks. Broken by holding the daemon still for a moment — every caller waits it out — and letting it go |
 
-Both are made about every image, from no field ("from bus (default)").
+Both are made about every image, from no field ("from bus (default)"); so
+is [`memory:bus_bounded`](memory.md#tests), which holds the limits.
 
 ## Pitfalls
 

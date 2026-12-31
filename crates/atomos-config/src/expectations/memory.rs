@@ -7,9 +7,10 @@
 //! transparent huge pages only where its program asked for them (decision
 //! 0443), asked of the running kernel.
 
-use super::{Breaker, Check, Expectation, Level, Origin, Stopped, Why};
+use super::reading::TESTD;
+use super::{Breaker, Check, Expectation, Level, Origin, Section, Stopped, Why, dropped_in};
 use crate::machine::Subsystem;
-use crate::memory::Shares;
+use crate::memory::{BUS_CONNECTIONS, BUS_QUEUE, BUS_UNIT, Protected, Shares, protected};
 use crate::schema::Config;
 use crate::seat::SeatSession;
 
@@ -153,6 +154,15 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         seat.into_iter()
             .flat_map(|seat| accounts(config, seat, shares)),
     );
+    out.extend(protected(config).iter().map(protected_claim));
+    out.push(bus_bounded());
+    if let Some(pool) = config.pools.first().filter(|_| {
+        protected(config)
+            .iter()
+            .any(|row| row.unit == crate::schema::storage::ZED)
+    }) {
+        out.push(zedlet_weighed(&pool.name.value));
+    }
     out
 }
 
@@ -186,6 +196,167 @@ fn huge_pages_asked() -> Expectation {
         check: Check::FileContains {
             path: HUGE_PAGES_SETTING.to_owned(),
             needle: HUGE_PAGES_IN_FORCE.to_owned(),
+        },
+    }
+}
+
+/// Where the zedlet of [`zedlet_weighed`] is laid: in zed's own directory,
+/// run for every event (`all-`).
+const ZEDLET: &str = "/etc/zfs/zed.d/all-atomos-weighed.sh";
+
+/// What the zedlet writes: its own weight, in zed's runtime directory,
+/// the one place its hardening lets it and its scripts write.
+const ZEDLET_SAID: &str = "/run/zfs-zed/atomos-zedlet-weighs";
+
+/// The claim that a script zed runs for a pool's event -- its child, out of
+/// the killer's reach with it, as the protected list's table says -- weighs
+/// -1000 as the kernel reads it (decision 0354; oomprotected's review, item
+/// 6): a zedlet of the claim's own, laid for every event and zed's main
+/// process told to read its zedlets again (`SIGHUP`), writes its own `oom_score_adj` as zed
+/// runs it for the event a scrub of `pool` makes, and is taken away again.
+/// Broken by zed's main process weighed as any process, which its next
+/// child inherits.
+fn zedlet_weighed(pool: &str) -> Expectation {
+    let zed = crate::schema::storage::ZED;
+    let main = format!("$(systemctl show -P MainPID {zed})");
+    Expectation {
+        breaker: Breaker::Commands {
+            breaks: format!("echo 0 > /proc/{main}/oom_score_adj"),
+            mends: format!("echo -1000 > /proc/{main}/oom_score_adj"),
+        },
+        id: format!("memory:protected_child/{zed}"),
+        level: Level::Three,
+        origin: Origin::defaulted("memory"),
+        check: Check::CommandSucceeds {
+            argv: shell(&format!(
+                "rm -f {ZEDLET_SAID}; main=$(systemctl show -P MainPID {zed}) && [ \"$main\" \
+                 -gt 0 ] && printf '#!/bin/sh\\ncat /proc/$$/oom_score_adj > {ZEDLET_SAID}\\n' > \
+                 {ZEDLET} && chmod 0755 {ZEDLET} && kill -HUP \"$main\" || {{ echo \"{zed} has no \
+                 main process to lay a zedlet for\"; exit 1; }}; i=0; while [ ! -s {ZEDLET_SAID} \
+                 ] && [ \"$i\" -lt 5 ]; do timeout 20 zpool scrub -w '{pool}' >/dev/null 2>&1; \
+                 i=$((i + 1)); [ -s {ZEDLET_SAID} ] || sleep 1; done; rm -f {ZEDLET}; kill -HUP \
+                 \"$main\" 2>/dev/null; weighs=$(cat {ZEDLET_SAID} 2>/dev/null); [ \"$weighs\" = -1000 ] || {{ echo \
+                 \"a zedlet zed ran for an event of {pool} weighed '$weighs', not -1000\"; exit 1; \
+                 }}; echo \"a zedlet zed ran for an event of {pool} weighed -1000\""
+            )),
+        },
+    }
+}
+
+/// The bus's limits, which atomos's file in its `system.d` sets.
+const BUS_LIMITS: &str = "/etc/dbus-1/system.d/atomos-limits.conf";
+
+/// What the sender sends the hoarder: eight queues' worth.
+const HOARDED: u32 = 8 * BUS_QUEUE;
+
+/// The claim that the bus, out of the killer's reach, keeps an account that
+/// reads nothing no more than its limits let it, and serves the others
+/// meanwhile (decision 0354, amended 2026-12-30): `nobody`, an account
+/// every machine has, sent eight queues' worth it never reads, is kept at
+/// most two -- its queue's limit, the socket's buffer and the one message
+/// a queue takes beyond it --, another connection of its is answered
+/// meanwhile (`atomos-testd bus-hoard`), and the bus admits no more of its
+/// connections than an account's limit. Broken by the limits set aside and
+/// the bus told to read its configuration again: it then keeps all of it,
+/// and admits one more.
+fn bus_bounded() -> Expectation {
+    let kept = 2 * BUS_QUEUE;
+    Expectation {
+        breaker: Breaker::Commands {
+            breaks: format!(
+                "mv {BUS_LIMITS} /run/atomos-limits.conf && systemctl reload {BUS_UNIT}"
+            ),
+            mends: format!(
+                "mv /run/atomos-limits.conf {BUS_LIMITS} && systemctl reload {BUS_UNIT}"
+            ),
+        },
+        id: "memory:bus_bounded".to_owned(),
+        level: Level::Three,
+        origin: Origin::defaulted("memory"),
+        check: Check::CommandSucceeds {
+            argv: shell(&format!(
+                "said=$(setpriv --reuid=65534 --regid=65534 --clear-groups {TESTD} bus-hoard \
+                 unix:path=/run/dbus/system_bus_socket {HOARDED} {BUS_CONNECTIONS}) || exit 1; \
+                 echo \"$said\"; received=$(echo \"$said\" | sed -n 's/^received \\([0-9]*\\) \
+                 of {HOARDED}$/\\1/p'); admitted=$(echo \"$said\" | sed -n 's/^admitted \
+                 \\([0-9]*\\) of {BUS_CONNECTIONS}$/\\1/p'); [ -n \"$received\" ] && [ \
+                 \"$received\" -gt 0 ] && [ \"$received\" -le {kept} ] || {{ echo \"the bus kept \
+                 $received bytes of {HOARDED} for a connection that read none: more than {kept}\"; \
+                 exit 1; }}; [ -n \"$admitted\" ] && [ \"$admitted\" -le {BUS_CONNECTIONS} ] || {{ \
+                 echo \"the bus admitted $admitted connections of one account: more than \
+                 {BUS_CONNECTIONS}\"; exit 1; }}"
+            )),
+        },
+    }
+}
+
+/// What the bus's claim asks besides ([`protected_claim`]): that it starts
+/// no program of its own, which would be out of the killer's reach with it
+/// -- every service of the system bus's names the unit of systemd's it is
+/// started as (`SystemdService=`), and PID 1 starts that at the unit's own
+/// weight, never the bus's launcher at the bus's; but systemd's own name,
+/// which PID 1 holds itself and whose file runs `/bin/false`, ending at
+/// once, where the bus is asked to start it.
+const STARTS_NONE: &str = "; for file in /usr/share/dbus-1/system-services/*.service \
+                           /usr/lib/dbus-1/system-services/*.service \
+                           /usr/local/share/dbus-1/system-services/*.service; do [ -e \
+                           \"$file\" ] || continue; grep -q '^SystemdService=' \"$file\" || grep \
+                           -qx 'Exec=/bin/false' \"$file\" || { echo \"$file names no unit of \
+                           systemd's: the bus would start its program itself, out of the \
+                           killer's reach\"; exit 1; }; done";
+
+/// The claim that `protected`'s processes are out of the kernel's
+/// out-of-memory killer's reach (decision 0354): its unit says the weight
+/// the protected list gives it, and every process of its group -- its main
+/// process, which must run, and each child it started -- weighs it, as the
+/// kernel reads it (`oom_score_adj` of proc(5)). A template's, whose
+/// instances run only while they work -- the update's writer, a push at a
+/// time --, is asked of the unit systemd makes of it, its weight alone.
+/// Broken by its main process weighed as any process -- the kernel's own
+/// weight changed as root may change it, and given back -- or, for a
+/// template, by its weight said as any unit's in a drop-in.
+fn protected_claim(protected: &Protected) -> Expectation {
+    let unit = &protected.unit;
+    let weight = protected.weight();
+    let said = |asked: &str| {
+        format!(
+            "said=$(systemctl show -P OOMScoreAdjust {asked}) && [ \"$said\" = {weight} ] || {{ \
+             echo \"{asked} says OOMScoreAdjust=$said, not {weight}\"; exit 1; }}; "
+        )
+    };
+    let (breaker, script) = if protected.template() {
+        (
+            dropped_in(unit, Section::Service, "OOMScoreAdjust=0\n"),
+            said(&unit.replacen("@.service", "@claim.service", 1)),
+        )
+    } else {
+        let main = format!("$(systemctl show -P MainPID {unit})");
+        (
+            Breaker::Commands {
+                breaks: format!("echo 0 > /proc/{main}/oom_score_adj"),
+                mends: format!("echo {weight} > /proc/{main}/oom_score_adj"),
+            },
+            format!(
+                "{}main=$(systemctl show -P MainPID {unit}) && [ \"$main\" -gt 0 ] || {{ echo \
+                 \"{unit} has no main process\"; exit 1; }}; group=$(systemctl show -P \
+                 ControlGroup {unit}); n=0; for pid in $(cat \"/sys/fs/cgroup$group/cgroup.procs\"); \
+                 do weighs=$(cat \"/proc/$pid/oom_score_adj\" 2>/dev/null) || continue; [ \
+                 \"$weighs\" = {weight} ] || {{ echo \"process $pid ($(cat /proc/$pid/comm \
+                 2>/dev/null)) of {unit} weighs $weighs, not {weight}\"; exit 1; }}; n=$((n + 1)); \
+                 done; echo \"{unit}: its $n processes weigh {weight}, its main process $main \
+                 among them\"{}",
+                said(unit),
+                if unit == BUS_UNIT { STARTS_NONE } else { "" },
+            ),
+        )
+    };
+    Expectation {
+        breaker,
+        id: format!("memory:protected/{unit}"),
+        level: Level::Three,
+        origin: Origin::defaulted("memory"),
+        check: Check::CommandSucceeds {
+            argv: shell(&script),
         },
     }
 }

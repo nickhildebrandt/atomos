@@ -180,12 +180,12 @@ pub struct Survivor {
 pub const fn survivors(subsystem: Subsystem) -> [Survivor; 5] {
     [
         Survivor {
-            unit: "systemd-logind.service",
+            unit: LOGIND_UNIT,
             mebibytes: 4,
             what: "The logins' daemon",
         },
         Survivor {
-            unit: "systemd-journald.service",
+            unit: JOURNALD_UNIT,
             mebibytes: 16,
             what: "The journal",
         },
@@ -225,6 +225,239 @@ pub const fn survivors(subsystem: Subsystem) -> [Survivor; 5] {
             what: "The clock's steerer",
         },
     ]
+}
+
+/// systemd's daemon of the logins.
+pub const LOGIND_UNIT: &str = "systemd-logind.service";
+
+/// systemd's journal.
+pub const JOURNALD_UNIT: &str = "systemd-journald.service";
+
+/// The system bus, as Debian ships it.
+pub const BUS_UNIT: &str = "dbus.service";
+
+/// What the system bus keeps for one connection, queued to it and read
+/// from it, each: 1 MiB, twice the most measured for any connection --
+/// 530 141 bytes, the shell's on a desktop's session bus (measurement
+/// 0171) -- and the largest message it takes. The bus stands out of the
+/// killer's reach, so what it keeps for others is bounded by its limits
+/// or by nothing (decision 0354, amended 2026-12-30; `bus::LIMITS` in
+/// atomos-modules writes them).
+pub const BUS_QUEUE: u32 = 1 << 20;
+
+/// The connections of one account the system bus admits: 96, 1.6 times
+/// the most one account held on a desktop's system bus, 61, the person at
+/// its seat (measurement 0171's addendum of 2026-12-26).
+pub const BUS_CONNECTIONS: u32 = 96;
+
+/// All the connections the system bus admits: 192, 2.2 times the 86 that
+/// desktop's system bus held.
+pub const BUS_ALL_CONNECTIONS: u32 = 192;
+
+/// Where a protected service's weight is said.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Described {
+    /// In the unit atomos writes from the program's description
+    /// (`ProgramManifest::oom_score_adjust`), by the module that brings the
+    /// unit in.
+    ByAtomos,
+    /// In a drop-in of the memory module's over the unit a package ships,
+    /// read after every other drop-in of the unit's.
+    ByItsPackage,
+}
+
+/// A service the kernel's out-of-memory killer never ends (decision 0354,
+/// item 2; speed-r8's D-R8-1 (a)): one without which the machine, or the
+/// way into it, is lost. Each of its processes weighs
+/// [`OUT_OF_REACH`](atomos_program_manifest::OUT_OF_REACH), which the kernel
+/// never picks -- or, where its unit bounds its memory itself,
+/// [`WITHIN_ITS_BOUND`] ([`Protected::weight`]) -- and every child it starts
+/// inherits it -- each a part of the same purpose (`docs/boot/exhaustion-attacks.md`, "The protected list").
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Protected {
+    /// Its unit: `atomos-keyring.service`; a template's for each of its
+    /// instances, `atomos-update-push-a@.service`.
+    pub unit: String,
+    /// What it is for, as a sentence starts: "The vault".
+    pub what: &'static str,
+    /// Where its weight is said.
+    pub described: Described,
+    /// Whether its unit bounds its memory itself (`MemoryMax=`): its weight
+    /// is then [`WITHIN_ITS_BOUND`], so that its own bound still ends it, and
+    /// its unit starts it again, where it outgrows the bound.
+    pub bounded: bool,
+}
+
+impl Protected {
+    /// The weight the kernel's killer weighs its processes by: out of its
+    /// reach ([`OUT_OF_REACH`]) where no bound of the unit's own is set;
+    /// [`WITHIN_ITS_BOUND`] where one is, since a group at its bound whose
+    /// every process is out of reach leaves the killer nothing to end, and
+    /// the process that asks for memory there retries its fault without end
+    /// (the coordinator's ruling of 2026-12-31 on oomprotected's review, 1).
+    ///
+    /// [`OUT_OF_REACH`]: atomos_program_manifest::OUT_OF_REACH
+    #[must_use]
+    pub fn weight(&self) -> i16 {
+        if self.bounded {
+            WITHIN_ITS_BOUND
+        } else {
+            atomos_program_manifest::OUT_OF_REACH
+        }
+    }
+
+    /// Whether its unit is a template's, whose instances run and the
+    /// template never does.
+    #[must_use]
+    pub fn template(&self) -> bool {
+        self.unit.ends_with("@.service")
+    }
+}
+
+/// The weight of a service of the protected list whose unit bounds its
+/// memory itself: the least the kernel's killer still takes, one above
+/// [`OUT_OF_REACH`](atomos_program_manifest::OUT_OF_REACH). Its own bound's
+/// killer then has it to end, and the machine's killer takes it only once
+/// everything else at an ordinary weight is gone.
+pub const WITHIN_ITS_BOUND: i16 = atomos_program_manifest::OUT_OF_REACH + 1;
+
+/// A row of the protected list, and whether a machine configured so runs
+/// its unit.
+type Row = (Protected, fn(&Config) -> bool);
+
+/// The protected list whole, by purpose -- the vault, sshd's host key,
+/// logind, the journal, the bus, the network, storage and the update -- each
+/// row with the configurations that run its unit.
+fn rows() -> Vec<Row> {
+    let row = |unit: &str,
+               what: &'static str,
+               described: Described,
+               bounded: bool,
+               runs: fn(&Config) -> bool| {
+        (
+            Protected {
+                unit: unit.to_owned(),
+                what,
+                described,
+                bounded,
+            },
+            runs,
+        )
+    };
+    let mut rows: Vec<Row> = vec![
+        row(
+            crate::schema::vault::KEYRING_UNIT,
+            "The vault",
+            Described::ByAtomos,
+            false,
+            |config| config.vault_opened_at_boot().is_some(),
+        ),
+        row(
+            &format!("{}.service", crate::expectations::SSH_HOST_KEY_AGENT),
+            "sshd's host key, which every login is answered with",
+            // The ssh module bounds the agent at 64 MiB (`MemoryMax=`).
+            Described::ByAtomos,
+            true,
+            |config| config.ssh.is_some(),
+        ),
+        row(
+            LOGIND_UNIT,
+            "The logins' daemon",
+            Described::ByItsPackage,
+            false,
+            |_| true,
+        ),
+        row(
+            JOURNALD_UNIT,
+            "The journal",
+            Described::ByItsPackage,
+            false,
+            |_| true,
+        ),
+        row(
+            BUS_UNIT,
+            "The system bus",
+            Described::ByItsPackage,
+            false,
+            |_| true,
+        ),
+        // The network: the service that owns its links (decision 0338), the
+        // one `survivors` keeps -- NetworkManager's package unit, or the
+        // atomos Network Manager's, which atomos writes.
+        row(
+            crate::schema::networks::BACKEND_UNIT,
+            "The network",
+            Described::ByItsPackage,
+            false,
+            |config| {
+                !config.networks.is_empty() && Subsystem::of(config) == Subsystem::NetworkManager
+            },
+        ),
+        row(
+            NETWORK_MANAGER_UNIT,
+            "The network",
+            Described::ByAtomos,
+            false,
+            |config| {
+                !config.networks.is_empty()
+                    && Subsystem::of(config) == Subsystem::AtomosNetworkManager
+            },
+        ),
+        row(
+            crate::schema::storage::ZED,
+            "Storage's response to what its pools go through",
+            Described::ByItsPackage,
+            false,
+            // As the storage module starts it: a pool, and its file cache's share.
+            |config| {
+                config
+                    .pools
+                    .first()
+                    .zip(config.file_cache_percent())
+                    .is_some()
+            },
+        ),
+    ];
+    rows.extend(crate::schema::update::SLOTS.map(|slot| {
+        row(
+            &crate::schema::update::writer(slot),
+            "The update, written into its slot",
+            Described::ByAtomos,
+            false,
+            Config::receives_pushes,
+        )
+    }));
+    rows
+}
+
+/// What the protected list holds on a machine configured as `config`: the
+/// services of the list's rows it runs, in the list's order -- what its
+/// modules weigh and its claims read back.
+#[must_use]
+pub fn protected(config: &Config) -> Vec<Protected> {
+    rows()
+        .into_iter()
+        .filter(|(_, runs)| runs(config))
+        .map(|(protected, _)| protected)
+        .collect()
+}
+
+/// The row of the protected list that names `unit`, on any machine.
+#[must_use]
+pub fn listed(unit: &str) -> Option<Protected> {
+    rows()
+        .into_iter()
+        .map(|(protected, _)| protected)
+        .find(|protected| protected.unit == unit)
+}
+
+/// The weight the kernel's killer weighs `unit`'s processes by, where the
+/// protected list names it on any machine ([`Protected::weight`]) -- what
+/// the module that writes the unit from its program's description says in
+/// it.
+#[must_use]
+pub fn weight_of(unit: &str) -> Option<i16> {
+    listed(unit).map(|protected| protected.weight())
 }
 
 /// Each share by its name, as a build's step carries them: `directory 10%,

@@ -64,6 +64,7 @@ mod arc;
 mod asked;
 mod attacks;
 mod breaking;
+mod bus_hoard;
 mod claim;
 mod confinement;
 mod coverage;
@@ -109,6 +110,7 @@ mod routes;
 mod scanners;
 mod service_manager;
 mod settling;
+mod shortfall;
 mod signer;
 mod sockets;
 mod ssh;
@@ -651,6 +653,15 @@ fn subcommand(arguments: &[String]) -> Option<ExitCode> {
         // the attack of `exhaustion:memory_bomb` and `memory_files`
         // (decision 0152).
         Some("fill-memory") => fill::fill_memory(rest),
+        // The machine's memory taken by root's own hog until the kernel's
+        // killer has ended everything it may: the attack of
+        // `exhaustion:out_of_memory` (decision 0354).
+        Some("take-memory") => shortfall::take_memory(rest),
+        // An account that reads nothing of what the system bus sends it,
+        // and the connections the bus admits of it: what the bus keeps of
+        // one account, out of the kernel's killer's reach
+        // (`memory:bus_bounded`, decision 0354).
+        Some("bus-hoard") => bus_hoard::bus_hoard(rest),
         // A program the daemon starts, at the weight it is given before it
         // becomes the program: what the daemon starts through itself
         // (`answer::weighing`).
@@ -1978,6 +1989,7 @@ mod tests {
             "serve-scanners",
             "ask-scanner",
             "weighed",
+            "bus-hoard",
             "grant-device",
         ] {
             assert_eq!(

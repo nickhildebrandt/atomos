@@ -79,6 +79,14 @@ pub use walls::{
     Network, SystemCalls,
 };
 
+/// The weight that takes a process out of the kernel's out-of-memory
+/// killer's reach ([`ProgramManifest::oom_score_adjust`]): -1000,
+/// `OOM_SCORE_ADJ_MIN` of proc(5), which the kernel never picks, and which
+/// every child a process starts inherits with it. A console's holder
+/// (decision 0293) and every service the protected list names (decision
+/// 0354, `atomos_config::memory::protected`) carry it.
+pub const OUT_OF_REACH: i16 = -1000;
+
 /// Whether a program starts helpers that confine themselves (decision
 /// 0139): each lays a Landlock domain and a seccomp filter of its own
 /// before its work, which takes the system calls that make them.

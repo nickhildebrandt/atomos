@@ -1896,3 +1896,126 @@ fn the_client_is_claimed_where_the_image_carries_it_alone() {
         );
     }
 }
+
+/// What the claim `id` of [`COHERENT`] decides where sshd's unit says
+/// `said` and runs `processes` -- the listener first --, and the loopback
+/// answers as `answers` says: a version line, or no connection taken.
+fn weighed(
+    id: &str,
+    said: &[(&str, &str)],
+    processes: &[(u32, i16)],
+    answers: Option<&str>,
+) -> (bool, String) {
+    let asked = claims_on(HOME, COHERENT);
+    let laid: Vec<(&str, &str)> = answers
+        .map(|version| ("/dev/tcp/127.0.0.1/22", version))
+        .into_iter()
+        .collect();
+    super::common::weighed::decided(
+        &claim(&asked, id).check,
+        &[super::common::weighed::Unit {
+            name: "ssh.service",
+            said,
+            processes,
+        }],
+        &laid,
+    )
+}
+
+/// A case of sshd's processes: each by its number and weight, what the
+/// loopback answers, and why the claim fails.
+type Weighing<'a> = (&'a [(u32, i16)], Option<&'a str>, &'a str);
+
+/// Verifies: speed-r8's D-R8-1 (a); decision 0354. Technique: decision
+/// table over what the listener and a connection's process weigh. Oracle:
+/// sshd's listener out of the killer's reach, as sshd sets it, and the
+/// connection -- what a person's shell inherits -- at any process's
+/// weight, 0.
+#[test]
+fn a_connection_to_sshd_is_weighed_as_any_process_beside_its_listener_out_of_reach() {
+    let version = Some("SSH-2.0-OpenSSH_9.9\r\n");
+    let (held, said) = weighed(
+        "ssh:connection_weighed",
+        &[],
+        &[(500, -1000), (501, 0), (502, 0)],
+        version,
+    );
+    assert!(held, "{said}");
+    assert!(
+        said.contains("listener weighs -1000, the connection's 2 processes 0"),
+        "{said}"
+    );
+    // Its breaker: the unit weighed out of reach, which sshd hands on.
+    let (held, said) = weighed(
+        "ssh:connection_weighed",
+        &[],
+        &[(500, -1000), (501, -1000)],
+        version,
+    );
+    assert!(
+        !held && said.contains("process 501 (stand-in) weighs -1000, not 0"),
+        "{said}"
+    );
+    // The listener within reach; no connection taken; none started; no
+    // version said; no sshd.
+    let cases: [Weighing<'_>; 5] = [
+        (&[(500, 0), (501, 0)], version, "sshd's listener weighs 0"),
+        (&[(500, -1000), (501, 0)], None, "took no connection"),
+        (&[(500, -1000)], version, "started no process"),
+        (&[(500, -1000), (501, 0)], Some(""), "said no version"),
+        (&[], version, "sshd is not running"),
+    ];
+    for (processes, answers, why) in cases {
+        let (held, said) = weighed("ssh:connection_weighed", &[], processes, answers);
+        assert!(!held && said.contains(why), "{why}: {said}");
+    }
+    let asked = claims_on(HOME, COHERENT);
+    let connection = claim(&asked, "ssh:connection_weighed");
+    assert_eq!(connection.level, Level::Three);
+    assert!(
+        format!("{:?}", connection.breaker).contains("OOMScoreAdjust=-1000"),
+        "{:?}",
+        connection.breaker
+    );
+}
+
+/// Verifies: decision 0354 (sshd outlives a killed connection).
+/// Technique: decision table over the policy and the weight the unit says.
+/// Oracle: `OOMPolicy=continue` and `OOMScoreAdjust=0`.
+#[test]
+fn sshd_runs_on_where_the_killer_ended_a_connection_s_process() {
+    let outlives = |policy: &str, weight: &str| {
+        weighed(
+            "ssh:outlives_a_killed_connection",
+            &[("OOMPolicy", policy), ("OOMScoreAdjust", weight)],
+            &[(500, -1000)],
+            None,
+        )
+    };
+    assert!(outlives("continue", "0").0);
+    let (held, said) = outlives("stop", "0");
+    assert!(
+        !held && said.contains("says OOMPolicy=stop, not continue"),
+        "{said}"
+    );
+    let (held, said) = outlives("continue", "-1000");
+    assert!(
+        !held && said.contains("says OOMScoreAdjust=-1000, not 0"),
+        "{said}"
+    );
+    let asked = claims_on(HOME, COHERENT);
+    assert!(
+        format!(
+            "{:?}",
+            claim(&asked, "ssh:outlives_a_killed_connection").breaker
+        )
+        .contains("OOMPolicy=stop"),
+    );
+    // No SSH, no claim of its weights.
+    assert!(
+        !super::common::claims::claims("")
+            .iter()
+            .any(|claim| claim.id.starts_with("ssh:connection_weighed")
+                || claim.id.starts_with("ssh:outlives_a_killed_connection"))
+    );
+}

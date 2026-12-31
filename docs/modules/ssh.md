@@ -223,6 +223,22 @@ leave behind:
   Debian's unit 9.4 and the confined one 1.6.
 - **No account by accident.** `AllowUsers` names each granted account; an
   account with keys and no grant cannot be written in the first place.
+- **A shortage of memory keeps the way in.** The kernel's out-of-memory
+  killer never ends the host key's agent, which is on the protected list
+  (`oom_score_adj` -1000, [decision 0354](../decisions/0354-oomd-one-rule-on-every-device-and-a-protected-list.md)
+  as amended 2026-12-30, [the protected list](../boot/exhaustion-attacks.md#the-protected-list)):
+  an agent ended once its keyring has ended could not start again, and
+  `ssh.service`, which requires it, refused every login (speed-r8).
+  `ssh.service` itself stays at any process's weight, 0, said in
+  `95-atomos-out-of-memory.conf` whatever its layer would weigh it at:
+  `sshd` takes its listener out of the killer's reach itself and hands each
+  connection the weight it started with, so that a person's shell, and all
+  it runs, is the killer's to take -- at -1000 a person could drive the
+  machine into having nothing left to kill, the kernel's panic. The same
+  drop-in keeps the server running where the killer ended one
+  connection's process (`OOMPolicy=continue`), where systemd's own `stop`
+  ended the listener with it. Claimed by `ssh:connection_weighed` and
+  `ssh:outlives_a_killed_connection`.
 
 What it does not do, deliberately: SFTP stays on (above), and the port is not
 configurable. `ssh.service` and `sshd-keygen.service` are Debian's units and

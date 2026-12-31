@@ -50,7 +50,7 @@
 use std::fmt::Write as _;
 
 use atomos_config::machine::{NETWORK_MANAGER_UNIT, Subsystem};
-use atomos_config::memory::{Shares, survivors};
+use atomos_config::memory::{self, Described, Shares, survivors};
 use atomos_config::schema::Config;
 use atomos_config::seat::SeatSession;
 use atomos_modulekit::build::Build;
@@ -517,7 +517,8 @@ impl Legacy for Memory {
             ),
             [PACKAGE, SESSIONS],
         )
-        .with(SHARES, Shares::of(config).to_string());
+        .with(SHARES, Shares::of(config).to_string())
+        .with(PROTECTED, packaged(config).join(" "));
         let step = match Subsystem::of(config) {
             Subsystem::NetworkManager => step,
             Subsystem::AtomosNetworkManager => step.with(NETWORK, NETWORK_MANAGER_UNIT),
@@ -552,6 +553,83 @@ impl Legacy for Memory {
                 });
             }
         };
-        compressed(build, shares, subsystem)
+        let protected = step
+            .inputs
+            .get(PROTECTED)
+            .ok_or_else(|| Error::Unsupported {
+                module: ID,
+                problem: "a step that names no services a package ships of the protected \
+                          list, which the planner does not produce"
+                    .to_owned(),
+            })?;
+        compressed(build, shares, subsystem)?;
+        protect(build, protected.split_whitespace())
     }
+}
+
+/// The step's input that names the services of the protected list a
+/// package ships, which a machine configured so runs ([`packaged`]).
+const PROTECTED: &str = "protected";
+
+/// The units of the protected list a machine configured as `config` runs
+/// whose package ships them ([`Described::ByItsPackage`]): the memory
+/// module lays their weight, as no module writes their units.
+fn packaged(config: &Config) -> Vec<String> {
+    memory::protected(config)
+        .into_iter()
+        .filter(|protected| protected.described == Described::ByItsPackage)
+        .map(|protected| protected.unit)
+        .collect()
+}
+
+/// Each of `units`, of the protected list, out of the kernel's
+/// out-of-memory killer's reach (decision 0354), in a drop-in read after
+/// every other of the unit's ([`systemd::WEIGHED`]): a unit the list does
+/// not name is refused, as nothing else is weighed so.
+fn protect<'a>(build: &mut Build<'_>, units: impl Iterator<Item = &'a str>) -> Result<(), Error> {
+    for unit in units {
+        let (Some(listed), Some(weight)) = (memory::listed(unit), memory::weight_of(unit)) else {
+            return Err(Error::Unsupported {
+                module: ID,
+                problem: format!(
+                    "{unit} is weighed out of the out-of-memory killer's reach, and the \
+                     protected list does not name it (decision 0354)"
+                ),
+            });
+        };
+        // What it is for on a line of its own, the reason wrapped below it,
+        // as every drop-in's comment is: none past 72 columns.
+        let because = [
+            format!("{}:", listed.what),
+            "on the protected list (decision 0354), the kernel's out-of-memory".to_owned(),
+            "killer never ends its processes, nor a child they start.".to_owned(),
+        ];
+        systemd::change(
+            build.image,
+            &systemd::Changed {
+                unit,
+                name: systemd::WEIGHED,
+                slice: None,
+                because: &lines(&because),
+                description: None,
+                requires: &[],
+                after: &[],
+                bound_to: &[],
+                wants: &[],
+                part_of: &[],
+                start_before: &[],
+                start: &[],
+                then: &[],
+                credentials: &[],
+                environment: &[],
+                groups: &[],
+                reloaded: &[],
+                out_of_memory: Some(systemd::OutOfMemory {
+                    weight,
+                    outlives_a_killed_process: false,
+                }),
+            },
+        )?;
+    }
+    Ok(())
 }

@@ -1,0 +1,10 @@
+== /etc/dbus-1/system.d/atomos-limits.conf  file, 0644, 0:0
+<?xml version="1.0"?>
+<!-- Written by atomos: what the bus keeps, bounded (decision 0354). -->
+<busconfig>
+  <limit name="max_outgoing_bytes">1048576</limit>
+  <limit name="max_incoming_bytes">1048576</limit>
+  <limit name="max_message_size">1048576</limit>
+  <limit name="max_connections_per_user">96</limit>
+  <limit name="max_completed_connections">192</limit>
+</busconfig>

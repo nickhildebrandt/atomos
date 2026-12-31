@@ -17,7 +17,7 @@ use super::connections::Windows;
 use super::record::Listening;
 use super::report::BrokenClaim;
 use super::running::WIRES;
-use super::{Carried, OPERATOR_TESTS, Told, qemu, report};
+use super::{Carried, FLOODS, OPERATOR_TESTS, Told, qemu, report};
 
 /// The step that asks the operator's tests.
 const ASKING_THE_OPERATOR_S: &str = "Ask the prober the operator's tests it asks, once each";
@@ -32,6 +32,91 @@ pub(super) fn operators_step(
     prober
         .filter(|_| report::tests_in(&carried.claims))
         .map(|_| route.add_timed(ASKING_THE_OPERATOR_S, OPERATOR_TESTS))
+}
+
+/// The step that logs in from the network again once the image's attacks
+/// are made.
+const LOGGING_IN_AFTER_THE_ATTACKS: &str =
+    "Log in again from the network by the prober, the machine's attacks made";
+
+/// The prober's logins (`ssh:logs_in/<account>`), by the start of their ids.
+const LOGS_IN: &str = "ssh:logs_in/";
+
+/// The step that asks the prober its logins again after the image's attack
+/// round (decision 0152) -- `exhaustion:out_of_memory` among it, which runs
+/// the machine out of memory whole -- so that a login is the attacks'
+/// oracle, not a listener that answers (decision 0354; oomprotected's
+/// review, item 5 (b)): where a prober runs and the image carries both an
+/// attack and a login.
+pub(super) fn logins_step(
+    route: &atomos_output::Route,
+    carried: &Carried,
+    prober: Option<&qemu::Machine<'_>>,
+) -> Option<usize> {
+    prober
+        .filter(|_| {
+            !report::attacks(&carried.claims).is_empty()
+                && carried.claims.lines().any(|line| line.starts_with(LOGS_IN))
+        })
+        .map(|_| route.add_timed(LOGGING_IN_AFTER_THE_ATTACKS, OPERATOR_TESTS))
+}
+
+/// What the prober said, `prober_said`, and after it what it answered
+/// when `step` asked it its logins again ([`asked_again`]), where the step
+/// is planned and the prober runs.
+pub(super) fn logins_again(
+    route: &atomos_output::Route,
+    (step, prober): (Option<usize>, Option<&mut qemu::Running>),
+    output: &Output,
+    prober_said: String,
+) -> Result<String, Error> {
+    match (step, prober) {
+        (Some(step), Some(prober)) => {
+            let again = route.run(step, || asked_again(output, prober, &prober_said))?;
+            Ok(prober_said + &again)
+        }
+        _ => Ok(prober_said),
+    }
+}
+
+/// The prober's logins it answered at the first boot, asked again on its
+/// line once each, now that the image's attack round is over: the lines it
+/// answered them with, told as they come and neither counted, heard nor
+/// drawn again -- the first answers were.
+fn asked_again(
+    output: &Output,
+    prober: &mut qemu::Running,
+    prober_said: &str,
+) -> Result<String, Error> {
+    let mut logins: Vec<String> = Vec::new();
+    for answered in prober_said
+        .lines()
+        .filter_map(|line| report::answered(line, Speaker::Prober))
+    {
+        if answered.id.starts_with(LOGS_IN) && !logins.contains(&answered.id) {
+            logins.push(answered.id);
+        }
+    }
+    asked(output, prober, logins, Asking::again())
+}
+
+/// The steps of a first boot that ask the prober after the image's answers,
+/// planned in their order: the operator's tests ([`operators_step`]), its
+/// logins again ([`logins_step`]), and the connection table counted around
+/// each of `floods`, where the image carries any.
+pub(super) fn asking_steps(
+    route: &atomos_output::Route,
+    carried: &Carried,
+    prober: Option<&qemu::Machine<'_>>,
+    floods: &[String],
+) -> (Option<usize>, Option<usize>, Option<usize>) {
+    (
+        operators_step(route, carried, prober),
+        logins_step(route, carried, prober),
+        prober
+            .filter(|_| !floods.is_empty())
+            .map(|_| route.add_timed("Count its connection table around each flood", FLOODS)),
+    )
 }
 
 /// A telling of what the prober answers.
@@ -99,9 +184,25 @@ pub(super) fn asked_once<'a>(
     image_said: &str,
     asking: Asking<'a>,
 ) -> Result<String, Error> {
+    asked(
+        output,
+        prober,
+        report::left_to_the_prober(image_said),
+        asking,
+    )
+}
+
+/// Each of `ids` asked on the prober's line, in their order: the lines it
+/// answered them with, told as `asking` says.
+fn asked<'a>(
+    output: &'a Output,
+    prober: &mut qemu::Running,
+    ids: Vec<String>,
+    asking: Asking<'a>,
+) -> Result<String, Error> {
     let (mut telling, mut windows) = asking.told(output);
     let mut said = String::new();
-    for id in report::left_to_the_prober(image_said) {
+    for id in ids {
         let line = Windows::around_any(windows.as_deref_mut(), &id, || {
             prober.told(&format!("ask {id}"), A_TEST, |line| {
                 report::answered(line, Speaker::Prober).is_some_and(|claim| claim.id == id)
@@ -483,6 +584,102 @@ mod tests {
         assert!(super::operators_step(&route, &with, Some(&prober)).is_some());
         assert_eq!(super::operators_step(&route, &with, None), None);
         assert_eq!(super::operators_step(&route, &without, Some(&prober)), None);
+    }
+
+    /// Requirement: decision 0354 (oomprotected's review, item 5 (b)) --
+    /// the prober's logins are asked again as a step of their own where a
+    /// prober runs and the image carries an attack and a login. Technique:
+    /// decision table over the three conditions. Oracle: the step planned,
+    /// or none.
+    #[test]
+    fn the_logins_are_a_step_again_where_a_prober_runs_and_the_image_attacks() {
+        let output = atomos_output::Output::new(false);
+        let route = output.route("Test gw.efi");
+        let firmware = super::qemu::Firmware::enforcing_unread(Vec::new());
+        let prober = super::super::qemu::tests::gateway(&firmware);
+        let attack = "exhaustion:out_of_memory\t3\texhaustion:1\tattack\tx\n";
+        let login = "ssh:logs_in/ada\t4\tssh.users.keys:9\tlogs-in\tlan\tada\n";
+        let both = super::super::tests::wired("", &format!("{attack}{login}"), Vec::new());
+        let no_login = super::super::tests::wired("", attack, Vec::new());
+        let no_attack = super::super::tests::wired("", login, Vec::new());
+        assert!(super::logins_step(&route, &both, Some(&prober)).is_some());
+        // Planned after the operator's tests, where both are.
+        let operators =
+            "tests:page\t4\ttests.page:15\thttp\tlan\tlan\thttp://x/\t200\t10\tGET\t-\t-\t-\n";
+        let all =
+            super::super::tests::wired("", &format!("{operators}{attack}{login}"), Vec::new());
+        let floods = ["firewall:flood/lan".to_owned()];
+        let (testing, again, flooding) = super::asking_steps(&route, &all, Some(&prober), &floods);
+        assert!(
+            testing
+                .zip(again)
+                .is_some_and(|(testing, again)| testing < again)
+        );
+        assert!(
+            again
+                .zip(flooding)
+                .is_some_and(|(again, flooding)| again < flooding)
+        );
+        assert_eq!(
+            super::asking_steps(&route, &all, Some(&prober), &[]).2,
+            None
+        );
+        assert_eq!(
+            super::asking_steps(&route, &all, None, &floods),
+            (None, None, None)
+        );
+        assert_eq!(super::logins_step(&route, &both, None), None);
+        assert_eq!(super::logins_step(&route, &no_login, Some(&prober)), None);
+        assert_eq!(super::logins_step(&route, &no_attack, Some(&prober)), None);
+    }
+
+    /// Requirement: decision 0354 (oomprotected's review, item 5 (b)) --
+    /// each login the prober answered is asked again on its line once, in
+    /// the order it answered them, and nothing else. Technique: scenario
+    /// against a prober standing in on its line, a login answered twice
+    /// beside a claim of another kind and one left elsewhere. Oracle: the
+    /// lines asked and the answers returned.
+    #[test]
+    fn each_login_the_prober_answered_is_asked_again_once() {
+        let at = tempfile::tempdir().expect("a directory of the test's own");
+        let (mut prober, heard) =
+            super::super::qemu::tests::answering_on_a_stand_in(at.path(), |line| {
+                format!(
+                    "TESTD probed ok {} [ssh.users.keys:9]",
+                    line.trim_start_matches("ask ")
+                )
+            });
+        let prober_said = "TESTD probed ok ssh:logs_in/ada [ssh.users.keys:9]\n\
+                           TESTD probed ok dns:answers/lan [dns:3]\n\
+                           TESTD probed failed ssh:logs_in/root [ssh.users.keys:12]\trefused\n\
+                           TESTD probed ok ssh:logs_in/ada [ssh.users.keys:9]\n\
+                           TESTD probed elsewhere ssh:logs_in/kiosk [ssh.users.keys:14]\tx\n";
+        let output = atomos_output::Output::new(false);
+        let route = output.route("Test gw.efi");
+        let step = route.add_timed("Log in again", super::OPERATOR_TESTS);
+        // Without its step, nothing is asked.
+        let unasked =
+            super::logins_again(&route, (None, Some(&mut prober)), &output, "x\n".to_owned());
+        assert_eq!(unasked.expect("nothing asked"), "x\n");
+        let said = super::logins_again(
+            &route,
+            (Some(step), Some(&mut prober)),
+            &output,
+            prober_said.to_owned(),
+        )
+        .expect("each asked");
+        assert_eq!(
+            said,
+            format!(
+                "{prober_said}TESTD probed ok ssh:logs_in/ada [ssh.users.keys:9]\n\
+                 TESTD probed ok ssh:logs_in/root [ssh.users.keys:9]\n"
+            )
+        );
+        drop(prober);
+        assert_eq!(
+            heard.join().expect("the prober's daemon"),
+            ["ask ssh:logs_in/ada", "ask ssh:logs_in/root"]
+        );
     }
 
     /// Requirement: Q-186 -- each of the operator's tests the image's daemon

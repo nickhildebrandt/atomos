@@ -36,7 +36,7 @@ const CHUNK: usize = 16 << 20;
 const WORDS: usize = CHUNK / size_of::<u64>();
 
 /// The seed of the words' stream: the same words on every run.
-const SEED: u64 = 0x9E37_79B9_7F4A_7C15;
+pub(crate) const SEED: u64 = 0x9E37_79B9_7F4A_7C15;
 
 /// The error number a full file system answers a write with (`ENOSPC`).
 const NO_SPACE: i32 = 28;
