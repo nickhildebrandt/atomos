@@ -73,6 +73,14 @@ impl Day {
     }
 }
 
+impl From<Date> for Day {
+    /// The day `date` is: a date of jiff's calendar, such as the one a
+    /// moment falls on in UTC, which the driver asks jiff for.
+    fn from(date: Date) -> Self {
+        Self(date)
+    }
+}
+
 impl fmt::Display for Day {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         self.0.fmt(formatter)
@@ -144,6 +152,22 @@ mod tests {
         assert_eq!(
             Day::from_unix_days(0).plus(i64::MIN),
             Day::from_unix_days(i64::MIN)
+        );
+    }
+
+    /// Example: a date of jiff's calendar is the day it names -- the day
+    /// after a leap day, and the calendar's last; the oracle is the count
+    /// of days since 1970 GNU `date -u` gives each.
+    /// Verifies: M3.376
+    #[test]
+    fn a_date_is_the_day_it_names() {
+        assert_eq!(
+            Day::from(jiff::civil::date(2000, 3, 1)),
+            Day::from_unix_days(11_017)
+        );
+        assert_eq!(
+            Day::from(jiff::civil::date(9999, 12, 31)),
+            Day::from_unix_days(2_932_896)
         );
     }
 

@@ -673,7 +673,7 @@ fn pinning(pins: Result<(Source, Moment), Unpinned>) -> Result<(Source, Moment),
 /// signature's to the second, once OpenZFS is built in the release from the
 /// base line (roadmap M24.14).
 fn released(signed: &Moment) -> u64 {
-    signed.seconds() - signed.seconds() % 86_400
+    signed.day_began()
 }
 
 /// The release as atomos pins it -- its address, SHA-256 and size -- and

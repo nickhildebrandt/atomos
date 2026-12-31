@@ -132,12 +132,10 @@ pub enum Failure {
 /// nought.
 #[must_use]
 pub fn age(age: SignedDuration) -> String {
-    let seconds = age.as_secs().max(0);
-    let (days, hours, minutes) = (
-        seconds / 86_400,
-        seconds % 86_400 / 3600,
-        seconds % 3600 / 60,
-    );
+    // Whole hours and minutes of the duration, jiff's; a day of an age is
+    // 24 of its hours, not a date's.
+    let (hours, minutes) = (age.as_hours().max(0), age.as_mins().max(0));
+    let (days, hours, minutes) = (hours / 24, hours % 24, minutes % 60);
     match (days, hours) {
         (0, 0) => format!("{minutes} min"),
         (0, _) => format!("{hours} h {minutes} min"),

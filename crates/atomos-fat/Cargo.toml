@@ -18,6 +18,8 @@ kind = "own"
 # The workspace's one seeded stream, which the crash states' sampled
 # subsets and torn blocks are drawn from (`crash`, §5d rule 28).
 atomos-syscall-process = { workspace = true }
+# The one calendar (decision 0107): which days a month of a stamp has.
+jiff = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
