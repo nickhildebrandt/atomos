@@ -180,13 +180,15 @@ msgstr "3 s"
 msgid "10s"
 msgstr "10 s"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. TRANSLATORS Do NOT translate %s. This will appear as, e.g. "Photo from 2023-05-21 11-05-59.12345" and it will be used as a file name.
 msgid "Photo from %s"
-msgstr ""
+msgstr "Foto %s"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. TRANSLATORS Do NOT translate %s. This will appear as, e.g. "Recording from 2023-05-21 11-05-59.12345" and it will be used as a file name.
 msgid "Recording from %s"
-msgstr ""
+msgstr "Salvestis %s"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: the choice that leaves a setting to the computer.
