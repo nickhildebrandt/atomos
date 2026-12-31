@@ -74,6 +74,7 @@ atomos Manual
 [Cc]ontrol group
 [Dd]ata class
 [Dd]ataset
+[Dd]eciding level
 [Dd]eclarative configuration
 [Dd]erived decision
 [Dd]evelopment environment
@@ -98,6 +99,7 @@ eSCL
 [Ii]mage
 [Ii]mage project
 [Ii]nitial file system
+[Ii]nitial value
 [Ii]nterface
 [Kk]ernel
 [Kk]ey agreement
@@ -105,8 +107,10 @@ eSCL
 [Ll]ease
 [Ll]east privilege
 [Ll]ock list
+[Ll]ocked
 [Mm]achine
 [Mm]achine file
+[Mm]achine setting
 [Mm]anaged project
 [Mm]easured boot
 [Mm]irror
@@ -115,6 +119,7 @@ eSCL
 [Nn]etwork
 nftables
 [Nn]once
+[Oo]ffer of a setting
 [Pp]ackage
 [Pp]acket
 [Pp]artition
@@ -125,6 +130,7 @@ nftables
 [Pp]ort
 [Pp]ost-quantum cryptography
 [Pp]refix length
+[Pp]reset
 [Pp]rocess
 [Pp]roject
 [Pp]roject file
@@ -144,6 +150,7 @@ nftables
 [Ss]crub
 [Ss]ealing
 [Ss]ecret sharing
+[Ss]election
 [Ss]elf-fencing
 [Ss]ettings file
 [Ss]everity
@@ -151,6 +158,7 @@ nftables
 [Ss]ingle-active
 [Ss]ite
 [Ss]napshot
+[Ss]ource of a value
 [Ss]panning tree
 [Ss]plit brain
 [Ss]tandby site

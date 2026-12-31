@@ -1391,6 +1391,7 @@ dependencies = [
  "atomos-portal",
  "atomos-power",
  "atomos-pppoe",
+ "atomos-preferences-model",
  "atomos-printd",
  "atomos-printer-raster",
  "atomos-project-ledger",
@@ -2765,6 +2766,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-preferences-model"
+version = "0.1.0"
+dependencies = [
+ "atomos-cbor",
+ "atomos-gettext",
+ "atomos-hexadecimal",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-printd"
 version = "0.1.0"
 dependencies = [
@@ -2809,6 +2820,8 @@ name = "atomos-programs"
 version = "0.1.0"
 dependencies = [
  "atomos-namespace",
+ "atomos-preferences-model",
+ "thiserror",
 ]
 
 [[package]]
