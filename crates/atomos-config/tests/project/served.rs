@@ -102,17 +102,19 @@ fn one_contradiction<T: std::fmt::Debug>(result: Result<T, Error>) -> Contradict
 }
 
 /// Verifies: REQ-RESOURCE-65. Technique: combinatorial -- the run written
-/// or not, by every `without` the rules admit (none, `[ntp]`, `[dns,
-/// ntp]`), each of the six. Oracle: specification (the owner, 20:19 and
-/// 20:21: every service by default, each left out on its own; DHCP's switch
-/// its run) -- the router serves exactly the services left in, and a
-/// machine that only joins serves none.
+/// or not, by every `without` the rules admit of a router that provides
+/// `lan` alone (none, `[dns, ntp]`), each of the four; `[ntp]` alone is
+/// admitted only beside a network it serves the clock on
+/// (`dns_over_tls_is_served_only_where_the_clock_is_served_too`). Oracle:
+/// specification (the owner, 20:19 and 20:21: every service by default,
+/// each left out on its own; DHCP's switch its run) -- the router serves
+/// exactly the services left in, and a machine that only joins serves
+/// none.
 #[test]
 fn a_provided_network_serves_every_service_but_those_left_out() {
     for (run, dhcp) in [(RUN, true), ("", false)] {
         for (without, left_out) in [
             ("", Vec::new()),
-            ("    without: [ntp]\n", vec![Served::Ntp]),
             ("    without: [dns, ntp]\n", vec![Served::Dns, Served::Ntp]),
         ] {
             let machines = lan_served_machines(&format!("{run}{without}"), PLAIN)
@@ -191,6 +193,72 @@ fn a_service_set_written_wrong_is_refused_at_its_line() {
         "{}",
         refused.remedy
     );
+}
+
+/// The machines of [`lan_served_project`] with `served`, and `voice`
+/// beside `lan`, every service of atomos served on it: its router [`GW`]
+/// provides both, and `files` is [`PLAIN`].
+fn with_voice_served(served: &str) -> Result<Vec<Config>, Error> {
+    let voice = "  - name: voice\n    range: 10.20.0.0/24\n    vlan: 20\n";
+    let source = lan_served_project(served, &["gw", "files"])
+        .replace("machines:\n", &format!("{voice}machines:\n"));
+    let router = GW.replace(
+        "  - network: lan\n    role: provider\n",
+        "  - network: lan\n    role: provider\n  - network: voice\n    role: provider\n",
+    );
+    atomos_config::recommended::by_name(&source, &[("gw", &router), ("files", PLAIN)])
+}
+
+/// Verifies: REQ-VAULT-365, REQ-RESOURCE-65. Technique: partition -- `lan`
+/// without its time on a router that serves the clock on no other network,
+/// and on one that serves it on `voice`. Oracle: specification (decision
+/// 0392 point 2, as amended 2027-01-01: the resolver's front over TLS is
+/// the issuing intermediate's second user, only on a machine that carries
+/// it for its clock; the owner's 20:19, each service left out on its own)
+/// -- the first refused at `lan`'s `without` in the project's file, naming
+/// the router's line and both ways out; the second valid, `lan` served its
+/// addresses and names alone, and the router carrying its intermediate.
+#[test]
+fn dns_over_tls_is_served_only_where_the_clock_is_served_too() {
+    let refused = one_contradiction(lan_served_machines(
+        &format!("{RUN}    without: [ntp]\n"),
+        PLAIN,
+    ));
+    assert_eq!(
+        refused.problem,
+        "\"lan\" is served DNS over TLS, and this machine carries no issuing intermediate to \
+         issue its certificate from: it serves the time of no network"
+    );
+    assert_eq!(
+        (refused.path.as_str(), refused.primary.field.as_str()),
+        ("atomos.project.yaml", "networks.without")
+    );
+    assert_eq!(
+        refused
+            .related
+            .iter()
+            .map(|anchor| (anchor.file.as_deref(), anchor.field.as_str()))
+            .collect::<Vec<_>>(),
+        [(Some("gw.atomos.yaml"), "networks.role")]
+    );
+    for way_out in [
+        "taking `ntp` out of its `without`",
+        "decision 0392 point 2",
+        "`without: [dns, ntp]`",
+    ] {
+        assert!(refused.remedy.contains(way_out), "{}", refused.remedy);
+    }
+    // The clock served on `voice`: the intermediate is carried for it, and
+    // the front on `lan` issued from it.
+    let machines = with_voice_served(&format!("{RUN}    without: [ntp]\n"))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    assert_eq!(
+        served_on_lan(&machines),
+        BTreeSet::from([Served::Dhcp, Served::Dns])
+    );
+    let gw = the_machine_called(&machines, "gw");
+    assert!(atomos_config::schema::vault::carries_issuing(gw));
+    assert!(atomos_config::schema::dns::served_names(gw).is_some());
 }
 
 /// Verifies: REQ-RESOURCE-65. Technique: partition -- `without` on a
