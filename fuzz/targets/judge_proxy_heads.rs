@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! Verifies: REQ-CRYPTO-289. Technique: property. Oracle: specification.
+//!
 //! The heads atomos exchanges with a proxy (§7: every parser boundary;
 //! PF-3), the first byte picking which: a proxy's answer to `CONNECT`, as
 //! the TCP step reads it by the one reader of heads (decision 0336) and
 //! judges it before it takes the tunnel, and a request as it is rewritten
-//! for a forward proxy. A tunnel opens only where the status line is
-//! `HTTP/1.1`, a space and a `2xx`; a request is forwarded
+//! for a forward proxy. A tunnel opens exactly where the status line is
+//! `HTTP/1.1`, a space and a `2xx`, whatever framing fields follow it
+//! (RFC 9112 section 6.3 rule 2); a request is forwarded
 //! only as a GET or HEAD of a path, its line in absolute form and the rest
 //! of it as it was; and neither the judgement nor the refusal ever says the
 //! proxy's credentials.
@@ -53,6 +56,10 @@ fn exercise(data: &[u8]) {
                 "a tunnel opened on {head:?}"
             ),
             Err(refused) => {
+                assert!(
+                    !head.starts_with(b"HTTP/1.1 2"),
+                    "a success refused: {head:?}"
+                );
                 let said = refused.to_string();
                 assert!(!betrays(&said, head), "{head:?}");
             }
