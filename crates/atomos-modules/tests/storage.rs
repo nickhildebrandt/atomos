@@ -642,6 +642,9 @@ fn a_dataset_the_pool_lost_is_held_by_its_mount_s_assertion_and_said_without_roo
     ));
 }
 
+/// Verifies: REQ-STORAGE-350. Technique: scenario. Oracle: specification.
+/// ZFS loaded at boot, its ARC held to its share, its block cloning off,
+/// and no set-ID file honoured in a snapshot it mounts itself.
 #[test]
 fn zfs_is_loaded_at_boot_with_its_arc_held_to_the_share_derived() {
     let image = build(INSTALLED, &Recording::default());
@@ -694,9 +697,11 @@ fn zfs_is_loaded_at_boot_with_its_arc_held_to_the_share_derived() {
         .lines()
         .filter(|line| !line.is_empty() && !line.starts_with('#'))
         .collect();
+    // And no set-ID file honoured in a snapshot OpenZFS mounts itself
+    // (decision 0325, amended 2026-12-30).
     assert_eq!(
         given,
-        ["options zfs zfs_bclone_enabled=0 zfs_dio_enabled=0"],
+        ["options zfs zfs_bclone_enabled=0 zfs_dio_enabled=0 zfs_snapshot_no_setuid=1"],
         "{options}"
     );
     assert_eq!(
@@ -704,6 +709,10 @@ fn zfs_is_loaded_at_boot_with_its_arc_held_to_the_share_derived() {
         "zfs_bclone_enabled=0"
     );
     assert_eq!(atomos_modules::storage::DIRECT_IO_OFF, "zfs_dio_enabled=0");
+    assert_eq!(
+        atomos_modules::storage::SNAPSHOTS_NO_SETUID,
+        "zfs_snapshot_no_setuid=1"
+    );
 }
 
 /// Verifies: REQ-RESOURCE-51. Technique: fault-injection -- a directory

@@ -381,10 +381,10 @@ pub(crate) fn asked(claim: &Claim, asking: &Asking) -> Answer {
     if let Some(answer) = crate::memory::about(kind, &fields) {
         return answer;
     }
-    if let Some(answer) = crate::mounted::about(kind, &fields) {
-        return answer;
-    }
-    if let Some(answer) = crate::enforced::about(kind, &fields) {
+    if let Some(answer) = crate::mounted::about(kind, &fields)
+        .or_else(|| crate::enforced::about(kind, &fields))
+        .or_else(|| crate::mount_table::about(kind, &fields))
+    {
         return answer;
     }
     if let Some(answer) = crate::desktop::about(kind, &fields) {
