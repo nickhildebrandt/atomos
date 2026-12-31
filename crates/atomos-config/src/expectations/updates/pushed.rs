@@ -701,7 +701,7 @@ fn the_writer<'a>(template: &'a str, ready: Option<&'a str>) -> Sandboxed<'a> {
 /// The writer it starts would hear the same in its sandbox and fail the
 /// claim all the same; but its start waits for the raise of
 /// the minimum, which waits five minutes for the clock
-/// (`atomos_image::floor::RAISE_CLOCK_PATIENCE`): on a machine whose
+/// (`atomos_version_floor::RAISE_CLOCK_PATIENCE`): on a machine whose
 /// servers do not answer, that wait held the claim for 114 s of a round's
 /// 600 (foldtrain4's starts, 2026-12-26) to learn nothing more.
 fn clock_set_first() -> String {
