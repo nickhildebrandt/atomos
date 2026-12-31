@@ -604,7 +604,7 @@ fn vaulted_built_without_its_vault(at: &Path, vaulted: &str, admitted: &[&str]) 
         let (ok, said) = run(at, admitted, &[PHRASE, PHRASE]);
         assert!(ok, "{said}");
         atomos_config::recommended::write(at).expect("its choices written");
-        std::fs::remove_file(at.join("atomos.project.vault")).expect("the vault taken away");
+        lost_with_its_copies(at);
     }
     let programs = common::stand_ins_but(at, &[]);
     let (ok, said) = run(
@@ -773,15 +773,24 @@ fn a_build_makes_the_root_and_the_server_key_the_vault_lacks_once() {
         .map(|entry| entry.file_name().to_string_lossy().into_owned())
         .collect();
     files.sort();
-    // And the lock the vault was written under, which no other build held.
+    // And the lock the vault was written under, which no other build held,
+    // and the vaults written here, as they were sealed: the first
+    // administrator's, and the build's.
     assert_eq!(
         files,
         [
+            "atomos.project.vault.1",
+            "atomos.project.vault.2",
             "ca-root.crt",
             "receiver-gw.pem",
             "vault.lock",
             "wireguard-vpn.pub"
         ]
+    );
+    assert_eq!(
+        std::fs::read(kept.join("atomos.project.vault.1")).expect("the newest"),
+        std::fs::read(at.join("atomos.project.vault")).expect("the vault"),
+        "the newest is the vault as the build wrote it"
     );
     let (ok, validated) = run(&at, &validate, &[]);
     assert!(ok && validated.contains("all in the vault"), "{validated}");
@@ -797,6 +806,98 @@ fn a_build_makes_the_root_and_the_server_key_the_vault_lacks_once() {
         std::fs::read_to_string(kept.join("wireguard-vpn.pub")).expect("still there"),
         public
     );
+}
+
+/// Verifies: REQ-VAULT-359 (realuse-r21-1, the coordinator's ruling of
+/// 2026-12-31): a project's folder put back never loses what a build wrote into
+/// its vault. Technique: state transition, realuse-r21's story 7 whole -- the
+/// first build, the folder put back as `git checkout -- .` puts it back, the
+/// next build, the restore, the build again. Oracle: the round's account (the
+/// build made the CA's root and the machine's compartment; the next one
+/// refused with no way back but a rotation), and the same root -- its
+/// certificate and its key -- and the same machine's passphrase and vault
+/// after the restore.
+fn a_folder_put_back_after_a_build_is_said_and_restored_with_the_same_authority() {
+    // A gateway whose clock the internal CA certifies and whose vault opens
+    // at boot, on a socket of its own, so that its first build makes the
+    // CA's root and the machine's compartment, as the round's did.
+    let at = gw_with_a_tunnel("put-back");
+    std::fs::write(
+        at.join("gw.atomos.yaml"),
+        "networks:\n  - network: wan\n    socket: pci-0000:00:10.0\n    tagged: false\n    \
+         role: consumer\n    address: dhcp\n  - network: vpn\n    role: provider\n\
+         dns:\n  upstream: [9.9.9.9, 149.112.112.112]\nvault:\n  unlock: passphrase\n",
+    )
+    .expect("gw, on a socket of its own");
+    pushed_on(&at, "gw", "wan");
+    as_its_bench(&at);
+    let vault = at.join("atomos.project.vault");
+    let before = std::fs::read(&vault).expect("the vault before the build");
+    let said = built_until_it_stops(&at, "gw.atomos.yaml");
+    assert!(
+        said.contains("Make ca_root") && said.contains("atomos-init is not in"),
+        "{said}"
+    );
+    let root = std::fs::read(at.join("atomos.project.keys/ca-root.crt")).expect("the root");
+    let (ok, root_key) = revealed(&at, "ca_root", PHRASE);
+    assert!(ok, "{root_key}");
+    let (ok, passphrase) = revealed(&at, "machines/gw/passphrase", PHRASE);
+    assert!(ok, "{passphrase}");
+    let (ok, its_vault) = revealed(&at, "machines/gw/vault", PHRASE);
+    assert!(ok, "{its_vault}");
+    let built = std::fs::read(&vault).expect("the vault the build wrote");
+
+    // The folder put back: the vault as it was before the build, the keys
+    // directory, out of the folder's history, as the build left it.
+    std::fs::write(&vault, &before).expect("put back");
+    let said = built_until_it_stops(&at, "gw.atomos.yaml");
+    assert!(
+        said.contains("the build stops before it writes anything: ./atomos.project.vault")
+            && said.contains("`atomos vault restore -p ./atomos.project.yaml`")
+            && said.contains("`--dry-run` says what comes back")
+            && !said.contains("atomos key rotate"),
+        "{said}"
+    );
+    assert_eq!(std::fs::read(&vault).expect("the vault"), before);
+
+    // Rehearsed: what comes back said, nothing asked, nothing written.
+    let (ok, rehearsed) = run(&at, &["vault", "restore", "--dry-run"], &[]);
+    assert!(
+        ok && rehearsed.contains("Vault would be restored")
+            && rehearsed.contains("ca_root")
+            && rehearsed.contains("machines/gw"),
+        "{rehearsed}"
+    );
+    assert_eq!(std::fs::read(&vault).expect("the vault"), before);
+
+    // Restored: the vault the build wrote, byte for byte.
+    let (ok, restored) = run(&at, &["vault", "restore"], &[PHRASE]);
+    assert!(ok && restored.contains("Vault restored"), "{restored}");
+    assert_eq!(std::fs::read(&vault).expect("the vault"), built);
+
+    // The build goes on, with the same authority -- the CA's root, its
+    // certificate and its key -- and the same machine's passphrase and
+    // vault: nothing made anew.
+    let again = built_until_it_stops(&at, "gw.atomos.yaml");
+    assert!(
+        again.contains("atomos-init is not in") && !again.contains("Make "),
+        "{again}"
+    );
+    assert_eq!(
+        std::fs::read(at.join("atomos.project.keys/ca-root.crt")).expect("the root"),
+        root
+    );
+    assert_eq!(revealed(&at, "ca_root", PHRASE), (true, root_key));
+    assert_eq!(
+        revealed(&at, "machines/gw/passphrase", PHRASE),
+        (true, passphrase)
+    );
+    assert_eq!(
+        revealed(&at, "machines/gw/vault", PHRASE),
+        (true, its_vault)
+    );
+    let (ok, restored) = run(&at, &["vault", "restore", "--dry-run"], &[]);
+    assert!(ok && restored.contains("Nothing to restore"), "{restored}");
 }
 
 fn a_project_s_test_and_build_make_the_root_before_they_build_any_machine() {
@@ -914,15 +1015,24 @@ fn a_build_that_cannot_write_the_vault_names_what_it_was_to_keep() {
     );
     std::fs::set_permissions(&*at, std::fs::Permissions::from_mode(0o700)).expect("writable again");
     assert!(!ok, "{said}");
-    // The vault and the keys' public halves are one write: refused as a
-    // whole, before any of them is put in place.
-    assert!(
-        said.contains(
+    // The vault, its copies and the keys' public halves are one write of
+    // several files: refused as a whole, before any of them is put in
+    // place; what could not be written is that write's journal, beside the
+    // vault, `.atomos-edit.<the write's id>.journal.partial`.
+    let after = said
+        .split_once(
             "making ca_root, wireguard_vpn, receiver_gw in ./atomos.project.vault: keeping \
-             ca_root, wireguard_vpn, receiver_gw in ./atomos.project.vault: ./"
-        ) && said.contains("could not be written, and nothing was changed"),
-        "{said}"
-    );
+             ca_root, wireguard_vpn, receiver_gw in ./atomos.project.vault: ",
+        )
+        .map_or_else(|| panic!("{said}"), |(_, after)| after);
+    let (file, _) = after
+        .split_once(" could not be written, and nothing was changed")
+        .unwrap_or_else(|| panic!("{said}"));
+    let id = file
+        .strip_prefix("./.atomos-edit.")
+        .and_then(|named| named.strip_suffix(".journal.partial"))
+        .unwrap_or_else(|| panic!("the write's journal: {file}"));
+    assert!(!id.is_empty() && !id.contains(['/', '.', ' ']), "{said}");
     assert_eq!(
         std::fs::read(at.join("atomos.project.vault")).expect("the vault"),
         sealed,
@@ -1285,6 +1395,19 @@ machines:
     assert!(!at.join("gw.atomos.vault").exists());
 }
 
+/// The project's vault in `at` lost, and with it every copy this computer
+/// kept of it beside the keys -- the vault gone for good, which `atomos
+/// vault init` makes anew -- each taken by its name.
+fn lost_with_its_copies(at: &Path) {
+    std::fs::remove_file(at.join("atomos.project.vault")).expect("the vault taken away");
+    for kept in 1..=3 {
+        let copy = at.join(format!("atomos.project.keys/atomos.project.vault.{kept}"));
+        if copy.exists() {
+            std::fs::remove_file(copy).expect("its copy taken away");
+        }
+    }
+}
+
 /// A vault with the configuration's one entry in it, `pppoe-isp`.
 fn filled(name: &str) -> Workspace {
     let at = project_of_gw(name);
@@ -1509,7 +1632,7 @@ fn a_vault_made_and_an_entry_renamed_read_the_project_once() {
     let at = project_of_gw("once");
     let (ok, said) = run(&at, &ADA, &[PHRASE, PHRASE]);
     assert!(ok, "{said}");
-    std::fs::remove_file(at.join("atomos.project.vault")).expect("the vault gone");
+    lost_with_its_copies(&at);
     common::counting_variable(&at, "stamp");
     let ada = fingerprint_of(&common::administrator_key(&at));
     let (ok, said) = run(
@@ -2272,7 +2395,26 @@ fn a_vault_made_for_the_listed_administrators_holds_what_is_put_in_and_taken_out
         !ok && said.contains("--fingerprint"),
         "nobody vouched: {said}"
     );
+    // Where this computer keeps the vault it wrote last, none is made over
+    // it: the restore is named, and the command that keeps that there is
+    // none, to start anew.
     let ada = fingerprint_of(&common::administrator_key(&at));
+    let (ok, said) = run(&at, &["vault", "init", "--fingerprint", &ada], &[]);
+    assert!(
+        !ok && said.contains("`atomos vault restore -p atomos.project.yaml`")
+            && said.contains(
+                "where it was taken away to start anew, `atomos vault accept -p \
+                 atomos.project.yaml` keeps that there is none"
+            ),
+        "{said}"
+    );
+    let (ok, said) = run(&at, &["vault", "accept", "--dry-run"], &[]);
+    assert!(
+        ok && said.contains("Vault would be accepted") && said.contains("that there is none"),
+        "{said}"
+    );
+    let (ok, said) = run(&at, &["vault", "accept"], &[]);
+    assert!(ok && said.contains("Vault accepted"), "{said}");
     let (ok, said) = run(&at, &["vault", "init", "--fingerprint", &ada], &[]);
     assert!(ok, "{said}");
     assert!(
@@ -2587,6 +2729,10 @@ const TESTS: &[Test] = &[
     Test {
         name: "a_vault_is_made_filled_and_listed",
         body: a_vault_is_made_filled_and_listed,
+    },
+    Test {
+        name: "a_folder_put_back_after_a_build_is_said_and_restored_with_the_same_authority",
+        body: a_folder_put_back_after_a_build_is_said_and_restored_with_the_same_authority,
     },
     Test {
         name: "a_vault_file_is_readable_by_nobody_else",

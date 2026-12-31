@@ -252,7 +252,7 @@ pub(crate) fn renew(
             let cleared = taken_away(&renewing);
             done?;
             cleared?;
-            wrote(&mut guard, &changes);
+            guard.wrote(&changes);
             crate::register::renewed(&mut guard, (&held.current, &new), output)?;
             said(project, (&record, &next), "Key renewed", &held.file, output)
         }
@@ -261,13 +261,13 @@ pub(crate) fn renew(
             if owner(project, &read, &record)
                 && let Some(vault) = finished_vault(&guard, &read, (&held.current, &new))?
             {
-                changes.push(vault.replacement());
+                changes.extend(vault.replacements());
             }
             let reading = format!("reading {}", renewing.display());
             let kept = std::fs::read_to_string(&renewing).context(reading)?;
             changes.extend(put_in_place(&held, &kept, &new.public()?)?);
             applied(&changes, RENEWAL)?;
-            wrote(&mut guard, &changes);
+            guard.wrote(&changes);
             taken_away(&renewing)?;
             crate::register::renewed(&mut guard, (&held.current, &new), output)?;
             said(
@@ -283,7 +283,7 @@ pub(crate) fn renew(
             let changes = renewed.replacements();
             let next = renewed.next;
             applied(&changes, RENEWAL)?;
-            wrote(&mut guard, &changes);
+            guard.wrote(&changes);
             crate::register::renewed(&mut guard, (&previous, &held.current), output)?;
             said(
                 project,
@@ -409,7 +409,7 @@ impl Renewed<'_> {
             after: Some(self.source.clone()),
             mode: READABLE,
         }];
-        changes.extend(self.vault.as_ref().map(vault::Prepared::replacement));
+        changes.extend(self.vault.iter().flat_map(vault::Prepared::replacements));
         changes
     }
 }
@@ -630,16 +630,6 @@ fn finished_vault<'guard>(
         .collect();
     same_recipients(project, &opened, &before)?;
     rekeyed(guard, &opened, (&before, &anchor), (&was, &is), new).map(Some)
-}
-
-/// `guard` told what `changes`, applied, wrote of its vault, where they
-/// wrote it: the vault encrypted to the new key, which the register's
-/// renewal opens next, through the same guard
-/// ([`crate::register::renewed`]).
-fn wrote(guard: &mut vault::Guard, changes: &[Replacement]) {
-    if let Some(vault) = changes.iter().find(|change| change.path == guard.path()) {
-        guard.wrote(vault);
-    }
 }
 
 /// The files that put the key `kept` -- whose public half is `public` -- in

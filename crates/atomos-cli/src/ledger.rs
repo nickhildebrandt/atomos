@@ -1272,6 +1272,8 @@ mod tests {
             "{said}"
         );
         fs::write(&path, &kept).expect("put back");
+        // Laid by hand, held to no copy the guard kept of a vault before.
+        vault::written::forgotten(&path);
         changed(&file, &anna, |opened| {
             assert!(opened.remove(SEED));
         });
@@ -1290,6 +1292,7 @@ mod tests {
         assert!(said.contains("is no seed of 32 bytes"), "{said}");
         for missing in [ORIGIN, HELD] {
             fs::write(&path, &kept).expect("put back");
+            vault::written::forgotten(&path);
             changed(&file, &anna, |opened| {
                 assert!(opened.remove(missing));
             });

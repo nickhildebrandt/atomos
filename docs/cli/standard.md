@@ -317,8 +317,8 @@ test holds `atomos`'s verbs to the rows that name `atomos`.
 | `clean` | yes | Empty what can be made again | -- | `clear`, `purge` | `atomos` | -- |
 | `prune` | yes | Collect what nothing reaches any longer | -- | `gc`, `collect` | `atomos` | -- |
 | `keep` | yes | Register a root that keeps what it reaches | -- | `pin`, `hold` | `atomos` | -- |
-| `restore` | yes | Put a backup's data in place of a machine's | -- | `recover`, `rollback` | `atomos` | -- |
-| `accept` | yes | Make a restore final, destroying what it replaced | -- | `commit`, `finalise` | `atomos` | -- |
+| `restore` | yes | Put what was kept back in place of what holds it now: a backup's data in a machine's, the vault this computer wrote last in a project's | -- | `recover`, `rollback`, `revert` | `atomos` | -- |
+| `accept` | yes | Make what stands now final: a restore, destroying what it replaced; a project's vault as it is, as the one this computer wrote last | -- | `commit`, `finalise` | `atomos` | -- |
 | `admit` | yes | Record a thing as admitted, by its public identity, in a signed act | `revoke` | `enrol`, `register` | `atomos` | -- |
 | `lock` | yes | Hold a thing back from everything it is given, until `unlock` | `unlock` | `freeze`, `suspend` | `atomos` | -- |
 | `unlock` | yes | End a `lock` | `lock` | `thaw`, `resume` | `atomos` | -- |
@@ -351,6 +351,15 @@ media; `umount` is no word. The session's commands (alarms, timers,
 the weather, the operations of a person's long work) and the Settings'
 commands bring their verbs with their blocks (08-sessioncommands,
 07-settingscommand), each argued here.
+
+`restore` is one act wherever what was kept goes back: a backup's data in
+place of a machine's (`backup restore`), and the vault this computer wrote
+last in place of a project's vault put back to an older one (`vault
+restore`, realuse-r21-1); `revert` and `recover` are no second word for it.
+`accept` is its counterpart in both: what stands now made final, a
+restore's machine (`backup accept`) or a project's vault as it is in place
+of the one this computer wrote last (`vault accept`, the coordinator's
+ruling of 2026-12-31 on vaultputback's review), never a deletion by hand.
 
 `check` is not a verb: `validate` checks a project, `verify` holds an
 existing thing to what it must be, and a third word for the one idea is the
@@ -687,7 +696,7 @@ lists above hold is marked built, and what it names is said there.
 | --- | --- | --- | --- | --- | --- |
 | `admin` | Project | `add init list remove set confirm lock unlock` | built | Q-422 | built; `confirm` as 01-onepermbrake leaves it; `lock`, `unlock` 47-lostdevice |
 | `key` | Project | `create rotate retire export` | built | Q-501 | built; `export` 05-keyescrow |
-| `vault` | Project | `init list show set rename delete verify` | built: the project's secrets alone -- a machine's is `machine recover`, a person's has no command (D-20261225-0846) | Q-422 | built |
+| `vault` | Project | `init list show set rename delete verify restore accept` | built: the project's secrets alone -- a machine's is `machine recover`, a person's has no command (D-20261225-0846) | Q-422 | built |
 | `lock` | Project | `update` | built | Q-422 | built |
 | `cache` | Project | `show clean prune keep` | built | Q-422 | built |
 | `module` | Project | `list show add remove` | built | Q-464 | built; `add`, `remove` 47-assistantcommands |

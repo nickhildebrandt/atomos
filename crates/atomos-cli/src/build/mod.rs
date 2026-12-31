@@ -192,11 +192,12 @@ impl Carried {
 
 /// What a build holds of the machine's vault before it writes anything: no
 /// vault of the machine's left in `kept_in`, the keys directory it reads
-/// ([`material::no_machine_vault`]); and, for a machine of a project, where
-/// its own vault opens at boot
-/// ([`atomos_config::schema::Config::vault_opened_at_boot`]), its
-/// compartment of the project's vault there wherever a build here kept it,
-/// keeping the vault a build here kept
+/// ([`material::no_machine_vault`]); for a machine of a project, the
+/// project's vault in step with the last one this computer wrote
+/// ([`crate::vault::written::held_to_written`]); and, where its own vault
+/// opens at boot ([`atomos_config::schema::Config::vault_opened_at_boot`]),
+/// its compartment of the project's vault there wherever a build here kept
+/// it, keeping the vault a build here kept
 /// ([`crate::vault::witnessed_as_kept`], which asks for the administrator's
 /// key by `asking` only where a build here kept one). A project without its
 /// vault is [`own_vault`]'s to say.
@@ -207,11 +208,12 @@ fn machine_vault_held(
     asking: &crate::vault::Asking,
 ) -> Result<(), Error> {
     material::no_machine_vault(kept_in)?;
-    let (Place::Machine { project, name, .. }, Some(_)) = (place, config.vault_opened_at_boot())
-    else {
+    let Place::Machine { project, name, .. } = place else {
         return Ok(());
     };
-    if !crate::vault::beside(place.home()).is_file() {
+    crate::vault::written::held_to_written(project.file())
+        .context("the build stops before it writes anything")?;
+    if config.vault_opened_at_boot().is_none() || !crate::vault::beside(place.home()).is_file() {
         return Ok(());
     }
     crate::vault::witnessed_as_kept(project, name, asking)

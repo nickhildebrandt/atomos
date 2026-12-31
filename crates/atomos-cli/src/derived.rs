@@ -623,13 +623,13 @@ pub(crate) fn renewed_with(
             0o644,
         )?);
     }
-    let mut files = vec![guard.prepared(&vault)?.replacement()];
+    let mut files = guard.prepared(&vault)?.replacements();
     files.extend(public);
     files.extend(beside);
     crate::material::make(&directory)?;
     let keeping = format!("keeping {entries} in {}", guard.path().display());
     crate::writing::replaced(&files).context(keeping)?;
-    guard.wrote(&files[0]);
+    guard.wrote(&files);
     Ok(keys.iter().map(|key| directory.join(&key.file)).collect())
 }
 
@@ -765,6 +765,9 @@ pub(crate) fn for_the_project(
     let Some(Place::Machine { project, .. }) = places.first() else {
         return Ok(());
     };
+    // Nothing made into a vault older than the last one written here.
+    crate::vault::written::held_to_written(project.file())
+        .context("nothing is made for the project's machines")?;
     // A command about every machine reads them all, each its own to refuse;
     // one about a pair or the machines it names reads each as a command
     // about it alone does ([`crate::reading::Resolution::machine`]).

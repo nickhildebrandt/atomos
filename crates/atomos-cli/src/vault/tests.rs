@@ -1625,3 +1625,842 @@ fn the_step_that_makes_a_vault_is_named_by_whom_the_project_admits() {
         "{refused}"
     );
 }
+
+/// The vaults this computer wrote last, kept beside the machines'
+/// witnesses, and the project's vault held to the newest of them
+/// (realuse-r21-1, the coordinator's ruling of 2026-12-31).
+mod written {
+    use std::path::{Path, PathBuf};
+
+    use atomos_vault::administrator::PrivateKey;
+    use atomos_vault::project;
+
+    use super::super::written::{
+        KEPT, Standing, Written, accept, held_to_written, judged, put_back, restore,
+    };
+    use super::super::{
+        Asking, Guard, Kept, MACHINE_VAULT_KEPT, anchor_now, beside, of_the_machine,
+        witnessed_as_kept,
+    };
+    use super::{
+        a_project_s_file, a_project_s_vault, another_computer, as_read, identity_of, secret,
+        the_project_s, wanted,
+    };
+    use crate::command_line::arguments::Rehearsal;
+
+    /// Where the `at`th copy of the vault beside `project` is kept.
+    fn copy(project: &Path, at: usize) -> PathBuf {
+        project
+            .with_extension("keys")
+            .join(format!("atomos.project.vault.{at}"))
+    }
+
+    /// The copies kept beside `project`'s vault, newest first.
+    fn copies(project: &Path) -> Vec<String> {
+        (1..=KEPT)
+            .filter_map(|at| std::fs::read_to_string(copy(project, at)).ok())
+            .collect()
+    }
+
+    /// The vault beside `project`, as its file holds it.
+    fn vault_of(project: &Path) -> String {
+        std::fs::read_to_string(beside(project)).expect("the vault")
+    }
+
+    /// `name` put into the vault beside `project` as `value`, through its
+    /// guard, opened with `key`.
+    fn put(project: &Path, key: &PrivateKey, name: &str, value: &str) -> Result<(), String> {
+        let mut guard = Guard::taken(project).expect("taken");
+        let mut vault = guard.opened_with(key).expect("it opens");
+        vault.put(name, &secret(value)).expect("put");
+        guard
+            .write(&vault)
+            .map_err(|refused| atomos_error::said(refused.as_ref()))
+    }
+
+    /// What `held_to_written` says of the vault beside `project`: `None`
+    /// where it is in step.
+    fn held(project: &Path) -> Option<String> {
+        held_to_written(project)
+            .err()
+            .map(|refused| atomos_error::said(refused.as_ref()))
+    }
+
+    /// `atomos vault restore` of `project`, rehearsed where `dry_run` says,
+    /// asking `asking`.
+    fn restored(project: &Path, dry_run: bool, asking: &Asking) -> Result<(), String> {
+        restore(
+            project,
+            Rehearsal { dry_run },
+            asking,
+            &atomos_output::Output::new(false),
+        )
+        .map_err(|refused| atomos_error::said(refused.as_ref()))
+    }
+
+    /// The restore's command, as a refusal names it for `project`.
+    fn restore_of(project: &Path) -> String {
+        format!("`atomos vault restore -p {}`", project.display())
+    }
+
+    /// The other way out a refusal names for `project`: the vault kept as
+    /// it is, by `atomos vault accept`.
+    fn accept_of(project: &Path) -> String {
+        format!("`atomos vault accept -p {}`", project.display())
+    }
+
+    /// The other way out a refusal names for `project`, `kept` what is kept
+    /// as it is.
+    fn kept_as_it_is(project: &Path, kept: &str) -> String {
+        format!(
+            "{} keeps {kept}, the last one kept as an older copy",
+            accept_of(project)
+        )
+    }
+
+    /// `atomos vault accept` of `project`, rehearsed where `dry_run` says.
+    fn accepted(project: &Path, dry_run: bool) -> Result<(), String> {
+        accept(
+            project,
+            Rehearsal { dry_run },
+            &atomos_output::Output::new(false),
+        )
+        .map_err(|refused| atomos_error::said(refused.as_ref()))
+    }
+
+    /// Verifies: REQ-VAULT-359, the brief's "the last three, no more".
+    /// Technique: state transition over four writes, and the same text again.
+    /// Oracle: the texts written, byte for byte, newest first; the vault's
+    /// mode.
+    #[test]
+    fn every_write_keeps_its_vault_as_the_newest_of_the_last_three() {
+        use std::os::unix::fs::PermissionsExt as _;
+
+        let (_at, project, _theirs, key) = a_project_s_vault();
+        assert_eq!(copies(&project), [vault_of(&project)]);
+        let mut written = vec![vault_of(&project)];
+        for (name, value) in [("a", "1"), ("b", "2"), ("c", "3")] {
+            put(&project, &key, name, value).expect("written");
+            written.insert(0, vault_of(&project));
+        }
+        assert_eq!(copies(&project), written[..KEPT]);
+        assert!(std::fs::symlink_metadata(copy(&project, KEPT + 1)).is_err());
+        for at in 1..=KEPT {
+            let mode = std::fs::metadata(copy(&project, at))
+                .expect("a copy")
+                .permissions()
+                .mode();
+            assert_eq!(mode & 0o777, 0o600, "its owner's alone");
+        }
+        // The newest written again changes no copy.
+        let kept = Written::read(&beside(&project)).expect("read");
+        let recipients = project::read(&written[0])
+            .expect("read")
+            .recipients()
+            .map(str::to_owned)
+            .collect();
+        assert_eq!(
+            kept.keeping(&written[0], &recipients, false),
+            Vec::<atomos_yaml_edit::Replacement>::new()
+        );
+        assert_eq!(held(&project), None, "in step");
+    }
+
+    /// Verifies: REQ-VAULT-359, the brief's "the copy opens with nothing the
+    /// project's vault does not need too". Technique: state transition -- a
+    /// second administrator admitted, then the first removed, the vault sealed
+    /// anew under a new key. Oracle: each copy's recipients, in the clear.
+    #[test]
+    fn a_copy_sealed_to_a_key_the_vault_no_longer_is_sealed_to_is_not_carried_on() {
+        let (_at, project, _theirs, key) = a_project_s_vault();
+        let other = PrivateKey::generate().expect("a key");
+        let mut guard = Guard::taken(&project).expect("taken");
+        let mut vault = guard.opened_with(&key).expect("it opens");
+        vault
+            .admit(&other.public().expect("public"))
+            .expect("admitted");
+        guard.write(&vault).expect("written");
+        assert_eq!(copies(&project).len(), 2);
+        let rekeyed = vault
+            .rekeyed(&[other.public().expect("public")])
+            .expect("sealed anew without the first");
+        guard.write(&rekeyed).expect("written");
+        let kept = copies(&project);
+        assert_eq!(kept, [vault_of(&project)], "no copy the first opens");
+        let recipients: Vec<String> = project::read(&kept[0])
+            .expect("read")
+            .recipients()
+            .map(str::to_owned)
+            .collect();
+        assert_eq!(recipients, [other.public().expect("public").fingerprint()]);
+        // A copy that does not read as a vault is carried on by nothing.
+        std::fs::write(copy(&project, 2), "not a vault\n").expect("laid");
+        let mut vault = guard.opened_unanchored(&other).expect("it opens");
+        vault.put("d", &secret("4")).expect("put");
+        let written = Written::read(&beside(&project)).expect("read");
+        let text = guard.prepared(&vault).expect("sealed").text().to_owned();
+        let recipients = vault.recipients().map(str::to_owned).collect();
+        let keeping = written.keeping(&text, &recipients, false);
+        assert_eq!(
+            keeping
+                .iter()
+                .map(|replacement| (replacement.path.clone(), replacement.after.is_some()))
+                .collect::<Vec<_>>(),
+            [(copy(&project, 1), true), (copy(&project, 2), true)],
+            "the newest moved back, the one that is no vault let go"
+        );
+    }
+
+    /// Verifies: REQ-VAULT-359, realuse-r21's story 7 within the guard.
+    /// Technique: state transition -- the first build, the vault put back to
+    /// the one before it, refused before and under the lock, restored whole.
+    /// Oracle: the vault the build wrote, byte for byte, and the machine's
+    /// vault's identity.
+    #[test]
+    fn a_vault_put_back_to_one_written_before_is_refused_and_restored_whole() {
+        let (_at, project, theirs, key) = a_project_s_vault();
+        let before = vault_of(&project);
+        let first =
+            of_the_machine(&as_read(&project), &theirs, "gw", &wanted(&["tsig"])).expect("made");
+        let built = vault_of(&project);
+        assert_eq!(copies(&project), [built.clone(), before.clone()]);
+        std::fs::write(beside(&project), &before).expect("put back");
+        let said = held(&project).expect("refused");
+        assert_eq!(
+            said,
+            format!(
+                "{} is a vault this computer wrote before the last one, which {} keeps: it was \
+                 put back, and {} puts the last one back in its place (`--dry-run` says what \
+                 comes back), or, where it was put back on purpose, {}",
+                beside(&project).display(),
+                copy(&project, 1).display(),
+                restore_of(&project),
+                kept_as_it_is(&project, "it as it is")
+            )
+        );
+        // Under the lock, every write: nothing written.
+        let late = of_the_machine(&as_read(&project), &theirs, "gw", &wanted(&["tsig"]))
+            .map(|_| ())
+            .expect_err("refused");
+        assert_eq!(
+            atomos_error::said(late.as_ref()),
+            format!("nothing is written: {said}")
+        );
+        let why = put(&project, &key, "wifi", "x").expect_err("refused");
+        assert!(why.starts_with("nothing is written: "), "{why}");
+        assert_eq!(vault_of(&project), before);
+        // Rehearsed: nothing asked -- nobody is there and no key held --
+        // nothing written.
+        restored(&project, true, &Asking::new(true)).expect("rehearsed");
+        assert_eq!(vault_of(&project), before);
+        restored(&project, false, &theirs).expect("restored");
+        assert_eq!(vault_of(&project), built, "as it was sealed");
+        assert_eq!(copies(&project), [built.clone(), before]);
+        let kept =
+            of_the_machine(&as_read(&project), &theirs, "gw", &wanted(&["tsig"])).expect("kept");
+        assert_eq!(kept.kept, Kept::Unchanged);
+        assert_eq!(identity_of(&kept), identity_of(&first));
+        // In step: nothing to restore, nothing asked.
+        restored(&project, false, &Asking::new(true)).expect("nothing to restore");
+    }
+
+    /// Verifies: REQ-VAULT-359, the brief's "where both sides hold something
+    /// the other lacks, it lists both and never merges silently". Technique:
+    /// state transition -- the machine built here, an entry set on another
+    /// computer whose vault never held the compartment, that vault brought
+    /// here. Oracle: both named; after the restore, both kept, each as its side
+    /// held it.
+    #[test]
+    fn a_vault_written_apart_is_said_with_both_sides_and_given_what_it_lacks() {
+        let (_here, project, theirs, key) = a_project_s_vault();
+        let (_there, elsewhere) = another_computer(&project);
+        let first =
+            of_the_machine(&as_read(&project), &theirs, "gw", &wanted(&["tsig"])).expect("made");
+        put(&elsewhere, &key, "wifi", "set there").expect("written there");
+        let brought = vault_of(&elsewhere);
+        std::fs::write(beside(&project), &brought).expect("brought here");
+        let said = held(&project).expect("refused");
+        assert_eq!(
+            said,
+            format!(
+                "{} lacks machines/gw, which the vault this computer wrote last holds ({}), and \
+                 holds wifi, which that one lacks: the two were written apart, and nothing is \
+                 merged until {} puts back what it lacks and keeps what it holds (`--dry-run` \
+                 says both), or, where what it lacks was deleted on purpose, {}",
+                beside(&project).display(),
+                copy(&project, 1).display(),
+                restore_of(&project),
+                kept_as_it_is(&project, "it as it is")
+            )
+        );
+        restored(&project, true, &Asking::new(true)).expect("rehearsed");
+        assert_eq!(vault_of(&project), brought, "nothing merged");
+        restored(&project, false, &theirs).expect("restored");
+        let both = the_project_s(&project, &key);
+        assert_eq!(
+            both.get("wifi").expect("its own").expose_secret(),
+            b"set there"
+        );
+        assert_eq!(held(&project), None);
+        assert_eq!(copies(&project)[0], vault_of(&project));
+        let kept =
+            of_the_machine(&as_read(&project), &theirs, "gw", &wanted(&["tsig"])).expect("kept");
+        assert_eq!(kept.kept, Kept::Unchanged);
+        assert_eq!(identity_of(&kept), identity_of(&first));
+    }
+
+    /// Technique: state transition -- the vault put back past the last
+    /// three writes. Oracle: what it lacks, named, put back into it, each
+    /// entry as it was set, and what atomos made said so again.
+    #[test]
+    fn a_vault_put_back_past_the_last_three_is_given_what_it_lacks() {
+        let (_at, project, theirs, key) = a_project_s_vault();
+        let before = vault_of(&project);
+        of_the_machine(&as_read(&project), &theirs, "gw", &wanted(&["tsig"])).expect("made");
+        let mut guard = Guard::taken(&project).expect("taken");
+        let mut vault = guard.opened_with(&key).expect("it opens");
+        vault
+            .put_generated("receiver_gw", &secret("made"))
+            .expect("made");
+        guard.write(&vault).expect("written");
+        drop(guard);
+        put(&project, &key, "wifi", "x").expect("written");
+        assert!(!copies(&project).contains(&before));
+        std::fs::write(beside(&project), &before).expect("put back");
+        assert_eq!(
+            held(&project).expect("refused"),
+            format!(
+                "{} lacks machines/gw, receiver_gw and wifi, which the vault this computer wrote \
+                 last holds ({}): it was put back to one before, or what it lacks was deleted on \
+                 another computer, and {} puts it back into it (`--dry-run` says what comes \
+                 back), or, where it was deleted on purpose, {}",
+                beside(&project).display(),
+                copy(&project, 1).display(),
+                restore_of(&project),
+                kept_as_it_is(&project, "it as it is")
+            )
+        );
+        restored(&project, false, &theirs).expect("restored");
+        let back = the_project_s(&project, &key);
+        assert_eq!(back.get("wifi").expect("back").expose_secret(), b"x");
+        assert!(back.is_generated("receiver_gw") && !back.is_generated("wifi"));
+        assert_eq!(held(&project), None);
+    }
+
+    /// A vault of a project of its own, sealed to `key`, anchored to
+    /// `anchor` and holding `theirs`, and where `seed` says, a register's
+    /// seed, that byte throughout: its text, as its guard wrote it.
+    fn another_project_s(key: &PrivateKey, anchor: &project::Anchor, seed: Option<u8>) -> String {
+        let elsewhere = tempfile::tempdir().expect("a directory");
+        let there = elsewhere.path().join("atomos.project.yaml");
+        a_project_s_file(&there);
+        let mut made = project::Vault::create(&[key.public().expect("public")]).expect("a vault");
+        made.anchored(anchor).expect("anchored");
+        made.put("theirs", &secret("x")).expect("put");
+        if let Some(byte) = seed {
+            made.put_generated(
+                crate::register::SEED,
+                &atomos_secret::Buffer::from(&[byte; atomos_secret::KEY][..]),
+            )
+            .expect("put");
+        }
+        Guard::taken(&there)
+            .expect("taken")
+            .write_anew(&made)
+            .expect("written");
+        vault_of(&there)
+    }
+
+    /// Verifies: REQ-VAULT-359, the brief's "a foreign project's copy is
+    /// refused". Technique: fault injection -- another project's vault, sealed
+    /// to the same administrator's key, laid as the newest copy. Oracle: its
+    /// anchor (another recovery key) differs from the project's file; nothing
+    /// is put back.
+    #[test]
+    fn a_copy_of_another_project_s_vault_is_refused_and_nothing_is_put_back() {
+        let (_at, project, theirs, key) = a_project_s_vault();
+        let mut anchor = anchor_now(&project).expect("an anchor");
+        anchor.founder = Some("SHA256:another-project-s-first-administrator".to_owned());
+        let foreign = another_project_s(&key, &anchor, None);
+        std::fs::write(copy(&project, 1), &foreign).expect("laid as the newest");
+        let vault = vault_of(&project);
+        assert!(held(&project).expect("refused").contains("lacks theirs"));
+        let why = restored(&project, false, &theirs).expect_err("refused");
+        assert!(
+            why.contains(&format!(
+                "{} is another project's vault -- another first administrator, or another \
+                 recovery key -- and nothing was put back: {} keeps the vault as it is and lets \
+                 that copy go",
+                copy(&project, 1).display(),
+                accept_of(&project)
+            )) && why.contains("the first administrator"),
+            "{why}"
+        );
+        assert_eq!(vault_of(&project), vault);
+        // One no key of this project's opens: refused alike.
+        let stranger = PrivateKey::generate().expect("a key");
+        let sealed_to_another =
+            another_project_s(&stranger, &anchor_now(&project).expect("an anchor"), None);
+        std::fs::write(copy(&project, 1), &sealed_to_another).expect("laid");
+        std::fs::write(copy(&project, 2), &foreign).expect("laid");
+        let mut guard = Guard::taken(&project).expect("taken");
+        let refused = put_back(
+            &mut guard,
+            &Standing::Older {
+                copy: copy(&project, 1),
+                apart: project::Apart::default(),
+                there: true,
+            },
+            &key,
+        )
+        .expect_err("refused");
+        let why = atomos_error::said(refused.as_ref());
+        assert!(
+            why.contains(&format!(
+                "{} does not open with your administrator key, and nothing was put back: it is \
+                 another project's vault, or this one's sealed to administrators you are not \
+                 among now; where it is another project's, {} keeps the vault as it is and lets \
+                 that copy go",
+                copy(&project, 1).display(),
+                accept_of(&project)
+            )),
+            "{why}"
+        );
+        assert_eq!(vault_of(&project), vault);
+    }
+
+    /// Technique: partition of the anchor -- this project's first
+    /// administrator, an administrator the project's file no longer admits
+    /// (a folder put back after `atomos admin add`), and another recovery
+    /// key of the same generation or a later one. Oracle: the refusal names
+    /// the project's file to put back, never the copy to take away.
+    #[test]
+    fn a_copy_from_after_a_change_of_administrators_asks_for_the_project_s_file() {
+        let (_at, project, theirs, key) = a_project_s_vault();
+        let mut anchor = anchor_now(&project).expect("an anchor");
+        anchor
+            .administrators
+            .insert("SHA256:admitted-before-the-put-back".to_owned());
+        std::fs::write(copy(&project, 1), another_project_s(&key, &anchor, None)).expect("laid");
+        let vault = vault_of(&project);
+        let why = restored(&project, false, &theirs).expect_err("refused");
+        assert!(
+            why.contains(&format!(
+                "{} is this project's vault from after a change of its administrators, which \
+                 the project's file was put back from, and nothing was put back: put back the \
+                 project's file that admits whom the copy keeps, then restore again",
+                copy(&project, 1).display()
+            )) && why.contains("SHA256:admitted-before-the-put-back"),
+            "{why}"
+        );
+        assert_eq!(vault_of(&project), vault);
+        let now = anchor_now(&project).expect("an anchor");
+        let recovered = |key: &str, at: usize| project::Anchor {
+            recovery: Some((key.to_owned(), at)),
+            ..now.clone()
+        };
+        for (kept, said, same) in [
+            (recovered("SHA256:r1", 1), recovered("SHA256:r1", 1), true),
+            (recovered("SHA256:r1", 1), recovered("SHA256:r2", 2), true),
+            (recovered("SHA256:r1", 1), recovered("SHA256:r2", 1), false),
+            (recovered("SHA256:r1", 1), now.clone(), true),
+        ] {
+            assert_eq!(
+                super::super::written::of_this_project(Some(&kept), &said),
+                same,
+                "{kept:?} against {said:?}"
+            );
+        }
+        assert!(!super::super::written::of_this_project(None, &now));
+    }
+
+    /// The seed of a register, `byte` throughout, put into the vault beside
+    /// `project` through its guard, opened with `key`.
+    fn seeded(project: &Path, key: &PrivateKey, byte: u8) {
+        let mut guard = Guard::taken(project).expect("taken");
+        let mut vault = guard.opened_with(key).expect("it opens");
+        vault
+            .put_generated(
+                crate::register::SEED,
+                &atomos_secret::Buffer::from(&[byte; atomos_secret::KEY][..]),
+            )
+            .expect("put");
+        guard.write(&vault).expect("written");
+    }
+
+    /// The register beside `project` kept with the seed `byte` throughout:
+    /// the verifier of its checkpoint key in its directory.
+    fn registered(project: &Path, byte: u8) {
+        let seed = atomos_secret::Key::new(Box::new([byte; atomos_secret::KEY]));
+        let signer = atomos_ledger::key::Composite::new(
+            &atomos_register::checkpoint::origin("office"),
+            &seed,
+        )
+        .expect("a key");
+        let verifier = atomos_ledger::key::Verifier::of(&signer)
+            .expect("its verifier")
+            .write();
+        let root = crate::register::directory(project);
+        std::fs::create_dir_all(&root).expect("its directory");
+        std::fs::write(
+            root.join(crate::register::VERIFIER),
+            format!("{verifier}\n"),
+        )
+        .expect("kept");
+    }
+
+    /// Verifies: REQ-VAULT-359, the brief's "a foreign project's copy is
+    /// refused", by the project's own identity (the coordinator's ruling of
+    /// 2026-12-31 on the block's review). Technique: fault injection -- two
+    /// projects of one first administrator, neither with a recovery key, so
+    /// that their anchors are alike; the other's vault laid as the newest
+    /// copy, the register's seed held by the register beside the project, by
+    /// the vault alone, or by neither. Oracle: refused naming another
+    /// register, nothing put back; the copy of this project's own register
+    /// put back.
+    #[test]
+    fn a_copy_of_a_project_of_the_same_founder_is_refused_by_its_register_s_seed() {
+        let (_at, project, theirs, key) = a_project_s_vault();
+        let alike = anchor_now(&project).expect("an anchor");
+        assert_eq!(alike.recovery, None, "no recovery key");
+        let refused = |project: &Path| {
+            let vault = vault_of(project);
+            let why = restored(project, false, &theirs).expect_err("refused");
+            assert!(
+                why.contains(&format!(
+                    "{} is another project's vault -- the seed of another register than this \
+                     project's -- and nothing was put back: {} keeps the vault as it is and lets \
+                     that copy go",
+                    copy(project, 1).display(),
+                    accept_of(project)
+                )),
+                "{why}"
+            );
+            assert_eq!(vault_of(project), vault, "nothing put back");
+        };
+        // The register beside the project kept with a seed of its own.
+        seeded(&project, &key, 1);
+        registered(&project, 1);
+        std::fs::write(copy(&project, 1), another_project_s(&key, &alike, Some(2))).expect("laid");
+        refused(&project);
+        // No register beside it: the seed its vault keeps.
+        std::fs::remove_dir_all(crate::register::directory(&project)).expect("taken");
+        refused(&project);
+        // The same seed, the copy this project's own: put back.
+        std::fs::write(copy(&project, 1), another_project_s(&key, &alike, Some(1))).expect("laid");
+        restored(&project, false, &theirs).expect("restored");
+        assert!(the_project_s(&project, &key).holds("theirs"));
+
+        // A vault that keeps no seed, of a project that keeps no register:
+        // a copy that keeps one is another's.
+        let (_there, fresh, theirs, key) = a_project_s_vault();
+        std::fs::write(copy(&fresh, 1), another_project_s(&key, &alike, Some(2))).expect("laid");
+        let why = restored(&fresh, false, &theirs).expect_err("refused");
+        assert!(why.contains("the seed of another register"), "{why}");
+        // Its register beside it kept with that seed: its own.
+        registered(&fresh, 2);
+        restored(&fresh, false, &theirs).expect("restored");
+        // A verifier that cannot be read is said, never taken for none.
+        std::fs::write(copy(&fresh, 1), another_project_s(&key, &alike, Some(2))).expect("laid");
+        std::fs::remove_file(beside(&fresh)).expect("gone");
+        let verifier = crate::register::directory(&fresh).join(crate::register::VERIFIER);
+        std::fs::remove_file(&verifier).expect("taken");
+        std::fs::create_dir(&verifier).expect("a directory in its place");
+        let why = restored(&fresh, false, &theirs).expect_err("unread");
+        assert!(
+            why.contains(&format!(
+                "reading {}, the register's verifier",
+                verifier.display()
+            )),
+            "{why}"
+        );
+    }
+
+    /// Technique: fault injection -- the race the review named: the copies
+    /// read without the lock, an entry deleted through the guard by another
+    /// command, then the vault read. Oracle: what reads as lacking without
+    /// the lock is judged again under it and found in step.
+    #[test]
+    fn a_write_between_the_two_reads_without_the_lock_is_judged_again_under_it() {
+        let (_at, project, _theirs, key) = a_project_s_vault();
+        put(&project, &key, "x", "1").expect("written");
+        let read_first = Written::read(&beside(&project)).expect("read");
+        let mut guard = Guard::taken(&project).expect("taken");
+        let mut vault = guard.opened_with(&key).expect("it opens");
+        assert!(vault.remove("x"));
+        guard.write(&vault).expect("written meanwhile");
+        drop(guard);
+        let now = vault_of(&project);
+        assert!(matches!(
+            read_first.standing(&project, Some(&now)).expect("judged"),
+            Standing::Lacking { .. }
+        ));
+        judged(&project, (read_first, Some(now))).expect("in step under the lock");
+    }
+
+    /// Verifies: REQ-VAULT-359, the refusal's other way out (the
+    /// coordinator's ruling of 2026-12-31 on the block's review: a command,
+    /// no deletion by hand). Technique: state transition -- a vault put back
+    /// on purpose, rehearsed, then accepted. Oracle: nothing written by the
+    /// rehearsal; then in step, the last one kept as the older copy, byte
+    /// for byte, and the next write kept as the newest.
+    #[test]
+    fn a_vault_put_back_on_purpose_is_accepted_and_the_last_one_kept_as_older() {
+        let (_at, project, _theirs, key) = a_project_s_vault();
+        let before = vault_of(&project);
+        put(&project, &key, "wifi", "x").expect("written");
+        let last = vault_of(&project);
+        std::fs::write(beside(&project), &before).expect("put back on purpose");
+        assert!(
+            held(&project)
+                .is_some_and(|said| said.ends_with(&kept_as_it_is(&project, "it as it is")))
+        );
+        accepted(&project, true).expect("rehearsed");
+        assert_eq!(copies(&project), [last.clone(), before.clone()]);
+        assert!(held(&project).is_some());
+        accepted(&project, false).expect("accepted");
+        assert_eq!(copies(&project), [before.clone(), last]);
+        assert_eq!(held(&project), None);
+        // In step: nothing to accept, nothing written.
+        accepted(&project, false).expect("nothing to accept");
+        put(&project, &key, "tsig", "zone again").expect("written");
+        assert_eq!(copies(&project)[0], vault_of(&project));
+    }
+
+    /// Technique: partition of the copies `atomos vault accept` moves --
+    /// one that is the vault already, one that is no vault, the one past the
+    /// last three, a vault that is no vault. Oracle: each kept one place
+    /// back or let go, by where it was; the vault that is no vault refused.
+    #[test]
+    fn accepting_keeps_each_copy_one_place_back_and_lets_go_what_is_no_vault() {
+        let (_at, project, _theirs, key) = a_project_s_vault();
+        for (name, value) in [("a", "1"), ("b", "2")] {
+            put(&project, &key, name, value).expect("written");
+        }
+        let kept = copies(&project);
+        // A vault none of the copies is, sealed and not written.
+        let made = {
+            let guard = Guard::taken(&project).expect("taken");
+            let mut vault = guard.opened_with(&key).expect("it opens");
+            vault.put("c", &secret("3")).expect("put");
+            guard.prepared(&vault).expect("sealed").text().to_owned()
+        };
+        // The vault the third: kept the newest, the two before it one place
+        // back, none let go but itself.
+        std::fs::write(beside(&project), &kept[2]).expect("put back");
+        let written = Written::read(&beside(&project)).expect("read");
+        let accepting = written
+            .accepting(&project, Some(&kept[2]))
+            .expect("accepting");
+        assert!(!accepting.in_step && accepting.there);
+        assert_eq!(accepting.kept, [copy(&project, 2), copy(&project, 3)]);
+        assert_eq!(accepting.let_go, Vec::<PathBuf>::new());
+        std::fs::write(copy(&project, 2), "not a vault\n").expect("damaged");
+        let damaged = Written::read(&beside(&project)).expect("read");
+        let accepting = damaged
+            .accepting(&project, Some(&kept[2]))
+            .expect("accepting");
+        assert_eq!(accepting.kept, [copy(&project, 2)]);
+        assert_eq!(accepting.let_go, [copy(&project, 2)]);
+        // A vault none of them is: the oldest let go past the last three.
+        let accepting = written.accepting(&project, Some(&made)).expect("accepting");
+        assert_eq!(accepting.kept, [copy(&project, 2), copy(&project, 3)]);
+        assert_eq!(accepting.let_go, [copy(&project, 3)]);
+        let refused = written
+            .accepting(&project, Some("not a vault\n"))
+            .expect_err("no vault");
+        let why = atomos_error::said(refused.as_ref());
+        assert!(
+            why.contains(&format!("reading {}", beside(&project).display())),
+            "{why}"
+        );
+    }
+
+    /// Verifies: REQ-VAULT-359, the brief's "a power cut between copy and
+    /// witness at each step". Technique: fault injection, each state a cut
+    /// leaves -- the copy written and the vault not (as a write of several
+    /// files whose journal was lost leaves it), the vault and the copy and no
+    /// witness, the vault and no copy. Oracle: each said with its way out or in
+    /// step, and the machine's vault, once built, the one first made.
+    #[test]
+    fn a_power_cut_between_the_copy_and_the_witness_at_each_step_loses_no_vault() {
+        let (_at, project, theirs, _key) = a_project_s_vault();
+        let before = vault_of(&project);
+        let first =
+            of_the_machine(&as_read(&project), &theirs, "gw", &wanted(&["tsig"])).expect("made");
+        let built = vault_of(&project);
+        let witnessed = project
+            .with_extension("keys")
+            .join("gw")
+            .join(MACHINE_VAULT_KEPT);
+        let built_again = |project: &Path| {
+            witnessed_as_kept(&as_read(project), "gw", &theirs).expect("held");
+            let kept =
+                of_the_machine(&as_read(project), &theirs, "gw", &wanted(&["tsig"])).expect("kept");
+            assert_eq!(identity_of(&kept), identity_of(&first));
+            assert!(witnessed.is_file(), "its witness written");
+        };
+        // The copy written, the vault and the witness not.
+        std::fs::write(beside(&project), &before).expect("as before");
+        std::fs::remove_file(&witnessed).expect("no witness yet");
+        assert!(
+            held(&project).is_some_and(|said| said.contains("wrote before the last one")),
+            "said"
+        );
+        restored(&project, false, &theirs).expect("restored");
+        assert_eq!(vault_of(&project), built);
+        built_again(&project);
+        // The copy and the vault written, the witness not.
+        std::fs::remove_file(&witnessed).expect("no witness yet");
+        assert_eq!(held(&project), None);
+        built_again(&project);
+        // The vault written, its copy not: the newest copy the one before.
+        std::fs::remove_file(&witnessed).expect("no witness yet");
+        std::fs::write(copy(&project, 1), &before).expect("the copy before");
+        std::fs::remove_file(copy(&project, 2)).expect("one copy");
+        assert_eq!(held(&project), None, "it holds all the copy holds");
+        built_again(&project);
+    }
+
+    /// Technique: state transition -- the vault taken away where copies
+    /// are kept. Oracle: said, no vault made in its place, the newest put
+    /// back whole.
+    #[test]
+    fn a_vault_gone_where_copies_are_kept_is_said_and_put_back_whole() {
+        let (_at, project, theirs, key) = a_project_s_vault();
+        let kept = vault_of(&project);
+        std::fs::remove_file(beside(&project)).expect("gone");
+        assert_eq!(
+            held(&project).expect("refused"),
+            format!(
+                "{} is not there, and {} keeps the vault this computer wrote last: {} puts it \
+                 back (`--dry-run` says what comes back), or, where it was taken away to start \
+                 anew, {}",
+                beside(&project).display(),
+                copy(&project, 1).display(),
+                restore_of(&project),
+                kept_as_it_is(&project, "that there is none")
+            )
+        );
+        let made = project::Vault::create(&[key.public().expect("public")]).expect("a vault");
+        let refused = Guard::taken(&project)
+            .expect("taken")
+            .write_anew(&made)
+            .expect_err("no vault made over what was");
+        let why = atomos_error::said(refused.as_ref());
+        assert!(why.contains("is not there"), "{why}");
+        restored(&project, false, &theirs).expect("restored");
+        assert_eq!(vault_of(&project), kept);
+    }
+
+    /// Verifies: REQ-VAULT-359, a vault taken away to start anew, settled by
+    /// a command. Technique: state transition -- the vault taken away,
+    /// accepted as none, a vault made anew. Oracle: that there is none kept
+    /// as the last written, the last vault kept as older; then nothing to
+    /// restore, a vault made anew, and it alone kept.
+    #[test]
+    fn a_vault_taken_away_to_start_anew_is_accepted_as_none() {
+        let (_at, project, theirs, key) = a_project_s_vault();
+        let kept = vault_of(&project);
+        std::fs::remove_file(beside(&project)).expect("taken away");
+        accepted(&project, false).expect("accepted");
+        assert_eq!(copies(&project), [String::new(), kept]);
+        assert_eq!(held(&project), None);
+        restored(&project, false, &theirs).expect("nothing to restore");
+        assert!(!beside(&project).exists());
+        accepted(&project, false).expect("nothing to accept");
+        let made = project::Vault::create(&[key.public().expect("public")]).expect("a vault");
+        Guard::taken(&project)
+            .expect("taken")
+            .write_anew(&made)
+            .expect("made anew");
+        assert_eq!(copies(&project), [vault_of(&project)]);
+    }
+
+    /// Technique: state transition -- a founding taken back. Oracle: the
+    /// copies as the lock found them, none.
+    #[test]
+    fn a_founding_taken_back_takes_its_copy_back() {
+        let at = tempfile::tempdir().expect("a directory");
+        let project = at.path().join("atomos.project.yaml");
+        a_project_s_file(&project);
+        let key = PrivateKey::generate().expect("a key");
+        let made = project::Vault::create(&[key.public().expect("public")]).expect("a vault");
+        let mut guard = Guard::taken(&project).expect("taken");
+        guard.write_anew(&made).expect("written");
+        assert_eq!(copies(&project).len(), 1);
+        guard.taken_back().expect("taken back");
+        assert!(copies(&project).is_empty() && !beside(&project).exists());
+    }
+
+    /// Technique: fault injection -- a directory where the vault or a copy
+    /// is, a copy that is no vault, a vault that is no vault. Oracle: each
+    /// said by its file, never taken for one in step.
+    #[test]
+    fn a_vault_or_a_copy_that_cannot_be_read_is_said() {
+        let (_at, project, theirs, key) = a_project_s_vault();
+        put(&project, &key, "a", "1").expect("written");
+        let vault = vault_of(&project);
+        std::fs::remove_file(copy(&project, 2)).expect("taken");
+        std::fs::create_dir(copy(&project, 2)).expect("a directory in its place");
+        let unread = Written::read(&beside(&project)).expect_err("unread");
+        let why = atomos_error::said(unread.as_ref());
+        assert!(
+            why.contains(&format!("reading {}", copy(&project, 2).display())),
+            "{why}"
+        );
+        std::fs::remove_dir(copy(&project, 2)).expect("taken");
+        std::fs::write(copy(&project, 1), "not a vault\n").expect("damaged");
+        for said in [
+            held(&project).expect("said"),
+            restored(&project, true, &theirs).expect_err("said"),
+        ] {
+            assert!(
+                said.contains(&format!("reading {}", copy(&project, 1).display())),
+                "{said}"
+            );
+        }
+        std::fs::write(copy(&project, 1), &vault).expect("as written");
+        std::fs::write(beside(&project), "atomos project vault\nnot a line\n").expect("damaged");
+        assert!(
+            held(&project).is_some_and(
+                |said| said.contains(&format!("reading {}", beside(&project).display()))
+            ),
+            "said"
+        );
+        std::fs::remove_file(beside(&project)).expect("taken");
+        std::fs::create_dir(beside(&project)).expect("a directory in its place");
+        for said in [
+            held(&project).expect("said"),
+            restored(&project, true, &theirs).expect_err("said"),
+        ] {
+            assert!(
+                said.contains(&format!("reading {}", beside(&project).display())),
+                "{said}"
+            );
+        }
+    }
+
+    /// Technique: partition -- a guard with no copy, and a vault in step.
+    /// Oracle: nothing put back, nothing written.
+    #[test]
+    fn nothing_is_put_back_where_nothing_is_kept_or_the_vault_is_in_step() {
+        let (_at, project, _theirs, key) = a_project_s_vault();
+        let vault = vault_of(&project);
+        let mut guard = Guard::taken(&project).expect("taken");
+        put_back(&mut guard, &Standing::InStep, &key).expect("nothing");
+        assert_eq!(vault_of(&project), vault);
+        drop(guard);
+        std::fs::remove_file(copy(&project, 1)).expect("no copy");
+        let mut guard = Guard::taken(&project).expect("taken");
+        put_back(&mut guard, &Standing::InStep, &key).expect("nothing");
+        assert_eq!(vault_of(&project), vault);
+        assert_eq!(
+            Written::read(&beside(&project))
+                .expect("read")
+                .standing(&project, Some(&vault))
+                .expect("read"),
+            Standing::InStep
+        );
+    }
+}

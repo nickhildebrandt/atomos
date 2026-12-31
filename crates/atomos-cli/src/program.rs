@@ -468,6 +468,12 @@ fn secrets(
             let (config, words) = reading::with_words(words, 1)?;
             vault::delete(&config, &words[0], named, &asking, output)
         }
+        Secrets::Restore { project, rehearsal } => {
+            vault::written::restore(&found(&project.project)?, *rehearsal, &asking, output)
+        }
+        Secrets::Accept { project, rehearsal } => {
+            vault::written::accept(&found(&project.project)?, *rehearsal, output)
+        }
         Secrets::List { config } => vault::list(&found(config)?, output),
     }
 }

@@ -720,6 +720,14 @@ pub const EXAMPLES: &[(&str, &[Example])] = &[
         }],
     ),
     (
+        "atomos vault accept",
+        &[Example {
+            does: "Say what keeping the vault as it is would keep and let go.",
+            line: "atomos vault accept --dry-run",
+            runs: Runs::InTheProject,
+        }],
+    ),
+    (
         "atomos vault delete",
         &[Example {
             does: "Delete a secret from the vault.",
@@ -750,6 +758,14 @@ pub const EXAMPLES: &[(&str, &[Example])] = &[
             does: "Give a secret another name.",
             line: "atomos vault rename pppoe-isp pppoe-provider",
             runs: Runs::InOrder,
+        }],
+    ),
+    (
+        "atomos vault restore",
+        &[Example {
+            does: "Say what of the vault this computer wrote last would come back.",
+            line: "atomos vault restore --dry-run",
+            runs: Runs::InTheProject,
         }],
     ),
     (

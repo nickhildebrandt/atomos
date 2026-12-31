@@ -310,6 +310,69 @@ impl Sealed {
     pub fn generations(&self, name: &str) -> Option<Generations> {
         self.entries.get(name).map(|entry| entry.generations)
     }
+
+    /// Where it and `other` hold apart, by the names that are in the clear
+    /// (decision 0012) -- an entry's, or a compartment's as its line names it,
+    /// `machines/<machine>` -- opening nothing: what each holds that the
+    /// other lacks, and what both hold sealed otherwise.
+    #[must_use]
+    pub fn apart(&self, other: &Self) -> Apart {
+        let (here, there) = (self.parts(), other.parts());
+        let lacking = |of: &BTreeMap<String, Part<'_>>, in_: &BTreeMap<String, Part<'_>>| {
+            of.keys()
+                .filter(|name| !in_.contains_key(*name))
+                .cloned()
+                .collect()
+        };
+        Apart {
+            only_here: lacking(&here, &there),
+            only_there: lacking(&there, &here),
+            otherwise: here
+                .iter()
+                .filter(|(name, held)| there.get(*name).is_some_and(|theirs| theirs != *held))
+                .map(|(name, _)| name.clone())
+                .collect(),
+        }
+    }
+
+    /// Each part it holds by the name that is in the clear: an entry whole
+    /// -- every generation's sealed value, its state, and whether atomos
+    /// made it -- or a compartment's sealed body.
+    fn parts(&self) -> BTreeMap<String, Part<'_>> {
+        let entries = self
+            .entries
+            .iter()
+            .map(|(name, entry)| (name.clone(), Part::Entry(entry)));
+        let compartments = self
+            .compartments
+            .iter()
+            .map(|(compartment, body)| (compartment.name(), Part::Compartment(body.as_slice())));
+        entries.chain(compartments).collect()
+    }
+}
+
+/// A part of a sealed vault as [`Sealed::apart`] compares it.
+#[derive(PartialEq, Eq)]
+enum Part<'sealed> {
+    /// An entry, whole.
+    Entry(&'sealed Entry),
+    /// A compartment's sealed body.
+    Compartment(&'sealed [u8]),
+}
+
+/// Where two vaults hold apart ([`Sealed::apart`]), each part by name, in
+/// order: an entry's, or a compartment's, `machines/<machine>`.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Apart {
+    /// What the first holds and the second lacks.
+    pub only_here: Vec<String>,
+    /// What the second holds and the first lacks.
+    pub only_there: Vec<String>,
+    /// What both hold, sealed otherwise: a value written again, a
+    /// generation added or moved to another state, made by atomos in one and
+    /// put in by a person in the other, or every one of them where the two
+    /// are sealed under other keys.
+    pub otherwise: Vec<String>,
 }
 
 /// Read a project's vault, opening nothing: what `atomos validate` resolves
@@ -807,6 +870,34 @@ impl Vault {
         since: Instant,
     ) -> Result<Generation, Error> {
         self.kept(name, secret, true, Some(since))
+    }
+
+    /// The entry `name` of `other` put in whole, in place of any this vault
+    /// holds by that name: every generation `other` keeps of it, sealed anew
+    /// with this vault's key, with their states and whether atomos made it --
+    /// what a vault put back is given again from a copy of it.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Missing`] where `other` holds no such entry,
+    /// [`Error::Damaged`] where a generation of it does not open,
+    /// [`Error::Unusable`] if the machine cannot produce a nonce.
+    pub fn put_from(&mut self, other: &Self, name: &str) -> Result<(), Error> {
+        let entry = other.entry(name)?;
+        let mut sealed = BTreeMap::new();
+        for generation in entry.sealed.keys() {
+            let value = other.get_generation(name, *generation)?;
+            sealed.insert(*generation, self.sealed(name, *generation, &value)?);
+        }
+        self.entries.insert(
+            name.to_owned(),
+            Entry {
+                generations: entry.generations,
+                sealed,
+                generated: entry.generated,
+            },
+        );
+        Ok(())
     }
 
     fn kept(
@@ -2095,6 +2186,117 @@ mod tests {
                     .contains("d, appointed as \"right: diagnostics\" by the project's file"),
             "{differences:?}"
         );
+    }
+
+    /// Technique: partition, by where a name is and how it is sealed.
+    /// Oracle: the lines of the two vaults, read by hand -- decision 0012's
+    /// names in the clear, and every value sealed anew under a new key.
+    #[test]
+    fn two_vaults_held_apart_say_each_name_by_where_it_is() {
+        let held = keys(2);
+        let mut before = Vault::create(&public(&held[..1])).expect("made");
+        for (name, value) in [("kept", "same"), ("changed", "first"), ("gone", "x")] {
+            before.put(name, &secret(value)).expect("put");
+        }
+        before
+            .put_made("rotated", &secret("one"), 60)
+            .expect("made");
+        let gw = crate::compartment::Compartment::machine("gw").expect("a machine's");
+        let fw = crate::compartment::Compartment::machine("fw").expect("a machine's");
+        let mut body = crate::compartment::Body::default();
+        body.put("passphrase", b"p").expect("put");
+        before.keep(&gw, &body).expect("kept");
+        let first = read(&before.written().expect("written")).expect("read");
+        let mut after = Vault::open(&before.written().expect("written"), &held[0]).expect("opens");
+        after.put("changed", &secret("second")).expect("put");
+        after.remove("gone");
+        after
+            .put_generated("ca_root", &secret("root"))
+            .expect("made");
+        after.keep(&fw, &body).expect("kept");
+        // A generation staged beside the active one, whose value is sealed
+        // as it was: the entry is held otherwise.
+        after.stage("rotated", &secret("two"), 120).expect("staged");
+        let second = read(&after.written().expect("written")).expect("read");
+        let apart = first.apart(&second);
+        assert_eq!(apart.only_here, ["gone"]);
+        assert_eq!(apart.only_there, ["ca_root", "machines/fw"]);
+        assert_eq!(apart.otherwise, ["changed", "rotated"]);
+        // The other way round, each side its mirror.
+        let mirrored = second.apart(&first);
+        assert_eq!(
+            (mirrored.only_here, mirrored.only_there, mirrored.otherwise),
+            (apart.only_there, apart.only_here, apart.otherwise)
+        );
+        // Itself: nothing apart.
+        assert_eq!(first.apart(&first), super::Apart::default());
+        // A name made by atomos in one and put in by a person in the other
+        // is held otherwise, its sealed value the same bytes.
+        let written = before.written().expect("written");
+        let line = written
+            .lines()
+            .find(|line| line.starts_with("kept\t"))
+            .expect("its line");
+        let marked =
+            read(&written.replace(line, &format!("{line}\tgenerated"))).expect("read, unopened");
+        assert_eq!(first.apart(&marked).otherwise, ["kept"]);
+        // Sealed under another key, every name both hold is held otherwise.
+        let rekeyed = Vault::open(&before.written().expect("written"), &held[0])
+            .expect("opens")
+            .rekeyed(&public(&held[1..]))
+            .expect("rekeyed");
+        let rekeyed = read(&rekeyed.written().expect("written")).expect("read");
+        assert_eq!(
+            first.apart(&rekeyed).otherwise,
+            ["changed", "gone", "kept", "machines/gw", "rotated"]
+        );
+    }
+
+    /// Technique: partition, by an entry's maker -- a person, a value
+    /// drawn, one made for a workload with its next generation staged --
+    /// each put from one vault into another sealed under another key.
+    /// Oracle: the first vault's own answers for the entry, generation by
+    /// generation, and the second written and opened again.
+    #[test]
+    fn an_entry_put_from_another_vault_keeps_its_generations_and_its_maker() {
+        let held = keys(2);
+        let mut from = Vault::create(&public(&held[..1])).expect("made");
+        from.put("typed", &secret("a person's")).expect("put");
+        from.put_generated("drawn", &secret("drawn")).expect("put");
+        from.put_made("made", &secret("one"), 60).expect("made");
+        from.stage("made", &secret("two"), 120).expect("staged");
+        let mut into = Vault::create(&public(&held[1..])).expect("made");
+        into.put("made", &secret("put in by hand")).expect("put");
+        for name in ["typed", "drawn", "made"] {
+            into.put_from(&from, name).expect("put from");
+        }
+        let opened = Vault::open(&into.written().expect("written"), &held[1]).expect("opens");
+        for name in ["typed", "drawn", "made"] {
+            assert_eq!(opened.generations(name), from.generations(name), "{name}");
+            assert_eq!(opened.is_generated(name), from.is_generated(name), "{name}");
+            let kept = from.generations(name).expect("held").kept();
+            for generation in kept.iter().map(|kept| kept.generation) {
+                assert_eq!(
+                    opened
+                        .get_generation(name, generation)
+                        .expect("opens")
+                        .expose_secret(),
+                    from.get_generation(name, generation)
+                        .expect("opens")
+                        .expose_secret(),
+                    "{name} {generation:?}"
+                );
+            }
+        }
+        assert_eq!(
+            from.generations("made").expect("held").kept().len(),
+            2,
+            "the active generation and the staged one"
+        );
+        assert!(matches!(
+            into.put_from(&from, "none"),
+            Err(Error::Missing { .. })
+        ));
     }
 
     #[test]

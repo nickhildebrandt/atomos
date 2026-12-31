@@ -182,6 +182,56 @@ machine that is installed anew, and keeps nothing, starts over with `atomos
 vault delete <project> machines/<machine>`, confirmed by typing the
 machine's name; the next build then makes a new vault.
 
+### The vault this computer wrote last
+
+A build writes into the project's vault what it makes: a machine's
+compartment, the root of the internal certificate authority, a receiver's
+key. Throw your edits away, or lay an older copy of the project's folder
+back, and the vault goes back with them. So every command that writes the
+project's vault also keeps it, sealed exactly as it wrote it, beside the
+witnesses: `atomos.project.keys/atomos.project.vault.1` is the newest of
+the last three vaults this computer wrote, `.2` and `.3` the two before.
+Each is written in the same step as the vault itself, so that a power cut
+never leaves one without the other, and each is readable by you alone.
+
+Before it writes anything, a build, a test of the project's machines and
+every command that writes the vault hold the vault to the newest copy, by
+the names that are in the clear. A vault this computer wrote before the
+newest, one that lacks an entry or a compartment the newest holds, or none
+at all, stops the command with one sentence that says so and names the way
+back: `atomos vault restore` puts the newest back, and `atomos vault
+restore --dry-run` first says what would come back, asking nothing. Where
+the vault was written on another computer meanwhile, and each side holds
+something the other lacks, both are named and nothing is merged until you
+run the restore: it puts back what the vault lacks, each entry and
+compartment opened from the copy with your administrator key and sealed
+into the vault, and keeps what the vault holds. Where you put the vault
+back, took it away or deleted something from it on purpose -- on another
+computer too -- the same sentence names the other way: `atomos vault
+accept` keeps the vault as it is, or that there is none, as the vault this
+computer wrote last, and keeps the one it wrote last before as an older
+copy; `atomos vault accept --dry-run` says first what it keeps and lets
+go. No file is to be deleted by hand.
+
+A copy is no second way into the project's secrets. It opens with the keys
+the vault opened with when it was written, and a copy sealed to a key the
+vault is not sealed to any more -- an administrator removed, the recovery
+key replaced -- is not kept. A copy that is not this project's vault is
+refused by the restore and put back nowhere: one whose first administrator
+or recovery key is another, or one that keeps another register's seed
+than the register beside the project, or than the project's vault, keeps.
+`atomos vault accept` lets such a copy go. One that admits an
+administrator the project's file no longer admits -- the folder put back
+after `atomos admin add` -- needs that file put back first. A project that
+keeps no register yet is known by its first administrator and its
+recovery key alone.
+
+The copies are no backup. They lie in the project's folder, in the keys
+directory that Git does not keep: they survive a checkout of the folder's
+files, but a folder put back whole takes them back with it, and a lost disk
+loses them. Back up the project's folder, its vault and its keys directory
+together.
+
 Every command that writes the project's vault writes it under one lock,
 `vault.lock` in the project's keys directory: the `atomos vault` verbs that
 write, a build that makes a machine's passphrase or a derived key, `atomos

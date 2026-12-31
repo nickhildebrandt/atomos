@@ -194,6 +194,11 @@ rather than made again, because something may still trust it, and the
 refusal names `atomos key rotate`. A vault that cannot be written fails
 the build, naming the entries it was to keep.
 
+Before it makes anything, the build holds the project's vault to the last
+one this computer wrote, which the keys directory keeps: a vault put back
+to an older one stops the build, which names `atomos vault restore`, and
+`atomos vault accept` where it was put back on purpose
+([The vault this computer wrote last](trust-and-keys.md#the-vault-this-computer-wrote-last)).
 What a build makes, it makes under the vault's lock, `vault.lock` in the
 project's keys directory. The build reads the vault again once it holds the
 lock, and makes only what is still missing, so two builds at the same time

@@ -539,7 +539,7 @@ fn listing_written(
         (None, _) => None,
     };
     if let Some((guard, founder)) = &founding {
-        files.push(founded_vault(guard, &changed, *founder)?);
+        files.extend(founded_vault(guard, &changed, *founder)?);
     }
     files.push(Replacement {
         path: project.to_owned(),
@@ -549,7 +549,7 @@ fn listing_written(
     });
     applied(&files, LISTING)?;
     if let Some((guard, _)) = &mut founding {
-        guard.wrote(&files[0]);
+        guard.wrote(&files);
     }
     Ok(())
 }
@@ -567,14 +567,14 @@ fn founded_vault(
     guard: &vault::Guard,
     changed: &str,
     (public, key): (&PublicKey, &PrivateKey),
-) -> Result<Replacement, Error> {
+) -> Result<Vec<Replacement>, Error> {
     let anchor = vault::anchor_for(guard.project(), changed)?;
     let mut made =
         project::Vault::create(std::slice::from_ref(public)).context("making the vault")?;
     made.anchored(&anchor)?;
     let sealed = guard.prepared_anew(&made)?;
     project::Vault::open(sealed.text(), key).context("opening the vault just made")?;
-    Ok(sealed.replacement())
+    Ok(sealed.replacements())
 }
 
 /// What `atomos admin add` and `atomos admin add --recovery` grant: the
@@ -1554,18 +1554,14 @@ pub(crate) fn together(
     undoing: Undoing,
 ) -> Result<(), Error> {
     readable(project, &changed)?;
-    applied(
-        &[
-            guard.prepared(vault)?.replacement(),
-            Replacement {
-                path: project.to_owned(),
-                before: Some(original.to_owned()),
-                after: Some(changed),
-                mode: READABLE,
-            },
-        ],
-        undoing,
-    )
+    let mut files = guard.prepared(vault)?.replacements();
+    files.push(Replacement {
+        path: project.to_owned(),
+        before: Some(original.to_owned()),
+        after: Some(changed),
+        mode: READABLE,
+    });
+    applied(&files, undoing)
 }
 
 /// The file at `path` taken away; nothing where it is not there.

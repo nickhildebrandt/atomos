@@ -189,3 +189,71 @@ by parts (roadmap M4.58):
   never kept in the project's vault (the coordinator's ruling of
   2026-12-24 13:00; their home stays the question of archreview-r11 and the
   personal-secrets addendum).
+
+## Amended 2026-12-31: the vault as this computer wrote it last
+
+realuse-r21-1, as the coordinator ruled it on 2026-12-31 00:40 (the block
+vaultputback, roadmap M4.321, REQ-VAULT-359): a build writes a machine's
+compartment, the CA's root and other derived keys into the project's vault,
+and a person who then throws their edits away, or lays yesterday's copy of
+the folder back, took them back with it -- the witness refused the next
+build rightly, and nothing anywhere held the newer state but a rotation of
+the authority on every machine.
+
+- **What is kept, and where.** Every command that writes the project's
+  vault keeps it, sealed byte for byte as it wrote it, as the newest of the
+  last three vaults this computer wrote, beside the machines' witnesses:
+  `atomos.project.keys/atomos.project.vault.1` (the newest) to `.3`, each
+  readable by its owner alone. The copy is written in the same write of
+  several files as the vault, all of them or none, and before the
+  machine's witness: a power cut leaves the vault and its copy together.
+- **No second way in.** A copy is the vault as it was; it opens with the
+  keys the vault opened with then, and a copy sealed to a key the vault
+  written now is not sealed to -- an administrator removed, a recovery key
+  replaced -- is not carried on. Deleting the project's folder deletes them
+  with it.
+- **What is held to it.** A build, a test of the project's machines, a
+  publication that builds, and every write of the vault hold the project's
+  vault to the newest copy, by the names in the clear, before they write
+  anything -- what is not in step as read without the vault's lock judged
+  again under it, so that a write another command makes meanwhile is
+  never taken for a put-back: one this computer wrote before the newest,
+  one that lacks an entry or a compartment the newest holds, or none at
+  all, is refused in one sentence naming the two commands that settle it,
+  each with its `--dry-run`, and no file to delete by hand:
+  `atomos vault restore -p <project>` and `atomos vault accept -p
+  <project>`. Where each side holds what the other
+  lacks -- written apart on another computer -- both are named, and
+  nothing is merged until the restore is run: it puts back what the vault
+  lacks, each entry and compartment opened from the copy and sealed into
+  it, and keeps what it holds. Where the vault was put back, taken away or
+  changed elsewhere on purpose, `atomos vault accept` keeps it as it is --
+  or that there is none -- as the vault this computer wrote last, the
+  former newest kept as an older copy; it opens nothing and writes no
+  vault (the coordinator's ruling of 2026-12-31 03:25 on the block's
+  review, item 3). A copy is put back only into its own project
+  (item 2): held to the project's file by its anchor -- another first
+  administrator, or another recovery key of the same generation, is
+  another project's; a copy that admits administrators the project's file
+  no longer does asks for that file to be put back first -- and to the
+  project's own identity, the seed of its register (`register_checkpoint`):
+  a copy that keeps one is put back only where the register beside the
+  project is kept with it, or, where none is kept there, where the
+  project's vault keeps the same seed. A project that keeps no register yet
+  has no identity of its own but its anchor: two projects of one first
+  administrator, without a recovery key and without a register, are not
+  told apart. Each refusal of a copy names `atomos vault accept`, which
+  lets it go.
+- **Its limit: three writes, not three commands.** A build may write the
+  vault more than once, so the oldest copy can be one build old; a vault
+  put back past the copies is held by its names alone, and a value
+  written again since (a key rotated) is not told apart from the one put
+  back.
+- **Its limit: the copies are no backup.** They lie in the project's
+  folder, in the keys directory Git does not keep: a checkout or a reset
+  of the folder's files leaves them, a folder put back whole -- its keys
+  directory with it -- takes them back with the witnesses, and a disk lost
+  loses them. A backup of the project, its vault and its keys directory
+  together, is still needed (roadmap M9.44 is where the project's store
+  meets the backup; a place for the copies and the witnesses outside the
+  folder is its, by the coordinator's ruling of 2026-12-31 03:25).

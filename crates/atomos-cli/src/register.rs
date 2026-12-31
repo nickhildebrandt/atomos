@@ -546,6 +546,33 @@ fn verifier_kept(root: &Path, verifier: &str, entry: &str) -> Result<bool, Error
     Ok(true)
 }
 
+/// Whether `seed`, the seed a vault keeps as [`SEED`], is that of the
+/// register the project whose file is `project` keeps beside it: the
+/// verifier of the checkpoint key it makes the one the register's
+/// directory keeps. None where the directory keeps no verifier. What a
+/// vault put back from a copy is held to, a project's own identity
+/// (the coordinator's ruling of 2026-12-31 on vaultputback's review).
+///
+/// # Errors
+///
+/// A project's file that does not read, or a verifier that cannot be read.
+pub(crate) fn keeps_the_register_of(
+    project: &Path,
+    seed: &atomos_secret::Key,
+) -> Result<Option<bool>, Error> {
+    let read = Project::read(project)?;
+    let (_, verifier) = signer(&read.name, seed)?;
+    let file = directory(project).join(VERIFIER);
+    match std::fs::read_to_string(&file) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        written => {
+            let written = written
+                .with_context(|| format!("reading {}, the register's verifier", file.display()))?;
+            Ok(Some(written.trim_end() == verifier))
+        }
+    }
+}
+
 /// The register of the project whose vault `guard` holds, opened by its
 /// writer with the key `key` opens the vault with, and the seed of its
 /// checkpoint key.

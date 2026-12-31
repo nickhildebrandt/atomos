@@ -803,6 +803,8 @@ fn vaulted(project: &Project, vault: bool, entry: Option<&str>) {
     if path.exists() {
         std::fs::remove_file(&path).expect("taken away");
     }
+    // A vault laid anew by hand, held to no copy of the one taken away.
+    crate::vault::written::forgotten(&path);
     if !vault {
         return;
     }

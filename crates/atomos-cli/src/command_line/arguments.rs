@@ -1257,6 +1257,45 @@ pub enum Secrets {
         #[arg(num_args = 1..=2, required = true, value_names = ["CONFIG", "ENTRY"], hide = true)]
         words: Vec<String>,
     },
+    /// Put back the vault this computer wrote last, where it is older.
+    ///
+    /// Every command that writes the project's vault keeps the vault as it
+    /// wrote it, sealed as it is, beside the machines' witnesses in the
+    /// project's keys directory -- the last three, `<vault>.1` the newest.
+    /// Where the project's vault is one written before the newest, or is
+    /// not there, the newest takes its place whole. Where it lacks an entry
+    /// or a compartment the newest holds, and holds what that one lacks --
+    /// written apart on another computer -- what it lacks is put into it,
+    /// and what it holds is kept. A copy that is not this project's vault,
+    /// as its file says it now, is refused and put back nowhere.
+    ///
+    /// The copies are no backup: they lie in the project's folder.
+    Restore {
+        /// The project.
+        #[command(flatten)]
+        project: Project,
+        /// Say what would come back, by the names in the clear, and change
+        /// nothing.
+        #[command(flatten)]
+        rehearsal: Rehearsal,
+    },
+    /// Keep the vault as it is as the one this computer wrote last.
+    ///
+    /// Where the project's vault was put back, or what it lacks deleted,
+    /// on purpose -- or it was taken away to start anew -- it is kept as
+    /// it is, or that there is none, as the vault this computer wrote last,
+    /// and the one written last before is kept as an older copy: the
+    /// other way a vault `atomos vault restore` would put back is settled.
+    /// Opens nothing and asks nothing: no vault is written, and no copy is
+    /// sealed to a key it was not sealed to.
+    Accept {
+        /// The project.
+        #[command(flatten)]
+        project: Project,
+        /// Say what would be kept and let go, and change nothing.
+        #[command(flatten)]
+        rehearsal: Rehearsal,
+    },
     /// Show what is in a vault. No passphrase: the names are in the clear.
     ///
     /// Each entry's name and each compartment's, `machines/<machine>`,

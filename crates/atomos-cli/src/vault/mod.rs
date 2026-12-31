@@ -277,6 +277,11 @@ pub(crate) struct Guard {
     /// What taking the lock made where it was not there -- the keys
     /// directory, the lock's file -- which a take-back takes away again.
     made: Made,
+    /// The last vaults this computer wrote of the project, as the lock
+    /// found them or as the guard last wrote them ([`written`]).
+    written: written::Written,
+    /// The copies as the lock found them, which a take-back puts back.
+    found: written::Written,
     /// The lock, let go when the guard is dropped.
     _lock: atomos_syscall_process::locked::Locked,
 }
@@ -312,11 +317,14 @@ impl Guard {
                     .with_context(|| format!("cannot read the vault at {}", path.display()));
             }
         };
+        let written = written::Written::read(&path)?;
         Ok(Self {
             path,
             project: project.to_owned(),
             read,
             made,
+            found: written.clone(),
+            written,
             _lock: lock,
         })
     }
@@ -387,7 +395,7 @@ impl Guard {
     ///
     /// It cannot be sealed.
     pub(crate) fn prepared(&self, vault: &project::Vault) -> Result<Prepared<'_>, Error> {
-        self.preparing(vault, self.read.clone())
+        self.preparing(vault, self.read.clone(), true)
     }
 
     /// `vault`, made anew, sealed to be written where there is no vault:
@@ -401,25 +409,51 @@ impl Guard {
     /// A vault there when the lock was taken, or one that cannot be sealed.
     pub(crate) fn prepared_anew(&self, vault: &project::Vault) -> Result<Prepared<'_>, Error> {
         anyhow::ensure!(self.read.is_none(), already_a_vault(&self.path));
-        self.preparing(vault, None)
+        self.preparing(vault, None, true)
     }
 
-    /// `vault` sealed, to replace the file that holds `before`.
+    /// Refused where the vault the lock found is not in step with the last
+    /// one this computer wrote ([`written::Standing::held`]): before
+    /// anything is written, as every write but a restore's is held.
+    ///
+    /// # Errors
+    ///
+    /// As said, or a copy that cannot be read.
+    pub(crate) fn held_to_written(&self) -> Result<(), Error> {
+        self.written
+            .standing(&self.project, self.read.as_deref())?
+            .held(&self.project)
+            .context("nothing is written")
+    }
+
+    /// `vault` sealed, to replace the file that holds `before`, and kept as
+    /// the newest of the vaults this computer wrote ([`written`]) -- `held`
+    /// where the vault the lock found is to be in step with the newest of
+    /// them first, as every write but a restore's holds it.
     fn preparing(
         &self,
         vault: &project::Vault,
         before: Option<String>,
+        held: bool,
     ) -> Result<Prepared<'_>, Error> {
+        if held {
+            self.held_to_written()?;
+        }
         #[expect(
             clippy::disallowed_methods,
             reason = "the guard seals the project's vault under its lock, the one way it is \
                       written (REQ-VAULT-287)"
         )]
         let text = vault.written().context("sealing the vault")?;
+        let recipients = vault.recipients().map(str::to_owned).collect();
+        let copies = self
+            .written
+            .keeping(&text, &recipients, self.read.is_none());
         Ok(Prepared {
             guard: self,
             before,
             text,
+            copies,
         })
     }
 
@@ -432,8 +466,45 @@ impl Guard {
     /// It cannot be sealed, the file changed since the lock was taken, or it
     /// cannot be written.
     pub(crate) fn write(&mut self, vault: &project::Vault) -> Result<(), Error> {
-        let replacement = self.prepared(vault)?.replacement();
-        self.put_in_place(&replacement)
+        let replacements = self.prepared(vault)?.replacements();
+        self.put_in_place(&replacements)
+    }
+
+    /// `vault`, put back by `atomos vault restore` into a vault that is not
+    /// in step with the last one this computer wrote, written as
+    /// [`Guard::write`] writes, without holding it to that one first.
+    ///
+    /// # Errors
+    ///
+    /// As [`Guard::write`].
+    fn write_back(&mut self, vault: &project::Vault) -> Result<(), Error> {
+        let replacements = self
+            .preparing(vault, self.read.clone(), false)?
+            .replacements();
+        self.put_in_place(&replacements)
+    }
+
+    /// `text`, the newest vault this computer wrote, put back in the
+    /// guarded vault's place as it was sealed, byte for byte.
+    ///
+    /// # Errors
+    ///
+    /// A text that is no project's vault, the file changed since the lock
+    /// was taken, or one that cannot be written.
+    fn put_back(&mut self, text: &str) -> Result<(), Error> {
+        let recipients = project::read(text)
+            .context("reading the vault put back")?
+            .recipients()
+            .map(str::to_owned)
+            .collect();
+        let mut replacements = vec![Replacement {
+            path: self.path.clone(),
+            before: self.read.clone(),
+            after: Some(text.to_owned()),
+            mode: PRIVATE,
+        }];
+        replacements.extend(self.written.keeping(text, &recipients, self.read.is_none()));
+        self.put_in_place(&replacements)
     }
 
     /// `vault`, made anew, written where there is no vault, as
@@ -443,24 +514,30 @@ impl Guard {
     ///
     /// As [`Guard::write`], and a vault there.
     pub(crate) fn write_anew(&mut self, vault: &project::Vault) -> Result<(), Error> {
-        let replacement = self.prepared_anew(vault)?.replacement();
-        self.put_in_place(&replacement)
+        let replacements = self.prepared_anew(vault)?.replacements();
+        self.put_in_place(&replacements)
     }
 
-    /// `replacement` of the guarded vault put in place alone, and from then
-    /// what the guard holds the vault to.
-    fn put_in_place(&mut self, replacement: &Replacement) -> Result<(), Error> {
-        crate::writing::replaced(std::slice::from_ref(replacement))
+    /// `replacements` of the guarded vault and its copies put in place, and
+    /// from then what the guard holds the vault to.
+    fn put_in_place(&mut self, replacements: &[Replacement]) -> Result<(), Error> {
+        crate::writing::replaced(replacements)
             .with_context(|| format!("writing the vault at {}", self.path.display()))?;
-        self.wrote(replacement);
+        self.wrote(replacements);
         Ok(())
     }
 
-    /// `replacement` of the guarded vault ([`Prepared::replacement`]) put in
-    /// place, alone or together with other files: from then what the guard
-    /// holds the vault to.
-    pub(crate) fn wrote(&mut self, replacement: &Replacement) {
-        self.read.clone_from(&replacement.after);
+    /// `replacements` put in place, the guarded vault's and its copies'
+    /// ([`Prepared::replacements`]) among them, alone or together with other
+    /// files: from then what the guard holds the vault and its copies to.
+    pub(crate) fn wrote(&mut self, replacements: &[Replacement]) {
+        if let Some(vault) = replacements
+            .iter()
+            .find(|replacement| replacement.path == self.path)
+        {
+            self.read.clone_from(&vault.after);
+        }
+        self.written.wrote(replacements);
     }
 
     /// The vault this guard's command made taken back out, where the
@@ -480,16 +557,19 @@ impl Guard {
             path,
             read,
             made,
+            written,
+            found,
             _lock: lock,
             ..
         } = self;
-        let taking = Replacement {
+        let mut taking = vec![Replacement {
             path: path.clone(),
             before: read,
             after: None,
             mode: PRIVATE,
-        };
-        crate::writing::replaced(&[taking])
+        }];
+        taking.extend(written.back_to(&found));
+        crate::writing::replaced(&taking)
             .with_context(|| format!("taking back the vault at {}", path.display()))?;
         // What cannot be taken away is left as a crash leaves a lock's file:
         // the next command takes it again.
@@ -507,7 +587,8 @@ impl Guard {
 }
 
 /// A project's vault sealed by its [`Guard`], whose lock it lives within:
-/// its text, and the replacement that writes it.
+/// its text, and the replacements that write it and keep it as the newest
+/// vault this computer wrote.
 pub(crate) struct Prepared<'guard> {
     /// The guard it was sealed by.
     guard: &'guard Guard,
@@ -516,6 +597,8 @@ pub(crate) struct Prepared<'guard> {
     before: Option<String>,
     /// The vault's text.
     text: String,
+    /// The copies that keep it ([`written::Written::keeping`]).
+    copies: Vec<Replacement>,
 }
 
 impl Prepared<'_> {
@@ -525,15 +608,20 @@ impl Prepared<'_> {
     }
 
     /// The vault's file to hold the text, for its owner alone, held to what
-    /// it held when the lock was taken -- or to none, made anew: one of the
-    /// files a write puts in place together (`atomos_yaml_edit::replaced`).
-    pub(crate) fn replacement(&self) -> Replacement {
-        Replacement {
+    /// it held when the lock was taken -- or to none, made anew -- and the
+    /// copies that keep it as the newest vault this computer wrote: the
+    /// files a write puts in place together with any other
+    /// (`atomos_yaml_edit::replaced`), the vault's first, so that a write cut
+    /// short is finished by the next command that reads the project.
+    pub(crate) fn replacements(&self) -> Vec<Replacement> {
+        let mut replacements = vec![Replacement {
             path: self.guard.path.clone(),
             before: self.before.clone(),
             after: Some(self.text.clone()),
             mode: PRIVATE,
-        }
+        }];
+        replacements.extend(self.copies.iter().cloned());
+        replacements
     }
 }
 
@@ -1035,10 +1123,12 @@ pub(crate) struct Reason {
 ///
 /// # Errors
 ///
-/// A project vault that does not open, an entry the machine refers to that
-/// it does not hold, a secret short of a floor, a compartment that keeps
-/// the passphrase or the vault without the other, a compartment gone that a
-/// build here kept, or a file that cannot be written.
+/// A project vault not in step with the last one written here
+/// ([`Guard::held_to_written`]) or that does not open, an entry the machine
+/// refers to that it does not hold, a secret short of a floor, a
+/// compartment that keeps the passphrase or the vault without the other, a
+/// compartment gone that a build here kept, or a file that cannot be
+/// written.
 pub(crate) fn of_the_machine(
     project: &crate::reading::Resolution,
     asking: &Asking,
@@ -1049,6 +1139,9 @@ pub(crate) fn of_the_machine(
     let compartment = Compartment::machine(name)?;
     let key = administrator_key(asking)?;
     let mut guard = Guard::taken(project.file())?;
+    // In step with the last vault written here before the compartment is
+    // read: one put back is said as such, never as a compartment lost.
+    guard.held_to_written()?;
     let mut theirs = guard.opened_as_read(project, &key)?;
     let mut body = theirs.compartment(&compartment)?;
     // Made where the compartment holds nothing, kept where it holds it.
@@ -2301,6 +2394,8 @@ fn locked(
         clock,
     )
 }
+
+pub(crate) mod written;
 
 #[cfg(test)]
 mod tests;
