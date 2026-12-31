@@ -42,82 +42,26 @@
 //! ([`Conditions::words`]), read by the tree of `cargo xtask`
 //! ([`ENTER`]).
 
-use std::ffi::{OsStr, OsString};
+use std::ffi::OsString;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use atomos_arguments::{
-    Argument, Arity, Command, Flag, FromArgument, Invocation, Kind, Operand, Order, Relation,
-    Unreadable,
-};
+use atomos_arguments::Invocation;
 use atomos_output::Output;
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::jobserver;
 use atomos_syscall_process::netdevice::{InterfaceFlags, interface_flags, set_interface_flags};
 use atomos_syscall_process::process::close_on_exec_from;
 use atomos_syscall_process::thread::{UnshareFlags, unshare};
+use atomos_task_grammar::flakes::{ENTER, GROUP, Mask, UMASK, ZONE};
+use atomos_task_grammar::programs::Ports;
 
 use crate::process::Program;
 use crate::programs::bound::Network;
-use crate::programs::network::{self, NETWORK, PORTS, Ports, UNPAIRED};
+use crate::programs::network::{self, UNPAIRED};
 use crate::programs::stage::NOT_STARTED;
-use crate::task::grammar::{BECOMING_EXITS, USAGE};
+use crate::task::grammar::USAGE;
 use crate::task::{self, Misread};
-
-/// `--group`: the control group the program is moved into first.
-static GROUP: Flag = Flag::long(
-    "group",
-    "the control group it is moved into first, its directory in the unified hierarchy",
-)
-.takes(Argument::new("DIRECTORY", Kind::Path));
-
-/// `--umask`: the mask of permissions.
-static UMASK: Flag = Flag::long("umask", "the mask of permissions, in octal, at most 777")
-    .takes(Argument::new("MASK", Kind::Text).read_as::<Mask>());
-
-/// `--zone`: the zone, `TZ`.
-static ZONE: Flag = Flag::long("zone", "the zone it runs in, as TZ names it")
-    .takes(Argument::new("ZONE", Kind::Text).read_as::<String>());
-
-/// `__flakes enter`: a test program started under a round's conditions.
-pub static ENTER: Command = Command {
-    description: "Sets the round's conditions on this process -- its control group, its mask, its \
-                  network, the machine's where none is named, and its ports, its zone -- marks \
-                  every descriptor above the standard streams close-on-exec, and becomes \
-                  PROGRAM: it ends as the program does, or 126 where a condition could not be \
-                  set.",
-    order: Order::RequireOrder,
-    flags: &[&GROUP, &UMASK, &NETWORK, &PORTS, &ZONE],
-    operands: &[
-        Operand::new(
-            Argument::new("PROGRAM", Kind::Path),
-            Arity::One,
-            "the test program it becomes",
-        ),
-        Operand::new(
-            Argument::new("ARGUMENT", Kind::Text).read_as::<String>(),
-            Arity::Any,
-            "the program's own arguments",
-        ),
-    ],
-    relations: &[Relation::Requires(&PORTS, &NETWORK)],
-    exits: BECOMING_EXITS,
-    ..Command::named("enter", "Become a test program under a round's conditions")
-};
-
-/// A mask of permissions, in octal: at most `0o777`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Mask(pub u32);
-
-impl FromArgument for Mask {
-    fn from_argument(word: &OsStr) -> Result<Self, Unreadable> {
-        word.to_str()
-            .and_then(|said| u32::from_str_radix(said, 8).ok())
-            .filter(|mask| *mask <= 0o777)
-            .map(Self)
-            .ok_or_else(|| Unreadable::because("no mask of permissions, octal up to 777"))
-    }
-}
 
 /// What the line that says why the program was not started begins with,
 /// after `error: `; the why follows a colon.
@@ -276,7 +220,7 @@ impl Conditions {
     #[must_use]
     pub fn words(&self) -> Vec<OsString> {
         let mut words = vec![
-            OsString::from(super::FLAKES.name),
+            OsString::from(atomos_task_grammar::flakes::FLAKES.name),
             OsString::from(ENTER.name),
         ];
         if let Some(group) = &self.group {

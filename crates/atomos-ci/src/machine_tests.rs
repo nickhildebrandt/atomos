@@ -57,39 +57,17 @@ use std::fmt::{self, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use atomos_arguments::{Command, Flag, Invocation, Relation};
+use atomos_arguments::Invocation;
 use atomos_conformance::Tree;
 use atomos_conformance::calls::Seen;
 use atomos_output::Output;
+use atomos_task_grammar::bench::BASE;
+use atomos_task_grammar::machine_tests::PROGRAMS;
 
 use crate::affected::{self, Selection};
 use crate::process::Program as Cargo;
 use crate::suites::{self, Suite};
 use crate::task::{Misread, grammar, optional};
-
-/// `--programs`: the table of every program's tests, in place of a
-/// change's.
-pub static PROGRAMS: Flag = Flag::long(
-    "programs",
-    "say of each program the tests a change to it alone names and reaches, not a change's",
-);
-
-/// `__machine-tests`: the machine tests a change reaches -- a step a
-/// landing or a lane asks, as it asks `__affected`, which no person types.
-pub static MACHINE_TESTS: Command = Command {
-    shown: false,
-    description: "Says the machine tests the change since its base reaches -- named, or \
-                  reached through a shared part -- the base --base names, else \
-                  ATOMOS_AFFECTED_BASE's, else Git's; with --programs, of each program the \
-                  tests a change to it alone names and reaches; or why they could not be said.",
-    flags: &[&grammar::REPOSITORY, &crate::bench::BASE, &PROGRAMS],
-    relations: &[Relation::Conflicts(&PROGRAMS, &crate::bench::BASE)],
-    exits: grammar::TASK_EXITS,
-    ..Command::named(
-        "__machine-tests",
-        "Name the machine tests the change reaches",
-    )
-};
 
 /// The most machine tests that may reach an item for what it names to be
 /// near each of them, and a change to it to name them: it tells a helper of
@@ -691,7 +669,7 @@ pub(crate) fn run(invocation: &Invocation, output: &Output) -> Result<ExitCode, 
     Ok(if invocation.flag(&PROGRAMS) {
         by_program_told(&root, output)
     } else {
-        let base: Option<String> = optional(invocation, &crate::bench::BASE)?;
+        let base: Option<String> = optional(invocation, &BASE)?;
         change_told(&root, base.as_deref(), output)
     })
 }

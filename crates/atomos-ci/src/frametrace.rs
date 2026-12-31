@@ -16,342 +16,29 @@
 //! It reads no repository, so that the one program copied into a test
 //! guest records there.
 
-use std::ffi::OsStr;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use atomos_arguments::{
-    Argument, Arity, Command, Exit, Flag, FromArgument, Invocation, Kind, Operand, Reach, Relation,
-    Unreadable,
-};
+use atomos_arguments::Invocation;
 use atomos_frametrace::batch::Policy;
 use atomos_frametrace::command::{self, WRONG};
 use atomos_frametrace::marker::{Input, Marker};
 use atomos_frametrace::run::Settings;
-use atomos_frametrace::tracefs;
 use atomos_output::Output;
+use atomos_task_grammar::frametrace::{
+    ANIMATION_VERIFY, BUFFER, DURATION, INPUT, InputKind, Kibibytes, LATENCY_VERIFY, Microseconds,
+    Millihertz, Milliseconds, RECORDED, REFRESH, SLACK_BASELINE, TRACE_ADD, TRACE_CREATE,
+    TRACE_VERIFY, TRACE_WRITE, TRACEFS, TRIGGER, Trigger,
+};
 
-use crate::task::grammar::{AGAIN, DONE, DRY_RUN, FAILED, OUTPUT, PARTLY, RECORDS, USAGE};
+use crate::task::grammar::{DRY_RUN, OUTPUT, RECORDS};
 use crate::task::{self, Misread};
 
-/// What the recorder's commands exit with: 0 done, 2 tracefs or the file
-/// could not be read or written, 3 the command line refused.
-static RECORDER_EXITS: &[&Exit] = &[&DONE, &PARTLY, &USAGE];
-
-/// What the judges exit with: 0 passed, 1 failed, 2 the input was wrong,
-/// 3 the command line refused, 75 too noisy: run again.
-static JUDGES_EXITS: &[&Exit] = &[&DONE, &FAILED, &PARTLY, &USAGE, &AGAIN];
-
-/// `--tracefs`: where tracefs is mounted.
-static TRACEFS: Flag = Flag::long("tracefs", "where tracefs is mounted")
-    .takes(Argument::new("DIRECTORY", Kind::Path))
-    .default(tracefs::ROOT);
-
-/// `--buffer`: the trace's buffer per CPU ([`tracefs::BUFFER_KIB`]).
-static BUFFER: Flag = Flag::long(
-    "buffer",
-    "the trace's buffer per CPU, a whole number of KiB, MiB or GiB",
-)
-.takes(Argument::new("SIZE", Kind::Text).read_as::<Kibibytes>())
-.default("64MiB");
-
-/// `--trigger`: a reference animation asked for, by its name.
-static TRIGGER: Flag = Flag::long(
-    "trigger",
-    "mark a reference animation asked for, by its name: 1 to 64 lower-case letters, digits and \
-     hyphens",
-)
-.takes(Argument::new("NAME", Kind::Text).read_as::<Trigger>());
-
-/// `--input`: the kind of input marked, or measured.
-static INPUT: Flag =
-    Flag::long("input", "the kind of input injected").takes(Argument::choice::<InputKind>("KIND"));
-
-/// `--duration`: how long the animation takes from its trigger.
-static DURATION: Flag = Flag::long(
-    "duration",
-    "how long the animation takes from its trigger, a whole number of ms or s: every blank in \
-     that time without a new frame is dropped",
-)
-.takes(Argument::new("DURATION", Kind::Text).read_as::<Milliseconds>());
-
-/// `--refresh`: the mode's refresh rate.
-static REFRESH: Flag = Flag::long(
-    "refresh",
-    "the mode's refresh rate, a whole number of mHz or Hz, which the blanks keep to a \
-     microsecond",
-)
-.takes(Argument::new("RATE", Kind::Text).read_as::<Millihertz>());
-
-/// `--slack-baseline`: the last release's median slack.
-static SLACK_BASELINE: Flag = Flag::long(
-    "slack-baseline",
-    "the last release's median slack, a whole number of us, ms or s, which the batch's may \
-     pass by a millisecond at the most",
-)
-.takes(Argument::new("DURATION", Kind::Text).read_as::<Microseconds>());
-
-/// `--recorded`: dropped frames said, not failed.
-static RECORDED: Flag = Flag::long(
-    "recorded",
-    "say dropped frames and fail on none (120 Hz until calibrated)",
-);
-
-/// One trace.
-const ONE_TRACE: Operand = Operand::new(
-    Argument::new("TRACE", Kind::Path),
-    Arity::One,
-    "a trace the harness wrote",
-);
-
-/// The traces of a batch.
-const TRACES: Operand = Operand::new(
-    Argument::new("TRACE", Kind::Path),
-    Arity::Some,
-    "a trace of one run",
-);
-
-/// `trace create`: the kernel's trace of the display set up and started.
-pub static TRACE_CREATE: Command = Command {
-    description: "In the guest, as root: the trace's events and probes set, its buffer sized and \
-                  emptied, and the trace started, the start marked. With -n each step is \
-                  said, none taken.",
-    flags: &[&DRY_RUN, &TRACEFS, &BUFFER],
-    exits: RECORDER_EXITS,
-    reach: Reach::Beyond,
-    ..Command::named(
-        "create",
-        "Set up and start the kernel's trace of the display",
-    )
-};
-
-/// `trace add`: a moment marked in the trace.
-pub static TRACE_ADD: Command = Command {
-    description: "In the guest, as root: --trigger marks a reference animation asked for, \
-                  --input an input injected. With -n the mark is said, not written.",
-    flags: &[&DRY_RUN, &TRACEFS, &TRIGGER, &INPUT],
-    relations: &[
-        Relation::Conflicts(&TRIGGER, &INPUT),
-        Relation::AtLeastOne(&[&TRIGGER, &INPUT]),
-    ],
-    exits: RECORDER_EXITS,
-    reach: Reach::Beyond,
-    ..Command::named(
-        "add",
-        "Mark a moment in the trace: an animation asked for, or an input",
-    )
-};
-
-/// `trace write`: the trace stopped, written out, and what `create` set
-/// taken away.
-pub static TRACE_WRITE: Command = Command {
-    description: "In the guest, as root: the trace is kept where -o names, and what create set \
-                  is taken away even where something failed. With -n each step is said, none \
-                  taken.",
-    flags: &[&DRY_RUN, &TRACEFS, &OUTPUT],
-    relations: &[Relation::AtLeastOne(&[&OUTPUT])],
-    exits: RECORDER_EXITS,
-    reach: Reach::Beyond,
-    ..Command::named(
-        "write",
-        "Stop the trace, write it out, and take away what create set",
-    )
-};
-
-/// `trace verify`: a trace of a stretch of idle held to no flip at all.
-pub static TRACE_VERIFY: Command = Command {
-    operands: &[ONE_TRACE],
-    exits: JUDGES_EXITS,
-    ..Command::named(
-        "verify",
-        "Hold a trace of a stretch of idle to no flip at all",
-    )
-};
-
-/// The noun `trace`.
-pub static TRACE: Command = Command {
-    commands: &[&TRACE_CREATE, &TRACE_ADD, &TRACE_WRITE, &TRACE_VERIFY],
-    ..Command::named(
-        "trace",
-        "The kernel's trace of the display, recorded in a guest",
-    )
-};
-
-/// `animation verify`: the runs of one reference animation judged.
-pub static ANIMATION_VERIFY: Command = Command {
-    flags: &[&DURATION, &REFRESH, &SLACK_BASELINE, &RECORDED],
-    operands: &[TRACES],
-    relations: &[Relation::AtLeastOne(&[&DURATION])],
-    exits: JUDGES_EXITS,
-    ..Command::named(
-        "verify",
-        "Judge the runs of one reference animation, a trace each",
-    )
-};
-
-/// The noun `animation`.
-pub static ANIMATION: Command = Command {
-    commands: &[&ANIMATION_VERIFY],
-    ..Command::named("animation", "A reference animation's runs")
-};
-
-/// `latency verify`: input to latch over the inputs marked.
-pub static LATENCY_VERIFY: Command = Command {
-    flags: &[&INPUT],
-    operands: &[TRACES],
-    relations: &[Relation::AtLeastOne(&[&INPUT])],
-    exits: JUDGES_EXITS,
-    ..Command::named(
-        "verify",
-        "Judge input to latch over the inputs the traces marked",
-    )
-};
-
-/// The noun `latency`.
-pub static LATENCY: Command = Command {
-    commands: &[&LATENCY_VERIFY],
-    ..Command::named("latency", "Input to latch, over the inputs marked")
-};
-
-/// `frame verify`: the compositor's frame records held to the trace.
-pub static FRAME_VERIFY: Command = Command {
-    flags: &[&RECORDS],
-    operands: &[ONE_TRACE],
-    relations: &[Relation::AtLeastOne(&[&RECORDS])],
-    exits: JUDGES_EXITS,
-    ..Command::named(
-        "verify",
-        "Hold the compositor's frame records to the trace of their run",
-    )
-};
-
-/// The noun `frame`.
-pub static FRAME: Command = Command {
-    commands: &[&FRAME_VERIFY],
-    ..Command::named("frame", "The compositor's frame records")
-};
-
-/// The kind of input a mark names or a latency is measured over, as the
-/// command line names it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum InputKind {
-    /// A key.
-    Key,
-    /// A pointer's motion.
-    Motion,
-}
-
-atomos_arguments::choice!(InputKind { ["key"] => Key, ["motion"] => Motion });
-
-impl From<InputKind> for Input {
-    fn from(kind: InputKind) -> Self {
-        match kind {
-            InputKind::Key => Self::Key,
-            InputKind::Motion => Self::Motion,
-        }
-    }
-}
-
-/// A trigger's mark, its name held to what a mark may carry where the
-/// command line is read.
-#[derive(Debug, Clone, PartialEq, Eq)]
-struct Trigger(Marker);
-
-impl FromArgument for Trigger {
-    fn from_argument(word: &OsStr) -> Result<Self, Unreadable> {
-        let name = word
-            .to_str()
-            .ok_or_else(|| Unreadable::because("not UTF-8"))?;
-        Marker::trigger(name)
-            .map(Self)
-            .map_err(|error| Unreadable::because(atomos_error::said(&error)))
-    }
-}
-
-/// A quantity as the configuration writes one (CLI-029): a whole number --
-/// no sign, no space, no point, no leading zero -- then its unit, the
-/// longest of `units` that ends the word, each with its factor in the unit
-/// the harness counts in; `expected` says what a word that is none should
-/// have been.
-fn quantity(word: &OsStr, units: &[(&str, u64)], expected: &str) -> Result<u32, Unreadable> {
-    let text = word
-        .to_str()
-        .ok_or_else(|| Unreadable::because("not UTF-8"))?;
-    units
-        .iter()
-        .filter(|(unit, _)| text.ends_with(unit))
-        .max_by_key(|(unit, _)| unit.len())
-        .and_then(|(unit, factor)| {
-            let digits = &text[..text.len() - unit.len()];
-            let whole = !digits.is_empty()
-                && digits.bytes().all(|byte| byte.is_ascii_digit())
-                && (digits == "0" || !digits.starts_with('0'));
-            whole
-                .then(|| digits.parse::<u64>().ok())
-                .flatten()?
-                .checked_mul(*factor)
-        })
-        .and_then(|counted| u32::try_from(counted).ok())
-        .ok_or_else(|| Unreadable::because(format!("expected {expected}")))
-}
-
-/// A size, counted in KiB: `--buffer`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct Kibibytes(u32);
-
-impl FromArgument for Kibibytes {
-    fn from_argument(word: &OsStr) -> Result<Self, Unreadable> {
-        quantity(
-            word,
-            &[("KiB", 1), ("MiB", 1 << 10), ("GiB", 1 << 20)],
-            "a whole number of KiB, MiB or GiB, such as 64MiB",
-        )
-        .map(Self)
-    }
-}
-
-/// A duration, counted in milliseconds: `--duration`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct Milliseconds(u32);
-
-impl FromArgument for Milliseconds {
-    fn from_argument(word: &OsStr) -> Result<Self, Unreadable> {
-        quantity(
-            word,
-            &[("ms", 1), ("s", 1_000)],
-            "a whole number of ms or s, such as 334ms",
-        )
-        .map(Self)
-    }
-}
-
-/// A rate, counted in millihertz: `--refresh`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct Millihertz(u32);
-
-impl FromArgument for Millihertz {
-    fn from_argument(word: &OsStr) -> Result<Self, Unreadable> {
-        quantity(
-            word,
-            &[("mHz", 1), ("Hz", 1_000)],
-            "a whole number of mHz or Hz, such as 59951mHz",
-        )
-        .map(Self)
-    }
-}
-
-/// A duration, counted in microseconds: `--slack-baseline`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct Microseconds(u32);
-
-impl FromArgument for Microseconds {
-    fn from_argument(word: &OsStr) -> Result<Self, Unreadable> {
-        quantity(
-            word,
-            &[("us", 1), ("ms", 1_000), ("s", 1_000_000)],
-            "a whole number of us, ms or s, such as 250us",
-        )
-        .map(Self)
+/// The input a mark of `kind` names: the harness's own kind of it.
+fn input_of(kind: InputKind) -> Input {
+    match kind {
+        InputKind::Key => Input::Key,
+        InputKind::Motion => Input::Motion,
     }
 }
 
@@ -430,7 +117,7 @@ pub fn asked(invocation: &Invocation) -> Result<Task, Misread> {
     } else if std::ptr::eq(command, &raw const TRACE_ADD) {
         let marker = match task::optional::<Trigger>(invocation, &TRIGGER)? {
             Some(Trigger(marker)) => marker,
-            None => Marker::Input(task::required::<InputKind>(invocation, &INPUT)?.into()),
+            None => Marker::Input(input_of(task::required::<InputKind>(invocation, &INPUT)?)),
         };
         Task::Mark {
             tracefs: tracefs()?,
@@ -465,7 +152,7 @@ pub fn asked(invocation: &Invocation) -> Result<Task, Misread> {
     } else if std::ptr::eq(command, &raw const LATENCY_VERIFY) {
         Task::Latency {
             traces: task::operands(invocation, 0)?,
-            input: task::required::<InputKind>(invocation, &INPUT)?.into(),
+            input: input_of(task::required::<InputKind>(invocation, &INPUT)?),
         }
     } else {
         // `frame verify`, the last command of this module's tree.
@@ -590,19 +277,8 @@ mod tests {
     use atomos_frametrace::run::Settings;
     use atomos_frametrace::tracefs;
 
-    use super::{InputKind, Task, Trigger, asked};
+    use super::{InputKind, Task, asked, input_of};
     use crate::task::grammar::{PROGRAM, VERBOSE};
-
-    /// Verifies: CLI-021, a trigger's mark. Technique: error guessing -- a
-    /// word that is no text. Oracle: specification (a mark's name is UTF-8,
-    /// as the trace writes it).
-    #[test]
-    fn a_trigger_that_is_no_text_is_refused() {
-        use std::os::unix::ffi::OsStrExt;
-
-        use atomos_arguments::FromArgument;
-        assert!(Trigger::from_argument(std::ffi::OsStr::from_bytes(b"frame\xff")).is_err());
-    }
 
     /// `words`, after the program's name, read by the tree of `cargo
     /// xtask`: the task this module's handler reads of them, or the
@@ -884,63 +560,11 @@ mod tests {
         );
     }
 
-    /// Verifies: CLI-029 (a quantity as the configuration writes it, no
-    /// unit in a name). Technique: boundary and partition of each unit --
-    /// the larger unit's factor, the longest unit that ends the word, zero,
-    /// a leading zero, no digits, no unit, a sign, the type's bound.
-    /// Oracle: specification (the configuration's form: a whole number,
-    /// then its unit; the harness's counts in KiB, ms, mHz and us).
+    /// Verifies: CLI-029, the trace's buffer where none is named.
+    /// Technique: example. Oracle: specification (the default buffer is
+    /// the harness's own, `tracefs::BUFFER_KIB`).
     #[test]
-    fn a_quantity_is_a_whole_number_and_its_unit() {
-        use std::os::unix::ffi::OsStrExt;
-
-        use atomos_arguments::FromArgument;
-
-        use super::{Kibibytes, Microseconds, Millihertz, Milliseconds};
-        let os = |word: &str| OsString::from(word);
-        assert_eq!(
-            Kibibytes::from_argument(&os("64MiB")),
-            Ok(Kibibytes(65_536))
-        );
-        assert_eq!(
-            Kibibytes::from_argument(&os("1GiB")),
-            Ok(Kibibytes(1 << 20))
-        );
-        assert_eq!(Kibibytes::from_argument(&os("0KiB")), Ok(Kibibytes(0)));
-        assert_eq!(
-            Milliseconds::from_argument(&os("334ms")),
-            Ok(Milliseconds(334))
-        );
-        assert_eq!(
-            Milliseconds::from_argument(&os("3s")),
-            Ok(Milliseconds(3_000))
-        );
-        assert_eq!(
-            Millihertz::from_argument(&os("59951mHz")),
-            Ok(Millihertz(59_951))
-        );
-        assert_eq!(
-            Millihertz::from_argument(&os("60Hz")),
-            Ok(Millihertz(60_000))
-        );
-        assert_eq!(
-            Microseconds::from_argument(&os("250us")),
-            Ok(Microseconds(250))
-        );
-        assert_eq!(
-            Microseconds::from_argument(&os("2ms")),
-            Ok(Microseconds(2_000))
-        );
-        assert_eq!(
-            Microseconds::from_argument(&os("1s")),
-            Ok(Microseconds(1_000_000))
-        );
-        for word in [
-            "", "ms", "1.5ms", "+3ms", "03ms", "3", "3 ms", "3min", "4294968s",
-        ] {
-            assert!(Milliseconds::from_argument(&os(word)).is_err(), "{word:?}");
-        }
-        assert!(Kibibytes::from_argument(std::ffi::OsStr::from_bytes(b"\xff1KiB")).is_err());
+    fn the_trace_s_buffer_is_the_harness_s_own_where_none_is_named() {
         // The default buffer is the harness's own.
         assert_eq!(
             read(&["trace", "create"]).ok(),
@@ -1052,7 +676,7 @@ mod tests {
         for (words, kind) in InputKind::NAMES.iter().zip(InputKind::VALUES) {
             assert_eq!(
                 words.first().and_then(|word| word.parse::<Input>().ok()),
-                Some(Input::from(*kind))
+                Some(input_of(*kind))
             );
         }
         assert_eq!(InputKind::VALUES.len(), 2);
