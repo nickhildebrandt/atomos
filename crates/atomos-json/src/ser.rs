@@ -217,12 +217,20 @@ where
         self.serialize_str(variant)
     }
 
-    /// Serialize newtypes without an object wrapper.
+    /// Serialize newtypes without an object wrapper; one named
+    /// [`NUMBER_AS_WRITTEN`] as the number its text is.
     #[inline]
-    fn serialize_newtype_struct<T>(self, _name: &'static str, value: &T) -> Result<(), Error>
+    fn serialize_newtype_struct<T>(self, name: &'static str, value: &T) -> Result<(), Error>
     where
         T: ?Sized + Serialize,
     {
+        if name == NUMBER_AS_WRITTEN {
+            let text = number_text(value)?;
+            return self
+                .formatter
+                .write_number_str(&mut self.writer, &text)
+                .map_err(Error::io);
+        }
         value.serialize(self)
     }
 
@@ -1091,6 +1099,32 @@ where
     }
 }
 
+/// The name of a newtype that a writer writes as the number its text is, as
+/// it was read (`Deserializer::numbers_as_written`): `1E+400`, not the
+/// string `"1E+400"`. Its text must be one number by JSON's grammar (RFC
+/// 8259 §6), of any length and magnitude, nothing before or after it; any
+/// other is refused. A [`Value`](crate::Value), and so the canonical form,
+/// takes no such number and refuses it.
+pub const NUMBER_AS_WRITTEN: &str = "$atomos_json::number_as_written";
+
+/// The text of a number written as [`NUMBER_AS_WRITTEN`] asks, held to
+/// JSON's grammar of a number by the one reader.
+fn number_text<T>(value: &T) -> Result<String, Error>
+where
+    T: ?Sized + Serialize,
+{
+    let refused =
+        || <Error as ser::Error>::custom("a number as written is the text of one JSON number");
+    let text = value
+        .serialize(crate::value::MapKeySerializer)
+        .map_err(|_| refused())?;
+    if crate::de::is_number(&text) {
+        Ok(text)
+    } else {
+        Err(refused())
+    }
+}
+
 /// This trait abstracts away serializing the JSON control characters, which allows the user to
 /// optionally pretty print the JSON output.
 pub(crate) trait Formatter {
@@ -1110,6 +1144,16 @@ pub(crate) trait Formatter {
         W: ?Sized + Output,
     {
         writer.write_str(if value { "true" } else { "false" })
+    }
+
+    /// Writes a number as its text, a number by JSON's grammar, as
+    /// [`NUMBER_AS_WRITTEN`] asks.
+    #[inline]
+    fn write_number_str<W>(&mut self, writer: &mut W, value: &str) -> Result<(), io::Error>
+    where
+        W: ?Sized + Output,
+    {
+        writer.write_str(value)
     }
 
     /// Writes an integer value like `-123` to the specified writer.

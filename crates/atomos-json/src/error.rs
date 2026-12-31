@@ -309,6 +309,13 @@ impl Error {
         }
     }
 
+    /// Whether it refuses a number that no double is near, its magnitude
+    /// beyond the largest finite one: the number a reader that asks for
+    /// numbers as written hands on as its text instead.
+    pub(crate) fn is_out_of_range(&self) -> bool {
+        matches!(self.inner.code, ErrorCode::NumberOutOfRange)
+    }
+
     /// The error, refused inside a string of a stream, moved back from the
     /// stream's count of bytes to characters: by the string's `continued`
     /// bytes that continue a character, and its offset by the `trailing`
