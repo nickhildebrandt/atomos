@@ -37,7 +37,7 @@ emulator,id=tpm0,chardev=tpm
 -device
 tpm-crb,tpmdev=tpm0
 -drive
-if=none,id=disk0,format=raw,file.driver=vvfat,file.dir=/var/tmp/atomos-qemu-0a1b2c-0123456789ab/initless/esp,file.rw=on
+if=none,id=disk0,format=raw,node-name=disk0-format,file.node-name=disk0-file,file.driver=vvfat,file.dir=/var/tmp/atomos-qemu-0a1b2c-0123456789ab/initless/esp,file.rw=on
 -device
 ide-hd,drive=disk0,bus=ide.0
 -device
