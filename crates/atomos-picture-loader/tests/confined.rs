@@ -44,6 +44,7 @@ use atomos_confinement::layers::{
     self, Confinement, forbid_privileges, limit_resources, restrict_access, restrict_system_calls,
 };
 use atomos_confinement::parent::Failure;
+use atomos_confinement::runnable::Asked;
 use atomos_confinement::system_calls::AllowList;
 use atomos_confinement::trace;
 use atomos_metadata::{Orientation, Record};
@@ -182,6 +183,10 @@ fn main() -> ExitCode {
             the_filter_lets_fcntl_run_only_to_read_a_descriptors_own_flags,
         ),
         Trial::test(
+            "the_filter_lets_the_helper_map_no_memory_it_can_run_and_without_it_the_kernel_does",
+            the_filter_lets_the_helper_map_no_memory_it_can_run_and_without_it_the_kernel_does,
+        ),
+        Trial::test(
             "a_helper_that_does_not_answer_or_ends_early_is_said_as_such",
             a_helper_that_does_not_answer_or_ends_early_is_said_as_such,
         ),
@@ -219,9 +224,10 @@ fn main() -> ExitCode {
 /// so), `silent` (nothing, as a helper that hangs), `open` (a file),
 /// `descriptor` (its channel sent on itself), `flags` (its channel's own
 /// flags read, `F_GETFD`), `status` (its channel's status flags read,
-/// `F_GETFL`) or `socket` (a call off the list). Never returns: it waits on
-/// its channel until it is ended, or, its work ended, ends as the helper
-/// does.
+/// `F_GETFL`), `socket` (a call off the list), or a mapping by its word
+/// (`atomos_confinement::runnable::Asked`; `executable` maps its
+/// picture). Never returns: it waits on its channel until it is ended, or,
+/// its work ended, ends as the helper does.
 fn probe(arguments: &[String]) -> ! {
     let argument = |at: usize| arguments.get(at).map_or("", String::as_str);
     let Ok(mut given) = given(&[]) else {
@@ -271,7 +277,13 @@ fn probe(arguments: &[String]) -> ! {
                 Ok(_) => "ok".to_owned(),
                 Err(error) => format!("refused {}", error.raw_os_error().unwrap_or(-1)),
             }),
-            other => Some(format!("unknown action {other:?}")),
+            // What it says is what came of the mapping
+            // (`atomos_confinement::runnable`): what the kernel made, or
+            // why it refused it.
+            word => Some(Asked::named(word).map_or_else(
+                || format!("unknown action {word:?}"),
+                |asked| asked.said(Some(given.input.as_fd())),
+            )),
         },
     };
     if let Some(said) = said {
@@ -443,7 +455,13 @@ impl Probe {
 /// The probe run with `arguments` to its end: what it said, and how it
 /// ended -- ended by the test once it said it, unless it ended first.
 fn run(arguments: &[&str]) -> (Option<String>, ChildStatus) {
-    let mut probe = Probe::start(arguments, None);
+    run_on(arguments, None)
+}
+
+/// The probe run with `arguments` to its end, `picture` its descriptor 0
+/// where there is one: what it said, and how it ended.
+fn run_on(arguments: &[&str], picture: Option<&std::fs::File>) -> (Option<String>, ChildStatus) {
+    let mut probe = Probe::start(arguments, picture);
     let said = probe.said();
     probe.helper.end().expect("ended");
     (said, probe.ended())
@@ -1087,6 +1105,28 @@ fn the_filter_lets_fcntl_run_only_to_read_a_descriptors_own_flags() -> Result<()
     if said.as_deref() != Some("status") {
         return Err(format!("F_GETFL without the filter: {said:?}").into());
     }
+    Ok(())
+}
+
+/// Verifies: REQ-PERM-293. Technique: fault-injection. Oracle: mmap(2),
+/// seccomp(2) -- the filter's `SIGSYS`.
+///
+/// The helper taken over by its picture maps no new memory it can run: under
+/// its own layers new memory mapped to be read and written runs -- its
+/// allocator's way, as its work maps --, while its picture mapped to be
+/// run ends it by `SIGSYS`. The picture is a program's bytes -- this
+/// test's own, on a file system programs run from, so that no `noexec`
+/// mount refuses it first. The control: every layer but the filter, where
+/// the kernel lets it. Memory made runnable after it was mapped is
+/// refused by the filter too, but asked of no kernel until the owner
+/// grants `mprotect(2)` its place (mpr-1).
+fn the_filter_lets_the_helper_map_no_memory_it_can_run_and_without_it_the_kernel_does()
+-> Result<(), Failed> {
+    let program = std::fs::File::open(this_binary())
+        .map_err(|error| format!("this test's program: {}", atomos_error::said(&error)))?;
+    atomos_testkit::runnable::refused("helper", "limits,privileges,access", |layers, word| {
+        run_on(&[layers, word], Some(&program))
+    })?;
     Ok(())
 }
 

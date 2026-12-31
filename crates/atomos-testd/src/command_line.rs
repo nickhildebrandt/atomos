@@ -113,6 +113,7 @@ static ROOT: Command = Command {
         &MANAGER_REACHED,
         &MAPPING,
         &OPENED_BENEATH,
+        &CONFINEMENT_WITHIN,
         &SET_KERNEL_SETTING,
         &DRAFT_WRITES,
         &TRACE_REST,
@@ -1227,6 +1228,14 @@ pub static OPENED_BENEATH: Command = reading_itself(
      answer on a line of its own.",
 );
 
+/// `confinement-within WORD...`.
+pub static CONFINEMENT_WITHIN: Command = reading_itself(
+    "confinement-within",
+    "Make an attack under a helper's layers",
+    "Lays the layers named on itself as a helper lays them, makes the attack named and ends \
+     with nought, the error's number or the filter's signal: the child confinement asks.",
+);
+
 /// `set-kernel-setting WORD...`.
 pub static SET_KERNEL_SETTING: Command = reading_itself(
     "set-kernel-setting",
@@ -1616,6 +1625,10 @@ mod tests {
         (
             &["opened-beneath", "/home/ada", "Documents"],
             &["opened-beneath"],
+        ),
+        (
+            &["confinement-within", "calls", "executable"],
+            &["confinement-within"],
         ),
         (
             &["set-kernel-setting", "net.ipv4.ip_forward=1"],

@@ -1,0 +1,6 @@
+# The system calls `atomos-testd confinement-within calls` makes once its filter is laid, beside the one it asks the kernel to refuse (decision 0139 as amended 2026-12-30).
+# Each is the margin, with why: no trace is made of a child that makes one call and ends.
+exit_group  # its end, where what it asked ran: new memory mapped to be read and written
+mmap  # new memory mapped to be read and written, which the filter lets run, and its program mapped to be run, which the filter refuses by its protection alone
+munmap  # a mapping given back where it is dropped
+sigaltstack  # the standard library's stack for signals of the main thread, taken down at its end

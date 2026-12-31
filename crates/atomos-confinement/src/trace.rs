@@ -19,8 +19,12 @@
 //! the trace is the helper's, from its first call in the child on --
 //! duplicating its descriptors, executing the program, loading its
 //! libraries -- and [`Trace::after_confinement`] is what it made after
-//! the last `seccomp` call it made, which installs its own filter. The
-//! starting thread lives until the trace is asked for: a confined helper
+//! the last `seccomp` call it made, which installs its own filter. Each
+//! call is noted with its six arguments as the notification hands them, so
+//! that a trace says what its helper asked of a call and not only that it
+//! made it: [`Trace::protections`], the protections it gave memory, which
+//! its filter holds to those that make nothing runnable (REQ-PERM-293).
+//! The starting thread lives until the trace is asked for: a confined helper
 //! ends with the thread that started it (`layers::limit_resources`).
 //!
 //! The listening thread ends once no process is under the filter any
@@ -34,6 +38,7 @@
 //! calls, it allocates nothing while a thread it holds may hold the
 //! allocator's lock.
 
+use std::collections::BTreeSet;
 use std::os::fd::OwnedFd;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
@@ -49,6 +54,7 @@ use atomos_syscall_process::Errno;
 
 use crate::launch::{self, Helper, Owned, Program};
 use crate::notify::{self, Answer};
+use crate::system_calls;
 
 /// A trace that could not be made.
 #[derive(Debug, thiserror::Error)]
@@ -85,6 +91,21 @@ pub enum Error {
     Unnamed {
         /// Its number.
         number: i32,
+    },
+    /// The helper, once confined, gave memory a protection its own filter
+    /// would end it at -- one that makes memory it can run, or one its
+    /// programs were not measured to give (REQ-PERM-293): no list is made
+    /// from its trace.
+    #[error(
+        "the helper gave memory the protection {protection:#x} by `{}` once confined, which its \
+         filter refuses",
+        .call.word()
+    )]
+    Runnable {
+        /// The call that gave it.
+        call: SystemCall,
+        /// Its third argument.
+        protection: u64,
     },
 }
 
@@ -124,7 +145,7 @@ impl std::fmt::Debug for Shared {
 /// What the listening thread hands over: each call, by the thread that
 /// made it, and whether the listening ended with the last process under
 /// the filter -- the trace whole -- rather than at the deadline.
-type Calls = Result<(Vec<(u32, i32)>, bool), Errno>;
+type Calls = Result<(Vec<(u32, Made)>, bool), Errno>;
 
 /// A helper running under the tracer.
 #[derive(Debug)]
@@ -137,10 +158,20 @@ pub struct Traced {
     ending: Sender<()>,
 }
 
+/// One call a helper made: its number and its six arguments, as its
+/// thread made it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Made {
+    /// The call's number.
+    number: i32,
+    /// Its arguments, each 64 bits wide, as a filter reads them.
+    arguments: [u64; 6],
+}
+
 /// The calls a helper made, in the order the tracer received them.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Trace {
-    numbers: Vec<i32>,
+    calls: Vec<Made>,
 }
 
 /// `program` started under the tracer.
@@ -273,7 +304,13 @@ fn listen(shared: &Shared) -> Calls {
                 listener,
                 |notification| {
                     if notification.pid != starter {
-                        calls.push((notification.pid, notification.number));
+                        calls.push((
+                            notification.pid,
+                            Made {
+                                number: notification.number,
+                                arguments: notification.arguments,
+                            },
+                        ));
                     }
                     Ok(Answer::Run)
                 },
@@ -340,16 +377,30 @@ impl Traced {
             return Err(Error::Lingering { within });
         }
         Ok(Trace {
-            numbers: calls.into_iter().map(|(_, number)| number).collect(),
+            calls: calls.into_iter().map(|(_, made)| made).collect(),
         })
     }
+}
+
+/// The call of `number`, where Linux 6.12 names one on x86-64.
+fn named(number: i32) -> Option<SystemCall> {
+    u32::try_from(number).ok().and_then(SystemCall::from_number)
 }
 
 impl Trace {
     /// Every call's number, in order.
     #[must_use]
-    pub fn numbers(&self) -> &[i32] {
-        &self.numbers
+    pub fn numbers(&self) -> Vec<i32> {
+        self.calls.iter().map(|made| made.number).collect()
+    }
+
+    /// The calls made after the last `seccomp` call, which installed the
+    /// helper's own filter; all of them, where it made none.
+    fn confined(&self) -> &[Made] {
+        let installs =
+            |made: &Made| named(made.number).is_some_and(|call| call.word() == "seccomp");
+        let after = self.calls.iter().rposition(installs).map_or(0, |at| at + 1);
+        self.calls.get(after..).unwrap_or_default()
     }
 
     /// The calls the helper made after its last `seccomp` call, which
@@ -358,20 +409,46 @@ impl Trace {
     ///
     /// # Errors
     ///
-    /// [`Error::Unnamed`] for a call no name is known for.
+    /// [`Error::Unnamed`] for a call no name is known for;
+    /// [`Error::Runnable`] where the helper gave memory a protection its own
+    /// filter refuses ([`Trace::protections`]) -- which the run it is traced
+    /// in lets run, so that the trace sees it.
     pub fn after_confinement(&self) -> Result<Vec<SystemCall>, Error> {
-        let named = |number: i32| u32::try_from(number).ok().and_then(SystemCall::from_number);
-        let installs = |&number: &i32| named(number).is_some_and(|call| call.word() == "seccomp");
-        let after = self
-            .numbers
+        let refused = self.protections()?.into_iter().find(|(call, protection)| {
+            system_calls::held(*call).is_some_and(|held| !held.values.contains(protection))
+        });
+        if let Some((call, protection)) = refused {
+            return Err(Error::Runnable { call, protection });
+        }
+        self.confined()
             .iter()
-            .rposition(installs)
-            .map_or(0, |at| at + 1);
-        self.numbers
-            .iter()
-            .skip(after)
-            .map(|&number| named(number).ok_or(Error::Unnamed { number }))
+            .map(|made| {
+                named(made.number).ok_or(Error::Unnamed {
+                    number: made.number,
+                })
+            })
             .collect()
+    }
+
+    /// The protections the helper gave memory after its last `seccomp`
+    /// call: each call of [`system_calls::PROTECTING`] it made, with its
+    /// third argument, each pair once -- what its filter holds to the
+    /// words that make nothing runnable ([`system_calls::held`]).
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unnamed`] for a call no name is known for.
+    pub fn protections(&self) -> Result<BTreeSet<(SystemCall, u64)>, Error> {
+        let mut protections = BTreeSet::new();
+        for made in self.confined() {
+            let call = named(made.number).ok_or(Error::Unnamed {
+                number: made.number,
+            })?;
+            if system_calls::held(call).is_some() {
+                protections.insert((call, made.arguments[2]));
+            }
+        }
+        Ok(protections)
     }
 }
 
@@ -380,7 +457,7 @@ mod tests {
     use atomos_syscall::seccomp::SystemCall;
     use atomos_syscall_process::Errno;
 
-    use super::{Error, Trace, kept, panicked};
+    use super::{Error, Made, Trace, kept, panicked};
 
     #[test]
     fn a_panic_is_said_and_the_first_refusal_is_kept() {
@@ -412,16 +489,26 @@ mod tests {
         i32::try_from(call.number()).expect("small")
     }
 
+    /// The trace of calls of `numbers`, each with its third argument and
+    /// none other.
+    fn of(numbers: &[(i32, u64)]) -> Trace {
+        Trace {
+            calls: numbers
+                .iter()
+                .map(|&(number, third)| Made {
+                    number,
+                    arguments: [0, 0, third, 0, 0, 0],
+                })
+                .collect(),
+        }
+    }
+
     #[test]
     fn the_calls_after_the_last_filter_are_the_helper_s_work() {
-        let trace = Trace {
-            numbers: [
-                "execve", "seccomp", "brk", "seccomp", "read", "write", "read",
-            ]
-            .iter()
-            .map(|name| numbered(name))
-            .collect(),
-        };
+        let trace = of(&[
+            "execve", "seccomp", "brk", "seccomp", "read", "write", "read",
+        ]
+        .map(|name| (numbered(name), 0)));
         let after: Vec<&str> = trace
             .after_confinement()
             .expect("named")
@@ -430,17 +517,78 @@ mod tests {
             .collect();
         assert_eq!(after, ["read", "write", "read"]);
         assert_eq!(trace.numbers().len(), 7);
-        let unconfined = Trace {
-            numbers: vec![numbered("read")],
-        };
+        assert_eq!(trace.calls.len(), 7);
+        let unconfined = of(&[(numbered("read"), 0)]);
         assert_eq!(unconfined.after_confinement().expect("named").len(), 1);
+    }
+
+    /// Verifies: REQ-PERM-293. Technique: partition. Oracle: mmap(2),
+    /// mprotect(2), shmat(2) -- the third argument is the protection, or
+    /// `shmat`'s flags.
+    ///
+    /// The protections a trace shows are those given after the helper's
+    /// own filter, by the calls that give memory one, each pair once with
+    /// its third argument; a call that gives none (`munmap`, `read`) is no
+    /// protection, and one before the filter is the start's. A trace that
+    /// shows one the helper's own filter refuses makes no list: it is said
+    /// with its call and word, and one that shows only what the filter
+    /// lets run gives its calls.
+    #[test]
+    fn a_trace_says_the_protections_its_helper_gave_memory_once_confined() {
+        let trace = of(&[
+            (numbered("mmap"), 7),
+            (numbered("seccomp"), 0),
+            (numbered("mmap"), 3),
+            (numbered("munmap"), 3),
+            (numbered("mprotect"), 0),
+            (numbered("mmap"), 3),
+            (numbered("pkey_mprotect"), 1),
+            (numbered("shmat"), 0o10000),
+            (numbered("read"), 4),
+        ]);
+        let named = |name: &str| name.parse::<SystemCall>().expect("known");
+        assert_eq!(
+            trace.protections().expect("named"),
+            [
+                (named("mmap"), 3),
+                (named("mprotect"), 0),
+                (named("pkey_mprotect"), 1),
+                (named("shmat"), 0o10000),
+            ]
+            .into()
+        );
+        assert!(matches!(
+            of(&[(numbered("seccomp"), 0), (-1, 0)]).protections(),
+            Err(Error::Unnamed { number: -1 })
+        ));
+        let refused = trace.after_confinement();
+        assert!(
+            matches!(
+                refused,
+                Err(Error::Runnable { call, protection: 1 }) if call == named("pkey_mprotect")
+            ),
+            "{refused:?}"
+        );
+        assert_eq!(
+            atomos_error::said(&Error::Runnable {
+                call: named("mprotect"),
+                protection: 5
+            }),
+            "the helper gave memory the protection 0x5 by `mprotect` once confined, which its \
+             filter refuses"
+        );
+        let measured = of(&[
+            (numbered("seccomp"), 0),
+            (numbered("mmap"), 3),
+            (numbered("mprotect"), 0),
+            (numbered("shmat"), 0o10000),
+        ]);
+        assert_eq!(measured.after_confinement().expect("held").len(), 3);
     }
 
     #[test]
     fn a_call_no_name_is_known_for_is_said_by_its_number() {
-        let trace = Trace {
-            numbers: vec![numbered("seccomp"), 0x4000_0000, -1],
-        };
+        let trace = of(&[(numbered("seccomp"), 0), (0x4000_0000, 0), (-1, 0)]);
         let unnamed = trace.after_confinement();
         assert!(
             matches!(
