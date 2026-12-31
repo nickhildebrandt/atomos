@@ -10,7 +10,8 @@
 //! rule that admits a caller is its row ([`Scopes::row`]).
 //!
 //! - **The socket itself** is mode 0660 in a group every agent's unit names
-//!   (`atomos-network-manager-clients`): the kernel checks that at
+//!   (`atomos-network-manager-clients`), as its socket unit binds it
+//!   ([`crate::program::SOCKET_NAME`]): the kernel checks that at
 //!   `connect()`, before this table is read.
 //! - **An account of [`ACCOUNTS`]** reads the kinds of its row, tells the
 //!   facts of its row about the networks the plan gives that kind of fact,

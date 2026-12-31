@@ -82,7 +82,10 @@ configuration. A-2 puts every system call in `atomos-syscall` ([decision
 
 5. **A socket the service binds itself**, `/run/atomos-network-manager/
    de.ts13.atomos.NetworkManager`, mode 0660, as the keyring binds its own: it
-   exists exactly while the model it answers from does.
+   exists exactly while the model it answers from does. *(Amended
+   2026-12-29, block socketsandmodes, D-20261226-1701: systemd binds it, by
+   the socket unit `atomos-network-manager.socket`, and hands it to the
+   service; the service binds none -- see the amendment of that day below.)*
 6. **Who the caller is, by the kernel's word.** The peer's uid from
    `SO_PEERCRED` (fixed at `connect`, so not subject to the reuse of a
    process id), looked up in a table compiled into the program, each row an
@@ -301,7 +304,8 @@ configuration. A-2 puts every system call in `atomos-syscall` ([decision
   handed in both, the stale one is removed before the next is stored -- and
   `FileDescriptorStorePreserve=restart` for the model to survive, and
   `RuntimeDirectory=atomos-network-manager` with the clients' group for
-  the socket: the units come with the row that ships the service (M21.3's
+  the socket *(amended 2026-12-29: no runtime directory; the socket unit
+  makes the socket's)*: the units come with the row that ships the service (M21.3's
   remainder).
 
 ## Caveats, stated openly
@@ -638,3 +642,30 @@ with `EAGAIN` (socket(7)'s `SO_SNDTIMEO`, and for a Unix socket
   `ci/polls.tsv` (roadmap M0.186); and Varlink's `Client::connect`, which
   block uidbusasync moved onto it (its amendment above): one function,
   one text.
+
+## Amendment (2026-12-29, block socketsandmodes): systemd owns the socket
+
+The owner decided on 2026-12-26 at 17:01 that everything is solved by the
+system's own fitting facilities, with no interim form (D-20261226-1701);
+the study of stopgaps found, of item 5, a program that removed what an
+earlier start left at its socket's path and set the socket's mode itself
+(A-10). systemd's socket units are the facility that owns a listening
+socket's place, mode and life, and the product uses them elsewhere. So:
+
+- **systemd binds the socket.** `atomos-network-manager.socket`, written
+  beside the reconciler's service by the modules' one unit writer
+  (`atomos_modules::subsystem::unit`, the service's `listening`), listens
+  at the same path, mode 0660, the service account's and its group's, its
+  directory its own -- the service names no runtime directory, which
+  systemd takes away at each stop of the service.
+- **The service takes it, by its name.** systemd hands it with the
+  models of its file-descriptor store, under its socket unit's name,
+  `atomos-network-manager.socket`, read through the workspace's one reader of
+  `LISTEN_FDS` (`atomos_syscall::io::take_inherited`). A start without
+  exactly one socket of that name ends at once, said, before the kernel is
+  reached; the service removes nothing and sets no mode.
+- **What item 5 said of the socket's life changes.** The socket now
+  outlives a restart of the service: a client that connects meanwhile
+  waits in its queue, rather than finding no socket; whether a model
+  stands behind an answer is the model's lineage and generation (item 7),
+  never the socket's existence.

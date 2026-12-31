@@ -2037,14 +2037,15 @@ fn login_screen(uid: Option<u32>) -> Service {
     let compositor = format!("{GREETER_SESSION}.service");
     service.bound_to.push(compositor.clone());
     service.after.push(compositor);
-    // And after the login daemon, which says it is ready once its socket is
-    // bound and served (`Type=notify`): started together, the login screen
-    // connects to a socket there, rather than finding none and spending its
-    // starts. An order alone -- the daemon's unit and its start are the login
-    // wiring's -- and one on a unit not installed orders nothing.
+    // And after the login daemon's socket, which systemd listens on and
+    // hands the daemon (`atomos-login.socket`): started together, the login
+    // screen connects to a socket that listens, its connection queued until
+    // the daemon it starts serves it, rather than finding none and spending
+    // its starts. An order alone -- the daemon's units and their start are
+    // the login wiring's -- and one on a unit not installed orders nothing.
     service
         .after
-        .push(format!("{}.service", atomos_programs::LOGIN.name));
+        .push(format!("{}.socket", atomos_programs::LOGIN.name));
     service.after.push(format!("{DRAWING}.service"));
     service
 }

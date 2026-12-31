@@ -3,8 +3,9 @@
 //! `atomos-login`: the login daemon of the atomos Desktop (roadmap M22.16).
 //!
 //! Its command line ([`atomos_login::command_line`]), which answers
-//! `--help` and `--version` too: `atomos-login serve --socket=PATH
-//! --attempts=PATH --offline=PATH`, the daemon, which its unit starts, and
+//! `--help` and `--version` too: `atomos-login serve --attempts=PATH
+//! --offline=PATH`, the daemon, which systemd starts with the socket its
+//! socket unit, `atomos-login.socket`, listens on, and
 //! `atomos-login verify --socket=PATH`, the program `pam_exec` runs for
 //! every other service that asks a person's password (decision 0270);
 //! what each does is [`atomos_login::program`]'s.
@@ -23,6 +24,9 @@ use std::process::ExitCode;
 use atomos_login::command_line::COMMAND_LINE;
 
 fn main() -> ExitCode {
+    // What systemd handed, first, on the process's one thread, before any
+    // library runs (`take_inherited`): the daemon's socket.
+    let inherited = atomos_syscall::io::take_inherited(&[]);
     let identity = atomos_version::Identity::of(COMMAND_LINE.root.name);
     let invocation = match atomos_output::invoked_with_refusals(
         &COMMAND_LINE,
@@ -35,5 +39,5 @@ fn main() -> ExitCode {
         ControlFlow::Continue(invocation) => invocation,
         ControlFlow::Break(status) => return ExitCode::from(status),
     };
-    ExitCode::from(atomos_login::program::run(&invocation))
+    ExitCode::from(atomos_login::program::run(&invocation, inherited))
 }

@@ -33,7 +33,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::io;
 use std::os::fd::{AsFd, BorrowedFd};
-use std::os::unix::fs::PermissionsExt as _;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -591,30 +590,11 @@ fn dispatch(id: u64, caller: &mut Caller, incoming: control::Called, round: &mut
 }
 
 impl Server {
-    /// The socket bound at `path`, mode 0660, whose callers `scopes` holds:
-    /// "the model's socket" and its path, in what is said of it.
-    ///
-    /// # Errors
-    ///
-    /// Where it cannot be bound, made not to wait, or watched.
-    pub fn bind(path: &Path, scopes: Scopes) -> Result<Self, io::Error> {
-        // A socket a stop left behind is replaced: nothing listens on it.
-        match std::fs::remove_file(path) {
-            Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
-            _ => {}
-        }
-        let listener = UnixListener::bind(path)?;
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "made here: the socket bound just above, its group's to connect to"
-        )]
-        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o660))?;
-        let socket = format!("the model's socket {}", path.display());
-        Self::listening(listener, &socket, scopes)
-    }
-
     /// The socket `listener` listens on, called `socket` in what is said of
-    /// it.
+    /// it, whose callers `scopes` holds: the one systemd binds and hands the
+    /// service (`atomos-network-manager.socket`,
+    /// [`crate::program::SOCKET_NAME`]), which owns its place, its mode and
+    /// its life.
     ///
     /// # Errors
     ///
@@ -649,7 +629,7 @@ impl Server {
     }
 
     /// The server, the image's ruleset read under `root`: the root
-    /// [`crate::program::Places`] name ([`crate::program::bound`]).
+    /// [`crate::program::Places`] name ([`crate::program::served`]).
     #[must_use]
     pub fn rooted(mut self, root: PathBuf) -> Self {
         self.root = root;

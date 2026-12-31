@@ -1,0 +1,29 @@
+# The login daemon's socket (roadmap M22.16, decision 0319):
+# de.ts13.atomos.Login, on atomos's own Varlink. systemd listens, owns the
+# socket's file and its mode, and hands the socket to atomos-login.service,
+# which serves it and binds nothing itself.
+#
+# SocketMode=0666: every account may connect. Whom the daemon answers is
+# decided per connection, by the kernel's word on the process at the other
+# end -- the login screen, a person's lock screen, root's programs through
+# pam_exec -- and anybody else is closed unanswered.
+#
+# The directory is this socket unit's own, made as it listens: the service
+# that carries it names no RuntimeDirectory=atomos-login, which systemd
+# would take away at each stop of the service while the socket still
+# listens, leaving it where no connection finds it.
+#
+# Carried by the login daemon's wiring of roadmap M22.16, which lays the
+# service and this unit into an image; no module lays either yet.
+[Unit]
+Description=The login daemon's socket
+
+[Socket]
+ListenStream=/run/atomos-login/de.ts13.atomos.Login
+SocketMode=0666
+DirectoryMode=0755
+RemoveOnStop=yes
+Accept=no
+
+[Install]
+WantedBy=sockets.target
