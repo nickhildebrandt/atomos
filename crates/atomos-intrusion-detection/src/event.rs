@@ -150,11 +150,21 @@ pub enum DecodeEvent {
     /// fragment held no byte, or, whole, it was too long or its ECN marks
     /// mixed (`crate::defragment`'s "Linux's own rules").
     FragmentDiscarded,
+    /// A network's datagrams discarded by Linux's rules and not said on
+    /// their own -- past a source's discards said in a second, or past
+    /// the network's room of sources --: said once a second at most for
+    /// each network, with their count
+    /// ([`crate::defragment::UnsaidDiscards`]).
+    FragmentDiscardsUnsaid,
+    /// A fragment inside a datagram joined from fragments past the most
+    /// layers of fragmentation joined ([`crate::engine::Limits::FRAGMENT_LAYERS`]):
+    /// neither joined nor followed.
+    FragmentNestedTooDeep,
 }
 
 impl DecodeEvent {
     /// Every event, in the order of their bits.
-    pub const ALL: [Self; 51] = [
+    pub const ALL: [Self; 53] = [
         Self::EthernetTooSmall,
         Self::VlanHeaderTooSmall,
         Self::VlanTooManyLayers,
@@ -206,6 +216,8 @@ impl DecodeEvent {
         Self::FragmentAfterLast,
         Self::FragmentTimeout,
         Self::FragmentDiscarded,
+        Self::FragmentDiscardsUnsaid,
+        Self::FragmentNestedTooDeep,
     ];
 
     /// The word a rule's `decode-event` names it by: the layer, a dot, the
@@ -264,6 +276,8 @@ impl DecodeEvent {
             Self::FragmentAfterLast => "defrag.after_last",
             Self::FragmentTimeout => "defrag.timeout",
             Self::FragmentDiscarded => "defrag.discarded",
+            Self::FragmentDiscardsUnsaid => "defrag.discards_unsaid",
+            Self::FragmentNestedTooDeep => "defrag.nested_too_deep",
         }
     }
 
@@ -438,10 +452,10 @@ mod tests {
     #[test]
     fn an_event_suricata_has_is_said_by_suricata_s_word_and_only_its_own_by_the_block_s() {
         use DecodeEvent::{
-            FragmentAfterLast, FragmentDiscarded, FragmentNotAligned, FragmentOverlapSame,
-            FragmentTimeout, FragmentTiny, Ipv4ChecksumInvalid, Ipv4OptionSourceRoute,
-            Ipv6ExtensionChainTooLong, Ipv6HopByHopNotFirst, TcpWindowScaleTooLarge,
-            TunnelNotFollowed,
+            FragmentAfterLast, FragmentDiscarded, FragmentDiscardsUnsaid, FragmentNestedTooDeep,
+            FragmentNotAligned, FragmentOverlapSame, FragmentTimeout, FragmentTiny,
+            Ipv4ChecksumInvalid, Ipv4OptionSourceRoute, Ipv6ExtensionChainTooLong,
+            Ipv6HopByHopNotFirst, TcpWindowScaleTooLarge, TunnelNotFollowed,
         };
         // The events Suricata 8 does not have.
         let own = [
@@ -457,6 +471,8 @@ mod tests {
             FragmentAfterLast,
             FragmentTimeout,
             FragmentDiscarded,
+            FragmentDiscardsUnsaid,
+            FragmentNestedTooDeep,
         ];
         for event in DecodeEvent::ALL {
             assert_eq!(

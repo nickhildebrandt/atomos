@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! Verifies: REQ-IDS-16, REQ-IDS-17. Technique: property. Oracle:
-//! invariant.
+//! Verifies: REQ-IDS-16, REQ-IDS-17, REQ-IDS-22. Technique: property.
+//! Oracle: invariant.
 //!
 //! The intrusion detection engine's packet path driven by the input
 //! (roadmap M5.256; section 7: every parser boundary, the defragmenter and
@@ -9,14 +9,20 @@
 //! records, each a frame of any bytes, a fragment of IPv4 or IPv6 made from
 //! the record's fields -- its datagram, offset, flag, protocol and bytes,
 //! so that overlaps, gaps, tiny and late fragments reach the defragmenter
-//! far more often than random bytes make them --, or a step of the clock.
+//! far more often than random bytes make them; an IPv6 one whose data
+//! begins with a fragment header, so that a joined datagram is a fragment
+//! again --, or a step of the clock.
 //! Two networks share one table, each network's destinations joined by a
 //! policy of their own.
 //!
 //! What holds after every record: the flow table never above its capacity,
 //! its counts adding up (every flow made is active, expired, pruned or
-//! evicted), the defragmenter's bytes within its bound, and the engine's
-//! counts of frames equal to the frames handed. Never a panic.
+//! evicted), the defragmenter's bytes -- an inner fragment's among them --
+//! within its bound, the engine's counts of frames equal to the frames
+//! handed, no packet followed that is a fragment, no frame making more
+//! joins than the layers of fragmentation joined, and the discards the
+//! records say went unsaid never more than were counted. After the last
+//! record, a clock a second on says every one. Never a panic.
 //!
 //! The frames are anyone's on a served network. Its seed holds a query,
 //! three overlapping IPv4 fragments, an IPv6 datagram of two and a clock
@@ -28,10 +34,11 @@
 //! says, read and said where it does not add up, never refused.
 
 use atomos_budget::{Budget, Limits as BudgetLimits};
-use atomos_intrusion_detection::Moment;
-use atomos_intrusion_detection::engine::{Engine, Limits};
+use atomos_intrusion_detection::defragment::UnsaidDiscards;
+use atomos_intrusion_detection::engine::{Engine, Limits, Observed};
 use atomos_intrusion_detection::network::{Network, NetworkId, Networks};
 use atomos_intrusion_detection::policy::Policy;
+use atomos_intrusion_detection::{Moment, SECOND};
 
 /// The memory the path is held to: small, so that the bounds are met.
 const MEMORY: u64 = 256 << 10;
@@ -70,7 +77,9 @@ fn fragment(fields: &[u8; 5], data: &[u8]) -> Vec<u8> {
     let identification = u16::from(fields[0] & 3);
     let offset = u16::from(fields[1]) * 8;
     let more = fields[2] & 1 == 1;
-    let protocol = [6, 17, 1, 47][usize::from(fields[2] >> 1 & 3)];
+    // A fragment header (44) as the data's first header: a fragment inside
+    // the datagram its fragments join.
+    let protocol = [6, 17, 1, 47, 44, 44, 17, 6][usize::from(fields[2] >> 1 & 7)];
     let six = fields[3] & 1 == 1;
     let mut frame = vec![2, 0, 0, 0, 0, 2, 2, 0, 0, 0, 0, 1];
     if six {
@@ -113,8 +122,13 @@ fn exercise(prepared: &(Networks, Limits), data: &[u8]) {
     };
     let mut now = Moment(0);
     let mut handed = 0_u64;
+    let mut unsaid = 0_u64;
+    let whole = |observed: Observed<'_>| {
+        assert!(observed.packet.ip.is_none_or(|ip| ip.fragment.is_none()));
+    };
     let mut rest = data;
     while let Some((&kind, tail)) = rest.split_first() {
+        let joined = engine.counters().joined;
         let network = NetworkId(u16::from(kind >> 7));
         match kind & 3 {
             0 => {
@@ -122,7 +136,7 @@ fn exercise(prepared: &(Networks, Limits), data: &[u8]) {
                     break;
                 };
                 let (frame, tail) = tail.split_at(usize::from(length).min(tail.len()));
-                engine.frame(network, frame, None, now);
+                engine.observe(network, frame, None, now, whole);
                 handed += 1;
                 rest = tail;
             }
@@ -132,7 +146,7 @@ fn exercise(prepared: &(Networks, Limits), data: &[u8]) {
                 };
                 let length = usize::from(fields[4]) % 64;
                 let (bytes, tail) = tail.split_at(length.min(tail.len()));
-                engine.frame(network, &fragment(fields, bytes), None, now);
+                engine.observe(network, &fragment(fields, bytes), None, now, whole);
                 handed += 1;
                 rest = tail;
             }
@@ -141,7 +155,7 @@ fn exercise(prepared: &(Networks, Limits), data: &[u8]) {
                     break;
                 };
                 now = now.after(u64::from(step) * 100_000_000);
-                engine.expire(now);
+                unsaid += said(&engine.expire(now));
                 rest = tail;
             }
         }
@@ -153,7 +167,16 @@ fn exercise(prepared: &(Networks, Limits), data: &[u8]) {
         );
         assert!(engine.defragmenter().counters().held_bytes <= limits.fragments.memory);
         assert_eq!(engine.counters().frames, handed);
+        assert!(unsaid <= engine.defragmenter().counters().discards_unsaid);
+        assert!(engine.counters().joined - joined <= u64::from(Limits::FRAGMENT_LAYERS));
     }
+    unsaid += said(&engine.expire(now.after(SECOND)));
+    assert_eq!(unsaid, engine.defragmenter().counters().discards_unsaid);
+}
+
+/// The discards `records` say went unsaid.
+fn said(records: &[UnsaidDiscards]) -> u64 {
+    records.iter().map(|record| record.discards).sum()
 }
 
 /// Each input on the fuzz workspace's one fixed stack (C-FUZZ-1), the
