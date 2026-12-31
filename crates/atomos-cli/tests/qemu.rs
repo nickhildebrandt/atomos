@@ -80,6 +80,10 @@ mod made_up;
 // the pointer moved on a cursor plane without a frame (0289).
 #[path = "qemu/desktop_session.rs"]
 mod desktop_session;
+// A run of the hardware harness's app-starts killed mid-measurement: its
+// tracing taken away and the next claims measuring (decision 0263).
+#[path = "qemu/app_starts_killed.rs"]
+mod app_starts_killed;
 // Who may trace a process: Yama's scope 1 with a desktop session, its
 // debugger tracing what it starts and no secret holder, and 2 without one
 // (Q-575, Q-577).
