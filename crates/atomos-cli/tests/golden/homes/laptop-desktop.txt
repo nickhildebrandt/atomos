@@ -1,0 +1,1 @@
+warning[state-in-memory] acknowledged: its person's work lies on the work disk, mounted at /srv/work; the home starts clean at every start

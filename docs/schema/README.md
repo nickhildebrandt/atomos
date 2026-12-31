@@ -1144,6 +1144,10 @@ users:
     shell: /bin/bash
 desktop:
   users: [ben]
+acknowledge:
+  - warning: state-in-memory
+    digest: fb728fb6471be3c279b89bd19fc93afb20c2120281bc6496093a3e4679b1e782
+    because: a desk that starts clean at every start, for whoever sits at it next
 ```
 
 A desktop session says the one thing nothing else in the file can: **who
@@ -1203,6 +1207,14 @@ compositor, the Secret Service, the Settings -- comes with every desktop.
 **Not beside a kiosk.** A kiosk is the machine's screen given to one page or
 one program; a desktop session is the screen given to people. The two are
 refused together, at `desktop`.
+
+**Their homes lie on a pool.** What the people save goes into their homes,
+`/home/<name>`, and a home lies on a pool (D-20261229-1348). On a machine
+without one it lies in memory and is gone at every start, and
+[`state-in-memory`](../warnings/state-in-memory.md) names each home and
+holds the build until the machine has a pool or the configuration says why
+the desktop starts clean ([Pools decide what the first boot
+remembers](#pools-decide-what-the-first-boot-remembers)).
 
 The login screen, the shell and the apps' own confinement are rows of their
 own (M22.17, the shell's rows, M22.3); until they are built, the session
@@ -2715,6 +2727,18 @@ SSH host key in the device vault, a service's own state — and finds it
 there at every boot after; a stateless one has nowhere to, so that work runs
 every time — which is correct, and why the two cannot be confused. The summary of `validate` and `build` says of a stateless
 image that it is one, among the decisions: a fact, not a warning.
+
+**A person's home is different.** A desktop's people save their work in
+their homes, and a home lies on a pool (D-20261229-1348): on a machine
+without one it lies in the writable layer, in memory, held to its share of
+the memory and gone at every start, and nothing an image makes brings it
+back. Its loss is the kind a pool is declared for, which [decision
+0094](../decisions/0094-one-state-model.md) warns of, as of a lease handed
+to another: the persistence decision names each home, and
+[`state-in-memory`](../warnings/state-in-memory.md) names them and holds
+the build until the machine has a pool or the warning is acknowledged with
+why -- a classroom's or a lending laptop that starts clean for its next
+person.
 
 ## Everything logs to the journal
 

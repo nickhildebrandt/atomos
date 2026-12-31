@@ -63,6 +63,9 @@ mod unreferenced;
 // An acknowledgement copied into another project, a seam of its own.
 #[path = "validate/acknowledged.rs"]
 mod acknowledged;
+// A desktop without a pool, held for its people's homes, a seam of its own.
+#[path = "validate/homes.rs"]
+mod homes;
 
 /// `atomos` as the shared administrator, within [`Timeout::Start`]: what
 /// opens the administrator's key derives it first, an Argon2id derivation.
@@ -2770,6 +2773,10 @@ const TESTS: &[Test] = &[
     Test {
         name: "every_kind_of_refusal_is_shown_with_its_line_its_place_and_its_mend",
         body: every_kind_of_refusal_is_shown_with_its_line_its_place_and_its_mend,
+    },
+    Test {
+        name: "a_desktop_without_a_pool_is_held_for_its_homes_until_it_says_why",
+        body: homes::a_desktop_without_a_pool_is_held_for_its_homes_until_it_says_why,
     },
     Test {
         name: "a_missing_file_says_which_file",

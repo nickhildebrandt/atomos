@@ -976,6 +976,8 @@ fn upstream(config: &Config) -> Option<Decision> {
 
 /// Whether anything the machine writes outlives a boot, and where: a property
 /// of the configuration, not of the delivery (Q-063, Q-114) -- its pools.
+/// Without one, its people's homes are named among what does not
+/// ([`Config::homes`]).
 fn persistence(config: &Config) -> Decision {
     let target = config.target.value;
     let named = format!("`target: {}`", target.word());
@@ -1001,12 +1003,23 @@ fn persistence(config: &Config) -> Decision {
     } else {
         "nothing written while it runs outlives a boot but what goes onto its mounts"
     };
+    // Its people's homes by name, where it has any: what they save is
+    // written in memory too (D-20261229-1348; `state-in-memory`).
+    let homes = config.homes();
+    let homes = if homes.is_empty() {
+        String::new()
+    } else {
+        format!(
+            " -- not even what is saved in {} --",
+            crate::state::named(&homes)
+        )
+    };
     Decision {
         about: "persistence",
         decided: "none: a stateless image".to_owned(),
         because: format!(
-            "{named} declares no pool, so {kept}, no installer is needed, and the checks an \
-             installer makes of the hardware do not run"
+            "{named} declares no pool, so {kept}{homes}, no installer is needed, and the checks \
+             an installer makes of the hardware do not run"
         ),
     }
 }

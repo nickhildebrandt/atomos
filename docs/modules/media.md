@@ -480,6 +480,10 @@ users:
 desktop:
   users: [ben]
 hardware: [intel_graphics, audio]
+acknowledge:
+  - warning: state-in-memory
+    digest: fb728fb6471be3c279b89bd19fc93afb20c2120281bc6496093a3e4679b1e782
+    because: a desk that starts clean at every start, for whoever sits at it next
 ```
 
 ## See also

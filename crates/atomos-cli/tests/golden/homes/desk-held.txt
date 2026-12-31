@@ -1,0 +1,9 @@
+error[finding-not-acknowledged]: ./desk.atomos.yaml: warning[state-in-memory] holds the build until it is acknowledged
+ --> ./desk.atomos.yaml
+  = this machine has no pool, so it keeps in memory and loses at every reboot: the timers' records (when each timer last fired, so that a run missed while the machine was off or restarting is not made up -- a machine off at a timer's moment, or started again more often than its period, never runs it); the home of ben (everything ben saves in /home/ben, from files to settings and the browser's profile, lost at every start and meanwhile sharing the writable layer's 50% of the memory (`atomos.upper_size`) with everything else the machine writes); and with the homes every person's record (/var/lib/atomos-persons), so that every sign-in after a start is a person's first on the machine: a person of Identity signs in only while Identity is in reach, and a local person's record is made anew at their next sign-in -- a pool keeps them, a person's home in a dataset of it at the home or above it
+  = severity: low -- what is at stake on the machine, against its project's scale
+  = mend it -- docs/warnings/state-in-memory.md says how -- or acknowledge it in the machine's file, with why it is right anyway:
+      acknowledge:
+        - warning: state-in-memory
+          digest: fb728fb6471be3c279b89bd19fc93afb20c2120281bc6496093a3e4679b1e782
+          because: <why it is right anyway>

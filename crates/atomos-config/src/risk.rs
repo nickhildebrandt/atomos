@@ -322,13 +322,27 @@ pub(crate) fn traffic(config: &Config) -> Factor {
 }
 
 /// Whether the machine keeps data: a pool -- what is lost with it is not
-/// made again by building the image anew.
+/// made again by building the image anew. Without one, its people's homes
+/// ([`Config::homes`]) are named where it has any: what they save lies in
+/// memory and is gone at every start, so the homes are nothing a backup
+/// could hold -- they weigh nothing here, and `state-in-memory` holds the
+/// build for them. Of the rest of the machine nothing is said: a mount may
+/// keep files past every start.
 pub(crate) fn data(config: &Config) -> Factor {
     if config.pools.is_empty() {
+        let homes = config.homes();
         return Factor {
             about: "data",
             weight: 0,
-            why: "it keeps no data an image does not make again".to_owned(),
+            why: if homes.is_empty() {
+                "it keeps no data an image does not make again".to_owned()
+            } else {
+                format!(
+                    "{} {} in memory, lost at every start",
+                    crate::state::named(&homes),
+                    if homes.len() == 1 { "lies" } else { "lie" }
+                )
+            },
         };
     }
     let names: Vec<&str> = config
@@ -518,6 +532,57 @@ mod tests {
 
     use super::{assess, ending_root, lagging_host_certificates};
     use crate::warnings::Warning;
+
+    /// Verifies: REQ-CONFIG-731. Technique: partition. Oracle: specification.
+    /// The data a machine keeps names its desktop's people's homes where it
+    /// has no pool, and weighs them nothing: a desktop of one person and of
+    /// two without a pool, one with, and a machine without a desktop or a
+    /// pool, held to D-20261229-1348 (a home lies on a pool) and decision
+    /// 0094 (without one, in memory, lost at every start): a home outlives
+    /// no start, so no backup is asked of it ([`super::backup`]); and the
+    /// row says so of the homes alone, not that the machine keeps nothing
+    /// past a start, which a mount's files do.
+    #[test]
+    fn a_desktop_without_a_pool_says_its_homes_are_in_memory_and_weighs_them_nothing() {
+        let config = |source: &str| {
+            crate::recommended::on("domain: home.arpa\n", &format!("target: vm\n{source}"))
+                .expect("the case reads")
+        };
+        let desk = "users:\n  - name: ada\n    service: false\n    shell: /bin/bash\ndesktop:\n  \
+                    users: [ada]\n";
+        let data = super::data(&config(desk));
+        assert_eq!(
+            (data.weight, data.why.as_str()),
+            (0, "the home of ada lies in memory, lost at every start")
+        );
+        assert_eq!(super::backup(&config(desk)), None);
+        // A second person named past the coherence check, which refuses one
+        // until the login screen.
+        let mut two = config(
+            "users:\n  - name: ada\n    service: false\n    shell: /bin/bash\n  - name: ben\n    \
+             service: false\n    shell: /bin/bash\ndesktop:\n  users: [ada]\n",
+        );
+        let users = &mut two.desktop.as_mut().expect("a desktop").value.users;
+        let mut ben = users[0].clone();
+        ben.value = "ben".to_owned();
+        users.push(ben);
+        assert_eq!(
+            super::data(&two).why,
+            "the homes of ada and ben lie in memory, lost at every start"
+        );
+        assert_eq!(
+            super::data(&config("")).why,
+            "it keeps no data an image does not make again"
+        );
+        let pooled = super::data(&config(&format!(
+            "{desk}pools:\n  - name: data\n    disks: 1\n    capacity: 8GiB\n    datasets:\n      \
+             - name: home\n        path: /home\n"
+        )));
+        assert_eq!(
+            (pooled.weight, pooled.why.as_str()),
+            (1, "it keeps the pool data")
+        );
+    }
 
     #[test]
     fn a_certificate_within_two_months_of_its_end_lags_and_one_further_off_does_not() {

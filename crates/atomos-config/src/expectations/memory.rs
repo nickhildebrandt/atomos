@@ -12,6 +12,7 @@ use crate::machine::Subsystem;
 use crate::memory::Shares;
 use crate::schema::Config;
 use crate::seat::SeatSession;
+use crate::state::UPPER_SHARE;
 
 /// The device the generator makes.
 const DEVICE: &str = "/dev/zram0";
@@ -129,15 +130,17 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             id: "memory:upper".to_owned(),
             level: Level::Three,
             origin: Origin::defaulted("memory"),
-            // The writable layer, as the kernel answers for the root: half of
-            // what the machine has, within a percent below -- below what it
-            // needs to run (Q-229, measurement 0052).
+            // The writable layer, as the kernel answers for the root: its
+            // share of what the machine has (`state::UPPER_SHARE`, half),
+            // within a percent below -- below what it needs to run (Q-229,
+            // measurement 0052).
             check: Check::CommandSucceeds {
-                argv: shell(
+                argv: shell(&format!(
                     "[ \"$(stat -f -c %T /)\" = overlayfs ] && share=$(( $(stat -f -c '%b * %S' /) * \
-                     100 / $(awk '/^MemTotal:/ { print $2 * 1024 }' /proc/meminfo) )) && [ \
-                     \"$share\" -ge 49 ] && [ \"$share\" -le 50 ]",
-                ),
+                     100 / $(awk '/^MemTotal:/ {{ print $2 * 1024 }}' /proc/meminfo) )) && [ \
+                     \"$share\" -ge {least} ] && [ \"$share\" -le {UPPER_SHARE} ]",
+                    least = UPPER_SHARE - 1,
+                )),
             },
         },
     ];

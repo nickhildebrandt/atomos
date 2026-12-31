@@ -48,18 +48,25 @@ ssh:
 # acknowledged on a machine this low, and the build would only warn; it is
 # acknowledged so that the machine's build record keeps the reason beside
 # it: whoever reads the record of what the machine runs learns why root may
-# log in to it over SSH.
+# log in to it over SSH. The second, `state-in-memory`, is the person's
+# home: without a pool it lies in memory, and holds the build until it is
+# acknowledged. The person's work lies on the work disk, and the home
+# starts clean.
 acknowledge:
   - warning: root-over-ssh
     digest: a6f29b861a5333d89d56dfa70325fcd85819eddf9473ac23c8c7e19bc46a7b99
     because: root alone writes the boot entries and the work disk, and opens the sealed release key
+  - warning: state-in-memory
+    digest: 43e2434a0fe10c9a0a7196545782ff59f62aeae7466bc8b6f055462dbb56bdfb
+    because: its person's work lies on the work disk, mounted at /srv/work; the home starts clean at every start
 
 # What outlives a start, on the work disk: the work disk itself, which holds
 # the release key's sealed credentials and the hardware tests' results. The
 # installer does not make it. The person's home is not on it: nothing
 # encrypts a mount, and a home lies on a pool (D-20261229-1348), which this
 # machine does not have yet, so the home is the image's and begins anew at
-# every start.
+# every start -- acknowledged above, as `state-in-memory` holds the build
+# for it.
 mounts:
   - path: /srv/work
     label: atomos-work
