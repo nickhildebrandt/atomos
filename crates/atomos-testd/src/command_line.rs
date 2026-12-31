@@ -68,6 +68,7 @@ static ROOT: Command = Command {
         &ASK_SIGNER,
         &JOURNAL_CURSOR,
         &JOURNAL_SAYS,
+        &HAND_JOURNAL,
         &READ_JOURNAL,
         &CONFINEMENT,
         &SERVICE_MANAGER,
@@ -464,6 +465,19 @@ pub static ASK_SIGNER: Command = Command {
     commands: &[&EARLY, &ATTESTING, &LATE, &ATTEST, &EXPORTER, &STRANGER],
     exits: &EXITS,
     ..Command::named("ask-signer", "Ask the device signer")
+};
+
+/// `hand-journal`.
+pub static HAND_JOURNAL: Command = Command {
+    description: "Hands journald's forwarded entries, its standard input, to its standard \
+                  output from the boot's first entry: the boot's journal before the first \
+                  forwarded entry first, then the stream as it comes. The test image's copier \
+                  of the journal to the harness runs it.",
+    exits: &EXITS,
+    ..Command::named(
+        "hand-journal",
+        "Hand the journal over from the boot's start",
+    )
 };
 
 /// `journal-cursor`.
@@ -1439,6 +1453,7 @@ mod tests {
         ),
         (&["ask-signer", "stranger"], &["ask-signer", "stranger"]),
         (&["journal-cursor"], &["journal-cursor"]),
+        (&["hand-journal"], &["hand-journal"]),
         (
             &[
                 "journal-says",
