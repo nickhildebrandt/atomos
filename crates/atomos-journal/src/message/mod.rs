@@ -29,6 +29,7 @@ use std::fmt::Write as _;
 
 pub mod access;
 pub mod archive_manager;
+pub mod authority;
 pub mod backup;
 pub mod build;
 pub mod bus;
@@ -158,6 +159,11 @@ pub static PROGRAMS: &[Program] = &[
     Program {
         name: "atomos-archive-manager",
         messages: archive_manager::MESSAGES,
+        said_on: SaidOn::Machine,
+    },
+    Program {
+        name: "atomos-authority",
+        messages: authority::MESSAGES,
         said_on: SaidOn::Machine,
     },
     Program {

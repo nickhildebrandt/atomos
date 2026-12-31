@@ -1981,7 +1981,10 @@ fn an_enforced_profile_is_claimed_loaded_and_its_unit_after_the_one_loader() {
     }
     let config =
         alone(pooled).unwrap_or_else(|error| panic!("accepted:\n{}", atomos_error::said(&error)));
-    assert_eq!(enforced_on(&config), ["atomos-zfs-arc.service"]);
+    assert_eq!(
+        enforced_on(&config),
+        ["atomos-authority.service", "atomos-zfs-arc.service"]
+    );
     assert_eq!(
         holding(&config, "atomos-apparmor-profiles.service"),
         UnitHolding::Claimed
@@ -2009,12 +2012,23 @@ fn an_enforced_profile_is_claimed_loaded_and_its_unit_after_the_one_loader() {
             row.decision
         );
     }
-    // A machine without a pool runs no enforced unit, and claims none.
-    assert!(claims("").iter().all(
-        |claim| !claim.id.starts_with("hardening:apparmor/enforced/")
-            && !claim.id.starts_with("hardening:apparmor/loaded_before/")
-            && claim.id != PARSER_RUN_BY_THE_LOADER_ALONE
-    ),);
+    // A machine without a pool runs one enforced unit, the authority's,
+    // which every image lays (decision 0297), and claims it alone.
+    let bare = claims("");
+    let enforced: Vec<&str> = bare
+        .iter()
+        .filter_map(|claim| claim.id.strip_prefix("hardening:apparmor/enforced/"))
+        .collect();
+    assert_eq!(enforced, ["atomos-authority"]);
+    let ordered: Vec<&str> = bare
+        .iter()
+        .filter_map(|claim| claim.id.strip_prefix("hardening:apparmor/loaded_before/"))
+        .collect();
+    assert_eq!(ordered, ["atomos-authority.service"]);
+    assert!(
+        bare.iter()
+            .any(|claim| claim.id == PARSER_RUN_BY_THE_LOADER_ALONE)
+    );
 }
 
 /// Verifies: M4.9, D-20261225-0413-3. Technique: partition -- an encrypted
@@ -2047,6 +2061,7 @@ fn the_device_vault_s_two_units_are_enforced_each_after_the_one_loader() {
     assert_eq!(
         enforced_on(&config),
         [
+            "atomos-authority.service",
             "atomos-device-vault-kept.service",
             "atomos-device-vault-record.service",
             "atomos-zfs-arc.service",
@@ -2085,7 +2100,7 @@ fn the_device_vault_s_two_units_are_enforced_each_after_the_one_loader() {
 /// enforced -- claimed loaded and enforcing, the unit claimed after its
 /// loader, the one loader held, the parser claimed run by it alone --
 /// and it is no debt; where NetworkManager owns them, the same router
-/// enforces nothing.
+/// enforces the authority alone, as every image does.
 #[test]
 fn the_atomos_network_manager_runs_under_its_profile_enforced_where_it_owns_the_links() {
     use atomos_config::expectations::{
@@ -2105,7 +2120,10 @@ fn the_atomos_network_manager_runs_under_its_profile_enforced_where_it_owns_the_
         config
     };
     let previewed = router(Subsystem::AtomosNetworkManager);
-    assert_eq!(enforced_on(&previewed), [NETWORK_MANAGER_UNIT]);
+    assert_eq!(
+        enforced_on(&previewed),
+        ["atomos-authority.service", NETWORK_MANAGER_UNIT]
+    );
     let expectations = atomos_config::expectations::derive(&previewed);
     let enforced = claim(
         &expectations,
@@ -2138,9 +2156,10 @@ fn the_atomos_network_manager_runs_under_its_profile_enforced_where_it_owns_the_
         }),
         "{NETWORK_MANAGER_UNIT} is enforced and a debt row"
     );
-    // NetworkManager owning the same router's links: nothing is enforced.
+    // NetworkManager owning the same router's links: the authority alone
+    // is enforced, as on every image.
     let shipped = router(Subsystem::NetworkManager);
-    assert_eq!(enforced_on(&shipped), Vec::<String>::new());
+    assert_eq!(enforced_on(&shipped), ["atomos-authority.service"]);
 }
 
 /// The parser run by the one loader alone (the coordinator's ruling of
@@ -2195,7 +2214,8 @@ fn the_parser_is_claimed_run_by_the_one_loader_alone() {
 ///
 /// `AppArmor`'s parser is in the image of every member of a cluster, for
 /// k3s's containerd, and of every machine with an enforced unit, for its
-/// loader -- and on no other; where it is, the claim that names its two
+/// loader -- which every machine is, the authority's unit enforced on every
+/// image (decision 0297); where it is, the claim that names its two
 /// runners is made.
 #[test]
 fn the_parser_is_on_every_member_of_a_cluster_and_beside_every_enforced_unit() {
@@ -2212,7 +2232,7 @@ fn the_parser_is_on_every_member_of_a_cluster_and_beside_every_enforced_unit() {
     .unwrap_or_else(|error| panic!("accepted:\n{}", atomos_error::said(&error)));
     let neither =
         alone("").unwrap_or_else(|error| panic!("accepted:\n{}", atomos_error::said(&error)));
-    for (config, on) in [(&member, true), (&pooled, true), (&neither, false)] {
+    for (config, on) in [(&member, true), (&pooled, true), (&neither, true)] {
         let name = config.name.value.host_name();
         assert_eq!(parser_on(config), on, "{name}");
         assert_eq!(
@@ -2223,8 +2243,11 @@ fn the_parser_is_on_every_member_of_a_cluster_and_beside_every_enforced_unit() {
             "{name}"
         );
     }
-    assert_eq!(enforced_on(&pooled), ["atomos-zfs-arc.service"]);
-    assert_eq!(enforced_on(&neither), Vec::<String>::new());
+    assert_eq!(
+        enforced_on(&pooled),
+        ["atomos-authority.service", "atomos-zfs-arc.service"]
+    );
+    assert_eq!(enforced_on(&neither), ["atomos-authority.service"]);
 }
 
 // --- the ptrace scope, from what the image contains (Q-577) ------------

@@ -22,6 +22,7 @@ networks	Configure DHCP (Kea) on: staff, guests
 ssh	Install OpenSSH server
 threats	Threat feeds: refuse what feodo list; drop what feodo, drop list
 account	Realise the 1 resource(s) account declares
+authority	Realise the 5 resource(s) authority declares
 backup	Realise the 4 resource(s) backup declares
 hostname	Set hostname: router
 ingress	Compile the XDP ingress program and attach it: 1:staff/10=early,dhcp,storm@192.168.10.0 2:servers/20=early,storm 3:guests/30=early,dhcp,storm@192.168.30.0
