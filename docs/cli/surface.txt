@@ -328,6 +328,10 @@ atomos validate
 
 atomos vault
 
+atomos vault accept
+    -p, --project <PATH>
+    -n, --dry-run
+
 atomos vault delete
     <CONFIG> [ENTRY]  hidden
 
@@ -340,6 +344,10 @@ atomos vault list
 
 atomos vault rename
     <CONFIG> <FROM> [TO]  hidden
+
+atomos vault restore
+    -p, --project <PATH>
+    -n, --dry-run
 
 atomos vault set
     <CONFIG> [ENTRY]  hidden

@@ -394,7 +394,24 @@ anyway, and the machine's vault once more: 0.17 to 0.20 s, measurement
 names put back, or the witness taken away where the machine was set up anew
 from the vault kept now. The witness is the computer's alone: a fresh clone
 has none, and there a vault that lost the compartment, because nobody
-committed it after the first build, is met with a new one. Every writer
+committed it after the first build, is met with a new one. Beside the
+witnesses every write keeps the project's vault as it wrote it, sealed as
+it is, the last three: `atomos.project.keys/atomos.project.vault.1` (the
+newest) to `.3`, written with the vault in one write of several files and
+before the witness, a copy sealed to a key the vault no longer is not
+carried on. A build, a test of the project and every write hold the vault
+to the newest before they write anything, by its names: one written here
+before the newest, one that lacks what the newest holds, or none, is
+refused naming `atomos vault restore -p <project>` (`--dry-run` says what
+comes back), which puts the newest back whole, or puts what the vault
+lacks into it and keeps what it holds where each side holds what the other
+lacks, and `atomos vault accept -p <project>`, which keeps the vault as it
+is, the former newest kept as an older copy; a copy that is not this
+project's vault, by its anchor or its register's seed, is refused
+(realuse-r21-1; [decision 0013](../decisions/0013-generated-key-material.md),
+amended 2026-12-31; roadmap M4.321). The copies lie in the folder and are
+no backup: a folder put back whole, its keys directory with it, takes them
+back too. Every writer
 of the project's vault -- `set`, `rename`, `delete`, `atomos key rotate`,
 the administrators' commands and the build -- writes it under its lock, so
 that none writes over what another kept, and `atomos vault verify` opens
