@@ -6,7 +6,10 @@
 //! authority: requests signed by a real key -- by the key itself or by the
 //! account it made -- with the nonce last handed out, so that what is
 //! fuzzed is what lies past the signature; unsigned bodies; settlements of
-//! the work the server handed out; and requests sent a second time.
+//! the work the server handed out; and requests sent a second time. Each
+//! request's head is written as the client writes it and read as the CA's
+//! HTTP server reads it, so that the server is handed what a connection
+//! carried.
 //!
 //! The input is a run of records: a selector byte -- its low three bits
 //! what is done, its high five bits which known URL it is done to -- a
@@ -24,9 +27,10 @@
 
 use std::sync::OnceLock;
 
-use atomos_acme::harness::{Memory, Open, Software};
-use atomos_acme::http::{Method, Request, Response};
+use atomos_acme::client::Exchange;
+use atomos_acme::harness::{Memory, Open, Software, inbound};
 use atomos_acme::jws::sign;
+use atomos_acme::media;
 use atomos_acme::nonce::Nonce;
 use atomos_acme::problem::{Kind, Problem};
 use atomos_acme::resource::{Authorization, Meta, Order, Url};
@@ -52,61 +56,77 @@ struct Run {
     account: Option<Url>,
     known: Vec<Url>,
     work: Vec<Work>,
-    last: Option<Request>,
+    last: Option<Exchange>,
 }
 
 impl Run {
-    /// `request` sent, its response held to the invariants and learnt from.
-    fn send(&mut self, request: &Request) -> Response {
+    /// `request` sent, its response held to the invariants and learnt from:
+    /// its status.
+    fn send(&mut self, request: &Exchange) -> u16 {
+        let read = inbound(&request.head).expect("a head the client writes reads");
         let handled = self
             .server
-            .handle(&mut self.store, &self.authority, request, self.now);
-        let response = handled.response;
-        let nonce = response.header("Replay-Nonce").map(Nonce::read);
+            .handle(
+                &mut self.store,
+                &self.authority,
+                &read,
+                &request.body,
+                self.now,
+            )
+            .expect("every status the harness's authority says is one HTTP has");
+        let response = &handled.response;
+        let fields = response.fields();
+        let nonce = fields.text("Replay-Nonce").map(Nonce::read);
         let asked =
-            request.method == Method::Post || request.url.as_str() == format!("{BASE}/new-nonce");
+            request.head.method() == "POST" || request.url.as_str() == format!("{BASE}/new-nonce");
         assert_eq!(
             nonce.is_some(),
             asked,
             "a nonce is in the responses to a POST and to newNonce alone"
         );
         assert_eq!(
-            response.header("Link"),
+            fields.text("Link"),
             Some(format!("<{BASE}/directory>;rel=\"index\"").as_str())
         );
         if let Some(nonce) = nonce {
             self.nonce = Some(nonce.expect("a nonce in base64url"));
         }
-        if response.is_problem() {
-            let problem = Problem::read(&response.body).expect("a problem document");
-            assert_eq!(problem.http_status(), response.status);
+        let status = response.status();
+        if status >= 400 {
+            assert!(
+                fields
+                    .media_type()
+                    .is_some_and(|named| media::is(&named, media::PROBLEM))
+            );
+            let problem = Problem::read(&handled.body).expect("a problem document");
+            assert_eq!(problem.http_status(), status);
         } else {
-            assert!((200..300).contains(&response.status));
-            self.learn(request, &response);
+            assert!((200..300).contains(&status));
+            self.learn(request, fields.text("Location"), &handled.body);
         }
         if let Some(work) = handled.work {
             self.work.push(work);
         }
-        response
+        status
     }
 
-    /// The URLs `response` names.
-    fn learn(&mut self, request: &Request, response: &Response) {
+    /// The URLs a response names: its `location` and those of its `body`.
+    fn learn(&mut self, request: &Exchange, location: Option<&str>, body: &[u8]) {
         let mut found = Vec::new();
-        if let Some(location) = response.header("Location") {
+        if let Some(location) = location {
             let location = Url::new(location);
             if request.url.as_str().ends_with("/new-account") {
                 self.account = Some(location.clone());
             }
             found.push(location);
         }
-        if let Ok(order) = atomos_acme::json::read_bytes::<Order>("an order", &response.body) {
+        if let Ok(order) = atomos_acme::json::read_bytes::<Order>("an order", body) {
             found.extend(order.authorizations);
             found.push(order.finalize);
             found.extend(order.certificate);
         }
         if let Ok(authorization) =
-            atomos_acme::json::read_bytes::<Authorization>("an authorization", &response.body)
+            atomos_acme::json::read_bytes::<Authorization>("an authorization", body)
         {
             found.extend(
                 authorization
@@ -124,7 +144,7 @@ impl Run {
 
     /// `payload` -- none where it is empty -- signed for `url`, by the
     /// account where `by_account` and one is made, else by the key itself.
-    fn signed(&self, url: &Url, payload: &[u8], by_account: bool) -> Request {
+    fn signed(&self, url: &Url, payload: &[u8], by_account: bool) -> Exchange {
         let nonce = self
             .nonce
             .clone()
@@ -136,8 +156,14 @@ impl Run {
         };
         let payload = (!payload.is_empty()).then_some(payload);
         let jws = sign(key(), account, &nonce, url, payload).expect("signed");
-        Request::post(url.clone(), atomos_acme::json::write(&jws))
+        request("POST", url.clone(), Some(atomos_acme::json::write(&jws)))
     }
+}
+
+/// A request by `method` to `url`, with `body` where it is a POST's, as the
+/// client writes one: every URL here is one below the base.
+fn request(method: &str, url: Url, body: Option<Vec<u8>>) -> Exchange {
+    Exchange::to(method, url, body).expect("an https URL below the base")
 }
 
 /// One run.
@@ -154,7 +180,8 @@ fn exercise(data: &[u8]) {
             },
             atomos_cryptography::mac::Key::new(&atomos_secret::SecretBox::new(Box::new([9; 32])))
                 .expect("a key"),
-        ),
+        )
+        .expect("a base"),
         store: Memory::default(),
         authority: Open::default(),
         now: Timestamp::from_second(1_798_200_000).expect("an instant"),
@@ -179,11 +206,11 @@ fn exercise(data: &[u8]) {
         rest = after;
         let url = run.known[usize::from(selector >> 3) % run.known.len()].clone();
         let request = match selector & 7 {
-            0 => Request::bodiless(Method::Get, url),
-            1 => Request::bodiless(Method::Head, url),
+            0 => request("GET", url, None),
+            1 => request("HEAD", url, None),
             2 => run.signed(&url, payload, false),
             3 => run.signed(&url, payload, true),
-            4 => Request::post(url, payload.to_vec()),
+            4 => request("POST", url, Some(payload.to_vec())),
             5 => {
                 if !run.work.is_empty() {
                     let valid = payload.first().is_none_or(|byte| byte & 1 == 0);
@@ -214,19 +241,24 @@ fn exercise(data: &[u8]) {
                     continue;
                 };
                 let again = run.send(&last);
-                assert!(again.status >= 400, "a request was taken twice");
+                assert!(again >= 400, "a request was taken twice");
                 continue;
             }
-            _ => Request::bodiless(
-                Method::Get,
-                Url::new(format!(
+            _ => {
+                // A path no request line holds is refused by the HTTP
+                // server before the server half is handed it.
+                let url = Url::new(format!(
                     "{BASE}/renewal-info/{}",
                     String::from_utf8_lossy(payload)
-                )),
-            ),
+                ));
+                let Ok(request) = Exchange::to("GET", url, None) else {
+                    continue;
+                };
+                request
+            }
         };
-        let response = run.send(&request);
-        if request.method == Method::Post && response.status < 400 {
+        let status = run.send(&request);
+        if request.head.method() == "POST" && status < 400 {
             run.last = Some(request);
         }
     }

@@ -8,8 +8,8 @@
 //! its own: `atomos-https` connects over TCP and TLS and hands this driver
 //! the stream, and a program with no network that relays HTTP over a
 //! device's links -- IPP over USB -- asks through it alone and links no
-//! OpenSSL. It depends on `atomos-http`, `atomos-secret`, `atomos-uri`,
-//! `jiff` and `thiserror` alone (section 5). There is no HTTP library under it but
+//! OpenSSL. It depends on `atomos-http`, `atomos-secret`, `atomos-uri` and
+//! `thiserror` alone (section 5). There is no HTTP library under it but
 //! atomos's own (D-20261225-0902): one reader of a head and one machine of
 //! an exchange for every client, server and proxy of atomos.
 //!
@@ -49,12 +49,10 @@
 //! kept coded).
 //!
 //! A server that answers 429 or 503 may ask, in its `Retry-After`, to be
-//! left alone for a while; [`retry_after`] reads it for the clients that
-//! honour one -- the threat feeds' fetcher and the build's fetch scheduler.
-//! An HTTP date read anywhere else -- an `Expires`, a `Date`, a
-//! `Last-Modified` -- is read by the same reader, [`http_date`], or by
-//! [`imf_fixdate`] where the one form a sender must write is the only one
-//! taken.
+//! left alone for a while; the clients that honour one -- the threat feeds'
+//! fetcher and the build's fetch scheduler -- read it, and an HTTP date
+//! anywhere else, by atomos-http's one reader of them
+//! ([`atomos_http::retry_after`], [`atomos_http::http_date`]).
 //! The clients themselves wait for nothing: a request is made when it is
 //! asked for.
 //!
@@ -108,7 +106,6 @@ mod client;
 mod failure;
 mod link;
 pub mod policy;
-mod retry;
 
 pub use agent::{
     Bounded, Connect, Connection, Forward, Servers, StoodStill, Stream, Times, passed, tunnelled,
@@ -117,7 +114,6 @@ pub use body::{Answer, Bound, Content, Incoming, Reading, Unread, Unsucceeded, s
 pub use client::{Address, Bodied, Bodiless, Client, Request, Unaddressed};
 pub use failure::{Came, Failure, Given, Incomplete, Late, Step};
 pub use link::{DRAINED_WITHIN, Link, Links, MADE_READY_WITHIN};
-pub use retry::{http_date, imf_fixdate, retry_after};
 
 /// How an HTTP client of atomos's names itself (RFC 9110, 10.1.5): one
 /// product, the system's name and its release, as its `os-release` says them

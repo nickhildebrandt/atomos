@@ -64,6 +64,7 @@ dependencies = [
  "atomos-cbor",
  "atomos-cryptography",
  "atomos-error",
+ "atomos-http",
  "atomos-json",
  "atomos-text-location",
  "jiff",
@@ -1078,6 +1079,7 @@ dependencies = [
  "atomos-dns",
  "atomos-error",
  "atomos-hexadecimal",
+ "atomos-http",
  "atomos-http-agent",
  "atomos-https",
  "atomos-ip-address",
@@ -1597,6 +1599,7 @@ dependencies = [
  "atomos-archive-encoder",
  "atomos-archive-methods",
  "atomos-uri",
+ "jiff",
  "memchr",
  "thiserror",
 ]
@@ -1610,7 +1613,6 @@ dependencies = [
  "atomos-http",
  "atomos-secret",
  "atomos-uri",
- "jiff",
  "thiserror",
 ]
 
@@ -1940,6 +1942,7 @@ name = "atomos-kubernetes"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
+ "atomos-http",
  "atomos-http-agent",
  "atomos-https",
  "atomos-json",

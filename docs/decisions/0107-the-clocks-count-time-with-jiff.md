@@ -132,11 +132,14 @@ no copy of the algorithm it holds the code to.
   calendar ends with 9999, and clamping would write another moment; and
   `atomos-textdomain`'s first-weekday test keeps `days_from_civil` inside
   `#[cfg(test)]` as its independent oracle, which this amendment allows.
-- **The HTTP date** is read once, in `atomos-https` (`http_date`, all
-  three forms of RFC 9110 section 5.6.7, and `imf_fixdate`, the one form
-  a sender must write, which `atomos-scan` reads a `Last-Modified` with,
-  decision 0147); jiff's RFC 2822 reader, which took numeric offsets an
-  HTTP date never has, reads none.
+- **The HTTP date** is read once, in `atomos-http` since 2026-12-28 (in
+  `atomos-https`, then `atomos-http-agent`, before; roadmap M3.326,
+  decision 0385's amendment) -- `http_date`, all three forms of RFC 9110
+  section 5.6.7, and `imf_fixdate`, the one form a sender must write,
+  which `atomos-scan` reads a `Last-Modified` with, decision 0147 -- and
+  written there by jiff's own printer of the IMF-fixdate
+  (`imf_fixdate_written`); jiff's RFC 2822 reader, which took numeric
+  offsets an HTTP date never has, reads none.
 - **Dates are counted as dates:** a reader that turns a date into seconds
   since 1970 counts the days between it and 1970-01-01 (`Date - Date`),
   never through an instant, since jiff's last instant, 9999-12-30T22:00Z,

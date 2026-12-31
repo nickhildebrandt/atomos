@@ -6,16 +6,18 @@
 //! the certificate (RFC 8555 section 7). The automaton holds no clock, no
 //! socket and no key: it says what to send ([`Step::Send`]), how long to
 //! wait ([`Step::Wait`]), which challenge to answer ([`Step::Answer`]), and
-//! is handed each response, so that the caller's transport -- atomos-https
-//! on a device -- and its signer -- the device's TPM -- are the caller's
-//! alone.
+//! is handed each response and the moment it came, so that the caller's
+//! transport -- atomos-https on a device -- its clock and its signer -- the
+//! device's TPM -- are the caller's alone. What it sends is atomos-http's
+//! request head and a body, and what it is handed atomos-http's response
+//! head and a body: the one model of an HTTP message in atomos.
 //!
 //! Every response's `Replay-Nonce` is kept for the next request; a request
 //! refused with `badNonce` is signed again with the nonce the refusal
 //! carried, at most [`NONCE_RETRIES`] times in a row (RFC 8555 section
 //! 6.5). A resource being processed is asked for again after the
-//! `Retry-After` it gave, or the plan's pause, at most the plan's patience
-//! times.
+//! `Retry-After` it gave -- read by atomos-http's one reader of it -- or
+//! the plan's pause, at most the plan's patience times.
 //!
 //! The client binds no external account (RFC 8555 section 7.3.4): a device
 //! is admitted by its TPM, never by a code it carries (Q-484), and an
@@ -24,11 +26,13 @@
 use std::collections::VecDeque;
 
 use atomos_cryptography::base64::encode_url;
+use atomos_http::{Request, RequestLine, Response, Scheme, Target};
+use jiff::Timestamp;
 
-use crate::http::{Method, Pause, Request, Response};
 use crate::json::{self, Malformed};
 use crate::jws::{self, Signer, Unsigned};
 use crate::key::KeyAuthorization;
+use crate::media::{self, JOSE, PROBLEM};
 use crate::nonce::{self, Nonce};
 use crate::problem::{Kind, Problem};
 use crate::renewal::CertificateIdentifier;
@@ -66,13 +70,70 @@ pub struct Plan {
     pub patience: u32,
 }
 
+/// A request to send: where, its head and its body.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Exchange {
+    /// The URL it is sent to, as the CA named it: what a client of
+    /// atomos-https asks.
+    pub url: Url,
+    /// Its head, as it is written on the connection: its method, the URL's
+    /// path and query in origin form, `Host`, and a POST's `Content-Type`,
+    /// [`JOSE`] (RFC 9112 section 3.2.1, RFC 8555 section 6.2). The fields
+    /// that frame its body are the HTTP client's to write.
+    pub head: Request,
+    /// Its body: a POST's JWS, empty for a GET or a HEAD.
+    pub body: Vec<u8>,
+}
+
+impl Exchange {
+    /// A request by `method` to `url`, with `body` where it is a POST's:
+    /// sent as [`JOSE`].
+    ///
+    /// # Errors
+    ///
+    /// [`Failure::Unaddressed`], where `url` is no `https` URL, or its path
+    /// is none a request line holds.
+    pub fn to(method: &str, url: Url, body: Option<Vec<u8>>) -> Result<Self, Failure> {
+        let unaddressed = || Failure::Unaddressed { url: url.clone() };
+        let Ok(Target::Absolute {
+            scheme: Scheme::Https,
+            authority,
+            path,
+        }) = Target::read(method, url.as_str())
+        else {
+            return Err(unaddressed());
+        };
+        // The path and query in origin form: `/` where the URL names no
+        // path (RFC 9112 section 3.2.1).
+        let rest = &url.as_str()[path..];
+        let target = if rest.starts_with('/') {
+            rest.to_owned()
+        } else {
+            format!("/{rest}")
+        };
+        let head = RequestLine::new(method, &target)
+            .map(Request::new)
+            .and_then(|head| head.with("Host", authority.to_string()))
+            .and_then(|head| match body {
+                Some(_) => head.with("Content-Type", JOSE),
+                None => Ok(head),
+            })
+            .map_err(|_| unaddressed())?;
+        Ok(Self {
+            url,
+            head,
+            body: body.unwrap_or_default(),
+        })
+    }
+}
+
 /// What the caller is to do next.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Step {
     /// Send the request and hand its response to [`Client::receive`].
-    Send(Request),
-    /// Wait, then call [`Client::resume`].
-    Wait(Pause),
+    Send(Exchange),
+    /// Wait so many seconds, then call [`Client::resume`].
+    Wait(u64),
     /// Make the answer to a challenge ready -- serve it, publish it, or
     /// attest -- then hand its payload to [`Client::answer`].
     Answer(Task),
@@ -127,6 +188,13 @@ pub enum Failure {
         /// The problem.
         #[source]
         problem: Box<Problem>,
+    },
+    /// The CA named a URL no request can be sent to: no `https` URL, or
+    /// one whose path no request line holds (RFC 8555 section 6.1).
+    #[error("the CA named `{url}`, which is no https URL a request can be sent to")]
+    Unaddressed {
+        /// The URL.
+        url: Url,
     },
     /// The response is not the object it should be.
     #[error("the CA's answer to {during} is not its object")]
@@ -261,43 +329,49 @@ impl<S: Signer> Client<S> {
     }
 
     /// The first step: the directory asked for.
-    pub fn start(&mut self) -> Step {
+    ///
+    /// # Errors
+    ///
+    /// [`Failure::Unaddressed`], where the plan's directory is no https
+    /// URL.
+    pub fn start(&mut self) -> Result<Step, Failure> {
+        let exchange = Exchange::to("GET", self.plan.directory.clone(), None)?;
         self.expect = Some(Expect::Directory);
-        Step::Send(Request::bodiless(Method::Get, self.plan.directory.clone()))
+        Ok(Step::Send(exchange))
     }
 
-    /// The step after `response`, the response to the request last sent.
+    /// The step after `response` and its `body`, the response to the
+    /// request last sent, which came at `now`: the moment a `Retry-After`
+    /// is counted from.
     ///
     /// # Errors
     ///
     /// [`Failure`], where the client stops.
-    pub fn receive(&mut self, response: &Response) -> Result<Step, Failure> {
+    pub fn receive(
+        &mut self,
+        response: &Response,
+        body: &[u8],
+        now: Timestamp,
+    ) -> Result<Step, Failure> {
         let expect = self.expect.take().ok_or(Failure::OutOfTurn("a response"))?;
-        if let Some(nonce) = response.header(nonce::HEADER).and_then(Nonce::read) {
+        let fields = response.fields();
+        if let Some(nonce) = fields.text(nonce::HEADER).and_then(Nonce::read) {
             self.nonce = Some(nonce);
         }
         let during = expect.during();
-        if response.is_problem() {
-            let problem = Problem::read(&response.body).unwrap_or_else(|_| Problem {
-                status: Some(response.status),
-                ..Problem::new(Kind::blank(), "no problem document")
-            });
-            if problem.kind == Kind::BadNonce
-                && self.retries < NONCE_RETRIES
-                && let Some(outgoing) = self.outgoing.take()
-            {
-                self.retries += 1;
-                return self.post(outgoing);
-            }
-            return Err(Failure::Refused {
-                during,
-                problem: Box::new(problem),
-            });
+        // A problem is said by an error's status or by its media type.
+        if response.status() >= 400
+            || fields
+                .media_type()
+                .is_some_and(|named| media::is(&named, PROBLEM))
+        {
+            return self.refused(response.status(), body, during);
         }
         self.retries = 0;
+        let pause = self.pause(response, now);
         match expect {
             Expect::Directory => {
-                let directory: Directory = read(during, &response.body)?;
+                let directory: Directory = read(during, body)?;
                 self.new_account(directory)
             }
             Expect::Nonce => {
@@ -329,19 +403,19 @@ impl<S: Signer> Client<S> {
             }
             Expect::Order => {
                 self.order = Some(located(response, during)?);
-                let order: Order = read(during, &response.body)?;
+                let order: Order = read(during, body)?;
                 self.finalize = Some(order.finalize);
                 self.authorizations = order.authorizations.into();
                 self.next_authorization()
             }
             Expect::Authorization { url, answered } => {
-                let authorization: Authorization = read(during, &response.body)?;
-                self.authorization(url, answered, &authorization, response)
+                let authorization: Authorization = read(during, body)?;
+                self.authorization(url, answered, &authorization, pause)
             }
             Expect::Challenge { authorization } => {
                 self.polls = 0;
                 self.wait(
-                    response,
+                    pause,
                     Outgoing {
                         url: authorization.clone(),
                         payload: None,
@@ -354,11 +428,11 @@ impl<S: Signer> Client<S> {
                 )
             }
             Expect::OrderState { finalised } => {
-                let order: Order = read(during, &response.body)?;
-                self.order_state(finalised, order, response)
+                let order: Order = read(during, body)?;
+                self.order_state(finalised, order, pause)
             }
             Expect::Certificate => Ok(Step::Done(Issued {
-                chain: response.body.clone(),
+                chain: body.to_vec(),
                 account: self
                     .account
                     .clone()
@@ -369,6 +443,39 @@ impl<S: Signer> Client<S> {
                     .ok_or(Failure::OutOfTurn("a certificate"))?,
             })),
         }
+    }
+
+    /// The step after a refusal of `status` whose body is `body`, during
+    /// `during`: the request signed again where the CA refused its nonce,
+    /// at most [`NONCE_RETRIES`] times in a row, else the CA's problem.
+    fn refused(&mut self, status: u16, body: &[u8], during: &'static str) -> Result<Step, Failure> {
+        let problem = Problem::read(body).unwrap_or_else(|_| Problem {
+            status: Some(status),
+            ..Problem::new(Kind::blank(), "no problem document")
+        });
+        if problem.kind == Kind::BadNonce
+            && self.retries < NONCE_RETRIES
+            && let Some(outgoing) = self.outgoing.take()
+        {
+            self.retries += 1;
+            return self.post(outgoing);
+        }
+        Err(Failure::Refused {
+            during,
+            problem: Box::new(problem),
+        })
+    }
+
+    /// The seconds to wait before a resource being processed is asked for
+    /// again after `response`, which came at `now`: what its `Retry-After`
+    /// says, or the plan's pause.
+    fn pause(&self, response: &Response, now: Timestamp) -> u64 {
+        let now = now.as_second().max(0).unsigned_abs();
+        response
+            .fields()
+            .text("Retry-After")
+            .and_then(|text| atomos_http::retry_after(text, now))
+            .unwrap_or(self.plan.pause)
     }
 
     /// The step after the caller made the answer to the challenge of
@@ -439,9 +546,10 @@ impl<S: Signer> Client<S> {
     fn post(&mut self, outgoing: Outgoing) -> Result<Step, Failure> {
         let Some(nonce) = self.nonce.take() else {
             let url = self.directory()?.new_nonce.clone();
+            let exchange = Exchange::to("HEAD", url, None)?;
             self.outgoing = Some(outgoing);
             self.expect = Some(Expect::Nonce);
-            return Ok(Step::Send(Request::bodiless(Method::Head, url)));
+            return Ok(Step::Send(exchange));
         };
         let account = if outgoing.by_key {
             None
@@ -460,23 +568,19 @@ impl<S: Signer> Client<S> {
             outgoing.payload.as_deref(),
         )
         .map_err(Failure::Unsigned)?;
-        let request = Request::post(outgoing.url.clone(), json::write(&jws));
+        let exchange = Exchange::to("POST", outgoing.url.clone(), Some(json::write(&jws)))?;
         self.expect = Some(outgoing.expect.clone());
         self.outgoing = Some(outgoing);
-        Ok(Step::Send(request))
+        Ok(Step::Send(exchange))
     }
 
-    /// `next` to be sent after the pause `response` names, or the plan's;
-    /// past the plan's patience, a failure.
-    fn wait(&mut self, response: &Response, next: Outgoing) -> Result<Step, Failure> {
+    /// `next` to be sent after `pause` seconds; past the plan's patience, a
+    /// failure.
+    fn wait(&mut self, pause: u64, next: Outgoing) -> Result<Step, Failure> {
         if self.polls >= self.plan.patience {
             return Err(Failure::Impatient(next.expect.during()));
         }
         self.polls += 1;
-        let pause = response
-            .header("Retry-After")
-            .and_then(Pause::read)
-            .unwrap_or(Pause::Seconds(self.plan.pause));
         self.outgoing = Some(next);
         Ok(Step::Wait(pause))
     }
@@ -509,7 +613,7 @@ impl<S: Signer> Client<S> {
         url: Url,
         answered: bool,
         authorization: &Authorization,
-        response: &Response,
+        pause: u64,
     ) -> Result<Step, Failure> {
         match authorization.status {
             AuthorizationStatus::Valid => return self.next_authorization(),
@@ -556,7 +660,7 @@ impl<S: Signer> Client<S> {
                 field: "token",
             }),
             _ => self.wait(
-                response,
+                pause,
                 Outgoing {
                     url: url.clone(),
                     payload: None,
@@ -572,12 +676,7 @@ impl<S: Signer> Client<S> {
 
     /// The step after the order was read, before its finalization or
     /// after.
-    fn order_state(
-        &mut self,
-        finalised: bool,
-        order: Order,
-        response: &Response,
-    ) -> Result<Step, Failure> {
+    fn order_state(&mut self, finalised: bool, order: Order, pause: u64) -> Result<Step, Failure> {
         let url = self.order.clone().ok_or(Failure::OutOfTurn("an order"))?;
         match (order.status, finalised) {
             (OrderStatus::Ready, false) => {
@@ -608,7 +707,7 @@ impl<S: Signer> Client<S> {
                 })
             }
             (OrderStatus::Pending, false) | (OrderStatus::Processing, true) => self.wait(
-                response,
+                pause,
                 Outgoing {
                     url,
                     payload: None,
@@ -649,7 +748,8 @@ fn read<T: serde::de::DeserializeOwned>(during: &'static str, body: &[u8]) -> Re
 /// The URL `response`'s `Location` names.
 fn located(response: &Response, during: &'static str) -> Result<Url, Failure> {
     response
-        .header("Location")
+        .fields()
+        .text("Location")
         .map(Url::new)
         .ok_or(Failure::Missing {
             during,

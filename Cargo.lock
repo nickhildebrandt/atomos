@@ -83,6 +83,7 @@ dependencies = [
  "atomos-cbor",
  "atomos-cryptography",
  "atomos-error",
+ "atomos-http",
  "atomos-json",
  "atomos-secret",
  "atomos-testkit",
@@ -1971,6 +1972,7 @@ dependencies = [
  "atomos-dns",
  "atomos-error",
  "atomos-hexadecimal",
+ "atomos-http",
  "atomos-http-agent",
  "atomos-https",
  "atomos-ip-address",
@@ -2404,6 +2406,7 @@ dependencies = [
  "atomos-testkit",
  "atomos-uri",
  "httparse",
+ "jiff",
  "memchr",
  "proptest",
  "thiserror",
@@ -2426,7 +2429,6 @@ dependencies = [
  "atomos-testkit",
  "atomos-uri",
  "atomos-usb",
- "jiff",
  "proptest",
  "thiserror",
 ]
@@ -2888,6 +2890,7 @@ name = "atomos-kubernetes"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
+ "atomos-http",
  "atomos-http-agent",
  "atomos-https",
  "atomos-json",

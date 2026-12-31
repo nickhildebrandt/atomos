@@ -55,6 +55,12 @@
 //! server would read it, and says each reading two parties might not share
 //! instead of refusing: what a client sent reached its server whatever a
 //! reader of the wire thinks of it.
+//!
+//! An HTTP date and a `Retry-After` are read here too, by the one reader of
+//! them in atomos, told the moment it is read at ([`http_date`],
+//! [`imf_fixdate`], [`retry_after`]), and the date a server sends is written
+//! by jiff's printer of it ([`imf_fixdate_written`]): a client and a server
+//! need nothing else for a date.
 
 #![forbid(unsafe_code)]
 
@@ -62,6 +68,7 @@ mod authority;
 pub mod client;
 pub mod coding;
 mod content;
+mod date;
 pub mod forwarding;
 mod framing;
 mod grammar;
@@ -79,6 +86,7 @@ use std::sync::Arc;
 
 pub use authority::{Authority, Hostless, Scheme, Target};
 pub use content::{Decoder, Encoder, Malformed, Piece, Unwritten};
+pub use date::{http_date, imf_fixdate, imf_fixdate_written, retry_after};
 pub use framing::{Delimitation, Framing, Unframed};
 pub use parameter::{
     Challenge, MediaType, Parameter, Unreadable, challenge_list, challenges, parameter_list,

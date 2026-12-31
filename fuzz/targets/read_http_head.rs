@@ -7,22 +7,35 @@
 //! may send anything. Each reading ends in a head, a refusal, or a wait for
 //! more; a head read takes no more bytes than were given and ends with the
 //! empty line, writes itself again as a head that reads back the same, and
-//! no beginning of it is refused.
+//! no beginning of it is refused. Its `Content-Type`, where the one reader
+//! of media types reads one (RFC 9110 section 8.3.1), writes itself again
+//! as a media type that reads back the same.
 //!
 //! Checksums: none.
 
-use atomos_http::{Error, Head, Limits, Request, Response, Whole};
+use atomos_http::{Error, Fields, Head, Limits, MediaType, Request, Response, Whole};
 
 /// The laws of one reading of `data` as a head of `H`'s kind.
 fn lawful<H: Head + PartialEq + std::fmt::Debug>(
     data: &[u8],
     read: Result<Option<Whole<H>>, Error>,
+    fields: fn(&H) -> &Fields,
 ) {
     let Ok(Some(whole)) = read else {
         return;
     };
     assert!(whole.length <= data.len(), "{whole:?}");
     assert!(data[..whole.length].ends_with(b"\r\n\r\n"), "{whole:?}");
+    if let Some(media) = fields(&whole.head).media_type() {
+        let Some(text) = media.written() else {
+            panic!("{media:?} read and not written");
+        };
+        assert_eq!(
+            MediaType::read(&text).as_ref(),
+            Ok(&media),
+            "{media:?} written as {text:?}"
+        );
+    }
     let written = whole.head.written();
     // Read again within limits that hold what was written: a field is
     // written with a space after its colon, so a head read at the edge of
@@ -50,8 +63,16 @@ fn lawful<H: Head + PartialEq + std::fmt::Debug>(
 
 /// One run: the bytes as a request's head and as a response's.
 fn exercise(data: &[u8]) {
-    lawful(data, Request::read(data, &Limits::STANDARD));
-    lawful(data, Response::read(data, &Limits::STANDARD));
+    lawful(
+        data,
+        Request::read(data, &Limits::STANDARD),
+        Request::fields,
+    );
+    lawful(
+        data,
+        Response::read(data, &Limits::STANDARD),
+        Response::fields,
+    );
 }
 
 /// Each input on the fuzz workspace's one fixed stack (C-FUZZ-1).

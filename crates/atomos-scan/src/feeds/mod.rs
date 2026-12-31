@@ -333,12 +333,12 @@ pub fn credible(dated: Option<SystemTime>, now: SystemTime) -> Option<SystemTime
 /// The moment an HTTP date names (RFC 9110, 5.6.7): `Sun, 20 Dec 2026
 /// 17:44:58 GMT`, as a `Last-Modified` writes it -- the IMF-fixdate every
 /// sender must write, read by the one reader of HTTP dates
-/// ([`atomos_http_agent::imf_fixdate`]). None for anything else, the obsolete
+/// ([`atomos_http::imf_fixdate`]). None for anything else, the obsolete
 /// RFC 850 and asctime forms among it: a feed dated by one is undated
 /// (decision 0147).
 #[must_use]
 pub fn of_http_date(text: &str) -> Option<SystemTime> {
-    atomos_http_agent::imf_fixdate(text)
+    atomos_http::imf_fixdate(text)
         .map(|seconds| SystemTime::UNIX_EPOCH + Duration::from_secs(seconds))
 }
 

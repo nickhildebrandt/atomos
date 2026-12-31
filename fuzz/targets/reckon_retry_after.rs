@@ -27,7 +27,7 @@ fn exercise(data: &[u8]) {
     else {
         return;
     };
-    let Some(seconds) = atomos_http_agent::retry_after(text, now) else {
+    let Some(seconds) = atomos_http::retry_after(text, now) else {
         return;
     };
     let trimmed = text.trim();
@@ -40,7 +40,7 @@ fn exercise(data: &[u8]) {
     // one form with `-` in it -- names one moment: read at the start of
     // 1970, it is that moment, and read now, what is left of it.
     if !trimmed.contains('-') {
-        let Some(at) = atomos_http_agent::retry_after(text, 0) else {
+        let Some(at) = atomos_http::retry_after(text, 0) else {
             panic!("{text:?} read at {now} and not at 0");
         };
         assert_eq!(seconds, at.saturating_sub(now), "{text:?} at {now}");

@@ -694,11 +694,10 @@ atomos-hardware-harness = { path = "../crates/atomos-hardware-harness" }
 # (`judge_proxy_heads`), and a tunnel's answer held as a proxy holds it
 # (`frame_stream_response`).
 atomos-https = { path = "../crates/atomos-https" }
-# The one client's driver: a `Retry-After` (`reckon_retry_after`), where a
-# response over IPP over USB ends (`frame_link_response`, decision 0305),
-# and over a connection, a tunnel's and a kept one's among them
-# (`frame_stream_response`), and an answer's body read by the one bounded
-# read (`check_bounded_body`).
+# The one client's driver: where a response over IPP over USB ends
+# (`frame_link_response`, decision 0305), and over a connection, a
+# tunnel's and a kept one's among them (`frame_stream_response`), and an
+# answer's body read by the one bounded read (`check_bounded_body`).
 atomos-http-agent = { path = "../crates/atomos-http-agent" }
 # A head of HTTP/1.1's, a request's and a response's, as the one reader of
 # them reads it (`read_http_head`, decision 0336), a proxy's answer as the
@@ -713,9 +712,10 @@ atomos-http-agent = { path = "../crates/atomos-http-agent" }
 # HPACK's decoder alone, by the `harness` feature (`read_http2_field_block`);
 # a registry's challenges, read and written back (`read_names`); both
 # directions of a connection as the intrusion detection engine observes
-# them (`read_http_observed`); and a body's content codings, its
+# them (`read_http_observed`); a body's content codings, its
 # `Content-Encoding` and a request's `Accept-Encoding`, as the one table of
-# them reads them (`read_http_codings`).
+# them reads them (`read_http_codings`); and a `Retry-After` and the HTTP
+# date in it (`reckon_retry_after`, `read_threat_feeds`).
 atomos-http = { path = "../crates/atomos-http", features = ["harness"] }
 # A URI reference as the one reader of them reads it, written back and
 # resolved against a base (`read_uri_reference`, RFC 3986); percent-encoding

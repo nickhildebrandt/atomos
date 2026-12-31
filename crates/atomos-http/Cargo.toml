@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "HTTP/1.1's messages (RFC 9112) read and written without any input or output: heads by one reader (decision 0336), contents framed by length, chunks or close, and a client's, a server's and an intermediary's state machines adopted from ureq-proto, every length bounded by the caller and every ambiguous framing refused (decision 0395); a lenient reading of both directions of a connection for an observer, every reading two parties might not share said instead of refused (roadmap M5.258); a multipart/form-data body (RFC 7578) read over a stream, strictly and bounded, as a web guard and every server read it; HTTP/2's (RFC 9113) frames, field compression and streams adopted from h2, one owner a connection, every flood bounded by the caller's limits (decision 0436); and a body's content codings -- gzip, Zstandard and identity -- read, weighed and coded by one table (RFC 9110 section 8.4)"
+description = "HTTP/1.1's messages (RFC 9112) read and written without any input or output: heads by one reader (decision 0336), contents framed by length, chunks or close, and a client's, a server's and an intermediary's state machines adopted from ureq-proto, every length bounded by the caller and every ambiguous framing refused (decision 0395); a lenient reading of both directions of a connection for an observer, every reading two parties might not share said instead of refused (roadmap M5.258); a multipart/form-data body (RFC 7578) read over a stream, strictly and bounded, as a web guard and every server read it; HTTP/2's (RFC 9113) frames, field compression and streams adopted from h2, one owner a connection, every flood bounded by the caller's limits (decision 0436); and a body's content codings -- gzip, Zstandard and identity -- read, weighed and coded by one table (RFC 9110 section 8.4); and HTTP's dates and `Retry-After` read and written"
 
 [package.metadata.atomos]
 domain = "foundation"
@@ -43,6 +43,10 @@ atomos-archive-methods = { workspace = true }
 # amendment of 2026-12-29): a request's target and Host field are read by
 # it, HTTP's rules on top.
 atomos-uri = { workspace = true }
+# The calendar an HTTP date is counted in, and the printer that writes the
+# date a sender writes: atomos's one time home (decision 0107, amended
+# 2026-12-25).
+jiff = { workspace = true }
 # A multipart body's delimiter found in its content in time linear in the
 # bytes, by SIMD where the processor has it: the reader's speed is the
 # speed a web guard reads uploads at (the multipart module).

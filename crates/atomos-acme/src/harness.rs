@@ -6,9 +6,10 @@
 //! record in memory, names counted rather than drawn -- so a run is
 //! repeated exactly, and nothing here may serve a real client --, each
 //! identifier proved by the challenges its kind admits, every order
-//! admitted -- and a software account key that signs as a client's would.
-//! Compiled for the tests and under the feature `harness`, which no
-//! program enables.
+//! admitted -- and a software account key that signs as a client's would;
+//! and a request's head read as the CA's HTTP server reads it, so that what
+//! the server half is handed is what a connection carried. Compiled for the
+//! tests and under the feature `harness`, which no program enables.
 
 use std::collections::BTreeMap;
 use std::error::Error;
@@ -17,6 +18,8 @@ use atomos_cryptography::key::PrivateKey;
 use atomos_cryptography::policy::keys::KeyKind;
 use atomos_cryptography::public_key::ecdsa_integers;
 use atomos_cryptography::{Refused, mac};
+use atomos_http::server::{Heard, Inbound, Receiving};
+use atomos_http::{Head, Limits, MessageLimits, Request, Scheme};
 use jiff::Timestamp;
 
 use crate::jws::{Signature, Signer};
@@ -217,5 +220,23 @@ impl Signer for Software {
         // its two integers back, as a JSON Web Signature carries them.
         let (r, s) = ecdsa_integers(&self.key.sign(input)?)?;
         Ok(Signature { r, s })
+    }
+}
+
+/// `head` as atomos-http's server reads it off a connection of TLS, within
+/// the standard limits of a head: none where it does not read -- a request
+/// with no `Host`, or two of them, or a target of no form its method takes.
+#[must_use]
+pub fn inbound(head: &Request) -> Option<Inbound> {
+    let limits = MessageLimits {
+        head: Limits::STANDARD,
+        length: 1 << 20,
+        extension: 1 << 10,
+        trailers: 1 << 10,
+        interim: 0,
+    };
+    match Receiving::new(limits, Scheme::Https).read(&head.written()) {
+        Ok(Heard::Arrived(arrival)) => Some(arrival.request),
+        _ => None,
     }
 }

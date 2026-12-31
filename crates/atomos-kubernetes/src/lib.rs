@@ -312,7 +312,10 @@ fn answered(made: Result<Answer, Failure>) -> Result<Answer, Error> {
     if (200..300).contains(&code) {
         return Ok(answer);
     }
-    let asked = answer.header("Retry-After").and_then(status::retry_after);
+    let now = u64::try_from(jiff::Timestamp::now().as_second()).unwrap_or(0);
+    let asked = answer
+        .header("Retry-After")
+        .and_then(|header| status::retry_after(header, now));
     let body = wiped(answer)?;
     let mut refusal = status::read(body.expose_secret()).unwrap_or_else(|_| Refusal::of_code(code));
     refusal.retry_after = asked.or(refusal.retry_after);

@@ -1,18 +1,30 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! How long a server that answers 429 or 503 asks to be left alone: its
-//! `Retry-After` read (RFC 9110, 10.2.3) -- seconds, or an HTTP date in
-//! any of the three forms RFC 9110 section 5.6.7 has a recipient read --
-//! for every client that honours one: a feed's fetcher and the build's
-//! fetch scheduler alike. The HTTP date itself is read by [`http_date`],
-//! for a client that reads one elsewhere -- `Expires`, `Date`,
+//! atomos's own.
+//!
+//! HTTP's dates (RFC 9110 section 5.6.7) and the `Retry-After` that names
+//! one or a number of seconds (section 10.2.3), read and written without
+//! any input or output and without a clock: the moment a reader is told
+//! `now` is its caller's.
+//!
+//! How long a server that answers 429 or 503 asks to be left alone is read
+//! by [`retry_after`] for every client that honours one -- a feed's fetcher,
+//! the build's fetch scheduler, ACME's client alike. The date itself is read
+//! by [`http_date`], in any of the three forms section 5.6.7 has a recipient
+//! read, for a client that reads one elsewhere -- `Expires`, `Date`,
 //! `Last-Modified` -- and by [`imf_fixdate`] for one that takes the form
-//! every sender must write and no obsolete one (decision 0147). Its
-//! calendar is jiff's, atomos's one time home (decision 0107, amended
-//! 2026-12-25): this reader reads the fields, and counts no day itself.
+//! every sender must write and no obsolete one (decision 0147). A server
+//! writes that form by [`imf_fixdate_written`]: `Date`, `Last-Modified`,
+//! `Retry-After`.
+//!
+//! The calendar is jiff's, atomos's one time home (decision 0107, amended
+//! 2026-12-25): the readers read the fields and count no day themselves, and
+//! the writer is jiff's own printer of the form. The readers are atomos's
+//! own because jiff reads neither obsolete form a recipient must read.
 
 use jiff::Timestamp;
 use jiff::civil::{Date, date};
+use jiff::fmt::rfc2822::DateTimePrinter;
 use jiff::tz::Offset;
 
 /// The first day the count of days starts from.
@@ -80,6 +92,21 @@ pub fn http_date(text: &str, now: u64) -> Option<u64> {
 #[must_use]
 pub fn imf_fixdate(text: &str) -> Option<u64> {
     fixdate(text.trim(), true)
+}
+
+/// The IMF-fixdate of the moment `moment` seconds after 1970, `Sun, 06 Nov
+/// 1994 08:49:37 GMT`: the form RFC 9110 section 5.6.7 has every sender
+/// write, 29 characters, as jiff's printer writes it, which [`imf_fixdate`]
+/// reads back as `moment`. None for a moment past the last jiff holds,
+/// 9999-12-30 22:00 UTC.
+#[must_use]
+pub fn imf_fixdate_written(moment: u64) -> Option<String> {
+    // Every moment after 1970 is of a year jiff's printer writes: it
+    // refuses a negative year alone.
+    let moment = Timestamp::from_second(i64::try_from(moment).ok()?).ok()?;
+    DateTimePrinter::new()
+        .timestamp_to_rfc9110_string(&moment)
+        .ok()
 }
 
 /// The moment an IMF-fixdate names, `Sun, 06 Nov 1994 08:49:37 GMT`: its
@@ -207,7 +234,10 @@ fn year_of(now: u64) -> u64 {
 mod tests {
     use proptest::prelude::*;
 
-    use super::{DAYS, LONG_DAYS, MONTHS, century, http_date, imf_fixdate, retry_after, year_of};
+    use super::{
+        DAYS, LONG_DAYS, MONTHS, century, http_date, imf_fixdate, imf_fixdate_written, retry_after,
+        year_of,
+    };
 
     /// 2026-12-15 00:00:00 UTC.
     const DECEMBER: u64 = 1_797_292_800;
@@ -400,6 +430,28 @@ mod tests {
         );
     }
 
+    /// Boundary: the epoch, RFC 9110 section 5.6.7's own example, a leap
+    /// day, and the last moment jiff holds and the first past it; the
+    /// oracle is that section's example and the moments counted above.
+    #[test]
+    fn a_moment_is_written_as_the_imf_fixdate_a_sender_writes() {
+        for (moment, written) in [
+            (0, "Thu, 01 Jan 1970 00:00:00 GMT"),
+            (784_111_777, "Sun, 06 Nov 1994 08:49:37 GMT"),
+            (1_961_668_800, "Sun, 29 Feb 2032 12:00:00 GMT"),
+            (253_402_207_200, "Thu, 30 Dec 9999 22:00:00 GMT"),
+        ] {
+            assert_eq!(
+                imf_fixdate_written(moment).as_deref(),
+                Some(written),
+                "{moment}"
+            );
+        }
+        for past in [253_402_207_201, 253_402_300_799, u64::MAX] {
+            assert_eq!(imf_fixdate_written(past), None, "{past}");
+        }
+    }
+
     /// The year, month and day of the day `days` after 1970-01-01, and its
     /// day of the week from Monday: the reference the reader is held to,
     /// counted a day at a time.
@@ -470,17 +522,36 @@ mod tests {
             prop_assert_eq!(retry_after(&rfc_850, now), Some(moment - now), "{}", rfc_850);
         }
 
+        /// Every moment jiff holds is written in the 29 characters of an
+        /// IMF-fixdate and read back as itself, by the reader of that form
+        /// and by the reader of every form: the writer and the readers are
+        /// each other's oracle.
+        #[test]
+        fn a_written_date_is_read_back_as_its_moment(moment in 0_u64..=253_402_207_200) {
+            let written = imf_fixdate_written(moment);
+            prop_assert_eq!(written.as_ref().map(String::len), Some(29));
+            let written = written.unwrap_or_default();
+            prop_assert_eq!(imf_fixdate(&written), Some(moment), "{}", written);
+            prop_assert_eq!(http_date(&written, moment), Some(moment), "{}", written);
+        }
+
         /// Whatever a server sends and whenever, it is read or not, never
         /// past 9999, and seconds are what they say.
         #[test]
-        fn anything_is_read_or_not(text in "[ -~]{0,40}", now in any::<u64>()) {
+        fn anything_is_read_or_not(
+            text in "[0-9]{1,6}|[ -~]{0,40}",
+            now in any::<u64>(),
+        ) {
             if let Some(seconds) = retry_after(&text, now) {
-                match text.trim().parse::<u64>() {
-                    Ok(said) if text.trim().bytes().all(|byte| byte.is_ascii_digit()) => {
-                        prop_assert_eq!(seconds, said);
-                    }
-                    _ => prop_assert!(seconds <= 253_402_300_800_u64.saturating_sub(now)),
-                }
+                // What reads as a number is seconds, and nothing else does;
+                // anything else read is a date, which random text seldom is:
+                // the dates' own cases are the tests above.
+                let bound = 253_402_300_800_u64.saturating_sub(now);
+                let said = text.trim().parse::<u64>();
+                prop_assert!(
+                    said.map_or(seconds <= bound, |said| said == seconds),
+                    "{:?} at {}: {}", text, now, seconds
+                );
             }
         }
     }
