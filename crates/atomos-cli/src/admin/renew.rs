@@ -39,7 +39,11 @@
 //! `atomos key rotate administrator` finds that ([`crate::register::lags`])
 //! and logs the renewal, signed by the key before, and renews nothing anew.
 //! Until it has, `atomos key retire administrator` keeps the key before,
-//! which that takes.
+//! which that takes. The register's acts are logged with the seed the
+//! vault keeps, which a key without `full` never opens (decision 0096): a
+//! renewal of such a key the register lists is refused before anything is
+//! written ([`crate::register::unlogged`]); an owner logging it is roadmap
+//! row M18.65.
 
 use std::path::{Path, PathBuf};
 
@@ -165,6 +169,16 @@ impl Held {
         Ok(None)
     }
 
+    /// The public halves of the key held and of the one before it: what a
+    /// renewal renews in the register.
+    fn keys(&self) -> Result<Vec<PublicKey>, Error> {
+        let mut keys = vec![self.current.public()?];
+        if let Some(previous) = &self.previous {
+            keys.push(previous.public()?);
+        }
+        Ok(keys)
+    }
+
     /// Whether the key being put in place is in place already: a run cut
     /// short after the last rename, before it took `<key>.renewing` away.
     fn in_place(&self) -> Result<bool, Error> {
@@ -187,19 +201,24 @@ impl Held {
 ///
 /// # Errors
 ///
-/// A register that takes no act now ([`crate::register::writable`]), before
-/// anything is asked; a key that is no administrator's of the project, one
-/// past the days it renews itself on, a vault whose recipients differ from
-/// the list, or a file that cannot be written -- each with every file as
-/// it was.
+/// A register lost, or its directory there beside no vault
+/// ([`crate::register::writable`]), before anything is asked; one begun
+/// with another vault, beside a vault whose seal is broken, or listing a
+/// key that holds a right this version does not know
+/// ([`crate::register::renewable`]), once the passphrase is typed and
+/// before anything is written; a renewal by a key without `full` the
+/// register lists ([`crate::register::unlogged`]), before anything is
+/// written; a key that is no administrator's of the project, one past the
+/// days it renews itself on, a vault whose recipients differ from the list,
+/// or a file that cannot be written -- each with every file as it was.
 pub(crate) fn renew(
     project: &Path,
     forget_previous: bool,
     asking: &Asking,
     output: &Output,
 ) -> Result<(), Error> {
-    // A register lost, or one no act is logged in, refuses the renewal
-    // before anything is asked or written, as it could not log it
+    // A register lost, or its directory beside no vault, refuses the
+    // renewal before anything is asked or written, as it could not log it
     // (D-20261225-0413-3); taking the key before away renews nothing.
     if !forget_previous {
         crate::register::writable(project, output)?;
@@ -213,13 +232,20 @@ pub(crate) fn renew(
     if forget_previous {
         return forgotten(project, &held, &listing, output);
     }
-    // The register logs no right this version does not know: a key holding
-    // one is renewed by a version that knows it, and nothing is written.
-    let mut keys = vec![held.current.public()?];
-    if let Some(previous) = &held.previous {
-        keys.push(previous.public()?);
+    // The register read again from the vault the key opens, before
+    // anything is written: whether a register was begun is its to say. It
+    // logs no right this version does not know: a key holding one is
+    // renewed by a version that knows it, and nothing is written.
+    crate::register::renewable(project, (&held.current, &held.keys()?), output)?;
+    // A key without `full` never opens the vault the register's seed is
+    // kept in: a renewal the register would log is refused before anything
+    // is written, as a key its holder put away would otherwise stay listed
+    // (the coordinator's ruling of 2026-12-31, option (a)).
+    if !owner(project, &read, &record)
+        && let Some(old) = renewed_away(project, (&held, &listing), output)?
+    {
+        crate::register::unlogged(project, (crate::register::Unlogged::Renewal, &old), output)?;
     }
-    crate::register::renewable(project, &keys, output)?;
     let mut guard = vault::Guard::taken(project)?;
     match listing {
         Listed::Current if held.in_place()? || lagging(project, &held, output)? => {
@@ -307,17 +333,45 @@ pub(crate) fn renew(
     }
 }
 
-/// Whether the register of the project whose file is `project` lags behind
-/// a renewal its file holds: it still lists, unremoved, the key before the
-/// one `held` holds -- a run cut short after the files were written, which
-/// the next run finishes in the register, signed by the key before.
+/// The key the renewal `listing` says takes out of the register of the
+/// project whose file is `project`, as [`renew`] goes on with it: the key
+/// before, where a run cut short is finished; the one held, where it is
+/// renewed now or a renewal cut short is put in place; the one before,
+/// where another project's renewal is carried here. None where a run cut
+/// short is finished and no key before is kept.
 ///
 /// # Errors
 ///
-/// A key before that cannot be read, and a register that does not read.
+/// A key whose public half cannot be had, and as [`lagging`].
+fn renewed_away(
+    project: &Path,
+    (held, listing): (&Held, &Listed),
+    output: &Output,
+) -> Result<Option<PublicKey>, Error> {
+    Ok(match listing {
+        Listed::Current if held.in_place()? || lagging(project, held, output)? => {
+            held.previous.as_ref().map(PrivateKey::public).transpose()?
+        }
+        Listed::Current | Listed::Renewing(_) => Some(held.current.public()?),
+        Listed::Previous(previous) => Some(previous.public()?),
+    })
+}
+
+/// Whether the register of the project whose file is `project` lags
+/// behind a renewal its file holds: it still lists, unremoved, the key
+/// before the one `held` holds -- a run cut short after the files were
+/// written, which the next run finishes in the register, signed by the key
+/// before -- as the vault, seen with the key `held` holds, tells
+/// ([`crate::register::lags`]).
+///
+/// # Errors
+///
+/// A key before that cannot be read, and as [`crate::register::lags`].
 fn lagging(project: &Path, held: &Held, output: &Output) -> Result<bool, Error> {
     match &held.previous {
-        Some(previous) => crate::register::lags(project, &previous.public()?, output),
+        Some(previous) => {
+            crate::register::lags(project, (&held.current, &previous.public()?), output)
+        }
         None => Ok(false),
     }
 }
@@ -371,6 +425,7 @@ fn forgotten(project: &Path, held: &Held, listing: &Listed, output: &Output) -> 
          `atomos key rotate administrator` finishes it first, and then retire the key before",
         project.display()
     );
+    // Read from the vault the key held opens.
     anyhow::ensure!(!lagging(project, held, output)?, lags);
     taken_away(&previous)?;
     let mut summary = Summary::new("Key before forgotten");

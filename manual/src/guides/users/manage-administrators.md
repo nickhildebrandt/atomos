@@ -93,13 +93,17 @@ command below that signs does.
 `atomos admin set` appoints an administrator anew: they hold the rights
 it names, and no others. Gaining `full` seals the vault for their key;
 losing it seals the vault anew without them. `--dry-run` says what would
-change, and changes and asks nothing. In the project where you admitted
+change, and changes and asks nothing. Asking nothing, it cannot open the
+vault either: where the names the vault keeps in the clear cannot tell
+whether the project began an admission register, it says so in a note and
+names `atomos vault verify`, which tells. In the project where you admitted
 `bert`:
 
 ```console
 $ atomos admin add bert --right diagnostics --mail bert@example.org --key "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEU5/QwNu0S1xDY+jCb0EZbiWwklrjAgMqtSrgDFquz1 bert@laptop" --fingerprint SHA256:1bP3mcnTJaAorDC7YfG5wvFJU8bgbu7tbUoXJx/YVQE
 ...
 $ atomos admin set bert --right rollout --right diagnostics --dry-run
+note: whether atomos.project.yaml began an admission register cannot be told without the administrator's key: the names its vault keeps in the clear keep no register_checkpoint -- none ever begun, or the name taken out of the vault, which only the vault opened, its seal checked, tells apart. `atomos vault verify` tells which, as the act does once the key opens the vault
 ┌─ Administrator would be appointed anew ─[..]
 │ Name                bert [..]
 │ Was                 diagnostics [..]
