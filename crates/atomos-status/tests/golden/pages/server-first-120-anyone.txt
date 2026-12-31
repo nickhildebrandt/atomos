@@ -2,7 +2,7 @@ store, by its report to workstation                                             
 4 faults, 2 warnings, 1 unknown                                                      read 2026-12-26 14:02 UTC as anyone
 
 x Health       failed units 1 (+1 more)                                                             atomos status health
-x Storage      Pool tank: state degraded, used 83 %, disks faulted 1                     atomos status storage.pool.tank
+x Storage      Pool tank: state degraded, used 83.0%, disks faulted 1                    atomos status storage.pool.tank
 x Backup       Backup: fault; details for root                                                 run0 atomos status backup
 ? Hardware     unknown                                                                            atomos status hardware
 ! Update       offered 20261223t0130z, taken no                                                     atomos status update
@@ -12,7 +12,7 @@ x Backup       Backup: fault; details for root                                  
   Image        version 20261216t0200z, secure boot on
   Project      claims holding 198
   Services     offered SMB, PostgreSQL, SSH
-  Network      networks up 1, link 10 Gbit/s
+  Network      networks up 1, link 10 Gbit/s
   Time         clock synchronised
   People       sessions 2
   Messages     errors in a day 14
