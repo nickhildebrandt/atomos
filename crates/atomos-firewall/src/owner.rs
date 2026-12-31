@@ -31,12 +31,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::os::fd::OwnedFd;
 use std::time::Duration;
 
+use atomos_netlink::flags::DUMP;
 use atomos_netlink::nftables::batch::{Batch, Ownership, Refused, Room, Transaction, Unwritable};
 use atomos_netlink::nftables::sets::{Elements, Held, Read, SetElements, Sets};
 use atomos_netlink::nftables::{NfTables, Table, Tables};
-use atomos_netlink::{
-    Answer, Heard, Interrupted, NLM_F_DUMP, NetlinkDeserializable, NetlinkSerializable, Requests,
-};
+use atomos_netlink::{Answer, Heard, Interrupted, Payload, Readable, Requests};
 use atomos_syscall::net::netlink::{NETFILTER, SocketAddrNetlink, Switch};
 use atomos_syscall::net::sockopt;
 use atomos_syscall::net::{RecvFlags, Waiting};
@@ -323,20 +322,17 @@ impl Owner {
 
     /// Every message of the dump `request` asks, asked again where the
     /// kernel changed what it dumped meanwhile.
-    fn dumped<Q: NetlinkSerializable + Clone, T: NetlinkDeserializable>(
-        &mut self,
-        request: &Q,
-    ) -> Result<Vec<T>, Failed> {
-        atomos_netlink::redumped(|| self.dumped_once(request.clone()))
+    fn dumped<Q: Payload, T: Readable>(&mut self, request: &Q) -> Result<Vec<T>, Failed> {
+        atomos_netlink::redumped(|| self.dumped_once(request))
     }
 
     /// Every message of one dump `request` asks, and the answer that read
     /// them.
-    fn dumped_once<Q: NetlinkSerializable, T: NetlinkDeserializable>(
+    fn dumped_once<Q: Payload, T: Readable>(
         &mut self,
-        request: Q,
+        request: &Q,
     ) -> Result<(Vec<T>, Answer), Failed> {
-        let request = self.requests.framed(request, NLM_F_DUMP);
+        let request = self.requests.framed(request, DUMP);
         atomos_syscall::net::sendto(&self.socket, request.bytes(), &SocketAddrNetlink::new(0, 0))
             .map_err(Failed::Socket)?;
         let mut answer = request.answer();

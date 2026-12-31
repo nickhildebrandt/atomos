@@ -21,14 +21,16 @@ use std::net::{IpAddr, Ipv4Addr};
 use std::os::fd::OwnedFd;
 
 use atomos_ip_address::{Family, Prefix};
+use atomos_netlink::flags::ACKNOWLEDGE;
 use atomos_netlink::route::{
-    KernelRoute, KernelRule, Lookup, UNICAST, lookup_message, route as read_route,
+    KernelRoute, KernelRule, Lookup, RouteNetlinkMessage, UNICAST, lookup_message,
+    route as read_route,
 };
 use atomos_netlink::wireguard::{
     Allowed, AllowedChange, Interface, KeyChange, PeerConfiguration, PeerSetting, PublicKey,
     Setting,
 };
-use atomos_netlink::{Heard, NLM_F_ACK, Requests, RouteNetlinkMessage};
+use atomos_netlink::{Heard, Requests};
 use atomos_network_manager::kernel::{Action, Kernel, MAIN, PROTOCOL, Subject};
 use atomos_network_manager::netlink::Rtnetlink;
 use atomos_network_manager::netlink::generic::Generic;
@@ -163,8 +165,8 @@ fn answered(destination: &str, from: Option<(u32, &str)>) -> Result<(u32, Prefix
         mark: None,
     };
     let request = Requests::default().framed(
-        RouteNetlinkMessage::GetRoute(lookup_message(&lookup)),
-        NLM_F_ACK,
+        &RouteNetlinkMessage::GetRoute(lookup_message(&lookup).expect("written")),
+        ACKNOWLEDGE,
     );
     atomos_syscall::net::sendto(&socket, request.bytes(), &SocketAddrNetlink::new(0, 0))
         .expect("asked");

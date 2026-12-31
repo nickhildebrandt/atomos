@@ -86,19 +86,18 @@ use atomos_dns::message::{
 };
 use atomos_dns::name::Name;
 use atomos_dns::tcp;
-use atomos_netlink::route::ROUTE_ANNOUNCEMENTS;
-use atomos_netlink::{Answer, Heard, Requests};
+use atomos_netlink::attributes::{self, Writer};
+use atomos_netlink::route::{
+    AddressMessage, LinkMessage, ROUTE_ANNOUNCEMENTS, RouteNetlinkMessage, address_attribute,
+    link_flags, route_attribute,
+};
+use atomos_netlink::{Answer, Heard, Requests, family, flags};
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::net::netlink::{self, SocketAddrNetlink};
 use atomos_syscall::net::{AddressFamily as SocketFamily, RecvFlags, SocketType, Waiting};
 use atomos_syscall::time::Timespec;
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::thread::UnshareFlags;
-use netlink_packet_core::{NLM_F_ACK, NLM_F_CREATE, NLM_F_EXCL};
-use netlink_packet_route::address::{AddressAttribute, AddressHeaderFlags, AddressMessage};
-use netlink_packet_route::link::{LinkFlags, LinkMessage};
-use netlink_packet_route::route::{RouteAddress, RouteAttribute, RouteType};
-use netlink_packet_route::{AddressFamily, RouteNetlinkMessage};
 
 use crate::namespaces::{self, Failure, Test, harnessed};
 use crate::timeout::Timeout;
@@ -218,8 +217,10 @@ pub fn entered(resolvers: &[Resolver], own: &[IpAddr]) -> Result<(), Error> {
         .map(|resolver| resolver.address())
         .chain(own.iter().copied())
     {
+        let on = on_the_loopback(loopback, address)
+            .map_err(failed(format!("{address} on the loopback, framed")))?;
         kernel
-            .addressed(address, on_the_loopback(loopback, address))
+            .addressed(address, on)
             .map_err(failed(format!("{address} on the loopback")))?;
     }
     let mut listening = Vec::with_capacity(resolvers.len());
@@ -275,7 +276,7 @@ fn loopback() -> Result<(Rtnetlink, u32), Error> {
         .and_then(|asking| atomos_syscall_process::netdevice::name_to_index(asking, "lo"))
         .map_err(failed("the loopback's index"))?;
     kernel
-        .asked(RouteNetlinkMessage::SetLink(up(loopback)), 0, drop)
+        .asked(&RouteNetlinkMessage::SetLink(up(loopback)), 0, drop)
         .map_err(failed("the loopback up"))?;
     Ok((kernel, loopback))
 }
@@ -426,31 +427,43 @@ fn entered_alone(outside: &str) {
 
 /// The link `index` brought up: the loopback, or a card a test made.
 pub(crate) fn up(index: u32) -> LinkMessage {
-    let mut message = LinkMessage::default();
-    message.header.index = index;
-    message.header.flags = LinkFlags::Up;
-    message.header.change_mask = LinkFlags::Up;
-    message
+    LinkMessage {
+        index,
+        flags: link_flags::UP,
+        change: link_flags::UP,
+        ..LinkMessage::default()
+    }
 }
 
 /// `address` alone -- a prefix of its whole length -- on the loopback,
 /// `index`: reached from the namespace, and routing nothing else there.
-fn on_the_loopback(index: u32, address: IpAddr) -> AddressMessage {
-    let mut message = AddressMessage::default();
-    message.header.index = index;
-    let (family, length) = match address {
-        IpAddr::V4(_) => (AddressFamily::Inet, 32),
-        IpAddr::V6(_) => {
-            // Never a duplicate on a card of one: no detection to wait for.
-            message.header.flags = AddressHeaderFlags::Nodad;
-            (AddressFamily::Inet6, 128)
-        }
+///
+/// # Errors
+///
+/// None in practice: [`Overlong`](atomos_netlink::attributes::Overlong)
+/// where its two attributes could not be framed, which an address's few
+/// bytes never are.
+fn on_the_loopback(
+    index: u32,
+    address: IpAddr,
+) -> Result<AddressMessage, atomos_netlink::attributes::Overlong> {
+    let (address_family, length, address_flags) = match address {
+        IpAddr::V4(_) => (family::INET, 32, 0),
+        // Never a duplicate on a card of one: no detection to wait for.
+        IpAddr::V6(_) => (family::INET6, 128, address_attribute::HEADER_NO_DAD),
     };
-    message.header.family = family;
-    message.header.prefix_len = length;
-    message.attributes.push(AddressAttribute::Local(address));
-    message.attributes.push(AddressAttribute::Address(address));
-    message
+    let mut writer = Writer::new();
+    writer
+        .address(address_attribute::LOCAL, address)
+        .address(address_attribute::ADDRESS, address);
+    Ok(AddressMessage {
+        family: address_family,
+        prefix_length: length,
+        flags: address_flags,
+        index,
+        attributes: writer.bytes()?.into_vec(),
+        ..AddressMessage::default()
+    })
 }
 
 /// The kernel of the calling thread's network namespace, asked over route
@@ -479,11 +492,11 @@ impl Rtnetlink {
     /// context), so no receive waits for more than the kernel queued.
     pub(crate) fn asked(
         &mut self,
-        message: RouteNetlinkMessage,
+        message: &RouteNetlinkMessage,
         flags: u16,
         mut each: impl FnMut(RouteNetlinkMessage),
     ) -> Result<(), std::io::Error> {
-        let request = self.requests.framed(message, NLM_F_ACK | flags);
+        let request = self.requests.framed(message, flags::ACKNOWLEDGE | flags);
         atomos_syscall::net::sendto(&self.socket, request.bytes(), &SocketAddrNetlink::new(0, 0))?;
         // The acknowledgement, or the error that stands for it; anything
         // of no request of this socket's is passed over.
@@ -525,8 +538,8 @@ impl Rtnetlink {
     ) -> Result<(), std::io::Error> {
         let announced = announcements(ROUTE_ANNOUNCEMENTS)?;
         self.asked(
-            RouteNetlinkMessage::NewAddress(message),
-            NLM_F_CREATE | NLM_F_EXCL,
+            &RouteNetlinkMessage::NewAddress(message),
+            flags::CREATE | flags::EXCLUSIVE,
             drop,
         )?;
         let routed = heard_until(
@@ -647,13 +660,13 @@ fn local_route_of(announced: &RouteNetlinkMessage, address: IpAddr) -> bool {
     let RouteNetlinkMessage::NewRoute(route) = announced else {
         return false;
     };
-    route.header.kind == RouteType::Local
-        && route.attributes.iter().any(|attribute| match attribute {
-            RouteAttribute::Destination(RouteAddress::Inet(found)) => IpAddr::V4(*found) == address,
-            RouteAttribute::Destination(RouteAddress::Inet6(found)) => {
-                IpAddr::V6(*found) == address
-            }
-            _ => false,
+    route.kind == route_attribute::LOCAL
+        && attributes::read(&route.attributes).is_ok_and(|read| {
+            read.iter().any(|attribute| {
+                attribute.kind == route_attribute::DESTINATION
+                    && atomos_netlink::route::ip_address(route.family, attribute.value)
+                        .is_ok_and(|found| found == address)
+            })
         })
 }
 
@@ -792,15 +805,13 @@ mod tests {
         RCODE_REFUSED, TYPE_A, TYPE_NS,
     };
     use atomos_dns::name::Name;
-    use atomos_netlink::Requests;
-    use atomos_syscall_process::Errno;
-    use netlink_packet_core::{
-        DoneMessage, ErrorMessage, NLM_F_ACK, NetlinkHeader, NetlinkMessage, NetlinkPayload,
+    use atomos_netlink::attributes::Writer;
+    use atomos_netlink::route::{
+        LinkMessage, RouteMessage, RouteNetlinkMessage, address_attribute, link_flags,
+        route_attribute,
     };
-    use netlink_packet_route::address::{AddressAttribute, AddressHeaderFlags};
-    use netlink_packet_route::link::{LinkFlags, LinkMessage};
-    use netlink_packet_route::route::{RouteAddress, RouteAttribute, RouteMessage, RouteType};
-    use netlink_packet_route::{AddressFamily, RouteNetlinkMessage};
+    use atomos_netlink::{CONTROL_DONE, CONTROL_ERROR, Request, Requests, family, flags, frame};
+    use atomos_syscall_process::Errno;
 
     use super::{
         Error, ROOT_SERVERS, Received, Resolver, Rtnetlink, acknowledged, answer, entered,
@@ -913,22 +924,28 @@ mod tests {
 
     #[test]
     fn only_the_announcement_of_an_address_s_local_route_says_it_is_delivered_here() {
-        let route = |kind: RouteType, destination: RouteAddress| {
-            let mut message = RouteMessage::default();
-            message.header.kind = kind;
-            message.attributes.push(RouteAttribute::Table(255));
-            message
-                .attributes
-                .push(RouteAttribute::Destination(destination));
-            message
+        let route = |kind: u8, destination: IpAddr| {
+            let mut writer = Writer::new();
+            writer
+                .u32(route_attribute::TABLE, 255)
+                .address(route_attribute::DESTINATION, destination);
+            RouteMessage {
+                family: match destination {
+                    IpAddr::V4(_) => family::INET,
+                    IpAddr::V6(_) => family::INET6,
+                },
+                kind,
+                attributes: writer.bytes().expect("written").into_vec(),
+                ..RouteMessage::default()
+            }
         };
         let four = Ipv4Addr::new(192, 0, 2, 1);
         let six = Ipv6Addr::new(0x2001, 0xdb8, 0, 0, 0, 0, 0, 1);
         for (address, destination) in [
-            (IpAddr::V4(four), RouteAddress::Inet(four)),
-            (IpAddr::V6(six), RouteAddress::Inet6(six)),
+            (IpAddr::V4(four), IpAddr::V4(four)),
+            (IpAddr::V6(six), IpAddr::V6(six)),
         ] {
-            let local = route(RouteType::Local, destination.clone());
+            let local = route(route_attribute::LOCAL, destination);
             assert!(local_route_of(
                 &RouteNetlinkMessage::NewRoute(local.clone()),
                 address
@@ -936,17 +953,17 @@ mod tests {
             // The prefix's route, of which a datagram to the address is
             // forwarded until the local one is made.
             assert!(!local_route_of(
-                &RouteNetlinkMessage::NewRoute(route(RouteType::Unicast, destination)),
+                &RouteNetlinkMessage::NewRoute(route(route_attribute::UNICAST, destination)),
                 address
             ));
             // The local route taken away, and another address's.
             assert!(!local_route_of(
-                &RouteNetlinkMessage::DelRoute(local.clone()),
+                &RouteNetlinkMessage::DeleteRoute(local.clone()),
                 address
             ));
             let other = route(
-                RouteType::Local,
-                RouteAddress::Inet(Ipv4Addr::new(192, 0, 2, 9)),
+                route_attribute::LOCAL,
+                IpAddr::V4(Ipv4Addr::new(192, 0, 2, 9)),
             );
             assert!(!local_route_of(
                 &RouteNetlinkMessage::NewRoute(other),
@@ -955,8 +972,8 @@ mod tests {
         }
         assert!(!local_route_of(
             &RouteNetlinkMessage::NewRoute(route(
-                RouteType::Local,
-                RouteAddress::Inet6(Ipv6Addr::LOCALHOST)
+                route_attribute::LOCAL,
+                IpAddr::V6(Ipv6Addr::LOCALHOST)
             )),
             IpAddr::V6(six)
         ));
@@ -965,82 +982,52 @@ mod tests {
     #[test]
     fn the_loopback_is_brought_up_and_each_address_put_on_it_alone() {
         let raised = up(1);
-        assert_eq!(raised.header.index, 1);
-        assert_eq!(raised.header.flags, LinkFlags::Up);
-        assert_eq!(raised.header.change_mask, LinkFlags::Up, "that flag alone");
+        assert_eq!(raised.index, 1);
+        assert_eq!(raised.flags, link_flags::UP);
+        assert_eq!(raised.change, link_flags::UP, "that flag alone");
 
         let four = IpAddr::V4(Ipv4Addr::new(9, 9, 9, 9));
-        let message = on_the_loopback(1, four);
-        assert_eq!(
-            (message.header.family, message.header.prefix_len),
-            (AddressFamily::Inet, 32)
-        );
+        let message = on_the_loopback(1, four).expect("framed");
+        assert_eq!((message.family, message.prefix_length), (family::INET, 32));
+        let mut local_and_address = Writer::new();
+        local_and_address
+            .address(address_attribute::LOCAL, four)
+            .address(address_attribute::ADDRESS, four);
         assert_eq!(
             message.attributes,
-            [
-                AddressAttribute::Local(four),
-                AddressAttribute::Address(four)
-            ]
+            local_and_address.bytes().expect("written").into_vec()
         );
         let six = IpAddr::V6(Ipv6Addr::new(0x2620, 0xfe, 0, 0, 0, 0, 0, 0xfe));
-        let message = on_the_loopback(1, six);
+        let message = on_the_loopback(1, six).expect("framed");
         assert_eq!(
-            (message.header.family, message.header.prefix_len),
-            (AddressFamily::Inet6, 128)
+            (message.family, message.prefix_length),
+            (family::INET6, 128)
         );
-        assert_eq!(message.header.flags, AddressHeaderFlags::Nodad);
+        assert_eq!(message.flags, address_attribute::HEADER_NO_DAD);
     }
 
-    /// What the kernel answers request `sequence` with: `payload`.
-    fn answered(sequence: u32, payload: NetlinkPayload<RouteNetlinkMessage>) -> Vec<u8> {
-        let mut header = NetlinkHeader::default();
-        header.sequence_number = sequence;
-        let mut packet = NetlinkMessage::<RouteNetlinkMessage>::new(header, payload);
-        packet.finalize();
-        let mut bytes = vec![0; packet.buffer_len()];
-        packet.serialize(&mut bytes);
-        bytes
-    }
-
-    /// The kernel's error message with `code`, nought for an
-    /// acknowledgement.
-    fn error(code: i32) -> NetlinkPayload<RouteNetlinkMessage> {
-        let mut error = ErrorMessage::default();
-        error.code = std::num::NonZeroI32::new(code);
-        NetlinkPayload::Error(error)
+    /// The kernel's error message answering `request` with `code`, nought
+    /// for an acknowledgement: the code, then the request's header echoed.
+    fn error(request: &Request, code: i32) -> Vec<u8> {
+        let payload = [code.to_ne_bytes().as_slice(), &request.bytes()[..16]].concat();
+        frame(CONTROL_ERROR, 0, request.sequence(), &payload)
     }
 
     #[test]
     fn the_kernel_s_acknowledgement_of_the_request_is_its_yes_and_anything_else_a_no() {
         let mut requests = Requests::default();
-        let first = requests.framed(RouteNetlinkMessage::SetLink(up(1)), NLM_F_ACK);
-        let second = requests.framed(RouteNetlinkMessage::SetLink(up(1)), NLM_F_ACK);
-        assert!(
-            acknowledged(
-                &mut second.answer(),
-                &answered(second.sequence(), error(0)),
-                drop
-            )
-            .expect("read")
-        );
-        let refused = acknowledged(
-            &mut second.answer(),
-            &answered(second.sequence(), error(-17)),
-            drop,
-        )
-        .expect_err("refused");
+        let first = requests.framed(&RouteNetlinkMessage::SetLink(up(1)), flags::ACKNOWLEDGE);
+        let second = requests.framed(&RouteNetlinkMessage::SetLink(up(1)), flags::ACKNOWLEDGE);
+        assert!(acknowledged(&mut second.answer(), &error(&second, 0), drop).expect("read"));
+        let refused =
+            acknowledged(&mut second.answer(), &error(&second, -17), drop).expect_err("refused");
         assert_eq!(
             refused.raw_os_error(),
             Some(17),
             "EEXIST, the address there"
         );
         assert!(
-            !acknowledged(
-                &mut second.answer(),
-                &answered(first.sequence(), error(0)),
-                drop
-            )
-            .expect("passed over"),
+            !acknowledged(&mut second.answer(), &error(&first, 0), drop).expect("passed over"),
             "another request's answer says nothing of this one's"
         );
         let undecodable =
@@ -1051,10 +1038,7 @@ mod tests {
         );
         let dumped = acknowledged(
             &mut second.answer(),
-            &answered(
-                second.sequence(),
-                NetlinkPayload::Done(DoneMessage::default()),
-            ),
+            &frame(CONTROL_DONE, 0, second.sequence(), &0_i32.to_ne_bytes()),
             drop,
         )
         .expect_err("a dump's end");
@@ -1072,16 +1056,17 @@ mod tests {
         // the first interface (rtnetlink(7)).
         let mut kernel = Rtnetlink::new().expect("a route netlink socket");
         let loopback = || {
-            let mut asked = LinkMessage::default();
-            asked.header.index = 1;
-            RouteNetlinkMessage::GetLink(asked)
+            RouteNetlinkMessage::GetLink(LinkMessage {
+                index: 1,
+                ..LinkMessage::default()
+            })
         };
         kernel
-            .asked(loopback(), 0, drop)
+            .asked(&loopback(), 0, drop)
             .expect("acknowledged after the link");
         // Nothing of the first answer is left for the next request's.
         kernel
-            .asked(loopback(), 0, drop)
+            .asked(&loopback(), 0, drop)
             .expect("acknowledged again");
     }
 

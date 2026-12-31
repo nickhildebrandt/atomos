@@ -76,7 +76,7 @@ a packet's headers (Ethernet, IEEE 802.1Q, ARP, IPv4, IPv6, ICMP, UDP, TCP)	atom
 pcap captures	atomos-packet	reads and writes	-	read_capture	decision 0440: one reader of a capture's records for the classification of traffic
 DHCPv4 messages	atomos-dhcp	reads and writes	-	read_dhcp4_message,read_dhcp4_datagram,read_dhcp4_dnr	decision 0137: DHCPv4, a state machine of atomos's own
 DHCPv4 kept leases	atomos-dhcp	reads and writes	-	read_dhcp4_kept_lease	decision 0292: atomos's own DHCPv4 server in place of Kea
-route netlink	atomos-netlink	reads and writes	netlink-packet-route,netlink-packet-core	read_route_netlink	foreign: netlink-packet-route	tests: atomos-fuzz	decisions 0121 and 0312: atomos-netlink frames and reads every netlink family atomos speaks
+route netlink	atomos-netlink	reads and writes	-	read_route_netlink	decisions 0121 and 0312, and the owner's of 2026-12-27 (D-20261227-1953): atomos-netlink frames and reads every netlink family atomos speaks, each message its own
 the account databases	atomos-accounts	reads and writes	-	read_accounts_line	decision 0290: one reader of the account databases
 YAML	atomos-yaml	reads	-	read_yaml	decision 0126: atomos-yaml
 QR codes	atomos-qr	reads	-	read_qr_code	decision 0265: QR codes read by atomos-qr

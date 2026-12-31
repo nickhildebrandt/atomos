@@ -34,10 +34,9 @@
 //! leave wrong.
 
 use atomos_netlink::conntrack::{Asked, Reply, Tracked, read};
-use atomos_netlink::{Answer, Heard, Requests};
+use atomos_netlink::{Answer, Heard, Requests, flags};
 use atomos_syscall::net::netlink::SocketAddrNetlink;
 use atomos_syscall::net::{RecvFlags, Waiting};
-use netlink_packet_core::{NLM_F_ACK, NLM_F_DUMP};
 
 use crate::networks::{self, Network};
 
@@ -80,7 +79,7 @@ pub fn forget(cover: &[Network]) -> Result<usize, std::io::Error> {
     let mut requests = Requests::default();
     let mut buffer = vec![0u8; READ];
     let tracked = atomos_netlink::redumped(|| {
-        let request = requests.framed(Asked::dump(), NLM_F_DUMP);
+        let request = requests.framed(&Asked::dump(), flags::DUMP);
         atomos_syscall::net::sendto(&socket, request.bytes(), &kernel)?;
         let mut answer = request.answer();
         let mut tracked = Vec::new();
@@ -95,7 +94,7 @@ pub fn forget(cover: &[Network]) -> Result<usize, std::io::Error> {
     })?;
     let mut forgotten = 0;
     for entry in chosen(&tracked, cover) {
-        let request = requests.framed(Asked::deletion(entry), NLM_F_ACK);
+        let request = requests.framed(&Asked::deletion(entry), flags::ACKNOWLEDGE);
         atomos_syscall::net::sendto(&socket, request.bytes(), &kernel)?;
         forgotten += answered(&socket, &mut buffer, request.answer())?;
     }
@@ -155,9 +154,8 @@ mod tests {
     use std::net::Ipv4Addr;
 
     use atomos_netlink::conntrack::{Asked, Tracked};
-    use atomos_netlink::{Answer, Requests};
+    use atomos_netlink::{Answer, Requests, flags};
     use atomos_syscall::net::RecvFlags;
-    use netlink_packet_core::NLM_F_DUMP;
     use proptest::prelude::{any, proptest};
 
     use super::{GONE, READ, Unacknowledged, answered, chosen, deleted, forget};
@@ -183,7 +181,7 @@ mod tests {
     /// The answer to a socket's first request, the one `message` answers.
     fn answer() -> Answer {
         Requests::default()
-            .framed(Asked::dump(), NLM_F_DUMP)
+            .framed(&Asked::dump(), flags::DUMP)
             .answer()
     }
 
