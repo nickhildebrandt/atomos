@@ -66,6 +66,15 @@ pub enum Property {
     Mountpoint,
     /// `canmount`: `on`, `off` or `noauto`, `ZFS_PROP_CANMOUNT`.
     Canmount,
+    /// `encryption`: `off`, or the cipher and mode of its encryption --
+    /// `aes-256-gcm` --, `ZFS_PROP_ENCRYPTION`.
+    Encryption,
+    /// `keyformat`: `none`, or what wraps its key -- `raw`, `hex`,
+    /// `passphrase` --, `ZFS_PROP_KEYFORMAT`.
+    KeyFormat,
+    /// `encryptionroot`: the dataset whose key opens it; none for one that
+    /// is not encrypted, `ZFS_PROP_ENCRYPTION_ROOT`.
+    EncryptionRoot,
 }
 
 impl Property {
@@ -86,6 +95,9 @@ impl Property {
             Self::Devices => ffi::ZFS_PROP_DEVICES,
             Self::Mountpoint => ffi::ZFS_PROP_MOUNTPOINT,
             Self::Canmount => ffi::ZFS_PROP_CANMOUNT,
+            Self::Encryption => ffi::ZFS_PROP_ENCRYPTION,
+            Self::KeyFormat => ffi::ZFS_PROP_KEYFORMAT,
+            Self::EncryptionRoot => ffi::ZFS_PROP_ENCRYPTION_ROOT,
         }
     }
 
@@ -148,6 +160,20 @@ impl<'a> Dataset<'a> {
             used: bytes(Property::Used)?,
             available: bytes(Property::Available)?,
         })
+    }
+
+    /// The filesystems and volumes directly below it, by their names, in
+    /// the order the library lists them (`zfs_iter_filesystems_v2()`,
+    /// `<libzfs.h>`): no snapshot, and nothing further down, which each
+    /// child lists of itself.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Library`] where the listing failed, with libzfs's reason.
+    #[doc(alias = "zfs_iter_filesystems_v2")]
+    pub fn children(&self) -> Result<Vec<String>, Error> {
+        let doing = format!("listing the datasets below {}", self.name);
+        self.handle.children().map_err(|_| self.zfs.refused(doing))
     }
 
     /// Its user property `name` -- a pool's root's `atomos:made`, a

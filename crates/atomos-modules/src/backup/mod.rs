@@ -223,7 +223,7 @@ impl Legacy for Backup {
                 );
             }
         }
-        Ok(vec![step])
+        Ok(vec![systemd::Keyed::carried(step, config)])
     }
 
     fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
@@ -338,6 +338,9 @@ struct Inputs<'a> {
     sent: Option<Sent<'a>>,
     /// What it holds as a hub.
     held: Option<Held<'a>>,
+    /// The mount points of the datasets a key opens: a pool's snapshot is
+    /// taken only where those it marks are mounted (Q-499).
+    keyed: systemd::Keyed,
 }
 
 /// A machine backed up, as its step says it.
@@ -503,6 +506,7 @@ impl<'a> Inputs<'a> {
             keep: number("keep")?,
             sent,
             held,
+            keyed: systemd::Keyed::declared(step)?,
         })
     }
 }
@@ -582,7 +586,7 @@ fn backed_up(
                 ),
             },
         )?;
-        snapshotted(build, pool, &inputs.schedule)?;
+        snapshotted(build, pool, (&inputs.schedule, &inputs.keyed))?;
         let _ = writeln!(
             table,
             "give\t{}\t{KEY}\t{}",
@@ -866,11 +870,11 @@ fn delegation(build: &mut Build<'_>, arguments: &[String], pools: &[&str]) -> Re
 fn snapshotted(
     build: &mut Build<'_>,
     listed: &Listed<'_>,
-    schedule: &Schedule,
+    (schedule, keyed): (&Schedule, &systemd::Keyed),
 ) -> Result<(), Error> {
     let pool = listed.pool;
     let marked = listed.marked();
-    marking(build, pool, &marked)?;
+    marking(build, pool, (&marked, keyed))?;
     let unit = snapshot_unit(pool);
     let name = unit.trim_end_matches(".service");
     let mut program =
@@ -884,6 +888,7 @@ fn snapshotted(
     program.writable = marked.iter().map(|path| marker_directory(path)).collect();
     let mut service = Service::declared(program).in_layer(Layer::Agent);
     service.mounts = marked;
+    service.keyed = keyed.clone();
     service.requires = vec![DELEGATION_UNIT.to_owned(), mark_unit(pool)];
     service.after = vec![DELEGATION_UNIT.to_owned(), mark_unit(pool)];
     systemd::timer(
@@ -905,7 +910,11 @@ fn snapshotted(
 /// network and no device, writing where those datasets are mounted alone --
 /// past their roots' permissions, which are their services' (`CAP_DAC_OVERRIDE`
 /// alone, never root's: no owner to change, and nothing of ZFS's).
-fn marking(build: &mut Build<'_>, pool: &str, marked: &[String]) -> Result<(), Error> {
+fn marking(
+    build: &mut Build<'_>,
+    pool: &str,
+    (marked, keyed): (&[String], &systemd::Keyed),
+) -> Result<(), Error> {
     let unit = mark_unit(pool);
     let mut program = ProgramManifest::new(
         unit.trim_end_matches(".service"),
@@ -919,6 +928,7 @@ fn marking(build: &mut Build<'_>, pool: &str, marked: &[String]) -> Result<(), E
     program.writable = marked.to_vec();
     let mut service = Service::declared(program).in_layer(Layer::Agent);
     service.mounts = marked.to_vec();
+    service.keyed = keyed.clone();
     systemd::install(build.image, ID, &service)
 }
 
@@ -1221,7 +1231,7 @@ mod tests {
     /// A step of a hub's, as the planner writes one, the machine it pulls
     /// said as `source`, and its interval as `every`.
     fn a_hub_s_step(every: &str, source: &str) -> Step {
-        Step::new(
+        let step = Step::new(
             super::ID,
             "pull the site's backups",
             atomos_modulekit::limit::Limit::minutes(1),
@@ -1230,7 +1240,8 @@ mod tests {
         .with("every", every)
         .with("keep", "90")
         .with("holding", "backups")
-        .with("source:files", source)
+        .with("source:files", source);
+        crate::systemd::Keyed::default().carry(step)
     }
 
     #[test]
@@ -1278,6 +1289,7 @@ mod tests {
         .with("signer", KEY)
         .with("pools", "data")
         .with("datasets:data", "srv /srv pool");
+        let step = crate::systemd::Keyed::default().carry(step);
         match order {
             Some((pool, line)) => step.with(format!("order:{pool}"), line),
             None => step,

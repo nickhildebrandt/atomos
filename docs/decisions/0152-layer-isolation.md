@@ -60,6 +60,14 @@ on its review): the attack round -- what the host took is said by the
 test daemon, first in every answer that did not pass; whether a machine
 is a virtual one is the daemon's one judgement, handed to the claims,
 which note a standstill in its words ·
+**Amended 2026-12-30** (block unsealeddegraded, citing Q-499 as the
+coordinator's decisions-r3 R3-3 reads it, with attack-r20-1 and -2 and the
+ruling R28-9 point 1): §7 and its Consequences -- the early key fails as
+the vault's gate does and never halts, for any cause; of what keeps its
+state on a dataset a key opens, Kea and the threat feeds' fetcher run on in
+memory for that start and everything else is skipped where its dataset is
+not mounted (the coordinator's ruling of 2026-12-30 22:13); the boot's
+security barrier still halts ·
 **Amends:** [0031](0031-the-vault-opened-at-boot.md)'s halt (the part of
 roadmap M7.34 and Q-499 that replaced it: on every machine, not only one that
 serves networks), [0067](0067-atomos-writes-its-own-updates.md)'s trial for
@@ -430,7 +438,8 @@ third of its pace beside a busy workload at equal shares and all of it at
    `atomos-update-fallback.service`, which starts a version on trial again
    (decision 0067) and does nothing on a version marked good. A person at
    the console may still take any time: only what needs a secret waits.
-   The early key's halt stays (below). *(Amended 2026-12-26, block
+   ~~The early key's halt stays (below).~~ **amended 2026-12-30** (below).
+   *(Amended 2026-12-26, block
    vaultdegraded, Q-499 and roadmap M7.34, by the coordinator's ruling of
    2026-12-26 on its port: a vault that does not open no longer fails the
    keyring's unit. The keyring stays up, answers "not opened" and says the
@@ -445,6 +454,38 @@ third of its pace beside a busy workload at equal shares and all of it at
    fails cannot answer the units that ask it, and only the gate tells the
    version's causes from the machine's. The order above stands whole, and
    the early key's halt with it, but for the measured state's 69.)*
+   *(Amended 2026-12-30, block unsealeddegraded, citing Q-499 -- "when the
+   vault or the TPM does not unseal, the verified image keeps running
+   without secrets ... and a loud alarm is raised; this replaces decision
+   0031's halt" -- as the coordinator's decisions-r3 R3-3 reads it: the
+   early key's halt goes, for every cause. The early unit,
+   `atomos-early-unlock.service`, and the unit that loads its key,
+   `atomos-early-key.service`, fail as the vault's gate does: a version on
+   trial falls back (`OnFailure=` the updater's fallback, decision 0067:
+   a try counted off and the machine started again, until no version on
+   the ESP has a try left), and one that already ran well runs on in Q-499's
+   degraded mode, the alarm on the console and in the journal; where the
+   machine's measured Secure Boot state keeps the key shut, the early unit
+   says it is ready and ends with 69, declared its success -- said ready
+   first, since systemd fails a notify unit `protocol` whose process ends
+   before it said so, which halted the machine (attack-r20-1, measured on
+   systemd 257). The early key's datasets stay unmounted: each dataset's
+   mount is conditioned on the start of the act that loads its key and
+   requires its success, so that a skipped act leaves the mount skipped --
+   never mounted, never failed -- and what keeps its state there is
+   skipped where its dataset is not mounted, by the unit module's one rule
+   (`ConditionPathIsMountPoint=`; the coordinator's ruling of 2026-12-30
+   22:13), but Kea and the threat feeds' fetcher, which start on what lies
+   beneath, the root's writable layer, which is memory, their leases and
+   zones kept there for that start alone, as the clock's and the timers'
+   records are. The journal stays where journald keeps it before
+   it is moved onto the disk, in `/run` under `RuntimeMaxUse=`:
+   `systemd-journal-flush.service` asks whether the journal's directory is
+   a mount point. That was this paragraph's reason to halt -- journald
+   writing beneath the unmounted dataset -- and it is answered so, by
+   systemd's own means. A dataset put plain under such a dataset's name is
+   never mounted: the import proves every dataset of an encrypted pool
+   before anything of it is mounted (REQ-ZFS-22).)*
 8. **Claims on every image**: `layers:floor`, `layers:workload_bounded`,
    `layers:manager_share` (amended 2026-12-28, measurement 0491),
    `layers:tasks_from_the_start` and `layers:workload_unpressed`
@@ -646,10 +687,28 @@ that does not hold as the breaking boot answers it is a red of its own in
   should start it again once it can give it its certificate, rather than be
   waited for (M7.34). chrony's NTS `Requires=atomos-keyring.service`, which
   the time lane replaces with its own daemon (R-110).
-- **The early key still halts.** A key that does not open leaves the
+- ~~**The early key still halts.** A key that does not open leaves the
   encrypted journal's dataset unmounted, and journald would write beneath
   it; halting there is storage's own failure, not an upper layer's (M7.34
-  decides its degraded start).
+  decides its degraded start).~~ **Amended 2026-12-30** (block
+  unsealeddegraded, citing Q-499): **the early key halts nothing.** A key
+  that does not open, for any cause -- another TPM, a seal missing or
+  unreadable, one made for another image, the image's PCR key or signature
+  unfit, a passphrase refused -- fails as the vault's gate does, and its
+  datasets stay unmounted while the journal stays in memory (§7 as amended
+  2026-12-30); the measured state's change ends with 69, failing nothing.
+- **The barrier and the early key differ** *(2026-12-30)*. Decision 0065's
+  barrier, `systemd-pcrphase-sysinit.service` with `FailureAction=halt`
+  (the owner's D-20261227-1936-2: no second try), halts where `sysinit`
+  cannot be measured into PCR 11 -- a TPM that is there and does not
+  answer at all among the causes, the chip of that decision's example:
+  then the moment the image's signed PCR policy opens in stays open while
+  the network comes up, and whatever runs after could open the seal. The
+  early key's failure is a refusal by a TPM that answered, or a key that
+  is not there to open: the seal stays closed, nothing of the vault is
+  open, and the machine runs on without its secrets (Q-499). The one halts
+  for the seal's sake; the other holds the seal shut and keeps the base
+  running.
 - **Q-229's guarantees and the base's floor, side by side** *(2026-12-23)*:
   on a machine with a desktop session, `system.slice` is guaranteed its
   share and each service that must survive its size (measurement 0193);

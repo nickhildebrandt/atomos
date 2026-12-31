@@ -600,26 +600,58 @@ fn a_pool_is_created_at_the_first_start_by_a_unit_of_its_own_and_never_forced() 
 fn a_dataset_the_pool_lost_is_held_by_its_mount_s_assertion_and_said_without_root() {
     use atomos_pools_model::datasets::held;
     let image = build(ENCRYPTED_FIRST, &Recording::default());
-    let runtime = format!(
-        "RuntimeDirectory={}\nRuntimeDirectoryPreserve=yes\n",
-        held::RUNTIME
-    );
-    for act in [
-        "atomos-pool-import-system.service",
-        "atomos-pool-key-system.service",
-        "atomos-early-key.service",
+    // The import's directory alone; each key's act's beside the one
+    // systemd makes for it as it starts it, which its datasets' mounts are
+    // conditioned on (REQ-ZFS-22).
+    for (act, started) in [
+        ("atomos-pool-import-system.service", ""),
+        (
+            "atomos-pool-key-system.service",
+            " atomos-pools/started/atomos-pool-key-system",
+        ),
+        (
+            "atomos-early-key.service",
+            " atomos-pools/started/atomos-early-key",
+        ),
     ] {
+        let runtime = format!(
+            "RuntimeDirectory={}{started}\nRuntimeDirectoryPreserve=yes\n",
+            held::RUNTIME
+        );
         let unit = text(&image, &format!("/etc/systemd/system/{act}"));
-        assert!(unit.contains(&runtime), "{act}:\n{unit}");
+        assert!(unit.contains(&runtime), "{runtime:?} in {act}:\n{unit}");
     }
-    for (mount, dataset) in [
-        ("srv.mount", "system/srv"),
-        ("var-log-journal.mount", "system/atomos-journal"),
+    for (mount, dataset, key) in [
+        ("srv.mount", "system/srv", "atomos-pool-key-system"),
+        (
+            "var-log-journal.mount",
+            "system/atomos-journal",
+            "atomos-early-key",
+        ),
     ] {
         let unit = text(&image, &format!("/etc/systemd/system/{mount}"));
         let asserted = format!("AssertPathExists=!{}\n", held::path(dataset));
         assert!(unit.contains(&asserted), "{asserted:?} in:\n{unit}");
+        // Skipped -- never mounted, never failed -- where the act that
+        // loads its key was not started at this start (REQ-ZFS-22).
+        let skipped = format!("ConditionPathExists=/run/atomos-pools/started/{key}\n");
+        assert!(unit.contains(&skipped), "{skipped:?} in:\n{unit}");
     }
+    // The import proves every dataset the image names on the encrypted
+    // pool, whether or not any key opens (REQ-ZFS-22).
+    let import = text(
+        &image,
+        "/etc/systemd/system/atomos-pool-import-system.service",
+    );
+    assert!(
+        import.contains(
+            " canmount=off encrypted aes-256-gcm system/atomos-journal system/atomos-keyring \
+             system/atomos-timers system/atomos-timesync system/srv beside system/atomos-backups \
+             system/atomos-restore system/atomos-replaced \
+             system/atomos-headroom\n"
+        ),
+        "{import}"
+    );
     let lost = text(
         &image,
         "/etc/systemd/system/atomos-pool-lost-system.service",
@@ -774,7 +806,11 @@ fn an_encrypted_pool_s_key_is_loaded_as_a_credential_and_written_nowhere() {
     // Read by atomos-pools into memory it wipes, and handed to ZFS's
     // library from there: no file names the key, and no shell runs.
     assert!(
-        key.contains("ExecStart=/usr/lib/atomos/atomos-pools key safe aes-256-gcm +safe/papers\n"),
+        key.contains(
+            "ExecStart=/usr/lib/atomos/atomos-pools key safe aes-256-gcm +safe/papers beside \
+             safe/atomos-backups safe/atomos-restore safe/atomos-replaced \
+             safe/atomos-headroom\n"
+        ),
         "{key}"
     );
     assert!(
@@ -830,6 +866,33 @@ pools:
         path: /srv
 ";
 
+/// Verifies: M7.34. Technique: equivalence partitioning -- Bluetooth's
+/// bonds kept on an encrypted pool, and on a plain one. Oracle:
+/// specification (the coordinator's ruling of 2026-12-30 22:13): the unit
+/// that keeps its state on a dataset a key opens asks whether that dataset
+/// is mounted, in a drop-in of its own beside the package's unit; on a
+/// plain pool it asks nothing.
+#[test]
+fn a_place_kept_on_a_dataset_a_key_opens_is_asked_whether_it_is_mounted() {
+    use atomos_config::state::BONDS;
+
+    let drop_in = "/etc/systemd/system/bluetooth.service.d/10-atomos-on-its-dataset.conf";
+    let image = build(
+        &format!("{ENCRYPTED_FIRST}hardware: [bluetooth]\n"),
+        &Recording::default(),
+    );
+    let asked = text(&image, drop_in);
+    assert!(
+        asked.ends_with(&format!("\nConditionPathIsMountPoint={}\n", BONDS.path)),
+        "{asked}"
+    );
+    let plain = build(
+        &format!("{INSTALLED}hardware: [bluetooth]\n"),
+        &Recording::default(),
+    );
+    assert!(!plain.exists(drop_in));
+}
+
 #[test]
 fn an_encrypted_first_pool_s_early_datasets_are_opened_by_the_early_key_before_the_rest() {
     let image = build(ENCRYPTED_FIRST, &Recording::default());
@@ -839,7 +902,11 @@ fn an_encrypted_first_pool_s_early_datasets_are_opened_by_the_early_key_before_t
         // early unit has opened the key -- never the keyring, which needs
         // one of these datasets first.
         "DefaultDependencies=no\n",
-        "Requires=atomos-pool-import-system.service atomos-early-unlock.service\n",
+        // Wanted, never required: an early unit that fails leaves it
+        // skipped by its condition, its datasets' mounts skipped and what
+        // keeps its state there running in memory (Q-499).
+        "Requires=atomos-pool-import-system.service\n",
+        "Wants=atomos-early-unlock.service\n",
         "After=atomos-pool-import-system.service atomos-early-unlock.service\n",
         "LoadCredential=key:/run/atomos-early/give\n",
         // A key that does not load is said on the console, as one that does
@@ -860,7 +927,9 @@ fn an_encrypted_first_pool_s_early_datasets_are_opened_by_the_early_key_before_t
         early.contains(
             "ExecStart=/usr/lib/atomos/atomos-pools early-key system aes-256-gcm \
              system/atomos-journal system/atomos-timesync system/atomos-timers \
-             system/atomos-keyring\n"
+             system/atomos-keyring beside system/atomos-backups system/atomos-restore \
+             system/atomos-replaced \
+             system/atomos-headroom\n"
         ),
         "{early}"
     );
@@ -885,7 +954,11 @@ fn an_encrypted_first_pool_s_early_datasets_are_opened_by_the_early_key_before_t
     // once the vault is open -- and only it.
     let key = text(&image, "/etc/systemd/system/atomos-pool-key-system.service");
     assert!(
-        key.contains("ExecStart=/usr/lib/atomos/atomos-pools key system aes-256-gcm +system/srv\n"),
+        key.contains(
+            "ExecStart=/usr/lib/atomos/atomos-pools key system aes-256-gcm +system/srv beside \
+             system/atomos-backups system/atomos-restore system/atomos-replaced \
+             system/atomos-headroom\n"
+        ),
         "{key}"
     );
     assert!(key.contains("User=root\nGroup=root\n"), "{key}");
@@ -1153,6 +1226,9 @@ fn pools_set_up(inputs: &[(&str, &str)]) -> Result<(), atomos_modulekit::module:
         "import the pools",
         atomos_modulekit::limit::Limit::minutes(1),
     );
+    // What a failed check does on the machine, which the planner gives
+    // every step that sets the pools up.
+    step = atomos_modules::systemd::Failed::Said.carry(step);
     for (key, value) in inputs {
         step = step.with(*key, *value);
     }
@@ -1305,6 +1381,26 @@ fn a_step_the_planner_does_not_make_is_refused_rather_than_guessed_at() {
         ])
         .unwrap_or_else(|error| panic!("{key}: {}", atomos_error::said(&error)));
     }
+}
+
+/// Verifies: M7.34. Technique: error guessing, a place the image keeps
+/// nowhere. Oracle: specification (the planner names only the places it
+/// keeps): refused, naming it, rather than asked of no unit.
+#[test]
+fn a_place_asked_for_its_dataset_that_the_image_keeps_nowhere_is_refused() {
+    let Err(error) = pools_set_up(&[
+        ("pool:data", "plain 1 0 internal standard wait"),
+        ("arc", "50"),
+        ("asking:/var/lib/nothing", ""),
+    ]) else {
+        panic!("a place kept nowhere should be refused");
+    };
+    let said = atomos_error::said(&error);
+    assert!(
+        said.contains("a state place at /var/lib/nothing")
+            && said.contains("which the planner does not produce"),
+        "{said}"
+    );
 }
 
 #[test]

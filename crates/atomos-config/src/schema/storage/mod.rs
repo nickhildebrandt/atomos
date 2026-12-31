@@ -783,6 +783,27 @@ pub const DATASET_PATH: &str = "pools.datasets.path";
 /// Galois/Counter Mode, which authenticates what it decrypts.
 pub const ENCRYPTION: &str = "aes-256-gcm";
 
+/// The containers atomos makes plain on a pool, each just below its root
+/// and never mounted: a backup hub's, which it receives the machines'
+/// backups below ([`super::backup::RECEIVED`]); a restore's, which it
+/// receives a pool's backups into ([`super::backup::STAGING`]); and the
+/// one a restore moves the datasets it replaces into
+/// ([`super::backup::REPLACED`]); and the pool's headroom, which the
+/// import makes plain where the pool's record plans it, holding nothing
+/// but its reservation ([`atomos_hardware::headroom::DATASET`], Q-509).
+/// The one declaration of the plain datasets of an encrypted pool that are
+/// atomos's own: the pool's acts are handed it, and prove every other plain
+/// dataset of the pool but its root a difference
+/// (`atomos_pools_model::datasets::proven`; the coordinator's ruling R28-9
+/// point 1, held on the review of block unsealeddegraded, 2026-12-30
+/// 22:13).
+pub const CONTAINERS: [&str; 4] = [
+    super::backup::RECEIVED,
+    super::backup::STAGING,
+    super::backup::REPLACED,
+    atomos_hardware::headroom::DATASET,
+];
+
 /// ZFS's event daemon's unit, as OpenZFS names it: what says in the journal
 /// what the pools go through.
 pub const ZED: &str = "zfs-zed.service";

@@ -593,6 +593,7 @@ X-AtomosStartedBecause=the hub, or a machine fetching its backups back, connects
 [Unit]
 Description=Make the directories of the pool data's moment markers the snapshots' own
 RequiresMountsFor=/srv
+ConditionPathIsMountPoint=/srv
 
 [Service]
 Type=oneshot
@@ -645,6 +646,7 @@ Description=Snapshot the pool data for its backup
 Requires=atomos-backup-delegation.service atomos-backup-mark-data.service
 After=atomos-backup-delegation.service atomos-backup-mark-data.service
 RequiresMountsFor=/srv
+ConditionPathIsMountPoint=/srv
 Requires=atomos-vault-opened.service
 After=atomos-vault-opened.service
 ConditionPathExists=/run/atomos-keyring/give

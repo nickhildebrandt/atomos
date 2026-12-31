@@ -193,8 +193,24 @@ and holds each kept place's unit to the owner and mode the model writes.**
   not import keeps Kea and the fetcher down rather than starting them over an
   empty place in memory that would hide, and then lose, what the pool keeps
   -- consistent with every other service whose data is on the pool, and
-  loud: the pool's own claims fail. (An early key that does not open halts
-  the machine, Q-399, so it is no case of its own.)
+  loud: the pool's own claims fail. ~~(An early key that does not open halts
+  the machine, Q-399, so it is no case of its own.)~~ **Amended 2026-12-30**
+  (block unsealeddegraded, citing Q-499; [decision 0152](0152-layer-isolation.md)
+  §7 as amended that day): a pool imported whose key does not open at this
+  start is a case of its own. Its datasets' mounts are skipped, the act that
+  loads its key not started, and no service starts on an empty tree in
+  place of a person's or a service's data (D-20261225-0413-3): every unit
+  that cannot run without a path on a dataset a key opens -- the early key's
+  or the vault's, a state place's unit and a unit atomos writes alike -- is
+  skipped where that dataset is not mounted (`ConditionPathIsMountPoint=`,
+  the unit module's one rule; the coordinator's ruling of 2026-12-30 22:13).
+  The exceptions are Kea and the threat feeds' fetcher, which Q-499 keeps
+  running without the vault's secrets: they start on what lies beneath --
+  the root's writable layer, memory -- for that start alone, as the clock's
+  place and the timers' records are, and the journal stays in `/run`.
+  Nothing of the pool is mounted that boot to hide what they write, what
+  the pool keeps is there again at the next start whose key opens, and the
+  alarm says the price.
 
 ### In memory, by design, on a machine without a pool
 
