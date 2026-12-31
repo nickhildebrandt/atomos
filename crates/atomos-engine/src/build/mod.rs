@@ -376,7 +376,7 @@ pub enum Error {
 
     /// A licence table of the firmware the image holds that is not of its
     /// form: the bill of materials cannot name its files with their
-    /// licences ([`laid::Unread`]).
+    /// licences (`laid::Unread`).
     #[error(transparent)]
     FirmwareTable(#[from] laid::Unread),
 
