@@ -64,6 +64,9 @@ fn a_fact_is_read_as_it_is_written_and_anything_else_refused_saying_what() {
         ("data/srv", Held::Lost),
         ("data/srv/db", Held::Below("data/srv".to_owned())),
         ("data/a/b/c", Held::Below("data/a".to_owned())),
+        ("data/home", Held::Unlike),
+        ("data/atomos-journal", Held::Beside("data/home".to_owned())),
+        ("data/a/b", Held::Beside("data/elsewhere/c".to_owned())),
     ] {
         assert_eq!(
             Held::read("data", &file_name(dataset), &held.written()),
@@ -72,68 +75,55 @@ fn a_fact_is_read_as_it_is_written_and_anything_else_refused_saying_what() {
     }
     assert_eq!(Held::Lost.written(), "lost\n");
     assert_eq!(Held::Below("data/a".to_owned()).written(), "below data/a\n");
+    assert_eq!(Held::Unlike.written(), "unlike\n");
+    assert_eq!(
+        Held::Beside("data/home".to_owned()).written(),
+        "beside data/home\n"
+    );
+    let not_named = "its name is no dataset of the pool below its root";
+    let neither = |fact: &str| {
+        format!(
+            "{fact:?} is neither lost, below a dataset of the pool above it, unlike, nor beside a \
+             dataset of the pool"
+        )
+    };
     for (file, text, why) in [
-        (
-            "data",
-            "lost\n",
-            "its name is no dataset of the pool below its root",
-        ),
-        (
-            "other+srv",
-            "lost\n",
-            "its name is no dataset of the pool below its root",
-        ),
-        (
-            "data++srv",
-            "lost\n",
-            "its name is no dataset of the pool below its root",
-        ),
-        (
-            "data+s rv",
-            "lost\n",
-            "its name is no dataset of the pool below its root",
-        ),
-        (
-            "data/srv",
-            "lost\n",
-            "its name is no dataset of the pool below its root",
-        ),
-        ("data+srv", "lost", "\"lost\" is not one line"),
+        ("data", "lost\n", not_named.to_owned()),
+        ("other+srv", "lost\n", not_named.to_owned()),
+        ("data++srv", "lost\n", not_named.to_owned()),
+        ("data+s rv", "lost\n", not_named.to_owned()),
+        ("data/srv", "lost\n", not_named.to_owned()),
+        ("data+srv", "lost", "\"lost\" is not one line".to_owned()),
         (
             "data+srv",
             "lost\nlost\n",
-            "\"lost\\nlost\\n\" is not one line",
+            "\"lost\\nlost\\n\" is not one line".to_owned(),
         ),
-        (
-            "data+srv",
-            "gone\n",
-            "\"gone\" is neither lost nor below a dataset of the pool above it",
-        ),
-        (
-            "data+srv",
-            "below data/srv\n",
-            "\"below data/srv\" is neither lost nor below a dataset of the pool above it",
-        ),
+        ("data+srv", "gone\n", neither("gone")),
+        ("data+srv", "below data/srv\n", neither("below data/srv")),
         (
             "data+srvx+db",
             "below data/srv\n",
-            "\"below data/srv\" is neither lost nor below a dataset of the pool above it",
+            neither("below data/srv"),
         ),
         (
             "data+srv+db",
             "below other/srv\n",
-            "\"below other/srv\" is neither lost nor below a dataset of the pool above it",
+            neither("below other/srv"),
         ),
+        ("data+srv", "beside data\n", neither("beside data")),
         (
-            "data+srv+db",
-            "lost data/srv\n",
-            "\"lost data/srv\" is neither lost nor below a dataset of the pool above it",
+            "data+srv",
+            "beside other/home\n",
+            neither("beside other/home"),
         ),
+        ("data+srv", "unlike data/srv\n", neither("unlike data/srv")),
+        ("data+srv+db", "lost data/srv\n", neither("lost data/srv")),
     ] {
         let refused = Held::read("data", file, text).expect_err(file);
         assert_eq!(
             (refused.file.as_str(), refused.why.as_str()),
-            (file, why),
+            (file, why.as_str()),
             "{text:?}"
         );
         assert_eq!(
@@ -158,9 +148,11 @@ proptest! {
         above in 0..6_usize,
     ) {
         let dataset = format!("data/{}", parts.join("/"));
-        let held = match above % parts.len() {
-            0 => Held::Lost,
-            cut => Held::Below(format!("data/{}", parts[..cut].join("/"))),
+        let held = match (above % parts.len(), above % 3) {
+            (0, 0) => Held::Lost,
+            (0, 1) => Held::Unlike,
+            (0, _) => Held::Beside(format!("data/{}", parts.join("-"))),
+            (cut, _) => Held::Below(format!("data/{}", parts[..cut].join("/"))),
         };
         prop_assert!(held.written().len() <= LONGEST_FACT);
         prop_assert_eq!(
@@ -456,8 +448,194 @@ fn a_pool_that_lost_nothing_is_said_so_and_unread_facts_fail_the_unit() {
             Priority::Error,
             &DATASET_HOLDS_NOT_READ,
             "data+srv, in the facts of the datasets held (/run/atomos-pools/held), is no fact \
-             of the pool data's: \"gone\" is neither lost nor below a dataset of the pool above it"
+             of the pool data's: \"gone\" is neither lost, below a dataset of the pool above it, unlike, nor beside a dataset of the pool"
                 .to_owned()
+        )]
+    );
+}
+
+/// Verifies: REQ-ZFS-22. Technique: equivalence partitioning -- a pool as
+/// declared, one with a named dataset unlike, one with a dataset the image
+/// does not name planted plain below a named one. Oracle: specification
+/// (the coordinator's ruling R28-9 point 1, attack-r20-2): each dataset
+/// unlike said at its name, every dataset the image names held, nothing
+/// failed. The pool's unit says each unlike as `dataset-missing`, and
+/// passes over the others, which the act said.
+#[test]
+fn a_pool_not_as_declared_has_every_named_dataset_held_and_the_one_unlike_said() {
+    use atomos_zfs_model::encryption::Encryption;
+
+    use crate::datasets::proven::{Declared, Difference, Unlike};
+    let at = tempfile::tempdir().expect("a directory");
+    let names = named(&["data/home", "data/atomos-journal", "data/srv"]);
+    let declared = Declared {
+        pool: "data",
+        encryption: Encryption::Aes256Gcm,
+        named: &names,
+        containers: &[],
+    };
+    // As declared: nothing laid, nothing said.
+    let mut told = Told::default();
+    super::unproven(at.path(), (&declared, &[]), &mut told);
+    assert!(told.lines().is_empty() && !told.failed());
+    assert_eq!(
+        held(at.path(), "data").map_err(|wrong| said_whole(&wrong)),
+        Ok(Vec::new())
+    );
+    // data/home planted plain: it unlike, the others beside it.
+    let home = Difference {
+        dataset: "data/home".to_owned(),
+        unlike: Unlike::Plain,
+    };
+    let mut told = Told::default();
+    super::unproven(
+        at.path(),
+        (&declared, std::slice::from_ref(&home)),
+        &mut told,
+    );
+    assert!(!told.failed());
+    assert_eq!(
+        told.lines(),
+        [(Priority::Error, &DATASET_MISSING, home.said(&declared))]
+    );
+    assert_eq!(
+        held(at.path(), "data").map_err(|wrong| said_whole(&wrong)),
+        Ok(vec![
+            (
+                "data/atomos-journal".to_owned(),
+                Held::Beside("data/home".to_owned())
+            ),
+            ("data/home".to_owned(), Held::Unlike),
+            ("data/srv".to_owned(), Held::Beside("data/home".to_owned())),
+        ])
+    );
+    let mut told = Told::default();
+    said(at.path(), "data", &mut told);
+    assert_eq!(
+        (told.lines(), told.failed()),
+        (
+            &[(
+                Priority::Error,
+                &DATASET_MISSING,
+                crate::datasets::unlike("data", "data/home")
+            )][..],
+            false
+        )
+    );
+    // What a later act reads of it: the one found unlike.
+    assert_eq!(
+        super::unlike_held(at.path(), "data").map_err(|wrong| said_whole(&wrong)),
+        Ok(Some("data/home".to_owned()))
+    );
+    // A key's act that honours it holds its own beside it, saying nothing.
+    let later = tempfile::tempdir().expect("a directory");
+    assert_eq!(
+        super::unlike_held(later.path(), "data").map_err(|wrong| said_whole(&wrong)),
+        Ok(None)
+    );
+    let mut told = Told::default();
+    super::beside(later.path(), (&names[2..], &[], "data/home"), &mut told);
+    assert!(told.lines().is_empty() && !told.failed());
+    assert_eq!(
+        held(later.path(), "data").map_err(|wrong| said_whole(&wrong)),
+        Ok(vec![(
+            "data/srv".to_owned(),
+            Held::Beside("data/home".to_owned())
+        )])
+    );
+    assert!(super::unlike_held(&later.path().join("gone"), "data").is_err());
+    // A fact that cannot be written fails the act: its mount would start.
+    let file = at.path().join("data+srv");
+    let mut told = Told::default();
+    super::unproven(&file, (&declared, std::slice::from_ref(&home)), &mut told);
+    assert!(told.failed());
+}
+
+/// Verifies: REQ-ZFS-22. Technique: equivalence partitioning of the facts
+/// a later act of the pool reads -- only lost ones and one below them; the
+/// one found unlike first in order. Oracle: specification (attack-r20-2):
+/// a lost dataset is no difference to honour, the one unlike is named.
+#[test]
+fn a_later_act_honours_the_dataset_held_unlike_and_no_lost_one() {
+    use atomos_zfs_model::encryption::Encryption;
+
+    use crate::datasets::proven::{Declared, Difference, Unlike};
+    let lost = tempfile::tempdir().expect("a directory");
+    let names = named(&["data/srv", "data/srv/db"]);
+    let given = [Given::Lost, Given::Below("data/srv".to_owned())];
+    laid(lost.path(), (&names, &given), &mut Told::default());
+    assert_eq!(
+        super::unlike_held(lost.path(), "data").map_err(|wrong| said_whole(&wrong)),
+        Ok(None)
+    );
+    let unlike = tempfile::tempdir().expect("a directory");
+    let names = named(&["data/home", "data/srv"]);
+    let declared = Declared {
+        pool: "data",
+        encryption: Encryption::Aes256Gcm,
+        named: &names,
+        containers: &[],
+    };
+    let home = Difference {
+        dataset: "data/home".to_owned(),
+        unlike: Unlike::Plain,
+    };
+    super::unproven(
+        unlike.path(),
+        (&declared, std::slice::from_ref(&home)),
+        &mut Told::default(),
+    );
+    assert_eq!(
+        super::unlike_held(unlike.path(), "data").map_err(|wrong| said_whole(&wrong)),
+        Ok(Some("data/home".to_owned()))
+    );
+}
+
+/// Verifies: REQ-ZFS-22. Technique: example, a dataset the image does not
+/// name planted plain below a named one. Oracle: specification (the
+/// coordinator's ruling R28-9 point 1): it is held unlike at its own name,
+/// which the pool's unit says, and every named dataset beside it.
+#[test]
+fn a_dataset_planted_below_a_named_one_is_held_and_said_at_its_own_name() {
+    use atomos_zfs_model::encryption::Encryption;
+
+    use crate::datasets::proven::{Declared, Difference, Unlike};
+    let names = named(&["data/home", "data/atomos-journal", "data/srv"]);
+    let declared = Declared {
+        pool: "data",
+        encryption: Encryption::Aes256Gcm,
+        named: &names,
+        containers: &[],
+    };
+    let below = Difference {
+        dataset: "data/home/planted".to_owned(),
+        unlike: Unlike::Plain,
+    };
+    let fresh = tempfile::tempdir().expect("a directory");
+    let mut told = Told::default();
+    super::unproven(
+        fresh.path(),
+        (&declared, std::slice::from_ref(&below)),
+        &mut told,
+    );
+    let beside_it = Held::Beside("data/home/planted".to_owned());
+    assert_eq!(
+        held(fresh.path(), "data").map_err(|wrong| said_whole(&wrong)),
+        Ok(vec![
+            ("data/atomos-journal".to_owned(), beside_it.clone()),
+            ("data/home".to_owned(), beside_it.clone()),
+            ("data/home/planted".to_owned(), Held::Unlike),
+            ("data/srv".to_owned(), beside_it),
+        ])
+    );
+    let mut told = Told::default();
+    said(fresh.path(), "data", &mut told);
+    assert_eq!(
+        told.lines(),
+        [(
+            Priority::Error,
+            &DATASET_MISSING,
+            crate::datasets::unlike("data", "data/home/planted")
         )]
     );
 }

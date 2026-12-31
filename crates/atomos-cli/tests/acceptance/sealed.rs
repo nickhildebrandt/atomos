@@ -182,14 +182,21 @@ impl Sealed {
 /// measures db, holds another value.
 pub(crate) fn the_firmware(at: &Path, another: bool) -> qemu::Firmware {
     let keys = at.join("first/keys");
-    let firmware = enrolled_firmware(&keys, at);
-    if !another {
-        return firmware;
+    if another {
+        another_db(at, &keys)
+    } else {
+        enrolled_firmware(&keys, at)
     }
+}
+
+/// The firmware a machine of `at` built with the keys in `keys` starts in,
+/// a db certificate of another key beside the project's in db, as
+/// [`the_firmware`] makes it where `another` says so: another PCR 7.
+pub(crate) fn another_db(at: &Path, keys: &Path) -> qemu::Firmware {
     let other = at.join("other-keys");
     signing_keys(&other);
-    let (own, beside) = (db_certificate(&keys), db_certificate(&other));
-    firmware.changed(at, "another-db.vars.fd", |store| {
+    let (own, beside) = (db_certificate(keys), db_certificate(&other));
+    enrolled_firmware(keys, at).changed(at, "another-db.vars.fd", |store| {
         store
             .enrol(&own, &[&beside])
             .expect("the store has room for a second certificate in db");
