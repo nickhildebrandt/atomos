@@ -76,13 +76,15 @@ use core::net::IpAddr;
 use std::fmt::Write as _;
 
 use atomos_config::layers::AGENT_OOM_SCORE_ADJUST;
+use atomos_config::layers::Layer;
 use atomos_config::project::{
-    CLUSTER_DATA, CLUSTER_RESOLVER, K3S_KUBECONFIG, K3S_PROGRAM, K3S_SETTINGS,
+    CLUSTER_DATA, CLUSTER_DATASET, CLUSTER_RESOLVER, K3S_KUBECONFIG, K3S_PROGRAM, K3S_SETTINGS,
     K3S_SETTINGS_DROP_INS, K3S_SHA256, K3S_SIZE, K3S_VERSION, POD_PREFIX, POD_RANGE, PODS_RESOLVER,
     PODS_ROOT, SERVICE_RANGE,
 };
 use atomos_config::requirements::K3S;
 use atomos_config::schema::networks::Served;
+use atomos_config::schema::storage::{EARLY_KEY_UNIT, dataset, import_unit, key_unit};
 use atomos_config::schema::telemetry::PROGRAM;
 use atomos_config::schema::vault::{GIVE, cluster_entry};
 use atomos_config::schema::{Config, at};
@@ -96,13 +98,14 @@ use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Legacy, Module, ModuleId};
 use atomos_modulekit::step::Step;
-use atomos_node::cluster::{CREDENTIAL, DROP_INS, RUNTIME, TOKEN};
+use atomos_node::cluster::{CREDENTIAL, DROP_INS, ETCD_MEMBER, RUNTIME, TOKEN};
+use atomos_pools_model::datasets::things::founding;
 use atomos_program_manifest::{
-    Directories, Exception, Kind, Limits, Network, Patience, ProgramManifest, Recovery, Restart,
-    Root, User,
+    Capability, Device, Directories, Enforcement, Exception, Kind, Limits, Network, Patience,
+    ProgramManifest, Recovery, Restart, Root, User,
 };
 
-use crate::systemd::{self, Stage};
+use crate::systemd::{self, Framing, Listening, Stage};
 use crate::systemfile::{self, SystemFile};
 use crate::unbound::{self, Pods};
 
@@ -215,6 +218,15 @@ const ADDRESS: &str = "address";
 const FOUNDER: &str = "founder";
 const OTHERS: &str = "others";
 const OBJECTS: &str = "objects";
+
+/// The input that names the pool k3s's dataset is on: the machine's state
+/// pool, which every member has (`atomos_config::project`'s coherence).
+const POOL: &str = "pool";
+
+/// The pools' act that answers k3s's unit what its pool's record holds of
+/// etcd's data ([`founding`]): its socket and its service, started for a
+/// connection, which it answers alone and ends.
+pub const FOUNDING_UNIT: &str = "atomos-cluster-founding";
 /// The address the pods ask about names, where the member runs a resolver
 /// of its own: absent where it runs none.
 const PODS_ASK: &str = "pods_ask";
@@ -246,6 +258,20 @@ impl Legacy for K3s {
         let Some(cluster) = &config.cluster else {
             return Ok(Vec::new());
         };
+        // etcd's data on the pool that holds the member's state, whose
+        // record says whether they were made: a member without one the
+        // project's coherence refuses (`atomos_config::project`'s cluster),
+        // so no step is planned without it -- never a record's act named
+        // for no pool, which would answer "not known" at every start.
+        let Some(pool) = config.state_holder() else {
+            return Err(Error::Unsupported {
+                module: ID,
+                problem: "a member of a cluster without a pool that holds its state, which the \
+                          project's coherence refuses: etcd's data and the record of their \
+                          making are on that pool"
+                    .to_owned(),
+            });
+        };
         let name = config.name.value.host_name();
         let others: Vec<&str> = cluster
             .others(name)
@@ -265,9 +291,10 @@ impl Legacy for K3s {
         .with(SITE, cluster.name.as_str())
         .with(NETWORK, cluster.network.as_str())
         .with(ADDRESS, cluster.address.as_str())
-        .with(FOUNDER, (cluster.founder() == name).to_string())
+        .with(FOUNDER, (cluster.founder() == Some(name)).to_string())
         .with(OTHERS, others.join(" "))
         .with(OBJECTS, cluster.objects.as_str())
+        .with(POOL, pool.name.value.as_str())
         .downloading(BINARY);
         if let Some(address) = config.pods_resolver() {
             // Where the network's own resolver file binds the address: its
@@ -296,7 +323,7 @@ impl Legacy for K3s {
             step = step.writes(Place::path(path));
         }
         step = step.writes(Place::path(table()));
-        for service in [authorities(), server(true, &[])] {
+        for service in [authorities(), server(true, &[]), founding_record("data")] {
             for place in systemd::written_by(&service) {
                 step = step.writes(place);
             }
@@ -380,6 +407,7 @@ impl Legacy for K3s {
             )
             .map_err(|error| Error::tree(ID, "its part of the keyring's table", error))?;
         systemd::install(build.image, ID, &authorities())?;
+        systemd::install(build.image, ID, &founding_record(input(POOL)?))?;
         systemd::install(build.image, ID, &server(founder, &others))
     }
 }
@@ -491,6 +519,90 @@ fn authorities() -> systemd::Service {
     service
 }
 
+/// How long a start of [`founding_record`] may take: a connection taken,
+/// a record read and, once, written.
+const FOUNDING_LIMIT: &str = "1min";
+
+/// The pools' act that answers k3s's unit what the record of the pool
+/// `pool` holds of etcd's data, k3s's dataset's thing
+/// (`atomos_pools_model::datasets::things::founding`; the owner's
+/// D-20261225-0413-3): `atomos-pools founding <pool> <dataset>`, started by
+/// systemd for a connection at [`founding::SOCKET`] -- a socket of root's
+/// alone, which k3s's unit, root's, reaches -- handed the listening socket
+/// (`Accept=no`), from which it takes every connection waiting by
+/// atomos-serving's one accept, answers each on it and ends; the next
+/// connection starts it again. Asked `found` where k3s holds no etcd
+/// data, it answers whether they were ever made, which alone lets the founder
+/// found; told `founded` once k3s is up, it records them made where etcd's
+/// member directory is there -- judged by that fact, never by the word, so
+/// that it tells no asker from another and reads no process. The one
+/// program that reads and writes the record, so that no fact of it is laid
+/// anywhere else: atomos-node, k3s's, links no ZFS. As the pool's other
+/// acts that write the record, root's ([`Root::Storage`]) in the machine's
+/// user namespace, where alone ZFS answers, with the right to administer
+/// and `/dev/zfs` alone of the devices, and no socket of its own to open:
+/// the listening socket is handed in. After the import and the early key's
+/// unit, which give the pool its datasets and write the record before it,
+/// one at a time. It runs under its own `AppArmor` profile, enforced
+/// (`atomos_config::project::FOUNDING_UNIT` among the claims' `ENFORCED`;
+/// D-20261230-0038-3): loaded before its first start by the one loader of
+/// every enforced profile (D-20261230-1133), so that it never runs
+/// unconfined.
+fn founding_record(pool: &str) -> systemd::Service {
+    let k3s = dataset(pool, CLUSTER_DATASET);
+    let mut program = ProgramManifest::new(
+        FOUNDING_UNIT,
+        "Answer k3s what this member's pool records of etcd's data",
+    )
+    .program(
+        &atomos_programs::POOLS,
+        &[FOUNDING_ACT, pool, &k3s, &founding_member()],
+    );
+    // etcd's member directory, whose presence alone records the founding:
+    // read below k3s's data, which its dataset holds.
+    program.readable = vec![CLUSTER_DATA.to_owned()];
+    program.kind = Kind::Oneshot;
+    program.restart = Restart::Never;
+    program.user = User::Root(Root::Storage);
+    program.capabilities = vec![Capability::Administer];
+    program.devices = vec![Device::Zfs];
+    program.network = Network::None;
+    program.limits.time = Some(FOUNDING_LIMIT.to_owned());
+    program.apparmor = Enforcement::Enforced;
+    let mut service = systemd::Service::declared(program).in_layer(Layer::Storage);
+    service.listening = Some(Listening {
+        path: founding::SOCKET.to_owned(),
+        mode: 0o600,
+        owner: None,
+        framing: Framing::Stream,
+    });
+    // Started however often callers come: a start answers every caller
+    // waiting, and systemd's limit of starts would otherwise close the
+    // founding for good after a burst of them, its socket failed with it.
+    service.starts = systemd::Starts::Unlimited;
+    // After every other writer of the pool's record at a start -- its
+    // import, its key units and the device vault's act -- so that one
+    // writes it at a time.
+    service.after = vec![
+        import_unit(pool),
+        EARLY_KEY_UNIT.to_owned(),
+        key_unit(pool),
+        atomos_config::schema::vault::RECORD_UNIT.to_owned(),
+    ];
+    service
+}
+
+/// etcd's member directory on a member, as the founding's act is told it:
+/// what atomos-node finds there once k3s founded or joined
+/// ([`atomos_node::cluster::ETCD_MEMBER`] below [`CLUSTER_DATA`]).
+fn founding_member() -> String {
+    format!("{CLUSTER_DATA}/{ETCD_MEMBER}")
+}
+
+/// The act of `atomos-pools` that answers k3s's unit
+/// (`atomos_pools_model::acts::Act::Founding`).
+const FOUNDING_ACT: &str = "founding";
+
 /// k3s's unit: a server of the cluster, asking at every start how it joins
 /// -- as the `founder`, or not, the other members at `others`. It requires
 /// the authorities and starts after them: with its token, or not at all --
@@ -525,6 +637,9 @@ fn server(founder: bool, others: &[&str]) -> systemd::Service {
         user: User::Root(Root::ContainerHost),
         start_before: vec![joining],
         start_after: vec![
+            // etcd up: its data recorded made in the pool's record, so that
+            // a loss of them is never taken for a cluster never founded.
+            vec![PROGRAM.to_owned(), "cluster-founded".to_owned()],
             vec![
                 PROGRAM.to_owned(),
                 "cluster-pods".to_owned(),
@@ -562,9 +677,13 @@ fn server(founder: bool, others: &[&str]) -> systemd::Service {
         "a server of the site's cluster, which its members and workloads reach at any time",
     );
     service.mounts = vec![CLUSTER_DATA.to_owned()];
-    service.requires = vec![authorities.clone()];
+    // The record's act asked before k3s starts and told once it is up:
+    // its socket listening, or k3s's own program says it was not reached.
+    let founding = format!("{FOUNDING_UNIT}.socket");
+    service.requires = vec![authorities.clone(), founding.clone()];
     service.after = vec![
         authorities,
+        founding,
         "network-online.target".to_owned(),
         "nftables.service".to_owned(),
     ];
@@ -962,8 +1081,8 @@ mod tests {
     use core::net::IpAddr;
 
     use super::{
-        AUTHORITIES_UNIT, BINARY, Exception, RECOVERY, Restart, SETTINGS, SHA256, SIZE, VERSION,
-        authorities, pods_ask, pods_resolver, server, settings,
+        AUTHORITIES_UNIT, BINARY, Exception, FOUNDING_UNIT, RECOVERY, Restart, SETTINGS, SHA256,
+        SIZE, VERSION, authorities, pods_ask, pods_resolver, server, settings,
     };
 
     /// Requirement: decision 0148 as amended 2026-12-27 (D-20261226-1701,
@@ -992,14 +1111,19 @@ mod tests {
         ));
         assert!(laid.activation.is_on_demand(), "{:?}", laid.activation);
         let unit = format!("{AUTHORITIES_UNIT}.service");
+        let founding = format!("{FOUNDING_UNIT}.socket");
         for (founder, others) in [(true, &["10.9.1.12"][..]), (false, &[])] {
             let k3s = server(founder, others);
-            assert_eq!(k3s.requires, ["basic.target", unit.as_str()]);
+            assert_eq!(
+                k3s.requires,
+                ["basic.target", unit.as_str(), founding.as_str()]
+            );
             assert_eq!(
                 k3s.after,
                 [
                     "basic.target",
                     unit.as_str(),
+                    founding.as_str(),
                     "network-online.target",
                     "nftables.service"
                 ]

@@ -346,7 +346,9 @@ which a module runs through the image's preset (`presets::enable`) as their
 | `atomos-backup-pull-files.service` | the machine's | backup | by its timer |  |
 | `atomos-backup-snapshot-data.service` | the machine's | backup | by its timer |  |
 | `atomos-backup-thin.service` | the machine's | backup | by its timer |  |
+| `atomos-backup-undecided-files.service` | the machine's | backup | when another unit or a program asks for it |  |
 | `atomos-clipboard-history.service` | the machine's | desktop | when another unit or a program asks for it |  |
+| `atomos-cluster-founding@.service` | the machine's | k3s | by its socket, an instance for each connection |  |
 | `atomos-connection-table.service` | the machine's | firewall | at every boot, `sysinit.target` | the connection table is sized for this machine's memory before the kernel's settings and the ruleset load |
 | `atomos-consoles-halted.service` | the machine's | desktop | when another unit or a program asks for it |  |
 | `atomos-consoles.service` | the machine's | desktop | when another unit or a program asks for it |  |

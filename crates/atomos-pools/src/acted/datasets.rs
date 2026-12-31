@@ -31,6 +31,8 @@ pub(super) struct Pooled<'a> {
     made: Beside<'a>,
     /// The datasets that hold people's files.
     people: Vec<&'a str>,
+    /// The datasets made apart ([`Made::Apart`]): a backup hub's tree.
+    apart: &'a [String],
 }
 
 /// The one dataset made with a property of its own, and the property:
@@ -48,6 +50,7 @@ impl<'a> Pooled<'a> {
             key: None,
             made: None,
             people: Vec::new(),
+            apart: &[],
         }
     }
 }
@@ -70,12 +73,15 @@ impl Store for Pooled<'_> {
 
     fn make(&mut self, name: &str) -> Result<(), Self::Error> {
         // What it holds decides how its names are kept; the headroom is
-        // made with its reservation besides.
+        // made with its reservation besides, and a backup hub's tree apart.
         let mut made = made_with(self.people.contains(&name));
         if let Some((one, beside)) = self.made
             && one == name
         {
             made.push(beside);
+        }
+        if self.apart.iter().any(|one| one == name) {
+            made.push(Made::Apart);
         }
         self.zfs.make(name, self.key, &made)
     }
@@ -85,12 +91,13 @@ impl Store for Pooled<'_> {
 /// says ([`atomos_pools_model::datasets::given`]), each made with `key`
 /// where one is given, with its names in form D where it holds people's
 /// files ([`made_with`]) -- and the one `made` names with its property
-/// besides --, and each held laid in [`held::DIRECTORY`]: what became of
-/// each, in `named`'s order.
+/// besides, and each of `apart` apart ([`Made::Apart`]) --, each of
+/// `things` planned with its dataset, and each held laid in
+/// [`held::DIRECTORY`]: what became of each, in `named`'s order.
 pub(super) fn given(
     zfs: &Zfs,
     (pool, key, made): (&str, Option<(Encryption, &[u8])>, Beside<'_>),
-    named: &[Named],
+    (named, apart, things): (&[Named], &[String], &[String]),
     told: &mut Told,
 ) -> Vec<Given> {
     let mut pooled = Pooled {
@@ -103,9 +110,10 @@ pub(super) fn given(
             .filter(|one| one.people_s)
             .map(|one| one.name.as_str())
             .collect(),
+        apart,
     };
     let asked: Vec<String> = named.iter().map(|one| one.name.clone()).collect();
-    let given = atomos_pools_model::datasets::given(&mut pooled, pool, &asked, told);
+    let given = atomos_pools_model::datasets::given(&mut pooled, pool, (&asked, things), told);
     held::laid(Path::new(held::DIRECTORY), (&asked, &given), told);
     given
 }

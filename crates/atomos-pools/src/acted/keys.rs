@@ -46,10 +46,10 @@ const AVAILABLE: &str = "available";
 /// The key loaded into each of `datasets` of the pool `pool` that is
 /// there, each given to the pool as its record says -- one made, with the
 /// key, of the encryption `encryption`, its names in form D where it holds
-/// people's files --, said in `told`; where the key is one a restore puts
-/// back (`restored`), only once no restore of the pool is due
-/// ([`no_restore_due`]), read first, so that nothing of the key is done
-/// where it is.
+/// people's files, and each of `things` made in it planned with it --, said
+/// in `told`; where the key is one a restore puts back (`restored`), only
+/// once no restore of the pool is due ([`no_restore_due`]), read first, so
+/// that nothing of the key is done where it is.
 ///
 /// # Errors
 ///
@@ -57,13 +57,13 @@ const AVAILABLE: &str = "available";
 pub(super) fn loaded(
     zfs: &impl Keyed,
     (pool, encryption, restored): (&str, Encryption, bool),
-    datasets: &[Named],
+    (datasets, things): (&[Named], &[String]),
     told: &mut Told,
 ) -> Result<(), String> {
     if restored {
         zfs.no_restore_due(pool, datasets)?;
     }
-    zfs.given_and_loaded((pool, encryption), datasets, told)
+    zfs.given_and_loaded((pool, encryption), (datasets, things), told)
 }
 
 /// What the key acts on, ZFS through its libraries: the two steps of
@@ -77,8 +77,9 @@ pub(super) trait Keyed {
     /// The restore due, or what could not be read, said.
     fn no_restore_due(&self, pool: &str, datasets: &[Named]) -> Result<(), String>;
 
-    /// Each of `datasets` of the pool given as its record says, and the
-    /// key loaded into each that is there ([`given_and_loaded`]).
+    /// Each of `datasets` of the pool given as its record says, each of
+    /// `things` planned with its dataset, and the key loaded into each
+    /// that is there ([`given_and_loaded`]).
     ///
     /// # Errors
     ///
@@ -86,7 +87,7 @@ pub(super) trait Keyed {
     fn given_and_loaded(
         &self,
         keyed: (&str, Encryption),
-        datasets: &[Named],
+        made: (&[Named], &[String]),
         told: &mut Told,
     ) -> Result<(), String>;
 }
@@ -99,10 +100,10 @@ impl Keyed for Zfs {
     fn given_and_loaded(
         &self,
         keyed: (&str, Encryption),
-        datasets: &[Named],
+        made: (&[Named], &[String]),
         told: &mut Told,
     ) -> Result<(), String> {
-        given_and_loaded(self, keyed, datasets, told)
+        given_and_loaded(self, keyed, made, told)
     }
 }
 
@@ -111,13 +112,18 @@ impl Keyed for Zfs {
 fn given_and_loaded(
     zfs: &Zfs,
     (pool, encryption): (&str, Encryption),
-    datasets: &[Named],
+    (datasets, things): (&[Named], &[String]),
     told: &mut Told,
 ) -> Result<(), String> {
     let directory = credential::directory();
     let key = credential::bytes(directory.as_deref(), KEY).map_err(|why| said(&why))?;
     let key = key.expose_secret();
-    let given = super::datasets::given(zfs, (pool, Some((encryption, key)), None), datasets, told);
+    let given = super::datasets::given(
+        zfs,
+        (pool, Some((encryption, key)), None),
+        (datasets, &[], things),
+        told,
+    );
     for (one, given) in datasets.iter().zip(given) {
         if given != Given::There {
             continue;
@@ -197,6 +203,11 @@ mod tests {
         }
     }
 
+    /// A thing planned with it, which the key hands on untouched.
+    fn etcd() -> String {
+        "data/h#etcd".to_owned()
+    }
+
     /// A stand-in for ZFS that writes down each step [`loaded`] asks of it,
     /// its restore due where `due`.
     struct Steps {
@@ -218,12 +229,15 @@ mod tests {
         fn given_and_loaded(
             &self,
             keyed: (&str, Encryption),
-            datasets: &[Named],
+            made: (&[Named], &[String]),
             _: &mut Told,
         ) -> Result<(), String> {
             assert_eq!(
-                (keyed, datasets),
-                (("data", Encryption::Aes256Gcm), &[home()][..])
+                (keyed, made),
+                (
+                    ("data", Encryption::Aes256Gcm),
+                    (&[home()][..], &[etcd()][..])
+                )
             );
             self.taken.borrow_mut().push("given");
             Ok(())
@@ -251,7 +265,7 @@ mod tests {
             let ended = loaded(
                 &zfs,
                 ("data", Encryption::Aes256Gcm, restored),
-                &[home()],
+                (&[home()], &[etcd()]),
                 &mut Told::default(),
             );
             assert_eq!(ended, ends, "{restored} {due}");

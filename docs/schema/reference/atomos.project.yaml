@@ -197,8 +197,17 @@ sites:
       # voter of its etcd: one, or three to seven -- four or six are said
       # to add no fault tolerance -- each a single machine of the site with
       # a pool and a vault opened at boot, a router as any other. The first
-      # named founds the cluster. Required.
+      # named founds the cluster, until a member reports it founded.
+      # Required.
       machines: [node]
+      # That a member reported the cluster founded, written from its report
+      # and never taken back: from then on no version names a founder, and a
+      # member that lost etcd's data joins one that answers and founds
+      # nothing. `true` alone; `false` is refused, as no member reports
+      # that. Default: not known to the build, which says so, and the first
+      # member named founds the cluster where no other answers and its
+      # pool's record says it never did.
+      founded: true
       # The network the members know each other by -- Kubernetes's
       # advertise address. A choice where they share several networks at
       # fixed addresses, as node does, refused unwritten there with nothing

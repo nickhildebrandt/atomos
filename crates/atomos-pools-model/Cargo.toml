@@ -39,6 +39,9 @@ atomos-zfs-model = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# The founding act's test server, its connection taken by the one accept
+# (decision 0381).
+atomos-serving = { workspace = true }
 # The crashes of a power cut, injected at each step of the writers' one
 # replacement (CONTRIBUTING.md §5d rule 52), which the record's test asks.
 atomos-syscall-process = { features = ["fault-injection"], workspace = true }

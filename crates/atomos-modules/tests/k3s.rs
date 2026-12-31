@@ -224,12 +224,18 @@ fn the_authorities_are_given_to_a_unit_with_no_network_and_k3s_is_given_nothing(
         ("Delegate", "cpu cpuset memory pids"),
         ("KillMode", "process"),
         ("TimeoutStartSec", "infinity"),
-        // Its authorities required: started with its token, or not at all.
-        ("Requires", "basic.target atomos-k3s-authorities.service"),
+        // Its authorities required: started with its token, or not at all;
+        // and the act that answers what its pool records of etcd's data,
+        // asked before a founding (D-20261225-0413-3).
+        (
+            "Requires",
+            "basic.target atomos-k3s-authorities.service atomos-cluster-founding.socket",
+        ),
         ("Wants", "network-online.target"),
         (
             "After",
-            "basic.target atomos-k3s-authorities.service network-online.target nftables.service",
+            "basic.target atomos-k3s-authorities.service atomos-cluster-founding.socket \
+             network-online.target nftables.service",
         ),
         // Started again after a crash or a start no member answered yet.
         ("Restart", "on-failure"),
@@ -272,6 +278,91 @@ fn the_authorities_are_given_to_a_unit_with_no_network_and_k3s_is_given_nothing(
         "PrivateDevices",
     ] {
         assert!(!k3s.contains_key(lifted), "{lifted}:\n{server}");
+    }
+}
+
+/// Requirement: the owner's D-20261225-0413-3 -- etcd's data are recorded
+/// made on the pool that holds the member's state, and nothing is founded
+/// on a record nobody can read. Technique: a member's configuration with
+/// its pools taken away, which the project's coherence refuses, handed to
+/// the module's planner. Oracle: the coherence rule of a member's pool
+/// (`atomos_config::project`'s cluster: "a member without a pool that holds
+/// its state") -- the module plans no step for what the project never
+/// produces, rather than a record's act named for no pool.
+/// Verifies: D-20261225-0413-3
+#[test]
+fn a_member_without_a_pool_that_holds_its_state_is_planned_no_step() {
+    use atomos_modulekit::module::Legacy as _;
+    let mut config = common::cluster().remove(0);
+    // With its pool, the step names it.
+    let steps = atomos_modules::k3s::K3s
+        .steps(&config, &atomos_modulekit::material::Generated::default())
+        .expect("a member with its pool");
+    let pool = config
+        .state_holder()
+        .expect("the member's pool")
+        .name
+        .value
+        .clone();
+    assert_eq!(steps[0].inputs.get("pool"), Some(&pool));
+    config.pools.clear();
+    let refused = atomos_modules::k3s::K3s
+        .steps(&config, &atomos_modulekit::material::Generated::default())
+        .expect_err("no step without the pool");
+    assert!(
+        matches!(
+            &refused,
+            atomos_modulekit::module::Error::Unsupported { problem, .. }
+                if problem.contains("without a pool that holds its state")
+        ),
+        "{refused:?}"
+    );
+}
+
+/// Requirement: acts-r8's corollary 3 to the owner's D-20261225-0413-3 --
+/// no founder after the first founding: the founding record lives on a
+/// member's pool, so a founder whose disk was replaced finds it planned
+/// again; once any member reported the cluster founded, the next version
+/// names no founder and every member only joins. Technique: state
+/// transition never founded -> founded, the version built before and after,
+/// each member's words read by `atomos-node` and its decision asked for a
+/// member with a new disk -- its record holds etcd's data planned, which
+/// answers `never` -- whom nobody answers. Oracle: corollary 3, and the
+/// coordinator's decision 2 of 2026-12-30 on madeonce.
+/// Verifies: D-20261225-0413-3
+#[test]
+fn a_version_built_after_the_founding_lets_no_member_with_a_new_disk_found() {
+    use atomos_node::cluster::{Error, Joining, joining};
+    use atomos_pools_model::datasets::things::founding::Answer;
+    let new_disk = atomos_testkit::shallow::directory("k3s").expect("no etcd data");
+    let founds = |config| {
+        let built = common::built_assembled(config);
+        let words = join_words(&built.image);
+        let read = told(&words[2..]).expect("the program reads its words");
+        joining(
+            new_disk.path(),
+            (read.founder, &read.others),
+            |_| false,
+            || Ok(Answer::Never),
+        )
+    };
+    // Built before: the first member founds where its record says never.
+    let before = common::cluster();
+    let decided: Vec<_> = before.into_iter().map(founds).collect();
+    assert!(matches!(decided[0], Ok(Joining::Founds)), "{decided:?}");
+    assert!(
+        decided[1..]
+            .iter()
+            .all(|one| matches!(one, Err(Error::NobodyAnswers))),
+        "{decided:?}"
+    );
+    // Built after a member reported the founding: none founds.
+    let after = common::cluster_of(&common::CLUSTERED.replace(
+        "      machines: [node1, node2, node3]\n",
+        "      machines: [node1, node2, node3]\n      founded: true\n",
+    ));
+    for decided in after.into_iter().map(founds) {
+        assert!(matches!(decided, Err(Error::NobodyAnswers)), "{decided:?}");
     }
 }
 
@@ -371,6 +462,9 @@ fn a_members_pods_are_held_to_its_own_subnet_which_k3s_lays_at_its_start() {
     assert_eq!(
         posts,
         [
+            // etcd up: its data recorded made in the pool's record first
+            // (D-20261225-0413-3).
+            format!("{PROGRAM} cluster-founded"),
             format!(
                 "{PROGRAM} cluster-pods {} {WAIT_SECONDS}",
                 atomos_config::project::POD_RANGE
@@ -426,6 +520,199 @@ fn a_member_s_pods_range_leaves_by_their_tunnel_bridge_and_interfaces_alone() {
             "{chain}"
         );
     }
+}
+
+/// Verifies: D-20261225-0413-3. Technique: partition of a member's units
+/// (k3s's, the record's act's socket and service). Oracle: the brief of
+/// madeonce, item 1 -- the founding asked of the pool's record before k3s
+/// starts, by the pools' program alone, and told once etcd is up; k3s's
+/// unit requires the act's socket and starts after it; the act is handed
+/// the listening socket (`Accept=no`, systemd.socket(5)), root's alone.
+#[test]
+fn k3s_asks_its_pool_s_record_before_it_founds_and_tells_it_once_etcd_is_up() {
+    use atomos_pools_model::datasets::things::founding::SOCKET;
+
+    let built = common::built_assembled(common::cluster().swap_remove(0));
+    let socket = text(
+        &built.image,
+        "/etc/systemd/system/atomos-cluster-founding.socket",
+    );
+    assert!(
+        socket.contains(&format!("ListenStream={SOCKET}\n"))
+            && socket.contains("Accept=no\n")
+            && socket.contains("SocketMode=0600\n"),
+        "{socket}"
+    );
+    let instance = text(
+        &built.image,
+        "/etc/systemd/system/atomos-cluster-founding.service",
+    );
+    let start = values_of(&instance, "ExecStart");
+    assert_eq!(start.len(), 1, "{instance}");
+    let words: Vec<&str> = start[0].split(' ').collect();
+    assert_eq!(
+        words[1..],
+        [
+            "founding",
+            "data",
+            "data/atomos-k3s",
+            "/var/lib/rancher/k3s/server/db/etcd/member"
+        ],
+        "{instance}"
+    );
+    // The member directory the act judges `founded` by is the one
+    // atomos-node finds k3s's data in, and the act may read it.
+    assert_eq!(
+        std::path::Path::new(words[4]),
+        std::path::Path::new(atomos_node::cluster::DATA).join(atomos_node::cluster::ETCD_MEMBER)
+    );
+    assert!(
+        values_of(&instance, "ReadOnlyPaths").contains(&"/var/lib/rancher/k3s"),
+        "{instance}"
+    );
+    // What the program reads of them is the act the build meant.
+    assert_eq!(
+        atomos_pools_model::acts::Act::of(
+            &words[1..]
+                .iter()
+                .map(|word| (*word).to_owned())
+                .collect::<Vec<_>>()
+        ),
+        Some(atomos_pools_model::acts::Act::Founding {
+            pool: "data".to_owned(),
+            dataset: "data/atomos-k3s".to_owned(),
+            member: "/var/lib/rancher/k3s/server/db/etcd/member".to_owned()
+        })
+    );
+    // The connection is taken from the socket, never handed as a stream;
+    // and no limit of starts closes the founding after a burst of callers.
+    assert!(!instance.contains("StandardInput=socket"), "{instance}");
+    assert!(
+        instance.contains("\nStartLimitIntervalSec=0\n"),
+        "{instance}"
+    );
+    // After every other writer of the pool's record at a start, so that one
+    // writes it at a time.
+    let after: Vec<String> = values_of(&instance, "After")
+        .iter()
+        .flat_map(|units| units.split(' ').map(str::to_owned).collect::<Vec<_>>())
+        .collect();
+    for writer in [
+        "atomos-pool-import-data.service",
+        "atomos-pool-key-data.service",
+        atomos_config::schema::storage::EARLY_KEY_UNIT,
+        atomos_config::schema::vault::RECORD_UNIT,
+    ] {
+        assert!(
+            after.iter().any(|unit| unit == writer),
+            "{writer}: {instance}"
+        );
+    }
+    let k3s = text(&built.image, &service_unit(atomos_modules::k3s::UNIT));
+    for directive in ["Requires", "After"] {
+        assert!(
+            values_of(&k3s, directive).iter().any(|units| units
+                .split(' ')
+                .any(|unit| unit == "atomos-cluster-founding.socket")),
+            "{directive}: {k3s}"
+        );
+    }
+}
+
+/// Verifies: STD-SEC-38, STD-SEC-77, M4.9, D-20261230-0038-3 (a new unit
+/// brings its own profile) -- the founding's unit runs under its own
+/// `AppArmor` profile, enforced: the unit names the profile and starts
+/// after the one loader of every enforced
+/// profile, whose one parser run loads this one among them; the profile,
+/// compiled from its
+/// manifest, lets it read k3s's data, use `/dev/zfs` and hold
+/// `CAP_SYS_ADMIN` alone; the claims ask the profile enforced and its
+/// unit after the one loader, and hold no debt row for it. Technique:
+/// scenario over a member's rendered unit, its profile and its claims.
+/// Oracle: the claims' own list (`atomos_config::expectations::ENFORCED`)
+/// and `systemd.exec(5)` (`AppArmorProfile=` without `-`).
+#[test]
+fn the_founding_s_unit_runs_under_its_own_profile_enforced() {
+    use atomos_config::expectations::{
+        Check, ENFORCED, UNPROFILED, derive, enforced_on, profiles_loader_unit,
+    };
+    use atomos_config::project::FOUNDING_UNIT;
+    let built = common::built_assembled(common::cluster().swap_remove(0));
+    let profile = atomos_modules::k3s::FOUNDING_UNIT;
+    let unit = text(
+        &built.image,
+        &format!("/etc/systemd/system/{FOUNDING_UNIT}"),
+    );
+    let loader = profiles_loader_unit();
+    assert_eq!(FOUNDING_UNIT, format!("{profile}.service"));
+    for line in [
+        format!("AppArmorProfile={profile}"),
+        format!("Wants={loader}"),
+        format!("After={loader}"),
+    ] {
+        assert!(unit.lines().any(|said| said == line), "{line}: {unit}");
+    }
+    let loading = text(&built.image, &format!("/etc/systemd/system/{loader}"));
+    let parsed = loading
+        .lines()
+        .find_map(|line| {
+            line.strip_prefix("ExecStart=/usr/sbin/apparmor_parser --replace --skip-cache -- ")
+        })
+        .expect("the one loader runs the parser");
+    assert!(
+        parsed
+            .split(' ')
+            .any(|path| path == format!("/etc/apparmor.d/{profile}")),
+        "{loading}"
+    );
+    let rules = text(&built.image, &format!("/etc/apparmor.d/{profile}"));
+    for rule in [
+        format!("profile \"{profile}\" {{"),
+        "  /var/lib/rancher/k3s/** r,".to_owned(),
+        "  /dev/zfs rw,".to_owned(),
+        "  capability sys_admin,".to_owned(),
+    ] {
+        assert!(rules.lines().any(|said| said == rule), "{rule}: {rules}");
+    }
+    assert_eq!(
+        rules
+            .lines()
+            .filter(|said| said.trim_start().starts_with("capability"))
+            .count(),
+        1,
+        "{rules}"
+    );
+    assert!(ENFORCED.contains(&FOUNDING_UNIT));
+    assert!(
+        enforced_on(&built.config)
+            .iter()
+            .any(|unit| unit == FOUNDING_UNIT)
+    );
+    assert!(UNPROFILED.iter().all(|debt| debt.unit != FOUNDING_UNIT));
+    let claims = derive(&built.config);
+    let enforced = claims
+        .iter()
+        .find(|claim| claim.id == format!("hardening:apparmor/enforced/{profile}"))
+        .expect("its profile is claimed enforced");
+    assert_eq!(
+        enforced.check,
+        Check::ProfileEnforced {
+            profile: profile.to_owned()
+        }
+    );
+    let ordered = claims
+        .iter()
+        .find(|claim| claim.id == format!("hardening:apparmor/loaded_before/{FOUNDING_UNIT}"))
+        .expect("its unit is claimed after the one loader");
+    assert_eq!(
+        ordered.check,
+        Check::CommandOutputContains {
+            argv: ["systemctl", "show", "--property=After", FOUNDING_UNIT]
+                .map(str::to_owned)
+                .to_vec(),
+            needle: loader,
+        }
+    );
 }
 
 #[test]
@@ -651,6 +938,7 @@ fn founding() -> atomos_modulekit::step::Step {
     .with("founder", "true")
     .with("others", "10.9.1.12 10.9.1.13")
     .with("objects", "")
+    .with("pool", "data")
 }
 
 /// A sandbox that runs nothing and gives a step no download.
@@ -696,7 +984,7 @@ fn a_step_short_of_an_input_or_of_its_download_or_its_places_is_refused() {
 
     // Each input the planner writes, missing.
     for missing in [
-        "name", "site", "network", "address", "founder", "others", "objects",
+        "name", "site", "network", "address", "founder", "others", "objects", "pool",
     ] {
         let mut step = founding();
         step.inputs.remove(missing);

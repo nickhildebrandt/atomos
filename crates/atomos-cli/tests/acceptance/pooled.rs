@@ -132,7 +132,7 @@ fn pooled_booted(
     started: (Option<&machine::Moment>, &[machine::Credential]),
     beside: &[Disk],
 ) -> (Machine, u16, PathBuf, Said) {
-    let (machine, port) = started_in(at, workspace, own, shape, started, beside);
+    let (machine, port) = started_in(at, (workspace, "pooled"), own, shape, started, beside);
     let said = machine
         .until(&["TESTD summary"], Timeout::Boot.duration())
         .plain();
@@ -234,7 +234,7 @@ fn pooled_started(
     shape: Shape,
     clock: Option<&machine::Moment>,
 ) -> (Machine, u16) {
-    started_in(at, workspace, own, shape, (clock, &[]), &[])
+    started_in(at, (workspace, "pooled"), own, shape, (clock, &[]), &[])
 }
 
 /// [`pooled_started`], in the [`ORDINARY`] shape, its real-time clock
@@ -246,7 +246,19 @@ pub(crate) fn pooled_started_as(
     own: &str,
     started: (Option<&machine::Moment>, &[machine::Credential]),
 ) -> (Machine, u16) {
-    started_in(at, workspace, own, ORDINARY, started, &[])
+    started_in(at, (workspace, "pooled"), own, ORDINARY, started, &[])
+}
+
+/// The machine `machine` of the project built in `at` -- a pooled one, as
+/// [`pooled_started_as`] starts `pooled` -- started from its disk with what
+/// QEMU keeps of it in `workspace`, its passphrase `own`.
+pub(crate) fn machine_started_as(
+    at: &Path,
+    workspace: &Path,
+    machine: &str,
+    own: &str,
+) -> (Machine, u16) {
+    started_in(at, (workspace, machine), own, ORDINARY, (None, &[]), &[])
 }
 
 /// The pooled machine built in `at` started in `shape`, its real-time clock
@@ -254,13 +266,13 @@ pub(crate) fn pooled_started_as(
 /// its passphrase `own`, `beside` the disks beside its own.
 fn started_in(
     at: &Path,
-    workspace: &Path,
+    (workspace, machine): (&Path, &str),
     own: &str,
     shape: Shape,
     (clock, handed): (Option<&machine::Moment>, &[machine::Credential]),
     beside: &[Disk],
 ) -> (Machine, u16) {
-    let vault = machine_vault(at, "pooled");
+    let vault = machine_vault(at, machine);
     with_ssh_forwarded(|network| {
         Machine::start(
             &enrolled_firmware(&at.join("keys"), at),
@@ -418,7 +430,7 @@ fn handed_tests(at: &Path, package: &str, target: &[&str], name: &str) -> Handed
 
 /// The host ID `atomos-init` says the machine has, of its machine ID, as
 /// it said it in `said`.
-fn host_id(said: &str) -> String {
+pub(crate) fn host_id(said: &str) -> String {
     said.lines()
         .find_map(|line| {
             let after = &line[line.find("atomos-init: the host ID is ")?..];
@@ -487,9 +499,9 @@ pub(crate) fn imports_its_own_pool_after_its_power_is_cut(at: &Path) {
 
 /// Roadmap M19.52, the import's claim, case 3 (REQ-ZFS-10): the disk of the
 /// pooled machine built in `at`, its pool imported and never exported --
-/// its power cut while it ran -- started as another machine: its machine
-/// ID taken off its ESP, so that the start makes another and with it
-/// another host ID, while the pool's GUID kept there stays. The import
+/// its power cut while it ran -- started as another machine: another
+/// machine's ID written over its own on its ESP, and with it another host
+/// ID, while the pool's GUID kept there stays. The import
 /// refuses the pool at the journal's error level, naming it, its GUID and
 /// the host ID that imported it last; it never forces it, the claim of the
 /// pool's import fails, and each mount's dependency fails with the import.
@@ -525,11 +537,20 @@ pub(crate) fn refuses_a_pool_another_host_left_imported(at: &Path) {
         "the pool is not imported again before the power is cut"
     );
     drop(machine);
+    // Another machine's ID in its place: a machine whose own is lost never
+    // makes another (the owner's D-20261225-0413-3,
+    // `machine_id_lost::never_makes_anew_an_id_it_lost`).
+    let theirs_id = at.join("another-machine.id");
+    std::fs::write(&theirs_id, "4a1f0c2e9d7b4e3a8c6f5b2d1e0a9c8b\n").expect("another ID");
     on_the_esp(
         &started_from(at),
         &[(
-            "/usr/bin/mdel",
-            vec![format!("::/{}", atomos_init::esp::ID_FILE)],
+            "/usr/bin/mcopy",
+            vec![
+                "-o".to_owned(),
+                theirs_id.display().to_string(),
+                format!("::/{}", atomos_init::esp::ID_FILE),
+            ],
         )],
     );
     let another = at.join("another-host");
