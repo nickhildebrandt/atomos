@@ -796,8 +796,8 @@ impl Machine {
     /// `atomos-update floor check` leaves it.
     pub(crate) fn floor(&self, count: u64) {
         atomos_update::kept::left_minimum(
-            &self.path(atomos_image::floor::DIRECTORY.trim_start_matches('/')),
-            &Ok(atomos_image::floor::Floor { count }),
+            &self.path(atomos_version_floor::DIRECTORY.trim_start_matches('/')),
+            &Ok(atomos_version_floor::Floor { count }),
         )
         .expect("left");
     }
@@ -806,10 +806,10 @@ impl Machine {
     /// unit leaves it (decision 0094): what it read at the record's handle,
     /// as `left` says.
     pub(crate) fn proven(&self, left: Left) {
-        use atomos_image::floor::DIRECTORY;
-        use atomos_image::floor::proven::{ABSENT, FAILED, UNBOUND, UNWRITTEN, VALUE};
         use atomos_update::floor::{Lost, Proven};
         use atomos_update::kept::Unkept;
+        use atomos_version_floor::DIRECTORY;
+        use atomos_version_floor::proven::{ABSENT, FAILED, UNBOUND, UNWRITTEN, VALUE};
         let directory = self.path(DIRECTORY.trim_start_matches('/'));
         let read = match left {
             Left::Record(count) => {
@@ -909,7 +909,7 @@ impl Machine {
         // good (decision 0094).
         self.proven(Left::Absent);
         // The version that runs marked good: the TPM's minimum its day.
-        self.floor(atomos_image::floor::count(
+        self.floor(atomos_version_floor::count(
             atomos_update::floor::day_of(RUNNING)
                 .expect("a day")
                 .number(),
