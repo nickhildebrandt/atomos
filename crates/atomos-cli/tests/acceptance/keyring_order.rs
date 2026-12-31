@@ -30,7 +30,7 @@ use atomos_test_image::fitting::Laid;
 use atomos_testkit::qemu::{Machine, plain};
 use atomos_testkit::timeout::Timeout;
 
-use super::boot_phases::{chain_from, units_of};
+use super::boot_phases::{blocks, chain_from, units_of};
 use super::booted::tail;
 
 /// The keyring's unit, by its path: the verifier reads a name
@@ -170,21 +170,6 @@ fn said_parts(said: &str) -> Vec<(String, Vec<String>)> {
         }
     }
     parts
-}
-
-/// The stamps said, `systemctl show`'s blocks as it said them, a unit's
-/// `Id=` first in each: the blank line between two blocks, which journald
-/// keeps of no stream, put back before each `Id=`.
-fn blocks(stamps: &[String]) -> String {
-    let mut text = String::new();
-    for line in stamps {
-        if line.starts_with("Id=") && !text.is_empty() {
-            text.push('\n');
-        }
-        text.push_str(line);
-        text.push('\n');
-    }
-    text
 }
 
 /// The keyring's order as the machine said it: waits, within

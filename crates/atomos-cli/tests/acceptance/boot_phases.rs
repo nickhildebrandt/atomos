@@ -257,6 +257,22 @@ pub(crate) fn units_of(said: &str) -> BTreeMap<String, Unit> {
     units
 }
 
+/// `systemctl show`'s blocks as the lines of its stream in a journal said
+/// them, a unit's `Id=` first in each: the blank line between two blocks,
+/// which journald keeps of no stream, put back before each `Id=`, for
+/// [`units_of`].
+pub(crate) fn blocks<S: AsRef<str>>(lines: &[S]) -> String {
+    let mut text = String::new();
+    for line in lines.iter().map(AsRef::as_ref) {
+        if line.starts_with("Id=") && !text.is_empty() {
+            text.push('\n');
+        }
+        text.push_str(line);
+        text.push('\n');
+    }
+    text
+}
+
 /// The critical chain of `head` among `units`: from `head`, each step to
 /// the unit it is ordered after that became active the latest before it
 /// began to start -- a unit with no start stamp, before it became active
@@ -665,6 +681,36 @@ fn units_are_read_block_by_block_and_a_nought_is_no_stamp() {
             }
         )])
     );
+}
+
+/// Technique: partition. Oracle: specification.
+#[test]
+fn a_stream_s_lines_are_read_as_the_blocks_systemctl_said() {
+    // A journal keeps no blank line of a stream, so the blocks of
+    // `systemctl show` are cut again before each `Id=`; the first block gets
+    // no blank line before it. The inputs: example, the blocks of three units
+    // of [`SHOWN`] as their lines, with no blank line between. Decided by:
+    // [`SHOWN`]'s own blocks, read.
+    let lines: Vec<&str> = SHOWN
+        .lines()
+        .filter(|line| !line.is_empty())
+        .take_while(|line| *line != "Id=late.service")
+        .collect();
+    let text = blocks(&lines);
+    assert!(text.starts_with("Id=atomos-desktop.service\n"), "{text}");
+    let units = units_of(&text);
+    let shown = the_units();
+    assert_eq!(
+        units.keys().collect::<Vec<_>>(),
+        [
+            "atomos-desktop.service",
+            "multi-user.target",
+            "systemd-user-sessions.service"
+        ]
+    );
+    for (name, unit) in &units {
+        assert_eq!(Some(unit), shown.get(name), "{name}");
+    }
 }
 
 /// Technique: partition. Oracle: specification.
