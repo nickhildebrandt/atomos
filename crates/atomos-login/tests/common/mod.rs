@@ -13,7 +13,7 @@ use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::os::unix::net::{UnixListener, UnixStream};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::Duration;
@@ -302,6 +302,38 @@ impl Default for Made {
     }
 }
 
+/// The PAM stack `made` names, laid in `root`'s `pam.d` beside the
+/// holder's pipes, and that directory.
+fn pam_stack(root: &Path, made: &Made) -> PathBuf {
+    let pam = root.join("pam.d");
+    std::fs::create_dir(&pam).expect("the stacks");
+    for pipe in ["go", "held"] {
+        atomos_syscall::fs::mknodat(
+            atomos_syscall::fs::CWD,
+            root.join(pipe),
+            atomos_syscall::fs::FileType::Fifo,
+            atomos_syscall::fs::Mode::from_raw_mode(0o600),
+            0,
+        )
+        .expect("the holder's pipe");
+    }
+    std::fs::write(
+        pam.join("atomos-login"),
+        made.stack
+            .replace("CHECKER", CHECKER)
+            .replace("SLEEPER", SLEEPER)
+            .replace(
+                "HOLDER",
+                &HOLDER
+                    .replace("GO", &root.join("go").to_string_lossy())
+                    .replace("HELD", &root.join("held").to_string_lossy()),
+            )
+            .replace("ATTEMPTS", &root.join("attempts").to_string_lossy()),
+    )
+    .expect("the stack");
+    pam
+}
+
 impl Bed {
     /// A bed made as `made` says.
     pub(crate) fn new(made: &Made) -> Self {
@@ -311,32 +343,7 @@ impl Bed {
             .expect("a directory");
         let root = directory.path();
         std::fs::write(root.join("passwd"), PASSWD).expect("the accounts");
-        let pam = root.join("pam.d");
-        std::fs::create_dir(&pam).expect("the stacks");
-        for pipe in ["go", "held"] {
-            atomos_syscall::fs::mknodat(
-                atomos_syscall::fs::CWD,
-                root.join(pipe),
-                atomos_syscall::fs::FileType::Fifo,
-                atomos_syscall::fs::Mode::from_raw_mode(0o600),
-                0,
-            )
-            .expect("the holder's pipe");
-        }
-        std::fs::write(
-            pam.join("atomos-login"),
-            made.stack
-                .replace("CHECKER", CHECKER)
-                .replace("SLEEPER", SLEEPER)
-                .replace(
-                    "HOLDER",
-                    &HOLDER
-                        .replace("GO", &root.join("go").to_string_lossy())
-                        .replace("HELD", &root.join("held").to_string_lossy()),
-                )
-                .replace("ATTEMPTS", &root.join("attempts").to_string_lossy()),
-        )
-        .expect("the stack");
+        let pam = pam_stack(root, made);
         let attempts = if made.attempts_in_missing_directory {
             root.join("missing").join("attempts")
         } else {
@@ -394,7 +401,18 @@ impl Bed {
         let listener = UnixListener::bind(&socket).expect("bound");
         listener.set_nonblocking(true).expect("made not to wait");
         let serving = Arc::clone(&daemon);
-        std::thread::spawn(move || server::serve(listener, "socket", &serving));
+        // On a loop of the thread's own, which no signal ends: the test's
+        // process runs other threads.
+        std::thread::spawn(move || {
+            let service = server::service(&[]).expect("a loop");
+            server::serve(
+                listener,
+                "socket",
+                &serving,
+                service,
+                &mut atomos_journal::notify::Systemd::default(),
+            )
+        });
         Self {
             directory,
             socket,

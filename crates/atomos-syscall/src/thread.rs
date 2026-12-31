@@ -53,6 +53,9 @@ bitflags! {
         const MAC_OVERRIDE = 1 << 32;
         /// `CAP_MAC_ADMIN`.
         const MAC_ADMIN = 1 << 33;
+        /// `CAP_WAKE_ALARM`: the right to make a timer that wakes the
+        /// machine from suspend (`CLOCK_BOOTTIME_ALARM`).
+        const WAKE_ALARM = 1 << 35;
         /// `CAP_PERFMON`.
         const PERFMON = 1 << 38;
         /// `CAP_BPF`.
@@ -322,6 +325,7 @@ mod tests {
             (CapabilitySet::SYS_TIME, kernel::CAP_SYS_TIME),
             (CapabilitySet::MAC_OVERRIDE, kernel::CAP_MAC_OVERRIDE),
             (CapabilitySet::MAC_ADMIN, kernel::CAP_MAC_ADMIN),
+            (CapabilitySet::WAKE_ALARM, kernel::CAP_WAKE_ALARM),
             (CapabilitySet::PERFMON, kernel::CAP_PERFMON),
             (CapabilitySet::BPF, kernel::CAP_BPF),
         ] {

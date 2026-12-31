@@ -54,9 +54,9 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use atomos_event_loop::{
-    EventLoop, EventSource, Generic, Interest, LoopHandle, Ping, Poll, PostAction, Readiness,
-    Received, RegistrationToken, Sender, TimeoutAction, Timer, Token, TokenFactory, channel,
-    make_ping,
+    EventLoop, EventSource, Generic, Interest, LoopHandle, Moment, Ping, Poll, PostAction,
+    Readiness, Received, RegistrationToken, Sender, TimeoutAction, Timer, Token, TokenFactory,
+    channel, make_ping,
 };
 use atomos_monotonic::{Moved, Now as _};
 
@@ -88,7 +88,7 @@ enum What {
     /// A ping.
     Pinged,
     /// A timer, for its deadline.
-    Fired(Instant),
+    Fired(Moment),
     /// A pipe, with what it read.
     Read(usize),
     /// A pipe with nothing to read and no hang-up.
@@ -759,7 +759,13 @@ fn judged(
             return Err(format!("source {source} told twice in one dispatch"));
         }
         match what {
-            What::Fired(deadline) => {
+            What::Fired(moment) => {
+                // Every timer here counts on the monotonic clock.
+                let Moment::Monotonic(deadline) = moment else {
+                    return Err(format!(
+                        "timer {source} fired for {moment:?}, of another clock"
+                    ));
+                };
                 let Some(timed) = judge.timers.get(&source).copied() else {
                     return Err(format!("timer {source} fired, not in the loop"));
                 };

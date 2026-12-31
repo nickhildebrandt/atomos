@@ -43,9 +43,7 @@ use atomos_network_manager::model::{
     ServedLeaseObject,
 };
 use atomos_network_manager::program::{self, Places};
-use atomos_network_manager::scope::{
-    ANYONE, CONNECTIONS, PER_ACCOUNT, QUEUE, SUBSCRIPTIONS, Scope, Scopes,
-};
+use atomos_network_manager::scope::{ANYONE, PER_ACCOUNT, QUEUE, SUBSCRIPTIONS, Scope, Scopes};
 use atomos_network_manager::server::{Asked, Asking, CALLS, Server, wire};
 use atomos_network_plan::Plan;
 use atomos_serving::accepting::FIRST_PAUSE;
@@ -1273,27 +1271,34 @@ fn a_connection_that_breaks_the_protocol_is_ended_and_said() {
     ));
 }
 
+/// What the socket said of a connection of `who`, the test's uid, ended
+/// as it came, its uid holding [`PER_ACCOUNT`] already.
+fn ended_at_once(who: &str) -> Said {
+    (
+        Priority::Warning,
+        &NETWORK_MANAGER_CONNECTION_REFUSED,
+        format!(
+            "a connection of {who} was ended at once: the user holds the most connections \
+             allowed, {PER_ACCOUNT}"
+        ),
+    )
+}
+
 #[test]
 fn an_account_of_the_table_holds_so_many_connections_at_most() {
     let mut socket = Socket::of(ANYONE);
-    let mut held: Vec<Client> = (0..PER_ACCOUNT).map(|_| socket.client()).collect();
+    let most = usize::try_from(PER_ACCOUNT.get()).expect("a count");
+    let mut held: Vec<Client> = (0..most).map(|_| socket.client()).collect();
     socket.turn();
     assert_eq!(socket.server.notes(), []);
     let mut late = socket.client();
     socket.turn();
-    assert_eq!(
-        socket.server.notes(),
-        [(
-            Priority::Warning,
-            &NETWORK_MANAGER_CONNECTION_REFUSED,
-            format!("a connection of tester was ended at once: it holds {PER_ACCOUNT} already")
-        )]
-    );
+    assert_eq!(socket.server.notes(), [ended_at_once("tester")]);
     assert!(matches!(late.receive(ANSWER), Err(ConnectionError::Ended)));
-    assert_eq!(socket.watched().len(), 1 + PER_ACCOUNT);
+    assert_eq!(socket.watched().len(), 1 + most);
     // One ended, its place is free.
     drop(held.pop());
-    socket.settled(PER_ACCOUNT - 1);
+    socket.settled(most - 1);
     let mut again = socket.client();
     let reply = socket.ask(
         &mut again,
@@ -1304,27 +1309,23 @@ fn an_account_of_the_table_holds_so_many_connections_at_most() {
 }
 
 #[test]
-fn the_uids_without_a_row_hold_so_many_connections_together_at_most() {
-    // The table without the test's account: it is anyone.
+fn a_uid_without_a_row_holds_so_many_connections_at_most() {
+    // The table without the test's account: it is anyone, whom no reserve
+    // is kept for; the total of everyone's is the census's to hold.
     let mut socket = Socket::with(Scopes::default());
     let uid = atomos_syscall::process::geteuid().as_raw();
-    let mut held: Vec<Client> = (0..CONNECTIONS).map(|_| socket.client()).collect();
-    // A round takes so many of them as one readiness of the socket accepts
-    // at most, and the rest at the rounds after.
-    socket.settled(CONNECTIONS);
+    let most = usize::try_from(PER_ACCOUNT.get()).expect("a count");
+    let mut held: Vec<Client> = (0..most).map(|_| socket.client()).collect();
+    socket.settled(most);
     assert_eq!(socket.server.notes(), []);
     let mut late = socket.client();
     socket.turn();
     assert_eq!(
         socket.server.notes(),
-        [(
-            Priority::Warning,
-            &NETWORK_MANAGER_CONNECTION_REFUSED,
-            format!("a connection of uid {uid} was ended at once: it holds {CONNECTIONS} already")
-        )]
+        [ended_at_once(&format!("uid {uid}"))]
     );
     assert!(matches!(late.receive(ANSWER), Err(ConnectionError::Ended)));
-    assert_eq!(socket.watched().len(), 1 + CONNECTIONS);
+    assert_eq!(socket.watched().len(), 1 + most);
     // Anyone asks whether networks are configured, and nothing else.
     let reply = socket.ask(
         &mut held[0],

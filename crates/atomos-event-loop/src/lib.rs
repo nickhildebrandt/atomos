@@ -14,9 +14,9 @@
 //! [`EventSource`] with a callback, composed sources telling their parts
 //! apart by [`Token`]s, timers kept by the loop rather than the kernel --
 //! cut down to what atomos uses, and made over [`atomos_syscall`]'s safe
-//! calls: `epoll_pwait2(2)`; one `timerfd_create(2)` descriptor every timed
-//! wait ends by, as epoll's own timeout is stretched by the timer slack
-//! (measurement 0137); `signalfd(2)`; `eventfd(2)` for a wakeup; and for
+//! calls: `epoll_pwait2(2)`; one `timerfd_create(2)` descriptor a clock
+//! every timed wait ends by, as epoll's own timeout is stretched by the
+//! timer slack (measurement 0137); `signalfd(2)`; `eventfd(2)` for a wakeup; and for
 //! the file system `inotify(7)`, with `getdents64(2)`, `open(2)` and
 //! `statx(2)` to wait a rename out and look a watched file up, and
 //! `/proc/self/mountinfo` read by its one reader, [`atomos_mounts`]. There
@@ -47,7 +47,9 @@
 //!   over, and a listening socket many loops wait on wakes one of them
 //!   ([`Generic::exclusive`]);
 //! - [`Timer`]: a deadline, kept in the loop's store of deadlines, which
-//!   ends the wait at it;
+//!   ends the wait at it -- on the monotonic clock, or on the boot clock,
+//!   which counts a suspend, or its alarm, which wakes the machine from one
+//!   ([`TimerClock`]);
 //! - [`Signals`]: signals blocked in the process's one thread -- made
 //!   beside another thread it is refused -- never lifted, and read from a
 //!   signalfd, so that their default action never runs;
@@ -124,7 +126,7 @@ pub use ping::{Ping, PingSource, make_ping};
 pub use poll::{Interest, Poll, Readiness};
 pub use signals::Signals;
 pub use source::{EventSource, PostAction};
-pub use timer::{TimeoutAction, Timer};
+pub use timer::{Moment, TimeoutAction, Timer, TimerClock};
 pub use token::{RegistrationToken, Token, TokenFactory};
 pub use wall::{WallTimer, WallTimerSource, WallWake};
 pub use watch::{FileChange, FileWatch, MountWatch, Unread};

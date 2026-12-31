@@ -122,23 +122,6 @@ messages! {
         finding: None,
     };
 
-    /// A connection was refused, every place being taken.
-    LOGIN_CONNECTIONS_FULL = Message {
-        id: 0xcd5c_b92b_47e4_494d_9a47_97ae_f6ca_9b10,
-        name: "login-connections-full",
-        subject: "A connection to the login daemon is refused, every place taken",
-        explanation: "The greeter, a lock screen or a service of the machine's that \
-                      asks through PAM as root -- the console's login, polkit's \
-                      helper -- connected while the daemon served as many \
-                      connections as it serves at once; the last place is the \
-                      greeter's alone. The connection is closed unanswered. The entry \
-                      names the caller.",
-        remedy: "Nothing, where it passes; where it stays, lock screens or services \
-                 that never close their connections hold the places: log the persons \
-                 out and in again, or restart the service the entry's caller names.",
-        finding: None,
-    };
-
     /// An answer was refused, its failure not being countable.
     LOGIN_ATTEMPT_NOT_COUNTED = Message {
         id: 0xcdb1_c458_6a5b_4931_ae29_c573_94ba_d08d,
