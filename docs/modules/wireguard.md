@@ -45,8 +45,10 @@ provider, or take `wireguard` out
 ([projects](../planning/projects.md#wireguard)).
 
 **A link between two sites** (round 15, [Q-274](../QUESTIONS.md)) is the
-project's too, `links:` with its name and its two ends, each the router of
-its site: a tunnel of its own on each end, whose one peer is the other end
+project's too, `links:` with its name, its two ends, each the router of
+its site, and the `networks` that cross it, of those its ends run -- one of
+each end's at least, and nothing else crosses (realuse-r12-1): a tunnel of
+its own on each end, whose one peer is the other end
 ([how a link is built](../planning/projects.md#how-a-link-is-built-in-order)).
 The build of either end makes a pair for each end at once, where the
 project's vault lacks them, and `atomos key rotate wireguard --of <link>`
@@ -54,10 +56,11 @@ makes both anew: the private halves into the project's vault as
 `wireguard_<link>_<end>`, of which each end's own vault holds its own, and
 the public halves beside the project as `wireguard-<link>-<end>.pub`, where
 the other end's build reads them. Each end's profile is its tunnel,
-`<link>`, at the end's own address on the first network it provides as a
-`/32`, its private key the keyring's;
-its one peer is the other end, let in from every network that end provides
-(`allowed-ips`), dialled at its `endpoint` -- its fixed public address, or the
+`<link>`, at the end's own address on the first network of its own the link
+names, in its file's order, as a `/32`, its private key the keyring's;
+its one peer is the other end, let in from the networks the link names of
+that end and no other (`allowed-ips`, which NetworkManager routes into the
+tunnel as well), dialled at its `endpoint` -- its fixed public address, or the
 domain it keeps pointing at itself -- where it has one, and kept open every
 25 seconds by the end that has none. Both ends answer on one UDP port: the
 link's `port:` where the project writes one, else the one its name leads
@@ -77,10 +80,16 @@ of the end that dials, nothing is opened, as its keepalive holds the way
 back open. This module adds `ping` from `iputils-ping`, which the claim
 that the link carries asks with; the firewall filters the tunnel's reverse
 path loosely, as an access's, opens the link's port on the exposed network,
-lets the end's networks and the other site's cross both ways, and lets the
-other end ask whether the link carries -- an echo from its address there to
-this end's, and nothing else of the machine. A test of an end stops, saying
-so, until the project's test boots the other end beside it.
+forwards each network the link names of this end to each it names of the
+other and back, by address -- a connection opened either way, on every TCP
+and UDP port and an echo, its answers by the connection table -- and no
+other network of either end in either direction, and lets the other end ask
+whether the link carries -- an echo from its address there to this end's,
+and nothing else of the machine. `atomos validate` says, beside the end's
+exposure, what crosses the link each way and on what. A test of an end
+stops, saying so, until the project's test boots the other end beside it;
+booted beside, the prober stands on each network the other end runs, as a
+client there, and asks what crosses from there.
 
 ```text
 networks:
@@ -366,12 +375,14 @@ held, broken and mended in network namespaces by its own tests
 | --- | --- | --- |
 | `links:listens/<link>` | L3 | The tunnel listens on the link's port. Broken by another port set on it |
 | `links:keyed/<link>` | L3 | The tunnel holds a private key -- which only the keyring can have handed NetworkManager. Broken by the key taken away |
-| `links:peer/<link>` | L2 | The tunnel lets the other end's key in from each network it provides. Broken by the peer taken off the tunnel |
+| `links:peer/<link>` | L2 | The tunnel lets the other end's key in from each network the link names of it. Broken by the peer taken off the tunnel |
 | `links:routed/<link>` | L2 | The kernel's lookup of the other end's address, and of the first and last host of every prefix the link carries -- sent by the machine and forwarded for a client of the first network it sends -- each leaves through the tunnel. Broken by the tunnel's profile taken down |
 | `links:sealed/<link>` | L2 | A datagram to the other end's address, sent by the first way out whatever the routes say, is refused by the firewall before it leaves ([`sent-refused`](../boot/testd.md#the-file-it-reads)): with the tunnel down, nothing it carries goes elsewhere. Broken by the firewall's rule of the tunnel taken out of `output` |
 | `links:tabled/<link>` | L2 | The same lookups, as the machine sends them, are answered by the link's own table -- 3000 and its place among the machine's tunnels -- whatever metric its writer gave the route. Broken by develop's form: the link's rule taken away and its prefixes routed in `main` at NetworkManager's metric, which the `routes` disturbance lays under each hostile lease |
-| `links:allowed/<link>` | L2 | The other end is let in from exactly the networks it provides, and from none beside. Broken by the profile's peer let in from `10.123.0.0/24` too and the profile brought up again, under which the `routes` disturbance asks that the link still carries and that nothing of that prefix is routed into it (`peer-routes=false`) |
+| `links:allowed/<link>` | L2 | The other end is let in from exactly the networks the link names of it, and from none beside. Broken by the profile's peer let in from `10.123.0.0/24` too and the profile brought up again, under which the `routes` disturbance asks that the link still carries and that nothing of that prefix is routed into it (`peer-routes=false`) |
 | `links:carries/<link>` | L4 | The other end answers an echo through the tunnel, from this end's address there to its own: the tunnel carries both ways. Broken by dropping what leaves through the tunnel |
+| `links:crosses/<link>/<from>/<to>` | L4 | Of `links.networks`, for each network the link names of this end and each it names of the other, each way: asked by [the prober](../planning/the-prober.md) as a client of `from` -- of the other end's network, standing beside the other end booted in the project's test -- that what it starts reaches a host on `to` across the link. Broken by the firewall's forwarding rule of that way taken out |
+| `links:apart/<link>/<from>/<to>` | L4 | Of `links.networks`, for each network of this end's the link does not name and each it names of the other, each way: nothing started on `from` reaches `to`. From this end's network toward the other end's: broken by that network let through into the tunnel toward it and its sources translated onto this end's address on the tunnel, which the other end admits -- the misconfiguration it stands against; mended by atomos's table put back. From the other end's toward this end's: the other end routes nothing of it into the tunnel, so no breaker of this end's undoes it, shown able to fail by the test that boots both ends with the network named |
 
 **Where they stand today.** The QEMU acceptance test that boots a vaulted
 machine (`a_virtual_machine_opens_its_vault_from_its_hypervisor`) has its

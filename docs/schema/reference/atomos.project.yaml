@@ -381,6 +381,11 @@ links:
     # The UDP port its ends answer on. Default: the one its name leads to,
     # 62000 to 65535.
     port: 51822
+    # The networks that cross it, of those its ends run: one of each end's at
+    # least. From each named at one end to each named at the other, and
+    # back, on every port; every other network of either end crosses in
+    # neither direction. Required; no default.
+    networks: [lan, vaduz-lan]
 
 # How the machines are backed up: each site's hub, the machine whose pool
 # `holds: [backups]`, pulls every single machine of its site with a pool.

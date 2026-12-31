@@ -353,6 +353,10 @@ mod networks_read;
 // (decision 0338).
 #[path = "qemu/previewed.rs"]
 mod previewed;
+// What crosses a link between sites: the networks it names, both ways, and
+// no other (realuse-r12-1).
+#[path = "qemu/crossing.rs"]
+mod crossing;
 
 use std::path::Path;
 

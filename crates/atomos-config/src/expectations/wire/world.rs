@@ -94,6 +94,11 @@ pub struct World {
     /// aims its routes at (attack-r7-1), which none may carry past the
     /// tunnel.
     pub carried: Vec<(String, String)>,
+    /// The other ends of its links between sites (Q-274), by name: a test
+    /// that boots one beside it stands on each network that end runs, as a
+    /// client there, so that what crosses the link is asked from there
+    /// (realuse-r12-1).
+    pub linked: Vec<String>,
 }
 
 /// A file an operator's test places on the machine just before it is asked
@@ -478,6 +483,7 @@ pub fn world_read(text: &str) -> Result<World, Error> {
             }
             (Kind::Member, [name]) => read.members.push(name.clone()),
             (Kind::Carried, [tunnel, net]) => read.carried.push((tunnel.clone(), net.clone())),
+            (Kind::Linked, [name]) => read.linked.push(name.clone()),
             (Kind::Vault, [way]) => read.vault = Some(vault_read(index + 1, way)?),
             // A mount found by neither a label nor a UUID.
             _ => {
@@ -675,7 +681,10 @@ fn page_read(
 /// threat feed it fetches, `feed`, its word and the vault entry abuse.ch's
 /// key is in or `-`, which the world serves (decision 0089); for a machine a
 /// backup hub pulls, `hub`, the hub's name and the machine's own, which a
-/// test boots the hub beside (Q-454); for a machine that ships its journal, `telemetry`, the
+/// test boots the hub beside (Q-454); for each link between sites it is an
+/// end of, `linked`, the other end's name, on whose networks a test that
+/// boots it beside stands as a client (Q-274, realuse-r12-1); for a
+/// machine that ships its journal, `telemetry`, the
 /// receiver's address, which a test's own receiver stands at (roadmap
 /// M7.5); for each name
 /// an operator's test asks its resolver for, `name`, the name and the
@@ -732,6 +741,10 @@ pub fn world(config: &Config) -> String {
         for member in cluster.others(config.name.value.as_reference()) {
             world_line(&mut out, Kind::Member, &[&member.name]);
         }
+    }
+    // The other ends of its links between sites (Q-274, realuse-r12-1).
+    for link in &config.links {
+        world_line(&mut out, Kind::Linked, &[&link.peer.name]);
     }
     for test in config
         .tests

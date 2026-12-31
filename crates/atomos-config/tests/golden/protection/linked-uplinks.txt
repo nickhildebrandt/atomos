@@ -104,7 +104,7 @@ C8 lte-ber: anything not opened (the internet to anything else)
   LST  design     absent by design: this machine forwards for nobody: the lists of addresses are dropped by where a route crosses (decision 0092), and what answers it here is its firewall's cell
   XDP  held       the ingress program, dropping before the stack, held by `ingress:attached/lte-ber`
   RL   held       the ceiling of new connections per source, held by `firewall:ceiling/new`
-C14 ber-ham: gw-hamburg (a link between two sites)
+C14 ber-ham: lan-ber and gw-hamburg's lan-ham, both ways (a network one site's link names to one the other's names)
   ADM  held       the other end's WireGuard key, held by `links:keyed/ber-ham`
   NFT  held       the tunnel's reverse path, its peers' addresses alone, held by `firewall:reverse_path/ber-ham`
   LST  design     absent by design: this machine forwards for nobody: the lists of addresses are dropped by where a route crosses (decision 0092), and what answers it here is its firewall's cell
@@ -206,7 +206,7 @@ C8 uplink-ham: anything not opened (the internet to anything else)
   LST  design     absent by design: this machine forwards for nobody: the lists of addresses are dropped by where a route crosses (decision 0092), and what answers it here is its firewall's cell
   XDP  held       the ingress program, dropping before the stack, held by `ingress:attached/uplink-ham`
   RL   held       the ceiling of new connections per source, held by `firewall:ceiling/new`
-C14 ber-ham: gw-berlin (a link between two sites)
+C14 ber-ham: lan-ham and gw-berlin's lan-ber, both ways (a network one site's link names to one the other's names)
   ADM  held       the other end's WireGuard key, held by `links:keyed/ber-ham`
   NFT  held       the tunnel's reverse path, its peers' addresses alone, held by `firewall:reverse_path/ber-ham`
   LST  design     absent by design: this machine forwards for nobody: the lists of addresses are dropped by where a route crosses (decision 0092), and what answers it here is its firewall's cell

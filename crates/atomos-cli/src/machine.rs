@@ -727,8 +727,8 @@ fn place(network: &atomos_config::schema::networks::Network) -> Option<atomos_se
 
 /// A link between sites, as the profiles need it (Q-274): a tunnel of its
 /// own, named by the link, whose one peer is the other end -- by the public
-/// half the build read of it, the networks it provides, and where it is
-/// reached where this end dials it.
+/// half the build read of it, the networks the link names of it, and where
+/// it is reached where this end dials it.
 fn linked(carried: &[Carried], link: &atomos_config::project::LinkEnd) -> Declared {
     Declared {
         name: link.name.clone(),
@@ -739,7 +739,7 @@ fn linked(carried: &[Carried], link: &atomos_config::project::LinkEnd) -> Declar
             entry: link.entry.clone(),
             peers: vec![Peer {
                 public: link.peer.key.clone().unwrap_or_default(),
-                allowed: link.peer.carries.clone(),
+                allowed: link.peer.ranges(),
                 endpoint: link.peer.endpoint.clone(),
                 keepalive: link.keepalive,
             }],
@@ -1025,13 +1025,17 @@ mod tests {
             port: 51820,
             port_at: None,
             sends: vec!["lan-ber".to_owned()],
+            named: at,
             keepalive: true,
             peer: atomos_config::project::LinkPeer {
                 name: "gw-hamburg".to_owned(),
                 named: at,
                 address: "192.168.39.1".to_owned(),
                 endpoint: Some("198.51.100.30:51820".to_owned()),
-                carries: vec!["192.168.39.0/24".to_owned()],
+                carries: vec![atomos_config::project::Carried {
+                    network: "lan-ham".to_owned(),
+                    range: "192.168.39.0/24".to_owned(),
+                }],
                 key: None,
             },
         };
@@ -2627,13 +2631,17 @@ mod tests {
             port: 51820,
             port_at: None,
             sends: vec!["lan".to_owned()],
+            named: at,
             keepalive: true,
             peer: atomos_config::project::LinkPeer {
                 name: "gw-hamburg".to_owned(),
                 named: at,
                 address: "192.168.39.1".to_owned(),
                 endpoint: Some("198.51.100.30:51820".to_owned()),
-                carries: vec!["192.168.39.0/24".to_owned()],
+                carries: vec![atomos_config::project::Carried {
+                    network: "lan-ham".to_owned(),
+                    range: "192.168.39.0/24".to_owned(),
+                }],
                 key: None,
             },
         });
@@ -2733,6 +2741,7 @@ mod tests {
                             port: 51820,
                             port_at: None,
                             sends: Vec::new(),
+                            named: atomos_config::error::Location { line: 1, column: 1 },
                             keepalive: false,
                             peer: atomos_config::project::LinkPeer {
                                 name: "branch".to_owned(),

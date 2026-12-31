@@ -940,11 +940,22 @@
           "x-atomos-value": "count",
           "x-atomos-kind": "fact",
           "x-atomos-absent": "the port the link's name leads to, 62000 to 65535, as an account's id is led to by its name (Q-125) -- no other link added or removed moves it, and two links of one machine led to one port are refused with a free one named; the UDP port a router in front of the end forwards, which `atomos validate` says"
+        },
+        "networks": {
+          "description": "What crosses: networks its ends run, one of each end's at least. A connection may be opened from one named at one end toward one named at the other, and the way back; a network not named crosses in neither direction.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "x-atomos-value": "text"
+          },
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "Refused: the networks that cross the link, of those its ends run -- one of each end's at least; nothing else crosses, and there is no default; a list that names a network neither end runs or none of an end's is refused naming what each end runs (realuse-r12-1)"
         }
       },
       "required": [
         "name",
-        "between"
+        "between",
+        "networks"
       ],
       "additionalProperties": false
     },

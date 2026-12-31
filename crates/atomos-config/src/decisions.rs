@@ -56,6 +56,7 @@ pub fn derive(config: &Config) -> Vec<Decision> {
     out.extend(trust(config));
     out.extend(ways_out(config));
     out.extend(exposure(config));
+    out.extend(crossing(config));
     out.extend(filtering(config));
     out.extend(ingress(config));
     out.extend(services(config));
@@ -1195,8 +1196,24 @@ fn exposure(config: &Config) -> Option<Decision> {
     let reached: Vec<String> = crate::openings::internet_reachable(config)
         .iter()
         .map(|opening| {
+            // A link's port says what crosses it, which is what the
+            // internet reaches through it (realuse-r12-1).
+            let across = match opening.of() {
+                crate::openings::Of::Link(name) => config
+                    .links
+                    .iter()
+                    .find(|link| link.name == *name)
+                    .map_or_default(|link| {
+                        format!(
+                            ", across which {} and {} reach each other on {LINK_CARRIES}",
+                            link.sends.join(" and "),
+                            theirs(link)
+                        )
+                    }),
+                _ => String::new(),
+            };
             format!(
-                "{} on {}/{}",
+                "{} on {}/{}{across}",
                 opening.because(),
                 opening.protocol().word(),
                 opening.port()
@@ -1230,6 +1247,51 @@ fn exposure(config: &Config) -> Option<Decision> {
         ),
     })
 }
+
+/// What crosses each link between sites, each direction said (Q-274,
+/// realuse-r12-1): which network of this end reaches which of the other's,
+/// and which of the other's reaches which here, on what -- and, said in so
+/// many words, nothing else.
+fn crossing(config: &Config) -> Vec<Decision> {
+    config
+        .links
+        .iter()
+        .map(|link| {
+            let ours = link.sends.join(" and ");
+            let theirs = theirs(link);
+            Decision {
+                about: "across link",
+                decided: format!(
+                    "{}: from {ours} to {theirs}, and from {theirs} to {ours}, on {LINK_CARRIES}; \
+                     nothing else crosses",
+                    link.name
+                ),
+                because: format!(
+                    "`links.networks` names them, at line {}: a connection may be \
+                     opened either way between them, its answers come back by the connection \
+                     table, and a network not named crosses in neither direction",
+                    link.named.line
+                ),
+            }
+        })
+        .collect()
+}
+
+/// The networks a link names of its other end, by their machine:
+/// `gw02's branch and gw02's guests`.
+fn theirs(link: &crate::project::LinkEnd) -> String {
+    link.peer
+        .carries
+        .iter()
+        .map(|carried| format!("{}'s {}", link.peer.name, carried.network))
+        .collect::<Vec<_>>()
+        .join(" and ")
+}
+
+/// What a link carries between two networks it names, as the summary says
+/// it in its `across link` and `exposure` rows: every port, which a route
+/// narrowed to ports would not (Q-336: services, never ports).
+const LINK_CARRIES: &str = "every TCP and UDP port and an echo";
 
 /// The SYN proxy's decision, where a TCP port the internet reaches is
 /// proxied ([`crate::filtering::proxied`]).

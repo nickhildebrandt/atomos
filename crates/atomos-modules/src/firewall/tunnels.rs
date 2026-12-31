@@ -62,25 +62,25 @@ pub(super) fn carried(config: &Config, also: &[&str]) -> String {
     out
 }
 
-/// What each link between sites (Q-274) forwards, written to `out`: what
-/// this end's networks send to the other site's, and what the other site's
-/// send to them -- by address, as the tunnel lets in nothing else from the
-/// other end.
+/// What each link between sites (Q-274) forwards, written to `out`: each
+/// network the link names of this end to each it names of the other, and
+/// back -- a connection opened either way, on every port, its answers let
+/// back by the connection table -- by address, as the tunnel lets in
+/// nothing else from the other end. A network the link does not name
+/// crosses in neither direction (realuse-r12-1).
 pub(super) fn links_forwarding(config: &Config, out: &mut String) {
     for link in &config.links {
-        let theirs = link.peer.carries.join(", ");
         let _ = writeln!(
             out,
-            "\n\t\t# The link {} to {}: its networks and these, both ways.",
+            "\n\t\t# The link {} to {}: the networks it names, both ways, and nothing else.",
             link.name, link.peer.name
         );
         for own in &link.sends {
-            let _ = writeln!(
-                out,
-                "\t\tiifname \"{own}\" oifname \"{}\" ip daddr {{ {theirs} }} accept\n\
-                 \t\tiifname \"{}\" oifname \"{own}\" ip saddr {{ {theirs} }} accept",
-                link.name, link.name
-            );
+            for theirs in &link.peer.carries {
+                for rule in link.forwarding(own, theirs) {
+                    let _ = writeln!(out, "\t\t{rule}");
+                }
+            }
         }
     }
 }

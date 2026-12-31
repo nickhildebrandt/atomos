@@ -482,6 +482,11 @@ prober stands at as the world;
 for a machine a backup hub pulls, `hub`, the hub's name and the machine's own,
 the hub being a machine of the project the test boots beside it (Q-454,
 [the backup hub beside the machine](#the-backup-hub-beside-the-machine));
+for each link between sites the machine is an end of, `linked`, the other
+end's name: booted beside the machine, the prober stands on each network
+that end runs as a client there, so that what crosses the link
+(`links:crosses`) and what does not (`links:apart`) is asked from the other
+site's networks as from the machine's own (Q-274, realuse-r12-1);
 for a machine that ships its journal, `telemetry`, the receiver's address as
 the project names it, which a test of its own stands at, and `metrics` where
 it ships its metrics there too, `-` where not

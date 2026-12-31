@@ -474,7 +474,7 @@ mod tests {
     /// which refuses two links of one machine on one port before.
     fn two_links_on_one_port(written: bool) -> crate::schema::Config {
         use crate::error::Location;
-        use crate::project::{LinkEnd, LinkPeer};
+        use crate::project::{Carried, LinkEnd, LinkPeer};
         let mut config = crate::recommended::on(
             "domain: home.arpa\nnetworks:\n  - name: lan\n    range: 10.0.0.0/24\n    vlan: 10\n  \
              - name: uplink\n    internet: exposed\n",
@@ -493,13 +493,17 @@ mod tests {
                 port: 64_505,
                 port_at: (written && index == 1).then(|| at(33 + 3 * index)),
                 sends: vec!["lan".to_owned()],
+                named: at(34 + 3 * index),
                 keepalive: false,
                 peer: LinkPeer {
                     name: format!("gw-{index}"),
                     named: at(32 + 3 * index),
                     address: format!("10.1.{index}.1"),
                     endpoint: None,
-                    carries: vec![format!("10.1.{index}.0/24")],
+                    carries: vec![Carried {
+                        network: format!("lan-{index}"),
+                        range: format!("10.1.{index}.0/24"),
+                    }],
                     key: None,
                 },
             })

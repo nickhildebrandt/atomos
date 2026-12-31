@@ -535,6 +535,7 @@ it is one of a closed set, `block` where it holds others.
 | `links.name` | identity | text | Refused: the link's own name, its interface's |
 | `links.between` | fact | list of text | Refused: the two machines it joins |
 | `links.port` | fact | count | the port the link's name leads to, 62000 to 65535, as an account's id is led to by its name (Q-125) -- no other link added or removed moves it, and two links of one machine led to one port are refused with a free one named; the UDP port a router in front of the end forwards, which `atomos validate` says |
+| `links.networks` | fact | list of text | Refused: the networks that cross the link, of those its ends run -- one of each end's at least; nothing else crosses, and there is no default; a list that names a network neither end runs or none of an end's is refused naming what each end runs (realuse-r12-1) |
 | `backup` | part | block | choice-not-written: where a pool of the project holds its site's backups, its `every` and `keep`; nothing elsewhere |
 | `backup.every` | choice | duration | choice-not-written: where a pool of the project holds its site's backups; 1d is recommended |
 | `backup.keep` | choice | duration | choice-not-written: where a pool of the project holds its site's backups; 90d is recommended |

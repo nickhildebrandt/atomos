@@ -55,7 +55,7 @@ pub use cluster::{
 };
 pub use host_keys::{HostKey, SshHosts};
 pub use introduce::{NamedBy, Neighbour, Reached, Trust};
-pub use links::{LINK_PORTS, Link, LinkEnd, LinkPeer};
+pub use links::{Carried, LINK_PORTS, Link, LinkEnd, LinkPeer};
 pub use metadata::{
     EmergencyContact, LONGEST_METADATA, PHONE_DIGITS_FEWEST, PHONE_DIGITS_MOST,
     contacts_named_like_people, is_phone, named_like_a_person,

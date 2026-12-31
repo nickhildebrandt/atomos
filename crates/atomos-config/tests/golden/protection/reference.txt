@@ -124,7 +124,7 @@ C8 vaduz-uplink: anything not opened (the internet to anything else)
   LST  held       the firewall's sets of the feeds' addresses, dropped both ways, held by `firewall:blocked/collection`
   XDP  held       the ingress program, dropping before the stack, held by `ingress:attached/vaduz-uplink`
   RL   held       the ceiling of new connections per source, held by `firewall:ceiling/new`
-C14 berlin-vaduz: gateway (a link between two sites)
+C14 berlin-vaduz: vaduz-lan and gateway's lan, both ways (a network one site's link names to one the other's names)
   ADM  held       the other end's WireGuard key, held by `links:keyed/berlin-vaduz`
   NFT  held       the tunnel's reverse path, its peers' addresses alone, held by `firewall:reverse_path/berlin-vaduz`
   LST  held       the firewall's sets of the feeds' addresses, dropped both ways, held by `firewall:blocked/collection`
@@ -557,7 +557,7 @@ C8 lte: anything not opened (the internet to anything else)
   LST  held       the firewall's sets of the feeds' addresses, dropped both ways, held by `firewall:blocked/collection`
   XDP  held       the ingress program, dropping before the stack, held by `ingress:attached/lte`
   RL   held       the ceiling of new connections per source, held by `firewall:ceiling/new`
-C14 berlin-vaduz: branch (a link between two sites)
+C14 berlin-vaduz: lan and branch's vaduz-lan, both ways (a network one site's link names to one the other's names)
   ADM  held       the other end's WireGuard key, held by `links:keyed/berlin-vaduz`
   NFT  held       the tunnel's reverse path, its peers' addresses alone, held by `firewall:reverse_path/berlin-vaduz`
   LST  held       the firewall's sets of the feeds' addresses, dropped both ways, held by `firewall:blocked/collection`

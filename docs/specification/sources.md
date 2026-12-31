@@ -571,7 +571,7 @@ entered by the block that adds it.
 | Q-271 | - | in force in part; superseded in part by Q-491 | REQ-CLI-106, REQ-CLI-107, REQ-CLI-185, REQ-CLI-210, REQ-CONFIG-324, REQ-CONFIG-534 |
 | Q-272 | - | in force | REQ-CLUSTER-54, REQ-FIREWALL-63, REQ-FIREWALL-92, REQ-NET-470, REQ-NET-471, REQ-NET-572, REQ-NET-573 |
 | Q-273 | amended 2026-12-12 | in force in part; superseded in part by Q-380 | REQ-BOOT-78, REQ-CONFIG-340, REQ-CONFIG-526, REQ-CONFIG-716, REQ-NET-472 |
-| Q-274 | - | in force | REQ-CLUSTER-55, REQ-FIREWALL-3, REQ-NET-473, REQ-NET-575, REQ-NET-576, REQ-NET-577, REQ-NET-844 |
+| Q-274 | - | in force | REQ-CLUSTER-55, REQ-FIREWALL-3, REQ-NET-473, REQ-NET-575, REQ-NET-576, REQ-NET-577, REQ-NET-844, REQ-NET-852 |
 | Q-275 | - | in force | REQ-CONFIG-341, REQ-CONFIG-342, REQ-NET-474 |
 | Q-276 | amended 2026-12-16 | in force | none: moot since Q-314 removed the component it names |
 | Q-277 | amended by [0300](../decisions/0300-the-exit-from-debian.md) | in force in part; superseded in part by Q-372 | REQ-BUILD-361, REQ-BUILD-363, REQ-BUILD-364, REQ-BUILD-365, REQ-BUILD-366, REQ-BUILD-435, REQ-BUILD-436, REQ-IMAGE-202, REQ-TIME-70 |
@@ -1646,6 +1646,7 @@ entered by the block that adds it.
 | M5.272 | 2026-12-28 | in force | REQ-CLUSTER-320 |
 | M5.275 | - | in force | none: no requirement of the NET page names it yet |
 | M5.281 | - | in force | REQ-NET-844 |
+| M5.283 | - | in force | REQ-NET-852 |
 | M6.1 | amended 2026-12-23 | superseded by M6.5 | REQ-BUILD-437, REQ-IDENTITY-180 |
 | M6.2 | amended 2026-12-23 | superseded by M6.9 | REQ-CLUSTER-207, REQ-IDENTITY-180 |
 | M6.3 | amended 2026-12-23 | superseded by M6.14 | REQ-IDENTITY-180, REQ-IDENTITY-181 |

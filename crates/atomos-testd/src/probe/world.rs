@@ -158,8 +158,10 @@ pub(crate) fn world(text: &str) -> Result<Beyond, String> {
             // own stands up (roadmap M7.5); a file an operator's test places,
             // which the machine's own daemon places (roadmap M3.151); a screen
             // the machine shows on, which the test gives it a display adapter
-            // for; and another member of its cluster, which the test boots
-            // beside it (decision 0148).
+            // for; another member of its cluster, which the test boots
+            // beside it (decision 0148); and the other end of a link of the
+            // machine's, whose networks the test stands the prober on as
+            // `world_networks` (Q-274).
             (
                 Kind::Provider
                 | Kind::Hub
@@ -173,7 +175,8 @@ pub(crate) fn world(text: &str) -> Result<Beyond, String> {
                 | Kind::Feed
                 | Kind::Telemetry
                 | Kind::Fixture
-                | Kind::Member,
+                | Kind::Member
+                | Kind::Linked,
                 _,
             ) => {}
             // A clock with no server, or a vault that opens in no way a
@@ -1133,6 +1136,7 @@ mod tests {
                 Kind::Fixture => &["tests:imported", "/srv/import/readings.csv", "-", "root"],
                 Kind::Member => &["node2"],
                 Kind::Carried => &["ber-ham", "192.168.39.0/24"],
+                Kind::Linked => &["gw-hamburg"],
             };
             let line = atomos_test_world::written(kind, fields);
             assert!(super::world(&line).is_ok(), "{line}");

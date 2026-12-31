@@ -965,10 +965,11 @@ impl Config {
         let links = self.links.iter().map(|link| networks::Carried {
             interface: link.name.clone(),
             // Written by the project's reading from each far network's typed
-            // address (`project::links`), so each reads back.
+            // address (`project::links`), so each reads back: the networks
+            // the link names of the other end, and no other.
             prefixes: link
                 .peer
-                .carries
+                .ranges()
                 .iter()
                 .filter_map(|range| range.parse::<atomos_ip_address::Prefix>().ok())
                 .map(atomos_ip_address::Prefix::network)

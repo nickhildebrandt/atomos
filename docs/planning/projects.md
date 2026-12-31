@@ -66,6 +66,9 @@ networks:
   - name: guests
     range: 192.168.30.0/24
     vlan: 30
+  - name: lan-ham
+    range: 192.168.20.0/24
+    vlan: 20
   - name: vpn
     range: 10.99.0.0/24
     wireguard:
@@ -92,6 +95,7 @@ machines:
 links:
   - name: berlin-hamburg
     between: [gw-berlin, gw-hamburg]
+    networks: [lan, lan-ham]   # Berlin's desks and Hamburg's; not the guests
 
 tests:
   - name: desks-reach-the-wiki
@@ -476,21 +480,29 @@ guards across every machine, beside one provider each
 links:
   - name: berlin-hamburg
     between: [gw-berlin, gw-hamburg]
+    networks: [berlin-office, hamburg-office]
 ```
 
 Both ends single machines, each the provider of its site's networks and on an
-exposed network. Derived: a key pair for each end, its private half in that
+exposed network. Written: `networks`, the networks that cross, of those the
+two ends run -- one of each end's at least, each network's provider its end;
+nothing else crosses, and there is no default of every network an end runs:
+a link that leaves it out is refused as its file is read, and one that
+names a network neither end runs or none of an end's is refused naming what
+each end runs (realuse-r12-1, the coordinator's ruling
+of 2026-12-30). Derived: a key pair for each end, its private half in that
 machine's vault and its public half in the other's; each end a peer of the
 other with its endpoint (the `domain`'s name for the site, or its fixed
-public address) and the networks it provides as what it carries; the
-firewall on each end letting exactly those networks through, as routes
-between them. A field `networks:` narrows what each side shares where not
-all of it should cross. Tested project-wide: the tunnel carries both ways.
+public address) and the networks the link names of it as what it carries;
+the firewall on each end letting exactly the named pairs through, both ways
+on every port. Tested project-wide: the tunnel carries both ways, each named
+pair crosses each way, and a network not named reaches nothing across.
 
 What the plan left open is [Q-274](../QUESTIONS.md), built as recommended
 until answered: a link has a `name`, which is a network's on both ends --
 the tunnel's interface, what the firewall's routes and the claims name; each
-end is on it at its address on the first network it provides, as a `/32`;
+end is on it at its address on the first network of its own the link names,
+as a `/32`;
 the pairs are made by `atomos vault wireguard <project> <link>`; an end with
 a fixed public address, or the one the domain is kept pointing at, is
 dialled there, and the other dials it and keeps the way open.
@@ -505,24 +517,28 @@ dialled there, and the other dials it and keeps the way open.
 2. **Each end's half**: a tunnel of its own named by the link -- not one
    of the machine's networks, as nothing is served on it -- the end's
    address on it, and its one peer, the other end --
-   the other's public half, its endpoint where it has one, the networks it
-   provides as what it may send from, a keepalive where it is the one that
-   dials. Its port, one for both ends: the link's `port:`, else the one
+   the other's public half, its endpoint where it has one, the networks the
+   link names of it as what it may send from, a keepalive where it is the
+   one that dials. Its port, one for both ends: the link's `port:`, else the one
    its name leads to in 62000 to 65535 (Q-125's numbering), two links of
    one machine on one port refused with a free one named.
-   What the end's networks send to the link, and what comes back,
-   let through its firewall. The pairs, by `atomos vault wireguard`.
+   What each network the link names of this end sends to each it names of
+   the other, and what comes back, let through its firewall, and nothing
+   else. The pairs, by `atomos vault wireguard`.
 3. **The profile and the keyring**: the tunnel's NetworkManager profile
    with the peer's endpoint, its networks and its keepalive; its private
    key the keyring's, as an access's is.
 4. **The claims**: the tunnel up, the other end's handshake within a few
    minutes, and the tunnel carrying the other site -- the other end's
    address on its first network answering this end's own, asked from that
-   address -- each broken by the tunnel's traffic dropped.
+   address -- each broken by the tunnel's traffic dropped; each named pair
+   crossing each way, broken by its forwarding rule taken out; each network
+   of the end's not named apart from the other's named ones.
 5. **The test world**: both ends booted, each on its exposed network, the
    prober standing for the internet between them -- routing between the
    exposed networks it stands on, as two providers' networks are joined by
-   the internet -- and the claims of both asked.
+   the internet -- and as a client on each network the other end runs, and
+   the claims of both asked.
 
 Built: steps 1 to 4 (`crates/atomos-config/src/project/links.rs`): `links`
 read and refused at its lines, and each end told its half -- its tunnel, its
@@ -542,6 +558,17 @@ named, which `gateway` says
 ([Q-275](../QUESTIONS.md); `a_hub_s_two_links_each_carry_its_site_to_the_hub_and_back`).
 An end tested alone, with no machine of its project beside it, is refused,
 saying so: the link's claims have no other end to answer them.
+
+What crosses a link is what its `networks` names (realuse-r12-1): each end's
+world names the other end (`linked`), and booted beside it the prober stands
+on each network the other end runs as a client there, so that
+`links:crosses` -- each named pair, each way -- and `links:apart` -- a
+network of the end's not named, from and to the other end's named ones --
+are asked from both sites' networks
+(`a_link_carries_the_networks_it_names_and_no_other_both_ways`, the
+`linked-named` fixture: Berlin's desks and administrators, Hamburg's branch
+desks, a DHCP lease on the branch reaching the desks and not the
+administrators, and with the administrators named, reaching them).
 
 An end that dials and goes out by several ways (Q-272) takes the link
 along when its first is gone: the tunnel leaves by the next way out, from

@@ -165,12 +165,15 @@ pub(crate) const fn parser_location(error: &atomos_yaml::Error) -> Location {
 /// []`, no network reaches the receiver -- versions by stick alone (decision
 /// 0098); `threats: []`, no threat feed is taken, a weakening acknowledged
 /// (Q-518, decision 0100); `desktop.applications: []`, the desktop's
-/// session alone, with no application (roadmap M22.298).
+/// session alone, with no application (roadmap M22.298); a link's
+/// `networks: []`, nothing crosses it -- which its assembly refuses, naming
+/// the networks each end runs that could stand there (realuse-r12-1).
 const EMPTY_MEANS_SOMETHING: &[&str] = &[
     "tests.reachable",
     "updates.reachable_from",
     "threats",
     "desktop.applications",
+    "links.networks",
 ];
 
 /// Refuse a field written with nothing in it -- `key:` alone, `~`, `null`,

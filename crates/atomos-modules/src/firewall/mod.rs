@@ -2083,8 +2083,9 @@ fn arrival(config: &Config) -> String {
             );
             Some((network.name.value.as_str(), tunnel, address, why))
         })
-        // A link's tunnel has its end's address on the first network it
-        // provides (Q-274): the two are asked together as well.
+        // A link's tunnel has its end's address on the first network of its
+        // own the link names (Q-274, realuse-r12-1): the two are asked
+        // together as well.
         .chain(config.links.iter().filter_map(|link| {
             let wire = link.sends.first()?;
             let address = link.address.split('/').next()?.to_owned();

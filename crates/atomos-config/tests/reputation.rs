@@ -763,7 +763,7 @@ fn the_other_end_of_a_site_link_is_needed() {
                   range: 192.168.10.0/24\n    vlan: 10\n  - name: lan-ham\n    range: \
                   192.168.20.0/24\n    vlan: 20\nmachines:\n  - name: gw-berlin\n    instances: \
                   one\n  - name: gw-hamburg\n    instances: one\nlinks:\n  - name: ber-ham\n    \
-                  between: [gw-berlin, gw-hamburg]\n";
+                  between: [gw-berlin, gw-hamburg]\n    networks: [lan-ber, lan-ham]\n";
     let router = |lan: &str, uplink: &str, address: &str| {
         format!(
             "networks:\n  - network: {lan}\n    role: provider\n  - network: {uplink}\n    role: \

@@ -12,11 +12,11 @@
 //! ruleset's text: what a route carries (Q-255), the clients of a network
 //! that reach each other unless it isolates them (Q-199) -- and, where it
 //! keeps them apart, reach a machine of the project on what that machine
-//! opens there (Q-492's hairpins) -- a link between sites by its other
-//! end's networks (Q-274), and the administrators' ways
-//! in ([`super::administrators`]) from every address the plan lets an
-//! administrator come from on that network. The ruleset's text is
-//! `atomos_ruleset`'s to read and evaluate.
+//! opens there (Q-492's hairpins) -- a link between sites between the
+//! networks it names at its two ends (Q-274, realuse-r12-1), and the
+//! administrators' ways in ([`super::administrators`]) from every address
+//! the plan lets an administrator come from on that network. The
+//! ruleset's text is `atomos_ruleset`'s to read and evaluate.
 //!
 //! What the configuration's words name is read once, by the module's own
 //! functions, for the rules and for the intent alike -- the networks a
@@ -243,9 +243,10 @@ fn essentials() -> Vec<Essential> {
 }
 
 /// What may cross between `config`'s networks: each route, each way it
-/// is carried; each link between sites, both ways, by its other end's
-/// networks; and each network's clients among themselves, where it does
-/// not isolate them -- its tunnel's peers with them -- or, where it keeps
+/// is carried; each link between sites, both ways, between the networks
+/// it names of this end and those it names of the other; and each
+/// network's clients among themselves, where it does not isolate them --
+/// its tunnel's peers with them -- or, where it keeps
 /// them apart, to a machine of the project on each port it opens there,
 /// from the one client it is narrowed to where it is.
 fn crossings(config: &Config) -> Vec<Crossing> {
@@ -275,30 +276,34 @@ fn crossings(config: &Config) -> Vec<Crossing> {
         }
     }
     for link in &config.links {
-        let theirs: Vec<Interval> = link
+        let theirs = link
             .peer
             .carries
             .iter()
-            .filter_map(|carried| prefix(carried, false))
-            .collect();
+            .filter_map(|carried| Some((carried, prefix(&carried.range, false)?)));
         for own in &link.sends {
-            let because = format!("the link {} to {}", link.name, link.peer.name);
-            crossings.push(Crossing {
-                from: own.clone(),
-                to: link.name.clone(),
-                carried: Carried::Everything,
-                sources: None,
-                destinations: Some(theirs.clone()),
-                because: because.clone(),
-            });
-            crossings.push(Crossing {
-                from: link.name.clone(),
-                to: own.clone(),
-                carried: Carried::Everything,
-                sources: Some(theirs.clone()),
-                destinations: None,
-                because,
-            });
+            for (theirs, range) in theirs.clone() {
+                let because = format!(
+                    "the link {} to {}: {own} and {}'s {}",
+                    link.name, link.peer.name, link.peer.name, theirs.network
+                );
+                crossings.push(Crossing {
+                    from: own.clone(),
+                    to: link.name.clone(),
+                    carried: Carried::Everything,
+                    sources: None,
+                    destinations: Some(vec![range]),
+                    because: because.clone(),
+                });
+                crossings.push(Crossing {
+                    from: link.name.clone(),
+                    to: own.clone(),
+                    carried: Carried::Everything,
+                    sources: Some(vec![range]),
+                    destinations: None,
+                    because,
+                });
+            }
         }
     }
     crossings.extend(hairpinned(config));
@@ -1251,29 +1256,41 @@ mod tests {
         );
     }
 
-    /// Verifies: REQ-FIREWALL-3. Technique: scenario, two sites linked by
-    /// `WireGuard` (Q-274). Oracle: specification (a link carries its other
-    /// end's networks, both ways).
+    /// Verifies: REQ-FIREWALL-3, REQ-NET-852. Technique: scenario, two
+    /// sites linked by `WireGuard` (Q-274), one end running a network the
+    /// link does not name. Oracle: specification (the coordinator's ruling
+    /// of 2026-12-30 on realuse-r12-1: a link carries the networks it names
+    /// at its ends, both ways, and nothing else) -- the intent crosses from
+    /// the named network to the other end's and back, and never from the
+    /// other; the ruleset written is proved against it.
     #[test]
-    fn a_link_between_sites_crosses_both_ways_by_its_other_end_s_networks() {
+    fn a_link_between_sites_crosses_both_ways_between_the_networks_it_names() {
         let project = "name: office\ndomain: office.example.com\nsites:\n  - name: berlin\n    \
                        timezone: Europe/Berlin\nnetworks:\n  - name: uplink-ber\n    internet: \
                        exposed\n  - name: uplink-ham\n    internet: exposed\n  - name: lan-ber\n    \
-                       range: 192.168.10.0/24\n    vlan: 10\n  - name: lan-ham\n    range: \
+                       range: 192.168.10.0/24\n    vlan: 10\n  - name: mgmt-ber\n    range: \
+                       192.168.11.0/28\n    vlan: 11\n  - name: lan-ham\n    range: \
                        192.168.20.0/24\n    vlan: 20\nmachines:\n  - name: gw-berlin\n    \
                        instances: one\n  - name: gw-hamburg\n    instances: one\nlinks:\n  - name: \
-                       ber-ham\n    between: [gw-berlin, gw-hamburg]\n";
-        let router = |lan: &str, uplink: &str, address: &str| {
+                       ber-ham\n    between: [gw-berlin, gw-hamburg]\n    networks: [lan-ber, \
+                       lan-ham]\n";
+        let router = |lan: &str, beside: &str, uplink: &str, address: &str| {
             format!(
-                "networks:\n  - network: {lan}\n    role: provider\n  - network: {uplink}\n    \
-                 role: consumer\n    address: {address}\ndns:\n  upstream: [9.9.9.9, \
+                "networks:\n  - network: {lan}\n    role: provider\n{beside}  - network: \
+                 {uplink}\n    role: consumer\n    address: {address}\ndns:\n  upstream: [9.9.9.9, \
                  149.112.112.112]\nvault:\n  unlock: passphrase\n"
             )
         };
         let files = [
-            router("lan-ber", "uplink-ber", "dhcp"),
+            router(
+                "lan-ber",
+                "  - network: mgmt-ber\n    role: provider\n",
+                "uplink-ber",
+                "dhcp",
+            ),
             router(
                 "lan-ham",
+                "",
                 "uplink-ham",
                 "198.51.100.20/24\n    gateway: 198.51.100.1",
             ),
@@ -1290,13 +1307,18 @@ mod tests {
         let crossings = intent(&berlin).crossings;
         let link: Vec<_> = crossings
             .iter()
-            .filter(|crossing| crossing.because == "the link ber-ham to gw-hamburg")
+            .filter(|crossing| {
+                crossing
+                    .because
+                    .starts_with("the link ber-ham to gw-hamburg")
+            })
             .map(|crossing| {
                 (
                     crossing.from.as_str(),
                     crossing.to.as_str(),
                     crossing.sources.clone(),
                     crossing.destinations.clone(),
+                    crossing.because.as_str(),
                 )
             })
             .collect();
@@ -1312,11 +1334,12 @@ mod tests {
                 last: u32::MAX.into(),
             },
         ]);
+        let because = "the link ber-ham to gw-hamburg: lan-ber and gw-hamburg's lan-ham";
         assert_eq!(
             link,
             vec![
-                ("lan-ber", "ber-ham", None, hamburg.clone()),
-                ("ber-ham", "lan-ber", hamburg, elsewhere),
+                ("lan-ber", "ber-ham", None, hamburg.clone(), because),
+                ("ber-ham", "lan-ber", hamburg, elsewhere, because),
             ]
         );
     }

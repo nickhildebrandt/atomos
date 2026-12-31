@@ -347,7 +347,9 @@ fn router(lan: &str, uplink: &str, address: &str) -> String {
     )
 }
 
-const LINKED: &str = "links:\n  - name: ber-ham\n    between: [gw-berlin, gw-hamburg]\n";
+/// A link between the two sites' routers, naming each one's network to
+/// cross (line 33 of the project file).
+const LINKED: &str = "links:\n  - name: ber-ham\n    between: [gw-berlin, gw-hamburg]\n    networks: [lan-ber, lan-ham]\n";
 
 /// A machine's file that puts it on `lan` at `address`.
 fn on_lan(address: &str) -> String {

@@ -21,7 +21,7 @@ fn two_sites(
 
 #[test]
 fn each_end_of_a_link_carries_its_half_and_the_other_end_is_its_peer() {
-    use atomos_config::project::{LinkEnd, LinkPeer};
+    use atomos_config::project::{Carried, LinkEnd, LinkPeer};
 
     let machines = two_sites(
         LINKED,
@@ -50,6 +50,11 @@ fn each_end_of_a_link_carries_its_half_and_the_other_end_is_its_peer() {
             port: 64_505,
             port_at: None,
             sends: vec!["lan-ber".to_owned()],
+            // Its `networks`, the project file's line 33.
+            named: atomos_config::error::Location {
+                line: 33,
+                column: 15
+            },
             keepalive: true,
             peer: LinkPeer {
                 name: "gw-hamburg".to_owned(),
@@ -60,7 +65,10 @@ fn each_end_of_a_link_carries_its_half_and_the_other_end_is_its_peer() {
                 },
                 address: "192.168.20.1".to_owned(),
                 endpoint: Some("198.51.100.20:64505".to_owned()),
-                carries: vec!["192.168.20.0/24".to_owned()],
+                carries: vec![Carried {
+                    network: "lan-ham".to_owned(),
+                    range: "192.168.20.0/24".to_owned()
+                }],
                 key: None,
             },
         }]
@@ -72,14 +80,14 @@ fn each_end_of_a_link_carries_its_half_and_the_other_end_is_its_peer() {
             hamburg.address.as_str(),
             hamburg.keepalive,
             hamburg.peer.endpoint.as_deref(),
-            hamburg.peer.carries.as_slice()
+            hamburg.peer.ranges()
         ),
         (
             "wireguard_ber-ham_gw-hamburg",
             "192.168.20.1/32",
             false,
             None,
-            ["192.168.10.0/24".to_owned()].as_slice()
+            vec!["192.168.10.0/24".to_owned()]
         )
     );
     assert!(machines[2].links.is_empty(), "the desk is no end");
@@ -286,6 +294,22 @@ fn a_link_s_table_and_its_other_end_s_prefixes_are_claimed_and_broken_as_develop
     );
 }
 
+/// The claims of Berlin's end of `LINKED`, in the order they are derived:
+/// its tunnel's, then what crosses it each way between the networks it
+/// names.
+const BERLIN_S_LINK_CLAIMS: [&str; 10] = [
+    "links:listens/ber-ham",
+    "links:keyed/ber-ham",
+    "links:peer/ber-ham",
+    "links:routed/ber-ham",
+    "links:carries/ber-ham",
+    "links:sealed/ber-ham",
+    "links:tabled/ber-ham",
+    "links:allowed/ber-ham",
+    "links:crosses/ber-ham/lan-ber/lan-ham",
+    "links:crosses/ber-ham/lan-ham/lan-ber",
+];
+
 #[test]
 fn each_end_of_a_link_claims_its_tunnel_and_that_it_carries_the_other_site() {
     use atomos_config::expectations::Check;
@@ -306,19 +330,7 @@ fn each_end_of_a_link_claims_its_tunnel_and_that_it_carries_the_other_site() {
         .filter(|claim| claim.id.starts_with("links:"))
         .map(|claim| claim.id.as_str())
         .collect();
-    assert_eq!(
-        ids,
-        [
-            "links:listens/ber-ham",
-            "links:keyed/ber-ham",
-            "links:peer/ber-ham",
-            "links:routed/ber-ham",
-            "links:carries/ber-ham",
-            "links:sealed/ber-ham",
-            "links:tabled/ber-ham",
-            "links:allowed/ber-ham",
-        ]
-    );
+    assert_eq!(ids, BERLIN_S_LINK_CLAIMS);
     // Its reverse path is the firewall's to filter loosely, and to claim.
     assert!(
         claims
@@ -434,7 +446,7 @@ fn a_link_s_port_and_its_other_end_are_claimed_of_their_own_lines() {
                 &atomos_config::expectations::derive(machine),
                 "links:listens/ber-ham"
             ),
-            project_file("links.port", Some(33)),
+            project_file("links.port", Some(34)),
             "{}",
             machine.name.value
         );
@@ -460,32 +472,33 @@ fn a_link_is_refused_at_its_line_where_it_cannot_be_one() {
     };
     for (links, said) in [
         (
-            "links:\n  - name: ber-ham\n    between: [gw-berlin]\n",
+            "links:\n  - name: ber-ham\n    between: [gw-berlin]\n    networks: [lan-ber]\n",
             "a link that is not between two",
         ),
         (
-            "links:\n  - name: ber-ham\n    between: [gw-berlin, gw-munich]\n",
+            "links:\n  - name: ber-ham\n    between: [gw-berlin, gw-munich]\n    networks: [lan-ber]\n",
             "a machine the project does not have",
         ),
         (
-            "links:\n  - name: ber-ham\n    between: [gw-berlin, desk]\n",
+            "links:\n  - name: ber-ham\n    between: [gw-berlin, desk]\n    networks: [lan-ber]\n",
             "a class at the end of a link",
         ),
         (
-            "links:\n  - name: ber-ham\n    between: [gw-berlin, gw-berlin]\n",
+            "links:\n  - name: ber-ham\n    between: [gw-berlin, gw-berlin]\n    networks: [lan-ber]\n",
             "a machine linked to itself",
         ),
         (
-            "links:\n  - name: ber-ham\n    between: [gw-berlin, gw-hamburg]\n  - name: \
-             ham-ber\n    between: [gw-hamburg, gw-berlin]\n",
+            "links:\n  - name: ber-ham\n    between: [gw-berlin, gw-hamburg]\n    networks: \
+             [lan-ber, lan-ham]\n  - name: ham-ber\n    between: [gw-hamburg, gw-berlin]\n    \
+             networks: [lan-ber, lan-ham]\n",
             "the same two machines linked twice",
         ),
         (
-            "links:\n  - name: lan-ber\n    between: [gw-berlin, gw-hamburg]\n",
+            "links:\n  - name: lan-ber\n    between: [gw-berlin, gw-hamburg]\n    networks: [lan-ber, lan-ham]\n",
             "the same network or link name twice",
         ),
         (
-            "links:\n  - name: ber-ham\n    between: [gw-berlin, gw-hamburg]\n    port: 0\n",
+            "links:\n  - name: ber-ham\n    between: [gw-berlin, gw-hamburg]\n    port: 0\n    networks: [lan-ber, lan-ham]\n",
             "no port",
         ),
     ] {
@@ -678,7 +691,8 @@ fn hub_of(on_lan_ber: &str, spokes: &[(&str, &str)]) -> (String, Vec<String>) {
         );
         let _ = write!(
             links,
-            "  - name: {link}\n    between: [gw-berlin, gw-{site}]\n{port}"
+            "  - name: {link}\n    between: [gw-berlin, gw-{site}]\n{port}    networks: [lan-ber, \
+             lan-{site}]\n"
         );
         files.push(router(
             &format!("lan-{site}"),
@@ -836,7 +850,7 @@ fn two_links_of_one_machine_led_to_one_port_are_refused_with_a_free_one_named() 
     assert_eq!(clash.path, "atomos.project.yaml", "{clash}");
     assert_eq!(
         (clash.primary.field.as_str(), clash.primary.location.line),
-        ("links.name", 43),
+        ("links.name", 44),
         "{clash}"
     );
     assert_eq!(
@@ -915,7 +929,7 @@ fn a_link_s_written_port_is_the_person_s_to_part_from_another_link_s() {
             .chain(&written.related)
             .map(|anchor| (anchor.field.as_str(), anchor.location.line))
             .collect::<Vec<_>>(),
-        [("links.port", 46), ("links.port", 43)],
+        [("links.port", 47), ("links.port", 43)],
         "{written}"
     );
     assert!(
@@ -1009,4 +1023,412 @@ fn a_network_s_ceilings_hold_what_its_clients_send_across_a_link() {
         panic!("ceilings that hold nothing are refused");
     };
     assert_eq!(refused.primary.field, "networks.connections");
+}
+
+/// Berlin's administrators' network, beside its desks': a network of
+/// Berlin's router the link does not name (lines 23 to 25 of the project
+/// file, which move the link's own lines three down: its name to 34, its
+/// `networks` to 36).
+const MGMT_BER: &str = "  - name: mgmt-ber\n    range: 192.168.11.0/28\n    vlan: 11\n";
+
+/// Berlin's router running its desks' network and its administrators',
+/// [`MGMT_BER`], and dialling out by an address its provider hands it.
+fn berlin_and_its_administrators() -> String {
+    "networks:\n  - network: lan-ber\n    role: provider\n  - network: mgmt-ber\n    role: \
+     provider\n  - network: uplink-ber\n    role: consumer\n    address: dhcp\ndns:\n  upstream: \
+     [9.9.9.9, 149.112.112.112]\nvault:\n  unlock: passphrase\n"
+        .to_owned()
+}
+
+/// Hamburg's router, at the fixed address Berlin dials.
+fn hamburg_reached() -> String {
+    router(
+        "lan-ham",
+        "uplink-ham",
+        "198.51.100.20/24\n    gateway: 198.51.100.1",
+    )
+}
+
+/// The two sites with Berlin's administrators' network, the link as
+/// `links` writes it.
+fn administered(links: &str) -> Result<Vec<atomos_config::schema::Config>, Error> {
+    two_sites_and(
+        MGMT_BER,
+        links,
+        &berlin_and_its_administrators(),
+        &hamburg_reached(),
+    )
+}
+
+/// Verifies: REQ-NET-852. Technique: partition -- a network of an end
+/// named and one not, and both named in another order. Oracle:
+/// specification (the coordinator's ruling of 2026-12-30 on realuse-r12-1:
+/// nothing crosses that is not named) -- each end, derived from the one
+/// entry, sends from the networks named of it alone and lets the other end
+/// send from those named of that end alone, its address there the first of
+/// them in its own file's order, whatever the list's order.
+#[test]
+fn a_link_carries_the_networks_it_names_and_no_other_network_of_either_end() {
+    use atomos_config::project::Carried;
+
+    let machines = administered(LINKED).expect("the sites assemble");
+    let (berlin, hamburg) = (&machines[0].links[0], &machines[1].links[0]);
+    assert_eq!(berlin.sends, ["lan-ber"]);
+    assert_eq!(hamburg.sends, ["lan-ham"]);
+    // Hamburg lets Berlin send from its desks' network, never from its
+    // administrators'; Berlin, Hamburg from its one.
+    assert_eq!(
+        hamburg.peer.carries,
+        [Carried {
+            network: "lan-ber".to_owned(),
+            range: "192.168.10.0/24".to_owned()
+        }]
+    );
+    assert_eq!(berlin.peer.ranges(), ["192.168.20.0/24"]);
+    assert_eq!(
+        (berlin.address.as_str(), hamburg.peer.address.as_str()),
+        ("192.168.10.1/32", "192.168.10.1")
+    );
+    // Both of Berlin's named, the administrators' first in the list: in the
+    // order of Berlin's own file, its address on its desks' network still.
+    let both = administered(&LINKED.replace("[lan-ber, lan-ham]", "[mgmt-ber, lan-ham, lan-ber]"))
+        .expect("the sites assemble");
+    assert_eq!(both[0].links[0].sends, ["lan-ber", "mgmt-ber"]);
+    assert_eq!(both[0].links[0].address, "192.168.10.1/32");
+    assert_eq!(
+        both[1].links[0].peer.ranges(),
+        ["192.168.10.0/24", "192.168.11.0/28"]
+    );
+    // What the other end is let in from, as the tunnel's claim asks the
+    // kernel: the networks named, and nothing else.
+    let peer = atomos_config::expectations::derive(&machines[1])
+        .into_iter()
+        .find(|claim| claim.id == "links:peer/ber-ham")
+        .expect("the claim");
+    assert_eq!(
+        peer.check,
+        atomos_config::expectations::Check::WireguardPeer {
+            device: "ber-ham".to_owned(),
+            key: Some(String::new()),
+            exactly: false,
+            allowed: vec!["192.168.10.0/24".to_owned()],
+        }
+    );
+}
+
+/// Verifies: REQ-NET-852. Technique: partition -- no `networks`, a network
+/// neither end runs, none of an end's, one named twice. Oracle:
+/// specification (the coordinator's ruling of 2026-12-30: `validate`
+/// refuses a link without the list and says which networks could be named;
+/// no default, no translation, decision 0082) -- each refused at its line
+/// in the project file, naming what each end runs.
+#[test]
+fn a_link_that_does_not_name_what_crosses_it_is_refused_naming_what_each_end_runs() {
+    let refused = |links: &str| {
+        let Err(Error::Invalid(invalid)) = administered(links) else {
+            panic!("not refused: {links}");
+        };
+        invalid
+    };
+    let runs = "gw-berlin runs lan-ber and mgmt-ber, gw-hamburg runs lan-ham";
+    let named = |list: &str| LINKED.replace("[lan-ber, lan-ham]", list);
+    for (links, problem, (line, column), found) in [
+        (
+            named("[]"),
+            "an end of a link none of whose networks crosses",
+            (36, 15),
+            "none of gw-berlin's",
+        ),
+        (
+            named("[lan-ber, lan-muc]"),
+            "a network neither end of the link runs",
+            (36, 25),
+            "\"lan-muc\"",
+        ),
+        (
+            named("[lan-ber, mgmt-ber]"),
+            "an end of a link none of whose networks crosses",
+            (36, 15),
+            "none of gw-hamburg's",
+        ),
+        (
+            named("[lan-ham]"),
+            "an end of a link none of whose networks crosses",
+            (36, 15),
+            "none of gw-berlin's",
+        ),
+    ] {
+        let invalid = refused(&links);
+        assert_eq!(
+            (
+                invalid.path.as_str(),
+                invalid.field.as_str(),
+                invalid.problem.as_str(),
+                (invalid.location.line, invalid.location.column),
+                invalid.found.as_str(),
+            ),
+            (
+                "atomos.project.yaml",
+                "links.networks",
+                problem,
+                (line, column),
+                found
+            ),
+            "{invalid}"
+        );
+        assert_eq!(
+            invalid.remedy,
+            format!("name what crosses, of what each end runs: {runs}"),
+            "{invalid}"
+        );
+    }
+    // Left out, the link is refused as its file is read, at the link: the
+    // field is required, and nothing crosses by default.
+    let unnamed = LINKED.replace("    networks: [lan-ber, lan-ham]\n", "");
+    let Err(Error::Parse {
+        location, message, ..
+    }) = administered(&unnamed)
+    else {
+        panic!("not refused as read");
+    };
+    assert_eq!(
+        (location.map(|at| at.line), message.as_str()),
+        (Some(34), "missing field `networks`")
+    );
+    let twice = refused(&named("[lan-ber, lan-ham, lan-ber]"));
+    assert_eq!(
+        (
+            twice.field.as_str(),
+            twice.problem.as_str(),
+            twice.location.line
+        ),
+        ("links.networks", "the same network twice", 36),
+        "{twice}"
+    );
+}
+
+/// Verifies: REQ-NET-852. Technique: scenario, an end with a network the
+/// link names and one it does not. Oracle: specification (the ruling of
+/// 2026-12-30: a named network still works, the branch's addresses reach
+/// no network not named; CONTRIBUTING §7 "Negative expectations are
+/// derived as systematically as positive ones") -- each named pair claimed
+/// crossing each way, broken by that way's forwarding rule taken out; each
+/// network not named claimed apart from the other end's, each way (its
+/// breakers: the next test); all of the link's `networks` line.
+#[test]
+fn what_crosses_a_link_is_claimed_each_way_and_what_it_does_not_name_apart() {
+    use atomos_config::expectations::{Breaker, Check};
+
+    let machines = administered(LINKED).expect("the sites assemble");
+    let claims = atomos_config::expectations::derive(&machines[0]);
+    let across: Vec<(&str, &Check)> = claims
+        .iter()
+        .filter(|claim| {
+            claim.id.starts_with("links:crosses/") || claim.id.starts_with("links:apart/")
+        })
+        .map(|claim| (claim.id.as_str(), &claim.check))
+        .collect();
+    let routes = |from: &str, to: &str| Check::RoutesFrom {
+        from: from.to_owned(),
+        to: to.to_owned(),
+    };
+    let apart = |from: &str, to: &str| Check::DoesNotRouteFrom {
+        from: from.to_owned(),
+        to: to.to_owned(),
+        port: None,
+    };
+    assert_eq!(
+        across,
+        [
+            (
+                "links:crosses/ber-ham/lan-ber/lan-ham",
+                &routes("lan-ber", "lan-ham")
+            ),
+            (
+                "links:crosses/ber-ham/lan-ham/lan-ber",
+                &routes("lan-ham", "lan-ber")
+            ),
+            (
+                "links:apart/ber-ham/lan-ham/mgmt-ber",
+                &apart("lan-ham", "mgmt-ber")
+            ),
+            (
+                "links:apart/ber-ham/mgmt-ber/lan-ham",
+                &apart("mgmt-ber", "lan-ham")
+            ),
+        ]
+    );
+    let claim = |id: &str| {
+        claims
+            .iter()
+            .find(|claim| claim.id == id)
+            .expect("the claim")
+    };
+    for (id, rule) in [
+        (
+            "links:crosses/ber-ham/lan-ber/lan-ham",
+            "iifname \"lan-ber\" oifname \"ber-ham\" ip daddr 192.168.20.0/24 accept",
+        ),
+        (
+            "links:crosses/ber-ham/lan-ham/lan-ber",
+            "iifname \"ber-ham\" oifname \"lan-ber\" ip saddr 192.168.20.0/24 accept",
+        ),
+    ] {
+        let Breaker::Commands { breaks, .. } = &claim(id).breaker else {
+            panic!("{id}: {:?}", claim(id).breaker);
+        };
+        assert!(
+            breaks.contains(&format!("grep -F -- '{rule}'"))
+                && breaks.contains("nft delete rule inet atomos forward handle"),
+            "{id}: {breaks}"
+        );
+    }
+    for (id, _) in &across {
+        assert_eq!(
+            origin(&claims, id),
+            project_file("links.networks", Some(36)),
+            "{id}"
+        );
+    }
+    // Hamburg runs nothing the link leaves out: its claims cross alone.
+    let hamburg: Vec<String> = atomos_config::expectations::derive(&machines[1])
+        .into_iter()
+        .filter(|claim| {
+            claim.id.starts_with("links:crosses/") || claim.id.starts_with("links:apart/")
+        })
+        .map(|claim| claim.id)
+        .collect();
+    assert_eq!(
+        hamburg,
+        [
+            "links:crosses/ber-ham/lan-ham/lan-ber",
+            "links:crosses/ber-ham/lan-ber/lan-ham"
+        ]
+    );
+}
+
+/// Verifies: REQ-NET-852. Technique: scenario, the network an end keeps
+/// from the link, each way. Oracle: specification (the ruling of 2026-12-30:
+/// "an address of the branch's DHCP pool does not reach `admin`", each
+/// broken by its rule widened) -- from the administrators' into the other
+/// site's network, broken by this end letting them into the tunnel,
+/// translated onto its own address there, which the other end admits; the
+/// other way, held by the other end alone, which no breaker of this end's
+/// undoes.
+#[test]
+fn a_network_kept_from_a_link_is_broken_where_its_own_end_lets_it_in() {
+    use atomos_config::expectations::{Breaker, Why};
+
+    let machines = administered(LINKED).expect("the sites assemble");
+    let claims = atomos_config::expectations::derive(&machines[0]);
+    let administrators = |id: &str| {
+        claims
+            .iter()
+            .find(|claim| claim.id == id)
+            .unwrap_or_else(|| panic!("{id}"))
+    };
+    // From Hamburg's network into Berlin's administrators' no breaker of
+    // Berlin's undoes: Hamburg routes nothing of theirs into the tunnel.
+    assert!(matches!(
+        administrators("links:apart/ber-ham/lan-ham/mgmt-ber").breaker,
+        Breaker::Unbreakable(Why::Elsewhere, _)
+    ));
+    // From the administrators' into Hamburg's, Berlin's breaker lets them
+    // into the tunnel toward it and translates them onto its own address
+    // there, which Hamburg admits; the table put back mends it.
+    let Breaker::Commands { breaks, mends } =
+        &administrators("links:apart/ber-ham/mgmt-ber/lan-ham").breaker
+    else {
+        panic!(
+            "{:?}",
+            administrators("links:apart/ber-ham/mgmt-ber/lan-ham").breaker
+        );
+    };
+    for part in [
+        "nft list table inet atomos > /run/atomos-broken.nft",
+        "nft insert rule inet atomos forward iifname '\"mgmt-ber\"' oifname '\"ber-ham\"' ip \
+         daddr 192.168.20.0/24 accept",
+        "type nat hook postrouting priority srcnat;",
+        "nft add rule inet atomos smuggled oifname '\"ber-ham\"' ip saddr 192.168.11.0/28 \
+         masquerade",
+    ] {
+        assert!(breaks.contains(part), "{part}: {breaks}");
+    }
+    assert!(mends.contains("cat /run/atomos-broken.nft"), "{mends}");
+}
+
+/// Verifies: REQ-NET-852. Technique: scenario. Oracle: specification (the
+/// ruling of 2026-12-30: the summary says what crosses, with ports, for
+/// each direction, beside the exposure row and in the project's reach
+/// table) -- the decision of each link says each way, its ports and that
+/// nothing else crosses, of its `networks` line; the exposure row's link
+/// says the networks it carries.
+#[test]
+fn validate_says_of_each_link_what_crosses_it_each_way_and_on_what() {
+    let machines = administered(LINKED).expect("the sites assemble");
+    let decisions = atomos_config::decisions::derive(&machines[0]);
+    let said = |about: &str| {
+        decisions
+            .iter()
+            .find(|decision| decision.about == about)
+            .unwrap_or_else(|| panic!("no {about}: {decisions:?}"))
+    };
+    let across = said("across link");
+    assert_eq!(
+        across.decided,
+        "ber-ham: from lan-ber to gw-hamburg's lan-ham, and from gw-hamburg's lan-ham to \
+         lan-ber, on every TCP and UDP port and an echo; nothing else crosses"
+    );
+    assert!(
+        across
+            .because
+            .starts_with("`links.networks` names them, at line 36:"),
+        "{}",
+        across.because
+    );
+    assert_eq!(
+        said("exposure").decided,
+        "WireGuard link ber-ham to gw-hamburg on udp/64505, across which lan-ber and \
+         gw-hamburg's lan-ham reach each other on every TCP and UDP port and an echo, and \
+         nothing else"
+    );
+    // The across row stands beside the exposure row, right after it.
+    let at = |about: &str| {
+        decisions
+            .iter()
+            .position(|decision| decision.about == about)
+            .expect("the decision")
+    };
+    assert_eq!(at("across link"), at("exposure") + 1);
+}
+
+/// Verifies: REQ-NET-852. Technique: scenario. Oracle: specification (the
+/// brief linkroutes, item 5: the prober stands on the other end's networks
+/// as a client there) -- each end's world names the other end, which a
+/// test boots beside it, and the world as read again holds it.
+#[test]
+fn each_end_s_world_names_the_other_end_of_its_link() {
+    use atomos_config::expectations::wire::{world, world_read};
+
+    let machines = administered(LINKED).expect("the sites assemble");
+    for (machine, other) in [(0, "gw-hamburg"), (1, "gw-berlin")] {
+        let written = world(&machines[machine]);
+        assert!(
+            written
+                .lines()
+                .any(|line| line == format!("linked\t{other}")),
+            "{written}"
+        );
+        assert_eq!(
+            world_read(&written).expect("the world reads").linked,
+            [other]
+        );
+    }
+    // A machine of no link names nobody.
+    assert_eq!(
+        world_read(&world(&machines[2]))
+            .expect("the world reads")
+            .linked,
+        Vec::<String>::new()
+    );
 }

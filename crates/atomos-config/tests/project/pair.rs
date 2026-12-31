@@ -399,7 +399,7 @@ fn a_pair_named_by_a_test_or_at_a_link_s_end_is_refused() {
     assert_eq!(refusal.field, "tests.by");
     let linked = PAIRED.replace(
         "machines:\n",
-        "links:\n  - name: files\n    between: [gw, files]\nmachines:\n",
+        "links:\n  - name: files\n    between: [gw, files]\n    networks: [lan]\nmachines:\n",
     );
     let refusal = refused(project::read(project::FILE, &linked));
     assert_eq!(refusal.field, "links.between");

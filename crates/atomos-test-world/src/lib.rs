@@ -202,11 +202,16 @@ pub enum Kind {
     /// its routes at -- no route of a lease's may carry it past the
     /// tunnel.
     Carried,
+    /// The other end of a link between sites the machine is an end of
+    /// (Q-274): its name, on each network of whose a test that boots it
+    /// beside the machine stands as a client, so that what crosses the
+    /// link is asked from there (realuse-r12-1).
+    Linked,
 }
 
 impl Kind {
     /// Every kind, in the order the world is written in.
-    pub const ALL: [Self; 21] = [
+    pub const ALL: [Self; 22] = [
         Self::Resolver,
         Self::Clock,
         Self::Offset,
@@ -228,6 +233,7 @@ impl Kind {
         Self::Fixture,
         Self::Member,
         Self::Carried,
+        Self::Linked,
     ];
 
     /// The word a line of the kind starts with.
@@ -255,6 +261,7 @@ impl Kind {
             Self::Fixture => "fixture",
             Self::Member => "member",
             Self::Carried => "carried",
+            Self::Linked => "linked",
         }
     }
 
@@ -262,7 +269,7 @@ impl Kind {
     #[must_use]
     pub const fn fields(self) -> usize {
         match self {
-            Self::Clock | Self::Offset | Self::Vault | Self::Member => 1,
+            Self::Clock | Self::Offset | Self::Vault | Self::Member | Self::Linked => 1,
             Self::Resolver
             | Self::Gateway
             | Self::Name
@@ -727,7 +734,7 @@ mod tests {
             Kind::listed(),
             "`resolver`, `clock`, `offset`, `page`, `tunnel`, `gateway`, `vault`, `provider`, \
              `name`, `mount`, `pool`, `partition`, `floor`, `dyndns`, `radio`, `feed`, `hub`, \
-             `telemetry`, `fixture`, `member` or `carried`"
+             `telemetry`, `fixture`, `member`, `carried` or `linked`"
         );
     }
 

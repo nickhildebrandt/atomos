@@ -78,12 +78,16 @@ retention:
   security_evidence: 90d  # the journal, incidents, the audit: attacks surface late (BSI)
 
 # The sites joined: a WireGuard tunnel from each branch's gateway to the
-# head office's, declared once and carried by both ends.
+# head office's, declared once and carried by both ends. Each names the
+# networks that cross it, of those its ends run -- the branch's office and the
+# head office's, where `files` is -- and nothing else crosses.
 links:
   - name: berlin-vienna
     between: [gw-berlin, gw-vienna]
+    networks: [berlin-office, vienna-office]
   - name: berlin-zurich
     between: [gw-berlin, gw-zurich]
+    networks: [berlin-office, zurich-office]
 
 # Each machine once: its name is its host name, its file named after it.
 machines:

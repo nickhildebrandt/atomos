@@ -92,7 +92,7 @@ fn project_text(written: &[Reason], plane: Option<&str>) -> String {
          - name: desks\n    instances: many\n",
     );
     if written.contains(&Reason::Link) {
-        text.push_str("links:\n  - name: tun\n    between: [alpha, beta]\n");
+        text.push_str("links:\n  - name: tun\n    between: [alpha, beta]\n    networks: [lan]\n");
     }
     if let Some(machine) = plane {
         writeln!(text, "plane: {machine}").expect("a string takes every write");

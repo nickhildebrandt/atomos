@@ -1013,6 +1013,7 @@ fn the_world_is_a_line_for_each_resolver_and_the_vault_as_the_document_shows() {
             fixtures: Vec::new(),
             members: Vec::new(),
             carried: Vec::new(),
+            linked: Vec::new(),
         })
     );
     // A fixed public address's router, where the world stands on its
