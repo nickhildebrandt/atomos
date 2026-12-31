@@ -263,12 +263,14 @@ impl arrival::Announcements for Kernel {
                 return Ok(None);
             }
             let ready = Instant::now();
-            let mut look = false;
-            while let Some(heard) = sys::heard(&self.socket, &mut self.buffer).map_err(unheard)? {
-                if heard == Heard::Ended {
-                    return Err(unheard(std::io::ErrorKind::UnexpectedEof.into()));
-                }
-                look |= arrival::calls_for_a_look(&heard);
+            let (mut look, mut ended) = (false, false);
+            sys::queued(&self.socket, &mut self.buffer, |heard| {
+                ended |= *heard == Heard::Ended;
+                look |= arrival::calls_for_a_look(heard);
+            })
+            .map_err(unheard)?;
+            if ended {
+                return Err(unheard(std::io::ErrorKind::UnexpectedEof.into()));
             }
             if look {
                 return Ok(Some(ready));
@@ -1582,6 +1584,7 @@ mod tests {
 
     use atomos_fat::edit::Editor;
     use atomos_fat::medium::{Medium, Source};
+    use atomos_testkit::uevent::announcement;
 
     use super::{
         Booted, Error, Kernel, Modules, Priority, carried_twice, each_forgotten, esp, lost_said,
@@ -2467,15 +2470,6 @@ mod tests {
         );
     }
 
-    /// An announcement as the kernel writes one.
-    fn announcement(action: &str, devpath: &str, subsystem: &str) -> Vec<u8> {
-        format!(
-            "{action}@{devpath}\0ACTION={action}\0DEVPATH={devpath}\0SUBSYSTEM={subsystem}\0\
-             SEQNUM=7\0"
-        )
-        .into_bytes()
-    }
-
     /// The kernel's announcements played on a socket pair: what the test
     /// sends, and what PID 1 hears.
     fn played() -> (std::os::unix::net::UnixDatagram, Kernel) {
@@ -2502,11 +2496,16 @@ mod tests {
                 // wait for comes first, and is passed over; then the disk,
                 // there before it is announced, as the kernel adds one.
                 first.recv().expect("the first look");
-                sent.send(&announcement("add", "/devices/virtual/net/lo", "net"))
+                sent.send(&announcement("add", "/devices/virtual/net/lo", "net", &[]))
                     .expect("sent");
                 there.store(true, Ordering::SeqCst);
-                sent.send(&announcement("add", "/devices/virtual/block/vdb", "block"))
-                    .expect("sent");
+                sent.send(&announcement(
+                    "add",
+                    "/devices/virtual/block/vdb",
+                    "block",
+                    &[],
+                ))
+                .expect("sent");
                 sent
             })
         };
@@ -2551,6 +2550,7 @@ mod tests {
             "change",
             "/devices/LNXSYSTM:00/AC",
             "power_supply",
+            &[],
         ))
         .expect("sent");
         let mut looks = 0;

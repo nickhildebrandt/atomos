@@ -25,19 +25,24 @@
 //!   ([`Listed::unread`]).
 //! - **Its coming and going is announced** ([`Announcements`]): while the
 //!   service runs, it follows udev's announcements of the machine's
-//!   devices, and one of a device on USB has the service read sysfs anew
-//!   and ask each new plug at once (SC-1). udev's, not the kernel's: udev
-//!   announces a device once its rules set who may open its node, so that
-//!   the service asks a device it may open. What an announcement says is
-//!   not read beyond its subsystem: sysfs says the device whole.
+//!   devices, heard and read by atomos-syscall's one reader of them
+//!   (`atomos_syscall::net::netlink::udev`), and one of a device on USB
+//!   ([`USB`]) has the service read sysfs anew and ask each new plug at
+//!   once (SC-1). udev's, not the kernel's: udev announces a device once
+//!   its rules set who may open its node, so that the service asks a
+//!   device it may open. The kernel keeps on the service's socket only
+//!   USB's events, and the reader takes only root's, as libudev does. What
+//!   an announcement says is not read beyond its subsystem: sysfs says the
+//!   device whole.
 
 use std::os::fd::OwnedFd;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use atomos_http_agent::Link;
-use atomos_syscall::net::netlink::{self, SocketAddrNetlink};
-use atomos_syscall::net::{RecvFlags, Waiting};
+use atomos_syscall::event::{PollFd, PollFlags};
+use atomos_syscall::net::netlink::udev;
+use atomos_syscall::net::netlink::uevent::{Matcher, Unheard};
 use atomos_syscall_process::Errno;
 use atomos_usb::attached;
 use atomos_usb::device::Opened;
@@ -260,81 +265,77 @@ pub fn linked<P: Pipe + Sync + 'static>(
     Ok(links)
 }
 
-/// udev's multicast group of `NETLINK_KOBJECT_UEVENT`: its announcements
-/// of the machine's devices, made once its rules ran (the kernel's own are
-/// the first group).
-const UDEV_GROUP: u32 = 2;
+/// The subsystem of a device on USB and of its interfaces, which udev's
+/// events are kept by on the service's socket.
+const SUBSYSTEM: &str = "usb";
 
-/// The longest announcement read whole: the kernel's `UEVENT_BUFFER_SIZE`
-/// of 2048 bytes and what udev adds to it, far within.
-const ANNOUNCEMENT: usize = 8192;
+/// The announcements that have the service read the machine's USB again:
+/// of a device on USB, or of one of its interfaces.
+pub const USB: Matcher<'static> = Matcher::Subsystem(&[SUBSYSTEM.as_bytes()]);
 
-/// Whether an announcement -- its fields each ended by a NUL, udev's
-/// header among them -- is of a device on USB, or of one of its
-/// interfaces: `SUBSYSTEM=usb`.
-#[must_use]
-pub fn names_usb(announcement: &[u8]) -> bool {
-    announcement
-        .split(|byte| *byte == 0)
-        .any(|field| field == b"SUBSYSTEM=usb")
-}
-
-/// udev's announcements of the machine's devices, on a socket of their
-/// own.
+/// udev's announcements of the machine's devices on USB, on a socket of
+/// their own.
 #[derive(Debug)]
 pub struct Announcements {
     socket: OwnedFd,
 }
 
 impl Announcements {
-    /// Listening to udev's announcements: a netlink socket of
-    /// `NETLINK_KOBJECT_UEVENT` in udev's group, which a process without
-    /// privilege may join, and only udev, the kernel's peer, may send to.
+    /// Listening to udev's announcements of the machine's devices on USB:
+    /// a netlink socket of `NETLINK_KOBJECT_UEVENT` in udev's group, which a
+    /// process without privilege may join, and only udev, the kernel's
+    /// peer, may send to, given udev's filter (`udev::open`).
     ///
     /// # Errors
     ///
     /// The error number the kernel refused the socket or its group with.
     pub fn open() -> Result<Self, Errno> {
-        let socket = netlink::socket(netlink::KOBJECT_UEVENT, Waiting::Blocks)?;
-        atomos_syscall::net::bind(&socket, &SocketAddrNetlink::new(0, UDEV_GROUP))?;
-        Ok(Self::over(socket))
+        Ok(Self::over(udev::open(SUBSYSTEM)?))
     }
 
-    /// The announcements that come on `socket`.
+    /// The announcements that come on `socket`, which does not wait.
     #[must_use]
     pub const fn over(socket: OwnedFd) -> Self {
         Self { socket }
     }
 
-    /// The next announcement waited for: whether it may be of a device on
-    /// USB -- one is, or some were lost to a burst that ran the socket's
-    /// buffer over (`ENOBUFS`), among which one may have been.
+    /// The next announcements waited for, every one queued read: whether
+    /// one may be of a device on USB -- an event of root's of one
+    /// ([`USB`]), or some lost to a burst that ran the socket's buffer over
+    /// (`ENOBUFS`), or a message of root's that could not be read, among
+    /// which one may have been; another user's message is passed over. A
+    /// wait a signal interrupts (`EINTR`) is waited again.
     ///
     /// # Errors
     ///
     /// `ESHUTDOWN` where the socket ended, the error number the kernel
     /// answered otherwise.
     pub fn next(&self) -> Result<bool, Errno> {
-        let mut buffer = [0_u8; ANNOUNCEMENT];
-        let received = atomos_syscall::io::retry_on_intr(|| {
-            atomos_syscall::net::recv(&self.socket, &mut buffer, RecvFlags::empty())
-        });
-        heard(received.map(|(came, _)| &buffer[..came]))
+        let mut ready = [PollFd::new(&self.socket, PollFlags::IN)];
+        atomos_syscall::io::retry_on_intr(|| atomos_syscall::event::poll(&mut ready, None))?;
+        let [due] = udev::drain(&self.socket, [&USB]).map_err(|unheard| match unheard {
+            Unheard::Ended => Errno::SHUTDOWN,
+            Unheard::Failed(errno) => errno,
+        })?;
+        Ok(due)
     }
 }
 
-/// What one read of the announcements, `received`, says: whether it may
-/// have been of a device on USB.
-///
-/// # Errors
-///
-/// As [`Announcements::next`].
-fn heard(received: Result<&[u8], Errno>) -> Result<bool, Errno> {
-    match received {
-        Ok([]) => Err(Errno::SHUTDOWN),
-        Ok(announcement) => Ok(names_usb(announcement)),
-        Err(Errno::NOBUFS) => Ok(true),
-        Err(errno) => Err(errno),
+/// What tells the service its machine's USB may have changed: udev's
+/// announcements on a machine ([`Announcements`]), a test's own.
+pub trait Following: Send + 'static {
+    /// The next announcements waited for: whether one may be of a device
+    /// on USB.
+    ///
+    /// # Errors
+    ///
+    /// The error number where they ended (`ESHUTDOWN`) or cannot be read.
+    fn next(&mut self) -> Result<bool, Errno>;
+}
+
+impl Following for Announcements {
+    fn next(&mut self) -> Result<bool, Errno> {
+        Announcements::next(self)
     }
 }
 
@@ -361,21 +362,69 @@ impl<P: Pipe + Sync + 'static> Link for UsbLink<P> {
 
 #[cfg(test)]
 mod tests {
+    use std::os::fd::OwnedFd;
+    use std::os::unix::net::{UnixDatagram, UnixStream};
+
+    use atomos_syscall::net::netlink::udev::{self, Event};
     use atomos_syscall_process::Errno;
 
-    use super::heard;
+    use super::{Announcements, USB};
 
-    // Requirement: SC-1 -- each read of udev's announcements says whether
-    // the machine's USB is to be read again: an announcement of a device on
-    // USB, or some lost to a burst (`ENOBUFS`), among which one may have
-    // been; nothing read is their end, and any other error is said.
-    // Technique: partition of what a read gives. Oracle: specification.
+    /// udev's event of a device of `subsystem` added.
+    fn event(subsystem: &str) -> Vec<u8> {
+        let subsystem_field = format!("SUBSYSTEM={subsystem}");
+        atomos_testkit::udev::event(
+            subsystem,
+            &[
+                b"ACTION=add",
+                b"DEVPATH=/devices/pci0000:00/0000:00:14.0/usb1/1-1",
+                subsystem_field.as_bytes(),
+                b"SEQNUM=4211",
+            ],
+        )
+    }
+
+    // Requirement: SC-1 -- what has the machine's USB read again: an event
+    // of a device on USB or of one of its interfaces, not one of another
+    // subsystem, nor one that only begins like USB's. Technique: decision
+    // table. Oracle: specification.
     #[test]
-    fn each_read_of_the_announcements_says_whether_usb_is_read_again() {
-        assert_eq!(heard(Ok(b"add@/x\0SUBSYSTEM=usb\0")), Ok(true));
-        assert_eq!(heard(Ok(b"add@/x\0SUBSYSTEM=block\0")), Ok(false));
-        assert_eq!(heard(Err(Errno::NOBUFS)), Ok(true));
-        assert_eq!(heard(Ok(b"")), Err(Errno::SHUTDOWN));
-        assert_eq!(heard(Err(Errno::BADF)), Err(Errno::BADF));
+    fn an_event_of_a_device_on_usb_has_usb_read_again_and_no_other() {
+        let usb = event("usb");
+        let usbmisc = event("usbmisc");
+        let block = event("block");
+        assert!(USB.matches(&Event::read(&usb).expect("an event")));
+        assert!(!USB.matches(&Event::read(&usbmisc).expect("an event")));
+        assert!(!USB.matches(&Event::read(&block).expect("an event")));
+    }
+
+    // Requirement: SC-1 -- the socket the service waits on: another user's
+    // message is passed over and the wait says no device on USB; an ended
+    // socket is said as `ESHUTDOWN`; one that is no socket, the kernel's
+    // answer. Technique: state transition over sockets of the test's.
+    // Oracle: specification (libudev takes root's messages alone).
+    #[test]
+    fn a_wait_passes_another_user_s_message_over_and_says_an_end() {
+        let (ours, theirs) = UnixDatagram::pair().expect("a pair");
+        ours.set_nonblocking(true).expect("not waiting");
+        udev::restrict(&ours, super::SUBSYSTEM).expect("udev's filter");
+        let announcements = Announcements::over(OwnedFd::from(ours));
+        theirs.send(&event("usb")).expect("sent");
+        // The test is no root -- the gates run as a user --, so its event
+        // is another user's.
+        let uid = atomos_syscall::process::getuid().as_raw();
+        assert_eq!(announcements.next(), Ok(uid == 0));
+        let (written, read) = UnixStream::pair().expect("a pair");
+        written.shutdown(std::net::Shutdown::Write).expect("shut");
+        assert_eq!(
+            Announcements::over(OwnedFd::from(read)).next(),
+            Err(Errno::SHUTDOWN)
+        );
+        let (pipe, mut writer) = std::io::pipe().expect("a pipe");
+        std::io::Write::write_all(&mut writer, b"x").expect("written");
+        assert_eq!(
+            Announcements::over(OwnedFd::from(pipe)).next(),
+            Err(Errno::NOTSOCK)
+        );
     }
 }

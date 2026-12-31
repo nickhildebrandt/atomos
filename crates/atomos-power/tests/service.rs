@@ -31,7 +31,7 @@ use std::time::{Duration, Instant};
 use atomos_journal::notify::Told;
 use atomos_json::{Map, Value, json};
 use atomos_power::interface::{LONGEST, NOT_HELD, NOT_OFFERED};
-use atomos_power::program::{Error, Kernel, Pace, Places, SOCKET, names_a_supply, serve};
+use atomos_power::program::{Error, Kernel, Pace, Places, SOCKET, SUPPLIES, serve};
 use atomos_power::server::{PER_USER, reserving};
 use atomos_syscall::net::netlink::uevent::Announcement;
 use atomos_testkit::peers::Written;
@@ -1583,22 +1583,36 @@ fn on_mains_again_with_nothing_kept_or_held_the_machine_s_own_settings_are_back(
 
 #[test]
 fn only_a_power_supply_s_announcement_makes_the_supplies_be_read() {
+    // And the kernel keeps no other on the service's socket.
+    let (sent, heard) = std::os::unix::net::UnixDatagram::pair().expect("a pair");
+    heard.set_nonblocking(true).expect("not waiting");
+    atomos_syscall::net::netlink::uevent::restrict(&heard, &SUPPLIES).expect("the filter");
+    sent.send(
+        b"add@/devices/virtual/net/veth0\0ACTION=add\0DEVPATH=/devices/virtual/net/veth0\0\
+          SUBSYSTEM=net\0SEQNUM=4212\0",
+    )
+    .expect("sent");
+    let mut buffer = [0_u8; 64];
+    assert_eq!(
+        heard.recv(&mut buffer).map_err(|error| error.kind()),
+        Err(std::io::ErrorKind::WouldBlock)
+    );
     let read = |message: &'static [u8]| {
         Announcement::read(message)
             .unwrap_or_else(|refusal| panic!("{}", atomos_error::said(&refusal)))
     };
-    assert!(names_a_supply(&read(
+    assert!(SUPPLIES.matches(&read(
         b"change@/devices/platform/ACPI0003:00/power_supply/AC\0ACTION=change\0\
           DEVPATH=/devices/platform/ACPI0003:00/power_supply/AC\0SUBSYSTEM=power_supply\0\
           SEQNUM=4211\0"
     )));
-    assert!(!names_a_supply(&read(
+    assert!(!SUPPLIES.matches(&read(
         b"add@/devices/virtual/net/veth0\0ACTION=add\0DEVPATH=/devices/virtual/net/veth0\0\
           SUBSYSTEM=net\0SEQNUM=4212\0"
     )));
     // A subsystem only beginning so, or the path naming one, is no
     // supply's.
-    assert!(!names_a_supply(&read(
+    assert!(!SUPPLIES.matches(&read(
         b"change@/class/power_supply\0ACTION=change\0DEVPATH=/class/power_supply\0\
           SUBSYSTEM=power_supply_x\0SEQNUM=4213\0"
     )));

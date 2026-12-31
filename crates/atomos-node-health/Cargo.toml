@@ -26,15 +26,15 @@ kind = "own"
 atomos-catalogue = { workspace = true }
 # An error said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
-# The hardware monitors, the memory controllers and the kernel's
-# announcements, read by the one place in the code for what a machine has.
+# The hardware monitors and the memory controllers, read by the one place
+# in the code for what a machine has.
 atomos-hardware = { workspace = true }
 # What it says, as entries of the catalogue, and systemd told it is ready,
 # alive and what it found (decision 0256).
 atomos-journal = { workspace = true }
-# The kernel's announcements' netlink socket, the timer of the boot clock
-# and the poll it waits in, without unsafe code of its own (§3, decision
-# 0125).
+# The kernel's announcements, heard and read by its one listener, the
+# timer of the boot clock and the poll it waits in, without unsafe code of
+# its own (§3, decision 0125).
 atomos-syscall = { workspace = true }
 # The error number a call fails with (decision 0200).
 atomos-syscall-process = { workspace = true }
