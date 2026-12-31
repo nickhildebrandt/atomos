@@ -7,8 +7,8 @@
 //! `atomos_netlink::route::lookup_message` writes for `atomos-testd`'s
 //! `routed` claims -- a destination, the link and source a forwarded packet
 //! arrives with, a mark, asked for the route that matched
-//! (`RTM_F_FIB_MATCH`) -- read back by `netlink-packet-route`'s reader as
-//! the kernel reads it, the same question; and the kernel's answer to it,
+//! (`RTM_F_FIB_MATCH`) -- framed and read back by `atomos_netlink`'s one
+//! reader of the route family, the same question; and the kernel's answer to it,
 //! the input's rest, read by `atomos_netlink`'s one reader and
 //! `atomos_netlink::route::route` as the claim reads it: a route, a
 //! refusal, an acknowledgement, a message of the answer that cannot be read
@@ -27,10 +27,10 @@
 
 use std::net::{IpAddr, Ipv4Addr};
 
-use atomos_netlink::route::{Lookup, lookup_message, route};
-use atomos_netlink::{Answer, NLM_F_ACK, NetlinkMessage, NetlinkPayload, Requests};
-use netlink_packet_route::RouteNetlinkMessage;
-use netlink_packet_route::route::{RouteAddress, RouteAttribute, RouteFlags};
+use atomos_netlink::attributes;
+use atomos_netlink::flags::ACKNOWLEDGE;
+use atomos_netlink::route::{Lookup, RouteNetlinkMessage, lookup_message, route, route_attribute};
+use atomos_netlink::{Answer, Readable, Requests, messages};
 
 /// How many of the input's bytes the question takes.
 const QUESTION: usize = 18;
@@ -59,38 +59,37 @@ fn exercise(data: &[u8]) {
         }),
         mark: (question[4] & 2 == 2).then(|| u32::from_ne_bytes(four(question, 13))),
     };
-    let request = Requests::default().framed(
-        RouteNetlinkMessage::GetRoute(lookup_message(&lookup)),
-        NLM_F_ACK,
-    );
+    let question = lookup_message(&lookup).expect("a question's attributes are never overlong");
+    let request = Requests::default().framed(&RouteNetlinkMessage::GetRoute(question), ACKNOWLEDGE);
     // The question as the kernel reads it: the same destination, link,
     // source and mark, asked for the route that matched and its table.
-    let read = NetlinkMessage::<RouteNetlinkMessage>::deserialize(request.bytes())
+    let framed = messages(request.bytes())
+        .next()
+        .expect("one message")
+        .expect("a question atomos writes is framed whole");
+    let read = RouteNetlinkMessage::read(framed.message_type, framed.payload)
         .expect("a question atomos writes reads back");
-    let NetlinkPayload::InnerMessage(RouteNetlinkMessage::GetRoute(asked)) = read.payload else {
-        panic!("a question of a route: {:?}", read.payload);
+    let RouteNetlinkMessage::GetRoute(asked) = read else {
+        panic!("a question of a route: {read:?}");
     };
-    assert!(
-        asked
-            .header
-            .flags
-            .contains(RouteFlags::FibMatch | RouteFlags::LookupTable)
-    );
-    assert_eq!(asked.header.destination_prefix_length, 32);
-    let address = |found: &RouteAddress| match found {
-        RouteAddress::Inet(address) => Some(IpAddr::V4(*address)),
-        _ => None,
+    let matched = route_attribute::FIB_MATCH | route_attribute::LOOKUP_TABLE;
+    assert_eq!(asked.flags & matched, matched);
+    assert_eq!(asked.destination_length, 32);
+    let address = |value: &[u8]| {
+        <[u8; 4]>::try_from(value)
+            .ok()
+            .map(|octets| IpAddr::V4(Ipv4Addr::from(octets)))
     };
     let mut destination = None;
     let mut arriving = (None, None);
     let mut mark = None;
-    for attribute in &asked.attributes {
-        match attribute {
-            RouteAttribute::Destination(found) => destination = address(found),
-            RouteAttribute::Iif(index) => arriving.0 = Some(*index),
-            RouteAttribute::Source(found) => arriving.1 = address(found),
-            RouteAttribute::Mark(found) => mark = Some(*found),
-            other => panic!("an attribute no lookup writes: {other:?}"),
+    for attribute in attributes::read(&asked.attributes).expect("its attributes") {
+        match attribute.kind {
+            route_attribute::DESTINATION => destination = address(attribute.value),
+            route_attribute::INPUT_LINK => arriving.0 = attribute.u32().ok(),
+            route_attribute::SOURCE => arriving.1 = address(attribute.value),
+            route_attribute::MARK => mark = attribute.u32().ok(),
+            other => panic!("an attribute no lookup writes: {other}"),
         }
     }
     assert_eq!(destination, Some(lookup.destination));

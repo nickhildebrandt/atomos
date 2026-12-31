@@ -9,8 +9,8 @@
 //! ([`crate::isolation::kernel`]). Nothing is written: the addresses are
 //! the leases', which NetworkManager keeps.
 
-use atomos_netlink::route::KernelAddress;
-use atomos_netlink::{AddressFamily, AddressMessage, Answer, Heard, RouteNetlinkMessage};
+use atomos_netlink::route::{AddressMessage, KernelAddress, RouteNetlinkMessage};
+use atomos_netlink::{Answer, Heard, family};
 
 use crate::isolation::kernel::{self, Error, Group};
 
@@ -34,9 +34,10 @@ pub const ADDRESS_CHANGES: Group = Group {
 pub fn addresses() -> Result<Vec<KernelAddress>, Error> {
     kernel::dumped(
         || {
-            let mut asked = AddressMessage::default();
-            asked.header.family = AddressFamily::Inet;
-            RouteNetlinkMessage::GetAddress(asked)
+            RouteNetlinkMessage::GetAddress(AddressMessage {
+                family: family::INET,
+                ..AddressMessage::default()
+            })
         },
         ("asking for the addresses", "reading the addresses"),
         read,
@@ -57,7 +58,7 @@ pub fn read(
 ) -> Result<bool, atomos_netlink::Error> {
     let heard = answer.read(datagram, |message| {
         if let RouteNetlinkMessage::NewAddress(message) = message
-            && message.header.family == AddressFamily::Inet
+            && message.family == family::INET
         {
             found.extend(atomos_netlink::route::address(&message));
         }
@@ -69,38 +70,41 @@ pub fn read(
 mod tests {
     use std::time::Duration;
 
-    use atomos_netlink::{
-        AddressAttribute, AddressFamily, AddressMessage, DoneMessage, LinkMessage, NLM_F_DUMP,
-        NLM_F_MULTIPART, NetlinkHeader, NetlinkMessage, NetlinkPayload, Requests,
-        RouteNetlinkMessage,
+    use atomos_netlink::attributes::Writer;
+    use atomos_netlink::route::{
+        AddressMessage, LinkMessage, RouteNetlinkMessage, address_attribute,
     };
+    use atomos_netlink::{Buffer, CONTROL_DONE, Payload, Requests, family, flags, frame};
 
     use super::{ADDRESS_CHANGES, addresses, read};
     use crate::isolation::kernel::Announcements;
 
     /// `messages` of the dump of sequence 1, as the kernel writes them.
-    fn datagram(messages: Vec<NetlinkPayload<RouteNetlinkMessage>>) -> Vec<u8> {
+    fn datagram(messages: &[RouteNetlinkMessage]) -> Vec<u8> {
         let mut bytes = Vec::new();
-        for payload in messages {
-            let mut header = NetlinkHeader::default();
-            header.sequence_number = 1;
-            header.flags = NLM_F_MULTIPART;
-            let mut message = NetlinkMessage::new(header, payload);
-            message.finalize();
-            let mut buffer = vec![0; message.buffer_len()];
-            message.serialize(&mut buffer);
-            bytes.extend_from_slice(&buffer);
+        for message in messages {
+            let mut payload = Buffer::new();
+            message.write(&mut payload);
+            bytes.extend(frame(message.message_type(), flags::MULTIPART, 1, &payload));
         }
         bytes
     }
 
-    fn address(family: AddressFamily, local: std::net::IpAddr, length: u8) -> AddressMessage {
-        let mut message = AddressMessage::default();
-        message.header.family = family;
-        message.header.index = 2;
-        message.header.prefix_len = length;
-        message.attributes.push(AddressAttribute::Local(local));
-        message
+    /// The end of the dump of sequence 1, its code nought.
+    fn ended() -> Vec<u8> {
+        frame(CONTROL_DONE, flags::MULTIPART, 1, &0_i32.to_ne_bytes())
+    }
+
+    fn address(family: u8, local: std::net::IpAddr, length: u8) -> AddressMessage {
+        let mut writer = Writer::new();
+        writer.address(address_attribute::LOCAL, local);
+        AddressMessage {
+            family,
+            index: 2,
+            prefix_length: length,
+            attributes: writer.bytes().expect("written").into_vec(),
+            ..AddressMessage::default()
+        }
     }
 
     /// Verifies: a dump's IPv4 addresses are read with their link and
@@ -110,26 +114,22 @@ mod tests {
     #[test]
     fn a_dump_s_ipv4_addresses_are_read_until_its_end() {
         let request = Requests::default().framed(
-            RouteNetlinkMessage::GetAddress(AddressMessage::default()),
-            NLM_F_DUMP,
+            &RouteNetlinkMessage::GetAddress(AddressMessage::default()),
+            flags::DUMP,
         );
         let mut answer = request.answer();
         let mut found = Vec::new();
-        let first = datagram(vec![
-            NetlinkPayload::InnerMessage(RouteNetlinkMessage::NewAddress(address(
-                AddressFamily::Inet,
-                [192, 168, 39, 10].into(),
-                24,
-            ))),
-            NetlinkPayload::InnerMessage(RouteNetlinkMessage::NewAddress(address(
-                AddressFamily::Inet6,
+        let first = datagram(&[
+            RouteNetlinkMessage::NewAddress(address(family::INET, [192, 168, 39, 10].into(), 24)),
+            RouteNetlinkMessage::NewAddress(address(
+                family::INET6,
                 "fd00::1".parse().expect("an address"),
                 64,
-            ))),
-            NetlinkPayload::InnerMessage(RouteNetlinkMessage::NewLink(LinkMessage::default())),
+            )),
+            RouteNetlinkMessage::NewLink(LinkMessage::default()),
         ]);
         assert!(!read(&mut answer, &first, &mut found).expect("read"));
-        let end = datagram(vec![NetlinkPayload::Done(DoneMessage::default())]);
+        let end = ended();
         assert!(read(&mut answer, &end, &mut found).expect("read"));
         assert_eq!(found.len(), 1, "{found:?}");
         assert_eq!(

@@ -48,9 +48,8 @@
 
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, SocketAddrV4, SocketAddrV6};
 
-use netlink_packet_core::{DecodeError, NetlinkDeserializable, NetlinkHeader, NetlinkSerializable};
-
 use crate::attributes::{self, Malformed};
+use crate::{Buffer, Payload, Readable};
 
 /// `SOCK_DIAG_BY_FAMILY`: the one message type of the sockets'
 /// diagnostics, a request's and an answer's.
@@ -284,10 +283,9 @@ fn attribute_len(value: usize) -> usize {
 }
 
 /// `bytes`' attribute of `kind` holding `value`, written at `at`, its
-/// padding zeroed; where the next one starts. Written in place, as
-/// `NetlinkSerializable` writes into the buffer it was told the length of
-/// and cannot fail -- [`crate::attributes::Writer`] builds a buffer of its
-/// own and refuses an overlong value. A value longer than an attribute's
+/// padding zeroed; where the next one starts. Written in place, into the
+/// room [`Diagnostics::written_len`] made in the request's own [`Buffer`], and
+/// cannot fail -- [`crate::attributes::Writer`] refuses an overlong value. A value longer than an attribute's
 /// length can say (65,531 bytes; no name the kernel says is longer than
 /// `sun_path`'s 108) is written with the length nought, which every
 /// reader refuses ([`crate::attributes::read`]): never read as a shorter
@@ -354,12 +352,24 @@ impl UnixResponse {
     }
 }
 
-impl NetlinkSerializable for Diagnostics {
+impl Payload for Diagnostics {
     fn message_type(&self) -> u16 {
         SOCK_DIAG_BY_FAMILY
     }
 
-    fn buffer_len(&self) -> usize {
+    /// Its fixed header and its attributes, written into room made for
+    /// them, each in its place.
+    fn write(&self, bytes: &mut Buffer) {
+        let at = bytes.len();
+        bytes.extend_from_slice(&vec![0; self.written_len()]);
+        self.serialize(&mut bytes[at..]);
+    }
+}
+
+impl Diagnostics {
+    /// The bytes it takes after the message's header, its attributes'
+    /// padding counted.
+    fn written_len(&self) -> usize {
         match self {
             Self::InetRequest(_) => INET_REQUEST,
             Self::InetResponse(response) => INET_HEADER + response.attributes_len(),
@@ -381,6 +391,7 @@ impl NetlinkSerializable for Diagnostics {
         }
     }
 
+    /// Written into `buffer`, which is [`Self::written_len`] long.
     fn serialize(&self, buffer: &mut [u8]) {
         match self {
             // inet_diag_req_v2: the family, the protocol, no extension,
@@ -465,31 +476,21 @@ impl NetlinkSerializable for Diagnostics {
     }
 }
 
-impl NetlinkDeserializable for Diagnostics {
-    type Error = DecodeError;
-
+impl Readable for Diagnostics {
     /// The kernel's word of a socket, of the family its first byte names:
-    /// an internet, a Unix or a packet socket's; any other refused.
-    fn deserialize(header: &NetlinkHeader, payload: &[u8]) -> Result<Self, DecodeError> {
-        if header.message_type != SOCK_DIAG_BY_FAMILY {
-            return Err(DecodeError::from(
-                "a message of the sockets' diagnostics of another type than SOCK_DIAG_BY_FAMILY",
-            ));
+    /// an internet, a Unix or a packet socket's; any other refused, as is a
+    /// message of another type than `SOCK_DIAG_BY_FAMILY`.
+    fn read(message_type: u16, payload: &[u8]) -> Result<Self, Malformed> {
+        if message_type != SOCK_DIAG_BY_FAMILY {
+            return Err(Malformed);
         }
         match payload.first() {
             Some(&(AF_INET | AF_INET6)) => inet_response(payload).map(Self::InetResponse),
             Some(&AF_UNIX) => unix_response(payload).map(Self::UnixResponse),
             Some(&AF_PACKET) => packet_response(payload).map(Self::PacketResponse),
-            _ => Err(DecodeError::from(
-                "a socket of a family the sockets' diagnostics have no reader of",
-            )),
+            _ => Err(Malformed),
         }
     }
-}
-
-/// Attributes read as no attributes of their kind.
-fn malformed(_: Malformed) -> DecodeError {
-    DecodeError::from("a socket's attribute that cannot be read as its kind")
 }
 
 /// A word in the host's order at `bytes`' `at`, which holds it.
@@ -524,10 +525,8 @@ fn ends(head: &[u8], family: u8) -> Ends {
 }
 
 /// `inet_diag_msg`, then its attributes, each within the message.
-fn inet_response(payload: &[u8]) -> Result<InetResponse, DecodeError> {
-    let (head, attributes) = payload
-        .split_at_checked(INET_HEADER)
-        .ok_or_else(|| DecodeError::from("an internet socket's message without its header"))?;
+fn inet_response(payload: &[u8]) -> Result<InetResponse, Malformed> {
+    let (head, attributes) = payload.split_at_checked(INET_HEADER).ok_or(Malformed)?;
     let family = head[0];
     let mut response = InetResponse {
         state: head[1],
@@ -538,14 +537,13 @@ fn inet_response(payload: &[u8]) -> Result<InetResponse, DecodeError> {
         v6only: None,
         cgroup: None,
     };
-    for attribute in attributes::read(attributes).map_err(malformed)? {
+    for attribute in attributes::read(attributes)? {
         match attribute.kind {
             INET_DIAG_SKV6ONLY => {
-                response.v6only = Some(attribute.u8().map_err(malformed)? != 0);
+                response.v6only = Some(attribute.u8()? != 0);
             }
             INET_DIAG_CGROUP_ID => {
-                let bytes =
-                    <[u8; 8]>::try_from(attribute.value).map_err(|_| malformed(Malformed))?;
+                let bytes = <[u8; 8]>::try_from(attribute.value).map_err(|_| Malformed)?;
                 response.cgroup = Some(u64::from_ne_bytes(bytes));
             }
             _ => {}
@@ -555,10 +553,8 @@ fn inet_response(payload: &[u8]) -> Result<InetResponse, DecodeError> {
 }
 
 /// `unix_diag_msg`, then its attributes, each within the message.
-fn unix_response(payload: &[u8]) -> Result<UnixResponse, DecodeError> {
-    let (head, attributes) = payload
-        .split_at_checked(UNIX_HEADER)
-        .ok_or_else(|| DecodeError::from("a Unix socket's message without its header"))?;
+fn unix_response(payload: &[u8]) -> Result<UnixResponse, Malformed> {
+    let (head, attributes) = payload.split_at_checked(UNIX_HEADER).ok_or(Malformed)?;
     let mut response = UnixResponse {
         kind: head[1],
         state: head[2],
@@ -567,11 +563,11 @@ fn unix_response(payload: &[u8]) -> Result<UnixResponse, DecodeError> {
         peer: None,
         uid: None,
     };
-    for attribute in attributes::read(attributes).map_err(malformed)? {
+    for attribute in attributes::read(attributes)? {
         match attribute.kind {
             UNIX_DIAG_NAME => response.name = Some(unix_name(attribute.value)?),
-            UNIX_DIAG_PEER => response.peer = Some(attribute.u32().map_err(malformed)?),
-            UNIX_DIAG_UID => response.uid = Some(attribute.u32().map_err(malformed)?),
+            UNIX_DIAG_PEER => response.peer = Some(attribute.u32()?),
+            UNIX_DIAG_UID => response.uid = Some(attribute.u32()?),
             _ => {}
         }
     }
@@ -581,23 +577,19 @@ fn unix_response(payload: &[u8]) -> Result<UnixResponse, DecodeError> {
 /// A Unix socket's name as `UNIX_DIAG_NAME` says it (`sk_diag_dump_name`):
 /// an abstract name after its leading NUL, else a path ended by its one
 /// NUL.
-fn unix_name(value: &[u8]) -> Result<UnixName, DecodeError> {
+fn unix_name(value: &[u8]) -> Result<UnixName, Malformed> {
     if let Some((0, name)) = value.split_first() {
         return Ok(UnixName::Abstract(name.to_vec()));
     }
     match value.split_last() {
         Some((0, path)) if !path.contains(&0) => Ok(UnixName::Path(path.to_vec())),
-        _ => Err(DecodeError::from(
-            "a Unix socket's path without its one NUL at its end",
-        )),
+        _ => Err(Malformed),
     }
 }
 
 /// `packet_diag_msg`, then its attributes, each within the message.
-fn packet_response(payload: &[u8]) -> Result<PacketResponse, DecodeError> {
-    let (head, attributes) = payload
-        .split_at_checked(PACKET_HEADER)
-        .ok_or_else(|| DecodeError::from("a packet socket's message without its header"))?;
+fn packet_response(payload: &[u8]) -> Result<PacketResponse, Malformed> {
+    let (head, attributes) = payload.split_at_checked(PACKET_HEADER).ok_or(Malformed)?;
     let mut response = PacketResponse {
         kind: head[1],
         protocol: u16::from_ne_bytes([head[2], head[3]]),
@@ -605,7 +597,7 @@ fn packet_response(payload: &[u8]) -> Result<PacketResponse, DecodeError> {
         device: None,
         uid: None,
     };
-    for attribute in attributes::read(attributes).map_err(malformed)? {
+    for attribute in attributes::read(attributes)? {
         match attribute.kind {
             // `packet_diag_info`, its device the first of its words.
             PACKET_DIAG_INFO => {
@@ -613,10 +605,10 @@ fn packet_response(payload: &[u8]) -> Result<PacketResponse, DecodeError> {
                     .value
                     .get(..4)
                     .filter(|_| attribute.value.len() >= PACKET_INFO)
-                    .ok_or_else(|| malformed(Malformed))?;
-                response.device = Some(attributes::u32_of(info).map_err(malformed)?);
+                    .ok_or(Malformed)?;
+                response.device = Some(attributes::u32_of(info)?);
             }
-            PACKET_DIAG_UID => response.uid = Some(attribute.u32().map_err(malformed)?),
+            PACKET_DIAG_UID => response.uid = Some(attribute.u32()?),
             _ => {}
         }
     }
@@ -907,10 +899,6 @@ pub fn packet(response: &PacketResponse) -> PacketSocket {
 mod tests {
     use std::net::{IpAddr, Ipv6Addr, SocketAddr};
 
-    use netlink_packet_core::{
-        NLM_F_DUMP, NLM_F_MULTIPART, NetlinkDeserializable as _, NetlinkHeader,
-        NetlinkSerializable as _,
-    };
     use proptest::prelude::{any, proptest};
     use proptest::strategy::Strategy as _;
 
@@ -919,7 +907,8 @@ mod tests {
         IPPROTO_TCP, IPPROTO_UDP, InetRequest, InetResponse, InetSocket, KernelSocket,
         PacketResponse, PacketSocket, Transport, UnixName, UnixResponse, UnixSocket, state_name,
     };
-    use crate::{Error, Heard, Requests};
+    use crate::flags::{DUMP, MULTIPART};
+    use crate::{Error, Heard, Payload as _, Readable as _, Requests};
 
     /// A netlink message of the sockets' diagnostics (`SOCK_DIAG_BY_FAMILY`)
     /// of request 1, part of a dump, with `payload`, padded to four as the
@@ -929,7 +918,7 @@ mod tests {
         let mut bytes = Vec::new();
         bytes.extend(length.to_ne_bytes());
         bytes.extend(20u16.to_ne_bytes());
-        bytes.extend(NLM_F_MULTIPART.to_ne_bytes());
+        bytes.extend(MULTIPART.to_ne_bytes());
         bytes.extend(1u32.to_ne_bytes());
         bytes.extend(0u32.to_ne_bytes());
         bytes.extend(payload);
@@ -1008,9 +997,7 @@ mod tests {
     /// The sockets `asked`'s answer reads `datagram` as, request 1's, and
     /// what was heard.
     fn read(asked: Asked, datagram: &[u8]) -> (Result<Heard, Error>, Vec<KernelSocket>) {
-        let mut answer = Requests::default()
-            .framed(asked.request(), NLM_F_DUMP)
-            .answer();
+        let mut answer = Requests::default().framed(&asked.request(), DUMP).answer();
         let mut found = Vec::new();
         let heard = answer.read(datagram, |message: Diagnostics| {
             found.extend(asked.socket(&message));
@@ -1025,7 +1012,7 @@ mod tests {
     /// The bytes `asked`'s request is framed as, after the netlink header.
     fn requested(asked: Asked) -> Vec<u8> {
         let request = asked.request();
-        let mut bytes = vec![0; request.buffer_len()];
+        let mut bytes = vec![0; request.written_len()];
         request.serialize(&mut bytes);
         assert_eq!(request.message_type(), 20, "SOCK_DIAG_BY_FAMILY");
         bytes
@@ -1292,12 +1279,9 @@ mod tests {
         }
         // A message of another type than `SOCK_DIAG_BY_FAMILY`, and one
         // with no family at all.
-        let mut header = NetlinkHeader::default();
-        header.message_type = 16;
-        assert!(Diagnostics::deserialize(&header, &whole[16..]).is_err());
-        header.message_type = 20;
-        assert!(Diagnostics::deserialize(&header, &[]).is_err());
-        assert!(Diagnostics::deserialize(&header, &whole[16..]).is_ok());
+        assert!(Diagnostics::read(16, &whole[16..]).is_err());
+        assert!(Diagnostics::read(20, &[]).is_err());
+        assert!(Diagnostics::read(20, &whole[16..]).is_ok());
     }
 
     /// Verifies: REQ-NETLINK-1. Technique: partition. Oracle: specification.
@@ -1312,7 +1296,7 @@ mod tests {
             states: 1 << super::LISTEN,
             ends: Ends::of(address("127.0.0.1:4660"), address("10.0.0.2:80")).expect("IPv4's"),
         });
-        let mut bytes = vec![0; four.buffer_len()];
+        let mut bytes = vec![0; four.written_len()];
         four.serialize(&mut bytes);
         assert_eq!(bytes.len(), 56);
         assert_eq!(bytes[..4], [2, 6, 0, 0], "AF_INET, TCP, no extension");
@@ -1334,7 +1318,7 @@ mod tests {
             )
             .expect("IPv6's"),
         });
-        let mut bytes = vec![0x55; six.buffer_len()];
+        let mut bytes = vec![0x55; six.written_len()];
         six.serialize(&mut bytes);
         assert_eq!(bytes[..4], [10, 17, 0, 0], "AF_INET6, UDP");
         assert_eq!(bytes[4..8], (1u32 << 7).to_ne_bytes(), "unconnected");
@@ -1440,7 +1424,7 @@ mod tests {
                 uid,
             };
             let framed = Diagnostics::PacketResponse(written.clone());
-            let mut payload = vec![0; framed.buffer_len()];
+            let mut payload = vec![0; framed.written_len()];
             framed.serialize(&mut payload);
             let (heard, found) = read(Asked::Packet, &message(&payload));
             assert_eq!(heard.expect("read"), Heard::Continues);
@@ -1462,14 +1446,9 @@ mod tests {
     /// dump: what was heard, and the sockets read. The message is read back
     /// whole as it was written, every field the reader keeps compared.
     fn round_trip(asked: Asked, written: &Diagnostics) -> (Heard, Vec<KernelSocket>) {
-        let mut payload = vec![0x55; written.buffer_len()];
+        let mut payload = vec![0x55; written.written_len()];
         written.serialize(&mut payload);
-        let mut header = NetlinkHeader::default();
-        header.message_type = 20;
-        assert_eq!(
-            Diagnostics::deserialize(&header, &payload).ok().as_ref(),
-            Some(written)
-        );
+        assert_eq!(Diagnostics::read(20, &payload).ok().as_ref(), Some(written));
         let (heard, found) = read(asked, &message(&payload));
         (heard.expect("read"), found)
     }
@@ -1534,7 +1513,7 @@ mod tests {
         ) {
             let written = PacketResponse { kind, protocol, inode, device, uid };
             let framed = Diagnostics::PacketResponse(written.clone());
-            let mut payload = vec![0; framed.buffer_len()];
+            let mut payload = vec![0; framed.written_len()];
             framed.serialize(&mut payload);
             let (heard, found) = read(Asked::Packet, &message(&payload));
             proptest::prop_assert_eq!(heard.expect("read"), Heard::Continues);
