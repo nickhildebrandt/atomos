@@ -6,8 +6,8 @@
 
 use std::path::Path;
 
+use atomos_boot_disk::sector::Size;
 use atomos_config::schema::update::RECEIVE_PORT;
-use atomos_image::sector::Size;
 use atomos_qemu::machine::{self, Forward, Network};
 use atomos_testkit::listening::{self, Transport};
 use atomos_testkit::qemu::{Machine, booted_from, credential};

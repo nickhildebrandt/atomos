@@ -10,7 +10,7 @@
 //! **An installed version has two entries of one UKI** (roadmap M8.32): its
 //! system's, `atomos_<version>.conf` ([`Kind::System`]), and atomos Setup's,
 //! `atomos_<version>-setup.conf` ([`Kind::Setup`]). The UKI lies once,
-//! under `EFI/ATOMOS/` ([`crate::disk::boot_image`]), outside `EFI/Linux/`,
+//! under `EFI/ATOMOS/` ([`atomos_boot_disk::disk::boot_image`]), outside `EFI/Linux/`,
 //! so that systemd-boot lists no entry of its own for it beside these two.
 //! systemd-boot counts a version's tries in the name of the file it starts
 //! (automatic boot assessment): an update writes the system's entry with
@@ -32,16 +32,16 @@
 use crate::pcr::{SETUP_PROFILE, SYSTEM_PROFILE};
 
 /// Where systemd-boot reads the entries on the ESP, one file each: the
-/// directory `atomos-init` reads them in ([`atomos_init::esp::ENTRIES`]).
-pub const ENTRIES: &str = atomos_init::esp::ENTRIES;
+/// directory `atomos-init` reads them in ([`atomos_boot_disk::esp::ENTRIES`]).
+pub const ENTRIES: &str = atomos_boot_disk::esp::ENTRIES;
 
 /// What an entry's file name ends with, as the one reader of its count
-/// reads it ([`atomos_init::esp::boot_count::ENDING`]).
-pub const ENDING: &str = atomos_init::esp::boot_count::ENDING;
+/// reads it ([`atomos_boot_disk::esp::boot_count::ENDING`]).
+pub const ENDING: &str = atomos_boot_disk::esp::boot_count::ENDING;
 
 /// What Setup's entry's name says after the version's name, before
-/// [`ENDING`] ([`atomos_init::esp::SETUP_ENTRY`]).
-pub const SETUP: &str = atomos_init::esp::SETUP_ENTRY;
+/// [`ENDING`] ([`atomos_boot_disk::esp::SETUP_ENTRY`]).
+pub const SETUP: &str = atomos_boot_disk::esp::SETUP_ENTRY;
 
 /// The sort key of every version's system entry.
 pub const SYSTEM_SORT_KEY: &str = "atomos";
@@ -52,7 +52,7 @@ pub const SYSTEM_SORT_KEY: &str = "atomos";
 pub const SETUP_SORT_KEY: &str = "atomos-setup";
 
 /// A version, as a name made of it carries it: a moment in small letters
-/// (Q-325, [`atomos_init::esp::is_version`]), which holds nothing
+/// (Q-325, [`atomos_boot_disk::esp::is_version`]), which holds nothing
 /// systemd-boot reads as a count of tries.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Version<'a>(&'a str);
@@ -63,10 +63,10 @@ impl<'a> Version<'a> {
     /// # Errors
     ///
     /// [`Unversioned`] for a text that is no moment as
-    /// [`atomos_init::esp::is_version`] reads one -- a `+`, which
+    /// [`atomos_boot_disk::esp::is_version`] reads one -- a `+`, which
     /// systemd-boot would read a count after, among them.
     pub fn new(version: &'a str) -> Result<Self, Unversioned> {
-        if atomos_init::esp::is_version(version) {
+        if atomos_boot_disk::esp::is_version(version) {
             Ok(Self(version))
         } else {
             Err(Unversioned {
@@ -109,7 +109,7 @@ pub enum Kind {
 /// it started.
 #[must_use]
 pub fn id(version: Version<'_>, kind: Kind) -> String {
-    let stem = crate::disk::version_name(version.as_str());
+    let stem = atomos_boot_disk::disk::version_name(version.as_str());
     match kind {
         Kind::System => format!("{stem}{ENDING}"),
         Kind::Setup => format!("{stem}{SETUP}{ENDING}"),
@@ -195,10 +195,10 @@ pub fn text(entry: &Entry<'_>) -> String {
 }
 
 /// The text of an installed `version`'s entry of `kind`, which starts its
-/// UKI at [`crate::disk::boot_image`].
+/// UKI at [`atomos_boot_disk::disk::boot_image`].
 #[must_use]
 pub fn installed(version: Version<'_>, kind: Kind) -> String {
-    let uki = crate::disk::boot_image(version.as_str());
+    let uki = atomos_boot_disk::disk::boot_image(version.as_str());
     let (act, sort_key, profile) = match kind {
         Kind::System => (Act::System, SYSTEM_SORT_KEY, SYSTEM_PROFILE),
         Kind::Setup => (Act::Setup, SETUP_SORT_KEY, SETUP_PROFILE),
@@ -214,7 +214,7 @@ pub fn installed(version: Version<'_>, kind: Kind) -> String {
 
 /// Whether `text`, an entry as it is on the ESP, starts the UKI of
 /// `version`: its `efi` line, as systemd-boot reads the last one
-/// ([`crate::boot_entries`]), names [`crate::disk::boot_image`], in any
+/// ([`crate::boot_entries`]), names [`atomos_boot_disk::disk::boot_image`], in any
 /// case, as FAT and systemd-boot match names. Read by that line alone, and
 /// not held to [`installed`]'s whole text, so that an entry an older version
 /// wrote -- under another title -- still counts as the version's; and one
@@ -222,7 +222,7 @@ pub fn installed(version: Version<'_>, kind: Kind) -> String {
 /// there -- does not.
 #[must_use]
 pub fn starts(text: &str, version: Version<'_>) -> bool {
-    let uki = format!("/{}", crate::disk::boot_image(version.as_str()));
+    let uki = format!("/{}", atomos_boot_disk::disk::boot_image(version.as_str()));
     crate::boot_entries::value(text.as_bytes(), "efi")
         .is_some_and(|path| path.eq_ignore_ascii_case(&uki))
 }

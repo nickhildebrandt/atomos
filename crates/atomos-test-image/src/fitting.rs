@@ -15,9 +15,9 @@
 
 use std::borrow::Cow;
 
+use atomos_boot_disk::uki::Section;
 use atomos_hardware_address::HardwareAddress;
 use atomos_image::initramfs::Content;
-use atomos_image::uki::Section;
 
 /// One way a test image differs from the image it is made from, named by
 /// the decision that makes it ([`Fitting::decision`]).
@@ -1064,7 +1064,7 @@ mod tests {
         // Split, so that the records' rule reads no reference here.
         assert!(!recorded(concat!("decision ", "9999")));
         assert!(!recorded("roadmap M0.0"));
-        let left_out: Vec<(Fitting, &[atomos_image::uki::Section])> = Fitting::ALL
+        let left_out: Vec<(Fitting, &[atomos_boot_disk::uki::Section])> = Fitting::ALL
             .into_iter()
             .filter(|fitting| !fitting.left_out().is_empty())
             .map(|fitting| (fitting, fitting.left_out()))
@@ -1074,8 +1074,8 @@ mod tests {
             [(
                 Fitting::Policy,
                 &[
-                    atomos_image::uki::Section::PcrPublicKey,
-                    atomos_image::uki::Section::PcrSignature
+                    atomos_boot_disk::uki::Section::PcrPublicKey,
+                    atomos_boot_disk::uki::Section::PcrSignature
                 ][..]
             )]
         );
