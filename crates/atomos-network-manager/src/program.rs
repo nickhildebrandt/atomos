@@ -119,7 +119,8 @@ use atomos_json::{Map, Value};
 use atomos_monotonic::{Monotonic, Now as _};
 use atomos_network_plan::{InterfaceName, OrderedPlan, Plan};
 use atomos_syscall::event::{PollFd, PollFlags};
-use atomos_syscall::net::netlink::udev::{self, Action, Heard, Refusal};
+use atomos_syscall::net::netlink::udev::{self, Heard, Refusal};
+use atomos_syscall::net::netlink::uevent::Action;
 use atomos_varlink::message::Reply;
 
 use crate::control::REFUSED;
@@ -239,7 +240,7 @@ pub fn is_card_change(heard: &Heard<'_>) -> bool {
                 && matches!(event.action(), Action::Add | Action::Move | Action::Remove)
         }
         Heard::Lost | Heard::Refused(_) => true,
-        Heard::Foreign(_) => false,
+        Heard::Foreign(_) | Heard::Ended => false,
     }
 }
 
