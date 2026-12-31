@@ -3,7 +3,9 @@
 //! Follows `rustix`: `src/backend/libc/fs/syscalls.rs`,
 //! `src/backend/libc/process/syscalls.rs`; `fanotify_init`, `fanotify_mark`,
 //! `name_to_handle_at` and the requests `FICLONERANGE`, `FS_IOC_FIEMAP`,
-//! `FBIOPUT_CON2FBMAP`, `VT_OPENQRY` and `FIONREAD` are atomos's own.
+//! `FBIOPUT_CON2FBMAP`, `VT_OPENQRY` and `FIONREAD` are atomos's own;
+//! `FS_IOC_GETFLAGS` and `FS_IOC_SETFLAGS` are asked through
+//! [`ioctl_written`](super::io::ioctl_written).
 //!
 //! The file system's calls: names, descriptors, status, attributes. A
 //! `directory` a call takes is an open descriptor, open for the borrow
@@ -409,6 +411,34 @@ pub(crate) fn ioctl_int(file: BorrowedFd<'_>, request: IntRequest) -> Result<u32
     // call alone.
     checked(unsafe { libc::ioctl(file.as_raw_fd(), request, &raw mut answer) })?;
     u32::try_from(answer).map_err(|_| Errno::INVAL)
+}
+
+/// An inode's flags as `FS_IOC_GETFLAGS` hands them over: defined with a
+/// pointer to a `long`, of which the kernel writes an `unsigned int` alone
+/// (`fs/ioctl.c`'s `ioctl_getflags`, `put_user` of `fa.flags`).
+#[derive(Debug, Clone, Copy)]
+#[repr(transparent)]
+pub(crate) struct InodeFlagsRead(pub(crate) libc::c_uint);
+
+// SAFETY: SC-7 -- `FS_IOC_GETFLAGS` is defined with a pointer to a `long`,
+// of which the kernel writes the first `unsigned int` and no more;
+// `InodeFlagsRead` is one `unsigned int`.
+unsafe impl super::io::Written for InodeFlagsRead {
+    const REQUEST: libc::Ioctl = libc::FS_IOC_GETFLAGS;
+}
+
+/// An inode's flags as `FS_IOC_SETFLAGS` takes them: defined with a pointer
+/// to a `long`, of which the kernel reads an `unsigned int` alone and
+/// writes nothing (`fs/ioctl.c`'s `ioctl_setflags`, `get_user`).
+#[derive(Debug, Clone, Copy)]
+#[repr(transparent)]
+pub(crate) struct InodeFlagsGiven(pub(crate) libc::c_uint);
+
+// SAFETY: SC-7 -- `FS_IOC_SETFLAGS` is defined with a pointer to a `long`,
+// of which the kernel reads the first `unsigned int` and writes nothing;
+// `InodeFlagsGiven` is one `unsigned int`.
+unsafe impl super::io::Written for InodeFlagsGiven {
+    const REQUEST: libc::Ioctl = libc::FS_IOC_SETFLAGS;
 }
 
 /// `memfd_create(2)`.

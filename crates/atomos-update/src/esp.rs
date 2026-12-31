@@ -34,6 +34,7 @@ use atomos_image::disk;
 use atomos_init::esp::boot_count::{self, Count};
 use atomos_init::esp::trial::{self, Trial};
 use atomos_syscall_process::replacement::{Attributes, Existing, Name, Replacement, moved_durably};
+use atomos_uefi_variables::{Variable, Variables};
 
 use crate::manifest::Held;
 use crate::prefix::{self, Begun, Prefix};
@@ -877,27 +878,28 @@ impl Esp {
     }
 
     /// What tells systemd-boot to start an entry other than the newest
-    /// version by itself, the firmware's variables read under `efivars`:
-    /// the entry it starts the next time alone (`LoaderEntryOneShot`), the
-    /// one it starts where nothing is chosen at its menu
-    /// (`LoaderEntryDefault`), or `default` in its `loader.conf` on the ESP
-    /// -- a name, `@saved`, or a pattern that does not name every version's
-    /// UKI. While one does, a version written is not started, or not kept:
-    /// systemd-boot starts what it names instead (decision 0067).
+    /// version by itself, among the firmware's `variables`: the entry it
+    /// starts the next time alone (`LoaderEntryOneShot`), the one it starts
+    /// where nothing is chosen at its menu (`LoaderEntryDefault`), or
+    /// `default` in its `loader.conf` on the ESP -- a name, `@saved`, or a
+    /// pattern that does not name every version's UKI. While one does, a
+    /// version written is not started, or not kept: systemd-boot starts
+    /// what it names instead (decision 0067).
     #[must_use]
-    pub fn pinned(&self, efivars: &Path) -> Option<Pin> {
-        use atomos_init::slot::{LOADER_ENTRY_DEFAULT, LOADER_ENTRY_ONE_SHOT, text};
-        for (variable, by) in [
-            (LOADER_ENTRY_ONE_SHOT, "LoaderEntryOneShot"),
-            (LOADER_ENTRY_DEFAULT, "LoaderEntryDefault"),
+    pub fn pinned(&self, variables: &Variables) -> Option<Pin> {
+        for variable in [
+            Variable::LOADER_ENTRY_ONE_SHOT,
+            Variable::LOADER_ENTRY_DEFAULT,
         ] {
-            let entry = std::fs::read(efivars.join(variable))
+            let entry = variables
+                .read(&variable)
                 .ok()
-                .and_then(|variable| text(&variable))
+                .flatten()
+                .and_then(|value| value.text())
                 .filter(|entry| !entry.is_empty());
             if let Some(entry) = entry.filter(|entry| !every_version_s(entry)) {
                 return Some(Pin {
-                    by: format!("the firmware's variable {by}"),
+                    by: format!("the firmware's variable {}", variable.name()),
                     entry,
                 });
             }
@@ -1466,11 +1468,11 @@ mod tests {
     /// The file `LoaderBootCountPath` names as systemd-boot sets it for a
     /// UKI: `\EFI\Linux\<name>`.
     fn counted_in(name: &str) -> atomos_init::slot::CountedFile {
-        let mut variable = vec![7, 0, 0, 0];
-        for unit in format!("\\EFI\\Linux\\{name}").encode_utf16().chain([0]) {
-            variable.extend_from_slice(&unit.to_le_bytes());
-        }
-        atomos_init::slot::counted_file(&variable).expect("a file")
+        atomos_init::slot::counted_file(&atomos_uefi_variables::Value::text_of(
+            atomos_uefi_variables::Attributes::PERSISTENT_RUNTIME,
+            &format!("\\EFI\\Linux\\{name}"),
+        ))
+        .expect("a file")
     }
 
     #[test]
@@ -1647,11 +1649,11 @@ mod tests {
 
     /// `text` as efivarfs gives a variable of systemd-boot's holding it.
     fn variable(text: &str) -> Vec<u8> {
-        let mut out = vec![7, 0, 0, 0];
-        for unit in text.encode_utf16().chain([0]) {
-            out.extend_from_slice(&unit.to_le_bytes());
-        }
-        out
+        atomos_uefi_variables::Value::text_of(
+            atomos_uefi_variables::Attributes::PERSISTENT_RUNTIME,
+            text,
+        )
+        .bytes()
     }
 
     #[test]
@@ -1660,8 +1662,9 @@ mod tests {
         let (esp, efivars) = (temporary.path().join("efi"), temporary.path().join("vars"));
         std::fs::create_dir_all(esp.join("loader")).expect("made");
         std::fs::create_dir_all(&efivars).expect("made");
+        let variables = atomos_uefi_variables::Variables::at(&efivars);
         let at = Esp::at(&esp);
-        assert_eq!(at.pinned(&efivars), None, "nothing named");
+        assert_eq!(at.pinned(&variables), None, "nothing named");
         // No directory of UKIs: no alias in it.
         assert_eq!(at.aliased(), Vec::<std::path::PathBuf>::new());
         // In loader.conf: the last `default` is the one read.
@@ -1682,14 +1685,14 @@ mod tests {
         ] {
             std::fs::write(&conf, said).expect("written");
             assert_eq!(
-                at.pinned(&efivars).map(|pin| pin.entry),
+                at.pinned(&variables).map(|pin| pin.entry),
                 pinned.map(str::to_owned),
                 "{said}"
             );
         }
         std::fs::write(&conf, "default @saved\n").expect("written");
         assert!(
-            at.pinned(&efivars)
+            at.pinned(&variables)
                 .expect("pinned")
                 .by
                 .contains("loader.conf")
@@ -1697,14 +1700,16 @@ mod tests {
         // The firmware's variables come first: the next start's, then the
         // default; one that is empty, or names every version, is none.
         std::fs::remove_file(&conf).expect("taken away");
-        let default = efivars.join(atomos_init::slot::LOADER_ENTRY_DEFAULT);
-        let one_shot = efivars.join(atomos_init::slot::LOADER_ENTRY_ONE_SHOT);
+        let default =
+            efivars.join(atomos_uefi_variables::Variable::LOADER_ENTRY_DEFAULT.file_name());
+        let one_shot =
+            efivars.join(atomos_uefi_variables::Variable::LOADER_ENTRY_ONE_SHOT.file_name());
         std::fs::write(&default, variable("")).expect("written");
-        assert_eq!(at.pinned(&efivars), None);
+        assert_eq!(at.pinned(&variables), None);
         std::fs::write(&default, variable("atomos_*")).expect("written");
-        assert_eq!(at.pinned(&efivars), None);
+        assert_eq!(at.pinned(&variables), None);
         std::fs::write(&default, variable("atomos_20261201t0800z.efi")).expect("written");
-        let pin = at.pinned(&efivars).expect("pinned");
+        let pin = at.pinned(&variables).expect("pinned");
         assert_eq!(
             (pin.by.as_str(), pin.entry.as_str()),
             (
@@ -1713,11 +1718,16 @@ mod tests {
             )
         );
         std::fs::write(&one_shot, variable("windows.conf")).expect("written");
-        assert_eq!(at.pinned(&efivars).expect("pinned").entry, "windows.conf");
-        // A variable that holds no text is none.
+        assert_eq!(at.pinned(&variables).expect("pinned").entry, "windows.conf");
+        // A variable that does not read, or holds no text, is none.
         std::fs::write(&one_shot, [7, 0, 0]).expect("written");
         assert_eq!(
-            at.pinned(&efivars).expect("pinned").entry,
+            at.pinned(&variables).expect("pinned").entry,
+            "atomos_20261201t0800z.efi"
+        );
+        std::fs::write(&one_shot, [7, 0, 0, 0, 0x00, 0xd8]).expect("written");
+        assert_eq!(
+            at.pinned(&variables).expect("pinned").entry,
             "atomos_20261201t0800z.efi"
         );
     }

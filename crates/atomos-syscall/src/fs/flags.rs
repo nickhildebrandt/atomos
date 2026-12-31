@@ -304,6 +304,24 @@ bitflags! {
 }
 
 bitflags! {
+    /// `FS_*_FL` of `linux/fs.h`: the flags of a file's inode, as
+    /// [`ioctl_getflags`](super::ioctl_getflags) reads them and
+    /// [`ioctl_setflags`](super::ioctl_setflags) sets them -- of which atomos
+    /// names the one it changes.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+    pub struct IFlags: u32 {
+        /// `FS_IMMUTABLE_FL`: the file is neither written, removed, renamed
+        /// nor linked, by anybody, until a process that may
+        /// (`CAP_LINUX_IMMUTABLE`) lifts the flag -- efivarfs lays it on
+        /// every variable the kernel does not know.
+        const IMMUTABLE = 0x0000_0010;
+
+        // A set the kernel hands back keeps the bits it set.
+        const _ = !0;
+    }
+}
+
+bitflags! {
     /// `F_SEAL_*`: what a sealed memory file refuses from then on.
     #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
     pub struct SealFlags: u32 {
@@ -367,7 +385,7 @@ pub enum SeekFrom {
 #[cfg(test)]
 mod tests {
     use super::{
-        Access, AtFlags, FallocateFlags, FileType, MemfdFlags, Mode, OFlags, ResolveFlags,
+        Access, AtFlags, FallocateFlags, FileType, IFlags, MemfdFlags, Mode, OFlags, ResolveFlags,
         SealFlags, StatxAttributes, StatxFlags,
     };
 
@@ -441,6 +459,7 @@ mod tests {
             (SealFlags::GROW.bits(), kernel::F_SEAL_GROW),
             (SealFlags::WRITE.bits(), kernel::F_SEAL_WRITE),
             (SealFlags::EXEC.bits(), kernel::F_SEAL_EXEC),
+            (IFlags::IMMUTABLE.bits(), kernel::FS_IMMUTABLE_FL),
             (
                 FallocateFlags::KEEP_SIZE.bits(),
                 kernel::FALLOC_FL_KEEP_SIZE,

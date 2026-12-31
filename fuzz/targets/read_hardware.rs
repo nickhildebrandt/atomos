@@ -24,6 +24,7 @@
 
 use atomos_hardware::{cpulist, disk, free, inventory, sysfs};
 use atomos_syscall_process::processor_ticks;
+use atomos_uefi_variables::Value;
 
 /// What `free` reads of a text: the processors' ticks of `/proc/stat`, by
 /// their one reader (`atomos_syscall_process::processor_ticks`),
@@ -144,8 +145,12 @@ fn exercise(data: &[u8]) {
             // says.
             if let Some((cut, variables)) = rest.split_first() {
                 let (enforced, setup) = variables.split_at(usize::from(*cut).min(variables.len()));
-                if let Some(state) = sysfs::secure_boot(Some(enforced), Some(setup)) {
-                    assert!(enforced.len() == 5 && setup.len() == 5, "{state:?}");
+                if let (Ok(enforced), Ok(setup)) = (Value::read(enforced), Value::read(setup))
+                    && let Some(state) = sysfs::secure_boot(enforced.as_ref(), setup.as_ref())
+                {
+                    let one =
+                        |value: Option<&Value>| value.is_none_or(|value| value.data().len() == 1);
+                    assert!(one(enforced.as_ref()) && one(setup.as_ref()), "{state:?}");
                 }
             }
         }

@@ -978,19 +978,19 @@ fn with_the_minimum_ahead_and_no_record_only_a_version_of_the_last_thirty_days_p
 /// The file systemd-boot counts this boot's try in, named on `machine` by
 /// the firmware's variable as systemd-boot sets it: `name` in `EFI/Linux`.
 fn counted_in(machine: &Machine, name: &str) {
-    let mut bytes = vec![7, 0, 0, 0];
-    for unit in format!("\\EFI\\Linux\\{name}").encode_utf16().chain([0]) {
-        bytes.extend_from_slice(&unit.to_le_bytes());
-    }
-    machine.write(&loader_boot_count_path(), bytes);
+    let value = atomos_uefi_variables::Value::text_of(
+        atomos_uefi_variables::Attributes::PERSISTENT_RUNTIME,
+        &format!("\\EFI\\Linux\\{name}"),
+    );
+    machine.write(&loader_boot_count_path(), value.bytes());
 }
 
 /// Where the firmware's variable `LoaderBootCountPath` is, under the root.
 fn loader_boot_count_path() -> String {
     format!(
         "{}/{}",
-        atomos_update::machine::EFIVARS,
-        atomos_init::slot::LOADER_BOOT_COUNT_PATH
+        atomos_uefi_variables::EFIVARS.trim_start_matches('/'),
+        atomos_uefi_variables::Variable::LOADER_BOOT_COUNT_PATH.file_name()
     )
 }
 
@@ -1126,7 +1126,7 @@ fn the_machine_is_started_again_on_trial_only_where_a_version_keeps_a_try() {
         .expect("a directory in its place");
     assert_eq!(ran(&context, &["trial"]), 1, "unread");
     // No firmware's variables at all: not taken for a boot not counted.
-    std::fs::remove_dir_all(machine.path(atomos_update::machine::EFIVARS)).expect("taken away");
+    std::fs::remove_dir_all(machine.updater().variables().place()).expect("taken away");
     assert_eq!(ran(&context, &["trial"]), 1, "no variables");
 }
 
@@ -1194,7 +1194,7 @@ fn the_minimum_is_raised_marked_good_skipped_on_trial_and_failed_unsaid() {
     std::fs::create_dir_all(machine.path(&loader_boot_count_path()))
         .expect("a directory in its place");
     assert_eq!(assessed(), 255, "unread");
-    std::fs::remove_dir_all(machine.path(atomos_update::machine::EFIVARS)).expect("taken away");
+    std::fs::remove_dir_all(machine.updater().variables().place()).expect("taken away");
     assert_eq!(assessed(), 255, "no variables");
 }
 

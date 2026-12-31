@@ -433,7 +433,7 @@ fn this_machine() -> Here<'static> {
         root: Path::new("/"),
         processor: atomos_hardware::cpuid::Processor::detected(),
         command_line: Some(Path::new(atomos_hardware::vulnerability::COMMAND_LINE)),
-        efivars: Path::new(atomos_init::esp::EFIVARS),
+        efivars: atomos_uefi_variables::Variables::at(atomos_uefi_variables::EFIVARS),
         mounts: Path::new(atomos_mounts::MOUNTINFO),
     }
 }
@@ -878,7 +878,7 @@ mod tests {
         // Technique: example. Oracle: where the kernel and systemd keep them.
         let here = super::this_machine();
         assert_eq!(
-            (here.root, here.efivars, here.mounts),
+            (here.root, here.efivars.place(), here.mounts),
             (
                 std::path::Path::new("/"),
                 std::path::Path::new("/sys/firmware/efi/efivars"),

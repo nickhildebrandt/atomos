@@ -42,9 +42,9 @@ use atomos_attestation::event_log::replay::Disagreement;
 use atomos_attestation::event_log::variable::{self, Variable};
 use atomos_attestation::event_log::{self, Event, Kind};
 use atomos_cryptography::digest::{Standard, content, standard};
-use atomos_image::boot_order;
 use atomos_image::pcr::SHA256_BANK;
 use atomos_image::signature_list::{self, IMAGE_SECURITY_DATABASE};
+use atomos_uefi_variables::{EFIVARS, Value, Variables};
 
 use crate::command::Settings;
 use crate::machine::Machine;
@@ -62,22 +62,8 @@ pub const EVENT_LOG: &str = "/sys/kernel/security/tpm0/binary_bios_measurements"
 /// Where the kernel reads PCR 7's SHA-256 bank: hexadecimal, one line.
 pub const PCR_7: &str = "/sys/class/tpm/tpm0/pcr-sha256/7";
 
-/// Where efivarfs keeps the firmware's variables.
-pub const VARIABLES: &str = "/sys/firmware/efi/efivars";
-
-/// The variable that says whether the firmware verifies what it starts.
-pub const SECURE_BOOT: &str = "SecureBoot";
-
-/// The variable that says whether the firmware takes keys unsigned.
-pub const SETUP_MODE: &str = "SetupMode";
-
 /// The PCR the firmware measures its Secure Boot policy into.
 const PCR: u32 = 7;
-
-/// Where efivarfs keeps `EFI_GLOBAL_VARIABLE`'s variable `name`.
-fn global(name: &str) -> String {
-    format!("{VARIABLES}/{name}-{}", boot_order::VENDOR)
-}
 
 /// A count as a measure holds it.
 fn count(number: usize) -> i64 {
@@ -98,20 +84,40 @@ fn file(machine: &Machine, path: &str, evidence: &mut Vec<String>) -> Option<Vec
     }
 }
 
-/// The boolean a UEFI variable `path` holds -- four bytes of attributes,
-/// then one byte, 1 for on -- or why not said in `evidence`.
-fn boolean(path: &str, bytes: &[u8], evidence: &mut Vec<String>) -> Result<bool, Verdict> {
-    match bytes {
-        [_, _, _, _, 0] => Ok(false),
-        [_, _, _, _, 1] => Ok(true),
-        _ => {
-            evidence.push(format!(
-                "{path} holds no UEFI boolean: {} bytes, where a boolean is its attributes' four and one",
-                bytes.len()
-            ));
-            Err(Verdict::Invalid)
+/// The firmware's `variable` among `variables`, by the one reader of
+/// them, or why not said in `evidence`.
+fn variable_of(
+    variables: &Variables,
+    variable: &atomos_uefi_variables::Variable,
+    evidence: &mut Vec<String>,
+) -> Option<Value> {
+    match variables.read(variable) {
+        Ok(Some(value)) => Some(value),
+        Ok(None) => {
+            evidence.push(format!("{EFIVARS}/{variable} is not there"));
+            None
+        }
+        Err(error) => {
+            evidence.push(atomos_error::said(&error));
+            None
         }
     }
+}
+
+/// The boolean the firmware's `variable` holds as `value` -- one byte, 1
+/// for on -- or why not said in `evidence`.
+fn boolean(
+    variable: &atomos_uefi_variables::Variable,
+    value: &Value,
+    evidence: &mut Vec<String>,
+) -> Result<bool, Verdict> {
+    value.switch().ok_or_else(|| {
+        evidence.push(format!(
+            "{EFIVARS}/{variable} holds no UEFI boolean: {} bytes of data, where a boolean is one",
+            value.data().len()
+        ));
+        Verdict::Invalid
+    })
 }
 
 /// The variable `event` measures, or why not said in `evidence`. Its data
@@ -128,7 +134,10 @@ fn variable_measured_by(event: &Event, evidence: &mut Vec<String>) -> Result<Var
 
 /// Whether `variable` is `db`, under `EFI_IMAGE_SECURITY_DATABASE_GUID`.
 fn is_database(variable: &Variable) -> bool {
-    variable.is(IMAGE_SECURITY_DATABASE, signature_list::DATABASE)
+    variable.is(
+        IMAGE_SECURITY_DATABASE,
+        atomos_uefi_variables::Variable::SIGNATURES.name().as_str(),
+    )
 }
 
 /// What the claim counted of PCR 7's authorities.
@@ -171,12 +180,16 @@ fn judgement(
     machine: &Machine,
     evidence: &mut Vec<String>,
 ) -> Result<(Verdict, Vec<Measure>), Verdict> {
-    let (secure_boot_path, setup_mode_path) = (global(SECURE_BOOT), global(SETUP_MODE));
+    let variables = Variables::at(machine.path(EFIVARS));
+    let (secure_boot_variable, setup_mode_variable) = (
+        atomos_uefi_variables::Variable::SECURE_BOOT,
+        atomos_uefi_variables::Variable::SETUP_MODE,
+    );
     let files = (
         file(machine, EVENT_LOG, evidence),
         file(machine, PCR_7, evidence),
-        file(machine, &secure_boot_path, evidence),
-        file(machine, &setup_mode_path, evidence),
+        variable_of(&variables, &secure_boot_variable, evidence),
+        variable_of(&variables, &setup_mode_variable, evidence),
     );
     let (Some(log), Some(kernel), Some(secure_boot), Some(setup_mode)) = files else {
         evidence.push(
@@ -191,8 +204,8 @@ fn judgement(
         evidence.push(format!("{PCR_7} holds no SHA-256 value"));
         return Err(Verdict::Invalid);
     };
-    let secure_boot = boolean(&secure_boot_path, &secure_boot, evidence)?;
-    let setup_mode = boolean(&setup_mode_path, &setup_mode, evidence)?;
+    let secure_boot = boolean(&secure_boot_variable, &secure_boot, evidence)?;
+    let setup_mode = boolean(&setup_mode_variable, &setup_mode, evidence)?;
     let log = event_log::read(&log).map_err(|error| {
         evidence.push(format!(
             "the event log is not read: {}",
@@ -412,10 +425,24 @@ mod tests {
     };
     use proptest::prelude::*;
 
-    use super::{EVENT_LOG, PCR_7, SECURE_BOOT, SETUP_MODE, global, run};
+    use super::{EVENT_LOG, PCR_7, run};
     use crate::command::Settings;
     use crate::machine::Machine;
     use crate::record::{Measure, Record, Unit, Verdict};
+
+    /// Where efivarfs keeps `EFI_GLOBAL_VARIABLE`'s variable `name`.
+    fn global(name: &str) -> String {
+        format!("/sys/firmware/efi/efivars/{name}-8be4df61-93ca-11d2-aa0d-00e098032b8c")
+    }
+
+    /// The variable that says whether the firmware verifies what it starts.
+    const SECURE_BOOT: &str = "SecureBoot";
+
+    /// The variable that says whether the firmware takes keys unsigned.
+    const SETUP_MODE: &str = "SetupMode";
+
+    /// `EFI_IMAGE_SECURITY_DATABASE_GUID`, as efivarfs writes it.
+    const DATABASE_VENDOR: &str = "d719b2cb-3d3a-4596-a3bc-dad00e67656f";
 
     /// shim's vendor, 605dab50-e046-4300-abb6-3dd810dd8b23, stored: the
     /// vendor of the authorities shim measures of its own.
@@ -643,7 +670,7 @@ mod tests {
             ]
         );
         let pcr = atomos_hexadecimal::encode(pcr_7(&events));
-        let database = signature_list::DATABASE_VENDOR;
+        let database = DATABASE_VENDOR;
         assert_eq!(
             record.evidence,
             [
@@ -683,6 +710,7 @@ mod tests {
         let missing = |path: &str| {
             format!("{path} could not be read: No such file or directory (os error 2)")
         };
+        let absent = |path: &str| format!("{path} is not there");
         let empty = judged_after(|_| {});
         assert_eq!(empty.verdict, Verdict::Unmet);
         assert_eq!(
@@ -690,8 +718,8 @@ mod tests {
             [
                 missing(EVENT_LOG),
                 missing(PCR_7),
-                missing(&global(SECURE_BOOT)),
-                missing(&global(SETUP_MODE)),
+                absent(&global(SECURE_BOOT)),
+                absent(&global(SETUP_MODE)),
                 nothing.to_owned()
             ]
         );
@@ -703,6 +731,25 @@ mod tests {
         });
         assert_eq!(without_pcr.verdict, Verdict::Unmet);
         assert_eq!(without_pcr.evidence, [missing(PCR_7), nothing.to_owned()]);
+        // A variable cut short of its attributes does not read.
+        let cut = judged_after(|machine| {
+            let events = firmware(&entries(), &[]);
+            lay_out(machine, &log(&events), pcr_7(&events), true);
+            write(machine, &global(SETUP_MODE), &[6, 0, 1]);
+        });
+        assert_eq!(cut.verdict, Verdict::Unmet);
+        let [read, said] = cut.evidence.as_slice() else {
+            panic!("{cut:?}");
+        };
+        assert!(
+            read.starts_with("reading ")
+                && read.ends_with(&format!(
+                    "{}: 3 bytes, fewer than a variable's four bytes of attributes",
+                    global(SETUP_MODE)
+                )),
+            "{read}"
+        );
+        assert_eq!(said, nothing);
     }
 
     /// That `record` is invalid, measures nothing and says `why` last.
@@ -730,10 +777,10 @@ mod tests {
         invalid(
             &judged_after(|machine| {
                 laid(machine);
-                write(machine, &global(SECURE_BOOT), &[6, 0, 1]);
+                write(machine, &global(SECURE_BOOT), &[6, 0, 0, 0, 1, 1]);
             }),
             &format!(
-                "{} holds no UEFI boolean: 3 bytes, where a boolean is its attributes' four and one",
+                "{} holds no UEFI boolean: 2 bytes of data, where a boolean is one",
                 global(SECURE_BOOT)
             ),
         );
@@ -743,7 +790,7 @@ mod tests {
                 write(machine, &global(SETUP_MODE), &[6, 0, 0, 0, 2]);
             }),
             &format!(
-                "{} holds no UEFI boolean: 5 bytes, where a boolean is its attributes' four and one",
+                "{} holds no UEFI boolean: 1 bytes of data, where a boolean is one",
                 global(SETUP_MODE)
             ),
         );
@@ -940,7 +987,7 @@ mod tests {
         assert!(
             record.evidence.contains(&format!(
                 "{}: not from db",
-                said(1, "db", signature_list::DATABASE_VENDOR, &leaf)
+                said(1, "db", DATABASE_VENDOR, &leaf)
             )),
             "{record:?}"
         );
@@ -963,7 +1010,7 @@ mod tests {
         assert!(
             record.evidence.contains(&format!(
                 "{}: from db, measured before",
-                said(2, "db", signature_list::DATABASE_VENDOR, &entry)
+                said(2, "db", DATABASE_VENDOR, &entry)
             )),
             "{record:?}"
         );

@@ -35,6 +35,7 @@ use std::path::{Path, PathBuf};
 
 use atomos_image::disk::OwnedSystem;
 use atomos_image::verity;
+use atomos_uefi_variables::{Value, Variable, Variables};
 
 /// Where the kernel lists its block devices, each device-mapper device's
 /// name beside it, as `atomos-init` found the root it made.
@@ -48,10 +49,6 @@ const NODES: &str = "/sys/devices/system/node";
 /// The bytes of a sector as the kernel counts a block device's size in
 /// sysfs, whatever its own.
 const SECTOR: u64 = 512;
-
-/// The variable systemd-boot names the file it was started as in, on the
-/// ESP: the boot loader the installation lays onto every disk.
-const LOADER_IMAGE: &str = "LoaderImageIdentifier-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f";
 
 /// Why what the machine started from was not found as `atomos-init` left
 /// it.
@@ -67,6 +64,23 @@ pub(crate) enum Error {
         /// What the system said.
         #[source]
         source: std::io::Error,
+    },
+    /// A variable of the firmware's that does not read.
+    #[error("{what}")]
+    Variable {
+        /// What it is.
+        what: &'static str,
+        /// Why it does not read.
+        #[source]
+        source: atomos_uefi_variables::Error,
+    },
+    /// A variable of the firmware's that is not set.
+    #[error("{}, {what}, is not set: nothing has been written", path.display())]
+    Unset {
+        /// The variable's file.
+        path: PathBuf,
+        /// What it is.
+        what: &'static str,
     },
     /// What does not say what the machine started from as it is written.
     #[error("{0}: nothing has been written")]
@@ -130,7 +144,7 @@ pub(crate) enum Origin {
 }
 
 impl Origin {
-    /// Where the machine whose firmware's variables are at `efivars`
+    /// Where the machine whose firmware's variables are `variables`
     /// started from, the image being `machine`'s, and the entry
     /// systemd-boot says it started: a version's UKI by its name, or the
     /// medium's entry of `machine` (`atomos_image::installer::entry_id`),
@@ -139,10 +153,13 @@ impl Origin {
     /// # Errors
     ///
     /// The variable not read, or an entry that is neither.
-    pub(crate) fn read(efivars: &Path, machine: &str) -> Result<(Self, String), Error> {
-        let selected = efivars.join(atomos_init::slot::LOADER_ENTRY_SELECTED);
-        let variable = read(&selected, "the entry systemd-boot says it started")?;
-        let entry = atomos_init::slot::text(&variable).unwrap_or_default();
+    pub(crate) fn read(variables: &Variables, machine: &str) -> Result<(Self, String), Error> {
+        let variable = said(
+            variables,
+            &Variable::LOADER_ENTRY_SELECTED,
+            "the entry systemd-boot says it started",
+        )?;
+        let entry = variable.text().unwrap_or_default();
         match atomos_init::slot::version(&variable) {
             Ok(_) => Ok((Self::Installed, entry)),
             Err(_) if entry.eq_ignore_ascii_case(&atomos_image::installer::entry_id(machine)) => {
@@ -154,7 +171,7 @@ impl Origin {
                 ))
             }
             Err(source) => Err(Error::Version {
-                path: selected,
+                path: variables.file(&Variable::LOADER_ENTRY_SELECTED),
                 source,
             }),
         }
@@ -193,8 +210,8 @@ impl Started {
     /// entry systemd-boot says it started, `entry`, place it on the ESP at
     /// `esp` ([`Origin::read`]): the system the kernel verified and the
     /// root hash it keeps as its identifier, the UKI there that names it,
-    /// its version, and the boot loader systemd-boot says in the firmware's
-    /// variables at `efivars`.
+    /// its version, and the boot loader systemd-boot says among the
+    /// firmware's `variables`.
     ///
     /// # Errors
     ///
@@ -203,7 +220,7 @@ impl Started {
     /// or a system that does not hash to the root hash.
     pub(crate) fn read(
         root: &Path,
-        (esp, efivars): (&Path, &Path),
+        (esp, variables): (&Path, &Variables),
         (origin, entry): (&Origin, String),
     ) -> Result<Self, Error> {
         let (verified, bytes, hash) = verified(root)?;
@@ -215,7 +232,7 @@ impl Started {
             ))
         })?;
         let version = admitted(root, (&uki_at, &uki))?.version;
-        let loader = loader(esp, efivars)?;
+        let loader = loader(esp, variables)?;
         held_in_memory(root, (&verified, bytes))?;
         let image = whole(&verified, bytes)?;
         let verity = remade(&verified, &image, (root_hash, salt))?;
@@ -272,6 +289,17 @@ fn admitted(
         .map_err(|refusal| Error::Refused {
             uki: at.to_owned(),
             refusal,
+        })
+}
+
+/// The firmware's `variable` among `variables`, `what` it is.
+fn said(variables: &Variables, variable: &Variable, what: &'static str) -> Result<Value, Error> {
+    variables
+        .read(variable)
+        .map_err(|source| Error::Variable { what, source })?
+        .ok_or_else(|| Error::Unset {
+            path: variables.file(variable),
+            what,
         })
 }
 
@@ -342,26 +370,29 @@ fn named(line: &str, hash: &str) -> bool {
 }
 
 /// The boot loader that started the machine: the file on the ESP at `esp`
-/// systemd-boot says it was started as, in the firmware's variables at
-/// `efivars`.
-fn loader(esp: &Path, efivars: &Path) -> Result<Vec<u8>, Error> {
-    let variable = efivars.join(LOADER_IMAGE);
-    let said = read(&variable, "the file systemd-boot says it was started as")?;
-    let path = atomos_init::slot::text(&said)
-        .map(|text| text.replace('\\', "/"))
-        .filter(|path| {
-            let relative = path.trim_start_matches('/');
-            !relative.is_empty()
-                && !relative
-                    .split('/')
-                    .any(|part| part.is_empty() || part == "..")
-        })
-        .ok_or_else(|| {
-            Error::Unsaid(format!(
-                "{}: no path on the ESP systemd-boot was started as",
-                variable.display()
-            ))
-        })?;
+/// systemd-boot says it was started as, among the firmware's `variables`.
+fn loader(esp: &Path, variables: &Variables) -> Result<Vec<u8>, Error> {
+    let identifier = &Variable::LOADER_IMAGE_IDENTIFIER;
+    let path = said(
+        variables,
+        identifier,
+        "the file systemd-boot says it was started as",
+    )?
+    .text()
+    .map(|text| text.replace('\\', "/"))
+    .filter(|path| {
+        let relative = path.trim_start_matches('/');
+        !relative.is_empty()
+            && !relative
+                .split('/')
+                .any(|part| part.is_empty() || part == "..")
+    })
+    .ok_or_else(|| {
+        Error::Unsaid(format!(
+            "{}: no path on the ESP systemd-boot was started as",
+            variables.file(identifier).display()
+        ))
+    })?;
     read(
         &esp.join(path.trim_start_matches('/')),
         "the boot loader that started the machine",
@@ -551,6 +582,8 @@ fn remade(
 pub(crate) mod tests {
     use std::path::Path;
 
+    use atomos_uefi_variables::{Attributes, Value, Variable, Variables};
+
     use super::{Error, Origin, Started, loader, named, remade, uki_naming};
 
     /// A stub of systemd's at its least, for x86-64, with room in its
@@ -618,13 +651,7 @@ pub(crate) mod tests {
     /// A firmware variable holding `text` as systemd-boot sets one: four
     /// bytes of attributes, then UTF-16 ending in nought.
     pub(crate) fn variable(text: &str) -> Vec<u8> {
-        let mut bytes = vec![7, 0, 0, 0];
-        bytes.extend(
-            format!("{text}\0")
-                .encode_utf16()
-                .flat_map(u16::to_le_bytes),
-        );
-        bytes
+        Value::text_of(Attributes::PERSISTENT_RUNTIME, text).bytes()
     }
 
     #[test]
@@ -734,14 +761,24 @@ pub(crate) mod tests {
         std::fs::create_dir_all(&efivars).expect("made");
         std::fs::write(esp.join("EFI/BOOT/BOOTX64.EFI"), b"systemd-boot").expect("written");
         let set = |text: &str| {
-            std::fs::write(efivars.join(super::LOADER_IMAGE), variable(text)).expect("written");
+            std::fs::write(
+                efivars.join(Variable::LOADER_IMAGE_IDENTIFIER.file_name()),
+                variable(text),
+            )
+            .expect("written");
         };
         set("\\EFI\\BOOT\\BOOTX64.EFI");
-        assert_eq!(loader(&esp, &efivars).expect("read"), b"systemd-boot");
+        assert_eq!(
+            loader(&esp, &Variables::at(&efivars)).expect("read"),
+            b"systemd-boot"
+        );
         for climbing in ["\\EFI\\..\\..\\etc\\shadow", "", "\\"] {
             set(climbing);
             assert!(
-                matches!(loader(&esp, &efivars), Err(Error::Unsaid(_))),
+                matches!(
+                    loader(&esp, &Variables::at(&efivars)),
+                    Err(Error::Unsaid(_))
+                ),
                 "{climbing:?}"
             );
         }
@@ -751,8 +788,12 @@ pub(crate) mod tests {
     /// image the machine `box`'s: where it started from read first, as the
     /// program reads it.
     fn started(root: &Path, laid: &Laid) -> Result<Started, Error> {
-        let (origin, entry) = Origin::read(&laid.efivars, "box")?;
-        Started::read(root, (&laid.esp, &laid.efivars), (&origin, entry))
+        let (origin, entry) = Origin::read(&Variables::at(&laid.efivars), "box")?;
+        Started::read(
+            root,
+            (&laid.esp, &Variables::at(&laid.efivars)),
+            (&origin, entry),
+        )
     }
 
     /// A file at `path` holding `contents`, its directories made.
@@ -782,7 +823,7 @@ pub(crate) mod tests {
     /// it and the boot loader on the ESP, and systemd-boot's variables.
     pub(crate) fn laid(root: &Path) -> Laid {
         let esp = root.join(atomos_init::esp::RUNNING_AT.trim_start_matches('/'));
-        let efivars = root.join(atomos_init::esp::EFIVARS.trim_start_matches('/'));
+        let efivars = root.join(atomos_uefi_variables::EFIVARS.trim_start_matches('/'));
         let image = vec![5; 16 * atomos_image::verity::BLOCK];
         let built = atomos_image::verity::write(&image, [9; 32]).expect("whole blocks");
         made(
@@ -802,11 +843,11 @@ pub(crate) mod tests {
         );
         made(&esp.join("EFI/BOOT/BOOTX64.EFI"), b"systemd-boot");
         made(
-            &efivars.join(atomos_init::slot::LOADER_ENTRY_SELECTED),
+            &efivars.join(Variable::LOADER_ENTRY_SELECTED.file_name()),
             &variable("atomos_20261223t0900z.efi@setup"),
         );
         made(
-            &efivars.join(super::LOADER_IMAGE),
+            &efivars.join(Variable::LOADER_IMAGE_IDENTIFIER.file_name()),
             &variable("\\EFI\\BOOT\\BOOTX64.EFI"),
         );
         made(&root.join("sys/block/sda/size"), b"64\n");
@@ -1004,12 +1045,14 @@ pub(crate) mod tests {
         );
         let unnamed = refused(&|_, laid| {
             made(
-                &laid.efivars.join(atomos_init::slot::LOADER_ENTRY_SELECTED),
+                &laid
+                    .efivars
+                    .join(Variable::LOADER_ENTRY_SELECTED.file_name()),
                 &variable("auto-windows"),
             );
         });
         assert!(
-            unnamed.contains(atomos_init::slot::LOADER_ENTRY_SELECTED),
+            unnamed.contains(&Variable::LOADER_ENTRY_SELECTED.file_name()),
             "{unnamed}"
         );
         let block = refused(&|root, _| {
@@ -1171,10 +1214,12 @@ pub(crate) mod tests {
         let directory = tempfile::tempdir().expect("a directory");
         let root = directory.path();
         let laid = laid(root);
-        let selected = laid.efivars.join(atomos_init::slot::LOADER_ENTRY_SELECTED);
+        let selected = laid
+            .efivars
+            .join(Variable::LOADER_ENTRY_SELECTED.file_name());
         let origin = |entry: &str| {
             made(&selected, &variable(entry));
-            Origin::read(&laid.efivars, "box")
+            Origin::read(&Variables::at(&laid.efivars), "box")
         };
         let version = "20261223t0900z";
         assert_eq!(
@@ -1198,12 +1243,14 @@ pub(crate) mod tests {
         for entry in ["desk.conf", "auto-windows"] {
             let said = atomos_error::said(&origin(entry).expect_err("nobody's"));
             assert!(
-                said.contains(atomos_init::slot::LOADER_ENTRY_SELECTED),
+                said.contains(&Variable::LOADER_ENTRY_SELECTED.file_name()),
                 "{said}"
             );
         }
         std::fs::remove_file(&selected).expect("gone");
-        let said = atomos_error::said(&Origin::read(&laid.efivars, "box").expect_err("unread"));
+        let said = atomos_error::said(
+            &Origin::read(&Variables::at(&laid.efivars), "box").expect_err("unread"),
+        );
         assert!(
             said.contains("the entry systemd-boot says it started"),
             "{said}"

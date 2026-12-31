@@ -311,6 +311,10 @@ atomos-hardware = { path = "../crates/atomos-hardware" }
 # (`pin_grundschutz_catalogue`); and a resume token's stream
 # (`read_resume_token`), by the one codec (decision 0053).
 atomos-hexadecimal = { path = "../crates/atomos-hexadecimal" }
+# A firmware's variable as efivarfs reads it out, by the one reader of
+# them (`read_uefi_variable`), and Secure Boot's two variables as the
+# hardware's reader takes them (`read_hardware`).
+atomos-uefi-variables = { path = "../crates/atomos-uefi-variables" }
 # The CRC32 a GPT's header and entry array carry, taken anew over a
 # mutated table so that the fuzzer reaches what lies behind them
 # (`read_partition_table`; archreview-r28 R28-8; C-CHECKSUMS-1).
@@ -1669,6 +1673,10 @@ path = "targets/judge_admission.rs"
 [[bin]]
 name = "read_hardware"
 path = "targets/read_hardware.rs"
+
+[[bin]]
+name = "read_uefi_variable"
+path = "targets/read_uefi_variable.rs"
 
 [[bin]]
 name = "read_hwmon_attributes"

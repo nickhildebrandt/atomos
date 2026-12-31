@@ -105,7 +105,9 @@ fn exercise(data: &[u8]) {
     if let Some((&LABELLED, rest)) = data.split_first() {
         sealed_labels(rest);
     }
-    let _ = esp::partition_guid(data);
+    if let Ok(Some(variable)) = atomos_uefi_variables::Value::read(data) {
+        let _ = esp::partition_guid(&variable);
+    }
     for block in [512, 4096] {
         if let Some(entries) = esp::entries(data, block) {
             let _ = entries.length();

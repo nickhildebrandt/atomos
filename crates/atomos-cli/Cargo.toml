@@ -313,6 +313,9 @@ atomos-test-image = { workspace = true }
 # test hands it (§5d rule 28).
 atomos-test-world = { workspace = true }
 atomos-tui = { workspace = true }
+# The firmware's variables, read at their one place: the boot entries
+# `atomos install --beside` finds, Secure Boot and its db.
+atomos-uefi-variables = { workspace = true }
 # The manifest `atomos publish` signs, and the push and the report, as the
 # machine reads them (decisions 0067 and 0098).
 atomos-update = { workspace = true }
@@ -487,6 +490,9 @@ atomos-tpm-model = { workspace = true }
 # reader of tab-separated values, each table's columns declared once
 # (roadmap M0.296).
 atomos-tsv = { workspace = true }
+# The firmware's variables an installation beside another system writes
+# its boot entry into, held to the kernel's rules of efivarfs.
+atomos-uefi-variables = { features = ["stand-in"], workspace = true }
 # The alarm service's unit, which the alarms' acceptance stops and
 # starts by the name the broker answers (decision 0138).
 atomos-wake-interface = { workspace = true }

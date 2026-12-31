@@ -1,0 +1,47 @@
+[package]
+name = "atomos-uefi-variables"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The firmware's UEFI variables, read, made, replaced, appended to with an authentication and deleted at one place, through efivarfs: each variable's name and vendor typed, its attributes a set, the immutable flag the kernel lays lifted and laid again by the call that writes, and a variable made kept open to be spent; the leaf every reader and writer of them shares"
+
+[package.metadata.atomos]
+domain = "foundation"
+# A directory held to the kernel's and the firmware's rules of efivarfs
+# (`StandIn`): a seam for tests, which every build root but the workspace
+# with its tests' dependencies leaves off (C-CRYPTO-3).
+testing-only = ["stand-in"]
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[dependencies]
+# The immutable flag read and set (FS_IOC_GETFLAGS, FS_IOC_SETFLAGS), and a
+# variable's file made with its mode, through the kernel's interface.
+atomos-syscall = { workspace = true }
+# The error numbers the kernel answers, and the stand-in answers as it.
+atomos-syscall-process = { workspace = true }
+# The attributes, a set of UEFI's bits.
+bitflags = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# The configuration every property test runs by, its failing cases kept
+# beside the test (§5d rule 51).
+atomos-testkit = { workspace = true }
+proptest = { workspace = true }
+# A test's directory, removed when the test ends (§5d rule 31, decision
+# 0052): efivarfs's place in the tests.
+tempfile = { workspace = true }
+
+[features]
+# The stand-in for efivarfs (`StandIn`), turned on by the development
+# dependencies of the crates whose writers are tested against it, and off
+# in every program.
+stand-in = []
+
+[lints]
+workspace = true

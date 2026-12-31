@@ -234,6 +234,10 @@ atomos-tpm-model = { workspace = true }
 # reader of tab-separated values, its columns declared once beside its
 # writer (roadmap M0.296).
 atomos-tsv = { workspace = true }
+# The firmware's variables' names and efivarfs's place, which the
+# generated checks of the updates and the health breaker read and write in
+# shell on the image: their one place (roadmap M8.67).
+atomos-uefi-variables = { workspace = true }
 # An observation plan's query written by the one percent coder (decision
 # 0366), its unreserved characters bare.
 atomos-uri = { workspace = true }

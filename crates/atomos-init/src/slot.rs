@@ -31,6 +31,8 @@ use std::io::Write as _;
 use std::os::unix::fs::{MetadataExt as _, OpenOptionsExt as _, PermissionsExt as _};
 use std::path::{Path, PathBuf};
 
+use atomos_uefi_variables::Value;
+
 /// Why the running machine could not be told of its slot: never a reason to
 /// stop the boot, and said as a warning.
 #[derive(Debug, thiserror::Error)]
@@ -78,25 +80,6 @@ pub const VOLATILE_ROOT: &str = "run/systemd/volatile-root";
 /// (`atomos_image::disk::version_name`).
 const NAMED: &str = "atomos_";
 
-/// The variable systemd-boot sets, as efivarfs names it: the entry it
-/// started, a UKI's by its file name.
-pub const LOADER_ENTRY_SELECTED: &str = "LoaderEntrySelected-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f";
-
-/// The variable systemd-boot sets where the entry it started counts its
-/// tries -- one an update wrote, on trial until a boot of it completes --
-/// as efivarfs names it: the entry's path on the ESP.
-pub const LOADER_BOOT_COUNT_PATH: &str = "LoaderBootCountPath-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f";
-
-/// The variable that names the entry systemd-boot starts where nothing is
-/// chosen at its menu -- set there with `d`, or by `bootctl set-default` --
-/// as efivarfs names it.
-pub const LOADER_ENTRY_DEFAULT: &str = "LoaderEntryDefault-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f";
-
-/// The variable that names the entry systemd-boot starts the next time
-/// alone -- `bootctl set-oneshot`, `systemctl reboot --boot-loader-entry`
-/// -- as efivarfs names it.
-pub const LOADER_ENTRY_ONE_SHOT: &str = "LoaderEntryOneShot-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f";
-
 /// Where the image carries what a unit that stops the machine when it fails
 /// is given on a boot that is counted (decision 0067), under the root: the
 /// build's (`atomos_config::schema::update::ON_TRIAL`), which
@@ -142,24 +125,8 @@ pub fn stops_the_machine(text: &str) -> bool {
         })
 }
 
-/// The text an EFI variable of systemd-boot's holds, `variable` as
-/// efivarfs gives it: four bytes of attributes, then UTF-16, ended by a
-/// nought. Nothing for one that holds no text.
-#[must_use]
-pub fn text(variable: &[u8]) -> Option<String> {
-    let units: Vec<u16> = variable
-        .get(4..)?
-        .as_chunks::<2>()
-        .0
-        .iter()
-        .map(|pair| u16::from_le_bytes(*pair))
-        .take_while(|unit| *unit != 0)
-        .collect();
-    String::from_utf16(&units).ok()
-}
-
-/// The version of the entry systemd-boot says it started, `variable` as
-/// efivarfs gives [`LOADER_ENTRY_SELECTED`] ([`text`]), as a version is
+/// The version of the entry systemd-boot says it started, `variable`
+/// `LoaderEntrySelected` ([`Value::text`]), as a version is
 /// written ([`crate::esp::is_version`]): the entry's name is exactly a
 /// version's UKI's -- `atomos_<version>.efi`, or
 /// with the boots systemd-boot counts, `atomos_<version>+<left>.efi` or
@@ -179,8 +146,8 @@ pub fn text(variable: &[u8]) -> Option<String> {
 /// a `.conf` entry, which systemd-boot starts as an entry of its own,
 /// whatever file it names: the name of a version it does not prove it is,
 /// so a version it is not taken from.
-pub fn version(variable: &[u8]) -> Result<String, Entry> {
-    let entry = text(variable).ok_or(Entry::Unnamed)?;
+pub fn version(variable: &Value) -> Result<String, Entry> {
+    let entry = variable.text().ok_or(Entry::Unnamed)?;
     let lower = entry.to_ascii_lowercase();
     if !lower.starts_with(NAMED) {
         return Err(Entry::Unnamed);
@@ -268,16 +235,16 @@ impl std::fmt::Display for CountedFile {
     }
 }
 
-/// The file systemd-boot counts this boot's try in, `variable` as efivarfs
-/// gives [`LOADER_BOOT_COUNT_PATH`] ([`text`]), the file's path on the ESP,
+/// The file systemd-boot counts this boot's try in, `variable`
+/// `LoaderBootCountPath` ([`Value::text`]), the file's path on the ESP,
 /// read as systemd's own programs read it: each `\` a `/`, the name what
 /// follows the last, the directory what goes before it. The one reader of
 /// the variable, so that whoever renames the file and whoever repairs the
 /// ESP take the same file from it. Nothing for a variable that holds no
 /// path, or a path that ends in no name.
 #[must_use]
-pub fn counted_file(variable: &[u8]) -> Option<CountedFile> {
-    let path = text(variable)?.replace('\\', "/");
+pub fn counted_file(variable: &Value) -> Option<CountedFile> {
+    let path = variable.text()?.replace('\\', "/");
     let (directory, name) = path.rsplit_once('/').unwrap_or(("", &path));
     (!name.is_empty()).then(|| CountedFile {
         directory: directory.to_owned(),
@@ -460,6 +427,8 @@ fn unquoted(value: &str) -> &str {
 mod tests {
     use std::os::unix::fs::MetadataExt as _;
     use std::path::{Path, PathBuf};
+
+    use atomos_uefi_variables::{Attributes, Value};
 
     use super::{
         Entry, Error, LAYER_WITNESS, counted_file, field, imaged, layer, recorded,
@@ -660,13 +629,9 @@ mod tests {
         }
     }
 
-    /// `entry` as efivarfs gives a variable holding it.
-    fn variable(entry: &str) -> Vec<u8> {
-        let mut out = vec![6, 0, 0, 0];
-        for unit in entry.encode_utf16().chain([0]) {
-            out.extend_from_slice(&unit.to_le_bytes());
-        }
-        out
+    /// A variable holding `entry` as systemd-boot sets it.
+    fn variable(entry: &str) -> Value {
+        Value::text_of(Attributes::PERSISTENT_RUNTIME, entry)
     }
 
     #[test]
@@ -696,9 +661,11 @@ mod tests {
         for none in ["auto-reboot-to-firmware-setup", "debian.conf", "atomos"] {
             assert_eq!(version(&variable(none)), Err(Entry::Unnamed), "{none}");
         }
-        assert_eq!(version(&[6, 0, 0]), Err(Entry::Unnamed), "no name at all");
         assert_eq!(
-            version(&[6, 0, 0, 0, 0x00, 0xd8, 0, 0]),
+            version(&Value::new(
+                Attributes::PERSISTENT_RUNTIME,
+                vec![0x00, 0xd8, 0, 0]
+            )),
             Err(Entry::Unnamed),
             "no text"
         );
@@ -814,9 +781,11 @@ mod tests {
             "a.efi"
         );
         assert_eq!(counted("\\EFI\\Linux\\"), None, "no name");
-        assert_eq!(counted_file(&[6, 0, 0]), None, "no path at all");
         assert_eq!(
-            counted_file(&[6, 0, 0, 0, 0x00, 0xd8, 0, 0]),
+            counted_file(&Value::new(
+                Attributes::PERSISTENT_RUNTIME,
+                vec![0x00, 0xd8, 0, 0]
+            )),
             None,
             "no text"
         );

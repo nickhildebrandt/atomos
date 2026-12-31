@@ -40,7 +40,8 @@ atomos-hardware = { workspace = true }
 atomos-hexadecimal = { workspace = true }
 # The layout, the ESP's files, a UKI and a load option, written and read.
 atomos-image = { workspace = true }
-# Where efivarfs is, and the machine's ID file's place on the ESP.
+# The machine's ID file's place on the ESP, and a device's I/O past its
+# cache.
 atomos-init = { workspace = true }
 # The kernel's mount table: what holds a disk.
 atomos-mounts = { workspace = true }
@@ -54,6 +55,9 @@ atomos-settings = { workspace = true }
 # 0125); the room left where a disk is laid out.
 atomos-syscall = { workspace = true }
 atomos-syscall-process = { workspace = true }
+# The firmware's variables, read and written at their one place: the boot
+# entries and the boot order.
+atomos-uefi-variables = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
@@ -63,6 +67,9 @@ atomos-test-harness = { workspace = true }
 # A whole disk of the machine a test runs on, which a test that is not root
 # is refused writing onto.
 atomos-testkit = { workspace = true }
+# The firmware's variables the boot entries are written into, held to the
+# kernel's rules of efivarfs.
+atomos-uefi-variables = { features = ["stand-in"], workspace = true }
 # Its readers held to any input (§7).
 proptest = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision

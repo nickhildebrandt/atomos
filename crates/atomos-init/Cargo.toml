@@ -62,6 +62,10 @@ atomos-systemd-client = { workspace = true }
 # (archreview R26-9): the descriptions of the failed units emergency and
 # rescue mode say on a console.
 atomos-terminal-text = { workspace = true }
+# The firmware's variables systemd-boot and systemd-stub set, read at their
+# one place: the entry started, the try it counts, the partition it was
+# loaded from.
+atomos-uefi-variables = { workspace = true }
 # What the program says to `--version`, as every atomos program says it
 # (decision 0068).
 atomos-version = { workspace = true }

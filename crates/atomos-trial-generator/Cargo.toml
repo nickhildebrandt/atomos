@@ -20,9 +20,9 @@ kind = "own"
 
 [dependencies]
 atomos-error = { workspace = true }
-# The names of the boot loader's variables, the ESP's places and a UKI's
-# count, Setup's line, and which unit stops the machine: what PID 1 reads
-# the same boot by.
+# The ESP's places and the count of a UKI a boot loader's variable names,
+# Setup's line, and which unit stops the machine: what PID 1 reads the same
+# boot by.
 atomos-init = { workspace = true }
 atomos-journal = { workspace = true }
 # What the program says to `--version`, as every atomos program says it
@@ -32,6 +32,9 @@ atomos-version = { workspace = true }
 [dev-dependencies]
 # What the program is linked against (tests/linked.rs, decision 0039).
 atomos-testkit = { workspace = true }
+# The firmware's variables as the tests lay them: the file systemd-boot
+# counts this boot's try in, by its one name.
+atomos-uefi-variables = { workspace = true }
 # A test's directory, removed when the test ends (CONTRIBUTING 5d rule 31, decision
 # 0052).
 tempfile = { workspace = true }

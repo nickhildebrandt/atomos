@@ -277,6 +277,9 @@ atomos-network-manager = { workspace = true }
 atomos-network-plan = { workspace = true }
 # Fetching from the archive, and a package held to its hash.
 atomos-oci = { workspace = true }
+# The firmware's names of its variables, which the guest beside another
+# system reads its boot entries back by.
+atomos-uefi-variables = { workspace = true }
 
 [features]
 # The parts the acceptance tests boot come from Debian's archive the first

@@ -55,12 +55,6 @@ use crate::gpt::Guid;
 /// `LOAD_OPTION_ACTIVE`: the boot manager tries the entry.
 pub const ACTIVE: u32 = 0x0000_0001;
 
-/// `EFI_VARIABLE_NON_VOLATILE | EFI_VARIABLE_BOOTSERVICE_ACCESS |
-/// EFI_VARIABLE_RUNTIME_ACCESS`: what a boot entry and the boot order are
-/// kept under -- across a power cut, for the boot manager, and for the
-/// operating system to read.
-pub const ATTRIBUTES: u32 = 0x0000_0007;
-
 /// What atomos's entry is called in the firmware's boot menu.
 pub const DESCRIPTION: &str = "atomos";
 

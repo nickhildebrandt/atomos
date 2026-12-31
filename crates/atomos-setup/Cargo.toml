@@ -50,6 +50,9 @@ atomos-settings = { workspace = true }
 # The erasure of what a disk holds confirmed by the machine's name typed
 # out at the console, by the one crate that asks a person (§6b).
 atomos-tui = { workspace = true }
+# The firmware's variables, read and written at their one place: the entry
+# systemd-boot started, and the next start held while Setup waits.
+atomos-uefi-variables = { workspace = true }
 # The floor the image holds its machine to, read from its own tree as its
 # updater reads it (Q-513, decision 0099).
 atomos-update = { workspace = true }
@@ -64,6 +67,8 @@ thiserror = { workspace = true }
 atomos-pools-model = { workspace = true }
 # What the program is linked against (tests/linked.rs, decision 0039).
 atomos-testkit = { workspace = true }
+# The next start held in a stand-in for efivarfs, under the kernel's rules.
+atomos-uefi-variables = { features = ["stand-in"], workspace = true }
 # The properties of what it reads of the line that started the machine
 # (src/started.rs).
 proptest = { workspace = true }

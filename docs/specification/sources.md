@@ -1774,6 +1774,7 @@ entered by the block that adds it.
 | M8.40 | - | in force | REQ-IMAGE-87, REQ-INSTALL-156, REQ-PERIPHERAL-84, REQ-PERIPHERAL-119 |
 | M8.48 | - | in force | REQ-VAULT-340, REQ-VAULT-341 |
 | M8.41 | - | in force | REQ-BOOT-203 |
+| M8.67 | - | in force | REQ-BOOT-260, REQ-BOOT-261 |
 | M9.1 | amended 2026-12-23 | in force | REQ-BOOT-56, REQ-IMAGE-150, REQ-UPDATE-1, REQ-UPDATE-2, REQ-UPDATE-6, REQ-UPDATE-183 |
 | M9.2 | amended 2026-12-23 | in force | REQ-FLEET-45, REQ-FLEET-76, REQ-FLEET-268, REQ-FLEET-269, REQ-FLEET-270 |
 | M9.3 | amended 2026-12-20 | in force | REQ-FLEET-37, REQ-FLEET-65, REQ-FLEET-68, REQ-FLEET-106, REQ-SIGN-88 |

@@ -633,7 +633,7 @@ fn serial_paths_installers_find(
         },
         // None is read in locating the disks.
         command_line: None,
-        efivars: Path::new("/nowhere"),
+        efivars: atomos_uefi_variables::Variables::at("/nowhere"),
         mounts: Path::new("/nowhere"),
     };
     let located = installation::located(

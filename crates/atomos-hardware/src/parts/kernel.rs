@@ -8,6 +8,8 @@ use std::ffi::OsString;
 use std::os::unix::ffi::OsStrExt as _;
 use std::path::{Path, PathBuf};
 
+use atomos_uefi_variables::{Variable, Variables};
+
 use super::{Field, Kind, LARGEST, Parts, SYSTEM};
 use crate::cpuid::Identity;
 use crate::inventory::{
@@ -42,26 +44,14 @@ const SYSTEM_FILES: [(&str, Field); 22] = [
     ("ec_firmware_release", Field::ControllerRelease),
 ];
 
-/// The Secure Boot signature databases, each by its variable in efivarfs:
-/// `PK` and `KEK` of the global variables' GUID, `db` and `dbx` of the
-/// image security database's (UEFI 2.10, 3.3 and 32.6.1).
-const DATABASES: [(&str, &str); 4] = [
-    (
-        "PK",
-        "sys/firmware/efi/efivars/PK-8be4df61-93ca-11d2-aa0d-00e098032b8c",
-    ),
-    (
-        "KEK",
-        "sys/firmware/efi/efivars/KEK-8be4df61-93ca-11d2-aa0d-00e098032b8c",
-    ),
-    (
-        "db",
-        "sys/firmware/efi/efivars/db-d719b2cb-3d3a-4596-a3bc-dad00e67656f",
-    ),
-    (
-        "dbx",
-        "sys/firmware/efi/efivars/dbx-d719b2cb-3d3a-4596-a3bc-dad00e67656f",
-    ),
+/// The Secure Boot signature databases, each its variable: `PK` and `KEK`
+/// of the global variables' vendor, `db` and `dbx` of the image security
+/// database's (UEFI 2.10, 3.3 and 32.6.1).
+const DATABASES: [Variable; 4] = [
+    Variable::PLATFORM_KEY,
+    Variable::KEY_EXCHANGE_KEYS,
+    Variable::SIGNATURES,
+    Variable::FORBIDDEN_SIGNATURES,
 ];
 
 /// A machine's parts as read, and what the reading has to say of them.
@@ -594,19 +584,18 @@ fn tpms(root: &Path, found: &mut Found) -> Result<(), Unread> {
 /// SHA-256, how many signatures and certificates it holds, and the
 /// generations of Microsoft's authorities among them.
 fn databases(root: &Path, sha256: &impl Fn(&[u8]) -> [u8; 32], found: &mut Found) {
-    for (name, file) in DATABASES {
-        let at = root.join(file);
-        let variable = match bytes(&at) {
+    let variables = Variables::under(root);
+    for variable in &DATABASES {
+        let at = variables.file(variable);
+        let value = match variables.read(variable) {
             Ok(None) => continue,
-            Ok(Some(variable)) => Ok(variable),
-            Err(error) => Err(error),
+            Ok(Some(value)) => Ok(value),
+            Err(error) => Err(Unread::from(error)),
         };
+        let name = variable.name().as_str();
         found.part(&at, Kind::SignatureDatabase, name.as_bytes(), || {
-            let variable = variable?;
-            // Four bytes of the variable's attributes, then its data.
-            let data = variable
-                .get(4..)
-                .ok_or_else(|| malformed(&at, &format!("{variable:?}")))?;
+            let value = value?;
+            let data = value.data();
             let signatures =
                 crate::signatures::read(data).map_err(|source| Unread::SignatureLists {
                     path: at.clone(),
@@ -1805,11 +1794,13 @@ mod tests {
         );
         // Microsoft's certificates in the VM's own KEK and db.
         let efivars = machines.join("azure-build-vm/sys/firmware/efi/efivars");
+        let databases = DATABASES;
         let mut named = Vec::new();
-        for (file, database) in DATABASES.iter().copied().skip(1).take(2) {
-            let variable =
-                std::fs::read(machines.join("azure-build-vm").join(database)).expect(file);
-            let signatures = crate::signatures::read(&variable[4..]).expect(file);
+        let variables = atomos_uefi_variables::Variables::under(&machines.join("azure-build-vm"));
+        for database in databases.iter().skip(1).take(2) {
+            let file = database.name().as_str();
+            let value = variables.read(database).expect(file).expect(file);
+            let signatures = crate::signatures::read(value.data()).expect(file);
             for signature in signatures
                 .iter()
                 .filter(|signature| signature.kind == crate::signatures::Kind::Certificate)

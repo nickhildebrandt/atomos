@@ -30,6 +30,7 @@ use atomos_image::gpt;
 use atomos_image::sector;
 use atomos_ledger::anchor::{Anchor, Reading};
 use atomos_syscall_process::replacement::{Attributes, Existing, replace};
+use atomos_uefi_variables::{Variable, Variables};
 use atomos_vault::administrator::{Administrator, Day, PublicKey};
 
 use crate::floor::{Lost, Proven};
@@ -44,9 +45,6 @@ const BLOCK: &str = "sys/class/block";
 
 /// Where the ESP the machine started from is mounted (decision 0061).
 pub const ESP: &str = "efi";
-
-/// Where the firmware's variables are, under the root: efivarfs.
-pub const EFIVARS: &str = "sys/firmware/efi/efivars";
 
 /// Where a reason to start the machine again is left, under the root
 /// (`atomos_config::schema::update::RESTART`): the runtime directory of the
@@ -115,6 +113,9 @@ pub struct Sensing {
 /// What the updater could not find out about the machine.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
+    /// The firmware's variables could not be listed, or one of them read.
+    #[error(transparent)]
+    Variables(#[from] atomos_uefi_variables::Error),
     /// A file it reads could not be read.
     #[error("reading {}", path.display())]
     Read {
@@ -352,6 +353,12 @@ impl Machine {
     #[must_use]
     pub fn path(&self, relative: &str) -> PathBuf {
         self.root.join(relative)
+    }
+
+    /// The firmware's variables, where efivarfs has them under the root.
+    #[must_use]
+    pub fn variables(&self) -> Variables {
+        Variables::under(&self.root)
     }
 
     /// The text of `relative`.
@@ -612,23 +619,21 @@ impl Machine {
     ///
     /// # Errors
     ///
-    /// [`Error::Read`] where the firmware's variables are not there, or the
-    /// variable does not read, and [`Error::Uncounted`] where it names no
-    /// file.
+    /// [`Error::Variables`] where the firmware's variables are not there,
+    /// or the variable does not read, and [`Error::Uncounted`] where it
+    /// names no file.
     pub fn counted(&self) -> Result<Option<atomos_init::slot::CountedFile>, Error> {
-        let variables = self.path(EFIVARS);
-        std::fs::read_dir(&variables).map_err(|source| Error::Read {
-            path: variables.clone(),
-            source,
-        })?;
-        let path = variables.join(atomos_init::slot::LOADER_BOOT_COUNT_PATH);
-        match std::fs::read(&path) {
-            Ok(variable) => atomos_init::slot::counted_file(&variable)
-                .map(Some)
-                .ok_or(Error::Uncounted { path }),
-            Err(source) if source.kind() == std::io::ErrorKind::NotFound => Ok(None),
-            Err(source) => Err(Error::Read { path, source }),
-        }
+        let variables = self.variables();
+        let variable = &Variable::LOADER_BOOT_COUNT_PATH;
+        variables.names(variable.vendor())?;
+        variables
+            .read(variable)?
+            .map(|counted| {
+                atomos_init::slot::counted_file(&counted).ok_or_else(|| Error::Uncounted {
+                    path: variables.file(variable),
+                })
+            })
+            .transpose()
     }
 
     /// Every reason to start the machine again taken away from [`RESTART`]:

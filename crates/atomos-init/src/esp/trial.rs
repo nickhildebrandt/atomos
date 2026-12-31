@@ -34,6 +34,8 @@
 
 use std::path::Path;
 
+use atomos_uefi_variables::{Variable, Variables};
+
 use super::boot_count::{self, Count};
 use super::{BOOT_IMAGES, a_try_left};
 use crate::slot::CountedFile;
@@ -186,7 +188,7 @@ impl Running {
         let at = |path: &str| root.join(path.trim_start_matches('/'));
         // What does not read is no state: taken to have a try left, as
         // nothing then may change what the machine is.
-        let unread = |path: &Path, error: &std::io::Error, what: &str| Self::Unknown {
+        let unread = |path: &Path, error: &dyn std::error::Error, what: &str| Self::Unknown {
             why: format!(
                 "{} does not read ({}), so {what} is not known",
                 path.display(),
@@ -194,12 +196,11 @@ impl Running {
             ),
             try_left: true,
         };
-        let variable = at(super::EFIVARS).join(crate::slot::LOADER_BOOT_COUNT_PATH);
-        let counted = match std::fs::read(&variable) {
-            Ok(read) => crate::slot::counted_file(&read),
+        let variables = Variables::at(at(atomos_uefi_variables::EFIVARS));
+        let counted = match variables.read(&Variable::LOADER_BOOT_COUNT_PATH) {
             // The boot loader counts no boot it sets no variable for.
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
-            Err(error) => return unread(&variable, &error, "whether the boot is counted"),
+            Ok(read) => read.as_ref().and_then(crate::slot::counted_file),
+            Err(error) => return unread(error.path(), &error, "whether the boot is counted"),
         };
         let Some(counted) = counted else {
             return Self::Read(Trial::Uncounted);
@@ -576,6 +577,8 @@ mod tests {
     mod running {
         use std::path::Path;
 
+        use atomos_uefi_variables::{Attributes, Value, Variable};
+
         use super::super::{Running, Trial};
 
         /// `contents` written at `path` under `root`, its directory made.
@@ -599,18 +602,18 @@ mod tests {
             }
             put(root, "/proc/cmdline", cmdline.as_bytes());
             if let Some(counted) = counted {
-                let mut variable = vec![6, 0, 0, 0];
-                for unit in format!("\\EFI\\Linux\\{counted}").encode_utf16().chain([0]) {
-                    variable.extend_from_slice(&unit.to_le_bytes());
-                }
+                let variable = Value::text_of(
+                    Attributes::BOOTSERVICE_ACCESS | Attributes::RUNTIME_ACCESS,
+                    &format!("\\EFI\\Linux\\{counted}"),
+                );
                 put(
                     root,
                     &format!(
                         "{}/{}",
-                        crate::esp::EFIVARS,
-                        crate::slot::LOADER_BOOT_COUNT_PATH
+                        atomos_uefi_variables::EFIVARS,
+                        Variable::LOADER_BOOT_COUNT_PATH
                     ),
-                    &variable,
+                    &variable.bytes(),
                 );
             }
             directory
@@ -744,8 +747,8 @@ mod tests {
             std::fs::create_dir_all(
                 variable
                     .path()
-                    .join(crate::esp::EFIVARS.trim_start_matches('/'))
-                    .join(crate::slot::LOADER_BOOT_COUNT_PATH),
+                    .join(atomos_uefi_variables::EFIVARS.trim_start_matches('/'))
+                    .join(Variable::LOADER_BOOT_COUNT_PATH.file_name()),
             )
             .expect("a directory where the variable is");
             let line = root(Some("atomos_1+2-1.efi"), &["atomos_1+2-1.efi"], "quiet\n");

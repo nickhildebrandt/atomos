@@ -23,13 +23,7 @@
 pub mod boot_count;
 pub mod trial;
 
-/// The variable systemd-stub sets, as efivarfs names it: the GUID of the
-/// partition the UKI was loaded from, under systemd's vendor GUID.
-pub const LOADER_DEVICE_PART_UUID: &str =
-    "LoaderDevicePartUUID-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f";
-
-/// Where efivarfs is mounted.
-pub const EFIVARS: &str = "/sys/firmware/efi/efivars";
+use atomos_uefi_variables::Value;
 
 /// Where the running machine finds the ESP it booted from, mounted once
 /// in the initramfs, where its ID is read or made, and kept mounted: root's
@@ -165,22 +159,12 @@ pub const FAT_MODULES: &[&str] = &["nls_cp437", "nls_ascii", "fat", "vfat"];
 /// module.
 pub const EFIVARS_MODULE: &str = "efivarfs";
 
-/// The partition GUID the variable holds, in the order a GPT stores it; or
+/// The partition GUID `variable` holds -- `LoaderDevicePartUUID`, its GUID
+/// as systemd's text ([`Value::text`]) -- in the order a GPT stores it; or
 /// nothing for a variable that is not one.
-///
-/// efivarfs gives the variable's four attribute bytes first, then its value:
-/// the GUID as text, in UTF-16, ended by a nought.
 #[must_use]
-pub fn partition_guid(variable: &[u8]) -> Option<[u8; 16]> {
-    let value = variable.get(4..)?;
-    let units: Vec<u16> = value
-        .as_chunks::<2>()
-        .0
-        .iter()
-        .map(|pair| u16::from_le_bytes(*pair))
-        .take_while(|unit| *unit != 0)
-        .collect();
-    guid(&String::from_utf16(&units).ok()?)
+pub fn partition_guid(variable: &Value) -> Option<[u8; 16]> {
+    guid(&variable.text()?)
 }
 
 /// A GUID written as text, `C12A7328-F81F-11D2-BA4B-00A0C93EC93B` in either
@@ -558,6 +542,8 @@ pub fn forgotten(sharing: &[String], started: &Started) -> Vec<String> {
 
 #[cfg(test)]
 mod tests {
+    use atomos_uefi_variables::{Attributes, Value};
+
     use super::{
         Entries, Started, a_try_left, alias_of_a_uki, entries, forgotten, fresh_machine_id, guid,
         holds_storage, is_version, machine_id, partition_guid, partition_number, staged,
@@ -944,7 +930,9 @@ mod tests {
         ) {
             // A variable, a header, a table, a file: a reading ends in an
             // answer or in nothing. A panic in PID 1 is a machine that stops.
-            let _ = partition_guid(&bytes);
+            if let Ok(Some(variable)) = Value::read(&bytes) {
+                let _ = partition_guid(&variable);
+            }
             let _ = entries(&bytes, 512);
             let _ = partition_number(&bytes, 128, [0; 16]);
             let _ = machine_id(&bytes);
@@ -989,13 +977,9 @@ mod tests {
         0x3B,
     ];
 
-    /// The variable as efivarfs gives it: attributes, then UTF-16 text.
-    fn variable(text: &str) -> Vec<u8> {
-        let mut bytes = 7u32.to_le_bytes().to_vec();
-        for unit in text.encode_utf16().chain(std::iter::once(0)) {
-            bytes.extend_from_slice(&unit.to_le_bytes());
-        }
-        bytes
+    /// The variable holding `text` as systemd sets one.
+    fn variable(text: &str) -> Value {
+        Value::text_of(Attributes::PERSISTENT_RUNTIME, text)
     }
 
     #[test]
@@ -1016,16 +1000,22 @@ mod tests {
     fn the_variable_systemd_stub_sets_is_read_as_the_partition_s_guid() {
         assert_eq!(partition_guid(&variable(ESP)), Some(ESP_BYTES));
         assert_eq!(partition_guid(&variable("not a guid")), None);
-        assert_eq!(
-            partition_guid(&[7, 0, 0]),
-            None,
-            "shorter than its attributes"
-        );
         // An odd byte at the end, or a text with no nought: what is there is
         // still read.
-        let mut odd = variable(ESP);
+        let mut odd = variable(ESP).into_data();
         odd.push(0x41);
-        assert_eq!(partition_guid(&odd), Some(ESP_BYTES));
+        assert_eq!(
+            partition_guid(&Value::new(Attributes::PERSISTENT_RUNTIME, odd)),
+            Some(ESP_BYTES)
+        );
+        // No UTF-16.
+        assert_eq!(
+            partition_guid(&Value::new(
+                Attributes::PERSISTENT_RUNTIME,
+                vec![0x00, 0xd8]
+            )),
+            None
+        );
     }
 
     /// A GPT header saying where `count` entries of `size` bytes are.

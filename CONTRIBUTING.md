@@ -2411,6 +2411,7 @@ can test.
 | `atomos-fat` | FAT12, FAT16 and FAT32, atomos's one implementation of them (D-20261223-0355): a volume written whole -- the ESP firmware reads, or what mkfs makes -- read, edited in place in an order a cut power leaves harmless, and checked, read-only and bounded, each finding typed with its class of damage |
 | `atomos-lexical-path` | A path made lexically normal, its `.` and `..` resolved by its words alone and never through the file system, one answer for each case, for the CI's driver, its rules and the command line tool alike |
 | `atomos-layer-memory` | The memory of decision 0152's layers on a machine of a given size -- the base's floor, the room kept beside it, and the workload's swap, bound, throttle and tasks -- worked out by one rule, written once, for atomos-init, which lays it at every start, the build's requirements, the claims and the kubelet's reservation alike |
+| `atomos-uefi-variables` | The firmware's UEFI variables, read, made, replaced, appended to with an authentication and deleted at one place, through efivarfs: each variable's name and vendor typed, its attributes a set, the immutable flag the kernel lays lifted and laid again by the call that writes, and a variable made kept open to be spent; the leaf every reader and writer of them shares |
 | `atomos-test-image` | The image a machine under test boots, made from the image that ships: the test fitting, every way the two differ declared once with the decision that makes it, and the test's layer, for `atomos test` and the acceptance tests -- test code, never in an image that ships |
 | `atomos-removal` | A directory taken away whole -- renamed out of its name, the rename synced, and only then removed -- and a directory's names sorted out into what such removals left and the rest, each in order (§5d rule 41) |
 | `atomos-cargo` | Cargo's files a shipped program reads, each without a reading of TOML -- the lock, read strictly line by line as cargo writes it, the workspace's one reader of a Cargo.lock; the features cargo resolves in each build root as the CI's driver writes them down, and what `cargo tree` answers they are read from -- the checksum file of a crate laid as a directory source, and the one reader of Cargo's configuration, `.cargo/config.toml`, the keys the repository's configuration may hold read strictly and every other line refused: a leaf, which the cache epochs' crate, the CI's driver, the recipes, the recipe runner, the repository's rules and a project's pinned dependencies (atomos-ecosystem) read and write with |
@@ -2708,11 +2709,11 @@ inherited from the workspace, each by the crate it is:
   `atomos-modules` reads its places -- the share it reads, the size and
   the SYN proxy's thresholds it writes -- constants, one name of each file
   the firewall module writes (decision 0367).
-- `atomos-trial-generator` depends on `atomos-init`, whose names of
-  systemd-boot's variables, of the ESP's places and of a UKI's count, whose
-  one reader of a boot's state on trial, and whose reading of which unit
-  stops the machine, PID 1 reads the same boot by. systemd runs it before
-  any unit.
+- `atomos-trial-generator` depends on `atomos-init`, whose names of the
+  ESP's places and of a UKI's count, whose one reader of a boot's state on
+  trial, and whose reading of which unit stops the machine, PID 1 reads the
+  same boot by, and on `atomos-uefi-variables`, the one place systemd-boot's
+  variables are read at. systemd runs it before any unit.
 - `atomos-fat` depends on nothing of the workspace: FAT12, FAT16 and
   FAT32 written whole, read, edited in place and checked, the one FAT
   implementation (D-20261223-0355). A leaf, so that PID 1, which repairs
@@ -2720,6 +2721,18 @@ inherited from the workspace, each by the crate it is:
   image crate, which writes the ESP and the installer's medium, the
   installer, and `atomos install --beside`, which writes another system's
   ESP, link one FAT below any edge, and none holds a FAT code of its own.
+- `atomos-uefi-variables` depends on `atomos-syscall` and
+  `atomos-syscall-process` alone: the firmware's variables read, made,
+  replaced, appended to with an authentication and deleted through
+  efivarfs at one place (D-20261226-2153), the immutable flag the kernel
+  lays lifted and laid again by the call that writes, through
+  `atomos-syscall`'s calls of an inode's flags. A leaf, so that PID 1, the
+  installer, atomos Setup, the updater, the hardware's reader, the command
+  line and the hardware harness read and write the variables by one set of
+  names and one reader, and none holds an efivarfs code of its own; what
+  systemd-boot and `bootctl` write of their own stays systemd's. Its
+  stand-in for efivarfs, which holds a write to the kernel's rules, is a
+  testing-only feature, `stand-in`, which no build of a program turns on.
 - `atomos-image` depends on `atomos-init`, whose reading of a boot
   counter's name and whose hash dm-verity is set up with PID 1 reads by.
   The lower crate holds what both need, as `atomos-pools-model` reads a
@@ -2752,8 +2765,9 @@ inherited from the workspace, each by the crate it is:
   `atomos install`, `atomos installer write` and atomos Setup's install
   program each call, in one order, rather than three copies. It depends on
   `atomos-image` -- the one layout and the tables and the UKI it writes --
-  on `atomos-fat`, the one FAT, on `atomos-init`, whose reader of
-  systemd-boot's variables PID 1 reads with, on `atomos-settings`, whose file names the
+  on `atomos-fat`, the one FAT, on `atomos-uefi-variables`, the one place
+  of the firmware's variables its boot entries are written at, on
+  `atomos-init`, on `atomos-settings`, whose file names the
   disks, on `atomos-hardware`, whose one definition of what carries a disk
   it holds a member to, on `atomos-pools`, whose name a member is found by,
   on `atomos-mounts`, `atomos-cryptography` and `atomos-output`, on
@@ -2781,10 +2795,11 @@ inherited from the workspace, each by the crate it is:
   Setup admits by too, pure functions with no process and no file system but
   the running image's certificates read -- on `atomos-vault`, whose reader
   of keys and signatures checks an update's manifest, on
-  `atomos-cryptography`, whose SHA-256 checks its parts, on `atomos-init`,
-  whose reader of systemd-boot's variables PID 1 reads the entry it started
-  with, and whose one reader of a boot's state on trial PID 1 decides its
-  start again by, on `atomos-ledger`, whose
+  `atomos-cryptography`, whose SHA-256 checks its parts, on
+  `atomos-uefi-variables`, the one place of the firmware's variables PID 1
+  reads the entry it started by too, on `atomos-init`, whose one reader of
+  a boot's state on trial PID 1 decides its start again by, on
+  `atomos-ledger`, whose
   protocol holds the brake's ledger to its anchor in the TPM, on
   `atomos-brake`, whose count and judgement of a publish's acts it
   executes, on `atomos-hardware`, whose one comparison judges what a
@@ -4286,14 +4301,16 @@ inherited from the workspace, each by the crate it is:
   the leaf every crate may reach, by which a file of the hardware's
   throttling that does not read is said whole (§5d rule 39),
   `atomos-cyclonedx-form`, CycloneDX's form on serde and atomos-json, which
-  a machine's hardware bill is written in (roadmap M4.242), and
+  a machine's hardware bill is written in (roadmap M4.242),
   `atomos-syscall-process`, whose one readers of `/proc/meminfo` and of a
   control group's bound and what it holds say the memory a machine has
-  free (roadmap M0.146), and `atomos-hexadecimal`, a leaf in which its
-  record writes identifiers and digests, and is handed the one
-  cryptography library's
-  SHA-256 by the program that reads a machine's parts (decision 0308)
-  rather than reach it. The build derives
+  free (roadmap M0.146), `atomos-hexadecimal`, a leaf in which its
+  record writes identifiers and digests, and `atomos-uefi-variables`, the
+  one reader of the firmware's variables, by which it reads Secure Boot's
+  state and the signature databases (roadmap M8.67) -- `atomos-syscall`
+  beneath it -- and is handed the one cryptography library's SHA-256 by
+  the program that reads a machine's parts (decision 0308) rather than
+  reach it. The build derives
   requirements into it (`atomos-config`, `atomos-engine`), the command line
   and the updater on the target judge a machine with it (`atomos-cli`,
   `atomos-update`), the installer and the pools tell by it what carries a

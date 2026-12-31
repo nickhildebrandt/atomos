@@ -364,12 +364,15 @@ fn each_disk_of_its_own_is_given_a_boot_entry_first_and_with_no_load_options() {
     // kernel shows it. Technique: state transition -- written, then
     // written again with every variable read-only. Oracle: UEFI 2.10's
     // load option and boot order encodings (`atomos_image`).
-    use atomos_image::boot_order::{self, VENDOR};
+    use atomos_image::boot_order;
     use atomos_image::load_option::{FALLBACK, HardDrive, LoadOption, Node};
+    use atomos_uefi_variables::StandIn;
 
+    const VENDOR: &str = atomos_uefi_variables::Vendor::GLOBAL.word();
     let directory = tempfile::tempdir().expect("a directory");
     let efivars = directory.path().join("efivars");
     std::fs::create_dir(&efivars).expect("made");
+    let variables = StandIn::at(&efivars).variables();
     let variable = |name: &str, value: &[u8]| {
         let mut whole = 7u32.to_le_bytes().to_vec();
         whole.extend(value);
@@ -410,7 +413,7 @@ fn each_disk_of_its_own_is_given_a_boot_entry_first_and_with_no_load_options() {
     let entries =
         |firmware: &Firmware, whose: &Destination| entries_first(firmware, whose, disks, &devices);
     let written =
-        entries(&Firmware::Variables(efivars.clone()), &Destination::This).expect("written");
+        entries(&Firmware::Variables(variables.clone()), &Destination::This).expect("written");
     let unnamed = format!(
         "the kernel shows no device at {} (No such file or directory (os error 2))",
         devices.join("254:16").display()
@@ -455,7 +458,7 @@ fn each_disk_of_its_own_is_given_a_boot_entry_first_and_with_no_load_options() {
         )
         .expect("a mode");
     }
-    let again = entries(&Firmware::Variables(efivars.clone()), &Destination::This);
+    let again = entries(&Firmware::Variables(variables), &Destination::This);
     assert_eq!(again, Ok(written));
     assert_eq!(read("BootOrder"), Some(boot_order::bytes(&[1, 2, 0])));
 }
@@ -500,11 +503,13 @@ fn where_no_boot_entry_can_be_written_why_is_said_and_none_stays() {
     // no list leaves no entry written before it. Technique: partition of
     // the firmware's states, and a failure injected. Oracle: the
     // variables left, and the reasons as the decision words them.
-    use atomos_image::boot_order::VENDOR;
+    use atomos_uefi_variables::{StandIn, Variables};
 
+    const VENDOR: &str = atomos_uefi_variables::Vendor::GLOBAL.word();
     let directory = tempfile::tempdir().expect("a directory");
     let efivars = directory.path().join("efivars");
     std::fs::create_dir(&efivars).expect("made");
+    let variables = StandIn::at(&efivars).variables();
     let devices = directory.path().join("devices");
     let (layouts, targets) = ([layout(3)], [on((254, 16))]);
     let entries = |firmware: &Firmware, whose: &Destination| {
@@ -526,7 +531,7 @@ fn where_no_boot_entry_can_be_written_why_is_said_and_none_stays() {
             ),
         ),
         (
-            Firmware::Variables(efivars.clone()),
+            Firmware::Variables(variables.clone()),
             Destination::Another("a disk is a file".to_owned()),
             "a disk is a file".to_owned(),
         ),
@@ -550,7 +555,7 @@ fn where_no_boot_entry_can_be_written_why_is_said_and_none_stays() {
     let mut order = 7u32.to_le_bytes().to_vec();
     order.extend([1, 0, 2]);
     std::fs::write(efivars.join(format!("BootOrder-{VENDOR}")), order).expect("written");
-    let why = entries(&Firmware::Variables(efivars.clone()), &Destination::This)
+    let why = entries(&Firmware::Variables(variables), &Destination::This)
         .expect_err("no list")
         .0;
     assert!(
@@ -564,13 +569,13 @@ fn where_no_boot_entry_can_be_written_why_is_said_and_none_stays() {
     );
     // Variables that cannot be read: none written, said.
     let why = entries(
-        &Firmware::Variables(directory.path().join("missing")),
+        &Firmware::Variables(Variables::at(directory.path().join("missing"))),
         &Destination::This,
     )
     .expect_err("unreadable")
     .0;
     assert!(
-        why.starts_with("writing them failed (reading the firmware's variables in "),
+        why.starts_with("writing them failed (listing the firmware's variables in "),
         "{why}"
     );
     // And where taking back failed too, what did not go back.

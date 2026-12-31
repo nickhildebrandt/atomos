@@ -5,10 +5,12 @@
 //! own key state (`atomos_qemu::variables`, M4.26, M17.3) and the seeds of
 //! `read_load_option` and `read_variables`.
 //!
-//! Read from efivarfs, each file the variable's four bytes of attributes
-//! and then its data, as the firmware keeps it; an allowlist alone, by
-//! name and vendor GUID ([`GLOBAL`], [`SECURITY`]), so that no vendor's
-//! own variable -- and never the Windows product key's table -- is read:
+//! Read from efivarfs by the one reader of the firmware's variables
+//! (`atomos_uefi_variables`), each file the variable's four bytes of
+//! attributes and then its data, as the firmware keeps it; an allowlist
+//! alone, by name and vendor -- `EFI_GLOBAL_VARIABLE`'s and the image
+//! security database's -- so that no vendor's own variable -- and never
+//! the Windows product key's table -- is read:
 //!
 //! - Secure Boot's state: `SecureBoot`, `SetupMode`, `AuditMode`,
 //!   `DeployedMode`, `VendorKeys`, `SignatureSupport`;
@@ -26,22 +28,16 @@
 //!   out ([`Check::scrubbed`]), and the record counts what was taken, by
 //!   kind.
 
+use std::collections::BTreeMap;
+
+use atomos_uefi_variables::{EFIVARS, Name, Value, Variable, Variables, Vendor};
+
 use super::Captured;
 use super::archive::Archive;
 use super::privacy::{Check, Finding, places_said};
 use crate::machine::Machine;
 
-/// Where efivarfs is mounted.
-pub const DIRECTORY: &str = "/sys/firmware/efi/efivars";
-
-/// `EFI_GLOBAL_VARIABLE`: the vendor GUID of the variables UEFI defines.
-pub const GLOBAL: &str = "8be4df61-93ca-11d2-aa0d-00e098032b8c";
-
-/// `EFI_IMAGE_SECURITY_DATABASE_GUID`: the vendor GUID of the signature
-/// databases.
-pub const SECURITY: &str = "d719b2cb-3d3a-4596-a3bc-dad00e67656f";
-
-/// The variables of [`GLOBAL`] read, besides the boot entries.
+/// The variables of `EFI_GLOBAL_VARIABLE` read, besides the boot entries.
 pub const GLOBAL_NAMES: [&str; 18] = [
     "SecureBoot",
     "SetupMode",
@@ -63,17 +59,15 @@ pub const GLOBAL_NAMES: [&str; 18] = [
     "Timeout",
 ];
 
-/// The variables of [`SECURITY`] read: the signature databases.
+/// The variables of the image security database read: the signature
+/// databases.
 pub const SECURITY_NAMES: [&str; 4] = ["db", "dbx", "dbt", "dbr"];
 
 /// The keys and databases whose sizes the record says.
 pub const DATABASES: [&str; 4] = ["PK", "KEK", "db", "dbx"];
 
-/// How many bytes of a variable's file are its attributes.
-pub const ATTRIBUTES: usize = 4;
-
-/// How an efivarfs file named `file` is read: as it is, as a boot entry
-/// with the machine's identifiers taken out, or not at all.
+/// How a variable is read: as it is, or as a boot entry with the
+/// machine's identifiers taken out.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Read {
     /// Kept as it is, and held to the check.
@@ -82,107 +76,110 @@ pub enum Read {
     Entry,
 }
 
-/// How the variable whose efivarfs file is `file` is read; none where it
-/// is of no name and vendor the allowlist holds.
-#[must_use]
-pub fn read_as(file: &str) -> Option<Read> {
-    let (name, vendor) = file.split_at_checked(file.len().checked_sub(GLOBAL.len() + 1)?)?;
-    let vendor = vendor.strip_prefix('-')?;
-    match vendor {
-        GLOBAL if GLOBAL_NAMES.contains(&name) => Some(Read::Whole),
-        GLOBAL if is_entry(name) => Some(Read::Entry),
-        SECURITY if SECURITY_NAMES.contains(&name) => Some(Read::Whole),
-        _ => None,
-    }
-}
-
-/// Whether `name` is a boot entry's: `Boot` and four hexadecimal digits,
+/// How `vendor`'s variable `name` is read; none where the allowlist
+/// does not hold it. A boot entry's is `Boot` and four hexadecimal digits,
 /// in capitals as UEFI writes them (section 3.3).
 #[must_use]
-pub fn is_entry(name: &str) -> bool {
-    name.strip_prefix("Boot").is_some_and(|number| {
-        number.len() == 4
-            && number
-                .bytes()
-                .all(|digit| digit.is_ascii_digit() || (b'A'..=b'F').contains(&digit))
-    })
+pub fn read_as(vendor: Vendor, name: &str) -> Option<Read> {
+    if vendor == Vendor::GLOBAL {
+        if GLOBAL_NAMES.contains(&name) {
+            return Some(Read::Whole);
+        }
+        return Name::boot_entry_number(name).map(|_| Read::Entry);
+    }
+    (vendor == Vendor::IMAGE_SECURITY_DATABASE && SECURITY_NAMES.contains(&name))
+        .then_some(Read::Whole)
 }
 
-/// A state variable's word, from its file's `bytes`: `on` or `off` by its
-/// one byte of data, `unsaid` where it is not there or holds another.
+/// A state variable's word, from its `value`: `on` or `off` by its one
+/// byte of data, `unsaid` where it is not there or holds another.
 #[must_use]
-pub fn state(bytes: Option<&[u8]>) -> &'static str {
-    match bytes.and_then(|bytes| bytes.get(ATTRIBUTES..)) {
-        Some([1]) => "on",
-        Some([0]) => "off",
-        _ => "unsaid",
+pub fn state(value: Option<&Value>) -> &'static str {
+    match value.and_then(Value::switch) {
+        Some(true) => "on",
+        Some(false) => "off",
+        None => "unsaid",
     }
 }
 
 /// The variables captured, each boot entry held to `check` and scrubbed.
 #[must_use]
 pub fn captured(machine: &Machine, check: &Check) -> Captured {
-    if !machine.path(DIRECTORY).is_dir() {
+    if !machine.path(EFIVARS).is_dir() {
         return Captured {
             unmet: Some(format!(
-                "the machine has no EFI variables ({DIRECTORY} is not there)"
+                "the machine has no EFI variables ({EFIVARS} is not there)"
             )),
             ..Captured::default()
         };
     }
+    let variables = Variables::at(machine.path(EFIVARS));
     let mut archive = Archive::default();
+    let mut read: BTreeMap<(Vendor, String), Value> = BTreeMap::new();
     let mut entries = 0;
     let mut unread = Vec::new();
+    let mut unlisted = None;
     let mut taken: Vec<Finding> = Vec::new();
-    for file in machine.names(DIRECTORY) {
-        let Some(read) = read_as(&file) else {
-            continue;
-        };
-        let path = format!("{DIRECTORY}/{file}");
-        let Ok(bytes) = std::fs::read(machine.path(&path)) else {
-            unread.push(file);
-            continue;
-        };
-        let member = path.trim_start_matches('/').to_owned();
-        match read {
-            Read::Whole => archive.put(member, bytes),
-            Read::Entry => {
-                entries += 1;
-                let (scrubbed, findings) = check.scrubbed(&bytes);
-                taken.extend(findings);
-                archive.put(member, scrubbed);
+    for vendor in [Vendor::GLOBAL, Vendor::IMAGE_SECURITY_DATABASE] {
+        let names = match variables.names(vendor) {
+            Ok(names) => names,
+            Err(error) => {
+                // The directory's, which the other vendor's listing meets
+                // as well.
+                unlisted = Some(atomos_error::said(&error));
+                break;
             }
+        };
+        for name in names {
+            let Some(how) = read_as(vendor, name.as_str()) else {
+                continue;
+            };
+            let variable = Variable::new(name, vendor);
+            let value = match variables.read(&variable) {
+                Ok(Some(value)) => value,
+                Ok(None) => continue,
+                Err(_) => {
+                    unread.push(variable.file_name());
+                    continue;
+                }
+            };
+            let member = format!("{}/{variable}", EFIVARS.trim_start_matches('/'));
+            match how {
+                Read::Whole => archive.put(member, value.bytes()),
+                Read::Entry => {
+                    entries += 1;
+                    let (scrubbed, findings) = check.scrubbed(&value.bytes());
+                    taken.extend(findings);
+                    archive.put(member, scrubbed);
+                }
+            }
+            read.insert((vendor, variable.name().as_str().to_owned()), value);
         }
     }
-    let variable = |name: &str, vendor: &str| {
-        archive
-            .members()
-            .find(|(member, _)| member.ends_with(&format!("/{name}-{vendor}")))
-            .map(|(_, bytes)| bytes.to_vec())
-    };
-    let order =
-        variable("BootOrder", GLOBAL).map_or(0, |bytes| bytes.len().saturating_sub(ATTRIBUTES) / 2);
+    let variable = |vendor: Vendor, name: &str| read.get(&(vendor, name.to_owned()));
+    let order = variable(Vendor::GLOBAL, "BootOrder").map_or(0, |value| value.data().len() / 2);
     let sizes: Vec<String> = DATABASES
         .iter()
         .map(|name| {
-            let vendor = if *name == "db" || *name == "dbx" {
-                SECURITY
+            let vendor = if SECURITY_NAMES.contains(name) {
+                Vendor::IMAGE_SECURITY_DATABASE
             } else {
-                GLOBAL
+                Vendor::GLOBAL
             };
-            variable(name, vendor).map_or_else(
+            variable(vendor, name).map_or_else(
                 || format!("{name} not there"),
-                |bytes| format!("{name} {} bytes", bytes.len().saturating_sub(ATTRIBUTES)),
+                |value| format!("{name} {} bytes", value.data().len()),
             )
         })
         .collect();
+    let state_of = |name: &str| state(variable(Vendor::GLOBAL, name));
     let mut evidence = vec![
         format!(
             "Secure Boot {}, setup mode {}, audit mode {}, deployed mode {}",
-            state(variable("SecureBoot", GLOBAL).as_deref()),
-            state(variable("SetupMode", GLOBAL).as_deref()),
-            state(variable("AuditMode", GLOBAL).as_deref()),
-            state(variable("DeployedMode", GLOBAL).as_deref()),
+            state_of("SecureBoot"),
+            state_of("SetupMode"),
+            state_of("AuditMode"),
+            state_of("DeployedMode"),
         ),
         format!(
             "{}; {entries} boot entries, {order} in the boot order",
@@ -193,6 +190,9 @@ pub fn captured(machine: &Machine, check: &Check) -> Captured {
             |places| format!("the boot entries: {places}"),
         ),
     ];
+    if let Some(why) = unlisted {
+        evidence.push(format!("the variables were not listed: {why}"));
+    }
     if !unread.is_empty() {
         evidence.push(format!(
             "{} variables are there and were not read: {}",
@@ -209,9 +209,17 @@ pub fn captured(machine: &Machine, check: &Check) -> Captured {
 
 #[cfg(test)]
 mod tests {
-    use super::{GLOBAL, Read, SECURITY, captured, is_entry, read_as, state};
+    use atomos_uefi_variables::{Attributes, EFIVARS, Vendor};
+
+    use super::{Read, captured, read_as, state};
     use crate::capture::privacy::{Check, Identifier, Kind, Value};
     use crate::machine::Machine;
+
+    /// `EFI_GLOBAL_VARIABLE`, as efivarfs writes it after a name.
+    const GLOBAL: &str = "8be4df61-93ca-11d2-aa0d-00e098032b8c";
+
+    /// `EFI_IMAGE_SECURITY_DATABASE_GUID`, as efivarfs writes it.
+    const SECURITY: &str = "d719b2cb-3d3a-4596-a3bc-dad00e67656f";
 
     /// A partition's unique GUID, as its text and as an `HD` node holds it.
     const PARTITION: [u8; 16] = [
@@ -263,47 +271,51 @@ mod tests {
     /// bytes)`.
     fn firmware(directory: &std::path::Path, variables: &[(String, Vec<u8>)]) -> Machine {
         let machine = Machine::under(directory);
-        std::fs::create_dir_all(machine.path(super::DIRECTORY)).expect("laid out");
+        std::fs::create_dir_all(machine.path(EFIVARS)).expect("laid out");
         for (file, bytes) in variables {
-            std::fs::write(machine.path(&format!("{}/{file}", super::DIRECTORY)), bytes)
-                .expect("written");
+            std::fs::write(machine.path(&format!("{EFIVARS}/{file}")), bytes).expect("written");
         }
         machine
     }
 
     #[test]
     fn only_the_allowlist_s_variables_are_read_and_boot_entries_by_four_capital_digits() {
-        assert_eq!(read_as(&format!("SecureBoot-{GLOBAL}")), Some(Read::Whole));
-        assert_eq!(read_as(&format!("dbx-{SECURITY}")), Some(Read::Whole));
-        assert_eq!(read_as(&format!("Boot0003-{GLOBAL}")), Some(Read::Entry));
-        assert_eq!(read_as(&format!("Boot000A-{GLOBAL}")), Some(Read::Entry));
-        for file in [
-            format!("Boot000a-{GLOBAL}"),
-            format!("Boot00003-{GLOBAL}"),
-            format!("BootXYZW-{GLOBAL}"),
-            format!("Boot0001-{SECURITY}"),
-            format!("db-{GLOBAL}"),
-            format!("PK-{SECURITY}"),
-            // A vendor's own: HP's, and the shim's MOK list.
-            format!("HpBiosSettings-{GLOBAL}x"),
-            "MokListRT-605dab50-e046-4300-abb6-3dd810dd8b23".to_owned(),
-            "short".to_owned(),
-            format!("SecureBoot_{GLOBAL}"),
+        let (global, security) = (Vendor::GLOBAL, Vendor::IMAGE_SECURITY_DATABASE);
+        assert_eq!(read_as(global, "SecureBoot"), Some(Read::Whole));
+        assert_eq!(read_as(security, "dbx"), Some(Read::Whole));
+        assert_eq!(read_as(global, "Boot0003"), Some(Read::Entry));
+        assert_eq!(read_as(global, "Boot000A"), Some(Read::Entry));
+        assert_eq!(read_as(global, "BootFFFF"), Some(Read::Entry));
+        for (vendor, name) in [
+            (global, "Boot000a"),
+            (global, "Boot00003"),
+            (global, "BootXYZW"),
+            (global, "Boot"),
+            (global, "Driver0001"),
+            (security, "Boot0001"),
+            (global, "db"),
+            (security, "PK"),
+            // A vendor's own: HP's; and systemd-boot's.
+            (global, "HpBiosSettings"),
+            (Vendor::BOOT_LOADER_INTERFACE, "LoaderEntrySelected"),
         ] {
-            assert_eq!(read_as(&file), None, "{file}");
+            assert_eq!(read_as(vendor, name), None, "{name}");
         }
-        assert!(is_entry("BootFFFF"));
-        assert!(!is_entry("Boot"));
-        assert!(!is_entry("Driver0001"));
     }
 
     #[test]
     fn a_state_variable_is_on_off_or_unsaid() {
-        assert_eq!(state(Some(&[6, 0, 0, 0, 1][..])), "on");
-        assert_eq!(state(Some(&[6, 0, 0, 0, 0][..])), "off");
-        assert_eq!(state(Some(&[6, 0, 0, 0, 2][..])), "unsaid");
-        assert_eq!(state(Some(&[6, 0, 0, 0, 1, 1][..])), "unsaid");
-        assert_eq!(state(Some(&[6, 0][..])), "unsaid");
+        let value = |data: &[u8]| {
+            atomos_uefi_variables::Value::new(
+                Attributes::BOOTSERVICE_ACCESS | Attributes::RUNTIME_ACCESS,
+                data.to_vec(),
+            )
+        };
+        assert_eq!(state(Some(&value(&[1]))), "on");
+        assert_eq!(state(Some(&value(&[0]))), "off");
+        assert_eq!(state(Some(&value(&[2]))), "unsaid");
+        assert_eq!(state(Some(&value(&[1, 1]))), "unsaid");
+        assert_eq!(state(Some(&value(&[]))), "unsaid");
         assert_eq!(state(None), "unsaid");
     }
 
@@ -387,8 +399,10 @@ mod tests {
         );
         // A variable efivarfs lists and will not read: a directory stands
         // in for it.
-        std::fs::create_dir_all(machine.path(&format!("{}/KEK-{GLOBAL}", super::DIRECTORY)))
+        std::fs::create_dir_all(machine.path(&format!("{EFIVARS}/KEK-{GLOBAL}")))
             .expect("laid out");
+        // And one made and not yet written: no variable.
+        std::fs::write(machine.path(&format!("{EFIVARS}/PK-{GLOBAL}")), b"").expect("made");
         let captured = captured(&machine, &Check::of(&[]).expect("searchable"));
         assert_eq!(captured.archive.len(), 1);
         assert_eq!(
@@ -399,6 +413,29 @@ mod tests {
                 "the boot entries held no identifier of the machine",
                 "1 variables are there and were not read: KEK-8be4df61-93ca-11d2-aa0d-00e098032b8c",
             ]
+        );
+    }
+
+    #[test]
+    fn variables_that_do_not_list_are_said() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let directory = tempfile::tempdir().expect("a directory");
+        let machine = firmware(directory.path(), &[]);
+        let at = machine.path(EFIVARS);
+        std::fs::set_permissions(&at, std::fs::Permissions::from_mode(0o300)).expect("closed");
+        let captured = captured(&machine, &Check::of(&[]).expect("searchable"));
+        std::fs::set_permissions(&at, std::fs::Permissions::from_mode(0o700)).expect("opened");
+        assert_eq!(captured.archive.len(), 0);
+        assert_eq!(
+            captured.evidence.last().map(String::as_str),
+            Some(
+                format!(
+                    "the variables were not listed: listing the firmware's variables in {}: \
+                     Permission denied (os error 13)",
+                    at.display()
+                )
+                .as_str()
+            )
         );
     }
 

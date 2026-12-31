@@ -680,6 +680,13 @@ mod tests {
         "userfaultfd",
         "UFFDIO_API",
         "UFFDIO_REGISTER",
+        // an inode's flags read and set through a descriptor
+        // (`FS_IOC_GETFLAGS`, `FS_IOC_SETFLAGS`), each request's `Written`
+        // under SC-7: the immutable flag efivarfs lays on a variable,
+        // lifted and laid again by the one place of the firmware's
+        // variables (roadmap M8.67, D-20261226-2153).
+        "Written for InodeFlagsRead",
+        "Written for InodeFlagsGiven",
     ];
 
     #[test]

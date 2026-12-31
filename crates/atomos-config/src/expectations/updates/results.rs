@@ -45,7 +45,7 @@ fn raise_proves_marked_asked(
     (vars, esp): (&str, &str),
     (tpm, floor): (&str, &str),
 ) -> Vec<String> {
-    let variable = "LoaderBootCountPath-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f";
+    let variable = atomos_uefi_variables::Variable::LOADER_BOOT_COUNT_PATH.file_name();
     let script = format!(
         "{{ . {os_release} && [ -n \"$IMAGE_VERSION\" ]; }} || \
          {{ echo \"{os_release} names no IMAGE_VERSION\"; exit 1; }}; \
@@ -101,7 +101,7 @@ pub(super) fn raise_proves_marked(origin: Origin) -> Expectation {
             argv: raise_proves_marked_asked(
                 (PROGRAM, "mount"),
                 "/usr/lib/os-release",
-                ("/sys/firmware/efi/efivars", "/efi"),
+                (atomos_uefi_variables::EFIVARS, "/efi"),
                 ("/dev/tpmrm0", atomos_image::floor::DIRECTORY),
             ),
         },

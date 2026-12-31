@@ -60,7 +60,7 @@ pub const CRASH_STORE: &str = "efi_pstore";
 
 /// The firmware's variables, as efivarfs shows them: where `efi_pstore`
 /// writes a panic's record, one variable a part.
-const VARIABLES: &str = "/sys/firmware/efi/efivars";
+const VARIABLES: &str = atomos_uefi_variables::EFIVARS;
 
 /// What `efi_pstore` names a part of a record in the firmware's store, before
 /// its numbers and the GUID the kernel files crash records under
@@ -69,7 +69,7 @@ const RECORD_PART: &str = "dump-type0-";
 
 /// `LINUX_EFI_CRASH_GUID`, which every variable `efi_pstore` writes is filed
 /// under.
-const CRASH_GUID: &str = "cfc8fc79-be2e-4ddc-97f0-9f98bfe298a0";
+const CRASH_GUID: &str = atomos_uefi_variables::Vendor::LINUX_CRASH.word();
 
 /// The least room the firmware's store must have left for a panic's record,
 /// in bytes, as efivarfs says it: the firmware's own figure less the 5 KiB

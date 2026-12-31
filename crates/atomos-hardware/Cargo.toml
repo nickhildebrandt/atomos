@@ -30,6 +30,9 @@ atomos-hexadecimal = { workspace = true }
 # `control_group`); and in the tests a block device renamed in a test's
 # tree, by the one move (§5d rule 52).
 atomos-syscall-process = { workspace = true }
+# The firmware's variables, read at their one place: Secure Boot's state
+# and its signature databases.
+atomos-uefi-variables = { workspace = true }
 # The requirements in a build's record, which is JSON (§13).
 serde = { features = ["derive"], workspace = true }
 thiserror = { workspace = true }

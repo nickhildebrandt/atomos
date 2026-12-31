@@ -99,6 +99,9 @@ atomos-time-record = { workspace = true }
 # is read, counted or written (roadmap M18.4, decisions 0078, 0094, 0097).
 atomos-tpm = { workspace = true }
 atomos-tpm-model = { workspace = true }
+# The firmware's variables, read at their one place: the try systemd-boot
+# counts and the entry a boot loader was told to start.
+atomos-uefi-variables = { workspace = true }
 # The grammar its manifest is written in -- a name, a version and a
 # digest -- which the rollout reads by too (decisions 0067 and 0098).
 atomos-update-interface = { workspace = true }

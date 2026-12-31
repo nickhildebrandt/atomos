@@ -629,7 +629,7 @@ pub fn newest(machine: &Machine, source: &dyn Source, pass: Pass) -> Result<Newe
                     version: manifest.version,
                 });
             }
-            if let Some(pin) = esp.pinned(&machine.path(machine::EFIVARS)) {
+            if let Some(pin) = esp.pinned(&machine.variables()) {
                 return Err(Error::Pinned {
                     version: manifest.version,
                     by: pin.by,
