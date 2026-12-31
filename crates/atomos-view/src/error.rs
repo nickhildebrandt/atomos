@@ -21,19 +21,19 @@ use crate::element::Key;
 /// A refusal of the runtime.
 ///
 /// ```
-/// use atomos_view::{Error, Kind, Node, Runtime, ViewContext, scope};
+/// use atomos_view::{Error, Kind, Node, Runtime, StateContext};
 ///
 /// struct Label;
 /// impl Kind for Label {
 ///     const WORD: &'static str = "label";
 /// }
 ///
-/// fn twice(view: &mut ViewContext<'_, ()>) -> Node<()> {
-///     view.node(Label).keyed([("notes.txt", view.node(Label)), ("notes.txt", view.node(Label))])
+/// fn twice(_: &mut StateContext<'_, ()>) -> Node {
+///     Node::new(Label).keyed([("notes.txt", Node::new(Label)), ("notes.txt", Node::new(Label))])
 /// }
 ///
 /// let mut runtime = Runtime::new(|_| ());
-/// let refusal = runtime.mount(scope((), twice)).err();
+/// let refusal = runtime.mount((), twice).err();
 /// assert!(matches!(&refusal, Some(Error::Duplicated { view, .. }) if view.ends_with("::twice")));
 /// // Refused once, refused from then on.
 /// assert_eq!(runtime.flush().err(), refusal);
@@ -94,6 +94,31 @@ pub enum Error {
         /// The view function.
         view: &'static str,
     },
+    /// A node a view function gave holds a handler another runtime's view
+    /// made: of another window, or of another state.
+    #[error(
+        "a node in the output of {view} holds a handler of {event} that another runtime's view made: a handler acts on the state of the window whose view made it, so each window's view makes its own handlers through its context and never keeps one for another window (the desktop's rulebook, R4.3, rule 3)"
+    )]
+    ForeignHandler {
+        /// The view function whose output held it.
+        view: &'static str,
+        /// The word of the event it answers.
+        event: &'static str,
+    },
+    /// A view function gave a scope that reads another state than the
+    /// runtime's: one a runtime of another state's view made. A view of the
+    /// same state another runtime's view made runs here as its own.
+    #[error(
+        "the output of {view} shows the view function {scope}, a view of the state {state}, which is not this runtime's state: a view of a state runs only in a runtime of that state, so a window's view shows views of its own state alone and never keeps one for a window of another (the desktop's rulebook, R4.3, rule 2)"
+    )]
+    ForeignState {
+        /// The view function whose output held it.
+        view: &'static str,
+        /// The view function of the scope.
+        scope: &'static str,
+        /// The path of the state's type it reads.
+        state: &'static str,
+    },
 }
 
 #[cfg(test)]
@@ -139,5 +164,22 @@ mod tests {
         let untracked = Error::Untracked { view: "files::row" }.to_string();
         assert!(untracked.starts_with("the view function files::row did not run"));
         assert!(untracked.contains("read state through the context"));
+        let handler = Error::ForeignHandler {
+            view: "files::row",
+            event: "activate",
+        }
+        .to_string();
+        assert!(handler.starts_with(
+            "a node in the output of files::row holds a handler of activate that another runtime's view made:"
+        ));
+        let state = Error::ForeignState {
+            view: "files::window",
+            scope: "files::row",
+            state: "files::Listing",
+        }
+        .to_string();
+        assert!(state.starts_with(
+            "the output of files::window shows the view function files::row, a view of the state files::Listing, which is not this runtime's state:"
+        ));
     }
 }

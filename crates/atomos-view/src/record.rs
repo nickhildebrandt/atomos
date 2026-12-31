@@ -15,20 +15,20 @@ use crate::model::Origin;
 /// Why a scope ran.
 ///
 /// ```
-/// use atomos_view::{Cause, Kind, Node, Runtime, ViewContext, scope};
+/// use atomos_view::{Cause, Kind, Node, Runtime, StateContext};
 ///
 /// struct Label;
 /// impl Kind for Label {
 ///     const WORD: &'static str = "label";
 /// }
 ///
-/// fn number(view: &mut ViewContext<'_, u64>) -> Node<u64> {
+/// fn number(view: &mut StateContext<'_, u64>) -> Node {
 ///     let number = view.select(|number: &u64| *number);
-///     view.node(Label).key(number)
+///     Node::new(Label).key(number)
 /// }
 ///
 /// let mut runtime = Runtime::new(|_| 0_u64);
-/// assert_eq!(runtime.mount(scope((), number))?.reruns[0].cause, Cause::Mounted);
+/// assert_eq!(runtime.mount((), number)?.reruns[0].cause, Cause::Mounted);
 /// runtime.handle(|number| **number += 1)?;
 /// let cause = runtime.flush()?.reruns[0].cause;
 /// assert!(cause.to_string().starts_with("the value it selected from the state at "));
@@ -75,19 +75,19 @@ impl fmt::Display for Cause {
 /// One run of a scope, and why.
 ///
 /// ```
-/// use atomos_view::{Kind, Node, Runtime, ViewContext, scope};
+/// use atomos_view::{Kind, Node, Runtime, StateContext};
 ///
 /// struct Label;
 /// impl Kind for Label {
 ///     const WORD: &'static str = "label";
 /// }
 ///
-/// fn title(view: &mut ViewContext<'_, ()>) -> Node<()> {
-///     view.node(Label)
+/// fn title(_: &mut StateContext<'_, ()>) -> Node {
+///     Node::new(Label)
 /// }
 ///
 /// let mut runtime = Runtime::new(|_| ());
-/// let shown = runtime.mount(scope((), title))?;
+/// let shown = runtime.mount((), title)?;
 /// assert!(shown.reruns[0].view.ends_with("::title"));
 /// assert!(shown.reruns[0].to_string().ends_with("::title ran: it was shown for the first time"));
 /// # Ok::<(), atomos_view::Error>(())
@@ -112,20 +112,20 @@ impl fmt::Display for Rerun {
 /// a phase then reaches is the retained tree's own count.
 ///
 /// ```
-/// use atomos_view::{Counts, Kind, Node, Runtime, ViewContext, scope};
+/// use atomos_view::{Counts, Kind, Node, Runtime, StateContext};
 ///
 /// struct Label;
 /// impl Kind for Label {
 ///     const WORD: &'static str = "label";
 /// }
 ///
-/// fn number(view: &mut ViewContext<'_, u64>) -> Node<u64> {
+/// fn number(view: &mut StateContext<'_, u64>) -> Node {
 ///     let even = view.select(|number: &u64| number % 2 == 0);
-///     view.node(Label).key(u64::from(even))
+///     Node::new(Label).key(u64::from(even))
 /// }
 ///
 /// let mut runtime = Runtime::new(|_| 0_u64);
-/// runtime.mount(scope((), number))?;
+/// runtime.mount((), number)?;
 /// runtime.handle(|number| **number += 2)?;
 /// // The value was computed again, found the same, and nothing ran.
 /// assert_eq!(runtime.flush()?.counts, Counts { evaluated: 1, ..Counts::default() });

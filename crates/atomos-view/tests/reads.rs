@@ -6,7 +6,7 @@
 
 mod common;
 
-use atomos_view::{Cause, Model, Node, Origin, Runtime, ViewContext, scope};
+use atomos_view::{Cause, Model, Node, Origin, Runtime, StateContext};
 
 use common::kinds::{Column, Label, Text};
 
@@ -31,48 +31,45 @@ fn runtime() -> Runtime<Folder> {
 }
 
 /// Selects the count alone.
-fn counter(view: &mut ViewContext<'_, Folder>) -> Node<Folder> {
+fn counter(view: &mut StateContext<'_, Folder>) -> Node {
     let count = view.select(|folder: &Folder| folder.count);
-    view.node(Label).set(Text, count.to_string())
+    Node::new(Label).set(Text, count.to_string())
 }
 
 /// Reads the listing whole.
-fn listing(view: &mut ViewContext<'_, Folder>) -> Node<Folder> {
+fn listing(view: &mut StateContext<'_, Folder>) -> Node {
     let listing = view.select(|folder: &Folder| folder.listing.clone());
     let entries = view.read(&listing);
-    view.node(Column).keyed(
+    Node::new(Column).keyed(
         entries
             .iter()
-            .map(|entry| (entry.clone(), view.node(Label).set(Text, entry.clone()))),
+            .map(|entry| (entry.clone(), Node::new(Label).set(Text, entry.clone()))),
     )
 }
 
 /// Selects the number of unread entries from its model.
-fn unread(view: &mut ViewContext<'_, Folder>) -> Node<Folder> {
+fn unread(view: &mut StateContext<'_, Folder>) -> Node {
     let model = view.select(|folder: &Folder| folder.unread.clone());
     let unread = view.select_from(&model, |unread: &u32| *unread > 0);
-    view.node(Label)
-        .set(Text, if unread { "new" } else { "none" }.to_owned())
+    Node::new(Label).set(Text, if unread { "new" } else { "none" }.to_owned())
 }
 
 /// Reads the name only while the folder is detailed.
-fn details(view: &mut ViewContext<'_, Folder>) -> Node<Folder> {
+fn details(view: &mut StateContext<'_, Folder>) -> Node {
     let detailed = view.select(|folder: &Folder| folder.detailed);
     let text = if detailed {
         view.state().name.clone()
     } else {
         String::new()
     };
-    view.node(Label).set(Text, text)
+    Node::new(Label).set(Text, text)
 }
 
 /// Verifies: R4.3. Technique: partition. Oracle: specification.
 #[test]
 fn a_scope_runs_again_when_the_value_it_selected_changes_and_not_when_another_part_does() {
     let mut runtime = runtime();
-    runtime
-        .mount(scope((), counter))
-        .expect("nothing is refused");
+    runtime.mount((), counter).expect("nothing is refused");
     runtime
         .handle(|folder| folder.name.push('!'))
         .expect("nothing is refused");
@@ -97,9 +94,7 @@ fn a_scope_runs_again_when_the_value_it_selected_changes_and_not_when_another_pa
 #[test]
 fn a_whole_read_runs_the_scope_again_on_every_write_of_what_it_read() {
     let mut runtime = runtime();
-    runtime
-        .mount(scope((), listing))
-        .expect("nothing is refused");
+    runtime.mount((), listing).expect("nothing is refused");
     let listing = runtime.state().listing.clone();
     // A write that leaves the listing as it was still runs the scope: it
     // depends on the whole of it.
@@ -125,9 +120,7 @@ fn a_whole_read_runs_the_scope_again_on_every_write_of_what_it_read() {
 #[test]
 fn a_selection_from_a_model_is_computed_again_only_when_that_model_is_written() {
     let mut runtime = runtime();
-    runtime
-        .mount(scope((), unread))
-        .expect("nothing is refused");
+    runtime.mount((), unread).expect("nothing is refused");
     let model = runtime.state().unread.clone();
     let listing = runtime.state().listing.clone();
     runtime
@@ -158,9 +151,7 @@ fn a_selection_from_a_model_is_computed_again_only_when_that_model_is_written() 
 #[test]
 fn a_scope_that_selected_from_two_written_sources_runs_once_for_the_first_that_differs() {
     let mut runtime = runtime();
-    runtime
-        .mount(scope((), unread))
-        .expect("nothing is refused");
+    runtime.mount((), unread).expect("nothing is refused");
     let model = runtime.state().unread.clone();
     runtime
         .handle(|folder| {
@@ -185,9 +176,7 @@ fn a_scope_that_selected_from_two_written_sources_runs_once_for_the_first_that_d
 #[test]
 fn a_value_changed_and_changed_back_within_a_turn_runs_nothing() {
     let mut runtime = runtime();
-    runtime
-        .mount(scope((), counter))
-        .expect("nothing is refused");
+    runtime.mount((), counter).expect("nothing is refused");
     runtime
         .handle(|folder| folder.count = 5)
         .expect("nothing is refused");
@@ -202,9 +191,7 @@ fn a_value_changed_and_changed_back_within_a_turn_runs_nothing() {
 #[test]
 fn a_handler_that_only_reads_marks_nothing_and_the_flush_after_it_does_no_work() {
     let mut runtime = runtime();
-    runtime
-        .mount(scope((), counter))
-        .expect("nothing is refused");
+    runtime.mount((), counter).expect("nothing is refused");
     let count = runtime
         .handle(|folder| folder.count)
         .expect("nothing is refused");
@@ -219,9 +206,7 @@ fn a_handler_that_only_reads_marks_nothing_and_the_flush_after_it_does_no_work()
 #[test]
 fn a_scope_depends_only_on_what_its_last_run_read() {
     let mut runtime = runtime();
-    runtime
-        .mount(scope((), details))
-        .expect("nothing is refused");
+    runtime.mount((), details).expect("nothing is refused");
     // Not detailed: the name is not read, so its change runs nothing.
     runtime
         .handle(|folder| folder.name.push('!'))

@@ -4,21 +4,28 @@
 //! whose places are given again, in a new generation, once their nodes are
 //! removed.
 
+use std::rc::Rc;
+
 use crate::change::NodeId;
-use crate::element::{EventId, Handler, Handling};
+use crate::element::EventId;
+use crate::handler::Slot;
 use crate::model::Identity;
 
+/// A handler a node holds, by the event it answers, of the runtime's own
+/// state: taken in where its node was shown.
+pub(crate) type Bound<S> = (EventId, Rc<Slot<S>>);
+
 /// A place of the table.
-struct Slot<S: 'static> {
+struct Entry<S: 'static> {
     generation: u32,
     live: bool,
-    handlers: Vec<Handler<S>>,
+    handlers: Vec<Bound<S>>,
 }
 
 /// The nodes the runtime has named, with their handlers.
 pub(crate) struct Nodes<S: 'static> {
     store: Identity,
-    slots: Vec<Slot<S>>,
+    slots: Vec<Entry<S>>,
     vacant: Vec<usize>,
 }
 
@@ -33,7 +40,7 @@ impl<S: 'static> Nodes<S> {
     }
 
     /// Names a new node, holding `handlers`.
-    pub(crate) fn make(&mut self, handlers: Vec<Handler<S>>) -> NodeId {
+    pub(crate) fn make(&mut self, handlers: Vec<Bound<S>>) -> NodeId {
         if let Some(index) = self.vacant.pop() {
             let slot = &mut self.slots[index];
             slot.generation = slot.generation.wrapping_add(1);
@@ -41,7 +48,7 @@ impl<S: 'static> Nodes<S> {
             slot.handlers = handlers;
             NodeId::new(self.store.clone(), index, slot.generation)
         } else {
-            self.slots.push(Slot {
+            self.slots.push(Entry {
                 generation: 0,
                 live: true,
                 handlers,
@@ -52,16 +59,16 @@ impl<S: 'static> Nodes<S> {
 
     /// The place of `node`, while it is the node there: a node of this
     /// runtime, not yet removed.
-    fn slot(&self, node: &NodeId) -> Option<&Slot<S>> {
+    fn slot(&self, node: &NodeId) -> Option<&Entry<S>> {
         self.slots
             .get(node.index())
             .filter(|_| *node.store() == self.store)
             .filter(|slot| slot.live && slot.generation == node.generation())
     }
 
-    /// Gives `node` the handlers its element holds now, the newest
-    /// closures in place of the ones before.
-    pub(crate) fn hold(&mut self, node: &NodeId, handlers: Vec<Handler<S>>) {
+    /// Gives `node` the handlers its element holds now, in place of the
+    /// ones before.
+    pub(crate) fn hold(&mut self, node: &NodeId, handlers: Vec<Bound<S>>) {
         self.slots[node.index()].handlers = handlers;
     }
 
@@ -69,16 +76,16 @@ impl<S: 'static> Nodes<S> {
     pub(crate) fn events(&self, node: &NodeId) -> impl Iterator<Item = EventId> + '_ {
         self.slot(node)
             .into_iter()
-            .flat_map(|slot| slot.handlers.iter().map(|held| held.event))
+            .flat_map(|slot| slot.handlers.iter().map(|(event, _)| *event))
     }
 
     /// The handler of `event` `node` holds, while `node` is the node there.
-    pub(crate) fn handler(&self, node: &NodeId, event: EventId) -> Option<&dyn Handling<S>> {
+    pub(crate) fn handler(&self, node: &NodeId, event: EventId) -> Option<&Slot<S>> {
         let slot = self.slot(node)?;
         slot.handlers
             .iter()
-            .find(|held| held.event == event)
-            .map(|held| held.handling.as_ref())
+            .find(|(held, _)| *held == event)
+            .map(|(_, handler)| handler.as_ref())
     }
 
     /// Frees `node`'s place, dropping its handlers.
@@ -97,15 +104,15 @@ impl<S: 'static> Nodes<S> {
 
 #[cfg(test)]
 mod tests {
-    use super::Nodes;
-    use crate::change::NodeId;
-    use crate::element::{Body, Element, Event, EventId, Handler, Kind, Node};
-    use crate::model::Identity;
+    use std::any::TypeId;
+    use std::rc::Rc;
 
-    struct Swatch;
-    impl Kind for Swatch {
-        const WORD: &'static str = "swatch";
-    }
+    use super::{Bound, Nodes};
+    use crate::change::NodeId;
+    use crate::element::{Event, EventId};
+    use crate::handler::{Closure, Slot};
+    use crate::model::Identity;
+    use crate::write::WriteContext;
 
     struct Activate;
     impl Event for Activate {
@@ -114,12 +121,10 @@ mod tests {
     }
 
     /// A handler of [`Activate`] that does nothing, as a node holds it.
-    fn activate() -> Vec<Handler<()>> {
-        let element = Element::from(Node::new(Swatch).on(Activate, |_, ()| ()));
-        let (_, Body::Node(body)) = element.into_parts() else {
-            panic!("a node's element is a node");
-        };
-        body.handlers
+    fn activate(identity: &Identity) -> Vec<Bound<()>> {
+        let nothing: Closure<(), ()> = Box::new(|_: &mut WriteContext<'_, ()>, (): &()| ());
+        let slot = Slot::new(identity.clone(), TypeId::of::<()>(), nothing);
+        vec![(EventId::of::<Activate>(), Rc::new(slot))]
     }
 
     /// Verifies: R4.3. Technique: state-transition. Oracle: specification.
@@ -127,7 +132,7 @@ mod tests {
     fn a_freed_place_is_named_again_in_a_new_generation_and_the_old_name_names_nothing() {
         let identity = Identity::new();
         let mut nodes: Nodes<()> = Nodes::new(identity.clone());
-        let first = nodes.make(activate());
+        let first = nodes.make(activate(&identity));
         let second = nodes.make(Vec::new());
         assert_eq!(
             (&first, &second),
@@ -139,7 +144,7 @@ mod tests {
         assert!(nodes.handler(&first, EventId::of::<Activate>()).is_some());
         nodes.free(&first);
         assert_eq!(nodes.live(), 1);
-        let again = nodes.make(activate());
+        let again = nodes.make(activate(&identity));
         assert_eq!(again, NodeId::new(identity.clone(), 0, 1));
         assert!(nodes.handler(&first, EventId::of::<Activate>()).is_none());
         assert_eq!(nodes.events(&first).count(), 0);
@@ -154,8 +159,9 @@ mod tests {
     /// Verifies: R4.3. Technique: partition. Oracle: specification.
     #[test]
     fn another_runtime_s_name_names_none_of_this_runtime_s_nodes() {
-        let mut nodes: Nodes<()> = Nodes::new(Identity::new());
-        let node = nodes.make(activate());
+        let identity = Identity::new();
+        let mut nodes: Nodes<()> = Nodes::new(identity.clone());
+        let node = nodes.make(activate(&identity));
         let foreign = NodeId::new(Identity::new(), node.index(), node.generation());
         assert!(nodes.handler(&node, EventId::of::<Activate>()).is_some());
         assert!(nodes.handler(&foreign, EventId::of::<Activate>()).is_none());

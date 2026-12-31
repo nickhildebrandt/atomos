@@ -10,7 +10,7 @@ mod common;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-use atomos_view::{Checking, Element, Error, Node, Runtime, ViewContext, scope};
+use atomos_view::{Checking, Element, Error, Node, Runtime, StateContext};
 
 use common::kinds::{Column, Label, Text};
 use common::line_of;
@@ -38,22 +38,22 @@ struct Tally {
 }
 
 /// The heading over a child scope that shows the count.
-fn parent(view: &mut ViewContext<'_, Tally>) -> Node<Tally> {
+fn parent(view: &mut StateContext<'_, Tally>) -> Node {
     note("parent");
     let heading = view.select(|tally: &Tally| {
         note("selection");
         tally.heading.clone()
     });
-    view.node(Column)
-        .child(view.node(Label).set(Text, heading))
-        .child(scope((), child))
+    Node::new(Column)
+        .child(Node::new(Label).set(Text, heading))
+        .child(view.scope((), child))
 }
 
 /// The count.
-fn child(view: &mut ViewContext<'_, Tally>) -> Node<Tally> {
+fn child(view: &mut StateContext<'_, Tally>) -> Node {
     note("child");
     let count = view.select(|tally: &Tally| tally.count);
-    view.node(Label).set(Text, count.to_string())
+    Node::new(Label).set(Text, count.to_string())
 }
 
 /// A runtime showing the parent, each view function run once so that the
@@ -64,9 +64,7 @@ fn tallied() -> Runtime<Tally> {
         heading: "count".to_owned(),
     })
     .checking(Checking::Once);
-    runtime
-        .mount(scope((), parent))
-        .expect("nothing is refused");
+    runtime.mount((), parent).expect("nothing is refused");
     ran();
     runtime
 }
@@ -153,21 +151,21 @@ struct Sheet {
 }
 
 /// The rows, each a scope given its index.
-fn sheet(view: &mut ViewContext<'_, Sheet>) -> Node<Sheet> {
+fn sheet(view: &mut StateContext<'_, Sheet>) -> Node {
     let count = view.select(|sheet: &Sheet| sheet.rows.len());
-    view.node(Column).keyed(
+    Node::new(Column).keyed(
         (0..count)
             .zip(0_u64..)
-            .map(|(index, key)| (key, scope(index, entry))),
+            .map(|(index, key)| (key, view.scope(index, entry))),
     )
 }
 
 /// A row: its entry selected by the index its props give, which panics
 /// for an index past the rows' end.
-fn entry(view: &mut ViewContext<'_, Sheet, usize>) -> Node<Sheet> {
+fn entry(view: &mut StateContext<'_, Sheet, usize>) -> Node {
     let index = *view.props();
     let text = view.select(move |sheet: &Sheet| sheet.rows[index].clone());
-    view.node(Label).set(Text, text)
+    Node::new(Label).set(Text, text)
 }
 
 /// Verifies: R4.3. Technique: scenario. Oracle: specification.
@@ -178,7 +176,7 @@ fn a_row_its_parent_removes_has_nothing_of_it_computed_after_its_entry_is_gone()
         headed: false,
     })
     .checking(Checking::Twice);
-    runtime.mount(scope((), sheet)).expect("nothing is refused");
+    runtime.mount((), sheet).expect("nothing is refused");
     runtime
         .handle(|sheet| {
             sheet.rows.pop();
@@ -191,25 +189,25 @@ fn a_row_its_parent_removes_has_nothing_of_it_computed_after_its_entry_is_gone()
 }
 
 /// The rows below an optional heading, the heading's scope before them.
-fn headed(view: &mut ViewContext<'_, Sheet>) -> Element<Sheet> {
+fn headed(view: &mut StateContext<'_, Sheet>) -> Element {
     let headed = view.select(|sheet: &Sheet| sheet.headed);
     if headed {
-        view.node(Column)
-            .child(scope((), heading))
-            .child(scope((), sheet))
+        Node::new(Column)
+            .child(view.scope((), heading))
+            .child(view.scope((), sheet))
             .into()
     } else {
-        view.node(Column)
-            .child(scope((), sheet))
-            .child(scope((), heading))
+        Node::new(Column)
+            .child(view.scope((), sheet))
+            .child(view.scope((), heading))
             .into()
     }
 }
 
 /// The count of rows.
-fn heading(view: &mut ViewContext<'_, Sheet>) -> Node<Sheet> {
+fn heading(view: &mut StateContext<'_, Sheet>) -> Node {
     let count = view.select(|sheet: &Sheet| sheet.rows.len());
-    view.node(Label).set(Text, count.to_string())
+    Node::new(Label).set(Text, count.to_string())
 }
 
 /// Verifies: R4.3. Technique: scenario. Oracle: specification.
@@ -223,9 +221,7 @@ fn scopes_are_judged_parents_first_whatever_their_places_among_the_scopes() {
     // The heading and the table, made again in the other order: the table
     // takes a place the old row left, and its row one before it, so that a
     // row's place among the scopes comes before its table's.
-    runtime
-        .mount(scope((), headed))
-        .expect("nothing is refused");
+    runtime.mount((), headed).expect("nothing is refused");
     runtime
         .handle(|sheet| sheet.headed = false)
         .expect("nothing is refused");
@@ -251,19 +247,17 @@ struct Sneaky {
 }
 
 /// Counts its own runs into the state it selects from: a write in a view.
-fn counting(view: &mut ViewContext<'_, Sneaky>) -> Node<Sneaky> {
+fn counting(view: &mut StateContext<'_, Sneaky>) -> Node {
     let seen = view.select(|sneaky: &Sneaky| sneaky.seen.get());
     view.state().seen.set(seen + 1);
-    view.node(Label)
+    Node::new(Label)
 }
 
 /// Verifies: R4.3. Technique: partition. Oracle: specification.
 #[test]
 fn a_view_that_writes_the_state_it_selected_is_refused_with_its_name_and_the_place() {
     let mut runtime = Runtime::new(|_| Sneaky { seen: Cell::new(0) }).checking(Checking::Twice);
-    let refusal = runtime
-        .mount(scope((), counting))
-        .expect_err("the view writes");
+    let refusal = runtime.mount((), counting).expect_err("the view writes");
     let expected = line_of(include_str!("handlers.rs"), "let seen = view.select");
     assert!(
         matches!(
