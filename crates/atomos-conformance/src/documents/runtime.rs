@@ -241,11 +241,11 @@ const CATALOGUES: [Catalogue; 3] = [
 const ROWS_CATALOGUE: usize = 2;
 
 impl Catalogue {
-    /// Whether the file at `path` lies in the catalogue's own crate.
+    /// Whether the file at `path` lies in the catalogue's own crate, flat
+    /// or under its place ([`crate::domains::in_crate`]).
     fn holds(self, path: &str) -> bool {
-        path.strip_prefix("crates/")
-            .and_then(|rest| rest.split_once('/'))
-            .is_some_and(|(name, _)| name.replace('-', "_") == self.krate)
+        crate::domains::in_crate(path)
+            .is_some_and(|krate| krate.folder.replace('-', "_") == self.krate)
     }
 
     /// Whether `prefix`, a path written in the file at `path`, names the
@@ -1232,7 +1232,7 @@ fn check_checks(tree: &Tree) -> Vec<Finding> {
 mod tests {
     use std::collections::BTreeSet;
 
-    use super::{CHECKS, Constant, ENTRIES, MESSAGES, RAISED, ROWS, STATUS, Uses};
+    use super::{CATALOGUES, CHECKS, Constant, ENTRIES, MESSAGES, RAISED, ROWS, STATUS, Uses};
     use crate::Rule;
 
     /// What each of RAISED's breakers is found for, in its order: each
@@ -1374,6 +1374,19 @@ mod tests {
     #[test]
     fn each_breaker_of_the_checks_is_found_for_what_breaks_it() {
         finds(&CHECKS, CHECKS_FINDS);
+    }
+
+    /// Verifies: REQ-OBSERVE-369. Technique: partition of a crate's places.
+    /// Oracle: the domains' layout (roadmap M3.82) -- a file of the
+    /// catalogue's crate is its, flat or under its place, and a file of a
+    /// domain's other crate or of no crate is not.
+    #[test]
+    fn a_catalogue_s_crate_holds_its_files_flat_or_under_its_place() {
+        let [entries, _, _] = CATALOGUES;
+        assert!(entries.holds("crates/atomos-catalogue/src/runtime/evaluate.rs"));
+        assert!(entries.holds("crates/foundation/atomos-catalogue/src/runtime/evaluate.rs"));
+        assert!(!entries.holds("crates/foundation/atomos-journal/src/lib.rs"));
+        assert!(!entries.holds("docs/atomos-catalogue.md"));
     }
 
     /// Verifies: REQ-OBSERVE-373. Technique: boundary. Oracle:

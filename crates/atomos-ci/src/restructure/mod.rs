@@ -17,22 +17,26 @@
 //! ([`carry`]): the move of each of its commits, less the move of its base,
 //! laid onto the move's commit.
 //!
-//! - `cargo xtask restructure plan [--structure] [--tests]` -- the map, the
+//! - `cargo xtask restructure plan <steps>` -- the map, the
 //!   modules left and the checks, on the checkout, which nothing changes;
-//! - `apply [--structure] [--tests] [--into <directory>]` -- the transform
+//! - `apply <steps> [--into <directory>]` -- the transform
 //!   written into the checkout, which must hold exactly its index, or into a
 //!   new directory, the checkout left as it is; nothing is written unless
 //!   every check of the trees holds;
-//! - `compare <before> <after> [V5] [V6] [V11]` -- V5, V6 and V11 between
-//!   two checkouts, or those named;
-//! - `paths <file>...` -- the files named, outside the repository,
-//!   rewritten by the move's maps as the move rewrites its own: the
-//!   coordination's briefs, tables and runners;
-//! - `carry <branch> --onto <move> [--structure] [--tests]` -- a branch
+//! - `compare <steps> <before> <after> [V5] [V6] [V11]` --
+//!   V5, V6 and V11 between two checkouts, the one after made by the steps
+//!   named, or those checks named;
+//! - `paths <steps> <file>...` -- the files named, outside
+//!   the repository, rewritten by the maps of the steps named as the move
+//!   rewrites its own: the coordination's briefs, tables and runners;
+//! - `carry <branch> --onto <move> <steps>` -- a branch
 //!   rebased onto the move's parent carried onto the move's commit, written
 //!   to `refs/carried/<branch>`.
 //!
-//! Both steps are taken where neither is named. The program is temporary:
+//! `<steps>` is `--structure` (S), `--tests` (T), or both: every command
+//! names its steps, none has a default (the coordinator's ruling of
+//! 2026-12-30: the day is S alone, and a command that took both unnamed
+//! would make or read the wrong move silently). The program is temporary:
 //! it goes once no branch begun before the move is left, by the day its
 //! row of `ci/temporary-code.tsv` says, which the lists' rule C-LISTS-1
 //! holds (roadmap M3.251).
@@ -61,7 +65,7 @@ use tree::Tree;
 
 /// Whether the move's rules read the text of the file at `path`: every
 /// file but the fuzz targets' corpora, which are inputs, the locks, which
-/// are renamed package by package ([`structure::relocked`]), and this
+/// the move leaves as they are ([`structure::LOCKS`]), and this
 /// program's own files, before the move and after it, whose paths are its
 /// test data and must stay what they say for as long as it carries
 /// branches over the move.
@@ -91,8 +95,7 @@ pub struct Restructured {
     pub after: Tree,
     /// T's map: the files T moved.
     pub tests: Map,
-    /// S's map: the crates and the fuzz targets' folder, and the renamed
-    /// crates.
+    /// S's map: every crate's folder to its place.
     pub structure: Map,
     /// The test modules T left, each with why.
     pub left: Vec<Left>,
@@ -160,10 +163,11 @@ pub enum Command {
     Plan(Steps),
     /// The transform written: into the checkout, or into a new directory.
     Apply(Steps, Option<PathBuf>),
-    /// V5, V6 and V11 between two checkouts, or those named.
-    Compare(PathBuf, PathBuf, Vec<&'static str>),
-    /// Files outside the repository rewritten by the move's maps.
-    Paths(Vec<PathBuf>),
+    /// V5, V6 and V11 between two checkouts, the one after made by the
+    /// steps, or those named.
+    Compare(Steps, PathBuf, PathBuf, Vec<&'static str>),
+    /// Files outside the repository rewritten by the maps of the steps.
+    Paths(Steps, Vec<PathBuf>),
     /// A branch carried over the move.
     Carry(carry::Request),
 }
@@ -185,6 +189,13 @@ pub enum Usage {
     /// A command's argument missing.
     #[error("{0}")]
     Missing(&'static str),
+    /// A command that names no step: every command names the steps it
+    /// makes or reads, none has a default.
+    #[error(
+        "restructure {0} names its steps: --structure (S, every crate into its place), \
+         --tests (T, the test modules into tests.rs), or both"
+    )]
+    Steps(&'static str),
 }
 
 /// The command line `arguments`, after `restructure`, read.
@@ -198,16 +209,12 @@ pub fn read_command(arguments: &[String]) -> Result<Command, Usage> {
         .split_first()
         .ok_or_else(|| Usage::Command(String::new()))?;
     let steps = |name: &'static str, rest: &[String]| -> Result<(Steps, Option<PathBuf>), Usage> {
-        let mut steps = Steps {
-            structure: false,
-            tests: false,
-        };
+        let mut flags = Vec::new();
         let mut into = None;
         let mut rest = rest.iter();
         while let Some(argument) = rest.next() {
             match argument.as_str() {
-                "--structure" => steps.structure = true,
-                "--tests" => steps.tests = true,
+                step if STEPS.contains(&step) => flags.push(step),
                 "--into" if name == "apply" => {
                     into = Some(PathBuf::from(
                         rest.next()
@@ -222,13 +229,7 @@ pub fn read_command(arguments: &[String]) -> Result<Command, Usage> {
                 }
             }
         }
-        if !steps.structure && !steps.tests {
-            steps = Steps {
-                structure: true,
-                tests: true,
-            };
-        }
-        Ok((steps, into))
+        Ok((named_steps(name, &flags)?, into))
     };
     match command.as_str() {
         "plan" => Ok(Command::Plan(steps("plan", rest)?.0)),
@@ -236,8 +237,8 @@ pub fn read_command(arguments: &[String]) -> Result<Command, Usage> {
             let (steps, into) = steps("apply", rest)?;
             Ok(Command::Apply(steps, into))
         }
-        "compare" => match rest {
-            [before, after, only @ ..] => {
+        "compare" => match stepped("compare", rest)? {
+            (steps, [before, after, only @ ..]) => {
                 let only = only
                     .iter()
                     .map(|name| {
@@ -250,17 +251,60 @@ pub fn read_command(arguments: &[String]) -> Result<Command, Usage> {
                             })
                     })
                     .collect::<Result<_, _>>()?;
-                Ok(Command::Compare(before.into(), after.into(), only))
+                Ok(Command::Compare(steps, before.into(), after.into(), only))
             }
             _ => Err(Usage::Missing(
                 "compare names the checkout before and the one after",
             )),
         },
-        "paths" if !rest.is_empty() => Ok(Command::Paths(rest.iter().map(PathBuf::from).collect())),
-        "paths" => Err(Usage::Missing("paths names the files to rewrite")),
+        "paths" => match stepped("paths", rest)? {
+            (_, []) => Err(Usage::Missing("paths names the files to rewrite")),
+            // A step named after a file is refused, never read as a file:
+            // the files before it would be rewritten by other steps' maps.
+            (steps, files) => match files.iter().find(|file| file.starts_with("--")) {
+                Some(flag) => Err(Usage::Argument {
+                    command: "paths",
+                    argument: flag.clone(),
+                }),
+                None => Ok(Command::Paths(
+                    steps,
+                    files.iter().map(PathBuf::from).collect(),
+                )),
+            },
+        },
         "carry" => carry_command(rest, steps),
         other => Err(Usage::Command(other.to_owned())),
     }
+}
+
+/// The flags that name the steps: S, then T.
+const STEPS: [&str; 2] = ["--structure", "--tests"];
+
+/// The steps the flags `flags` name, read for `command`: the one reader of
+/// every command's steps. None has a default: a command that names none is
+/// refused, saying the steps there are.
+fn named_steps(command: &'static str, flags: &[&str]) -> Result<Steps, Usage> {
+    let steps = Steps {
+        structure: flags.contains(&STEPS[0]),
+        tests: flags.contains(&STEPS[1]),
+    };
+    if steps.structure || steps.tests {
+        Ok(steps)
+    } else {
+        Err(Usage::Steps(command))
+    }
+}
+
+/// The steps `rest` names first, read by [`named_steps`], and the
+/// arguments after them.
+fn stepped<'a>(command: &'static str, rest: &'a [String]) -> Result<(Steps, &'a [String]), Usage> {
+    let named = rest
+        .iter()
+        .take_while(|argument| STEPS.contains(&argument.as_str()))
+        .count();
+    let (flags, after) = rest.split_at(named);
+    let flags: Vec<&str> = flags.iter().map(String::as_str).collect();
+    Ok((named_steps(command, &flags)?, after))
 }
 
 /// The command line of `carry`, `rest` after its word: the branch, the
@@ -393,16 +437,12 @@ pub fn carried_out(command: &Command, here: &Path, output: &Output) -> Result<bo
             formatted(&written)?;
             Ok(true)
         }
-        Command::Compare(before, after, only) => Ok(compare::compared(before, after, only, output)),
-        Command::Paths(files) => {
+        Command::Compare(steps, before, after, only) => {
+            Ok(compare::compared(*steps, (before, after), only, output))
+        }
+        Command::Paths(steps, files) => {
             let root = workspace(here)?;
-            let restructured = restructured(
-                Tree::read(&root)?,
-                Steps {
-                    structure: true,
-                    tests: true,
-                },
-            )?;
+            let restructured = restructured(Tree::read(&root)?, *steps)?;
             // Nothing outside is rewritten by a move that would not be made.
             if !verify::checked(&restructured)
                 .iter()
@@ -410,9 +450,7 @@ pub fn carried_out(command: &Command, here: &Path, output: &Output) -> Result<bo
             {
                 return Err(Error::Failed);
             }
-            for file in files {
-                rewritten_outside(&restructured, file)?;
-            }
+            rewritten_outside(&restructured, files)?;
             Ok(true)
         }
         Command::Carry(request) => {
@@ -515,21 +553,28 @@ fn clean(root: &Path, before: &Tree) -> Result<(), Error> {
     Ok(())
 }
 
-/// The file `file`, outside the repository, rewritten as the move rewrites
-/// a text that is no record: its root-relative paths and the renamed
-/// crates' names, by T's map, then by S's.
-fn rewritten_outside(restructured: &Restructured, file: &Path) -> Result<(), Error> {
-    let unreadable = |error| Error::File(file.to_owned(), error);
-    let text = std::fs::read_to_string(file).map_err(unreadable)?;
+/// The files `files`, outside the repository, rewritten as the move
+/// rewrites a text that is no record: its root-relative paths, by T's map,
+/// then by S's. Every one is read before any is written, so that one that
+/// cannot be read leaves them all as they were.
+fn rewritten_outside(restructured: &Restructured, files: &[PathBuf]) -> Result<(), Error> {
+    let mut read = Vec::with_capacity(files.len());
+    for file in files {
+        let text =
+            std::fs::read_to_string(file).map_err(|error| Error::File(file.clone(), error))?;
+        read.push((file, text));
+    }
     let tests = text::Rewriter::new(&restructured.tests, &restructured.before);
     let structure = text::Rewriter::new(&restructured.structure, &restructured.split);
-    let written = structure.rewrite(
-        &tests.rewrite(&text, "outside", "outside"),
-        "outside",
-        "outside",
-    );
-    if written != text {
-        std::fs::write(file, written).map_err(|error| Error::File(file.to_owned(), error))?;
+    for (file, text) in read {
+        let written = structure.rewrite(
+            &tests.rewrite(&text, "outside", "outside"),
+            "outside",
+            "outside",
+        );
+        if written != text {
+            std::fs::write(file, written).map_err(|error| Error::File(file.clone(), error))?;
+        }
     }
     Ok(())
 }
@@ -543,8 +588,7 @@ fn said(restructured: &Restructured, output: &Output) -> bool {
         .filter(|(before, _)| before.starts_with("crates/"))
         .count();
     output.note(&format!(
-        "{crates} crate(s) to their places, {} renamed; {} file(s) moved by the tests' move; {} test module(s) left in their files",
-        restructured.structure.renames().count(),
+        "{crates} crate(s) to their places; {} file(s) moved by the tests' move; {} test module(s) left in their files",
         restructured.tests.moves().count(),
         restructured.left.len()
     ));
@@ -604,8 +648,7 @@ pub(crate) mod tests {
     };
 
     /// The files of a workspace of three members, each declaring its place,
-    /// one renamed, with a lock, tests inline, a leaf folder and a dead
-    /// link.
+    /// with a lock, tests inline, a leaf folder and a dead link.
     pub(crate) const WORKSPACE: &[(&str, &str)] = &[
         (".gitignore", "/target/\n"),
         (
@@ -630,7 +673,7 @@ pub(crate) mod tests {
         ),
         (
             "crates/atomos-beta/Cargo.toml",
-            "[package]\nname = \"atomos-beta\"\nversion.workspace = true\nedition.workspace = true\n\n[package.metadata.atomos]\ndomain = \"tools\"\nrenamed = \"atomos-tools-beta\"\n",
+            "[package]\nname = \"atomos-beta\"\nversion.workspace = true\nedition.workspace = true\n\n[package.metadata.atomos]\ndomain = \"tools\"\n",
         ),
         (
             "crates/atomos-beta/src/main.rs",
@@ -778,7 +821,7 @@ pub(crate) mod tests {
         for made in [
             "crates/foundation/atomos-alpha/src/tests.rs",
             "crates/foundation/atomos-alpha/src/leaf/tests.rs",
-            "crates/tools/atomos-tools-beta/src/main.rs",
+            "crates/tools/atomos-beta/src/main.rs",
             "crates/cli/atomos-gamma/src/tests.rs",
         ] {
             assert!(into.join(made).is_file(), "{made}");
@@ -851,7 +894,7 @@ pub(crate) mod tests {
         );
         assert!(matches!(
             carried_out(
-                &Command::Paths(vec![nowhere.path().join("brief.md")]),
+                &Command::Paths(BOTH, vec![nowhere.path().join("brief.md")]),
                 unmapped.path(),
                 &output
             ),
@@ -890,7 +933,11 @@ pub(crate) mod tests {
         let outside = nowhere.path().join("brief.md");
         std::fs::write(&outside, "crates/atomos-alpha\n").expect("written");
         assert!(matches!(
-            carried_out(&Command::Paths(vec![outside.clone()]), root.path(), &output),
+            carried_out(
+                &Command::Paths(BOTH, vec![outside.clone()]),
+                root.path(),
+                &output
+            ),
             Err(Error::Failed)
         ));
         assert_eq!(
@@ -936,21 +983,75 @@ pub(crate) mod tests {
         )
         .expect("written");
         std::fs::write(&kept, "Nothing moved here.\n").expect("written");
-        let paths = Command::Paths(vec![brief.clone(), kept.clone()]);
+        let paths = Command::Paths(BOTH, vec![brief.clone(), kept.clone()]);
         assert!(carried_out(&paths, root.path(), &output).expect("rewritten"));
         assert_eq!(
             std::fs::read_to_string(&brief).expect("read"),
-            "Read crates/tools/atomos-tools-beta/src/main.rs and atomos_tools_beta.\n"
+            "Read crates/tools/atomos-beta/src/main.rs and atomos_beta.\n"
         );
         assert_eq!(
             std::fs::read_to_string(&kept).expect("read"),
             "Nothing moved here.\n"
         );
-        let missing = Command::Paths(vec![outside.path().join("missing")]);
+        let missing = Command::Paths(BOTH, vec![outside.path().join("missing")]);
         assert!(matches!(
             carried_out(&missing, root.path(), &output),
             Err(Error::File(..))
         ));
+        // One file unread leaves every other as it was: each is read before
+        // any is written.
+        std::fs::write(&brief, "Read crates/atomos-beta/src/main.rs.\n").expect("written");
+        let one_missing = Command::Paths(BOTH, vec![brief.clone(), outside.path().join("missing")]);
+        assert!(matches!(
+            carried_out(&one_missing, root.path(), &output),
+            Err(Error::File(..))
+        ));
+        assert_eq!(
+            std::fs::read_to_string(&brief).expect("read"),
+            "Read crates/atomos-beta/src/main.rs.\n"
+        );
+    }
+
+    /// Verifies: REQ-CI-597. Technique: partition (S alone, S and T).
+    /// Oracle: specification.
+    /// A file outside is rewritten by the maps of the steps named: a leaf
+    /// module T makes a folder stays a leaf under S alone, and becomes its
+    /// folder's `mod.rs` under both.
+    #[test]
+    fn a_file_outside_is_rewritten_by_the_maps_of_the_steps_named() {
+        let (output, _kept) = Output::kept(false);
+        let root = tempfile::tempdir().expect("a directory");
+        written(root.path(), WORKSPACE);
+        written(
+            root.path(),
+            &[
+                (
+                    "crates/atomos-alpha/src/lib.rs",
+                    "// SPDX-License-Identifier: Apache-2.0\n\n//! Alpha.\n\nmod twig;\n\n/// One.\n#[must_use]\npub fn one() -> u8 {\n    twig::one()\n}\n",
+                ),
+                (
+                    "crates/atomos-alpha/src/twig.rs",
+                    "// SPDX-License-Identifier: Apache-2.0\n\n//! A twig.\n\n/// One.\npub(crate) fn one() -> u8 {\n    1\n}\n\n#[cfg(test)]\nmod tests {\n    #[test]\n    fn it_is_one() {\n        assert_eq!(super::one(), 1);\n    }\n}\n",
+                ),
+            ],
+        );
+        let outside = tempfile::tempdir().expect("a directory");
+        let brief = outside.path().join("brief.md");
+        for (steps, said) in [
+            (
+                Steps {
+                    structure: true,
+                    tests: false,
+                },
+                "crates/foundation/atomos-alpha/src/twig.rs\n",
+            ),
+            (BOTH, "crates/foundation/atomos-alpha/src/twig/mod.rs\n"),
+        ] {
+            std::fs::write(&brief, "crates/atomos-alpha/src/twig.rs\n").expect("written");
+            let paths = Command::Paths(steps, vec![brief.clone()]);
+            assert!(carried_out(&paths, root.path(), &output).expect("rewritten"));
+            assert_eq!(std::fs::read_to_string(&brief).expect("read"), said);
+        }
     }
 
     /// Verifies: REQ-CI-597. Technique: partition. Oracle: specification.
@@ -965,7 +1066,10 @@ pub(crate) mod tests {
                     .collect::<Vec<_>>(),
             )
         };
-        assert_eq!(read(&["plan"]), Ok(Command::Plan(BOTH)));
+        assert_eq!(
+            read(&["plan", "--structure", "--tests"]),
+            Ok(Command::Plan(BOTH))
+        );
         assert_eq!(
             read(&["plan", "--tests"]),
             Ok(Command::Plan(Steps {
@@ -984,30 +1088,40 @@ pub(crate) mod tests {
             ))
         );
         assert_eq!(
-            read(&["compare", "a", "b"]),
-            Ok(Command::Compare("a".into(), "b".into(), Vec::new()))
+            read(&["compare", "--tests", "--structure", "a", "b"]),
+            Ok(Command::Compare(BOTH, "a".into(), "b".into(), Vec::new()))
         );
         assert_eq!(
-            read(&["compare", "a", "b", "V6", "V5"]),
-            Ok(Command::Compare("a".into(), "b".into(), vec!["V6", "V5"]))
+            read(&["compare", "--structure", "--tests", "a", "b", "V6", "V5"]),
+            Ok(Command::Compare(
+                BOTH,
+                "a".into(),
+                "b".into(),
+                vec!["V6", "V5"]
+            ))
         );
         assert_eq!(
-            read(&["compare", "a", "b", "V7"]),
+            read(&["compare", "--structure", "a", "b", "V7"]),
             Err(Usage::Argument {
                 command: "compare",
                 argument: "V7".to_owned()
             })
         );
-        assert_eq!(read(&["paths", "a"]), Ok(Command::Paths(vec!["a".into()])));
         assert_eq!(read(&[]), Err(Usage::Command(String::new())));
         assert_eq!(read(&["move"]), Err(Usage::Command("move".to_owned())));
         assert!(matches!(
-            read(&["plan", "--into", "x"]),
+            read(&["plan", "--structure", "--into", "x"]),
             Err(Usage::Argument { .. })
         ));
         assert!(matches!(read(&["apply", "--into"]), Err(Usage::Missing(_))));
-        assert!(matches!(read(&["compare", "a"]), Err(Usage::Missing(_))));
-        assert!(matches!(read(&["paths"]), Err(Usage::Missing(_))));
+        assert!(matches!(
+            read(&["compare", "--tests", "a"]),
+            Err(Usage::Missing(_))
+        ));
+        assert!(matches!(
+            read(&["paths", "--tests"]),
+            Err(Usage::Missing(_))
+        ));
         for usage in [
             Usage::Command("x".to_owned()),
             Usage::Argument {
@@ -1015,6 +1129,7 @@ pub(crate) mod tests {
                 argument: "x".to_owned(),
             },
             Usage::Missing("x"),
+            Usage::Steps("plan"),
         ] {
             assert_ne!(usage.to_string(), "");
         }
@@ -1024,7 +1139,12 @@ pub(crate) mod tests {
             exit(super::main(&["move".to_owned()], &output)),
             exit(ExitCode::from(crate::task::USAGE))
         );
-        let missing = ["compare", "/nonexistent/before", "/nonexistent/after"];
+        let missing = [
+            "compare",
+            "--structure",
+            "/nonexistent/before",
+            "/nonexistent/after",
+        ];
         assert_eq!(
             exit(super::main(&missing.map(str::to_owned), &output)),
             exit(ExitCode::FAILURE)
@@ -1035,6 +1155,112 @@ pub(crate) mod tests {
             exit(exited(Err(Error::Failed), &output)),
             exit(ExitCode::FAILURE)
         );
+    }
+
+    /// Verifies: REQ-CI-597. Technique: partition (S, T, both, none named;
+    /// a step named after a file). Oracle: specification.
+    /// `compare` and `paths` read the steps named before their operands, as
+    /// `plan` reads them, and refuse a step named after a file.
+    #[test]
+    fn compare_and_paths_read_the_steps_first() {
+        let read = |line: &[&str]| {
+            read_command(
+                &line
+                    .iter()
+                    .map(|word| (*word).to_owned())
+                    .collect::<Vec<_>>(),
+            )
+        };
+        let structure = Steps {
+            structure: true,
+            tests: false,
+        };
+        assert_eq!(
+            read(&["compare", "--structure", "a", "b", "V5"]),
+            Ok(Command::Compare(
+                structure,
+                "a".into(),
+                "b".into(),
+                vec!["V5"]
+            ))
+        );
+        assert_eq!(
+            read(&["paths", "--tests", "--structure", "a"]),
+            Ok(Command::Paths(BOTH, vec!["a".into()]))
+        );
+        assert_eq!(
+            read(&["paths", "--tests", "a"]),
+            Ok(Command::Paths(
+                Steps {
+                    structure: false,
+                    tests: true
+                },
+                vec!["a".into()]
+            ))
+        );
+        assert_eq!(
+            read(&["paths", "--structure"]),
+            Err(Usage::Missing("paths names the files to rewrite"))
+        );
+        assert_eq!(
+            read(&["compare", "--structure", "a"]),
+            Err(Usage::Missing(
+                "compare names the checkout before and the one after"
+            ))
+        );
+        assert_eq!(
+            read(&["paths", "a", "--structure"]),
+            Err(Usage::Steps("paths"))
+        );
+        assert_eq!(
+            read(&["paths", "--tests", "a", "--structure"]),
+            Err(Usage::Argument {
+                command: "paths",
+                argument: "--structure".to_owned()
+            })
+        );
+    }
+
+    /// Verifies: REQ-CI-597, REQ-CI-599, REQ-CI-624. Technique: partition
+    /// (each command without a step, each with a step after its operands).
+    /// Oracle: specification -- every command names its steps, none has a
+    /// default, and the refusal says the steps there are.
+    #[test]
+    fn every_command_names_its_steps() {
+        let read = |line: &[&str]| {
+            read_command(
+                &line
+                    .iter()
+                    .map(|word| (*word).to_owned())
+                    .collect::<Vec<_>>(),
+            )
+        };
+        for (line, command) in [
+            (&["plan"][..], "plan"),
+            (&["apply"], "apply"),
+            (&["apply", "--into", "x"], "apply"),
+            (&["compare", "a", "b"], "compare"),
+            (&["compare", "a", "b", "V5"], "compare"),
+            (&["paths", "a"], "paths"),
+            (&["carry", "b", "--onto", "m"], "carry"),
+        ] {
+            assert_eq!(read(line), Err(Usage::Steps(command)), "{line:?}");
+        }
+        let said = Usage::Steps("apply").to_string();
+        for part in [
+            "restructure apply names its steps",
+            "--structure",
+            "--tests",
+        ] {
+            assert!(said.contains(part), "{said}");
+        }
+        let exit = |code: ExitCode| format!("{code:?}");
+        let (output, kept) = Output::kept(false);
+        assert_eq!(
+            exit(super::main(&["paths".to_owned(), "a".to_owned()], &output)),
+            exit(ExitCode::from(crate::task::USAGE))
+        );
+        assert!(kept.status().contains("restructure paths names its steps"));
     }
 
     /// Verifies: REQ-CI-624. Technique: partition. Oracle: specification.
@@ -1057,7 +1283,10 @@ pub(crate) mod tests {
                 steps,
             }))
         };
-        assert_eq!(read(&["carry", "b", "--onto", "m"]), carry("b", "m", BOTH));
+        assert_eq!(
+            read(&["carry", "b", "--onto", "m", "--structure", "--tests"]),
+            carry("b", "m", BOTH)
+        );
         assert_eq!(
             read(&["carry", "b", "--tests", "--onto", "m"]),
             carry(
@@ -1081,8 +1310,8 @@ pub(crate) mod tests {
             );
         }
         for refused in [
-            &["carry", "b", "--onto", "m", "--into", "x"][..],
-            &["carry", "b", "--onto", "m", "--onto", "n"],
+            &["carry", "b", "--onto", "m", "--structure", "--into", "x"][..],
+            &["carry", "b", "--onto", "m", "--structure", "--onto", "n"],
         ] {
             assert!(
                 matches!(read(refused), Err(Usage::Argument { .. })),

@@ -436,6 +436,30 @@ impl Instrument {
             None => Place::written(text).map(Self::Code),
         }
     }
+
+    /// Whether the instrument measures what `other` does: the same, or the
+    /// same function of the same file of the same crate, the crate at
+    /// another place ([`crate::domains::in_crate`], roadmap M3.82) -- a
+    /// move that changes nothing measured. A crate renamed is another
+    /// crate's folder: its instruments are others, and say so.
+    #[must_use]
+    pub fn measures_as(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Code(one), Self::Code(another)) => {
+                one.function == another.function
+                    && match (
+                        crate::domains::in_crate(&one.path),
+                        crate::domains::in_crate(&another.path),
+                    ) {
+                        (Some(one), Some(another)) => {
+                            one.folder == another.folder && one.within == another.within
+                        }
+                        _ => one.path == another.path,
+                    }
+            }
+            _ => self == other,
+        }
+    }
 }
 
 impl fmt::Display for Instrument {
@@ -1408,7 +1432,7 @@ fn held_against_base(change: &Change<'_>) -> Vec<Finding> {
             || (budget.gate == was.gate && budget.bound.looser_than(was.bound))
             || (budget.gate != was.gate && was.gate.gates() && budget.gate.gates())
             || (was.gate.gates()
-                && (budget.unit != was.unit || budget.instrument != was.instrument))
+                && (budget.unit != was.unit || !budget.instrument.measures_as(&was.instrument)))
             || (budget.follows && !was.follows);
         if loosened && let Some(wanting) = justify.wanting(was, budget) {
             let said = format!(
@@ -1552,6 +1576,32 @@ mod tests {
         SCENARIOS, Tested, Unit, Wrong, read,
     };
     use crate::{Change, Day, Finding, Tree};
+
+    /// Verifies: C-BUDGETS-2. Technique: partition of two instruments' places.
+    /// Oracle: the domains' layout (roadmap M3.82) -- a crate moved to its
+    /// place keeps what its functions measure; another file, function,
+    /// crate or scenario is another instrument.
+    #[test]
+    fn an_instrument_of_a_crate_moved_to_its_place_measures_as_it_did() {
+        let code = |text: &str| Instrument::written(text).expect("an instrument");
+        let flat = code("crates/atomos-ci/src/times.rs::said");
+        for (other, same) in [
+            ("crates/atomos-ci/src/times.rs::said", true),
+            ("crates/tools/atomos-ci/src/times.rs::said", true),
+            ("crates/tools/atomos-ci/src/times.rs::other", false),
+            ("crates/tools/atomos-ci/src/time.rs::said", false),
+            ("crates/tools/atomos-cd/src/times.rs::said", false),
+            ("bench:said", false),
+        ] {
+            assert_eq!(flat.measures_as(&code(other)), same, "{other}");
+        }
+        // A file of no crate's folder is held by its path alone.
+        let placeless = code("crates/desktop/x.rs::said");
+        assert!(placeless.measures_as(&code("crates/desktop/x.rs::said")));
+        assert!(!placeless.measures_as(&code("crates/desktop/y.rs::said")));
+        assert!(code("bench:said").measures_as(&code("bench:said")));
+        assert!(!code("bench:said").measures_as(&code("bench:sad")));
+    }
 
     /// The table's head and `rows`.
     fn table(rows: &str) -> String {
