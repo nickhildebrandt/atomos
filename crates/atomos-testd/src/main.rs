@@ -137,6 +137,7 @@ mod rest_trace;
 mod restricted;
 mod routes;
 mod scanners;
+mod seen;
 mod service_manager;
 mod settling;
 mod signer;

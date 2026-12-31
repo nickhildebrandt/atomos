@@ -1384,18 +1384,45 @@ WantedBy=local-fs.target
 [Unit]
 After=systemd-modules-load.service
 == /etc/systemd/system/zfs-zed.service.d/90-atomos-hardening.conf  file, 0644, 0:0
-# Written by atomos: the hardening of zfs-zed.service (Q-091).
+# Written by atomos: the hardening of zfs-zed.service, from its manifest (Q-091, decision 0323).
 # Changes here are replaced on the next build; change the configuration instead.
 [Service]
 # zed reads the events of the pools from ZFS and runs a script for each, which
 # says it in the journal. It keeps CAP_SYS_ADMIN, which reading the events takes;
 # it opens /dev/zfs and the disks, which a script that replaces one acts on,
-# and listens on netlink to udev for a disk that comes or goes.
+# and listens on netlink to udev for a disk that comes or goes -- no socket a
+# packet leaves by. It changes no limit or priority of a process's: those calls
+# are refused, as a mount is by every unit's call set. Its memory is bounded
+# with room for the script and the ZFS command each event runs beside it.
 #
-# The unit is not atomos's -- a package's, or a generator's; this is the baseline
-# every unit of atomos's carries (§12), and what this daemon is granted on top of it.
+# The unit is not atomos's but its package's (§12a): this drop-in says what the
+# daemon's manifest grants it, as a unit of atomos's own says it (decision 0323).
 Slice=base-storage.slice
 OOMScoreAdjust=-999
+# As root (§12b): this unit is zed, which reads the pools' events from /dev/zfs, root's, until an account of its own is measured to do the same.
+User=root
+Group=root
+# In the machine's user namespace: it reads the pools' events from /dev/zfs, and its agents ask ZFS of the pool each is of, which ZFS answers in the machine's user namespace alone.
+X-AtomosMachinePIDs=a package's daemon, which runs among the machine's processes as its package's unit runs it
+RuntimeDirectory=
+RuntimeDirectory=zfs-zed
+RuntimeDirectoryPreserve=yes
+MemoryMax=64M
+
+# Decided by atomos, not by the service (§12).
+IPAddressDeny=any
+RestrictAddressFamilies=
+RestrictAddressFamilies=AF_UNIX AF_NETLINK
+CapabilityBoundingSet=
+CapabilityBoundingSet=CAP_SYS_ADMIN
+AmbientCapabilities=
+AmbientCapabilities=CAP_SYS_ADMIN
+DeviceAllow=
+DeviceAllow=/dev/zfs rw
+DeviceAllow=block-sd rw
+DeviceAllow=block-virtblk rw
+DeviceAllow=block-blkext rw
+DeviceAllow=block-mmc rw
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
@@ -1418,25 +1445,24 @@ SystemCallArchitectures=
 SystemCallArchitectures=native
 SystemCallFilter=
 SystemCallFilter=@system-service memfd_secret
+SystemCallFilter=~@resources
 SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
 UMask=0077
 DevicePolicy=closed
-RestrictAddressFamilies=
-RestrictAddressFamilies=AF_UNIX AF_NETLINK
-CapabilityBoundingSet=
-CapabilityBoundingSet=CAP_SYS_ADMIN
-# As root (§12b): this daemon is zed, which reads the pools' events from /dev/zfs, root's, until an account of its own is measured to do the same.
+
+# What its package's unit grants beside the manifest, taken back.
+SupplementaryGroups=
 ReadWritePaths=
-DeviceAllow=
-DeviceAllow=/dev/zfs rw
-DeviceAllow=block-sd rw
-DeviceAllow=block-virtblk rw
-DeviceAllow=block-blkext rw
-DeviceAllow=block-mmc rw
-RuntimeDirectory=zfs-zed
-RuntimeDirectoryPreserve=yes
-X-AtomosExposure=2.0
+ExecPaths=
+BindPaths=
+IPAddressAllow=
+SocketBindAllow=
+StateDirectory=
+ConfigurationDirectory=
+CacheDirectory=
+LogsDirectory=
+X-AtomosExposure=1.8
 == /etc/systemd/system/zfs.target.wants/zfs-zed.service  link to /usr/lib/systemd/system/zfs-zed.service, 0777, 0:0
 == /etc/tmpfiles.d/atomos-state.conf  file, 0644, 0:0
 # Written by atomos: each place a service keeps state in its owner's, though the service has not started (decision 0094).

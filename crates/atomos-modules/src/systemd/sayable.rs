@@ -64,6 +64,25 @@ fn unsayable_own_home(service: &Service) -> Option<String> {
 /// systemd ignores with a warning nobody reads at boot, a word that is not the
 /// word, a working directory with its last space gone.
 pub(super) fn unsayable(service: &Service) -> Option<String> {
+    // A case of a package's daemon's is laid over its package's unit by a
+    // drop-in (`packaged`), and is never one a unit of atomos's runs as.
+    if let User::Root(case) = service.program.user
+        && case.packaged()
+    {
+        return Some(format!(
+            "it runs as root for {case:?}, the case of a daemon a package ships, which a drop-in \
+             over its package's unit runs as root and no unit atomos writes does (§12b)"
+        ));
+    }
+    unsayable_described(service)
+}
+
+/// What in `service`, as its program's manifest and its unit describe it,
+/// a unit or a drop-in over a package's unit cannot say, if anything: every
+/// check of [`unsayable`] but who may run as a package's case of root's,
+/// which a drop-in written from a package's daemon's manifest does
+/// (`packaged`).
+pub(super) fn unsayable_described(service: &Service) -> Option<String> {
     if let Some(problem) = unsayable_session(service).or_else(|| service.activation.unsayable()) {
         return Some(problem);
     }
@@ -713,15 +732,6 @@ fn unsayable_user(service: &Service) -> Option<String> {
         // and starts what it asks for outside every confinement; a socket
         // of any family is a way there -- taken by the cases that answer or
         // ask over a local one, and only those.
-        // A case of a package's daemon's is laid over its package's unit by
-        // a drop-in (`harden`), and is never one a unit of atomos's runs as.
-        User::Root(case) if case.packaged() => {
-            return Some(format!(
-                "it runs as root for {case:?}, the case of a daemon a package ships, which a \
-                 drop-in over its package's unit runs as root and no unit atomos writes does \
-                 (§12b)"
-            ));
-        }
         // The container host is root, keeps running and reaches the network
         // by its case, and its case alone (Q-550); and no other case is
         // the container host's.

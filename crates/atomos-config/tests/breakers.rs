@@ -214,6 +214,7 @@ fn of_the_machine(check: &Check) -> &'static [Outcome] {
         | Check::UnitInactive { .. }
         | Check::UnitListens { .. }
         | Check::UnitSteady { .. }
+        | Check::SeesOnly { .. }
         | Check::WritesDeclared { .. }
         | Check::DefaultApplication { .. }
         | Check::ManualPage { .. }

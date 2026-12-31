@@ -312,6 +312,20 @@ fn a_profile_enforced_claim_is_asked_of_the_kernel_s_list() {
     );
 }
 
+/// Verifies: M4.318. Technique: example. Oracle: docs/boot/testd.md's row
+/// of `sees-only` --
+/// a `sees-only` claim is answered by the daemon's own reading of what a
+/// service sees, which refuses a unit of another kind before it asks the
+/// manager.
+#[test]
+fn a_sees_only_claim_is_answered_by_what_a_service_sees() {
+    let answer = about(&claim("sees-only", &["sshd-keygen.socket", "/run"]));
+    assert!(
+        matches!(&answer, Answer::Failed(why) if why == "`sshd-keygen.socket` is no service's unit"),
+        "{answer:?}"
+    );
+}
+
 #[test]
 fn a_path_without_an_access_control_list_holds_no_entry() {
     let temporary = tempfile::Builder::new()

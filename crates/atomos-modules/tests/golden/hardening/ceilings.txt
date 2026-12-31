@@ -583,11 +583,9 @@ smartmontools.service 2.2
     CapabilityBoundingSet_CAP_SYS_RAWIO
     RestrictAddressFamilies_AF_UNIX
     IPAddressDeny
-sshd-keygen.service 1.6
+sshd-keygen.service 0.8
     UserOrDynamicUser
-    PrivateNetwork
     RestrictAddressFamilies_AF_UNIX
-    IPAddressDeny
 unbound.service 1.7
     PrivateNetwork
     CapabilityBoundingSet_CAP_NET_BIND_SERVICE_BROADCAST_RAW)
@@ -611,10 +609,10 @@ wpa_supplicant.service 2.2
     RestrictAddressFamilies_AF_PACKET
     IPAddressDeny
     AmbientCapabilities
-zfs-zed.service 2.0
+zfs-zed.service 1.8
     UserOrDynamicUser
     PrivateNetwork
     CapabilityBoundingSet_CAP_SYS_ADMIN
     RestrictAddressFamilies_AF_UNIX
     RestrictAddressFamilies_AF_NETLINK
-    IPAddressDeny
+    AmbientCapabilities

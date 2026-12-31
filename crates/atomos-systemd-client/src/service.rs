@@ -47,6 +47,84 @@ pub const N_RESTARTS: Property<u32> = Property::new(SERVICE, "NRestarts", Value:
 pub const EXEC_MAIN_START_MONOTONIC: Property<u64> =
     Property::new(SERVICE, "ExecMainStartTimestampMonotonic", microseconds);
 
+/// The empty file systems laid in its mount namespace as it starts
+/// (`TemporaryFileSystem`, `a(ss)`), as its manager took them in, drop-ins
+/// and all, in the order they were said.
+pub const TEMPORARY_FILE_SYSTEMS: Property<Vec<Laid>> =
+    Property::new(SERVICE, "TemporaryFileSystem", laid);
+
+/// The paths of the machine's bound writable into its mount namespace
+/// (`BindPaths`, `a(ssbt)`), as its manager took them in.
+pub const BIND_PATHS: Property<Vec<Bound>> = Property::new(SERVICE, "BindPaths", bound);
+
+/// The paths of the machine's bound read-only into its mount namespace
+/// (`BindReadOnlyPaths`, `a(ssbt)`), as its manager took them in.
+pub const BIND_READ_ONLY_PATHS: Property<Vec<Bound>> =
+    Property::new(SERVICE, "BindReadOnlyPaths", bound);
+
+/// An empty file system laid in a service's mount namespace
+/// (`TemporaryFileSystem=`, systemd.exec(5)).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Laid {
+    /// Where it is laid.
+    pub place: String,
+    /// Its mount options, as the unit says them: empty for none.
+    pub options: String,
+}
+
+/// A path of the machine's bound into a service's mount namespace
+/// (`BindPaths=`, `BindReadOnlyPaths=`, systemd.exec(5)).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Bound {
+    /// The machine's path.
+    pub source: String,
+    /// Where the service sees it.
+    pub place: String,
+    /// Whether the bind is left out where `source` is missing (a `-`
+    /// before it in the unit).
+    pub if_present: bool,
+    /// The mount's flags (`MS_REC` for one that takes the mounts below
+    /// `source` with it).
+    pub mount_flags: u64,
+}
+
+/// `value` as a list of empty file systems, `a(ss)`.
+fn laid(value: &Value) -> Option<Vec<Laid>> {
+    value
+        .array()?
+        .items()
+        .iter()
+        .map(|item| match item.fields()? {
+            [place, options] => Some(Laid {
+                place: text(place)?,
+                options: text(options)?,
+            }),
+            _ => None,
+        })
+        .collect()
+}
+
+/// `value` as a list of binds, `a(ssbt)`.
+fn bound(value: &Value) -> Option<Vec<Bound>> {
+    value
+        .array()?
+        .items()
+        .iter()
+        .map(|item| match item.fields()? {
+            [source, place, if_present, mount_flags] => Some(Bound {
+                source: text(source)?,
+                place: text(place)?,
+                if_present: if_present.boolean()?,
+                mount_flags: match mount_flags {
+                    Value::Uint64(flags) => *flags,
+                    _ => return None,
+                },
+            }),
+            _ => None,
+        })
+        .collect()
+}
+
 /// The rule of the changes to the service interface of the unit at `unit`,
 /// sent by the manager: those of one service alone, so that no other
 /// unit's change wakes whoever listens.

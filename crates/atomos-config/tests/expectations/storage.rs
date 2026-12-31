@@ -540,6 +540,47 @@ fn the_machine_s_host_id_arc_and_zed_are_claimed_once() {
 
 /// Verifies: REQ-STORAGE-122. Technique: partition. Oracle: specification.
 #[test]
+fn zed_s_work_and_its_bound_are_claimed_once() {
+    let pooled = claims(&two_pools(true));
+    for id in ["storage:zed_heard", "storage:zed_bounded"] {
+        assert_eq!(
+            pooled.iter().filter(|claim| claim.id == id).count(),
+            1,
+            "{id}"
+        );
+    }
+    // Its work: a pool's event of this boot, read from ZFS and said by the
+    // agent that says every event, under zed's name.
+    let Check::CommandOutputContains { argv, needle } = &claim(&pooled, "storage:zed_heard").check
+    else {
+        panic!("what zed heard");
+    };
+    assert!(argv.contains(&"--identifier=zed".to_owned()), "{argv:?}");
+    assert_eq!(needle, " class=pool_");
+    // Its memory bounded as its manifest bounds it, in bytes, as the kernel
+    // holds it in its unit's group in the storage's slice; broken
+    // unbounded, mended as its unit says.
+    let bounded = claim(&pooled, "storage:zed_bounded");
+    assert_eq!(
+        bounded.check,
+        Check::FileEquals {
+            path: "/sys/fs/cgroup/base.slice/base-storage.slice/zfs-zed.service/memory.max"
+                .to_owned(),
+            content: "67108864".to_owned(),
+        }
+    );
+    assert_eq!(
+        bounded.breaker,
+        Breaker::Commands {
+            breaks: "systemctl set-property --runtime zfs-zed.service MemoryMax=infinity"
+                .to_owned(),
+            mends: "systemctl set-property --runtime zfs-zed.service MemoryMax=64M".to_owned(),
+            outcome: Outcome::Otherwise,
+        }
+    );
+}
+
+#[test]
 fn block_cloning_off_is_claimed_once_by_a_copy_on_a_pool_that_can_clone() {
     // The owner, 2026-12-24 14:24 (Q-510, as amended): block cloning off
     // until OpenZFS mends its issue 19739, on every machine with a pool.

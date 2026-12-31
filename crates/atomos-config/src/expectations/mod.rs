@@ -78,7 +78,10 @@ pub mod world;
 
 use atomos_test_world::answer::{Outcome, Takes};
 
-use self::unit_files::{AddedUnit, CopiedUnit, DropIn, Section};
+use self::unit_files::{
+    AddedUnit, BROKEN_DROP_IN, CopiedUnit, DropIn, Section, a_filter_s_end, a_filter_s_error,
+    dropped_in, dropped_in_sections, refusing_a_call, taking_the_voter,
+};
 use crate::schema::Config;
 use crate::schema::firewall::Port;
 
@@ -1389,6 +1392,23 @@ pub enum Check {
         declared: String,
     },
 
+    /// The service `unit` sees of `place` only what it is `shown`, as its
+    /// manager took its unit in, drop-ins and all -- which it says of a
+    /// unit that ran and ended as of one running: an empty file system
+    /// laid at `place` (`TemporaryFileSystem=`), no path of the machine's
+    /// bound writable (`BindPaths=`), and of those bound read-only
+    /// (`BindReadOnlyPaths=`) exactly `shown`, each where the machine has
+    /// it. Read by the test daemon itself, of the manager on its private
+    /// socket (`docs/boot/testd.md`, `sees-only`).
+    SeesOnly {
+        /// The unit, `<name>.service`.
+        unit: String,
+        /// The directory it sees empty but for what it is shown: `/run`.
+        place: String,
+        /// Each path of the machine's it sees there, read-only.
+        shown: Vec<String>,
+    },
+
     /// The kernel mounts UDF, read-only (Q-636): a disc image laid out as
     /// Windows' installation media are -- UDF 1.02 behind an ISO 9660
     /// bridge, its partition read-only, a file past 4 GiB -- written by the
@@ -2426,107 +2446,6 @@ const RESTARTING_DROP_IN: &str = "atomos-restarting";
 
 /// What a drop-in that lifts a protection's refusal of a stop says.
 const LIFTED: &str = "RefuseManualStop=no\n";
-
-/// A breaker that lays a drop-in over `unit`, `lines` in `section`, where
-/// systemd reads it and nothing writes, and takes it away again (Q-230): the
-/// unit keeps running, and what systemd says of it changes. Laid as every
-/// breaker's drop-in is ([`DropIn`]), under a name no image carries: the
-/// hardening check excepts it. Its claim, asked of what systemd says or of
-/// what the unit does, meets another answer.
-fn dropped_in(unit: &str, section: Section, lines: &str) -> Breaker {
-    dropped_in_sections(unit, &[(section, lines)], None)
-}
-
-/// `breaker`, said to take this server's voter where it is one of commands
-/// or of units held stopped (decision 0148, amended 2026-12-26): it is
-/// broken only while the other voters keep the quorum without it. Units
-/// held stopped -- k3s, NetworkManager, a network's Kea -- take it as surely
-/// as commands do. A claim left unbroken stays so. What the claim meets
-/// while broken is what the module's breaker makes of it, kept as it said.
-fn taking_the_voter(breaker: Breaker) -> Breaker {
-    match breaker {
-        Breaker::Commands {
-            breaks,
-            mends,
-            outcome,
-        } => Breaker::TakesAVoter(Guarded::Commands {
-            breaks,
-            mends,
-            outcome,
-        }),
-        Breaker::Stopped(stopped) => Breaker::TakesAVoter(Guarded::Stopped(stopped)),
-        other => other,
-    }
-}
-
-/// [`dropped_in`], with lines in more than one section of the unit, and what
-/// is run after the drop-in is written and after it is taken away, if
-/// anything: a unit started again over it.
-fn dropped_in_sections(
-    unit: &str,
-    sections: &[(Section, &str)],
-    then: Option<(&str, &str)>,
-) -> Breaker {
-    let drop_in = DropIn::new(unit, BROKEN_DROP_IN);
-    let (breaks, mends) = (drop_in.laid(sections), drop_in.taken());
-    match then {
-        None => Breaker::Commands {
-            breaks,
-            mends,
-            outcome: Outcome::Otherwise,
-        },
-        Some((broken, mended)) => Breaker::Commands {
-            breaks: format!("{breaks} && {broken}"),
-            mends: format!("{mends} && {mended}"),
-            outcome: Outcome::Otherwise,
-        },
-    }
-}
-
-/// What a breaker's drop-in is named: the test daemon finds the unit a
-/// break laid it over by it ([`atomos_test_world::BROKEN_DROP_IN`]).
-const BROKEN_DROP_IN: &str = atomos_test_world::BROKEN_DROP_IN;
-
-/// The breaker that lays `lines` in a drop-in over `unit`'s service, as
-/// [`dropped_in`] does, whose break is the unit's system-call filter
-/// answering `call` with an error: the refusal declared
-/// ([`Breaker::Refusing`]), as the kernel records it where systemd lays
-/// its filters recorded (a test image's `SYSTEMD_LOG_SECCOMP=1`, roadmap
-/// M4.283) -- the filter's answer and the call by the x86-64 table's name.
-fn refusing_a_call(unit: &str, lines: &str, call: &str) -> Breaker {
-    let drop_in = DropIn::new(unit, BROKEN_DROP_IN);
-    Breaker::Refusing {
-        breaks: drop_in.laid(&[(Section::Service, lines)]),
-        mends: drop_in.taken(),
-        outcome: Outcome::Otherwise,
-        provoked: a_filter_s_error(call),
-    }
-}
-
-/// A unit's system-call filter answering `call` with an error, as the
-/// kernel records it where systemd lays its filters recorded: the refusal
-/// a breaker or a claim's probe declares it provokes.
-fn a_filter_s_error(call: &str) -> atomos_test_world::refusal::Provoked {
-    atomos_test_world::refusal::Provoked {
-        enforcer: atomos_test_world::refusal::Enforcer::Seccomp,
-        wall: atomos_test_world::refusal::Answer::Errno.word().to_owned(),
-        object: call.to_owned(),
-    }
-}
-
-/// A process's own filter ending it at `call`, as the kernel records every
-/// end a filter makes, whatever the filter asked
-/// (`/proc/sys/kernel/seccomp/actions_logged`): the refusal a claim's probe
-/// declares where it has a child ended on purpose.
-fn a_filter_s_end(call: &str) -> atomos_test_world::refusal::Provoked {
-    atomos_test_world::refusal::Provoked {
-        enforcer: atomos_test_world::refusal::Enforcer::Seccomp,
-        wall: atomos_test_world::refusal::Answer::KillProcess
-            .word()
-            .to_owned(),
-        object: call.to_owned(),
-    }
-}
 
 /// That `unit`, which dpkg is told to leave out of its package, is not in
 /// the image: systemd finds no file of it anywhere it reads units. Claimed

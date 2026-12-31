@@ -446,6 +446,9 @@ mod tests {
         assert_eq!(KEPT_UNIT, vault::KEPT_UNIT);
         assert_eq!(REFUSED, vault::DEVICE_VAULT_REFUSED);
         assert_eq!(crate::device_vault::MARKS, vault::KEPT);
+        // Where a unit hands it something to keep, which a unit with a
+        // /run of its own is shown.
+        assert_eq!(crate::keep::SOCKET, vault::KEEP_SOCKET);
         assert_eq!([MAKE, LOST], ["make", "lost"]);
     }
 }

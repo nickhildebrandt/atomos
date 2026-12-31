@@ -1977,6 +1977,31 @@ fn the_claims_of_a_unit_s_run_are_its_unit_and_where_it_is_to_listen() {
     );
 }
 
+/// Verifies: M4.318. Technique: partition. Oracle: docs/boot/testd.md's row
+/// of `sees-only`.
+/// What a service sees of a directory is written as the daemon reads it:
+/// the unit, the directory, then each path it is shown there, or none.
+#[test]
+fn what_a_service_sees_of_a_directory_is_its_unit_the_directory_and_each_path_shown() {
+    let seeing = |shown: &[&str]| {
+        write(&[claim(Check::SeesOnly {
+            unit: "sshd-keygen.service".to_owned(),
+            place: "/run".to_owned(),
+            shown: shown.iter().map(|&path| path.to_owned()).collect(),
+        })])
+    };
+    let written = seeing(&["/run/atomos-keyring/keep"]);
+    assert!(
+        written.ends_with("\tsees-only\tsshd-keygen.service\t/run\t/run/atomos-keyring/keep\n"),
+        "{written}"
+    );
+    let written = seeing(&[]);
+    assert!(
+        written.ends_with("\tsees-only\tsshd-keygen.service\t/run\n"),
+        "{written}"
+    );
+}
+
 #[test]
 fn the_three_characters_that_would_break_a_line_are_escaped() {
     let written = write(&[claim(Check::FileEquals {
@@ -2101,6 +2126,11 @@ fn of_the_machine() -> Vec<Check> {
         },
         Check::PasswordLocked {
             account: String::new(),
+        },
+        Check::SeesOnly {
+            unit: String::new(),
+            place: String::new(),
+            shown: Vec::new(),
         },
         Check::NoPrivateKeyMaterial {
             root: String::new(),

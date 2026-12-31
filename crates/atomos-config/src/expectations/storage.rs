@@ -34,16 +34,16 @@ use atomos_hardware::redundancy::Layout;
 use atomos_yaml::Spanned;
 
 use super::{
-    Breaker, Check, Expectation, Level, Origin, Outcome, PathKind, Section, Why, answers, covered,
-    dropped_in, quoted,
+    Breaker, CONTROL_GROUP_HIERARCHY, Check, Expectation, Level, Origin, Outcome, PathKind,
+    Section, Why, answers, covered, dropped_in, quoted,
 };
 use crate::accounts::OF_THE_MOMENT;
 use crate::schema::mounts::escaped_path;
 use crate::schema::storage::role::Role;
 use crate::schema::storage::{
     CHECKER, COMPATIBILITY, EARLY_KEY_UNIT, ENCRYPTION, Key, Made, Mounted, Owner, Pool, RECORD,
-    ROOT_PROPERTIES, ZED, ZED_RUNTIME, ZFS_DEVICE, ZFS_DEVICE_RULE, ZfsDevice, dataset, key_unit,
-    reserve_unit,
+    ROOT_PROPERTIES, ZED, ZED_LAYER, ZED_MEMORY_MIB, ZED_RUNTIME, ZFS_DEVICE, ZFS_DEVICE_RULE,
+    ZfsDevice, dataset, key_unit, reserve_unit,
 };
 use crate::schema::units::Share;
 use crate::schema::vault::{DEVICE_VAULT_MOUNT, EARLY_DIRECTORY, EARLY_UNIT};
@@ -947,6 +947,8 @@ fn machine_claims(first: &Pool, file_cache: &Spanned<Share>) -> Vec<Expectation>
                 needle: ZED_STARTED.to_owned(),
             },
         },
+        zed_heard(origin.clone()),
+        zed_bounded(origin.clone()),
         zed_runtime(origin),
     ]
     .into_iter()
@@ -1051,6 +1053,54 @@ fn zfs_device(first: &Pool, device: ZfsDevice) -> [Expectation; 4] {
             },
         ),
     ]
+}
+
+/// `zed` at its work: an event read from ZFS -- the pool's creation or
+/// import among this boot's -- and said by the agent that says every event
+/// (`all-syslog.sh`), under zed's name, run beside it in its confinement:
+/// `eid=<n> class=pool_<what>`.
+fn zed_heard(origin: Origin) -> Expectation {
+    Expectation {
+        breaker: Breaker::Unbreakable(
+            Why::Said,
+            "zed said the pool's events it read in this boot's journal",
+        ),
+        id: "storage:zed_heard".to_owned(),
+        level: Level::Three,
+        origin,
+        check: Check::CommandOutputContains {
+            argv: ["journalctl", "--boot", "--output=cat", "--identifier=zed"]
+                .map(str::to_owned)
+                .to_vec(),
+            needle: " class=pool_".to_owned(),
+        },
+    }
+}
+
+/// `zed`'s memory bounded where its manifest bounds it ([`ZED_MEMORY_MIB`]),
+/// as the kernel holds it on the running machine: the `memory.max` of its
+/// unit's control group, in its layer's slice ([`ZED_LAYER`]), which systemd
+/// writes as it takes the unit's `MemoryMax=` in and which is there while
+/// zed runs -- read by the test daemon itself.
+fn zed_bounded(origin: Origin) -> Expectation {
+    Expectation {
+        // Unbounded for a moment, and bounded again as its unit says.
+        breaker: Breaker::Commands {
+            breaks: format!("systemctl set-property --runtime {ZED} MemoryMax=infinity"),
+            mends: format!("systemctl set-property --runtime {ZED} MemoryMax={ZED_MEMORY_MIB}M"),
+            outcome: Outcome::Otherwise,
+        },
+        id: "storage:zed_bounded".to_owned(),
+        level: Level::Three,
+        origin,
+        check: Check::FileEquals {
+            path: format!(
+                "{CONTROL_GROUP_HIERARCHY}{}/{ZED}/memory.max",
+                ZED_LAYER.group()
+            ),
+            content: (u64::from(ZED_MEMORY_MIB) << 20).to_string(),
+        },
+    }
 }
 
 /// `zed`'s process ID and its state where the build of OpenZFS placed them

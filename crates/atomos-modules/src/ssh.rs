@@ -162,12 +162,12 @@ use atomos_modulekit::module::{Error, Legacy, Module, ModuleId};
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::step::Step;
 use atomos_program_manifest::{
-    AddressFamily, Device, Kind, Limits, Network, Output, ProgramManifest, Restart, Root, Stopped,
-    User, Variable,
+    Alone, Device, Kind, Limits, Network, Output, Preserved, ProgramManifest, Restart, Root, Shown,
+    Stopped, User, Variable,
 };
 
 use crate::apt::{self, Request};
-use crate::systemd::{self, Changed, Conditions, Daemon, DaemonUser, Service, Stage};
+use crate::systemd::{self, Changed, Conditions, Packaged, Service, Stage};
 use crate::systemfile::{self, SystemFile};
 
 /// The name the configuration and the build log use.
@@ -774,35 +774,18 @@ fn make_the_key(image: &mut Rootfs, kept: bool) -> Result<(), Error> {
             reload_cleared: false,
         },
     )?;
-    // The directory the key is made in, which systemd makes for the unit:
-    // named from the key's path, as for every unit that writes it.
-    let place = systemd::beneath_run(MADE);
-    systemd::harden(
+    systemd::packaged(
         image,
-        &Daemon {
-            unit: KEYGEN,
+        &Packaged {
             layer: Layer::Agent,
-            tasks: None,
             because: &[
                 "sshd-keygen makes this machine's host key on a boot that has none,",
                 "as root, in a directory of root's alone under /run, and -- where the",
                 "machine keeps it -- hands it to the keyring over its socket. Nothing",
-                "else, and no capability.",
+                "else: no capability, no network but local sockets, no device, and of",
+                "/run its own directory and the keyring's one socket.",
             ],
-            families: &[AddressFamily::Unix],
-            capabilities: &[],
-            user: DaemonUser::Root(Root::HostKeyMaking),
-            writes: &[],
-            runtime: Some(place.as_str()),
-            alone: atomos_program_manifest::Alone {
-                runtime: true,
-                state: false,
-            },
-            state: None,
-            configuration_mode: None,
-            devices: &[],
-            system_calls: &[],
-            lifted: &[],
+            program: key_maker(kept),
         },
     )
 }
@@ -812,6 +795,44 @@ const AGENT_SOCKET: Variable = match Variable::new("SSH_AUTH_SOCK") {
     Ok(variable) => variable,
     Err(_) => panic!("SSH_AUTH_SOCK is a variable a unit sets"),
 };
+
+/// The manifest of Debian's unit that makes the host key (decision 0323):
+/// root for its case ([`Root::HostKeyMaking`]), which runs to its end in a
+/// user and a PID namespace of its own; its one place to write the
+/// directory of root's alone under `/run` the key is made in, which systemd
+/// makes for it and keeps once it ended ([`MADE`]); local sockets alone, in
+/// a network namespace of its own; no device and no capability; and of
+/// `/run` one of its own, the keyring's socket it hands the key to shown
+/// where the machine's vault keeps it.
+fn key_maker(kept: bool) -> ProgramManifest {
+    let mut program = ProgramManifest::new(
+        KEYGEN.trim_end_matches(".service"),
+        "Generate sshd host keys on first boot",
+    );
+    // Debian's unit: a oneshot that stays active once it ran.
+    program.kind = Kind::Standing;
+    program.user = User::Root(Root::HostKeyMaking);
+    program.network = Network::Unix;
+    // The directory the key is made in, which systemd makes for the unit:
+    // named from the key's path, as for every unit that writes it, and kept
+    // once it ended, for the agent and sshd to read.
+    program.directories.runtime = vec![systemd::beneath_run(MADE)];
+    program.directories.runtime_preserved = Preserved::Yes;
+    program.directories.alone = Alone {
+        runtime: true,
+        state: false,
+    };
+    program.private_devices = true;
+    program.own_run = Some(if kept {
+        vec![Shown {
+            needed: true,
+            ..Shown::read(atomos_config::schema::vault::KEEP_SOCKET)
+        }]
+    } else {
+        Vec::new()
+    });
+    program
+}
 
 /// The host key agent, and `sshd` signing through it.
 ///

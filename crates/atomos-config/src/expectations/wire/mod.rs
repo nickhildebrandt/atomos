@@ -648,6 +648,11 @@ fn check(check: &Check) -> Vec<String> {
             port,
             declared,
         } => three("unit-listens", unit, &port.written(), declared),
+        Check::SeesOnly { unit, place, shown } => {
+            let mut fields = vec!["sees-only".to_owned(), unit.clone(), place.clone()];
+            fields.extend(shown.iter().cloned());
+            fields
+        }
         Check::UdfMountedReadOnly { directory } => {
             vec!["udf-read-only".to_owned(), directory.clone()]
         }

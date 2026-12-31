@@ -8,10 +8,10 @@ use std::collections::BTreeMap;
 use atomos_modulekit::rootfs::{Content, Entry, Rootfs};
 
 /// The units openssh-server ships whose starting the `ssh` module decides,
-/// each with the target its script enables it for.
-pub(super) const PACKAGED_UNITS: [(&str, &str); 2] = [
-    ("ssh.service", "multi-user.target"),
-    ("sshd-keygen.service", "multi-user.target"),
+/// each with the target its script enables it for and its `Type=` line.
+pub(super) const PACKAGED_UNITS: [(&str, &str, &str); 2] = [
+    ("ssh.service", "multi-user.target", ""),
+    ("sshd-keygen.service", "multi-user.target", "Type=oneshot\n"),
 ];
 
 /// What dpkg and openssh-server's script leave in `entries`, of `image`: the
@@ -36,7 +36,7 @@ pub(super) fn debians_scripts(image: &Rootfs, entries: &mut BTreeMap<String, Ent
     put("var/lib/dpkg/status", Entry::file(status, 0o644));
     let listed = PACKAGED_UNITS
         .iter()
-        .fold(String::new(), |mut listed, (unit, _)| {
+        .fold(String::new(), |mut listed, (unit, _, _)| {
             let _ = writeln!(listed, "/usr/lib/systemd/system/{unit}");
             listed
         });
@@ -44,12 +44,14 @@ pub(super) fn debians_scripts(image: &Rootfs, entries: &mut BTreeMap<String, Ent
         "var/lib/dpkg/info/openssh-server.list",
         Entry::file(listed, 0o644),
     );
-    for (unit, target) in PACKAGED_UNITS {
+    for (unit, target, kind) in PACKAGED_UNITS {
         let link = format!("etc/systemd/system/{target}.wants/{unit}");
         put(
             &format!("usr/lib/systemd/system/{unit}"),
             Entry::file(
-                format!("[Service]\nExecStart=/usr/bin/true\n\n[Install]\nWantedBy={target}\n"),
+                format!(
+                    "[Service]\nExecStart=/usr/bin/true\n{kind}\n[Install]\nWantedBy={target}\n"
+                ),
                 0o644,
             ),
         );

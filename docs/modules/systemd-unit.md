@@ -244,13 +244,26 @@ The [kiosk](kiosk.md), [dyndns](dyndns.md) and [services](services.md) are
 among the callers of `install`. `enable` is called
 by [firewall](firewall.md), [ssh](ssh.md), [time](time.md),
 [networkmanager](networkmanager.md), [unbound](unbound.md), [kea](kea.md) and
-[health](health.md) for the units their packages ship; `harden` by [time](time.md),
-[networkmanager](networkmanager.md), [unbound](unbound.md), [kea](kea.md), [ssh](ssh.md),
-[drivers](drivers.md) and [health](health.md) for the daemons Debian ships, each as
-whom its `Daemon::user` says: an account of its own (`DaemonUser::Account`) --
-`wpa_supplicant` and `bluetoothd` --, with the capabilities its hardening keeps handed
-to it (`AmbientCapabilities=`) in the same drop-in, or root for one of the closed list's
-cases of a package's daemon (`DaemonUser::Root`, below), said in the drop-in; `timer` by
+[health](health.md) for the units their packages ship; `packaged` by
+[storage](storage.md) and [ssh](ssh.md) for the daemons a package ships that
+stay -- zed and sshd-keygen --, each described by its manifest (`Packaged`,
+decision 0323; decision 0411, rule 1): the one compiler of every unit's walls
+writes its drop-in, as a unit of atomos's own says the same manifest -- who it
+runs as (the account its package makes, or root for one of the closed list's
+cases of a package's daemon, below), what of the machine it sees, writes and
+reaches, its devices, capabilities, system calls and bounds -- every list its
+package's unit grants emptied before the drop-in's own, or at its end where
+the manifest grants none of it; a manifest that says how its program starts,
+runs or stops, which is its package's unit's (§12a), a kind other than that
+unit's `Type=`, a user of the moment or a case of a unit atomos writes is
+refused. `harden` by [networkmanager](networkmanager.md), [drivers](drivers.md)
+and [health](health.md) for the daemons on their way out -- NetworkManager,
+`wpa_supplicant`, BlueZ and smartd --, each as whom its `Daemon::user` says: an
+account of its own (`DaemonUser::Account`) -- `wpa_supplicant` and `bluetoothd`
+--, with the capabilities its hardening keeps handed to it
+(`AmbientCapabilities=`) in the same drop-in, or root for one of the closed
+list's cases of a package's daemon (`DaemonUser::Root`, below), said in the
+drop-in; `timer` by
 [storage](storage.md), for each pool's scrub and its error counters' check --
 a `.timer` beside a service of atomos's own, which it writes with it, on its
 calendar, spread at random by `RandomizedDelaySec=`, `Persistent=yes`, enabled
@@ -669,11 +682,16 @@ What is **deliberately absent** ([§12](../../CONTRIBUTING.md#two-directives-dec
   (decision 0258 as amended 2026-12-23). The claim `hardening:manager_out_of_reach` asks it from inside
   each such unit running on the machine when it is asked. Four cases
   are a package's daemon's (`Root::packaged`), which its package's unit runs
-  as root and `harden`'s drop-in says why: NetworkManager, until atomos's own
+  as root and its drop-in says why: NetworkManager, until atomos's own
   network manager takes its place (M21.27), smartd and zed, until an account
   of their own is measured to do what they do, and sshd-keygen, whose host
-  key is root's as sshd is. `install` refuses them for a unit of atomos's,
-  `harden` every other case; and a package's daemon of root's opens a local
+  key is root's as sshd is -- which runs to its end in a user, a PID and a
+  network namespace of its own and a `/run` of its own showing the
+  keyring's one socket it hands the key to. zed alone keeps the machine's
+  user namespace, where ZFS answers (`Root::machine_users`), and the
+  machine's `/run`, where syslog's socket is journald's (`Root::machine_run`;
+  decision 0327's table). `install` refuses them for a unit of atomos's,
+  `packaged` and `harden` every other case; and a package's daemon of root's opens a local
   socket, netlink or the network only where its case says why
   (`Root::local_sockets`, `Root::hears_the_kernel`,
   `Root::reaches_the_network`) -- the network NetworkManager alone. And **root
@@ -961,7 +979,7 @@ layer, which puts back what this module placed -- and here it is held by a
 nothing outside it can make one. Every unit and drop-in this module
 renders -- services and their sockets, mounts, timers, deadlines,
 targets, a person's units, the drop-ins of `condition`, `change`,
-`harden`, `bound`, `boot_check` and the rest
+`packaged`, `harden`, `bound`, `boot_check` and the rest
 -- reaches the image through its one private function `write_unit`, and
 every link it makes there -- a unit enabled by the preset, a check named,
 a generator placed (`generator`), a unit enabled for every person
