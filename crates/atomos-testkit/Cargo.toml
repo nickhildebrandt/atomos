@@ -316,6 +316,9 @@ atomos-pppoe = { workspace = true }
 # The provider's simulated access concentrator a guest's line dials, on the
 # host, its card on QEMU's datagram network (Q-157).
 atomos-provider-simulator = { workspace = true }
+# The firmware's names of its variables, which the guest beside another
+# system reads its boot entries back by.
+atomos-uefi-variables = { workspace = true }
 
 [features]
 # The parts the acceptance tests boot come from Debian's archive the first

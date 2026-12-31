@@ -165,7 +165,7 @@ fn a_machine_is_held_to_what_its_image_needs_before_anything_is_written() {
                 root: &root,
                 processor: processor(),
                 command_line: Some(&atomos_hardware::vulnerability::command_line_under(&root)),
-                efivars: Path::new("/nowhere"),
+                efivars: atomos_uefi_variables::Variables::at("/nowhere"),
                 mounts: Path::new("/nowhere"),
             },
             &output,
@@ -188,7 +188,7 @@ fn a_machine_is_held_to_what_its_image_needs_before_anything_is_written() {
                 root: &root,
                 processor: processor(),
                 command_line: Some(&atomos_hardware::vulnerability::command_line_under(&root)),
-                efivars: Path::new("/nowhere"),
+                efivars: atomos_uefi_variables::Variables::at("/nowhere"),
                 mounts: Path::new("/nowhere"),
             },
             &output,
@@ -268,7 +268,7 @@ fn a_finding_acknowledged_is_said_and_a_flaw_list_that_does_not_read_is_warned_o
                 root: &root,
                 processor: processor(),
                 command_line: Some(&atomos_hardware::vulnerability::command_line_under(&root)),
-                efivars: Path::new("/nowhere"),
+                efivars: atomos_uefi_variables::Variables::at("/nowhere"),
                 mounts: Path::new("/nowhere"),
             },
             &output,
@@ -359,7 +359,7 @@ fn nvidia_s_cards_alone_are_refused_a_screen_before_anything_is_written() {
                 root: &root,
                 processor: processor(),
                 command_line: Some(&atomos_hardware::vulnerability::command_line_under(&root)),
-                efivars: Path::new("/nowhere"),
+                efivars: atomos_uefi_variables::Variables::at("/nowhere"),
                 mounts: Path::new("/nowhere"),
             },
             &output,
@@ -452,7 +452,7 @@ fn a_machine_below_the_floor_its_image_carries_is_refused_before_anything_is_wri
                 root: &root,
                 processor: processor(),
                 command_line: Some(&atomos_hardware::vulnerability::command_line_under(&root)),
-                efivars: Path::new("/nowhere"),
+                efivars: atomos_uefi_variables::Variables::at("/nowhere"),
                 mounts: Path::new("/nowhere"),
             },
             &output,
@@ -613,7 +613,9 @@ impl Desk {
             command_line: Some(&atomos_hardware::vulnerability::command_line_under(
                 &self.root,
             )),
-            efivars: &self.root.join("sys/firmware/efi/efivars"),
+            efivars: atomos_uefi_variables::Variables::at(
+                self.root.join("sys/firmware/efi/efivars"),
+            ),
             mounts: &self.mounts,
         };
         let admitted = admitted(
@@ -900,7 +902,7 @@ fn refused_before_a_disk(directory: &Path, declared: &Declared, text: &str) -> S
                 command_line: Some(&atomos_hardware::vulnerability::command_line_under(
                     directory,
                 )),
-                efivars: Path::new("/nowhere"),
+                efivars: atomos_uefi_variables::Variables::at("/nowhere"),
                 mounts: Path::new("/nowhere"),
             },
             Disks {

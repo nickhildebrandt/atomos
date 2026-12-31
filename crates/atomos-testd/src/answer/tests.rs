@@ -2281,7 +2281,7 @@ fn a_machine_started_from(esp: Option<&str>) -> tempfile::TempDir {
             .chain([0])
             .flat_map(u16::to_le_bytes),
     );
-    put(atomos_hardware::esp::LOADER_DEVICE_PART_UUID, &variable);
+    put(&atomos_hardware::esp::loader_device_part_uuid(), &variable);
     for (name, numbers) in [("sda1", here.as_str()), ("sda5", "8:5")] {
         let kept = format!("pci0000:00/usb4/host0/block/sda/{name}");
         put(&format!("sys/devices/{kept}/partition"), b"1\n");

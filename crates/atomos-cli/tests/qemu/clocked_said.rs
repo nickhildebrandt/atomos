@@ -109,7 +109,7 @@ pub(super) fn the_entry_started(port: u16, root: &Path) -> String {
         root,
         &format!(
             "cat /sys/firmware/efi/efivars/{} | tail -c +5 | tr -d '\\000'",
-            atomos_init::slot::LOADER_ENTRY_SELECTED
+            atomos_uefi_variables::Variable::LOADER_ENTRY_SELECTED
         ),
     )
     .trim()

@@ -4,20 +4,14 @@
 //! section 3.3): `BootOrder`, the numbers of the entries the boot manager
 //! tries, first to last, each a little-endian `u16`; and `Boot####`, the
 //! variable an entry is kept in ([`crate::load_option`]), its number in
-//! four hexadecimal digits of upper case. Both are `EFI_GLOBAL_VARIABLE`'s,
-//! [`VENDOR`].
+//! four hexadecimal digits of upper case. Both are `EFI_GLOBAL_VARIABLE`'s;
+//! their names and vendor are `atomos-uefi-variables`', the one place of
+//! the firmware's variables (D-20261226-2153).
 //!
 //! What `atomos install --beside` and `atomos test` put first in it is
 //! atomos's entry where the fallback path is another system's (decision
 //! 0061): taken again where an entry already names atomos's loader, else
 //! the first number no entry has.
-
-/// The variable the boot order is kept in.
-pub const VARIABLE: &str = "BootOrder";
-
-/// `EFI_GLOBAL_VARIABLE`, the vendor of the boot order and every boot
-/// entry, as efivarfs writes it after a variable's name.
-pub const VENDOR: &str = "8be4df61-93ca-11d2-aa0d-00e098032b8c";
 
 /// Why bytes are no boot order.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -70,28 +64,6 @@ pub fn with_first(order: &[u16], numbers: &[u16]) -> Vec<u16> {
     first
 }
 
-/// The variable of the boot entry numbered `number`: `Boot0003`.
-#[must_use]
-pub fn entry(number: u16) -> String {
-    format!("Boot{number:04X}")
-}
-
-/// The number of the boot entry whose variable is `name`: nothing for a
-/// name that is not `Boot` and four hexadecimal digits of upper case --
-/// `BootOrder`, `BootCurrent`, `Boot000a` are none.
-#[must_use]
-pub fn number(name: &str) -> Option<u16> {
-    let digits = name.strip_prefix("Boot")?;
-    if digits.len() != 4
-        || !digits
-            .bytes()
-            .all(|digit| digit.is_ascii_digit() || (b'A'..=b'F').contains(&digit))
-    {
-        return None;
-    }
-    u16::from_str_radix(digits, 16).ok()
-}
-
 /// The lowest number of an entry that `taken` does not name: nothing where
 /// every one from `Boot0000` to `BootFFFF` is taken.
 #[must_use]
@@ -102,7 +74,7 @@ pub fn free(taken: &[u16]) -> Option<u16> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Error, bytes, entry, free, number, read, with_first};
+    use super::{Error, bytes, free, read, with_first};
 
     #[test]
     fn a_boot_order_reads_as_its_numbers_and_writes_back_as_it_was() {
@@ -126,24 +98,6 @@ mod tests {
         assert_eq!(with_first(&[], &[0]), [0]);
         assert_eq!(with_first(&[0, 1, 2], &[2, 1]), [2, 1, 0]);
         assert_eq!(with_first(&[3], &[]), [3]);
-    }
-
-    #[test]
-    fn an_entry_s_variable_is_its_number_in_four_digits_of_upper_case() {
-        assert_eq!(entry(3), "Boot0003");
-        assert_eq!(entry(0xbeef), "BootBEEF");
-        assert_eq!(number("Boot0003"), Some(3));
-        assert_eq!(number("BootBEEF"), Some(0xbeef));
-        for none in [
-            "BootOrder",
-            "BootCurrent",
-            "Boot000a",
-            "Boot03",
-            "Boot00003",
-            "Driver0001",
-        ] {
-            assert_eq!(number(none), None, "{none}");
-        }
     }
 
     #[test]

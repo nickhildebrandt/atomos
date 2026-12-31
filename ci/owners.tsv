@@ -187,6 +187,16 @@ method	libc::link	-	where-depended	a name is given a file by atomos_syscall_proc
 method	libc::linkat	crates/atomos-syscall-process/src/raw/file.rs	where-depended	a name is given a file by atomos_syscall_process::replacement, the one way: synced before it is named, by linkat or RENAME_NOREPLACE where nothing may be replaced (§5d rule 52); a hard link laid as data is a lift with its reason; its one call is atomos-syscall-process's (ci/technologies.tsv: state files replaced atomically)
 method	atomos_syscall_process::file::linkat	crates/atomos-syscall-process/src/file.rs,crates/atomos-syscall-process/src/replacement/mod.rs,crates/atomos-syscall/src/fs/mod.rs	where-depended	a name is given a file by atomos_syscall_process::replacement, the one way: synced before it is named, by linkat or RENAME_NOREPLACE where nothing may be replaced (§5d rule 52); a hard link laid as data is a lift with its reason (ci/technologies.tsv: state files replaced atomically)
 method	atomos_syscall::fs::linkat	crates/atomos-archive-manager-model/src/destination.rs,crates/atomos-syscall/src/fs/mod.rs	where-depended	a name is given a file by atomos_syscall_process::replacement, the one way: synced before it is named, by linkat or RENAME_NOREPLACE where nothing may be replaced (§5d rule 52); a hard link laid as data is a lift with its reason
+# The firmware's variables are read and written at one place,
+# atomos-uefi-variables (roadmap M8.67, D-20261226-2153): its efivarfs
+# store reads an inode's flags and lifts and lays again the immutable
+# flag the kernel lays on a variable it does not know. The backup's
+# moment marker makes its directory immutable (decision 0058); nothing
+# else reads or sets an inode's flags. atomos-syscall's own test of
+# both, inside the crate that defines them, is no call Clippy resolves
+# the path of, and needs no grant.
+method	atomos_syscall::fs::ioctl_getflags	crates/atomos-backup/src/marker.rs,crates/atomos-uefi-variables/src/efivarfs.rs	where-depended	an inode's flags are read and set at two places alone: the immutable flag efivarfs lays on a variable, by the firmware's variables' one place (roadmap M8.67), and that of the backup's moment marker's directory (decision 0058, roadmap M10.59)
+method	atomos_syscall::fs::ioctl_setflags	crates/atomos-backup/src/marker.rs,crates/atomos-uefi-variables/src/efivarfs.rs	where-depended	an inode's flags are read and set at two places alone: the immutable flag efivarfs lays on a variable, by the firmware's variables' one place (roadmap M8.67), and that of the backup's moment marker's directory (decision 0058, roadmap M10.59)
 # A program's state is appended in one form alone, the append form of rule
 # 52: records framed by their length and their CRC-32C, each appended and
 # its data synced before the step it records counts, a torn tail cut where
