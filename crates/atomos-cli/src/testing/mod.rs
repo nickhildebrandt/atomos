@@ -39,6 +39,7 @@ mod report;
 mod requests;
 mod running;
 mod stand_in;
+mod standing;
 mod steps;
 mod summary;
 mod switch;
@@ -426,6 +427,10 @@ struct Carried {
     /// The other members of its cluster, by name (decision 0148): one booted
     /// beside it is taken away a while.
     cluster: Vec<String>,
+    /// The other ends of its links between sites, by name (Q-274): the
+    /// prober stands on each network one booted beside it runs, as a client
+    /// there (realuse-r12-1).
+    linked: Vec<String>,
     /// The memory it boots and runs in: by its UKI ([`plan::memory`]), or
     /// the floor its machine is held to, or what its build recorded it needs
     /// at the least, where that is more.
@@ -1775,6 +1780,7 @@ fn carried(path: &Path) -> Result<Carried, Error> {
         feeds: stood_in.feeds,
         hub: stood_in.hub,
         cluster: stood_in.members,
+        linked: stood_in.linked,
         wires,
     })
 }

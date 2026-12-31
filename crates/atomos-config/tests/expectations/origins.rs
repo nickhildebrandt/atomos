@@ -600,7 +600,7 @@ const EVERY_AREA: &[(&str, &str, &str)] = &[
     (
         "telemetry",
         "reference.atomos.yaml telemetry:reads/to",
-        "atomos.project.yaml: telemetry.to:539:7",
+        "atomos.project.yaml: telemetry.to:544:7",
     ),
     (
         "tests",
