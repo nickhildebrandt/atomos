@@ -172,6 +172,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-aosh-help"
+version = "0.1.0"
+dependencies = [
+ "atomos-aosh-tempfile",
+ "atomos-terminal-text",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-aosh-pcre2"
 version = "0.1.0"
 dependencies = [

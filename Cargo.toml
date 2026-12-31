@@ -344,6 +344,7 @@ members = [
     "crates/atomos-aosh-common",
     "crates/atomos-aosh-fallback",
     "crates/atomos-aosh-feature-flags",
+    "crates/atomos-aosh-help",
     "crates/atomos-aosh-pcre2",
     "crates/atomos-aosh-printf",
     "crates/atomos-aosh-sys",

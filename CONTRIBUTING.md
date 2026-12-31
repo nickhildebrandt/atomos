@@ -2591,6 +2591,7 @@ can test.
 | `atomos-aosh-common` | What the atomos Shell's crates share: the language's escaping and unescaping of strings and its process-wide flags (adopted from fish) |
 | `atomos-aosh-fallback` | The atomos Shell's own answers where the C library's are wrong for it: a character's width with the emoji and ambiguous widths a person sets, and comparison without case (adopted from fish) |
 | `atomos-aosh-feature-flags` | The atomos Shell's feature flags: the language's changes a person turns on or off, `$fish_features`, read once (adopted from fish) |
+| `atomos-aosh-help` | The atomos Shell's help converter: its reStructuredText pages written as the plain text the Shell compiles in and prints for --help |
 | `atomos-aosh-pcre2` | The atomos Shell's regular expressions: PCRE2 over UTF-32 text, the syntax `string match -r` and `string replace -r` document, PCRE2 linked dynamically (adopted from fish's rust-pcre2) |
 | `atomos-aosh-printf` | The atomos Shell's formatting of values by a printf format, its builtin's and its own messages' (adopted from fish, after musl) |
 | `atomos-aosh-sys` | The atomos Shell's calls of the system and of PCRE2 that no safe call of std or nix makes, the one place of the Shell where unsafe is written, each use justified and tested (D-20261223-0659) |
