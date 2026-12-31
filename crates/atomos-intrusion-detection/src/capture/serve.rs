@@ -17,6 +17,28 @@
 //! at once, as `rogue-ipv6-router` or `rogue-dhcp-server` of its network,
 //! and a finding whose servers' lifetimes have all run out is said cleared
 //! at the second it is found so.
+//!
+//! What the engine says goes to its journal: a datagram socket connected to
+//! journald that its unit hands it beside the connection -- systemd
+//! connects one to `/run/systemd/journal/socket` for `OpenFile=` before the
+//! engine runs, so that the engine itself makes no socket and connects
+//! none --, placed at its slot ([`super::slot::JOURNAL`]) before the call
+//! is read and written by `write(2)` alone, one entry of journald's native
+//! protocol a datagram (`atomos_journal::System::on`). So a finding keeps
+//! the fields that name its sender, which the standard error, journald's
+//! stream, would drop; the standard error is left for what that socket
+//! cannot say and for a panic. Each entry is held below the socket's room,
+//! cut by its own word where longer, and a full socket never holds up the
+//! capture: what it dropped is counted and said once it takes entries
+//! again, each second at the latest.
+//!
+//! journald restarting keeps the socket: its socket unit holds it, the
+//! same socket at the same path, and the new journald reads on what waited
+//! in it. Where the socket itself goes -- journald's socket unit stopped or
+//! started anew, a new socket at the path --, the engine's connected socket
+//! is refused for good, and a finding said after would lose its fields: the
+//! engine says so on its standard error and ends with 1, to be started anew
+//! by whoever started it, connected to the socket that stands then.
 
 use std::ops::ControlFlow;
 use std::os::fd::{AsFd as _, AsRawFd as _, OwnedFd};
@@ -26,16 +48,16 @@ use std::time::{Duration, Instant};
 use atomos_budget::{Budget, Limits as BudgetLimits};
 use atomos_confinement::layers::{self, Confinement};
 use atomos_dhcp::message::HardwareAddress;
-use atomos_journal::Priority;
 use atomos_journal::entry::{Entry, FieldName};
 use atomos_journal::message::intrusion_detection::{
     INTRUSION_DETECTION_CONNECTION_FAILED, INTRUSION_DETECTION_COUNTS_UNTAKEN,
     INTRUSION_DETECTION_MISPLACED, INTRUSION_DETECTION_SOCKET_UNREAD,
-    INTRUSION_DETECTION_UNCONFINABLE, INTRUSION_DETECTION_UNREAD, INTRUSION_DETECTION_UNSERVED,
-    INTRUSION_DETECTION_WATCHING, ROGUE_DHCP_SERVER, ROGUE_DHCP_SERVER_CLEARED, ROGUE_IPV6_ROUTER,
-    ROGUE_IPV6_ROUTER_CLEARED,
+    INTRUSION_DETECTION_UNCONFINABLE, INTRUSION_DETECTION_UNHEARD, INTRUSION_DETECTION_UNREAD,
+    INTRUSION_DETECTION_UNSERVED, INTRUSION_DETECTION_WATCHING, ROGUE_DHCP_SERVER,
+    ROGUE_DHCP_SERVER_CLEARED, ROGUE_IPV6_ROUTER, ROGUE_IPV6_ROUTER_CLEARED,
 };
 use atomos_journal::message::{PEER_ADDRESS, PEER_HARDWARE_ADDRESS};
+use atomos_journal::{Journal, Priority, Stream, System};
 use atomos_syscall::event::{PollFd, PollFlags, poll};
 use atomos_syscall::net::packet::set_packet_auxdata;
 use atomos_syscall::time::Timespec;
@@ -47,7 +69,7 @@ use atomos_varlink::service::Failure;
 use super::confinement::{allow_list, limits};
 use super::interface::{self, Counts, LONGEST_CALL};
 use super::reader::{Handed, Reader};
-use super::slot::{CONNECTION, place};
+use super::slot::{CONNECTION, place, place_journal};
 use crate::Moment;
 use crate::decode::link::{Evidence, Role};
 use crate::engine::{Engine, Limits};
@@ -62,6 +84,9 @@ pub const SOCKET: FieldName = FieldName::new("ATOMOS_SOCKET");
 
 /// The field naming the client whose request chose a server.
 pub const CLIENT_HARDWARE_ADDRESS: FieldName = FieldName::new("ATOMOS_CLIENT_HARDWARE_ADDRESS");
+
+/// The name the engine's entries carry (`SYSLOG_IDENTIFIER`).
+pub const IDENTIFIER: &str = "atomos-intrusion-detection";
 
 /// How long the engine waits for the reconciler's call after its start:
 /// the reconciler sends it as soon as its connection is accepted.
@@ -137,10 +162,36 @@ fn called(connection: &mut Connection) -> Result<(Networks, Vec<OwnedFd>), Unser
 /// The engine on `connection`, the descriptor systemd handed it, its flow
 /// table and defragmenter held to `memory` bytes -- given by its caller
 /// until the hardware record's part for the engine is derived (Q-505,
-/// roadmap M5.261) --: its call served for as
-/// long as the connection lasts. 0 where the reconciler ended it, 1 where
-/// the engine could not serve or was cut off.
-pub fn serve(connection: OwnedFd, memory: u64, journal: &mut dyn atomos_journal::Journal) -> u8 {
+/// roadmap M5.261) --, saying what it says on `journal`, the datagram
+/// socket connected to journald its unit handed it beside the connection:
+/// its call served for as long as the connection lasts. 0 where the
+/// reconciler ended it, 1 where the engine could not serve or was cut off,
+/// or journald's socket is gone.
+pub fn serve(connection: OwnedFd, memory: u64, journal: OwnedFd) -> u8 {
+    let mut journal = match place_journal(journal)
+        .map_err(std::io::Error::from)
+        .and_then(|placed| System::on(placed, IDENTIFIER))
+    {
+        Ok(journal) => journal,
+        Err(error) => {
+            let stream: &mut dyn Journal = &mut Stream;
+            stream.say(
+                Priority::Error,
+                &INTRUSION_DETECTION_UNHEARD,
+                format_args!(
+                    "the journal's socket it was handed cannot be taken: {}",
+                    atomos_error::said(&error)
+                ),
+            );
+            return 1;
+        }
+    };
+    served(connection, memory, &mut journal)
+}
+
+/// [`serve`], its journal taken.
+fn served(connection: OwnedFd, memory: u64, system: &mut System) -> u8 {
+    let journal: &mut dyn Journal = &mut *system;
     if connection.as_raw_fd() != CONNECTION {
         journal.say(
             Priority::Error,
@@ -236,7 +287,12 @@ pub fn serve(connection: OwnedFd, memory: u64, journal: &mut dyn atomos_journal:
         said: Vec::new(),
     };
     serving.answer(&mut connection);
-    serving.run(&mut connection, journal)
+    serving.run(&mut connection, system)
+}
+
+/// `system` as the journal the engine's parts say through.
+fn journal(system: &mut System) -> &mut dyn Journal {
+    system
 }
 
 /// A wait of the loop's, `waited`, as the loop takes it: a signal that
@@ -290,12 +346,10 @@ impl Serving {
         }
     }
 
-    /// The loop, until the connection ends.
-    fn run(
-        &mut self,
-        connection: &mut Connection,
-        journal: &mut dyn atomos_journal::Journal,
-    ) -> u8 {
+    /// The loop, until the connection ends, or journald's socket does
+    /// (`System::severed`): each second the count of what a full journal
+    /// socket dropped is said, where it takes it.
+    fn run(&mut self, connection: &mut Connection, system: &mut System) -> u8 {
         let mut next_tick = Instant::now() + TICK;
         loop {
             let waited = {
@@ -313,32 +367,42 @@ impl Serving {
                 poll(&mut ready, Some(&Timespec::from(left)))
             };
             if let Err(error) = waited_out(waited.map(drop)) {
-                journal.say(
+                journal(system).say(
                     Priority::Error,
                     &INTRUSION_DETECTION_CONNECTION_FAILED,
                     format_args!("waiting failed: {}", atomos_error::said(&error)),
                 );
                 return 1;
             }
-            if let ControlFlow::Break(code) = self.turn(connection, journal) {
+            if let ControlFlow::Break(code) = self.turn(connection, journal(system)) {
                 return code;
             }
             if Instant::now() >= next_tick {
                 next_tick = Instant::now() + TICK;
                 self.engine.expire(self.now());
                 if let Err(error) = self.reader.take_statistics() {
-                    journal.say(
+                    journal(system).say(
                         Priority::Error,
                         &INTRUSION_DETECTION_COUNTS_UNTAKEN,
                         format_args!("the kernel's counts: {}", atomos_error::said(&error)),
                     );
                 }
                 self.answer(connection);
+                system.say_dropped();
+            }
+            if let Some(error) = system.severed() {
+                let reason = format!(
+                    "journald's socket refused the engine's entries for good ({}): it ends, to be \
+                     started anew on the socket that stands now",
+                    atomos_error::said(error)
+                );
+                journal(system).say(Priority::Error, &INTRUSION_DETECTION_UNHEARD, reason);
+                return 1;
             }
             match connection.flush() {
                 Ok(_) if connection.queued() <= UNSENT => {}
                 Ok(_) => {
-                    journal.say(
+                    journal(system).say(
                         Priority::Error,
                         &INTRUSION_DETECTION_UNREAD,
                         "the reconciler reads no more of what the engine answers",
@@ -349,7 +413,7 @@ impl Serving {
                     return 0;
                 }
                 Err(error) => {
-                    journal.say(
+                    journal(system).say(
                         Priority::Error,
                         &INTRUSION_DETECTION_CONNECTION_FAILED,
                         atomos_error::said(&error),

@@ -19,5 +19,5 @@ recvmsg  # the connection read, with what came beside a message
 rt_sigreturn  # the return from the standard library's handler of a stack overflow
 # sendmsg: a reply sent on the connection alone (restricted to its number)
 sendmsg
-# write: a line said to the journal on the standard error alone (restricted to its number)
+# write: an entry on the journal's socket, and on the standard error what it cannot say and a panic (restricted to those two)
 write
