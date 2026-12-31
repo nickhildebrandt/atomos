@@ -50,6 +50,9 @@ atomos-error = { workspace = true }
 # The engine: folders listed, searched, and files copied, moved, renamed
 # and trashed, without a screen.
 atomos-files-model = { workspace = true }
+# A thumbnail as the thumbnailer answers it, made into the texture an item
+# shows (decision 0139).
+atomos-files-thumbnailer-interface = { workspace = true }
 # The desktop's one message type, and its one way of filling a translated
 # message's placeholders, upstream's printf style (`%s`, `%d`), so that
 # every translation taken over from GNOME Files fills as it was written.

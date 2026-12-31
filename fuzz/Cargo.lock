@@ -1124,6 +1124,7 @@ dependencies = [
  "atomos-backup-moment",
  "atomos-confinement",
  "atomos-desktop-entry",
+ "atomos-files-thumbnailer-interface",
  "atomos-gettext",
  "atomos-matching",
  "atomos-mounts",
@@ -1140,11 +1141,18 @@ name = "atomos-files-thumbnailer"
 version = "0.1.0"
 dependencies = [
  "atomos-confinement",
- "atomos-files-model",
+ "atomos-files-thumbnailer-interface",
  "atomos-metadata",
  "atomos-version",
  "png",
  "zune-jpeg",
+]
+
+[[package]]
+name = "atomos-files-thumbnailer-interface"
+version = "0.1.0"
+dependencies = [
+ "thiserror",
 ]
 
 [[package]]
@@ -1309,6 +1317,7 @@ dependencies = [
  "atomos-feeds",
  "atomos-files-model",
  "atomos-files-thumbnailer",
+ "atomos-files-thumbnailer-interface",
  "atomos-firewall",
  "atomos-firewall-interface",
  "atomos-font",

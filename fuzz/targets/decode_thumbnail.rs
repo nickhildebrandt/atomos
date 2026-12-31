@@ -15,7 +15,7 @@
 //! Checksums: none: the png crate checks no chunk CRC in a fuzzing build,
 //! and JPEG carries none.
 
-use atomos_files_model::thumbnail::Refusal;
+use atomos_files_thumbnailer_interface::Refusal;
 
 /// The sizes Files asks for.
 const SIZES: [u32; 4] = [128, 256, 512, 1024];

@@ -1,0 +1,29 @@
+[package]
+name = "atomos-files-thumbnailer-interface"
+version.workspace = true
+edition.workspace = true
+license = "GPL-3.0-or-later"
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "What Files's model and its confined thumbnailer speak (decision 0139): the request and the answer, a thumbnail or a refusal, written and read within their bounds"
+
+[package.metadata.atomos]
+domain = "desktop/apps/files"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[dependencies]
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# The configuration every property test runs by, its failing cases kept
+# beside the test (§5d rule 51).
+atomos-testkit = { workspace = true }
+# An answer read back as itself, whatever its pixels (§7: every parser
+# boundary); the afl target is fuzz/targets/read_thumbnail.rs.
+proptest = { workspace = true }
+
+[lints]
+workspace = true

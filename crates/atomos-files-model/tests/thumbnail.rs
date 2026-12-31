@@ -1,51 +1,28 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The thumbnailer's protocol and Files's policy, without a helper: which
-//! files get a thumbnail and at what size, requests and answers written and
-//! read -- every malformation said, every answer read back as it was
-//! written, no input a panic -- and what the client refuses before it
-//! starts anything. The helper itself, and the client with it, are tested
-//! by `atomos-files-thumbnailer`'s tests.
+//! Files's policy and its client of the thumbnailer: which files get a
+//! thumbnail and at what size, what the client refuses before it starts
+//! anything, and -- with programs of the test's in the helper's place --
+//! its deadline, its stop and its reading of a helper that ends early or
+//! answers what does not read. The protocol is tested by
+//! `atomos-files-thumbnailer-interface`'s tests, the helper itself by
+//! `atomos-files-thumbnailer`'s.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use atomos_confinement::launch;
 use atomos_files_model::thumbnail::{
-    self, Answer, CONTENT_TYPES, Error, HEADER_LENGTH, LIMIT, MADE_HEADER_LENGTH, MAGIC,
-    MAXIMUM_ANSWER_LENGTH, MAXIMUM_IMAGE_BYTES, MAXIMUM_SIZE, MINIMUM_ICON_SIZE, Malformed,
-    REQUEST_LENGTH, Refusal, Request, Stop, Thumbnail, answer_length, decodes, make, read,
-    shown_at, size_for_scale, thumbnailed,
+    CONTENT_TYPES, Error, LIMIT, MINIMUM_ICON_SIZE, Stop, decodes, make, shown_at, size_for_scale,
+    thumbnailed,
+};
+use atomos_files_thumbnailer_interface::{
+    MAXIMUM_IMAGE_BYTES, MAXIMUM_SIZE, Malformed, Refusal, Thumbnail,
 };
 use atomos_syscall::process::ChildStatus;
 use atomos_syscall_process::process::Signal;
-use proptest::prelude::{any, prop, prop_assert, prop_assert_eq, proptest};
-use proptest::strategy::Strategy as _;
-
-/// A thumbnail's header: the magic, a thumbnail's status, and the three
-/// words.
-fn header(width: u32, height: u32, stride: u32) -> Vec<u8> {
-    let mut bytes = MAGIC.to_vec();
-    bytes.push(0);
-    for word in [width, height, stride] {
-        bytes.extend_from_slice(&word.to_le_bytes());
-    }
-    bytes
-}
-
-/// A thumbnail of `width` by `height`, its rows `stride` long, of bytes
-/// counting up.
-fn thumbnail_of(width: u32, height: u32, stride: u32) -> Thumbnail {
-    let length = usize::try_from(stride * height).expect("a length");
-    Thumbnail {
-        width,
-        height,
-        stride,
-        pixels: (0..length)
-            .map(|at| u8::try_from(at % 251).expect("a byte"))
-            .collect(),
-    }
-}
+use atomos_testkit::timeout::Timeout;
+use tempfile::TempDir;
 
 #[test]
 fn png_and_jpeg_files_up_to_the_limit_are_thumbnailed_and_no_others() {
@@ -77,238 +54,6 @@ fn thumbnails_are_made_at_the_size_of_the_largest_scale_and_shown_from_32_pixels
     assert!(!shown_at(31));
     assert!(shown_at(32));
     assert!(shown_at(256));
-}
-
-#[test]
-fn a_request_is_written_and_read_back_and_one_out_of_bounds_is_refused() {
-    for size in [1, 256, MAXIMUM_SIZE] {
-        let request = Request::new(size).expect("a size");
-        assert_eq!(request.size(), size);
-        let bytes = request.bytes();
-        assert_eq!(bytes.len(), REQUEST_LENGTH);
-        assert_eq!(&bytes[..4], b"ATMT");
-        assert_eq!(Request::read(&bytes), Ok(request));
-    }
-    assert_eq!(Request::new(0), Err(Malformed::Size { size: 0 }));
-    assert_eq!(
-        Request::new(MAXIMUM_SIZE + 1),
-        Err(Malformed::Size { size: 1025 })
-    );
-    assert_eq!(
-        Request::read(b"ATMT\x00\x00\x00\x00"),
-        Err(Malformed::Size { size: 0 })
-    );
-    assert_eq!(
-        Request::read(b"ATMT\xff\xff\xff\xff"),
-        Err(Malformed::Size { size: u32::MAX })
-    );
-    assert_eq!(
-        Request::read(b"ATMX\x01\x00\x00\x00"),
-        Err(Malformed::Magic)
-    );
-    for input in [&b"ATMT\x01\x00\x00"[..], b"ATMT\x01\x00\x00\x00\x00", b""] {
-        assert_eq!(
-            Request::read(input),
-            Err(Malformed::Length {
-                expected: 8,
-                length: input.len()
-            })
-        );
-    }
-}
-
-#[test]
-fn every_refusal_is_written_as_its_code_and_read_back() {
-    for (code, refusal) in (1..).zip(Refusal::ALL) {
-        assert_eq!(refusal.code(), code);
-        assert_eq!(Refusal::of_code(code), Some(refusal));
-        let bytes = Answer::Refused(refusal).bytes();
-        assert_eq!(bytes, [b'A', b'T', b'M', b'T', code]);
-        assert_eq!(answer_length(&bytes), Ok(Some(HEADER_LENGTH)));
-        assert_eq!(read(&bytes), Ok(Answer::Refused(refusal)));
-    }
-    assert_eq!(Refusal::of_code(0), None);
-    assert_eq!(Refusal::of_code(7), None);
-    let said: Vec<String> = Refusal::ALL.iter().map(ToString::to_string).collect();
-    assert_eq!(
-        said,
-        [
-            "the request was not one",
-            "the image could not be read",
-            "the image is longer than the thumbnailer reads",
-            "the image is no PNG and no JPEG",
-            "the image declares more pixels than the thumbnailer decodes",
-            "the decoder refused the image",
-        ]
-    );
-}
-
-#[test]
-fn a_thumbnail_is_written_and_read_back_at_the_least_and_the_most() {
-    for thumbnail in [
-        thumbnail_of(1, 1, 4),
-        thumbnail_of(2, 3, 9),
-        thumbnail_of(1024, 1024, 4096),
-        thumbnail_of(1, 1024, 4096),
-    ] {
-        let bytes = Answer::Made(thumbnail.clone()).bytes();
-        assert_eq!(answer_length(&bytes), Ok(Some(bytes.len())));
-        assert_eq!(read(&bytes), Ok(Answer::Made(thumbnail)));
-    }
-    assert_eq!(
-        Answer::Made(thumbnail_of(1024, 1024, 4096)).bytes().len(),
-        MAXIMUM_ANSWER_LENGTH
-    );
-    assert_eq!(MADE_HEADER_LENGTH, header(1, 1, 4).len());
-}
-
-#[test]
-fn an_answer_s_length_is_known_from_its_header_and_not_before() {
-    let whole = Answer::Made(thumbnail_of(3, 2, 12)).bytes();
-    for end in 0..MADE_HEADER_LENGTH {
-        assert_eq!(answer_length(&whole[..end]), Ok(None), "{end} bytes");
-    }
-    assert_eq!(
-        answer_length(&whole[..MADE_HEADER_LENGTH]),
-        Ok(Some(MADE_HEADER_LENGTH + 24))
-    );
-    // A prefix that is no magic's is refused at its first byte.
-    assert_eq!(answer_length(b"X"), Err(Malformed::Magic));
-    assert_eq!(answer_length(b"ATX"), Err(Malformed::Magic));
-    assert_eq!(answer_length(b"ATMT"), Ok(None));
-}
-
-#[test]
-fn every_malformed_answer_is_refused_with_why() {
-    let cases: Vec<(Vec<u8>, Malformed)> = vec![
-        (b"ATMX\x00".to_vec(), Malformed::Magic),
-        (b"ATMT\x07".to_vec(), Malformed::Status { status: 7 }),
-        (b"ATMT\xff".to_vec(), Malformed::Status { status: 255 }),
-        (
-            header(0, 1, 4),
-            Malformed::Dimensions {
-                width: 0,
-                height: 1,
-            },
-        ),
-        (
-            header(1, 1025, 4),
-            Malformed::Dimensions {
-                width: 1,
-                height: 1025,
-            },
-        ),
-        (
-            header(u32::MAX, u32::MAX, u32::MAX),
-            Malformed::Dimensions {
-                width: u32::MAX,
-                height: u32::MAX,
-            },
-        ),
-        (
-            header(2, 1, 7),
-            Malformed::Stride {
-                stride: 7,
-                width: 2,
-            },
-        ),
-        (
-            header(2, 1, 4097),
-            Malformed::Stride {
-                stride: 4097,
-                width: 2,
-            },
-        ),
-        (
-            header(1, 1, 4),
-            Malformed::Length {
-                expected: 21,
-                length: 17,
-            },
-        ),
-        (
-            b"ATMT".to_vec(),
-            Malformed::Length {
-                expected: 5,
-                length: 4,
-            },
-        ),
-        (
-            b"ATMT\x00\x01".to_vec(),
-            Malformed::Length {
-                expected: 17,
-                length: 6,
-            },
-        ),
-        (
-            b"ATMT\x01!".to_vec(),
-            Malformed::Length {
-                expected: 5,
-                length: 6,
-            },
-        ),
-    ];
-    for (input, malformed) in cases {
-        assert_eq!(read(&input), Err(malformed), "{input:?}");
-    }
-    let mut long = Answer::Made(thumbnail_of(1, 1, 4)).bytes();
-    long.push(0);
-    assert_eq!(
-        read(&long),
-        Err(Malformed::Length {
-            expected: 21,
-            length: 22
-        })
-    );
-}
-
-#[test]
-fn every_malformation_says_itself() {
-    for (malformed, said) in [
-        (
-            Malformed::Magic,
-            "it does not begin with the thumbnailer's magic",
-        ),
-        (
-            Malformed::Status { status: 9 },
-            "its status 9 is no thumbnail and no refusal",
-        ),
-        (
-            Malformed::Size { size: 0 },
-            "the size 0 is outside 1 to 1024 pixels",
-        ),
-        (
-            Malformed::Dimensions {
-                width: 0,
-                height: 2,
-            },
-            "a thumbnail of 0 by 2 pixels is outside 1 to 1024 a side",
-        ),
-        (
-            Malformed::Larger {
-                width: 3,
-                height: 2,
-                size: 2,
-            },
-            "a thumbnail of 3 by 2 pixels is larger than the 2 asked for",
-        ),
-        (
-            Malformed::Stride {
-                stride: 3,
-                width: 1,
-            },
-            "a stride of 3 bytes does not fit a row of 1 pixels",
-        ),
-        (
-            Malformed::Length {
-                expected: 5,
-                length: 6,
-            },
-            "it is 6 bytes long, and its header says 5",
-        ),
-    ] {
-        assert_eq!(malformed.to_string(), said);
-    }
 }
 
 #[test]
@@ -383,8 +128,30 @@ fn every_error_of_the_client_says_itself() {
 }
 
 /// A test's directory.
-fn directory() -> tempfile::TempDir {
+fn directory() -> TempDir {
     tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory")
+}
+
+/// An image in `directory` for a program of the test's in the helper's
+/// place, which reads none of it.
+fn image_in(directory: &TempDir) -> PathBuf {
+    let image = directory.path().join("image.png");
+    std::fs::write(&image, b"\x89PNG").expect("written");
+    image
+}
+
+/// What `made` was, for a failure's message: not its pixels.
+fn summary(made: &Result<Thumbnail, Error>) -> String {
+    match made {
+        Ok(thumbnail) => format!(
+            "a thumbnail of {} by {}, stride {}, {} bytes",
+            thumbnail.width,
+            thumbnail.height,
+            thumbnail.stride,
+            thumbnail.pixels.len()
+        ),
+        Err(error) => atomos_error::said(error),
+    }
 }
 
 /// An asker that has gone has no thumbnailer started for it: the helper,
@@ -480,83 +247,251 @@ fn what_cannot_be_thumbnailed_is_refused_before_a_helper_is_started() {
     );
 }
 
-/// A thumbnail of any size the protocol holds.
-fn any_thumbnail() -> impl proptest::strategy::Strategy<Value = Thumbnail> {
-    (1..=64_u32, 1..=64_u32, 0..=16_u32).prop_flat_map(|(width, height, padding)| {
-        let stride = width * 4 + padding;
-        let length = usize::try_from(stride * height).expect("a length");
-        prop::collection::vec(any::<u8>(), length).prop_map(move |pixels| Thumbnail {
-            width,
-            height,
-            stride,
-            pixels,
-        })
-    })
+/// A program of the test's in the helper's place: a shell script of
+/// `body`, written by a process of its own (§5d rule 36).
+fn script(directory: &TempDir, body: &str) -> PathBuf {
+    let path = directory.path().join("helper");
+    atomos_testkit::executable::write(&path, format!("#!/bin/sh\n{body}\n"), 0o755);
+    path
 }
 
-proptest! {
-    #![proptest_config(atomos_testkit::properties::configuration())]
-    #[test]
-    fn every_answer_written_is_read_back_as_it_was(thumbnail in any_thumbnail()) {
-        let answer = Answer::Made(thumbnail);
-        let bytes = answer.bytes();
-        prop_assert_eq!(answer_length(&bytes), Ok(Some(bytes.len())));
-        prop_assert_eq!(read(&bytes), Ok(answer));
-    }
-
-    #[test]
-    fn any_bytes_are_an_answer_written_as_they_are_or_said_malformed(
-        input in prop::collection::vec(any::<u8>(), 0..64),
-        prefixed in any::<bool>(),
-    ) {
-        // Half of them begin as an answer, so that the reading goes past
-        // the magic.
-        let input = if prefixed { [&MAGIC[..], &input].concat() } else { input };
-        match read(&input) {
-            Ok(answer) => prop_assert_eq!(&answer.bytes(), &input),
-            Err(malformed) => prop_assert!(!malformed.to_string().is_empty()),
-        }
-        // A length said is never past the longest answer.
-        if let Ok(Some(length)) = answer_length(&input) {
-            prop_assert!(length <= MAXIMUM_ANSWER_LENGTH);
-        }
-    }
-
-    #[test]
-    fn every_prefix_of_an_answer_says_nothing_or_the_whole_length(
-        thumbnail in any_thumbnail(),
-        cut in any::<prop::sample::Index>(),
-    ) {
-        let bytes = Answer::Made(thumbnail).bytes();
-        let end = cut.index(bytes.len() + 1);
-        let length = answer_length(&bytes[..end]);
-        prop_assert!(
-            length == Ok(None) && end < MADE_HEADER_LENGTH
-                || length == Ok(Some(bytes.len())) && end >= MADE_HEADER_LENGTH,
-            "{:?} at {}", length, end
-        );
-        if end < bytes.len() {
-            let is_short = matches!(read(&bytes[..end]), Err(Malformed::Length { .. }));
-            prop_assert!(is_short);
-        }
-    }
-
-    #[test]
-    fn every_request_in_bounds_is_read_back_and_any_other_refused(size in any::<u32>()) {
-        match Request::new(size) {
-            Ok(request) => prop_assert_eq!(Request::read(&request.bytes()), Ok(request)),
-            Err(malformed) => {
-                prop_assert_eq!(malformed, Malformed::Size { size });
-                prop_assert!(size == 0 || size > MAXIMUM_SIZE);
-            }
-        }
-    }
+/// Whether a child of this process runs `/bin/sleep` for `seconds`.
+fn sleeping(seconds: &str) -> bool {
+    let tasks = std::fs::read_dir("/proc/self/task").expect("the threads");
+    tasks
+        .filter_map(|task| std::fs::read_to_string(task.ok()?.path().join("children")).ok())
+        .flat_map(|children| {
+            children
+                .split_whitespace()
+                .map(str::to_owned)
+                .collect::<Vec<_>>()
+        })
+        .filter_map(|child| std::fs::read(format!("/proc/{child}/cmdline")).ok())
+        .any(|line| line == format!("/bin/sleep\0{seconds}\0").as_bytes())
 }
 
 #[test]
-fn the_protocol_s_bounds_are_the_freedesktop_sizes_and_four_mebibytes_of_pixels() {
-    assert_eq!(MAXIMUM_SIZE, 1024);
-    assert_eq!(MAXIMUM_ANSWER_LENGTH, 17 + 4 * 1024 * 1024);
-    assert_eq!(thumbnail::MAXIMUM_PIXELS, 16384 * 8192);
-    assert_eq!(MAXIMUM_IMAGE_BYTES, 64 << 20);
+fn a_helper_that_has_not_answered_by_the_deadline_is_ended() {
+    let directory = directory();
+    let helper = script(&directory, "exec /bin/sleep 3601");
+    let image = image_in(&directory);
+    let made = make(&helper, &image, 256, Duration::ZERO, &Stop::default());
+    assert!(
+        matches!(
+            made,
+            Err(Error::Deadline {
+                within: Duration::ZERO
+            })
+        ),
+        "{}",
+        summary(&made)
+    );
+    assert!(!sleeping("3601"), "the helper outlived its deadline");
+    assert_eq!(
+        made.expect_err("refused").to_string(),
+        "the thumbnailer had not answered within 0ns, and was ended"
+    );
+}
+
+/// A helper running as its asker goes -- a window closed -- is ended at
+/// once, before its deadline, and its call waits for it: the call ends with
+/// the helper's end by `SIGKILL`, which only its reaping tells, never with
+/// the deadline's.
+#[test]
+fn a_helper_running_as_its_asker_goes_is_ended_and_waited_for() {
+    let directory = directory();
+    let started = directory.path().join("started");
+    atomos_testkit::told::pipe(&started);
+    let helper = script(
+        &directory,
+        &format!(
+            "echo started > '{}'\nexec /bin/sleep 3604",
+            started.display()
+        ),
+    );
+    let image = image_in(&directory);
+    let stop = Stop::default();
+    let asker = stop.clone();
+    // A deadline of its own, an answer's: a stop that ended nothing fails
+    // the test as the deadline's end, never as a wait without one.
+    let call =
+        std::thread::spawn(move || make(&helper, &image, 256, Timeout::Answer.duration(), &asker));
+    assert_eq!(
+        atomos_testkit::told::told("the helper's start", &started, Timeout::Answer),
+        "started\n"
+    );
+    stop.stop();
+    let made = call.join().expect("the call ended");
+    assert!(
+        matches!(
+            made,
+            Err(Error::Ended {
+                status: ChildStatus::Killed(Signal::KILL)
+            })
+        ),
+        "{}",
+        summary(&made)
+    );
+}
+
+#[test]
+fn a_helper_that_ends_before_it_answers_is_said_with_how_it_ended() {
+    let directory = directory();
+    let image = image_in(&directory);
+    let made = make(
+        Path::new("/bin/true"),
+        &image,
+        256,
+        Timeout::Answer.duration(),
+        &Stop::default(),
+    );
+    assert!(
+        matches!(
+            made,
+            Err(Error::Ended {
+                status: ChildStatus::Exited(0)
+            })
+        ),
+        "{}",
+        summary(&made)
+    );
+    // One that ends with half the request unread, which the kernel says as
+    // a reset of the channel.
+    let helper = script(&directory, "/usr/bin/head -c 4 <&1 >/dev/null");
+    let made = make(
+        &helper,
+        &image,
+        256,
+        Timeout::Answer.duration(),
+        &Stop::default(),
+    );
+    assert!(
+        matches!(
+            made,
+            Err(Error::Ended {
+                status: ChildStatus::Exited(0)
+            })
+        ),
+        "{}",
+        summary(&made)
+    );
+    // One that reads the request, closes its channel and lives on is
+    // ended, and said so.
+    let helper = script(
+        &directory,
+        "/usr/bin/head -c 8 <&1 >/dev/null\nexec 1>&-\nexec /bin/sleep 3602",
+    );
+    let made = make(
+        &helper,
+        &image,
+        256,
+        Timeout::Answer.duration(),
+        &Stop::default(),
+    );
+    assert!(
+        matches!(
+            made,
+            Err(Error::Ended {
+                status: ChildStatus::Killed(Signal::KILL)
+            })
+        ),
+        "{}",
+        summary(&made)
+    );
+    assert!(!sleeping("3602"), "the helper outlived its channel");
+}
+
+#[test]
+fn an_answer_that_does_not_read_or_is_larger_than_asked_for_is_refused() {
+    let directory = directory();
+    let image = image_in(&directory);
+    // A thumbnail of two by one, its eight bytes of pixels.
+    let two_by_one = "printf 'ATMT\\000\\002\\000\\000\\000\\001\\000\\000\\000\\010\\000\\000\\000\
+                      \\001\\002\\003\\004\\005\\006\\007\\010'\nexec /bin/sleep 3603";
+    let helper = script(&directory, two_by_one);
+    let made = make(
+        &helper,
+        &image,
+        2,
+        Timeout::Answer.duration(),
+        &Stop::default(),
+    );
+    assert_eq!(
+        made.as_ref().ok(),
+        Some(&Thumbnail {
+            width: 2,
+            height: 1,
+            stride: 8,
+            pixels: vec![1, 2, 3, 4, 5, 6, 7, 8],
+        }),
+        "{}",
+        summary(&made)
+    );
+    let larger = make(
+        &helper,
+        &image,
+        1,
+        Timeout::Answer.duration(),
+        &Stop::default(),
+    );
+    assert!(
+        matches!(
+            larger,
+            Err(Error::Answer(Malformed::Larger {
+                width: 2,
+                height: 1,
+                size: 1
+            }))
+        ),
+        "{}",
+        summary(&larger)
+    );
+    let helper = script(&directory, "printf 'ATMX'\nexec /bin/sleep 3603");
+    let magic = make(
+        &helper,
+        &image,
+        256,
+        Timeout::Answer.duration(),
+        &Stop::default(),
+    );
+    assert!(
+        matches!(magic, Err(Error::Answer(Malformed::Magic))),
+        "{}",
+        summary(&magic)
+    );
+    // A refusal, said with the helper's reason; waited for without a
+    // deadline, as long as it takes.
+    let helper = script(&directory, "printf 'ATMT\\006'\nexec /bin/sleep 3603");
+    let refused = make(&helper, &image, 256, Duration::MAX, &Stop::default());
+    assert!(
+        matches!(
+            refused,
+            Err(Error::Refused {
+                refusal: Refusal::Corrupt
+            })
+        ),
+        "{}",
+        summary(&refused)
+    );
+    // A refusal and a byte after it.
+    let helper = script(&directory, "printf 'ATMT\\006!'\nexec /bin/sleep 3603");
+    let trailing = make(
+        &helper,
+        &image,
+        256,
+        Timeout::Answer.duration(),
+        &Stop::default(),
+    );
+    assert!(
+        matches!(
+            trailing,
+            Err(Error::Answer(Malformed::Length {
+                expected: 5,
+                length: 6
+            }))
+        ),
+        "{}",
+        summary(&trailing)
+    );
+    assert!(!sleeping("3603"), "a helper outlived its answer");
 }
