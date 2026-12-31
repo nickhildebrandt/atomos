@@ -31,11 +31,14 @@ pub(super) fn published_foreign(image: &Path, tested: &[u8], second: &Path) {
     std::fs::write(image, &foreign).expect("the UKI signed by another project");
     held_by_its_record(image, "uki", &foreign);
     // `atomos publish` holds a UKI and its boot loader to the db
-    // certificates of the keys it is handed, and pushes none
-    // another key signed: here they name the other project's
-    // beside the project's own, as a publisher that did not check
-    // would push it -- the machine's own judgement is what is held.
-    let certificates = second.join("keys").join("secure-boot-db.crt");
+    // certificates of the project's keys -- `atomos.project.keys/`, where
+    // the db key lies once (roadmap M8.52) -- and pushes none another key
+    // signed: here they name the other project's beside the project's
+    // own, as a publisher that did not check would push it -- the
+    // machine's own judgement is what is held.
+    let certificates = second
+        .join("atomos.project.keys")
+        .join("secure-boot-db.crt");
     let own = std::fs::read_to_string(&certificates).expect("the project's certificate");
     std::fs::write(
         &certificates,
