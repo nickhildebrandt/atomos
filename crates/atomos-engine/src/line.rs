@@ -443,10 +443,47 @@ pub struct Made {
     /// What it made: its destination, debug information and effective
     /// switches -- shared by every node that reads it.
     pub realised: std::sync::Arc<Realised>,
+    /// The record of each release's file its build unpacked held to its
+    /// tag's tree ([`crate::tagged::Record`]), as the build that made it
+    /// kept it: each file's name on a line, its record's lines below it,
+    /// indented by two spaces. Empty where it unpacked no release's file --
+    /// none, or each its tag's own archive, which is its tree.
+    pub tagged: String,
 }
 
-/// The releases a node's build unpacks: each file by its name and bytes.
-pub type Releases = Vec<(String, Vec<u8>)>;
+/// `records`, by their release's file's name, as a node's result keeps
+/// them ([`Made::tagged`]).
+fn said(records: Vec<(String, crate::tagged::Record)>) -> String {
+    let mut text = String::new();
+    for (name, record) in records {
+        text.push_str(&name);
+        text.push('\n');
+        for line in record.to_string().lines() {
+            let _ = writeln!(text, "  {line}");
+        }
+    }
+    text
+}
+
+/// The files of `released`, its records added to `tagged` where a release
+/// of the same name has none there yet: a release that several of the
+/// toolchain's passes unpack is said once.
+fn said_once(
+    released: Releases,
+    tagged: &mut Vec<(String, crate::tagged::Record)>,
+) -> Vec<(String, Vec<u8>)> {
+    for record in released.tagged {
+        if !tagged.iter().any(|(name, _)| *name == record.0) {
+            tagged.push(record);
+        }
+    }
+    released.files
+}
+
+/// The releases a node's build unpacks, each file by its name and bytes,
+/// and the record of each release's file held to its tag's tree
+/// ([`crate::facility::releases`]).
+pub type Releases = crate::facility::Released;
 
 /// The line built: what each node made.
 pub type Built = BTreeMap<Item, Made>;
@@ -672,6 +709,9 @@ impl<'a> Job<'a> {
             let mut destination = Rootfs::new();
             let mut debug = Rootfs::new();
             let mut effective = None;
+            // The records of the passes' releases, each release once,
+            // however many passes unpack it.
+            let mut tagged: Vec<(String, crate::tagged::Record)> = Vec::new();
             for (title, plan) in &plans {
                 // The sysroot's links and the proof build no release; every
                 // other plan is a pass's, in the passes' order.
@@ -680,7 +720,7 @@ impl<'a> Job<'a> {
                     .find(|pass| title.starts_with(&format!("{}, ", pass.recipe.name)))
                     .map(|pass| pass.recipe);
                 let files = match recipe {
-                    Some(recipe) => (self.releases)(recipe)?,
+                    Some(recipe) => said_once((self.releases)(recipe)?, &mut tagged),
                     None => Vec::new(),
                 };
                 let released: Vec<Release<'_>> = (files.iter())
@@ -728,12 +768,15 @@ impl<'a> Job<'a> {
                 effective = realised.effective;
             }
             uncontaminated(&destination, &own)?;
-            Ok(joined(&Realised {
-                destination,
-                debug,
-                effective,
-                carried: BTreeMap::new(),
-            }))
+            Ok(joined(
+                &Realised {
+                    destination,
+                    debug,
+                    effective,
+                    carried: BTreeMap::new(),
+                },
+                &said(tagged),
+            ))
         };
         self.kept(&item, &key, build, None)
     }
@@ -787,7 +830,7 @@ impl<'a> Job<'a> {
             // What the line carries first: a kernel's configuration it does
             // not carry refuses the build before a release is fetched.
             let handed = self.handed(recipe, certificate.map(|(_, sha256, pem)| (sha256, pem)))?;
-            let files = (self.releases)(recipe)?;
+            let Releases { files, tagged } = (self.releases)(recipe)?;
             let (crates, mut released) = crates_of(recipe, &files);
             released.extend((handed.files.iter()).map(|(file, bytes)| Release { file, bytes }));
             let mut laid = vec![Laid {
@@ -820,7 +863,7 @@ impl<'a> Job<'a> {
                 jobs: GRANT.min(self.grounds.jobs.max(1)),
             })
             .map_err(|error| unbuilt(recipe.name.as_str(), error))?;
-            Ok(joined(&realised))
+            Ok(joined(&realised, &said(tagged)))
         };
         self.kept(&item, keyed.key().digest(), build, Some(recipe))
     }
@@ -974,8 +1017,8 @@ impl<'a> Job<'a> {
             item: item.clone(),
             cause: Box::new(cause),
         };
-        let held = |kept: &Rootfs| -> Result<Realised, Unmade> {
-            let realised = split(kept).map_err(Unmade::Kept)?;
+        let held = |kept: &Rootfs| -> Result<(Realised, String), Unmade> {
+            let (realised, tagged) = split(kept).map_err(Unmade::Kept)?;
             if let Some(recipe) = recipe {
                 crate::base::hold(&crate::base::Built {
                     recipe,
@@ -983,15 +1026,16 @@ impl<'a> Job<'a> {
                 })
                 .map_err(Unmade::Held)?;
             }
-            Ok(realised)
+            Ok((realised, tagged))
         };
-        let (_, made, realised) =
+        let (_, made, (realised, tagged)) =
             crate::facility::recipe(self.cache, (&named, key), build, held).map_err(failed)?;
         Ok(Made {
             under: *key,
             digests: artefact_of(&realised.destination).digests(),
             made,
             realised: std::sync::Arc::new(realised),
+            tagged,
         })
     }
 }
@@ -1110,24 +1154,36 @@ const EFFECTIVE_KEPT: &str = "effective";
 /// The record's file in [`EFFECTIVE_KEPT`].
 const SWITCHES_KEPT: &str = "switches";
 
+/// Where the records of the releases' files held to their tags' trees
+/// are kept ([`Made::tagged`]): [`RECORDS_KEPT`] in it, where the build
+/// unpacked a release's file. Never shipped, as the debug information and
+/// the switches' record are not.
+const TAGGED_KEPT: &str = "tagged";
+
+/// The records' file in [`TAGGED_KEPT`].
+const RECORDS_KEPT: &str = "records";
+
 /// The places a store keeps of a node, each a directory at the top of the
 /// tree it keeps: one component each, as `Rootfs::grafted` takes them.
-const KEPT: [&str; 3] = [DESTINATION_KEPT, DEBUG_KEPT, EFFECTIVE_KEPT];
+const KEPT: [&str; 4] = [DESTINATION_KEPT, DEBUG_KEPT, EFFECTIVE_KEPT, TAGGED_KEPT];
 
-/// `realised` as the store keeps it: one tree, each place below its name.
-fn joined(realised: &Realised) -> Rootfs {
+/// `realised` and `tagged` as the store keeps them: one tree, each place
+/// below its name.
+fn joined(realised: &Realised, tagged: &str) -> Rootfs {
     let effective = (realised.effective.as_ref())
         .map(|switches| Rootfs::holding(SWITCHES_KEPT, switches.clone(), 0o644));
+    let records = (!tagged.is_empty()).then(|| Rootfs::holding(RECORDS_KEPT, tagged, 0o644));
     let mut places = vec![
         (DESTINATION_KEPT, &realised.destination),
         (DEBUG_KEPT, &realised.debug),
     ];
     places.extend(effective.as_ref().map(|tree| (EFFECTIVE_KEPT, tree)));
+    places.extend(records.as_ref().map(|tree| (TAGGED_KEPT, tree)));
     Rootfs::grafted(places)
 }
 
 /// A tree the store kept, as [`joined`] wrote it, split into its places.
-fn split(kept: &Rootfs) -> Result<Realised, Packed> {
+fn split(kept: &Rootfs) -> Result<(Realised, String), Packed> {
     let mut places = kept.places().map_err(|crossing| Packed::Across {
         path: crossing.path,
         first: crossing.target,
@@ -1141,12 +1197,20 @@ fn split(kept: &Rootfs) -> Result<Realised, Packed> {
     let effective = place(EFFECTIVE_KEPT)
         .read(&format!("/{SWITCHES_KEPT}"))
         .map(<[u8]>::to_vec);
-    Ok(Realised {
-        destination,
-        debug,
-        effective,
-        carried: BTreeMap::new(),
-    })
+    let tagged = place(TAGGED_KEPT)
+        .read(&format!("/{RECORDS_KEPT}"))
+        .map_or_else(String::new, |records| {
+            String::from_utf8_lossy(records).into_owned()
+        });
+    Ok((
+        Realised {
+            destination,
+            debug,
+            effective,
+            carried: BTreeMap::new(),
+        },
+        tagged,
+    ))
 }
 
 /// `tree` as an artefact, whose digests a key reads: every file with its
@@ -1185,7 +1249,7 @@ pub fn artefact_of(tree: &Rootfs) -> Artefact {
 mod tests {
     use atomos_modulekit::rootfs::{Content, Entry, Rootfs};
 
-    use super::{KEPT, Packed, SWITCHES_KEPT, joined, split};
+    use super::{KEPT, Packed, RECORDS_KEPT, SWITCHES_KEPT, joined, split};
 
     /// A hard link to the file `first`, a key of the tree it is put in.
     fn hard_link_to(first: &str) -> Entry {
@@ -1238,7 +1302,8 @@ mod tests {
                 hard_link_to("debug/usr/lib/debug/a.debug"),
             )
             .expect("a hard link");
-        let realised = split(&within).expect("a build's places");
+        let (realised, tagged) = split(&within).expect("a build's places");
+        assert_eq!(tagged, "", "no release's file held");
         assert_eq!(
             realised
                 .debug
@@ -1254,7 +1319,9 @@ mod tests {
 
     // Requirement (roadmap M24.4): the names a node's places are kept under
     // are one component each, as `Rootfs::grafted` takes them unchecked, and
-    // what `joined` keeps `split` takes back whole. Technique: the names
+    // what `joined` keeps `split` takes back whole, the records of its
+    // releases' files held to their tags' trees among them (M24.86).
+    // Technique: the names
     // themselves, and a round trip held to the checked way into a tree.
     // Oracle: `Rootfs::seeded`, and the realised trees given.
     #[test]
@@ -1263,7 +1330,7 @@ mod tests {
         reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
     )]
     fn a_nodes_places_are_kept_under_names_of_one_component() {
-        for name in KEPT.into_iter().chain([SWITCHES_KEPT]) {
+        for name in KEPT.into_iter().chain([SWITCHES_KEPT, RECORDS_KEPT]) {
             assert!(
                 !name.is_empty() && !name.contains('/') && name != "." && name != "..",
                 "{name}"
@@ -1279,10 +1346,25 @@ mod tests {
             effective: Some(b"--disable-static\n".to_vec()),
             carried: std::collections::BTreeMap::new(),
         };
-        let kept = joined(&realised);
+        let records = super::said(vec![
+            (
+                "one.tar.xz".to_owned(),
+                crate::tagged::Record::Absent("no git".to_owned()),
+            ),
+            (
+                "two.tar.gz".to_owned(),
+                crate::tagged::Record::Absent("none".to_owned()),
+            ),
+        ]);
+        assert_eq!(
+            records,
+            "one.tar.xz\n  no tag's tree: no git\ntwo.tar.gz\n  no tag's tree: none\n"
+        );
+        let kept = joined(&realised, &records);
         Rootfs::seeded(kept.entries().clone()).expect("a tree");
-        let back = split(&kept).expect("a build's places");
+        let (back, tagged) = split(&kept).expect("a build's places");
         assert_eq!(back.destination.entries(), realised.destination.entries());
         assert_eq!(back.effective, realised.effective);
+        assert_eq!(tagged, records);
     }
 }

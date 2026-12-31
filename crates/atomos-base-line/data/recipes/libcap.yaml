@@ -120,3 +120,19 @@ outputs:
       mode: "0644"
     - file: /usr/lib/pkgconfig/libcap.pc
       mode: "0644"
+
+# The tree its tag names, which the release is held to (roadmap M24.86):
+# the release is the tag's export file for file but one it leaves out
+# (2026-12-27), and the export the commit's own tree: kernel.org's cgit
+# snapshot of the tag.
+# tree is the tag's commit's tree, whose directory SWHID the record
+# prints; export_tree is git's tree of the export. The tag's object
+# names the commit and the commit that tree (tests/recipes.rs's pinning
+# measurement, 2026-12-27).
+tag_tree:
+  object: 7a89aa42efc57e18f8c42de700f6367bd7531a1a
+  commit: a1fef85d27d0ee12729a64d1c9b2183c6007e56a
+  tree: 8381e14567e597bf932c7775ffdb8e9b9a58cbe2
+  export_tree: 8381e14567e597bf932c7775ffdb8e9b9a58cbe2
+  url: https://git.kernel.org/pub/scm/libs/libcap/libcap.git/snapshot/libcap-2.78.tar.gz
+  content: 05e3d4256833c1d5a82e399c877b502ca64d126fbec0ce81cc0a5f66ef78a131

@@ -81,3 +81,18 @@ outputs:
       mode: "0644"
     - file: /usr/lib/pkgconfig/libdrm_amdgpu.pc
       mode: "0644"
+
+# The tree its tag names, which the release is held to (roadmap M24.86):
+# libdrm-2.4.134, an annotated tag; the release (meson dist) is the
+# tag's export file for file, and the export is the commit's own tree
+# (atomos's reader, 2026-12-29). tree is the tag's commit's tree, whose
+# directory SWHID the record prints; export_tree is git's tree of the
+# export. The tag's object names the commit and the commit that tree
+# (tests/recipes.rs's pinning measurement, 2026-12-29).
+tag_tree:
+  object: b42a9d939c896ef9b1ef9423218fb9668d616d93
+  commit: e984d448b8b17aab853369e6c203e53719f46de1
+  tree: 0baa2035715253d5dd38584266ae40b572f31fe4
+  export_tree: 0baa2035715253d5dd38584266ae40b572f31fe4
+  url: https://gitlab.freedesktop.org/mesa/libdrm/-/archive/libdrm-2.4.134/libdrm-libdrm-2.4.134.tar.gz
+  content: ac2b2194959539f2e9f99bbd493f5578c830b378409c2d9a298d3368cf2b30e5

@@ -119,3 +119,19 @@ outputs:
       mode: "0644"
     - file: /usr/lib/pkgconfig/libzstd.pc
       mode: "0644"
+
+# The tree its tag names, which the release is held to (roadmap M24.86):
+# the release is the tag's export file for file (atomos's reader,
+# 2026-12-27); the export is not the commit's own tree, 916e8e70's
+# c2b3c570, which git's attributes change on export.
+# tree is the tag's commit's tree, whose directory SWHID the record
+# prints; export_tree is git's tree of the export. The tag's object
+# names the commit and the commit that tree (tests/recipes.rs's pinning
+# measurement, 2026-12-27).
+tag_tree:
+  object: f51e6be603b4a801bff221f18929e93bd8d0eff5
+  commit: 916e8e70b33317d469a41ee837e47317807815c8
+  tree: c2b3c570a97cad3f9214594a3036897bd1294d0e
+  export_tree: dab6d65fca94b2463095b0a0b7e7189b52126f49
+  url: https://github.com/facebook/zstd/archive/refs/tags/v1.6.0.tar.gz
+  content: f66fa834bb8096a841d2879aabf579af6d4d866a6790936aa61ca055d00e93ef

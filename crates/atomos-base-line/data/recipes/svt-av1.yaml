@@ -88,3 +88,17 @@ outputs:
     - directory: /usr/lib/cmake/SVT-AV1
     - file: /usr/lib/pkgconfig/SvtAv1Enc.pc
       mode: "0644"
+
+# The tree its tag names, which the release is held to (roadmap M24.86):
+# the release is GitLab's archive of the tag v4.3.0, a lightweight tag:
+# its object is the commit.
+# tree is the tag's commit's tree, whose directory SWHID the record
+# prints; export_tree is git's tree of the export (git and atomos's
+# reader on atomos-build21, 2026-12-30).
+tag_tree:
+  object: e3d63405f9ba8219913a7276c2c47d10e5d022fe
+  commit: e3d63405f9ba8219913a7276c2c47d10e5d022fe
+  tree: 54255c791d96c2b104f65d4b4da69f84cb0ef3f2
+  export_tree: 54255c791d96c2b104f65d4b4da69f84cb0ef3f2
+  url: https://gitlab.com/AOMediaCodec/SVT-AV1/-/archive/v4.3.0/SVT-AV1-v4.3.0.tar.gz
+  content: b3b10694d59e04a90414e94c70132613ea23d14a729ce105896d982c7d79061b

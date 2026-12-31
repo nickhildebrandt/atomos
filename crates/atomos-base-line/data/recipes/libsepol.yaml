@@ -106,3 +106,14 @@ outputs:
     # library: none of the project's programs is laid on an image.
     - path: /usr/bin
       reason: {decision: D-20261229-2247}
+# What the release is held to (roadmap M24.86): the tag v3.12.2 of the
+# project's one repository, whose libsepol/ the release is file for file
+# (the forge's archive of the tag, read 2026-12-31).
+tag_tree:
+  object: d47d7517b4454e12af055dbdaec3cb4c3a040847
+  commit: 3894302f28eb5f199ad7c0322c4df470f228f9fb
+  tree: f932ef9e7d5cd6768a1618a5680c8e8d7b9abbb8
+  export_tree: f932ef9e7d5cd6768a1618a5680c8e8d7b9abbb8
+  url: https://github.com/SELinuxProject/selinux/archive/refs/tags/v3.12.2.tar.gz
+  content: 8c357e522e5283810a96974f28407a6b69ec59b8d97b5e26c8d1199114abac44
+  directory: libsepol

@@ -152,3 +152,18 @@ outputs:
       reason: {decision: D-20261223-0556-4}
     - path: /usr/lib/libdrop_ambient.la
       reason: {decision: D-20261223-0556-4}
+
+# The tree its tag names, which the release is held to (roadmap M24.86):
+# the release is GitHub's archive of the tag, so its tree is its
+# own (2026-12-27); the tag is lightweight: its object is the commit.
+# tree is the tag's commit's tree, whose directory SWHID the record
+# prints; export_tree is git's tree of the export. The tag's object
+# names the commit and the commit that tree (tests/recipes.rs's pinning
+# measurement, 2026-12-27).
+tag_tree:
+  object: 442be80d643ba0cb5f8d43b4588621440cc248cd
+  commit: 442be80d643ba0cb5f8d43b4588621440cc248cd
+  tree: 24faf8eb12cb6bf1b54679fd2102f355bdbdd3f6
+  export_tree: 24faf8eb12cb6bf1b54679fd2102f355bdbdd3f6
+  url: https://github.com/stevegrubb/libcap-ng/archive/refs/tags/v1.0.tar.gz
+  content: 122baba9c017a368c1d5e02ea4bc2c5120bf4d838711a69da87b5f8e6013b147

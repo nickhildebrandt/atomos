@@ -97,3 +97,70 @@ outputs:
     # no switch leaves them out; never shipped, documentation being on the
     # web only (D-20261223-0309).
     - directory: /usr/share/doc/libogg
+
+# The tree its tag names, which the release is held to (roadmap M24.86):
+# GitHub's archive of the tag v1.3.6 (Xiph's mirror). The tarball adds
+# 23 files to it (atomos's reader, 2026-12-30), make dist's build files.
+# Its build makes no build file anew before it builds (no bootstrap):
+# each generated file it reads is trusted by its SHA-256 until row
+# M24.87 makes it from the tag (the coordinator, 2026-12-30 16:25, on
+# tarballtagwired's note of 16:00), and each other one is an exception,
+# each for the reason beside it.
+# tree is the tag's commit's tree, whose directory SWHID the record
+# prints; export_tree is git's tree of the export (git and atomos's
+# reader on atomos-build21, 2026-12-30).
+tag_tree:
+  object: db03f952b25717fd5c4938817c9290837a4ae1b2
+  commit: be05b13e98b048f0b5a0f5fa8ce514d56db5f822
+  tree: 75dba213d02446d830468c75a23a53625982acc8
+  export_tree: 75dba213d02446d830468c75a23a53625982acc8
+  url: https://github.com/xiph/ogg/archive/refs/tags/v1.3.6.tar.gz
+  content: e606be9796c1d40831fc4da5d149b361eb495eabde08310bd0b1523715b562fd
+  trusted:
+    - why: "auxiliary scripts autoreconf --install copies from automake (scriptversion headers of automake's compile, depcomp, install-sh, missing and the like)"
+      row: M24.87
+      files:
+        - {path: compile, sha256: c207b390aac6323062b982214a6c63448e53e6911107993abe96f35fe7a30a18}
+        - {path: depcomp, sha256: e44b49f71b265788187993090027193a6cd2b4718f9aa7be34412f537bce6873}
+        - {path: install-sh, sha256: 3d7488bebd0cfc9b5c440c55d5b44f1c6e2e3d3e19894821bae4a27f9307f1d2}
+        - {path: missing, sha256: a9865db4f39574ff128c0312c367f070d20f81847817021ecce95fd70a610c9d}
+        - {path: test-driver, sha256: 08ff8986c3a0ce8bf32d25ec7e4752ffbce9c89589f018836c97a08b6573ac2c}
+    - why: "config header template made by autoheader from configure.ac (first line says so)"
+      row: M24.87
+      files:
+        - {path: config.h.in, sha256: 26055a73cc8b578bd727a9b33fd26415eca12fad581269ee2a02fb1e1768cb10}
+    - why: "config.guess and config.sub of the GNU config project, which autoreconf --install copies (timestamp headers)"
+      row: M24.87
+      files:
+        - {path: config.guess, sha256: cf610daf8afdedbf2110abd79bdd4121d59080cab5ec46deaf67f97273bb6bda}
+        - {path: config.sub, sha256: deb02c26f43b2ea64276c9ede77ec0f53d08e6256710f3c0a12275712085c348}
+    - why: "files libtoolize copies (ltmain.sh of GNU libtool and the libtool.m4 and lt*.m4 macros, by their headers)"
+      row: M24.87
+      files:
+        - {path: ltmain.sh, sha256: ef6fbd5e005a004cab3311e98280629740b9d8e928493c6383adf9e5206c70af}
+        - {path: m4/libtool.m4, sha256: 38a99c1d5072c1e0e1f45da415d39143d529b1052b73a60477e1bd6badf7e99f}
+        - {path: m4/ltoptions.m4, sha256: f3d4ed0426501308028dd7690cf343cb280479d637a2ebee6c289ec2e708df3b}
+        - {path: m4/ltsugar.m4, sha256: 0896f153a5a40546566028a4272642ae291532f3e65c25fcae950c8812b8c265}
+        - {path: m4/ltversion.m4, sha256: 2a6baf40b64f34234e0b76c7ff62b01a1f6bbf60089f4f74506b49f800ffaf9e}
+        - {path: "m4/lt~obsolete.m4", sha256: 8533006830e1ea9625fc5e4c060e653eedf9d5464a9b2f5f494244ee272e2e2f}
+    - why: "made by GNU Autoconf from configure.ac beside it (its header says so)"
+      row: M24.87
+      files:
+        - {path: configure, sha256: ffb39ebba15cd8586f9afeddb0ab85c1e5ef3e7b5d8fe811ca59d5a632661889}
+    - why: "made by aclocal 1.16.5 from configure.ac and the m4 macros it calls (first line says so)"
+      row: M24.87
+      files:
+        - {path: aclocal.m4, sha256: 0ccff2763ea1c065ae1a732390e684ad78c52649e1b4137764285f5bff9cec3c}
+    - why: "made by automake 1.16.5 from the Makefile.am beside it (first line says so)"
+      row: M24.87
+      files:
+        - {path: Makefile.in, sha256: df21f8fdf8f32b28934f8e88b99a9052dd46b1826f8021d4dc5d834b13adafce}
+        - {path: doc/Makefile.in, sha256: 3c22ef1e8a80f0dfebcccdcc1ce5227e28a01bd48ae4c85f026551d096ed49cf}
+        - {path: doc/libogg/Makefile.in, sha256: 0b04359a9216e4465f6837ebb02fd9763323925ac307eaf7f82456de2db46435}
+        - {path: include/Makefile.in, sha256: 34dd284c4c628f3a96e70d203e048b5a2527d39625b0a732b42771460eade3fa}
+        - {path: include/ogg/Makefile.in, sha256: 1d914e6494cfd3a8f54d215028db3d75dba3189f6c7803e3d4a196b9a6339ddd}
+        - {path: src/Makefile.in, sha256: b591ce501c9b58456bc31c5a4883dd2dc6128bf47464c7a755a63c84b11727b5}
+  exceptions:
+    - reason: "an RPM package description configure writes from the .spec.in beside it; no step of the build reads it"
+      files:
+        - libogg.spec

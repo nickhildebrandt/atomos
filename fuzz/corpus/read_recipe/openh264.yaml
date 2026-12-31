@@ -63,3 +63,17 @@ outputs:
       target: libopenh264.so.8
     - file: /usr/lib/pkgconfig/openh264.pc
       mode: "0644"
+
+# The tree its tag names, which the release is held to (roadmap M24.86):
+# the release is GitHub's archive of the tag v2.7.0, a lightweight tag:
+# its object is the commit.
+# tree is the tag's commit's tree, whose directory SWHID the record
+# prints; export_tree is git's tree of the export (git and atomos's
+# reader on atomos-build21, 2026-12-30).
+tag_tree:
+  object: 1bca62311e447fd9c39fc93de2c4b96cd5ce971c
+  commit: 1bca62311e447fd9c39fc93de2c4b96cd5ce971c
+  tree: 2668358e5ab58ebec74cfa21b5d3604c1bd286f7
+  export_tree: 2668358e5ab58ebec74cfa21b5d3604c1bd286f7
+  url: https://github.com/cisco/openh264/archive/refs/tags/v2.7.0.tar.gz
+  content: aca1ec7ac8c506cc8b1f74d5d2d56a056ea746d4c616061cf32ffa74d3bb0ff8

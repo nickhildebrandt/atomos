@@ -142,3 +142,176 @@ outputs:
     # 52-64): --disable-doc only keeps Doxygen from running again. Never
     # shipped, documentation being on the web only (D-20261223-0309).
     - directory: /usr/share/doc/libtheora
+
+# The tree its tag names, which the release is held to (roadmap M24.86):
+# GitHub's archive of the tag v1.2.0 (Xiph's mirror), a lightweight tag:
+# its object is the commit. The tarball adds 124 files to it (atomos's
+# reader, 2026-12-30): make dist's build files and documentation.
+# Its build makes no build file anew before it builds (no bootstrap):
+# each generated file it reads is trusted by its SHA-256 until row
+# M24.87 makes it from the tag (the coordinator, 2026-12-30 16:25, on
+# tarballtagwired's note of 16:00), and each other one is an exception,
+# each for the reason beside it.
+# tree is the tag's commit's tree, whose directory SWHID the record
+# prints; export_tree is git's tree of the export (git and atomos's
+# reader on atomos-build21, 2026-12-30).
+tag_tree:
+  object: 8e4808736e9c181b971306cc3f05df9e61354004
+  commit: 8e4808736e9c181b971306cc3f05df9e61354004
+  tree: daabd994053f7852582ea62c4de057db224645f1
+  export_tree: daabd994053f7852582ea62c4de057db224645f1
+  url: https://github.com/xiph/theora/archive/refs/tags/v1.2.0.tar.gz
+  content: 5fc9746c66d1921a7defab15de4ec1ea18ba60286ea033a692e46a3b0489e21d
+  trusted:
+    - why: "auxiliary scripts autoreconf --install copies from automake (scriptversion headers of automake's compile, depcomp, install-sh, missing and the like)"
+      row: M24.87
+      files:
+        - {path: compile, sha256: c207b390aac6323062b982214a6c63448e53e6911107993abe96f35fe7a30a18}
+        - {path: depcomp, sha256: e44b49f71b265788187993090027193a6cd2b4718f9aa7be34412f537bce6873}
+        - {path: install-sh, sha256: 3d7488bebd0cfc9b5c440c55d5b44f1c6e2e3d3e19894821bae4a27f9307f1d2}
+        - {path: missing, sha256: a9865db4f39574ff128c0312c367f070d20f81847817021ecce95fd70a610c9d}
+        - {path: test-driver, sha256: 08ff8986c3a0ce8bf32d25ec7e4752ffbce9c89589f018836c97a08b6573ac2c}
+    - why: "config header template made by autoheader from configure.ac (first line says so)"
+      row: M24.87
+      files:
+        - {path: config.h.in, sha256: 27c6368f548554a71958cd6a79caf4cf6b9c005122a7596305b372e8790643b3}
+    - why: "config.guess and config.sub of the GNU config project, which autoreconf --install copies (timestamp headers)"
+      row: M24.87
+      files:
+        - {path: config.guess, sha256: cf610daf8afdedbf2110abd79bdd4121d59080cab5ec46deaf67f97273bb6bda}
+        - {path: config.sub, sha256: deb02c26f43b2ea64276c9ede77ec0f53d08e6256710f3c0a12275712085c348}
+    - why: "files libtoolize copies (ltmain.sh of GNU libtool and the libtool.m4 and lt*.m4 macros, by their headers)"
+      row: M24.87
+      files:
+        - {path: ltmain.sh, sha256: ef6fbd5e005a004cab3311e98280629740b9d8e928493c6383adf9e5206c70af}
+        - {path: m4/libtool.m4, sha256: 38a99c1d5072c1e0e1f45da415d39143d529b1052b73a60477e1bd6badf7e99f}
+        - {path: m4/ltoptions.m4, sha256: f3d4ed0426501308028dd7690cf343cb280479d637a2ebee6c289ec2e708df3b}
+        - {path: m4/ltsugar.m4, sha256: 0896f153a5a40546566028a4272642ae291532f3e65c25fcae950c8812b8c265}
+        - {path: m4/ltversion.m4, sha256: 2a6baf40b64f34234e0b76c7ff62b01a1f6bbf60089f4f74506b49f800ffaf9e}
+        - {path: "m4/lt~obsolete.m4", sha256: 8533006830e1ea9625fc5e4c060e653eedf9d5464a9b2f5f494244ee272e2e2f}
+    - why: "made by GNU Autoconf from configure.ac beside it (its header says so)"
+      row: M24.87
+      files:
+        - {path: configure, sha256: 40be3ea6ba2a9d8d4376effc93cbfca3dd14972dc10d98215d495c2231406437}
+    - why: "made by aclocal 1.16.5 from configure.ac and the m4 macros it calls (first line says so)"
+      row: M24.87
+      files:
+        - {path: aclocal.m4, sha256: 34259570ef6d7b5474e28a9ff820e009a93d5712636556dfa305a2e1b4903374}
+    - why: "made by automake 1.16.5 from the Makefile.am beside it (first line says so)"
+      row: M24.87
+      files:
+        - {path: Makefile.in, sha256: 265d07a2d107d93f656149b2bed3f5363c61b08f9a3bb4156cce8f58539e917e}
+        - {path: doc/Makefile.in, sha256: 275c4eb67861710687991b39f117b6d9ccad63acb5da45b64d29f632bfc3f5f1}
+        - {path: doc/spec/Makefile.in, sha256: 342f033d7fd3d98529611f2b0491c5a1e3fce9b598dea785015e9a7f6807bd32}
+        - {path: examples/Makefile.in, sha256: 9e110e3e54b1db7e8c8a9e8cc0f059f0fe5d7ee8ee4db08be535bee2b193047a}
+        - {path: include/Makefile.in, sha256: 391be0f3b41ca7ee908fb271bb28835da32b9bd99f90332a328338060d04dc20}
+        - {path: include/theora/Makefile.in, sha256: da9dbaf345fde371337f8ba24b7ea8bccba077e6135afa975a99a09b69f07495}
+        - {path: lib/Makefile.in, sha256: 8c34abfb93036d2645008678c94e3eac0b81fceed304ea9de511fa5916dfb17a}
+        - {path: m4/Makefile.in, sha256: 52529fceffe2009f3397930cc234c9a0098e1ff58cda14bd81eea5a853f62716}
+        - {path: tests/Makefile.in, sha256: d69fc5673ada9cd199ba2d869d5c62c36d5c5378af9694049855a8d491f0edbc}
+  exceptions:
+    - reason: "an RPM package description configure writes from the .spec.in beside it; no step of the build reads it"
+      files:
+        - libtheora.spec
+    - reason: "the API documentation Doxygen made for the tarball; the install copies it into /usr/share/doc/libtheora, which every output leaves out (D-20261223-0309), and the build reads it not"
+      files:
+        - doc/libtheora/html/annotated.html
+        - doc/libtheora/html/bc_s.png
+        - doc/libtheora/html/bdwn.png
+        - doc/libtheora/html/classes.html
+        - doc/libtheora/html/closed.png
+        - doc/libtheora/html/codec_8h.html
+        - doc/libtheora/html/codec_8h_source.html
+        - doc/libtheora/html/dir_0f91760d62c578de767c41a0aaae5482.html
+        - doc/libtheora/html/dir_d44c64559bbebec7f509842c48db8b23.html
+        - doc/libtheora/html/doc.png
+        - doc/libtheora/html/doxygen.css
+        - doc/libtheora/html/doxygen.svg
+        - doc/libtheora/html/dynsections.js
+        - doc/libtheora/html/files.html
+        - doc/libtheora/html/folderclosed.png
+        - doc/libtheora/html/folderopen.png
+        - doc/libtheora/html/functions.html
+        - doc/libtheora/html/functions_vars.html
+        - doc/libtheora/html/globals.html
+        - doc/libtheora/html/globals_defs.html
+        - doc/libtheora/html/globals_enum.html
+        - doc/libtheora/html/globals_eval.html
+        - doc/libtheora/html/globals_func.html
+        - doc/libtheora/html/globals_type.html
+        - doc/libtheora/html/globals_vars.html
+        - doc/libtheora/html/group__basefuncs.html
+        - doc/libtheora/html/group__decfuncs.html
+        - doc/libtheora/html/group__encfuncs.html
+        - doc/libtheora/html/group__oldfuncs.html
+        - doc/libtheora/html/index.html
+        - doc/libtheora/html/jquery.js
+        - doc/libtheora/html/menu.js
+        - doc/libtheora/html/menudata.js
+        - doc/libtheora/html/modules.html
+        - doc/libtheora/html/nav_f.png
+        - doc/libtheora/html/nav_g.png
+        - doc/libtheora/html/nav_h.png
+        - doc/libtheora/html/open.png
+        - doc/libtheora/html/splitbar.png
+        - doc/libtheora/html/structth__comment.html
+        - doc/libtheora/html/structth__huff__code.html
+        - doc/libtheora/html/structth__img__plane.html
+        - doc/libtheora/html/structth__info.html
+        - doc/libtheora/html/structth__quant__info.html
+        - doc/libtheora/html/structth__quant__ranges.html
+        - doc/libtheora/html/structth__stripe__callback.html
+        - doc/libtheora/html/structtheora__comment.html
+        - doc/libtheora/html/structtheora__info.html
+        - doc/libtheora/html/structtheora__state.html
+        - doc/libtheora/html/structyuv__buffer.html
+        - doc/libtheora/html/sync_off.png
+        - doc/libtheora/html/sync_on.png
+        - doc/libtheora/html/tab_a.png
+        - doc/libtheora/html/tab_b.png
+        - doc/libtheora/html/tab_h.png
+        - doc/libtheora/html/tab_s.png
+        - doc/libtheora/html/tabs.css
+        - doc/libtheora/html/theora_8h.html
+        - doc/libtheora/html/theora_8h_source.html
+        - doc/libtheora/html/theoradec_8h.html
+        - doc/libtheora/html/theoradec_8h_source.html
+        - doc/libtheora/html/theoraenc_8h.html
+        - doc/libtheora/html/theoraenc_8h_source.html
+        - doc/libtheora/latex/Makefile
+        - doc/libtheora/latex/annotated.tex
+        - doc/libtheora/latex/codec_8h.tex
+        - doc/libtheora/latex/codec_8h_source.tex
+        - doc/libtheora/latex/dir_0f91760d62c578de767c41a0aaae5482.tex
+        - doc/libtheora/latex/dir_d44c64559bbebec7f509842c48db8b23.tex
+        - doc/libtheora/latex/doxygen.sty
+        - doc/libtheora/latex/files.tex
+        - doc/libtheora/latex/group__basefuncs.tex
+        - doc/libtheora/latex/group__decfuncs.tex
+        - doc/libtheora/latex/group__encfuncs.tex
+        - doc/libtheora/latex/group__oldfuncs.tex
+        - doc/libtheora/latex/index.tex
+        - doc/libtheora/latex/longtable_doxygen.sty
+        - doc/libtheora/latex/modules.tex
+        - doc/libtheora/latex/refman.tex
+        - doc/libtheora/latex/structth__comment.tex
+        - doc/libtheora/latex/structth__huff__code.tex
+        - doc/libtheora/latex/structth__img__plane.tex
+        - doc/libtheora/latex/structth__info.tex
+        - doc/libtheora/latex/structth__quant__info.tex
+        - doc/libtheora/latex/structth__quant__ranges.tex
+        - doc/libtheora/latex/structth__stripe__callback.tex
+        - doc/libtheora/latex/structtheora__comment.tex
+        - doc/libtheora/latex/structtheora__info.tex
+        - doc/libtheora/latex/structtheora__state.tex
+        - doc/libtheora/latex/structyuv__buffer.tex
+        - doc/libtheora/latex/tabu_doxygen.sty
+        - doc/libtheora/latex/theora_8h.tex
+        - doc/libtheora/latex/theora_8h_source.tex
+        - doc/libtheora/latex/theoradec_8h.tex
+        - doc/libtheora/latex/theoradec_8h_source.tex
+        - doc/libtheora/latex/theoraenc_8h.tex
+        - doc/libtheora/latex/theoraenc_8h_source.tex
+    - reason: "the format's specification, made by pdflatex from doc/spec (--disable-spec keeps it from being made again); documentation the build reads not and no output holds"
+      files:
+        - doc/spec/Theora.pdf

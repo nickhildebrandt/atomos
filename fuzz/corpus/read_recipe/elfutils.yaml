@@ -149,3 +149,10 @@ outputs:
       mode: "0644"
     - directory: /usr/share/locale
     - directory: /usr/share/man
+
+# The tree its tag names (roadmap M24.86): sourceware.org serves no
+# archive of it to atomos's build machines. Its tag elfutils-0.197
+# (object 9f0a0fd09d33, signed; commit d1e04729ece4, tree 3c07faf6749c)
+# reads by git, which atomos does not fetch with.
+tag_tree:
+  absent: "no host serves the tag's tree as an archive to atomos's build machines: sourceware.org's gitweb answered its snapshot of the tag elfutils-0.197 with 403 and its cgit with 429, then 400; checked 2026-12-29"

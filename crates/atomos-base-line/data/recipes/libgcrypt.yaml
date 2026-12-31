@@ -172,3 +172,75 @@ outputs:
     # 2026-12-28 on giacfamily's review).
     - path: /usr/lib/libgcrypt.la
       reason: {decision: D-20261223-0556-4}
+
+# The tree its tag names, which the release is held to (roadmap M24.86):
+# the archive of the tag libgcrypt-1.12.5 from GitHub's
+# gpg/libgcrypt, a mirror holding the same tag object: git.gnupg.org
+# answers snapshots with 429 and serves the tag over git:// only. Its
+# tree is the tag's in git.gnupg.org's repository, and the SHA-256
+# below holds it.
+# The tarball adds 22 files to it and changes 1 (atomos's reader, 2026-12-27). Its build
+# makes no build file anew before it builds (no bootstrap): each file
+# the build reads is trusted by its SHA-256 until row M24.87 makes it
+# from the tag, and each other one is an exception (documentation the
+# image does not hold), each for the reason beside it, checked against
+# the tag's own files on atomos-build13.
+# tree is the tag's commit's tree, whose directory SWHID the record
+# prints; export_tree is git's tree of the export. The tag's object
+# names the commit and the commit that tree (tests/recipes.rs's pinning
+# measurement, 2026-12-27).
+tag_tree:
+  object: 1d428f45cd4821f28773bd84e3292ea4c2144ea7
+  commit: d0aa72e24911a06b16bac41af4add878d136e941
+  tree: e890132af8311d00601b449859947a9cfe211b2b
+  export_tree: e890132af8311d00601b449859947a9cfe211b2b
+  url: https://github.com/gpg/libgcrypt/archive/refs/tags/libgcrypt-1.12.5.tar.gz
+  content: e02f60373739d8efbf827b75f72f538820867b13ed895ee874d34434eaec091a
+  trusted:
+    - why: "config header template made by autoheader from configure.ac (first line says so)"
+      row: M24.87
+      files:
+        - {path: config.h.in, sha256: a86b3f54e3a042e8bebe6cb27ad2c8100839999d28a3d84c130b8ef561887015}
+    - why: "made by aclocal 1.17 from configure.ac and the m4 macros it calls (first line says so)"
+      row: M24.87
+      files:
+        - {path: aclocal.m4, sha256: 882b743e08317f682f42f81b1d2ac0ab9a2770dc4433dedcfad2ac7490c35950}
+    - why: "made by autoconf 2.72 from configure.ac beside it (header says so)"
+      row: M24.87
+      files:
+        - {path: configure, sha256: cb9fc0c12077b02c23fa11e73e3f0d26e9786a51e931e8c08c06839e4bd61931}
+    - why: "made by automake 1.17 from the Makefile.am beside it (first line says so)"
+      row: M24.87
+      files:
+        - {path: Makefile.in, sha256: 1be1185bc1c27b9eb41a9717bcb770df5edf3d8373a55f5d5a80f85ce3a83230}
+        - {path: cipher/Makefile.in, sha256: 9db2334c6e48c29d53402ed0986c551fad6220477cc253d6c092548da92d123f}
+        - {path: compat/Makefile.in, sha256: 0303994c8b24c08683d9edcb851c3fb6004c665606be7f6efc4644d3acd1504f}
+        - {path: doc/Makefile.in, sha256: 147183ff1f28e65263fe744b46f57c887090ebcdaa6deb68e229e08d4ea70a2d}
+        - {path: m4/Makefile.in, sha256: 4f89c5863810cbdf023505564faeee7479dc114a5f65f8ae1be0a8aed3b9db7c}
+        - {path: mpi/Makefile.in, sha256: 243f8271f26c812f415892f82429c8b83cc9671467a982b732cbad2ea570f594}
+        - {path: random/Makefile.in, sha256: 39907a57b75f9e9f81c5494a7f48a2799388b0b7c24c6d8224e0e9fc64022d09}
+        - {path: src/Makefile.in, sha256: 6a33db586c58d05378c50695d2a667c1b296938b1355cfb5aa21bc14916dee67}
+        - {path: tests/Makefile.in, sha256: f90df5426ceafc4db0bf995e22fc9b4feee2b03aa022974be9af0af9dafe4236}
+    - why: "written when autoconf runs configure.ac (m4_esyscmd echoes the version and the commit id d0aa72e24911a06b16bac41af4add878d136e941 to VERSION)"
+      row: M24.87
+      files:
+        - {path: VERSION, sha256: 815af6ba076c810400a998eaf0481e1c762def11997c12290e42b483c2326d7b}
+  exceptions:
+    - reason: "Info manuals makeinfo 7.1.1 makes from the Texinfo sources in the tag (first line names the source)"
+      files:
+        - doc/gcrypt.info
+        - doc/gcrypt.info-1
+        - doc/gcrypt.info-2
+    - reason: "made by fig2dev from the .fig beside each (suffix rules in doc/Makefile.am)"
+      files:
+        - doc/fips-fsm.pdf
+        - doc/fips-fsm.png
+        - doc/libgcrypt-modules.pdf
+        - doc/libgcrypt-modules.png
+    - reason: "version stamp the texinfo rules of the automake-made doc/Makefile.in write (stamp-vti and version.texi rules)"
+      files:
+        - doc/stamp-vti
+        - doc/version.texi
+    - reason: "written by make dist (dist-hook gen-ChangeLog, gitlog-to-changelog from git log plus build-aux/git-log-footer) over the tag's 'No more ChangeLog files' note"
+      files:
+        - ChangeLog

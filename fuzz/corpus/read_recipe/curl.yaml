@@ -309,3 +309,99 @@ outputs:
     # 2026-12-28 on giacfamily's review).
     - path: /usr/lib/libcurl.la
       reason: {decision: D-20261223-0556-4}
+
+# The tree its tag names, which the release is held to (roadmap M24.86):
+# GitHub's archive of the tag curl-8_24_0 (curl's own repository).
+# The tarball adds 40 files to it and changes 2 (atomos's reader, 2026-12-27). Its build
+# makes no build file anew before it builds (no bootstrap): each file
+# the build reads is trusted by its SHA-256 until row M24.87 makes it
+# from the tag, and each other one is an exception (documentation the
+# image does not hold), each for the reason beside it, checked against
+# the tag's own files on atomos-build13.
+# tree is the tag's commit's tree, whose directory SWHID the record
+# prints; export_tree is git's tree of the export. The tag's object
+# names the commit and the commit that tree (tests/recipes.rs's pinning
+# measurement, 2026-12-27).
+tag_tree:
+  object: c380a273054602bca11c99541e31e14b8570a5e4
+  commit: e84766b621302deca6061aa5687a24e73bfaabbe
+  tree: 8a1a8265e925d904e0e81dff2e9810d783568820
+  export_tree: 9715099d19644e09c154308e416056a632ee07ec
+  url: https://github.com/curl/curl/archive/refs/tags/curl-8_24_0.tar.gz
+  content: 4f074dbd59d32093b7c455929bc08343e555029f9d3cb672d4238937f146e006
+  trusted:
+    - why: "auxiliary scripts autoreconf --install copies from automake (scriptversion headers of automake's compile, depcomp, install-sh, missing and the like)"
+      row: M24.87
+      files:
+        - {path: compile, sha256: c207b390aac6323062b982214a6c63448e53e6911107993abe96f35fe7a30a18}
+        - {path: depcomp, sha256: e44b49f71b265788187993090027193a6cd2b4718f9aa7be34412f537bce6873}
+        - {path: install-sh, sha256: 3d7488bebd0cfc9b5c440c55d5b44f1c6e2e3d3e19894821bae4a27f9307f1d2}
+        - {path: missing, sha256: a9865db4f39574ff128c0312c367f070d20f81847817021ecce95fd70a610c9d}
+    - why: "config header template made by autoheader from configure.ac (first line says so)"
+      row: M24.87
+      files:
+        - {path: lib/curl_config.h.in, sha256: 43efb4840befef444689049c3bf9aeabc9494f92f9c8711530281c51b68de97d}
+    - why: "config.guess and config.sub of the GNU config project, which autoreconf --install copies (timestamp headers)"
+      row: M24.87
+      files:
+        - {path: config.guess, sha256: cf610daf8afdedbf2110abd79bdd4121d59080cab5ec46deaf67f97273bb6bda}
+        - {path: config.sub, sha256: deb02c26f43b2ea64276c9ede77ec0f53d08e6256710f3c0a12275712085c348}
+    - why: "files libtoolize copies (ltmain.sh of GNU libtool 2.4.7 and the libtool.m4 and lt*.m4 macros, by their headers)"
+      row: M24.87
+      files:
+        - {path: ltmain.sh, sha256: ef6fbd5e005a004cab3311e98280629740b9d8e928493c6383adf9e5206c70af}
+        - {path: m4/libtool.m4, sha256: 38a99c1d5072c1e0e1f45da415d39143d529b1052b73a60477e1bd6badf7e99f}
+        - {path: m4/ltoptions.m4, sha256: f3d4ed0426501308028dd7690cf343cb280479d637a2ebee6c289ec2e708df3b}
+        - {path: m4/ltsugar.m4, sha256: 0896f153a5a40546566028a4272642ae291532f3e65c25fcae950c8812b8c265}
+        - {path: m4/ltversion.m4, sha256: 2a6baf40b64f34234e0b76c7ff62b01a1f6bbf60089f4f74506b49f800ffaf9e}
+        - {path: "m4/lt~obsolete.m4", sha256: 8533006830e1ea9625fc5e4c060e653eedf9d5464a9b2f5f494244ee272e2e2f}
+    - why: "made by aclocal 1.16.5 from configure.ac and the m4 macros it calls (first line says so)"
+      row: M24.87
+      files:
+        - {path: aclocal.m4, sha256: 3a2ff285dc7cbf4545e2ec0b99d84dfe7b0f035d923ee12406296b8d34f7bf0b}
+    - why: "made by autoconf 2.71 from configure.ac beside it (header says so)"
+      row: M24.87
+      files:
+        - {path: configure, sha256: 7430b428c2ce931d92513a7f19c7e7cb704c575e3738c1d7a34b5bd3dee04f0d}
+    - why: "made by automake 1.16.5 from the Makefile.am beside it (first line says so)"
+      row: M24.87
+      files:
+        - {path: Makefile.in, sha256: 09b40f76d4a43b7319fee7249fd3d7b92c15603f49aaf333b1245b6dbbfe9375}
+        - {path: docs/Makefile.in, sha256: 34953b8278dc8e24e1398be94db0ad8cd2875fad515bd78bba20afb770100b51}
+        - {path: docs/cmdline-opts/Makefile.in, sha256: fdfb6848d298e8c70523c12d6788ffdd3696dd8bd23d6f7c7243ce240af4fad1}
+        - {path: docs/examples/Makefile.in, sha256: 2af67759393c97b542c18aa8b2fe0f72e59228e07b258316fe558e50a57ee604}
+        - {path: docs/libcurl/Makefile.in, sha256: 1b04c623c7181a09ef1a773a4caf33700242f3e04544148747183c4f2d1687ea}
+        - {path: docs/libcurl/opts/Makefile.in, sha256: 6971209da805478904574d800b7591f27076fe0a821ccccc136ce0ea26ea4eaa}
+        - {path: include/Makefile.in, sha256: 919a4706b5d6c3c2c61994c570ac95a69d5a5089c646d965e426c8b62473a014}
+        - {path: include/curl/Makefile.in, sha256: cb0c2bd3a517790e1c752d7e4fb5247ce9e309d0da7fb8db68a8574770c0b65a}
+        - {path: lib/Makefile.in, sha256: 910c34bf323183a127940c317b597e70e2d2e5b07ac3c89f66810e6c57c3c6f1}
+        - {path: projects/Makefile.in, sha256: 58196f7f1c370972714d722cac5834f53a1ad7cd9f614c036af583b392f9319b}
+        - {path: projects/vms/Makefile.in, sha256: f6733a155a39b78daa2921e06adf5c08fc2174378674099752de70f29097e6aa}
+        - {path: scripts/Makefile.in, sha256: 7062961447a65c6e6f2df4dc8055dee95edf0d9b8575cbbccc0c8b3f32ec7f1b}
+        - {path: src/Makefile.in, sha256: d30a285aa67e0a7d6b363ce262ae41e8cd76af323c46b58e016a6384464d7bd6}
+        - {path: tests/Makefile.in, sha256: 073d1d589d254696abf49e93e2f232abc1f49f412cbdf36009e2f6a897f8c839}
+        - {path: tests/certs/Makefile.in, sha256: f0396425bd98f5ff2c922c8d20c73219641c97fe909ef2cfe693a0431d5f722a}
+        - {path: tests/data/Makefile.in, sha256: 6ed3d9dcaa8ca5b673cc8483cc6a81ceaee7ff1607effdc80a25fe185666d090}
+        - {path: tests/http/Makefile.in, sha256: 719b990725a63b7b0e5a56859de66a4e0b2cf487ca8fd9704b5d36e1b1a52f79}
+        - {path: tests/libtest/Makefile.in, sha256: c60b5caf3b648ed65d1b7c4561d1ef200156cc3f0724c272cde99ccb97c042d8}
+        - {path: tests/perf/Makefile.in, sha256: 0336f1756ceb7ee2e407dfcae2f0b42b2c13e3231550fce3ddd2901f80e93952}
+        - {path: tests/server/Makefile.in, sha256: 184d704c0c0bce7eff869fa2ca658cd50c12194a9cfd5ddf84d9d0c73d7ffb5f}
+        - {path: tests/tunit/Makefile.in, sha256: a8ca2149448255641e5e9614e4852eceafcd45c3fb1d43ab53f78eec95eb1d50}
+        - {path: tests/unit/Makefile.in, sha256: 06dcef6dd3400f718a18fb0d1fd381cd0477d1c699205f4d5e0c350ba2392a27}
+    - why: "made by docs/libcurl/mksymbolsmanpage.pl from symbols-in-versions (docs/libcurl/Makefile.am rule)"
+      row: M24.87
+      files:
+        - {path: docs/libcurl/libcurl-symbols.md, sha256: 360a4132ce8fa61d2028c88ad84cd0c80cee0d37cde667cb282851983bd9748f}
+    - why: "made by src/mkhelp.pl from the curl manual (src/Makefile.am rule)"
+      row: M24.87
+      files:
+        - {path: src/tool_hugehelp.c, sha256: 8240babe916698c357e1821fc4893f9609aec976350d6efd7060170b1a9254b0}
+    - why: "version stamped by scripts/maketgz with sed (LIBCURL_VERSION 8.24.0-DEV to 8.24.0, LIBCURL_TIMESTAMP to 2026-12-09, CURL_VERSION to the literal 8.24.0)"
+      row: M24.87
+      files:
+        - {path: include/curl/curlver.h, sha256: 812d3c3b72fa2aff7acbac7ba7e5d41605337fd0a59dc82bcc11d399b6fe6f42}
+        - {path: src/tool_version.h, sha256: 3de607f1070d8d31ef7f48681e2c427663dbd8efe6f79865487801992b1d9834}
+  exceptions:
+    - reason: "written by scripts/maketgz with scripts/release-tools.sh; it lists the tools that made the tarball"
+      files:
+        - docs/RELEASE-TOOLS.md

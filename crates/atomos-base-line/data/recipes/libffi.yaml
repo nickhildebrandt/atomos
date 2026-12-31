@@ -122,3 +122,88 @@ outputs:
     # 2026-12-28 on giacfamily's review).
     - path: /usr/lib/libffi.la
       reason: {decision: D-20261223-0556-4}
+
+# The tree its tag names, which the release is held to (roadmap M24.86):
+# GitHub's archive of the tag v3.8.3.
+# The tarball adds 24 files to it and changes 3 (atomos's reader, 2026-12-27). Its build
+# makes no build file anew before it builds (no bootstrap): each file
+# the build reads is trusted by its SHA-256 until row M24.87 makes it
+# from the tag, and each other one is an exception (documentation the
+# image does not hold), each for the reason beside it, checked against
+# the tag's own files on atomos-build13.
+# tree is the tag's commit's tree, whose directory SWHID the record
+# prints; export_tree is git's tree of the export. The tag's object
+# names the commit and the commit that tree (tests/recipes.rs's pinning
+# measurement, 2026-12-27).
+tag_tree:
+  object: 423365e0f7db3a8fc7477ab072ad4a1e89681db5
+  commit: 0051b11c99779f8aa9ea912919c8421dea3e7a24
+  tree: 3bba15575fd71f25528ea09154dabf82896c180a
+  export_tree: 7716380c7a00028c4811040bdc0d75a9d80dd3ea
+  url: https://github.com/libffi/libffi/archive/refs/tags/v3.8.3.tar.gz
+  content: 305ec875647bd4b74cc40805557b9dce4eb77ebcd363bb4403cfaace114a441d
+  trusted:
+    - why: "a newer GNU config script than the tag's (timestamp 2024-01-01 to 2024-05-27); autogen.sh runs autoreconf -v -i"
+      row: M24.87
+      files:
+        - {path: config.sub, sha256: 11c54f55c3ac99e5d2c3dc2bb0bcccbf69f8223cc68f6b2438daa806cf0d16d8}
+    - why: "a newer GNU config script than the tag's (timestamp 2024-01-01 to 2024-07-27, mode 100644 to 100755); autogen.sh runs autoreconf -v -i"
+      row: M24.87
+      files:
+        - {path: config.guess, sha256: e3d148130e9151735f8b9a8e69a70d06890ece51468a9762eb7ac0feddddcc2f}
+    - why: "auxiliary scripts autoreconf --install copies from automake (scriptversion headers of automake's compile, depcomp, install-sh, missing and the like)"
+      row: M24.87
+      files:
+        - {path: compile, sha256: 92ed7feeda61ad958dc3c4cc4efd724e1414482f1cad60b74b09e0633a93dfd6}
+        - {path: depcomp, sha256: ac3ae010382a83144ff6ec1a4c368a3f16a14ea2b12751aa73ddfb548d931574}
+        - {path: doc/mdate-sh, sha256: f2732aae7af4fe28dede21b163ccce328cc373922fff651cf0421b6e88ff9900}
+        - {path: install-sh, sha256: 776876b3909b096439109a4c7642eb0f9100f6ba3fb42fa93d05351e50a0a7ef}
+        - {path: missing, sha256: 4f17c4a66ec5b8000d44573a576f6b5d9c0c84848e8fd1286f84a52f439db4e9}
+    - why: "config header template made by autoheader from configure.ac (first line says so)"
+      row: M24.87
+      files:
+        - {path: fficonfig.h.in, sha256: 7719f197001a44241bb2a38ca4dfe12ee9fe87b5e1ba94db127aae5da8a6d94b}
+    - why: "files libtoolize copies (ltmain.sh of GNU libtool 2.5.4 and the libtool.m4 and lt*.m4 macros, by their headers)"
+      row: M24.87
+      files:
+        - {path: ltmain.sh, sha256: d23c522afd0004add67aee383f0db997ec631a01bc847d85e54b9f62ee696ac8}
+        - {path: m4/libtool.m4, sha256: 467f27ce41c9b69519ddade6c3f9ebe360633591c3402430db69c0e7a48e7206}
+        - {path: m4/ltoptions.m4, sha256: 4cc29b667909fcde7a08c984367bce1a1902c860acf8774794484a2e1adeb07b}
+        - {path: m4/ltsugar.m4, sha256: 4f022724d2703c0c318eed04e04e833b82761b0a0cc02c865d0b7c1e5b2c6aba}
+        - {path: m4/ltversion.m4, sha256: 40207e691ec7d3f06cedd592e50e44d7bc187b21ad791aeabdd50871b6606799}
+        - {path: "m4/lt~obsolete.m4", sha256: 5a416905cc27c5d99ff81b61b9cf6a85c168b80178bb88f4c3eaf2e8f76c8cac}
+    - why: "made by aclocal 1.18.1 from configure.ac and the m4 macros it calls (first line says so)"
+      row: M24.87
+      files:
+        - {path: aclocal.m4, sha256: 741e5a28467e25cc29f9904206d0bd3ae4387b300a2c6cfee18cc391b18f99c1}
+    - why: "made by autoconf 2.72 from configure.ac beside it (header says so)"
+      row: M24.87
+      files:
+        - {path: configure, sha256: 314bba99652207671940d636426b3dca28706559bd0f3e9f82f82e3ce053addd}
+    - why: "made by automake 1.18.1 from the Makefile.am beside it (first line says so)"
+      row: M24.87
+      files:
+        - {path: Makefile.in, sha256: 15ff1548aeab26361dd10700658043450c236bc01a7ed06f829b3352682a0af4}
+        - {path: doc/Makefile.in, sha256: db4079278a704e69cbec18655d250f40c2507715e20577a26ba0e968b9df3631}
+        - {path: include/Makefile.in, sha256: 5ddc8126c1202a92e6433cfb3ef1c6ab90dd812c4ceb32ad02522051aef1f5c6}
+        - {path: man/Makefile.in, sha256: dc00318f611136b935847df74591feb0bce294fe9affddb6f9c4d73d71cdae00}
+        - {path: testsuite/Makefile.in, sha256: deed138a79213dce28c3db70aeed1994c4a57ecc0fbe6f01dd9f31db6db4b447}
+  exceptions:
+    - reason: "Info manuals makeinfo 7.2 makes from the Texinfo sources in the tag (first line names the source)"
+      files:
+        - doc/libffi.info
+    - reason: "made by make pdf from doc/libffi.texi in the dist-hook of Makefile.am"
+      files:
+        - doc/libffi.pdf
+    - reason: "rewritten by the dist-hook of Makefile.am from the line before 'was released on'; the first two lines (Status heading) are dropped"
+      files:
+        - README.md
+    - reason: "texinfo.tex that automake --add-missing copies for info_TEXINFOS (texinfoversion 2025-10-25.20)"
+      files:
+        - doc/texinfo.tex
+    - reason: "version stamp the texinfo rules of the automake-made doc/Makefile.in write (stamp-vti and version.texi rules)"
+      files:
+        - doc/stamp-vti
+    - reason: "written by make dist from git log (dist-hook in Makefile.am)"
+      files:
+        - ChangeLog
