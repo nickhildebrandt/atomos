@@ -982,7 +982,10 @@ const NO_SNAKEOIL: &str = "ssl=\"${1%/}/etc/ssl\"; \
 /// extends the day.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Debt {
-    /// The unit, or a `case` pattern of units: `atomos-update-*.service`.
+    /// The unit; one unit for each name the machine's configuration gives
+    /// the named hole it holds, `atomos-scrub-<pool>.service`; or a
+    /// template's instances, `atomos-kea@*.service` -- each a `case`
+    /// pattern once [`unprofiled_on`] filled its hole.
     pub unit: &'static str,
     /// Why the standard does not hold it yet.
     pub reason: &'static str,
@@ -992,6 +995,10 @@ pub struct Debt {
     pub row: &'static str,
     /// Its last day, `YYYY-MM-DD`.
     pub until: &'static str,
+    /// The owner's grant it cites, `Q-<n>`, where one admitted it: a row
+    /// [`UNPROFILED`]'s list (`ci/hardening-unprofiled.tsv`) gains against
+    /// the change's base stands by nothing else (C-LISTS-2).
+    pub granted: Option<&'static str>,
 }
 
 /// How a service unit's exposure is held on a machine ([`holding`]):
@@ -1266,6 +1273,7 @@ const fn unprofiled(unit: &'static str) -> Debt {
         decision: PROFILES_DECIDED,
         row: PROFILES_ROW,
         until: "2027-03-22",
+        granted: None,
     }
 }
 
@@ -1280,6 +1288,19 @@ const fn unprofiled(unit: &'static str) -> Debt {
 /// console's; the serial line's is `atomos-ask-password-serial.service`).
 /// A unit that is none of them fails the claim, named; this crate's tests hold every unit [`holding`] knows to
 /// a row here.
+///
+/// The rows are the owner's (D-20261230-0038-3), and they only go: this
+/// crate's test writes them into `ci/hardening-unprofiled.tsv`, which the
+/// lists' rule C-LISTS-2 holds against the change's base and never pairs as
+/// renamed -- a row added, or one exchanged for another, stands only by the
+/// owner's grant, which its row cites ([`Debt::granted`]). A new unit
+/// brings its own profile and stands in [`ENFORCED`]. A row names one
+/// unit; one unit for each name the machine's configuration gives the
+/// named hole it holds (`<pool>`, `<machine>` or `<person>`, which
+/// [`unprofiled_on`] fills; never `*`), so that a new unit of a pool's is
+/// a row added; or a template's instances (`@*`). Roadmap M0.779 expanded
+/// the prefixes of units there were, under which a new unit entered
+/// without a row.
 pub const UNPROFILED: &[Debt] = &[
     unprofiled(KEYRING),
     unprofiled("atomos-feeds.service"),
@@ -1309,7 +1330,7 @@ pub const UNPROFILED: &[Debt] = &[
     unprofiled(GREETER_SESSION_UNIT),
     unprofiled(GREETER_UNIT),
     unprofiled(CLIPBOARD_HISTORY_UNIT),
-    unprofiled("atomos-session-places-*.service"),
+    unprofiled("atomos-session-places-<person>.service"),
     unprofiled(POWER_UNIT),
     unprofiled(crate::schema::time::SERVER_UNIT),
     unprofiled(crate::project::K3S_UNIT),
@@ -1331,41 +1352,85 @@ pub const UNPROFILED: &[Debt] = &[
     unprofiled("systemd-timedated.service"),
     unprofiled("systemd-ask-password-wall.service"),
     unprofiled("systemd-ask-password-console.service"),
-    unprofiled("atomos-pool-*.service"),
-    unprofiled("atomos-scrub-*.service"),
-    unprofiled("atomos-trim-*.service"),
-    unprofiled("atomos-device-errors-*.service"),
+    unprofiled("atomos-pool-create-<pool>.service"),
+    unprofiled("atomos-pool-import-<pool>.service"),
+    unprofiled("atomos-pool-key-<pool>.service"),
+    unprofiled("atomos-pool-lost-<pool>.service"),
+    unprofiled("atomos-pool-reserve-<pool>.service"),
+    unprofiled("atomos-pool-room-<pool>.service"),
+    unprofiled("atomos-scrub-<pool>.service"),
+    unprofiled("atomos-trim-<pool>.service"),
+    unprofiled("atomos-device-errors-<pool>.service"),
     unprofiled("atomos-early-key.service"),
     // The next to profit from a profile's rule for what no mount of its
     // namespace holds (atomos_program_manifest::Disconnected): its seal's
     // systemd-creds is refused so as it ends, as the barrier before the
     // pools' varlinkctl was; enforced after 02-oneprofileloader (the
     // coordinator's ruling of 2026-12-30 14:55).
-    unprofiled("atomos-ssh-host-key-*.service"),
-    unprofiled("atomos-backup-*.service"),
-    unprofiled("atomos-restore-*.service"),
+    unprofiled("atomos-ssh-host-key-agent.service"),
+    unprofiled("atomos-ssh-host-key-directory.service"),
+    unprofiled("atomos-ssh-host-key-open.service"),
+    unprofiled("atomos-ssh-host-key-seal.service"),
+    unprofiled(crate::schema::backup::DELEGATION_UNIT),
+    unprofiled(crate::schema::backup::ENDPOINT_UNIT),
+    unprofiled("atomos-backup-mark-<pool>.service"),
+    unprofiled("atomos-backup-snapshot-<pool>.service"),
+    unprofiled("atomos-backup-pull-<machine>.service"),
+    unprofiled(crate::schema::backup::THIN_UNIT),
+    unprofiled("atomos-restore-fetch-<pool>.service"),
+    unprofiled("atomos-restore-check-<pool>.service"),
+    unprofiled("atomos-restore-release-<pool>.service"),
+    unprofiled("atomos-restore-order-fetch-<pool>.service"),
+    unprofiled("atomos-restore-order-check-<pool>.service"),
+    unprofiled("atomos-restore-order-restart-<pool>.service"),
+    unprofiled("atomos-restore-<pool>.service"),
     unprofiled("atomos-ingress-assessment.service"),
     unprofiled("atomos-node-health.service"),
     unprofiled("atomos-ptp-kvm.service"),
     unprofiled("atomos-early-unlock.service"),
-    unprofiled("atomos-vault-*.service"),
+    unprofiled(crate::schema::vault::OPENED_UNIT),
     unprofiled("atomos-ask-password-serial.service"),
-    unprofiled("atomos-update-*.service"),
-    unprofiled("atomos-setup*.service"),
+    unprofiled(crate::schema::update::FLOOR),
+    unprofiled(crate::schema::update::NETWORKS),
+    unprofiled(crate::schema::update::HARDWARE),
+    unprofiled(crate::schema::update::RAISE),
+    unprofiled(crate::schema::update::FALLBACK),
+    unprofiled(crate::schema::update::BRAKE_CLOCK),
+    unprofiled(crate::schema::update::BRAKE_KEEP),
+    unprofiled(crate::schema::update::RESTARTER),
+    unprofiled(crate::schema::update::REBOOT),
+    unprofiled(crate::schema::update::ADMISSION),
+    unprofiled(crate::schema::update::REJOIN),
+    unprofiled(crate::schema::update::RENEWAL),
+    unprofiled("atomos-update-push-a@*.service"),
+    unprofiled("atomos-update-push-b@*.service"),
+    unprofiled("atomos-update-receive@*.service"),
+    unprofiled("atomos-update-report@*.service"),
+    unprofiled("atomos-setup.service"),
+    unprofiled("atomos-setup-restart.service"),
 ];
 
 /// The debt row of the configuration's own services, each by its name: the
-/// profiles M4.9 generates are generated for them as for every unit.
+/// profiles M4.9 generates are generated for them as for every unit. One
+/// pattern over every service a configuration declares, and no unit, it
+/// stands outside [`UNPROFILED`]'s list.
 pub const UNPROFILED_SERVICES: Debt = unprofiled("<name>.service");
 
 /// Every unit whose processes run without a profile on a machine of
-/// `config` as debt, as `case` patterns, each with its row: [`UNPROFILED`],
+/// `config` as debt, as `case` patterns, each with its row: [`UNPROFILED`]'s,
+/// a row of a named hole (`<pool>`, `<machine>`, `<person>`) once for each
+/// name the machine's configuration gives it and never where it gives none,
 /// and each of the configuration's services.
 #[must_use]
 pub fn unprofiled_on(config: &Config) -> Vec<(String, &'static Debt)> {
+    let names = hole_names(config);
     UNPROFILED
         .iter()
-        .map(|row| (row.unit.to_owned(), row))
+        .flat_map(|row| {
+            filled(row.unit, &names)
+                .into_iter()
+                .map(move |unit| (unit, row))
+        })
         .chain(
             config
                 .services
@@ -1373,6 +1438,61 @@ pub fn unprofiled_on(config: &Config) -> Vec<(String, &'static Debt)> {
                 .map(|service| (service.unit(), &UNPROFILED_SERVICES)),
         )
         .collect()
+}
+
+/// The named holes a row of [`UNPROFILED`] may hold, each a part of a
+/// unit's name that is a name the machine's configuration gives: a pool's
+/// (`pools.name`), a machine's its hub pulls (`backup`'s sources), and a
+/// person's whose home's places a unit makes. A row holds one at most,
+/// which [`unprofiled_on`] fills with each such name ([`hole_names`], in
+/// this order), as it fills [`UNPROFILED_SERVICES`]' `<name>` with each
+/// service's: never `*`, and never a name of one machine's written in,
+/// which a machine whose pool is named otherwise would not match.
+const HOLES: [&str; 3] = ["<pool>", "<machine>", "<person>"];
+
+/// The names a machine of `config` gives each of [`HOLES`], in their
+/// order: its pools'; the machines its hub pulls; and the persons whose
+/// home's places a unit makes -- each desktop person and each person the
+/// sound stack runs for, each once, as the storage module lays their units.
+fn hole_names(config: &Config) -> [Vec<String>; 3] {
+    let pools: Vec<String> = config
+        .pools
+        .iter()
+        .map(|pool| pool.name.value.clone())
+        .collect();
+    let machines: Vec<String> = config
+        .backup
+        .iter()
+        .filter_map(|backup| backup.holding.as_ref())
+        .flat_map(|holding| holding.sources.iter().map(|source| source.name.clone()))
+        .collect();
+    let mut persons: Vec<String> = config
+        .desktop
+        .iter()
+        .flat_map(|desktop| desktop.value.users.iter())
+        .map(|person| person.value.clone())
+        .collect();
+    for (person, _) in crate::media::sound_persons(config) {
+        if !persons.contains(&person) {
+            persons.push(person);
+        }
+    }
+    [pools, machines, persons]
+}
+
+/// `unit`, a row of [`UNPROFILED`], as the units it names on a machine
+/// whose holes `names` fill ([`hole_names`]): itself where it holds none
+/// of [`HOLES`]; one unit for each name of the hole it holds, and none
+/// where the machine gives that hole no name.
+fn filled(unit: &str, names: &[Vec<String>; 3]) -> Vec<String> {
+    HOLES
+        .into_iter()
+        .zip(names)
+        .find(|(hole, _)| unit.contains(*hole))
+        .map_or_else(
+            || vec![unit.to_owned()],
+            |(hole, names)| names.iter().map(|name| unit.replace(hole, name)).collect(),
+        )
 }
 
 /// That no process of a server image runs outside an enforcing `AppArmor`
