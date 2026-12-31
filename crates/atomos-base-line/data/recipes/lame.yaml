@@ -111,9 +111,6 @@ outputs:
       mode: "0644"
     - link: /usr/lib/libmp3lame.so
       target: libmp3lame.so.0.0.0
-    # libtool's archive: the install leaves it and no switch omits it.
-    - file: /usr/lib/libmp3lame.la
-      mode: "0644"
     - file: /usr/lib/pkgconfig/lame.pc
       mode: "0644"
     # Installed unconditionally, the program left out or not
@@ -122,6 +119,16 @@ outputs:
     - directory: /usr/share/doc/lame
     - file: /usr/share/man/man1/lame.1
       mode: "0644"
+  left_out:
+    # libtool's archives (dependency_libs) name the libraries each was
+    # linked with by their installed path, /usr/lib/<name>.la, which a
+    # recipe built against it does not have where its inputs are laid at
+    # /inputs/<recipe>: libtool stops there (MPFI against MPFR, the plans
+    # run of 2026-12-28). pkg-config and the linker need none of them, and
+    # no install switch leaves them out (the coordinator's ruling of
+    # 2026-12-28 on giacfamily's review).
+    - path: /usr/lib/libmp3lame.la
+      reason: {decision: D-20261223-0556-4}
 
 # The tree its tag names (roadmap M24.86): LAME keeps its history in
 # Subversion (svn.code.sf.net/p/lame/svn), and its release names no git

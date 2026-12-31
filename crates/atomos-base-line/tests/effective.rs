@@ -117,15 +117,18 @@ fn openssl_s_record_holds_every_switch_its_recipe_asks() {
 /// from the output variable, conditional, definition, check or summary
 /// line it decides: the programs in `/usr/bin` and `/usr/sbin`, none of
 /// PAM's or the console's log-ins, no set-ID mode, every library a program
-/// links found by its switch and none the host holds taken by its default
-/// (D-20261227-2310; decision 0300, point 4 as amended 2026-12-28), and a
-/// switch the build ignored fails (the coordinator, 2026-12-24). The
+/// links found by its switch -- GNU Readline and libmagic among them, each
+/// from its recipe of the line -- and none the host holds taken by its
+/// default (D-20261227-2310; decision 0300, point 4 as amended 2026-12-28),
+/// and a switch the build ignored fails (the coordinator, 2026-12-24). The
 /// record is the whole `config.log` of `./configure` run with the plan's
 /// arguments, its compiler and its profile's flags, util-linux 2.42.4 on a
-/// build VM whose host holds PAM, GNU Readline, libmagic, libsystemd and
-/// libudev, and whose own ncurses and libcap-ng stand in for the
-/// recipe's inputs (atomos-build8, 2026-12-28, Clang 19); what decides
-/// is the upstream record itself.
+/// build VM whose host holds PAM, GNU Readline 8.2, libsystemd and libudev,
+/// the line's ncurses, readline and libmagic built by their recipes' plans
+/// as its inputs, each found by `-L` and `-rpath-link` as the plan names
+/// them, and the host's libcap-ng standing in for the fourth
+/// (atomos-build19, 2026-12-30, Clang 19); what decides is the upstream
+/// record itself.
 #[test]
 fn util_linux_s_config_log_holds_every_switch_its_recipe_asks() {
     let build = line_build("util-linux");
@@ -154,8 +157,9 @@ fn util_linux_s_config_log_holds_every_switch_its_recipe_asks() {
         ("conditional MAKEINSTALL_DO_TTY_SETGID", "false"),
         ("define HAVE_LIBNCURSESW", "1"),
         ("define HAVE_LIBTINFO", "1"),
-        ("conditional HAVE_READLINE", "false"),
+        ("conditional HAVE_READLINE", "true"),
         ("conditional HAVE_CAP_NG", "true"),
+        ("define HAVE_MAGIC", "1"),
         ("conditional BUILD_CRAMFS", "false"),
         ("conditional BUILD_MINIX", "false"),
         ("conditional BUILD_BFS", "false"),
@@ -175,7 +179,6 @@ fn util_linux_s_config_log_holds_every_switch_its_recipe_asks() {
             "{entry}"
         );
     }
-    assert_eq!(effective.entries.get("define HAVE_MAGIC"), None);
     // Its run-checks -- whether it cross-compiles, thread-local storage
     // three times -- each ran its program.
     let runs = ran(Log::Autoconf, &record("config.log")).expect("every program ran");
@@ -202,9 +205,13 @@ fn util_linux_s_config_log_holds_every_switch_its_recipe_asks() {
 /// /bin; a host without linux/btrfs.h, whose libmount lacks Btrfs's
 /// subvolumes, which a person's own disk may carry; mkfs.minix built, a tool
 /// of what the line's kernel refuses to mount (Q-074); libcryptsetup taken
-/// into libmount's verity hook; a host without the mount API's headers; and
-/// the host's Python, which configure run without `--without-python` on
-/// the same VM found and said in its summary alone.
+/// into libmount's verity hook; a host without the mount API's headers; the
+/// host's Python, which configure run without `--without-python` on the
+/// same VM found and said in its summary alone; and a build that found no
+/// GNU Readline or no libmagic -- its inputs not where the linker looks
+/// (`--with-readline` ends configure otherwise, configure.ac:1266-1269,
+/// but `--with-libmagic` does not, configure.ac:1749-1760) -- whose fdisk
+/// edits no line and whose `more` knows ELF and a.out alone.
 #[test]
 fn a_util_linux_build_that_took_a_switch_otherwise_is_refused_by_it() {
     let build = line_build("util-linux");
@@ -248,6 +255,16 @@ fn a_util_linux_build_that_took_a_switch_otherwise_is_refused_by_it() {
             "        Python:                    \n",
             "        Python:                    /usr/bin/python3\n",
             "--without-python: requested no, effective yes",
+        ),
+        (
+            "HAVE_READLINE_TRUE=''",
+            "HAVE_READLINE_TRUE='#'",
+            "--with-readline: requested true, effective false",
+        ),
+        (
+            "#define HAVE_MAGIC 1\n",
+            "",
+            "--with-libmagic: requested 1, effective not defined",
         ),
     ] {
         let record = record("config.log");
@@ -338,6 +355,153 @@ fn kbd_s_config_log_holds_every_switch_its_recipe_asks() {
             "whether stat accepts an empty string",
             "whether malloc (0) returns nonnull",
             "whether realloc (0, 0) returns nonnull",
+        ]
+    );
+}
+
+/// Requirement: GNU Readline's configure took every switch its recipe asks
+/// -- the line's ncurses as the terminal library, libtinfow named to the
+/// shared libraries, no static archives -- each held by the output variable
+/// it names, and a build that took another terminal library, or installed
+/// the archives, is refused (brief readlinemagic, item 1). Its inputs:
+/// integration over the config.log of readline 8.3 with its six patches,
+/// configured by the line's plan with the line's ncurses 6.6 as its input
+/// on a build VM (atomos-build19, 2026-12-30); breakers of each variable.
+/// Oracle: the upstream record itself, whose libreadline.so.8.3 named
+/// libtinfow.so.6 and no other terminal library (readelf -d).
+///
+/// Verifies: 0300. Technique: partition. Oracle: reference.
+#[test]
+fn readline_s_config_log_holds_every_switch_its_recipe_asks() {
+    let build = line_build("readline");
+    let log = record("readline/config.log");
+    let effective = line_held(&build, &log).expect("taken as asked");
+    for (entry, value) in [
+        ("output TERMCAP_LIB", "-lncursesw"),
+        ("output SHLIB_LIBS", " -ltinfow"),
+        ("output STATIC_INSTALL_TARGET", ""),
+    ] {
+        assert_eq!(
+            effective.entries.get(entry).map(String::as_str),
+            Some(value),
+            "{entry}"
+        );
+    }
+    // configure's own search, which takes the first library of its host
+    // that has tgetent -- the C library, termcap, tinfo, curses, ncursesw,
+    // ncurses (aclocal.m4:925-940).
+    let termcap = log.replace("TERMCAP_LIB='-lncursesw'", "TERMCAP_LIB='-ltermcap'");
+    assert_ne!(termcap, log, "the fixture's lines");
+    assert_eq!(
+        differences(line_held(&build, &termcap)),
+        ["bash_cv_termcap_lib=libncursesw: requested -lncursesw, effective -ltermcap"]
+    );
+    let tinfo = log.replace("SHLIB_LIBS=' -ltinfow'", "SHLIB_LIBS=' -ltinfo'");
+    assert_ne!(tinfo, log, "the fixture's lines");
+    assert_eq!(
+        differences(line_held(&build, &tinfo)),
+        ["--with-shared-termcap-library=-ltinfow: requested  -ltinfow, effective  -ltinfo"]
+    );
+    let archives = log.replace(
+        "STATIC_INSTALL_TARGET=''",
+        "STATIC_INSTALL_TARGET='install-static'",
+    );
+    assert_ne!(archives, log, "the fixture's lines");
+    assert_eq!(
+        differences(line_held(&build, &archives)),
+        ["--disable-static: requested , effective install-static"]
+    );
+    // Its run-checks -- whether it cross-compiles, and seven checks of the
+    // C library -- each ran its program.
+    let runs = ran(Log::Autoconf, &log).expect("every program ran");
+    let checks: Vec<&str> = runs.iter().map(|run| run.check.as_str()).collect();
+    assert_eq!(
+        checks,
+        [
+            "whether we are cross compiling",
+            "for working chown",
+            "for working strcoll",
+            "if signal handlers must be reinstalled when invoked",
+            "for presence of POSIX-style sigsetjmp/siglongjmp",
+            "whether or not strcoll and strcmp differ",
+            "for wcwidth broken with unicode combining characters",
+            "size of wchar_t",
+        ]
+    );
+}
+
+/// Requirement: file's configure, asked for libmagic alone, took every switch
+/// its recipe asks -- no decompressing library, neither seccomp nor Landlock
+/// -- each held by the definition it names being absent, and a build that
+/// found any of them on its host is refused, by the switch that asked it
+/// away (brief readlinemagic, items 1 and 4). Its inputs: integration over
+/// two config.logs of file 5.48, both with the plan's environment on a
+/// build VM (atomos-build14, 2026-12-30): one of the plan's arguments, one
+/// of the release's defaults alone, which found libseccomp, Landlock's
+/// header and four of the six libraries on that host; and breakers of the
+/// two libraries the host lacked. Oracle: the upstream records themselves.
+///
+/// Verifies: 0300. Technique: partition. Oracle: reference.
+#[test]
+fn libmagic_s_config_log_holds_every_switch_its_recipe_asks() {
+    let build = line_build("libmagic");
+    let log = record("libmagic/config.log");
+    let effective = line_held(&build, &log).expect("taken as asked");
+    for define in [
+        "ZLIBSUPPORT",
+        "BZLIBSUPPORT",
+        "XZLIBSUPPORT",
+        "ZSTDLIBSUPPORT",
+        "LZLIBSUPPORT",
+        "LRZIPLIBSUPPORT",
+        "HAVE_LIBSECCOMP",
+        "HAVE_LINUX_LANDLOCK_H",
+    ] {
+        assert_eq!(
+            effective.entries.get(&format!("define {define}")),
+            None,
+            "{define}"
+        );
+    }
+    // The release's defaults on the same host: each library and header it
+    // found refused by the switch that asks it away.
+    assert_eq!(
+        differences(line_held(&build, &record("libmagic/config-defaults.log"))),
+        [
+            "--disable-zlib: requested not defined, effective 1",
+            "--disable-bzlib: requested not defined, effective 1",
+            "--disable-xzlib: requested not defined, effective 1",
+            "--disable-zstdlib: requested not defined, effective 1",
+            "--disable-libseccomp: requested not defined, effective 1",
+            "--disable-landlock: requested not defined, effective 1",
+        ]
+    );
+    // The two libraries no build VM has: found, each refused alone too.
+    for (switch, define) in [
+        ("--disable-lzlib", "LZLIBSUPPORT"),
+        ("--disable-lrziplib", "LRZIPLIBSUPPORT"),
+    ] {
+        let found = log.replace(
+            "#define PACKAGE_NAME \"file\"\n",
+            &format!("#define PACKAGE_NAME \"file\"\n#define {define} 1\n"),
+        );
+        assert_ne!(found, log, "the fixture's lines");
+        assert_eq!(
+            differences(line_held(&build, &found)),
+            [format!("{switch}: requested not defined, effective 1")],
+            "{define}"
+        );
+    }
+    // Its run-checks -- whether it cross-compiles, mmap and fork -- each
+    // ran its program.
+    let runs = ran(Log::Autoconf, &log).expect("every program ran");
+    let checks: Vec<&str> = runs.iter().map(|run| run.check.as_str()).collect();
+    assert_eq!(
+        checks,
+        [
+            "whether we are cross compiling",
+            "for working mmap",
+            "for working fork",
         ]
     );
 }

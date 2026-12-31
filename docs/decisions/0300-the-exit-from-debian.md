@@ -385,7 +385,9 @@ commands (0299) are estimated in their own record.
    defaults stay open, each until its library's recipe is laid (M24.19):
    GNU Readline, which fdisk's, sfdisk's and cfdisk's dialogues would edit
    lines with, and libmagic, by which `more` tells a binary file; no
-   recipe of the line lays either yet, so both are off.
+   recipe of the line lays either yet, so both are off *(readlinemagic,
+   2026-12-30: both recipes laid and both departures ended; fdisk and
+   sfdisk link Readline, `more` libmagic, and cfdisk links neither)*.
 5. **Nothing atomos brings is compiled at the person's place.** **(owner,
    02:37, 02:41, 02:43)** The release builds everything, OpenZFS's kernel
    module included, and ships it finished beside atomos's own kernel, as

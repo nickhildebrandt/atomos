@@ -269,12 +269,7 @@ and so of no key, and changing one rebuilds nothing. The golden of the
 plans prints each switch with its citation, its reason and what of the
 build's record it is held to.
 
-On the line today five of util-linux's switches are open departures.
-`--without-readline` and `--without-libmagic` wait for a library the line
-does not lay yet -- GNU Readline, which fdisk's, sfdisk's and cfdisk's
-dialogues would edit lines with, and libmagic, by which `more` tells a
-binary file -- and end when the recipes readline and libmagic are laid
-(D-20261227-2310: as its maker builds it; M24.19, "Open").
+On the line today three of util-linux's switches are open departures:
 `--without-systemd`, `--without-udev` and `--disable-libmount-udev-support`
 (D-20261223-0720: systemd done properly -- util-linux is built before
 systemd, which links its libraries, so libmount reads no device's
@@ -286,7 +281,12 @@ properties lsblk and findmnt would read from udev's database
 amended 2026-12-28); so whether util-linux is built again after systemd
 for its udev support stays open). Its departures on translations and on
 libsmartcols and libfdisk ended when its programs joined the build: it is
-built at its release's defaults (D-20261227-2310), translations on. Two of
+built at its release's defaults (D-20261227-2310), translations on. Those
+on GNU Readline, with which fdisk's and sfdisk's dialogues edit a line, and
+libmagic, by which `more` tells a binary file, ended when the recipes
+readline and libmagic were laid (2026-12-30, M24.19): `--with-readline`
+and `--with-libmagic` take them as inputs ([Readline and
+libmagic](#readline-and-libmagic)). Two of
 systemd's are: `-Dvmlinux-h=disabled` (D-20261223-0720: the BPF programs
 that need the kernel's types wait for a `vmlinux.h` from the line's
 kernel) and `-Dipe=false` (Q-578: the line's kernel carries IPE since
@@ -399,12 +399,13 @@ switches -- `--with-btrfs` (Btrfs on a person's own disk, [decision
 libblkid, `--enable-widechar` in libsmartcols (the build VM's host has
 `linux/btrfs.h` and the mount API's headers, which a host without them
 would leave out) -- and so is every library a program may link:
-`--with-ncursesw`, `--with-tinfo`, `--with-cap-ng` and `--with-util`
-found from the recipe's inputs and glibc's
-`libutil.a`, held so that a host without one fails rather than builds
-without the program (`--with-util` and `--with-cap-ng` end configure 0
-where the library is missing, and only the record says so); `--without-udev`,
-`--without-readline`, `--without-libmagic` and `--without-user` off;
+`--with-ncursesw`, `--with-tinfo`, `--with-cap-ng`, `--with-readline`,
+`--with-libmagic` and `--with-util` found from the recipe's inputs and
+glibc's `libutil.a`, held so that a host without one fails rather than
+builds without the program (`--with-util`, `--with-cap-ng` and
+`--with-libmagic` end configure 0 where the library is missing, and only
+the record says so; `--with-readline` ends it 1); `--without-udev` and
+`--without-user` off;
 `--enable-hwclock-cmos`, which the target's architecture decides, on.
 `--disable-cramfs`, `--disable-minix` and `--disable-bfs` leave out the
 tools of what the line's kernel refuses to mount (Q-074); zlib, which the
@@ -502,17 +503,20 @@ recipes to it:
 - util-linux 2.42.4: `./configure` with the plan's arguments; every
   recorded switch held; an option the release lacks ended configure with
   "unrecognized options". The whole `config.log` of the plan's arguments
-  and environment, its programs built at the release's defaults
-  (atomos-build8, 2026-12-28, Clang 19; the host's ncurses and libcap-ng
-  standing in for the inputs, and its PAM, Readline, libmagic,
-  libsystemd and libudev for what the switches refuse) is kept: every
+  and environment, each input at the evidence build's own place rather
+  than under `/inputs`, its programs built at the release's defaults
+  (atomos-build19, 2026-12-30, Clang 19.1.7; the line's ncurses 6.6,
+  Readline 8.3 and libmagic 5.48 built by their recipes' arguments as its
+  inputs, the host's libcap-ng standing in for its input, and the host's
+  PAM, libsystemd and libudev for what the switches refuse) is kept: every
   switch held, its summary among them, and its four run-checks -- whether
   it cross-compiles, thread-local storage three times -- each ran its
-  program. At the release's defaults alone the same host built login, su,
-  runuser, chfn, chsh, agetty and sulogin. The trap sorts the output
-  variables by line, so a value of several lines comes apart among the
-  others, and only whole one-line values are entries. Its suite, run
-  once on that VM as evidence and by no plan (a recipe runs no release's
+  program. At the release's defaults alone a build VM (atomos-build8,
+  2026-12-28) built login, su, runuser, chfn, chsh, agetty and sulogin.
+  The trap sorts the output variables by line, so a value of several
+  lines comes apart among the others, and only whole one-line values are
+  entries. Its suite, run once on that VM as evidence and by no plan (a
+  recipe runs no release's
   suite, D-20261225-0414-8, M24.91), `make check` one test after another
   (`TESTS_PARALLEL=`), the whole suite, ended 0, all 368 tests passed (159 skipping themselves, most for want of
   root); run in parallel on 64 processors, flock's
@@ -1272,7 +1276,29 @@ line yet and is declared when its recipe is laid. libtool's archives
 (`.la`) are left out of every recipe's outputs: each names the libraries
 its library was linked with by their installed path, which an input's
 place does not have, and libtool stops at it. util-linux names
-ncurses and libcap-ng, each `link`.
+ncurses, libcap-ng, readline and libmagic, each `link`; readline names
+ncurses.
+
+An input's own library may need another's: libreadline names
+`libtinfow.so.6`, ncurses's, which GNU ld looks for when it links a
+program against libreadline but never along `-L` -- only along
+`-rpath-link`, the run path and the host's directories
+(binutils' `ld` manual, `-rpath-link`). So the plan gives each input's
+library directory to the linker twice, `-L` and `-Wl,-rpath-link`:
+without the second, on a build VM whose host lacks libtinfow
+(atomos-build19, 2026-12-30), util-linux's configure ended with
+"readline selected but libreadline not found", and its checks for
+ncurses's `resizeterm` and `vw_printw`, which link libncursesw alone,
+said no and ended nothing. That is GNU ld's search, the linker of that
+build; `-rpath-link` writes nothing into what is linked. A libtool `.la`
+file in an input would: libtool takes the library it names, finds it
+moved from the `libdir` it records, and gives the program a run path of
+the input's place -- `more` was given libmagic's (atomos-build18,
+2026-12-30), until libmagic's recipe left its `.la` out. A test of
+`atomos-base-line` holds every recipe another names as an input to the
+rule above. What it cannot reach -- a run path a build writes some other
+way -- waits for a hold of every output's run path against `/inputs`,
+which needs the facility that runs a plan (roadmap M24.4).
 
 ### Its key
 
@@ -1367,6 +1393,7 @@ name Clang, and they run again on M24.5's toolchain by the line's run
 | util-linux's five libraries | yes | yes | yes | yes | no |
 | zlib-rs's `libz.so.1` | yes | yes | yes | yes | no |
 | libbz2-rs's `libbz2.so.1.0` | yes | yes | yes | yes | no |
+| readline's `libreadline.so.8.3`, libmagic's `libmagic.so.1.0.0` (Clang 19, 2026-12-30) | yes | yes | yes | yes | no |
 
 One binary of each recipe in this table is kept as a header skeleton in
 `crates/atomos-base-line/tests/fixtures/outputs/`, and a test holds it to the first four
@@ -2295,6 +2322,108 @@ atomos-build13, 2026-12-28, Clang 19.1.7): every switch held
 (`config-host-libbz2.log`), which the test refuses. Both loadkeys
 binaries are kept as header skeletons for the hardening and dlopen
 tests.
+
+## Readline and libmagic
+
+Roadmap M24.19 builds util-linux whole, at its release's defaults, and
+two of them link libraries the line laid no recipe for until 2026-12-30:
+GNU Readline, with which fdisk and sfdisk edit the line a person types
+(`disk-utils/Makemodule.am:164-165,187-188@v2.42.4`; cfdisk, a screen of
+its own, links ncurses alone), and libmagic, file's library, by which
+`more` tells a binary file and refuses to page it
+(`text-utils/more.c:410-451,2164-2165@v2.42.4`). The recipes `readline`
+and `libmagic` lay each library alone; nothing else of the line links
+either.
+
+**Readline.** The newest release is 8.3 with its six patch files, which
+its maintainer publishes and signs beside the tarball and applies to the
+project's `master` as one commit each: the recipe takes that branch's
+commit `f95e8142` as version 8.3.6, a `commit` source pinned by its
+content (decision 0300, point 1: a project's published patches and its
+maintained branch count as its release). Its tarball and its patches are
+signed with a DSA-1024 key over SHA-1, which the verifier does not take
+(the corelibs ruling of 2026-12-24, item 3); gpg found all seven good on
+2026-12-30, and the tarball with the six patches applied equal to the
+commit's tree but for `.gitignore` and an example's archive the tarball
+leaves out. Savannah's snapshot of the commit came out in two byte forms
+that day, and refused many asks with 502; the content pin holds what
+each form unpacks to. Its licence is GPL-3.0-or-later
+(`COPYING`, `readline.h:8-11`), so fdisk and sfdisk, which link it, are
+conveyed under GPL-3.0-or-later, their own licences remaining their
+outputs': their own files, libfdisk, libsmartcols and
+util-linux's common library are GPL-1.0-or-later, GPL-2.0-or-later,
+LGPL-2.1-or-later or more permissive, or carry no notice, which
+`README.licensing` makes GPL-2.0-or-later -- none GPL-2.0-only (read at
+v2.42.4 on 2026-12-30).
+Readline finds its terminal library by `bash_cv_termcap_lib`, which the
+recipe sets to the line's ncurses -- configure's own search takes the
+first of the C library, termcap, tinfo, curses, ncursesw and ncurses that
+its host has (`aclocal.m4:925-975`), and on a Debian build VM took the
+libtermcap the host's ncurses provides -- and names `-ltinfow` to the
+shared libraries, so that libreadline carries its own `DT_NEEDED` on
+ncurses's `libtinfow.so.6`. It reads the keystrokes of the terminal it
+is given and, at its start, the person's `INPUTRC`, `~/.inputrc` or
+`/etc/inputrc`, none of which an image lays.
+
+**libmagic.** file 5.48, the newest release, from its project's tarball,
+an `unsigned` source pinned by its SHA-256: its signature is DSA-1024
+over SHA-1 too, by a key that expired on 2026-08-15 (gpg found it good on
+2026-12-30). Its licence is BSD-2-Clause-Darwin (`COPYING`). The library
+alone is laid, with its compiled database `/usr/share/misc/magic.mgc`
+(10.8 MB); the program `file` reaches no image. configure finds six
+decompression libraries, libseccomp and Landlock's header on its host
+where no switch says otherwise -- on the build VM it took four of the
+libraries and both of the others -- so each is a switch, off: the
+library then decompresses nothing by a library, and seccomp and Landlock
+are the program's own sandbox (`src/Makefile.am:23`), not the
+library's.
+
+**Who feeds libmagic what.** libmagic reads files a stranger may have
+made, so what reaches it is named here:
+
+- *Who.* `more` alone, in the process of the person who runs it, with
+  their rights: it opens libmagic with `MAGIC_MIME_ENCODING |
+  MAGIC_SYMLINK` and loads the default database (`more.c:2164-2165`).
+- *What.* Each file the person names to `more` that is not a directory
+  and not empty, by its open descriptor (`magic_descriptor`,
+  `more.c:410-451,476-486`); `more` asks for its encoding only, and pages
+  it unless libmagic says `binary`. A pipe given on standard input never
+  reaches it.
+- *Bounds.* libmagic's own, compiled in and not changed by `more`
+  (`src/file.h:516-526@FILE5_48`): at most 7 MiB of a file read
+  (`FILE_BYTES_MAX`), 64 KiB of it for the encoding, 50 levels of
+  indirection, 150 named entries, 8192 bytes for a regular expression,
+  2048 ELF program headers, 32768 section headers, 128 MiB of a section
+  and 256 notes. `more` does not set `MAGIC_COMPRESS`, so libmagic never
+  decompresses (`src/compress.c:296-297`) nor runs a decompressor's
+  program.
+- *Its database.* `MAGIC` if the person's environment names one, else
+  their `~/.magic.mgc` or `~/.magic` before the image's
+  `/usr/share/misc/magic.mgc` (`src/magic.c:174-262`): the person's own
+  files, read with their own rights.
+
+Neither library runs with more rights than the person who started the
+program: fdisk and sfdisk run as whoever may write the disk, and no
+program of the line that links either is set-user-ID.
+
+**What the build read back** (atomos-build19, 2026-12-30, the plans'
+arguments and environment, Clang 19.1.7, the line's ncurses 6.6 built by
+its recipe's arguments as Readline's and util-linux's input): every
+switch of the three recipes held, their records kept in
+`tests/fixtures/effective/readline/` and as util-linux's `config.log`
+(libmagic's again on atomos-build14, by the plan's arguments to the
+letter and once at the release's defaults, which found libseccomp,
+Landlock's header and four decompression libraries and is refused: both
+in `libmagic/`); with Readline, fdisk took a line edited by its keys (`zp`,
+Ctrl-A, Ctrl-D: the command `p`, its table printed) where a build
+without it said "z: unknown command"; `more` said "Not a text file" of a
+gzip file and paged a text file; util-linux's tests of fdisk, sfdisk and
+more passed, 25 of 25, and file's `make check` ended 0. Only `fdisk` and
+`sfdisk` name `libreadline.so.8`, only `more` names `libmagic.so.1`, and
+none of the three carries a run path. Both libraries are kept as header skeletons for
+the hardening test. libreadline (and libhistory, left out) carry `RUNPATH`
+`/usr/lib`, which Readline's `shobj-conf` writes (`support/shobj-conf:131`)
+and the loader searches anyway.
 
 ## Mesa and what it is built from
 
