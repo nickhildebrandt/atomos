@@ -13117,10 +13117,16 @@ as authors, a checkable format is the only way to keep the history legible.
   check has read. No check is weakened for the number of blocks. Nothing is
   pushed by hand, and nobody pushes: since 2026-12-18 (the owner's decision)
   the repository -- `main`, `develop`, every branch but the agents'
-  `worktree-agent-*` ones, and the tags -- is force-mirrored to a public
-  repository every ten minutes, a branch removed here removed there too, so a commit that
-  reaches `develop` is public within ten minutes and lands only on a stage 2
-  that really exited 0.
+  `worktree-agent-*` ones and those under `embargo/`, and the tags -- is
+  force-mirrored to a public repository every ten minutes, a branch removed
+  here removed there too, so a commit that reaches `develop` is public
+  within ten minutes and lands only on a stage 2 that really exited 0. A
+  mend for a weakness not yet public is made on `embargo/<lane>`, and the
+  mirror publishes no branch or tag that reaches it until it is public
+  (D-20261229-2358-12, D-20261230-1601); it lands on the date agreed with
+  its reporter, as [the releases'
+  runbook](docs/upkeep/releases.md#a-reported-weakness) says, and never
+  leaves its branch before, since the mirror does not see a copy of it.
   *(Amended 2026-12-20, reconciliation R-42. Until then the paragraph
   read, from "Stage 3 names": "whether `main` may move on such a run,
   which ends with exit 2, is the owner's to decide and open (Q-322) --
@@ -13132,7 +13138,13 @@ as authors, a checkable format is the only way to keep the history legible.
   blocks at once already slowed, and a repository with no remote; Q-322's
   answer of 2026-12-09, the rhythm of 2026-12-12 with the build VMs, the
   lane count of 2026-12-20 and the public mirror of 2026-12-18 superseded
-  each.)*
+  each.)* *(Amended 2026-12-31, vulnreports, by D-20261229-2358-12 and
+  D-20261230-1601. Until then the mirror took "every branch but the
+  agents' `worktree-agent-*` ones", and the paragraph had no sentence on a
+  mend not yet public. Its reason: the owner's words of 2026-12-29 23:58
+  keep such a mend off the public mirror until its release, and the
+  mirror as installed on 2026-12-31 holds `embargo/` and everything that
+  reaches it.)*
 - **Until 1.0, a landing is proven in two parts** ([decision
   0438](docs/decisions/0438-landing-until-1-0.md) points 1 and 2, the
   owner's of 2026-12-29 and, from cut 3 on, of 2026-12-30: adopt first,
