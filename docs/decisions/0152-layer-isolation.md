@@ -78,7 +78,17 @@ both; the placement is interim: the coordinator's addendum of
 queued) is unitwalls2's, and whichever of the two blocks is laid second
 makes the loader awaited at the halt (`AtShutdown::Awaited`, in
 `system.slice`, without `Conflicts=shutdown.target`) and adds the halting
-claim ·
+claim · **Amended 2026-12-31** (oneprofileloader's halt, laid with
+unitwalls2, the second of the two, by train foldtrainb39; the
+coordinator's ruling of 2026-12-30 14:45 and his note of 21:5x): §2 --
+the one loader takes the place of the loader of
+`atomos-consoles-halted.service`'s profile and is waited for by a
+shutdown (`AtShutdown::Awaited`) on every machine that enforces a
+profile: in systemd's own `system.slice`, beside no layer and without
+`Conflicts=shutdown.target`, so that a halt never stops it ahead of the
+consoles' unit's start it has queued; weighed to the kernel's killer as
+the clock's layer, which ends the interim placement above; the halting
+desktop's QEMU claims hold that it finishes before the consoles' unit ·
 **Amends:** [0031](0031-the-vault-opened-at-boot.md)'s halt (the part of
 roadmap M7.34 and Q-499 that replaced it: on every machine, not only one that
 serves networks), [0067](0067-atomos-writes-its-own-updates.md)'s trial for
@@ -174,7 +184,16 @@ third of its pace beside a busy workload at equal shares and all of it at
    block's review, which also waived its rule of 11:45 -- no further name
    in `ENFORCED` before one loader serves every enforced profile -- for
    this one unit: its loader never runs at a start, and that rule is about
-   the start's cost.)*
+   the start's cost.)* *(Amended 2026-12-31, oneprofileloader's halt: the
+   one loader of every enforced profile, `atomos-apparmor-profiles.service`,
+   takes that loader's place, and is waited for in the same way on every
+   machine that enforces a profile -- in `system.slice`, without
+   `Conflicts=shutdown.target` -- since the consoles' unit wants it and
+   starts after it; weighed to the kernel's killer as the clock's layer.
+   The builder refuses `Awaited` for any unit but the two, and the oracle
+   names both. The coordinator's ruling of 2026-12-30 14:45, its addendum:
+   the one loader is never stopped ahead of a start a halt has queued, and
+   a halting QEMU claim holds it.)*
 3. **The base keeps a floor of memory** (`MemoryMin=`): an eighth of the
    memory, at least 128 MiB, at most 1 GiB, never more than a quarter. Not
    `MemoryLow=`, which held only while the swap had room, and the workload
