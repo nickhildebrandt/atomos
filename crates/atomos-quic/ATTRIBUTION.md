@@ -332,7 +332,6 @@ Each item of a file followed whose name differs here, as quinn-proto
 - `quinn-proto:src/connection/streams/recv.rs` `Chunks::finalize_inner` -> `src/connection/streams/recv/mod.rs` `Chunks::return_credit`
 - `quinn-proto:src/connection/streams/recv.rs` `ChunksState::Finalized` -> `src/connection/streams/recv/mod.rs` `ChunksState::Finalised`
 - `quinn-proto:src/shared.rs` `ConnectionId::from_buf` -> `src/shared.rs` `ConnectionId::from_buffer`
-- `quinn-proto:src/transport_parameters.rs` `ParamState` -> `src/transport_parameters/mod.rs` `TransportParameterId::bit` -- a parameter read is a bit of one integer in place of a field of a struct a macro builds
 - `quinn-proto:src/transport_parameters.rs` `TransportParameterId::try_from` -> `src/transport_parameters/mod.rs` `TransportParameterId::of`
 - `quinn-proto:src/transport_parameters.rs` `decode_cid` -> `src/transport_parameters/mod.rs` `read_cid` -- a duplicate refused by the reader's bits
 
@@ -428,7 +427,7 @@ changed`.
 - `quinn-proto:src/token.rs` -> `src/token/mod.rs` -- the Retry token alone, sealed with AES-256-GCM-SIV, the stateless reset token an HMAC, `TokenPayload::Retry` a `RetryToken` of its own: the link issues no NEW_TOKEN tokens, and atomos has one seal and one MAC
 - `quinn-proto:src/token.rs` -> `src/token/tests.rs` -- its tests of the Retry token, renamed for what each verifies: the NEW_TOKEN token is gone
 - `quinn-proto:src/transport_error.rs` -> `src/transport_error.rs` -- the error's text from one function through `thiserror` in place of a `Display` written by hand, `TransportError` and `u64` from a `Code` gone: the crate's errors are written alike, and nothing converts a code
-- `quinn-proto:src/transport_parameters.rs` -> `src/transport_parameters/mod.rs` -- the parameters declared plainly in place of the `apply_params` macro, randomness `atomos-cryptography`'s, `validate_resumption_from`, `min_ack_delay`, `max_datagram_frame_size` and the preferred address gone: the link resumes nothing, atomos has one random source, and a link's server listens on one address
+- `quinn-proto:src/transport_parameters.rs` -> `src/transport_parameters/mod.rs` -- the parameters declared plainly in place of the `apply_params` macro, every parameter read a bit of one integer (`TransportParameterId::bit`), and the skipped `preferred_address` a flag of its own, in place of upstream's flags for the integer parameters (the struct `ParamState`, which `read`'s macro `param_state` builds) and its tests of a value already set for most others, so that a `grease_quic_bit` given twice, which upstream takes, is refused too, randomness `atomos-cryptography`'s, `validate_resumption_from`, `min_ack_delay`, `max_datagram_frame_size` and the preferred address gone: a parameter given twice is a `TRANSPORT_PARAMETER_ERROR` (RFC 9000 section 7.4), the link resumes nothing, atomos has one random source, and a link's server listens on one address; not-forwarded: waits for the owner
 - `quinn-proto:src/transport_parameters.rs` -> `src/transport_parameters/tests.rs` -- its tests renamed for what each verifies, with atomos's own: CONTRIBUTING §7
 - `quinn-proto:src/varint.rs` -> `src/varint/mod.rs` -- `from_u64_unchecked` and `arbitrary` gone, the encoded size a function of its own: no value is made unchecked
 - own -> `src/varint/tests.rs`
