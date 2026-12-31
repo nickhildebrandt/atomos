@@ -3,10 +3,11 @@
 **Date:** 2026-12-27 · **Status:** amended; accepted; the owner, voice, 2026-12-27
 about 19:12 (D-20261227-1912); the warning's reading of "too few",
 the closing of an alarm and the removals' details the study
-onepermission's; recorded 2026-12-29 (block onepermrecord); not built:
-the removals are the blocks onepermbrake, onepermregister and
-onepermlines and item 3 of adminidentity, their work named in the notes
-of 2026-12-27 on roadmap M4.56, M18.8 and M4.83 · **Amended by:** D-20261229-2100-5 (Web Push struck: an
+onepermission's; recorded 2026-12-29 (block onepermrecord); the
+specification's rows say it since 2026-12-31 (block onepermlines); not
+built: the removals are the blocks onepermbrake (parts 1 to 3) and
+onepermregister and item 3 of adminidentity, their work named in the
+notes of 2026-12-27 on roadmap M4.56, M18.8 and M4.83 · **Amended by:** D-20261229-2100-5 (Web Push struck: an
 administrator is told by mail alone), 2026-12-31 · **Paragraphs:** §12 · **Amends:**
 [0079](0079-a-guest-s-vault-key-in-two-halves.md) (its kept
 `out-of-service` on one signature; its state stays superseded),
