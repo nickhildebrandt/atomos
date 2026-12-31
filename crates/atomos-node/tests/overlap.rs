@@ -98,7 +98,7 @@ fn an_address_written_is_announced_to_the_observer() -> Result<(), Failed> {
     address(link, "198.18.0.10/24", Written::Leased)?;
     let bound = Timeout::Answer.duration();
     let woken = announcements
-        .waited(bound)
+        .waited(Some(bound))
         .map_err(|error| atomos_error::said(&error))?;
     if !woken {
         return Err(format!(
@@ -129,7 +129,7 @@ fn the_observer_raises_once_and_clears_once_over_the_kernel_s_addresses() -> Res
     let mut round = |machine: &mut Machine, out: &mut Vec<u8>, after: Option<&str>| {
         if let Some(after) = after {
             let woken = machine
-                .waited(bound)
+                .waited(Some(bound))
                 .map_err(|error| atomos_error::said(&error))?;
             if !woken {
                 return Err(format!("no announcement after {after}"));

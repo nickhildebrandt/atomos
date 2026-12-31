@@ -111,6 +111,9 @@ fn a_process_at_its_bound_is_refused_while_another_process_is_served() {
         )]
     );
     assert_eq!(clients.len(), quota::CONNECTIONS_PER_PROCESS);
+    // Said at once, nothing left unsaid: no summary waits, and the
+    // compositor's loop is woken for none.
+    assert_eq!(clients.refusals_due(), None);
     // This process is another: served.
     let mut kept = Vec::new();
     clients
