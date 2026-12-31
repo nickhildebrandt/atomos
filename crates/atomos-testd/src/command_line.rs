@@ -126,6 +126,8 @@ static ROOT: Command = Command {
         &UNLINK,
         &VXLAN,
         &WEIGHED,
+        &TAKE_MEMORY,
+        &BUS_HOARD,
     ],
     exits: &EXITS,
     ..Command::named("atomos-testd", "Answer a test machine's claims")
@@ -1407,6 +1409,22 @@ pub static WEIGHED: Command = reading_itself(
      starts through itself.",
 );
 
+/// `take-memory WORD...`.
+pub static TAKE_MEMORY: Command = reading_itself(
+    "take-memory",
+    "Take the machine's memory whole",
+    "Takes memory no compressor shrinks, at a pace, until a decoy or a kept process ends or its \
+     time runs out: the attack of exhaustion:out_of_memory.",
+);
+
+/// `bus-hoard WORD...`.
+pub static BUS_HOARD: Command = reading_itself(
+    "bus-hoard",
+    "Hoard what the system bus sends",
+    "Reads nothing of what the system bus sends one connection, and opens connections until \
+     the bus refuses one: what memory:bus_bounded runs.",
+);
+
 /// A value written as its type's [`FromStr`] reads it: an IPv4 address, a
 /// signed number.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1789,6 +1807,17 @@ mod tests {
         (&["unlink", "vx0"], &["unlink"]),
         (&["vxlan", "vx0", "42", "4789"], &["vxlan"]),
         (&["weighed", "0", "cat", "-A", "a file"], &["weighed"]),
+        (&["weighed", "--", "-999", "cat"], &["weighed"]),
+        (&["take-memory", "150", "512", "77", "1"], &["take-memory"]),
+        (
+            &[
+                "bus-hoard",
+                "unix:path=/run/dbus/system_bus_socket",
+                "1048576",
+                "96",
+            ],
+            &["bus-hoard"],
+        ),
     ];
 
     /// Verifies: REQ-ARG-17. Technique: partition -- every command, each
