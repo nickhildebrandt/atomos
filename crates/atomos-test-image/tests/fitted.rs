@@ -1886,9 +1886,12 @@ fn a_test_machine_hands_its_journal_to_its_harness_on_the_port_it_is_given() {
             "DeviceAllow=/dev/virtio-ports/de.ts13.atomos.journal w",
             "DevicePolicy=closed",
             "OOMScoreAdjust=-1000",
+            "RuntimeDirectory=atomos-test-journal",
+            "RuntimeDirectoryMode=0700",
+            "RuntimeDirectoryPreserve=yes",
             "StandardInput=socket",
             "StandardOutput=file:/dev/virtio-ports/de.ts13.atomos.journal",
-            "ExecStart=@/usr/bin/cat @atomos-test-journal",
+            "ExecStart=@/usr/lib/atomos/atomos-testd @atomos-test-journal hand-journal",
         ],
     );
     for slice in ["atomos.slice", "atomos-test.slice"] {

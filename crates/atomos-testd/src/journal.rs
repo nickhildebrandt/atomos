@@ -1277,14 +1277,19 @@ fn unattributed(
 }
 
 /// A verb's failure, said on standard error.
+fn refused(verb: &str, why: &str) -> ExitCode {
+    complained(verb, why);
+    ExitCode::FAILURE
+}
+
+/// `why`, of `verb`, said on standard error.
 #[expect(
     clippy::disallowed_macros,
     clippy::print_stderr,
     reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
 )]
-fn refused(verb: &str, why: &str) -> ExitCode {
+pub(crate) fn complained(verb: &str, why: &str) {
     eprintln!("{verb}: {why}");
-    ExitCode::FAILURE
 }
 
 #[cfg(test)]

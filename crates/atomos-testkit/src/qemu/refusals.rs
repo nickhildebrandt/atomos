@@ -30,10 +30,12 @@
 //! its journal instead ([`Records::Journal`], its reason with it): the same
 //! rules over the kernel's own lines as journald read them from the
 //! kernel's log -- the kernel's facility, never a line a process wrote
-//! there -- each a line of its own; the records the kernel made before
-//! journald first read its log taken from the console; and a journal that
-//! could not be read whole, or journald's word that it missed the kernel's
-//! lines, failing the test as a gap does.
+//! there -- each a line of its own; each boot's copy beginning with the
+//! kernel's banner, its first line -- the machine hands its journal over
+//! from there (`atomos-testd`'s `hand-journal`, row 8d6b2bf092), and the
+//! console fills nothing in --; and a journal that could not be read whole,
+//! begun after a boot's start, or journald's word that it missed the
+//! kernel's lines, failing the test as a gap does.
 //!
 //! Where the daemon runs, it says in its transcript -- its own port, which
 //! no other writer shares ([`atomos_test_world::transcript`]) -- the
@@ -154,7 +156,7 @@ pub fn judged_provoking(
             atomos_error::said(&error)
         ))
     })?;
-    let (read, mut lines) = journal_s_console(&export, said);
+    let (read, mut lines) = journal_s_console(&export);
     let mut failures = read
         .excusing(transcript)
         .bearing(borne())
@@ -228,24 +230,19 @@ fn read_whole(export: &[u8]) -> Result<Vec<Exported>, usize> {
 /// refused, none lost. A line of the kernel's is an entry journald read
 /// from its log with the kernel's own facility (`_TRANSPORT=kernel`,
 /// `SYSLOG_FACILITY=0`; a process that writes to `/dev/kmsg` is given
-/// another), each its own line. The records the kernel made before the
-/// journal's first are taken from `said`, its serial line, which shows the
-/// kernel's lines from its start -- so that the two join, and a serial
-/// missing between them is a gap as any. Read whole, or failing: a
-/// journal that stops inside an entry, journald's word that it missed
+/// another), each its own line. Read whole and from each boot's start, or
+/// failing: a journal that stops inside an entry, a boot's copy that does
+/// not begin with the kernel's banner, journald's word that it missed
 /// lines of the kernel's, and a journal without a line of the kernel's
-/// each fail.
+/// each fail. Nothing is taken from the console: what a boot's copy left
+/// out of its start is lost to the judge, and fails.
 ///
 /// # Errors
 ///
 /// [`Refused::InTheJournal`], `why` its reason: what an enforcer refused,
 /// what could not be read, and what was or could have been lost.
-pub fn refused_nothing_in_the_journal(
-    export: &[u8],
-    said: &str,
-    why: &'static str,
-) -> Result<(), Refused> {
-    let (read, lines) = journal_s_console(export, said);
+pub fn refused_nothing_in_the_journal(export: &[u8], why: &'static str) -> Result<(), Refused> {
+    let (read, lines) = journal_s_console(export);
     let mut failures = read.failures(NAMED, &[]);
     failures.extend(lines);
     if failures.is_empty() {
@@ -258,11 +255,12 @@ pub fn refused_nothing_in_the_journal(
     }
 }
 
-/// The kernel's records of `export` and of `said` before its first, as
-/// [`refused_nothing_in_the_journal`] reads them, and what of the journal
-/// itself fails it: an entry it stops inside, journald's word that it
-/// missed lines of the kernel's, no line of the kernel's at all.
-fn journal_s_console(export: &[u8], said: &str) -> (Console, Vec<String>) {
+/// The kernel's records of `export`, as [`refused_nothing_in_the_journal`]
+/// reads them, and what of the journal itself fails it: an entry it stops
+/// inside, a boot's copy begun after its start ([`begun_late`]), journald's
+/// word that it missed lines of the kernel's, no line of the kernel's at
+/// all.
+fn journal_s_console(export: &[u8]) -> (Console, Vec<String>) {
     let mut lines = Vec::new();
     let mut kernel_s = String::new();
     let (entries, stopped) = match read_whole(export) {
@@ -274,6 +272,7 @@ fn journal_s_console(export: &[u8], said: &str) -> (Console, Vec<String>) {
             "the journal stops inside its entry {entry}: it was not read whole"
         ));
     }
+    lines.extend(begun_late(&entries));
     for entry in &entries {
         let field = |name: &str| entry.value(name).map(String::from_utf8_lossy);
         let message = field("MESSAGE").unwrap_or_default();
@@ -295,26 +294,50 @@ fn journal_s_console(export: &[u8], said: &str) -> (Console, Vec<String>) {
             _ => {}
         }
     }
-    let mut read = Console::read(&kernel_s);
+    let read = Console::read(&kernel_s);
     if !read.kernel {
         lines.push("the journal holds no line of the kernel's: it was not read".to_owned());
     }
-    let first = read.records.iter().map(|record| record.stamp.serial).min();
-    let console = Console::read(said);
-    // The level the kernel's records are printed at is the console's: a
-    // journal holds the kernel's lines of every level, and its banner only
-    // where journald read the kernel's log from its first line -- one that
-    // begins later holds none, and its records were not the less read
-    // (early_sealed's barrier breaker on 7b51f0c9407: its journal began
-    // after the banner the console showed). A journal with no line of the
-    // kernel's at all fails for that alone.
-    read.banner |= read.kernel && console.banner;
-    let before = console
-        .records
-        .into_iter()
-        .filter(|record| first.is_some_and(|first| record.stamp.serial < first));
-    read.records.extend(before);
     (read, lines)
+}
+
+/// The kernel's first line in every boot, its banner: `Linux version`,
+/// read from its log.
+const BANNER: &str = "Linux version ";
+
+/// A line for each boot of `entries` -- told apart by `_BOOT_ID`, those
+/// that name none one boot -- whose copy does not begin with the kernel's
+/// banner ([`BANNER`], `_TRANSPORT=kernel`): the machine hands its journal
+/// over from each boot's first entry, which journald reads from the
+/// kernel's log as it starts, so a copy begun later lost its start
+/// (`early_sealed`'s barrier breaker on 7b51f0c9407 and C7g-apparmor on
+/// 1e482aeb1c7, whose copies began seconds in).
+fn begun_late(entries: &[Exported]) -> Vec<String> {
+    let mut seen: Vec<Option<&[u8]>> = Vec::new();
+    let mut late = Vec::new();
+    for entry in entries {
+        let boot = entry.value("_BOOT_ID");
+        if seen.contains(&boot) {
+            continue;
+        }
+        seen.push(boot);
+        let banner = entry.text("_TRANSPORT") == Some("kernel")
+            && entry
+                .text("MESSAGE")
+                .is_some_and(|message| message.starts_with(BANNER));
+        if !banner {
+            let message = entry
+                .value("MESSAGE")
+                .map_or_else(Default::default, String::from_utf8_lossy);
+            late.push(format!(
+                "the journal of boot {} begins after the kernel's banner, at \"{}\": its start \
+                 was not handed over, and what it refused there was not read",
+                boot.map_or_else(|| "(unnamed)".into(), String::from_utf8_lossy),
+                message.chars().take(120).collect::<String>()
+            ));
+        }
+    }
+    late
 }
 
 /// The refusals the programs bear by design, as their walls declare them
@@ -606,9 +629,9 @@ mod tests {
         format!("audit: type=1400 audit(1.000:{serial}): apparmor=\"STATUS\"")
     }
 
-    fn failed_in_the_journal(export: &str, said: &str) -> Vec<String> {
+    fn failed_in_the_journal(export: &str) -> Vec<String> {
         let Err(Refused::InTheJournal { why, lines }) =
-            refused_nothing_in_the_journal(export.as_bytes(), said, WHY)
+            refused_nothing_in_the_journal(export.as_bytes(), WHY)
         else {
             panic!("it held:\n{export}");
         };
@@ -626,7 +649,7 @@ mod tests {
     fn a_refusal_planted_in_the_journal_fails_and_a_forged_one_counts_for_nothing() {
         let booted = journalled_boot();
         assert_eq!(
-            refused_nothing_in_the_journal(booted.as_bytes(), "", WHY),
+            refused_nothing_in_the_journal(booted.as_bytes(), WHY),
             Ok(())
         );
         let forged = format!(
@@ -634,12 +657,12 @@ mod tests {
              _TRANSPORT=stdout\nMESSAGE={DENIED}\n\n"
         );
         assert_eq!(
-            refused_nothing_in_the_journal(forged.as_bytes(), "", WHY),
+            refused_nothing_in_the_journal(forged.as_bytes(), WHY),
             Ok(())
         );
         let refused = format!("{booted}{}", kernel_s(DENIED));
         assert_eq!(
-            failed_in_the_journal(&refused, ""),
+            failed_in_the_journal(&refused),
             vec![
                 "refused, on the serial line:\napparmor profile /usr/sbin/unbound:\n  open \
                  /etc/shadow (asked r, refused r) by unbound (812) at \
@@ -658,58 +681,108 @@ mod tests {
         );
     }
 
-    /// Verifies: M4.97 (none lost unseen read from the journal; the console
-    /// and the journal join without a hole). Technique: partition over the
-    /// serials (the journal's whole; a gap within it, which the console
-    /// does not fill; the journal begun late, the console showing what came
-    /// before -- all of it, or not). Oracle: the serials count from one.
+    /// Verifies: M4.97 (none lost unseen read from the journal). Technique:
+    /// partition over the serials (the journal's whole; a gap within it,
+    /// which the console does not fill, though it shows the records).
+    /// Oracle: the serials count from one.
     #[test]
-    fn a_gap_planted_in_the_journal_fails_and_the_console_fills_only_what_came_before_it() {
-        let gap = format!("{}{}", journalled_boot(), kernel_s(&status(4)));
-        let console = format!("{BOOTED}[ 0.6] {}\n[ 0.7] {}\n", status(2), status(3));
+    fn a_gap_planted_in_the_journal_fails_and_the_console_fills_nothing() {
         assert_eq!(
-            failed_in_the_journal(&gap, &console),
-            vec!["the kernel's audit records 2 to 3 are not on the console: lost".to_owned()]
-        );
-        let late = kernel_s("Linux version 6.12") + &kernel_s(&status(3));
-        let before = format!("{BOOTED}[ 0.6] {}\n", status(2));
-        assert_eq!(
-            refused_nothing_in_the_journal(late.as_bytes(), &before, WHY),
+            refused_nothing_in_the_journal(journalled_boot().as_bytes(), WHY),
             Ok(())
         );
+        let gap = format!("{}{}", journalled_boot(), kernel_s(&status(4)));
         assert_eq!(
-            failed_in_the_journal(&late, BOOTED),
-            vec!["the kernel's audit records 2 are not on the console: lost".to_owned()]
+            failed_in_the_journal(&gap),
+            vec!["the kernel's audit records 2 to 3 are not on the console: lost".to_owned()]
         );
-        let refused_before = format!("{BOOTED}[ 0.6] {DENIED}\n");
-        assert!(
-            failed_in_the_journal(&late, &refused_before)[0]
-                .starts_with("refused, on the serial line")
+        let console = format!("{BOOTED}[ 0.6] {}\n[ 0.7] {}\n", status(2), status(3));
+        let Err(Refused::InTheJournal { lines, .. }) = judged(
+            Records::Journal { why: WHY },
+            &console,
+            "",
+            Some(&written(&gap).1),
+        ) else {
+            panic!("a gap the console showed held");
+        };
+        assert_eq!(
+            lines,
+            vec!["the kernel's audit records 2 to 3 are not on the console: lost".to_owned()]
         );
     }
 
-    /// Verifies: M4.97 (the journal's records are read whatever line of the
-    /// kernel's it begins at). Technique: partition over the banner (in
-    /// the journal; on the console alone; on neither). Oracle: the console,
-    /// which prints the kernel's banner and its audit records at one level.
+    /// `export` written to a file of its own: its directory, kept while it
+    /// lives, and its path.
+    fn written(export: &str) -> (tempfile::TempDir, std::path::PathBuf) {
+        let scratch = tempfile::tempdir().expect("a directory of the test's own");
+        let journal = scratch.path().join("journal.export");
+        std::fs::write(&journal, export).expect("a writable scratch");
+        (scratch, journal)
+    }
+
+    /// An entry of the kernel's own, `message`, of the boot `boot`.
+    fn kernel_s_of(boot: &str, message: &str) -> String {
+        format!(
+            "__CURSOR=s=1\n_BOOT_ID={boot}\n_TRANSPORT=kernel\nSYSLOG_FACILITY=0\n\
+             MESSAGE={message}\n\n"
+        )
+    }
+
+    /// Verifies: row 8d6b2bf092 (a hand-over begun late must fail; no
+    /// fallback to the console). Technique: fault injection -- a copy begun
+    /// after the kernel's banner, its console showing the banner and the
+    /// records before it, quiet and refused; partition over the boots (the
+    /// first whole and the second begun late; each whole; one begun with a
+    /// line of the kernel's that is not its banner, one with a process's
+    /// line). Oracle: the kernel's first line in every boot is its banner.
     #[test]
-    fn a_journal_begun_after_the_banner_the_console_showed_is_read() {
-        let first = kernel_s(FIRST) + &kernel_s(&status(2));
+    fn a_journal_handed_over_late_fails_whatever_the_console_showed() {
+        let late = kernel_s(FIRST) + &kernel_s(&status(2));
+        let begun_late = "the journal of boot (unnamed) begins after the kernel's banner, at \
+                          \"audit: type=2000 audit(1798123975.738:1): state=initialized \
+                          audit_enabled=0 res=1\": its start was not handed over, and what it \
+                          refused there was not read";
+        // Without its banner, its records' level is not known either.
+        let not_its_notices = "the console shows the kernel's lines and not its notices, which \
+                               its audit records are printed at (a loglevel below 6): no \
+                               refusal on it could be read";
+        let alone = vec![not_its_notices.to_owned(), begun_late.to_owned()];
+        assert_eq!(failed_in_the_journal(&late), alone);
+        let (_scratch, journal) = written(&late);
+        for console in [
+            BOOTED.to_owned(),
+            format!("{BOOTED}[ 0.6] {DENIED}\n"),
+            String::new(),
+        ] {
+            let Err(Refused::InTheJournal { lines, .. }) =
+                judged(Records::Journal { why: WHY }, &console, "", Some(&journal))
+            else {
+                panic!("a copy begun late held beside:\n{console}");
+            };
+            assert_eq!(lines, alone, "{console}");
+        }
+        let banner = "Linux version 6.12.48+deb13-amd64";
+        let first = kernel_s_of("a", banner) + &kernel_s_of("a", FIRST);
+        let second = kernel_s_of("b", banner) + &kernel_s_of("b", FIRST);
         assert_eq!(
-            refused_nothing_in_the_journal(first.as_bytes(), BOOTED, WHY),
+            refused_nothing_in_the_journal(format!("{first}{second}").as_bytes(), WHY),
             Ok(())
         );
-        let refused = format!("{first}{}", kernel_s(DENIED));
+        let second_late = kernel_s_of("b", FIRST);
+        let lines = failed_in_the_journal(&format!("{first}{second_late}"));
         assert!(
-            failed_in_the_journal(&refused, BOOTED)[0].starts_with("refused, on the serial line")
+            lines.len() == 1 && lines[0].starts_with("the journal of boot b begins after"),
+            "{lines:?}"
         );
-        assert_eq!(
-            failed_in_the_journal(&first, ""),
-            vec![
-                "the console shows the kernel's lines and not its notices, which its audit \
-                 records are printed at (a loglevel below 6): no refusal on it could be read"
-                    .to_owned()
-            ]
+        let a_process_first = format!("_BOOT_ID=c\n_TRANSPORT=stdout\nMESSAGE=started\n\n{second}")
+            .replace("_BOOT_ID=b", "_BOOT_ID=c");
+        let lines = failed_in_the_journal(&a_process_first);
+        assert!(
+            lines.len() == 1
+                && lines[0].starts_with(
+                    "the journal of boot c begins after the kernel's banner, at \"started\""
+                ),
+            "{lines:?}"
         );
     }
 
@@ -730,8 +803,7 @@ mod tests {
         binary.extend(u64::try_from(DENIED.len()).expect("a size").to_le_bytes());
         binary.extend(DENIED.as_bytes());
         binary.extend(b"\n\n");
-        let Err(Refused::InTheJournal { lines, .. }) =
-            refused_nothing_in_the_journal(&binary, "", WHY)
+        let Err(Refused::InTheJournal { lines, .. }) = refused_nothing_in_the_journal(&binary, WHY)
         else {
             panic!("a refusal in a field of bytes held");
         };
@@ -743,7 +815,7 @@ mod tests {
             let mut export = booted.clone().into_bytes();
             export.extend(cut);
             let Err(Refused::InTheJournal { lines, .. }) =
-                refused_nothing_in_the_journal(&export, "", WHY)
+                refused_nothing_in_the_journal(&export, WHY)
             else {
                 panic!("a journal cut short held: {cut:?}");
             };
@@ -764,11 +836,11 @@ mod tests {
         }
         let missed = format!("{booted}_TRANSPORT=driver\nMESSAGE=Missed 12 kernel messages\n\n");
         assert_eq!(
-            failed_in_the_journal(&missed, ""),
+            failed_in_the_journal(&missed),
             vec!["journald said: Missed 12 kernel messages".to_owned()]
         );
         assert_eq!(
-            failed_in_the_journal("", BOOTED),
+            failed_in_the_journal(""),
             vec!["the journal holds no line of the kernel's: it was not read".to_owned()]
         );
         let scratch = crate::shallow::directory("journal").expect("a directory of the test's own");
