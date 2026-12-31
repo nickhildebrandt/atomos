@@ -12,7 +12,7 @@
 //!
 //! What the two starts give is the oracle of the attestation crate's own
 //! tests of the update case: run with `--nocapture`, the test prints each
-//! start's PCRs and log, which its fixtures `tests/fixtures/ovmf/2011.log`
+//! start's PCRs and log, which its recorded starts `data/ovmf/2011.log`
 //! and `2023.log`, each with its `.pcrs`, were recorded from.
 //!
 //! Microsoft's certificates are those Debian's `python3-virt-firmware`

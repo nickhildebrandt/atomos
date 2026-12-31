@@ -16,7 +16,10 @@
 //! is sealed, the policy worked out here is held to the TPM's own reckoning
 //! of the same steps in a trial session ([`atomos_cryptography::tpm::Tpm::trial`]):
 //! a policy the TPM would work out otherwise is a seal that never opens,
-//! and nothing is sealed to it ([`Error::Disagrees`]).
+//! and nothing is sealed to it ([`Error::Disagrees`]). Where the firmware
+//! measured its debug mode into that PCR 7, the installation says so as a
+//! warning before it seals, and seals all the same
+//! ([`crate::device::firmware_debug_mode`]).
 //!
 //! **The object** ([`ATTRIBUTES`]): a sealed data object (`keyedHash`, no
 //! scheme), `fixedTPM` and `fixedParent` -- it loads under this TPM's
