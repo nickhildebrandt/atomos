@@ -366,6 +366,9 @@ atomos-update = { workspace = true }
 # the host authority's key and the keys it revoked, written as
 # atomos-vault's `ssh` module reads them.
 atomos-vault = { workspace = true }
+# The minimum version a machine's TPM holds, by its one definition (decision
+# 0078): its directory, files and day count.
+atomos-version-floor = { workspace = true }
 # The interface of the broker that wakes the machine for a person's alarm
 # (decision 0138): where its socket is and the alarm service's unit, which
 # the desktop's units name -- one place for the broker, the service and
