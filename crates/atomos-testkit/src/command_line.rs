@@ -13,6 +13,10 @@
 //!   [`unit_command`]) -- a D-Bus service file's `Exec=` too, one form
 //!   with one reader (the coordinator's ruling of 2026-12-27) --, so that
 //!   the words a test reads are the words the program receives;
+//! - every start line of a program the modules write, read where their
+//!   golden copies lie ([`shipped`]) and held to the program's tree by the
+//!   program's own tests ([`unread_shipped`]), so that no other crate links
+//!   a program's library to read its start lines (C-DEPS-3);
 //! - the program itself answering `--version`, `--help` and a word it does
 //!   not know as every program of atomos answers them, before it does
 //!   anything else ([`unanswered`]).
@@ -22,7 +26,7 @@
 
 use std::ffi::{OsStr, OsString};
 use std::io::Write as _;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use atomos_arguments::{Asked, Environment, Invocation, Program, read};
 use atomos_journal::Priority;
@@ -167,6 +171,227 @@ pub fn unit_command(value: &str) -> Result<Vec<(String, Vec<String>)>, Error> {
             } else {
                 Ok((command.prefixes, command.words))
             }
+        })
+        .collect()
+}
+
+/// A start line of a program of atomos's in what the modules write, as
+/// their golden copies hold it ([`shipped`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Shipped {
+    /// Where it is: the golden copy, the file in it and the line.
+    pub place: String,
+    /// The program it starts, by its path (`atomos_programs::PROGRAMS`).
+    pub program: String,
+    /// The words after the program, as systemd's reader gives them; or
+    /// why that reader does not read the line as words.
+    pub words: Result<Vec<String>, String>,
+}
+
+/// Every start line of a program of atomos's in what the modules write:
+/// each `Exec*=` line of a unit's or a drop-in's and each `Exec=` of a
+/// D-Bus service file, in every golden copy of atomos-modules' cases --
+/// the copies its `tests/golden.rs` holds the modules to, read where they
+/// lie, never copied -- whose program is one of the programs table's,
+/// read as systemd reads a command line, by the one reader of the form
+/// ([`unit_command`]). A line that reader does not read as words -- one
+/// with a specifier no unit fills in -- is given with why, its program its
+/// first word as written. `manifest` is the asking crate's folder
+/// (`CARGO_MANIFEST_DIR`), from which the workspace's is found.
+///
+/// # Errors
+///
+/// A folder or a golden copy that could not be read, said.
+pub fn shipped(manifest: &Path) -> Result<Vec<Shipped>, String> {
+    let golden = modules_golden(manifest)?;
+    let mut shipped = Vec::new();
+    for copy in copies(&golden)? {
+        let text = std::fs::read_to_string(&copy)
+            .map_err(|error| format!("{}: {}", copy.display(), atomos_error::said(&error)))?;
+        for (path, file) in copied_files(&text) {
+            let Some(unit) = commanding(&path) else {
+                continue;
+            };
+            for (line, value) in start_lines(&file, unit) {
+                let place = format!("{}: {path}: {line}", copy.display());
+                match unit_command(&value) {
+                    Ok(commands) => {
+                        for (_, words) in commands {
+                            if let Some((first, rest)) = words.split_first()
+                                && of_atomos(first)
+                            {
+                                shipped.push(Shipped {
+                                    place: place.clone(),
+                                    program: first.clone(),
+                                    words: Ok(rest.to_vec()),
+                                });
+                            }
+                        }
+                    }
+                    Err(error) => {
+                        let first = value
+                            .trim_start_matches(['-', '+', '@', ':', '!', '|'])
+                            .split([' ', '\t'])
+                            .next()
+                            .unwrap_or_default();
+                        if of_atomos(first) {
+                            shipped.push(Shipped {
+                                place,
+                                program: first.to_owned(),
+                                words: Err(atomos_error::said(&error)),
+                            });
+                        }
+                    }
+                }
+            }
+        }
+    }
+    Ok(shipped)
+}
+
+/// Every start line the modules write of the program whose tree `line` is
+/// ([`shipped`]), read by that tree as a command to run: what breaks, each
+/// in a sentence -- a line the tree refuses, or reads as a question for the
+/// help or the version, a line systemd's reader does not read, or no line
+/// at all. A program's own tests hold its start lines so, its library
+/// linked by its own targets alone (C-DEPS-3); `manifest` is its folder.
+#[must_use]
+pub fn unread_shipped(line: &Program, manifest: &Path) -> Vec<String> {
+    let name = line.root.name;
+    let Some(program) = atomos_programs::PROGRAMS
+        .iter()
+        .find(|program| program.name == name)
+    else {
+        return vec![format!("{name} is no program of the programs table's")];
+    };
+    let shipped = match shipped(manifest) {
+        Ok(shipped) => shipped,
+        Err(why) => return vec![why],
+    };
+    let mut unread = Vec::new();
+    let mut read = 0_usize;
+    for each in shipped.iter().filter(|each| each.program == program.path) {
+        read += 1;
+        match &each.words {
+            Err(why) => unread.push(format!("{}: {why}", each.place)),
+            Ok(words) => {
+                if let Err(why) = started(line, words) {
+                    unread.push(format!("{}: {why}", each.place));
+                }
+            }
+        }
+    }
+    if read == 0 {
+        unread.push(format!("no module writes a start line of {name}"));
+    }
+    unread
+}
+
+/// Whether `path` is a program of atomos's, the programs table's.
+fn of_atomos(path: &str) -> bool {
+    atomos_programs::PROGRAMS
+        .iter()
+        .any(|program| program.path == path)
+}
+
+/// The folder of atomos-modules' golden copies, found from the folder of
+/// the crate `manifest`: the workspace's is the first above it holding a
+/// `Cargo.toml` and `crates/`, and atomos-modules is found there by the one
+/// walk of the workspace's crates ([`crate::workspace::crate_directories`]).
+fn modules_golden(manifest: &Path) -> Result<PathBuf, String> {
+    let root = manifest
+        .ancestors()
+        .find(|folder| folder.join("Cargo.toml").is_file() && folder.join("crates").is_dir())
+        .ok_or_else(|| format!("{}: no workspace above it", manifest.display()))?;
+    crate::workspace::crate_directories(&root.join("crates"))
+        .map_err(|error| atomos_error::said(&error))?
+        .into_iter()
+        .find(|folder| {
+            folder
+                .file_name()
+                .is_some_and(|name| name == "atomos-modules")
+        })
+        .map(|folder| folder.join("tests/golden"))
+        .ok_or_else(|| format!("{}: no crate atomos-modules", root.display()))
+}
+
+/// Every golden copy's file under `folder`, by path, in order.
+fn copies(folder: &Path) -> Result<Vec<PathBuf>, String> {
+    let said =
+        |error: std::io::Error| format!("{}: {}", folder.display(), atomos_error::said(&error));
+    let mut entries = Vec::new();
+    for entry in std::fs::read_dir(folder).map_err(said)? {
+        entries.push(entry.map_err(said)?.path());
+    }
+    entries.sort();
+    let mut files = Vec::new();
+    for path in entries {
+        if path.is_dir() {
+            files.extend(copies(&path)?);
+        } else {
+            files.push(path);
+        }
+    }
+    Ok(files)
+}
+
+/// Each file of a golden copy's text, its path and its text: the lines
+/// under each `== <path>  <kind>` header up to the next.
+fn copied_files(text: &str) -> Vec<(String, String)> {
+    let mut files: Vec<(String, String)> = Vec::new();
+    for line in text.lines() {
+        if let Some(header) = line.strip_prefix("== ") {
+            let path = header.split_once("  ").map_or(header, |(path, _)| path);
+            files.push((path.to_owned(), String::new()));
+        } else if let Some((_, file)) = files.last_mut() {
+            file.push_str(line);
+            file.push('\n');
+        }
+    }
+    files
+}
+
+/// Whether the file at `path` holds command lines in systemd's form: a
+/// unit's or a drop-in's, every `Exec*=` (`Some(true)`), and a D-Bus
+/// service file's `Exec=` (`Some(false)`), which the bus starts as written.
+fn commanding(path: &str) -> Option<bool> {
+    if path.contains("/dbus-1/") && path.ends_with(".service") {
+        Some(false)
+    } else if path.contains("/systemd/")
+        && [".service", ".socket", ".conf"]
+            .iter()
+            .any(|kind| path.ends_with(kind))
+    {
+        Some(true)
+    } else {
+        None
+    }
+}
+
+/// Each start line of `text`, read as systemd's parser reads it -- its
+/// continuations joined, its comments dropped (`atomos_unit_file::statements`):
+/// the line, said `Key=value`, and its value -- every `Exec*=` of a unit's
+/// (`unit`), the `Exec=` of a D-Bus service file's.
+fn start_lines(text: &str, unit: bool) -> Vec<(String, String)> {
+    atomos_unit_file::statements(text)
+        .into_iter()
+        .filter_map(|statement| {
+            let Statement::Assigned(assignment) = statement else {
+                return None;
+            };
+            let key = assignment.key.as_str();
+            let starts = if unit {
+                key.strip_prefix("Exec")
+                    .is_some_and(|kind| kind.bytes().all(|byte| byte.is_ascii_alphabetic()))
+            } else {
+                key == "Exec"
+            };
+            starts.then(|| {
+                (
+                    format!("{}={}", assignment.key, assignment.value),
+                    assignment.value,
+                )
+            })
         })
         .collect()
 }

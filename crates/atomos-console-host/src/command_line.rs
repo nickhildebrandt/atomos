@@ -77,4 +77,16 @@ mod tests {
             )
         );
     }
+
+    /// Verifies: REQ-ARG-17. Technique: partition (every start line the
+    /// modules write of it, read in their golden copies). Oracle:
+    /// specification (the tree, by which the program reads its words).
+    #[test]
+    fn every_start_line_the_modules_write_is_read_by_the_tree() {
+        let manifest = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        assert_eq!(
+            atomos_testkit::command_line::unread_shipped(&COMMAND_LINE, manifest),
+            Vec::<String>::new()
+        );
+    }
 }

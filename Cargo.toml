@@ -723,7 +723,6 @@ atomos-firewall-interface = { path = "crates/atomos-firewall-interface", version
 atomos-frametrace = { path = "crates/atomos-frametrace", version = "0.1.0" }
 atomos-synthetic = { path = "crates/atomos-synthetic", version = "0.1.0" }
 atomos-gettext = { path = "crates/atomos-gettext", version = "0.1.0" }
-atomos-greeter = { path = "crates/atomos-greeter", version = "0.1.0" }
 atomos-greeter-model = { path = "crates/atomos-greeter-model", version = "0.1.0" }
 atomos-graph = { path = "crates/atomos-graph", version = "0.1.0" }
 atomos-migrate = { path = "crates/atomos-migrate", version = "0.1.0" }

@@ -15,47 +15,67 @@
 //! not start. The golden copies are what the modules write, held to it by
 //! `tests/golden.rs`; this reads them, so that the start lines are the ones
 //! shipped.
+//!
+//! A tree in a library that is no program's -- an app's model, a module's
+//! own crate -- is linked here and reads its program's lines here
+//! ([`LINES`]). A program's own library is linked by its own targets alone
+//! (C-DEPS-3): its own tests read its start lines in the same golden copies
+//! (`atomos_testkit::command_line::unread_shipped`), and this holds the
+//! list of those programs both ways ([`OWN`]).
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use atomos_arguments::Program as Line;
-use atomos_testkit::command_line::{started, unit_command};
+use atomos_testkit::command_line::{shipped, started};
 
-/// The tree of every program of atomos's a module starts by a command
-/// line, each its own -- `atomos-init`'s among them, whose start line,
+/// The tree, in a library that is no program's, of every program of
+/// atomos's a module starts by a command line, each its own -- `atomos-init`'s among them, whose start line,
 /// `consoles-onto-the-screen`, is the program's of the started system: the
 /// kernel's words it reads as PID 1 no unit writes, and no tree reads.
-const LINES: [&Line; 30] = [
+const LINES: [&Line; 20] = [
     &atomos_archive_manager_model::command_line::COMMAND_LINE,
     &atomos_calculator_model::command_line::COMMAND_LINE,
     &atomos_camera_model::command_line::COMMAND_LINE,
-    &atomos_clocks_alarms::command_line::COMMAND_LINE,
     &atomos_clocks_model::command_line::COMMAND_LINE,
     &atomos_connection_table::command_line::COMMAND_LINE,
-    &atomos_console_host::command_line::COMMAND_LINE,
     &atomos_console_model::command_line::COMMAND_LINE,
     &atomos_dyndns::command_line::COMMAND_LINE,
     &atomos_feeds::command_line::COMMAND_LINE,
     &atomos_files_model::command_line::COMMAND_LINE,
-    &atomos_greeter::command_line::COMMAND_LINE,
-    &atomos_ingress::command_line::COMMAND_LINE,
     &atomos_init::command_line::COMMAND_LINE,
     &atomos_keyring::command_line::COMMAND_LINE,
     &atomos_node::command_line::COMMAND_LINE,
     &atomos_power::command_line::COMMAND_LINE,
     &atomos_realtime::command_line::COMMAND_LINE,
     &atomos_reflect::command_line::COMMAND_LINE,
-    &atomos_search::command_line::COMMAND_LINE,
-    &atomos_search_feed::command_line::COMMAND_LINE,
-    &atomos_secret_service::command_line::COMMAND_LINE,
-    &atomos_session_manager::command_line::COMMAND_LINE,
-    &atomos_shell::command_line::COMMAND_LINE,
     &atomos_sound_recorder_model::command_line::COMMAND_LINE,
     &atomos_system_monitor_model::command_line::COMMAND_LINE,
     &atomos_system_settings_model::command_line::COMMAND_LINE,
     &atomos_text_editor_model::command_line::COMMAND_LINE,
     &atomos_time::command_line::COMMAND_LINE,
-    &atomos_wake::command_line::COMMAND_LINE,
+];
+
+/// The programs whose own tests read every start line the modules write
+/// of them, by their trees in their own libraries
+/// (`atomos_testkit::command_line::unread_shipped`), which nothing but
+/// their own targets links (C-DEPS-3). Held both ways: each has a tree and
+/// such a test, and every crate with such a test is listed. The device
+/// signer is not among them: no case's golden copy holds its unit, whose
+/// one start line, no word, the signer module's own test holds
+/// (`src/signer.rs`), and the signer's tree runs with no word (its own
+/// test).
+const OWN: [&str; 10] = [
+    "atomos-clocks-alarms",
+    "atomos-console-host",
+    "atomos-greeter",
+    "atomos-ingress",
+    "atomos-search",
+    "atomos-search-feed",
+    "atomos-secret-service",
+    "atomos-session-manager",
+    "atomos-shell",
+    "atomos-wake",
 ];
 
 /// The programs of atomos's that read their words by hand still, no tree
@@ -70,99 +90,6 @@ const BY_HAND: [&str; 6] = [
     "atomos-update",
 ];
 
-/// Every golden copy's file under `directory`, by path, in order.
-fn copies(directory: &Path) -> Vec<PathBuf> {
-    let mut entries: Vec<PathBuf> = std::fs::read_dir(directory)
-        .unwrap_or_else(|error| panic!("{}: {}", directory.display(), atomos_error::said(&error)))
-        .map(|entry| {
-            entry.map_or_else(
-                |error| panic!("{}", atomos_error::said(&error)),
-                |entry| entry.path(),
-            )
-        })
-        .collect();
-    entries.sort();
-    entries
-        .into_iter()
-        .flat_map(|path| {
-            if path.is_dir() {
-                copies(&path)
-            } else {
-                vec![path]
-            }
-        })
-        .collect()
-}
-
-/// Each file of a golden copy's text, its path and its text: the lines
-/// under each `== <path>  <kind>` header up to the next.
-fn copied_files(text: &str) -> Vec<(String, String)> {
-    let mut files: Vec<(String, String)> = Vec::new();
-    for line in text.lines() {
-        if let Some(header) = line.strip_prefix("== ") {
-            let path = header.split_once("  ").map_or(header, |(path, _)| path);
-            files.push((path.to_owned(), String::new()));
-        } else if let Some((_, file)) = files.last_mut() {
-            file.push_str(line);
-            file.push('\n');
-        }
-    }
-    files
-}
-
-/// Whether the file at `path` holds command lines in systemd's form: a
-/// unit's or a drop-in's, every `Exec*=`, and a D-Bus service file's
-/// `Exec=`, which the bus starts as written.
-fn commanding(path: &str) -> Option<bool> {
-    if path.contains("/dbus-1/") && path.ends_with(".service") {
-        Some(false)
-    } else if path.contains("/systemd/")
-        && [".service", ".socket", ".conf"]
-            .iter()
-            .any(|kind| path.ends_with(kind))
-    {
-        Some(true)
-    } else {
-        None
-    }
-}
-
-/// Each start line of `text`, read as systemd's parser reads it -- its
-/// continuations joined, its comments dropped (`atomos_unit_file::statements`):
-/// the line, said `Key=value`, and its value -- every `Exec*=` of a unit's
-/// (`unit`), the `Exec=` of a D-Bus service file's.
-fn start_lines(text: &str, unit: bool) -> Vec<(String, String)> {
-    atomos_unit_file::statements(text)
-        .into_iter()
-        .filter_map(|statement| {
-            let atomos_unit_file::Statement::Assigned(assignment) = statement else {
-                return None;
-            };
-            let key = assignment.key.as_str();
-            let starts = if unit {
-                key.strip_prefix("Exec")
-                    .is_some_and(|kind| kind.bytes().all(|byte| byte.is_ascii_alphabetic()))
-            } else {
-                key == "Exec"
-            };
-            starts.then(|| {
-                (
-                    format!("{}={}", assignment.key, assignment.value),
-                    assignment.value,
-                )
-            })
-        })
-        .collect()
-}
-
-/// The commands of a start line's `value`, each its words, the program
-/// first; or why it is not read as the words its program receives.
-fn commands(value: &str) -> Result<Vec<Vec<String>>, String> {
-    unit_command(value)
-        .map(|commands| commands.into_iter().map(|(_, words)| words).collect())
-        .map_err(|error| atomos_error::said(&error))
-}
-
 /// Verifies: REQ-ARG-17. Technique: partition -- every start line of every
 /// case's golden copy whose program is atomos's -- a unit's, a D-Bus
 /// service file's --, each by the tree of its program;
@@ -172,60 +99,35 @@ fn commands(value: &str) -> Result<Vec<Vec<String>>, String> {
 /// holds, and the program's own tree, which it reads its words by).
 #[test]
 fn every_start_line_of_a_program_of_atomos_is_read_by_its_tree() {
-    let golden = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden");
-    let program_at = |path: &str| {
+    let manifest = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let name_of = |path: &str| {
         atomos_programs::PROGRAMS
             .iter()
             .find(|program| program.path == path)
+            .map(|program| program.name)
     };
     let mut refused = Vec::new();
     let mut read = vec![0usize; LINES.len()];
-    for copy in copies(&golden) {
-        let text = std::fs::read_to_string(&copy)
-            .unwrap_or_else(|error| panic!("{}: {}", copy.display(), atomos_error::said(&error)));
-        for (path, file) in copied_files(&text) {
-            let Some(unit) = commanding(&path) else {
-                continue;
-            };
-            for (line, value) in start_lines(&file, unit) {
-                let place = format!("{}: {path}: {line}", copy.display());
-                let commands = match commands(&value) {
-                    Ok(commands) => commands,
-                    Err(why) => {
-                        // A line of another program's -- with systemd's
-                        // specifiers, as pipewire's has -- is not read
-                        // here: its program is its first word, after its
-                        // prefixes, as written.
-                        let first = value
-                            .trim_start_matches(['-', '+', '@', ':', '!', '|'])
-                            .split([' ', '\t'])
-                            .next()
-                            .unwrap_or_default();
-                        if program_at(first).is_some() {
-                            refused.push(format!("{place}: {why}"));
-                        }
-                        continue;
-                    }
-                };
-                for words in commands {
-                    let Some(program) = words.first().and_then(|first| program_at(first)) else {
-                        continue;
-                    };
-                    if BY_HAND.contains(&program.name) {
-                        continue;
-                    }
-                    let Some(at) = LINES.iter().position(|line| line.root.name == program.name)
-                    else {
-                        refused.push(format!(
-                            "{place}: {} is started, and no tree of its is listed",
-                            program.name
-                        ));
-                        continue;
-                    };
-                    read[at] += 1;
-                    if let Err(why) = started(LINES[at], &words[1..]) {
-                        refused.push(format!("{place}: {why}"));
-                    }
+    for each in shipped(manifest).unwrap_or_else(|why| panic!("{why}")) {
+        let Some(name) = name_of(&each.program) else {
+            continue;
+        };
+        if BY_HAND.contains(&name) || OWN.contains(&name) {
+            continue;
+        }
+        let Some(at) = LINES.iter().position(|line| line.root.name == name) else {
+            refused.push(format!(
+                "{}: {name} is started, and no tree of its is listed",
+                each.place
+            ));
+            continue;
+        };
+        read[at] += 1;
+        match &each.words {
+            Err(why) => refused.push(format!("{}: {why}", each.place)),
+            Ok(words) => {
+                if let Err(why) = started(LINES[at], words) {
+                    refused.push(format!("{}: {why}", each.place));
                 }
             }
         }
@@ -242,4 +144,79 @@ fn every_start_line_of_a_program_of_atomos_is_read_by_its_tree() {
         Vec::<&str>::new(),
         "trees listed that start nothing"
     );
+}
+
+/// The folder of each crate of the workspace, by its name.
+fn crates() -> Vec<(String, PathBuf)> {
+    let manifest = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let root = manifest
+        .ancestors()
+        .find(|folder| folder.join("Cargo.toml").is_file() && folder.join("crates").is_dir())
+        .unwrap_or_else(|| panic!("{}: no workspace above it", manifest.display()));
+    atomos_testkit::workspace::crate_directories(&root.join("crates"))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+        .into_iter()
+        .filter_map(|folder| {
+            let name = folder.file_name()?.to_str()?.to_owned();
+            Some((name, folder))
+        })
+        .collect()
+}
+
+/// What a program's own test is seen asking by: the call, its name split
+/// so that this file, which names it, does not ask it.
+const ASKED: &str = concat!("command_line::unread_", "shipped(");
+
+/// Whether a Rust source beneath `folder` asks
+/// `atomos_testkit::command_line::unread_shipped`.
+fn asks_its_own_start_lines(folder: &Path) -> bool {
+    let Ok(entries) = std::fs::read_dir(folder) else {
+        return false;
+    };
+    entries.flatten().any(|entry| {
+        let path = entry.path();
+        if path.is_dir() {
+            asks_its_own_start_lines(&path)
+        } else {
+            path.extension().is_some_and(|extension| extension == "rs")
+                && std::fs::read_to_string(&path).is_ok_and(|text| text.contains(ASKED))
+        }
+    })
+}
+
+/// Verifies: REQ-ARG-17. Technique: closure, both ways -- the programs
+/// whose own tests read their start lines are those [`OWN`] lists, each
+/// with its tree; a program [`BY_HAND`] lists has none yet. Oracle: the
+/// workspace's sources (a tree is a library's `src/command_line.rs`; its
+/// test asks `unread_shipped`).
+#[test]
+fn the_programs_that_read_their_own_start_lines_are_the_ones_listed() {
+    let crates = crates();
+    let asking: BTreeSet<&str> = crates
+        .iter()
+        .filter(|(name, _)| name != "atomos-testkit")
+        .filter(|(_, folder)| {
+            asks_its_own_start_lines(&folder.join("src"))
+                || asks_its_own_start_lines(&folder.join("tests"))
+        })
+        .map(|(name, _)| name.as_str())
+        .collect();
+    assert_eq!(asking, OWN.into_iter().collect::<BTreeSet<_>>());
+    let folder = |name: &str| {
+        crates
+            .iter()
+            .find(|(each, _)| each == name)
+            .map(|(_, folder)| folder.clone())
+            .unwrap_or_else(|| panic!("no crate {name}"))
+    };
+    let treeless: Vec<&str> = OWN
+        .into_iter()
+        .filter(|name| !folder(name).join("src/command_line.rs").is_file())
+        .collect();
+    assert_eq!(treeless, Vec::<&str>::new(), "listed, and no tree");
+    let treed: Vec<&str> = BY_HAND
+        .into_iter()
+        .filter(|name| folder(name).join("src/command_line.rs").is_file())
+        .collect();
+    assert_eq!(treed, Vec::<&str>::new(), "by hand, and a tree");
 }
