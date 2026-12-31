@@ -11644,18 +11644,31 @@ requirements' ISO/IEC/IEEE 29148's and EARS's, the quality model ISO/IEC
 
    | Technique | 29119-4 | Its coverage items |
    | --- | --- | --- |
-   | `partition` | 5.2.1, 5.2.2 | every valid and every invalid class of every input and output, one representative each |
+   | `partition` | 5.2.1 | every valid and every invalid class of every input and output, one representative each |
    | `boundary` | 5.2.3 | each boundary of an ordered domain and the value beyond it; for critical requirements the value before it too |
    | `decision-table` | 5.2.6, 5.2.7 | every rule of the table; for critical requirements an MC/DC set among them (rule 12) |
    | `state-transition` | 5.2.8 | every transition; for critical requirements every event refused in every state, and every pair of consecutive transitions |
-   | `combinatorial` | 5.2.5 | every pair of values of the interacting parameters (`atomos_testkit::pairwise`); every triple for critical requirements |
-   | `syntax` | 5.2.4 | every production of the grammar, and each mutated once |
+   | `combinatorial` | 5.2.5 | every pair of values of the interacting parameters (`atomos_testkit::pairwise`); for critical requirements every triple (`atomos_testkit::triplewise`), a measure 29119-4 does not define (below) |
+   | `syntax` | 5.2.4 | every production of the grammar -- each alternative of a selection, and each iteration at its fewest repetitions, and at one more and at several as far as its bound allows -- none, one and several where it may repeat none and without bound -- and, where a bound caps it above its fewest, at the bound and one below it -- and each mutated once |
    | `scenario` | 5.2.9 | every step of a use case or workload, its alternatives and its exceptions |
-   | `property` | 5.2.10 | inputs drawn from a generator that reaches every partition, held to an invariant |
+   | `property` | 5.2.10 | inputs drawn from a generator that reaches every partition, held to an invariant; its coverage items, the generator's partitions, are atomos's own, as 29119-4 sets none for random testing |
    | `metamorphic` | 5.2.11 | each relation between the outputs of related inputs |
    | `differential` | -- | the same inputs given to a reference implementation, every difference a finding |
    | `fault-injection` | -- | every failure the code distinguishes, injected where it occurs |
    | `exhaustive` | -- | every input of a bounded domain |
+
+   Every trace line (rule 4) is requirements-based testing (5.2.12),
+   whose coverage items are the requirements its `Verifies:` names; it is
+   no word of this table, whose word says how the test's inputs were
+   chosen. The triples of `combinatorial` are combinatorial testing's
+   t-way coverage at strength three, every combination of values of every
+   three interacting parameters in some test. 29119-4 does not define it
+   -- 5.2.5 defines all combinations, pairs, each choice and base choice
+   -- and its source is the literature [decision
+   0259](docs/decisions/0259-the-test-strategy-requirements-traced-designed-judged.md)
+   cites, with why it is asked (Kuhn, Wallace and Gallo, IEEE TSE 30(6),
+   2004: at most three interacting parameters triggered 89 % to 99 % of
+   the faults studied, at most two 70 % to 97 %).
 
    Error guessing (5.4.1) is no technique of its own: the fault a guess
    aims at is a class of inputs, and the test names the class. **Every
