@@ -5,7 +5,10 @@
 //! time, until the client closes. DNS over a stream answers each query with
 //! one message (RFC 7766 section 6.2.1.1), so a query is answered before
 //! the next is read: a client that sends several at once has them answered
-//! in turn, as RFC 7766 lets a server do. Each message is read and written
+//! in turn. That departs from RFC 7766's SHOULD of concurrent processing
+//! (sections 6.2.1.1 and 7) until atomos-resolver serves DNS over TLS
+//! itself (01-dnsservice2; the coordinator's ruling D-20261230-1800-3,
+//! dotfront-1). Each message is read and written
 //! by DNS's one reader of a stream ([`atomos_dns::tcp`]), and passed on
 //! untouched.
 //!
