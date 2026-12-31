@@ -361,7 +361,7 @@ impl Drop for Shut {
 
 /// Answers `stream`, accepted from the daemon's socket: identified, and
 /// served on a thread of its own where its caller is answered and a place
-/// is free; shut at once otherwise ([`Shut`]).
+/// is free; shut at once otherwise (`Shut`).
 pub fn answer(stream: UnixStream, daemon: &Arc<Daemon>) {
     let stream = Shut(stream);
     let (people, greeter) = accounts(&daemon.passwd);

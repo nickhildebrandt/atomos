@@ -706,7 +706,7 @@ pub fn moved(from: Name<'_>, to: Name<'_>, existing: Existing) -> Result<(), io:
 
 /// [`moved`] for a mover that needs the name on the disk and syncs its
 /// directories after -- the ESP's: what was moved is synced under its new
-/// name where it lies on FAT ([`MSDOS_SUPER_MAGIC`]), whose new entry's
+/// name where it lies on FAT (`MSDOS_SUPER_MAGIC`), whose new entry's
 /// size and first cluster are written with it. Nothing more elsewhere.
 ///
 /// # Errors
