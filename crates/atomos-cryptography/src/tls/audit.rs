@@ -152,7 +152,9 @@ pub struct Unverified {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Shown {
     /// The DNS names among its subject's alternative names, as it writes
-    /// them -- a wildcard's `*.` among them.
+    /// them -- a wildcard's `*.` among them; none where one of them holds a
+    /// NUL or a byte past 0x7F, which no `dNSName` does (RFC 5280,
+    /// 4.2.1.6), so a checker finds the certificate names no site.
     pub names: Vec<String>,
     /// Its subject's common name, where it has one that is text.
     pub common_name: Option<String>,
@@ -326,15 +328,7 @@ fn unmet<S>(error: atomos_openssl::ssl::Unfinished<S>) -> Error {
 /// What `certificate` says of itself, by OpenSSL's reading, at this
 /// moment.
 fn shown(certificate: &X509Ref) -> Shown {
-    let names = certificate
-        .subject_alt_names()
-        .map_or_else(Vec::new, |names| {
-            names
-                .iter()
-                .filter_map(|general| general.dnsname())
-                .map(ToOwned::to_owned)
-                .collect()
-        });
+    let names = crate::certificate::dns_names_of(certificate).unwrap_or_default();
     let common_name = certificate
         .subject_name()
         .entries_by_nid(Nid::COMMONNAME)
@@ -1153,6 +1147,38 @@ mod tests {
         assert!(md5.lifetime.not_yet && !md5.lifetime.over);
         // No alternative names at all: none.
         assert_eq!(md5.names, Vec::<String>::new());
+    }
+
+    /// Verifies: REQ-CRYPTO-291. Technique: fault injection of a DNS name
+    /// holding a NUL, and one holding a byte past 0x7F, beside one that is
+    /// the site's. Oracle: specification (RFC 5280, 4.2.1.6: a `dNSName` is
+    /// an `IA5String`) -- the certificate is shown naming no site, so a
+    /// checker finds it names not the one asked for, rather than its other
+    /// names shown as though it held them alone.
+    #[test]
+    fn a_certificate_whose_dns_name_no_ia5_string_holds_shows_no_name() {
+        // `site.test` beside `a\0b.test`, then beside `caf\xc3\xa9.test`,
+        // each written as DER, which the `openssl` command writes as given.
+        let names = |der: &str| {
+            made(&[
+                "-newkey",
+                "ed25519",
+                "-subj",
+                "/CN=site.test",
+                "-days",
+                "1",
+                "-addext",
+                &format!("subjectAltName=DER:{der}"),
+            ])
+            .names
+        };
+        for der in [
+            "30158209736974652E7465737482086100622E74657374",
+            "30178209736974652E74657374820A636166C3A92E74657374",
+        ] {
+            assert_eq!(names(der), Vec::<String>::new(), "{der}");
+        }
+        assert_eq!(names("300B8209736974652E74657374"), ["site.test"]);
     }
 
     #[test]
