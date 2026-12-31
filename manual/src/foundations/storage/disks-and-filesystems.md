@@ -188,6 +188,13 @@ that was meant and not one that merely carries the same name.
   over the verified system and is gone at the next start, as
   [Image-based and stateless](../../concepts/image-based-and-stateless.md)
   describes.
+- `/home` is a mount of its own over that overlay, `nodev` and `nosuid`,
+  and so is every home on a filesystem of its own: a program a person makes
+  in their home runs with their rights and no one else's, and a device file
+  there opens nothing. Not `noexec`, since people build and run programs in
+  their homes. The overlay itself is neither, by a ruling that keeps room
+  for an SELinux policy; the kernel atomos ships today has no SELinux, and
+  nothing on the image is setuid.
 - A member of a pool is a partition with a GPT type of atomos's own, and
   atomos accepts it only where the pool's own identifier matches the one
   the machine recorded, never by its name or type alone.
