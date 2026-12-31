@@ -84,12 +84,14 @@ fn where_to_write(packages: Option<&u64>) -> String {
 ///
 /// # Errors
 ///
-/// [`Refusal`], naming what asks for udisks or for polkit's daemon.
+/// [`super::Error::Udisks`], naming what asks for udisks or for polkit's
+/// daemon; [`super::Error::Unread`] for relationships of what it reads
+/// that do not read.
 pub(super) fn ahead(
     config: &Config,
     plan: &Plan,
     (catalogue, planned): (&Catalogue, &[(Chosen, usize)]),
-) -> Result<(), Refusal> {
+) -> Result<(), super::Error> {
     let holds = |name: &str| {
         planned
             .iter()
@@ -106,11 +108,9 @@ pub(super) fn ahead(
         let step = plan.steps.get(index).map(|planned| planned.module);
         super::consent::asked(name, entries(), step)
     };
-    refused(
-        config,
-        holds(UDISKS_PACKAGE).map(|index| asked(UDISKS_PACKAGE, index)),
-        holds(POLKIT_PACKAGE).map(|index| asked(POLKIT_PACKAGE, index)),
-    )
+    let udisks = holds(UDISKS_PACKAGE).map(|index| asked(UDISKS_PACKAGE, index));
+    let polkit = holds(POLKIT_PACKAGE).map(|index| asked(POLKIT_PACKAGE, index));
+    Ok(refused(config, udisks.transpose()?, polkit.transpose()?)?)
 }
 
 /// Refused where the finished tree -- of `packages`, what dpkg says is
@@ -119,12 +119,14 @@ pub(super) fn ahead(
 ///
 /// # Errors
 ///
-/// [`Refusal`], naming what asks for udisks or for polkit's daemon.
+/// [`super::Error::Udisks`], naming what asks for udisks or for polkit's
+/// daemon; [`super::Error::Unread`] for relationships of what it reads
+/// that do not read.
 pub(super) fn held(
     config: &Config,
     catalogue: &Catalogue,
     packages: &[Package],
-) -> Result<(), Refusal> {
+) -> Result<(), super::Error> {
     let entries = || {
         packages.iter().filter_map(|package| {
             catalogue
@@ -138,7 +140,8 @@ pub(super) fn held(
             .any(|package| package.name == name)
             .then(|| super::consent::asked(name, entries(), None))
     };
-    refused(config, asked(UDISKS_PACKAGE), asked(POLKIT_PACKAGE))
+    let (udisks, polkit) = (asked(UDISKS_PACKAGE), asked(POLKIT_PACKAGE));
+    Ok(refused(config, udisks.transpose()?, polkit.transpose()?)?)
 }
 
 /// The one judgement of `ahead` and `held`: `udisks` and `polkit` say what
@@ -158,7 +161,7 @@ fn refused(config: &Config, udisks: Option<String>, polkit: Option<String>) -> R
 
 #[cfg(test)]
 mod tests {
-    use super::{Refusal, ahead, held};
+    use super::{Refusal, ahead};
     use crate::build::tests::fixtures::{package, plan, planned, row};
     use crate::index::{Catalogue, Component};
     use crate::manifest::Package;
@@ -167,7 +170,6 @@ mod tests {
     /// Debian's does, a package that needs neither, polkit's daemon and a
     /// session that needs it.
     fn catalogue() -> Catalogue {
-        let mut catalogue = Catalogue::default();
         let main = [
             row("udisks2", "", ""),
             row("gnome-disk-utility", "", "udisks2:any (>= 1), libc6 | vim"),
@@ -176,10 +178,7 @@ mod tests {
             row("a-session", "", "polkitd (>= 1)"),
         ]
         .concat();
-        catalogue
-            .add(main.as_bytes(), "http://archive", Some(Component::Main))
-            .expect("a table");
-        catalogue
+        Catalogue::of(&main, "http://archive", Some(Component::Main)).expect("a table")
     }
 
     /// The machine whose file is `source`, after its `target` line.
@@ -197,7 +196,29 @@ mod tests {
     ) -> Result<(), Refusal> {
         let catalogue = catalogue();
         let plan = plan(module, names);
-        ahead(config, &plan, (&catalogue, &planned(&plan, &catalogue)))
+        refusal(ahead(
+            config,
+            &plan,
+            (&catalogue, &planned(&plan, &catalogue)),
+        ))
+    }
+
+    /// What the build says of the finished tree of `config`'s image,
+    /// which holds `packages`, as `catalogue` names them.
+    fn held(
+        config: &atomos_config::schema::Config,
+        catalogue: &Catalogue,
+        packages: &[Package],
+    ) -> Result<(), Refusal> {
+        refusal(super::held(config, catalogue, packages))
+    }
+
+    /// The refusal of udisks `judged` is, if it is one.
+    fn refusal(judged: Result<(), crate::build::Error>) -> Result<(), Refusal> {
+        judged.map_err(|error| match error {
+            crate::build::Error::Udisks(refusal) => refusal,
+            other => panic!("{}", atomos_error::said(&other)),
+        })
     }
 
     #[test]

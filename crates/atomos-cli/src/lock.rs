@@ -246,8 +246,10 @@ static UPDATING: Mutex<()> = Mutex::new(());
 /// # Errors
 ///
 /// Where it cannot be read or written; and where the lock list kept now
-/// names another state of the archive than the image was built from -- one
-/// built at the same time heard the archive after it had moved.
+/// names another state of the archive than the image was built from --
+/// another command, building a machine of the project at the same time,
+/// heard the archive after it had moved: the machines of one command hear
+/// it once ([`atomos_engine::actions`]).
 pub(crate) fn kept(taking: &Taking, image: &str, left: Option<&Lock>) -> Result<Changes, Error> {
     let (Some(path), Some(left)) = (&taking.written_to, left) else {
         return Ok(Changes::default());
@@ -258,8 +260,9 @@ pub(crate) fn kept(taking: &Taking, image: &str, left: Option<&Lock>) -> Result<
     let Some(updated) = now.clone().with_image_of(image, &left) else {
         anyhow::bail!(
             "the lock list {} names another state of Debian's archive than {image} was built \
-             from: a machine built at the same time heard the archive after it had moved -- build \
-             again, and every machine is built from the state it names",
+             from: another command, building a machine of this project at the same time, heard \
+             the archive after it had moved -- build again, and every machine is built from the \
+             state it names",
             path.display()
         );
     };
@@ -1053,8 +1056,8 @@ mod tests {
     ///
     /// Machines built from the state the lock list names by the time each
     /// is written back: each its own image, the state once; one built from
-    /// another -- one built beside it heard the archive after it had moved --
-    /// refused, naming why, and the list as the others left it.
+    /// another -- another command built beside it heard the archive after it
+    /// had moved -- refused, naming why, and the list as the others left it.
     #[test]
     fn an_image_built_from_another_state_than_the_lock_list_names_now_is_refused() {
         let temporary = directory();
@@ -1093,6 +1096,11 @@ mod tests {
             .to_string();
         assert!(
             refused.contains("names another state of Debian's archive than laptop was built from"),
+            "{refused}"
+        );
+        assert!(
+            refused
+                .contains("another command, building a machine of this project at the same time"),
             "{refused}"
         );
         assert_eq!(read_from(&path, Whose::Project).expect("read"), Some(both));

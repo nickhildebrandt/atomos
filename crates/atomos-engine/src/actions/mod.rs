@@ -51,6 +51,12 @@
 //!   kept under its key: nothing two machines make lands in one place, and
 //!   each machine's tree is its chain's in the chain's order. However the
 //!   steps were timed, the bytes are the same.
+//! - **One archive state a run.** Its machines hear Debian's archive, read
+//!   its indexes into one catalogue and ask whether the sandbox can be made
+//!   once, the first machine that asks for them all (`Seat::archive`,
+//!   `Seat::ready`; measurement 0564): what each makes of them -- the
+//!   names its plan asks that no index names, what it installs -- stays its
+//!   own.
 //!
 //! What a step is expected to cost is what it cost the last time it ran
 //! ([`Expected`]); a step nothing says anything of is expected to take
@@ -59,7 +65,7 @@
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
+use std::sync::{Condvar, Mutex, MutexGuard, OnceLock, PoisonError};
 
 use atomos_graph::{Direction, Graph, Node, Relation, Resources, Running, Scheduler, Strength};
 
@@ -195,6 +201,13 @@ pub struct Run {
     state: Mutex<State>,
     /// Told whenever an action may have started, landed or stopped.
     turned: Condvar,
+    /// What its machines heard of Debian's archive and read of its
+    /// indexes: once for every machine that asks it alike.
+    archive: crate::supply::Kept,
+    /// Whether the build sandbox can be made here, as the first machine
+    /// that asked found: every machine's sandbox is set up alike, under the
+    /// run's one root.
+    ready: OnceLock<Result<(), String>>,
 }
 
 /// Each machine's actions by their keys, in its order, by the machine.
@@ -286,6 +299,8 @@ impl Run {
                 stopped: false,
             }),
             turned: Condvar::new(),
+            archive: crate::supply::Kept::default(),
+            ready: OnceLock::new(),
         }
     }
 
@@ -690,6 +705,30 @@ impl<'r> Seat<'r> {
             }
             state = self.run.waited(state);
         }
+    }
+
+    /// What the run's machines heard of Debian's archive and read of its
+    /// indexes, kept for each that asks it alike: one state of the archive
+    /// and one catalogue for the run, not one a machine.
+    pub(crate) fn archive(&self) -> &'r crate::supply::Kept {
+        &self.run.archive
+    }
+
+    /// Whether the build sandbox can be made here: `ready` asked by the
+    /// run's first machine that asks, and its answer every other's.
+    ///
+    /// # Errors
+    ///
+    /// The sandbox's refusal, as the first machine heard it.
+    pub(crate) fn ready(
+        &self,
+        ready: impl FnOnce() -> Result<(), atomos_modulekit::sandbox::Refusal>,
+    ) -> Result<(), atomos_modulekit::sandbox::Refusal> {
+        let answer = self
+            .run
+            .ready
+            .get_or_init(|| ready().map_err(|refusal| refusal.0));
+        answer.clone().map_err(atomos_modulekit::sandbox::Refusal)
     }
 
     /// The machine's build went through: it asks for nothing more, and a

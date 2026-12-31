@@ -621,3 +621,36 @@ proptest! {
         );
     }
 }
+
+/// Verifies: REQ-BUILD-788. Technique: a breaker -- the same two machines
+/// each in a run of its own, as each built alone. Oracle: the count of
+/// askings whether the sandbox can be made, and the refusal each machine
+/// is given.
+#[test]
+fn the_machines_of_a_run_ask_whether_the_sandbox_can_be_made_once() {
+    let asked = AtomicU64::new(0);
+    let ready = || {
+        asked.fetch_add(1, Ordering::Relaxed);
+        Err(atomos_modulekit::sandbox::Refusal(
+            "no subordinate ids".to_owned(),
+        ))
+    };
+    let run = Run::new(2, PLENTY);
+    let (first, second) = (run.seat(0), run.seat(1));
+    let said: Vec<String> = std::thread::scope(|threads| {
+        let machines = [&first, &second]
+            .map(|seat| threads.spawn(move || seat.ready(ready).map_err(|refusal| refusal.0)));
+        machines
+            .into_iter()
+            .map(|machine| machine.join().expect("asked").expect_err("refused"))
+            .collect()
+    });
+    assert_eq!(said, ["no subordinate ids", "no subordinate ids"]);
+    assert_eq!(asked.load(Ordering::Relaxed), 1);
+    // The breaker: a run each.
+    let (alone, apart) = (Run::new(1, PLENTY), Run::new(1, PLENTY));
+    for run in [&alone, &apart] {
+        assert!(run.seat(0).ready(ready).is_err());
+    }
+    assert_eq!(asked.load(Ordering::Relaxed), 3);
+}

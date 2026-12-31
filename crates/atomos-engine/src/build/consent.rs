@@ -32,7 +32,7 @@ use atomos_config::schema::Config;
 use atomos_modulekit::module::ModuleId;
 use atomos_modulekit::packages::Chosen;
 
-use crate::index::{Catalogue, Entry};
+use crate::index::{Catalogue, Entry, Unread};
 use crate::manifest::Package;
 use crate::plan::Plan;
 
@@ -72,48 +72,62 @@ pub struct Refusal {
 
 /// Why only the project's consent takes the package `name`, as `entry` --
 /// the index's that named it -- says, or nothing where anybody may have it.
-fn why(name: &str, entry: Option<&Entry>) -> Option<String> {
+///
+/// # Errors
+///
+/// [`Unread`], for the source of a package of a free component that does
+/// not read.
+fn why(name: &str, entry: Option<&Entry>) -> Result<Option<String>, Unread> {
     let Some(entry) = entry else {
-        return Some(
+        return Ok(Some(
             "named by no index this build read, so of no component it can tell".to_owned(),
-        );
+        ));
     };
     let Some(component) = entry.component else {
-        return Some("named by an index of no component Debian has".to_owned());
+        return Ok(Some(
+            "named by an index of no component Debian has".to_owned(),
+        ));
     };
     if !component.is_free() {
-        return Some(format!("Debian's {}", component.word()));
+        return Ok(Some(format!("Debian's {}", component.word())));
     }
     // The source package it was built from: the one its `Source` field
     // names, or the package itself where it names none (Debian Policy
     // 5.6.1).
     let source = entry
+        .relationships()?
         .source
         .as_ref()
         .map_or(name, |source| source.name.as_str());
-    atomos_config::proprietary::patent_pool(name, source)
-        .map(|carries| format!("a codec under a patent pool: {carries}"))
+    Ok(atomos_config::proprietary::patent_pool(name, source)
+        .map(|carries| format!("a codec under a patent pool: {carries}")))
 }
 
 /// What asks for `name` among `among`, each a package and its index entry:
 /// those whose `Pre-Depends` or `Depends` name it, by the names the index
 /// writes -- and `step`, where one installs it.
+///
+/// # Errors
+///
+/// [`Unread`], for relationships of one of `among` that do not read.
 pub(super) fn asked<'a>(
     name: &str,
     among: impl Iterator<Item = (&'a str, &'a Entry)>,
     step: Option<ModuleId>,
-) -> String {
-    let needing: Vec<&str> = among
-        .filter(|(_, entry)| {
-            entry
-                .pre_depends
-                .iter()
-                .chain(&entry.depends)
-                .flat_map(|relation| &relation.alternatives)
-                .any(|alternative| alternative.name == name)
-        })
-        .map(|(needing, _)| needing)
-        .collect();
+) -> Result<String, Unread> {
+    let mut needing = Vec::new();
+    for (package, entry) in among {
+        let read = entry.relationships()?;
+        if read
+            .pre_depends
+            .iter()
+            .chain(&read.depends)
+            .flat_map(|relation| &relation.alternatives)
+            .any(|alternative| alternative.name == name)
+        {
+            needing.push(package);
+        }
+    }
     let mut said = Vec::new();
     if !needing.is_empty() {
         said.push(format!("needed by {}", needing.join(", ")));
@@ -121,11 +135,11 @@ pub(super) fn asked<'a>(
     if let Some(step) = step {
         said.push(format!("installed by the {step} step"));
     }
-    if said.is_empty() {
+    Ok(if said.is_empty() {
         "asked for by its own name".to_owned()
     } else {
         said.join(", ")
-    }
+    })
 }
 
 /// Refused where the project takes nothing proprietary and a step of
@@ -134,12 +148,14 @@ pub(super) fn asked<'a>(
 ///
 /// # Errors
 ///
-/// [`Refusal`] naming every such package.
+/// [`super::Error::Proprietary`] naming every such package, and
+/// [`super::Error::Unread`] for relationships of one of them that do not
+/// read.
 pub(super) fn ahead(
     config: &Config,
     plan: &Plan,
     (catalogue, planned): (&Catalogue, &[(Chosen, usize)]),
-) -> Result<(), Refusal> {
+) -> Result<(), super::Error> {
     if atomos_config::proprietary::taken(config) {
         return Ok(());
     }
@@ -154,16 +170,20 @@ pub(super) fn ahead(
     let mut refused = BTreeMap::new();
     for (one, index) in planned {
         let entry = catalogue.entry(&one.name, &one.version, &one.architecture);
-        if let Some(why) = why(&one.name, entry) {
+        if let (Some(why), false) = (why(&one.name, entry)?, refused.contains_key(&one.name)) {
             let step = plan.steps.get(*index).map(|planned| planned.module);
-            refused.entry(one.name.clone()).or_insert_with(|| Refused {
-                package: one.name.clone(),
-                why,
-                asked: asked(&one.name, entries.iter().copied(), step),
-            });
+            let asked = asked(&one.name, entries.iter().copied(), step)?;
+            refused.insert(
+                one.name.clone(),
+                Refused {
+                    package: one.name.clone(),
+                    why,
+                    asked,
+                },
+            );
         }
     }
-    refusal(config, refused)
+    Ok(refusal(config, refused)?)
 }
 
 /// Refused where the project takes nothing proprietary and the finished
@@ -173,12 +193,14 @@ pub(super) fn ahead(
 ///
 /// # Errors
 ///
-/// [`Refusal`] naming every such package.
+/// [`super::Error::Proprietary`] naming every such package, and
+/// [`super::Error::Unread`] for relationships of a package it holds that
+/// do not read.
 pub(super) fn held(
     config: &Config,
     catalogue: &Catalogue,
     packages: &[Package],
-) -> Result<(), Refusal> {
+) -> Result<(), super::Error> {
     if atomos_config::proprietary::taken(config) {
         return Ok(());
     }
@@ -197,18 +219,18 @@ pub(super) fn held(
     };
     let mut refused = BTreeMap::new();
     for (package, entry) in &named {
-        if let Some(why) = why(&package.name, *entry) {
+        if let Some(why) = why(&package.name, *entry)? {
             refused.insert(
                 package.name.clone(),
                 Refused {
                     package: package.name.clone(),
                     why,
-                    asked: asked(&package.name, entries(), None),
+                    asked: asked(&package.name, entries(), None)?,
                 },
             );
         }
     }
-    refusal(config, refused)
+    Ok(refusal(config, refused)?)
 }
 
 /// Nothing where nothing is refused; else every refused package, at the
@@ -234,7 +256,6 @@ mod tests {
     /// source, Mesa's VA-API driver among Mesa's, and what needs them;
     /// `non-free-firmware`'s and `contrib`'s.
     fn catalogue() -> Catalogue {
-        let mut catalogue = Catalogue::default();
         let main = [
             row("bash", "", ""),
             row("libavcodec61", "ffmpeg (7:7.1-1)", ""),
@@ -246,20 +267,22 @@ mod tests {
             row("libgl1-mesa-dri", "mesa", ""),
         ]
         .concat();
-        for (table, component) in [
-            (main, Some(Component::Main)),
+        let (firmware, contrib, stranger) = (
+            row("firmware-iwlwifi", "firmware-nonfree", ""),
+            row("b43-fwcutter", "", ""),
+            row("stranger", "", ""),
+        );
+        Catalogue::of_tables([
+            (main.as_str(), "http://archive", Some(Component::Main)),
             (
-                row("firmware-iwlwifi", "firmware-nonfree", ""),
+                firmware.as_str(),
+                "http://archive",
                 Some(Component::NonFreeFirmware),
             ),
-            (row("b43-fwcutter", "", ""), Some(Component::Contrib)),
-            (row("stranger", "", ""), None),
-        ] {
-            catalogue
-                .add(table.as_bytes(), "http://archive", component)
-                .expect("a table");
-        }
-        catalogue
+            (contrib.as_str(), "http://archive", Some(Component::Contrib)),
+            (stranger.as_str(), "http://archive", None),
+        ])
+        .expect("a table")
     }
 
     fn project(proprietary: bool) -> atomos_config::schema::Config {
@@ -296,7 +319,9 @@ mod tests {
 
     #[test]
     fn what_the_tree_holds_is_refused_by_component_codec_and_provenance_alike() {
-        let Err(refusal) = held(&project(false), &catalogue(), &installed()) else {
+        let Err(crate::build::Error::Proprietary(refusal)) =
+            held(&project(false), &catalogue(), &installed())
+        else {
             panic!("what only the consent takes went in");
         };
         let said: Vec<String> = refusal
@@ -367,7 +392,9 @@ mod tests {
         let catalogue = catalogue();
         let player = plan("packages", &["player"]);
         let chosen = planned(&player, &catalogue);
-        let Err(refusal) = ahead(&project(false), &player, (&catalogue, &chosen)) else {
+        let Err(crate::build::Error::Proprietary(refusal)) =
+            ahead(&project(false), &player, (&catalogue, &chosen))
+        else {
             panic!("a codec would have gone in");
         };
         let said: Vec<(&str, &str)> = refusal
