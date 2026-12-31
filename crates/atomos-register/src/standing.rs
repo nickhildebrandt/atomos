@@ -57,7 +57,7 @@ use atomos_cryptography::identity::Public as Seeded;
 use atomos_vault::administrator::rights::{Grants, Place, Right, Scope};
 use atomos_vault::administrator::{Day, PublicKey, Schemed};
 
-use crate::act::{Act, ActId, Admission, Body, Kind, Person, Proposed, Role, Signed, namespace};
+use crate::act::{Act, ActId, Admission, Body, Kind, Person, Proposed, Role, Signed};
 use crate::identity::{Id, Subject};
 
 /// Where a subject or an administrator's key stands.
@@ -413,13 +413,16 @@ pub trait Attested: sealed::Sealed {
 
 impl Attested for Signed {
     fn act(&self) -> &Act {
-        &self.act
+        Signed::act(self)
     }
 
     fn signers(&self) -> Vec<Result<&PublicKey, Refusal>> {
-        let namespace = namespace(&self.act.kind);
-        let statement = self.act.statement();
-        self.signatures
+        // Each signature held over the act's statement in its namespace,
+        // the form's one check, signature by signature.
+        let statement = self.statement().statement();
+        let namespace = statement.namespace();
+        let bytes = statement.bytes();
+        self.signatures()
             .iter()
             .map(|schemed| {
                 let Schemed::Ed25519(signature) = schemed else {
@@ -429,11 +432,11 @@ impl Attested for Signed {
                 };
                 let key = signature.signer();
                 signature
-                    .verify(&namespace, statement.as_bytes())
+                    .verify(namespace.word(), &bytes)
                     .map(|()| key)
                     .map_err(|_| Refusal::Forged {
                         fingerprint: key.fingerprint(),
-                        namespace: namespace.clone(),
+                        namespace: namespace.to_string(),
                     })
             })
             .collect()
