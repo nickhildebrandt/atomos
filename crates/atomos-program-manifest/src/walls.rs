@@ -930,6 +930,12 @@ pub enum Exception {
     /// hidden by `ProtectProc=invisible`, as every other user's process is.
     /// Both are lifted, `ProcSubset=pid` kept; nothing else.
     RealtimeGrant,
+    /// atomos's own polkit, the authority (decision 0297 point 4): it
+    /// decides a check for the process its caller and its subject are,
+    /// read through the kernel -- `/proc/<pid>/stat`, `status` and
+    /// `cgroup` of a process of any user's, which `ProtectProc=invisible`
+    /// hides. That one is lifted, `ProcSubset=pid` kept; nothing else.
+    Authority,
     /// k3s, the container host of a member of a site's cluster (decision
     /// 0148, Q-550). It makes every container's namespaces, mounts, control
     /// groups, interfaces and rules, loads the kernel's modules for them
@@ -990,9 +996,10 @@ const _: () = {
             Exception::PacketFilter => 1,
             Exception::PacketFilterTable => 2,
             Exception::RealtimeGrant => 3,
-            Exception::ContainerHost => 4,
-            Exception::ChangeFeed => 5,
-            Exception::OwnHome => 6,
+            Exception::Authority => 4,
+            Exception::ContainerHost => 5,
+            Exception::ChangeFeed => 6,
+            Exception::OwnHome => 7,
         };
         assert!(place == at);
         at += 1;
@@ -1002,11 +1009,12 @@ const _: () = {
 impl Exception {
     /// Every case of the closed list, in the order the enum declares them;
     /// a case added to the enum is added here by hand.
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::Browser,
         Self::PacketFilter,
         Self::PacketFilterTable,
         Self::RealtimeGrant,
+        Self::Authority,
         Self::ContainerHost,
         Self::ChangeFeed,
         Self::OwnHome,
@@ -1025,6 +1033,8 @@ impl Exception {
             // The realtime policies it sets, and the other users' processes
             // it reads of.
             Self::RealtimeGrant => matches!(directive, "RestrictRealtime" | "ProtectProc"),
+            // The other users' processes it decides for.
+            Self::Authority => directive == "ProtectProc",
             Self::ChangeFeed | Self::PacketFilter | Self::PacketFilterTable | Self::OwnHome => {
                 false
             }
@@ -1045,7 +1055,7 @@ impl Exception {
             // key of its own (`pkey_alloc`, `pkey_mprotect`, `pkey_free`:
             // systemd's `@pkey`), which only its writer's thread may write.
             Self::Browser => &["chroot", "@pkey"],
-            Self::RealtimeGrant | Self::ContainerHost | Self::OwnHome => &[],
+            Self::RealtimeGrant | Self::Authority | Self::ContainerHost | Self::OwnHome => &[],
             // A program loaded, its maps made and written, and the program
             // attached; or a pinned table opened, read and written: each is
             // a command of the one call.
@@ -1067,7 +1077,8 @@ impl Exception {
             | Self::RealtimeGrant
             | Self::ContainerHost
             | Self::ChangeFeed
-            | Self::OwnHome => &[],
+            | Self::OwnHome
+            | Self::Authority => &[],
         }
     }
 
@@ -1125,6 +1136,12 @@ impl Exception {
                                     does; and ProtectProc lifted, because it reads the caller's \
                                     /proc/<pid>/limits and /proc/<pid>/task, which another \
                                     user's process hides; ProcSubset=pid stays"
+                .to_owned(),
+            Self::Authority => "is atomos's own polkit, which decides a check for the process \
+                                its caller and its subject are (decision 0297 point 4), and \
+                                therefore has ProtectProc lifted, because it reads the stat, \
+                                status and cgroup of a process of any user's, which another \
+                                user's process hides; ProcSubset=pid stays"
                 .to_owned(),
             Self::ContainerHost => "is k3s, the container host of a member of the site's \
                                     cluster (decision 0148), under the exception granted under \
