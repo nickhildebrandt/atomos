@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 
 //! The protocol Files and its thumbnailer speak (decision 0139): the
 //! request Files's model writes, the answer the confined helper
