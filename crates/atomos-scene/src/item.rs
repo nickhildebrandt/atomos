@@ -33,14 +33,41 @@ pub enum Item {
     /// Items that are a layer of their own: a subsurface where the display
     /// can make one.
     Layer(Layer),
-    /// Another node's fragment, drawn here.
-    Node(Node),
+    /// Another node's fragment, drawn here with its origin at a whole
+    /// device pixel.
+    Node(Reference),
 }
 
 /// A node's number, which its fragment is held by: the runtime's own, and
 /// nothing else in the scene's eyes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Node(pub u32);
+
+impl Node {
+    /// The node's fragment drawn with its origin at `x` across and `y`
+    /// down, in whole device pixels.
+    #[must_use]
+    pub const fn at(self, x: i32, y: i32) -> Reference {
+        Reference { node: self, x, y }
+    }
+}
+
+/// Another node's fragment drawn by reference, placed by the fragment that
+/// draws it: the node's fragment is in the node's own coordinates, and its
+/// origin lands on `x`, `y` of the space around the reference. A whole
+/// device pixel, so that a fragment's every edge stays on a device pixel
+/// wherever it is placed. A row moved by an insertion above it, or a list
+/// scrolled, is placed anew by the fragment that draws it, and its own
+/// fragment is kept as it was (drawing §4 rule 3).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct Reference {
+    /// Whose fragment.
+    pub node: Node,
+    /// Where its origin lies across, in whole device pixels.
+    pub x: i32,
+    /// Where its origin lies down, in whole device pixels.
+    pub y: i32,
+}
 
 /// An area filled with one colour.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
