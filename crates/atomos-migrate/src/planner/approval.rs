@@ -14,9 +14,10 @@
 //! conversion of stored data. That second half is the research's addition
 //! beyond decided.md's check (§2.9): a security update that silently takes
 //! a service down or converts data is another act than a package raised,
-//! and it follows from Q-358's "applies exactly what it showed" and
-//! Q-480's four eyes. Every other plan waits for an administrator's
-//! publication.
+//! and it follows from Q-358's "applies exactly what it showed": such an
+//! act is an administrator's to sign. Every other plan waits for an
+//! administrator's publication, under their own signature alone (decision
+//! 0418).
 
 use std::collections::BTreeSet;
 use std::fmt;
@@ -97,8 +98,9 @@ pub enum Approval {
     /// An automatic update that breaks nothing: it runs by itself, its
     /// pauses shown as any publication's are.
     Automatic,
-    /// It waits for an administrator's publication, signed under four eyes
-    /// (Q-480), for each reason named, in order.
+    /// It waits for an administrator's publication, signed by the
+    /// administrator alone (decision 0418), for each reason named, in
+    /// order.
     Administrators(BTreeSet<Breaking>),
 }
 
@@ -123,7 +125,8 @@ pub(crate) fn decide(observed: &Observed, target: &Target<'_>, instances: &[Inst
             });
         }
     }
-    // An outage the administrators accepted is theirs to sign (Q-480).
+    // An outage the administrators accepted is an administrator's to sign
+    // (Q-607, decision 0418).
     breaking.extend(
         target
             .accepted

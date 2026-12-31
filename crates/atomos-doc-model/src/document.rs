@@ -42,16 +42,16 @@ pub const SCHEMA: &str = "urn:atomos:schema:doc:1";
 /// and its build derived and analysed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Document {
-    /// The design part: known before a version is approved, whose digest
-    /// the plan the approvers sign will carry (Q-358) once roadmap M9.16
-    /// builds that plan.
+    /// The design part: known before a version is published, whose digest
+    /// the plan its administrator signs will carry (Q-358, decision 0418:
+    /// one signature, the actor's) once roadmap M9.16 builds that plan.
     pub design: Design,
 }
 
 impl Document {
     /// The SHA-512 of the design part's canonical JSON (RFC 8785): what the
-    /// plan the approvers sign will name it by (Q-358), once roadmap M9.16
-    /// builds that plan.
+    /// plan its administrator signs will name it by (Q-358, decision 0418),
+    /// once roadmap M9.16 builds that plan.
     ///
     /// # Errors
     ///

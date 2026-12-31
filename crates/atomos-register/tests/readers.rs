@@ -158,24 +158,33 @@ fn every_kind() -> Vec<Act> {
         Subject::Administrator,
         Body::Recovery(public(&key())),
     ));
+    acts.push(make(Kind::Succession, Subject::Administrator, handover()));
     acts
+}
+
+/// A succession of every field there is, suspending two keys.
+fn handover() -> Body {
+    Body::Succession {
+        person: Person([8; 16]),
+        key: public(&key()),
+        expires: "2027-12-25".parse().expect("a day"),
+        rights: rights(),
+        suspends: BTreeSet::from([Id([1; 32]), Id([2; 32])]),
+    }
 }
 
 #[test]
 fn every_kind_of_act_reads_back_as_it_was_written_and_signed() {
     let signer = key();
     for act in every_kind() {
-        let written = signed(act.clone(), &[&signer, &key()]);
+        let written = signed(act.clone(), &signer);
         let text = written.text();
         let read = act::read(text.as_bytes())
             .unwrap_or_else(|error| panic!("{}: {}\n{text}", act.kind, atomos_error::said(&error)));
         assert_eq!(read.act, act);
         assert_eq!(read.text(), text);
-        let Some(atomos_vault::administrator::Schemed::Ed25519(first)) = read.signatures.first()
-        else {
-            panic!("a signature")
-        };
-        first
+        let atomos_vault::administrator::Schemed::Ed25519(signature) = &read.signature;
+        signature
             .verify(&namespace(&act.kind), act.statement().as_bytes())
             .expect("signed in its kind's namespace");
     }
@@ -248,7 +257,7 @@ fn an_admission_made_in_setup_names_its_checkpoint_in_its_one_writing() {
         "{statement}"
     );
     assert_eq!(head.to_string(), format!("4 {}", "0f".repeat(32)));
-    let text = signed(act.clone(), &[&key()]).text();
+    let text = signed(act.clone(), &key()).text();
     let read = act::read(text.as_bytes()).expect("its one writing");
     assert_eq!(read.act, act);
     assert_eq!(read.text(), text);
@@ -344,7 +353,7 @@ fn an_admission_made_in_setup_carries_its_device_and_a_quote_over_every_other_li
         "02".repeat(32),
     );
     assert!(statement.ends_with(&tail), "{statement}");
-    let text = signed(act.clone(), &[&key()]).text();
+    let text = signed(act.clone(), &key()).text();
     let read = act::read(text.as_bytes()).expect("its one writing");
     assert_eq!(read.act, act);
     // The quote is over every line but its own two.
@@ -399,7 +408,7 @@ fn an_admission_made_in_setup_carries_its_device_and_a_quote_over_every_other_li
     ];
     for other in &changed {
         assert_ne!(other.quoted(), act.quoted(), "{}", other.statement());
-        let text = signed(other.clone(), &[&key()]).text();
+        let text = signed(other.clone(), &key()).text();
         assert_eq!(&act::read(text.as_bytes()).expect("reads").act, other);
     }
     // An act without a device's part, which nothing quotes: the digest of
@@ -421,7 +430,7 @@ fn an_admission_made_in_setup_carries_its_device_and_a_quote_over_every_other_li
         }),
         ..act.clone()
     };
-    let text = signed(unbound, &[&key()]).text();
+    let text = signed(unbound, &key()).text();
     assert!(!text.contains("\ncheckpoint "), "{text}");
     let machine_id = text
         .lines()
@@ -439,7 +448,7 @@ fn an_admission_made_in_setup_carries_its_device_and_a_quote_over_every_other_li
 
 #[test]
 fn a_device_s_line_not_in_its_one_writing_is_refused_at_its_number() {
-    let text = signed(made_in_setup(device()), &[&key()]).text();
+    let text = signed(made_in_setup(device()), &key()).text();
     let at = |prefix: &str| {
         text.lines()
             .position(|line| line.starts_with(prefix))
@@ -509,7 +518,7 @@ fn an_endorsement_key_s_chain_is_one_to_four_certificates_each_within_a_part() {
     // Technique: boundary values of the chain's length and of a
     // certificate's size; a certificate where the key was read unverified.
     // Oracle: the line the reader names.
-    let text = signed(made_in_setup(device()), &[&key()]).text();
+    let text = signed(made_in_setup(device()), &key()).text();
     let at = |prefix: &str| {
         text.lines()
             .position(|line| line.starts_with(prefix))
@@ -532,7 +541,7 @@ fn an_endorsement_key_s_chain_is_one_to_four_certificates_each_within_a_part() {
         endorsement: Endorsement::Certified(vec![vec![1]; device::CHAIN + 1]),
         ..device()
     });
-    let text = signed(five, &[&key()]).text();
+    let text = signed(five, &key()).text();
     let fifth = text
         .lines()
         .enumerate()
@@ -554,7 +563,7 @@ fn an_endorsement_key_s_chain_is_one_to_four_certificates_each_within_a_part() {
                 endorsement: Endorsement::Certified(vec![vec![1; bytes]]),
                 ..device()
             }),
-            &[&key()],
+            &key(),
         )
         .text();
         act::read(text.as_bytes()).map(|_| ())
@@ -570,7 +579,7 @@ fn an_endorsement_key_s_chain_is_one_to_four_certificates_each_within_a_part() {
             endorsement: Endorsement::Unverified,
             ..device()
         }),
-        &[&key()],
+        &key(),
     )
     .text();
     act::read(unverified.as_bytes()).expect("unverified, acknowledged");
@@ -597,7 +606,7 @@ fn an_endorsement_key_s_chain_is_one_to_four_certificates_each_within_a_part() {
 
 #[test]
 fn signatures_wrapped_otherwise_than_an_act_writes_them_are_refused() {
-    let text = signed(every_kind()[1].clone(), &[&key()]).text();
+    let text = signed(every_kind()[1].clone(), &key()).text();
     let armour = text
         .find("-----BEGIN SSH SIGNATURE-----\n")
         .expect("an armour")
@@ -632,7 +641,7 @@ fn with_line(text: &str, number: usize, line: &str) -> String {
 fn a_line_not_in_its_one_writing_is_refused_at_its_number() {
     let signer = key();
     let acts = every_kind();
-    let admit = signed(acts[0].clone(), &[&signer]).text();
+    let admit = signed(acts[0].clone(), &signer).text();
     let id = "id ".to_owned() + &"ab".repeat(32);
     let cases: Vec<(String, &str)> = vec![
         (
@@ -714,9 +723,13 @@ fn a_line_not_in_its_one_writing_is_refused_at_its_number() {
 fn a_grant_s_expiry_a_renewal_s_and_a_recovery_act_s_lines_are_refused_at_their_number() {
     let signer = key();
     let acts = every_kind();
-    let grant = signed(acts[3].clone(), &[&signer]).text();
-    let renewal = signed(acts[acts.len() - 2].clone(), &[&signer]).text();
-    let recovery = signed(acts[acts.len() - 1].clone(), &[&signer]).text();
+    let grant = signed(acts[3].clone(), &signer).text();
+    let renewal = signed(acts[acts.len() - 3].clone(), &signer).text();
+    let recovery = signed(acts[acts.len() - 2].clone(), &signer).text();
+    let succession = signed(acts[acts.len() - 1].clone(), &signer).text();
+    let suspends = "of the act is not a key it suspends, `suspends <64 hexadecimal digits>`, each \
+                    once and in ascending order";
+    let (at_12, at_13) = (format!("line 12 {suspends}"), format!("line 13 {suspends}"));
     let cases: Vec<(String, &str)> = vec![
         (
             with_line(&grant, 8, "expires 2027-02-30"),
@@ -738,6 +751,15 @@ fn a_grant_s_expiry_a_renewal_s_and_a_recovery_act_s_lines_are_refused_at_their_
             with_line(&recovery, 6, "key ssh-rsa AAAA"),
             "line 6 of the act is not the recovery key, `key ssh-ed25519 <base64>`",
         ),
+        (
+            with_line(&succession, 12, &format!("suspends {}", Id([2; 32]))),
+            &at_13,
+        ),
+        (
+            with_line(&succession, 13, &format!("suspends {}", Id([0; 32]))),
+            &at_13,
+        ),
+        (with_line(&succession, 12, "suspends 01"), &at_12),
     ];
     for (text, expected) in cases {
         let refused = act::read(text.as_bytes()).expect_err(expected);
@@ -749,9 +771,9 @@ fn a_grant_s_expiry_a_renewal_s_and_a_recovery_act_s_lines_are_refused_at_their_
 fn a_grant_s_a_supersession_s_and_an_unknown_kind_s_lines_are_refused_at_their_number() {
     let signer = key();
     let acts = every_kind();
-    let grant = signed(acts[3].clone(), &[&signer]).text();
-    let unknown = signed(acts[5].clone(), &[&signer]).text();
-    let supersede = signed(acts[2].clone(), &[&signer]).text();
+    let grant = signed(acts[3].clone(), &signer).text();
+    let unknown = signed(acts[5].clone(), &signer).text();
+    let supersede = signed(acts[2].clone(), &signer).text();
     let cases: Vec<(String, &str)> = vec![
         (
             with_line(&supersede, 6, "supersedes 7"),
@@ -847,7 +869,7 @@ fn an_act_is_bounded_in_its_size_its_keys_its_fields_its_places_and_its_signatur
     );
     let acts = every_kind();
     let refused_at = |act: Act, expected: &str| {
-        let text = signed(act, &[&signer]).text();
+        let text = signed(act, &signer).text();
         let refused = act::read(text.as_bytes()).expect_err(expected);
         assert_eq!(atomos_error::said(&refused), expected);
     };
@@ -897,23 +919,54 @@ fn an_act_is_bounded_in_its_size_its_keys_its_fields_its_places_and_its_signatur
         "line 6 of the act is not a right, `right <right>` and `machines` or `sites` and their \
          names, one at least, each once and in the catalogue's order",
     );
-    // Signatures: none, and one more than an act carries.
+    // Signatures: none, and one more than its actor's.
     let bare = &acts[7];
     let unsigned = bare.statement();
     assert_eq!(
         atomos_error::said(&act::read(unsigned.as_bytes()).expect_err("unsigned")),
-        "the act carries 0 signatures, and an act carries 1 to 8"
+        "the act carries 0 signatures, and an act carries 1, its actor's: none makes it no \
+         one's act, and no act needs a second administrator's (decision 0418)"
     );
     let keys: Vec<_> = (0..=act::SIGNATURES).map(|_| key()).collect();
-    let many = signed(bare.clone(), &keys.iter().collect::<Vec<_>>()).text();
+    let many = common::cosigned_text(bare, &keys.iter().collect::<Vec<_>>());
     assert_eq!(
-        atomos_error::said(&act::read(many.as_bytes()).expect_err("nine")),
-        "the act carries 9 signatures, and an act carries 1 to 8"
+        atomos_error::said(&act::read(many.as_bytes()).expect_err("two")),
+        "the act carries 2 signatures, and an act carries 1, its actor's: none makes it no \
+         one's act, and no act needs a second administrator's (decision 0418)"
     );
     let broken = format!("{unsigned}signature rsa\n-----END SSH SIGNATURE-----\n");
     assert!(atomos_error::said(&act::read(broken.as_bytes()).expect_err("a scheme")).starts_with(
         "the act's signatures do not read: line 6 names a scheme of signing atomos does not know"
     ));
+}
+
+/// Verifies: REQ-IDENTITY-333. Technique: boundary. Oracle:
+/// specification.
+///
+/// A succession names at most every key there could be to suspend,
+/// `SUSPENSIONS`: one more is refused at the line past the bound.
+#[test]
+fn a_succession_suspends_at_most_its_bound_of_keys() {
+    let mut crowded = every_kind().pop().expect("the succession, the last kind");
+    let Body::Succession { suspends, .. } = &mut crowded.body else {
+        panic!("the last kind is the succession");
+    };
+    *suspends = (0..=act::SUSPENSIONS)
+        .map(|at| {
+            let mut id = [0; 32];
+            id[..8].copy_from_slice(&u64::try_from(at).expect("a count").to_be_bytes());
+            Id(id)
+        })
+        .collect();
+    let text = signed(crowded, &key()).text();
+    let at = 12 + act::SUSPENSIONS;
+    assert_eq!(
+        atomos_error::said(&act::read(text.as_bytes()).expect_err("past the bound")),
+        format!(
+            "line {at} of the act is not a key it suspends, `suspends <64 hexadecimal digits>`, \
+             each once and in ascending order"
+        )
+    );
 }
 
 #[test]
@@ -950,7 +1003,7 @@ fn entry(alarms: Vec<Alarm>) -> Entry {
     Entry {
         logged: 1_798_206_842_000,
         alarms,
-        act: signed(every_kind()[7].clone(), &[&key()]),
+        act: signed(every_kind()[7].clone(), &key()),
     }
 }
 
@@ -972,13 +1025,18 @@ fn an_entry_reads_back_as_its_writer_wrote_it() {
             with: 2,
             limit: 1,
         },
+        Alarm {
+            over: Over::FirstRecovery,
+            with: 1,
+            limit: 0,
+        },
     ];
     let written = entry(alarms.clone());
     let text = written.text();
     assert!(text.starts_with(
         "atomos-register-entry\nlogged 1798206842000\nalarm device_locks actor hour 6 5\nalert \
-         device_locks project day 6 10\nalarm infrastructure_locks actor day 2 1\n\
-         atomos-register-act\n"
+         device_locks project day 6 10\nalarm infrastructure_locks actor day 2 1\nalarm \
+         first_recovery project once 1 0\natomos-register-act\n"
     ));
     let read = entry::read(text.as_bytes()).expect("it reads");
     assert_eq!(read.logged, written.logged);
@@ -1001,6 +1059,8 @@ fn an_entry_s_line_not_in_its_one_writing_is_refused_at_its_number() {
         (with_line(&text, 3, "alarm device_locks actor week 6 5\natomos-register-act"), format!("line 3 of the entry is not {alarm}")),
         (with_line(&text, 3, "alarm devices actor hour 6 5\natomos-register-act"), format!("line 3 of the entry is not {alarm}")),
         (with_line(&text, 3, "alarm infrastructure_locks project day 2 1\natomos-register-act"), format!("line 3 of the entry is not {alarm}")),
+        (with_line(&text, 3, "alarm first_recovery actor once 1 0\natomos-register-act"), format!("line 3 of the entry is not {alarm}")),
+        (with_line(&text, 3, "alarm first_recovery project day 1 0\natomos-register-act"), format!("line 3 of the entry is not {alarm}")),
         (with_line(&text, 3, "alarm device_locks actor hour 6 5 7\natomos-register-act"), format!("line 3 of the entry is not {alarm}")),
         (with_line(&text, 3, "alarm device_locks actor hour 06 5\natomos-register-act"), format!("line 3 of the entry is not {alarm}")),
         ("atomos-register-entry\nlogged 1".to_owned(), "line 2 of the entry is not the time it was logged, `logged <milliseconds since the epoch>`".to_owned()),
@@ -1116,7 +1176,7 @@ proptest! {
         line in 0usize..12,
         replacement in "[ -~]{0,40}",
     ) {
-        let text = signed(every_kind()[0].clone(), &[&key()]).text();
+        let text = signed(every_kind()[0].clone(), &key()).text();
         let mut lines: Vec<&str> = text.lines().collect();
         let line = line % lines.len();
         lines[line] = &replacement;
@@ -1144,6 +1204,7 @@ fn the_fuzzer_s_seeds_read_back_as_written_and_say_what_they_were_made_for() {
         ("grant.txt", Kind::Grant),
         ("renewal.txt", Kind::Renewal),
         ("recovery.txt", Kind::Recovery),
+        ("succession.txt", Kind::Succession),
         ("unknown.txt", Kind::Unknown("quarantine".to_owned())),
     ] {
         let bytes = seed("read_register_act", name);
@@ -1152,12 +1213,10 @@ fn the_fuzzer_s_seeds_read_back_as_written_and_say_what_they_were_made_for() {
         assert_eq!(read.text().into_bytes(), bytes, "{name}");
         assert_eq!(read.act.kind, kind, "{name}");
         // Each was signed by an OpenSSH signer of its own, in its namespace.
-        for schemed in &read.signatures {
-            let atomos_vault::administrator::Schemed::Ed25519(signature) = schemed;
-            signature
-                .verify(&namespace(&kind), read.act.statement().as_bytes())
-                .expect("a signature that holds");
-        }
+        let atomos_vault::administrator::Schemed::Ed25519(signature) = &read.signature;
+        signature
+            .verify(&namespace(&kind), read.act.statement().as_bytes())
+            .expect("a signature that holds");
     }
     // The fuzzer's first finds: armour the signature's reader takes, wrapped
     // otherwise than an act writes it -- a line of 74 characters, a line of

@@ -10,7 +10,7 @@
 //! `rollout`, which starts, pauses and advances the rollout of versions
 //! already signed; `enrol`, which installs and admits devices;
 //! `diagnostics`, which reads the machines' state and changes nothing; and
-//! `lock`, which locks a device and unlocks it again. A right other than
+//! `lock`, which locks a device -- unlocking one is `full`'s. A right other than
 //! `full` is held on the whole project or on named machines or sites
 //! ([`Scope`]) -- flat sets, never a tree.
 //!
@@ -18,8 +18,9 @@
 //! questions of the same list: what the administrator holds on the machine
 //! at hand ([`Grants::on`], a [`Held`]), and whether that covers the right
 //! the act uses ([`Held::holds`]). The vault's recipients are the holders
-//! of `full`, and the velocity brake asks [`Grants::cosigns`] whether a
-//! second administrator is competent to co-sign an act. An act on the project
+//! of `full`, and the admission register asks [`Grants::permits`] whether
+//! an act's one signer holds the right it uses where its subject is placed
+//! (decision 0418: every act on its actor's permission alone). An act on the project
 //! itself -- signing a version, an approval, a change of the administrators
 //! -- asks whether the signer holds its right on every machine
 //! ([`Grants::throughout`]), in the one authorisation of a signer,
@@ -46,7 +47,7 @@ pub enum Right {
     /// an administrator to a machine's attested report read from afar
     /// (roadmap M17.17); it gives no login at the machine.
     Diagnostics,
-    /// Locking a device, and unlocking it again.
+    /// Locking a device; unlocking it is `full`'s (decision 0418).
     Lock,
 }
 
@@ -100,7 +101,7 @@ impl Right {
             }
             Self::Enrol => "installing devices and admitting them",
             Self::Diagnostics => "reading the machines' state, and changing nothing",
-            Self::Lock => "locking a device, and unlocking it again",
+            Self::Lock => "locking a device; unlocking it is `full`'s",
         }
     }
 }
@@ -289,16 +290,14 @@ impl Grants {
         )
     }
 
-    /// Whether the administrator these grants are a second administrator's
-    /// competent co-signer of an act that uses `used` on `place` (decision
-    /// 0096): they hold that right there, or `full`. Whether they are the
-    /// actor, or one the actor added lately, is the velocity brake's to ask
-    /// (decision 0097); this is the one question of rights it asks. An act
-    /// on several machines asks it of each; one on the project itself --
-    /// admitting, removing, publishing -- is `full`'s, which every place
-    /// answers alike.
+    /// Whether the administrator these grants are permits an act that uses
+    /// `used` on `place` (decisions 0096 and 0418): they hold that right
+    /// there, or `full` -- the one question of rights the admission
+    /// register asks of an act's signer. An act on several machines asks it
+    /// of each; one on the project itself -- admitting, removing,
+    /// publishing -- asks [`Grants::throughout`].
     #[must_use]
-    pub fn cosigns(&self, used: Right, place: Place<'_>) -> bool {
+    pub fn permits(&self, used: Right, place: Place<'_>) -> bool {
         self.on(place).holds(used)
     }
 
@@ -412,15 +411,15 @@ mod tests {
     }
 
     #[test]
-    fn a_cosigner_is_competent_with_the_right_used_there_or_with_full() {
+    fn an_act_is_permitted_by_the_right_used_there_or_by_full() {
         let rollout = Grants::new(vec![grant(Right::Rollout, Scope::Machines(names(&["gw"])))])
             .expect("grants");
-        assert!(rollout.cosigns(Right::Rollout, GW));
-        assert!(!rollout.cosigns(Right::Rollout, NAS));
-        assert!(!rollout.cosigns(Right::Full, GW));
-        assert!(!rollout.cosigns(Right::Lock, GW));
-        assert!(Grants::full().cosigns(Right::Lock, NAS));
-        assert!(Grants::full().cosigns(Right::Full, NAS));
+        assert!(rollout.permits(Right::Rollout, GW));
+        assert!(!rollout.permits(Right::Rollout, NAS));
+        assert!(!rollout.permits(Right::Full, GW));
+        assert!(!rollout.permits(Right::Lock, GW));
+        assert!(Grants::full().permits(Right::Lock, NAS));
+        assert!(Grants::full().permits(Right::Full, NAS));
     }
 
     #[test]
@@ -590,7 +589,7 @@ mod tests {
                             && grant.scope.covers(place)
                     });
                     prop_assert_eq!(held.holds(right), granted_here);
-                    prop_assert_eq!(read.cosigns(right, place), granted_here);
+                    prop_assert_eq!(read.permits(right, place), granted_here);
                 }
                 prop_assert_eq!(read.is_full(), held.holds(Right::Full));
                 // The statement is one line a grant, in the catalogue's order.

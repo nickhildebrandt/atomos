@@ -47,15 +47,12 @@ fn each_signer_is_named_as_the_register_knows_its_key_and_strangers_are_refused(
         office.register.signatory(&public(&stranger)),
         Err(Refusal::Stranger { fingerprint }) if fingerprint == public(&stranger).fingerprint()
     ));
-    // Dora's key suspended by Anna, Carla's removed by Anna and Ben.
-    let (anna, ben) = (office.anna.clone(), office.ben.clone());
+    // Dora's key suspended by Anna, Carla's removed by Anna.
+    let anna = office.anna.clone();
     let dora = office.register.key_id(&public(&office.dora));
-    office.apply(bare(Kind::Suspend, Subject::Administrator, dora), &[&anna]);
+    office.apply(bare(Kind::Suspend, Subject::Administrator, dora), &anna);
     let carla = office.register.key_id(&public(&office.carla));
-    office.apply(
-        bare(Kind::Removal, Subject::Administrator, carla),
-        &[&anna, &ben],
-    );
+    office.apply(bare(Kind::Removal, Subject::Administrator, carla), &anna);
     assert!(matches!(
         office.register.signatory(&public(&office.dora)),
         Err(Refusal::Suspended { .. })
@@ -85,14 +82,11 @@ fn an_administrator_holds_a_right_on_the_whole_project_and_a_key_suspended_or_re
         "Carla holds `lock` at one site, not on the project"
     );
     // Dora suspended, Ben's key removed: neither signs anything.
-    let (anna, ben) = (office.anna.clone(), office.ben.clone());
+    let anna = office.anna.clone();
     let dora = office.register.key_id(&public(&office.dora));
-    office.apply(bare(Kind::Suspend, Subject::Administrator, dora), &[&anna]);
+    office.apply(bare(Kind::Suspend, Subject::Administrator, dora), &anna);
     let ben_key = office.register.key_id(&public(&office.ben));
-    office.apply(
-        bare(Kind::Removal, Subject::Administrator, ben_key),
-        &[&anna, &ben],
-    );
+    office.apply(bare(Kind::Removal, Subject::Administrator, ben_key), &anna);
     assert!(matches!(
         office.register.signatory(&public(&office.dora)),
         Err(Refusal::Suspended { .. })
@@ -119,18 +113,18 @@ fn a_replay_stands_where_the_register_stood_at_each_size_and_the_roots_are_its_h
     let mut kept = Kept::open(directory.path(), signer(3), PROJECT).expect("opened");
     let (anna, recovery, ben) = (key(), key(), key());
     let mut stood = vec![kept.register().clone()];
-    let offer = |kept: &mut Kept<Composite>, act, keys: &[&_], day: &str| {
-        kept.offer(signed(act, keys), noon(day), &Limits::default())
+    let offer = |kept: &mut Kept<Composite>, act, key: &_, day: &str| {
+        kept.offer(signed(act, key), noon(day), &Limits::default())
             .expect("logged");
     };
     let act = grant(kept.register(), &anna, ANNA, Grants::full());
-    offer(&mut kept, act, &[&anna], "2026-12-20");
+    offer(&mut kept, act, &anna, "2026-12-20");
     stood.push(kept.register().clone());
     let act = common::recovery(kept.register(), &recovery);
-    offer(&mut kept, act, &[&anna], "2026-12-21");
+    offer(&mut kept, act, &anna, "2026-12-21");
     stood.push(kept.register().clone());
     let act = grant(kept.register(), &ben, BEN, on_project(Right::Enrol));
-    offer(&mut kept, act, &[&recovery], "2026-12-23");
+    offer(&mut kept, act, &anna, "2026-12-23");
     stood.push(kept.register().clone());
     let read = kept.read().clone();
     let mut tree = Frontier::new();
@@ -183,17 +177,17 @@ fn an_act_logged_later_with_an_earlier_day_never_reaches_back_past_one_logged_be
     let directory = tempfile::tempdir().expect("a directory");
     let mut kept = Kept::open(directory.path(), signer(3), PROJECT).expect("opened");
     let (anna, recovery, ben) = (key(), key(), key());
-    let offer = |kept: &mut Kept<Composite>, act, keys: &[&_], day: &str| {
-        kept.offer(signed(act, keys), noon(day), &Limits::default())
+    let offer = |kept: &mut Kept<Composite>, act, key: &_, day: &str| {
+        kept.offer(signed(act, key), noon(day), &Limits::default())
             .expect("logged");
     };
     let act = grant(kept.register(), &anna, ANNA, Grants::full());
-    offer(&mut kept, act, &[&anna], "2026-12-21");
+    offer(&mut kept, act, &anna, "2026-12-21");
     let act = common::recovery(kept.register(), &recovery);
-    offer(&mut kept, act, &[&anna], "2026-12-23");
+    offer(&mut kept, act, &anna, "2026-12-23");
     // Logged third, its clock a day behind the second's.
     let act = grant(kept.register(), &ben, BEN, on_project(Right::Enrol));
-    offer(&mut kept, act, &[&recovery], "2026-12-22");
+    offer(&mut kept, act, &anna, "2026-12-22");
     let read = kept.read();
     let day = |written: &str| written.parse::<Day>().expect("a day");
     assert_eq!(read.before(day("2026-12-21")), 0);

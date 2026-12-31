@@ -61,7 +61,7 @@ pub(crate) struct Bill {
 pub(crate) fn document(sources: &Sources) -> Result<Document, Error> {
     let mut parts = vec![
         system_context(sources.project)?,
-        risk_analysis(sources.machines, &administrators(sources.project))?,
+        risk_analysis(sources.machines)?,
     ];
     parts.extend(software_inventory(sources.bills, sources.machines)?);
     parts.push(test_evidence(sources.machines)?);
@@ -72,16 +72,6 @@ pub(crate) fn document(sources: &Sources) -> Result<Document, Error> {
             parts: Parts::new(List::new(parts).context("the document holds its parts")?)?,
         },
     })
-}
-
-/// The project's administrators' names, in their order: `Admin #n` is the
-/// `n`th (Q-489).
-fn administrators(project: &Project) -> Vec<&str> {
-    project
-        .administrators
-        .iter()
-        .map(|administrator| administrator.name.value.as_str())
-        .collect()
 }
 
 /// `value` as a text of the model, `what` naming it where it is empty.
@@ -185,7 +175,7 @@ fn instances(instances: Instances) -> atomos_doc_model::Instances {
 /// Chapter 25: the project's scale, and each machine's level, the factors
 /// it is made of and the findings its configuration raises, with the
 /// configuration's answer to each (ANA, decision 0154).
-fn risk_analysis(machines: &[(String, Config)], administrators: &[&str]) -> Result<Part, Error> {
+fn risk_analysis(machines: &[(String, Config)]) -> Result<Part, Error> {
     let Some((_, first)) = machines.first() else {
         bail!("the project has no machine to analyse");
     };
@@ -196,7 +186,7 @@ fn risk_analysis(machines: &[(String, Config)], administrators: &[&str]) -> Resu
     };
     let mut analysed = Vec::new();
     for (name, config) in machines {
-        analysed.push(machine_risk(name, config, administrators)?);
+        analysed.push(machine_risk(name, config)?);
     }
     Ok(Part::RiskAnalysis(Applicability::Present(RiskAnalysis {
         scale,
@@ -205,11 +195,7 @@ fn risk_analysis(machines: &[(String, Config)], administrators: &[&str]) -> Resu
 }
 
 /// One machine's risk analysis.
-fn machine_risk(
-    name: &str,
-    config: &Config,
-    administrators: &[&str],
-) -> Result<MachineRisk, Error> {
+fn machine_risk(name: &str, config: &Config) -> Result<MachineRisk, Error> {
     let assessment = atomos_config::risk::assess(config);
     let mut factors = Vec::new();
     for factor in &assessment.factors {
@@ -235,7 +221,7 @@ fn machine_risk(
                 None => Applicability::NotApplicable(text(NO_IMPACT, "a reason")?),
             },
             answer: match answering {
-                Some(given) => Answer::Acknowledged(acknowledged(given, administrators)?),
+                Some(given) => Answer::Acknowledged(acknowledged(given)?),
                 None => Answer::Unacknowledged(text(
                     unanswered(entry.kind, said.warning.holds()),
                     "a reason",
@@ -255,31 +241,19 @@ fn machine_risk(
 const NO_IMPACT: &str = "its catalogue entry gives it no impact to weigh";
 
 /// `given` as the document says it (the coordinator's ruling of
-/// 2026-12-26 on review 1, item 4 (a)): who signed it, each as `Admin #n`,
-/// its place among the project's `administrators`; its last day; and that
-/// its reason stands in an export's names annex (M14.33). The reason is a
-/// person's own words, which may name a person: the model never holds it
-/// (Q-489).
+/// 2026-12-26 on review 1, item 4 (a)): that nobody signed it, as one in a
+/// file is signed by nobody; its last day; and that its reason stands in
+/// an export's names annex (M14.33). The reason is a person's own words,
+/// which may name a person: the model never holds it (Q-489).
 fn acknowledged(
     given: &atomos_config::schema::acknowledge::Acknowledgement,
-    administrators: &[&str],
 ) -> Result<atomos_doc_model::Acknowledgement, Error> {
-    let mut signers = Vec::new();
-    for signer in &given.signers {
-        let Some(place) = administrators.iter().position(|name| name == signer) else {
-            bail!(
-                "an acknowledgement of {} is signed by one who is no administrator of the project",
-                given.warning.value
-            );
-        };
-        signers.push(text(&format!("Admin #{}", place + 1), "a signer")?);
-    }
     let until = match &given.expires {
         Some(day) => Applicability::Present(text(&day.value, "an acknowledgement's last day")?),
         None => Applicability::NotApplicable(text(NO_LAST_DAY, "a reason")?),
     };
     Ok(atomos_doc_model::Acknowledgement {
-        signers: Listing::of(signers, text(UNSIGNED, "a reason")?),
+        signers: Listing::None(text(UNSIGNED, "a reason")?),
         until,
         reason: text(IN_THE_ANNEX, "a reason")?,
     })
@@ -540,11 +514,12 @@ mod tests {
     use atomos_config::project::{Instances, Project};
     use atomos_config::risk::Tier;
     use atomos_doc_model::Count;
-    use atomos_doc_model::{Applicability, Part, Reach, Text};
+    use atomos_doc_model::{Applicability, Part, Reach};
 
     use super::{
-        acknowledged, breaker, control, count, emergency_contacts, instances, level, pseudonymous,
-        risk_analysis, severity, system_context, test_evidence, text, tier, unanswered,
+        UNSIGNED, acknowledged, breaker, control, count, emergency_contacts, instances, level,
+        pseudonymous, risk_analysis, severity, system_context, test_evidence, text, tier,
+        unanswered,
     };
 
     /// A project of two sites with a machine at each, and two emergency
@@ -620,43 +595,33 @@ machines:
             digest: None,
             because: written("the gateway is reached by design; anna said so"),
             expires: expires.map(written),
-            signers: Vec::new(),
             proposed_by: None,
         }
     }
 
     /// Verifies: REQ-DOCUMENT-23, REQ-DOCUMENT-5. Technique: partition. Oracle: specification.
-    /// An acknowledgement says who signed it, each as `Admin #n`, or that
-    /// nobody did; its last day or that it has none; and that its reason
-    /// stands in the names annex -- never the reason, which names anna.
+    /// An acknowledgement says that nobody signed it, as one in a file is
+    /// signed by nobody; its last day or that it has none; and that its
+    /// reason stands in the names annex -- never the reason, which names
+    /// anna.
     #[test]
-    fn an_acknowledgement_says_its_signers_and_last_day_and_never_its_reason() {
-        let administrators = ["nick", "carl"];
-        let unsigned = acknowledged(&acknowledgement(None), &administrators).expect("said");
-        assert!(matches!(
-            unsigned.signers,
-            atomos_doc_model::Listing::None(_)
-        ));
-        assert!(matches!(unsigned.until, Applicability::NotApplicable(_)));
-        assert!(unsigned.reason.as_text().contains("names annex"));
-        let mut signed = acknowledgement(Some("2027-01-31"));
-        signed.signers = vec!["carl".to_owned(), "nick".to_owned()];
-        let said = acknowledged(&signed, &administrators).expect("said");
-        let atomos_doc_model::Listing::Of(signers) = &said.signers else {
-            panic!("its signers");
-        };
-        let signers: Vec<&str> = signers.items().iter().map(Text::as_text).collect();
-        assert_eq!(signers, ["Admin #2", "Admin #1"]);
-        assert!(
-            matches!(&said.until, Applicability::Present(day) if day.as_text() == "2027-01-31")
-        );
-        let model = format!("{said:?}");
-        assert!(
-            !model.contains("anna") && !model.contains("carl"),
-            "{model}"
-        );
-        signed.signers = vec!["mallory".to_owned()];
-        assert!(refusal(acknowledged(&signed, &administrators)).contains("no administrator"));
+    fn an_acknowledgement_says_nobody_signed_it_and_its_last_day_and_never_its_reason() {
+        for (expires, until) in [(None, None), (Some("2027-01-31"), Some("2027-01-31"))] {
+            let said = acknowledged(&acknowledgement(expires)).expect("said");
+            assert!(
+                matches!(&said.signers, atomos_doc_model::Listing::None(why) if why.as_text() == UNSIGNED),
+                "{said:?}"
+            );
+            match until {
+                Some(day) => assert!(
+                    matches!(&said.until, Applicability::Present(said) if said.as_text() == day)
+                ),
+                None => assert!(matches!(said.until, Applicability::NotApplicable(_))),
+            }
+            assert!(said.reason.as_text().contains("names annex"));
+            let model = format!("{said:?}");
+            assert!(!model.contains("anna"), "{model}");
+        }
     }
 
     /// Verifies: REQ-DOCUMENT-8. Technique: partition. Oracle: specification.
@@ -694,7 +659,7 @@ machines:
             emergency_contacts(&uncontacted),
             Ok(Part::EmergencyContacts(Applicability::NotApplicable(_)))
         ));
-        assert!(refusal(risk_analysis(&[], &[])).contains("no machine to analyse"));
+        assert!(refusal(risk_analysis(&[])).contains("no machine to analyse"));
     }
 
     /// Verifies: REQ-DOCUMENT-7. Technique: partition. Oracle: specification.

@@ -291,7 +291,7 @@ entered by the block that adds it.
 | [0414](../decisions/0414-one-system-for-testing-measuring-and-debugging.md) | - | in force | none: no requirement of the TEST or CI pages names it yet |
 | [0431](../decisions/0431-an-application-s-copies-follow-its-load.md) | - | in force | REQ-APPOBS-12, REQ-CLUSTER-319, REQ-CLUSTER-320, REQ-CONFIG-710, REQ-CONFIG-711 |
 | [0412](../decisions/0412-upkeep-the-record-beside-every-part-one-watch-one-runbook-per-kind.md) | - | in force | REQ-CI-6109 |
-| [0418](../decisions/0418-every-act-on-its-actor-s-permission-alone.md) | - | in force | REQ-CLUSTER-125, REQ-IDENTITY-36, REQ-IDENTITY-129, REQ-LOGIN-123, REQ-OBSERVE-206, REQ-UPDATE-95, REQ-UPDATE-96, REQ-UPDATE-102, REQ-UPDATE-113, REQ-UPDATE-226, REQ-VAULT-214 |
+| [0418](../decisions/0418-every-act-on-its-actor-s-permission-alone.md) | - | in force | REQ-CLUSTER-125, REQ-IDENTITY-36, REQ-IDENTITY-129, REQ-IDENTITY-331, REQ-IDENTITY-332, REQ-IDENTITY-333, REQ-LOGIN-123, REQ-OBSERVE-206, REQ-UPDATE-95, REQ-UPDATE-96, REQ-UPDATE-102, REQ-UPDATE-113, REQ-UPDATE-226, REQ-VAULT-214 |
 | [0422](../decisions/0422-one-standard-for-binding-a-c-library.md) | - | in force | REQ-BINDING-1, REQ-BINDING-2, REQ-BINDING-3, REQ-BINDING-4, REQ-CI-523, REQ-CI-524, REQ-CI-525, REQ-CI-6178, REQ-SYSCALL-14, REQ-TEST-887 |
 | [0426](../decisions/0426-segmentation-by-icu4x-s-neo-segmenters-with-icu-s-dictionaries.md) | - | in force | REQ-TEXT-4, REQ-TEXT-5, REQ-TEXT-6 |
 | [0433](../decisions/0433-the-wired-802-1x-authenticator-is-atomos-s-own.md) | - | in force | REQ-NET-812, REQ-NET-813, REQ-NET-814, REQ-NET-815, REQ-NET-816, REQ-NET-817, REQ-NET-818, REQ-NET-819, REQ-NET-820, REQ-NET-821, REQ-NET-822, REQ-NET-823, REQ-NET-824, REQ-NET-825, REQ-NET-828, REQ-NET-829 |
@@ -688,7 +688,7 @@ entered by the block that adds it.
 | Q-381 | amended by Q-620 | in force | REQ-DEP-33, REQ-DEP-34, REQ-IDENTITY-18, REQ-MIGRATIONS-62, REQ-SIGN-117 |
 | Q-382 | - | superseded by Q-491 | REQ-FLEET-285, REQ-FLEET-286, REQ-FLEET-311, REQ-IDENTITY-17 |
 | Q-383 | - | in force | REQ-MIGRATIONS-73, REQ-SIGN-97, REQ-SIGN-98, REQ-SIGN-232, REQ-UPDATE-22, REQ-UPDATE-53, REQ-UPDATE-54, REQ-UPDATE-56, REQ-UPDATE-74, REQ-UPDATE-78, REQ-UPDATE-153, REQ-UPDATE-216, REQ-UPDATE-247, REQ-VAULT-122 |
-| Q-384 | amended by [0418](../decisions/0418-every-act-on-its-actor-s-permission-alone.md); amended by [0082](../decisions/0082-no-compatibility-before-1-0.md) | in force | REQ-FLEET-22, REQ-IDENTITY-255, REQ-PERM-144, REQ-VAULT-178, REQ-VAULT-179, REQ-VAULT-180, REQ-VAULT-209, REQ-VAULT-210, REQ-VAULT-211, REQ-VAULT-213, REQ-VAULT-214, REQ-VAULT-216, REQ-VAULT-217 |
+| Q-384 | amended by [0418](../decisions/0418-every-act-on-its-actor-s-permission-alone.md); amended by [0082](../decisions/0082-no-compatibility-before-1-0.md) | in force | REQ-FLEET-22, REQ-IDENTITY-255, REQ-IDENTITY-333, REQ-IDENTITY-334, REQ-IDENTITY-335, REQ-PERM-144, REQ-VAULT-178, REQ-VAULT-179, REQ-VAULT-180, REQ-VAULT-209, REQ-VAULT-210, REQ-VAULT-211, REQ-VAULT-213, REQ-VAULT-214, REQ-VAULT-216, REQ-VAULT-217 |
 | Q-385 | - | in force | REQ-DEP-34, REQ-FLEET-284, REQ-MIGRATIONS-61, REQ-UPDATE-151, REQ-UPDATE-215 |
 | Q-386 | amended by Q-438 | in force | REQ-BACKUP-26, REQ-BACKUP-27, REQ-BACKUP-28, REQ-BACKUP-29, REQ-BACKUP-116, REQ-CLUSTER-16, REQ-FLEET-257, REQ-TEST-155, REQ-TEST-156, REQ-TEST-514, REQ-TEST-515 |
 | Q-387 | amended 2026-12-20 | in force | REQ-BACKUP-20, REQ-BACKUP-21, REQ-BACKUP-22, REQ-BACKUP-58, REQ-STORAGE-308 |

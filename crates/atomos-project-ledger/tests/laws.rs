@@ -63,16 +63,11 @@ enum Who {
 /// released on the 25th.
 fn office() -> (Office, PrivateKey) {
     let mut office = Office::staffed(LOGGED[0]);
-    let (anna, ben, dora, recovery) = (
-        office.anna.clone(),
-        office.ben.clone(),
-        office.dora.clone(),
-        office.recovery.clone(),
-    );
-    office.bare(Acting::Removal, &dora, &[&anna, &ben], LOGGED[5]);
-    office.scope(&ben, holding(Right::Enrol), &[&anna, &recovery], LOGGED[6]);
-    office.bare(Acting::Suspend, &ben, &[&anna], LOGGED[7]);
-    office.bare(Acting::Release, &ben, &[&anna, &recovery], LOGGED[8]);
+    let (anna, ben, dora) = (office.anna.clone(), office.ben.clone(), office.dora.clone());
+    office.bare(Acting::Removal, &dora, &anna, LOGGED[5]);
+    office.scope(&ben, holding(Right::Enrol), &anna, LOGGED[6]);
+    office.bare(Acting::Suspend, &ben, &anna, LOGGED[7]);
+    office.bare(Acting::Release, &ben, &anna, LOGGED[8]);
     (office, key())
 }
 

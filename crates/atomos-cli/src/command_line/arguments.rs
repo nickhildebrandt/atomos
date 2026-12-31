@@ -1078,8 +1078,9 @@ pub enum Administrators {
         /// `--yes`, vouches for the key with.
         #[arg(long)]
         fingerprint: Vec<String>,
-        /// Admitted with the project's recovery key, where no administrator
-        /// is left to admit them.
+        /// Admitted with the project's recovery key, by a succession: with
+        /// `full`, in place of every holder of `full`, whose keys the same
+        /// act suspends (D-20261229-2152-18).
         #[command(flatten)]
         recovering: Recovering,
     },

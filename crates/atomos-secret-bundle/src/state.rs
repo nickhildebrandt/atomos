@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The register's state a bundle carries (decision 0379 item 16): its
-//! newest certified checkpoint, the acts that make the administrator list
-//! and the acts of the restrictions in force -- each an act the register
-//! logged, of the bundle's project -- and what Setup asks of it: how old it
-//! is, and whether the key at the machine may sign its admission.
+//! newest certified checkpoint, the entries that make the administrator
+//! list -- each act with the time the register logged it, which its rule
+//! reads for a succession's probation (D-20261231-0245) -- and the acts of
+//! the restrictions in force -- each an act the register logged, of the
+//! bundle's project -- and what Setup asks of it: how old it is, and
+//! whether the key at the machine may sign its admission.
 //!
 //! **Only `enrol`, and nothing beyond it** (roadmap M8.14). Setup runs
 //! on hardware nobody has proven yet, and whatever key is handed to it
@@ -19,6 +21,7 @@ use std::fmt;
 
 use atomos_register::act::{self, Kind, Signed};
 use atomos_register::checkpoint::{self, Head};
+use atomos_register::entry::Entry;
 use atomos_register::identity::{Id, Subject};
 use atomos_register::kept::Read;
 use atomos_register::standing::{Administrator, Refusal, Register, Standing};
@@ -115,15 +118,16 @@ pub struct State {
     checkpoint: String,
     /// The head that checkpoint names.
     head: Head,
-    /// The acts that make the administrator list, in the log's order.
-    administrators: Vec<Signed>,
+    /// The register's entries that make the administrator list, in the
+    /// log's order: each act with the time it was logged.
+    administrators: Vec<Entry>,
     /// The acts of the restrictions in force.
     restrictions: Vec<Signed>,
 }
 
 /// Whether `signed` is an act of the administrator list: a key's grant,
 /// renewal, scope, removal, suspension or release, or the recovery key's
-/// naming.
+/// naming or succession.
 fn listing(signed: &Signed) -> bool {
     signed.act.subject == Subject::Administrator
         && matches!(
@@ -135,6 +139,7 @@ fn listing(signed: &Signed) -> bool {
                 | Kind::Suspend
                 | Kind::Release
                 | Kind::Recovery
+                | Kind::Succession
         )
 }
 
@@ -152,7 +157,7 @@ fn restriction(signed: &Signed) -> bool {
 /// A list of acts a state carries: its acts, whether an act belongs in it,
 /// its name and what it holds, as a refusal says them.
 type List<'a> = (
-    &'a [Signed],
+    Vec<&'a Signed>,
     fn(&Signed) -> bool,
     &'static str,
     &'static str,
@@ -176,7 +181,7 @@ impl State {
     pub(crate) fn new(
         project: &str,
         checkpoint: String,
-        administrators: Vec<Signed>,
+        administrators: Vec<Entry>,
         restrictions: Vec<Signed>,
     ) -> Result<Self, Unread> {
         let read = checkpoint::read(&checkpoint)
@@ -190,14 +195,15 @@ impl State {
         }
         let lists: [List<'_>; 2] = [
             (
-                &administrators,
+                administrators.iter().map(|entry| &entry.act).collect(),
                 listing,
                 ADMINISTRATORS,
                 "the administrator list's acts: a grant, a renewal, a scope, a removal, a \
-                 suspension or a release of an administrator's key, or the recovery key's naming",
+                 suspension or a release of an administrator's key, or the recovery key's naming \
+                 or succession",
             ),
             (
-                &restrictions,
+                restrictions.iter().collect(),
                 restriction,
                 RESTRICTIONS,
                 "the restrictions' acts: a lock, a wipe, a revoke, or a suspension of what is no \
@@ -205,7 +211,7 @@ impl State {
             ),
         ];
         for (acts, belongs, named, list) in lists {
-            for (index, signed) in acts.iter().enumerate() {
+            for (index, signed) in acts.into_iter().enumerate() {
                 if signed.act.project != project {
                     return Err(Unread::Project {
                         what: format!("act {index} of {named}"),
@@ -259,7 +265,7 @@ impl State {
         for (index, entry) in read.entries.iter().enumerate() {
             let signed = &entry.act;
             if listing(signed) {
-                administrators.push(signed.clone());
+                administrators.push(entry.clone());
                 continue;
             }
             // An unlock, a lift and a release each make the subject
@@ -304,9 +310,10 @@ impl State {
         self.head
     }
 
-    /// The acts that make the administrator list, in the log's order.
+    /// The register's entries that make the administrator list, in the
+    /// log's order: each act with the time it was logged.
     #[must_use]
-    pub fn administrators(&self) -> &[Signed] {
+    pub fn administrators(&self) -> &[Entry] {
         &self.administrators
     }
 
@@ -317,7 +324,8 @@ impl State {
     }
 
     /// The administrator list its acts make, replayed by the register's own
-    /// rule from the register of its project before its first act.
+    /// rule from the register of its project before its first act, each act
+    /// judged at the time it was logged, as the register judged it.
     ///
     /// # Errors
     ///
@@ -325,8 +333,8 @@ impl State {
     /// register logged.
     pub fn listed(&self) -> Result<Register, Refusal> {
         let mut register = Register::new(&self.project);
-        for signed in &self.administrators {
-            register.apply(signed)?;
+        for entry in &self.administrators {
+            register.apply(&entry.act, entry.logged)?;
         }
         Ok(register)
     }

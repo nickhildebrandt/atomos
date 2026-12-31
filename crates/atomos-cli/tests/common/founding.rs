@@ -7,7 +7,7 @@
 
 use std::path::{Path, PathBuf};
 
-use super::{PHRASE, Workspace, opened, run, stored};
+use super::{PHRASE, Workspace, opened, run, run_as, stored};
 
 /// A project of one machine, `gw`, with nothing in it to build.
 ///
@@ -91,4 +91,29 @@ pub(crate) fn admits(at: &Path, key: &Path, name: &str) {
         &[PHRASE],
     );
     assert!(ok, "{said}");
+}
+
+/// The admission register of the project in `at`, which has no plane,
+/// begun by `atomos device admit <machine>` -- its endorsement key's public
+/// area in a file of `at` -- run by the owner whose key is `key`: what the
+/// recovery key's succession is judged by (D-20261231-0245), which a
+/// project keeping no register admits nobody by.
+pub(crate) fn register_begun(at: &Path, key: &Path, machine: &str) {
+    let file = format!("{machine}.ek.pub");
+    std::fs::write(at.join(&file), format!("the public area of {machine}'s EK")).expect("written");
+    let (ok, said) = run_as(
+        at,
+        key,
+        &[
+            "device",
+            "admit",
+            machine,
+            "--identity",
+            &file,
+            "--role",
+            "endpoint",
+        ],
+        &[PHRASE],
+    );
+    assert!(ok && said.contains("is founded"), "{said}");
 }

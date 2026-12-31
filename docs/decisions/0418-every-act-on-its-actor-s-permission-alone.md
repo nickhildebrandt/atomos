@@ -99,14 +99,30 @@ clause), D-20261227-0747-4 and D-20261227-1526-36.
    act signed and logged before it counts (0379, 0307); the five rights;
    the brake's counts, alarms and hard block for everyone without `full`;
    the alarm and the record of every security-critical act; Object Lock
-   for backups (Q-467); the one recovery key (Q-384), which also releases
-   a suspension as the way back in where a stolen key suspended every
-   holder of `full` -- 0379's ground that it "counts as four eyes" is
-   struck; at least two
-   administrator keys on record (Q-645, M18.49), which serve getting back
-   in and approve nothing; any full administrator suspending another's key
-   at once and alone (D-20261224-1452-2); no delay before a
-   security-relevant change takes effect (Q-480's own rule).
+   for backups (Q-467); the one recovery key (Q-384), the project's
+   emergency sheet, which enters, replaces or stops a holder of `full` by
+   a *succession* alone -- one act that grants the person it enters
+   `full` and suspends, naming each, every admitted key that holds `full`,
+   removing none -- never by a removal, a suspension or a renewal; any
+   other administrator's key it removes, suspends or renews only where no
+   key holding `full` stands admitted; it releases a suspension whatever
+   stands, the way back in where a stolen key or a succession suspended
+   every holder of `full`; for 30 days from a succession's logged time the
+   administrator it entered cannot remove, narrow or renew away a key that
+   held `full` before it, nor name another recovery key, so that the sheet
+   stays the way back -- 0379's ground that it "counts as four eyes" is
+   struck; at least two administrator keys on record (Q-645, M18.49),
+   which serve getting back in and approve nothing; any full administrator
+   suspending another's key at once and alone (D-20261224-1452-2); no
+   delay before a security-relevant change takes effect (Q-480's own
+   rule), but for the announced window before a succession takes effect,
+   a condition of 1.0 (10-absencefence; until it lands a succession takes
+   effect at once). *Amended 2026-12-31* (D-20261231-0245,
+   D-20261229-2152-18 as amended; block onepermregister; decisions-r59
+   R59-1): before, the recovery key here only released a suspension, and
+   no delay stood before any act. The window departs from Q-480's rule;
+   that is put to the owner (open question d59-1 and the root-1 addendum
+   of 2026-12-31 02:27) and recorded here as D-20261231-0245 rules it.
 6. **One warning on their number, `sole-owner-at-organisation-scale`:**
    raised where fewer than two different persons hold `full` in a project
    of the large tier -- 250 people or machines and more, Recommendation
@@ -151,11 +167,16 @@ clause), D-20261227-0747-4 and D-20261227-1526-36.
   administrator list. What bounds it: the act is signed and logged before
   it counts and cannot be hidden; every other administrator is alarmed (at
   their next `atomos` run today, by mail once the alert bundler, roadmap
-  M9.29, lands -- amended 2026-12-31: no Web Push, D-20261229-2100-5); any other full administrator suspends
-  the key at once; the recovery key re-admits whoever the key removed;
-  backups already in an Object Lock copy (M10.14, M10.25, not yet
-  built) cannot be deleted before their time by anyone. Until that copy
-  exists, retention shortened by such a key thins older backups away.
+  M9.29, lands -- amended 2026-12-31: no Web Push, D-20261229-2100-5); any
+  other full administrator suspends the key at once; the recovery key
+  releases whoever the key suspended, and where the stolen key is the last
+  that holds `full`, a succession by the recovery key suspends it and
+  enters a new administrator, who for 30 days cannot remove the keys it
+  suspended (amended 2026-12-31, D-20261231-0245: before, the recovery key
+  re-admitted whoever the key removed); backups already in an Object Lock
+  copy (M10.14, M10.25, not yet built) cannot be deleted before their time
+  by anyone. Until that copy exists, retention shortened by such a key
+  thins older backups away.
 - A project of one person loses nothing; a project of several gains acts
   that never wait for a person who is not there.
 - Until the removal blocks land, the code on develop still asks the

@@ -35,7 +35,7 @@ use atomos_ledger::store::{Directory, HEAD, Store};
 use atomos_vault::administrator::{Day, GRACE, Schemed};
 
 use crate::act::{Body, Kind, Signed};
-use crate::brake::{self, Alarm, Braked, Counted, Made, Weighed};
+use crate::brake::{self, Alarm, Braked, Counted, Made, Over, Weighed};
 use crate::checkpoint::{Head, origin};
 use crate::entry::{self, Entry};
 use crate::identity::Id;
@@ -112,8 +112,8 @@ pub enum Error {
         why: String,
     },
     /// An admission whose device part names another list entry than the
-    /// key that signed it first: the entry the act says made it is the one
-    /// whose key made it.
+    /// key that signed it: the entry the act says made it is the one whose
+    /// key made it.
     #[error(
         "the admission names the list entry {under} as the key that made it, and it was made by \
          {fingerprint}, whose entry is {signer}"
@@ -121,18 +121,19 @@ pub enum Error {
     Under {
         /// The entry the act names.
         under: Id,
-        /// The entry of the key whose signature is its first.
+        /// The entry of the key that signed it.
         signer: Id,
         /// That key's fingerprint.
         fingerprint: String,
     },
-    /// A renewal signed by the key it renews alone, past the days that key
-    /// renews itself in (Q-389): another administrator's four eyes, or the
-    /// recovery key, renew it.
+    /// A renewal signed by the key it renews, past the days that key renews
+    /// itself in (Q-389): one holder of `full` renews it, and a sole
+    /// administrator comes back by the recovery key's succession.
     #[error(
         "{fingerprint} expired on {expires} and renewed itself until the day before {until}: a \
-         key past that renews itself no longer, and four eyes holding `full` -- or the recovery \
-         key -- renew it"
+         key past that renews itself no longer -- one holder of `full` renews it, and a sole \
+         administrator comes back by the recovery key's succession, the same person with a new \
+         key (D-20261231-0245)"
     )]
     Expired {
         /// The key's fingerprint.
@@ -145,9 +146,9 @@ pub enum Error {
 }
 
 /// Why a renewal signed by `signers` is refused at `now`: the key it renews
-/// signed it alone, as its own, past the days it renews itself in. The
-/// register's rule reads no clock: this is its writer's to judge, as the
-/// velocity brake is.
+/// signed it, as its own, past the days it renews itself in. The
+/// register's rule reads only the act's own time, for a succession's
+/// probation: this is its writer's to judge, as the velocity brake is.
 fn expired(register: &Register, signed: &Signed, signers: &Signers, now: u64) -> Option<Error> {
     let Body::Renewal { replaces, .. } = &signed.act.body else {
         return None;
@@ -272,7 +273,7 @@ impl Replay {
             *self = Self::new(read);
         }
         for entry in read.entries.iter().take(until).skip(self.size) {
-            self.register.enact(&entry.act);
+            self.register.enact(&entry.act, entry.logged);
         }
         self.size = self.size.max(until);
         &self.register
@@ -295,20 +296,30 @@ fn weighed(register: &Register, signed: &Signed) -> Weighed {
     }
 }
 
+/// The alarm a recovery key named where the register names none raises:
+/// one holder of `full` names it alone, and every other key holding `full`
+/// is told (D-20261231-0245). None for any other act, or where no other
+/// key holds `full`.
+fn first_recovery(register: &Register, signed: &Signed) -> Option<Alarm> {
+    let others = register.full_holders().len().saturating_sub(1);
+    (signed.act.kind == Kind::Recovery && register.recovery().is_none() && others > 0).then(|| {
+        Alarm {
+            over: Over::FirstRecovery,
+            with: u64::try_from(others).unwrap_or(u64::MAX),
+            limit: 0,
+        }
+    })
+}
+
 /// What the brake keeps of an act logged at `logged`, signed by
 /// `signers`, weighed as `weighed`.
-fn made(signed: &Signed, signers: &Signers, weighed: Weighed, logged: u64) -> Made {
+fn made(signers: &Signers, weighed: Weighed, logged: u64) -> Made {
     Made {
         logged,
         class: weighed.class,
         actor: Counted::of(&signers.actor),
         weight: weighed.weight,
         infrastructure: weighed.infrastructure,
-        granted: match &signed.act.body {
-            Body::Grant { person, .. } => Some(*person),
-            _ => None,
-        },
-        granters: signers.holders.clone(),
     }
 }
 
@@ -327,9 +338,9 @@ fn replayed<S: Store>(reader: &Reader<S>, project: &str) -> Result<Read, Error> 
         let entry = entry::read(&bytes).map_err(|why| Error::Entry { index, why })?;
         let weighs = weighed(&register, &entry.act);
         let signers = register
-            .apply(&entry.act)
+            .apply(&entry.act, entry.logged)
             .map_err(|why| Error::Unruled { index, why })?;
-        made_.push(made(&entry.act, &signers, weighs, entry.logged));
+        made_.push(made(&signers, weighs, entry.logged));
         entries.push(entry);
     }
     Ok(Read {
@@ -492,14 +503,15 @@ impl<G: Signer> Kept<G> {
         limits: &Limits,
     ) -> Result<(Signers, Vec<Alarm>), Error> {
         let register = &self.read.register;
-        let signers = register.judge(signed)?;
+        let signers = register.judge(signed, now)?;
         self.certified(signed)?;
         self.under(signed)?;
         if let Some(expired) = expired(register, signed, &signers, now) {
             return Err(expired);
         }
         let weighs = weighed(register, signed);
-        let alarms = brake::judged(&self.read.made, limits, now, &signers, weighs)?;
+        let mut alarms = brake::judged(&self.read.made, limits, now, &signers, weighs)?;
+        alarms.extend(first_recovery(register, signed));
         Ok((signers, alarms))
     }
 
@@ -531,23 +543,24 @@ impl<G: Signer> Kept<G> {
     }
 
     /// Whether the list entry an admission's device part names, where it
-    /// has one, is that of the key whose signature is the act's first.
+    /// has one, is that of the key that signed the act: an act carries its
+    /// actor's signature alone (decision 0418 item 2).
     fn under(&self, signed: &Signed) -> Result<(), Error> {
         let (Body::Admission(admission) | Body::Supersession { admission, .. }) = &signed.act.body
         else {
             return Ok(());
         };
-        let (Some(device), Some(first)) = (&admission.device, signed.signatures.first()) else {
+        let Some(device) = &admission.device else {
             return Ok(());
         };
         // Every scheme named, so that one added is judged here too.
-        let Schemed::Ed25519(first) = first;
-        let entry = self.read.register.key_id(first.signer());
+        let Schemed::Ed25519(signature) = &signed.signature;
+        let entry = self.read.register.key_id(signature.signer());
         if entry != device.under {
             return Err(Error::Under {
                 under: device.under,
                 signer: entry,
-                fingerprint: first.signer().fingerprint(),
+                fingerprint: signature.signer().fingerprint(),
             });
         }
         Ok(())
@@ -580,10 +593,8 @@ impl<G: Signer> Kept<G> {
         entry::read(text.as_bytes()).map_err(|why| Error::Unwritable { why })?;
         self.log.append(&[text.as_bytes()], None)?;
         let index = self.read.checkpoint.size;
-        self.read.register.apply(&entry.act)?;
-        self.read
-            .made
-            .push(made(&entry.act, &signers, weighs, entry.logged));
+        self.read.register.apply(&entry.act, entry.logged)?;
+        self.read.made.push(made(&signers, weighs, entry.logged));
         self.read.checkpoint = self.log.reader().checkpoint().clone();
         self.read.note = self.log.reader().note().to_owned();
         self.read.roots.push(self.read.checkpoint.root);

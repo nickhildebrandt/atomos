@@ -13,7 +13,7 @@ use atomos_ledger::key::{Composite, Verifier};
 use atomos_ledger::log::Log;
 use atomos_ledger::store::Directory;
 use atomos_register::act::{Body, Kind, Role};
-use atomos_register::brake;
+use atomos_register::brake::{Alarm, Braked, Over};
 use atomos_register::checkpoint::{self, origin};
 use atomos_register::entry::Entry;
 use atomos_register::identity::Subject;
@@ -42,17 +42,17 @@ fn begun(root: &std::path::Path, anna: &PrivateKey, recovery: &PrivateKey) -> Ke
         ANNA,
         atomos_vault::administrator::rights::Grants::full(),
     );
-    kept.offer(signed(founding, &[anna]), NOW, &Limits::default())
+    kept.offer(signed(founding, anna), NOW, &Limits::default())
         .expect("the founding grant");
     let named = common::recovery(kept.register(), recovery);
-    kept.offer(signed(named, &[anna]), NOW, &Limits::default())
+    kept.offer(signed(named, anna), NOW, &Limits::default())
         .expect("the recovery key named");
     for (name, role) in [("laptop-1", Role::Endpoint), ("gw", Role::Infrastructure)] {
         let (id, admitted) = admission(Subject::Device, name, Some("berlin"), role, None);
         kept.offer(
             signed(
                 act(Kind::Admit, Subject::Device, id, Body::Admission(admitted)),
-                &[anna],
+                anna,
             ),
             NOW,
             &Limits::default(),
@@ -74,7 +74,7 @@ fn what_the_writer_logs_reads_back_whole_beside_it_and_after_it_is_reopened() {
         .expect("laptop-1");
     let logged = kept
         .offer(
-            signed(bare(Kind::Lock, Subject::Device, laptop), &[&anna]),
+            signed(bare(Kind::Lock, Subject::Device, laptop), &anna),
             NOW + 1,
             &Limits::default(),
         )
@@ -135,7 +135,7 @@ fn a_refused_or_braked_act_is_never_appended() {
     let stranger = key();
     let refused = kept
         .offer(
-            signed(bare(Kind::Lock, Subject::Device, laptop), &[&stranger]),
+            signed(bare(Kind::Lock, Subject::Device, laptop), &stranger),
             NOW,
             &Limits::default(),
         )
@@ -148,8 +148,8 @@ fn a_refused_or_braked_act_is_never_appended() {
             public(&stranger).fingerprint()
         )
     );
-    // Ben, granted by the recovery key, holds `lock` alone; a limit of no
-    // lock at all refuses his.
+    // Ben, granted by Anna, holds `lock` alone; a limit of no lock at all
+    // refuses his.
     let ben = key();
     let granted = grant(
         kept.register(),
@@ -157,12 +157,12 @@ fn a_refused_or_braked_act_is_never_appended() {
         BEN,
         common::on_project(atomos_vault::administrator::rights::Right::Lock),
     );
-    kept.offer(signed(granted, &[&recovery]), NOW, &Limits::default())
+    kept.offer(signed(granted, &anna), NOW, &Limits::default())
         .expect("Ben granted");
     let none = Limits::default().with(Class::DeviceLocks, Scope::Actor, Limit { hour: 0, day: 0 });
     let braked = kept
         .offer(
-            signed(bare(Kind::Lock, Subject::Device, laptop), &[&ben]),
+            signed(bare(Kind::Lock, Subject::Device, laptop), &ben),
             NOW,
             &none,
         )
@@ -191,7 +191,7 @@ fn an_act_whose_entry_would_not_read_back_is_refused_before_the_append() {
         .offer(
             signed(
                 act(Kind::Admit, Subject::Device, id, Body::Admission(admitted)),
-                &[&anna],
+                &anna,
             ),
             NOW,
             &Limits::default(),
@@ -212,50 +212,119 @@ fn an_act_whose_entry_would_not_read_back_is_refused_before_the_append() {
     assert_eq!(read.register.subject(&id), None);
 }
 
+/// Verifies: REQ-IDENTITY-333, D-20261229-2152-17, D-20261229-2152-18.
+/// Technique: model-based -- the register the writer keeps, read again from
+/// its log. Oracle: specification.
+///
+/// A succession is logged as one entry, and the register read back from
+/// the log alone holds what the writer's holds: the successor admitted
+/// with `full`, every key it named suspended; it is counted as an
+/// administrator added.
 #[test]
-fn four_eyes_of_two_people_one_of_whom_granted_the_other_today_are_braked_at_the_writer() {
+fn a_succession_is_logged_and_replays_from_the_log_alone() {
     let directory = tempfile::tempdir().expect("a directory");
-    let (anna, recovery, ben, carla) = (key(), key(), key(), key());
+    let (anna, recovery, successor) = (key(), key(), key());
     let mut kept = begun(directory.path(), &anna, &recovery);
-    let full = atomos_vault::administrator::rights::Grants::full;
-    let granted = grant(kept.register(), &ben, BEN, full());
-    kept.offer(signed(granted, &[&recovery]), NOW, &Limits::default())
-        .expect("Ben, by the recovery key");
-    let granted = grant(kept.register(), &carla, common::CARLA, full());
-    kept.offer(signed(granted, &[&anna, &ben]), NOW, &Limits::default())
-        .expect("Carla, by Anna and Ben");
-    let laptop = kept
-        .register()
-        .named("laptop-1", &[Subject::Device])
-        .map(|(id, _)| *id)
-        .expect("laptop-1");
-    kept.offer(
-        signed(bare(Kind::Lock, Subject::Device, laptop), &[&anna]),
-        NOW,
-        &Limits::default(),
-    )
-    .expect("a lock");
-    // Carla with Ben, who granted her an hour ago: whichever signs first.
-    for keys in [[&carla, &ben], [&ben, &carla]] {
-        let braked = kept
-            .offer(
-                signed(bare(Kind::Unlock, Subject::Device, laptop), &keys),
-                NOW + 3_600_000,
-                &Limits::default(),
-            )
-            .expect_err("Ben and Carla, whom he granted");
-        assert!(
-            matches!(braked, Error::Braked(brake::Braked::Granted { person }) if person == common::CARLA),
-            "{braked:?}"
-        );
+    let entered = common::succession(
+        kept.register(),
+        &successor,
+        BEN,
+        atomos_vault::administrator::rights::Grants::full(),
+        kept.register().full_holders(),
+    );
+    let logged = kept
+        .offer(signed(entered, &recovery), NOW, &Limits::default())
+        .expect("the successor, by the recovery key");
+    assert_eq!(
+        kept.read().made[usize::try_from(logged.index).expect("an index")].class,
+        Class::AdministratorGrants
+    );
+    let read = kept::read(directory.path(), PROJECT, &[verifier(1)]).expect("read again");
+    assert_eq!(&read.register, kept.register());
+    assert_eq!(
+        read.register
+            .administrator(&public(&anna))
+            .map(|administrator| administrator.standing),
+        Some(Standing::Suspended)
+    );
+    assert_eq!(
+        read.register
+            .administrator(&public(&successor))
+            .map(|administrator| (administrator.person, administrator.standing)),
+        Some((BEN, Standing::Admitted))
+    );
+    // Its probation runs from its logged time, read back from the log.
+    assert_eq!(
+        read.register
+            .probation_of(&read.register.key_id(&public(&anna))),
+        Some(NOW + atomos_register::standing::PROBATION)
+    );
+    let mut replay = kept::Replay::new(&read);
+    assert_eq!(
+        replay
+            .at(&read, read.checkpoint.size)
+            .probation_of(&read.register.key_id(&public(&anna))),
+        Some(NOW + atomos_register::standing::PROBATION)
+    );
+}
+
+/// Verifies: REQ-IDENTITY-335, D-20261231-0245. Technique: partition of
+/// how many keys hold `full`. Oracle: specification.
+///
+/// Where the register names no recovery key, one holder of `full` names
+/// the first alone, and the entry is logged with an alarm that tells every
+/// other key holding `full`; where the namer is the only one, there is no
+/// one to tell.
+#[test]
+fn a_first_recovery_key_named_by_one_of_two_holders_of_full_is_logged_with_an_alarm() {
+    let directory = tempfile::tempdir().expect("a directory");
+    let (anna, ben, recovery) = (key(), key(), key());
+    let mut kept = Kept::open(directory.path(), signer(1), PROJECT).expect("opened");
+    let full = atomos_vault::administrator::rights::Grants::full();
+    let founding = grant(kept.register(), &anna, ANNA, full.clone());
+    kept.offer(signed(founding, &anna), NOW, &Limits::default())
+        .expect("the founding grant");
+    let named = common::recovery(kept.register(), &recovery);
+    let (_, alone) = kept
+        .weigh(&signed(named, &anna), NOW, &Limits::default())
+        .expect("named by the one holder of `full`");
+    assert_eq!(alone, []);
+    let granted = grant(kept.register(), &ben, BEN, full);
+    kept.offer(signed(granted, &anna), NOW, &Limits::default())
+        .expect("Ben, by Anna");
+    let named = common::recovery(kept.register(), &recovery);
+    let logged = kept
+        .offer(signed(named, &ben), NOW, &Limits::default())
+        .expect("named by Ben alone");
+    // Beside what the brake counts of the act, one alarm tells Anna.
+    let told: Vec<&Alarm> = logged
+        .alarms
+        .iter()
+        .filter(|alarm| alarm.over == Over::FirstRecovery)
+        .collect();
+    assert_eq!(
+        told,
+        [&Alarm {
+            over: Over::FirstRecovery,
+            with: 1,
+            limit: 0,
+        }]
+    );
+    assert_eq!(told[0].to_string(), "alarm first_recovery project once 1 0");
+    // Said in the brake's words as every count is, though it refuses
+    // nothing.
+    let said = Braked {
+        alarms: vec![*told[0]],
     }
-    // A day on, they are two pairs of eyes.
-    kept.offer(
-        signed(bare(Kind::Unlock, Subject::Device, laptop), &[&carla, &ben]),
-        NOW + 86_400_000,
-        &Limits::default(),
-    )
-    .expect("a day later");
+    .to_string();
+    assert!(
+        said.contains(
+            "the first recovery key named by one holder of `full` while 1 other key(s) hold it"
+        ),
+        "{said}"
+    );
+    let read = kept::read(directory.path(), PROJECT, &[verifier(1)]).expect("read again");
+    assert_eq!(read.entries[2].alarms, logged.alarms);
 }
 
 #[test]
@@ -286,7 +355,7 @@ fn a_lock_then_a_revoke_of_one_subject_counts_once_and_a_second_infrastructure_l
                 second_id,
                 Body::Admission(second),
             ),
-            &[&anna],
+            &anna,
         ),
         NOW,
         &Limits::default(),
@@ -294,7 +363,7 @@ fn a_lock_then_a_revoke_of_one_subject_counts_once_and_a_second_infrastructure_l
     .expect("the second router");
     for kind in [Kind::Lock, Kind::Revoke] {
         kept.offer(
-            signed(bare(kind, Subject::Device, laptop), &[&anna]),
+            signed(bare(kind, Subject::Device, laptop), &anna),
             NOW,
             &Limits::default(),
         )
@@ -308,7 +377,7 @@ fn a_lock_then_a_revoke_of_one_subject_counts_once_and_a_second_infrastructure_l
     );
     let first = kept
         .offer(
-            signed(bare(Kind::Lock, Subject::Device, router), &[&anna]),
+            signed(bare(Kind::Lock, Subject::Device, router), &anna),
             NOW,
             &Limits::default(),
         )
@@ -316,7 +385,7 @@ fn a_lock_then_a_revoke_of_one_subject_counts_once_and_a_second_infrastructure_l
     assert_eq!(first.alarms, []);
     let alarmed = kept
         .offer(
-            signed(bare(Kind::Lock, Subject::Device, second_id), &[&anna]),
+            signed(bare(Kind::Lock, Subject::Device, second_id), &anna),
             NOW + 60_000,
             &Limits::default(),
         )
@@ -340,20 +409,20 @@ fn the_register_names_its_recovery_key_so_that_its_history_replays_from_the_log_
     let (anna, recovery, ben, replacing) = (key(), key(), key(), key());
     let mut kept = begun(directory.path(), &anna, &recovery);
     assert_eq!(kept.register().recovery(), Some(&public(&recovery)));
-    // From one person to two by the recovery key, then the recovery key
-    // replaced by itself: the grant it signed stays the register's.
+    // From one person to two by Anna, then the recovery key replaced by
+    // itself: the grant stays the register's.
     let granted = grant(
         kept.register(),
         &ben,
         BEN,
         atomos_vault::administrator::rights::Grants::full(),
     );
-    kept.offer(signed(granted, &[&recovery]), NOW, &Limits::default())
-        .expect("Ben, by the recovery key");
+    kept.offer(signed(granted, &anna), NOW, &Limits::default())
+        .expect("Ben, by Anna");
     let named = common::recovery(kept.register(), &replacing);
     // Counted as an administrator added (0097).
     let logged = kept
-        .offer(signed(named, &[&recovery]), NOW, &Limits::default())
+        .offer(signed(named, &recovery), NOW, &Limits::default())
         .expect("the recovery key replaced by the one before");
     assert_eq!(
         kept.read().made[usize::try_from(logged.index).expect("an index")].class,
@@ -370,7 +439,7 @@ fn the_register_names_its_recovery_key_so_that_its_history_replays_from_the_log_
         .expect("laptop-1");
     assert!(matches!(
         kept.offer(
-            signed(bare(Kind::Lock, Subject::Device, laptop), &[&recovery]),
+            signed(bare(Kind::Lock, Subject::Device, laptop), &recovery),
             NOW,
             &Limits::default()
         ),
@@ -394,7 +463,7 @@ fn an_expired_key_past_its_grace_is_not_renewed_by_itself() {
     };
     let refused = kept
         .weigh(
-            &signed(renewal(kept.register()), &[&anna]),
+            &signed(renewal(kept.register()), &anna),
             until,
             &Limits::default(),
         )
@@ -403,31 +472,42 @@ fn an_expired_key_past_its_grace_is_not_renewed_by_itself() {
         atomos_error::said(&refused),
         format!(
             "{} expired on 2027-12-25 and renewed itself until the day before 2028-01-24: a key \
-             past that renews itself no longer, and four eyes holding `full` -- or the recovery \
-             key -- renew it",
+             past that renews itself no longer -- one holder of `full` renews it, and a sole \
+             administrator comes back by the recovery key's succession, the same person with a \
+             new key (D-20261231-0245)",
             public(&anna).fingerprint()
         )
     );
     // The day before, it renews itself.
     assert!(
         kept.weigh(
-            &signed(renewal(kept.register()), &[&anna]),
+            &signed(renewal(kept.register()), &anna),
             until - 1,
             &Limits::default()
         )
         .is_ok_and(|(signers, _)| signers.own)
     );
-    // Past it, the recovery key renews it, as four eyes.
+    // Past it, the recovery key renews no key that holds `full`: Anna,
+    // the one administrator, comes back by its succession, the same person
+    // with a new key, her old key suspended by the act (D-20261231-0245).
     let act = renewal(kept.register());
+    assert!(matches!(
+        kept.offer(signed(act, &recovery), until, &Limits::default()),
+        Err(kept::Error::Refused(
+            atomos_register::standing::Refusal::Paper { .. }
+        ))
+    ));
+    let held = kept.register().full_holders();
+    let act = common::succession(kept.register(), &renewed, ANNA, full.clone(), held);
     let logged = kept
-        .offer(signed(act, &[&recovery]), until, &Limits::default())
-        .expect("renewed by the recovery key");
+        .offer(signed(act, &recovery), until, &Limits::default())
+        .expect("Anna back by the recovery key's succession");
     assert!(!logged.signers.own);
     assert_eq!(
         kept.register()
             .administrator(&public(&anna))
             .map(|administrator| administrator.standing),
-        Some(Standing::Removed)
+        Some(Standing::Suspended)
     );
     assert_eq!(
         kept.register()
@@ -448,7 +528,7 @@ fn a_log_whose_entry_the_register_s_rule_refuses_or_that_does_not_read_is_no_reg
                 Entry {
                     logged: NOW,
                     alarms: Vec::new(),
-                    act: signed(bare(Kind::Lock, Subject::Device, id), &[&anna]),
+                    act: signed(bare(Kind::Lock, Subject::Device, id), &anna),
                 }
                 .text()
                 .into_bytes()
@@ -555,7 +635,7 @@ fn where_no_log_is_nothing_is_read_and_a_reopening_begins_none() {
         .expect("admitted");
     reopened
         .offer(
-            signed(bare(Kind::Lock, Subject::Device, laptop), &[&anna]),
+            signed(bare(Kind::Lock, Subject::Device, laptop), &anna),
             NOW,
             &Limits::default(),
         )
@@ -594,7 +674,7 @@ fn an_admission_made_against_a_checkpoint_the_register_never_certified_is_refuse
         admitted.checkpoint = head;
         signed(
             act(Kind::Admit, Subject::Device, id, Body::Admission(admitted)),
-            &[&anna],
+            &anna,
         )
     };
     // A head the log certified, then one entry more.
@@ -678,7 +758,7 @@ fn an_admission_made_against_a_checkpoint_the_register_never_certified_is_refuse
 fn an_admission_names_the_list_entry_of_the_key_that_signed_it() {
     // Requirement: the device part of an admission made in Setup names the
     // administrator list's entry of the key that made it (roadmap M8.14),
-    // and the writer holds it to the act's first signature. Technique: the
+    // and the writer holds it to the act's one signature. Technique: the
     // signer's entry, another listed key's, and an act without a device
     // part. Oracle: the register's `key_id` of the signer.
     use atomos_register::device::{Device, Endorsement};
@@ -705,7 +785,7 @@ fn an_admission_names_the_list_entry_of_the_key_that_signed_it() {
         });
         signed(
             act(Kind::Admit, Subject::Device, id, Body::Admission(admitted)),
-            &[&anna],
+            &anna,
         )
     };
     let annas = kept.register().key_id(&public(&anna));

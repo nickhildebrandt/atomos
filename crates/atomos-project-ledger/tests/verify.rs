@@ -93,28 +93,18 @@ struct Sizes {
 
 /// An office staffed on the 20th whose register then changes: on the 22nd
 /// Dora's key is removed and Ben's lowered to `enrol`; on the 23rd Anna
-/// suspends Ben, and on the 25th Anna and the recovery key release him.
+/// suspends Ben, and on the 25th she releases him.
 fn changed() -> (Office, Sizes) {
     let mut office = Office::staffed("2026-12-20");
     let staffed = office.size();
-    let (anna, ben, dora, recovery) = (
-        office.anna.clone(),
-        office.ben.clone(),
-        office.dora.clone(),
-        office.recovery.clone(),
-    );
-    office.bare(Acting::Removal, &dora, &[&anna, &ben], "2026-12-22");
+    let (anna, ben, dora) = (office.anna.clone(), office.ben.clone(), office.dora.clone());
+    office.bare(Acting::Removal, &dora, &anna, "2026-12-22");
     let retired = office.size();
-    office.scope(
-        &ben,
-        holding(Right::Enrol),
-        &[&anna, &recovery],
-        "2026-12-22",
-    );
+    office.scope(&ben, holding(Right::Enrol), &anna, "2026-12-22");
     let lowered = office.size();
-    office.bare(Acting::Suspend, &ben, &[&anna], "2026-12-23");
+    office.bare(Acting::Suspend, &ben, &anna, "2026-12-23");
     let suspended = office.size();
-    office.bare(Acting::Release, &ben, &[&anna, &recovery], "2026-12-25");
+    office.bare(Acting::Release, &ben, &anna, "2026-12-25");
     let released = office.size();
     let sizes = Sizes {
         staffed,
@@ -230,7 +220,7 @@ fn a_later_change_of_rights_neither_voids_nor_forges_an_earlier_entry() {
     // so a removal logged later voids nothing it signed before, and a grant
     // logged later makes nothing hold that did not.
     let mut office = Office::staffed("2026-12-20");
-    let (anna, ben, dora) = (office.anna.clone(), office.ben.clone(), office.dora.clone());
+    let (anna, dora) = (office.anna.clone(), office.dora.clone());
     let mut state = State::new(office.read());
     let first = signed(
         &entry_on(&state, "2026-12-21", version(None, "by Dora")),
@@ -249,12 +239,12 @@ fn a_later_change_of_rights_neither_voids_nor_forges_an_earlier_entry() {
             ..
         }
     ));
-    office.bare(Acting::Removal, &dora, &[&anna, &ben], "2026-12-23");
+    office.bare(Acting::Removal, &dora, &anna, "2026-12-23");
     office.grant(
         &newcomer,
         atomos_register::act::Person([7; 16]),
         holding(Right::Enrol),
-        &[&anna, &ben],
+        &anna,
         "2026-12-23",
     );
     // Verified again against the register that holds both changes: Dora's
@@ -334,8 +324,8 @@ fn the_register_head_an_entry_names_is_this_register_s_and_never_goes_back() {
     assert_eq!(state.register().checkpoint.size, office.size());
     // Dora removed today, after an entry named that head: her entry naming
     // the head before her removal is judged at the newer one as well.
-    let (ben, dora) = (office.ben.clone(), office.dora.clone());
-    office.bare(Acting::Removal, &dora, &[&anna, &ben], TODAY);
+    let dora = office.dora.clone();
+    office.bare(Acting::Removal, &dora, &anna, TODAY);
     let mut state = State::new(office.read());
     let newest = entry_on(&state, TODAY, fields(Kind::IncidentOpen));
     state
@@ -352,16 +342,12 @@ fn a_key_signs_until_the_day_before_it_expires() {
     // Technique: boundary values of the key's last day; oracle: Q-389 --
     // a key "signs until the day before" the day it expires on.
     let mut office = Office::founded("2026-12-20");
-    let (anna, recovery, ben) = (
-        office.anna.clone(),
-        office.recovery.clone(),
-        office.ben.clone(),
-    );
+    let (anna, ben) = (office.anna.clone(), office.ben.clone());
     office.grant_until(
         &ben,
         BEN,
         atomos_vault::administrator::rights::Grants::full(),
-        &[&recovery],
+        &anna,
         ("2026-12-20", "2026-12-24"),
     );
     let size = office.size();
@@ -476,26 +462,10 @@ fn an_actor_holds_by_the_key_it_signed_with() {
     // a key without the right holds none, though another key of its person
     // holds it.
     let mut office = Office::staffed("2026-12-20");
-    let (anna, ben, recovery) = (
-        office.anna.clone(),
-        office.ben.clone(),
-        office.recovery.clone(),
-    );
+    let (anna, ben) = (office.anna.clone(), office.ben.clone());
     let (anna_again, ben_enrol) = (key(), key());
-    office.grant(
-        &anna_again,
-        ANNA,
-        Grants::full(),
-        &[&anna, &ben],
-        "2026-12-20",
-    );
-    office.grant(
-        &ben_enrol,
-        BEN,
-        holding(Right::Enrol),
-        &[&anna, &recovery],
-        "2026-12-20",
-    );
+    office.grant(&anna_again, ANNA, Grants::full(), &anna, "2026-12-20");
+    office.grant(&ben_enrol, BEN, holding(Right::Enrol), &anna, "2026-12-20");
     let verdict = |signer: &PrivateKey| {
         let mut state = State::new(office.read());
         let entry = entry_on(&state, TODAY, fields(Kind::Erase));
@@ -531,14 +501,14 @@ fn an_act_logged_the_day_before_an_entry_s_day_never_voids_it() {
     // head it names.
     let mut office = Office::staffed("2026-12-20");
     let staffed = office.size();
-    let (anna, ben, dora) = (office.anna.clone(), office.ben.clone(), office.dora.clone());
+    let (anna, dora) = (office.anna.clone(), office.dora.clone());
     let mut state = State::new(office.read());
     let tomorrow = signed(
         &entry_on(&state, "2026-12-24", fields(Kind::IncidentOpen)),
         &[&dora],
     );
     state.accept(&tomorrow).expect("Dora's, dated tomorrow");
-    office.bare(Acting::Removal, &dora, &[&anna, &ben], "2026-12-23");
+    office.bare(Acting::Removal, &dora, &anna, "2026-12-23");
     let mut state = verify([tomorrow.as_slice()], office.read()).expect("it still holds");
     let mut late = entry_on(&state, "2026-12-25", fields(Kind::IncidentRecord));
     late.register = office.head_at(staffed);
@@ -557,9 +527,8 @@ fn an_act_a_slow_clock_logged_later_never_reaches_back_to_void_an_entry() {
     // back to void an entry, so the acts its day cannot have missed end at
     // the first one logged on that day or after.
     let mut office = Office::staffed("2026-12-20");
-    let (anna, ben, carla, dora) = (
+    let (anna, carla, dora) = (
         office.anna.clone(),
-        office.ben.clone(),
         office.carla.clone(),
         office.dora.clone(),
     );
@@ -569,8 +538,8 @@ fn an_act_a_slow_clock_logged_later_never_reaches_back_to_void_an_entry() {
         &[&dora],
     );
     state.accept(&tomorrow).expect("Dora's, dated tomorrow");
-    office.bare(Acting::Removal, &dora, &[&anna, &ben], "2026-12-23");
-    office.bare(Acting::Suspend, &carla, &[&anna], "2026-12-22");
+    office.bare(Acting::Removal, &dora, &anna, "2026-12-23");
+    office.bare(Acting::Suspend, &carla, &anna, "2026-12-22");
     let state = verify([tomorrow.as_slice()], office.read()).expect("it still holds");
     assert_eq!(state.position(), 1);
 }
@@ -898,7 +867,7 @@ fn a_signer_the_register_here_does_not_know_naming_a_later_head_is_not_judged() 
     // it names, once held, a signer still unknown is refused.
     let mut office = Office::staffed("2026-12-20");
     let before = office.read();
-    let (anna, ben) = (office.anna.clone(), office.ben.clone());
+    let anna = office.anna.clone();
     let (newcomer, stranger) = (key(), key());
     let beyond = |state: &State, size: u64| {
         let mut entry = entry_on(state, TODAY, fields(Kind::IncidentOpen));
@@ -935,7 +904,7 @@ fn a_signer_the_register_here_does_not_know_naming_a_later_head_is_not_judged() 
         &newcomer,
         Person([9; 16]),
         holding(Right::Enrol),
-        &[&anna, &ben],
+        &anna,
         "2026-12-21",
     );
     let mut entry = entry_on(&state, TODAY, fields(Kind::IncidentOpen));

@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! An act of the register (decision 0379 item 1): what it decides, about
-//! which subject, by whose signatures -- and its one way of being written,
+//! which subject, by whose signature -- and its one way of being written,
 //! which [`read`] reads strictly and within bounds.
 //!
 //! An act names its project, its kind, a unique id and its subject, then
 //! the fields its kind carries, each on a line of its own and in one order;
-//! after them the signatures, each made in the act's own namespace,
-//! `atomos-register-<kind>` (decision 0060's signatures), so that no
-//! signature over one kind of act, or over anything else atomos signs, is
-//! one over another:
+//! after them its one signature, its actor's (decision 0418 item 2: no act
+//! carries a second administrator's, and no kind asks a co-signature), made
+//! in the act's own namespace, `atomos-register-<kind>` (decision 0060's
+//! signatures), so that no signature over one kind of act, or over anything
+//! else atomos signs, is one over another:
 //!
 //! ```text
 //! atomos-register-act
@@ -38,6 +39,7 @@
 //! | `grant` | `person` and the person's opaque id, `key` and the administrator's key, `expires` and the day the key expires on (Q-389), and a `right` line for each right granted |
 //! | `renewal` | `replaces` and the identity id of the key it replaces, then the grant's lines: the same person's renewed key, which the replaced key's removal goes with in this one act |
 //! | `recovery` | `key` and the project's recovery key (Q-384), which the register names from its founding and at every replacement |
+//! | `succession` | the grant's lines, then a `suspends` line with the identity id of each key holding `full` that it suspends, in ascending order: the recovery key's entering of an administrator in place of every holder of `full` (D-20261229-2152-17, -18) |
 //! | `scope` | a `right` line for each right the administrator holds from now |
 //! | any other word | `<word> <value>` lines, kept as they are: a kind this reader does not know, which takes effect only under `full` (decision 0379 item 3) |
 //!
@@ -45,6 +47,7 @@
 //! the Identity user's, so that two keys of one person are known as one
 //! person's (D-20261224-1353) and nobody's name is.
 
+use std::collections::BTreeSet;
 use std::fmt::{self, Write as _};
 
 use atomos_cryptography::base64;
@@ -62,8 +65,13 @@ pub const FIRST_LINE: &str = "atomos-register-act";
 /// The most bytes of an act a reader takes: its lines and its signatures.
 pub const LARGEST: usize = 64 * 1024;
 
-/// The most signatures an act carries: four eyes and room beside them.
-pub const SIGNATURES: usize = 8;
+/// The signatures an act carries: its actor's alone (decision 0418 item 2,
+/// and no kind asks a holder's co-signature), so that a second
+/// administrator's cannot be written.
+pub const SIGNATURES: usize = 1;
+
+/// The most keys a succession suspends: every key holding `full`.
+pub const SUSPENSIONS: usize = 256;
 
 /// The most keys an admission binds.
 pub const KEYS: usize = 16;
@@ -149,13 +157,16 @@ pub enum Kind {
     /// The project's recovery key named: at the register's founding, and in
     /// place of the one before (Q-384).
     Recovery,
+    /// An administrator entered by the recovery key in place of every
+    /// holder of `full`, whose keys it suspends (D-20261229-2152-17, -18).
+    Succession,
     /// A kind this reader does not know, by its word.
     Unknown(String),
 }
 
 impl Kind {
     /// Every kind this reader knows, in the catalogue's order.
-    pub const KNOWN: [Self; 14] = [
+    pub const KNOWN: [Self; 15] = [
         Self::Admit,
         Self::Supersede,
         Self::Lock,
@@ -170,6 +181,7 @@ impl Kind {
         Self::Removal,
         Self::Renewal,
         Self::Recovery,
+        Self::Succession,
     ];
 
     /// The word an act writes it with.
@@ -190,6 +202,7 @@ impl Kind {
             Self::Removal => "removal",
             Self::Renewal => "renewal",
             Self::Recovery => "recovery",
+            Self::Succession => "succession",
             Self::Unknown(word) => word,
         }
     }
@@ -264,7 +277,7 @@ impl fmt::Display for Person {
 pub enum Role {
     /// It serves others -- a router, a server, a plane's host: locked only
     /// by `full`, after the command line has shown what depends on it, and
-    /// revoked and wiped only by four eyes.
+    /// wiped only by `full`, never by its owner.
     Infrastructure,
     /// It serves a person.
     Endpoint,
@@ -358,6 +371,20 @@ pub enum Body {
     },
     /// The project's recovery key.
     Recovery(PublicKey),
+    /// An administrator entered by the recovery key: the grant's fields,
+    /// and the keys holding `full` it suspends.
+    Succession {
+        /// Whose key it is.
+        person: Person,
+        /// The key.
+        key: PublicKey,
+        /// The day it expires on.
+        expires: Day,
+        /// What it holds: `full`.
+        rights: Grants,
+        /// The identity id of each key it suspends.
+        suspends: BTreeSet<Id>,
+    },
     /// An administrator's rights from now.
     Scope(Grants),
     /// A kind this reader does not know: its fields as written.
@@ -439,6 +466,19 @@ impl Act {
             Body::Recovery(key) => {
                 let _ = writeln!(text, "key {key}");
             }
+            Body::Succession {
+                person,
+                key,
+                expires,
+                rights,
+                suspends,
+            } => {
+                let _ = writeln!(text, "person {person}\nkey {key}\nexpires {expires}");
+                granted(&mut text, rights);
+                for suspended in suspends {
+                    let _ = writeln!(text, "suspends {suspended}");
+                }
+            }
             Body::Scope(rights) => granted(&mut text, rights),
             Body::Fields(fields) => {
                 for (word, value) in fields {
@@ -449,18 +489,21 @@ impl Act {
         text
     }
 
-    /// It, signed with `key`: its first signature.
+    /// It, signed with `key`, its actor's: its one signature.
     ///
     /// # Errors
     ///
     /// What the key could not do.
     pub fn signed(self, key: &PrivateKey) -> Result<Signed, administrator::Error> {
-        let mut signed = Signed {
+        let signature = administrator::Signature::made(
+            key,
+            &namespace(&self.kind),
+            self.statement().as_bytes(),
+        )?;
+        Ok(Signed {
             act: self,
-            signatures: Vec::new(),
-        };
-        signed.cosign(key)?;
-        Ok(signed)
+            signature: Schemed::Ed25519(signature),
+        })
     }
 }
 
@@ -523,39 +566,23 @@ fn granted(text: &mut String, rights: &Grants) {
     }
 }
 
-/// An act and its signatures, as written and read.
+/// An act and its one signature, as written and read: an act carries its
+/// actor's signature and no other (decision 0418 item 2), so that a second
+/// administrator's signature on an act cannot be written.
 #[derive(Debug, Clone)]
 pub struct Signed {
     /// What it decides.
     pub act: Act,
-    /// The signatures over [`Act::statement`], in the order made.
-    pub signatures: Vec<Schemed>,
+    /// Its actor's signature over [`Act::statement`].
+    pub signature: Schemed,
 }
 
 impl Signed {
-    /// One signature more over it, with `key`: a second pair of eyes, or
-    /// the recovery key.
-    ///
-    /// # Errors
-    ///
-    /// What the key could not do.
-    pub fn cosign(&mut self, key: &PrivateKey) -> Result<(), administrator::Error> {
-        let signature = administrator::Signature::made(
-            key,
-            &namespace(&self.act.kind),
-            self.act.statement().as_bytes(),
-        )?;
-        self.signatures.push(Schemed::Ed25519(signature));
-        Ok(())
-    }
-
-    /// It written out: its lines and every signature, as [`read`] reads it.
+    /// It written out: its lines and its signature, as [`read`] reads it.
     #[must_use]
     pub fn text(&self) -> String {
         let mut text = self.act.statement();
-        for signature in &self.signatures {
-            let _ = write!(text, "{signature}");
-        }
+        let _ = write!(text, "{}", self.signature);
         text
     }
 }
@@ -589,8 +616,12 @@ pub enum Error {
          characters long but its last, none empty"
     )]
     Armour,
-    /// No signature, or more than an act carries.
-    #[error("the act carries {count} signatures, and an act carries 1 to {SIGNATURES}")]
+    /// No signature, or more than its actor's one: a second administrator's
+    /// signature is refused where the act is read (decision 0418 item 2).
+    #[error(
+        "the act carries {count} signatures, and an act carries {SIGNATURES}, its actor's: \
+         none makes it no one's act, and no act needs a second administrator's (decision 0418)"
+    )]
     Signed {
         /// How many it carries.
         count: usize,
@@ -826,7 +857,7 @@ fn right_of(written: &str) -> Option<Grant> {
     let scope = match words.next() {
         None => Scope::Project,
         Some(kind) => {
-            let mut names = std::collections::BTreeSet::new();
+            let mut names = BTreeSet::new();
             let mut written = Vec::new();
             for name in words {
                 if !is_name(name) || names.len() == PLACES {
@@ -904,6 +935,24 @@ fn granting(lines: &mut Lines<'_>) -> Result<(Person, PublicKey, Day, Grants), E
     Ok((person, key, expires, rights(lines)?))
 }
 
+/// A succession's `suspends` lines: each key once, in ascending order, at
+/// most [`SUSPENSIONS`].
+fn suspended(lines: &mut Lines<'_>) -> Result<BTreeSet<Id>, Error> {
+    let expected = "a key it suspends, `suspends <64 hexadecimal digits>`, each once and in \
+                    ascending order";
+    let mut suspends = BTreeSet::new();
+    while let Some(id) = lines.optional("suspends", expected, Id::read)? {
+        if suspends.last().is_some_and(|last| *last >= id) || suspends.len() == SUSPENSIONS {
+            return Err(Error::Line {
+                line: lines.next,
+                expected,
+            });
+        }
+        suspends.insert(id);
+    }
+    Ok(suspends)
+}
+
 /// The fields of a kind this reader does not know: up to the signatures.
 fn fields(lines: &mut Lines<'_>) -> Result<Vec<(String, String)>, Error> {
     let expected = "a field, `<name> <value>` of printable characters";
@@ -972,6 +1021,16 @@ fn body(kind: &Kind, lines: &mut Lines<'_>) -> Result<Body, Error> {
                 rights,
             }
         }
+        Kind::Succession => {
+            let (person, key, expires, rights) = granting(lines)?;
+            Body::Succession {
+                person,
+                key,
+                expires,
+                rights,
+                suspends: suspended(lines)?,
+            }
+        }
         Kind::Recovery => Body::Recovery(lines.required(
             "key",
             "the recovery key, `key ssh-ed25519 <base64>`",
@@ -996,10 +1055,10 @@ fn body(kind: &Kind, lines: &mut Lines<'_>) -> Result<Body, Error> {
 ///
 /// [`Error`] for anything that is not every line in its one way of being
 /// written -- its first line, the project, the kind, the id, the subject and
-/// the fields its kind carries, each within its bound -- followed by one to
-/// [`SIGNATURES`] signatures, each of a scheme atomos knows, the whole at
-/// most [`LARGEST`] bytes. Whether the signatures hold, and are the right
-/// ones, is the register's to judge.
+/// the fields its kind carries, each within its bound -- followed by its
+/// actor's one signature ([`SIGNATURES`]), of a scheme atomos knows, the
+/// whole at most [`LARGEST`] bytes. Whether the signature holds, and is
+/// the right one, is the register's to judge.
 pub fn read(bytes: &[u8]) -> Result<Signed, Error> {
     if bytes.len() > LARGEST {
         return Err(Error::Large { size: bytes.len() });
@@ -1035,15 +1094,12 @@ pub fn read(bytes: &[u8]) -> Result<Signed, Error> {
         .map(|line| line.len())
         .sum();
     let signatures = Schemed::read(&text[signed..], lines.next + 1).map_err(Error::Signatures)?;
-    if signatures.is_empty() || signatures.len() > SIGNATURES {
-        return Err(Error::Signed {
-            count: signatures.len(),
-        });
-    }
+    let count = signatures.len();
+    let [signature] =
+        <[Schemed; SIGNATURES]>::try_from(signatures).map_err(|_| Error::Signed { count })?;
     // The armour's reader takes its lines wrapped anyhow, as OpenSSH
     // writes and reads them; an act has one writing, its own.
-    let written: String = signatures.iter().map(ToString::to_string).collect();
-    if written != text[signed..] {
+    if signature.to_string() != text[signed..] {
         return Err(Error::Armour);
     }
     Ok(Signed {
@@ -1055,6 +1111,6 @@ pub fn read(bytes: &[u8]) -> Result<Signed, Error> {
             about,
             body,
         },
-        signatures,
+        signature,
     })
 }

@@ -667,9 +667,10 @@ fn an_acknowledgement_is_near_its_day_a_month_before_it_lapses() {
 fn every_machine_of_the_reference_takes_a_version_from_its_owners_alone() {
     // Decision 0096: publishing is `full`'s. What each machine is told of
     // its updates -- whose signature it takes a version under, whose
-    // certificate its receiver admits (decision 0098) -- names ada and bert,
-    // who hold `full`, and neither carl (`rollout`) nor dora (`diagnostics`,
-    // `lock`), though the project admits both.
+    // certificate its receiver admits (decision 0098) -- names ada, bert and
+    // erik, whom the recovery key entered, who hold `full`, and neither carl
+    // (`rollout`) nor dora (`diagnostics`, `lock`), though the project admits
+    // both.
     let directory = Path::new(env!("CARGO_MANIFEST_DIR")).join(REFERENCE);
     let text = std::fs::read_to_string(directory.join(project::FILE)).expect("readable");
     let resolved =
@@ -694,7 +695,7 @@ fn every_machine_of_the_reference_takes_a_version_from_its_owners_alone() {
             .iter()
             .map(|administrator| administrator.name.as_str())
             .collect();
-        assert_eq!(names, ["ada", "bert"], "{}", entry.name.value);
+        assert_eq!(names, ["ada", "bert", "erik"], "{}", entry.name.value);
         assert_eq!(
             published.at.line,
             administrators_line(&text),
@@ -748,8 +749,8 @@ fn reference_holds(
 
 #[test]
 fn the_reference_s_rights_are_held_where_it_grants_them_or_full() {
-    // Decision 0096, asked of the reference's administrators: ada and bert
-    // hold `full`, carl `rollout` on the gateway, dora `diagnostics`
+    // Decision 0096, asked of the reference's administrators: ada, bert and
+    // erik hold `full`, carl `rollout` on the gateway, dora `diagnostics`
     // everywhere and `lock` at berlin -- where the gateway and the desk
     // are, and the branch is not.
     use atomos_vault::administrator::rights::Right;
@@ -766,7 +767,7 @@ fn the_reference_s_rights_are_held_where_it_grants_them_or_full() {
     )
     .expect("the reference reads")
     .project;
-    for owner in ["ada", "bert"] {
+    for owner in ["ada", "bert", "erik"] {
         for right in Right::ALL {
             assert!(
                 reference_holds(&read, owner, right, "branch"),

@@ -11,7 +11,8 @@
 //! contact key (roadmap M8.14: Setup carries it into the machine's runtime
 //! vault and nowhere else), and the register's state
 //! ([`State`]): its newest certified checkpoint, the acts of the
-//! restrictions in force and the acts that make the administrator list --
+//! restrictions in force and the register's entries that make the
+//! administrator list, each act with the time it was logged --
 //! never an act the register has not logged, and never the device
 //! inventory -- and the disks the administrator named to be erased, by
 //! their serials, which Setup takes in place of a name typed at its
@@ -55,7 +56,8 @@
 //! The contents, sealed, are big-endian binary: the writer's signature
 //! (its armoured text), the time written (seconds since the epoch, `u64`),
 //! the contact key (32 bytes), the checkpoint's text, then the
-//! administrator list's acts, the restrictions' acts and the serials of the
+//! administrator list's entries (`atomos-register-entry`: the time logged
+//! and the act), the restrictions' acts and the serials of the
 //! disks named to be erased, each a `u32` count of texts and each text a
 //! `u32` length and its bytes. The signature is over the digest of every
 //! byte before the sealed contents and of every byte of them after it
@@ -105,6 +107,7 @@ use atomos_cryptography::hpke::{
 };
 use atomos_cryptography::seal;
 use atomos_register::act::{self, is_name};
+use atomos_register::entry;
 use atomos_register::standing::Standing;
 use atomos_secret::{KEY, Key};
 use atomos_vault::administrator::{self, Signature};
@@ -739,12 +742,17 @@ fn number(rest: &mut &[u8], what: &'static str) -> Result<u32, Unread> {
     Ok(u32::from_be_bytes(*taken))
 }
 
-/// Each text of a list at the head of `rest`: its count, then each.
-fn texts<'a>(rest: &mut &'a [u8], what: &'static str) -> Result<Vec<&'a str>, Unread> {
+/// Each text of a list at the head of `rest`, each at most `largest`
+/// bytes: its count, then each.
+fn texts<'a>(
+    rest: &mut &'a [u8],
+    largest: usize,
+    what: &'static str,
+) -> Result<Vec<&'a str>, Unread> {
     let count = number(rest, what)?;
     let mut texts = Vec::new();
     for _ in 0..count {
-        texts.push(text(rest, act::LARGEST, what)?);
+        texts.push(text(rest, largest, what)?);
     }
     Ok(texts)
 }
@@ -760,11 +768,13 @@ impl Contents {
         plain.extend_from_slice(&self.written.to_be_bytes());
         plain.extend_from_slice(self.contact.expose_secret());
         put(&mut plain, state.checkpoint());
-        for acts in [state.administrators(), state.restrictions()] {
-            plain.extend_from_slice(&counted(acts.len()));
-            for signed in acts {
-                put(&mut plain, &signed.text());
-            }
+        plain.extend_from_slice(&counted(state.administrators().len()));
+        for logged in state.administrators() {
+            put(&mut plain, &logged.text());
+        }
+        plain.extend_from_slice(&counted(state.restrictions().len()));
+        for signed in state.restrictions() {
+            put(&mut plain, &signed.text());
         }
         plain.extend_from_slice(&counted(self.erasable.len()));
         for serial in &self.erasable {
@@ -782,7 +792,12 @@ impl Contents {
         [
             FIXED,
             4 + state.checkpoint().len(),
-            texts(&mut state.administrators().iter().map(|act| act.text().len())),
+            texts(
+                &mut state
+                    .administrators()
+                    .iter()
+                    .map(|logged| logged.text().len()),
+            ),
             texts(&mut state.restrictions().iter().map(|act| act.text().len())),
             texts(&mut self.erasable.iter().map(String::len)),
         ]
@@ -815,8 +830,8 @@ impl Contents {
             "the checkpoint",
         )?
         .to_owned();
-        let administrators = texts(&mut rest, state::ADMINISTRATORS)?;
-        let restrictions = texts(&mut rest, state::RESTRICTIONS)?;
+        let administrators = texts(&mut rest, entry::LARGEST, state::ADMINISTRATORS)?;
+        let restrictions = texts(&mut rest, act::LARGEST, state::RESTRICTIONS)?;
         let what = "the disks named to be erased";
         let count = number(&mut rest, what)?;
         let mut erasable: Vec<String> = Vec::new();
@@ -836,28 +851,30 @@ impl Contents {
         if !rest.is_empty() {
             return Err(Unread::After { bytes: rest.len() });
         }
-        let acts = |texts: Vec<&str>, list: &'static str| {
-            texts
-                .into_iter()
-                .enumerate()
-                .map(|(index, text)| {
-                    act::read(text.as_bytes()).map_err(|why| Unread::Act {
-                        list,
-                        index,
-                        why: atomos_error::said(&why),
-                    })
-                })
-                .collect::<Result<Vec<_>, _>>()
+        let unread = |list: &'static str, index: usize, why: &dyn std::error::Error| Unread::Act {
+            list,
+            index,
+            why: atomos_error::said(why),
         };
+        let administrators = administrators
+            .into_iter()
+            .enumerate()
+            .map(|(index, text)| {
+                entry::read(text.as_bytes())
+                    .map_err(|why| unread(state::ADMINISTRATORS, index, &why))
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        let restrictions = restrictions
+            .into_iter()
+            .enumerate()
+            .map(|(index, text)| {
+                act::read(text.as_bytes()).map_err(|why| unread(state::RESTRICTIONS, index, &why))
+            })
+            .collect::<Result<Vec<_>, _>>()?;
         Ok(Self {
             written,
             contact,
-            state: State::new(
-                project,
-                checkpoint,
-                acts(administrators, state::ADMINISTRATORS)?,
-                acts(restrictions, state::RESTRICTIONS)?,
-            )?,
+            state: State::new(project, checkpoint, administrators, restrictions)?,
             erasable,
         })
     }

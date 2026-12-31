@@ -12,6 +12,7 @@ use atomos_cryptography::hpke;
 use atomos_ledger::key::Composite;
 use atomos_register::act::{Act, ActId, Body, Kind, Person, Signed};
 use atomos_register::checkpoint::origin;
+use atomos_register::entry::Entry;
 use atomos_register::identity::{Id, Subject};
 use atomos_register::kept::Kept;
 use atomos_register::standing::{Register, Standing};
@@ -76,15 +77,14 @@ fn act(kind: Kind, subject: Subject, about: Id, body: Body) -> Act {
     }
 }
 
-/// `act` signed by each of `keys`, in order.
-fn signed(act: Act, keys: &[&PrivateKey]) -> Signed {
-    let (first, rest) = keys.split_first().expect("a signer");
-    let mut signed = act.signed(first).expect("signed");
-    for key in rest {
-        signed.cosign(key).expect("cosigned");
-    }
-    signed
+/// `act` signed by `key`, its actor's one signature (decision 0418).
+fn signed(act: Act, key: &PrivateKey) -> Signed {
+    act.signed(key).expect("signed")
 }
+
+/// When the office's register logged each of its acts, in milliseconds
+/// since the epoch.
+const LOGGED: u64 = 1_798_545_600_000;
 
 /// The grant of `key` to `person` with `rights`.
 fn granted(register: &Register, key: &PrivateKey, person: Person, rights: Grants) -> Act {
@@ -114,8 +114,8 @@ struct Office {
     carla: PrivateKey,
     /// Dora's key: `enrol` alone, removed.
     dora: PrivateKey,
-    /// The administrator list's acts, in their order.
-    listing: Vec<Signed>,
+    /// The register's entries of the administrator list, in their order.
+    listing: Vec<Entry>,
     /// The acts of the restrictions in force: a laptop locked, as its log
     /// holds them.
     restrictions: Vec<Signed>,
@@ -133,22 +133,24 @@ impl Office {
         let (anna, recovery) = (key(), key());
         let (enrolment, ben, carla, dora) = (key(), key(), key(), key());
         let mut register = Register::new(PROJECT);
-        let mut listing = Vec::new();
-        let mut apply = |register: &mut Register, act: Act, keys: &[&PrivateKey]| {
-            let signed = signed(act, keys);
-            register.apply(&signed).expect("an act the rule takes");
-            listing.push(signed);
+        let mut acts = Vec::new();
+        let mut apply = |register: &mut Register, act: Act, key: &PrivateKey| {
+            let signed = signed(act, key);
+            register
+                .apply(&signed, LOGGED)
+                .expect("an act the rule takes");
+            acts.push(signed);
         };
         let anna_ = Person([1; 16]);
         let founding = granted(&register, &anna, anna_, Grants::full());
-        apply(&mut register, founding, &[&anna]);
+        apply(&mut register, founding, &anna);
         let recovered = act(
             Kind::Recovery,
             Subject::Administrator,
             register.key_id(&public(&recovery)),
             Body::Recovery(public(&recovery)),
         );
-        apply(&mut register, recovered, &[&anna]);
+        apply(&mut register, recovered, &anna);
         let project = Scope::Project;
         let berlin = Scope::Sites(BTreeSet::from(["berlin".to_owned()]));
         for (key, person, rights) in [
@@ -169,7 +171,7 @@ impl Office {
             (&dora, Person([4; 16]), grants(&[(Right::Enrol, project)])),
         ] {
             let grant = granted(&register, key, person, rights);
-            apply(&mut register, grant, &[&recovery]);
+            apply(&mut register, grant, &anna);
         }
         let removal = act(
             Kind::Removal,
@@ -177,7 +179,7 @@ impl Office {
             register.key_id(&public(&dora)),
             Body::Bare,
         );
-        apply(&mut register, removal, &[&dora]);
+        apply(&mut register, removal, &dora);
         // Every act logged by a register's own writer, and the state read
         // from its log: a laptop admitted and locked beside the list.
         let directory = tempfile::tempdir().expect("a directory");
@@ -204,12 +206,11 @@ impl Office {
             }),
         );
         let lock = act(Kind::Lock, Subject::Device, laptop, Body::Bare);
-        for each in listing
-            .iter()
-            .cloned()
-            .chain([signed(admitted, &[&anna]), signed(lock, &[&anna])])
+        for each in acts
+            .into_iter()
+            .chain([signed(admitted, &anna), signed(lock, &anna)])
         {
-            kept.offer(each, 1_798_545_600_000, &limits)
+            kept.offer(each, LOGGED, &limits)
                 .expect("an act the register logs");
         }
         let state = State::of(kept.read()).expect("its state");
@@ -220,7 +221,7 @@ impl Office {
             ben,
             carla,
             dora,
-            listing,
+            listing: state.administrators().to_vec(),
             restrictions: state.restrictions().to_vec(),
             checkpoint: state.checkpoint().to_owned(),
             state,
@@ -271,6 +272,11 @@ type Signing<'a> = &'a dyn Fn(&[u8]) -> String;
 /// What `contents` carry, comparable: every part as written.
 type Carried = (u64, [u8; 32], String, Vec<String>, Vec<String>, Vec<String>);
 
+/// The register's entries `logged`, each as written.
+fn written(logged: &[Entry]) -> Vec<String> {
+    logged.iter().map(Entry::text).collect()
+}
+
 /// What `contents` carry, comparable: every part as written.
 fn carried(contents: &Contents) -> Carried {
     let texts = |acts: &[Signed]| acts.iter().map(Signed::text).collect::<Vec<_>>();
@@ -278,7 +284,7 @@ fn carried(contents: &Contents) -> Carried {
         contents.written,
         *contents.contact.expose_secret(),
         contents.state.checkpoint().to_owned(),
-        texts(contents.state.administrators()),
+        written(contents.state.administrators()),
         texts(contents.state.restrictions()),
         contents.erasable.clone(),
     )
@@ -978,7 +984,7 @@ fn a_state_carries_acts_of_its_project_each_in_its_own_list() {
     // Technique: an act put in the other list, an act of another project,
     // a checkpoint that is none. Oracle: the refusal.
     let office = Office::new();
-    let new = |administrators: Vec<Signed>, restrictions: Vec<Signed>| {
+    let new = |administrators: Vec<Entry>, restrictions: Vec<Signed>| {
         State::new(
             PROJECT,
             office.checkpoint.clone(),
@@ -988,19 +994,24 @@ fn a_state_carries_acts_of_its_project_each_in_its_own_list() {
     };
     let lock = office.restrictions[0].clone();
     let founding = office.listing[0].clone();
+    let logged = |act: &Signed| Entry {
+        logged: LOGGED,
+        alarms: Vec::new(),
+        act: act.clone(),
+    };
     assert_eq!(
-        new(vec![founding.clone(), lock.clone()], Vec::new()).expect_err("a lock in the list"),
+        new(vec![founding.clone(), logged(&lock)], Vec::new()).expect_err("a lock in the list"),
         Unread::Kind {
             index: 1,
             kind: "lock".to_owned(),
             subject: Subject::Device,
             list: "the administrator list's acts: a grant, a renewal, a scope, a removal, a \
                    suspension or a release of an administrator's key, or the recovery key's \
-                   naming",
+                   naming or succession",
         }
     );
     assert!(matches!(
-        new(vec![founding.clone()], vec![founding.clone()]).expect_err("a grant restricts"),
+        new(vec![founding.clone()], vec![founding.act.clone()]).expect_err("a grant restricts"),
         Unread::Kind { index: 0, .. }
     ));
     let admit = signed(
@@ -1008,7 +1019,7 @@ fn a_state_carries_acts_of_its_project_each_in_its_own_list() {
             project: "shop".to_owned(),
             ..lock.act.clone()
         },
-        &[&office.anna],
+        &office.anna,
     );
     assert_eq!(
         new(Vec::new(), vec![admit]).expect_err("another project's"),
@@ -1025,12 +1036,27 @@ fn a_state_carries_acts_of_its_project_each_in_its_own_list() {
     ));
     // The list as its acts make it, replayed by the register's rule; and a
     // list no register logged -- a grant without the founding -- refused.
-    // An act longer written than an act is -- signed over and over --
+    // An act longer written than an act is -- a lock carrying an
+    // admission's identity of 60,000 bytes, which its kind never carries --
     // which no reader would take: refused where the state is made.
-    let mut long = lock.clone();
-    while long.text().len() <= atomos_register::act::LARGEST {
-        long.cosign(&office.anna).expect("cosigned");
-    }
+    let long = signed(
+        Act {
+            body: Body::Admission(atomos_register::act::Admission {
+                identity: vec![9; 60_000],
+                name: None,
+                site: None,
+                class: None,
+                owner: None,
+                role: atomos_register::act::Role::Endpoint,
+                checkpoint: None,
+                device: None,
+                keys: Vec::new(),
+            }),
+            ..lock.act.clone()
+        },
+        &office.anna,
+    );
+    assert!(long.text().len() > atomos_register::act::LARGEST);
     let refused = new(Vec::new(), vec![lock.clone(), long]).expect_err("too long");
     assert!(
         matches!(
@@ -1324,7 +1350,7 @@ fn a_register_s_state_is_its_head_its_list_and_the_restrictions_still_in_force()
     let mut kept = Kept::open(directory.path(), signer, PROJECT).expect("a register");
     let limits = atomos_brake::limits::Limits::default();
     let offer = |kept: &mut Kept<Composite>, act: Act| {
-        kept.offer(signed(act, &[&anna]), 1_798_545_600_000, &limits)
+        kept.offer(signed(act, &anna), 1_798_545_600_000, &limits)
             .expect("logged");
     };
     let founding = granted(kept.register(), &anna, Person([1; 16]), Grants::full());
@@ -1338,10 +1364,9 @@ fn a_register_s_state_is_its_head_its_list_and_the_restrictions_still_in_force()
     offer(&mut kept, named);
     let mut machines = Vec::new();
     for (name, byte) in [("laptop-1", 1), ("desk-1", 2), ("tablet-1", 3)] {
-        let identity = vec![byte; 32];
-        let about = Id::of(PROJECT, Subject::Device, &identity);
+        let about = Id::of(PROJECT, Subject::Device, &[byte; 32]);
         let admitted = atomos_register::act::Admission {
-            identity,
+            identity: vec![byte; 32],
             name: Some(name.to_owned()),
             site: None,
             class: None,
@@ -1391,7 +1416,8 @@ fn a_register_s_state_is_its_head_its_list_and_the_restrictions_still_in_force()
     assert_eq!(state.project(), PROJECT);
     let text = |index: usize| read.entries[index].act.text();
     let texts = |acts: &[Signed]| acts.iter().map(Signed::text).collect::<Vec<_>>();
-    assert_eq!(texts(state.administrators()), [text(0), text(1)]);
+    let logged = [read.entries[0].text(), read.entries[1].text()];
+    assert_eq!(written(state.administrators()), logged, "with their times");
     assert_eq!(
         texts(state.restrictions()),
         [text(7), text(10), text(11)],
@@ -1470,8 +1496,8 @@ fn setup_s_admission_names_its_checkpoint_and_key_and_is_quoted_then_signed_and_
         Composite::new(&origin(PROJECT), &Key::new(Box::new([1; 32]))).expect("a composite key");
     let mut kept = Kept::open(directory.path(), signer, PROJECT).expect("a register");
     let limits = atomos_brake::limits::Limits::default();
-    for signed in &office.listing {
-        kept.offer(signed.clone(), 1_798_545_600_000, &limits)
+    for entry in &office.listing {
+        kept.offer(entry.act.clone(), entry.logged, &limits)
             .expect("the list logged");
     }
     let state = State::of(kept.read()).expect("its state");
@@ -1535,7 +1561,12 @@ fn setup_s_admission_names_its_checkpoint_and_key_and_is_quoted_then_signed_and_
     })
     .expect("made");
     assert_eq!(made.admits, Admits::Full);
-    assert_eq!(made.signed.signatures.len(), 1);
+    let atomos_vault::administrator::Schemed::Ed25519(signature) = &made.signed.signature;
+    assert_eq!(
+        signature.signer(),
+        &public(&office.ben),
+        "Ben's one signature"
+    );
 }
 
 #[test]

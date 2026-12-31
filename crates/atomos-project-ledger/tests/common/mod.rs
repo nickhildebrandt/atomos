@@ -32,11 +32,11 @@ pub(crate) const TODAY: &str = "2026-12-24";
 
 /// Anna: the first administrator, `full`.
 pub(crate) const ANNA: Person = Person([1; 16]);
-/// Ben: `full`, from one person to two by the recovery key.
+/// Ben: `full`, granted by Anna.
 pub(crate) const BEN: Person = Person([2; 16]);
 /// Carla: `enrol` on the whole project.
 pub(crate) const CARLA: Person = Person([3; 16]);
-/// Dora: `full`, granted by Anna and Ben.
+/// Dora: `full`, granted by Anna.
 pub(crate) const DORA: Person = Person([4; 16]);
 
 /// A day.
@@ -119,39 +119,32 @@ impl Office {
             limits: Limits::default(),
         };
         let anna = office.anna.clone();
-        office.grant(&anna, ANNA, Grants::full(), &[&anna], founded);
+        office.grant(&anna, ANNA, Grants::full(), &anna, founded);
         let recovery = public(&office.recovery);
         let about = office.kept.register().key_id(&recovery);
         office.log(
             Acting::Recovery,
             about,
             Acted::Recovery(recovery),
-            &[&anna],
+            &anna,
             founded,
         );
         office
     }
 
-    /// The register with every administrator, each granted on `granted`:
-    /// Ben by the recovery key, Carla and Dora by Anna and Ben.
+    /// The register with every administrator, each granted on `granted` by
+    /// Anna alone, one holder of `full` (decision 0418).
     pub(crate) fn staffed(granted: &str) -> Self {
         let mut office = Self::founded(granted);
-        let (anna, ben, carla, dora, recovery) = (
+        let (anna, ben, carla, dora) = (
             office.anna.clone(),
             office.ben.clone(),
             office.carla.clone(),
             office.dora.clone(),
-            office.recovery.clone(),
         );
-        office.grant(&ben, BEN, Grants::full(), &[&recovery], granted);
-        office.grant(
-            &carla,
-            CARLA,
-            holding(Right::Enrol),
-            &[&anna, &ben],
-            granted,
-        );
-        office.grant(&dora, DORA, Grants::full(), &[&anna, &ben], granted);
+        office.grant(&ben, BEN, Grants::full(), &anna, granted);
+        office.grant(&carla, CARLA, holding(Right::Enrol), &anna, granted);
+        office.grant(&dora, DORA, Grants::full(), &anna, granted);
         office
     }
 
@@ -183,14 +176,14 @@ impl Office {
     }
 
     /// The act of `kind` about the administrator's key `about`, carrying
-    /// `body`, signed by `keys` and logged at noon of `day`: the test fails
-    /// where it is refused.
+    /// `body`, signed by `by`, its actor, and logged at noon of `day`: the
+    /// test fails where it is refused.
     pub(crate) fn log(
         &mut self,
         kind: Acting,
         about: atomos_register::identity::Id,
         body: Acted,
-        keys: &[&PrivateKey],
+        by: &PrivateKey,
         day: &str,
     ) {
         let act = Act {
@@ -201,11 +194,7 @@ impl Office {
             about,
             body,
         };
-        let (first, rest) = keys.split_first().expect("a signer");
-        let mut signed = act.signed(first).expect("signed");
-        for key in rest {
-            signed.cosign(key).expect("cosigned");
-        }
+        let signed = act.signed(by).expect("signed");
         self.kept
             .offer(signed, noon(day), &self.limits)
             .unwrap_or_else(|error| panic!("refused: {}", atomos_error::said(&error)));
@@ -217,10 +206,10 @@ impl Office {
         key: &PrivateKey,
         person: Person,
         rights: Grants,
-        keys: &[&PrivateKey],
+        by: &PrivateKey,
         day: &str,
     ) {
-        self.grant_until(key, person, rights, keys, (day, EXPIRES));
+        self.grant_until(key, person, rights, by, (day, EXPIRES));
     }
 
     /// `key` granted to `person` with `rights` on the first day of `days`,
@@ -230,7 +219,7 @@ impl Office {
         key: &PrivateKey,
         person: Person,
         rights: Grants,
-        keys: &[&PrivateKey],
+        by: &PrivateKey,
         (day, expires): (&str, &str),
     ) {
         let key = public(key);
@@ -244,28 +233,22 @@ impl Office {
                 expires: self::day(expires),
                 rights,
             },
-            keys,
+            by,
             day,
         );
     }
 
-    /// The administrator's key `key` given `rights` from now, by `keys`.
-    pub(crate) fn scope(
-        &mut self,
-        key: &PrivateKey,
-        rights: Grants,
-        keys: &[&PrivateKey],
-        day: &str,
-    ) {
+    /// The administrator's key `key` given `rights` from now, by `by`.
+    pub(crate) fn scope(&mut self, key: &PrivateKey, rights: Grants, by: &PrivateKey, day: &str) {
         let about = self.kept.register().key_id(&public(key));
-        self.log(Acting::Scope, about, Acted::Scope(rights), keys, day);
+        self.log(Acting::Scope, about, Acted::Scope(rights), by, day);
     }
 
     /// An act of `kind` that carries nothing about the administrator's key
-    /// `key` -- a removal, a suspension, a release -- by `keys`.
-    pub(crate) fn bare(&mut self, kind: Acting, key: &PrivateKey, keys: &[&PrivateKey], day: &str) {
+    /// `key` -- a removal, a suspension, a release -- by `by`.
+    pub(crate) fn bare(&mut self, kind: Acting, key: &PrivateKey, by: &PrivateKey, day: &str) {
         let about = self.kept.register().key_id(&public(key));
-        self.log(kind, about, Acted::Bare, keys, day);
+        self.log(kind, about, Acted::Bare, by, day);
     }
 }
 

@@ -107,6 +107,8 @@ fn alarm_of(line: &str) -> Option<Alarm> {
     };
     let over = if over == "infrastructure_locks" {
         (scope == "actor" && window == "day").then_some(Over::InfrastructureLocks)?
+    } else if over == "first_recovery" {
+        (scope == "project" && window == "once").then_some(Over::FirstRecovery)?
     } else {
         Over::Class(
             over.parse::<Class>().ok()?,

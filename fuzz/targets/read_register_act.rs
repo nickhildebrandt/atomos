@@ -13,9 +13,10 @@ use atomos_register::{act, entry};
 
 /// One run: read the input as an act and as an entry.
 fn exercise(data: &[u8]) {
+    // An act read carries its actor's one signature by its type
+    // (`act::Signed`), so the text written back is the whole bound.
     if let Ok(read) = act::read(data) {
         assert_eq!(read.text().as_bytes(), data);
-        assert!(!read.signatures.is_empty() && read.signatures.len() <= act::SIGNATURES);
     }
     if let Ok(read) = entry::read(data) {
         assert_eq!(read.text().as_bytes(), data);

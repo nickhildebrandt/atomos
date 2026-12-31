@@ -563,12 +563,12 @@ fn the_writer_appends_only_what_was_judged_against_the_register_s_newest_head_it
     let older = writer.state().register_head();
     let held = kept(&writer);
     drop(writer);
-    let (ben, recovery) = (office.ben.clone(), office.recovery.clone());
+    let ben = office.ben.clone();
     office.grant(
         &ben,
         common::BEN,
         atomos_vault::administrator::rights::Grants::full(),
-        &[&recovery],
+        &office.anna.clone(),
         "2026-12-21",
     );
     let mut writer =
@@ -612,12 +612,12 @@ fn a_register_restored_from_a_backup_sets_aside_what_it_lacks_and_stops_nothing(
     let first = kept(&writer);
     drop(writer);
     copied(directory.path(), other.path());
-    let (ben, recovery) = (office.ben.clone(), office.recovery.clone());
+    let ben = office.ben.clone();
     office.grant(
         &ben,
         common::BEN,
         atomos_vault::administrator::rights::Grants::full(),
-        &[&recovery],
+        &office.anna.clone(),
         "2026-12-21",
     );
     let mut writer =
@@ -876,12 +876,12 @@ fn an_entry_that_depends_on_one_set_aside_waits_with_it() {
     let (writer, anna) = begun(root.path(), &office);
     let first = kept(&writer);
     drop(writer);
-    let (ben, recovery) = (office.ben.clone(), office.recovery.clone());
+    let ben = office.ben.clone();
     office.grant(
         &ben,
         common::BEN,
         atomos_vault::administrator::rights::Grants::full(),
-        &[&recovery],
+        &office.anna.clone(),
         "2026-12-21",
     );
     let mut writer =
@@ -962,12 +962,12 @@ fn what_one_set_aside_would_refuse_once_it_holds_waits_for_it() {
     let (first, second) = (proposed("the first"), proposed("the second"));
     let held = kept(&writer);
     drop(writer);
-    let (ben, recovery) = (office.ben.clone(), office.recovery.clone());
+    let ben = office.ben.clone();
     office.grant(
         &ben,
         common::BEN,
         atomos_vault::administrator::rights::Grants::full(),
-        &[&recovery],
+        &office.anna.clone(),
         "2026-12-21",
     );
     let tomorrow = "2026-12-25";
@@ -1038,13 +1038,13 @@ fn a_clock_behind_or_ahead_voids_nothing_and_stops_nothing() {
     // append alone, nothing written, the writer going on.
     let root = tempfile::tempdir().expect("a directory");
     let mut office = Office::founded("2026-12-20");
-    let (ben, recovery) = (office.ben.clone(), office.recovery.clone());
+    let ben = office.ben.clone();
     // Ben's grant logged by a clock half a year ahead.
     office.grant(
         &ben,
         common::BEN,
         atomos_vault::administrator::rights::Grants::full(),
-        &[&recovery],
+        &office.anna.clone(),
         "2027-06-24",
     );
     let mut writer =
@@ -1078,7 +1078,7 @@ fn a_brake_raised_and_lowered_again_bounds_no_entry() {
     // brake, so every entry judged against any of those heads holds.
     let root = tempfile::tempdir().expect("a directory");
     let mut office = Office::staffed("2026-12-20");
-    let (anna, ben) = (office.anna.clone(), office.ben.clone());
+    let anna = office.anna.clone();
     let raised = atomos_brake::limits::Limit { hour: 50, day: 50 };
     office.limits = atomos_brake::limits::Limits::default()
         .with(
@@ -1098,7 +1098,7 @@ fn a_brake_raised_and_lowered_again_bounds_no_entry() {
             &key,
             atomos_register::act::Person([person; 16]),
             atomos_vault::administrator::rights::Grants::full(),
-            &[&anna, &ben],
+            &anna,
             "2026-12-21",
         );
         granted.push(key);
@@ -1109,7 +1109,7 @@ fn a_brake_raised_and_lowered_again_bounds_no_entry() {
         &last,
         atomos_register::act::Person([30; 16]),
         atomos_vault::administrator::rights::Grants::full(),
-        &[&anna, &ben],
+        &anna,
         "2026-12-22",
     );
     let mut writer =

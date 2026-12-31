@@ -75,14 +75,26 @@ pub(crate) fn act(kind: Kind, subject: Subject, about: Id, body: Body) -> Act {
     }
 }
 
-/// `act` signed by each of `keys`, in order.
-pub(crate) fn signed(act: Act, keys: &[&PrivateKey]) -> Signed {
-    let (first, rest) = keys.split_first().expect("a signer");
-    let mut signed = act.signed(first).expect("signed");
-    for key in rest {
-        signed.cosign(key).expect("cosigned");
+/// `act` signed by `key`, its actor.
+pub(crate) fn signed(act: Act, key: &PrivateKey) -> Signed {
+    act.signed(key).expect("signed")
+}
+
+/// The text of `act` signed by each of `keys`, in order: an act with a
+/// second signature beside its actor's, as no writer of atomos makes one
+/// (decision 0418 item 2), for its reader to refuse.
+pub(crate) fn cosigned_text(act: &Act, keys: &[&PrivateKey]) -> String {
+    let mut text = act.statement();
+    for key in keys {
+        let signature = atomos_vault::administrator::Signature::made(
+            key,
+            &atomos_register::act::namespace(&act.kind),
+            act.statement().as_bytes(),
+        )
+        .expect("a signature");
+        text.push_str(&atomos_vault::administrator::Schemed::Ed25519(signature).to_string());
     }
-    signed
+    text
 }
 
 /// The day every key the tests grant expires on.
@@ -102,6 +114,30 @@ pub(crate) fn grant(register: &Register, key: &PrivateKey, person: Person, right
             key,
             expires: expires(),
             rights,
+        },
+    )
+}
+
+/// The succession of `key`, granted `rights`, to `person` by the recovery
+/// key, suspending the keys `suspends`, by id.
+pub(crate) fn succession(
+    register: &Register,
+    key: &PrivateKey,
+    person: Person,
+    rights: Grants,
+    suspends: BTreeSet<Id>,
+) -> Act {
+    let key = public(key);
+    act(
+        Kind::Succession,
+        Subject::Administrator,
+        register.key_id(&key),
+        Body::Succession {
+            person,
+            key,
+            expires: expires(),
+            rights,
+            suspends,
         },
     )
 }
@@ -186,7 +222,17 @@ pub(crate) struct Office {
     pub(crate) carla: PrivateKey,
     /// Dora's key: `enrol` on the whole project.
     pub(crate) dora: PrivateKey,
+    /// The time [`Office::apply`] logs at, in milliseconds since the epoch:
+    /// [`CLOCK`] until a test moves it.
+    pub(crate) now: u64,
 }
+
+/// The tests' clock: the time an act is judged and logged at, in
+/// milliseconds since the epoch, unless a test says otherwise.
+pub(crate) const CLOCK: u64 = 1_798_206_842_000;
+
+/// A day, in milliseconds.
+pub(crate) const DAY: u64 = 24 * 60 * 60 * 1000;
 
 /// Anna, Ben, Carla and Dora.
 pub(crate) const ANNA: Person = Person([1; 16]);
@@ -206,12 +252,12 @@ impl Office {
         let anna = key();
         let founding = grant(&register, &anna, ANNA, Grants::full());
         register
-            .apply(&signed(founding, &[&anna]))
+            .apply(&signed(founding, &anna), CLOCK)
             .expect("the founding grant");
         let named = self::recovery(&register, &recovery);
         register
-            .apply(&signed(named, &[&anna]))
-            .expect("the recovery key named by the lone administrator");
+            .apply(&signed(named, &anna), CLOCK)
+            .expect("the recovery key named by the one administrator");
         Self {
             register,
             recovery,
@@ -220,16 +266,16 @@ impl Office {
             ben: key(),
             carla: key(),
             dora: key(),
+            now: CLOCK,
         }
     }
 
-    /// The project with every administrator on the list: Ben by the
-    /// recovery key (from one person to two), the rest by Anna and Ben.
+    /// The project with every administrator on the list, each granted by
+    /// Anna alone, one holder of `full` (decision 0418).
     pub(crate) fn staffed() -> Self {
         let mut office = Self::founded();
-        let ben = grant(&office.register, &office.ben, BEN, Grants::full());
-        office.apply(ben, &[&office.recovery.clone()]);
         for (key, person, rights) in [
+            (office.ben.clone(), BEN, Grants::full()),
             (office.anna_second.clone(), ANNA, Grants::full()),
             (
                 office.carla.clone(),
@@ -239,18 +285,18 @@ impl Office {
             (office.dora.clone(), DORA, on_project(Right::Enrol)),
         ] {
             let act = grant(&office.register, &key, person, rights);
-            let (anna, ben) = (office.anna.clone(), office.ben.clone());
-            office.apply(act, &[&anna, &ben]);
+            let anna = office.anna.clone();
+            office.apply(act, &anna);
         }
         office
     }
 
-    /// `act` signed by `keys` and applied: the test fails where it is
-    /// refused.
-    pub(crate) fn apply(&mut self, act: Act, keys: &[&PrivateKey]) {
+    /// `act` signed by `key` and applied at [`Office::now`]: the test fails
+    /// where it is refused.
+    pub(crate) fn apply(&mut self, act: Act, key: &PrivateKey) {
         let kind = act.kind.clone();
         self.register
-            .apply(&signed(act, keys))
+            .apply(&signed(act, key), self.now)
             .unwrap_or_else(|refusal| {
                 panic!(
                     "the {kind} act is refused: {}",
@@ -273,7 +319,7 @@ impl Office {
         let dora = self.dora.clone();
         self.apply(
             act(Kind::Admit, kind, id, Body::Admission(admission)),
-            &[&dora],
+            &dora,
         );
         id
     }
@@ -284,7 +330,7 @@ impl Office {
         let anna = self.anna.clone();
         self.apply(
             act(Kind::Admit, kind, id, Body::Admission(admission)),
-            &[&anna],
+            &anna,
         );
         id
     }

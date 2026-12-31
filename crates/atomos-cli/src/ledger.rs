@@ -803,12 +803,7 @@ mod tests {
         );
         if whole {
             copied(&root, &before(directory));
-            log(
-                Acting::Grant,
-                &ben,
-                granted(Person([2; 16]), &ben),
-                &recovery,
-            );
+            log(Acting::Grant, &ben, granted(Person([2; 16]), &ben), &anna);
         }
         let read = kept.read().clone();
         let mut writer =

@@ -9,8 +9,11 @@
 //! a plane refused, the administrator list's acts judged by the register
 //! -- its rule and its velocity brake -- before the project's file is
 //! written, a second person's grant judged by the register's rule and
-//! logged (D-20261227-1526-31, D-20261228-0305-4), the recovery key
-//! named by the register at its founding and at every replacement, an act
+//! logged on one holder of `full`'s signature (D-20261227-1526-31,
+//! D-20261228-0305-4, decision 0418), the recovery key's admission logged
+//! as a succession in place of every holder of `full` (D-20261229-2152-17,
+//! -18), the recovery key named by the register at its founding and at
+//! every replacement, an act
 //! kept pending finished or discarded by the next command, and the register
 //! following a renewed key in one act -- a renewal it missed finished by the
 //! next run.
@@ -149,6 +152,17 @@ fn act(kind: Kind, about: Id, body: Body) -> Act {
         about,
         body,
     }
+}
+
+/// The words of the recovery key printed to `file` in `at`, on one line
+/// without their positions, as a person types them in from the paper.
+fn paper_words(at: &Path, file: &str) -> String {
+    std::fs::read_to_string(at.join(file))
+        .expect("the paper")
+        .split_whitespace()
+        .filter(|token| !token.bytes().all(|byte| byte.is_ascii_digit()))
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 /// The recovery key printed to `file` in `at`, read as a person types it
@@ -368,7 +382,7 @@ fn an_act_refused_makes_nothing_for_it_and_founds_nothing() {
     assert_eq!(files(&at), before);
 }
 
-/// Verifies: REQ-IDENTITY-329. Technique: scenario. Oracle: specification.
+/// Verifies: REQ-IDENTITY-324, REQ-IDENTITY-329. Technique: scenario. Oracle: specification.
 #[test]
 fn the_administrator_lists_acts_are_judged_by_the_register_before_the_file_is_written() {
     let at = administered_project("listing", "");
@@ -408,7 +422,6 @@ fn the_administrator_lists_acts_are_judged_by_the_register_before_the_file_is_wr
         .collect();
     assert_eq!(kinds, [Kind::Grant, Kind::Recovery, Kind::Admit]);
     assert_eq!(read.register.recovery(), recovery(&at).as_ref());
-    let ben_public = opened(&ben).public().expect("public");
     let before = files(&at);
     let entries = read.entries.len();
 
@@ -430,41 +443,82 @@ fn the_administrator_lists_acts_are_judged_by_the_register_before_the_file_is_wr
     assert!(!ok && said.contains("refuses the removal"), "{said}");
     assert_eq!(files(&at), before);
 
-    // Without a plane, several administrators are as possible as with one
-    // (D-20261227-1526-31): Ben's grant of a second person is an act of the
-    // register, judged by its rule before anything is written. That rule
-    // still asks the recovery key for the step from one person to two
-    // (Q-480's, which D-20261227-1912 ends): one owner's signature alone
-    // waits for onepermregister's rule (roadmap M18.57's rest).
+    // Ben's grant of a second person is an act of the register, judged by
+    // its rule before anything is written: one holder of `full` signs it
+    // alone (decision 0418), and Carl is in force, admitted by one who may
+    // sign it (D-20261228-0305-4).
     let (ok, said) = common::run_as(&at, &ben, &add, &[PHRASE]);
-    assert!(!ok && said.contains("refuses the grant"), "{said}");
-    assert_eq!(files(&at), before);
-    assert_eq!(register(&at).entries.len(), entries);
-    // By the recovery key, the grant is logged: Carl is in force, the
-    // register's second person, admitted by one who may sign it
-    // (D-20261228-0305-4).
-    let recovered = [
-        "admin",
-        "add",
-        "carl",
-        "--recovery",
-        "--recovery-key-file",
-        &paper,
-        "--right=lock",
-        "--fingerprint",
-        &fingerprint,
-    ];
-    let (ok, said) = common::run_as(&at, &ben, &recovered, &[PHRASE]);
     assert!(ok && said.contains("logs the grant"), "{said}");
     let read = register(&at);
     assert_eq!(read.entries.len(), entries + 1);
     assert_eq!(read.register.persons(), 2);
-    assert!(read.register.administrator(&ben_public).is_some());
     let carl_public = opened(&carl).public().expect("public");
     assert!(read.register.administrator(&carl_public).is_some());
+    dan_succeeds(&at, (&ben, &paper), entries + 1);
 
     // Nothing refused was kept pending.
     assert!(!at.join("atomos.project.register/pending").exists());
+}
+
+/// In the project in `at`, whose register Ben -- his key at `ben` -- is the
+/// one holder of `full` in, with Carl's `lock` beside, its `entries` logged and
+/// its recovery key's words at `paper`: the recovery key's admission of Dan.
+fn dan_succeeds(at: &Path, (ben, paper): (&Path, &str), entries: usize) {
+    let ben_public = opened(ben).public().expect("public");
+    let carl_public = opened(&at.join(".carl/id_atomos"))
+        .public()
+        .expect("public");
+    // The recovery key's admission of Dan is a succession
+    // (D-20261229-2152-17, -18): Dan enters with `full` in place of every
+    // holder of `full` -- Ben, whose key the same act suspends -- and Carl,
+    // who holds `lock`, stays as he was.
+    let dan = at.join(".dan/id_atomos");
+    common::asks(at, &dan, "dan", PHRASE);
+    let dans = opened(&dan).public().expect("public").fingerprint();
+    let recovered = [
+        "admin",
+        "add",
+        "dan",
+        "--recovery",
+        "--recovery-key-file",
+        paper,
+        "--right=full",
+        "--fingerprint",
+        &dans,
+    ];
+    let (ok, said) = common::run_as(at, ben, &recovered, &[PHRASE]);
+    assert!(ok && said.contains("logs the succession"), "{said}");
+    assert!(
+        said.contains(&format!(
+            "the succession suspends every key holding `full`, which signs nothing from its \
+             logging on until a holder of `full` releases it: {}",
+            ben_public.fingerprint()
+        )),
+        "{said}"
+    );
+    let read = register(at);
+    assert_eq!(read.entries.len(), entries + 1);
+    let standing = |key: &PublicKey| {
+        read.register
+            .administrator(key)
+            .map(|administrator| administrator.standing)
+    };
+    assert_eq!(standing(&ben_public), Some(Standing::Suspended));
+    assert_eq!(standing(&carl_public), Some(Standing::Admitted));
+    let dan_public = opened(&dan).public().expect("public");
+    assert_eq!(standing(&dan_public), Some(Standing::Admitted));
+    assert_eq!(
+        read.register.full_holders(),
+        [read.register.key_id(&dan_public)].into()
+    );
+    // The one gone stands suspended beside his successor, and the project
+    // checks: a suspended key is no administrator beside Dan
+    // (D-20261231-0245). Its removal waits for the succession's probation,
+    // and is refused before, naming the day.
+    let (ok, said) = common::run_as(at, &dan, &["--yes", "validate"], &[]);
+    assert!(ok, "{said}");
+    let (ok, said) = common::run_as(at, &dan, &["admin", "remove", "ben"], &[PHRASE]);
+    assert!(!ok && said.contains("on probation until"), "{said}");
 }
 
 #[test]
@@ -595,11 +649,12 @@ fn a_renewed_key_is_one_act_granting_the_same_person_the_new_key_in_place_of_the
     assert!(ok && said.contains("holds the renewed key"), "{said}");
     let after = opened(&file).public().expect("public");
     let read = register(&at);
-    // One entry: the renewal, signed by the key before alone.
+    // One entry: the renewal, signed by the key before, its one signature.
     assert_eq!(read.entries.len(), entries + 1);
     let renewal = &read.entries[entries].act;
     assert_eq!(renewal.act.kind, Kind::Renewal);
-    assert_eq!(renewal.signatures.len(), 1);
+    let atomos_vault::administrator::Schemed::Ed25519(signature) = &renewal.signature;
+    assert_eq!(signature.signer(), &before);
     // The one administrator's own new key: the same person, the same
     // rights, until the day the project's file says it expires.
     let new = read.register.administrator(&after).expect("granted");
@@ -986,6 +1041,46 @@ fn enrol() -> Grants {
     .expect("grants")
 }
 
+/// Verifies: REQ-IDENTITY-335, D-20261231-0245. Technique: scenario.
+/// Oracle: specification.
+///
+/// Where the register names no recovery key, one holder of `full` names
+/// the first alone, and the act is logged with an alarm that every other
+/// key holding `full` -- Ben's, granted in the register -- is told by, and
+/// said.
+#[test]
+fn a_first_recovery_key_named_beside_another_holder_of_full_is_logged_with_an_alarm() {
+    let at = administered_project("first-recovery", "");
+    let (ok, said) = admit_machine(&at, "laptop", "endpoint");
+    assert!(ok, "{said}");
+    appointed(&at, "ben", "full");
+    assert_eq!(register(&at).register.full_holders().len(), 2);
+    let paper = at.join("paper.txt").display().to_string();
+    let (ok, said) = run(
+        &at,
+        &["key", "create", "recovery", "--recovery-key-file", &paper],
+        &[PHRASE],
+    );
+    assert!(
+        ok && said.contains("logs the recovery")
+            && said.contains(
+                "the project's first recovery key is named by one holder of `full` alone: \
+                 logged with an alarm, and the 1 other key(s) holding `full` are told"
+            ),
+        "{said}"
+    );
+    let read = register(&at);
+    let last = read.entries.last().expect("the recovery's entry");
+    assert_eq!(last.act.act.kind, Kind::Recovery);
+    assert!(
+        last.alarms
+            .iter()
+            .any(|alarm| alarm.to_string() == "alarm first_recovery project once 1 0"),
+        "{:?}",
+        last.alarms
+    );
+}
+
 #[test]
 fn the_register_names_the_recovery_key_at_its_making_and_at_every_replacement() {
     let at = administered_project("recovery-named", "");
@@ -1031,14 +1126,26 @@ fn the_register_names_the_recovery_key_at_its_making_and_at_every_replacement() 
     .expect("logged");
     drop(kept);
 
-    // Replaced: named anew, and what the key before signed replays from
+    // Replaced: named anew by the key before alone, its words typed in
+    // from its paper (decision 0418 item 5) -- refused, and nothing made,
+    // where they are not -- and what the key before signed replays from
     // the log alone.
     let second = at.join("second.txt").display().to_string();
-    let (ok, said) = run(
-        &at,
-        &["key", "rotate", "recovery", "--recovery-key-file", &second],
-        &[PHRASE],
+    let rotate = ["key", "rotate", "recovery", "--recovery-key-file", &second];
+    let (ok, said) = run(&at, &rotate, &[PHRASE, ""]);
+    assert!(
+        !ok && said.contains(
+            "the admission register names a new recovery key only by the old one's signature \
+             (decision 0418 item 5), so its paper is asked for: where it is lost, no one key \
+             holding `full` replaces it -- that is a fenced act of the administrators, which \
+             atomos does not have yet"
+        ),
+        "{said}"
     );
+    assert!(!at.join("second.txt").exists());
+    let first_key = printed(&at, "first.txt").public().expect("public");
+    assert_eq!(register(&at).register.recovery(), Some(&first_key));
+    let (ok, said) = run(&at, &rotate, &[PHRASE, &paper_words(&at, "first.txt")]);
     assert!(ok && said.contains("logs the recovery"), "{said}");
     let read = register(&at);
     let named = printed(&at, "second.txt").public().expect("public");
@@ -1059,7 +1166,7 @@ fn the_register_names_the_recovery_key_at_its_making_and_at_every_replacement() 
             "--recovery-key-file",
             &third,
         ],
-        &[PHRASE],
+        &[PHRASE, &paper_words(&at, "second.txt")],
     );
     assert!(
         ok && said.contains("logs the recovery") && !said.contains("logs the removal"),
@@ -1205,21 +1312,13 @@ fn the_velocity_brake_refuses_a_list_act_before_the_file_is_written() {
         "braked-list",
         "brake:\n  project:\n    administrator_removals: [1/h, 1/d]\n",
     );
-    let paper = at.join("paper.txt").display().to_string();
-    let (ok, said) = run(
-        &at,
-        &["key", "create", "recovery", "--recovery-key-file", &paper],
-        &[PHRASE],
-    );
-    assert!(ok, "{said}");
     let carl = appointed(&at, "carl", "full");
     let (ok, said) = admit_machine(&at, "laptop", "endpoint");
     assert!(ok, "{said}");
 
     // Carl, an owner of the file, holds `enrol` alone in the register, and
-    // Dave a key removed this hour: each granted, and Dave's removed, by the
-    // recovery key beside the one administrator (Q-480), as the command
-    // line does not without a plane.
+    // Dave a key removed this hour: each granted, and Dave's removed, by Ada,
+    // the one holder of `full`, as the command line does not.
     let carl_public = opened(&carl).public().expect("public");
     let dave = atomos_vault::administrator::PrivateKey::generate()
         .expect("a key")
@@ -1244,9 +1343,9 @@ fn the_velocity_brake_refuses_a_list_act_before_the_file_is_written() {
         granted((4, &dave)),
         act(Kind::Removal, listed.key_id(&dave), Body::Bare),
     ];
-    let recovery = printed(&at, "paper.txt");
+    let ada = opened(&common::administrator_key(&at));
     for act in acts {
-        let signed = act.signed(recovery.key()).expect("signed");
+        let signed = act.signed(&ada).expect("signed");
         kept.offer(
             signed,
             milliseconds_now(),

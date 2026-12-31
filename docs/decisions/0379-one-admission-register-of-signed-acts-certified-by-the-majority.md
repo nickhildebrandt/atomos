@@ -107,6 +107,48 @@ record)
 >   administrator's command line as witness, no second person), and item
 >   15 and item 1's last sentences on a project without a plane as they
 >   stand.
+>
+> *Built 2026-12-30* (block onepermregister; D-20261229-2152-17, -18; the
+> coordinator's rulings of 2026-12-29 on C1 and C2 and on finding
+> standingunlock-1): an act carries exactly one signature, its actor's --
+> the reader refuses a second, so that the old form cannot be written
+> again, and no kind asks a holder's co-signature: a device's owner locks
+> and wipes it by her own one act. An endpoint's unlock is one holder of
+> `full`'s like every unlock, never a holder of `lock`'s nor the owner's.
+> The recovery key signs what a holder of `full` signs but for what gives
+> an administrator rights -- a grant, a scope, a renewal beyond its key's
+> own; it enters an administrator only by an act of its own kind, the
+> *succession*: one act that grants the successor `full` and suspends,
+> naming each, every key that holds `full` and stands admitted. The
+> register sees no person, only acts, so a succession that leaves a holder
+> of `full` admitted beside the person it enters is refused (only `full`
+> counts as able to sign, as only `full` grants); without a plane this is
+> the successor in place of the one administrator, with a plane it is
+> possible only where every holder of `full` is to stop. The brake's
+> co-signature and its pairs of people "one of whom granted the other" are
+> gone: past a limit a signer without `full` is refused, whoever would
+> sign beside them. The recovery key enters, replaces or stops a holder of
+> `full` by a succession alone, never by a removal, a suspension or a
+> renewal, and a sole administrator who lost their key comes back by one,
+> the same person with a new key (D-20261231-0245); any other key on the
+> administrator list it removes, suspends or renews only where no key
+> holding `full` stands admitted (D-20261229-2152-18 as amended), and it
+> releases a suspended key whatever stands. A succession is on probation
+> for 30 days from its logged time: nobody but a key it carried forward
+> removes such a key, changes its rights or renews it away, and nobody
+> names a recovery key anew, so that the paper stays the way back
+> (D-20261231-0245); the register judges by the entry's logged time, never
+> a clock of its own. The first recovery key named by one holder of `full`
+> while others hold it is logged with an alarm. `atomos admin add
+> --recovery` admits nobody where no register is kept or a plane stands.
+> Until 10-absencefence's announced window lands, a succession takes
+> effect at once; 1.0 does not ship without it (a delay Q-480 forbids, put
+> to the owner as open question d59-1). Not built here: the brake judged
+> over the log by every acceptor, the project's limits as an act, the
+> logged refusal and the block that waiting does not release (Q-481),
+> which go to their own block onepermlimits, after 01-onepermbrake3, and
+> which 1.0 does not ship without; and the announced window of a
+> succession (D-20261229-2348-2, 10-absencefence).
 
 ## Context
 

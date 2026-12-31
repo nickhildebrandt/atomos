@@ -462,7 +462,7 @@ fn page() -> String {
          person's name, and the names of machines and WireGuard peers, which an operator \
          chooses.\n\
          - **The design digest.** The SHA-512 of the canonical JSON of the member `design`. It \
-         is how the plan the approvers sign names the design, once that plan is built \
+         is how the plan its administrator signs names the design, once that plan is built \
          (M9.16).\n\n\
          ## The schema\n\n\
          JSON Schema 2020-12, its identifier `{id}`. Here it is indented; its canonical form is \

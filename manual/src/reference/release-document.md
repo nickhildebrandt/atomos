@@ -15,7 +15,7 @@ Every release of a project carries its document, and the document's one source i
 - **Only what is built.** A part whose source atomos does not build yet is not in the model, and nothing in the model names it.
 - **Only the values a field's kind admits.** A count is 0 or more, a claim's level 1 to 4, a language a tag of BCP 47 and a digest 128 hexadecimal digits in small letters.
 - **Pseudonymous.** The model names no administrator, account or acknowledgement's reason. An administrator is `Admin #n`, and a claim that names an account names it as `account-<n>`, its place among the machine's accounts. An acknowledgement says who signed it and until when; its reason stands in an export's names annex. What the model takes as written is what the project writes for it: an emergency contact's telephone number and mail address, which `atomos validate` warns of where a mailbox reads like a person's name, and the names of machines and WireGuard peers, which an operator chooses.
-- **The design digest.** The SHA-512 of the canonical JSON of the member `design`. It is how the plan the approvers sign names the design, once that plan is built (M9.16).
+- **The design digest.** The SHA-512 of the canonical JSON of the member `design`. It is how the plan its administrator signs names the design, once that plan is built (M9.16).
 
 ## The schema
 

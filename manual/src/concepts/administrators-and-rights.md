@@ -85,12 +85,13 @@ version.
 An owner's key reads every secret of the project alone (D-20261225-0846).
 The owner decided on 2026-12-27 that every act of atomos goes by the
 permission of the one who does it, under their own signature alone, with
-no act waiting for a second administrator (D-20261227-1912). That is
-decided and not yet built everywhere: until the admission register's and
-the velocity brake's own rules carry it (roadmap M18.57 names the work),
-the step from one owner to two still asks the recovery key's signature,
-and a burst of acts the brake holds asks a second administrator's. Either
-way, how many people hold `full` matters both ways. atomos counts the
+no act waiting for a second administrator (D-20261227-1912). The
+admission register's rule carries it (roadmap M18.8): each of its acts is
+signed by one key alone, and an act carrying a second signature is
+refused. The velocity brake on the machines does not yet (roadmap M4.56
+names the work): there a burst of acts the brake holds still asks a second
+administrator's. Either way, how many people hold `full` matters both
+ways. atomos counts the
 owners once -- the entries holding `full`, one per mail address, never by
 their keys -- and says three things of that count:
 
@@ -398,7 +399,8 @@ computer.
 ### Admitting an administrator with it
 
 Where no administrator is left to admit anyone, `atomos admin add
---recovery` admits one with the recovery key. You type its 27 words as the
+--recovery` admits one with the recovery key, by a succession of the
+project's admission register, which the next paragraphs describe. You type its 27 words as the
 paper shows them, on one line or several, in upper or lower case, with the
 rows' numbers or without; each word is known by its first four letters. A
 word that is none is refused at its place. One word miscopied is corrected
@@ -410,8 +412,51 @@ project, as the key is derived for the scope its block records. The
 person's key is vouched for by its fingerprint, as for any
 admission. The recovery key then signs their entry and appointment, which
 then say `admitted.by: recovery`. The vault is opened with the recovery
-key, without any administrator's key, and sealed for the new administrator
-too where they hold `full`.
+key, without any administrator's key, and sealed for the new
+administrator too.
+
+Only the register judges that nobody stands beside a living
+administrator, so a project that keeps no register yet -- it begins
+with the first `atomos device admit` -- and a project with a Management
+Plane, whose register is the plane's and not written by atomos yet, admit
+nobody with the recovery key: the command says why, and the key still
+opens the vault (D-20261231-0245).
+
+The admission is a *succession* in the register
+(D-20261229-2152-17, -18): one act, signed by the
+recovery key alone, enters the person with `full` -- an administrator who
+stands in for the one gone holds what they held, and nothing less is
+taken -- and suspends, in the same act, every key that holds `full` and
+stands admitted, naming each. The register sees no person, only acts:
+that the one before is gone is what the act says by suspending their
+keys, which sign nothing from that act on. A succession that would leave
+a holder of `full` admitted beside the person it enters is refused, so
+where an administrator who holds `full` can still sign, they enter the new
+administrator with `atomos admin add`, under their own signature. A
+sole administrator who lost their key comes back the same way: the same
+person with a new key, the old key suspended by the act. The recovery
+key never removes, suspends or renews a key that holds `full`
+(D-20261231-0245).
+
+A succession takes effect at once. The announced window before it does,
+which anyone holding `full` could answer, is not built yet; atomos 1.0
+does not ship without it. For 30 days from the time the succession is
+logged, it is on probation: the administrator it entered, and anyone
+they admit, can release a suspended key but cannot remove it, change its
+rights or renew it away, and nobody names a new recovery key. So the
+paper stays the way back: whoever holds it can release the suspended
+administrator, and someone who stole it cannot make the takeover final
+before the 30 days are over. After them, the successor removes the one
+gone with `atomos admin remove`.
+
+The recovery key is the project's one key of this kind: the 27 words of
+the emergency sheet. A recovery code of each person's own for their
+account (D-20261229-2242-4) is not built yet: it is to give that
+person's account back, and an account that holds `full` then enters a
+successor as any holder of `full` does, with no power of its own in the
+register. Where the one gone was the only administrator, prefer the
+emergency sheet: a person's own recovery code also opens that person's
+private data, which nobody but the person reads.
 
 ### Every use is said
 
@@ -438,6 +483,13 @@ use is said again.
 `atomos key rotate recovery` replaces the recovery key, for example where
 the old paper may have been seen:
 
+- Where the project keeps an admission register, you type in the old
+  key's 27 words from its paper first: the register names a new recovery
+  key only by the old one's signature (decision 0418 item 5), so that no
+  single administrator's key names one of its own and shuts the others
+  out. Where the old paper is lost, no one key that holds `full` replaces
+  it; that takes a fenced act of the administrators, which atomos does
+  not have yet.
 - The new key is shown, or written to a file, with its blank sheet first
   under `--blank-sheet-output`, and typed back from the paper, as when it
   was made.
@@ -490,13 +542,28 @@ majority of its sites.
   logs the person's grant, with their rights, as an act of the register,
   judged by its rule before anything is written: an administrator is in
   force once one who may has signed (the owner, 2026-12-28,
-  D-20261228-0305-4). Until the register's rule is brought to that, it
-  still asks the recovery key's signature for the step from one person to
-  two, `atomos admin add --recovery`. Owners the file admitted before the
+  D-20261228-0305-4), and one holder of `full` signs it alone. `atomos
+  admin add --recovery` logs a succession instead, in place of every
+  holder of `full`, as the recovery key's section says. Owners the file admitted before the
   register was founded are nobody to it, and two owners writing the
   register at once from two computers fork its log, which the next read
   refuses: the project's store that keeps one register for everyone
   (roadmap M9.38) is not built yet.
+- **One signature, its actor's.** Each act carries the signature of the
+  one who does it and no other (decision 0418): a key that holds the
+  right the act asks where the machine is placed, or `full`, or the
+  recovery key. `lock` locks an endpoint where it is held, and so does the
+  machine's owner; an unlock, a revocation, a lift and an infrastructure
+  machine's lock or wipe are one holder of `full`'s; the owner wipes their
+  own locked endpoint, never unlocks it. An act that carries a second
+  signature is refused as it is read: no act waits for a second
+  administrator. A grant, a change of rights and a renewal beyond the
+  key's own are one holder of `full`'s, never the recovery key's. The
+  recovery key releases a suspended key whatever stands. It never
+  removes, suspends or renews a key that holds `full`, which it replaces
+  by a succession alone, and any other administrator's key only where no
+  key that holds `full` stands admitted: where one does, its holder does
+  it under their own signature.
 - **A machine is admitted by its identity.** That is the file of its TPM's
   endorsement key, or, for a foreign device, its WireGuard key; a virtual
   machine is a guest. A machine that serves others, such as a router or a

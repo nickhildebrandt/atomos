@@ -8,13 +8,12 @@
 //! counted as 0097 counts: per actor -- a person, never a key -- and for
 //! the project, over the sliding hour and day, against the limits the
 //! project holds the brake to. At half a limit the act is logged with an
-//! alert; past one:
+//! alert; past one (decision 0418 item 3):
 //!
 //! | The actor | Past a limit |
 //! | --- | --- |
 //! | holds `full` (the recovery key and the first administrator do) | logged, with the alarm and the warning: a full administrator is never blocked by a hard limit (D-20261224-1452) |
-//! | holds no `full`, a second administrator co-signed | logged, with the alarm |
-//! | holds no `full`, alone | refused, until a second administrator co-signs |
+//! | holds no `full` | refused and not logged: a holder of `full` does the act, if it is to be done, as an act of their own under their own signature -- nobody releases another's act |
 //!
 //! A `full` administrator's second infrastructure machine locked in one
 //! window -- the day's, which holds the hour's -- is logged with the alarm
@@ -24,13 +23,6 @@
 //! authority does because of an act -- a certificate it revokes, a session
 //! it ends -- is no act and counts not at all.
 //!
-//! Two people one of whom granted the other a key in the last day are one
-//! pair of eyes (Q-480), whichever of them signed first: the door a key
-//! made for itself opens no second pair of eyes. Where an act's four eyes
-//! rest on such pairs alone, it is refused here, as only the writer counts
-//! over time; the acceptors judge the register's rule of who signs, which
-//! reads no clock.
-//!
 //! [decision 0097]: ../../../docs/decisions/0097-the-velocity-brake.md
 
 use std::fmt;
@@ -38,7 +30,7 @@ use std::fmt;
 use atomos_brake::class::Class;
 use atomos_brake::limits::{Limits, Scope, Window};
 
-use crate::act::{Kind, Person};
+use crate::act::Kind;
 use crate::identity::Subject;
 use crate::standing::{Actor, Signers};
 
@@ -74,10 +66,6 @@ pub struct Made {
     pub weight: u64,
     /// Whether it locked an infrastructure machine.
     pub infrastructure: bool,
-    /// The person it granted a key, where it granted one.
-    pub granted: Option<Person>,
-    /// The persons who signed it holding the right it needed.
-    pub granters: Vec<Person>,
 }
 
 /// The class of the brake's catalogue an act of `kind` on a `subject` is
@@ -89,7 +77,8 @@ pub fn class_of(kind: &Kind, subject: Subject) -> Class {
         // A key renewed, as one's own key replaced, and the recovery key
         // named, as an administrator added, are counted with the grants
         // (0097's table of consent).
-        (Kind::Grant | Kind::Scope | Kind::Renewal | Kind::Recovery, _) => {
+        // A succession enters an administrator, as a grant does.
+        (Kind::Grant | Kind::Scope | Kind::Renewal | Kind::Recovery | Kind::Succession, _) => {
             Class::AdministratorGrants
         }
         (Kind::Removal | Kind::Suspend, Subject::Administrator) => Class::AdministratorRemovals,
@@ -133,6 +122,11 @@ pub enum Over {
     /// The infrastructure machines one actor locked in a day: one is the
     /// limit.
     InfrastructureLocks,
+    /// The first recovery key, named by one holder of `full` alone: the
+    /// count is the other keys holding `full`, who are told, and nothing is
+    /// its limit (D-20261231-0245). No count of the brake's, and no act is
+    /// refused for it.
+    FirstRecovery,
 }
 
 impl fmt::Display for Alarm {
@@ -155,6 +149,11 @@ impl fmt::Display for Alarm {
                 "{word} infrastructure_locks actor day {} {}",
                 self.with, self.limit
             ),
+            Over::FirstRecovery => write!(
+                formatter,
+                "{word} first_recovery project once {} {}",
+                self.with, self.limit
+            ),
         }
     }
 }
@@ -163,29 +162,16 @@ impl fmt::Display for Alarm {
 /// alarms.
 pub const INFRASTRUCTURE_LOCKS: u64 = 1;
 
-/// Why the brake refuses an act.
+/// Why the brake refuses an act: past a limit, by a signer without `full`.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Braked {
-    /// Past a limit, by a signer without `full`, alone.
-    #[error(
-        "the act would take {} past its limit, and its signer holds no `full`: a second \
-         administrator co-signs it, or it is not logged",
-        said(.alarms)
-    )]
-    Limit {
-        /// The counts past their limits.
-        alarms: Vec<Alarm>,
-    },
-    /// Its four eyes rest on people one of whom granted the other a key in
-    /// the last day.
-    #[error(
-        "the act's second pair of eyes is {person}, whom another of its signers granted a key in \
-         the last day, and the door a key made for itself opens no second pair of eyes (Q-480)"
-    )]
-    Granted {
-        /// The signer another signer granted.
-        person: Person,
-    },
+#[error(
+    "the act would take {} past its limit, and its signer holds no `full`: it is not logged, and \
+     a holder of `full` may do it under their own signature (decision 0418)",
+    said(.alarms)
+)]
+pub struct Braked {
+    /// The counts past their limits.
+    pub alarms: Vec<Alarm>,
 }
 
 /// The counts `alarms` say, as a sentence names them.
@@ -205,6 +191,11 @@ fn said(alarms: &[Alarm]) -> String {
             Over::InfrastructureLocks => format!(
                 "the infrastructure machines locked in a day to {} of {}",
                 alarm.with, alarm.limit
+            ),
+            Over::FirstRecovery => format!(
+                "the first recovery key named by one holder of `full` while {} other key(s) hold \
+                 it",
+                alarm.with
             ),
         })
         .collect::<Vec<_>>()
@@ -229,8 +220,7 @@ pub struct Weighed {
 ///
 /// # Errors
 ///
-/// [`Braked`]: past a limit by a signer without `full` and alone, or four
-/// eyes resting on a co-signer the actor granted in the last day.
+/// [`Braked`]: past a limit by a signer without `full`.
 pub fn judged(
     made: &[Made],
     limits: &Limits,
@@ -241,48 +231,6 @@ pub fn judged(
     let actor = Counted::of(&signers.actor);
     let within =
         |made: &Made, window: Window| now.saturating_sub(made.logged) < window.milliseconds();
-    // The grants of the last day, each to whom it granted and by whom: two
-    // people one of whom granted the other are one pair of eyes, whichever
-    // of them signed first.
-    let lately: Vec<(Person, &[Person])> = made
-        .iter()
-        .filter(|made| within(made, Window::Day))
-        .filter_map(|made| {
-            made.granted
-                .map(|granted| (granted, made.granters.as_slice()))
-        })
-        .collect();
-    let linked = |one: Person, other: Person| {
-        lately.iter().any(|(granted, granters)| {
-            (*granted == other && granters.contains(&one))
-                || (*granted == one && granters.contains(&other))
-        })
-    };
-    let cosigners: Vec<Person> = signers
-        .cosigners
-        .iter()
-        .copied()
-        .filter(|cosigner| match signers.actor {
-            Actor::Person(person) => !linked(person, *cosigner),
-            Actor::Recovery | Actor::Owner(_) | Actor::Founder(_) => true,
-        })
-        .collect();
-    let holders = &signers.holders;
-    let apart = holders
-        .iter()
-        .enumerate()
-        .any(|(at, one)| holders[at + 1..].iter().any(|other| !linked(*one, *other)));
-    if signers.four
-        && !apart
-        && let Some((person, _)) = lately.iter().find(|(granted, granters)| {
-            holders.contains(granted)
-                && granters
-                    .iter()
-                    .any(|granter| granter != granted && holders.contains(granter))
-        })
-    {
-        return Err(Braked::Granted { person: *person });
-    }
     let mut alarms = Vec::new();
     for scope in Scope::ALL {
         let limit = limits.of(weighed.class, scope);
@@ -317,9 +265,8 @@ pub fn judged(
             alarms.push(alarm);
         }
     }
-    let past = alarms.iter().any(Alarm::past);
-    if past && !signers.full && cosigners.is_empty() {
-        return Err(Braked::Limit { alarms });
+    if !signers.full && alarms.iter().any(Alarm::past) {
+        return Err(Braked { alarms });
     }
     Ok(alarms)
 }

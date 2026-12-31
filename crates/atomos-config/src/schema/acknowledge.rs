@@ -42,12 +42,6 @@ pub struct Acknowledgement {
     /// while: from the day after, the finding holds again.
     #[serde(default)]
     pub expires: Option<Spanned<String>>,
-    /// The administrators who signed it, by name: none in a file, whose
-    /// acknowledgements are unsigned until the project's ledger holds them as
-    /// signed acts (evening item 3.4 (a)); a second only where Q-480 lists
-    /// the act as a weakening.
-    #[serde(skip)]
-    pub signers: Vec<String>,
     /// The signed statement that proposed it, where a supplier's did -- a
     /// person's one line confirms it (the owner, 2026-12-22 20:27).
     #[serde(skip)]
@@ -227,7 +221,6 @@ impl Described for Acknowledgement {
                 digest,
                 because,
                 expires,
-                signers: _,
                 proposed_by: _,
             }) => (
                 Some(warning),
@@ -334,7 +327,6 @@ mod tests {
             digest: Some(written("ab12")),
             because: written("the cache is the public mirror's, read-only"),
             expires: Some(written("2026-12-31")),
-            signers: Vec::new(),
             proposed_by: None,
         }
     }

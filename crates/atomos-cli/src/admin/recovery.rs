@@ -21,8 +21,15 @@
 //! recovery key by an act of its own at every making and replacement --
 //! judged before the files are written, logged once the key is said
 //! ([`crate::register::recovering`]) -- and logs the admission by the
-//! recovery key as a grant the key signs ([`crate::register::Change`]),
-//! judged by the register's rule before the files are written.
+//! recovery key as a succession the key signs
+//! ([`crate::register::Change::Succession`]): the person enters with `full`
+//! in place of every holder of `full` the register holds admitted, each of
+//! whose keys the same act suspends (D-20261229-2152-17, -18), judged by
+//! the register's rule before the files are written. Only that judgement
+//! keeps a second person from standing beside a living administrator: a
+//! project that keeps no register yet, and one with a plane, whose register
+//! is the plane's, admit nobody by the recovery key
+//! ([`crate::register::succeeds`], D-20261231-0245).
 //!
 //! The block is changed by the configuration editor, as the
 //! administrators' list is ([`super`]): what is written around it stays as
@@ -56,6 +63,13 @@ use crate::vault::{self, Asking};
 
 /// The question the recovery key is asked with, where no file holds it.
 const TYPED: &str = "the recovery key's 27 words, as they stand on the paper";
+
+/// Why a rotation in a project that keeps an admission register asks the
+/// old recovery key's words, said where they are not given.
+const LOST_PAPER: &str = "the admission register names a new recovery key only by the old one's \
+                          signature (decision 0418 item 5), so its paper is asked for: where it \
+                          is lost, no one key holding `full` replaces it -- that is a fenced act \
+                          of the administrators, which atomos does not have yet";
 
 /// The question a new recovery key is confirmed with: its words, typed back
 /// from the paper they were written on.
@@ -332,7 +346,11 @@ pub(crate) fn replaceable(
 
 /// [`rotated`], with the administrator's key open already and how each key
 /// the project derives is made anew read: what `atomos admin remove
-/// --rotate-recovery` does before it removes.
+/// --rotate-recovery` does before it removes. Where the project keeps an
+/// admission register, the act naming the new key there is the old key's
+/// alone (decision 0418 item 5): its words are typed in from its paper,
+/// or read from standard input where nobody is there -- never from an
+/// argument -- before anything is made.
 ///
 /// # Errors
 ///
@@ -352,6 +370,7 @@ pub(crate) fn rotated_with(
     let old = atomos_config::schema::recovery::read(&display, recovery)?;
     let listed = recipients(project, &before)?;
     same_recipients(project, &vault::opened_with(project, own)?, &listed)?;
+    let paper = old_paper(project, asking, (&recovery.scope.value, &old.key))?;
     let authority = Administrator::signed(&own.public()?.fingerprint());
     let ceremony = Ceremony::replace(&authority, WORDS).context("making the recovery key")?;
     let scope = before.name.value.clone();
@@ -372,7 +391,8 @@ pub(crate) fn rotated_with(
         // where it is made, is written through it too. The register's act
         // naming it judged before anything is written.
         let mut guard = vault::Guard::taken(project)?;
-        let logging = crate::register::recovering(&mut guard, own, &record.key, output)?;
+        let signer = paper.as_ref().map_or(own, |paper| paper.key.key());
+        let logging = crate::register::recovering(&mut guard, signer, &record.key, output)?;
         // The replacement linked to what the old key made: the uses that
         // stand, which nothing it signs after is taken for.
         let read_uses = atomos_config::schema::recovery::uses(&display, recovery)?;
@@ -613,9 +633,11 @@ fn typed_back(
 ///
 /// # Errors
 ///
-/// A project with no recovery key, a key that is not its recovery key, who
-/// `name` is as [`super::add`] says, a vault whose recipients differ from the
-/// list, or a file that cannot be written.
+/// A project with no recovery key, one whose register does not judge a
+/// succession ([`crate::register::succeeds`]), a key that is not its
+/// recovery key, who `name` is as [`super::add`] says, what the register
+/// refuses, a vault whose recipients differ from the list, or a file that
+/// cannot be written.
 pub(crate) fn admitted(
     project: &Path,
     name: &str,
@@ -633,6 +655,7 @@ pub(crate) fn admitted(
              administrator is there to"
         );
     };
+    crate::register::succeeds(project)?;
     let theirs = atomos_config::schema::recovery::read(&display, recovery)?;
     let original = crate::reading::hand_written(project)?;
     let (entry, mail, source) = admittee(
@@ -651,13 +674,13 @@ pub(crate) fn admitted(
     // The vault's lock taken first: the register's checkpoint seed, where it
     // is made, is written through it too.
     let mut guard = vault::Guard::taken(project)?;
-    // The register's grant, signed by the recovery key, judged and kept
-    // pending before anything is written: one its rule refuses admits
+    // The register's succession, signed by the recovery key, judged and
+    // kept pending before anything is written: one its rule refuses admits
     // nobody.
     let logging = crate::register::listing(
         &mut guard,
         recovery_key.key(),
-        &crate::register::Change::Grant(&entry.key, &appointment.rights, entry.expires),
+        &crate::register::Change::Succession(&entry.key, &appointment.rights, entry.expires),
         output,
     )?;
     let admission = entry.admitted_by(recovery_key.key(), &appointment)?;
@@ -687,9 +710,9 @@ pub(crate) fn admitted(
     )?;
     let mut opened = guard.opened_with(recovery_key.key())?;
     same_recipients(project, &opened, &recipients(project, &before)?)?;
-    if appointment.rights.is_full() {
-        opened.admit(&entry.key)?;
-    }
+    // The register took the succession only granting `full`: the one it
+    // enters opens the vault, as every owner does.
+    opened.admit(&entry.key)?;
     opened.anchored(&vault::anchor_for(project, &changed)?)?;
     crate::register::pended(logging.as_ref())?;
     together(project, (&original, changed), (&guard, &opened), ADMITTING)?;
@@ -708,11 +731,7 @@ pub(crate) fn admitted(
     ]);
     summary.row([
         "Vault".to_owned(),
-        if appointment.rights.is_full() {
-            format!("{}, encrypted to their key as well", guard.path().display())
-        } else {
-            format!("{}, not theirs: the owners' alone", guard.path().display())
-        },
+        format!("{}, encrypted to their key as well", guard.path().display()),
     ]);
     recorded_use(&mut summary, &used.on, &display, name);
     output.summary(&summary);
@@ -762,6 +781,29 @@ pub(crate) fn typed(
         Asking::secret(TYPED)?
     };
     RecoveryKey::read(written.expose_secret(), scope, listed).context("reading the recovery key")
+}
+
+/// The words of the recovery key `old`, made under the scope `scope`, where
+/// the project whose file is `project` keeps an admission register: the
+/// act naming its replacement there is the old key's alone (decision 0418
+/// item 5). Typed in, or read from standard input where nobody is there --
+/// never from an argument. None where the project keeps no register.
+///
+/// # Errors
+///
+/// A register that does not read, or words not given or not the old key's:
+/// [`LOST_PAPER`] says what a lost paper takes.
+fn old_paper(
+    project: &Path,
+    asking: &Asking,
+    (scope, old): (&str, &PublicKey),
+) -> Result<Option<Typed>, Error> {
+    if !crate::register::keeps(project)? {
+        return Ok(None);
+    }
+    typed(None, asking, (scope, old))
+        .context(LOST_PAPER)
+        .map(Some)
 }
 
 /// Refused where `file`, named to write the recovery key to, is there:

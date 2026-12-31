@@ -979,8 +979,9 @@ fn a_plan_is_written_as_its_form_says() {
 /// Verifies: REQ-MIGRATIONS-64. Technique: partition. Oracle: specification.
 #[test]
 fn an_accepted_outage_is_signed_with_the_plan_its_budget_the_whole_group() {
-    // Q-607: the administrators accept an outage of g0; Q-480: an outage
-    // is theirs to sign. The plan states it, and its digest changes.
+    // Q-607: the administrators accept an outage of g0; decision 0418: an
+    // outage is an administrator's to sign. The plan states it, and its
+    // digest changes.
     let (observed, modules) = pair(rules(Skipping::Free, Mixed::n_minus(1)), vec![]);
     let to_v2 = target(vec![release("v1", 1), release("v2", 2)]);
     let kept = planned(&observed, &to_v2, &modules).expect("a plan");

@@ -27,12 +27,15 @@
 //!   [`PENDING`] until the file says it. The next command that writes the
 //!   register finishes an act a run cut short left there: logged where the
 //!   file says it, discarded and said where it does not ([`finished`]);
-//! - **`atomos admin add`**, by an owner or by the recovery key, logs the
-//!   grant of the person's key with its rights where the project keeps a
-//!   register ([`Change::Grant`]): a further administrator is in force once
-//!   one who may has signed (D-20261228-0305-4), and without a plane several
-//!   are as possible as with one (D-20261227-1526-31). Who may sign the
-//!   grant is the register's rule's ([`atomos_register::standing`]). Each
+//! - **`atomos admin add`** by an owner logs the grant of the person's key
+//!   with its rights where the project keeps a register ([`Change::Grant`]):
+//!   a further administrator is in force once one who may has signed
+//!   (D-20261228-0305-4), and without a plane several are as possible as
+//!   with one (D-20261227-1526-31). **`atomos admin add --recovery`** logs a
+//!   succession ([`Change::Succession`]): the recovery key enters the person
+//!   with `full` in place of every holder of `full`, whose keys the same act
+//!   suspends (D-20261229-2152-17, -18). Who may sign either is the
+//!   register's rule's ([`atomos_register::standing`]). Each
 //!   entry of the project's file is one person with one key, so that an
 //!   administrator's own new key is a renewal, of the same person. Owners
 //!   the file admitted before the register was founded are nobody to it:
@@ -358,6 +361,55 @@ fn to_write(project: &Path, read: &Project) -> Result<Option<kept::Read>, Error>
         unseeded(project)?;
     }
     self::read(project, read)
+}
+
+/// Whether the project whose file is `project` keeps an admission register
+/// with an act logged: what a replacement of its recovery key asks the old
+/// key's words for.
+///
+/// # Errors
+///
+/// A project's file that does not read, and as [`read`].
+pub(crate) fn keeps(project: &Path) -> Result<bool, Error> {
+    let read = Project::read(project)?;
+    Ok(self::read(project, &read)?.is_some())
+}
+
+/// That the project whose file is `project` keeps the register that judges
+/// the recovery key's succession, before anything is asked for one: `atomos
+/// admin add --recovery` enters a person only by that act, which suspends
+/// every key holding `full` in the same judgement, so that no second person
+/// stands beside a living administrator (D-20261231-0245). A project with a
+/// plane keeps its register on the plane, which atomos does not write yet,
+/// and one without a plane keeps none until its first `atomos device
+/// admit`: both are refused, and the recovery key still opens the vault.
+///
+/// # Errors
+///
+/// A project with a plane, one that keeps no register yet, and as
+/// [`writable`].
+pub(crate) fn succeeds(project: &Path) -> Result<(), Error> {
+    let read = Project::read(project)?;
+    if let Some(plane) = &read.read.plane {
+        anyhow::bail!(
+            "{} runs its plane on {}: the recovery key enters an administrator only by a \
+             succession, which suspends every key holding `full` in the same act, and the \
+             register of a project with a plane is the plane's, which atomos does not write yet \
+             (decision 0379 item 4, D-20261231-0245). Nobody was admitted, and the recovery key \
+             still opens the vault",
+            read.name,
+            plane.value
+        );
+    }
+    anyhow::ensure!(
+        to_write(project, &read)?.is_some(),
+        "{} keeps no admission register yet -- its first `atomos device admit` begins it, founded \
+         by an owner's key: the recovery key enters an administrator only by a succession, which \
+         suspends every key holding `full` in the same act, and only a register judges it \
+         (D-20261231-0245). Nobody was admitted, and the recovery key still opens the vault",
+        read.name
+    );
+    Ok(())
 }
 
 /// That the register of the project whose file is `project` takes an act
@@ -705,8 +757,8 @@ fn read(project: &Path, read: &Project) -> Result<Option<kept::Read>, Error> {
 /// each signed by `key` alone: its grant of `key`, `full`, until the day
 /// the project's file `read` -- whose file is `project` -- says the key
 /// expires -- an owner, whose key the file has to admit with `full` -- and,
-/// where the file names a recovery key, the act naming it, which the lone
-/// administrator gives four eyes for.
+/// where the file names a recovery key, the act naming it, which the one
+/// administrator, holding `full`, signs.
 ///
 /// # Errors
 ///
@@ -794,10 +846,12 @@ fn judged(
     let mut register = known.map_or_else(|| Register::new(&read.name), |known| known.register);
     let founding = founding(project, read, &register, key)?;
     for act in &founding {
-        register.apply(act).context("the register's founding")?;
+        register
+            .apply(act, now()?)
+            .context("the register's founding")?;
     }
     register
-        .apply(signed)
+        .apply(signed, now()?)
         .with_context(|| format!("{} {machine}", signed.act.kind))?;
     Ok((register, founding))
 }
@@ -1166,6 +1220,15 @@ fn written(
 fn said_alarms(alarms: &[Alarm], output: &Output) {
     for alarm in alarms {
         let what = match alarm.over {
+            Over::FirstRecovery => {
+                output.alert(&format!(
+                    "the project's first recovery key is named by one holder of `full` alone: \
+                     logged with an alarm, and the {} other key(s) holding `full` are told \
+                     (D-20261231-0245)",
+                    alarm.with
+                ));
+                continue;
+            }
             Over::Class(class, scope, window) => format!(
                 "the {} acts of {} over the last {}",
                 class.word(),
@@ -1347,8 +1410,13 @@ pub(crate) fn renewed(
 /// its own (decision 0379 item 1).
 pub(crate) enum Change<'a> {
     /// A person admitted to the list with their key, its rights and the day
-    /// it expires: `atomos admin add`, by an owner or by the recovery key.
+    /// it expires: `atomos admin add`, by an owner.
     Grant(&'a PublicKey, &'a Grants, Day),
+    /// A person admitted by the recovery key with their key, its rights and
+    /// the day it expires, in place of every holder of `full`, whose keys
+    /// the act suspends (D-20261229-2152-17, -18): `atomos admin add
+    /// --recovery`.
+    Succession(&'a PublicKey, &'a Grants, Day),
     /// A key's rights appointed anew: `atomos admin set`.
     Scope(&'a PublicKey, &'a Grants),
     /// A key taken out of the list: `atomos admin remove`.
@@ -1427,6 +1495,9 @@ fn pending(
             public.fingerprint()
         )
     })?;
+    if let Body::Succession { suspends, .. } = &signed.act.body {
+        suspending(kept.register(), suspends, output);
+    }
     Ok(Some(Pending {
         root: directory(project),
         seed,
@@ -1435,14 +1506,41 @@ fn pending(
     }))
 }
 
+/// Says which keys a succession suspends, by fingerprint ([`suspended`]).
+fn suspending(register: &Register, suspends: &std::collections::BTreeSet<Id>, output: &Output) {
+    let mut keys = Vec::new();
+    for (id, administrator) in register.administrators() {
+        if suspends.contains(id) {
+            keys.push(administrator.key.fingerprint());
+        }
+    }
+    output.alert(&suspended(&keys));
+}
+
+/// What a succession says of the keys it suspends, by their fingerprints
+/// `keys`: each holds `full`, and signs nothing from the act's logging on,
+/// until one holder of `full` releases it (D-20261229-2152-18) -- or that
+/// it suspends none, where no key holding `full` stands admitted.
+fn suspended(keys: &[String]) -> String {
+    if keys.is_empty() {
+        return "the succession suspends no key: none holding `full` stands admitted".to_owned();
+    }
+    format!(
+        "the succession suspends every key holding `full`, which signs nothing from its logging \
+         on until a holder of `full` releases it: {}",
+        keys.join(", ")
+    )
+}
+
 /// The act of the register of the project whose vault `guard` holds that
 /// `change`, signed by `key`, is -- judged before the project's file is
 /// written, so that a change the register refuses changes nothing
 /// ([`pending`]): a grant judged by the register's rule as any act is, a
-/// further administrator admitted by one who may (D-20261228-0305-4). None
-/// where the project keeps no register, or the change is a scope or a
-/// removal of a key the register does not list, or a scope that leaves its
-/// rights as they are.
+/// further administrator admitted by one who may (D-20261228-0305-4); a
+/// succession naming every key the register holds admitted with `full`,
+/// each suspended by it. None where the project keeps no register, or the
+/// change is a scope or a removal of a key the register does not list, or
+/// a scope that leaves its rights as they are.
 ///
 /// # Errors
 ///
@@ -1455,13 +1553,16 @@ pub(crate) fn listing(
     output: &Output,
 ) -> Result<Option<Pending>, Error> {
     let public = match *change {
-        Change::Grant(public, ..) | Change::Scope(public, _) | Change::Removal(public) => public,
+        Change::Grant(public, ..)
+        | Change::Succession(public, ..)
+        | Change::Scope(public, _)
+        | Change::Removal(public) => public,
     };
     // A person admitted is one the register has not met: each entry of the
     // project's file is one person with one key, whom the register knows by
     // an id of its own.
     let person = match change {
-        Change::Grant(..) => Some(Person(
+        Change::Grant(..) | Change::Succession(..) => Some(Person(
             atomos_cryptography::random::public_array().context("making a person's id")?,
         )),
         Change::Scope(..) | Change::Removal(_) => None,
@@ -1475,6 +1576,18 @@ pub(crate) fn listing(
                     key: public.clone(),
                     expires,
                     rights: rights.clone(),
+                },
+            )
+        }),
+        Change::Succession(public, rights, expires) => person.map(|person| {
+            (
+                Kind::Succession,
+                Body::Succession {
+                    person,
+                    key: public.clone(),
+                    expires,
+                    rights: rights.clone(),
+                    suspends: register.full_holders(),
                 },
             )
         }),
@@ -1526,10 +1639,10 @@ pub(crate) fn listed(
 }
 
 /// Whether the project's file, `read`, whose path is `project`, says the
-/// act `act` of its register, `register`: a grant or a scope, where it
-/// admits the key with those rights; a removal, where it no longer lists
-/// the key; the recovery key named, where it names that key. Nothing else
-/// is kept pending.
+/// act `act` of its register, `register`: a grant, a succession or a scope,
+/// where it admits the key with those rights; a removal, where it no longer
+/// lists the key; the recovery key named, where it names that key. Nothing
+/// else is kept pending.
 fn says(project: &Path, read: &Project, register: &Register, act: &Act) -> bool {
     let display = project.display().to_string();
     let entries = &read.read.administrators;
@@ -1538,16 +1651,16 @@ fn says(project: &Path, read: &Project, register: &Register, act: &Act) -> bool 
             .is_ok_and(|record| register.key_id(&record.key) == act.about)
     };
     match (&act.kind, &act.body) {
-        (Kind::Grant, Body::Grant { rights, .. }) | (Kind::Scope, Body::Scope(rights)) => {
-            entries.iter().any(|entry| {
-                entry.admitted.is_some()
-                    && names(entry)
-                    && read
-                        .read
-                        .appointment(&display, entry)
-                        .is_ok_and(|appointment| appointment.rights == *rights)
-            })
-        }
+        (Kind::Grant, Body::Grant { rights, .. })
+        | (Kind::Succession, Body::Succession { rights, .. })
+        | (Kind::Scope, Body::Scope(rights)) => entries.iter().any(|entry| {
+            entry.admitted.is_some()
+                && names(entry)
+                && read
+                    .read
+                    .appointment(&display, entry)
+                    .is_ok_and(|appointment| appointment.rights == *rights)
+        }),
         (Kind::Removal, Body::Bare) => !entries.iter().any(names),
         (Kind::Recovery, Body::Recovery(key)) => read.recovery.as_ref() == Some(key),
         _ => false,
@@ -1611,9 +1724,27 @@ mod tests {
     use atomos_vault::project;
 
     use super::{
-        BEGUN, Lost, Missing, Project, SEED, VERIFIER, directory, opened, reopened, seed_of, signer,
+        BEGUN, Lost, Missing, Project, SEED, VERIFIER, directory, opened, reopened, seed_of,
+        signer, suspended,
     };
     use crate::vault;
+
+    /// Verifies: REQ-IDENTITY-333. Technique: boundary. Oracle:
+    /// specification.
+    ///
+    /// A succession where no key holding `full` stands admitted suspends
+    /// none, and says so; where it suspends keys, it names each.
+    #[test]
+    fn a_succession_says_each_key_it_suspends_or_that_it_suspends_none() {
+        assert_eq!(
+            suspended(&[]),
+            "the succession suspends no key: none holding `full` stands admitted"
+        );
+        assert!(
+            suspended(&["SHA256:a".to_owned(), "SHA256:b".to_owned()])
+                .ends_with("releases it: SHA256:a, SHA256:b")
+        );
+    }
 
     /// A vault whose entry is no seed of the key's length makes no key, and
     /// says so: the vault laid down through its one writer, the guard, as no

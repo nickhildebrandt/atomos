@@ -5,55 +5,80 @@
 //! administrator list, as the register's entries make them, and the
 //! validator the writer and every acceptor run before an entry is logged.
 //!
-//! The validator reads the register and the act alone -- no clock, no
-//! other state -- so that every acceptor that holds the same entries
-//! judges an act alike. What counts over time, the velocity brake, is the
-//! writer's alone ([`crate::brake`]).
+//! The validator reads the register, the act and the time the act is
+//! logged at -- the entry's own, never a clock of the acceptor's -- and no
+//! other state, so that every acceptor that holds the same entries judges
+//! an act alike; the time counts only for a succession's probation. What
+//! counts over time beyond it, the velocity brake, is the writer's alone
+//! ([`crate::brake`]).
 //!
-//! **Who signs** (0379 item 3, Q-480, D-20261224-1353, D-20261224-1452-2):
+//! **One signer, its actor** (decision 0418, D-20261227-1912): every act is
+//! signed by one key alone, and no act asks a second administrator's
+//! signature -- an act carries none ([`crate::act::Signed`]). The key holds
+//! the right the act asks where its subject is placed, or `full`; the
+//! project's recovery key signs what a holder of `full` signs, but for what
+//! gives an administrator rights -- a grant, a scope, a renewal beyond its
+//! key's own -- which it does only by a succession, in place of every
+//! holder of `full` (D-20261229-2152-17, -18). A key that holds `full` it
+//! enters, replaces or stops by a succession alone, never by a removal, a
+//! suspension or a renewal (D-20261231-0245): a sole administrator who lost
+//! their key comes back by a succession too, the same person with a new
+//! key. Any other key on the administrator list it removes, suspends or
+//! renews only where no key holding `full` stands admitted; a release is
+//! its own whatever stands, the way back in (decision 0418 item 5):
 //!
 //! | Act | On | Signed by |
 //! | --- | --- | --- |
-//! | admit, supersede | a device, a guest, a foreign device | one holder of `enrol` where it is placed, or `full` |
-//! | admit, supersede | a plane instance, an authority, a service | `full` |
-//! | lock | an endpoint | one holder of `lock` where it is placed, `full`, or its owner |
-//! | lock | an infrastructure machine, an authority, a service | `full` |
-//! | unlock | an endpoint | four eyes holding `lock` where it is placed |
-//! | unlock | an infrastructure machine, an authority, a service | four eyes holding `full` |
-//! | revoke | an endpoint, an authority, a service | `full` |
-//! | revoke | an infrastructure machine, a plane instance | four eyes holding `full` |
-//! | lift | anything revoked | four eyes holding `full` |
-//! | wipe | a locked endpoint device or guest | `full`, or its owner |
-//! | wipe | a locked infrastructure device or guest | four eyes holding `full` |
-//! | suspend | an administrator's key, a plane instance | one `full` administrator |
-//! | release | a suspended key or instance | four eyes holding `full` |
+//! | admit, supersede | a device, a guest, a foreign device | one holder of `enrol` where it is placed, `full`, or the recovery key |
+//! | admit, supersede | a plane instance, an authority, a service | one holder of `full`, or the recovery key |
+//! | lock | an endpoint | one holder of `lock` where it is placed, `full`, the recovery key, or its owner |
+//! | lock | an infrastructure machine, an authority, a service | one holder of `full`, or the recovery key |
+//! | unlock | anything locked | one holder of `full`, or the recovery key -- never the owner, who only locks it (Q-486 as amended) |
+//! | revoke | anything admitted | one holder of `full`, or the recovery key |
+//! | lift | anything revoked | one holder of `full`, or the recovery key |
+//! | wipe | a locked endpoint device or guest | one holder of `full`, the recovery key, or its owner |
+//! | wipe | a locked infrastructure device or guest | one holder of `full`, or the recovery key |
+//! | suspend | an administrator's key, a plane instance | one holder of `full` (D-20261224-1452-2); the recovery key a plane instance, or a key holding no `full` where no key holding `full` stands admitted |
+//! | release | a suspended key or instance | one holder of `full`, or the recovery key: the way back in where a stolen key suspended every holder of `full` (0418 item 5) |
 //! | grant | the first administrator | their own key, granted `full` |
-//! | grant | a second person's key | the recovery key: four eyes begin there (Q-480) |
-//! | grant, scope, removal | any other | four eyes holding `full`; a key's own removal, that key alone |
-//! | renewal | an admitted key, to the same person with the same rights | that key alone (Q-389), unless it has expired past its grace ([`crate::kept`]); or four eyes holding `full` |
-//! | renewal | anything beyond: another person, other rights, a key suspended or removed | four eyes holding `full` |
-//! | recovery | the project's recovery key named, at the founding and in place of the one before | four eyes holding `full` -- the lone administrator, or the recovery key before -- counted as an administrator added (0097) |
-//! | a kind this reader does not know | anything but an administrator's key or a plane instance | `full` |
+//! | grant, scope | any other | one holder of `full` |
+//! | removal | a key | that key alone, or one holder of `full`; the recovery key a key holding no `full` where no key holding `full` stands admitted |
+//! | renewal | an admitted key, to the same person with the same rights | that key alone (Q-389), unless it has expired past its grace ([`crate::kept`]); one holder of `full`; the recovery key a key holding no `full` where no key holding `full` stands admitted |
+//! | renewal | a suspended key, to the same person with the same rights | one holder of `full`; the recovery key a key holding no `full` where no key holding `full` stands admitted |
+//! | renewal | anything beyond: another person, other rights, a key removed | one holder of `full` |
+//! | recovery | the project's recovery key named where the register names none | one holder of `full` |
+//! | recovery | a recovery key named in place of the one the register names | that recovery key alone: no one key holding `full` names one of its own (decision 0418 item 5); a lost one is replaced by a fenced act of the administrators, not built yet; nobody while a succession is on probation |
+//! | succession | an administrator entered, granted `full`, in place of every holder of `full` | the recovery key alone, naming every admitted key holding `full`, each suspended by it; in force at once until 10-absencefence's announced window lands, which 1.0 does not ship without, and on probation for [`PROBATION`] from its logged time |
+//! | a kind this reader does not know | anything but an administrator's key or a plane instance | one holder of `full`, or the recovery key |
 //!
-//! **Four eyes are two different people** (D-20261224-1353): two keys of
-//! one person are one pair of eyes. A supersession gives an admitted
-//! subject a new identity and keeps its name, its site, its role, its owner
-//! and its class, so that the right it is signed with is held where the
-//! replaced subject stands and gives no owner's key a machine; a lift gives a revoked subject its name back only where no other
-//! subject holds it since. The recovery key gives four eyes alone
-//! (decision 0097), and every act's consent. **A lone administrator** --
-//! one person among the administrators -- gives four eyes alone (Q-480).
-//! **A suspended key signs nothing**: an act it signed is refused while it
-//! is suspended, and its holder still counts among the administrators, so
-//! that suspending another never makes one a lone administrator. Every
-//! signature an act carries holds, and is a signer's the register knows:
-//! one that does not is refused, never passed over, as the log holds only
-//! what each acceptor can judge alike.
+//! No verdict depends on how many administrators the project has: one
+//! person among them acts as any of several does. A supersession gives an
+//! admitted subject a new identity and keeps its name, its site, its role,
+//! its owner and its class, so that the right it is signed with is held
+//! where the replaced subject stands and gives no owner's key a machine; a
+//! lift gives a revoked subject its name back only where no other subject
+//! holds it since. **A succession** is what the register can judge of an
+//! administrator gone: it sees no person, only acts, so the recovery key's
+//! act names and suspends every key that holds `full` and is admitted, and
+//! an act that would leave one of them beside the person it enters is
+//! refused -- only a holder of `full` grants, so only `full` counts as able
+//! to sign (the coordinator's ruling on C1 and C2, 2026-12-29). **A
+//! suspended key signs nothing**: an act it signed is refused while it is
+//! suspended. **A succession is on probation** for [`PROBATION`] from the
+//! time it is logged (D-20261231-0245): until then nobody but a key it
+//! carried forward -- one that held `full` before it -- removes such a key,
+//! changes its rights or renews it away, and nobody names a recovery key
+//! anew, so that the paper stays the way back: whoever holds it releases
+//! the suspended administrator, and a thief of it cannot make the takeover
+//! final ([`Register::probation_of`]). The one signature an act carries
+//! holds, and is a signer's the register knows: one that does not is
+//! refused, never passed over, as the log holds only what each acceptor can
+//! judge alike.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
-use atomos_vault::administrator::rights::{Grants, Place, Right, Scope};
+use atomos_vault::administrator::rights::{Grants, Place, Right};
 use atomos_vault::administrator::{Day, PublicKey, Schemed};
 
 use crate::act::{Act, ActId, Admission, Body, Kind, Person, Role, Signed, namespace};
@@ -147,7 +172,7 @@ pub enum Signatory<'a> {
     Recovery,
 }
 
-/// Who made an act: the key of its first signature.
+/// Who made an act: the key of its one signature.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Actor {
     /// An administrator, by person.
@@ -160,42 +185,40 @@ pub enum Actor {
     Founder(PublicKey),
 }
 
-/// Who signed an act that holds, as the brake asks it.
+/// Who signed an act that holds, as the brake and the writer ask it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Signers {
-    /// Who made it.
+    /// Who made it: the key of its one signature.
     pub actor: Actor,
     /// Whether the actor holds `full`: the recovery key and the first
     /// administrator do.
     pub full: bool,
-    /// The other persons among its signers competent for it: a second
-    /// administrator's co-signature.
-    pub cosigners: Vec<Person>,
-    /// Every person among its signers competent for it, the actor among
-    /// them where the actor is: the eyes four eyes rest on.
-    pub holders: Vec<Person>,
-    /// Whether its four eyes rest on two people: what two people one of
-    /// whom granted the other a key lately do not give ([`crate::brake`]).
-    /// Not where the recovery key or the lone administrator gave them.
-    pub four: bool,
-    /// Whether the key it removes or renews signed it alone, as its own:
-    /// what an expired key does not do for its renewal ([`crate::kept`]).
+    /// Whether the key it removes or renews signed it, as its own: what an
+    /// expired key does not do for its renewal ([`crate::kept`]).
     pub own: bool,
 }
 
-/// What an act needs of its signers.
+/// What an act needs of its one signer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Need {
     /// One holder of the right where the subject is placed, or `full`, or
     /// the recovery key -- or the subject's owner, where that is allowed.
     One { right: Right, owner: bool },
-    /// Four eyes holding the right: two different people, the lone
-    /// administrator, or the recovery key.
-    Four { right: Right },
-    /// The recovery key: from one person to two (Q-480).
-    Recovery,
-    /// The key it removes or renews, alone; or four eyes holding `full`.
+    /// One holder of `full`, never the recovery key: what gives an
+    /// administrator rights, which the recovery key gives only by a
+    /// succession (D-20261229-2152-18). The first administrator's own key
+    /// meets it for their founding grant.
+    Granting,
+    /// The key it removes or renews; one holder of `full`, or the recovery
+    /// key.
     Own,
+    /// The recovery key alone: a succession.
+    Succession,
+    /// The recovery key the act replaces, alone: a recovery key named in
+    /// place of one the register names, so that no one key holding `full`
+    /// names a recovery key of its own and then suspends the others, whom
+    /// the recovery key before releases (decision 0418 item 5).
+    Replacing,
 }
 
 impl Need {
@@ -204,18 +227,30 @@ impl Need {
         let at = place.map_or_else(String::new, |name| format!(" on {name}"));
         match self {
             Self::One { right, owner } => format!(
-                "one holder of `{right}`{at}, `full` or the recovery key{}",
+                "one holder of `{right}`{}or the recovery key{}",
+                if right == Right::Full {
+                    " ".to_owned()
+                } else {
+                    format!("{at}, `full` ")
+                },
                 if owner { ", or its owner" } else { "" }
             ),
-            Self::Four { right } => format!(
-                "four eyes: two different people holding `{right}`{at}, the lone \
-                 administrator, or the recovery key"
-            ),
-            Self::Recovery => {
-                "the recovery key, as going from one administrator to two needs it (Q-480)"
-                    .to_owned()
+            Self::Granting => "one holder of `full` under their own signature; the recovery key \
+                               enters an administrator only by a succession, in place of every \
+                               holder of `full` (D-20261229-2152-18)"
+                .to_owned(),
+            Self::Own => {
+                "the key it removes or renews, one holder of `full`, or the recovery key".to_owned()
             }
-            Self::Own => "the key it removes or renews, or four eyes holding `full`".to_owned(),
+            Self::Replacing => "the recovery key it replaces, alone, so that no one key holding \
+                                `full` names a recovery key of its own (decision 0418 item 5); \
+                                a lost recovery key is replaced by a fenced act of the \
+                                administrators, which atomos does not have yet"
+                .to_owned(),
+            Self::Succession => "the recovery key alone, in place of every holder of `full` \
+                                 (D-20261229-2152-18): a holder of `full` enters an \
+                                 administrator by a grant under their own signature"
+                .to_owned(),
         }
     }
 }
@@ -246,12 +281,6 @@ pub enum Refusal {
         fingerprint: String,
         /// The act's namespace.
         namespace: String,
-    },
-    /// A key that signed twice.
-    #[error("{fingerprint} signed the act twice")]
-    Twice {
-        /// Its fingerprint.
-        fingerprint: String,
     },
     /// A signer the register knows nothing of.
     #[error(
@@ -330,12 +359,85 @@ pub enum Refusal {
     /// The first administrator granted less than `full`.
     #[error("the first administrator is granted `full`, the owner's, and nothing less")]
     Founder,
+    /// The recovery key's removal, suspension or renewal of a key that
+    /// holds `full`: a holder of `full` is entered, replaced or stopped by
+    /// the recovery key only by a succession (D-20261231-0245).
+    #[error(
+        "{about} holds `full`, and the recovery key enters, replaces or stops a holder of `full` \
+         by a succession alone, which suspends it in the same act (D-20261231-0245): an \
+         administrator who lost their key comes back by a succession too, entering the same \
+         person with a new key"
+    )]
+    Paper {
+        /// The key it would remove, suspend or renew.
+        about: Id,
+    },
+    /// An act on a key a succession carried forward, by a key it did not
+    /// carry forward, within the succession's probation.
+    #[error(
+        "{about} held `full` before a succession that is on probation until {from}: until then \
+         nobody but a key it carried forward removes it, changes its rights or renews it away \
+         (D-20261231-0245), so that whoever holds the recovery key can still release it"
+    )]
+    Probation {
+        /// The key carried forward.
+        about: Id,
+        /// The first day it may be.
+        from: Day,
+    },
+    /// A recovery key named anew within a succession's probation.
+    #[error(
+        "a succession is on probation until {from}, and no recovery key is named anew before it \
+         (D-20261231-0245): the recovery key stays the way back to the keys it suspended"
+    )]
+    Unrenamed {
+        /// The first day one may be.
+        from: Day,
+    },
+    /// An act of the recovery key on the administrator list while a key
+    /// holding `full` other than the one it acts on stands admitted.
+    #[error(
+        "{holder} holds `full` and stands admitted: the recovery key acts on the administrator \
+         list only where no other holder of `full` can sign (D-20261229-2152-18, decision 0418 \
+         item 5), and a holder of `full` does it under their own signature"
+    )]
+    Living {
+        /// The key that stands.
+        holder: Id,
+    },
+    /// An administrator entered by a succession granted less than `full`.
+    #[error(
+        "an administrator the recovery key enters stands in for every holder of `full`, and is \
+         granted `full` and nothing less"
+    )]
+    Successor,
+    /// A succession that leaves a key holding `full` admitted beside the
+    /// administrator it enters.
+    #[error(
+        "{holder} holds `full` and stays admitted beside the administrator the act enters: the \
+         recovery key enters one only in place of every holder of `full`, suspending each \
+         (D-20261229-2152-18), and a holder of `full` enters one by a grant under their own \
+         signature"
+    )]
+    Beside {
+        /// The key left admitted.
+        holder: Id,
+    },
+    /// A succession that names a key to suspend that is no admitted key
+    /// holding `full`.
+    #[error(
+        "{about} is no admitted key holding `full`, and a succession suspends those keys alone"
+    )]
+    Unheld {
+        /// The key named.
+        about: Id,
+    },
     /// A key granted or named as the recovery key that the register names
-    /// already, as an administrator's or as the recovery key: one key is
-    /// never two pairs of eyes.
+    /// already, as an administrator's or as the recovery key: one key is one
+    /// signer, whose signature says whose act it is.
     #[error(
         "{about} is a key the register names already, as an administrator's or as the recovery \
-         key, and one key is never two pairs of eyes"
+         key, and one key is one signer"
     )]
     Held {
         /// The key's id.
@@ -367,18 +469,40 @@ impl fmt::Display for Said {
     }
 }
 
-/// The signatures of an act, sorted by whose they are.
-struct Eyes<'a> {
-    /// The administrators who signed, by their entry on the list.
-    administrators: Vec<&'a Administrator>,
+/// Whose an act's one signature is.
+struct Signer<'a> {
+    /// The administrator who signed, by their entry on the list, where the
+    /// list holds the key.
+    administrator: Option<&'a Administrator>,
     /// Whether the recovery key signed.
     recovery: bool,
-    /// Whether the subject's owner signed.
+    /// Whether the subject's owner signed: an owner who is also an
+    /// administrator is both.
     owner: bool,
     /// Whether the key a founding grant grants signed it.
     founder: bool,
     /// Who made it.
-    actor: Option<Actor>,
+    actor: Actor,
+}
+
+impl Signer<'_> {
+    /// Whether it holds `right` on `place`: as an administrator, or as the
+    /// recovery key, which holds what `full` holds.
+    fn holds(&self, right: Right, place: Option<Place<'_>>) -> bool {
+        self.recovery
+            || self
+                .administrator
+                .is_some_and(|administrator| holds(&administrator.rights, right, place))
+    }
+
+    /// Whether it is an administrator holding `full`, or the first
+    /// administrator's own key at the founding: never the recovery key.
+    fn grants(&self) -> bool {
+        self.founder
+            || self
+                .administrator
+                .is_some_and(|administrator| administrator.rights.is_full())
+    }
 }
 
 /// The register as its entries make it: every subject's standing, the
@@ -390,6 +514,29 @@ pub struct Register {
     subjects: BTreeMap<Id, Held>,
     administrators: BTreeMap<Id, Administrator>,
     acts: BTreeSet<ActId>,
+    probations: Vec<Probation>,
+}
+
+/// How long the administrator a succession entered is on probation, from
+/// the succession's logged time, in milliseconds: 30 days
+/// (D-20261231-0245).
+pub const PROBATION: u64 = 30 * 24 * 60 * 60 * 1000;
+
+/// A succession's probation: until when, and the keys it carried forward
+/// -- every key that held `full` before it and was not removed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Probation {
+    /// Its end, in milliseconds since the epoch.
+    until: u64,
+    /// The keys it carried forward.
+    carried: BTreeSet<Id>,
+}
+
+impl Probation {
+    /// The first day after it.
+    fn from(&self) -> Day {
+        Day::at(i64::try_from(self.until.div_ceil(1000)).unwrap_or(i64::MAX))
+    }
 }
 
 impl Register {
@@ -404,6 +551,7 @@ impl Register {
             subjects: BTreeMap::new(),
             administrators: BTreeMap::new(),
             acts: BTreeSet::new(),
+            probations: Vec::new(),
         }
     }
 
@@ -467,8 +615,116 @@ impl Register {
         self.acts.contains(id)
     }
 
+    /// Refused where `act` is a removal, a suspension or a renewal the
+    /// recovery key may not sign: of a key that holds `full`, which the
+    /// recovery key enters, replaces or stops by a succession alone
+    /// (D-20261231-0245); of any other key while a key holding `full`
+    /// stands admitted, who signs it under their own signature
+    /// (D-20261229-2152-18). Its naming of its successor, a succession and
+    /// a release -- 0418 item 5's way back -- are never refused here.
+    fn paper(&self, act: &Act) -> Result<(), Refusal> {
+        if act.subject != Subject::Administrator
+            || !matches!(act.kind, Kind::Removal | Kind::Suspend | Kind::Renewal)
+        {
+            return Ok(());
+        }
+        let acted = match &act.body {
+            Body::Renewal { replaces, .. } => replaces,
+            _ => &act.about,
+        };
+        if self
+            .administrators
+            .get(acted)
+            .is_some_and(|held| held.rights.is_full())
+        {
+            return Err(Refusal::Paper { about: *acted });
+        }
+        match self.full_holders().into_iter().next() {
+            Some(holder) => Err(Refusal::Living { holder }),
+            None => Ok(()),
+        }
+    }
+
+    /// Refused where `act`, signed by `by` at `at`, is within a
+    /// succession's probation one it forbids (D-20261231-0245): a recovery
+    /// key named anew, or the removal, a change of the rights or a renewal
+    /// of a key it carried forward by a key it did not carry forward -- the
+    /// administrator it entered, one they grant, or the recovery key. A
+    /// release is never refused here.
+    fn probation(&self, act: &Act, by: &Signer<'_>, at: u64) -> Result<(), Refusal> {
+        let signer = by
+            .administrator
+            .map(|administrator| self.key_id(&administrator.key));
+        let acted = match (&act.kind, &act.body) {
+            (Kind::Renewal, Body::Renewal { replaces, .. }) => Some(replaces),
+            (Kind::Removal | Kind::Scope, _) => Some(&act.about),
+            _ => None,
+        };
+        for probation in self
+            .probations
+            .iter()
+            .filter(|probation| at < probation.until)
+        {
+            if act.kind == Kind::Recovery {
+                return Err(Refusal::Unrenamed {
+                    from: probation.from(),
+                });
+            }
+            if let Some(about) = acted.filter(|about| probation.carried.contains(about))
+                && !signer.is_some_and(|signer| probation.carried.contains(&signer))
+            {
+                return Err(Refusal::Probation {
+                    about: *about,
+                    from: probation.from(),
+                });
+            }
+        }
+        Ok(())
+    }
+
+    /// A succession logged at `at` on probation: every key that holds
+    /// `full` and is not removed carried forward by it, before it suspends
+    /// them.
+    fn carry(&mut self, at: u64) {
+        let carried = self
+            .administrators
+            .iter()
+            .filter(|(_, held)| held.standing != Standing::Removed && held.rights.is_full())
+            .map(|(id, _)| *id)
+            .collect();
+        self.probations.push(Probation {
+            until: at.saturating_add(PROBATION),
+            carried,
+        });
+    }
+
+    /// When `key`, carried forward by a succession, leaves its last
+    /// probation -- in milliseconds since the epoch: from then on the
+    /// administrator the succession entered may remove it
+    /// (D-20261231-0245). None where no succession carried it forward.
+    #[must_use]
+    pub fn probation_of(&self, key: &Id) -> Option<u64> {
+        self.probations
+            .iter()
+            .filter(|probation| probation.carried.contains(key))
+            .map(|probation| probation.until)
+            .max()
+    }
+
+    /// The keys holding `full` that stand admitted, by id: what a
+    /// succession names and suspends (D-20261229-2152-18).
+    #[must_use]
+    pub fn full_holders(&self) -> BTreeSet<Id> {
+        self.administrators
+            .iter()
+            .filter(|(_, held)| held.standing == Standing::Admitted && held.rights.is_full())
+            .map(|(id, _)| *id)
+            .collect()
+    }
+
     /// How many people the administrators are: every person with a key not
-    /// removed, a suspended one too (0379 item 3).
+    /// removed, a suspended one too. No rule of who signs reads it: one
+    /// person acts as any of several does (decision 0418).
     #[must_use]
     pub fn persons(&self) -> usize {
         self.administrators
@@ -485,16 +741,18 @@ impl Register {
         Id::of(&self.project, Subject::Administrator, &key.blob())
     }
 
-    /// `signed` judged: whether the register logs it as it stands, and who
-    /// signed it.
+    /// `signed` judged: whether the register logs it as it stands at `at`
+    /// (milliseconds since the epoch: the time it is offered, or was
+    /// logged), and who signed it.
     ///
     /// # Errors
     ///
     /// [`Refusal`]: another project's act, an id logged before, a signature
     /// that does not hold or is no known signer's, a subject or a standing
     /// the act does not apply to, an admission whose id is not its
-    /// identity's, or signers the act does not take.
-    pub fn judge(&self, signed: &Signed) -> Result<Signers, Refusal> {
+    /// identity's, a signer the act does not take, or an act a succession's
+    /// probation forbids at `at`.
+    pub fn judge(&self, signed: &Signed, at: u64) -> Result<Signers, Refusal> {
         let act = &signed.act;
         if act.project != self.project {
             return Err(Refusal::Project {
@@ -506,116 +764,63 @@ impl Register {
             return Err(Refusal::Repeated { id: act.id });
         }
         let (need, place) = self.rule(act)?;
-        let eyes = self.eyes(signed)?;
+        let by = self.signer(signed)?;
         // The key it removes, or the key a renewal replaces.
         let owned = match &act.body {
             Body::Renewal { replaces, .. } => replaces,
             _ => &act.about,
         };
         let own = need == Need::Own
-            && !eyes.recovery
-            && eyes.administrators.len() == 1
-            && self
-                .administrators
-                .get(owned)
-                .is_some_and(|own| own.key == eyes.administrators[0].key);
-        let place_name = place.map(|place| place.machine);
+            && by.administrator.is_some_and(|administrator| {
+                self.administrators
+                    .get(owned)
+                    .is_some_and(|own| own.key == administrator.key)
+            });
         let met = match need {
-            Need::One { right, owner } => {
-                eyes.recovery
-                    || eyes.founder
-                    || (owner && eyes.owner)
-                    || eyes
-                        .administrators
-                        .iter()
-                        .any(|administrator| holds(&administrator.rights, right, place))
-            }
-            Need::Four { right } => self.four(&eyes, right, place),
-            Need::Recovery => eyes.recovery,
-            Need::Own => own || self.four(&eyes, Right::Full, None),
+            Need::One { right, owner } => (owner && by.owner) || by.holds(right, place),
+            Need::Granting => by.grants(),
+            Need::Own => own || by.holds(Right::Full, None),
+            Need::Succession | Need::Replacing => by.recovery,
         };
         if !met {
             return Err(Refusal::Unsigned {
                 kind: act.kind.word().to_owned(),
                 subject: act.subject,
-                needs: need.said(place_name),
+                needs: need.said(place.map(|place| place.machine)),
             });
         }
-        let right = match need {
-            Need::One { right, .. } | Need::Four { right } => right,
-            Need::Recovery | Need::Own => Right::Full,
-        };
-        let actor = eyes.actor.clone().unwrap_or(Actor::Recovery);
-        let full = match &actor {
-            Actor::Person(person) => eyes.administrators.iter().any(|administrator| {
-                administrator.person == *person && administrator.rights.is_full()
-            }),
-            Actor::Recovery | Actor::Founder(_) => true,
-            Actor::Owner(_) => false,
-        };
-        let mut holders: Vec<Person> = Vec::new();
-        for administrator in &eyes.administrators {
-            if holds(&administrator.rights, right, place)
-                && !holders.contains(&administrator.person)
-            {
-                holders.push(administrator.person);
-            }
+        if by.recovery {
+            self.paper(act)?;
         }
-        let cosigners: Vec<Person> = holders
-            .iter()
-            .copied()
-            .filter(|person| actor != Actor::Person(*person))
-            .collect();
-        let four = !eyes.recovery
-            && self.persons() > 1
-            && match need {
-                Need::Four { .. } => true,
-                Need::Own => !own,
-                Need::One { .. } | Need::Recovery => false,
-            };
+        self.probation(act, &by, at)?;
+        let full = by.grants() || by.recovery;
         Ok(Signers {
-            actor,
+            actor: by.actor,
             full,
-            cosigners,
-            holders,
-            four,
             own,
         })
     }
 
-    /// `signed` judged and, where it holds, applied: the register as it
-    /// stands once the act is logged.
+    /// `signed` judged at `at` and, where it holds, applied as logged then:
+    /// the register as it stands once the act is logged.
     ///
     /// # Errors
     ///
     /// As [`Register::judge`]; nothing changes then.
-    pub fn apply(&mut self, signed: &Signed) -> Result<Signers, Refusal> {
-        let signers = self.judge(signed)?;
-        self.enact(signed);
+    pub fn apply(&mut self, signed: &Signed, at: u64) -> Result<Signers, Refusal> {
+        let signers = self.judge(signed, at)?;
+        self.enact(signed, at);
         Ok(signers)
     }
 
-    /// `signed`, an act the register judged and logged, applied: what a
-    /// reader replaying a register it read whole does again, without
-    /// judging it a second time ([`crate::kept::Replay`]).
-    pub(crate) fn enact(&mut self, signed: &Signed) {
+    /// `signed`, an act the register judged and logged at `at`, applied:
+    /// what a reader replaying a register it read whole does again,
+    /// without judging it a second time ([`crate::kept::Replay`]). A
+    /// succession puts the administrator it enters on probation from `at`.
+    pub(crate) fn enact(&mut self, signed: &Signed, at: u64) {
         let act = &signed.act;
         self.acts.insert(act.id);
-        let standing = match act.kind {
-            Kind::Admit | Kind::Unlock | Kind::Lift | Kind::Release => Some(Standing::Admitted),
-            Kind::Lock => Some(Standing::Locked),
-            Kind::Wipe => Some(Standing::Wiped),
-            Kind::Revoke => Some(Standing::Revoked),
-            Kind::Suspend => Some(Standing::Suspended),
-            Kind::Removal => Some(Standing::Removed),
-            Kind::Supersede
-            | Kind::Grant
-            | Kind::Renewal
-            | Kind::Recovery
-            | Kind::Scope
-            | Kind::Unknown(_) => None,
-        };
-        match (&act.body, standing) {
+        match (&act.body, standing_after(&act.kind)) {
             (Body::Admission(admission), _) => {
                 self.subjects.insert(
                     act.about,
@@ -658,13 +863,31 @@ impl Register {
                     expires,
                     rights,
                     ..
+                }
+                | Body::Succession {
+                    person,
+                    key,
+                    expires,
+                    rights,
+                    ..
                 },
                 _,
             ) => {
-                if let Body::Renewal { replaces, .. } = &act.body {
+                // A renewal removes the key it replaces; a succession
+                // suspends every key it names, in the same act, and puts
+                // the administrator it enters on probation.
+                let (replaced, standing): (Vec<Id>, _) = match &act.body {
+                    Body::Renewal { replaces, .. } => (vec![*replaces], Standing::Removed),
+                    Body::Succession { suspends, .. } => {
+                        self.carry(at);
+                        (suspends.iter().copied().collect(), Standing::Suspended)
+                    }
+                    _ => (Vec::new(), Standing::Admitted),
+                };
+                for replaced in replaced {
                     self.administrators
-                        .entry(*replaces)
-                        .and_modify(|old| old.standing = Standing::Removed);
+                        .entry(replaced)
+                        .and_modify(|old| old.standing = standing);
                 }
                 self.administrators.insert(
                     act.about,
@@ -743,24 +966,23 @@ impl Register {
         Ok(Some(administrator))
     }
 
-    /// Whether `eyes` are four eyes holding `right` on `place`: two
-    /// different people, the lone administrator, or the recovery key.
-    fn four(&self, eyes: &Eyes<'_>, right: Right, place: Option<Place<'_>>) -> bool {
-        let persons: BTreeSet<Person> = eyes
-            .administrators
-            .iter()
-            .filter(|administrator| holds(&administrator.rights, right, place))
-            .map(|administrator| administrator.person)
-            .collect();
-        eyes.recovery || persons.len() >= 2 || (persons.len() == 1 && self.persons() <= 1)
-    }
-
-    /// Who signed `signed`, each signature held over the act in its
+    /// Whose the one signature `signed` carries is, held over the act in its
     /// namespace.
-    fn eyes<'a>(&'a self, signed: &Signed) -> Result<Eyes<'a>, Refusal> {
+    fn signer<'a>(&'a self, signed: &Signed) -> Result<Signer<'a>, Refusal> {
         let act = &signed.act;
         let namespace = namespace(&act.kind);
-        let statement = act.statement();
+        let Schemed::Ed25519(signature) = &signed.signature;
+        let key = signature.signer();
+        let fingerprint = key.fingerprint();
+        if signature
+            .verify(&namespace, act.statement().as_bytes())
+            .is_err()
+        {
+            return Err(Refusal::Forged {
+                fingerprint,
+                namespace,
+            });
+        }
         let owner = match &act.body {
             Body::Bare => self
                 .subjects
@@ -772,48 +994,27 @@ impl Register {
             Body::Grant { key, .. } if self.administrators.is_empty() => Some(key),
             _ => None,
         };
-        let mut eyes = Eyes {
-            administrators: Vec::new(),
+        let mut found = Signer {
+            administrator: None,
             recovery: false,
-            owner: false,
+            owner: owner == Some(key),
             founder: false,
-            actor: None,
+            actor: Actor::Recovery,
         };
-        let mut seen: Vec<&PublicKey> = Vec::new();
-        for schemed in &signed.signatures {
-            let Schemed::Ed25519(signature) = schemed;
-            let key = signature.signer();
-            let fingerprint = key.fingerprint();
-            if signature.verify(&namespace, statement.as_bytes()).is_err() {
-                return Err(Refusal::Forged {
-                    fingerprint,
-                    namespace,
-                });
-            }
-            if seen.contains(&key) {
-                return Err(Refusal::Twice { fingerprint });
-            }
-            seen.push(key);
-            // An owner who is also an administrator is both eyes.
-            let owns = owner == Some(key);
-            eyes.owner |= owns;
-            let actor = if self.recovery.as_ref() == Some(key) {
-                eyes.recovery = true;
-                Actor::Recovery
-            } else if let Some(administrator) = self.listed(key)? {
-                eyes.administrators.push(administrator);
-                Actor::Person(administrator.person)
-            } else if owns {
-                Actor::Owner(key.clone())
-            } else if founding == Some(key) {
-                eyes.founder = true;
-                Actor::Founder(key.clone())
-            } else {
-                return Err(Refusal::Stranger { fingerprint });
-            };
-            eyes.actor.get_or_insert(actor);
+        if self.recovery.as_ref() == Some(key) {
+            found.recovery = true;
+        } else if let Some(administrator) = self.listed(key)? {
+            found.administrator = Some(administrator);
+            found.actor = Actor::Person(administrator.person);
+        } else if found.owner {
+            found.actor = Actor::Owner(key.clone());
+        } else if founding == Some(key) {
+            found.founder = true;
+            found.actor = Actor::Founder(key.clone());
+        } else {
+            return Err(Refusal::Stranger { fingerprint });
         }
-        Ok(eyes)
+        Ok(found)
     }
 
     /// What `act` needs of its signers and where its subject is placed,
@@ -955,7 +1156,8 @@ impl Register {
     }
 
     /// The rule of an act on an administrator's key: the list's grants,
-    /// scopes and removals, a suspension and its release.
+    /// renewals, scopes and removals, the recovery key named, a suspension
+    /// and its release, and a succession.
     fn administrators_rule<'a>(
         &self,
         act: &Act,
@@ -966,7 +1168,10 @@ impl Register {
             .administrators
             .get(&act.about)
             .map(|administrator| administrator.standing);
-        let four = Need::Four { right: Right::Full };
+        let full = Need::One {
+            right: Right::Full,
+            owner: false,
+        };
         // A key granted, renewed to or named the recovery key: its own id,
         // and no key the register names already.
         let fresh = |key: &PublicKey| -> Result<(), Refusal> {
@@ -986,22 +1191,16 @@ impl Register {
             Ok(())
         };
         let need = match (&act.kind, &act.body) {
-            (
-                Kind::Grant,
-                Body::Grant {
-                    person,
-                    key,
-                    rights,
-                    ..
-                },
-            ) => {
+            (Kind::Grant, Body::Grant { key, rights, .. }) => {
                 fresh(key)?;
-                self.granted(person, rights)?
+                if self.administrators.is_empty() && !rights.is_full() {
+                    return Err(Refusal::Founder);
+                }
+                Need::Granting
             }
             // A renewal (Q-389): the same person's key with the same rights,
             // in place of a key admitted, is that key's own to sign, as its
-            // removal is; anything beyond -- another person, a right more or
-            // less, a key suspended or removed -- is four eyes'.
+            // removal is; anything beyond is one holder of `full`'s.
             (
                 Kind::Renewal,
                 Body::Renewal {
@@ -1015,15 +1214,32 @@ impl Register {
                 fresh(key)?;
                 self.renewed(&act.kind, replaces, person, rights)?
             }
-            // The recovery key named, at the founding and in place of the
-            // one before: as an administrator added (0097).
+            // The recovery key named, as an administrator added (0097):
+            // where the register names none yet, by one holder of `full`;
+            // in place of one, by the one before alone.
             (Kind::Recovery, Body::Recovery(key)) => {
                 fresh(key)?;
-                four
+                if self.recovery.is_some() {
+                    Need::Replacing
+                } else {
+                    full
+                }
+            }
+            (
+                Kind::Succession,
+                Body::Succession {
+                    key,
+                    rights,
+                    suspends,
+                    ..
+                },
+            ) => {
+                fresh(key)?;
+                self.succeeded(rights, suspends)?
             }
             (Kind::Scope, _) => {
                 standing(&[Standing::Admitted, Standing::Suspended], found)?;
-                four
+                Need::Granting
             }
             (Kind::Removal, _) => {
                 standing(&[Standing::Admitted, Standing::Suspended], found)?;
@@ -1031,48 +1247,41 @@ impl Register {
             }
             (Kind::Suspend, _) => {
                 standing(&[Standing::Admitted], found)?;
-                Need::One {
-                    right: Right::Full,
-                    owner: false,
-                }
+                full
             }
             (Kind::Release, _) => {
                 standing(&[Standing::Suspended], found)?;
-                four
+                full
             }
             _ => return Err(inapplicable()),
         };
         Ok((need, None))
     }
 
-    /// Who grants `person` a key with `rights`: the first administrator's
-    /// own key, `full`; the one administrator's own second key, or the
-    /// recovery key (0097); four eyes for any other.
-    fn granted(&self, person: &Person, rights: &Grants) -> Result<Need, Refusal> {
-        if self.administrators.is_empty() {
-            if !rights.is_full() {
-                return Err(Refusal::Founder);
-            }
-            // The key it grants is an eye of `full` for it alone
-            // ([`Register::eyes`]), as is the recovery key.
-            return Ok(Need::One {
-                right: Right::Full,
-                owner: false,
-            });
+    /// Whether a succession granting `rights` and suspending `suspends` is
+    /// one the register takes: `full` granted, and every admitted key
+    /// holding `full` named, and nothing else (the coordinator's ruling on
+    /// C1 and C2, 2026-12-29).
+    fn succeeded(&self, rights: &Grants, suspends: &BTreeSet<Id>) -> Result<Need, Refusal> {
+        if !rights.is_full() {
+            return Err(Refusal::Successor);
         }
-        let own = self.administrators.values().any(|administrator| {
-            administrator.person == *person && administrator.standing != Standing::Removed
-        });
-        Ok(if self.persons() == 1 && !own {
-            Need::Recovery
-        } else {
-            Need::Four { right: Right::Full }
-        })
+        let holders = self.full_holders();
+        if let Some(about) = suspends.difference(&holders).next() {
+            return Err(Refusal::Unheld { about: *about });
+        }
+        if let Some(holder) = holders.difference(suspends).next() {
+            return Err(Refusal::Beside { holder: *holder });
+        }
+        Ok(Need::Succession)
     }
 
     /// Who renews the key `replaces` to `person` with `rights` (Q-389):
-    /// that key alone if it is admitted and the person and the rights are
-    /// its own, four eyes for anything beyond.
+    /// that key if it is admitted and the person and the rights are its
+    /// own, or one holder of `full` or the recovery key; one holder of
+    /// `full` or the recovery key for a suspended key of the same person
+    /// and rights; one holder of `full` alone for anything beyond, as a
+    /// grant is.
     fn renewed(
         &self,
         kind: &Kind,
@@ -1088,14 +1297,15 @@ impl Register {
                 about: *replaces,
                 standing: Said(None),
             })?;
-        Ok(
-            if old.person == *person && old.rights == *rights && old.standing == Standing::Admitted
-            {
-                Need::Own
-            } else {
-                Need::Four { right: Right::Full }
+        let same = old.person == *person && old.rights == *rights;
+        Ok(match old.standing {
+            Standing::Admitted if same => Need::Own,
+            Standing::Suspended if same => Need::One {
+                right: Right::Full,
+                owner: false,
             },
-        )
+            _ => Need::Granting,
+        })
     }
 
     /// Whether `admission` is one `act` may make: the id it names its
@@ -1136,7 +1346,7 @@ impl Register {
 /// administrator's key, `infrastructure` or not: the standings it applies to
 /// -- any, for a kind this reader does not know -- and who signs it; none
 /// where the subject takes no such act (the module's table, decision 0379
-/// item 3).
+/// item 3 as decision 0418 amends it).
 fn table(
     kind: &Kind,
     subject: Subject,
@@ -1148,7 +1358,6 @@ fn table(
         right: Right::Full,
         owner: false,
     };
-    let four = Need::Four { right: Right::Full };
     let wipes = matches!(subject, Subject::Device | Subject::Guest);
     Some(match kind {
         Kind::Lock if !plane => (
@@ -1162,14 +1371,9 @@ fn table(
                 full
             },
         ),
-        Kind::Unlock if !plane => (
-            Some(&[Standing::Locked]),
-            if endpoint {
-                Need::Four { right: Right::Lock }
-            } else {
-                four
-            },
-        ),
+        // An unlock is a full administrator's act (Q-486 as amended), an
+        // endpoint's too: never its owner's, who only locks it.
+        Kind::Unlock if !plane => (Some(&[Standing::Locked]), full),
         Kind::Revoke => (
             Some(&[
                 Standing::Admitted,
@@ -1177,22 +1381,18 @@ fn table(
                 Standing::Wiped,
                 Standing::Suspended,
             ]),
-            if infrastructure { four } else { full },
+            full,
         ),
-        Kind::Lift => (Some(&[Standing::Revoked]), four),
+        Kind::Lift => (Some(&[Standing::Revoked]), full),
         Kind::Wipe if wipes => (
             Some(&[Standing::Locked]),
-            if infrastructure {
-                four
-            } else {
-                Need::One {
-                    right: Right::Full,
-                    owner: true,
-                }
+            Need::One {
+                right: Right::Full,
+                owner: endpoint,
             },
         ),
         Kind::Suspend if plane => (Some(&[Standing::Admitted]), full),
-        Kind::Release if plane => (Some(&[Standing::Suspended]), four),
+        Kind::Release if plane => (Some(&[Standing::Suspended]), full),
         Kind::Unknown(_) if !plane => (None, full),
         _ => return None,
     })
@@ -1231,12 +1431,27 @@ fn placed(admission: &Admission) -> Option<Place<'_>> {
 /// the subject has no place, on the whole project.
 fn holds(rights: &Grants, right: Right, place: Option<Place<'_>>) -> bool {
     match place {
-        Some(place) => rights.cosigns(right, place),
-        None => {
-            rights.is_full()
-                || rights
-                    .iter()
-                    .any(|grant| grant.right == right && grant.scope == Scope::Project)
-        }
+        Some(place) => rights.permits(right, place),
+        None => rights.throughout(right),
+    }
+}
+
+/// Where a bare act of `kind` leaves its subject; none for a kind that
+/// carries what it changes, or one this reader does not know.
+fn standing_after(kind: &Kind) -> Option<Standing> {
+    match kind {
+        Kind::Admit | Kind::Unlock | Kind::Lift | Kind::Release => Some(Standing::Admitted),
+        Kind::Lock => Some(Standing::Locked),
+        Kind::Wipe => Some(Standing::Wiped),
+        Kind::Revoke => Some(Standing::Revoked),
+        Kind::Suspend => Some(Standing::Suspended),
+        Kind::Removal => Some(Standing::Removed),
+        Kind::Supersede
+        | Kind::Grant
+        | Kind::Renewal
+        | Kind::Recovery
+        | Kind::Succession
+        | Kind::Scope
+        | Kind::Unknown(_) => None,
     }
 }
