@@ -328,9 +328,11 @@ mod store_handed;
 // named for nothing (roadmap M4.97).
 #[path = "qemu/refused.rs"]
 mod refused;
-// A machine on its pool: encrypted, its OpenZFS signed, rebooted while it
-// creates it, a mirror without a member, the journal and a router's kept
-// places on it (decisions 0054, 0094; Q-370).
+// What OpenZFS says of a new pool (Q-287); a machine on its pool: encrypted,
+// its OpenZFS signed, rebooted as it creates it, a mirror without a member,
+// the journal and a router's kept places (decisions 0054, 0094; Q-370).
+#[path = "qemu/new_pools.rs"]
+mod new_pools;
 #[path = "qemu/pools.rs"]
 mod pools;
 // A project's own services: the devices their words open and no other, on
