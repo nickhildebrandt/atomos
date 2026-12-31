@@ -235,6 +235,7 @@ Conflicts=shutdown.target
 Wants=systemd-tmpfiles-setup.service atomos-early-unlock.service
 After=tpm2.target systemd-tpm2-setup-early.service systemd-tpm2-setup.service systemd-pcrmachine.service systemd-pcrfs-root.service systemd-tmpfiles-setup.service atomos-early-unlock.service
 Before=sysinit.target shutdown.target
+ConditionKernelCommandLine=!systemd.unit=atomos-setup.target
 
 [Service]
 Type=notify
@@ -311,6 +312,7 @@ StartLimitIntervalSec=infinity
 StartLimitBurst=1
 Wants=atomos-keyring.service
 After=atomos-keyring.service
+ConditionKernelCommandLine=!systemd.unit=atomos-setup.target
 
 [Service]
 Type=oneshot

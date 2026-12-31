@@ -296,6 +296,7 @@ Requires=atomos-vault-opened.service
 Wants=atomos-keyring.service atomos-device-vault-record.service
 After=atomos-keyring.service atomos-vault-opened.service atomos-device-vault-record.service
 ConditionPathExists=/run/atomos-keyring/give
+ConditionKernelCommandLine=!systemd.unit=atomos-setup.target
 Wants=atomos-apparmor-profiles.service
 After=atomos-apparmor-profiles.service
 
@@ -368,6 +369,7 @@ Requires=atomos-vault-opened.service
 Wants=atomos-keyring.service
 After=atomos-keyring.service atomos-vault-opened.service
 ConditionPathExists=/run/atomos-keyring/give
+ConditionKernelCommandLine=!systemd.unit=atomos-setup.target
 Wants=atomos-apparmor-profiles.service
 After=atomos-apparmor-profiles.service
 
@@ -508,6 +510,7 @@ X-AtomosExposure=0.7
 Description=Open this machine's vault and hold it
 Wants=systemd-tmpfiles-setup.service var-lib-atomos\x2dkeyring-vault.mount
 After=dbus.service systemd-tmpfiles-setup.service var-lib-atomos\x2dkeyring-vault.mount
+ConditionKernelCommandLine=!systemd.unit=atomos-setup.target
 
 [Service]
 Type=notify
@@ -650,6 +653,7 @@ StartLimitIntervalSec=infinity
 StartLimitBurst=1
 Wants=atomos-keyring.service
 After=atomos-keyring.service
+ConditionKernelCommandLine=!systemd.unit=atomos-setup.target
 
 [Service]
 Type=oneshot
