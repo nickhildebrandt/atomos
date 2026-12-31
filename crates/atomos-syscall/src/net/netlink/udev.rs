@@ -32,14 +32,24 @@
 //! never wake the listener. Only a sender holding `CAP_NET_ADMIN` over the
 //! socket's network namespace may send to the group, and of those, root's
 //! message alone is taken, by the credentials the kernel adds to it, as
-//! libudev takes it ([`for_each_queued`]). What an event says is a hint and
-//! no more: its listener reads what it is about again from the kernel.
+//! libudev takes it. What an event says is a hint and no more: its
+//! listener reads what it is about again from the kernel.
+//!
+//! Its listeners are the compositor (a monitor's hot plug), the Network
+//! Manager (a card come, renamed or gone) and the scan service (a device on
+//! USB). Every message queued is read by the walk the kernel's group's
+//! reader has too (`uevent`'s): [`for_each_queued`] hands over each --
+//! an event, one refused, one lost, another user's, or the socket's end
+//! ([`Heard::Ended`]) -- and [`drain`] says for each of its caller's
+//! matchers ([`Matcher`]) whether an event it matches came; one lost or
+//! refused, which may have been any, counts for each.
 
 use std::collections::HashSet;
 use std::os::fd::{AsFd, OwnedFd};
 
 use atomos_syscall_process::Errno;
 
+use super::uevent::{self, Action, Described, Group, Judged, Matcher, Unheard};
 use super::{KOBJECT_UEVENT, SocketAddrNetlink};
 use crate::net::filter::{self as socket_filter, Filter, Instruction, Size};
 use crate::net::sockopt;
@@ -77,66 +87,6 @@ const LENGTH_AT: usize = 20;
 
 /// Where in the header the subsystem's hash is.
 const SUBSYSTEM_AT: u16 = 24;
-
-/// What an event says happened to the device: the kernel's
-/// `kobject_action`, by the name it gives it, which udev passes on.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum Action {
-    /// `add`: the device is there.
-    Add,
-    /// `remove`: it is gone.
-    Remove,
-    /// `change`: something of it changed -- a DRM card's connectors, a
-    /// disk's medium.
-    Change,
-    /// `move`: it was renamed or moved under another parent: a network
-    /// card given its name.
-    Move,
-    /// `online`: a processor or memory block was brought online.
-    Online,
-    /// `offline`: one was taken offline.
-    Offline,
-    /// `bind`: a driver took the device.
-    Bind,
-    /// `unbind`: its driver let it go.
-    Unbind,
-}
-
-impl Action {
-    /// Every action, in the kernel's `kobject_actions[]` order.
-    pub const ALL: [Self; 8] = [
-        Self::Add,
-        Self::Remove,
-        Self::Change,
-        Self::Move,
-        Self::Online,
-        Self::Offline,
-        Self::Bind,
-        Self::Unbind,
-    ];
-
-    /// The word an event writes for it.
-    #[must_use]
-    pub const fn word(self) -> &'static str {
-        match self {
-            Self::Add => "add",
-            Self::Remove => "remove",
-            Self::Change => "change",
-            Self::Move => "move",
-            Self::Online => "online",
-            Self::Offline => "offline",
-            Self::Bind => "bind",
-            Self::Unbind => "unbind",
-        }
-    }
-
-    /// The action `word` names, where it names one.
-    fn named(word: &[u8]) -> Option<Self> {
-        Self::ALL
-            .into_iter()
-            .find(|action| action.word().as_bytes() == word)
-    }
-}
 
 /// Why bytes are no event of udev's.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
@@ -321,6 +271,24 @@ impl<'a> Event<'a> {
     }
 }
 
+impl Described for Event<'_> {
+    fn action(&self) -> Action {
+        self.action
+    }
+
+    fn devpath(&self) -> &[u8] {
+        self.devpath
+    }
+
+    fn subsystem(&self) -> &[u8] {
+        self.subsystem
+    }
+
+    fn field(&self, key: &str) -> Option<&[u8]> {
+        Event::field(self, key)
+    }
+}
+
 /// The hash libudev's header carries of a subsystem's name: `MurmurHash2`
 /// of its bytes, seed nought (libudev's `string_hash32`), each word of four
 /// read in the machine's order, as libudev reads it.
@@ -408,10 +376,14 @@ pub enum Heard<'a> {
     /// burst -- udev's coldplug makes one --, or one was longer than the
     /// buffer held. What they said is to be read again from the kernel.
     Lost,
+    /// Nothing was read: the end of a stream a test sends on. A netlink
+    /// socket never ends, and the filter of one that listens drops an
+    /// empty datagram, which is no message of libudev's.
+    Ended,
 }
 
 /// Hands `each` what every datagram `socket` has queued is, one after
-/// the other, until none is left, without waiting.
+/// the other, until none is left or the socket ended, without waiting.
 ///
 /// # Errors
 ///
@@ -419,32 +391,63 @@ pub enum Heard<'a> {
 /// `ENOBUFS`, which is [`Heard::Lost`] and read on: `ENOTSOCK` for no
 /// socket. What was handed before it stays handed.
 pub fn for_each_queued(socket: impl AsFd, each: impl FnMut(&Heard<'_>)) -> Result<(), Errno> {
-    for_each_received(
-        |buffer| {
-            let received =
-                crate::net::recvmsg(&socket, buffer, RecvFlags::DONTWAIT | RecvFlags::TRUNC)?;
-            let sender = received.credentials.map(|sender| sender.uid.as_raw());
-            // The datagram's whole length (`MSG_TRUNC`), so that one longer
-            // than the buffer is lost, never read as its cut prefix.
-            Ok((received.full_length, sender))
-        },
+    uevent::for_each_received::<UdevGroup>(
+        |buffer| received(&socket, buffer),
+        &mut vec![0_u8; LONGEST],
         each,
     )
 }
 
-/// Hands `each` what every datagram `receive` hands is -- one a call, how
-/// many bytes it came to, of which it wrote what fits into the buffer it is
-/// given, and who sent it -- until it says none is left or fails.
-fn for_each_received(
-    mut receive: impl FnMut(&mut [u8]) -> Result<(usize, Option<u32>), Errno>,
-    mut each: impl FnMut(&Heard<'_>),
-) -> Result<(), Errno> {
-    let mut buffer = vec![0_u8; LONGEST];
-    loop {
-        let received = receive(&mut buffer);
-        match heard(received, &buffer)? {
-            Some(heard) => each(&heard),
-            None => return Ok(()),
+/// Every event `socket` has queued read without waiting, and judged by
+/// `matchers`: for each of them, whether an event of root's it matches was
+/// heard -- or one lost or not read, which may have been. Another user's
+/// message is passed over.
+///
+/// # Errors
+///
+/// [`Unheard::Ended`] where the socket ended, and [`Unheard::Failed`]
+/// where it could not be read.
+pub fn drain<const N: usize>(
+    socket: impl AsFd,
+    matchers: [&Matcher<'_>; N],
+) -> Result<[bool; N], Unheard> {
+    uevent::drained::<UdevGroup, N>(
+        |buffer| received(&socket, buffer),
+        &mut vec![0_u8; LONGEST],
+        matchers,
+    )
+}
+
+/// One datagram of `socket` received into `buffer` without waiting: its
+/// whole length (`MSG_TRUNC`), so that one longer than the buffer is lost,
+/// never read as its cut prefix, and its sender's user, where the kernel
+/// names one.
+fn received(socket: impl AsFd, buffer: &mut [u8]) -> Result<(usize, Option<u32>), Errno> {
+    let received = crate::net::recvmsg(&socket, buffer, RecvFlags::DONTWAIT | RecvFlags::TRUNC)?;
+    let sender = received.credentials.map(|sender| sender.uid.as_raw());
+    Ok((received.full_length, sender))
+}
+
+/// udev's group.
+struct UdevGroup;
+
+impl Group for UdevGroup {
+    type Received = (usize, Option<u32>);
+    type Heard<'b> = Heard<'b>;
+
+    fn heard(
+        received: Result<(usize, Option<u32>), Errno>,
+        buffer: &[u8],
+    ) -> Result<Option<Heard<'_>>, Errno> {
+        heard(received, buffer)
+    }
+
+    fn judged<'h>(heard: &'h Heard<'_>) -> Judged<'h> {
+        match heard {
+            Heard::Event(event) => Judged::Read(event),
+            Heard::Refused(_) | Heard::Lost => Judged::Unknown,
+            Heard::Foreign(_) => Judged::Passed,
+            Heard::Ended => Judged::Ended,
         }
     }
 }
@@ -456,6 +459,7 @@ fn heard(
     buffer: &[u8],
 ) -> Result<Option<Heard<'_>>, Errno> {
     match received {
+        Ok((0, _)) => Ok(Some(Heard::Ended)),
         Ok((_, sender)) if sender != Some(0) => Ok(Some(Heard::Foreign(sender))),
         Ok((came, _)) => Ok(Some(buffer.get(..came).map_or(Heard::Lost, |message| {
             Event::read(message).map_or_else(Heard::Refused, Heard::Event)
@@ -475,8 +479,8 @@ mod tests {
     use proptest::prelude::{any, prop, prop_assert, prop_assert_eq, proptest};
 
     use super::{
-        Action, Event, HEADER, Heard, Refusal, filter, for_each_queued, for_each_received, heard,
-        open, restrict, subsystem_hash,
+        Action, Event, HEADER, Heard, Matcher, Refusal, UdevGroup, Unheard, drain, filter,
+        for_each_queued, heard, open, restrict, subsystem_hash, uevent,
     };
     use crate::net::filter::{Filter, Instruction, Size, attach_and_lock};
 
@@ -573,6 +577,19 @@ mod tests {
             (&b"UDEV_DATABASE_VERSION"[..], &b"1"[..])
         );
         assert_eq!(event.field("TAGS"), Some(&b":uaccess:seat:"[..]));
+    }
+
+    /// Verifies: REQ-NETLINK-13. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_matcher_judges_udev_s_event_as_it_judges_the_kernel_s_announcement() {
+        let bytes = card_named();
+        let card = Event::read(&bytes).expect("an event");
+        assert!(Matcher::Subsystem(&[b"net"]).matches(&card));
+        assert!(!Matcher::Subsystem(&[b"usb"]).matches(&card));
+        assert!(Matcher::Action(&[Action::Move]).matches(&card));
+        assert!(Matcher::Under(b"/devices/pci0000:00/").matches(&card));
+        assert!(Matcher::Field("INTERFACE", b"enp0s2").matches(&card));
+        assert!(!Matcher::Field("INTERFACE", b"eth0").matches(&card));
     }
 
     #[test]
@@ -750,27 +767,37 @@ mod tests {
         );
         assert_eq!(heard(Err(Errno::NOBUFS), &card), Ok(Some(Heard::Lost)));
         assert_eq!(heard(Err(Errno::AGAIN), &card), Ok(None));
+        // Nothing read, whoever is named: the end of a stream.
+        assert_eq!(heard(Ok((0, None)), &card), Ok(Some(Heard::Ended)));
+        assert_eq!(heard(Ok((0, Some(0))), &card), Ok(Some(Heard::Ended)));
         assert_eq!(heard(Err(Errno::BADF), &card), Err(Errno::BADF));
     }
 
     /// What a queue answers to one read: a datagram and its sender.
     type Answer = Result<(Vec<u8>, Option<u32>), Errno>;
 
-    /// What `for_each_received` hands of a queue that answers `answers` in
-    /// turn, then that it holds nothing more, each said in words; and how
-    /// many answers it left unread.
+    /// A queue that answers `answers` in turn, then that it holds nothing
+    /// more, as the kernel receives with `MSG_TRUNC`: what fits put in the
+    /// buffer, the datagram's whole length answered.
+    fn queue(
+        answers: &mut std::vec::IntoIter<Answer>,
+    ) -> impl FnMut(&mut [u8]) -> Result<(usize, Option<u32>), Errno> + '_ {
+        |buffer| {
+            let (message, sender) = answers.next().unwrap_or(Err(Errno::AGAIN))?;
+            let put = message.len().min(buffer.len());
+            buffer[..put].copy_from_slice(&message[..put]);
+            Ok((message.len(), sender))
+        }
+    }
+
+    /// What the walk of a queue that answers `answers` hands, each said in
+    /// words; and how many answers it left unread.
     fn handed(answers: Vec<Answer>) -> (Vec<String>, usize) {
         let mut answers = answers.into_iter();
         let mut said = Vec::new();
-        let ended = for_each_received(
-            |buffer| {
-                // As the kernel receives with `MSG_TRUNC`: what fits put in
-                // the buffer, the datagram's whole length answered.
-                let (message, sender) = answers.next().unwrap_or(Err(Errno::AGAIN))?;
-                let put = message.len().min(buffer.len());
-                buffer[..put].copy_from_slice(&message[..put]);
-                Ok((message.len(), sender))
-            },
+        let ended = uevent::for_each_received::<UdevGroup>(
+            queue(&mut answers),
+            &mut vec![0_u8; super::LONGEST],
             |heard| {
                 said.push(match heard {
                     Heard::Event(event) => format!("{:?}", event.action()),
@@ -780,6 +807,54 @@ mod tests {
         );
         said.push(format!("{ended:?}"));
         (said, answers.len())
+    }
+
+    /// What a drain of a queue that answers `answers` says, judged by
+    /// `matchers`.
+    fn drained<const N: usize>(
+        answers: Vec<Answer>,
+        matchers: [&Matcher<'_>; N],
+    ) -> Result<[bool; N], Unheard> {
+        let mut answers = answers.into_iter();
+        uevent::drained::<UdevGroup, N>(
+            queue(&mut answers),
+            &mut vec![0_u8; super::LONGEST],
+            matchers,
+        )
+    }
+
+    /// Verifies: REQ-NETLINK-13. Technique: partition. Oracle: specification.
+    /// A drain of udev's group: root's events judged by each matcher;
+    /// another user's passed over; a loss and a refusal of root's counting
+    /// for every matcher; an end and a failure said.
+    #[test]
+    fn a_drain_of_udev_s_group_judges_root_s_events_alone() {
+        const NET: Matcher<'_> = Matcher::Subsystem(&[b"net"]);
+        const BATTERY: Matcher<'_> = Matcher::Subsystem(&[b"power_supply"]);
+        let card = || Ok((card_named(), Some(0)));
+        assert_eq!(drained(vec![card()], [&NET, &BATTERY]), Ok([true, false]));
+        assert_eq!(
+            drained(vec![Ok((battery(), Some(1000))), card()], [&NET, &BATTERY]),
+            Ok([true, false])
+        );
+        assert_eq!(drained(vec![Ok((battery(), Some(0)))], [&NET]), Ok([false]));
+        for unknown in [Err(Errno::NOBUFS), Ok((b"kernel".to_vec(), Some(0)))] {
+            assert_eq!(drained(vec![unknown], [&NET, &BATTERY]), Ok([true, true]));
+        }
+        assert_eq!(
+            drained(vec![card(), Ok((Vec::new(), None))], [&NET]),
+            Err(Unheard::Ended)
+        );
+        assert_eq!(
+            drained(vec![Err(Errno::BADF)], [&NET]),
+            Err(Unheard::Failed(Errno::BADF))
+        );
+        // Over a socket of the test's, restricted as `open` restricts one:
+        // the test's own event is another user's, unless it runs as root.
+        let (_directory, reader, writer) = restricted();
+        writer.send(&card_named()).expect("sent");
+        let uid = crate::process::getuid().as_raw();
+        assert_eq!(drain(&reader, [&NET]), Ok([uid == 0]));
     }
 
     #[test]
@@ -819,6 +894,14 @@ mod tests {
             Ok((card_named(), Some(0))),
         ]);
         assert_eq!(said, ["Move", "Err(EBADF (9): Bad file descriptor)"]);
+        assert_eq!(left, 1);
+        // An end ends the queue, and what is behind it is not read.
+        let (said, left) = handed(vec![
+            Ok((card_named(), Some(0))),
+            Ok((Vec::new(), None)),
+            Ok((card_named(), Some(0))),
+        ]);
+        assert_eq!(said, ["Move", "Ended", "Ok(())"]);
         assert_eq!(left, 1);
     }
 

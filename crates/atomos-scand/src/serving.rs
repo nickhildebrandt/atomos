@@ -39,7 +39,7 @@ use atomos_varlink::service::Info;
 
 use crate::interface::{self, Request};
 use crate::service::{Answering, Discovery, Service};
-use crate::usb::Announcements;
+use crate::usb::Following;
 
 /// Where the service's socket is: systemd's, `atomos-scand.socket`, and
 /// the one place an app connects to.
@@ -236,11 +236,11 @@ impl Drop for Leaving {
 /// service told ([`Service::usb_changed`]). Where udev's announcements
 /// cannot be listened to, or end, it is said: a scanner on USB is then
 /// found as it is listed, and named as being asked until it answered.
-pub fn followed<D: Discovery + 'static>(
+pub fn followed<D: Discovery + 'static, F: Following>(
     service: &Arc<Service<D>>,
-    announcements: Result<Announcements, atomos_syscall_process::Errno>,
+    announcements: Result<F, atomos_syscall_process::Errno>,
 ) -> Option<std::thread::JoinHandle<()>> {
-    let announcements = match announcements {
+    let mut announcements = match announcements {
         Ok(announcements) => announcements,
         Err(errno) => {
             service.say(

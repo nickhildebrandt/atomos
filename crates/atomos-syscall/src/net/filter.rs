@@ -9,13 +9,15 @@
 //! before it is queued, and which keeps it or drops it.
 //!
 //! A filter is made of the instructions [`Instruction`] makes -- loads of a
-//! byte, a half-word or a word of the packet at a fixed offset or past an
-//! IPv4 header's length, a mask, a remainder by a constant that is never
-//! nought, jumps on constants, and the answers [`Instruction::accept`],
-//! [`Instruction::reject`], [`Instruction::answer`] and
-//! [`Instruction::answer_accumulator`] -- and of no other: no load of the
-//! kernel's ancillary data, no scratch memory, no arithmetic that can
-//! divide by nought.
+//! byte, a half-word or a word of the packet at a fixed offset or past the
+//! index register, the packet's length, the index register set to a
+//! constant or an IPv4 header's length, a mask, the index register taken
+//! from the accumulator, a remainder by a constant that is never nought,
+//! conditional jumps on constants, one unconditional jump (`BPF_JA`), and
+//! the answers [`Instruction::accept`], [`Instruction::reject`],
+//! [`Instruction::answer`] and [`Instruction::answer_accumulator`] -- and of
+//! no other: no load of the kernel's ancillary data, no scratch memory, no
+//! arithmetic that can divide by nought.
 //!
 //! The same program may instead choose the socket of an `SO_REUSEPORT`
 //! group a datagram is handed to ([`attach_to_reuseport_group`],
@@ -74,6 +76,16 @@ const LOAD_INDEXED: u16 = 0x40;
 /// `BPF_LDX | BPF_B | BPF_MSH`: the index register set to four times the
 /// low four bits of a byte -- an IPv4 header's length, from its first byte.
 const LOAD_HEADER_LENGTH: u16 = 0xb1;
+/// `BPF_LD | BPF_W | BPF_LEN`: the accumulator set to the packet's length.
+const LOAD_LENGTH: u16 = 0x80;
+/// `BPF_LDX | BPF_W | BPF_IMM`: the index register set to a constant.
+const SET_INDEX: u16 = 0x01;
+/// `BPF_ALU | BPF_SUB | BPF_X`: the index register taken from the
+/// accumulator.
+const SUBTRACT_INDEX: u16 = 0x1c;
+/// `BPF_JMP | BPF_JA`: an unconditional jump, whatever the accumulator
+/// holds.
+const JUMP: u16 = 0x05;
 /// `BPF_ALU | BPF_AND | BPF_K`: the accumulator masked by a constant.
 const AND: u16 = 0x54;
 /// `BPF_JMP | BPF_JEQ | BPF_K`.
@@ -130,6 +142,27 @@ impl Instruction {
         Self::of(LOAD_HEADER_LENGTH, offset as u32, 0, 0)
     }
 
+    /// The accumulator loaded with the packet's length, in bytes.
+    #[must_use]
+    pub const fn load_length() -> Self {
+        Self::of(LOAD_LENGTH, 0, 0, 0)
+    }
+
+    /// The index register set to `value`: the offset a
+    /// [`load_indexed`](Self::load_indexed) loads past.
+    #[must_use]
+    pub const fn set_index(value: u32) -> Self {
+        Self::of(SET_INDEX, value, 0, 0)
+    }
+
+    /// The index register taken from the accumulator, as unsigned numbers
+    /// of 32 bits wrap: what a length holds past an offset, or more than
+    /// any packet's length where the offset lies past its end.
+    #[must_use]
+    pub const fn subtract_index() -> Self {
+        Self::of(SUBTRACT_INDEX, 0, 0, 0)
+    }
+
     /// The accumulator, its bits outside `mask` cleared.
     #[must_use]
     pub const fn and(mask: u32) -> Self {
@@ -170,6 +203,13 @@ impl Instruction {
         Self::of(JUMP_IF_ANY_SET, mask, if_true, if_false)
     }
 
+    /// On past `offset` instructions, whatever the accumulator holds: the
+    /// one jump that reaches further than 255.
+    #[must_use]
+    pub const fn jump(offset: u32) -> Self {
+        Self::of(JUMP, offset, 0, 0)
+    }
+
     /// The packet kept, whole.
     #[must_use]
     pub const fn accept() -> Self {
@@ -207,9 +247,17 @@ impl Instruction {
         }
     }
 
-    /// Whether it is a jump, whose two ways the program must hold.
-    const fn jumps(self) -> bool {
-        self.code & 0x07 == 0x05
+    /// The farthest it leads on, where it is a jump, whose ways the
+    /// program must hold: an unconditional jump (`BPF_JA`), its offset; a
+    /// conditional jump, the longer of its two ways.
+    fn reach(self) -> Option<usize> {
+        if self.code == JUMP {
+            Some(usize::try_from(self.constant).unwrap_or(usize::MAX))
+        } else if self.code & 0x07 == 0x05 {
+            Some(usize::from(self.jump_if_true.max(self.jump_if_false)))
+        } else {
+            None
+        }
     }
 
     /// Whether it answers: the program ends there.
@@ -276,9 +324,7 @@ impl Filter {
         }
         if let Some(at) = program.iter().enumerate().position(|(at, instruction)| {
             let left = program.len() - at - 1;
-            instruction.jumps()
-                && (usize::from(instruction.jump_if_true) >= left
-                    || usize::from(instruction.jump_if_false) >= left)
+            instruction.reach().is_some_and(|reach| reach >= left)
         }) {
             return Err(Invalid::JumpsOutside { at });
         }
@@ -377,7 +423,12 @@ mod tests {
             (size.clone(), any::<u16>()).prop_map(|(size, at)| Instruction::load(size, at)),
             (size, any::<u16>()).prop_map(|(size, at)| Instruction::load_indexed(size, at)),
             any::<u16>().prop_map(Instruction::load_header_length),
+            proptest::strategy::Just(Instruction::load_length()),
+            any::<u32>().prop_map(Instruction::set_index),
+            proptest::strategy::Just(Instruction::subtract_index()),
             any::<u32>().prop_map(Instruction::and),
+            // On within the program's few, or past any program's end.
+            prop_oneof![0_u32..12, any::<u32>()].prop_map(Instruction::jump),
             jump().prop_map(|(value, yes, no)| Instruction::jump_if_equal(value, yes, no)),
             jump().prop_map(|(value, yes, no)| Instruction::jump_if_greater(value, yes, no)),
             jump().prop_map(|(value, yes, no)| Instruction::jump_if_at_least(value, yes, no)),
@@ -427,6 +478,24 @@ mod tests {
         ];
         assert_eq!(Filter::new(&out), Err(Invalid::JumpsOutside { at: 1 }));
         assert_eq!(taken_by_the_kernel(&out), Err(Errno::INVAL));
+        // An unconditional jump is held to the program as a conditional
+        // one is, by its offset, however far.
+        let on = [
+            Instruction::jump(1),
+            Instruction::reject(),
+            Instruction::accept(),
+        ];
+        assert!(Filter::new(&on).is_ok());
+        assert_eq!(taken_by_the_kernel(&on), Ok(()));
+        for past in [2, u32::MAX] {
+            let off = [
+                Instruction::jump(past),
+                Instruction::reject(),
+                Instruction::accept(),
+            ];
+            assert_eq!(Filter::new(&off), Err(Invalid::JumpsOutside { at: 0 }));
+            assert_eq!(taken_by_the_kernel(&off), Err(Errno::INVAL));
+        }
         let unanswered = [Instruction::accept(), Instruction::and(1)];
         assert_eq!(Filter::new(&unanswered), Err(Invalid::Unanswered));
         assert_eq!(taken_by_the_kernel(&unanswered), Err(Errno::INVAL));
@@ -492,9 +561,24 @@ mod tests {
             kernel::BPF_LDX | kernel::BPF_B | kernel::BPF_MSH
         );
         assert_eq!(
+            code(Instruction::load_length()),
+            kernel::BPF_LD | kernel::BPF_W | kernel::BPF_LEN
+        );
+        assert_eq!(
+            code(Instruction::set_index(0)),
+            kernel::BPF_LDX | kernel::BPF_W | kernel::BPF_IMM
+        );
+        assert_eq!(Instruction::set_index(7).raw().k, 7);
+        assert_eq!(
+            code(Instruction::subtract_index()),
+            kernel::BPF_ALU | kernel::BPF_SUB | kernel::BPF_X
+        );
+        assert_eq!(
             code(Instruction::and(0)),
             kernel::BPF_ALU | kernel::BPF_AND | kernel::BPF_K
         );
+        assert_eq!(code(Instruction::jump(9)), kernel::BPF_JMP | kernel::BPF_JA);
+        assert_eq!(Instruction::jump(9).raw().k, 9);
         for (jump, theirs) in [
             (Instruction::jump_if_equal(0, 0, 0), kernel::BPF_JEQ),
             (Instruction::jump_if_greater(0, 0, 0), kernel::BPF_JGT),
