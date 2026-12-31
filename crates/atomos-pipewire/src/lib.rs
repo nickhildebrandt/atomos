@@ -9,12 +9,14 @@
 //! object's properties ([`properties`]); the parameters a session policy
 //! reads and sets -- a device's profiles and routes, a node's volumes and
 //! ports, its commands ([`param`]); a client's permissions
-//! ([`permissions`]); a client's view of the registry ([`registry`]); and
-//! a synchronous client on the caller's thread ([`connection`]) that reads
+//! ([`permissions`]); a client's view of the registry ([`registry`]); a
+//! synchronous client on the caller's thread ([`connection`]) that reads
 //! the registry, reads and sets a client's permissions, makes objects in
 //! the daemon through its factories and destroys them, enumerates and
 //! sets an object's parameters, sends a node its commands and sets the
-//! keys of a metadata object.
+//! keys of a metadata object; a client node's methods and events
+//! ([`client_node`]); and a video stream the client produces through one
+//! ([`stream`]), the compositor's screen casts.
 //!
 //! ## Why it is a crate of its own
 //!
@@ -35,9 +37,10 @@
 //! loads no plugin of PipeWire's and needs no binding to it.
 //!
 //! It depends on nothing of this project but the kernel's interface; the
-//! codec -- [`pod`], [`message`], [`protocol`], [`properties`], [`param`]
-//! -- is pure,
-//! and only [`connection`] makes a system call.
+//! codec -- [`pod`], [`message`], [`protocol`], [`properties`], [`param`],
+//! [`client_node`] -- is pure, and only [`connection`] and [`stream`] make
+//! a system call: the stream maps the memory the daemon shares and wakes
+//! the nodes after it through `atomos-syscall`.
 //!
 //! ## The standard
 //!
@@ -50,6 +53,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod client_node;
 pub mod connection;
 pub mod message;
 pub mod param;
@@ -58,3 +62,4 @@ pub mod pod;
 pub mod properties;
 pub mod protocol;
 pub mod registry;
+pub mod stream;

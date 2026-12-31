@@ -797,6 +797,7 @@ follows, a unit each of `ci/adopted/rustix.units`, and why.
 - own -> `src/landlock.rs` -- rustix has no Landlock (decision 0139)
 - own -> `src/lib.rs`
 - own -> `src/malformed.rs` -- the one refusal of bytes the kernel writes that are not what it writes, for every reader of this crate that takes records apart by safe code
+- own -> `src/mapping.rs` -- memory shared with another process, mapped once and read and written in bounds and by atomic words, laid over atomos-syscall-process's one `mmap` and split into its areas (SC-19)
 - own -> `src/memory.rs` -- written from mmap(2) and shmop(2) and held to `linux-raw-sys`'s `PROT_*`; rustix's `mm` not taken: the words a confined program's filter reads, no call (decision 0139 as amended 2026-12-30)
 - own -> `src/net/alg.rs` -- the kernel's crypto API, `AF_ALG`
 - own -> `src/net/datagrams.rs` -- rustix has no `recvmmsg(2)`, and its `sendmmsg(2)` carries no segment size or ECN in its control data (decision 0125)

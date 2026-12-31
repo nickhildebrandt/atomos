@@ -117,6 +117,11 @@ impl Accent {
     }
 }
 
+/// libadwaita's red accent, `#e62d42` ([`Accent::Red`]): the mark the
+/// compositor shows on every output while a screen cast runs, as
+/// gnome-shell's recording indicator is red.
+pub const CASTING: [u8; 3] = Accent::Red.srgb();
+
 /// The overview's own colour beneath its workspace, `#222226`:
 /// gnome-shell's `$system_base_color`.
 pub const BACKDROP: [u8; 3] = [0x22, 0x22, 0x26];

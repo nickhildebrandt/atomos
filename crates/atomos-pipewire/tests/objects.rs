@@ -18,8 +18,8 @@ use atomos_pipewire::param::{NodeCommand, ParamId};
 use atomos_pipewire::pod::{Elements, Value};
 use atomos_pipewire::properties::Properties;
 use atomos_pipewire::protocol::{Event, Interface, Param};
+use atomos_testkit::pipewire::daemon::text;
 
-use common::daemon::text;
 use common::fake::{
     ANSWER, Fake, Peer, dictionary, event, global, graph, refusal_of, string, word,
 };

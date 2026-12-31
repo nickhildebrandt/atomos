@@ -61,6 +61,7 @@
 
 mod attributed;
 mod captures;
+mod casts;
 mod devices;
 mod first_frames;
 mod first_presentation;
@@ -459,6 +460,8 @@ pub struct Session<S> {
     readbacks: Readbacks,
     /// The captures whose pixels the GPU has still to finish.
     capturing: BTreeMap<Ticket, captures::Pending>,
+    /// The screen casts' pictures ([`casts`]).
+    casts: casts::Casts,
     /// A kiosk's blanking of the screen, where it blanks.
     blanking: Option<Blanking>,
     /// The kiosk's program's connection, while it is connected.
@@ -554,6 +557,7 @@ impl<S: Screen> Session<S> {
             captured_us: None,
             readbacks,
             capturing: BTreeMap::new(),
+            casts: casts::Casts::default(),
             blanking: None,
             kiosk_client: None,
             switching: None,
@@ -1878,6 +1882,7 @@ impl<S: Screen> Session<S> {
             .chain(self.desktop.handover_deadline())
             .chain(self.desktop.bar_deadline())
             .chain(self.desktop.attribution_deadline())
+            .chain(self.cast_deadline())
             .chain(
                 self.stop_asked_us
                     .map(|asked| asked.saturating_add(STOP_BOUND_US)),
@@ -2024,6 +2029,9 @@ impl<S: Screen> Session<S> {
         // turn.
         self.want_frames(now_us);
         self.say_overdue(now_us);
+        // The casts' pictures first: what changed is still to be seen by
+        // the frames after them.
+        self.cast_frames(now_us);
         loop {
             let mut progressed = false;
             // A frame may lay the heads out anew: their number is read at

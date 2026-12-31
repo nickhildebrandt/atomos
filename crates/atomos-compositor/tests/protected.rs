@@ -14,7 +14,7 @@ mod common;
 
 use std::ptr;
 
-use atomos_compositor::capture;
+use atomos_compositor::capture::{self, Shown};
 use atomos_compositor::desktop::Drawn;
 use atomos_compositor::scene::Content;
 use atomos_journal::Priority;
@@ -27,12 +27,14 @@ use atomos_wayland_protocols::role::ShellRole;
 use atomos_wayland_protocols::text_input::client::zwp_text_input_v3::{
     ContentHint, ContentPurpose, ZwpTextInputV3,
 };
+use atomos_wayland_server::Resource as _;
 use proptest::prelude::*;
 use wayland_client::protocol::wl_subcompositor::WlSubcompositor;
 use wayland_client::protocol::wl_subsurface::WlSubsurface;
 use wayland_client::protocol::wl_surface::WlSurface;
 
 use common::captures::SCREEN;
+use common::desktop::held;
 use common::protected::refused_line;
 use common::world::{Window, World, drawn, id};
 
@@ -74,11 +76,18 @@ fn shown(world: &mut World, purpose: Option<ContentPurpose>) -> FieldWindow {
     }
 }
 
-/// Whether a capture of the frame `world` showed last draws `surface`, a
-/// surface of its client the person sees: its texture, which the frame
-/// draws, is among the elements every capture draws by
-/// (`capture::elements`), the pointer asked for too.
+/// Whether a capture of the screen in the frame `world` showed last draws
+/// `surface` ([`captured_in`]).
 fn captured(world: &World, surface: &WlSurface) -> bool {
+    captured_in(world, surface, &Shown::Screen)
+}
+
+/// Whether a capture of what `shown` names, in the frame `world` showed
+/// last, draws `surface`, a surface of its client the person sees: its
+/// texture, which the frame draws, is among the elements every capture --
+/// a screenshot's and a cast's -- draws by (`capture::elements`), the
+/// pointer asked for too.
+fn captured_in(world: &World, surface: &WlSurface, shown: &Shown) -> bool {
     let desktop = world.session.desktop();
     let wanted = id(surface);
     let seen: Vec<_> = desktop
@@ -93,7 +102,8 @@ fn captured(world: &World, surface: &WlSurface) -> bool {
         })
         .collect();
     assert_eq!(seen.len(), 1, "the person sees the surface");
-    capture::elements(desktop, &SCREEN, true)
+    capture::elements(desktop, shown, &SCREEN, true)
+        .as_slice()
         .iter()
         .any(|element| match element.content {
             Content::Texture { texture, .. } => seen.contains(&ptr::from_ref(texture)),
@@ -306,6 +316,40 @@ fn a_password_field_grants_the_mark_on_its_own_window_alone() {
     world.marked(&shown.field, &granted);
     assert!(!captured(&world, &shown.field));
     std::mem::forget((other, shown, layer, layer_role, protection, granted));
+}
+
+/// Verifies: REQ-COMPOSITOR-8, REQ-COMPOSITOR-25. Technique: partition.
+/// Oracle: specification.
+///
+/// A screen cast is a capture (the coordinator's ruling of 2027-01-01 on
+/// the join of the casts and the protected surfaces): every cast draws by
+/// `capture::elements`, whose one predicate, `capture::leaves_out`, holds
+/// the mark. Its partitions: a cast of the window, and of the screen -- an
+/// output's or an area's. A marked password field is out of both while
+/// its window is in both; its mark cleared, it is in both again.
+#[test]
+fn a_protected_surface_is_out_of_every_cast() {
+    let mut world = World::new(60_000);
+    let shown = shown(&mut world, Some(ContentPurpose::Password));
+    let window = held(&world, &shown.window).toplevel.wl_surface().id();
+    let casts = [Shown::Window(window), Shown::Screen];
+    let protection = world.protection(&shown.field);
+    world.marked(&shown.field, &protection);
+    for cast in &casts {
+        assert!(!captured_in(&world, &shown.field, cast), "{cast:?}: marked");
+        assert!(
+            captured_in(&world, &shown.window.surface, cast),
+            "{cast:?}: its window"
+        );
+    }
+    protection.clear();
+    shown.field.commit();
+    world.round_trip();
+    for cast in &casts {
+        assert!(captured_in(&world, &shown.field, cast), "{cast:?}: cleared");
+    }
+    assert_eq!(refusals(&world, &protection), 0);
+    std::mem::forget((shown, protection));
 }
 
 /// `surface`, its `wl_subsurface` destroyed before, made a subsurface of
