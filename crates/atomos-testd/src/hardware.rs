@@ -212,7 +212,7 @@ fn or_nothing(lines: &[String]) -> String {
 /// white space folded to one space each, every other character kept -- the
 /// no-break space between a quantity and its unit among them, which the
 /// one formatter of sizes writes (`atomos_quantity_notation`) and the
-/// answer says as the unit said it (plane_floor's QEMU row, 2026-12-31:
+/// answer says as the unit said it (`plane_floor`'s QEMU row, 2026-12-31:
 /// `split_whitespace` took `U+00A0` for white space and "16 GiB" lost it).
 fn folded(said: &str) -> String {
     said.split_ascii_whitespace().collect::<Vec<_>>().join(" ")

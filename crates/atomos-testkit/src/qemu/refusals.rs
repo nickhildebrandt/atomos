@@ -304,8 +304,9 @@ fn journal_s_console(export: &[u8], said: &str) -> (Console, Vec<String>) {
     // where journald read the kernel's log from its first line -- one that
     // begins later holds none, and its records were not the less read
     // (early_sealed's barrier breaker on 7b51f0c9407: its journal began
-    // after the banner the console showed).
-    read.banner |= console.banner;
+    // after the banner the console showed). A journal with no line of the
+    // kernel's at all fails for that alone.
+    read.banner |= read.kernel && console.banner;
     let before = console
         .records
         .into_iter()
