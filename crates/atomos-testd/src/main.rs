@@ -80,6 +80,7 @@ mod attacks;
 mod breaking;
 mod claim;
 mod confinement;
+mod counters;
 mod coverage;
 mod credentials;
 mod desktop;
