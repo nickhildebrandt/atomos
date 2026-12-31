@@ -586,7 +586,18 @@ greeter's unit is ordered after it.
   down (Q-645 (c), M6.32); no image starts a getty now, and whether
   D-20261226-1715 ends that console way too is put to the owner. Over
   SSH an administrator gets in by their personal key (Q-178), and there
-  is no second, weaker way (Q-645).
+  is no second, weaker way (Q-645). *Amended 2026-12-24 (lane
+  foldfleft):* that console way, where it stands, is the key's signature
+  over the console's challenge, made on the administrator's own computer
+  and carried on a stick, of which the console reads exactly one named
+  file and nothing else, the stick's file system opened by the kernel
+  (D-20261223-0640-5); the FIDO2 token once named beside it is gone --
+  second factors and passkeys belong to atomos Identity alone
+  (D-20261223-0733-2; decision 0270's amendment of that day). Whether the
+  console's stick is an exception to the rule that, locked, new hardware
+  gets no driver (D-20261223-0624) is open with the owner, and so is
+  whether the recovery key (decision 0060) may also be typed there: for
+  now not, for 0270 point 3's reason.
 - **The kiosk** logs in automatically, with no password: its session unit
   starts at boot, its own unit, and never through the daemon or the
   greeter (the owner, 2026-12-22; M22.15's wording, "logged into by the

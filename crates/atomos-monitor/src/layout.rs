@@ -65,11 +65,12 @@
 //! the next in the order is answered.
 
 use atomos_display_scale::Scale;
+use atomos_hardware::edid;
 
 use crate::arrangement::{Alignment, Arrangement, Attachment, Side, Unarranged};
 use crate::file::{self, Line, Unread};
 use crate::set::{Key, Set, correspondence, natural};
-use crate::{Candidate, choose_mode, choose_scale, edid, offered_scales};
+use crate::{Candidate, choose_mode, choose_scale, offered_scales};
 
 /// The most sets one [`Layouts`] remembers; the least recently used goes
 /// first. Mutter keeps every set for ever: a machine that met a hundred
