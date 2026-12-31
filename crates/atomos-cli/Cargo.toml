@@ -427,6 +427,10 @@ atomos-cyclonedx = { workspace = true }
 # its first build: the one data the bench operates it by (roadmap M15.116),
 # and the office's settings files, which the bench's office-test writes too.
 atomos-example-operation = { workspace = true }
+# The font index a booted desktop's image builder wrote, read as atomos's
+# programs read it, for every catalogue's characters, and the one table of
+# the faces' order (decision 0393 point 9).
+atomos-font-index = { workspace = true }
 # The gates of the desktop's start suites with their noise model, the
 # host-load guard among it, and the readers of the compositor's and the
 # kernel's records they take (roadmap M22.32, measurement 0380); and the
