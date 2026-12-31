@@ -57,24 +57,25 @@
 //! the restore of the root's mark made and was cut before it marked, below
 //! which nothing is moved yet.
 //!
-//! The names are the backup's, as `atomos_config::schema::backup` names
-//! them, held equal by atomos-modules' tests, which see both: this crate
-//! links neither the configuration nor the backup's programs.
+//! The names are the backup's, as `atomos_backup_moment::keeping` and
+//! `atomos_config::schema::backup` name them, held equal by atomos-modules'
+//! tests, which see both: this crate links neither the configuration nor
+//! the backup's programs.
 
 use std::io;
 use std::path::Path;
 
 /// Where the image carries each pool's restore order, a file named for the
-/// pool, as `atomos_config::schema::backup::ORDERS` names it.
+/// pool, as `atomos_backup_moment::keeping::ORDERS` names it.
 pub const ORDERS: &str = "/etc/atomos/backup/restore";
 
 /// The user property of a pool's root in which the check marks the order
-/// it fetched and checked for -- `<order> <moment> <guid>...` --, as
-/// `atomos_config::schema::backup::ORDERED` names it.
+/// it fetched and checked for -- `<order> <moment> <name>=<guid>...` --, as
+/// `atomos_backup_moment::keeping::ORDERED` names it.
 pub const ORDERED: &str = "atomos:restore-order";
 
 /// The user property of a pool's root that records the restore order it
-/// carried out last, as `atomos_config::schema::backup::RESTORED` names it.
+/// carried out last, as `atomos_backup_moment::keeping::RESTORED` names it.
 pub const RESTORED: &str = "atomos:restored";
 
 /// The dataset below a pool's root a restore moves the live datasets aside

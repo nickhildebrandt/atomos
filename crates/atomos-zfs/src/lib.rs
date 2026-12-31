@@ -10,18 +10,21 @@
 //!
 //! - [`Zfs`]: the libraries opened, the release they and the kernel's
 //!   module are of held to the pin; pools created, found on their devices
-//!   and imported; datasets made, their keys loaded from memory.
+//!   and imported; datasets made, their keys loaded from memory and let
+//!   go of again.
 //! - [`pool`]: an imported pool -- its state, the one reading every reader
 //!   takes ([`atomos_zfs_model::state`]), its status, its properties, its
 //!   scrub and trim, its history, its export.
-//! - [`dataset`]: a dataset's properties, a snapshot's among them.
+//! - [`dataset`]: a dataset's properties, a snapshot's among them, and
+//!   those it holds as it received them.
 //! - Snapshots taken at one moment, bookmarked, listed, held -- lasting, or
 //!   while a [`Held`] lives -- let go and destroyed one by one; a refusal
 //!   for the pool's room asked again once ([`Zfs::settled`]).
 //! - [`transfer`]: a snapshot sent raw, whole or from a bookmark, and
 //!   received, never forced; a resume on the inter-site copy path alone.
 //! - Delegation: a grant of the permissions atomos delegates
-//!   ([`atomos_zfs_model::delegation`]) set and read back ([`Zfs::allow`]).
+//!   ([`atomos_zfs_model::delegation`]) set and read back ([`Zfs::allow`]),
+//!   and taken away and read back ([`Zfs::unallow`]).
 //!
 //! **What is not offered, by construction** (the owner's rule for every
 //! binding: what is insecure is not in it): no forced import, no forced
@@ -454,6 +457,26 @@ impl Zfs {
             0 => Ok(()),
             code => Err(Error::Kernel {
                 doing: format!("loading the key of {name}"),
+                code: KernelCode(code),
+            }),
+        }
+    }
+
+    /// The key of the dataset `name`, its own encryption root, let go of
+    /// (`lzc_unload_key()`, `<libzfs_core.h>`): what of it is mounted
+    /// must be unmounted first.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Kernel`] -- `EACCES` where no key of it is loaded,
+    /// `EBUSY` where it, or a snapshot of it, is still mounted;
+    /// [`Error::Nul`].
+    #[doc(alias = "lzc_unload_key")]
+    pub fn unload_key(&self, name: &str) -> Result<(), Error> {
+        match self.library.unload_key(&c_string(name)?) {
+            0 => Ok(()),
+            code => Err(Error::Kernel {
+                doing: format!("letting go of the key of {name}"),
                 code: KernelCode(code),
             }),
         }
@@ -1041,6 +1064,10 @@ mod tests {
         /// `EBUSY`.
         const BUSY: i32 = 16;
 
+        /// `EACCES`: what the kernel answers a key let go of where none is
+        /// loaded.
+        const DENIED: i32 = 13;
+
         /// `ETXTBSY`: what the kernel answers a receive over a dataset changed
         /// since its newest snapshot, without force.
         const CHANGED: i32 = 26;
@@ -1302,6 +1329,76 @@ mod tests {
                 .collect()
         }
 
+        /// What the copy `target` of `source` holds as received, and what it
+        /// is: the names of what the receive was handed, and at most those of
+        /// the encryption a raw stream carries in its begin record -- what the
+        /// restore's check holds a fetched dataset to (Q-454) -- and nothing
+        /// for the source, made here; a filesystem sealed as its sender, and
+        /// its newest snapshot of the GUID `guid`, with the bytes written.
+        fn received_as_sent(zfs: &Zfs, source: &Dataset, target: &Dataset, guid: u64) {
+            let received = zfs.dataset(target.as_str()).expect("the target");
+            // The names of what the receive was handed, and at most those of
+            // the encryption a raw stream carries in its begin record -- what
+            // the restore's check holds a fetched dataset to (Q-454).
+            let names = received.received_properties().expect("read");
+            assert!(
+                names.iter().any(|name| name == "atomos:generation"),
+                "{names:?}"
+            );
+            assert!(
+                names.iter().all(|name| [
+                    "atomos:generation",
+                    "encryption",
+                    "encryptionroot",
+                    "keyformat",
+                    "keylocation",
+                    "pbkdf2iters",
+                    "pbkdf2salt"
+                ]
+                .contains(&name.as_str())),
+                "nothing the stream did not carry: {names:?}"
+            );
+            assert_eq!(
+                zfs.dataset(source.as_str())
+                    .and_then(|made| made.received_properties())
+                    .expect("read"),
+                Vec::<String>::new(),
+                "a dataset made here received nothing"
+            );
+            let sealed = [
+                (Property::Type, "filesystem"),
+                (Property::Encryption, "aes-256-gcm"),
+                (Property::EncryptionRoot, target.as_str()),
+                (Property::KeyFormat, "raw"),
+                (Property::VolMode, "default"),
+            ];
+            for (property, value) in sealed {
+                assert_eq!(
+                    received.property(property).as_deref(),
+                    Some(value),
+                    "{property:?}"
+                );
+            }
+            let copy = zfs
+                .snapshot_dataset(&target.snapshot("atomos-2").expect("a name"))
+                .expect("the copy's snapshot");
+            assert_eq!(copy.property(Property::Type).as_deref(), Some("snapshot"));
+            assert_eq!(
+                copy.property(Property::Guid)
+                    .and_then(|text| text.parse().ok()),
+                Some(guid),
+                "the snapshot's GUID, as the listing reads it"
+            );
+            let logical: u64 = copy
+                .property(Property::LogicalReferenced)
+                .and_then(|bytes| bytes.parse().ok())
+                .expect("a number of bytes");
+            assert!(
+                logical >= 8 << 20,
+                "the two files written, uncompressed: {logical}"
+            );
+        }
+
         /// The one user property `atomos:generation`, of `value`.
         fn named(value: &str) -> Vec<(String, String)> {
             vec![("atomos:generation".to_owned(), value.to_owned())]
@@ -1411,6 +1508,7 @@ mod tests {
                     .as_deref(),
                 Some("0.2")
             );
+            received_as_sent(&zfs, &source, &target, sent_second[0]);
             zfs.load_key(target.as_str(), &KEY)
                 .expect("the sender's key opens the copy");
             let opened = zfs.dataset(target.as_str()).expect("the target, again");
@@ -1605,7 +1703,9 @@ mod tests {
         /// The endpoint's set (M10.24: `hold,release,send:encrypted`) granted to an
         /// account on a dataset and on those below it, read back from the kernel
         /// as it was meant; a narrower grant after it, which ZFS adds to what is
-        /// there, refused as not what ZFS holds.
+        /// there, refused as not what ZFS holds; the grant then taken away and
+        /// read back gone, taken away once more with nothing to take, and refused
+        /// on a dataset that is not there.
         #[test]
         fn a_grant_is_set_and_read_back_as_it_was_meant() {
             let Some(zfs) = opened() else { return };
@@ -1632,6 +1732,52 @@ mod tests {
                 zfs.allow(&dataset, &narrower),
                 Err(Error::Granted { permissions, .. }) if permissions == "hold"
             ));
+            zfs.unallow(&dataset, &grant)
+                .expect("taken away and read back");
+            assert!(
+                zfs.granted(&dataset)
+                    .expect("the grants")
+                    .iter()
+                    .all(|entry| entry.on != dataset.as_str() || entry.who != Who::User(4242)),
+                "nothing of the user's is held on the dataset any more"
+            );
+            zfs.unallow(&dataset, &grant)
+                .expect("taking away what is not held takes nothing and is done");
+            let missing = lab.dataset("missing");
+            assert!(matches!(
+                zfs.unallow(&missing, &grant),
+                Err(Error::Library { .. })
+            ));
+        }
+
+        /// Verifies: REQ-ZFS-7. Technique: state-transition. Oracle:
+        /// specification (`lzc_unload_key()`, `<libzfs_core.h>`; the
+        /// kernel's `spa_keystore_unload_wkey()`).
+        ///
+        /// A dataset's key, loaded as it was made: refused let go while the
+        /// dataset is mounted (`EBUSY`), let go once it is not -- its key
+        /// then unavailable -- refused let go a second time, no key loaded
+        /// (`EACCES`), and loaded again by the same key.
+        #[test]
+        fn a_key_is_let_go_of_only_once_nothing_of_it_is_mounted() {
+            let Some(zfs) = opened() else { return };
+            let mut lab = Lab::new(&zfs, "zunload", &["a"], false, None);
+            let dataset = lab.made("sealed", true);
+            let status = || {
+                zfs.dataset(dataset.as_str())
+                    .expect("the dataset")
+                    .property(Property::KeyStatus)
+            };
+            assert_eq!(status().as_deref(), Some("available"));
+            lab.mounted(&dataset);
+            assert_eq!(kernel(zfs.unload_key(dataset.as_str())), BUSY);
+            lab.unmounted();
+            zfs.unload_key(dataset.as_str()).expect("let go of");
+            assert_eq!(status().as_deref(), Some("unavailable"));
+            assert_eq!(kernel(zfs.unload_key(dataset.as_str())), DENIED);
+            zfs.load_key(dataset.as_str(), &KEY).expect("loaded again");
+            assert_eq!(status().as_deref(), Some("available"));
+            assert!(matches!(zfs.unload_key("a\0b"), Err(Error::Nul(_))));
         }
 
         /// Verifies: REQ-ZFS-16. Technique: partition. Oracle: specification.

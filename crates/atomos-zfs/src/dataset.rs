@@ -3,7 +3,8 @@
 //! A dataset -- a filesystem, a volume or a snapshot -- open
 //! (`zfs_handle_t`, `<libzfs.h>`, OpenZFS 2.4.5): its native properties,
 //! the room a root dataset's pool has, its user properties -- a pool's
-//! root's `atomos:made`, a snapshot's `atomos:generation` -- and each set.
+//! root's `atomos:made`, a snapshot's `atomos:generation` -- and each set,
+//! and the names of those it holds as it received them.
 
 use atomos_zfs_model::answer;
 use atomos_zfs_model::nvlist;
@@ -11,7 +12,7 @@ use atomos_zfs_model::state::Room;
 
 use crate::raw::{self, ffi};
 use crate::snapshots::room_refused;
-use crate::{Error, Zfs, c_string};
+use crate::{Error, KernelCode, Zfs, c_string};
 
 /// A filesystem, a volume or a snapshot, open.
 ///
@@ -66,6 +67,29 @@ pub enum Property {
     Mountpoint,
     /// `canmount`: `on`, `off` or `noauto`, `ZFS_PROP_CANMOUNT`.
     Canmount,
+    /// `guid`: what names a dataset or a snapshot wherever a stream takes
+    /// it, a decimal number, `ZFS_PROP_GUID`.
+    Guid,
+    /// `type`: `filesystem`, `volume`, `snapshot` or `bookmark`,
+    /// `ZFS_PROP_TYPE`.
+    Type,
+    /// `encryption`: `off`, or the cipher, as `aes-256-gcm`,
+    /// `ZFS_PROP_ENCRYPTION`.
+    Encryption,
+    /// `encryptionroot`: the name of the dataset whose key opens it, empty
+    /// where it is not encrypted, `ZFS_PROP_ENCRYPTION_ROOT`.
+    EncryptionRoot,
+    /// `keyformat`: `none`, `raw`, `hex` or `passphrase`,
+    /// `ZFS_PROP_KEYFORMAT`.
+    KeyFormat,
+    /// `volmode`: how a volume below it is exposed -- `default`, `full`,
+    /// `geom`, `dev` or `none`, which makes no device of it --
+    /// `ZFS_PROP_VOLMODE`.
+    VolMode,
+    /// `logicalreferenced`: the bytes of data it refers to before
+    /// compression, holes left out, a decimal number,
+    /// `ZFS_PROP_LOGICALREFERENCED`.
+    LogicalReferenced,
 }
 
 impl Property {
@@ -86,6 +110,13 @@ impl Property {
             Self::Devices => ffi::ZFS_PROP_DEVICES,
             Self::Mountpoint => ffi::ZFS_PROP_MOUNTPOINT,
             Self::Canmount => ffi::ZFS_PROP_CANMOUNT,
+            Self::Guid => ffi::ZFS_PROP_GUID,
+            Self::Type => ffi::ZFS_PROP_TYPE,
+            Self::Encryption => ffi::ZFS_PROP_ENCRYPTION,
+            Self::EncryptionRoot => ffi::ZFS_PROP_ENCRYPTION_ROOT,
+            Self::KeyFormat => ffi::ZFS_PROP_KEYFORMAT,
+            Self::VolMode => ffi::ZFS_PROP_VOLMODE,
+            Self::LogicalReferenced => ffi::ZFS_PROP_LOGICALREFERENCED,
         }
     }
 
@@ -168,6 +199,32 @@ impl<'a> Dataset<'a> {
         Ok(properties
             .into_iter()
             .find_map(|(property, value)| (property == name).then_some(value)))
+    }
+
+    /// The names of the properties it holds as it received them -- native
+    /// or a user's -- whatever value it holds of them now, sorted
+    /// (`zfs_get_recvd_props()`, `<libzfs.h>`); none for a dataset made
+    /// here or received of a stream that carried none, which the kernel
+    /// answers `ENOTSUP`.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Library`]; [`Error::Malformed`] or [`Error::Answer`] for a
+    /// list that cannot be read.
+    #[doc(alias = "zfs_get_recvd_props")]
+    pub fn received_properties(&self) -> Result<Vec<String>, Error> {
+        let doing = format!("reading the properties {} received", self.name);
+        let answered = self.handle.received();
+        // The library leaves its own error untouched here: the kernel's
+        // reason is what is said.
+        let refused = |code| Error::Kernel {
+            doing,
+            code: KernelCode(code),
+        };
+        let Some(packed) = answered.map_err(refused)? else {
+            return Ok(Vec::new());
+        };
+        Ok(answer::received(&nvlist::read(&packed)?)?)
     }
 
     /// Its property `name` -- native or a user's -- set to `value`

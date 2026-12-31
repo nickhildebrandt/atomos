@@ -11,18 +11,20 @@
 //! gives the units their keys.
 
 use atomos_backup_moment::SNAPSHOT_PREFIX;
-use atomos_backup_moment::keeping::{DATASETS, SETTINGS};
+use atomos_backup_moment::keeping::{
+    ALLOWED_SIGNERS, DATASETS, MARKED_MOMENT, MOMENT, NAMESPACE, READ_WHOLE, SETTINGS, SIGNED,
+    STAGING,
+};
 
 use super::{
     Breaker, Check, DropIn, Expectation, Level, Origin, Section, fresh_run, quoted, reading,
 };
 use crate::schema::Config;
 use crate::schema::backup::{
-    ALLOWED_SIGNERS, Backup, DATASETS_SENT, DELEGATION_UNIT, ENDPOINT_ACCOUNT, ENDPOINT_UNIT,
-    Holding, MARKED_MOMENT, MOMENT, NAMESPACE, NOTHING_TO_FETCH, PORT, PULLED, READ_WHOLE,
-    RECEIVED, RECEIVED_AT, RECEIVES, SENDS, SIGNED, SNAPSHOT_ACCOUNT, SNAPSHOTS, SNAPSHOTTED,
-    STAGING, Source, THIN_UNIT, check_unit, fetch_unit, pull_unit, pulled_claim, release_unit,
-    snapshot_unit,
+    Backup, DATASETS_SENT, DELEGATION_UNIT, ENDPOINT_ACCOUNT, ENDPOINT_UNIT, HEADROOM, Holding,
+    NOTHING_TO_FETCH, PORT, PULLED, RECEIVED, RECEIVED_AT, RECEIVES, SENDS, SNAPSHOT_ACCOUNT,
+    SNAPSHOTS, SNAPSHOTTED, Source, THIN_UNIT, check_unit, fetch_unit, pull_unit, pulled_claim,
+    release_unit, snapshot_unit,
 };
 use crate::schema::vault::KEYRING_UNIT;
 
@@ -41,6 +43,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
                 raw_only(backup, pool),
                 restorable(backup, pool),
                 moment(backup, pool),
+                headroom(backup, pool),
             ]);
         }
     }
@@ -417,6 +420,31 @@ fn moment(backup: &Backup, pool: &str) -> Expectation {
     }
 }
 
+/// Each dataset of the pool backed up bounded by a quota that leaves the
+/// pool [`HEADROOM`] free, so that a service that fills its dataset never
+/// fills the pool, and the snapshot and the other datasets' markers are
+/// still written (the review's finding 1).
+fn headroom(backup: &Backup, pool: &str) -> Expectation {
+    let first = format!("$(awk '!/^#/ && NF {{ print $1; exit }}' {DATASETS}/{pool})");
+    Expectation {
+        breaker: Breaker::Commands {
+            breaks: format!("zfs set quota=none {pool}/{first}"),
+            mends: format!("systemctl restart {DELEGATION_UNIT}"),
+        },
+        id: format!("backup:headroom/{pool}"),
+        level: Level::Three,
+        origin: sent(backup),
+        check: script(format!(
+            "size=$(( $(zfs get -H -p -o value used {pool}) + $(zfs get -H -p -o value available \
+             {pool}) )) && while read -r name _ _; do case $name in '#'*|'') continue ;; esac; \
+             quota=$(zfs get -H -p -o value quota {pool}/$name) && {{ [ \"$quota\" -gt 0 ] && \
+             [ \"$quota\" -le $(( size - {HEADROOM} )) ] || {{ echo \"{pool}/$name is bounded by \
+             no quota that leaves the pool of $size bytes {HEADROOM} free: $quota\" >&2; exit 1; \
+             }}; }}; done < {DATASETS}/{pool}"
+        )),
+    }
+}
+
 /// Where the breaking run keeps what replays an older snapshot.
 const REPLAYED: &str = "/run/atomos-replayed";
 
@@ -537,7 +565,10 @@ const THINNING: &str = "atomos_thinning";
 
 /// What a hub received thinned, by its unit, to its end -- and thinned as
 /// its keeping says, asked of a part of the claim's own below [`RECEIVED`]
-/// ([`THINNING`]): an earlier generation and the current one, a snapshot
+/// ([`THINNING`]): an earlier generation and the current one, each sealed
+/// as a pull leaves what it received -- a filesystem encrypted under a raw
+/// key of its own, which the thinning holds the one pulled onto to and
+/// takes away whatever else stands in a generation's place --, a snapshot
 /// each, both received, by the hub's clock, at the epoch's first second,
 /// and before the current one's another with no received time -- each
 /// generation, and each snapshot of the current one, named against the
@@ -557,6 +588,9 @@ fn thinned(backup: &Backup, holding: &Holding) -> Expectation {
         format!("{part}/{SNAPSHOT_PREFIX}1"),
     );
     let probe = format!("{}/{RECEIVED}/{THINNING}", holding.pool);
+    // The generations' own key: raw, 32 bytes, in /run, gone with the part.
+    let key = format!("/run/{THINNING}.key");
+    let sealed = format!("-o encryption=on -o keyformat=raw -o keylocation=file://{key}");
     Expectation {
         // A thinning that runs and removes nothing.
         breaker: super::dropped_in(
@@ -571,12 +605,14 @@ fn thinned(backup: &Backup, holding: &Holding) -> Expectation {
         origin: Origin::in_the_project("backup.keep", Some(backup.keep_at.line)),
         check: started_script(format!(
             "grep -qx {keep} {SETTINGS} && {{ zfs destroy -r {probe} 2>/dev/null || true; }} && \
-             zfs create -u -p {earlier} && zfs create -u {current} && zfs snapshot \
+             head -c 32 /dev/urandom > {key} && zfs create -u -p {part} && zfs create -u \
+             {sealed} {earlier} && zfs create -u {sealed} {current} && zfs snapshot \
              {current}@{SNAPSHOT_PREFIX}2 && zfs snapshot {earlier}@{SNAPSHOT_PREFIX}1 \
              {current}@{SNAPSHOT_PREFIX}0 && zfs set {RECEIVED_AT}=1 {earlier}@{SNAPSHOT_PREFIX}1 \
              {current}@{SNAPSHOT_PREFIX}0 && {started}; ran=$?; left=$(zfs list -H \
              -o name -t all -r {part} | tr '\\n' ' '); dated=$(zfs get -H -p -o value -s local \
-             {RECEIVED_AT} {current}@{SNAPSHOT_PREFIX}2 2>/dev/null); zfs destroy -r {probe}; [ \
+             {RECEIVED_AT} {current}@{SNAPSHOT_PREFIX}2 2>/dev/null); zfs destroy -r {probe}; rm -f \
+             {key}; [ \
              \"$ran\" = 0 ] || exit 1; case $left in *{earlier}*) echo \"the thinning left what is \
              past keeping: $left\" >&2; exit 1 ;; esac; case $left in \
              *{current}@{SNAPSHOT_PREFIX}0*) ;; *) echo \"the thinning took the newest of the \
