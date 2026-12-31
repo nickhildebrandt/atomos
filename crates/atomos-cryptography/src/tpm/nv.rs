@@ -30,6 +30,12 @@ const PROPERTIES: u32 = 0x0000_0006;
 const PERMANENT: u32 = 0x0000_0200;
 /// `TPM_PT_NV_WRITE_RECOVERY`.
 const WRITE_RECOVERY: u32 = 0x0000_0123;
+/// `TPM_PT_LOCKOUT_COUNTER`, `TPM_PT_VAR`'s fifteenth.
+const LOCKOUT_COUNTER: u32 = 0x0000_020e;
+/// `TPM_PT_MAX_AUTH_FAIL`, the property after the lockout counter.
+const MAX_AUTH_FAIL: u32 = 0x0000_020f;
+/// `TPM_PT_LOCKOUT_INTERVAL`, the property after the most failures.
+const LOCKOUT_INTERVAL: u32 = 0x0000_0210;
 
 /// Who authorises a write of an index.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -315,6 +321,26 @@ impl Tpm {
         Ok(owner_set(&answered))
     }
 
+    /// The TPM's dictionary-attack protection as it stands now
+    /// ([`Lockout`]), read in one `TPM2_GetCapability` of its properties
+    /// from `TPM_PT_LOCKOUT_COUNTER` on: what an offline guess at a
+    /// password is weighed by before the TPM is asked with it.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Refused`] or [`Error::Busy`] where the TPM refused, and
+    /// [`Error::Unmarshalled`] where it answered without the three.
+    pub fn lockout(&mut self) -> Result<Lockout, Error> {
+        let (answered, _) = esys(
+            "TPM2_GetCapability",
+            self.context
+                .get_capability(&[], PROPERTIES, LOCKOUT_COUNTER, 3),
+        )?;
+        lockout(&answered).ok_or(Error::Unmarshalled(
+            "the TPM's dictionary-attack properties",
+        ))
+    }
+
     /// The owner hierarchy's authorization value, `authorization`, for the
     /// commands that follow: a definition or a taking away of an NV index,
     /// as atomos Setup will give it once it sets and escrows one (roadmap
@@ -452,6 +478,33 @@ fn write_recovery(answered: &Capability) -> Option<std::time::Duration> {
         .map(|millis| std::time::Duration::from_millis(u64::from(millis)))
 }
 
+/// The TPM's dictionary-attack protection as it stands (TPM 2.0 Part 1,
+/// §19.8.6; Part 2, §6.13): the failures it has counted, the count it locks
+/// out at, and the time it forgives one in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Lockout {
+    /// `TPM_PT_LOCKOUT_COUNTER`: the failures it counts now.
+    pub counter: u32,
+    /// `TPM_PT_MAX_AUTH_FAIL`: the count at which it refuses every
+    /// authorization under its protection.
+    pub max_tries: u32,
+    /// `TPM_PT_LOCKOUT_INTERVAL`: how long it runs without a failure before
+    /// it forgives one -- that time started again at each failure and at
+    /// its start, and the part of it that has run told to nobody.
+    pub interval: std::time::Duration,
+}
+
+/// The [`Lockout`] in what `TPM2_GetCapability` answered when the TPM's
+/// properties were asked from `TPM_PT_LOCKOUT_COUNTER` on: none where the
+/// answer lacks one of the three.
+fn lockout(answered: &Capability) -> Option<Lockout> {
+    Some(Lockout {
+        counter: property(answered, LOCKOUT_COUNTER)?,
+        max_tries: property(answered, MAX_AUTH_FAIL)?,
+        interval: std::time::Duration::from_secs(u64::from(property(answered, LOCKOUT_INTERVAL)?)),
+    })
+}
+
 /// Whether `TPMA_PERMANENT`, in what `TPM2_GetCapability` answered when
 /// the TPM's properties were asked from `TPM_PT_PERMANENT` on, has
 /// `ownerAuthSet`, its bit 0: none answered is none set.
@@ -513,7 +566,10 @@ mod tests {
 
     use atomos_tss2::Capability;
 
-    use super::{PERMANENT, WRITE_RECOVERY, count_of, owner_set, write_recovery};
+    use super::{
+        LOCKOUT_COUNTER, LOCKOUT_INTERVAL, Lockout, MAX_AUTH_FAIL, PERMANENT, WRITE_RECOVERY,
+        count_of, lockout, owner_set, write_recovery,
+    };
 
     /// `TPM_PT_AUDIT_COUNTER_0`, a property after the write recovery.
     const AUDIT_COUNTER_0: u32 = 0x0000_0213;
@@ -583,5 +639,34 @@ mod tests {
                 other => panic!("{size} bytes: {other:?}"),
             }
         }
+    }
+
+    /// Verifies: REQ-VAULT-356. Technique: partition. Oracle: specification
+    /// (TPM 2.0 Part 2, §6.13: `TPM_PT_LOCKOUT_COUNTER`,
+    /// `TPM_PT_MAX_AUTH_FAIL` and `TPM_PT_LOCKOUT_INTERVAL`, the last in
+    /// seconds; `TPM2_GetCapability` answers the properties from the one
+    /// asked on).
+    ///
+    /// The three read as the TPM gives them, and none where one is missing
+    /// or the answer is of another capability.
+    #[test]
+    fn the_tpm_s_dictionary_attack_figures_are_read_whole_or_not_at_all() {
+        assert_eq!(
+            lockout(&properties(&[
+                (LOCKOUT_COUNTER, 3),
+                (MAX_AUTH_FAIL, 32),
+                (LOCKOUT_INTERVAL, 900),
+            ])),
+            Some(Lockout {
+                counter: 3,
+                max_tries: 32,
+                interval: Duration::from_mins(15),
+            })
+        );
+        assert_eq!(
+            lockout(&properties(&[(LOCKOUT_COUNTER, 3), (MAX_AUTH_FAIL, 32),])),
+            None
+        );
+        assert_eq!(lockout(&Capability::Other(1)), None);
     }
 }
