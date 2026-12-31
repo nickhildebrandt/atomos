@@ -1495,14 +1495,14 @@ fn the_refusals_a_program_bears_are_the_browser_s_and_each_says_why() {
 #[test]
 fn every_refusal_borne_is_declared_once_and_says_the_family_it_holds() {
     use atomos_program_manifest::{
-        A_BROWSER_BEARS, A_KIOSK_PROGRAM_BEARS, AN_ACCOUNT_LOOK_UP_BEARS, AN_SSH_SERVER_BEARS,
+        A_BROWSER_BEARS, AN_ACCOUNT_LOOK_UP_BEARS, AN_EGL_PROGRAM_BEARS, AN_SSH_SERVER_BEARS,
         BORNE, borne,
     };
     assert_eq!(
         BORNE,
         [
             A_BROWSER_BEARS,
-            A_KIOSK_PROGRAM_BEARS,
+            AN_EGL_PROGRAM_BEARS,
             AN_ACCOUNT_LOOK_UP_BEARS,
             AN_SSH_SERVER_BEARS
         ]
@@ -1563,6 +1563,18 @@ fn every_refusal_borne_is_declared_once_and_says_the_family_it_holds() {
             .iter()
             .all(|borne| borne.because.contains("NETLINK_ROUTE"))
     );
+    // What EGL asks is Mesa's, whatever program starts it: each of its
+    // entries is mincore, says the function that asks it, and names no
+    // unit as the one it holds in.
+    for borne in AN_EGL_PROGRAM_BEARS {
+        assert_eq!(borne.call, "mincore", "{}", borne.program);
+        assert!(
+            borne.because.contains("_eglPointerIsDereferenceable"),
+            "{}",
+            borne.because
+        );
+        assert!(borne.because.contains("in any unit"), "{}", borne.because);
+    }
     // The families read from the record and not traced say so.
     for program in ["/usr/sbin/zfs", "/usr/lib/systemd/systemd-executor"] {
         let untraced = borne()
