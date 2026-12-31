@@ -36,7 +36,7 @@ fn exercise(data: &[u8]) {
                     "a verdict reads only as it is written: {read:?}"
                 );
                 assert_eq!(
-                    recorded::at(&[read.clone()], &read.key, &read.tool),
+                    recorded::at(std::slice::from_ref(&read), &read.key, &read.tool),
                     Some(&read)
                 );
                 assert_eq!(Recorded::read(&read.written()), Ok(read));
