@@ -6,8 +6,11 @@
 //! second each serves, the processor time its threads spend a hundred
 //! thousand requests, and the reactor held to within 3 % of the bare
 //! loop's requests a processor second (decision 0381, measurement 0395).
-//! A measurement, run by hand on a quiet machine and recorded; never a
-//! gate.
+//! The reactor accepts through atomos-serving's `Accepting`, the one
+//! accept step (D-20261226-2153). Each round's figures are said, then
+//! each variant's medians. A measurement, run by hand on a quiet machine
+//! and recorded with the machine's load (measurements 0395, 0525, 0568);
+//! never a gate.
 
 use std::io::{Read as _, Write as _};
 use std::net::{Ipv4Addr, SocketAddr, TcpStream};
@@ -66,7 +69,7 @@ impl Handler for Answering {
         while let Some(end) = io.input().windows(4).position(|four| four == b"\r\n\r\n") {
             io.consume(end + 4);
             io.served();
-            if io.send(HEAD).is_err() || io.send_shared(Arc::clone(&self.body)).is_err() {
+            if io.send(HEAD).is_err() || io.send_shared(&self.body).is_err() {
                 return Verdict::Close;
             }
             io.phase(Phase::Idle);
@@ -298,11 +301,15 @@ fn answered(
     true
 }
 
+/// A round's figures: requests a second, processor seconds of the
+/// server's threads a hundred thousand requests, and requests a processor
+/// second.
+type Figures = (f64, f64, f64);
+
 /// One round of case A against `served`: 64 connections of blocking TLS
 /// clients on the processors past 3, each asking and reading its answer
-/// for [`MEASURED`]. Requests a second, processor seconds of the server's
-/// threads a hundred thousand requests, and requests a processor second.
-fn round(served: &dyn Served, root: &str) -> (f64, f64, f64) {
+/// for [`MEASURED`]. Its figures.
+fn round(served: &dyn Served, root: &str) -> Figures {
     let address = served.address();
     // The load on the other processors: the server's four are its own.
     let thread = atomos_syscall::thread::gettid().expect("the thread's ID");
@@ -359,8 +366,8 @@ fn round(served: &dyn Served, root: &str) -> (f64, f64, f64) {
 /// median ([`Sample::median`]): of an odd count of rounds, the processor
 /// time a hundred thousand requests and the requests a processor second
 /// are the same round's.
-fn median(figures: &[(f64, f64, f64)]) -> (f64, f64, f64) {
-    let of = |figure: fn(&(f64, f64, f64)) -> f64| {
+fn median(figures: &[Figures]) -> Figures {
+    let of = |figure: fn(&Figures) -> f64| {
         let values: Vec<f64> = figures.iter().map(figure).collect();
         Sample::new(&values).expect("rounds, each finite").median()
     };
@@ -368,29 +375,31 @@ fn median(figures: &[(f64, f64, f64)]) -> (f64, f64, f64) {
 }
 
 #[test]
-#[ignore = "a measurement: run it with --ignored when the reactor's case A is measured again, with --nocapture in a release build on a quiet machine of 16 processors or more (measurement 0395)"]
+#[ignore = "a measurement: run it with --ignored when the reactor's case A is measured again, with --nocapture in a release build on a quiet machine of 16 processors or more (measurements 0395 and 0568)"]
 fn case_a_the_reactor_serves_within_three_percent_of_a_bare_epoll_loop() {
     let variants: [Variant; 2] = [
         ("epoll, level-triggered in", bare),
         ("atomos-reactor", reactor),
     ];
     let mut figures = [Vec::new(), Vec::new()];
+    println!("| round | variant | requests/s | CPU s / 100k | requests / CPU s |");
+    println!("| --- | --- | --- | --- | --- |");
     // Rounds interleave the variants, so that a drift of the machine
     // falls on both.
-    for _ in 0..ROUNDS {
-        for ((_, start), kept) in variants.iter().zip(&mut figures) {
+    for number in 1..=ROUNDS {
+        for ((name, start), kept) in variants.iter().zip(&mut figures) {
             let acceptor = Acceptor::self_certified("race.test", &[]).expect("an acceptor");
             let root = acceptor.certificate().to_owned();
             let served = start(acceptor);
-            kept.push(round(served.as_ref(), &root));
+            let (rate, spent, per) = round(served.as_ref(), &root);
+            println!("| {number} | {name} | {rate:.0} | {spent:.4} | {per:.0} |");
+            kept.push((rate, spent, per));
             served.stop();
         }
     }
-    println!("| variant | requests/s | CPU s / 100k | requests / CPU s |");
-    println!("| --- | --- | --- | --- |");
     let [bare, reactor] = figures.each_ref().map(|kept| median(kept));
     for ((name, _), (rate, spent, per)) in variants.iter().zip([bare, reactor]) {
-        println!("| {name} | {rate:.0} | {spent:.4} | {per:.0} |");
+        println!("| median | {name} | {rate:.0} | {spent:.4} | {per:.0} |");
     }
     let against = (reactor.2 / bare.2 - 1.0) * 100.0;
     println!("the reactor against the bare loop: {against:+.2} %");
