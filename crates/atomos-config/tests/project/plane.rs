@@ -589,12 +589,10 @@ fn best(machines: &[(&str, &str)]) -> Option<String> {
 #[test]
 fn among_machines_with_no_desktop_session_the_plane_goes_off_the_perimeter() {
     // Partition of the model's second fact (the perimeter known by facts,
-    // never by kinds of machine: D-20261223-0828): between machines with no desktop
-    // session, serving a network and
-    // being reached from the internet each
-    // put a machine behind one that
-    // is neither, whatever else the first
-    // has.
+    // never by kinds of machine: D-20261223-0828): between machines with
+    // no desktop session, serving a network and being reached from the
+    // internet each put a machine behind one that is neither, whatever
+    // else the first has.
     assert_eq!(
         best(&[("gw", ROUTER), ("nas", SLEEPS)]).as_deref(),
         Some("nas")

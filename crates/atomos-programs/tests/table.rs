@@ -128,7 +128,7 @@ const RELEASE: &str = "release";
 /// that it does without, each with the roadmap row that lays it -- are the
 /// rule of §5's "Shipping"'s (`atomos-conformance`'s provision), which
 /// reads them with the code; the table carries neither.
-const FACTS: [&str; 18] = [
+const FACTS: [&str; 19] = [
     "role",
     "host",
     "identifier",
