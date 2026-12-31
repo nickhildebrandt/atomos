@@ -359,7 +359,7 @@ on the disk. Its only cost is that it adds one at a time.
   (`TPM_NT_COUNTER`), counted and read by its own empty authorization value
   (`TPMA_NV_AUTHWRITE`, `TPMA_NV_AUTHREAD`) so that no hierarchy's is
   needed, no dictionary-attack lockout (`TPMA_NV_NO_DA`), eight bytes
-  (`atomos_image::floor`). Anything that may open the TPM may raise it;
+  (`atomos_version_floor`). Anything that may open the TPM may raise it;
   nothing may lower it -- which cuts both ways: what may open the TPM may
   also raise it past every release, and nothing brings it back ([a
   minimum ahead of the clock](#a-minimum-ahead-of-the-clock)).
@@ -710,7 +710,7 @@ chrony set:
   (the third review, 2026-12-15; corrected by decision 0094): the raise
   records it before it raises the counter, whatever the counter does, in an
   ordinary NV index of the TPM beside the counter
-  (`atomos_image::floor::proven`, `0x01A70002`), written under a policy of
+  (`atomos_version_floor::proven`, `0x01A70002`), written under a policy of
   PCR 7 alone -- the Secure Boot state this start measured -- never lower.
   A version of an earlier day than it fails the check at every start
   (`floor::Error::BelowProven`), whatever the minimum. The record is made,
@@ -757,7 +757,7 @@ for two minutes at most, a second at most left to correct
 (`waitsync 24 1 0 5`: with no bound, a selected source passes while a step
 left to slew -- `makestep` used up, or a reference clock selected without
 authentication -- still holds the clock a day off; the starter's own wait
-asks the same) (`atomos_image::floor::CLOCK_PATIENCE`: chrony's
+asks the same) (`atomos_version_floor::CLOCK_PATIENCE`: chrony's
 first samples set the clock within seconds of a network; a clock not set by
 then is an offline machine or refused servers, and a longer wait delays
 the verdict without changing it), and leaves the answer as a mark
