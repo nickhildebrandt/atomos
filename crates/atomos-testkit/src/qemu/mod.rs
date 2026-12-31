@@ -1717,16 +1717,18 @@ pub fn plain(said: &str) -> String {
 /// 16). So the name is made of what tells tests apart (`named_for`): the
 /// checkout, and the source file that asks, the test program and the test's
 /// own name within it -- the test harness's, which names the thread it runs
-/// each test on so. And the directory is locked (`flock(2)`, exclusive) for
-/// as long as the test holds it: a second claim of it while it is held --
-/// the same test run twice at once, or a test that takes its workspace
-/// twice -- is refused, never shared. A test with several machines gives
+/// each test on so. And the workspace is locked (`flock(2)`, exclusive) for
+/// as long as the test holds it, by the file beside it, `<directory>.lock`
+/// -- never the directory, which `atomos` locks for each write it makes in
+/// it: a second claim of it while it is held -- the same test run twice at
+/// once, or a test that takes its workspace twice -- is refused, never
+/// shared. A test with several machines gives
 /// each a [`Workspace::directory`] of it. Called directly, never through a
 /// function value: the file that asks is the caller's line's.
 ///
 /// Its name is digits; the file beside it, `<directory>.test`, says whose
-/// it is -- the file that asked and the test -- and is taken away with it
-/// when the test passes, so that the files left are those of the failed
+/// it is -- the file that asked and the test -- and is taken away with it,
+/// as its lock is, when the test passes, so that the files left are those of the failed
 /// tests' workspaces, each found by its test's name.
 ///
 /// # Panics

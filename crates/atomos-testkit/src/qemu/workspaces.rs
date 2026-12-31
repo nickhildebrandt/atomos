@@ -49,15 +49,21 @@ pub(super) fn workspace_in(under: &Path) -> Workspace {
             atomos_error::said(&error)
         );
     }
-    let held = held(&path);
+    let beside = |extension: &str| {
+        let mut named = path.clone().into_os_string();
+        named.push(extension);
+        PathBuf::from(named)
+    };
+    let lock = beside(".lock");
+    let held = held(&lock);
+    owned(&path);
     emptied_within(&path);
-    let mut named = path.clone().into_os_string();
-    named.push(".test");
-    let named = PathBuf::from(named);
+    let named = beside(".test");
     written_anew(&named, &format!("{caller}: {test}\n"));
     Workspace {
         path,
         named,
+        lock,
         _held: held,
     }
 }
@@ -91,17 +97,49 @@ fn written_anew(path: &Path, said: &str) {
     }
 }
 
-/// The lock on the directory `path`, taken for this holder alone.
+/// The workspace's lock, the file `path` beside it, taken for this holder
+/// alone: made where it is not there, never through a link.
+///
+/// A file beside the directory, never the directory: what a test runs
+/// writes in the workspace, and `atomos` locks every directory it writes
+/// in for the write (`atomos_yaml_edit`'s writer, roadmap M0.646), so a
+/// lock the test held on the directory itself held every `atomos admin
+/// init` the test ran there until its own 60 s were up, waiting for the
+/// test's own process (cut 7's QEMU rows, 2026-12-31).
 ///
 /// # Panics
 ///
 /// If another holds it -- another run of the test, or this test already --
-/// if the directory was taken away between its opening and its lock, which
-/// leaves a lock on a directory no path names, or if another user owns it.
+/// if it was taken away between its opening and its lock, which leaves a
+/// lock no path names, if something other than a file is there, or if
+/// another user owns it.
 fn held(path: &Path) -> atomos_syscall_process::locked::Locked {
-    use std::os::unix::fs::MetadataExt as _;
-    let directory = std::fs::File::open(path).expect("an opened workspace");
-    let held = match atomos_syscall_process::locked::Locked::try_exclusive(directory) {
+    use std::os::unix::fs::{MetadataExt as _, OpenOptionsExt as _};
+    // Made where it is not there -- `create_new` makes it or finds a name
+    // there, a link among them, which it never follows -- then opened as
+    // the file the name is, a link refused.
+    let made = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(path);
+    if let Err(error) = made
+        && error.kind() != std::io::ErrorKind::AlreadyExists
+    {
+        panic!(
+            "{} could not be made for the test: {}",
+            path.display(),
+            atomos_error::said(&error)
+        );
+    }
+    let lock = atomos_syscall_process::file::regular(path).unwrap_or_else(|error| {
+        panic!(
+            "{} could not be opened for the test: {}",
+            path.display(),
+            atomos_error::said(&error)
+        )
+    });
+    let held = match atomos_syscall_process::locked::Locked::try_exclusive(lock) {
         Ok(held) => held,
         Err(untaken) => panic!(
             "{} could not be locked for the test -- another run of the test holds it, or this \
@@ -111,7 +149,7 @@ fn held(path: &Path) -> atomos_syscall_process::locked::Locked {
             atomos_error::said(&std::io::Error::from(untaken))
         ),
     };
-    let locked = held.file().metadata().expect("the locked directory");
+    let locked = held.file().metadata().expect("the locked file");
     let named = std::fs::symlink_metadata(path).ok();
     assert!(
         named.is_some_and(|named| (named.dev(), named.ino()) == (locked.dev(), locked.ino())),
@@ -127,6 +165,28 @@ fn held(path: &Path) -> atomos_syscall_process::locked::Locked {
         path.display()
     );
     held
+}
+
+/// The workspace `path` held to be a directory, no link, and this user's
+/// own, once its lock is had: never a test's files in another's directory.
+///
+/// # Panics
+///
+/// If it is not.
+fn owned(path: &Path) {
+    use std::os::unix::fs::MetadataExt as _;
+    let found = std::fs::symlink_metadata(path).ok();
+    assert!(
+        found.as_ref().is_some_and(std::fs::Metadata::is_dir),
+        "{} is no directory of the test's",
+        path.display()
+    );
+    assert_eq!(
+        found.map(|found| found.uid()),
+        Some(atomos_syscall::process::geteuid().as_raw()),
+        "{} is another user's",
+        path.display()
+    );
 }
 
 /// Everything in the directory `path` taken away, the directory kept.
@@ -263,7 +323,10 @@ pub struct Workspace {
     path: PathBuf,
     /// The file beside it that says whose it is: `<directory>.test`.
     named: PathBuf,
-    /// The directory's lock, let go after the directory is taken away.
+    /// The file beside it the workspace is locked by: `<directory>.lock`.
+    lock: PathBuf,
+    /// The workspace's lock, let go after the directory and its lock's
+    /// file are taken away.
     _held: atomos_syscall_process::locked::Locked,
 }
 
@@ -311,6 +374,7 @@ impl Drop for Workspace {
             Ok(()) if passed => {
                 let _ = std::fs::remove_dir_all(&self.path);
                 let _ = std::fs::remove_file(&self.named);
+                let _ = std::fs::remove_file(&self.lock);
             }
             Ok(()) => {}
         }

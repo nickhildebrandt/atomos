@@ -2244,6 +2244,58 @@ fn a_test_s_workspace_is_named_for_it_and_held_by_it_alone() {
 }
 
 #[test]
+fn a_workspace_is_locked_by_a_file_beside_it_so_a_write_in_it_never_waits_for_its_test() {
+    // Cut 7's QEMU rows, 2026-12-31: the test held a lock on its workspace
+    // directory, `atomos` locks every directory it writes in for the write
+    // (roadmap M0.646), and every `atomos admin init` a test ran in its
+    // workspace waited for the test's own process until its 60 s were up.
+    // Requirement: what the test runs may lock the workspace's directory
+    // while the test holds it; another run of the test may not take it.
+    // Technique: the directory locked as a writer locks it, beside a held
+    // workspace and a second taking; a link at the lock's name. Oracle:
+    // the kernel's lock, and the link's file unwritten.
+    let under = tempfile::tempdir().expect("a directory of the test's own");
+    let at = super::workspaces::workspace_in(under.path());
+    let lock = at.with_extension("lock");
+    assert!(
+        std::fs::symlink_metadata(&lock).is_ok_and(|lock| lock.is_file()),
+        "the lock is a file beside the workspace"
+    );
+    let directory = std::fs::File::open(&*at).expect("the workspace");
+    let written = atomos_syscall_process::locked::Locked::try_exclusive(directory);
+    assert!(
+        written.is_ok(),
+        "a write in the workspace locks its directory beside the test's lock"
+    );
+    drop(written);
+    let again = std::panic::catch_unwind(|| super::workspaces::workspace_in(under.path()))
+        .expect_err("refused");
+    let said = again.downcast_ref::<String>().map_or_default(String::clone);
+    assert!(said.contains("could not be locked for the test"), "{said}");
+    // Passed: the lock goes with the workspace.
+    let path = at.to_path_buf();
+    drop(at);
+    assert!(!lock.exists(), "taken away with the workspace");
+    // A link another left at the lock's name: never followed.
+    let theirs = under.path().join("theirs");
+    std::fs::write(&theirs, "theirs").expect("written");
+    std::os::unix::fs::symlink(&theirs, &lock).expect("a link");
+    let refused = std::panic::catch_unwind(|| super::workspaces::workspace_in(under.path()))
+        .expect_err("refused");
+    let said = refused
+        .downcast_ref::<String>()
+        .map_or_default(String::clone);
+    assert!(said.contains("could not be opened for the test"), "{said}");
+    assert_eq!(
+        std::fs::read_to_string(&theirs).ok().as_deref(),
+        Some("theirs")
+    );
+    std::fs::remove_file(&lock).expect("the link taken away");
+    let next = super::workspaces::workspace_in(under.path());
+    assert_eq!(*next, *path);
+}
+
+#[test]
 fn a_failed_test_s_workspace_is_kept_and_emptied_by_its_next_run() {
     let under = tempfile::tempdir().expect("a directory of the test's own");
     let failed = std::panic::catch_unwind(|| {
