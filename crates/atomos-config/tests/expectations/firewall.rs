@@ -98,6 +98,68 @@ fn a_pair_with_no_rule_is_claimed_from_the_default() {
     assert!(matches!(claim.check, Check::DoesNotRouteFrom { .. }));
 }
 
+/// Verifies: M3.384. Technique: partition. Oracle: specification.
+#[test]
+fn the_ip_protocols_that_answer_are_icmp_where_an_echo_is_answered_and_none_elsewhere() {
+    // Technique: equivalence partitions of a network -- one the machine
+    // serves, which answers an echo, and the way out, which answers
+    // nothing. Oracle: the firewall's openings (§12), whose only protocol
+    // beside TCP's and UDP's is the echo of a network served (Q-255).
+    let blocks = indoc! {"
+        domain: home.arpa
+        networks:
+          - name: private
+            vlan: 60
+            range: 192.168.10.0/24
+          - name: external
+            internet: exposed
+    "};
+    let source = indoc! {"
+        networks:
+          - network: private
+            role: provider
+          - network: external
+            pppoe:
+              username: ISP-user
+              password: vault:pppoe-isp
+        dns:
+          upstream: [9.9.9.9, 149.112.112.112]
+        vault:
+          unlock: passphrase
+    "};
+    let claims = claims_on(blocks, source);
+    let protocols: Vec<(&str, &Check, &str)> = claims
+        .iter()
+        .filter(|claim| claim.id.starts_with("firewall:protocols/"))
+        .map(|claim| {
+            assert_eq!(claim.level, Level::Four, "{}", claim.id);
+            assert_eq!(claim.breaker, Breaker::OfItsKind, "{}", claim.id);
+            (claim.id.as_str(), &claim.check, claim.origin.field.as_str())
+        })
+        .collect();
+    assert_eq!(
+        protocols,
+        [
+            (
+                "firewall:protocols/private",
+                &Check::ProtocolsAnswer {
+                    network: "private".to_owned(),
+                    protocols: vec![1],
+                },
+                "networks.role"
+            ),
+            (
+                "firewall:protocols/external",
+                &Check::ProtocolsAnswer {
+                    network: "external".to_owned(),
+                    protocols: Vec::new(),
+                },
+                "networks.internet"
+            ),
+        ]
+    );
+}
+
 /// The project blocks of a gateway whose way out is narrowed to one port
 /// and held to a rate: [`NARROWED`].
 const NARROWED_ON: &str = indoc! {"

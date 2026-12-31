@@ -91,8 +91,17 @@ and Google's addresses (`atomos_config::schema::dns::KNOWN`), said
 among the decisions and refused written; `dns.tls_name: <name>` for any other,
 required there. Only `tls_name: none` asks in the clear, on port 53, a
 weakening that holds the build until the project acknowledges it
-(`dns-in-the-clear`). Over TLS, each proving `<name>` against the machine's
-trust store (`tls-cert-bundle`,
+(`dns-in-the-clear`). A question asked in the clear is one a forger off
+the path could answer, had it the question's ID and source port: Unbound
+draws both anew for each question, the ports from those above 1024 IANA
+has not assigned, and the module writes the floor of that range,
+`outgoing-port-avoid: 0-1024`, from the one constant the claim
+`dns:unpredictable` holds the ports it saw to
+(`atomos_config::schema::dns::QUESTION_PORTS`, RFC 5452). It does not
+widen the range to the ports IANA assigned: a question's socket on one of
+them could take the port a service of the machine's listens on next. Over
+TLS, each proving `<name>` against the machine's trust store
+(`tls-cert-bundle`,
 [`trust`](trust.md)): `forward-tls-upstream: yes`, `forward-addr:
 <address>@853#<name>`. The cryptography standard's outbound default (O10)
 applies as to every client of atomos's -- TLS 1.3 alone and the two 256-bit
@@ -611,6 +620,8 @@ pinned packages laid over `/usr` and `/etc` in a namespace of the test's own
 | `dns:answers_for_the_world` | L4 | The same through this machine's resolver |
 | `dns:validates`, `dns:refuses_forgeries` | L4 | `ad` on an answer; for `bogus.example`, its forged address with checking disabled (the CD bit, RFC 4035, section 3.2.2) and `SERVFAIL` without -- a `SERVFAIL` alone is said by a resolver that reaches nothing as well. Broken by leaving the validator out, for a moment, `module-config: "respip iterator"`: the response policy zones need `respip`, and without it Unbound refuses its configuration |
 | `dns:explains_refusals` | L4 | Where it validates: `bogus.example`, asked as a client asks it, is refused with its reason in the answer, `; EDE: 6 (DNSSEC Bogus)` (RFC 8914, roadmap M5.199) -- which only a resolver that reached the world's forgery and refused it for its signature says. Broken by telling Unbound `ede: no`, its validation kept |
+| `dns:authenticated/<network>/A`, `dns:authenticated/<network>/TLSA` | L4 | Where it validates, from each network it serves, as a client that checks nothing itself asks it: `dane.example`'s address and its TLSA record of DANE (`_443._tcp.dane.example`, RFC 6698), each asked with DNSSEC's bit, answered with the signature over them and marked authenticated (`ad`) -- TR-03148-P's procedures TP.G.4.1 and TP.G.5.1. Broken as `dns:validates` is, the validator left out |
+| `dns:unpredictable` | L4 | Where it asks in the clear (`dns.tls_name: none`) and serves a network: 200 names never asked before beneath the world's `unsigned.example`, a zone delegated and not signed, asked from that network below the firewall's limit on one client's questions, are each asked of the world from source ports and with IDs RFC 5452 holds a resolver to, as the world's resolver saw them -- 95 in a hundred distinct, the ports over half the range the module lets it use, none outside it, no step repeated (TR-03148-P's procedure TP.G.3.1). Broken by telling it one source port alone, `outgoing-port-permit` the range's first after every port avoided |
 | `dns:passes_answers_unchecked` | L2 | Where `dns.dnssec: false`: the modules Unbound runs, as `unbound-checkconf -o module-config` reads its configuration, hold no `validator`. Broken by telling it `module-config: "respip validator iterator"` |
 | `dns:refuses_rebinding` | L4 | `rebinding.example` answered -- NOERROR or NXDOMAIN -- with nothing of `192.168.1.5`. Asked with checking disabled (`dig +cd`, RFC 4035, 3.2.2): Unbound strips the address before it validates, and a signed answer stripped of its record is bogus, which a validating resolver says as SERVFAIL, the same as a resolver that reached nothing. Broken by declaring it a private domain, for a moment |
 | `networks:answers/…`, `networks:named/<network>`, `networks:apart/<network>` | L4 | The project's names, as [the networks page](networks.md) has them. A name is the lease's that asked for it first, while it lasts; a project machine's on DHCP is its card's alone ([`kea`](kea.md#the-names-of-the-leases)) |
