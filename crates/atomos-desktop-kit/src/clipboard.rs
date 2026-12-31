@@ -132,7 +132,7 @@ fn copied(text: &gtk::Text, cut: bool) {
     let Some((start, end)) = selected else {
         return;
     };
-    atomos_journal::failed_if(
+    crate::journal::failed_if(
         &copy_secret(text, &text.chars(start, end)),
         atomos_journal::Priority::Warning,
         &atomos_journal::message::desktop::APP_SECRET_NOT_COPIED,

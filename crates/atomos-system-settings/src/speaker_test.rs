@@ -48,7 +48,7 @@ pub fn dialog(page: &Page, sink: &str, speakers: &[Speaker]) -> adw::Dialog {
                     &SYSTEM_SETTINGS_SPEAKER_TEST_NOT_PLAYED,
                     format_args!(
                         "the speaker test's sound could not be played: {}",
-                        atomos_error::said(&error)
+                        atomos_desktop_kit::journal::said(&error)
                     ),
                 );
             }

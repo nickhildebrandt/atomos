@@ -56,6 +56,53 @@ pub enum Failure {
     Closed,
 }
 
+/// What an operation does to an archive, as the journal says it: by its
+/// kind alone, never the archive it does it to, whose name the title the
+/// person reads holds (CONTRIBUTING §12d, "No entry holds a person's
+/// content"; REQ-SEC-250).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Task {
+    /// An archive opened and listed.
+    Loading,
+    /// Files extracted from it, or the files already at the destination
+    /// looked for.
+    Extracting,
+    /// Files added to it.
+    Adding,
+    /// Entries deleted from it.
+    Deleting,
+    /// An entry renamed in it.
+    Renaming,
+    /// The archive saved anew under another name or type.
+    Saving,
+    /// Every entry of it read through.
+    Testing,
+    /// A new archive written with its first files.
+    Creating,
+}
+
+impl Task {
+    /// What the journal says failed, where the task failed with no window
+    /// left to say it.
+    #[must_use]
+    pub const fn failed(self) -> &'static str {
+        match self {
+            Self::Loading => "an archive could not be loaded after its window closed",
+            Self::Extracting => {
+                "files could not be extracted from an archive after its window closed"
+            }
+            Self::Adding => "files could not be added to an archive after its window closed",
+            Self::Deleting => {
+                "entries could not be deleted from an archive after its window closed"
+            }
+            Self::Renaming => "an entry could not be renamed in an archive after its window closed",
+            Self::Saving => "an archive could not be saved after its window closed",
+            Self::Testing => "an archive could not be tested after its window closed",
+            Self::Creating => "an archive could not be created after its window closed",
+        }
+    }
+}
+
 glib::wrapper! {
     /// The archive a window shows.
     pub struct Session(ObjectSubclass<imp::Session>);
@@ -144,9 +191,11 @@ impl Session {
         self.imp().folder.borrow().clone()
     }
 
-    /// Runs `work` off the main thread with a control of its own, as an
-    /// operation titled `message` of the application's operations
-    /// indicator, which shows its progress and whose Cancel cancels it.
+    /// Runs `work`, the `task` it does, off the main thread with a control
+    /// of its own, as an operation titled `message` of the application's
+    /// operations indicator, which shows its progress and whose Cancel
+    /// cancels it. A failure once the window closed is the journal's, said
+    /// by the task's kind, never by `message`, which names the archive.
     ///
     /// # Errors
     ///
@@ -156,6 +205,7 @@ impl Session {
     pub async fn run<T: Send + 'static>(
         &self,
         scope: Scope,
+        task: Task,
         message: &str,
         work: impl FnOnce(&Control) -> Result<T, Error> + Send + 'static,
     ) -> Result<T, Failure> {
@@ -219,7 +269,11 @@ impl Session {
                 atomos_journal::say(
                     atomos_journal::Priority::Warning,
                     &ARCHIVE_MANAGER_OPERATION_FAILED,
-                    format_args!("{message}: {}", atomos_error::said(failure)),
+                    format_args!(
+                        "{}: {}",
+                        task.failed(),
+                        atomos_desktop_kit::journal::said(failure)
+                    ),
                 );
             }
             return Err(Failure::Closed);
@@ -263,7 +317,7 @@ impl Session {
         let reader = self.reader();
         self.imp().opening.replace(Some(path.clone()));
         let opened = self
-            .run(Scope::View, message, move |control| {
+            .run(Scope::View, Task::Loading, message, move |control| {
                 reading::open(&reader, &path, &Limits::default(), control)
             })
             .await;
@@ -530,7 +584,7 @@ pub async fn probe<T: Send + 'static>(look: impl FnOnce() -> T + Send + 'static)
                 &APP_WORK_PANICKED,
                 format_args!(
                     "a look at the file system failed: {}",
-                    atomos_error::said(&Failure::Panicked)
+                    atomos_desktop_kit::journal::said(&Failure::Panicked)
                 ),
             );
         })
@@ -558,7 +612,53 @@ const UNPROBED: &str = "the file system's work panicked";
 mod tests {
     use atomos_desktop_kit::operations::Scope;
 
-    use super::{Session, UNPROBED, probe, probe_io};
+    use super::{Session, Task, UNPROBED, probe, probe_io};
+
+    /// Verifies: REQ-SEC-250. Technique: partition -- every kind of task an
+    /// operation does, each of which the person's title fills with the
+    /// archive's name. Oracle: the journal's content rule (CONTRIBUTING
+    /// §12d): what the journal says failed is exactly the task's kind,
+    /// which no archive's name fills.
+    #[test]
+    fn a_task_is_journaled_by_its_kind_alone() {
+        let said = [
+            (
+                Task::Loading,
+                "an archive could not be loaded after its window closed",
+            ),
+            (
+                Task::Extracting,
+                "files could not be extracted from an archive after its window closed",
+            ),
+            (
+                Task::Adding,
+                "files could not be added to an archive after its window closed",
+            ),
+            (
+                Task::Deleting,
+                "entries could not be deleted from an archive after its window closed",
+            ),
+            (
+                Task::Renaming,
+                "an entry could not be renamed in an archive after its window closed",
+            ),
+            (
+                Task::Saving,
+                "an archive could not be saved after its window closed",
+            ),
+            (
+                Task::Testing,
+                "an archive could not be tested after its window closed",
+            ),
+            (
+                Task::Creating,
+                "an archive could not be created after its window closed",
+            ),
+        ];
+        for (task, text) in said {
+            assert_eq!(task.failed(), text, "{task:?}");
+        }
+    }
 
     #[test]
     fn a_panic_of_work_on_the_file_system_is_an_error() {
@@ -576,8 +676,12 @@ mod tests {
         let session = Session::default();
         session.set_show_hidden(true);
         assert!(session.show_hidden());
-        let ran =
-            glib::MainContext::new().block_on(session.run(Scope::View, "Counting", |_| Ok(5)));
+        let ran = glib::MainContext::new().block_on(session.run(
+            Scope::View,
+            Task::Testing,
+            "Counting",
+            |_| Ok(5),
+        ));
         assert_eq!(ran.ok(), Some(5));
         assert!(!session.busy());
     }

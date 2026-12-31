@@ -25,7 +25,9 @@
 //! its type's app as above. The URI is read strictly ([`path_of`]): a
 //! `file:` URI of no host and nothing to resolve, of a file beneath the
 //! home folder, and nothing else; what is refused, or could not be
-//! opened, the journal says.
+//! opened, the journal says -- never which file: a result's URI is a
+//! person's document's name, which no line of the journal holds
+//! (D-20261225-0413, roadmap M22.439).
 
 use std::path::{Path, PathBuf};
 
@@ -162,7 +164,8 @@ pub fn path_of(home: &Path, uri: &str) -> Result<PathBuf, Refusal> {
 /// service asks: a folder, or a link to one, in a window of Files, any
 /// other file in its type's app by D-Bus activation. A URI [`path_of`]
 /// refuses, a file gone, a file no app opens and an app that does not
-/// answer open nothing, and the journal says which.
+/// answer open nothing, and the journal says which of these it was --
+/// never which file, nor what an app answered in words of its own.
 pub async fn open_uri(application: &adw::Application, home: &Path, uri: &str) {
     let path = match path_of(home, uri) {
         Ok(path) => path,
@@ -170,7 +173,10 @@ pub async fn open_uri(application: &adw::Application, home: &Path, uri: &str) {
             atomos_journal::say(
                 Priority::Warning,
                 &FILES_SEARCH_RESULT_NOT_OPENED,
-                format_args!("{uri:?} is not opened: {}", atomos_error::said(&refusal)),
+                format_args!(
+                    "a result of the search is not opened: {}",
+                    atomos_desktop_kit::journal::said(&refusal)
+                ),
             );
             return;
         }
@@ -192,8 +198,8 @@ pub async fn open_uri(application: &adw::Application, home: &Path, uri: &str) {
                         Priority::Warning,
                         &FILES_SEARCH_RESULT_NOT_OPENED,
                         format_args!(
-                            "{uri:?} could not be opened: {}",
-                            atomos_error::said(&error)
+                            "a result of the search could not be opened: {}",
+                            atomos_desktop_kit::journal::said(&error)
                         ),
                     );
                 }
@@ -201,13 +207,37 @@ pub async fn open_uri(application: &adw::Application, home: &Path, uri: &str) {
             None => atomos_journal::say(
                 Priority::Warning,
                 &FILES_SEARCH_RESULT_NOT_OPENED,
-                format_args!("{uri:?} is not opened: no app opens {content_type}"),
+                unopened(&content_type),
             ),
         },
         None => atomos_journal::say(
             Priority::Warning,
             &FILES_SEARCH_RESULT_NOT_OPENED,
-            format_args!("{uri:?} is not opened: the file is gone"),
+            "a result of the search is not opened: the file is gone",
         ),
+    }
+}
+
+/// What the journal says of a result of the search of the type
+/// `content_type` that no app opens: its type, never which result -- a
+/// result's identifier is its file's URI, a person's document's name
+/// (CONTRIBUTING §12d, REQ-SEC-250).
+fn unopened(content_type: &str) -> String {
+    format!("a result of the search is not opened: no app opens the type {content_type}")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::unopened;
+
+    /// Verifies: REQ-SEC-250. Technique: example, a type no app opens.
+    /// Oracle: specification (D-20261225-0413: the type, never which
+    /// result).
+    #[test]
+    fn a_result_no_app_opens_is_said_by_its_type_alone() {
+        assert_eq!(
+            unopened("application/x-tex"),
+            "a result of the search is not opened: no app opens the type application/x-tex"
+        );
     }
 }

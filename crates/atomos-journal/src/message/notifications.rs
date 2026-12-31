@@ -18,8 +18,10 @@ messages! {
                       bus -- org.freedesktop.Notifications, \
                       org.gtk.Notifications and atomos's own notification \
                       name -- and serves them. The entry says how many \
-                      notifications it holds from its record, and where the \
-                      record is kept.",
+                      notifications it holds from its record, \
+                      $XDG_STATE_HOME/atomos/notifications, which it names \
+                      by its role: a path below a person's home is no \
+                      entry's.",
         remedy: "Nothing.",
         finding: None,
     };

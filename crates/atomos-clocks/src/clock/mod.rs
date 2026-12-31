@@ -153,7 +153,7 @@ impl Clock {
                 atomos_journal::say(
                     Priority::Warning,
                     &CLOCKS_KERNEL_CLOCK_REFUSED,
-                    atomos_error::said(error),
+                    atomos_desktop_kit::journal::said(error),
                 );
             })
             .ok()
@@ -285,7 +285,7 @@ fn fault_said(journal: &mut dyn Journal, fault: &Fault) {
         Fault::Unwatched(_) | Fault::Zone(_) => (Priority::Warning, &CLOCKS_ZONE_NOT_FOLLOWED),
         Fault::Panicked => (Priority::Error, &APP_WORK_PANICKED),
     };
-    journal.say(priority, message, atomos_error::said(fault));
+    journal.say(priority, message, atomos_desktop_kit::journal::said(fault));
 }
 
 #[cfg(test)]
