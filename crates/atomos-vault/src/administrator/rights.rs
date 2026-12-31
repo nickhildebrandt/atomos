@@ -375,6 +375,58 @@ mod tests {
         );
     }
 
+    /// The rights a page's table of the catalogue lists, in its order, each
+    /// with whether the page says the code has it: the first table after
+    /// `heading` whose first column is `Right`, each row's first cell the
+    /// right's word and its last `yes`, or `no: ` and what decided it and
+    /// what builds it.
+    fn catalogue_listed(page: &str, heading: &str) -> Vec<(String, bool)> {
+        let (_, below) = page.split_once(heading).expect("the page has the heading");
+        below
+            .lines()
+            .skip_while(|line| !line.starts_with("| Right |"))
+            .skip(2)
+            .take_while(|line| line.starts_with('|'))
+            .map(|row| {
+                let cells: Vec<&str> = row.trim_matches('|').split('|').map(str::trim).collect();
+                let word = cells.first().expect("a first cell");
+                let built = *cells.last().expect("a last cell");
+                assert!(word.starts_with('`') && word.ends_with('`'), "{row}");
+                assert!(built == "yes" || built.starts_with("no: "), "{row}");
+                (word.trim_matches('`').to_owned(), built == "yes")
+            })
+            .collect()
+    }
+
+    /// Decision 0456 and the manual's page on the administrators' rights
+    /// list the catalogue the code has: the rights they say are built are
+    /// `Right::ALL`, in its order, and every other right they list is a word
+    /// the code does not read yet -- so the block that adds a right to the
+    /// code says so on both pages in the same change.
+    #[test]
+    fn the_record_and_the_manual_list_the_catalogue_the_code_has() {
+        const RECORD: &str = include_str!(
+            "../../../../docs/decisions/0456-who-may-do-what-on-a-device-as-one-model.md"
+        );
+        const MANUAL: &str =
+            include_str!("../../../../manual/src/concepts/administrators-and-rights.md");
+        for (page, heading) in [
+            (RECORD, "**1. The catalogue.**"),
+            (MANUAL, "## Who may do what here"),
+        ] {
+            let listed = catalogue_listed(page, heading);
+            let built: Vec<&str> = listed
+                .iter()
+                .filter(|(_, built)| *built)
+                .map(|(word, _)| word.as_str())
+                .collect();
+            assert_eq!(built, Right::ALL.map(Right::word), "{heading}");
+            for (word, _) in listed.iter().filter(|(_, built)| !built) {
+                assert_eq!(Right::read(word), None, "{heading}: {word}");
+            }
+        }
+    }
+
     #[test]
     fn a_scope_covers_its_machines_or_the_machines_at_its_sites() {
         assert!(Scope::Project.covers(GW));
