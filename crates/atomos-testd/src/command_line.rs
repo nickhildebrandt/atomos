@@ -87,6 +87,7 @@ static ROOT: Command = Command {
         &HEAR_REFLECTIONS,
         &FLOOD_ANNOUNCEMENTS,
         &READ_COST,
+        &RESIDENT_PAGES,
         &ATTACH_PPP,
         &HOLD_THREADS,
         &HOLD_UNDUMPABLE,
@@ -956,6 +957,24 @@ pub static READ_COST: Command = Command {
     ..Command::named("read-cost", "Time reading the system from its slot")
 };
 
+/// `resident-pages SNAPSHOT`.
+pub static RESIDENT_PAGES: Command = Command {
+    description: "Says which of the system's files under /usr and /etc are in memory, page by \
+                  page: writes their counts to SNAPSHOT where it is not there yet, and where it \
+                  is, says each file with more of its pages in memory than SNAPSHOT had, and \
+                  how many files and pages grew.",
+    operands: &[Operand::new(
+        Argument::new("SNAPSHOT", Kind::Path),
+        Arity::One,
+        "the snapshot's file",
+    )],
+    exits: &EXITS,
+    ..Command::named(
+        "resident-pages",
+        "Say which of the system's files are in memory",
+    )
+};
+
 /// `attach-ppp CARD`.
 pub static ATTACH_PPP: Command = Command {
     description: "Drives the kernel's PPP as a PPPoE client drives it on CARD, up, saying each \
@@ -1587,6 +1606,7 @@ mod tests {
             ],
             &["read-cost"],
         ),
+        (&["resident-pages", "/run/s"], &["resident-pages"]),
         (&["attach-ppp", "lo"], &["attach-ppp"]),
         (&["hold-threads", "20"], &["hold-threads"]),
         (&["hold-undumpable"], &["hold-undumpable"]),
@@ -1833,6 +1853,7 @@ mod tests {
         (&["ask-signer", "early"], "missing kept operand"),
         (&["ask-signer", "exporter"], "missing directory operand"),
         (&["mark-unsynchronised", "now"], "extra operand 'now'"),
+        (&["resident-pages"], "missing snapshot operand"),
         (&["steer-ahead"], "missing seconds operand"),
         (
             &["audit-tls", "10.0.0.1", "443", "gw", "-", "page", "loose"],

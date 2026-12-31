@@ -88,6 +88,16 @@ impl super::Config {
             .as_ref()
             .is_some_and(|sleep| sleep.value == Sleep::Allowed)
     }
+
+    /// Whether the way to sleep and back is held in memory (decision 0400):
+    /// where the machine may sleep and is hardware, an installation. A
+    /// virtual machine has no lid, and its disk is its hypervisor's, which
+    /// never sleeps inside itself: holding the way there would lock its
+    /// memory for nothing.
+    #[must_use]
+    pub fn holds_the_way_to_sleep(&self) -> bool {
+        self.may_sleep() && self.target.value == super::Target::Installation
+    }
 }
 
 /// A relative path under the zoneinfo database, e.g. `Europe/Berlin`. Whether it

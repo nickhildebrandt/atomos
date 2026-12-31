@@ -1,0 +1,23 @@
+# The project of the machine somebody logs in to, built for hardware: that
+# machine, on a network somebody else runs, which the internet is not on.
+
+name: held
+
+networks:
+  - name: lan
+    internet: none
+
+retention:
+  security_evidence: 90d  # the journal, incidents, the audit: attacks surface late (BSI)
+
+machines:
+  - name: bounded
+    instances: one
+sites:
+  - name: bounded
+    timezone: UTC  # the machines' clocks: the zone they stand in
+    people: 10
+
+organisation: Example Bench
+title: The test bench of the fixture held
+language: en
