@@ -6,6 +6,7 @@
 use std::fmt;
 
 use crate::digest::Digest;
+use crate::signed::{Error, text};
 
 /// A statement's first line: the form's name alone, no number (Q-535).
 pub const FIRST_LINE: &str = "atomos-statement";
@@ -226,10 +227,26 @@ impl Statement {
         Digest::of(DOMAIN, &self.bytes())
     }
 
+    /// The statement `bytes` are, in the one way [`Statement::bytes`]
+    /// writes one, with nothing after its lines: what a ledger whose
+    /// entries another key than an administrator's signs reads of an entry
+    /// before its signature -- a space's log of the drive, which its
+    /// device's drive key signs (40-drivecrypt).
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Long`] past a ledger's entry, [`Error::Text`] for what is
+    /// no text of its lines, and [`Error::Line`] for a line that is not
+    /// the form's -- a signature's among them.
+    pub fn read(bytes: &[u8]) -> Result<Self, Error> {
+        let lines = text(bytes)?;
+        Self::read_lines(lines.lines()).map_err(|(line, why)| Error::Line { line, why })
+    }
+
     /// The statement whose canonical lines are `lines`, its first line, the
     /// namespace's, then the fields'; each line's number, from one, is
     /// handed back with what is wrong at it.
-    pub(crate) fn read<'a>(
+    pub(crate) fn read_lines<'a>(
         mut lines: impl Iterator<Item = &'a str>,
     ) -> Result<Self, (usize, Option<Malformed>)> {
         if lines.next() != Some(FIRST_LINE) {
@@ -253,6 +270,7 @@ mod tests {
     use proptest::prelude::{prop_assert, prop_assert_eq, proptest};
 
     use super::{Field, Malformed, Namespace, Statement};
+    use crate::signed::{Error, LONGEST};
 
     #[test]
     fn a_namespace_is_a_ledger_and_a_kind_each_of_its_form() {
@@ -327,6 +345,40 @@ mod tests {
     }
 
     #[test]
+    fn a_statement_s_bytes_alone_read_back_and_anything_else_is_refused() {
+        // Technique: equivalence partitioning of what bytes are -- the
+        // canonical lines, too long, no text, an unended line, a line not
+        // the form's, a signature after the lines -- with the boundary of
+        // the length; oracle: the one way of writing of decision 0349.
+        let statement = Statement::new(
+            Namespace::new("atomos-drive", "move").expect("a namespace"),
+            vec![Field::new("node", "5 3").expect("a field")],
+        );
+        let bytes = statement.bytes();
+        assert!(Statement::read(&bytes).is_ok_and(|read| read == statement));
+        let mut signed = bytes.clone();
+        signed.extend_from_slice(b"signature ed25519\n");
+        for (refused, at) in [
+            (&signed[..], 4),
+            (b"atomos-statement\nday 2026-12-24\n", 2),
+            (b"statement\n", 1),
+        ] {
+            assert!(
+                matches!(Statement::read(refused), Err(Error::Line { line, .. }) if line == at),
+                "{at}"
+            );
+        }
+        for refused in [&bytes[..bytes.len() - 1], b"atomos-statement\n\x01\n"] {
+            assert!(matches!(Statement::read(refused), Err(Error::Text)));
+        }
+        let long = vec![b'a'; LONGEST + 1];
+        assert!(matches!(
+            Statement::read(&long),
+            Err(Error::Long { length }) if length == LONGEST + 1
+        ));
+    }
+
+    #[test]
     fn the_canonical_bytes_are_the_first_line_the_namespace_and_a_line_each_field() {
         // Technique: known answer; oracle: the form decision 0349 writes.
         let statement = Statement::new(
@@ -365,9 +417,11 @@ mod tests {
             );
             let bytes = statement.bytes();
             let text = std::str::from_utf8(&bytes).expect("ASCII");
-            let read = Statement::read(text.lines()).expect("it reads");
+            let read = Statement::read_lines(text.lines()).expect("it reads");
             prop_assert_eq!(read.digest(), statement.digest());
             prop_assert!(read == statement);
+            let whole = Statement::read(&bytes).expect("its bytes read");
+            prop_assert_eq!(whole.bytes(), bytes);
         }
     }
 }
