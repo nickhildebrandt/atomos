@@ -1377,6 +1377,10 @@ fn a_service_without_the_firewall_s_policy_table_brings_no_link_up() {
 /// the policy table is loaded -- does not take them for loaded: it says
 /// why at `crit` and fails before its first write.
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test service without CAP_NET_ADMIN: atomos_syscall::thread::set_capabilities, the one way a thread's three capability sets are set (ci/owners.tsv, D-20261231-0912)"
+)]
 fn a_service_that_cannot_read_the_firewall_s_tables_brings_no_link_up() {
     namespaced(
         "a_service_that_cannot_read_the_firewall_s_tables_brings_no_link_up",
