@@ -125,8 +125,8 @@ floor, which the kernel shares out among the base's units by what each holds
 layers' are **one rule** (decision 0152 §5, Q-229 amended 2026-12-23): each
 slice is given a share of the memory the machine has, worked out on it at
 each start -- these by systemd from their percentages, the base's floor and
-the workload's bounds by `atomos-init` -- all written by the unit module's
-one drop-in writer.
+the workload's bounds by `atomos-layers-generator`, a systemd generator --
+all written by the unit module's one drop-in writer.
 
 What fills one of its directories is told the disk is full, and nobody else
 is. What fills all three meets its fifth, and the kernel kills that login's

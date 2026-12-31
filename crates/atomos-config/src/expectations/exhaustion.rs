@@ -44,13 +44,14 @@
 //! Floods over the network and parser bombs are the catalogue's next rows
 //! (roadmap M4.89).
 
+use atomos_layer_memory::{BASE, WORKLOAD};
+
 use super::layers::{ENDING, MEASURED, bash, judged, none_killed, on_every_end};
 use super::{
     ANSWERED_WITHIN, Breaker, Check, Expectation, Level, Origin, Section, Takes, dropped_in,
     dropped_in_sections, reading,
 };
 use crate::accounts;
-use crate::layers::{BASE, WORKLOAD};
 use crate::schema::Config;
 use crate::schema::desktop::{self, REALTIME_BUS_NAME, REALTIME_CANARY_UNHEARD, REALTIME_OBJECT};
 use crate::schema::journal::DIRTIED;

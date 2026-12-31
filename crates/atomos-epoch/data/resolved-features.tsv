@@ -8,7 +8,7 @@
 # its tests' dependencies, the release -- every program of release-set.tsv
 # beside this file, built in one cargo invocation -- and each program whose
 # build works out a cache epoch.
-inputs	1f4117c5f9c9b3f9
+inputs	df5789dea6cc1256
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -181,6 +181,7 @@ workspace	atomos-keyring 0.1.0	-
 workspace	atomos-kiosk-options 0.1.0	-
 workspace	atomos-kubernetes 0.1.0	-
 workspace	atomos-layer-memory 0.1.0	-
+workspace	atomos-layers-generator 0.1.0	-
 workspace	atomos-layout 0.1.0	-
 workspace	atomos-lease-names 0.1.0	-
 workspace	atomos-lease-names-definition 0.1.0	-
@@ -888,6 +889,7 @@ workspace-tests	atomos-keyring 0.1.0	-
 workspace-tests	atomos-kiosk-options 0.1.0	-
 workspace-tests	atomos-kubernetes 0.1.0	-
 workspace-tests	atomos-layer-memory 0.1.0	-
+workspace-tests	atomos-layers-generator 0.1.0	-
 workspace-tests	atomos-layout 0.1.0	-
 workspace-tests	atomos-lease-names 0.1.0	-
 workspace-tests	atomos-lease-names-definition 0.1.0	-
@@ -1553,6 +1555,7 @@ release	atomos-kernel-modules 0.1.0	-
 release	atomos-keyring 0.1.0	-
 release	atomos-kiosk-options 0.1.0	-
 release	atomos-layer-memory 0.1.0	-
+release	atomos-layers-generator 0.1.0	-
 release	atomos-layout 0.1.0	-
 release	atomos-lease-names 0.1.0	-
 release	atomos-lease-names-definition 0.1.0	-
