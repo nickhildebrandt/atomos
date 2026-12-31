@@ -1,7 +1,8 @@
 # 0325 -- No file of an image raises a privilege: no set-user-ID or set-group-ID bit and no file capability
 
 **Date:** 2026-12-23 · **Status:** accepted 2026-12-23, amended 2026-12-26
-([below](#amendment-2026-12-26-the-integrity-check-removed-m2469)): the owner asked
+([below](#amendment-2026-12-26-the-integrity-check-removed-m2469)) and
+2026-12-30 ([below](#amendment-2026-12-30-nothing-a-person-or-a-service-makes-raises-one-m4313)): the owner asked
 that the set-user-ID programs leave the images and that nobody be stuck
 afterwards (22:41, 2026-12-22, through the dialogbriefs review); the
 mechanism decided by the developer session within decisions 0055, 0270,
@@ -154,3 +155,57 @@ needless is removed; D-20261224-0210, no work on what is on its way out.
 The rule itself is unchanged: every file is laid without the bits
 where it is laid, layer zero included, and the finished image's audit
 refuses a file that carries one, whoever put it there.
+
+## Amendment 2026-12-30: nothing a person or a service makes raises one (M4.313)
+
+Point 1 held the image's files; a file a person made kept its bit. A
+person's home lay on the machine's root overlay, which `atomos-init`
+mounted without `nosuid` (idmap's QEMU run 12, 2026-12-30): a set-user-ID
+file a person makes in their home -- of their own id, or of a group they
+are in -- runs as them for a second person or a service that starts it, and
+a device node made there opens what `/dev` keeps to its owners. The
+coordinator's ruling of 2026-12-30 14:35 gave it to the block homenosuid;
+his ruling of 20:10 set its form: `/home` alone, never the root overlay.
+
+7. **`/home`, and every filesystem of its own a person or a service
+   writes, honours no set-ID file and no device node.** `atomos-init`
+   binds the overlay's `/home` over itself, `nosuid` and `nodev`, as it
+   lays the root and before any of the machine's programs runs; a home on
+   a pool's dataset is mounted beneath it so (REQ-STORAGE-38), as every
+   pool's dataset is, a declared mount (Q-114), and `/run`, `/dev/shm` and
+   a person's runtime directory systemd's. Not `noexec`: people build and
+   run programs in their homes. A pool's root dataset is given
+   `setuid=off` and `devices=off`, which every dataset inherits
+   (REQ-STORAGE-20). A snapshot OpenZFS mounts itself under
+   `.zfs/snapshot` reads neither -- its own `mount -i` reads no property,
+   as the versions machine showed on 2026-12-31 -- so the OpenZFS module
+   is loaded with `zfs_snapshot_no_setuid=1`, which mounts every such
+   snapshot `nosuid`; it takes no `nodev` there, which only a node root
+   left in a home concerns (roadmap M4.314).
+   **The root overlay is not `nosuid`,** by the coordinator's ruling of
+   2026-12-30 20:10: room is kept for an SELinux policy, since on a
+   `nosuid` mount the kernel lets an execution change its SELinux domain
+   only where the policy allows `nosuid_transition`
+   (`security/selinux/hooks.c`, `check_nnp_nosuid`). No module of today's
+   kernel needs it: the kernel builds no SELinux (its LSMs are landlock,
+   lockdown, yama, AppArmor and BPF), and AppArmor does not ask. Nothing of
+   the image is set-ID anyway, by point 1. `/srv`, `/var` and `/tmp` on the
+   root are the root's; a person writes their own in `/home`.
+8. **One table says every mount a machine has**, with its options and
+   why -- `atomos_config::expectations::MACHINE_MOUNTS`, shown on the
+   storage module's page ([the machine's
+   mounts](../modules/storage.md#the-machines-mounts)) -- and every machine
+   is asked against it: each mount of the kernel's table held to its row
+   (`mounts:held`); at each place the table tries -- `/home`, `/dev/shm`,
+   `/run`, and the first home a dataset holds -- a set-ID program of
+   another account's run and a device node opened, as the kernel answers
+   them (`mounts:nothing_raised<place>`), both red where `/home`'s own
+   mount honours them: REQ-STORAGE-350. A person's home
+   is still bound in a user and mount namespace of their own, as a
+   container without root binds a volume
+   (`mounts:own_namespace/<person>`, REQ-STORAGE-351).
+
+Were atomos to bring an SELinux policy, a program it confines that runs
+from a home would still meet the consequence: there its execution changes
+no domain, short of `nnp_nosuid_transition` in the policy. Today atomos
+confines by AppArmor alone, which does not ask.
