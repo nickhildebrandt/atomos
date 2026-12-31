@@ -101,9 +101,9 @@ pub const fn caps() -> Caps {
 /// The rule of the reserve past the total, as the socket asks it of a
 /// caller: whether the caller on the other end of a stream is one the
 /// reserve is kept for -- one [`MAY_CHANGE`] admits, as the files under
-/// `roots` say.
-pub fn reserving(roots: atomos_peer::Roots) -> impl Fn(&UnixStream) -> bool + 'static {
-    move |stream| {
+/// `roots` say. The socket judges nothing else of its callers (`()`).
+pub fn reserving(roots: atomos_peer::Roots) -> impl Fn(&UnixStream, &()) -> bool + 'static {
+    move |stream, ()| {
         atomos_peer::Caller::of(stream)
             .is_ok_and(|caller| caller.admitted(&roots, &MAY_CHANGE).is_ok())
     }

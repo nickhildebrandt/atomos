@@ -32,12 +32,11 @@ use atomos_dbus::address::SYSTEM_BUS;
 use atomos_journal::message::login::{
     LOGIN_ATTEMPTS_UNREAD, LOGIN_ATTEMPTS_UNREAD_UNWRITTEN, LOGIN_ENDING, LOGIN_SERVING,
 };
-use atomos_journal::notify::{Supervisor as _, Systemd, last_words};
+use atomos_journal::notify::{Systemd, last_words};
 use atomos_journal::{Priority, say};
 use atomos_password_policy::blocklist::Blocklist;
 use atomos_password_policy::throttle::{Throttle, Unread};
 use atomos_peer::Roots;
-use atomos_syscall::process::{self, SignalSet};
 use atomos_syscall_process::process::Signal;
 
 use crate::command_line::{ATTEMPTS, COMMAND_LINE, OFFLINE, SERVE, SOCKET, VERIFY};
@@ -77,12 +76,12 @@ enum Error {
     /// read.
     #[error("the list of compromised passwords this release ships does not read")]
     List(#[source] atomos_password_policy::blocklist::Unreadable),
-    /// The signals could not be blocked or waited for.
-    #[error("the signals that end the daemon could not be blocked")]
-    Signals(#[source] atomos_syscall_process::Errno),
-    /// The thread that serves the socket could not be made.
-    #[error("the thread that serves the socket could not be made")]
-    Spawn(#[source] std::io::Error),
+    /// The loop that serves the socket could not be made.
+    #[error(transparent)]
+    Unmade(server::Unserved),
+    /// The socket is served no more.
+    #[error("the login socket is served no more")]
+    Unserved(#[source] server::Unserved),
     /// The socket could not be bound.
     #[error("the socket {path} could not be bound")]
     Bind {
@@ -189,10 +188,10 @@ fn daemon(
     attempts: &std::path::Path,
     offline: &std::path::Path,
 ) -> Result<(), Error> {
-    // Blocked before any thread starts, so that every thread inherits the
-    // mask and the signal waits for the main thread.
-    let ending = SignalSet::of(&[Signal::TERM, Signal::INT]).map_err(Error::Signals)?;
-    process::block_signals(&ending).map_err(Error::Signals)?;
+    // Made first, before any thread starts, so that every thread inherits
+    // the mask that blocks the signals the loop reads, and a stop that
+    // comes while the daemon starts is read once it serves.
+    let service = server::service(&[Signal::TERM, Signal::INT]).map_err(Error::Unmade)?;
     let list = Blocklist::common().map_err(Error::List)?;
     let listener = bound(socket)?;
     let throttle = opened(attempts, Throttle::open);
@@ -238,30 +237,19 @@ fn daemon(
         journal: Mutex::new(Box::new(atomos_journal::Process)),
     });
     server::started(&daemon);
-    let served = socket.display().to_string();
-    std::thread::Builder::new()
-        .name("accept".to_owned())
-        .spawn(move || {
-            // The loop returns only where it failed: the daemon, which
-            // answers nobody without its socket, ends, and its unit says so.
-            let failed = server::serve(listener, &served, &daemon);
-            journal::not_serving(format_args!(
-                "the login socket is served no more: {}",
-                atomos_error::said(&failed)
-            ));
-            std::process::exit(1);
-        })
-        .map_err(Error::Spawn)?;
+    let name = socket.display().to_string();
     say(
         Priority::Info,
         &LOGIN_SERVING,
         format_args!("serving {} on the login socket", crate::protocol::INTERFACE),
     );
-    // Ready once the socket is bound and served, and not before: the
-    // greeter's unit is ordered after this one, and connects at once.
+    // Ready once the socket is bound and in the loop, and not before: the
+    // greeter's unit is ordered after this one, and connects at once. A
+    // loop that fails ends the daemon, which answers nobody without its
+    // socket, and its unit says so.
     let mut systemd = Systemd::of_the_process();
-    systemd.tell("READY=1");
-    let signal = process::sigwait(&ending).map_err(Error::Signals)?;
+    let signal =
+        server::serve(listener, &name, &daemon, service, &mut systemd).map_err(Error::Unserved)?;
     ended_by(&mut systemd, signal);
     Ok(())
 }
