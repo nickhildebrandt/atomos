@@ -36,7 +36,7 @@
 //!
 //! # fn main() -> Result<(), Box<dyn std::error::Error>> {
 //! let environment = Environment { output: [1; 32], description: [2; 32] };
-//! let compilers = Compilers { clang: [3; 32], gcc: [4; 32], rust: [5; 32] };
+//! let compilers = Compilers { clang: [3; 32], gcc: [4; 32], rust: Some([5; 32]) };
 //! // A kernel trusts the certificate its modules are signed for: the
 //! // release's, issued by its signer; here a test's.
 //! let certificate = ModuleCertificate { issued: Issued::Test, sha256: [6; 32] };
@@ -50,6 +50,7 @@
 //!     let given = Given {
 //!         protocol: &[0; 32],
 //!         environment: &environment,
+//!         root: Some(&[9; 32]),
 //!         compilers: &compilers,
 //!         inputs: &inputs,
 //!         module_certificate: Some(&certificate),
@@ -64,6 +65,7 @@
 //!     let given = Given {
 //!         protocol: &[0; 32],
 //!         environment: &environment,
+//!         root: Some(&[9; 32]),
 //!         compilers: &compilers,
 //!         inputs: &inputs,
 //!         module_certificate: Some(&certificate),

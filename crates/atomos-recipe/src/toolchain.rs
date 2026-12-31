@@ -127,6 +127,33 @@ pub const CXX_HEADERS: &str = "-stdlib++-isystem";
 /// environment's.
 pub const PATH: &str = "/tools/bin:/opt/llvm/bin:/usr/bin";
 
+/// The link line, after the profile's, for what the official Clang links
+/// against the root laid at `root`, whose compiler's runtime lies at
+/// `resources` in it ([`Toolchain::link`], [`crate::Line::resources`]):
+/// LLD, the official Clang's own linker, and compiler-rt as every link's
+/// runtime, from the root's resource directory -- so that neither the
+/// official archive's runtime nor a file of any GCC is linked.
+#[must_use]
+pub fn linked_against(root: &str, resources: &str) -> Vec<String> {
+    vec![
+        "-fuse-ld=lld".to_owned(),
+        "--rtlib=compiler-rt".to_owned(),
+        format!("-resource-dir={root}{resources}"),
+    ]
+}
+
+/// The C++ line, after the line's compile line, for C++ the official Clang
+/// compiles against the root laid at `root` ([`Toolchain::cxx`]): libc++
+/// ([`CXX`]) from the root's headers ([`CXX_HEADERS`]).
+#[must_use]
+pub fn compiled_against(root: &str) -> Vec<String> {
+    vec![
+        CXX.to_owned(),
+        CXX_HEADERS.to_owned(),
+        format!("{root}/usr/include/c++/v1"),
+    ]
+}
+
 /// The sysroot's links, laid before any pass: the line's one library
 /// directory under the names the C library's merged layout and x86-64's ABI
 /// give it -- `/lib`, and the loader at `/lib64/ld-linux-x86-64.so.2`
@@ -608,11 +635,7 @@ impl Toolchain {
     /// runtime nor a file of any GCC is linked.
     #[must_use]
     pub fn link(&self, root: &str) -> Vec<String> {
-        vec![
-            "-fuse-ld=lld".to_owned(),
-            "--rtlib=compiler-rt".to_owned(),
-            format!("-resource-dir={root}{}", self.resources()),
-        ]
+        linked_against(root, &self.resources())
     }
 
     /// The C++ line, after the line's compile line, for C++ compiled
@@ -621,11 +644,7 @@ impl Toolchain {
     /// Clang's driver would search first.
     #[must_use]
     pub fn cxx(&self, root: &str) -> Vec<String> {
-        vec![
-            CXX.to_owned(),
-            CXX_HEADERS.to_owned(),
-            format!("{root}/usr/include/c++/v1"),
-        ]
+        compiled_against(root)
     }
 
     /// Where in the root its compiler's runtime lies: [`RESOURCES`] and the
@@ -747,6 +766,7 @@ fn placed(passes: &[Planned<'_>], line: &Line, (rooted, cxx): (&[String], &[Stri
             profile: pass.place != Place::Tools,
             compiler: cmake || pass.place == Place::Tools,
             environment: &environment,
+            against: plan::Against::Environment,
             root: cmake.then_some(Root {
                 target: TARGET,
                 path: plan::DESTINATION,

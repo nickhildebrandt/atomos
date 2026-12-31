@@ -633,6 +633,12 @@ the kernel is the same on every build machine.
   whose hard limit of either is lower refused by name, never lowered
   (the coordinator's ruling of 2026-12-27); the other bounds lowered to
   the build machine's hard limit where that is less, as before.
+  **Amended 2026-12-30** (linegrounds; acts-r9's addendum of 07:42, the
+  coordinator's ruling on hole (5) of D-R12-1 (c): a host is never
+  refused for its settings): a pair above the build machine's hard limit
+  is lowered to it, soft and hard, as the other bounds are, and the
+  sandbox's description says it; no build machine is refused for a
+  limit.
 - **A recipe's machine.** In a recipe's build the filter hands `uname`,
   `sysinfo` and `sched_getaffinity` to a listener
   (`SECCOMP_FILTER_FLAG_NEW_LISTENER`), a thread of the process that

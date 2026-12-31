@@ -408,15 +408,19 @@ warden -- and lays what the plan builds from where the plan names it:
 
 ```text
   /                 the build environment, read-only
-  /releases         the recipe's release, those beside it, its crates:
+  /releases         the recipe's release and those beside it:
                     read-only and noexec, each by its file's name; a
                     kernel's configuration and module certificate by
                     their SHA-256
+  /crates           the crates a cargo build compiles, unpacked as
+                    cargo's directory source reads them: read-only
   /inputs/<recipe>  each input's artefact, read-only; a link input noexec
   /opt/llvm         the official LLVM, read-only
+  /sysroot          for an image's recipe, the toolchain's root it is
+                    compiled and linked against: read-only, noexec
   /tools /sysroot   a toolchain pass's places, as the pass before left them:
                     writable, read back
-  /source /build /crates /tmp           writable, empty
+  /source /build /tmp                   writable, empty
   /destination /debug /effective        writable, empty, read back
 ```
 
@@ -430,6 +434,24 @@ root ([the recipes](recipes.md#the-proofs-of-the-libraries)).
 A path two of them hold is refused, naming it, but where both hold a
 directory, which keeps the mode of the tree beneath; a tree laid over
 nothing is refused.
+
+Each read-only tree is written to disk once and stands, by its tree's
+mark, for every plan of the sandbox that lays it as it is; one changed is
+written anew and its old directory taken away. The root is the lower layer
+of an overlay whose upper layer is the plan's own, in memory. A tree is let
+go (`Sandbox::let_go`) once no plan still to come lays it: the line's run
+lets each node's tree go as the last node that reads it ends, and a proof's
+programs once its run has ended, so what stands is what is still to be
+read, never the sum of every tree a line made.
+
+A plan's steps see the machine files a recipe's build sees (below): the
+kernel's settings, procfs's files, the account's, laid as the recipe's
+sandbox lays them, and the description the key holds is the one these
+steps read (`Sandbox::describe_plans`). The filter's listener and the
+environment over the plan's own variables are the recipe sandbox's alone
+until 04-imagerepeat. `/sysroot` is noexec: a check a build runs of what
+it compiled (meson's, CMake's and autoconf's run-checks) is 01-buildpath3's,
+run through `/sysroot`'s own loader (roadmap M24.4).
 
 The steps are taken inside, by the namespace's programs' process once the
 root is its own, with the code of `atomos-recipe-runner`: a program --
@@ -469,11 +491,11 @@ program could read of the machine it runs on, and what it reads instead
 | The processors | one, of x86-64's third level | `sched_getaffinity(2)` answered by the listener; `/proc/cpuinfo` and `/proc/stat` files of the sandbox's own. Parallelism is the job server's, never a count of processors (below) |
 | The job server | the run's one GNU make jobserver, a named pipe at `/run/jobserver`, and `MAKEFLAGS=--jobserver-auth=fifo:/run/jobserver` over whatever the build gives, with no count | the pipe bound into the root by the programs' process before the root is changed; every recipe's build holds one token of it from its start to its end, and make, ninja from 1.13, cargo and rustc take every further job from it (roadmap M15.122, below) |
 | The memory | 32 GiB, half of it free, no swap | `sysinfo(2)` answered by the listener; `/proc/meminfo` a file of the sandbox's own |
-| procfs's other files | `version`, `cmdline`, `loadavg`, `uptime`, and the kernel's settings a build reads under `sys/` (the release, the boot's ID, `pid_max`, the limits of files and maps, inotify's) | files of the sandbox's own, bound read-only over the kernel's where the build machine has them |
+| procfs's other files | `version`, `cmdline`, `loadavg`, `uptime`, and the kernel's settings a build reads under `sys/` (the release, the boot's ID, `pid_max`, the limits of files and maps, inotify's; where the kernel lays memory out and how many bits of it are random, and what it refuses of links, named pipes and files in a directory others may write -- acts-r9, 2026-12-30 07:42) | files of the sandbox's own, bound read-only over the kernel's where the build machine has them |
 | The account | id 0, `root`, of a passwd(5) and group(5) of that one account, its home `/tmp/home`, empty | the account's files bound over the root's; the home made empty in the build's own `/tmp` before the first program |
 | The environment | the build's own variables with `TZ=UTC`, `LANG` and `LC_ALL` `C.UTF-8`, `HOME`, `USER`, `LOGNAME`, `SHELL`, `TMPDIR` and the hash seeds `PYTHONHASHSEED`, `PERL_HASH_SEED`, `PERL_PERTURB_KEYS` 0 over them, and `PATH` `/tools/bin:/opt/llvm/bin:/usr/bin` where the build names none -- the executor's rule and its search path; in the order of their names' bytes; the mask 022 | the programs' process starts each program with them; a `PATH` a recipe names is data its key holds |
 | The places | `/source` (the sources, mode 0644 and time 0), `/build`, `/destination` and `/tmp` -- the plan executor's names (`atomos_recipe::plan`), one layout whichever way a recipe builds -- directories of one file system in memory, bound at each; `/dev/shm` the sandbox's own | the file system is held to the room of the step the recipe is built for, as a run's upper layer is (Q-308, above): its bytes and its files, besides what the recipe's sources take -- each its bytes in whole pages, and a file -- and a mebibyte and 32 files for the sandbox's own places, never the build machine's disk; a room more than the build machine has free as the build starts is refused before anything is laid, and a build that writes past its room fails, saying it filled it |
-| The limits | open files 1024, raisable to 524288, the pair systemd gives every service; a stack of 8 MiB, raisable without bound, the kernel's pair; beside the program actions' others | a build machine whose hard limit of either is lower refuses the build by name, never shows it a lower one |
+| The limits | open files 1024, raisable to 524288, the pair systemd gives every service; a stack of 8 MiB, raisable without bound, the kernel's pair; beside the program actions' others | a build machine whose hard limit of either is lower lowers the pair to its own, soft and hard, which the description says: a machine is never refused for its settings (acts-r9, 2026-12-30 07:42) |
 
 **The job server.** A run's recipes take their jobs from one pool
 (`atomos_engine::jobs`; roadmap M15.122; basebuildplan §2.1 as amended
@@ -567,6 +589,18 @@ virtual machine):
   unit's `SystemCallFilter=`), which `Seccomp_filters` counts;
 - the times of `/source` and of the sources' inode changes, which are the
   build's;
+- a lowered limit: a build machine whose hard limit of open files or of
+  the stack, of processes, data or a file's size is below the sandbox's
+  shows the build its own, and the description says it, so the key moves
+  (acts-r9, 2026-12-30 07:42: never refused);
+- what the kernel does beneath the settings the sandbox shows as its own
+  (`randomize_va_space`, `mmap_rnd_bits`, `mmap_rnd_compat_bits`, the
+  four `protected_*`): a program's addresses are laid out, and a link,
+  a named pipe or a file in a directory others may write is refused, as
+  the build machine's kernel is set; a build machine whose kernel lacks
+  one of those files shows the build none, and the description says it.
+  A build whose bytes follow its addresses is not repeatable on any one
+  machine either;
 - a kernel's behaviour beneath what a file says of it. Q-308's floor makes
   a kernel of 6.6 to 6.12 look alike in its calls; whether each of the
   four distributions' kernels shows the one description is proven by the
