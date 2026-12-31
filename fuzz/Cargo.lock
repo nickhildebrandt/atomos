@@ -672,6 +672,7 @@ dependencies = [
  "atomos-uri",
  "atomos-uuid",
  "atomos-vault",
+ "atomos-version-floor",
  "atomos-yaml",
  "atomos-yaml-edit",
  "atomos-zfs-model",
@@ -1746,6 +1747,7 @@ dependencies = [
  "atomos-uuid",
  "atomos-varlink",
  "atomos-vault",
+ "atomos-version-floor",
  "atomos-vrrp",
  "atomos-wake-interface",
  "atomos-watch",
@@ -4737,6 +4739,7 @@ dependencies = [
  "atomos-update-interface",
  "atomos-vault",
  "atomos-version",
+ "atomos-version-floor",
  "jiff",
  "thiserror",
 ]
@@ -4812,6 +4815,10 @@ dependencies = [
  "atomos-error",
  "atomos-revision",
 ]
+
+[[package]]
+name = "atomos-version-floor"
+version = "0.1.0"
 
 [[package]]
 name = "atomos-vrrp"

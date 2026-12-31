@@ -110,10 +110,10 @@ atomos-hexadecimal = { workspace = true }
 # policy and the hosts it names -- which the threat protection never refuses
 # (roadmap M5.53): data of the one client's driver, which links no TLS.
 atomos-http-agent = { workspace = true }
-# The floor's directory, whose mark the brake's provider reads its clock
-# by (decision 0324); and the layout of a boot disk the installer writes --
-# its partitions' names and sizes (decisions 0061, 0067) -- that a claim
-# about the disk is held to: one truth, not a fixture's copy of it.
+# The loader's entries the updates' claims name, and the layout of a boot
+# disk the installer writes -- its partitions' names and sizes (decisions
+# 0061, 0067) -- that a claim about the disk is held to: one truth, not a
+# fixture's copy of it.
 atomos-image = { workspace = true }
 # The XDP ingress program's protections, how an interface is attached and
 # the names its units share (decision 0086), which the attachments and the
@@ -282,6 +282,10 @@ atomos-uuid = { workspace = true }
 # the project file is read with the vault's own reader of them, so that what
 # the configuration accepts is what opens the vault and checks a commit.
 atomos-vault = { workspace = true }
+# The floor's directory, whose mark the brake's provider reads its clock
+# by (decision 0324), and the files the check of the minimum leaves in it
+# (decision 0078).
+atomos-version-floor = { workspace = true }
 # The reader every configuration is read with, each value with where it
 # was written (decision 0126).
 atomos-yaml = { workspace = true }
