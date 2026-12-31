@@ -1,0 +1,2022 @@
+# make: Entering directory '/source/nss'
+make: 'atomos-record' is up to date.
+# GNU Make 4.4.1
+# Built for x86_64-pc-linux-gnu
+# Copyright (C) 1988-2023 Free Software Foundation, Inc.
+# License GPLv3+: GNU GPL version 3 or later <https://gnu.org/licenses/gpl.html>
+# This is free software: you are free to change and redistribute it.
+# There is NO WARRANTY, to the extent permitted by law.
+
+# Make data base, printed on Thu Dec 31 00:25:56 2026
+
+# Variables
+
+# command line
+NSPR_INCLUDE_DIR = /inputs/nspr/usr/include/nspr
+# default
+PREPROCESS.S = $(CPP) $(CPPFLAGS)
+# default
+COMPILE.m = $(OBJC) $(OBJCFLAGS) $(CPPFLAGS) $(TARGET_ARCH) -c
+# makefile (from 'coreconf/arch.mk', line 62)
+KERNEL = Linux
+# default
+ARFLAGS = -rv
+# makefile (from 'coreconf/command.mk', line 11)
+AS = $(CC)
+# environment
+LC_ALL = C
+# command line
+NSDISTMODE = copy
+# makefile (from 'coreconf/ruleset.mk', line 179)
+MK_RULESET = included
+# makefile (from 'coreconf/UNIX.mk', line 9)
+AR = ar cr $@
+# command line
+BUILD_OPT = 1
+# makefile (from 'coreconf/location.mk', line 27)
+DIST = $(SOURCE_PREFIX)/$(PLATFORM)
+# makefile (from 'coreconf/source.mk', line 27)
+SOURCE_XP_DIR = $(SOURCE_PREFIX)
+# command line
+XCFLAGS = -march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -I/inputs/nspr/usr/include -I/inputs/zlib-rs/usr/include
+# environment
+CMAKE_PREFIX_PATH = /inputs/nspr/usr:/inputs/zlib-rs/usr
+# makefile (from 'coreconf/location.mk', line 24)
+OBJDIR = $(PLATFORM)
+# makefile (from 'coreconf/source.mk', line 118)
+SOURCE_RELEASE_LIB_DIR = $(PLATFORM)/lib
+# makefile (from 'coreconf/module.mk', line 33)
+MK_MODULE = included
+# makefile (from 'coreconf/version.mk', line 70)
+SECURITY_VERSION = $(CURRENT_VERSION_SYMLINK)
+# default
+OBJC = cc
+# makefile (from 'Makefile', line 108)
+NSPR_CONFIGURE_ENV = CC="$(call remove_arch,$(CC))" CXX="$(call remove_arch,$(CCC))"
+# makefile (from 'coreconf/Werror.mk', line 99)
+WARNING_CFLAGS = -Wall $(call enable_warning,shadow) -Qunused-arguments $(call disable_warning,parentheses-equality) $(call disable_warning,array-bounds) $(call disable_warning,unevaluated-expression) -Werror
+# makefile (from 'coreconf/command.mk', line 14)
+LINK_DLL = $(LD) $(OS_DLLFLAGS) $(DLLFLAGS) $(XLDFLAGS)
+# makefile (from 'coreconf/ruleset.mk', line 163)
+CLICK_STOPWATCH = true
+# makefile (from 'coreconf/source.mk', line 111)
+SOURCE_RELEASE_MD_DIR = $(PLATFORM)
+# default
+LINK.S = $(CC) $(ASFLAGS) $(CPPFLAGS) $(LDFLAGS) $(TARGET_MACH)
+# makefile (from 'coreconf/UNIX.mk', line 7)
+LIB_SUFFIX = a
+# makefile (from 'coreconf/config.mk', line 139)
+ENDIANNESS := #define __BYTE_ORDER__ __ORDER_LITTLE_ENDIAN__
+# makefile (from 'coreconf/location.mk', line 56)
+NSSUTIL_LIB_DIR = $(DIST)/lib
+# makefile (from 'coreconf/command.mk', line 19)
+PERL = perl
+# makefile (from 'coreconf/suffix.mk', line 40)
+DYNAMIC_LIB_SUFFIX = .$(DLL_SUFFIX)
+# makefile (from 'coreconf/rules.mk', line 134)
+define PROGRAM_template
+
+ifndef $(1)_OBJS
+ifdef LIBRARY_NAME
+	$(1)_OBJS := $$(patsubst $$(PROG_PREFIX)%,%,$$(patsubst %$$(PROG_SUFFIX),%,$(1)))$$(OBJ_SUFFIX)
+endif
+ifdef PROGRAMS
+	$(1)_OBJS := $$(patsubst $$(PROG_PREFIX)%,%,$$(patsubst %$$(PROG_SUFFIX),%,$(1)))$$(OBJ_SUFFIX)
+endif
+ifndef $(1)_OBJS
+	$(1)_OBJS := $$(OBJS)
+endif
+endif
+
+$(1): $$($(1)_OBJS) $$(EXTRA_LIBS) | $$$$(@D)/d
+	rm -f $$@
+ifeq (,$$(filter-out _WIN%,$$(NS_USE_GCC)_$$(OS_TARGET)))
+	$$(MKPROG) $$($(1)_OBJS) -Fe$$@ -link $$(LDFLAGS) $$(XLDFLAGS) $$(EXTRA_LIBS) $$(EXTRA_SHARED_LIBS) $$(OS_LIBS)
+ifdef MT
+	if test -f $$@.manifest; then $$(MT) -NOLOGO -MANIFEST $$@.manifest -OUTPUTRESOURCE:$$@\;1; rm -f $$@.manifest; fi
+endif	# MSVC with manifest tool
+else
+	$$(MKPROG) -o $$@ $$(CFLAGS) $$($(1)_OBJS) $$(LDFLAGS) $$(EXTRA_LIBS) $$(EXTRA_SHARED_LIBS) $$(OS_LIBS)
+endif
+endef
+# default
+LINK.s = $(CC) $(ASFLAGS) $(LDFLAGS) $(TARGET_MACH)
+# makefile (from 'coreconf/rules.mk', line 241)
+WCCFLAGS3 := -O2 -fPIC  -m64 -pipe -ffunction-sections -fdata-sections -dHAVE_STRERROR -dLINUX -dlinux -Wall -Wshadow -Qunused-arguments -Wno-parentheses-equality -Wno-array-bounds -Wno-unevaluated-expression -Werror -dXP_UNIX -dXP_UNIX -UDEBUG -dNDEBUG -d_DEFAULT_SOURCE -d_BSD_SOURCE -d_POSIX_SOURCE -dSDB_MEASURE_USE_TEMP_DIR -d_REENTRANT -UDEBUG -dNDEBUG -d_DEFAULT_SOURCE -d_BSD_SOURCE -d_POSIX_SOURCE -dSDB_MEASURE_USE_TEMP_DIR -d_REENTRANT -dNSS_DISABLE_LIBPKIX -dNSS_DISABLE_DBM -dNSS_DISABLE_DSA -dNSS_DISABLE_SSE3 -dNSS_DISABLE_DEPRECATED_SEED -dNSS_NO_INIT_SUPPORT -dUSE_UTIL_DIRECTLY -dNO_NSPR_10_SUPPORT -dSSL_DISABLE_DEPRECATED_CIPHER_SUITE_NAMES -i=\\inputs\\nspr\\usr\\include\\nspr -i=.\\..\\dist\\Linux_x86_64_glibc_PTH_64_OPT.OBJ\\include -i=.\\..\\dist\\public\\ -i=.\\..\\dist\\private\\ -march=x86-64-v3 -g -d_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -i=\\inputs\\nspr\\usr\\include -i=\\inputs\\zlib-rs\\usr\\include
+# makefile (from 'coreconf/Linux.mk', line 192)
+ZLIB_LIBS = -lz
+# default
+MAKE_COMMAND := make
+# automatic
+@D = $(patsubst %/,%,$(dir $@))
+# makefile (from 'coreconf/Linux.mk', line 113)
+LIBC_TAG = _glibc
+# default
+COFLAGS = 
+# makefile (from 'coreconf/suffix.mk', line 59)
+PROG_SUFFIX = 
+# makefile (from 'coreconf/location.mk', line 33)
+GARBAGE = core $(wildcard core.[0-9]*)
+# default
+COMPILE.mod = $(M2C) $(M2FLAGS) $(MODFLAGS) $(TARGET_ARCH)
+# default
+.VARIABLES := 
+# makefile (from 'coreconf/rules.mk', line 272)
+PWD := /source/nss
+# automatic
+%D = $(patsubst %/,%,$(dir $%))
+# makefile (from 'coreconf/UNIX.mk', line 6)
+XP_DEFINE = -DXP_UNIX -DXP_UNIX
+# makefile (from 'coreconf/Linux.mk', line 185)
+FREEBL_NO_DEPEND = 1
+# makefile (from 'coreconf/prefix.mk', line 44)
+MK_PREFIX = included
+# environment
+SOURCE_DATE_EPOCH = 1796409750
+# makefile (from 'coreconf/config.mk', line 33)
+TARGET_OSES = FreeBSD NetBSD OpenUNIX QNX Darwin OpenBSD AIX WINNT Linux Android
+# default
+LINK.o = $(CC) $(LDFLAGS) $(TARGET_ARCH)
+# command line
+NSS_ALLOW_SSLKEYLOGFILE = 0
+# makefile (from 'coreconf/rules.mk', line 323)
+define compile_ccc_pattern_RULE
+
+$$(OBJDIR)/$$(PROG_PREFIX)%$$(OBJ_SUFFIX): %.$(1) | $$$$(@D)/d
+ifdef STRICT_CPLUSPLUS_SUFFIX
+	echo "#line 1 \"$$<\"" | cat - $$< > $$(OBJDIR)/t_$$*.cc
+	$$(CCC) -o $$@ -c $$(CXXSTD) $$(CFLAGS) $$(CXXFLAGS) $$(OBJDIR)/t_$$*.cc
+	rm -f $$(OBJDIR)/t_$$*.cc
+else
+ifdef USE_NT_C_SYNTAX
+	$$(CCC) -Fo$$@ -c $$(CXXSTD) $$(CFLAGS) $$(CXXFLAGS) $$(call core_abspath,$$<)
+else
+ifdef NEED_ABSOLUTE_PATH
+	$$(CCC) -o $$@ -c $$(CXXSTD) $$(CFLAGS) $$(CXXFLAGS) $$(call core_abspath,$$<)
+else
+	$$(CCC) -o $$@ -c $$(CXXSTD) $$(CFLAGS) $$(CXXFLAGS) $$<
+endif
+endif
+endif #STRICT_CPLUSPLUS_SUFFIX
+endef
+# makefile (from 'coreconf/version.mk', line 14)
+CURRENT_VERSION_SYMLINK = current
+# makefile (from 'coreconf/UNIX.mk', line 56)
+MAKE_OBJDIR = if test ! -d $(@D); then $(NSINSTALL) -D $(@D); fi
+# default
+TEXI2DVI = texi2dvi
+# automatic
+^D = $(patsubst %/,%,$(dir $^))
+# automatic
+%F = $(notdir $%)
+# makefile (from 'coreconf/ruleset.mk', line 142)
+BUILT_SRCS = $(addprefix $(OBJDIR)/$(PROG_PREFIX), $(BUILT_CSRCS) $(BUILT_CPPSRCS) $(BUILT_ASFILES))
+# makefile (from 'coreconf/headers.mk', line 24)
+MK_HEADERS = included
+# makefile (from 'coreconf/ruleset.mk', line 131)
+SIMPLE_OBJS = $(CSRCS:.c=$(OBJ_SUFFIX)) $(CPPSRCS2) $(ASFILES:$(ASM_SUFFIX)=$(OBJ_SUFFIX)) $(BUILT_CSRCS:.c=$(OBJ_SUFFIX)) $(BUILT_CPPSRCS:.cpp=$(OBJ_SUFFIX)) $(BUILT_ASFILES:$(ASM_SUFFIX)=$(OBJ_SUFFIX))
+# makefile (from 'coreconf/location.mk', line 48)
+NSS_LIB_DIR = $(DIST)/lib
+# default
+LEX.l = $(LEX) $(LFLAGS) -t
+# default
+.LOADED := 
+# default
+.INCLUDE_DIRS := /usr/local/include /usr/include
+# default
+COMPILE.c = $(CC) $(CFLAGS) $(CPPFLAGS) $(TARGET_ARCH) -c
+# makefile
+MAKEFLAGS = np $(-*-eval-flags-*-) -- $(MAKEOVERRIDES)
+# default
+LINK.f = $(FC) $(FFLAGS) $(LDFLAGS) $(TARGET_ARCH)
+# makefile (from 'coreconf/command.mk', line 21)
+TAR = /bin/tar
+# makefile (from 'coreconf/tree.mk', line 52)
+MK_TREE = included
+# default
+TANGLE = tangle
+# makefile
+CURDIR := /source/nss
+# makefile (from 'manifest.mn', line 15)
+HAVE_ALL_TARGET := 1
+# default
+PREPROCESS.F = $(FC) $(FFLAGS) $(CPPFLAGS) $(TARGET_ARCH) -F
+# makefile (from 'coreconf/Werror.mk', line 51)
+set_warning = $(shell $(CC) -x c -E -Werror -W$(1) /dev/null >/dev/null 2>&1 && echo -W$(2)$(1))
+# makefile (from 'coreconf/Linux.mk', line 161)
+DSO_LDOPTS = -shared $(ARCHFLAG) -Wl,--gc-sections $(if $(findstring 2.11.90.0.8,$(shell $(LD) -v)),,$(ZDEFS_FLAG))
+# automatic
+*D = $(patsubst %/,%,$(dir $*))
+# makefile (from 'Makefile', line 31)
+DIRS := coreconf lib cmd
+# makefile (from 'coreconf/version.mk', line 40)
+VERSION = $(CURRENT_VERSION_SYMLINK)
+# makefile (from 'coreconf/source.mk', line 119)
+SOURCE_RELEASE_MDHEADERS_DIR = $(PLATFORM)/include
+# environment
+MFLAGS = -np
+# default
+COMPILE.p = $(PC) $(PFLAGS) $(CPPFLAGS) $(TARGET_ARCH) -c
+# default
+.SHELLFLAGS := -c
+# default
+M2C = m2c
+# makefile (from 'manifest.mn', line 5)
+CORE_DEPTH = .
+# makefile (from 'coreconf/Linux.mk', line 21)
+IMPL_STRATEGY = _PTH
+# makefile (from 'coreconf/tree.mk', line 19)
+RELEASE_TREE = /share/builds/components
+# default
+COMPILE.cpp = $(COMPILE.cc)
+# default
+TEX = tex
+# makefile (from 'coreconf/source.mk', line 99)
+SOURCE_RELEASE_XP_DIR = $(SOURCE_RELEASE_PREFIX)
+# automatic
++D = $(patsubst %/,%,$(dir $+))
+# makefile (from 'coreconf/rules.mk', line 1)
+MAKEFILE_LIST := Makefile manifest.mn coreconf/config.mk coreconf/arch.mk coreconf/Linux.mk coreconf/UNIX.mk coreconf/Werror.mk coreconf/command.mk coreconf/Linux.mk coreconf/UNIX.mk coreconf/Werror.mk coreconf/tree.mk coreconf/module.mk coreconf/version.mk coreconf/location.mk coreconf/source.mk coreconf/headers.mk coreconf/prefix.mk coreconf/suffix.mk coreconf/ruleset.mk coreconf/rules.mk
+# default
+F77FLAGS = $(FFLAGS)
+# makefile (from 'coreconf/command.mk', line 12)
+ASFLAGS = $(CFLAGS)
+# automatic
+@F = $(notdir $@)
+# makefile (from 'coreconf/Linux.mk', line 120)
+OPTIMIZER = -O2
+# makefile (from 'coreconf/source.mk', line 35)
+SOURCE_XPPRIVATE_DIR = $(SOURCE_XP_DIR)/private/$(MODULE)
+# makefile (from 'Makefile', line 127)
+NSPR_PREFIX = $(shell pwd)/../dist/$(OBJDIR_NAME)
+# makefile (from 'coreconf/rules.mk', line 436)
+DUMMY_DEPEND = $(CORE_DEPTH)/coreconf/coreconf.dep
+# automatic
+?D = $(patsubst %/,%,$(dir $?))
+# default
+COMPILE.def = $(M2C) $(M2FLAGS) $(DEFFLAGS) $(TARGET_ARCH)
+# makefile (from 'coreconf/command.mk', line 20)
+RANLIB = echo
+# default
+CTANGLE = ctangle
+# makefile (from 'coreconf/prefix.mk', line 15)
+OBJ_PREFIX = 
+# makefile (from 'coreconf/suffix.mk', line 14)
+OBJ_SUFFIX = .o
+# makefile (from 'coreconf/rules.mk', line 239)
+WCCFLAGS1 := -O2 -fPIC  -m64 -pipe -ffunction-sections -fdata-sections -DHAVE_STRERROR -DLINUX -Dlinux -Wall -Wshadow -Qunused-arguments -Wno-parentheses-equality -Wno-array-bounds -Wno-unevaluated-expression -Werror -DXP_UNIX -DXP_UNIX -UDEBUG -DNDEBUG -D_DEFAULT_SOURCE -D_BSD_SOURCE -D_POSIX_SOURCE -DSDB_MEASURE_USE_TEMP_DIR -D_REENTRANT -UDEBUG -DNDEBUG -D_DEFAULT_SOURCE -D_BSD_SOURCE -D_POSIX_SOURCE -DSDB_MEASURE_USE_TEMP_DIR -D_REENTRANT -DNSS_DISABLE_LIBPKIX -DNSS_DISABLE_DBM -DNSS_DISABLE_DSA -DNSS_DISABLE_SSE3 -DNSS_DISABLE_DEPRECATED_SEED -DNSS_NO_INIT_SUPPORT -DUSE_UTIL_DIRECTLY -DNO_NSPR_10_SUPPORT -DSSL_DISABLE_DEPRECATED_CIPHER_SUITE_NAMES -I\\inputs\\nspr\\usr\\include\\nspr -I.\\..\\dist\\Linux_x86_64_glibc_PTH_64_OPT.OBJ\\include -I.\\..\\dist\\public\\ -I.\\..\\dist\\private\\ -march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -I\\inputs\\nspr\\usr\\include -I\\inputs\\zlib-rs\\usr\\include
+# makefile (from 'coreconf/suffix.mk', line 45)
+STATIC_LIB_SUFFIX_FOR_LINKING = $(STATIC_LIB_SUFFIX)
+# makefile (from 'coreconf/UNIX.mk', line 43)
+INSTALL = $(NSINSTALL) -t
+# makefile (from 'coreconf/arch.mk', line 23)
+OS_ARCH := Linux
+# makefile (from 'coreconf/version.mk', line 50)
+RELEASE_VERSION = 
+# makefile (from 'coreconf/ruleset.mk', line 152)
+ALL_TRASH = $(TARGETS) $(OBJS) $(OBJDIR) LOGS TAGS $(GARBAGE) so_locations $(BUILT_SRCS) $(NOSUCHFILE)
+# makefile (from 'coreconf/headers.mk', line 22)
+INCLUDES = -I$(NSPR_INCLUDE_DIR) -I$(SOURCE_MDHEADERS_DIR) -I$(SOURCE_XPHEADERS_DIR) -I$(SOURCE_XPPRIVATE_DIR)
+# makefile (from 'coreconf/ruleset.mk', line 48)
+MKPROG = $(CC)
+# automatic
+*F = $(notdir $*)
+# makefile (from 'coreconf/Linux.mk', line 24)
+DEFAULT_COMPILER = gcc
+# makefile (from 'manifest.mn', line 8)
+IMPORTS = nspr20/v4.8 $(NULL)
+# makefile (from 'coreconf/tree.mk', line 41)
+RELEASE_MD_DIR = $(PLATFORM)
+# makefile (from 'coreconf/config.mk', line 274)
+USE_UTIL_DIRECTLY = 1
+# makefile (from 'coreconf/UNIX.mk', line 10)
+LDOPTS = -L$(SOURCE_LIB_DIR) -L$(SOURCE_LIB_DIR)
+# makefile (from 'coreconf/Linux.mk', line 141)
+OS_CFLAGS = $(DSO_CFLAGS) $(OS_REL_CFLAGS) $(ARCHFLAG) -pipe -ffunction-sections -fdata-sections -DHAVE_STRERROR -DLINUX -Dlinux
+# makefile (from 'coreconf/command.mk', line 17)
+CSTD = -std=c99
+# makefile (from 'coreconf/Linux.mk', line 143)
+OS_LIBS = $(OS_PTHREAD) -ldl -lc
+# automatic
+<D = $(patsubst %/,%,$(dir $<))
+# makefile (from 'coreconf/Linux.mk', line 186)
+FREEBL_LOWHASH = 1
+# default
+COMPILE.C = $(COMPILE.cc)
+# makefile (from 'coreconf/Linux.mk', line 160)
+ZDEFS_FLAG = -Wl,-z,defs
+# makefile (from 'coreconf/source.mk', line 61)
+SOURCE_MDHEADERS_DIR = $(SOURCE_MD_DIR)/include
+# default
+YACC.m = $(YACC) $(YFLAGS)
+# makefile (from 'coreconf/config.mk', line 50)
+PLATFORM = $(OBJDIR_NAME)
+# makefile (from 'coreconf/command.mk', line 41)
+MK_COMMAND = included
+# default
+LINK.C = $(LINK.cc)
+# default
+MAKE_HOST := x86_64-pc-linux-gnu
+# default
+LINK.c = $(CC) $(CFLAGS) $(CPPFLAGS) $(LDFLAGS) $(TARGET_ARCH)
+# makefile (from 'coreconf/version.mk', line 73)
+MK_VERSION = included
+# makefile (from 'coreconf/ruleset.mk', line 138)
+OBJS = $(addprefix $(OBJDIR)/$(PROG_PREFIX), $(SIMPLE_OBJS))
+# makefile (from 'coreconf/source.mk', line 34)
+SOURCE_XPHEADERS_DIR = $(SOURCE_XP_DIR)/public/$(MODULE)
+# default
+SHELL := /bin/sh
+# default
+MAKECMDGOALS := atomos-record
+# makefile (from 'coreconf/config.mk', line 141)
+LITTLE_ENDIAN := 1
+# default
+LINK.F = $(FC) $(FFLAGS) $(CPPFLAGS) $(LDFLAGS) $(TARGET_ARCH)
+# environment
+GLIBC_TUNABLES = glibc.malloc.top_pad=67108864
+# makefile (from 'coreconf/config.mk', line 280)
+DEFINES = -UDEBUG -DNDEBUG -D_DEFAULT_SOURCE -D_BSD_SOURCE -D_POSIX_SOURCE -DSDB_MEASURE_USE_TEMP_DIR -D_REENTRANT -UDEBUG -DNDEBUG -D_DEFAULT_SOURCE -D_BSD_SOURCE -D_POSIX_SOURCE -DSDB_MEASURE_USE_TEMP_DIR -D_REENTRANT -DNSS_DISABLE_LIBPKIX -DNSS_DISABLE_DBM -DNSS_DISABLE_DSA -DNSS_DISABLE_SSE3 -DNSS_DISABLE_DEPRECATED_SEED -DNSS_NO_INIT_SUPPORT -DUSE_UTIL_DIRECTLY -DNO_NSPR_10_SUPPORT -DSSL_DISABLE_DEPRECATED_CIPHER_SUITE_NAMES
+# makefile (from 'coreconf/arch.mk', line 223)
+OBJDIR_NAME_COMPILER = $(COMPILER_TAG)
+# makefile (from 'coreconf/module.mk', line 22)
+NSPR_SOURCE_COMPONENT = nspr20
+# makefile (from 'coreconf/rules.mk', line 367)
+define copy_varlist_into_dir_RULE
+ifdef $(2)
+ifneq (,$$(strip $$($(2))))
+$(3)/%: %
+	$$(INSTALL) -m 444 $$^ $(3)
+
+$(1): $$(addprefix $(3)/,$$($(2))) | $(3)/d
+
+.NOTPARALLEL: $(1)
+endif
+else
+$(1):
+endif
+endef
+# makefile (from 'Makefile', line 59)
+NSPR_CONFIG_STATUS = $(CORE_DEPTH)/../nspr/$(OBJDIR_NAME)/config.status
+# environment
+MAKELEVEL := 0
+# makefile (from 'coreconf/location.mk', line 79)
+MK_LOCATION = included
+# default
+MAKE = $(MAKE_COMMAND)
+# makefile (from 'coreconf/Linux.mk', line 70)
+CPU_ARCH = x86_64
+# makefile (from 'coreconf/arch.mk', line 195)
+64BIT_TAG = _64
+# makefile (from 'coreconf/suffix.mk', line 27)
+STATIC_LIB_EXTENSION = 
+# default
+FC = f77
+# environment
+PATH = /usr/bin:/bin
+# default
+LINT = lint
+# command line
+NSPR_LIB_DIR = /inputs/nspr/usr/lib
+# makefile (from 'coreconf/command.mk', line 13)
+CCF = $(CC) $(CFLAGS)
+# default
+PC = pc
+# default
+MAKEFILES := 
+# makefile (from 'coreconf/Linux.mk', line 209)
+PROCESS_MAP_FILE = grep -v ';-' $< | sed -e 's,;+,,' -e 's; DATA ;;' -e 's,;;,,' -e 's,;.*,;,' > $@
+# automatic
+^F = $(notdir $^)
+# makefile (from 'manifest.mn', line 11)
+RELEASE = nss
+# makefile (from 'coreconf/Werror.mk', line 29)
+CC_NAME := clang
+# makefile (from 'coreconf/arch.mk', line 199)
+OBJDIR_TAG_BASE = $(GCOV_TAG)$(64BIT_TAG)
+# makefile (from 'coreconf/command.mk', line 25)
+NOMD_CFLAGS = $(OPTIMIZER) $(NOMD_OS_CFLAGS) $(XP_DEFINE) $(DEFINES) $(INCLUDES) $(XCFLAGS)
+# default
+LEX.m = $(LEX) $(LFLAGS) -t
+# makefile (from 'coreconf/arch.mk', line 192)
+GCOV_TAG = 
+# makefile (from 'coreconf/suffix.mk', line 30)
+DYNAMIC_LIB_EXTENSION = 
+# default
+.LIBPATTERNS = lib%.so lib%.a
+# makefile (from 'coreconf/arch.mk', line 182)
+OS_CONFIG = $(OS_TARGET)$(OS_RELEASE)
+# command line
+CCC = clang++
+# makefile (from 'coreconf/suffix.mk', line 21)
+ASM_SUFFIX = .s
+# makefile (from 'coreconf/config.mk', line 152)
+NSS_DISABLE_SSE3 = 0
+# makefile (from 'coreconf/Linux.mk', line 153)
+DSO_CFLAGS = -fPIC
+# default
+CPP = $(CC) -E
+# default
+LINK.cc = $(CXX) $(CXXFLAGS) $(CPPFLAGS) $(LDFLAGS) $(TARGET_ARCH)
+# makefile (from 'coreconf/tree.mk', line 50)
+IMPORT_MD_DIR = $(PLATFORM)
+# makefile (from 'coreconf/arch.mk', line 225)
+OBJDIR_NAME_BASE = $(OS_TARGET)$(OS_RELEASE)$(CPU_TAG)$(OBJDIR_NAME_COMPILER)$(LIBC_TAG)$(IMPL_STRATEGY)$(OBJDIR_TAG)
+# makefile (from 'coreconf/suffix.mk', line 35)
+STATIC_LIB_SUFFIX = .$(LIB_SUFFIX)
+# makefile (from 'coreconf/command.mk', line 38)
+OPT_CODE_SIZE = 0
+# default
+CHECKOUT,v = +$(if $(wildcard $@),,$(CO) $(COFLAGS) $< $@)
+# default
+COMPILE.f = $(FC) $(FFLAGS) $(TARGET_ARCH) -c
+# default
+COMPILE.r = $(FC) $(FFLAGS) $(RFLAGS) $(TARGET_ARCH) -c
+# makefile (from 'coreconf/version.mk', line 58)
+NETLIB_VERSION = $(CURRENT_VERSION_SYMLINK)
+# command line
+NSS_DISABLE_DEPRECATED_SEED = 1
+# default
+COMPILE.S = $(CC) $(ASFLAGS) $(CPPFLAGS) $(TARGET_MACH) -c
+# makefile (from 'coreconf/Werror.mk', line 53)
+disable_warning = $(call set_warning,$(1),no-)
+# automatic
+?F = $(notdir $?)
+# default
+GET = get
+# makefile (from 'Makefile', line 60)
+NSPR_CONFIGURE = $(CORE_DEPTH)/../nspr/configure
+# default
+LINK.r = $(FC) $(FFLAGS) $(RFLAGS) $(LDFLAGS) $(TARGET_ARCH)
+# makefile (from 'coreconf/arch.mk', line 241)
+MK_ARCH = included
+# makefile (from 'coreconf/ruleset.mk', line 161)
+EXIT_ON_ERROR = -e
+# makefile (from 'coreconf/source.mk', line 56)
+SOURCE_LIB_DIR = $(SOURCE_MD_DIR)/lib
+# automatic
++F = $(notdir $+)
+# default
+MAKEINFO = makeinfo
+# makefile (from 'coreconf/ruleset.mk', line 162)
+IGNORE_ERROR = 
+# 'override' directive
+GNUMAKEFLAGS := 
+# makefile (from 'coreconf/version.mk', line 62)
+NSPR_VERSION = $(CURRENT_VERSION_SYMLINK)
+# default
+PREPROCESS.r = $(FC) $(FFLAGS) $(RFLAGS) $(TARGET_ARCH) -F
+# makefile (from 'coreconf/Werror.mk', line 39)
+GCC_VERSION := 19 1 7
+# default
+LINK.m = $(OBJC) $(OBJCFLAGS) $(CPPFLAGS) $(LDFLAGS) $(TARGET_ARCH)
+# makefile (from 'coreconf/Werror.mk', line 16)
+CC_IS_GCC = 1
+# default
+LINK.p = $(PC) $(PFLAGS) $(CPPFLAGS) $(LDFLAGS) $(TARGET_ARCH)
+# makefile (from 'coreconf/Linux.mk', line 204)
+MKSHLIB = $(CC) $(DSO_LDOPTS) -Wl,-soname -Wl,$(@:$(OBJDIR)/%.so=%.so) $(RPATH)
+# makefile (from 'coreconf/version.mk', line 66)
+SECTOOLS_VERSION = $(CURRENT_VERSION_SYMLINK)
+# makefile (from 'coreconf/prefix.mk', line 33)
+IMPORT_LIB_PREFIX = 
+# default
+YACC = yacc
+# environment
+PKG_CONFIG_LIBDIR = /inputs/nspr/usr/lib/pkgconfig:/inputs/nspr/usr/share/pkgconfig:/inputs/zlib-rs/usr/lib/pkgconfig:/inputs/zlib-rs/usr/share/pkgconfig
+# makefile (from 'coreconf/UNIX.mk', line 8)
+DLL_SUFFIX = so
+# command line
+USE_64 = 1
+# makefile
+.DEFAULT_GOAL := atomos-record
+# default
+RM = rm -f
+# makefile (from 'coreconf/module.mk', line 30)
+SECURITY_SOURCE_COMPONENT = security
+# default
+WEAVE = weave
+# default
+MAKE_VERSION := 4.4.1
+# makefile (from 'coreconf/Linux.mk', line 136)
+OS_PTHREAD = -lpthread 
+# 'override' directive
+.SHELLSTATUS := 0
+# makefile (from 'coreconf/Linux.mk', line 170)
+G++INCLUDES = -I/usr/include/g++
+# makefile (from 'coreconf/suffix.mk', line 51)
+DYNAMIC_LIB_SUFFIX_FOR_LINKING = $(DYNAMIC_LIB_SUFFIX)
+# command line
+NSS_DISABLE_DSA = 1
+# default
+MAKEOVERRIDES = ${-*-command-variables-*-}
+# makefile (from 'coreconf/location.mk', line 23)
+BUILD = $(PLATFORM)
+# makefile (from 'coreconf/module.mk', line 18)
+NETLIB_SOURCE_COMPONENT = netlib
+# default
+F77 = $(FC)
+# makefile (from 'coreconf/rules.mk', line 394)
+TESTS_DIR = $(RESULTS_DIR)/$(RESULTS_SUBDIR)/$(OS_TARGET)$(OS_RELEASE)$(CPU_TAG)$(COMPILER_TAG)$(IMPL_STRATEGY)
+# makefile (from 'coreconf/Linux.mk', line 162)
+LDFLAGS = -Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections -L/inputs/nspr/usr/lib -L/inputs/zlib-rs/usr/lib $(ARCHFLAG) -z noexecstack $(ARCHFLAG) -z noexecstack
+# makefile (from 'coreconf/UNIX.mk', line 25)
+NSINSTALL = $(NSINSTALL_DIR)/$(OBJDIR_NAME)/nsinstall
+# makefile (from 'coreconf/ruleset.mk', line 128)
+CPPSRCS2 = $(CPPSRCS1:.cc=$(OBJ_SUFFIX))
+# makefile (from 'coreconf/Linux.mk', line 71)
+ARCHFLAG = -m64
+# makefile (from 'Makefile', line 103)
+remove_arch = $(filter-out __REMOVEME%,$(subst $(NULL) -arch , __REMOVEME,$(1)))
+# makefile (from 'coreconf/rules.mk', line 240)
+WCCFLAGS2 := -O2 -fPIC  -m64 -pipe -ffunction-sections -fdata-sections -DHAVE_STRERROR -DLINUX -Dlinux -Wall -Wshadow -Qunused-arguments -Wno-parentheses-equality -Wno-array-bounds -Wno-unevaluated-expression -Werror -DXP_UNIX -DXP_UNIX -UDEBUG -DNDEBUG -D_DEFAULT_SOURCE -D_BSD_SOURCE -D_POSIX_SOURCE -DSDB_MEASURE_USE_TEMP_DIR -D_REENTRANT -UDEBUG -DNDEBUG -D_DEFAULT_SOURCE -D_BSD_SOURCE -D_POSIX_SOURCE -DSDB_MEASURE_USE_TEMP_DIR -D_REENTRANT -DNSS_DISABLE_LIBPKIX -DNSS_DISABLE_DBM -DNSS_DISABLE_DSA -DNSS_DISABLE_SSE3 -DNSS_DISABLE_DEPRECATED_SEED -DNSS_NO_INIT_SUPPORT -DUSE_UTIL_DIRECTLY -DNO_NSPR_10_SUPPORT -DSSL_DISABLE_DEPRECATED_CIPHER_SUITE_NAMES -i=\\inputs\\nspr\\usr\\include\\nspr -i=.\\..\\dist\\Linux_x86_64_glibc_PTH_64_OPT.OBJ\\include -i=.\\..\\dist\\public\\ -i=.\\..\\dist\\private\\ -march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -i=\\inputs\\nspr\\usr\\include -i=\\inputs\\zlib-rs\\usr\\include
+# makefile (from 'coreconf/ruleset.mk', line 123)
+TARGETS = $(LIBRARY) $(SHARED_LIBRARY) $(PROGRAM)
+# makefile (from 'coreconf/tree.mk', line 47)
+REPORTER_TREE = $(subst \,\\,$(RELEASE_TREE))
+# default
+CWEAVE = cweave
+# automatic
+-*-command-variables-*- := NSS_ALLOW_SSLKEYLOGFILE=0 NSS_DISABLE_GTESTS=1 NSS_DISABLE_DEPRECATED_SEED=1 NSS_DISABLE_DSA=1 NSS_DISABLE_LIBPKIX=1 NSS_DISABLE_DBM=1 NSPR_LIB_DIR=/inputs/nspr/usr/lib NSPR_INCLUDE_DIR=/inputs/nspr/usr/include/nspr NSDISTMODE=copy OBJDIR_NAME=Linux_x86_64_glibc_PTH_64_OPT.OBJ BUILD_OPT=1 USE_64=1 XCFLAGS=-march=x86-64-v3\ -g\ -D_FORTIFY_SOURCE=3\ -fstack-protector-strong\ -fstack-clash-protection\ -fcf-protection=full\ -ftrivial-auto-var-init=zero\ -fstrict-flex-arrays=3\ -ffunction-sections\ -fdata-sections\ -I/inputs/nspr/usr/include\ -I/inputs/zlib-rs/usr/include CCC=clang++ CC=clang
+# command line
+NSS_DISABLE_LIBPKIX = 1
+# default
+YACC.y = $(YACC) $(YFLAGS)
+# makefile (from 'coreconf/location.mk', line 64)
+SOFTOKEN_LIB_DIR = $(DIST)/lib
+# default
+LINK.cpp = $(LINK.cc)
+# default
+CO = co
+# makefile (from 'coreconf/source.mk', line 120)
+SOURCE_RELEASE_SPEC_DIR = $(SOURCE_RELEASE_MD_DIR)
+# makefile (from 'coreconf/command.mk', line 15)
+CFLAGS = $(OPTIMIZER) $(OS_CFLAGS) $(WARNING_CFLAGS) $(XP_DEFINE) $(DEFINES) $(INCLUDES) $(XCFLAGS)
+# makefile (from 'coreconf/prefix.mk', line 41)
+PROG_PREFIX = 
+# makefile (from 'coreconf/Werror.mk', line 52)
+enable_warning = $(call set_warning,$(1),)
+# makefile (from 'coreconf/Werror.mk', line 9)
+CC_IS_CLANG := 1
+# makefile (from 'coreconf/rules.mk', line 277)
+core_abspath = '$(if $(findstring :,$(1)),$(1),$(if $(filter /%,$(1)),$(1),$(PWD)/$(1)))'
+# makefile (from 'coreconf/Linux.mk', line 175)
+CPU_TAG = _$(CPU_ARCH)
+# default
+OUTPUT_OPTION = -o $@
+# makefile (from 'coreconf/Werror.mk', line 82)
+NSS_ENABLE_WERROR = 1
+# default
+COMPILE.s = $(AS) $(ASFLAGS) $(TARGET_MACH)
+# makefile (from 'coreconf/source.mk', line 117)
+SOURCE_RELEASE_BIN_DIR = $(PLATFORM)/bin
+# makefile (from 'coreconf/source.mk', line 51)
+SOURCE_BIN_DIR = $(SOURCE_MD_DIR)/bin
+# makefile (from 'Makefile', line 120)
+USEABSPATH = "YES"
+# makefile (from 'coreconf/source.mk', line 90)
+SOURCE_RELEASE_PREFIX = $(SOURCE_PREFIX)/release/no-policy
+# environment
+HOME = /tmp
+# makefile (from 'Makefile', line 80)
+NSPR_CONFIGURE_OPTS = --disable-debug --enable-optimize --enable-64bit
+# makefile (from 'coreconf/UNIX.mk', line 24)
+NSINSTALL_DIR = $(CORE_DEPTH)/coreconf/nsinstall
+# makefile (from 'coreconf/arch.mk', line 60)
+OS_RELEASE := 6.12
+# makefile (from 'coreconf/arch.mk', line 171)
+OS_TARGET = $(OS_ARCH)
+# makefile (from 'coreconf/Linux.mk', line 132)
+COMPILER_TAG := _clang
+# makefile (from 'coreconf/location.mk', line 72)
+SQLITE_LIB_DIR = $(DIST)/lib
+# makefile (from 'coreconf/source.mk', line 105)
+SOURCE_RELEASE_XPHEADERS_DIR = include
+# default
+LEX = lex
+# makefile (from 'coreconf/location.mk', line 76)
+SQLITE_LIB_NAME = sqlite3
+# makefile (from 'coreconf/arch.mk', line 29)
+OS_TEST := x86_64
+# default
+LINT.c = $(LINT) $(LINTFLAGS) $(CPPFLAGS) $(TARGET_ARCH)
+# default
+COMPILE.F = $(FC) $(FFLAGS) $(CPPFLAGS) $(TARGET_ARCH) -c
+# default
+.RECIPEPREFIX := 
+# automatic
+<F = $(notdir $<)
+# makefile (from 'coreconf/tree.mk', line 40)
+RELEASE_XP_DIR = 
+# makefile (from 'coreconf/source.mk', line 42)
+SOURCE_MD_DIR = $(SOURCE_PREFIX)/$(PLATFORM)
+# default
+SUFFIXES := .out .a .ln .o .c .cc .C .cpp .p .f .F .m .r .y .l .ym .yl .s .S .mod .sym .def .h .info .dvi .tex .texinfo .texi .txinfo .w .ch .web .sh .elc .el
+# makefile (from 'coreconf/suffix.mk', line 62)
+MK_SUFFIX = included
+# default
+LD = ld
+# makefile (from 'coreconf/Linux.mk', line 17)
+USE_PTHREADS = 1
+# makefile (from 'coreconf/ruleset.mk', line 127)
+CPPSRCS1 = $(CPPSRCS:.cpp=$(OBJ_SUFFIX))
+# makefile (from 'coreconf/Linux.mk', line 191)
+USE_SYSTEM_ZLIB = 1
+# command line
+OBJDIR_NAME = Linux_x86_64_glibc_PTH_64_OPT.OBJ
+# command line
+NSS_DISABLE_GTESTS = 1
+# makefile (from 'coreconf/arch.mk', line 202)
+OBJDIR_TAG = $(OBJDIR_TAG_BASE)_OPT
+# makefile (from 'coreconf/source.mk', line 16)
+SOURCE_PREFIX = $(CORE_DEPTH)/../dist
+# makefile (from 'coreconf/prefix.mk', line 28)
+DLL_PREFIX = lib
+# default
+.FEATURES := target-specific order-only second-expansion else-if shortest-stem undefine oneshell nocomment grouped-target extra-prereqs notintermediate shell-export archives jobserver jobserver-fifo output-sync check-symlink load
+# command line
+NSS_DISABLE_DBM = 1
+# environment
+CXX = clang++
+# command line
+CC = clang
+# makefile (from 'coreconf/tree.mk', line 49)
+IMPORT_XP_DIR = 
+# makefile (from 'manifest.mn', line 6)
+DEPTH = .
+# makefile (from 'coreconf/module.mk', line 26)
+SECTOOLS_SOURCE_COMPONENT = sectools
+# default
+COMPILE.cc = $(CXX) $(CXXFLAGS) $(CPPFLAGS) $(TARGET_ARCH) -c
+# makefile (from 'coreconf/prefix.mk', line 23)
+LIB_PREFIX = lib
+# makefile (from 'coreconf/command.mk', line 18)
+CXXSTD = -std=c++17
+# automatic
+-*-eval-flags-*- := --eval=atomos-record:\ ;
+# makefile (from 'coreconf/source.mk', line 128)
+MK_SOURCE = included
+# variable set hash-table stats:
+# Load=295/1024=29%, Rehash=0, Collisions=348/1283=27%
+
+# Pattern-specific Variable Values
+
+# No pattern-specific variable values.
+
+# Directories
+
+# coreconf (device 2431, inode 7017914190): 59 files, 192 impossibilities.
+# RCS: could not be stat'd.
+# coreconf/RCS: could not be stat'd.
+# SCCS: could not be stat'd.
+# coreconf/SCCS: could not be stat'd.
+# . (device 2431, inode 559289500): 38 files, 24 impossibilities.
+
+# 97 files, 216 impossibilities in 6 directories.
+
+# Implicit Rules
+
+%/d:
+#  recipe to execute (from 'coreconf/rules.mk', line 132):
+	@$(MAKE_OBJDIR)
+
+Linux_x86_64_glibc_PTH_64_OPT.OBJ/%.o: %.c | $(@D)/d
+#  recipe to execute (from 'coreconf/rules.mk', line 286):
+	$(CC) -o $@ -c $(CSTD) $(CFLAGS) $<
+
+%.o: %.c | $(@D)/d
+#  recipe to execute (from 'coreconf/rules.mk', line 297):
+	$(CC) -o $@ -c $(CSTD) $(CFLAGS) $<
+
+Linux_x86_64_glibc_PTH_64_OPT.OBJ/%.o: %.s | $(@D)/d
+#  recipe to execute (from 'coreconf/rules.mk', line 303):
+	$(AS) -o $@ $(ASFLAGS) -c $<
+
+Linux_x86_64_glibc_PTH_64_OPT.OBJ/%.o: %.asm | $(@D)/d
+#  recipe to execute (from 'coreconf/rules.mk', line 307):
+	$(AS) -Fo$@ $(ASFLAGS) -c $<
+
+Linux_x86_64_glibc_PTH_64_OPT.OBJ/%.o: %.S | $(@D)/d
+#  recipe to execute (from 'coreconf/rules.mk', line 310):
+	$(AS) -o $@ $(ASFLAGS) -c $<
+
+Linux_x86_64_glibc_PTH_64_OPT.OBJ/%: %.cpp | $(@D)/d
+#  recipe to execute (from 'coreconf/rules.mk', line 319):
+	$(CCC) -o $@ -c $(CXXSTD) $(CFLAGS) $(CXXFLAGS) $<
+
+Linux_x86_64_glibc_PTH_64_OPT.OBJ/%.o: %.cc | $(@D)/d
+#  recipe to execute (from 'coreconf/rules.mk', line 343):
+	$(CCC) -o $@ -c $(CXXSTD) $(CFLAGS) $(CXXFLAGS) $<
+
+Linux_x86_64_glibc_PTH_64_OPT.OBJ/%.o: %.cpp | $(@D)/d
+#  recipe to execute (from 'coreconf/rules.mk', line 344):
+	$(CCC) -o $@ -c $(CXXSTD) $(CFLAGS) $(CXXFLAGS) $<
+
+%.i: %.cpp
+#  recipe to execute (from 'coreconf/rules.mk', line 347):
+	$(CCC) -C -E $(CFLAGS) $(CXXFLAGS) $< > $@
+
+%.i: %.c
+#  recipe to execute (from 'coreconf/rules.mk', line 353):
+	$(CC) -C -E $(CFLAGS) $< > $@
+
+%.i: %.s
+#  recipe to execute (from 'coreconf/rules.mk', line 358):
+	$(CC) -C -E $(CFLAGS) $< > $@
+
+%: %.pl
+#  recipe to execute (from 'coreconf/rules.mk', line 362):
+	rm -f $@; cp $< $@; chmod +x $@
+
+%: %.sh
+#  recipe to execute (from 'coreconf/rules.mk', line 365):
+	rm -f $@; cp $< $@; chmod +x $@
+
+%.out:
+
+%.a:
+
+%.ln:
+
+%.o:
+
+%: %.o
+#  recipe to execute (built-in):
+	$(LINK.o) $^ $(LOADLIBES) $(LDLIBS) -o $@
+
+%.obj:
+
+%.c:
+
+%: %.c
+#  recipe to execute (built-in):
+	$(LINK.c) $^ $(LOADLIBES) $(LDLIBS) -o $@
+
+%.ln: %.c
+#  recipe to execute (built-in):
+	$(LINT.c) -C$* $<
+
+%.o: %.c
+#  recipe to execute (built-in):
+	$(COMPILE.c) $(OUTPUT_OPTION) $<
+
+%.cc:
+
+%: %.cc
+#  recipe to execute (built-in):
+	$(LINK.cc) $^ $(LOADLIBES) $(LDLIBS) -o $@
+
+%.o: %.cc
+#  recipe to execute (built-in):
+	$(COMPILE.cc) $(OUTPUT_OPTION) $<
+
+%.C:
+
+%: %.C
+#  recipe to execute (built-in):
+	$(LINK.C) $^ $(LOADLIBES) $(LDLIBS) -o $@
+
+%.o: %.C
+#  recipe to execute (built-in):
+	$(COMPILE.C) $(OUTPUT_OPTION) $<
+
+%.cpp:
+
+%: %.cpp
+#  recipe to execute (built-in):
+	$(LINK.cpp) $^ $(LOADLIBES) $(LDLIBS) -o $@
+
+%.o: %.cpp
+#  recipe to execute (built-in):
+	$(COMPILE.cpp) $(OUTPUT_OPTION) $<
+
+%.y:
+
+%.ln: %.y
+#  recipe to execute (built-in):
+	$(YACC.y) $< 
+	 $(LINT.c) -C$* y.tab.c 
+	 $(RM) y.tab.c
+
+%.c: %.y
+#  recipe to execute (built-in):
+	$(YACC.y) $< 
+	 mv -f y.tab.c $@
+
+%.l:
+
+%.ln: %.l
+#  recipe to execute (built-in):
+	@$(RM) $*.c
+	 $(LEX.l) $< > $*.c
+	$(LINT.c) -i $*.c -o $@
+	 $(RM) $*.c
+
+%.c: %.l
+#  recipe to execute (built-in):
+	@$(RM) $@ 
+	 $(LEX.l) $< > $@
+
+%.s:
+
+%: %.s
+#  recipe to execute (built-in):
+	$(LINK.s) $^ $(LOADLIBES) $(LDLIBS) -o $@
+
+%.o: %.s
+#  recipe to execute (built-in):
+	$(COMPILE.s) -o $@ $<
+
+%.S:
+
+%: %.S
+#  recipe to execute (built-in):
+	$(LINK.S) $^ $(LOADLIBES) $(LDLIBS) -o $@
+
+%.o: %.S
+#  recipe to execute (built-in):
+	$(COMPILE.S) -o $@ $<
+
+%.s: %.S
+#  recipe to execute (built-in):
+	$(PREPROCESS.S) $< > $@
+
+%.h:
+
+%.sh:
+
+%.i:
+
+%.pl:
+
+%.html:
+
+%.asm:
+
+%.dep:
+
+(%): %
+#  recipe to execute (built-in):
+	$(AR) $(ARFLAGS) $@ $<
+
+%.out: %
+#  recipe to execute (built-in):
+	@rm -f $@ 
+	 cp $< $@
+
+%.c: %.w %.ch
+#  recipe to execute (built-in):
+	$(CTANGLE) $^ $@
+
+%.tex: %.w %.ch
+#  recipe to execute (built-in):
+	$(CWEAVE) $^ $@
+
+%:: %,v
+#  recipe to execute (built-in):
+	$(CHECKOUT,v)
+
+%:: RCS/%,v
+#  recipe to execute (built-in):
+	$(CHECKOUT,v)
+
+%:: RCS/%
+#  recipe to execute (built-in):
+	$(CHECKOUT,v)
+
+%:: s.%
+#  recipe to execute (built-in):
+	$(GET) $(GFLAGS) $(SCCS_OUTPUT_OPTION) $<
+
+%:: SCCS/s.%
+#  recipe to execute (built-in):
+	$(GET) $(GFLAGS) $(SCCS_OUTPUT_OPTION) $<
+
+# 62 implicit rules, 5 (8.1%) terminal.
+# Files
+
+# Not a target:
+.cpp:
+#  Builtin rule
+#  Implicit rule search has not been done.
+#  Modification time never checked.
+#  File has not been updated.
+#  recipe to execute (built-in):
+	$(LINK.cpp) $^ $(LOADLIBES) $(LDLIBS) -o $@
+
+coreconf:
+#  Phony target (prerequisite of .PHONY).
+#  Implicit rule search has not been done.
+#  File does not exist.
+#  File has not been updated.
+#  recipe to execute (from 'coreconf/rules.mk', line 44):
+	$(IGNORE_ERROR)@if [ "$@" != "." ]; then \
+		$(MAKE) -C $@ $(MAKECMDGOALS) ; \
+	else \
+		IGNORE_DIRS=1 $(MAKE) -C $@ $(MAKECMDGOALS) ; \
+	fi
+	@$(CLICK_STOPWATCH)
+
+build_docs:
+#  Implicit rule search has not been done.
+#  Modification time never checked.
+#  File has not been updated.
+#  recipe to execute (from 'Makefile', line 167):
+	$(MAKE) -C $(CORE_DEPTH)/doc
+
+atomos-record:
+#  Command line target.
+#  Implicit rule search has not been done.
+#  Last modified 2514-05-30 01:53:03.107374182
+#  File has been updated.
+#  Successfully updated.
+#  recipe to execute (built-in):
+	
+
+# Not a target:
+coreconf/tree.mk:
+#  Implicit rule search has been done.
+#  File is secondary (prerequisite of .SECONDARY).
+#  Last modified 2026-12-04 18:11:51
+#  File has been updated.
+#  Successfully updated.
+
+# Not a target:
+.c.o:
+#  Builtin rule
+#  Implicit rule search has not been done.
+#  Modification time never checked.
+#  File has not been updated.
+#  recipe to execute (built-in):
+	$(COMPILE.c) $(OUTPUT_OPTION) $<
+
+check: coreconf lib cmd
+#  Implicit rule search has not been done.
+#  Modification time never checked.
+#  File has not been updated.
+#  recipe to execute (from 'coreconf/rules.mk', line 413):
+	@echo "Error: you didn't specify REGRESSION_SPEC in your manifest.mn file!"
+
+get_objs:
+#  Implicit rule search has not been done.
+#  Modification time never checked.
+#  File has not been updated.
+#  recipe to execute (from 'coreconf/rules.mk', line 172):
+	@echo $(OBJS)
+
+release_clean:
+#  Implicit rule search has not been done.
+#  Modification time never checked.
+#  File has not been updated.
+#  recipe to execute (from 'coreconf/rules.mk', line 95):
+	rm -rf $(SOURCE_XP_DIR)/release/$(RELEASE_MD_DIR)
+
+# Not a target:
+.h:
+#  Builtin rule
+#  Implicit rule search has not been done.
+#  Modification time never checked.
+#  File has not been updated.
+
+# Not a target:
+.sh:
+#  Builtin rule
+#  Implicit rule search has not been done.
+#  Modification time never checked.
+#  File has not been updated.
+#  recipe to execute (built-in):
+	cat $< >$@ 
+	 chmod a+x $@
+
+# Not a target:
+.ch:
+#  Builtin rule
+#  Implicit rule search has not been done.
+#  Modification time never checked.
+#  File has not been updated.
+
+clobber_nspr: ../nspr/Linux_x86_64_glibc_PTH_64_OPT.OBJ/config.status
+#  Implicit rule search has not been done.
+#  Modification time never checked.
+#  File has not been updated.
+#  recipe to execute (from 'Makefile', line 164):
+	$(MAKE) -C $(CORE_DEPTH)/../nspr/$(OBJDIR_NAME) clobber
+
+# Not a target:
+.dvi:
+#  Builtin rule
+#  Implicit rule search has not been done.
+#  Modification time never checked.
+#  File has not been updated.
+
+# Not a target:
+.r.f:
+#  Builtin rule
+#  Implicit rule search has not been done.
+#  Modification time never checked.
+#  File has not been updated.
+#  recipe to execute (built-in):
+	$(PREPROCESS.r) $(OUTPUT_OPTION) $<
+
+# Not a target:
+.def.sym:
+#  Builtin rule
+#  Implicit rule search has not been done.
+#  Modification time never checked.
+#  File has not been updated.
+#  recipe to execute (built-in):
+	$(COMPILE.def) -o $@ $<
+
+clobber_all: coreconf lib cmd
+#  Phony target (prerequisite of .PHONY).
+#  Implicit rule search has not been done.
+#  File does not exist.
+#  File has not been updated.
+#  recipe to execute (from 'coreconf/rules.mk', line 92):
+	rm -rf $(wildcard *.OBJ) dist $(ALL_TRASH)
+
+# Not a target:
+.m.o:
+#  Builtin rule
+#  Implicit rule search has not been done.
+#  Modification time never checked.
+#  File has not been updated.
+#  recipe to execute (built-in):
+	$(COMPILE.m) $(OUTPUT_OPTION) $<
+
+# Not a target:
+coreconf/Linux.mk:
+#  Implicit rule search has been done.
+#  File is secondary (prerequisite of .SECONDARY).
+#  Last modified 2026-12-04 18:11:51
+#  File has been updated.
+#  Successfully updated.
+
+package:
+#  Implicit rule search has not been done.
+#  Modification time never checked.
+#  File has not been updated.
+#  recipe to execute (from 'Makefile', line 175):
+	$(MAKE) -C pkg publish
+
+# Not a target:
+.lm.m:
+#  Builtin rule
+#  Implicit rule search has not been done.
+#  Modification time never checked.
+#  File has not been updated.
+#  recipe to execute (built-in):
+	@$(RM) $@ 
+	 $(LEX.m) $< > $@
+
+nss_RelEng_bld: import all
+#  Implicit rule search has not been done.
+#  Modification time never checked.
+#  File has not been updated.
+
+# Not a target:
+.p.o:
+#  Builtin rule
+#  Implicit rule search has not been done.
+#  Modification time never checked.
+#  File has not been updated.
+#  recipe to execute (built-in):
+	$(COMPILE.p) $(OUTPUT_OPTION) $<
+
+# Not a target:
+coreconf/location.mk:
+#  Implicit rule search has been done.
+#  File is secondary (prerequisite of .SECONDARY).
+#  Last modified 2026-12-04 18:11:51
+#  File has been updated.
+#  Successfully updated.
+
+nss_clean_all:
+#  Implicit rule search has not been done.
+#  Modification time never checked.
+#  File has not been updated.
+#  recipe to execute (from 'Makefile', line 56):
+	$(MAKE) clobber_nspr
+	$(MAKE) clobber
+
+# Not a target:
+.texinfo:
+#  Builtin rule
+#  Implicit rule search has not been done.
+#  Modification time never checked.
+#  File has not been updated.
+
+# Not a target:
+.ln:
+#  Builtin rule
+#  Implicit rule search has not been done.
+#  Modification time never checked.
+#  File has not been updated.
+
+# Not a target:
+.C:
+#  Builtin rule
+#  Implicit rule search has not been done.
+#  Modification time never checked.
+#  File has not been updated.
+#  recipe to execute (built-in):
+	$(LINK.C) $^ $(LOADLIBES) $(LDLIBS) -o $@
+
+# Not a target:
+.web:
+#  Builtin rule
+#  Implicit rule search has not been done.
+#  Modification time never checked.
+#  File has not been updated.
+
+../nspr/Linux_x86_64_glibc_PTH_64_OPT.OBJ/config.status: ../nspr/configure Makefile
+#  Implicit rule search has not been done.
+#  Modification time never checked.
+#  File has not been updated.
+#  recipe to execute (from 'Makefile', line 135):
+	mkdir -p $(CORE_DEPTH)/../nspr/$(OBJDIR_NAME)
+	cd $(CORE_DEPTH)/../nspr/$(OBJDIR_NAME) ; \
+	$(NSPR_CONFIGURE_ENV) sh ../configure \
+	$(NSPR_CONFIGURE_OPTS) \
+	--with-dist-prefix='$(NSPR_PREFIX)' \
+	--with-dist-includedir='$(NSPR_PREFIX)/include'
+
+gtests: cmd cpputil
+#  Implicit rule search has not been done.
+#  Modification time never checked.
+#  File has not been updated.
+
+# Not a target:
+.dep:
+#  Implicit rule search has not been done.
+#  Modification time never checked.
+#  File has not been updated.
+
+# Not a target:
+.elc:
+#  Builtin rule
+#  Implicit rule search has not been done.
+#  Modification time never checked.
+#  File has not been updated.
+
+# Not a target:
+.y.ln:
+#  Builtin rule
+#  Implicit rule search has not been done.
+#  Modification time never checked.
+#  File has not been updated.
+#  recipe to execute (built-in):
+	$(YACC.y) $< 
+	 $(LINT.c) -C$* y.tab.c 
+	 $(RM) y.tab.c
+
+# Not a target:
+.l.c:
+#  Builtin rule
+#  Implicit rule search has not been done.
+#  Modification time never checked.
+#  File has not been updated.
+#  recipe to execute (built-in):
+	@$(RM) $@ 
+	 $(LEX.l) $< > $@
+
+# Not a target:
+Makefile:
+#  Implicit rule search has been done.
+#  File is secondary (prerequisite of .SECONDARY).
+#  Last modified 2026-12-04 18:11:51
+#  File has been updated.
+#  Successfully updated.
+
+latest:
+#  Implicit rule search has not been done.
+#  Modification time never checked.
+#  File has not been updated.
+#  recipe to execute (from 'Makefile', line 178):
+	echo $(OBJDIR_NAME) > $(CORE_DEPTH)/../dist/latest
+
+lib: coreconf
+#  Phony target (prerequisite of .PHONY).
+#  Implicit rule search has not been done.
+#  File does not exist.
+#  File has not been updated.
+#  recipe to execute (from 'coreconf/rules.mk', line 44):
+	$(IGNORE_ERROR)@if [ "$@" != "." ]; then \
+		$(MAKE) -C $@ $(MAKECMDGOALS) ; \
+	else \
+		IGNORE_DIRS=1 $(MAKE) -C $@ $(MAKECMDGOALS) ; \
+	fi
+	@$(CLICK_STOPWATCH)
+
+# Not a target:
+.sym:
+#  Builtin rule
+#  Implicit rule search has not been done.
+#  Modification time never checked.
+#  File has not been updated.
+
+# Not a target:
+.r.o:
+#  Builtin rule
+#  Implicit rule search has not been done.
+#  Modification time never checked.
+#  File has not been updated.
+#  recipe to execute (built-in):
+	$(COMPILE.r) $(OUTPUT_OPTION) $<
+
+# Not a target:
+.mod:
+#  Builtin rule
+#  Implicit rule search has not been done.
+#  Modification time never checked.
+#  File has not been updated.
+#  recipe to execute (built-in):
+	$(COMPILE.mod) -o $@ -e $@ $^
+
+cpputil: lib
+#  Implicit rule search has not been done.
+#  Modification time never checked.
+#  File has not been updated.
+
+# Not a target:
+.def:
+#  Builtin rule
+#  Implicit rule search has not been done.
+#  Modification time never checked.
+#  File has not been updated.
+
+# Not a target:
+.pl:
+#  Implicit rule search has not been done.
+#  Modification time never checked.
+#  File has not been updated.
+
+# Not a target:
+.S:
+#  Builtin rule
+#  Implicit rule search has not been done.
+#  Modification time never checked.
+#  File has not been updated.
+#  recipe to execute (built-in):
+	$(LINK.S) $^ $(LOADLIBES) $(LDLIBS) -o $@
+
+# Not a target:
+.asm:
+#  Implicit rule search has not been done.
+#  Modification time never checked.
+#  File has not been updated.
+
+# Not a target:
+.texi.dvi:
+#  Builtin rule
+#  Implicit rule search has not been done.
+#  Modification time never checked.
+#  File has not been updated.
+#  recipe to execute (built-in):
+	$(TEXI2DVI) $(TEXI2DVI_FLAGS) $<
+
+# Not a target:
+.txinfo.dvi:
+#  Builtin rule
+#  Implicit rule search has not been done.
+#  Modification time never checked.
+#  File has not been updated.
+#  recipe to execute (built-in):
+	$(TEXI2DVI) $(TEXI2DVI_FLAGS) $<
+
+prepare_build:
+#  Implicit rule search has not been done.
+#  Modification time never checked.
+#  File has not been updated.
+#  recipe to execute (from 'manifest.mn', line 24):
+	# no real way to encode these in any sensible way
+	$(MAKE) -C coreconf/nsinstall program
+	$(MAKE) export
+
+clean: coreconf lib cmd
+#  Phony target (prerequisite of .PHONY).
+#  Implicit rule search has not been done.
+#  File does not exist.
+#  File has not been updated.
+#  recipe to execute (from 'coreconf/rules.mk', line 88):
+	rm -rf $(ALL_TRASH)
+
+# Not a target:
+.y.c:
+#  Builtin rule
+#  Implicit rule search has not been done.
+#  Modification time never checked.
+#  File has not been updated.
+#  recipe to execute (built-in):
+	$(YACC.y) $< 
+	 mv -f y.tab.c $@
+
+# Not a target:
+.cpp.o:
+#  Builtin rule
+#  Implicit rule search has not been done.
+#  Modification time never checked.
+#  File has not been updated.
+#  recipe to execute (built-in):
+	$(COMPILE.cpp) $(OUTPUT_OPTION) $<
+
+# Not a target:
+coreconf/rules.mk:
+#  Implicit rule search has been done.
+#  File is secondary (prerequisite of .SECONDARY).
+#  Last modified 2026-12-04 18:11:51
+#  File has been updated.
+#  Successfully updated.
+
+# Not a target:
+.el:
+#  Builtin rule
+#  Implicit rule search has not been done.
+#  Modification time never checked.
+#  File has not been updated.
+
+# Not a target:
+.cc:
+#  Builtin rule
+#  Implicit rule search has not been done.
+#  Modification time never checked.
+#  File has not been updated.
+#  recipe to execute (built-in):
+	$(LINK.cc) $^ $(LOADLIBES) $(LDLIBS) -o $@
+
+# Not a target:
+.tex:
+#  Builtin rule
+#  Implicit rule search has not been done.
+#  Modification time never checked.
+#  File has not been updated.
+
+# Not a target:
+.m:
+#  Builtin rule
+#  Implicit rule search has not been done.
+#  Modification time never checked.
+#  File has not been updated.
+#  recipe to execute (built-in):
+	$(LINK.m) $^ $(LOADLIBES) $(LDLIBS) -o $@
+
+private_export:
+#  Implicit rule search has not been done.
+#  Modification time never checked.
+#  File has not been updated.
+
+# Not a target:
+.F:
+#  Builtin rule
+#  Implicit rule search has not been done.
+#  Modification time never checked.
+#  File has not been updated.
+#  recipe to execute (built-in):
+	$(LINK.F) $^ $(LOADLIBES) $(LDLIBS) -o $@
+
+# Not a target:
+.web.tex:
+#  Builtin rule
+#  Implicit rule search has not been done.
+#  Modification time never checked.
+#  File has not been updated.
+#  recipe to execute (built-in):
+	$(WEAVE) $<
+
+# Not a target:
+.texinfo.info:
+#  Builtin rule
+#  Implicit rule search has not been done.
+#  Modification time never checked.
+#  File has not been updated.
+#  recipe to execute (built-in):
+	$(MAKEINFO) $(MAKEINFO_FLAGS) $< -o $@
+
+realclean: coreconf lib cmd
+#  Phony target (prerequisite of .PHONY).
+#  Implicit rule search has not been done.
+#  File does not exist.
+#  File has not been updated.
+#  recipe to execute (from 'coreconf/rules.mk', line 92):
+	rm -rf $(wildcard *.OBJ) dist $(ALL_TRASH)
+
+# Not a target:
+.ym.m:
+#  Builtin rule
+#  Implicit rule search has not been done.
+#  Modification time never checked.
+#  File has not been updated.
+#  recipe to execute (built-in):
+	$(YACC.m) $< 
+	 mv -f y.tab.c $@
+
+# Not a target:
+coreconf/prefix.mk:
+#  Implicit rule search has been done.
+#  File is secondary (prerequisite of .SECONDARY).
+#  Last modified 2026-12-04 18:11:51
+#  File has been updated.
+#  Successfully updated.
+
+# Not a target:
+manifest.mn:
+#  Implicit rule search has been done.
+#  File is secondary (prerequisite of .SECONDARY).
+#  Last modified 2026-12-04 18:11:51
+#  File has been updated.
+#  Successfully updated.
+
+# Not a target:
+coreconf/config.mk:
+#  Implicit rule search has been done.
+#  File is secondary (prerequisite of .SECONDARY).
+#  Last modified 2026-12-04 18:11:51
+#  File has been updated.
+#  Successfully updated.
+
+release_export: coreconf lib cmd
+#  Implicit rule search has not been done.
+#  Modification time never checked.
+#  File has not been updated.
+
+# Not a target:
+.l:
+#  Builtin rule
+#  Implicit rule search has not been done.
+#  Modification time never checked.
+#  File has not been updated.
+
+# Not a target:
+.f:
+#  Builtin rule
+#  Implicit rule search has not been done.
+#  Modification time never checked.
+#  File has not been updated.
+#  recipe to execute (built-in):
+	$(LINK.f) $^ $(LOADLIBES) $(LDLIBS) -o $@
+
+# Not a target:
+.texi:
+#  Builtin rule
+#  Implicit rule search has not been done.
+#  Modification time never checked.
+#  File has not been updated.
+
+# Not a target:
+coreconf/source.mk:
+#  Implicit rule search has been done.
+#  File is secondary (prerequisite of .SECONDARY).
+#  Last modified 2026-12-04 18:11:51
+#  File has been updated.
+#  Successfully updated.
+
+autobuild:
+#  Implicit rule search has not been done.
+#  Modification time never checked.
+#  File has not been updated.
+#  recipe to execute (from 'coreconf/rules.mk', line 24):
+	$(MAKE) all
+	$(MAKE) install
+
+boot:
+#  Phony target (prerequisite of .PHONY).
+#  Implicit rule search has not been done.
+#  File does not exist.
+#  File has not been updated.
+
+# Not a target:
+.DEFAULT:
+#  Implicit rule search has not been done.
+#  Modification time never checked.
+#  File has not been updated.
+
+# Not a target:
+.i:
+#  Implicit rule search has not been done.
+#  Modification time never checked.
+#  File has not been updated.
+
+# Not a target:
+.r:
+#  Builtin rule
+#  Implicit rule search has not been done.
+#  Modification time never checked.
+#  File has not been updated.
+#  recipe to execute (built-in):
+	$(LINK.r) $^ $(LOADLIBES) $(LDLIBS) -o $@
+
+# Not a target:
+.a:
+#  Builtin rule
+#  Implicit rule search has not been done.
+#  Modification time never checked.
+#  File has not been updated.
+
+all: prepare_build
+#  Phony target (prerequisite of .PHONY).
+#  Implicit rule search has not been done.
+#  File does not exist.
+#  File has not been updated.
+#  recipe to execute (from 'manifest.mn', line 21):
+	$(MAKE) libs
+
+# Not a target:
+.w.tex:
+#  Builtin rule
+#  Implicit rule search has not been done.
+#  Modification time never checked.
+#  File has not been updated.
+#  recipe to execute (built-in):
+	$(CWEAVE) $< - $@
+
+release_md:: coreconf lib cmd
+#  Implicit rule search has not been done.
+#  Modification time never checked.
+#  File has not been updated.
+
+# Not a target:
+coreconf/command.mk:
+#  Implicit rule search has been done.
+#  File is secondary (prerequisite of .SECONDARY).
+#  Last modified 2026-12-04 18:11:51
+#  File has been updated.
+#  Successfully updated.
+
+# Not a target:
+.s.o:
+#  Builtin rule
+#  Implicit rule search has not been done.
+#  Modification time never checked.
+#  File has not been updated.
+#  recipe to execute (built-in):
+	$(COMPILE.s) -o $@ $<
+
+# Not a target:
+.txinfo:
+#  Builtin rule
+#  Implicit rule search has not been done.
+#  Modification time never checked.
+#  File has not been updated.
+
+# Not a target:
+.c.ln:
+#  Builtin rule
+#  Implicit rule search has not been done.
+#  Modification time never checked.
+#  File has not been updated.
+#  recipe to execute (built-in):
+	$(LINT.c) -C$* $<
+
+# Not a target:
+.tex.dvi:
+#  Builtin rule
+#  Implicit rule search has not been done.
+#  Modification time never checked.
+#  File has not been updated.
+#  recipe to execute (built-in):
+	$(TEX) $<
+
+# Not a target:
+.info:
+#  Builtin rule
+#  Implicit rule search has not been done.
+#  Modification time never checked.
+#  File has not been updated.
+
+# Not a target:
+.out:
+#  Builtin rule
+#  Implicit rule search has not been done.
+#  Modification time never checked.
+#  File has not been updated.
+
+# Not a target:
+.texinfo.dvi:
+#  Builtin rule
+#  Implicit rule search has not been done.
+#  Modification time never checked.
+#  File has not been updated.
+#  recipe to execute (built-in):
+	$(TEXI2DVI) $(TEXI2DVI_FLAGS) $<
+
+# Not a target:
+coreconf/version.mk:
+#  Implicit rule search has been done.
+#  File is secondary (prerequisite of .SECONDARY).
+#  Last modified 2026-12-04 18:11:51
+#  File has been updated.
+#  Successfully updated.
+
+# Not a target:
+.F.o:
+#  Builtin rule
+#  Implicit rule search has not been done.
+#  Modification time never checked.
+#  File has not been updated.
+#  recipe to execute (built-in):
+	$(COMPILE.F) $(OUTPUT_OPTION) $<
+
+clean_docs:
+#  Implicit rule search has not been done.
+#  Modification time never checked.
+#  File has not been updated.
+#  recipe to execute (from 'Makefile', line 170):
+	$(MAKE) -C $(CORE_DEPTH)/doc clean
+
+all_platforms:
+#  Phony target (prerequisite of .PHONY).
+#  Implicit rule search has not been done.
+#  File does not exist.
+#  File has not been updated.
+
+libs: coreconf lib cmd
+#  Phony target (prerequisite of .PHONY).
+#  Implicit rule search has not been done.
+#  File does not exist.
+#  File has not been updated.
+
+nss_build_all:
+#  Implicit rule search has not been done.
+#  Modification time never checked.
+#  File has not been updated.
+#  recipe to execute (from 'Makefile', line 51):
+	$(MAKE) build_nspr
+	$(MAKE) all
+	$(MAKE) latest
+
+# Not a target:
+.yl:
+#  Builtin rule
+#  Implicit rule search has not been done.
+#  Modification time never checked.
+#  File has not been updated.
+
+# Not a target:
+.s:
+#  Builtin rule
+#  Implicit rule search has not been done.
+#  Modification time never checked.
+#  File has not been updated.
+#  recipe to execute (built-in):
+	$(LINK.s) $^ $(LOADLIBES) $(LDLIBS) -o $@
+
+build_nspr: ../nspr/Linux_x86_64_glibc_PTH_64_OPT.OBJ/config.status
+#  Implicit rule search has not been done.
+#  Modification time never checked.
+#  File has not been updated.
+#  recipe to execute (from 'Makefile', line 153):
+	$(MAKE) -C $(CORE_DEPTH)/../nspr/$(OBJDIR_NAME)
+	$(MAKE) -C $(CORE_DEPTH)/../nspr/$(OBJDIR_NAME)/pr/tests
+
+alltags:
+#  Phony target (prerequisite of .PHONY).
+#  Implicit rule search has not been done.
+#  File does not exist.
+#  File has not been updated.
+#  recipe to execute (from 'coreconf/rules.mk', line 126):
+	rm -f TAGS
+	find . -name dist -prune -o \( -name '*.[hc]' -o -name '*.cp' -o -name '*.cpp' \) -print | xargs etags -a
+	find . -name dist -prune -o \( -name '*.[hc]' -o -name '*.cp' -o -name '*.cpp' \) -print | xargs ctags -a
+
+# Not a target:
+.S.o:
+#  Builtin rule
+#  Implicit rule search has not been done.
+#  Modification time never checked.
+#  File has not been updated.
+#  recipe to execute (built-in):
+	$(COMPILE.S) -o $@ $<
+
+# Not a target:
+.obj:
+#  Implicit rule search has not been done.
+#  Modification time never checked.
+#  File has not been updated.
+
+# Not a target:
+.o:
+#  Builtin rule
+#  Implicit rule search has not been done.
+#  Modification time never checked.
+#  File has not been updated.
+#  recipe to execute (built-in):
+	$(LINK.o) $^ $(LOADLIBES) $(LDLIBS) -o $@
+
+# Not a target:
+coreconf/UNIX.mk:
+#  Implicit rule search has been done.
+#  File is secondary (prerequisite of .SECONDARY).
+#  Last modified 2026-12-04 18:11:51
+#  File has been updated.
+#  Successfully updated.
+
+clobber: coreconf lib cmd
+#  Phony target (prerequisite of .PHONY).
+#  Implicit rule search has not been done.
+#  File does not exist.
+#  File has not been updated.
+#  recipe to execute (from 'coreconf/rules.mk', line 88):
+	rm -rf $(ALL_TRASH)
+
+# Not a target:
+.C.o:
+#  Builtin rule
+#  Implicit rule search has not been done.
+#  Modification time never checked.
+#  File has not been updated.
+#  recipe to execute (built-in):
+	$(COMPILE.C) $(OUTPUT_OPTION) $<
+
+install: coreconf lib cmd
+#  Phony target (prerequisite of .PHONY).
+#  Implicit rule search has not been done.
+#  File does not exist.
+#  File has not been updated.
+
+# Not a target:
+.c:
+#  Builtin rule
+#  Implicit rule search has not been done.
+#  Modification time never checked.
+#  File has not been updated.
+#  recipe to execute (built-in):
+	$(LINK.c) $^ $(LOADLIBES) $(LDLIBS) -o $@
+
+# Not a target:
+../nspr/configure:
+#  Implicit rule search has not been done.
+#  Modification time never checked.
+#  File has not been updated.
+
+# Not a target:
+.txinfo.info:
+#  Builtin rule
+#  Implicit rule search has not been done.
+#  Modification time never checked.
+#  File has not been updated.
+#  recipe to execute (built-in):
+	$(MAKEINFO) $(MAKEINFO_FLAGS) $< -o $@
+
+# Not a target:
+.texi.info:
+#  Builtin rule
+#  Implicit rule search has not been done.
+#  Modification time never checked.
+#  File has not been updated.
+#  recipe to execute (built-in):
+	$(MAKEINFO) $(MAKEINFO_FLAGS) $< -o $@
+
+# Not a target:
+.y:
+#  Builtin rule
+#  Implicit rule search has not been done.
+#  Modification time never checked.
+#  File has not been updated.
+
+install_nspr: build_nspr
+#  Implicit rule search has not been done.
+#  Modification time never checked.
+#  File has not been updated.
+#  recipe to execute (from 'Makefile', line 161):
+	$(MAKE) -C $(CORE_DEPTH)/../nspr/$(OBJDIR_NAME) install
+
+export: coreconf lib cmd private_export
+#  Phony target (prerequisite of .PHONY).
+#  Implicit rule search has not been done.
+#  File does not exist.
+#  File has not been updated.
+
+.SECONDEXPANSION:
+#  Implicit rule search has not been done.
+#  Modification time never checked.
+#  File has not been updated.
+
+# Not a target:
+coreconf/Werror.mk:
+#  Implicit rule search has been done.
+#  File is secondary (prerequisite of .SECONDARY).
+#  Last modified 2026-12-04 18:11:51
+#  File has been updated.
+#  Successfully updated.
+
+platform:
+#  Implicit rule search has not been done.
+#  Modification time never checked.
+#  File has not been updated.
+#  recipe to execute (from 'coreconf/rules.mk', line 28):
+	@echo $(OBJDIR_NAME)
+
+# Not a target:
+.html:
+#  Implicit rule search has not been done.
+#  Modification time never checked.
+#  File has not been updated.
+
+# Not a target:
+coreconf/module.mk:
+#  Implicit rule search has been done.
+#  File is secondary (prerequisite of .SECONDARY).
+#  Last modified 2026-12-04 18:11:51
+#  File has been updated.
+#  Successfully updated.
+
+# Not a target:
+.l.r:
+#  Builtin rule
+#  Implicit rule search has not been done.
+#  Modification time never checked.
+#  File has not been updated.
+#  recipe to execute (built-in):
+	$(LEX.l) $< > $@ 
+	 mv -f lex.yy.r $@
+
+# Not a target:
+.p:
+#  Builtin rule
+#  Implicit rule search has not been done.
+#  Modification time never checked.
+#  File has not been updated.
+#  recipe to execute (built-in):
+	$(LINK.p) $^ $(LOADLIBES) $(LDLIBS) -o $@
+
+release: release_clean release_export release_md
+#  Phony target (prerequisite of .PHONY).
+#  Implicit rule search has not been done.
+#  File does not exist.
+#  File has not been updated.
+
+# Not a target:
+.l.ln:
+#  Builtin rule
+#  Implicit rule search has not been done.
+#  Modification time never checked.
+#  File has not been updated.
+#  recipe to execute (built-in):
+	@$(RM) $*.c
+	 $(LEX.l) $< > $*.c
+	$(LINT.c) -i $*.c -o $@
+	 $(RM) $*.c
+
+# Not a target:
+coreconf/arch.mk:
+#  Implicit rule search has been done.
+#  File is secondary (prerequisite of .SECONDARY).
+#  Last modified 2026-12-04 18:11:51
+#  File has been updated.
+#  Successfully updated.
+
+# Not a target:
+coreconf/ruleset.mk:
+#  Implicit rule search has been done.
+#  File is secondary (prerequisite of .SECONDARY).
+#  Last modified 2026-12-04 18:11:51
+#  File has been updated.
+#  Successfully updated.
+
+cmd: lib
+#  Phony target (prerequisite of .PHONY).
+#  Implicit rule search has not been done.
+#  File does not exist.
+#  File has not been updated.
+#  recipe to execute (from 'coreconf/rules.mk', line 44):
+	$(IGNORE_ERROR)@if [ "$@" != "." ]; then \
+		$(MAKE) -C $@ $(MAKECMDGOALS) ; \
+	else \
+		IGNORE_DIRS=1 $(MAKE) -C $@ $(MAKECMDGOALS) ; \
+	fi
+	@$(CLICK_STOPWATCH)
+
+# Not a target:
+import:
+#  Implicit rule search has not been done.
+#  Modification time never checked.
+#  File has not been updated.
+
+# Not a target:
+.w:
+#  Builtin rule
+#  Implicit rule search has not been done.
+#  Modification time never checked.
+#  File has not been updated.
+
+.SUFFIXES: .out .a .ln .o .obj .c .cc .C .cpp .y .l .s .S .h .sh .i .pl .html .asm .dep
+#  Implicit rule search has not been done.
+#  Modification time never checked.
+#  File has not been updated.
+
+.PHONY: all all_platforms alltags boot clean clobber clobber_all export install libs program realclean release coreconf lib cmd
+#  Implicit rule search has not been done.
+#  Modification time never checked.
+#  File has not been updated.
+
+# Not a target:
+coreconf/suffix.mk:
+#  Implicit rule search has been done.
+#  File is secondary (prerequisite of .SECONDARY).
+#  Last modified 2026-12-04 18:11:51
+#  File has been updated.
+#  Successfully updated.
+
+# Not a target:
+.mod.o:
+#  Builtin rule
+#  Implicit rule search has not been done.
+#  Modification time never checked.
+#  File has not been updated.
+#  recipe to execute (built-in):
+	$(COMPILE.mod) -o $@ $<
+
+# Not a target:
+.web.p:
+#  Builtin rule
+#  Implicit rule search has not been done.
+#  Modification time never checked.
+#  File has not been updated.
+#  recipe to execute (built-in):
+	$(TANGLE) $<
+
+# Not a target:
+.S.s:
+#  Builtin rule
+#  Implicit rule search has not been done.
+#  Modification time never checked.
+#  File has not been updated.
+#  recipe to execute (built-in):
+	$(PREPROCESS.S) $< > $@
+
+# Not a target:
+.f.o:
+#  Builtin rule
+#  Implicit rule search has not been done.
+#  Modification time never checked.
+#  File has not been updated.
+#  recipe to execute (built-in):
+	$(COMPILE.f) $(OUTPUT_OPTION) $<
+
+# Not a target:
+.ym:
+#  Builtin rule
+#  Implicit rule search has not been done.
+#  Modification time never checked.
+#  File has not been updated.
+
+# Not a target:
+.cc.o:
+#  Builtin rule
+#  Implicit rule search has not been done.
+#  Modification time never checked.
+#  File has not been updated.
+#  recipe to execute (built-in):
+	$(COMPILE.cc) $(OUTPUT_OPTION) $<
+
+program: coreconf lib cmd
+#  Phony target (prerequisite of .PHONY).
+#  Implicit rule search has not been done.
+#  File does not exist.
+#  File has not been updated.
+
+# Not a target:
+.F.f:
+#  Builtin rule
+#  Implicit rule search has not been done.
+#  Modification time never checked.
+#  File has not been updated.
+#  recipe to execute (built-in):
+	$(PREPROCESS.F) $(OUTPUT_OPTION) $<
+
+# Not a target:
+.w.c:
+#  Builtin rule
+#  Implicit rule search has not been done.
+#  Modification time never checked.
+#  File has not been updated.
+#  recipe to execute (built-in):
+	$(CTANGLE) $< - $@
+
+# Not a target:
+coreconf/headers.mk:
+#  Implicit rule search has been done.
+#  File is secondary (prerequisite of .SECONDARY).
+#  Last modified 2026-12-04 18:11:51
+#  File has been updated.
+#  Successfully updated.
+
+# files hash-table stats:
+# Load=139/1024=14%, Rehash=0, Collisions=335/2432=14%
+# VPATH Search Paths
+
+# No 'vpath' search paths.
+
+# No general ('VPATH' variable) search path.
+
+# strcache buffers: 5 (4) / strings = 1842 / storage = 37732 B / avg = 20 B
+# current buf: size = 8162 B / used = 5103 B / count = 221 / avg = 23 B
+# other used: total = 32629 B / count = 1621 / avg = 20 B
+# other free: total = 19 B / max = 12 B / min = 1 B / avg = 4 B
+
+# strcache performance: lookups = 2673 / hit rate = 31%
+# hash-table stats:
+# Load=1842/8192=22%, Rehash=0, Collisions=353/2673=13%
+# Finished Make data base on Thu Dec 31 00:25:56 2026
+
+# make: Leaving directory '/source/nss'

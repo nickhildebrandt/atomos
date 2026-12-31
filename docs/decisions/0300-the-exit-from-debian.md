@@ -245,6 +245,14 @@ commands (0299) are estimated in their own record.
    linked without `BIND_NOW` (measured). It is the base's own SQLite once
    the base has one, by go-sqlite3's `libsqlite3` tag (roadmap M24.74), and
    goes with kine.
+   **Amended 2026-12-31** (the coordinator's ruling on nssrecipe's review,
+   00:39): the SQLite NSS's certificate store holds is NSS's own copy,
+   built as NSS's private library in a directory of NSS's own
+   (`/usr/lib/nss/libsqlite3.so`, which only NSS's libraries find, by
+   their run path); it does not count as the base's own SQLite, whose name
+   `/usr/lib/libsqlite3.so` stays free for it. The base's own SQLite is a
+   recipe of its own (roadmap M24.73), which NSS then takes in place of its
+   copy.
    **(plan; the reading of the owner's 02:06)** A feature left out by a
    project's own build switch is **not built**; it is not a removal from
    what a component installs, and no file is deleted afterwards

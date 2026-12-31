@@ -29,6 +29,7 @@ libvpx (critical path 2), after the toolchain
 mesa (critical path 2), after the toolchain, elfutils, expat, libdrm, libglvnd, libva, mesa-clc, wayland, wayland-protocols, zlib-rs, zstd
 mpfi (critical path 2), after the toolchain, gmp, mpfr
 ncurses (critical path 2), after the toolchain
+nspr (critical path 2), after the toolchain
 openh264 (critical path 2), after the toolchain
 openssl (critical path 2), after the toolchain
 opus (critical path 2), after the toolchain
@@ -56,6 +57,7 @@ libtirpc (critical path 1), after the toolchain
 libxcrypt (critical path 1), after the toolchain
 linux (critical path 1), after the toolchain
 lz4 (critical path 1), after the toolchain
+nss (critical path 1), after the toolchain, nspr, zlib-rs
 util-linux (critical path 1), after the toolchain, libcap-ng, ncurses
 vulkan-loader (critical path 1), after the toolchain, vulkan-headers
 xz (critical path 1), after the toolchain

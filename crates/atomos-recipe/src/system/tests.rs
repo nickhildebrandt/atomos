@@ -1515,7 +1515,11 @@ fn a_makefile_s_switch_is_one_variable_and_its_value() {
         inner.targets().map(|targets| targets.targets.len()),
         Some(1)
     );
-    assert_eq!(inner.install().targets.len(), 1);
+    assert_eq!(
+        inner.install().map(|install| install.targets.len()),
+        Some(1)
+    );
+    assert!(!built.installs_nothing());
     assert_eq!(built.kind(), "makefile");
     let switch = &built.switches()[0];
     assert_eq!(switch.spelled(), "BUILD_STATIC=no");
@@ -1570,7 +1574,7 @@ fn a_makefile_s_switch_is_one_variable_and_its_value() {
         build("makefile:\n  install:\n    targets: [install]\n    verified_in: [Makefile:1]\n")
             .expect_err("no directories");
     assert!(
-        atomos_error::said(&refused).contains("missing field `directories`"),
+        atomos_error::said(&refused).contains("the line's prefix and libdir from, at least"),
         "{}",
         atomos_error::said(&refused)
     );
@@ -1692,15 +1696,17 @@ fn a_makefile_reads_the_line_s_directories_from_the_variables_it_names() {
             "none relative to the prefix that is the prefix",
             3,
         ),
+        // What the list lacks or names twice is the build's: at its first
+        // line, where it says whether it installs.
         (
             prefix.clone(),
             "the line's prefix and libdir from, at least",
-            3,
+            1,
         ),
         (
             format!("{prefix}{libdir}{}", entry("PREFIX", "sysconfdir", false)),
             "each variable once",
-            3,
+            1,
         ),
     ] {
         let refused = directories(&list).expect_err(&list);
@@ -2491,4 +2497,314 @@ fn an_autotools_build_is_given_its_definitions_and_held_to_the_cppflags_its_log_
             atomos_error::said(&defined_autotools(definitions, records).expect_err("refused"));
         assert!(refused.contains(says), "{definitions}: {refused}");
     }
+}
+
+/// NSS's coreconf as a recipe writes it: built in `nss`, no install
+/// targets, its flags taken by `XCFLAGS` and `DSO_LDOPTS`, its libraries
+/// searching `$ORIGIN/nss` first, its C++ compiler by `CCC`, and `more`
+/// after its targets.
+fn coreconf(more: &str) -> Result<Build, atomos_yaml::Error> {
+    build(&format!(
+        "makefile:\n  directory: nss\n  flags:\n    compile: XCFLAGS\n    link: DSO_LDOPTS\n    \
+         kept: \"-shared $(ARCHFLAG) -Wl,--gc-sections\"\n    runpath: nss\n    cxx: CCC\n    verified_in: \
+         [nss/coreconf/command.mk:15-16]\n  targets:\n    targets: [all]\n    verified_in: \
+         [nss/manifest.mn:20-24]\n{more}"
+    ))
+}
+
+/// Requirement: a Makefile that installs nothing itself -- NSS's
+/// coreconf, whose `install` is `libs` (`coreconf/rules.mk:57`) -- is
+/// written without install targets and without the line's directories,
+/// which it would not read, and its outputs are laid from where it leaves
+/// them; directories without install targets are refused, and a Makefile
+/// that installs still names its prefix's and its libraries' variables
+/// (the brief of nssrecipe: "a make without an install target").
+///
+/// Verifies: M24.18, 0300. Technique: decision-table. Oracle: specification.
+#[test]
+fn a_makefile_without_install_targets_names_no_directories() {
+    let built = coreconf("").expect("coreconf's");
+    let Build::Makefile(ref inner) = built else {
+        panic!("a makefile build");
+    };
+    assert!(inner.install().is_none());
+    assert_eq!(inner.directories().len(), 0);
+    assert!(built.installs_nothing());
+    for (text, installs) in [
+        ("cargo:\n  directory: x\n", true),
+        (MAKE, false),
+        (KERNEL, false),
+    ] {
+        assert_eq!(
+            build(text).expect(text).installs_nothing(),
+            installs,
+            "{text}"
+        );
+    }
+    let refused = coreconf(DIRECTORIES).expect_err("directories without install");
+    assert!(
+        atomos_error::said(&refused)
+            .contains("a Makefile without install targets installs nothing"),
+        "{}",
+        atomos_error::said(&refused)
+    );
+}
+
+/// Requirement: a Makefile that sets its own `CFLAGS` and links its
+/// libraries without `LDFLAGS` takes the line's flags by the variables the
+/// recipe names, each a make variable of its own -- never the compiler's
+/// or the flags' own, which the plan gives, never one named twice -- and
+/// keeps its link variable's own value whole, as make's data base prints
+/// it, one line that chooses no processor; its run path, where it has one,
+/// is a directory below its libraries' own, given after the value kept and
+/// before the line's flags; no switch sets one of its flags variables; and
+/// its optimisation level is its own compile line's (the brief of
+/// nssrecipe: "the hardening profile through NSS's own variables"; the
+/// review of nssrecipe, findings 2 and 3).
+///
+/// Verifies: M24.18, 0300. Technique: partition. Oracle: specification.
+#[test]
+fn a_makefile_s_own_flags_variables_take_the_line_s_flags() {
+    let built = coreconf("").expect("coreconf's");
+    let Build::Makefile(ref inner) = built else {
+        panic!("a makefile build");
+    };
+    let flags = inner.flags().expect("its flags");
+    assert_eq!(flags.compile.as_str(), "XCFLAGS");
+    assert_eq!(flags.cxx.as_ref().map(super::Word::as_str), Some("CCC"));
+    assert_eq!(
+        flags.linked("-Wl,-z,now"),
+        "-shared $(ARCHFLAG) -Wl,--gc-sections -Wl,-rpath,'$$ORIGIN/nss' -Wl,-z,now"
+    );
+    assert_eq!(
+        flags.linked(""),
+        "-shared $(ARCHFLAG) -Wl,--gc-sections -Wl,-rpath,'$$ORIGIN/nss'"
+    );
+    assert!(matches!(built.release(), super::Release::Option { .. }));
+    assert_eq!(
+        makefile("variable: A\n      value: b")
+            .expect("lz4's")
+            .release(),
+        super::Release::Flags
+    );
+    let written = |compile: &str, link: &str, kept: &str, cxx: &str| {
+        build(&format!(
+            "makefile:\n  flags:\n    compile: {compile}\n    link: {link}\n    \
+             kept: \"{kept}\"\n{cxx}    verified_in: [a:1]\n"
+        ))
+    };
+    written("XCFLAGS", "DSO_LDOPTS", "", "").expect("without cxx");
+    for (compile, link, cxx, says) in [
+        (
+            "CFLAGS",
+            "DSO_LDOPTS",
+            "",
+            "CFLAGS: the variables a Makefile takes",
+        ),
+        (
+            "XCFLAGS",
+            "LDFLAGS",
+            "",
+            "LDFLAGS: the variables a Makefile takes",
+        ),
+        (
+            "XCFLAGS",
+            "DSO_LDOPTS",
+            "    cxx: CXX\n",
+            "CXX: the variables",
+        ),
+        ("XCFLAGS", "XCFLAGS", "", "XCFLAGS: the variables"),
+        (
+            "XCFLAGS",
+            "DSO_LDOPTS",
+            "    cxx: XCFLAGS\n",
+            "XCFLAGS: the variables",
+        ),
+        ("X-CFLAGS", "DSO_LDOPTS", "", "a Makefile's flags variable"),
+    ] {
+        let refused = written(compile, link, "", cxx).expect_err(says);
+        assert!(
+            atomos_error::said(&refused).contains(says),
+            "{}",
+            atomos_error::said(&refused)
+        );
+    }
+    for owned in ["XCFLAGS", "DSO_LDOPTS", "CCC"] {
+        let refused = coreconf(&format!(
+            "  switches:\n    - variable: {owned}\n      value: x\n      verified_in: [a:1]\n      \
+             reason: {{row: M24.18}}\n"
+        ))
+        .expect_err(owned);
+        assert!(
+            atomos_error::said(&refused)
+                .contains("takes the line's flags or its C++ compiler by it"),
+            "{owned}: {}",
+            atomos_error::said(&refused)
+        );
+    }
+    coreconf(
+        "  switches:\n    - variable: BUILD_OPT\n      value: \"1\"\n      \
+         verified_in: [a:1]\n      reason: {row: M24.18}\n",
+    )
+    .expect("a switch of its own");
+}
+
+/// Requirement: a Makefile's own value of its link variable is kept whole,
+/// as make's data base prints it -- coreconf's with its `$(if ...)` -- and
+/// given first on its link line, nothing where it is empty; a value of
+/// more than one line, or one that chooses a processor (`-m...`), is
+/// refused (decision 0301; the review of nssrecipe, finding 3).
+///
+/// Verifies: M24.18, 0301. Technique: partition. Oracle: specification.
+#[test]
+fn a_makefile_keeps_its_link_variable_s_own_value_whole() {
+    let written = |kept: &str| {
+        build(&format!(
+            "makefile:\n  flags:\n    compile: XCFLAGS\n    link: DSO_LDOPTS\n    \
+             kept: \"{kept}\"\n    verified_in: [a:1]\n"
+        ))
+    };
+    let plain = written("").expect("nothing kept");
+    let Build::Makefile(ref plain) = plain else {
+        panic!("a makefile build");
+    };
+    assert_eq!(
+        plain.flags().expect("its flags").linked("-Wl,-z,now"),
+        "-Wl,-z,now"
+    );
+    // coreconf's own value as make's data base prints it, whole.
+    let own = "-shared $(ARCHFLAG) -Wl,--gc-sections $(if $(findstring 2.11.90.0.8,$(shell \
+               $(LD) -v)),,$(ZDEFS_FLAG))";
+    let coreconf = written(own).expect("coreconf's own value");
+    let Build::Makefile(ref coreconf) = coreconf else {
+        panic!("a makefile build");
+    };
+    assert_eq!(
+        coreconf.flags().expect("its flags").linked("-Wl,-z,now"),
+        format!("{own} -Wl,-z,now")
+    );
+    for kept in ["-m32", "-shared -mno-red-zone", "a\\tb", "a\\nb"] {
+        let refused = written(kept).expect_err(kept);
+        assert!(
+            atomos_error::said(&refused).contains("is kept as make's data base prints it"),
+            "{kept}: {}",
+            atomos_error::said(&refused)
+        );
+    }
+}
+
+/// Requirement: a Makefile's run path is a directory below its libraries'
+/// own -- NSS's `nss`, where it lays its private SQLite -- and never one
+/// that leaves it or names nothing (the review of nssrecipe, finding 2;
+/// the coordinator's ruling of 2026-12-31 00:39).
+///
+/// Verifies: M24.18. Technique: partition. Oracle: specification.
+#[test]
+fn a_makefile_s_run_path_is_a_directory_below_its_libraries() {
+    let written = |runpath: &str| {
+        build(&format!(
+            "makefile:\n  flags:\n    compile: XCFLAGS\n    link: DSO_LDOPTS\n    kept: \"\"\n    \
+             runpath: \"{runpath}\"\n    verified_in: [a:1]\n"
+        ))
+    };
+    for runpath in ["nss", "nss/private", "a.b-c_d"] {
+        written(runpath).expect(runpath);
+    }
+    for runpath in ["..", "../lib", "nss/.", "a//b", "nss/"] {
+        let refused = written(runpath).expect_err(runpath);
+        assert!(
+            atomos_error::said(&refused).contains("a Makefile's run path is a directory below"),
+            "{runpath}: {}",
+            atomos_error::said(&refused)
+        );
+    }
+}
+
+/// Requirement: an autotools build in a directory of its release (NSPR's
+/// `nspr`, beside NSS) says it, and the variables its Makefiles stamp the
+/// clock's moment into are given the release's moment in their forms, so
+/// that two builds are the same bit for bit (D-20261224-0010; NSPR's
+/// `pr/src/Makefile.in:215-233`): the expected values are `date "+%Y-%m-%d
+/// %T"` of the moment in UTC and its seconds times a million.
+///
+/// Verifies: M24.18, D-20261224-0010. Technique: partition. Oracle: specification.
+#[test]
+fn an_autotools_build_gives_its_stamps_the_release_s_moment() {
+    let built = build(
+        "autotools:\n  directory: nspr\n  moment:\n    variables:\n      \
+         - variable: SH_DATE\n        form: date\n      - variable: SH_NOW\n        \
+         form: microseconds\n    verified_in: [nspr/pr/src/Makefile.in:215-233]\n",
+    )
+    .expect("NSPR's");
+    let Build::Autotools(ref autotools) = built else {
+        panic!("an autotools build");
+    };
+    assert_eq!(
+        autotools.directory().map(super::ReleasePath::as_str),
+        Some("nspr")
+    );
+    let moment = crate::value::Moment::try_from("2026-12-04T18:42:30Z".to_owned()).expect("a date");
+    let given: Vec<String> = autotools
+        .moment()
+        .expect("its stamps")
+        .variables
+        .iter()
+        .map(|stamp| stamp.given(&moment))
+        .collect();
+    assert_eq!(
+        given,
+        ["SH_DATE=2026-12-04 18:42:30", "SH_NOW=1796409750000000"]
+    );
+    let plain = build("autotools: {}\n").expect("without");
+    let Build::Autotools(plain) = plain else {
+        panic!("an autotools build");
+    };
+    assert!(plain.directory().is_none() && plain.moment().is_none());
+}
+
+/// Requirement: the variables an autotools build's Makefiles stamp the
+/// moment into are held as a Makefile's other variables are (the review of
+/// nssrecipe, finding 1): each a make variable's name, so that none reaches
+/// make's command line as an option (`-B`, `--eval=x`); none the compiler's
+/// or the flags' own, whose command-line value would take the place of the
+/// profile's (`CFLAGS`); none twice; and at least one.
+///
+/// Verifies: M24.18, M24.73. Technique: partition. Oracle: specification.
+#[test]
+fn a_stamped_variable_is_a_makefile_s_own_name_given_once() {
+    let stamped = |variables: &[&str]| {
+        let listed = (variables.iter())
+            .map(|variable| format!("      - variable: \"{variable}\"\n        form: date\n"))
+            .collect::<Vec<_>>()
+            .concat();
+        build(&format!(
+            "autotools:\n  moment:\n    variables:{}\n{listed}    verified_in: [a:1]\n",
+            if variables.is_empty() { " []" } else { "" }
+        ))
+    };
+    for (variables, says) in [
+        (
+            &["CFLAGS"][..],
+            "CFLAGS: the variables a build's Makefiles stamp",
+        ),
+        (
+            &["LDFLAGS"][..],
+            "LDFLAGS: the variables a build's Makefiles stamp",
+        ),
+        (
+            &["SH_DATE", "SH_DATE"][..],
+            "SH_DATE: the variables a build's Makefiles stamp",
+        ),
+        (&["-B"][..], "-B: a stamped variable is"),
+        (&["--eval=x"][..], "--eval=x: a stamped variable is"),
+        (&[][..], "moment: names the variables"),
+    ] {
+        let refused = stamped(variables).expect_err(says);
+        assert!(
+            atomos_error::said(&refused).contains(says),
+            "{variables:?}: {}",
+            atomos_error::said(&refused)
+        );
+    }
+    stamped(&["SH_DATE", "SH_NOW"]).expect("NSPR's own");
 }
