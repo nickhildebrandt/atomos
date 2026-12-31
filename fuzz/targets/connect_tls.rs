@@ -77,16 +77,20 @@ struct Clients {
 /// The clients, made once.
 fn prepare() -> Clients {
     let server = Server::self_certified(HOST).expect("a server for the run");
-    let client = Client::trusting_only(server.certificate().as_bytes(), atomos_fuzz::revocation::checked())
-        .and_then(|client| client.offering(&[b"http/1.1"]))
-        .expect("a client trusting it");
+    let client = Client::trusting_only(
+        server.certificate().as_bytes(),
+        atomos_cryptography::tls::revocation::Authority::Project,
+        atomos_fuzz::revocation::checked(),
+    )
+    .and_then(|client| client.offering(&[b"http/1.1"]))
+    .expect("a client trusting it");
     let device = Device::new()
         .and_then(|device| device.offering(&[b"http/1.1"]))
         .expect("a device's client");
     let (_, public) = Identity::generated().expect("a machine's key for the run");
     let pin = Pin::read(&public).expect("its pin");
-    let administrator = atomos_pki::profile::key(KeyKind::FuzzTarget)
-        .expect("an administrator's key for the run");
+    let administrator =
+        atomos_pki::profile::key(KeyKind::FuzzTarget).expect("an administrator's key for the run");
     let credential = atomos_pki::profile::admitted(
         &administrator,
         &Asked {
@@ -99,9 +103,14 @@ fn prepare() -> Clients {
         },
     )
     .expect("a certificate an administrator's key issued");
-    let pinned = Pinned::new(&pin, &credential, atomos_fuzz::revocation::checked()).expect("a receiver's client");
-    let nts = NtsClient::trusting_only(server.certificate().as_bytes(), atomos_fuzz::revocation::checked())
-        .expect("a time client trusting the run's root");
+    let pinned = Pinned::new(&pin, &credential, atomos_fuzz::revocation::checked())
+        .expect("a receiver's client");
+    let nts = NtsClient::trusting_only(
+        server.certificate().as_bytes(),
+        atomos_cryptography::tls::revocation::Authority::Project,
+        atomos_fuzz::revocation::checked(),
+    )
+    .expect("a time client trusting the run's root");
     Clients {
         client,
         device,

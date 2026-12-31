@@ -114,9 +114,18 @@ impl Issuer {
             let unchecked = Checked::Not(Unchecked::TestAuthority);
             match presenting {
                 Some(_) => atomos_https::Client::trusting_only_presenting(
-                    NODE, &authority, certified, unchecked,
+                    NODE,
+                    &authority,
+                    certified,
+                    atomos_cryptography::tls::revocation::Authority::Project,
+                    unchecked,
                 ),
-                None => atomos_https::Client::trusting_only(NODE, &authority, unchecked),
+                None => atomos_https::Client::trusting_only(
+                    NODE,
+                    &authority,
+                    atomos_cryptography::tls::revocation::Authority::Project,
+                    unchecked,
+                ),
             }
         })
         .expect("a sampler");

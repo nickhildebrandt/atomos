@@ -1524,7 +1524,12 @@ mod tests {
 
     pub(super) fn client() -> NtsClient {
         let server = TlsServer::self_certified("localhost").expect("a server");
-        NtsClient::trusting_only(server.certificate().as_bytes(), unchecked()).expect("a client")
+        NtsClient::trusting_only(
+            server.certificate().as_bytes(),
+            atomos_cryptography::tls::revocation::Authority::Project,
+            unchecked(),
+        )
+        .expect("a client")
     }
 
     pub(super) fn synchroniser(names: &[&str], hypervisor: bool, directory: &Path) -> Synchroniser {

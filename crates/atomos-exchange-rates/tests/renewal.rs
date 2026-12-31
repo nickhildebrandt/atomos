@@ -32,9 +32,14 @@ fn unchecked() -> Checked {
 fn fetcher(published: &Published) -> Fetcher {
     let url = published.url(PATH);
     Fetcher::new(
-        atomos_https::Client::trusting_only(EXCHANGE_RATES, published.pem(), unchecked())
-            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
-            .reaching(&url),
+        atomos_https::Client::trusting_only(
+            EXCHANGE_RATES,
+            published.pem(),
+            atomos_cryptography::tls::revocation::Authority::Project,
+            unchecked(),
+        )
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+        .reaching(&url),
         &url,
     )
 }

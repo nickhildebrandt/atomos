@@ -886,6 +886,7 @@ mod tests {
             client: atomos_https::Client::trusting_only(
                 atomos_http_agent::policy::FEEDS,
                 published.pem(),
+                atomos_cryptography::tls::revocation::Authority::Project,
                 Checked::Not(Unchecked::TestAuthority),
             )
             .expect("a client"),

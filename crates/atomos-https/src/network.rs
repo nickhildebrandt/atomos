@@ -111,12 +111,10 @@ fn refused(error: tls::Error, at: &str) -> Failure {
         tls::Error::Untrusted(_)
         | tls::Error::Revoked { .. }
         | tls::Error::Unconfirmed { .. }
-        | tls::Error::Changed { .. } => {
-            Failure::Refused {
-                at: at.to_owned(),
-                cause: std::io::Error::other(error),
-            }
-        }
+        | tls::Error::Changed { .. } => Failure::Refused {
+            at: at.to_owned(),
+            cause: std::io::Error::other(error),
+        },
         tls::Error::Transport { host, source } => Failure::Connection {
             at: at.to_owned(),
             cause: std::io::Error::new(source.kind(), tls::Error::Transport { host, source }),

@@ -72,8 +72,8 @@
 //! atomos's own code debts and grants (roadmap M0.86).
 
 pub(crate) mod fences;
-pub(crate) mod weakening;
 pub(crate) mod revocation;
+pub(crate) mod weakening;
 mod words;
 
 use std::collections::{BTreeMap, BTreeSet};

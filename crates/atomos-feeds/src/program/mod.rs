@@ -1316,6 +1316,7 @@ mod tests {
                 client: atomos_https::Client::trusting_only(
                     atomos_http_agent::policy::FEEDS,
                     self.published.pem(),
+                    atomos_cryptography::tls::revocation::Authority::Project,
                     Checked::Not(Unchecked::TestAuthority),
                 )
                 .expect("a client"),
@@ -1347,7 +1348,10 @@ mod tests {
                 data: crate::data::run::Context {
                     directory: self.directory.path().join("data"),
                     baseline: self.directory.path().join("baseline"),
-                    ..crate::data::run::Context::of_the_machine(now, Checked::Not(Unchecked::TestAuthority))
+                    ..crate::data::run::Context::of_the_machine(
+                        now,
+                        Checked::Not(Unchecked::TestAuthority),
+                    )
                 },
             }
         }

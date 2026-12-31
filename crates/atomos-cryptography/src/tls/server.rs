@@ -444,6 +444,7 @@ mod tests {
         );
         let client = Client::trusting_only(
             &std::fs::read(at.join("root.crt")).expect("the control's root"),
+            crate::tls::revocation::Authority::Project,
             crate::tls::revocation::tests::unchecked(),
         )
         .expect("a client");
@@ -712,9 +713,12 @@ mod tests {
             atomos_openssl::nid::Nid::ECDSA_WITH_SHA384
         );
         let (port, serving) = serving_once(server, b"answered");
-        let client =
-            Client::trusting_only(pem.as_bytes(), crate::tls::revocation::tests::unchecked())
-                .expect("a client");
+        let client = Client::trusting_only(
+            pem.as_bytes(),
+            crate::tls::revocation::Authority::Project,
+            crate::tls::revocation::tests::unchecked(),
+        )
+        .expect("a client");
         let mut stream = client
             .connect("localhost", connected(port))
             .expect("a connection");
@@ -741,6 +745,7 @@ mod tests {
                 serving_once(Server::self_certified("localhost").expect("a server"), b"");
             let client = Client::trusting_only(
                 trusted.as_bytes(),
+                crate::tls::revocation::Authority::Project,
                 crate::tls::revocation::tests::unchecked(),
             )
             .expect("a client");
@@ -829,9 +834,12 @@ mod tests {
         );
         let (port, serving) = serving_once(server, b"answered");
         let authority_pem = authority.to_pem().expect("PEM");
-        let client =
-            Client::trusting_only(&authority_pem, crate::tls::revocation::tests::unchecked())
-                .expect("a client");
+        let client = Client::trusting_only(
+            &authority_pem,
+            crate::tls::revocation::Authority::Project,
+            crate::tls::revocation::tests::unchecked(),
+        )
+        .expect("a client");
         let mut stream = client
             .connect("dns.test.example", connected(port))
             .expect("a connection");
@@ -979,6 +987,7 @@ mod tests {
         let client = Client::trusting_only_presenting(
             &server_root,
             &certified,
+            crate::tls::revocation::Authority::Project,
             crate::tls::revocation::tests::unchecked(),
         )
         .expect("a client");
@@ -993,6 +1002,7 @@ mod tests {
             &server_root,
             &certified,
             &crate::tls::Exceptions::none(),
+            crate::tls::revocation::Authority::Project,
             crate::tls::revocation::tests::unchecked(),
         )
         .expect("a client");
@@ -1006,6 +1016,7 @@ mod tests {
         let client = Client::trusting_only_presenting(
             &server_root,
             &alone,
+            crate::tls::revocation::Authority::Project,
             crate::tls::revocation::tests::unchecked(),
         )
         .expect("a client");
@@ -1025,9 +1036,12 @@ mod tests {
     fn a_client_presenting_no_certificate_is_refused_at_the_handshake() {
         let (root, _) = authority("the client's root");
         let (server, server_root) = asking(&pem(&[&root]));
-        let client =
-            Client::trusting_only(&server_root, crate::tls::revocation::tests::unchecked())
-                .expect("a client");
+        let client = Client::trusting_only(
+            &server_root,
+            crate::tls::revocation::Authority::Project,
+            crate::tls::revocation::tests::unchecked(),
+        )
+        .expect("a client");
         let (answer, server_said) = asked_by(server, &client);
         // Its alert, or the connection closed under the client's request,
         // whichever the client meets first: the refusal is the server's to
@@ -1050,6 +1064,7 @@ mod tests {
         let client = Client::trusting_only_presenting(
             &server_root,
             &certified,
+            crate::tls::revocation::Authority::Project,
             crate::tls::revocation::tests::unchecked(),
         )
         .expect("a client");
@@ -1066,6 +1081,7 @@ mod tests {
         let client = Client::trusting_only_presenting(
             &pem(&[&other]),
             &certified,
+            crate::tls::revocation::Authority::Project,
             crate::tls::revocation::tests::unchecked(),
         )
         .expect("a client");
@@ -1114,6 +1130,7 @@ mod tests {
             .expect("a server");
         let client = super::super::NtsClient::trusting_only(
             server.certificate().as_bytes(),
+            crate::tls::revocation::Authority::Project,
             crate::tls::revocation::tests::unchecked(),
         )
         .expect("a client");
@@ -1145,6 +1162,7 @@ mod tests {
             Server::self_certified_speaking("localhost", Some(b"ntske/1")).expect("a server");
         let client = Client::trusting_only(
             server.certificate().as_bytes(),
+            crate::tls::revocation::Authority::Project,
             crate::tls::revocation::tests::unchecked(),
         )
         .expect("a client");
@@ -1172,6 +1190,7 @@ mod tests {
             Server::self_certified_speaking("localhost", Some(b"http/1.1")).expect("a server");
         let client = Client::trusting_only(
             server.certificate().as_bytes(),
+            crate::tls::revocation::Authority::Project,
             crate::tls::revocation::tests::unchecked(),
         )
         .and_then(|client| client.offering(&[b"h2", b"http/1.1"]))

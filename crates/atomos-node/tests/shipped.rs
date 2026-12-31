@@ -84,9 +84,15 @@ impl Project {
                 NODE,
                 &self.root,
                 &Self::certified(issued),
+                atomos_cryptography::tls::revocation::Authority::Project,
                 unchecked(),
             ),
-            None => atomos_https::Client::trusting_only(NODE, &self.root, unchecked()),
+            None => atomos_https::Client::trusting_only(
+                NODE,
+                &self.root,
+                atomos_cryptography::tls::revocation::Authority::Project,
+                unchecked(),
+            ),
         }
         .expect("a client")
         .reaching(&url);
@@ -276,6 +282,7 @@ fn a_receiver_s_answer_is_read_to_its_bound_and_one_longer_is_judged_by_its_stat
         NODE,
         &project.root,
         &Project::certified(&project.machine),
+        atomos_cryptography::tls::revocation::Authority::Project,
         unchecked(),
     )
     .expect("a client")

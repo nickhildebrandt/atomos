@@ -43,7 +43,10 @@ fn exercise(data: &[u8]) {
         let timestamps = [(log, moment), (issuer, moment)];
         let leaf = Leaf::new(issuer, hash, &data[..data.len().min(20)], &timestamps);
         let alone = filter.status(&leaf).expect("bytes in memory read");
-        assert_eq!(list.crlite(&leaf).expect("bytes in memory read"), Some(alone));
+        assert_eq!(
+            list.crlite(&leaf).expect("bytes in memory read"),
+            Some(alone)
+        );
     }
 }
 

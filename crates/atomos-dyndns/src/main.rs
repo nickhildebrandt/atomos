@@ -1246,6 +1246,7 @@ mod tests {
             },
             client: atomos_cryptography::tls::Client::trusting_only(
                 certificate.as_bytes(),
+                atomos_cryptography::tls::revocation::Authority::Project,
                 unchecked(),
             )
             .expect("a client"),

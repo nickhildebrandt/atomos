@@ -98,10 +98,11 @@ impl std::fmt::Debug for Client {
 
 impl Client {
     /// The etcd at `place`, reached by the files it names, its member's
-    /// chain judged as `checked` says -- the machine's revocation source,
-    /// made once in the program's `main`: a chain under the cluster's own
-    /// authority is named by no list, and its keys are asked of the
-    /// register.
+    /// chain taken by the cluster's own authority alone
+    /// ([`Authority::Cluster`](atomos_cryptography::tls::revocation::Authority::Cluster)):
+    /// the chain, the name and the term are judged, and no list names it;
+    /// the register is not asked of it yet (03-clientstanding brings that),
+    /// and the connection's verdict says so.
     ///
     /// # Errors
     ///
@@ -130,6 +131,7 @@ impl Client {
             QUORUM,
             &String::from_utf8_lossy(&authority),
             &certified,
+            atomos_cryptography::tls::revocation::Authority::Cluster,
             checked,
         )
         .map_err(|error| Error::Authority {

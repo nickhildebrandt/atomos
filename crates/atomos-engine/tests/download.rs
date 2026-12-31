@@ -138,6 +138,7 @@ fn from(published: &Published) -> impl Fn(&str, u64) -> Result<Vec<u8>, Unfetche
             .expect("connected");
         let client = Client::trusting_only(
             published.pem().as_bytes(),
+            atomos_cryptography::tls::revocation::Authority::Project,
             Checked::Not(Unchecked::TestAuthority),
         )
         .expect("a client");

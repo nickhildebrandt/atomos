@@ -132,7 +132,12 @@ struct Ends {
 fn prepare() -> Ends {
     Ends {
         server: NtsServer::presenting(CERTIFICATE, KEY).expect("the fixture server"),
-        client: NtsClient::trusting_only(ROOT, atomos_fuzz::revocation::checked()).expect("a client of the fixture root"),
+        client: NtsClient::trusting_only(
+            ROOT,
+            atomos_cryptography::tls::revocation::Authority::Project,
+            atomos_fuzz::revocation::checked(),
+        )
+        .expect("a client of the fixture root"),
     }
 }
 

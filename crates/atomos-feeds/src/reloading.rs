@@ -118,7 +118,10 @@ mod tests {
             now: 0,
             url: Box::new(crate::feed::Feed::urls),
             resolving: Box::new(|_| Vec::new()),
-            data: crate::data::run::Context::of_the_machine(0, Checked::Not(Unchecked::TestAuthority)),
+            data: crate::data::run::Context::of_the_machine(
+                0,
+                Checked::Not(Unchecked::TestAuthority),
+            ),
         }
     }
 

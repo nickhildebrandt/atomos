@@ -75,9 +75,14 @@ fn prepare() -> Servers {
     // judges no date.
     let certificate = atomos_pki::profile::pinned(HOST, key.expose_secret().as_bytes(), 0)
         .expect("a receiver's certificate for the run");
-    let receiver =
-        Receiver::new(&certificate, &key, Vec::new(), Vec::new(), atomos_fuzz::revocation::checked())
-            .expect("a receiver for the run");
+    let receiver = Receiver::new(
+        &certificate,
+        &key,
+        Vec::new(),
+        Vec::new(),
+        atomos_fuzz::revocation::checked(),
+    )
+    .expect("a receiver for the run");
     let (certificate, key) = NtsServer::self_certified(HOST).expect("a time server's key");
     let nts = NtsServer::presenting(certificate.as_bytes(), key.expose_secret().as_bytes())
         .expect("a time server for the run");

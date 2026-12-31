@@ -216,9 +216,13 @@ mod tests {
     /// A client trusting the roots `pem` holds, every name at the
     /// loopback.
     fn trusting(pem: &[u8]) -> Client {
-        let roots = tls::Client::trusting_only(pem, unchecked())
-            .and_then(|client| client.offering(OFFERED))
-            .expect("a client");
+        let roots = tls::Client::trusting_only(
+            pem,
+            atomos_cryptography::tls::revocation::Authority::Project,
+            unchecked(),
+        )
+        .and_then(|client| client.offering(OFFERED))
+        .expect("a client");
         client(Loopback, Trust::Roots(roots), Proxies::default())
     }
 
@@ -668,10 +672,22 @@ mod tests {
         assert!(why.contains("certificate verify failed"), "{why}");
         // A client a test's world is asked with, its roots given: none
         // where they hold no certificate.
-        let none = Client::trusting_only(policy(), "", unchecked()).expect_err("no root");
+        let none = Client::trusting_only(
+            policy(),
+            "",
+            atomos_cryptography::tls::revocation::Authority::Project,
+            unchecked(),
+        )
+        .expect_err("no root");
         assert_eq!(none.to_string(), "the roots given hold no certificate");
         let pem = String::from_utf8(root).expect("a PEM");
-        let named = Client::trusting_only(policy(), &pem, unchecked()).expect("a client");
+        let named = Client::trusting_only(
+            policy(),
+            &pem,
+            atomos_cryptography::tls::revocation::Authority::Project,
+            unchecked(),
+        )
+        .expect("a client");
         let why = got(&named, &format!("https://127.0.0.1:{}/page", server.port))
             .expect_err("its certificate is for another name");
         assert!(why.contains("certificate verify failed"), "{why}");
@@ -800,7 +816,13 @@ mod tests {
                 format!("https://127.0.0.1:{port}/"),
             ),
             Asking::Own => (
-                Client::trusting_only(policy(), &pem, unchecked()).expect("a client"),
+                Client::trusting_only(
+                    policy(),
+                    &pem,
+                    atomos_cryptography::tls::revocation::Authority::Project,
+                    unchecked(),
+                )
+                .expect("a client"),
                 format!("https://localhost:{port}/"),
             ),
         };
@@ -1433,9 +1455,13 @@ mod tests {
             let (port, proxy) = tunnelling("HTTP/1.1 200 Connection established\r\n\r\n");
             let proxied =
                 Proxy::read(&format!("http://user:secret@proxy.test:{port}")).expect("a proxy");
-            let roots = tls::Client::trusting_only(&root, unchecked())
-                .and_then(|client| client.offering(OFFERED))
-                .expect("a client");
+            let roots = tls::Client::trusting_only(
+                &root,
+                atomos_cryptography::tls::revocation::Authority::Project,
+                unchecked(),
+            )
+            .and_then(|client| client.offering(OFFERED))
+            .expect("a client");
             let answer = client(Loopback, Trust::Roots(roots), both(proxied))
                 .get(&format!("https://{name}:{}/page", server.port))
                 .call(bound())
@@ -1989,11 +2015,17 @@ mod tests {
         let certified = client_certificate(at);
         let root = std::fs::read_to_string(at.join("root.crt")).expect("the root");
         let (port, serving) = asking_once(at);
-        let answer = Client::trusting_only_presenting(policy(), &root, &certified, unchecked())
-            .expect("a client")
-            .post(&format!("https://localhost:{port}/v1/logs"))
-            .send(b"a record", bound())
-            .expect("answered");
+        let answer = Client::trusting_only_presenting(
+            policy(),
+            &root,
+            &certified,
+            atomos_cryptography::tls::revocation::Authority::Project,
+            unchecked(),
+        )
+        .expect("a client")
+        .post(&format!("https://localhost:{port}/v1/logs"))
+        .send(b"a record", bound())
+        .expect("answered");
         assert_eq!(answer.status(), 200);
         assert_eq!(answer.read().expect("its body"), b"ok");
         let heard = serving
@@ -2006,20 +2038,32 @@ mod tests {
         certificates(elsewhere.path(), "localhost");
         let other = std::fs::read_to_string(elsewhere.path().join("root.crt")).expect("a root");
         let (port, serving) = asking_once(at);
-        let refused = Client::trusting_only_presenting(policy(), &other, &certified, unchecked())
-            .expect("a client")
-            .post(&format!("https://localhost:{port}/v1/logs"))
-            .send(b"a record", bound())
-            .expect_err("refused");
+        let refused = Client::trusting_only_presenting(
+            policy(),
+            &other,
+            &certified,
+            atomos_cryptography::tls::revocation::Authority::Project,
+            unchecked(),
+        )
+        .expect("a client")
+        .post(&format!("https://localhost:{port}/v1/logs"))
+        .send(b"a record", bound())
+        .expect_err("refused");
         let said = atomos_error::said(&refused);
         assert!(
             said.contains("TLS with localhost: certificate verify failed"),
             "{said}"
         );
         assert!(serving.join().expect("the server's thread").is_err());
-        let none = Client::trusting_only_presenting(policy(), "", &certified, unchecked())
-            .map(|_| ())
-            .expect_err("no root");
+        let none = Client::trusting_only_presenting(
+            policy(),
+            "",
+            &certified,
+            atomos_cryptography::tls::revocation::Authority::Project,
+            unchecked(),
+        )
+        .map(|_| ())
+        .expect_err("no root");
         assert_eq!(none.to_string(), "the roots given hold no certificate");
     }
 
@@ -2037,13 +2081,26 @@ mod tests {
         let root = std::fs::read_to_string(at.join("root.crt")).expect("the root");
         let none = tls::Exceptions::none();
         assert!(
-            Client::trusting_authority_presenting(policy(), &root, &certified, &none, unchecked())
-                .is_ok()
+            Client::trusting_authority_presenting(
+                policy(),
+                &root,
+                &certified,
+                &none,
+                atomos_cryptography::tls::revocation::Authority::Project,
+                unchecked()
+            )
+            .is_ok()
         );
-        let refused =
-            Client::trusting_authority_presenting(policy(), "", &certified, &none, unchecked())
-                .map(|_| ())
-                .expect_err("no root");
+        let refused = Client::trusting_authority_presenting(
+            policy(),
+            "",
+            &certified,
+            &none,
+            atomos_cryptography::tls::revocation::Authority::Project,
+            unchecked(),
+        )
+        .map(|_| ())
+        .expect_err("no root");
         assert_eq!(refused.to_string(), "the roots given hold no certificate");
     }
 
@@ -2104,10 +2161,15 @@ mod tests {
         certificates(at, "localhost");
         let root = std::fs::read_to_string(at.join("root.crt")).expect("the root");
         let (port, serving) = asking_once(at);
-        let refused = Client::trusting_only(policy(), &root, unchecked())
-            .expect("a client")
-            .post(&format!("https://localhost:{port}/v1/logs"))
-            .send(b"a record", bound());
+        let refused = Client::trusting_only(
+            policy(),
+            &root,
+            atomos_cryptography::tls::revocation::Authority::Project,
+            unchecked(),
+        )
+        .expect("a client")
+        .post(&format!("https://localhost:{port}/v1/logs"))
+        .send(b"a record", bound());
         assert!(refused.is_err(), "{refused:?}");
         let why = serving
             .join()
