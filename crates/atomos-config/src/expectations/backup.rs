@@ -673,9 +673,9 @@ fn thinned(backup: &Backup, holding: &Holding) -> Expectation {
         ),
         id,
         level: Level::Three,
-        // How long it keeps a backup is the project's `backup.keep`, which
-        // the settings the thinning reads say.
-        origin: Origin::in_the_project("backup.keep", Some(backup.keep_at)),
+        // How long it keeps a backup is the project's `retention.backups`,
+        // which the settings the thinning reads say.
+        origin: Origin::in_the_project("retention.backups", Some(backup.keep_at)),
         check,
     }
 }

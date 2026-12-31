@@ -55,6 +55,7 @@ pub const REMOVALS: &[Refusal] = &[
     Refusal::of::<Postgresql>(),
     Refusal::of::<ClientGroups>(),
     Refusal::of::<Journal>(),
+    Refusal::of::<BackupKeep>(),
     Refusal::of::<DyndnsEvery>(),
     Refusal::of::<UseOfFeeds>(),
     Refusal::of::<FeedsKey>(),
@@ -260,6 +261,27 @@ impl Removal for Journal {
          0160) -- and how much of its pool it takes is atomos's standard, a tenth of the pool and \
          at most 4 GiB (Q-518). Take it out";
     const PATHS: &'static [(&'static str, &'static str)] = &[("image", "journal")];
+}
+
+/// `backup.keep`, how long a hub keeps a backup: moved on 2026-12-31 into
+/// the project's `retention`, as its `backups`, beside the classes of
+/// decision 0160 (the owner's answer of 2026-12-22 to evening item 15.3:
+/// "the journal's days and the backups' days stand in the project's
+/// `retention`"). Its successor stands in another block, which the keys
+/// `backup` offers would not name, so the key is refused with its home; and
+/// nothing is translated before 1.0 (decision 0082).
+#[derive(Debug, Clone, Copy)]
+pub enum BackupKeep {}
+
+impl Removal for BackupKeep {
+    const KEY: &'static str = "keep";
+    const WHY: &'static str = "backup.keep is no key any more: how long a hub keeps a backup is \
+         the backups' period in the project's `retention`, beside the classes of decision 0160 \
+         -- `retention: { backups: 90d }` in atomos.project.yaml (the owner's answer of \
+         2026-12-22 to evening item 15.3); nothing is translated before 1.0 (decision 0082). \
+         Write it there";
+    const BESIDE: &'static [&'static str] = &["every"];
+    const PATHS: &'static [(&'static str, &'static str)] = &[("project", "backup.keep")];
 }
 
 /// `dedup` in a dataset's `zfs` block: ZFS's deduplication, which atomos
