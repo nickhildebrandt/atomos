@@ -185,11 +185,13 @@ impl fmt::Display for Item {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeSet;
+
     use jiff::civil::date;
 
     use super::{Item, MAX_NAME, Source, Subject, Unnamed};
-    use crate::rule::{Finding, Intake, Passed, Profile};
-    use crate::version::Version;
+    use crate::rule::{Cadence, Finding, Intake, Line, Passed, Rater, Release};
+    use crate::version::{Depth, Version};
 
     struct Advisory(&'static str);
 
@@ -198,8 +200,8 @@ mod tests {
             self.0
         }
 
-        fn urgent(&self) -> bool {
-            true
+        fn severe_by(&self) -> Vec<Rater> {
+            vec![Rater::Kev]
         }
     }
 
@@ -214,23 +216,39 @@ mod tests {
     #[test]
     fn an_item_is_named_by_what_it_is_of_and_says_its_verdict() {
         let subject = Subject::new(Source::Recipe, "openssl").expect("named");
-        let taken = Intake::Take {
-            profile: Profile::Emergency,
-            due: date(2026, 12, 1),
-        };
+        let fixes: [&dyn Finding; 2] = [&Advisory("CVE-2026-2"), &Advisory("CVE-2026-1")];
+        // The verdict is the rule's own of the finding's rating, not a
+        // literal the test writes.
+        let taken = crate::rule::due(
+            &Line {
+                cadence: Cadence::Point,
+                pinned: version("3.5.10"),
+                depth: Depth::TWO,
+                odd_minors: false,
+                ceiling: None,
+                authorities: BTreeSet::new(),
+            },
+            &Release {
+                version: version("3.5.11"),
+                published: date(2026, 12, 1),
+                series_opened: date(2025, 4, 8),
+            },
+            &fixes,
+            date(2026, 12, 1),
+        );
         let item = Item::new(
             subject.clone(),
             version("3.5.10"),
             version("3.5.11"),
             taken.clone(),
-            &[&Advisory("CVE-2026-2"), &Advisory("CVE-2026-1")],
+            &fixes,
         )
         .expect("an item");
         assert_eq!(item.id(), "recipe:openssl 3.5.10 -> 3.5.11");
         assert_eq!(
             item.to_string(),
-            "recipe:openssl 3.5.10 -> 3.5.11: taken at once, a severe advisory fixed, due since \
-             2026-12-01; fixes CVE-2026-1, CVE-2026-2"
+            "recipe:openssl 3.5.10 -> 3.5.11: taken at once, a fix rated severe by CISA's KEV, due \
+             since 2026-12-01; fixes CVE-2026-1, CVE-2026-2"
         );
         assert_eq!(
             (item.subject(), item.from(), item.to(), item.intake()),

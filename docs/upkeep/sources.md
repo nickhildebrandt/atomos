@@ -241,16 +241,25 @@ second key, and the way is quick (D-20261222-2237).
 1. **Match**: the advisory names the part by its identity (a crates.io
    name and version range today; OSV's Git ranges and the base line's
    feeds are the block basefeed's, roadmap M24.10).
-2. **Urgent item**: a fix of a severe advisory is due at once (the
-   intake's rule 2, `atomos_intake::rule`), and an item that speaks of
-   security has its deadline two days after it is due (`URGENT_DAYS` of
-   `atomos_watch::items`).
+2. **Urgent item**: a fix of an advisory that a source other than the
+   project rates severe -- KEV, NVD, or a numbering authority not the
+   project's own -- is due at once (the intake's rule 2,
+   `atomos_intake::rule`), skipping the waiting alone; one the project
+   alone rates severe waits its week. An item that speaks of security --
+   the project's own word -- is urgent, opened the day it is found, and
+   its release is due as every release, its deadline two days after that
+   (`URGENT_DAYS` of `atomos_watch::items`; decision 0125's amendment
+   of 2026-12-30); it is to be read within two days of the day it is
+   found (`READ_DAYS`), `cargo xtask schedule read-item` saying it read,
+   and one unread past that day is said once, `READ-OVERDUE`.
 3. **Not affected?** A statement that atomos is not affected is written as
    a VEX statement (decision 0281); a supplier's "not affected" only
    proposes it, and a person confirms it with one line (D-20261222-2027;
    the form is the block securityvex's).
 4. **Carry it out** as the part's case above, through the gates, the
-   emergency profile of a wave (roadmap M24.12, not built) and a release
+   waves (roadmap M24.12, not built) and a release -- the intake's verdict
+   marks nothing on the version; what reaches machines is what the owner
+   signs into the release index (D-20261229-2350-5) --
    ([releases.md](releases.md)); machines take it automatically (Q-620).
 5. **Exploited, and no fix released**: the owner is asked each time
    (D-20261223-0556-4); nothing is switched off by itself.
@@ -338,8 +347,8 @@ migrations](../build/migrations.md)).
 
 - A release of the series followed: due a week after it came out; a new
   series of a project that maintains its series: no sooner than 56 days
-  after it opened; a fix of a severe advisory: due at once
-  (`atomos_intake::rule`).
+  after it opened; a fix of an advisory a source other than the project
+  rates severe: due at once (`atomos_intake::rule`).
 - An item's deadline: 14 days after it is due, 2 where it speaks of
   security (`atomos_watch::items`).
 - The Rust toolchain: a week after its release, judged at the landing and

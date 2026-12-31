@@ -396,6 +396,7 @@ fn a_crates_finding_names_the_programs_built_from_it_its_names_and_its_rating() 
                     .to_owned(),
                 score: 27,
                 source: "GHSA-rm66-9gh4-4gp8".to_owned(),
+                primary: false,
             }),
             rating: Some(Rating::Low),
             malicious: false,

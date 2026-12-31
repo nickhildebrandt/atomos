@@ -77,16 +77,21 @@ for every kind, the intake's (`atomos_intake::item`):
   a week after it came out (`RELEASE_HOLD`); where the project maintains
   its series, a newer series no sooner than 56 days after it opened
   (`SERIES_HOLD`); at once where it fixes a severe advisory (the rule's
-  rule 2: on the KEV list, exploited, CVSS 9 or more, an embargo lifted),
-  while an ordinary advisory bypasses nothing;
+  rule 2: on the KEV list, exploited, CVSS 9 or more, an embargo lifted)
+  that a source other than the project rates so -- KEV, NVD or a numbering
+  authority not the project's own -- skipping the waiting alone, while an
+  ordinary advisory, or one the project alone rates severe, bypasses
+  nothing;
 - **a known weakness** -- an advisory that names the part;
 - **a date** -- an expiry, a renew-before day, a series' end, a departure's
   day, a contract's end, a job's last good run.
 
-An item opens, is raised, falls overdue, closes or is withdrawn, and is
-said once at each. Its deadline is 14 days after it is due, 2 where it is
-urgent, as something in it speaks of security (`ROUTINE_DAYS`,
-`URGENT_DAYS`). Today the watch reads the upstreams of adopted and generated
+An item opens, is raised, falls unread past its read-by day, falls
+overdue, closes or is withdrawn, and is said once at each. Its deadline is
+14 days after it is due, 2 where it is urgent, as something in it speaks
+of security (`ROUTINE_DAYS`, `URGENT_DAYS`); an urgent item is to be read
+within 2 days of the day it is found or raised (`READ_DAYS`), a person
+saying so with `cargo xtask schedule read-item`. Today the watch reads the upstreams of adopted and generated
 crates and the crates of both locks; it reads none of the recipes, the
 toolchains of the base, the data sets, the credentials, the departures or
 the services, keeps its items in its own state on the router's VM, and

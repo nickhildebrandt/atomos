@@ -390,7 +390,7 @@ pub const TECHNOLOGY_CHOICES: Job = Job {
 pub const UPSTREAM_WATCH: Job = Job {
     name: "upstream-watch",
     title: "Upstream watch",
-    does: "reads every upstream the code of the checkout it runs in follows or is generated from -- a crates.io release, a Git tag or a Git commit, as the manifests declare it -- and every crate `Cargo.lock` and `fuzz/Cargo.lock` pin, and keeps each newer release as a dated work item, due by the intake's rule and said once as it opens, is raised, falls overdue, closes or is withdrawn (`ci/jobs/atomos-upstream-watch.{service,timer}`, its state in `~/.local/state/atomos-watch`); a source it could not read is said with the day it was last read, stale past two days, and fails the run",
+    does: "reads every upstream the code of the checkout it runs in follows or is generated from -- a crates.io release, a Git tag or a Git commit, as the manifests declare it -- and every crate `Cargo.lock` and `fuzz/Cargo.lock` pin, and keeps each newer release as a dated work item, due by the intake's rule and said once as it opens, is raised, falls unread past its read-by day (urgent, 2 days, `cargo xtask schedule read-item` marking it read), falls overdue, closes or is withdrawn (`ci/jobs/atomos-upstream-watch.{service,timer}`, its state in `~/.local/state/atomos-watch`); a source it could not read is said with the day it was last read, stale past two days, and fails the run",
     work: Work::Watch,
     schedule: Schedule::Every { hours: 24 },
     needs: "the network to crates.io and the upstreams' Git hosts; `curl` and Git; a checkout of `develop` at `~/atomos-develop/atomos`, which the unit brings to the newest `develop` of `~/atomos.bundle` before each run, as the technology choices' job does",
@@ -661,6 +661,9 @@ pub enum Command {
     Compared(String),
     /// This machine's jobs installed for the person, under systemd.
     Install,
+    /// An item of the upstream watch said read by a person, today: its
+    /// crate's directory or lock, its upstream and its release.
+    ReadItem([String; 3]),
 }
 
 /// A command line `cargo xtask schedule` does not take.
@@ -749,6 +752,15 @@ pub enum Failed {
     )]
     Unwatched {
         /// Its exit status, which the job's is.
+        status: i32,
+    },
+    /// The upstream watch's program did not say the item read: the watch
+    /// keeps no such item, or its state could not be read or written.
+    #[error(
+        "the upstream watch (`atomos-watch`) did not say the item read: it ended with status {status}, why it said above"
+    )]
+    NotSaidRead {
+        /// Its exit status, which the command's is.
         status: i32,
     },
     /// Absolute budgets are not found judged in the last run of stage 3's
@@ -937,12 +949,15 @@ pub fn read(arguments: &[String]) -> Result<Command, Misused> {
             .map(Command::CodeOf)
             .ok_or_else(|| Misused::NoCommand(arguments.join(" "))),
         ["install"] => Ok(Command::Install),
+        ["read-item", directory, upstream, release] => Ok(Command::ReadItem(
+            [directory, upstream, release].map(|word| (*word).to_owned()),
+        )),
         _ => Err(Misused::NoCommand(arguments.join(" "))),
     }
 }
 
 /// What `cargo xtask schedule help` says.
-pub const USAGE: &str = "usage: cargo xtask schedule [list | run <job> | check <job> [<release>] | code | install]\n\n\
+pub const USAGE: &str = "usage: cargo xtask schedule [list | run <job> | check <job> [<release>] | code | install | read-item <directory> <upstream> <release>]\n\n\
     \x20 list           the CI's scheduled jobs, each defined once (docs/ci.md, \"Scheduled jobs\")\n\
     \x20 run <job>      the job, here and now\n\
     \x20 run advisory-snapshot <checkout>\n\
@@ -975,7 +990,12 @@ pub const USAGE: &str = "usage: cargo xtask schedule [list | run <job> | check <
     \x20                holds; exit 1, naming each file that differs, where it is not\n\
     \x20 install        this machine's jobs as systemd user timers, the task program copied\n\
     \x20                to ~/.local/libexec/atomos so that no checkout need stay in place,\n\
-    \x20                the schedule's code it was built from recorded beside it\n";
+    \x20                the schedule's code it was built from recorded beside it\n\
+    \x20 read-item <directory> <upstream> <release>\n\
+    \x20                the upstream watch's item of that crate's directory or lock, upstream\n\
+    \x20                and release said read by you today, in the watch's state: an urgent\n\
+    \x20                item is to be read within two days of the day it was found urgent;\n\
+    \x20                exit 1 where the watch keeps no such item\n";
 
 /// `cargo xtask schedule`: what the process exits with.
 pub fn main(arguments: &[String], output: &Output) -> ExitCode {
@@ -1023,6 +1043,12 @@ pub fn main(arguments: &[String], output: &Output) -> ExitCode {
         Command::CodeOf(checkout) => built_from(&checkout, output),
         Command::Compared(release) => compared(&release, &places, output),
         Command::Install => install(&places, output),
+        Command::ReadItem(item) => read_item(
+            Program::cargo(),
+            Path::new("."),
+            places.home.as_deref(),
+            &item,
+        ),
     };
     match done {
         Ok(()) => ExitCode::SUCCESS,
@@ -1038,7 +1064,9 @@ pub fn main(arguments: &[String], output: &Output) -> ExitCode {
 /// otherwise a failure.
 fn handed_on(failed: &Failed) -> ExitCode {
     match failed {
-        Failed::Unwatched { status } => ExitCode::from(u8::try_from(*status).unwrap_or(u8::MAX)),
+        Failed::Unwatched { status } | Failed::NotSaidRead { status } => {
+            ExitCode::from(u8::try_from(*status).unwrap_or(u8::MAX))
+        }
         _ => ExitCode::FAILURE,
     }
 }
@@ -1251,8 +1279,39 @@ fn watched(cargo: Program, root: &Path, home: Option<&Path>) -> Result<(), Faile
     }
 }
 
+/// The upstream watch's item of a crate's directory or lock, an upstream
+/// and a release -- `item`, in that order -- said read by the person today,
+/// in the watch's state beneath `home`: the watch's program, built from the
+/// checkout at `root` by `cargo` and started there to say it read, its
+/// status the command's.
+fn read_item(
+    cargo: Program,
+    root: &Path,
+    home: Option<&Path>,
+    item: &[String; 3],
+) -> Result<(), Failed> {
+    let home = home.ok_or(Failed::Homeless)?;
+    let ran = cargo
+        .args(["run", "--quiet", "--locked", "--package", WATCH, "--"])
+        .arg(READ_ITEM)
+        .arg(home)
+        .args(item)
+        .current_dir(root)
+        .run_in_place()?;
+    if ran.success() {
+        Ok(())
+    } else {
+        Err(Failed::NotSaidRead {
+            status: ran.status(),
+        })
+    }
+}
+
 /// The upstream watch's program, its package's name.
 const WATCH: &str = "atomos-watch";
+
+/// The command of the upstream watch's program that says an item read.
+const READ_ITEM: &str = "read-item";
 
 /// The looks of the register of technology choices in the commit the
 /// checkout at `root` holds: each row looked at more than
@@ -1893,6 +1952,12 @@ mod tests {
         assert_eq!(read(&[]), Ok(Command::List));
         assert_eq!(read(&words("list")), Ok(Command::List));
         assert_eq!(read(&words("install")), Ok(Command::Install));
+        assert_eq!(
+            read(&words("read-item Cargo.lock syn 2.0.1")),
+            Ok(Command::ReadItem(
+                ["Cargo.lock", "syn", "2.0.1"].map(str::to_owned)
+            ))
+        );
         assert_eq!(
             read(&words("run fuzzing")),
             Ok(Command::Run(&super::FUZZING, Given::Recorded))
@@ -2883,6 +2948,28 @@ mod tests {
         assert_eq!(
             super::handed_on(&super::Failed::Homeless),
             std::process::ExitCode::FAILURE
+        );
+        // An item said read by a person: the watch's program asked with
+        // its command, the home and the item, its status the command's.
+        let item = ["Cargo.lock", "syn", "2.0.1"].map(str::to_owned);
+        assert!(matches!(
+            super::read_item(Program::new(&cargo), &root, None, &item),
+            Err(super::Failed::Homeless)
+        ));
+        let failed =
+            super::read_item(Program::new(&cargo), &root, Some(&home), &item).expect_err("failed");
+        assert!(matches!(failed, super::Failed::NotSaidRead { status: 1 }));
+        assert_eq!(super::handed_on(&failed), std::process::ExitCode::FAILURE);
+        ending(0);
+        super::read_item(Program::new(&cargo), &root, Some(&home), &item).expect("said read");
+        assert_eq!(
+            std::fs::read_to_string(root.join("asked")).expect("asked"),
+            format!(
+                "run --quiet --locked --package atomos-watch -- read-item {} Cargo.lock syn \
+                 2.0.1 in {}\n",
+                home.display(),
+                root.display()
+            )
         );
     }
 
