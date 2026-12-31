@@ -13,9 +13,10 @@ mod common;
 
 use std::path::Path;
 
+use atomos_corpora::laid::Laid;
+use atomos_corpora::store::{Error, LAY, Store};
 use atomos_pdf_lab::gate::{Reading, Sorted, Unheld, read_laid};
 use atomos_pdf_lab::manifest::{Digest, Manifest, Reach};
-use atomos_pdf_lab::store::{Error, LAY, Laid, Store};
 use atomos_testkit::network_namespace::isolated;
 use atomos_testkit::timeout::Timeout;
 
@@ -47,7 +48,7 @@ fn manifest_of(bytes: &[u8]) -> Manifest {
 /// `bytes` written in the store in `directory` where the file `of` is
 /// laid: the file itself, or another in its place.
 fn put(directory: &Path, of: &[u8], bytes: &[u8]) {
-    let place = Store::at(directory).place(&Digest::of(of));
+    let place = Store::at(directory).place(&Digest::of(of).0);
     std::fs::create_dir_all(place.parent().expect("its directory")).expect("made");
     std::fs::write(&place, bytes).expect("written in its place");
 }
@@ -88,7 +89,7 @@ fn a_file_not_laid_names_the_lay_and_one_damaged_is_refused_by_its_digest() {
     assert_eq!(empty.unlaid.len(), 1, "{:?}", empty.unlaid);
     assert!(
         empty.unlaid[0].starts_with("one/a.pdf is not laid in ")
-            && empty.unlaid[0].ends_with(&format!("`{LAY}` lays the corpus there")),
+            && empty.unlaid[0].ends_with(&format!("`{LAY}` lays the corpora there")),
         "{}",
         empty.unlaid[0]
     );
@@ -123,14 +124,16 @@ fn a_file_not_laid_names_the_lay_and_one_damaged_is_refused_by_its_digest() {
     assert_eq!(damaged.unread.len(), 2, "{:?}", damaged.unread);
     // A lay passes over a file of its size in its place: the place is
     // named, to remove before the lay lays it again.
-    let place = Store::at(directory.path()).place(&Digest::of(FILE));
+    let place = Store::at(directory.path()).place(&Digest::of(FILE).0);
     assert!(
         damaged.unread[1].starts_with(&format!(
-            "{} holds no file the manifest pins; remove it, and `{LAY}` lays it again: one/a.pdf: \
-             {} bytes of SHA-256 {}, where the manifest pins",
+            "{} holds {} bytes of SHA-256 {}, where one/a.pdf is pinned at {} bytes of {}; \
+             remove it, and `{LAY}` lays it again",
             place.display(),
             FILE.len(),
-            Digest::of(&changed)
+            Digest::of(&changed),
+            FILE.len(),
+            Digest::of(FILE)
         )),
         "{}",
         damaged.unread[1]
@@ -140,8 +143,9 @@ fn a_file_not_laid_names_the_lay_and_one_damaged_is_refused_by_its_digest() {
     assert!(
         unheld.to_string().starts_with(&format!(
             "files laid that cannot be read as the manifest pins them; remove each place named, \
-             and `{LAY} --tier release` lays them again: {} holds no file",
-            place.display()
+             and `{LAY} --tier release` lays them again: {} holds {} bytes of SHA-256 ",
+            place.display(),
+            FILE.len()
         )),
         "{}",
         atomos_error::said(&unheld)
