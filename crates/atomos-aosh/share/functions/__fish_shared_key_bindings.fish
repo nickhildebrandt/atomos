@@ -1,3 +1,6 @@
+# Modified for atomos (the atomos Shell, aosh) on 2026-12-31: no
+# bindings that read manual pages (f1, alt-h, alt-w), which no image
+# carries (D-20261227-2253-5) (GPLv2 2(a) notice).
 # localization: skip(private)
 function __fish_shared_key_bindings -d "Prints function body for bindings shared between emacs and vi mode"
     # These are some bindings that are supposed to be shared between vi mode and default mode.
@@ -65,7 +68,6 @@ bind --preset $argv alt-. history-token-search-backward
 
 bind --preset $argv alt-l __fish_list_current_token
 bind --preset $argv alt-o __fish_preview_current_file
-bind --preset $argv alt-w __fish_whatis_current_token
 bind --preset $argv ctrl-l \
     "status test-terminal-feature scroll-content-up && commandline -f scrollback-push" \
     clear-screen
@@ -80,10 +82,6 @@ bind --preset $argv alt-d \'if test "$(commandline; printf .)" = \n.; __fish_ech
 bind --preset $argv ctrl-d delete-or-exit
 
 bind --preset $argv alt-s \'for cmd in sudo doas please run0; if command -q $cmd; fish_commandline_prepend $cmd; break; end; end\'
-
- # Allow reading manpages by pressing f1 (many GUI applications) or Alt+h (like in zsh).
-bind --preset $argv f1 __fish_man_page
-bind --preset $argv alt-h __fish_man_page
 
  # This will make sure the output of the current command is paged using the default pager when
  # you press Meta-p.

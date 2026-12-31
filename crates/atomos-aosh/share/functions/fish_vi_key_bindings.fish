@@ -1,3 +1,5 @@
+# Modified for atomos (the atomos Shell, aosh) on 2026-12-31: the description
+# names the program, aosh (GPLv2 2(a) notice).
 function fish_vi_dec
     fish_vi_inc_dec dec
 end
@@ -284,7 +286,7 @@ function fish_vi_inc_dec --description 'increment or decrement the number below 
     commandline --function -- repaint
 end
 
-function fish_vi_key_bindings --description 'vi-like key bindings for fish'
+function fish_vi_key_bindings --description 'vi-like key bindings for aosh'
     if contains -- -h $argv
         or contains -- --help $argv
         echo "Sorry but this function doesn't support -h or --help" >&2

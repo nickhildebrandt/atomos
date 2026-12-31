@@ -1,3 +1,5 @@
+# Modified for atomos (the atomos Shell, aosh) on 2026-12-31: the descriptions
+# name the program, aosh (GPLv2 2(a) notice).
 #
 # Completions for the 'set' builtin
 #
@@ -64,10 +66,10 @@ function __fish_complete_special_vars
         fish_autosuggestion_enabled "set to 0 to turn autosuggestions off" \
         fish_cursor_end_mode "set to 'inclusive' to disallow moving the cursor beyond the command line end" \
         fish_cursor_selection_mode "set to 'inclusive' if selections should include the cursor" \
-        fish_emoji_width "cols wide fish assumes emoji render as" \
-        fish_escape_delay_ms "How long fish waits to distinguish escape and alt" \
+        fish_emoji_width "cols wide aosh assumes emoji render as" \
+        fish_escape_delay_ms "How long aosh waits to distinguish escape and alt" \
         fish_greeting "The message to display at start (also a function)" \
-        fish_handle_reflow "if fish should repaint prompt when the term resizes" \
+        fish_handle_reflow "if aosh should repaint prompt when the term resizes" \
         fish_history "The session id to store history under" \
         fish_key_bindings "name of function that sets binds" \
         fish_term24bit "set to 0 to use the color palette instead of true-colors" \

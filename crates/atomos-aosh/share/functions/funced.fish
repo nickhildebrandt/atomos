@@ -1,5 +1,7 @@
-# Modified for atomos (the atomos Shell, aosh) on 2026-12-29: the language's
-# own functions are edited in a copy, as upstream's embedded ones were
+# Modified for atomos (the atomos Shell, aosh) on 2026-12-29 and
+# 2026-12-31: the language's own functions are edited in a copy, as
+# upstream's embedded ones were, no function is read from the program
+# (nothing is embedded in it), and its messages name the Shell
 # (GPLv2 2(a) notice).
 # localization: tier1
 function funced --description 'Edit function definition'
@@ -81,12 +83,10 @@ function funced --description 'Edit function definition'
         # in a copy and saved to the person's functions, never to the file
         # the image ships.
         command cat "$shipped" >$tmpname
-    else if functions --details -- $funcname | string match --invert --quiet --regex '^(?:-|stdin|embedded:.*)$'
+    else if functions --details -- $funcname | string match --invert --quiet --regex '^(?:-|stdin)$'
         set writepath (functions --details -- $funcname)
         # Use cat here rather than cp to avoid copying permissions
         command cat "$writepath" >$tmpname
-    else if set -l path (functions --details -- $funcname | string match -rg '^embedded:(.*)$')
-        status get-file $path >$tmpname
     else
         functions -- $funcname >$tmpname
     end
@@ -132,7 +132,7 @@ function funced --description 'Edit function definition'
                 echo (_ "Cancelled function editing")
             else if test -n "$writepath"
                 if not set -q _flag_save
-                    echo (_ "Warning: the file containing this function has not been saved. Changes may be lost when fish is closed.")
+                    echo (_ "Warning: the file containing this function has not been saved. Changes may be lost when aosh is closed.")
                     set -l prompt (printf (_ 'Save function to %s? [Y/n]') "$writepath")
                     read --prompt-str "$prompt " response
                     if test -z "$response"
@@ -160,7 +160,7 @@ function funced --description 'Edit function definition'
                             # read it back again - this ensures that the output of `functions --details` is correct
                             source "$writepath"
                         else
-                            echo (_ "Saving to user configuration failed. Changes may be lost when fish is closed.")
+                            echo (_ "Saving to user configuration failed. Changes may be lost when aosh is closed.")
                         end
                     end
                 end

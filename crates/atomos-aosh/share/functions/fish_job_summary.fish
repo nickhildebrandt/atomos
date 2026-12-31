@@ -1,3 +1,5 @@
+# Modified for atomos (the atomos Shell, aosh) on 2026-12-31:
+# the messages name the program, aosh (GPLv2 2(a) notice).
 function fish_job_summary -a job_id is_foreground cmd_line signal_or_end_name signal_desc proc_pid proc_name
     # job_id: ID of the job that stopped/terminated/ended.
     # is_foreground: 1 if the job was running in the foreground, 0 otherwise.
@@ -30,15 +32,15 @@ function fish_job_summary -a job_id is_foreground cmd_line signal_or_end_name si
     set -l message
     switch $signal_or_end_name
         case STOPPED
-            set message (printf ( _ "fish: Job %s, '%s' has stopped\n" ) $job_id $cmd_line)
+            set message (printf ( _ "aosh: Job %s, '%s' has stopped\n" ) $job_id $cmd_line)
         case ENDED
-            set message (printf ( _ "fish: Job %s, '%s' has ended\n" ) $job_id $cmd_line)
+            set message (printf ( _ "aosh: Job %s, '%s' has ended\n" ) $job_id $cmd_line)
         case 'SIG*'
             if test -n "$proc_pid"
-                set message (printf ( _ "fish: Process %s, '%s' from job %s, '%s' terminated by signal %s (%s)\n" ) \
+                set message (printf ( _ "aosh: Process %s, '%s' from job %s, '%s' terminated by signal %s (%s)\n" ) \
                     $proc_pid $proc_name $job_id $cmd_line $signal_or_end_name $signal_desc)
             else
-                set message (printf ( _ "fish: Job %s, '%s' terminated by signal %s (%s)\n" ) \
+                set message (printf ( _ "aosh: Job %s, '%s' terminated by signal %s (%s)\n" ) \
                     $job_id $cmd_line $signal_or_end_name $signal_desc)
             end
     end

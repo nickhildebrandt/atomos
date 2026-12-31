@@ -1,3 +1,5 @@
+# Modified for atomos (the atomos Shell, aosh) on 2026-12-31: the descriptions
+# name the program, aosh (GPLv2 2(a) notice).
 function __fish_complete_signals
     __fish_make_completion_signals
     for sig in $__kill_signals
@@ -18,11 +20,11 @@ function __fish_complete_function_event_handlers
         fish_command_not_found "When command lookup fails" \
         fish_preexec "Before executing an interactive command" \
         fish_postexec "After executing an interactive command" \
-        fish_exit "Right before fish exits" \
+        fish_exit "Right before aosh exits" \
         fish_cancel "When commandline is cleared" \
         fish_posterror "After executing command with syntax errors" \
-        fish_focus_in "When fish's terminal gains focus" \
-        fish_focus_out "When fish's terminal loses focus"
+        fish_focus_in "When aosh's terminal gains focus" \
+        fish_focus_out "When aosh's terminal loses focus"
 
     printf "%s\t%s\n" $handlers
 end

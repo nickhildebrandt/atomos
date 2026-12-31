@@ -1,3 +1,5 @@
+# Modified for atomos (the atomos Shell, aosh) on 2026-12-31: the Shell, left
+# out of the title, is the program aosh (GPLv2 2(a) notice).
 function fish_title
     # If we're connected via ssh, we print the hostname.
     set -l ssh
@@ -8,9 +10,9 @@ function fish_title
     if set -q argv[1]
         echo -- $ssh (string sub -l 20 -- $argv[1]) (prompt_pwd -d 1 -D 1)
     else
-        # Don't print "fish" because it's redundant
+        # Don't print "aosh" because it's redundant
         set -l command (status current-command)
-        if test "$command" = fish
+        if test "$command" = aosh
             set command
         end
         echo -- $ssh (string sub -l 20 -- $command) (prompt_pwd -d 1 -D 1)

@@ -1,3 +1,5 @@
+# Modified for atomos (the atomos Shell, aosh) on 2026-12-31:
+# English throughout (GPLv2 2(a) notice).
 # Fish completions for the ZFS `zfs` command
 #
 # Possible enhancements:
@@ -587,7 +589,7 @@ complete -c zfs -f -n '__fish_zfs_using_command release' -s r -d 'Release hold r
 complete -c zfs -x -n '__fish_zfs_using_command release' -d 'Snapshot from which hold is to be removed' -a '(__fish_print_zfs_snapshots)'
 
 # diff completions
-complete -c zfs -f -n '__fish_zfs_using_command diff' -s F -d 'Display file type (à la ls -F)'
+complete -c zfs -f -n '__fish_zfs_using_command diff' -s F -d 'Display file type (as ls -F does)'
 complete -c zfs -f -n '__fish_zfs_using_command diff' -s H -d 'Print output in a machine-parsable format'
 complete -c zfs -f -n '__fish_zfs_using_command diff' -s t -d 'Display inode change time'
 complete -c zfs -x -n '__fish_zfs_using_command diff' -d 'Source snapshot for the diff' -a '(__fish_print_zfs_snapshots)'

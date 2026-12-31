@@ -1,3 +1,6 @@
+# Modified for atomos (the atomos Shell, aosh) on 2026-12-31: the
+# options with no short form declared by their long name alone, so that
+# no letter beyond ASCII stands in for one (GPLv2 2(a) notice).
 # Fish completions for systemd's "busctl" dbus tool
 # TODO:
 # One issue is that sometimes these will come to a dead-end e.g. when a particular interface has no properties
@@ -19,10 +22,10 @@ function __fish_busctl
 end
 
 function _fish_busctl
-    set -l args a-address= s-show-machine u-unique A-acquired ä-activatable \
-        m-match= S-size= l-list q-quiet v-verbose e-expect-reply= Ä-auto-start= \
-        1-allow-interactive-authorization= t-timeout= 2-augment-creds= U-user 3-system \
-        H/host= M/machine= n-no-pager N-no-legend h/help V-version
+    set -l args /address= /show-machine /unique /acquired /activatable \
+        /match= /size= /list /quiet /verbose /expect-reply= /auto-start= \
+        /allow-interactive-authorization= /timeout= /augment-creds= /user /system \
+        H/host= M/machine= /no-pager /no-legend h/help /version
     set -l cmdline (commandline -xpc) (commandline -ct)
     set -e cmdline[1]
     argparse $args -- $cmdline 2>/dev/null
