@@ -52,8 +52,9 @@
 //! but in a list whose row judges one thing named in its first column
 //! (`BY_FIRST`), by that column alone. A keyed column that holds a ceiling
 //! (`NARROWING`) only narrows: a name more in it widens its row. A row
-//! of a list that is never renamed (`UNRENAMED`) is a row added wherever
-//! its subject is new.
+//! of a list that is never renamed (`UNRENAMED`: the set of the doubles that
+//! stood, and the units without a profile of their own) is a row added
+//! wherever its subject is new.
 //!
 //! One list is outside these rules while the owner decides it (`OPEN`),
 //! and the lists a program writes are judged as the data it wrote
@@ -184,9 +185,20 @@ const NARROWING: &[(&str, &str)] = &[(doubles::LIST, doubles::CEILING)];
 /// before has not is a row added, though a row gone had every other column
 /// the same -- the set of the doubles that stood, which only shrinks, so
 /// that no double stands in for another under a gone one's debt (the
-/// coordinator's ruling of 2026-12-30 on doublesset's question). A true
-/// rename is a row added, the owner's to grant.
-const UNRENAMED: &[&str] = &[doubles::LIST];
+/// coordinator's ruling of 2026-12-30 on doublesset's question) -- and the
+/// units without a profile of their own ([`UNPROFILED`]), whose rows are the
+/// owner's, so that no unit stands in for another under a gone one's debt
+/// (D-20261230-0038-3; the coordinator, 2026-12-31 08:05). A true rename is
+/// a row added, the owner's to grant.
+const UNRENAMED: &[&str] = &[doubles::LIST, UNPROFILED];
+
+/// The units a server image runs whose processes no `AppArmor` profile
+/// confines yet, as atomos-config's register of them
+/// (`atomos_config::expectations::UNPROFILED`) writes them: a list that only
+/// shrinks; a new unit without a profile of its own enters it only by a
+/// settled question that cites D-20261231-1857-3, with its SELinux
+/// carrier (D-20270101-0213).
+const UNPROFILED: &str = "ci/hardening-unprofiled.tsv";
 
 /// The names the keyed column `key` of a row holds, `keyed` its keyed
 /// columns as written: comma-separated, each trimmed; none where the row
@@ -1220,7 +1232,9 @@ impl<'a> Grants<'a> {
     /// Why `row`, a breach the list before had not, stands by nothing the
     /// owner gave for it -- in the list of what is on its way out, no
     /// decision of his it names ([`Self::decided`]); in any other, no grant
-    /// ([`Self::given`]) -- or none where it stands.
+    /// ([`Self::given`]), said in the list of the units without a profile
+    /// of their own ([`UNPROFILED`]) with the way it is ended -- or none
+    /// where it stands.
     fn refused(&self, row: &Row) -> Option<String> {
         if self.name == crate::obsolete::LIST {
             (!self.decided(row)).then(|| {
@@ -1228,6 +1242,17 @@ impl<'a> Grants<'a> {
                     "{} is a breach the list before had not, under no decision of the owner's: \
                      name a question the base holds settled, or a decision registered, which \
                      stands for his grant (Q-657)",
+                    said(row)
+                )
+            })
+        } else if self.name == UNPROFILED {
+            (!self.given(row)).then(|| {
+                format!(
+                    "{} is a unit without a profile of its own the list before had not: a new \
+                     unit without one enters the list only by a settled question that cites \
+                     D-20261231-1857-3, with its SELinux carrier (D-20270101-0213); a \
+                     unit added stands only by the owner's grant, granted: Q-<n>, a settled \
+                     question that names {UNPROFILED} and that the list cites nowhere else",
                     said(row)
                 )
             })

@@ -641,6 +641,12 @@ refuses a row citing Q-715 outside the set or beyond its files, and a
 row of the set whose double's row is gone, so the set shrinks with its
 doubles. C-LISTS-2 holds the set as every list of exceptions -- a row
 added or a day moved later only by a grant that names it, which no
-standing grant is -- and for it alone its files only narrow and its rows
-are never paired as renamed, so that a key renamed is a row added and no
-double stands in for another under a gone one's debt.
+standing grant is -- and for it alone its files only narrow; its rows, as
+those of `ci/hardening-unprofiled.tsv` (D-20261230-0038-3), are never
+paired as renamed, so that a key renamed is a row added and no double
+stands in for another under a gone one's debt, nor a unit without a
+profile of its own for another. **Amended 2026-12-31** (block
+unprofiledlist; the coordinator's ruling of 2026-12-31 09:12, which laid
+`ci/hardening-unprofiled.tsv` under the same hold, and his word of 16:0x
+on this sentence): the doubles' set no longer alone is never paired as
+renamed; for it alone its files still only narrow.
