@@ -1502,10 +1502,14 @@ never leaves the app's process.)*
 - **R12.2** A `gio::spawn_blocking` result is matched three ways: the
   value, the error, and the panic, which becomes an error. It is never
   unwrapped.
-  - *For apps on the library (decision 0393):* the same three hold for
-    the value work hands back: its handler receives the value or the
-    error, and a worker's panic reaches it as an error, said to the
-    journal with its message.
+  - *For apps on the library (decision 0393):* the value and the error
+    work hands back reach its handler (`cx.compute`'s `Result`), never
+    lost. A worker's panic is never caught to be shown: a release build
+    aborts at it, the one crash path -- the crash handler's
+    `process-crashed` entry, the unit's restart, the crash-loop banner --,
+    and an app keeps what a person typed by saving as it goes (the
+    coordinator's ruling Q9 of coretech-r7, 2026-12-27; R16); a build that
+    unwinds panics the loop's thread with it (`atomos_view::time`).
 
   | Source | Status | Quality | Level | Verified by |
   | --- | --- | --- | --- | --- |
@@ -1976,6 +1980,15 @@ Every test kind that applies is written (CONTRIBUTING §7, the owner's
   adds none of its own. The window tests' bound of 100 ms waits for
   the frame-timing assert (M22.103), measured on hardware: a speed bound
   in QEMU and on the gate machines is liveness alone.
+  - *For apps on the library (decision 0393):* the watchdog is the same
+    one (`atomos-watchdog`, a crate below the library and the kit, which
+    the kit marks through GTK's hooks until its apps leave GTK, and the
+    library's `MainLoop::watch` starts); the library's loop marks each
+    step of its turn -- the input by its kind, a declared timer's handler,
+    a worker's value, a task, the flush and a frame -- (its sources'
+    callbacks inside the wait, which only queue what came, run no handler
+    and are not marked), and a wait's age is read on the window's one
+    clock, which the test world moves.
 
   | Source | Status | Quality | Level | Verified by |
   | --- | --- | --- | --- | --- |
@@ -2985,6 +2998,13 @@ test laptop, the owner's answer to DQ-8 of 2026-12-18.)*
   more than once a minute, the compositor at most six times. A timer that
   must exist is one-shot or coarse, never a sub-second poll (SP-11,
   SP-13).
+  - *For apps on the library (decision 0393):* a wait under a second --
+    a timer's or a task's -- is asked only in an input handler, or in a
+    task one spawned before its first wait; the loop refuses it anywhere
+    else (`atomos_view::time::Error::Hurried`), so that no handler re-arms
+    itself into a sub-second poll (built on the recommendation of
+    uitime's second review, finding 1, ruled by the coordinator,
+    2026-12-31, ruling 1).
 
   | Source | Status | Quality | Level | Verified by |
   | --- | --- | --- | --- | --- |
