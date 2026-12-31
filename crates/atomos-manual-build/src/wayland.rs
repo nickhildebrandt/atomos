@@ -15,10 +15,9 @@
 //! longer generated -- so a run with nothing to do touches nothing.
 //!
 //! `update` asks freedesktop.org's GitLab for each pinned project's
-//! releases -- the Wayland projects', and wlroots', which carries the input
-//! method's protocols that no Wayland release does (decision 0222), each
-//! under its own group and compressed as it publishes them ([`Publisher`]) -- takes the newest that is no pre-release, and where it is newer
-//! than the pinned one fetches its tarball and the signature beside it.
+//! releases -- the Wayland projects' alone ([`PROJECTS`]) --, takes the
+//! newest that is no pre-release, and where it is newer than the pinned
+//! one fetches its tarball and the signature beside it.
 //! The signature must hold for a key the pins name -- by the SHA-256 of its
 //! key packet, the key itself in `protocols/keys/<project>.pgp` -- whatever
 //! the key's own self-signatures say (Q-283): a signer the pins do not name,
@@ -38,7 +37,7 @@ use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 use atomos_archive_decoder::{Bounds, Decoder, PRESET_MEMORY};
-use atomos_archive_methods::{Gzip, Xz};
+use atomos_archive_methods::Xz;
 use atomos_engine::openpgp::{Keyring, verify_detached};
 use atomos_engine::upstream::Unfetched;
 use atomos_wayland_scanner::pins::{self, Difference, Pins};
@@ -48,53 +47,13 @@ use serde::Deserialize;
 /// The protocols' crate, in the workspace.
 pub(crate) const CRATE: &str = "crates/atomos-wayland-protocols";
 
-/// freedesktop.org's GitLab, where the Wayland projects and wlroots
-/// publish their releases.
+/// freedesktop.org's GitLab, where the Wayland projects publish their
+/// releases.
 const GITLAB: &str = "https://gitlab.freedesktop.org";
 
-/// Where a project publishes its releases on [`GITLAB`], and how.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct Publisher {
-    /// The group the project is in: `wayland`, `wlroots`.
-    group: &'static str,
-    /// How its tarballs are compressed.
-    compression: Compression,
-}
-
-/// A release tarball's compression.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Compression {
-    /// xz, `.tar.xz`: the Wayland projects'.
-    Xz,
-    /// gzip, `.tar.gz`: wlroots'.
-    Gzip,
-}
-
-impl Compression {
-    /// The tarball's extension.
-    const fn extension(self) -> &'static str {
-        match self {
-            Self::Xz => "tar.xz",
-            Self::Gzip => "tar.gz",
-        }
-    }
-}
-
-/// Where `project` publishes its releases: none for a project the update
-/// does not know.
-fn publisher(project: &str) -> Option<Publisher> {
-    match project {
-        "wayland" | "wayland-protocols" => Some(Publisher {
-            group: "wayland",
-            compression: Compression::Xz,
-        }),
-        "wlroots" => Some(Publisher {
-            group: "wlroots",
-            compression: Compression::Gzip,
-        }),
-        _ => None,
-    }
-}
+/// The projects whose releases the update takes: the Wayland projects',
+/// each under the `wayland` group on [`GITLAB`], as xz-compressed tarballs.
+const PROJECTS: [&str; 2] = ["wayland", "wayland-protocols"];
 
 /// The most a project's list of releases may be: GitLab's twenty newest
 /// are a few dozen kilobytes.
@@ -105,8 +64,8 @@ const MOST_LISTING: u64 = 4 << 20;
 const MOST_ARCHIVE: u64 = 64 << 20;
 
 /// The most a release's tarball may decode to, by the one bounded decoder:
-/// sixteen times what it may be, past xz's and gzip's ratio on source
-/// text, refused at the byte past it.
+/// sixteen times what it may be, past xz's ratio on source text, refused
+/// at the byte past it.
 const MOST_UNPACKED: u64 = 16 * MOST_ARCHIVE;
 
 /// The most a tarball's detached signature may be.
@@ -180,7 +139,7 @@ pub(crate) enum Error {
         #[source]
         source: atomos_engine::openpgp::Error,
     },
-    /// A tarball is not a tar compressed as its project's are.
+    /// A tarball is not an xz-compressed tar.
     #[error("{archive} does not unpack")]
     Unpacked {
         /// The tarball.
@@ -448,21 +407,20 @@ pub(crate) fn update(
     for at in 0..pins.releases.len() {
         let release = &pins.releases[at];
         let project = release.project.clone();
-        let Publisher { group, compression } =
-            publisher(&project).ok_or_else(|| Error::Unpublished {
-                project: project.clone(),
-            })?;
+        if !PROJECTS.contains(&project.as_str()) {
+            return Err(Error::Unpublished { project });
+        }
         let listing = fetched(
             download,
-            &format!("{GITLAB}/api/v4/projects/{group}%2F{project}/releases"),
+            &format!("{GITLAB}/api/v4/projects/wayland%2F{project}/releases"),
             MOST_LISTING,
         )?;
         let version = newest(&project, &listing)?;
         if numbers(&version) <= numbers(&release.version) {
             continue;
         }
-        let archive = format!("{project}-{version}.{}", compression.extension());
-        let url = format!("{GITLAB}/{group}/{project}/-/releases/{version}/downloads/{archive}");
+        let archive = format!("{project}-{version}.tar.xz");
+        let url = format!("{GITLAB}/wayland/{project}/-/releases/{version}/downloads/{archive}");
         let tarball = fetched(download, &url, MOST_ARCHIVE)?;
         let signature = fetched(download, &format!("{url}.sig"), MOST_SIGNATURE)?;
         verified(root, release, (&archive, &tarball), &signature, now)?;
@@ -472,7 +430,7 @@ pub(crate) fn update(
                 continue;
             }
             let name = format!("{prefix}{}", pinned.path);
-            let xml = member(&archive, compression, &tarball, &name).and_then(|found| {
+            let xml = member(&archive, &tarball, &name).and_then(|found| {
                 found.ok_or_else(|| Error::Absent {
                     archive: archive.clone(),
                     path: pinned.path.clone(),
@@ -551,14 +509,9 @@ fn verified(
     Ok(())
 }
 
-/// The data of the member named `name` in `tarball`, a tar compressed by
-/// `compression`: none where it holds no such file.
-fn member(
-    archive: &str,
-    compression: Compression,
-    tarball: &[u8],
-    name: &str,
-) -> Result<Option<Vec<u8>>, Error> {
+/// The data of the member named `name` in `tarball`, an xz-compressed tar:
+/// none where it holds no such file.
+fn member(archive: &str, tarball: &[u8], name: &str) -> Result<Option<Vec<u8>>, Error> {
     let unpacked = |source| Error::Unpacked {
         archive: archive.to_owned(),
         source,
@@ -567,11 +520,8 @@ fn member(
         expanded_bytes: MOST_UNPACKED,
         memory_bytes: PRESET_MEMORY,
     };
-    let decoded = match compression {
-        Compression::Xz => Decoder::new(Xz::default(), tarball, bounds),
-        Compression::Gzip => Decoder::new(Gzip::default(), tarball, bounds),
-    };
-    let mut reader = atomos_archive_read::tar::Reader::new(decoded);
+    let mut reader =
+        atomos_archive_read::tar::Reader::new(Decoder::new(Xz::default(), tarball, bounds));
     while let Some(found) = reader.next_member().map_err(unpacked)? {
         if found.name == name.as_bytes() && found.kind == atomos_archive::tar::Kind::Regular {
             let most = u64::try_from(atomos_wayland_scanner::MOST_BYTES).unwrap_or(u64::MAX);
@@ -646,19 +596,15 @@ pub(crate) mod tests {
     }
 
     /// The tests' releases as freedesktop.org's GitLab serves them, its
-    /// list of releases `listing` for wayland and for wlroots alike;
-    /// nothing else is there.
+    /// list of releases `listing`; nothing else is there.
     pub(crate) fn serving(
         listing: &'static str,
     ) -> impl Fn(&str, u64) -> Result<Vec<u8>, Unfetched> {
         move |url: &str, _: u64| {
             let name = url.rsplit('/').next().unwrap_or_default();
-            if url.ends_with("/api/v4/projects/wayland%2Fwayland/releases")
-                || url.ends_with("/api/v4/projects/wlroots%2Fwlroots/releases")
-            {
+            if url.ends_with("/api/v4/projects/wayland%2Fwayland/releases") {
                 Ok(listing.as_bytes().to_vec())
-            } else if (url.contains("/wayland/wayland/-/releases/")
-                || url.contains("/wlroots/wlroots/-/releases/"))
+            } else if url.contains("/wayland/wayland/-/releases/")
                 && Path::new(env!("CARGO_MANIFEST_DIR"))
                     .join("tests/fixtures/wayland")
                     .join(name)
@@ -1110,55 +1056,6 @@ pub(crate) mod tests {
             refused(gone, &release(LISTING)),
             Error::Pins(refusal) if matches!(*refusal, pins::Error::Unread { .. })
         ));
-    }
-
-    /// A protocol of wlroots', as its release brings it.
-    const WLR_TINY: &str = "<protocol name=\"wlr_tiny\">\
-        <interface name=\"wlr_tiny\" version=\"1\"><request name=\"ping\"/></interface>\
-        </protocol>";
-
-    #[test]
-    fn an_update_takes_wlroots_gzip_releases_from_its_own_group() {
-        let root = directory();
-        let root = root.path();
-        let text = format!(
-            "releases:\n  - project: wlroots\n    version: 9.0.0\n    sha256: {}\n    \
-             signers:\n      - {}\nprotocols:\n  - module: wlr_tiny\n    sides: [server]\n    \
-             upstream: wlroots\n    path: protocol/wlr-tiny.xml\n    sha256: {}\n",
-            "0".repeat(64),
-            signer(),
-            pins::sha256(WLR_TINY.as_bytes()),
-        );
-        let protocols = root.join(pins::PROTOCOLS);
-        std::fs::create_dir_all(protocols.join("keys")).expect("made");
-        std::fs::write(root.join(pins::PINS), text).expect("written");
-        std::fs::write(protocols.join("wlr-tiny.xml"), WLR_TINY).expect("written");
-        std::fs::write(protocols.join("keys/wlroots.pgp"), fixture("signer.pgp")).expect("written");
-        assert_eq!(
-            update(root, &serving(LISTING), SystemTime::now()).expect("updated"),
-            [Updated {
-                project: "wlroots".to_owned(),
-                from: "9.0.0".to_owned(),
-                to: "9.1.0".to_owned(),
-            }]
-        );
-        let xml = std::fs::read(protocols.join("wlr-tiny.xml")).expect("written");
-        assert!(String::from_utf8_lossy(&xml).contains(r#"version="2""#));
-        let read = pins::read(
-            &std::fs::read_to_string(root.join(pins::PINS)).expect("written"),
-            pins::PINS,
-        )
-        .expect("the pins read");
-        assert_eq!(
-            read.releases[0].sha256,
-            pins::sha256(&fixture("wlroots-9.1.0.tar.gz"))
-        );
-        assert_eq!(read.protocols[0].sha256, pins::sha256(&xml));
-        assert!(
-            generated(root)
-                .join("wlr_tiny/server/wlr_tiny.rs")
-                .is_file()
-        );
     }
 
     #[test]

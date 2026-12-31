@@ -11,9 +11,7 @@
 //! binding of the compositor's may take it ([`bindings`]); and what none
 //! of them took goes to the client with the keyboard's focus, resolved
 //! from the keyboard's state before the key and composed by the seat's one
-//! composer ([`composition`]), or to the input method that holds the
-//! keyboard, uncomposed. A key whose
-//! press the compositor took never reaches a client, nor does its release:
+//! composer ([`composition`]). A key whose press the compositor took never reaches a client, nor does its release:
 //! the client never saw it go down. The Super key pressed and let go with
 //! no other key or button between opens or leaves the activities overview,
 //! as Mutter's `overlay-key` does; it reaches the client too, as a
@@ -388,8 +386,8 @@ impl Input {
     /// session is asked to do, where a key asks it.
     pub fn handle(&mut self, event: Event, desktop: &mut Desktop) -> Option<Request> {
         // Every press of the person's, and a gesture's begin, is the person
-        // acting, whoever it reached -- the compositor's own keys, the
-        // overview and an input method too: the activation tokens made
+        // acting, whoever it reached -- the compositor's own keys and the
+        // overview too: the activation tokens made
         // before are void, and the windows of the last start are awaited no
         // longer.
         if let Event::Key { pressed: true, .. }

@@ -691,66 +691,6 @@ messages! {
         finding: None,
     };
 
-    /// The input method in its role did not answer a key within its
-    /// bound, and the keys it was handed went to the field without it.
-    COMPOSITOR_INPUT_METHOD_LATE = Message {
-        id: 0xd1ee_68df_50e1_07b8_ba9c_2629_9dc6_b815,
-        name: "compositor-input-method-late",
-        subject: "The input method answered a key late, and the keys went to the field without it",
-        explanation: "The input method -- the program that turns keys into the text of a \
-                      language typed by composition -- did not answer a key \
-                      it was handed within its bound. Rather than hold the \
-                      person's typing, the keys it was handed since its last \
-                      answer went to the field as typed, uncomposed. Said \
-                      once at the first late key of a run.",
-        remedy: "Where it happens now and then, nothing: the next keys go to the \
-                 input method again. Where it happens on every key, read the \
-                 input method's own entries of the same time.",
-        finding: None,
-    };
-
-    /// The input method missed keys in a row and is passed over: keys go
-    /// to the field without it.
-    COMPOSITOR_INPUT_METHOD_PASSED_OVER = Message {
-        id: 0xaa53_3d5c_bc5b_9af2_b3d8_1f77_872d_84d6,
-        name: "compositor-input-method-passed-over",
-        subject: "The input method missed keys in a row and is passed over",
-        explanation: "The input method missed its bound on so many keys in a row \
-                      that the compositor passes it over: keys go to the field \
-                      as typed, uncomposed, until it answers again or a field \
-                      is activated anew. The person's typing is never held by \
-                      an input method that does not answer.",
-        remedy: "Read the input method's own entries of the same time: it hangs or \
-                 is overloaded. Activating a text field again gives it its \
-                 keys back.",
-        finding: None,
-    };
-
-    /// The input method passed over answered again, and takes keys again.
-    COMPOSITOR_INPUT_METHOD_BACK = Message {
-        id: 0xc860_554e_d529_6653_76aa_f5c0_7a1a_293b,
-        name: "compositor-input-method-back",
-        subject: "The input method answers again and takes keys again",
-        explanation: "The input method the compositor had passed over answered \
-                      again, and the keys go to it again: typing is composed \
-                      as before.",
-        remedy: "Nothing: the input method is back.",
-        finding: None,
-    };
-
-    /// A virtual keyboard named a keymap that is not the seat's.
-    COMPOSITOR_VIRTUAL_KEYMAP_REFUSED = Message {
-        id: 0x92f1_ddf1_4bb7_4ff0_ad39_9a0e_1ed8_46cb,
-        name: "compositor-virtual-keymap-refused",
-        subject: "A virtual keyboard's keymap was refused",
-        explanation: "A client typing through a virtual keyboard -- an input \
-                      method, an on-screen keyboard -- named a keymap that is \
-                      not the seat's, which the compositor does not take: \
-                      that keyboard types nothing.",
-        remedy: "Report the entry against the program that types.",
-        finding: None,
-    };
-
     /// The session starts unlocked.
     COMPOSITOR_STARTS_UNLOCKED = Message {
         id: 0x7ba3_c08f_aaf3_4988_8b24_2f13_bed4_6518,
@@ -1444,9 +1384,8 @@ messages! {
                       overview's search, dock and workspaces, the keys typed \
                       and the buttons pressed are held for it in their \
                       order, and handed on to it once that frame shows it: \
-                      a key to its search, or to the input method that takes \
-                      keys for it, a press to what is under the pointer \
-                      there. Said at debug priority, while the compositor's \
+                      a key to its search, a press to what is under the \
+                      pointer there. Said at debug priority, while the compositor's \
                       debug detail is on, as they are handed on: where they \
                       went, and whether presses were made where the part has \
                       no surface, which reach no one. Said as a notice or a \

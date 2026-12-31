@@ -11,38 +11,37 @@
 //! R22.34, desktop-quality SE-16), and each privileged global is seen only
 //! by the roles this module's one table, [`ROLES`], gives it to (SE-17):
 //! the lock client gets the session lock and nothing else, the launcher
-//! the security contexts, the input method its own global and the virtual
-//! keyboard, and so on. There is no single "privileged" bit.
+//! the security contexts, the clipboard history data-control and its own
+//! global, and so on. There is no single "privileged" bit.
 //!
 //! A client's [`Access`] is fixed when the compositor inserts it, by the
 //! [`ClientAccess`] it is inserted with, and never changes:
 //!
 //! - **[`Access::Public`]**: a client of the public socket.
 //! - **[`Access::Shell`]**: a program in a role -- a component of the
-//!   shell, or the input method -- as the compositor judged it when it
-//!   accepted the connection: a component by the system unit its process
-//!   runs in, the component's own in the person's session slice, whose
-//!   group no process of the person's can join (the compositor's
-//!   `shell::grant`, decisions D-20261222-2030 and 0216). Nothing here
-//!   goes by a program's path, its application id, its environment or a
-//!   group its user could write (desktop-quality ST-3, as the owner's
-//!   decision of 2026-12-23 07:20, D-20261223-0720-3, placed the session
-//!   in the person's slice). Or the protected dialog
-//!   ([`ShellRole::Prompt`]), on one end of a socket pair the login daemon
-//!   made for one live question and handed the compositor with the
-//!   question's cookie (roadmap M22.227): no unit is granted its role.
+//!   shell, or another program of the desktop's -- as the compositor judged
+//!   it when it accepted the connection: a component by the system unit its
+//!   process runs in, the component's own in the person's session slice,
+//!   whose group no process of the person's can join (the compositor's
+//!   `shell::grant`, decisions D-20261222-2030 and 0216). Nothing here goes
+//!   by a program's path, its application id, its environment or a group
+//!   its user could write (desktop-quality ST-3, as the owner's decision of
+//!   2026-12-23 07:20, D-20261223-0720-3, placed the session in the
+//!   person's slice). Or the protected dialog ([`ShellRole::Prompt`]), on
+//!   one end of a socket pair the login daemon made for one live question
+//!   and handed the compositor with the question's cookie (roadmap
+//!   M22.227): no unit is granted its role.
 //! - **[`Access::Sandboxed`]**: a client of a socket made through
 //!   `wp_security_context_v1` (the [`crate::security_context`] module), the
 //!   sandbox's metadata attached. It sees the public globals only, and may
 //!   not make a security context of its own (no nesting).
 //!
 //! A global is hidden by `GlobalDispatch::can_view`, which every privileged
-//! global answers by [`permits`]: this crate's own, and the input method's
-//! and the virtual keyboard's through the filter the compositor hands them. The backend refuses a bind
-//! of a global its client may not view as a bind of a global that does not
-//! exist -- `wl_display.invalid_object`, ending the client -- so a client
-//! that guesses a global's name gains nothing (the protocol tests bind
-//! every privileged global from every access by name).
+//! global answers by [`permits`]. The backend refuses a bind of a global
+//! its client may not view as a bind of a global that does not exist --
+//! `wl_display.invalid_object`, ending the client -- so a client that
+//! guesses a global's name gains nothing (the protocol tests bind every
+//! privileged global from every access by name).
 //!
 //! A client inserted with a [`atomos_wayland_server::ClientData`] of
 //! another type is public: the least privilege is the default.
@@ -67,12 +66,6 @@ pub enum Privilege {
     /// `wp_security_context_manager_v1`: making sockets whose clients are
     /// sandboxed.
     SecurityContext,
-    /// `zwp_input_method_manager_v2`: being told the focused field's text
-    /// and writing into it.
-    InputMethod,
-    /// `zwp_virtual_keyboard_manager_v1`: typing keys as the seat's
-    /// keyboard.
-    VirtualKeyboard,
     /// `atomos_desktop_shell_v1`: being told every window's application, title and
     /// workspace, the focus, the overview and the switcher, and asking for
     /// windows to be raised, closed and moved (`crate::shell`).
@@ -102,10 +95,6 @@ pub const ROLES: &[(ShellRole, &[Privilege])] = &[
     (ShellRole::Lock, &[Privilege::SessionLock]),
     (ShellRole::Greeter, &[]),
     (ShellRole::Launcher, &[Privilege::SecurityContext]),
-    (
-        ShellRole::InputMethod,
-        &[Privilege::InputMethod, Privilege::VirtualKeyboard],
-    ),
     // The protected dialog draws two windows and reads its own keys: it
     // needs no privileged global, and holds none (roadmap M22.227).
     (ShellRole::Prompt, &[]),
@@ -140,7 +129,7 @@ pub enum Access {
     /// A client of a socket a sandbox made for one app.
     Sandboxed(SandboxIdentity),
     /// A program in a role of the shell's: a component, by the unit its
-    /// process runs in, or the input method.
+    /// process runs in, or another program of the desktop's.
     Shell(ShellRole),
 }
 
@@ -485,21 +474,5 @@ mod tests {
     #[test]
     fn the_prompt_holds_no_privileged_global() {
         assert_eq!(privileges(ShellRole::Prompt), []);
-    }
-
-    #[test]
-    fn the_input_method_alone_speaks_for_the_keyboard() {
-        // SE-17: what a field holds, and keys typed for it, are the input
-        // method's alone.
-        assert_eq!(
-            privileges(ShellRole::InputMethod),
-            [Privilege::InputMethod, Privilege::VirtualKeyboard]
-        );
-        for (role, held) in ROLES {
-            if *role != ShellRole::InputMethod {
-                assert!(!held.contains(&Privilege::InputMethod), "{role:?}");
-                assert!(!held.contains(&Privilege::VirtualKeyboard), "{role:?}");
-            }
-        }
     }
 }

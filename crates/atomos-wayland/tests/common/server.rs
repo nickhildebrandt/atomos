@@ -8,7 +8,6 @@ use std::cell::RefCell;
 use std::sync::{Arc, Mutex};
 
 use atomos_display_scale::Scale;
-use atomos_wayland::access::{self, Privilege};
 use atomos_wayland::activation::{ActivationHandler, ActivationState, TokenData};
 use atomos_wayland::clipboard_history::ClipboardHistoryState;
 use atomos_wayland::commit_timing::CommitTimingState;
@@ -18,14 +17,13 @@ use atomos_wayland::data_device::{DataDeviceHandler, DataDeviceState};
 use atomos_wayland::fifo::FifoState;
 use atomos_wayland::fractional_scale::FractionalScaleState;
 use atomos_wayland::geometry::{Buffer, Point, Size, Transform};
-use atomos_wayland::input_method::{InputMethodHandler, InputMethodState};
 use atomos_wayland::linux_dmabuf::{Dmabuf, DmabufHandler, DmabufState, Format, FormatTable};
 use atomos_wayland::output::{Identity, Mode, Output, State};
 use atomos_wayland::presentation::PresentationState;
 use atomos_wayland::primary_selection::PrimarySelectionState;
 use atomos_wayland::retained::{Retained, RetainedHandler};
 use atomos_wayland::seat::{
-    CursorImage, KeymapFile, KeysData, Modifiers, PointerConstraintsState, PointerGesturesState,
+    CursorImage, KeymapFile, KeysData, PointerConstraintsState, PointerGesturesState,
     RelativePointerState, Repeat, ResolvedKey, SeatData, SeatHandler, SeatState,
 };
 use atomos_wayland::security_context::{SecurityContext, SecurityContextState};
@@ -36,10 +34,8 @@ use atomos_wayland::session_management::{SessionManagementHandler, SessionManage
 use atomos_wayland::shell::{Area, ShellHandler, ShellState};
 use atomos_wayland::shm::ShmState;
 use atomos_wayland::tearing_control::TearingControlState;
-use atomos_wayland::text_input::Sent;
 use atomos_wayland::toplevel_tag::ToplevelTagState;
 use atomos_wayland::viewporter::ViewporterState;
-use atomos_wayland::virtual_keyboard::{VirtualKeyboardHandler, VirtualKeyboardManagerState};
 use atomos_wayland::xdg::{
     PopupSurface, ToplevelSurface, WindowRequest, XdgShellHandler, XdgShellState,
 };
@@ -349,21 +345,6 @@ impl Served for Server {
         let _ = CommitTimingState::new::<Self>(handle);
         let _ = TearingControlState::new::<Self>(handle);
         let seat = seat::<Self>(handle, serials.clone());
-        // The input method's globals, shown by the access table as the
-        // compositor shows them: their protocol is tested with its own
-        // compositor (`typist`).
-        let _ = InputMethodState::new::<Self>(
-            handle,
-            seat.keymap(),
-            seat.repeat(),
-            serials.clone(),
-            Box::new(|client| access::permits(client, Privilege::InputMethod)),
-        );
-        let _ = VirtualKeyboardManagerState::new::<Self>(
-            handle,
-            seat.keymap(),
-            Box::new(|client| access::permits(client, Privilege::VirtualKeyboard)),
-        );
         let _ = PointerGesturesState::new::<Self>(handle, &seat);
         let _ = PointerConstraintsState::new::<Self>(handle, &seat);
         let _ = RelativePointerState::new::<Self>(handle, &seat);
@@ -742,10 +723,8 @@ atomos_wayland::delegate_fifo!(Server);
 atomos_wayland::delegate_fifo!(Quiet);
 atomos_wayland::delegate_commit_timing!(Server);
 atomos_wayland::delegate_tearing_control!(Server);
-atomos_wayland::delegate_input_method!(Server);
 atomos_wayland::delegate_data_control!(Server);
 atomos_wayland::delegate_clipboard_history!(Server);
-atomos_wayland::delegate_virtual_keyboard!(Server);
 atomos_wayland::delegate_toplevel_tag!(Server);
 atomos_wayland::delegate_session_management!(Server);
 
@@ -777,29 +756,6 @@ impl SessionManagementHandler for Server {
     }
 }
 
-// The input method's globals are only shown and bound here: nothing is
-// told of them.
-impl InputMethodHandler for Server {
-    fn input_method_committed(&mut self, _sent: Sent) {}
-
-    fn input_method_answered_late(&mut self) {}
-
-    fn input_method_arrived(&mut self) {}
-
-    fn keyboard_grabbed(&mut self) {}
-
-    fn input_method_left(&mut self) {}
-}
-
-impl VirtualKeyboardHandler for Server {
-    fn virtual_key(&mut self, _time: u32, _key: u32, _pressed: bool) {}
-
-    fn virtual_modifiers(&mut self, _modifiers: Modifiers) {}
-
-    fn keymap_refused(&mut self) {}
-
-    fn virtual_keys_let_go(&mut self, _held: Vec<u32>) {}
-}
 atomos_wayland::delegate_shell!(Server);
 
 // The shell's global is shown and bound here, and a caption set kept;
@@ -873,12 +829,10 @@ impl ActivationHandler for Server {
 atomos_wayland::delegate_linux_dmabuf!(Server);
 
 /// What the display knows of the test's client: why it was disconnected,
-/// once it was, and whether it is served as the input method -- what a
-/// compositor decides by how it connected the client.
+/// once it was.
 #[derive(Debug, Default)]
 pub(crate) struct Kept {
     pub(crate) reason: Mutex<Option<DisconnectReason>>,
-    pub(crate) input_method: std::sync::atomic::AtomicBool,
 }
 
 impl ClientData for Kept {

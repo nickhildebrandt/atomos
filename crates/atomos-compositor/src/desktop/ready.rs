@@ -404,15 +404,9 @@ impl Dropped {
 /// on: whether anything went each way, never how much, which could tell a
 /// password's length.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-#[expect(
-    clippy::struct_excessive_bools,
-    reason = "four answers of yes or no, said together; no state machine hides in them"
-)]
 struct Handed {
     /// Keys or modifiers went to the component.
     to_component: bool,
-    /// Keys went to the input method's grab, for the component's text.
-    to_input_method: bool,
     /// Presses went to the component's surface at their points.
     presses: bool,
     /// Presses were made where none of its surfaces was: they reached no
@@ -425,7 +419,6 @@ impl Handed {
     fn said(self) -> String {
         let parts: Vec<&str> = [
             (self.to_component, "keys to it"),
-            (self.to_input_method, "keys to the input method's grab"),
             (self.presses, "presses to its surface under them"),
             (
                 self.unreached,
@@ -664,9 +657,8 @@ impl Desktop {
     /// Hands `held`, what was given for the component until a frame read
     /// its picture, on to it in the order it was given, as the one rule
     /// decided once the component has the keyboard and a frame read its
-    /// picture ([`Desktop::typed_follows_the_keyboard`]): each key to the
-    /// input method where its grab takes keys, else composed to the
-    /// component; each press to the component's surface under its point,
+    /// picture ([`Desktop::typed_follows_the_keyboard`]): each key composed
+    /// to the component; each press to the component's surface under its point,
     /// with its release, or to none (the module's "Held until it is
     /// read"); and says where they went, never how many.
     pub(super) fn hand_on_typed(&mut self, held: &Held) {
@@ -676,13 +668,6 @@ impl Desktop {
                 && self.seat.keyboard_focus() == self.overview_surface(),
             "what was held for the overview's component handed on where it has no keyboard"
         );
-        // Handed on now: a key the input method takes waits for its answer
-        // from the hand-on -- the later of the last input and the clients'
-        // requests read now --, never from when it was typed, which a hold
-        // of up to `OVERVIEW_AWAITED_US` lies before; the time the client
-        // is told stays the key's own.
-        let typed_us = self.input_us;
-        self.input_us = self.dispatched_us.max(typed_us);
         let mut handed = Handed::default();
         // The buttons whose presses were handed on, while they are held;
         // and those whose last press reached no one, while it is held.
@@ -696,12 +681,8 @@ impl Desktop {
                     pressed,
                     resolution,
                 } => {
-                    if self.key_to_input_method(*time_us, *code, *pressed, resolution) {
-                        handed.to_input_method = true;
-                    } else {
-                        self.type_to_client(milliseconds(*time_us), *code, *pressed, resolution);
-                        handed.to_component = true;
-                    }
+                    self.type_to_client(milliseconds(*time_us), *code, *pressed, resolution);
+                    handed.to_component = true;
                 }
                 Typed::Modifiers(modifiers) => {
                     self.modifiers_changed(*modifiers);
@@ -736,7 +717,6 @@ impl Desktop {
                 }
             }
         }
-        self.input_us = typed_us;
         // A press that reached no one and is still held keeps its release
         // from everyone, though a press of the same button handed on
         // before it let it go of being swallowed.
@@ -833,7 +813,7 @@ impl Desktop {
     /// told to nobody, is withheld -- its release told to nobody either
     /// --; a key let go while held goes up for nobody where it was held
     /// back, and where a client was told it went down -- before the wait
-    /// -- for that client, the input method included, so that it is left
+    /// -- for that client, so that it is left
     /// held nowhere; keys told to a client and not let go are left as they
     /// are, theirs to release. The modifiers it ended at are the
     /// keyboard's, told anew to whoever takes the keyboard next.
@@ -851,12 +831,10 @@ impl Desktop {
                     pressed: false,
                     resolution,
                 } => {
-                    if !self.key_to_input_method(*time_us, *code, false, resolution) {
-                        if self.seat.is_held(*code) {
-                            self.type_to_client(milliseconds(*time_us), *code, false, resolution);
-                        } else {
-                            self.seat.withhold_key(*code, false);
-                        }
+                    if self.seat.is_held(*code) {
+                        self.type_to_client(milliseconds(*time_us), *code, false, resolution);
+                    } else {
+                        self.seat.withhold_key(*code, false);
                     }
                 }
                 Typed::Modifiers(_) | Typed::Button { .. } => {}

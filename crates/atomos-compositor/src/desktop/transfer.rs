@@ -27,14 +27,13 @@
 //! its source told `cancelled` (a `wl_data_source` from version 3). A drag is granted for nothing while locked,
 //! the lock screen's own press on its own surface included.
 //!
-//! **The clipboard history is never told a sensitive copy** (decision
-//! 0303, item 7): a copy made while the field that takes text is
-//! sensitive -- the same `TextState::is_sensitive` the input method is
-//! withheld by -- is told to it as none, and so is one whose source offers
-//! `x-kde-passwordManagerHint`; the app with the keyboard is offered both.
-//! Nothing the history asks for is set while the session is locked
-//! (decision 0303, item 3; data-control names no serial, so the lock alone
-//! decides).
+//! **The clipboard history is never told a sensitive copy** (decision 0303,
+//! item 7): a copy made while the field that takes text is sensitive -- as
+//! its text input says (`TextState::is_sensitive`) -- is told to it as
+//! none, and so is one whose source offers `x-kde-passwordManagerHint`; the
+//! app with the keyboard is offered both. Nothing the history asks for is
+//! set while the session is locked (decision 0303, item 3; data-control
+//! names no serial, so the lock alone decides).
 //!
 //! **A drag is granted for the press of a button still held** that began
 //! the pointer's implicit grab on the origin's window, as a window's move
@@ -75,8 +74,8 @@ impl SelectionHandler for Desktop {
 
     /// The field that takes text -- the enabled text input of the surface
     /// with the keyboard's focus -- is `client`'s, and sensitive in the one
-    /// sense atomos has (`TextState::is_sensitive`, decision 0222), the
-    /// same the input method is withheld by.
+    /// sense atomos has (`TextState::is_sensitive`, decisions 0222 and
+    /// 0303).
     fn copies_from_sensitive_field(&self, client: &ClientId) -> bool {
         self.text_input.active().is_some_and(|input| {
             input.client().is_some_and(|its| its.id() == *client)
