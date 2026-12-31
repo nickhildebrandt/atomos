@@ -76,6 +76,8 @@ atomos-clipboard-history.service 0.8
     RestrictAddressFamilies_AF_UNIX
 atomos-connection-table.service 1.1
     UserOrDynamicUser
+atomos-consoles-halted.service 1.1
+    UserOrDynamicUser
 atomos-consoles.service 1.1
     UserOrDynamicUser
 atomos-desktop-console.service 0.9
