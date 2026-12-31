@@ -272,7 +272,7 @@ act through a service of root's that grants each act by a declared right
 
 | Unit | Account | What it does | Its powers (`zfs allow`) |
 | --- | --- | --- | --- |
-| `atomos-backup-delegation.service`, as the machine starts | root, `Root::Storage`, no network | `delegate-the-backup`: every power the accounts held taken back (`zfs unallow -r`), a hold a send cut short left let go (`atomos-send-*`), on a machine its staging dataset made where it is not, never mounted, on a hub each part of its tree not there said as an error and its machine given no power, the tree's properties read and a departure said, `volmode=none` set on what a stream is received below, each account's powers granted where it needs them, on a machine each dataset backed up bounded by a quota that leaves the pool `HEADROOM` free, and on a hub each machine's quota | -- |
+| `atomos-backup-delegation.service`, as the machine starts, once each pool is imported and the key of each that has a unit to load one (`Config::pool_key_unit`, REQ-BACKUP-214) is loaded | root, `Root::Storage`, no network | `delegate-the-backup`: every power the accounts held taken back (`zfs unallow -r`), a hold a send cut short left let go (`atomos-send-*`), on a machine its staging dataset made where it is not, never mounted, on a hub each part of its tree not there said as an error and its machine given no power, the tree's properties read and a departure said, `volmode=none` set on what a stream is received below, each account's powers granted where it needs them, on a machine each dataset backed up bounded by a quota that leaves the pool `HEADROOM` free, and on a hub each machine's quota | -- |
 | `atomos-backup-endpoint.service` | `atomos-backup`, its shell `send-a-backup` | `sshd` with `/etc/atomos/backup/sshd_config`: keys alone, `authorized_keys` its own, every key forced to one scope | `hold,release,send:encrypted` on each of the machine's datasets; on a hub, on what it received |
 | `atomos-backup-mark-<pool>.service`, right before the snapshot | `atomos-snapshot`, no network, no device, nothing of ZFS; `CAP_DAC_OVERRIDE` and `CAP_LINUX_IMMUTABLE` ambient -- the latter for one purpose, `FS_IMMUTABLE_FL` on each marker directory, effective only around that ioctl | `atomos-backup mark <pool>`: each dataset's marker directory made once and immutable, what stood in its place moved aside, a directory another account put in its place as it was made refused (its owner looked at through the open descriptor) | -- |
 | `atomos-backup-snapshot-<pool>.service`, by its timer | `atomos-snapshot`, no network | `snapshot-a-pool <pool>`: the snapshots, their bookmarks and signatures, and what is past keeping | `bookmark,destroy,mount,snapshot,userprop` on each dataset |
@@ -283,7 +283,15 @@ act through a service of root's that grants each act by a declared right
 | `atomos-restore-check-<pool>.service` | root, `Root::Storage`, no network, a mount namespace of its own | `atomos-backup check <pool> asked`: each dataset fetched judged alone -- sealed, a filesystem, a snapshot this machine took, of the moment its marker names, and every block that holds data read with the pool's key | -- |
 | `atomos-restore-release-<pool>.service`, as the machine starts | `atomos-restore`, no network | `release-a-restore <pool>`: what a fetch left taken away, but what is kept for a restore order not carried out | as the fetch |
 | `atomos-restore-order-fetch-<pool>.service`, `-order-check-`, `-order-restart-`, as the machine starts, where its image carries a restore order -- waited for by no target, as the fetch waits for the network and a hub out of reach would hold the boot | as the fetch and the check; the restart no command at all, started by `atomos-restore-order-checked-<pool>.target`, which a path unit reaches as the check's word is there (`/run/atomos-restore/<pool>`, the file it writes last), and run on that word alone (`ConditionPathExists=`) | the order's fetch and check, the check's mark, and a restart (`SuccessAction=reboot`) once both are done | -- |
-| `atomos-restore-<pool>.service`, early, after the pool is imported and before its key is loaded | root, `Root::Storage`, no network | `restore-a-pool <pool>`: the order carried out, below | -- |
+| `atomos-restore-<pool>.service`, early, after the pool is imported and before its own key is loaded | root, `Root::Storage`, no network | `restore-a-pool <pool>`: the order carried out, below | -- |
+
+The units of a restore -- `atomos-restore-fetch-`, `-check-`, `-release-`,
+the order's and `atomos-restore-<pool>.service` -- are laid only for a pool
+a restore puts something back of: one that holds a dataset of its own key
+(`Config::restored`). A pool of the early key's datasets alone, a router's
+`state`, has nothing a restore puts back (REQ-BACKUP-162): it has none of
+them, and a restore order of it is refused by `atomos restore`, by the build
+that reads the order and by the backup's step (REQ-BACKUP-215).
 
 `userprop` lets the thinning set any property of a user's, the signature a
 received snapshot carries (`atomos:backup-signed`) among them: a thinning
@@ -845,7 +853,8 @@ program, the other accounts without one; the snapshot unit as its account
 with no network and no capability, its timer every three days; the
 delegation; the check as root, mounting in a namespace of its own, with no
 network; a restore order carried as its file and its units, the restore
-early, before the pool's key; on a hub, the sources, each pull as its
+early, before the pool's key where the pool has a unit of its own key and
+with no such order where it has none; on a hub, the sources, each pull as its
 machine's own account with `@mount` refused, the timer weekly, the thinning,
 the delegation and no key of the data it keeps, and nothing of its own pool
 sent to itself; the programs whole.
@@ -945,8 +954,11 @@ written; `backup:snapshotted/<pool>`, a run that snapshots, bookmarks and
 signs every dataset, the signature verified with `allowed_signers`;
 `backup:raw_only/<pool>`, a raw send as the endpoint's account that the
 kernel takes and a plain one it refuses, and the powers as `zfs allow` lists
-them (broken by granting `send` besides); `backup:restorable/<pool>`, the
-pool snapshotted, its backups fetched back as of that moment once the hub
+them (broken by granting `send` besides); and of a pool a restore has
+something to put back on -- a dataset of its own key (`Config::restored`,
+REQ-BACKUP-162), never a router's state pool of the
+early key's datasets alone -- `backup:restorable/<pool>`, the pool
+snapshotted, its backups fetched back as of that moment once the hub
 holds it -- a fetch again, a few seconds apart, for four minutes at most,
 while the fetch finds nothing to fetch yet (it ends 75, `NOTHING_TO_FETCH`)
 or an earlier moment, and the claim failed at once by a fetch refused --
@@ -1039,6 +1051,15 @@ their pools hold after each summary ([what its pools
 hold](../boot/testd.md#what-its-pools-hold)), which a failed run keeps.
 `files` holds a fixed address on `lab`, which nobody runs and which is no way
 out: told no name server, it claims `dns:the_machine_asks_nobody`.
+`a_hub_pulls_a_router_whose_pool_holds_the_early_key_s_datasets_alone`
+(assurance-r14-1, roadmap M10.60): the project
+`crates/atomos-cli/data/machines/backup-router`, the studio's router in the
+form of a virtual machine -- `router` provides `servers`, where `keeper`
+stands, and keeps its state on an encrypted pool of the early key's datasets
+alone, with no unit that loads a key of the pool's own -- tested as above,
+each machine beside the other, the breaking runs left out: the router's
+endpoint answers, its pool is snapshotted, and `keeper` pulls it and holds
+the journal's dataset it lists, current.
 
 **Across the machine's starts (L4, roadmap M10.43).** A restore order
 travels only with a machine's next image, which `atomos test` does not hand

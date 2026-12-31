@@ -1,0 +1,40 @@
+# The site's backup hub (Q-454): its pool holds the backups, so it pulls
+# `router` every day, through the network `router` provides. Its own key,
+# the one it pulls with, is given by the keyring from a vault opened by its
+# passphrase, typed at its console as it starts -- by the test, beside
+# `router` as when tested itself.
+
+target: vm
+
+networks:
+  - network: servers
+    address: 10.9.0.2
+    socket: pci-0000:00:10.0
+    tagged: false
+
+pools:
+  - name: backups
+    capacity: 2GiB
+    disks: 1
+    holds: [backups]
+
+vault:
+  unlock: passphrase
+
+# Versions an administrator pushes reach it from the network it is
+# administered on: nobody's network here is the project's own, so none
+# is derived (decision 0098).
+updates:
+  reachable_from: [servers]
+
+acknowledge:
+  - warning: pool-without-integrity
+    subject: backups
+    digest: fccbf50552d46b4686b16a4d0124c5a103427b8e07a3a96b90324ad3c653cdec
+    because: the hypervisor keeps the virtual disk on redundant storage
+  - warning: backups-held-once
+    digest: 72e2bccd49b7cc40990732ba229f4dda80af5dbabd4618ead5654147d4706fc0
+    because: a test's hub, whose backups are thrown away with it
+keyboard: us  # the console's layout, for a passphrase typed at boot
+locale: C.UTF-8  # messages and formats; a person's language where people use it
+file_cache: 50%  # of the memory left once what the machine runs has its share

@@ -1015,8 +1015,21 @@ fn a_restore_order_beside_the_machine_s_keys_is_carried_and_one_that_cannot_be_r
         let said_here = format!("{:#}", restored("files").expect_err(written));
         assert!(said_here.contains(said), "{said_here}");
     }
-    // The hub: no hub backs it up, so nothing restores it.
+    // A pool that holds no dataset a restore puts back, its datasets the
+    // early key's alone (REQ-BACKUP-215).
+    let mut early_alone = assembled(&project, "files");
+    early_alone.pools[0].datasets.clear();
+    assert_eq!(early_alone.restored("data"), Vec::<&str>::new());
     std::fs::write(&order, "restore data 20261215T103000Z newest\n").expect("written");
+    let said = format!(
+        "{:#}",
+        restoring("files", &mut early_alone, &keys).expect_err("nothing to restore")
+    );
+    assert!(
+        said.contains("the pool data, which holds no dataset a restore puts back"),
+        "{said}"
+    );
+    // The hub: no hub backs it up, so nothing restores it.
     let said = format!("{:#}", restored("keeper").expect_err("a hub"));
     assert!(said.contains("which no hub backs up"), "{said}");
     // And a place that cannot be read is said, not passed over.

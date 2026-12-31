@@ -1834,7 +1834,9 @@ pub struct RestoreArguments {
     /// The machine, as `atomos build` takes it.
     pub config: Option<PathBuf>,
 
-    /// A pool to restore; every pool of the machine where none is named.
+    /// A pool to restore; every pool of the machine a restore puts
+    /// something back of -- one with a dataset of its own key -- where none
+    /// is named.
     #[arg(long)]
     pub pool: Vec<String>,
 
