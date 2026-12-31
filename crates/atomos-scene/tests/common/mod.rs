@@ -219,18 +219,20 @@ fn number_layers(items: &mut [Item], next: &mut u32) {
 
 /// Any scene: up to six fragments, each drawing primitives and groups and
 /// some of the fragments made before it that none draws yet, at a place
-/// of its own; the root the last fragment's node, or a node without one;
-/// nodes no fragment draws among them.
+/// of its own and each at an origin of its own; the root the last
+/// fragment's node, or a node without one; nodes no fragment draws among
+/// them.
 pub(crate) fn scene() -> BoxedStrategy<Scene> {
     (
         scale(),
         collection::vec((area(), collection::vec(item(), 0..4)), 0..7),
         collection::btree_set(any::<u32>(), 8),
         collection::vec(any::<u8>(), 8),
+        (coordinate(), coordinate()),
         any::<u32>(),
         any::<bool>(),
     )
-        .prop_map(|(scale, made, numbers, choices, keys, rootless)| {
+        .prop_map(|(scale, made, numbers, choices, (x, y), keys, rootless)| {
             let numbers: Vec<Node> = numbers.into_iter().map(Node).collect();
             let mut next_key = keys;
             let mut undrawn: Vec<Node> = Vec::new();
@@ -239,13 +241,15 @@ pub(crate) fn scene() -> BoxedStrategy<Scene> {
                 number_layers(&mut items, &mut next_key);
                 let choice = usize::from(choices[index]);
                 let adopted = choice % (undrawn.len() + 1);
-                for child in undrawn.drain(..adopted) {
+                for (step, child) in (0..).zip(undrawn.drain(..adopted)) {
                     let at = choice % (items.len() + 1);
+                    let reference =
+                        Item::Node(child.at(x.wrapping_add(step), y.wrapping_sub(step)));
                     match items.get_mut(at) {
                         Some(Item::Clip(Clip { items: inner, .. })) if choice % 2 == 0 => {
-                            inner.push(Item::Node(child));
+                            inner.push(reference);
                         }
-                        _ => items.insert(at, Item::Node(child)),
+                        _ => items.insert(at, reference),
                     }
                 }
                 undrawn.push(numbers[index]);
@@ -281,8 +285,10 @@ pub(crate) fn recount(scene: &Scene) -> Totals {
                     totals.masks += run.masks.len();
                     continue;
                 }
-                Item::Node(node) => {
-                    let child = scene.fragment(*node).expect("a node drawn has a fragment");
+                Item::Node(reference) => {
+                    let child = scene
+                        .fragment(reference.node)
+                        .expect("a node drawn has a fragment");
                     let mut ignored = Totals::default();
                     height = height.max(depth + 1 + walk(scene, child.items(), 0, &mut ignored));
                     continue;
@@ -310,116 +316,158 @@ pub(crate) fn recount(scene: &Scene) -> Totals {
     totals
 }
 
+/// The list window's root.
+pub(crate) const ROOT: Node = Node(0);
+
+/// The list window's scrolled view: the layer the compositor moves, and
+/// the scroll's offset of the list in it.
+pub(crate) const SCROLLED: Node = Node(1);
+
+/// The list window's boxed list.
+pub(crate) const LIST: Node = Node(2);
+
+/// The list window's row `row`.
+pub(crate) const fn row_node(row: u32) -> Node {
+    Node(3 + row)
+}
+
+/// The area `width` by `height` from `left` and `top`.
+pub(crate) fn sized(left: i32, top: i32, width: u32, height: u32) -> Area {
+    Area::sized(left, top, width, height).expect("within a coordinate")
+}
+
+/// A colour of its hexadecimal red, green and blue, opaque.
+fn opaque(hex: u32) -> Colour {
+    let [_, red, green, blue] = hex.to_be_bytes();
+    Colour::straight(red, green, blue, 255)
+}
+
+/// The height of `rows` rows of 60 pixels.
+fn rows_height(rows: usize) -> u32 {
+    u32::try_from(rows).expect("a count of rows") * 60
+}
+
 /// The drawing strand's list window (the user interface library's study,
 /// drawing §1): 800 by 600 at a scale of one, a header bar with its
 /// title, an entry with its placeholder and caret, and a scrolled view --
 /// a layer of its own -- holding a boxed list of `rows` rows of 60 pixels,
 /// each a title and a subtitle, as the prototype that measured GTK drew it.
-/// The root is node 0, the list node 1, the rows nodes 2 on. Text is laid
-/// out as a stand-in for shaping: each character but a space a glyph, its
-/// key in 200 to 326 -- two bytes each, as most of a Latin face's glyphs
-/// in Adwaita Sans -- its advance by its class.
+/// Each node's fragment is in its own coordinates, placed by its parent:
+/// the scrolled view at 0, 93 of the window, the list at 12, 12 of the
+/// view, scrolled by nought, each row at 0 and its 60 pixels down the
+/// list. Text is laid out as a stand-in for shaping: each character but a
+/// space a glyph, its key in 200 to 326 -- two bytes each, as most of a
+/// Latin face's glyphs in Adwaita Sans -- its advance by its class.
 pub(crate) fn list_window(rows: u32) -> Scene {
-    let scale = Scale::ONE;
-    let colour = |hex: u32| {
-        let [_, red, green, blue] = hex.to_be_bytes();
-        Colour::straight(red, green, blue, 255)
-    };
-    let area = |left: i32, top: i32, width: u32, height: u32| {
-        Area::sized(left, top, width, height).expect("within a coordinate")
-    };
-    let mut scene = Scene::new(scale, Node(0));
-    let mut list = vec![
+    let mut scene = Scene::new(Scale::ONE, ROOT);
+    let numbers: Vec<Node> = (0..rows).map(row_node).collect();
+    for (row, &node) in (0..rows).zip(&numbers) {
+        scene
+            .insert(node, row_fragment(row))
+            .expect("a row's fragment");
+    }
+    scene
+        .insert(LIST, list(&numbers))
+        .expect("the list's fragment");
+    scene
+        .insert(SCROLLED, scrolled_view(0))
+        .expect("the view's fragment");
+    let window = vec![
+        Item::Rectangle(Rectangle {
+            area: sized(0, 0, 800, 47),
+            colour: opaque(0x00eb_ebed),
+        }),
+        text("Bench", 14.67, (383.0, 29), opaque(0x001e_1e22)),
+        Item::Rectangle(Rectangle {
+            area: sized(0, 47, 800, 46),
+            colour: opaque(0x00fa_fafb),
+        }),
         Item::RoundedRectangle(RoundedRectangle {
-            outline: Outline::new(area(12, 105, 776, rows * 60), Radii::uniform(12 * 64)),
-            colour: colour(0x00ff_ffff),
+            outline: Outline::new(sized(12, 53, 776, 34), Radii::uniform(6 * 64)),
+            colour: opaque(0x00e6_e6e8),
+        }),
+        text("Search", 14.67, (22.0, 75), opaque(0x005e_5e66)),
+        Item::Rectangle(Rectangle {
+            area: sized(21, 61, 1, 18),
+            colour: opaque(0x001e_1e22),
+        }),
+        Item::Node(SCROLLED.at(0, 93)),
+    ];
+    scene
+        .insert(
+            ROOT,
+            Fragment::new(sized(0, 0, 800, 600), window).expect("the window"),
+        )
+        .expect("the window's fragment");
+    scene
+}
+
+/// The list window's scrolled view, 800 by 507, its list `scrolled`
+/// pixels up.
+pub(crate) fn scrolled_view(scrolled: i32) -> Fragment {
+    let view = sized(0, 0, 800, 507);
+    let items = vec![Item::Layer(Layer {
+        key: 1,
+        area: view,
+        items: vec![
+            Item::Rectangle(Rectangle {
+                area: view,
+                colour: opaque(0x00fa_fafb),
+            }),
+            Item::Node(LIST.at(12, 12 - scrolled)),
+        ],
+    })];
+    Fragment::new(view, items).expect("the scrolled view")
+}
+
+/// The list window's boxed list of `rows`, in order, each 60 pixels below
+/// the one before it.
+pub(crate) fn list(rows: &[Node]) -> Fragment {
+    let card = sized(0, 0, 776, rows_height(rows.len()));
+    let mut items = vec![
+        Item::RoundedRectangle(RoundedRectangle {
+            outline: Outline::new(card, Radii::uniform(12 * 64)),
+            colour: opaque(0x00ff_ffff),
         }),
         Item::Border(
             Border::new(
-                Outline::new(area(12, 105, 776, rows * 60), Radii::uniform(12 * 64)),
+                Outline::new(card, Radii::uniform(12 * 64)),
                 Widths::uniform(1),
-                colour(0x00d8_d8dc),
+                opaque(0x00d8_d8dc),
             )
             .expect("a border within its card"),
         ),
     ];
-    for row in 0..rows {
-        let top = 105 + i32::try_from(row).expect("a row's number") * 60;
-        let mut items = Vec::new();
-        if row > 0 {
-            items.push(Item::Rectangle(Rectangle {
-                area: area(13, top, 774, 1),
-                colour: colour(0x00e8_e8ea),
-            }));
-        }
-        items.push(text(
-            &format!("Row {row}: a title of ordinary length"),
-            14.67,
-            (24.0, top + 26),
-            colour(0x001e_1e22),
-        ));
-        items.push(text(
-            &format!("The subtitle of row {row}, which says a little more"),
-            13.0,
-            (24.0, top + 46),
-            colour(0x005e_5e66),
-        ));
-        let node = Node(row + 2);
-        scene
-            .insert(
-                node,
-                Fragment::new(area(12, top, 776, 60), items).expect("a row"),
-            )
-            .expect("a row's fragment");
-        list.push(Item::Node(node));
+    for (index, &node) in rows.iter().enumerate() {
+        let top = i32::try_from(rows_height(index)).expect("a row's place");
+        items.push(Item::Node(node.at(0, top)));
     }
-    scene
-        .insert(
-            Node(1),
-            Fragment::new(area(12, 105, 776, rows * 60), list).expect("the list"),
-        )
-        .expect("the list's fragment");
-    let window = vec![
-        Item::Rectangle(Rectangle {
-            area: area(0, 0, 800, 47),
-            colour: colour(0x00eb_ebed),
-        }),
-        text("Bench", 14.67, (383.0, 29), colour(0x001e_1e22)),
-        Item::Rectangle(Rectangle {
-            area: area(0, 47, 800, 46),
-            colour: colour(0x00fa_fafb),
-        }),
-        Item::RoundedRectangle(RoundedRectangle {
-            outline: Outline::new(area(12, 53, 776, 34), Radii::uniform(6 * 64)),
-            colour: colour(0x00e6_e6e8),
-        }),
-        text("Search", 14.67, (22.0, 75), colour(0x005e_5e66)),
-        Item::Rectangle(Rectangle {
-            area: area(21, 61, 1, 18),
-            colour: colour(0x001e_1e22),
-        }),
-        Item::Layer(Layer {
-            key: 1,
-            area: area(0, 93, 800, 507),
-            items: vec![
-                Item::Rectangle(Rectangle {
-                    area: area(0, 93, 800, 507),
-                    colour: colour(0x00fa_fafb),
-                }),
-                Item::Transform(Transform {
-                    affine: Affine::translation(0, 0),
-                    items: vec![Item::Node(Node(1))],
-                }),
-            ],
-        }),
-    ];
-    scene
-        .insert(
-            Node(0),
-            Fragment::new(area(0, 0, 800, 600), window).expect("the window"),
-        )
-        .expect("the window's fragment");
-    scene
+    Fragment::new(card, items).expect("the list")
+}
+
+/// The list window's row `row` in its own coordinates, 776 by 60, with a
+/// separator above it but for the first.
+pub(crate) fn row_fragment(row: u32) -> Fragment {
+    let mut items = Vec::new();
+    if row > 0 {
+        items.push(Item::Rectangle(Rectangle {
+            area: sized(1, 0, 774, 1),
+            colour: opaque(0x00e8_e8ea),
+        }));
+    }
+    items.push(text(
+        &format!("Row {row}: a title of ordinary length"),
+        14.67,
+        (12.0, 26),
+        opaque(0x001e_1e22),
+    ));
+    items.push(text(
+        &format!("The subtitle of row {row}, which says a little more"),
+        13.0,
+        (12.0, 46),
+        opaque(0x005e_5e66),
+    ));
+    Fragment::new(sized(0, 0, 776, 60), items).expect("a row")
 }
 
 /// `line` as a run of glyphs of face 0 at `size` pixels, from `x` on the
