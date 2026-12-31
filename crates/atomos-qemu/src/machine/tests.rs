@@ -520,15 +520,19 @@ fn every_kind_of_disk_is_told_on_its_bus_in_its_place_by_structured_options() {
          file.filename=/run/m,,1/disk.qcow2 -device \
          virtio-blk-pci,drive=disk0,addr=0x02,bootindex=0",
         // The directory whole, a `:` in it and all: no `fat:` parsed.
-        "-drive if=none,id=disk1,format=raw,file.driver=vvfat,file.dir=/run/m:2/esp,\
+        "-drive if=none,id=disk1,format=raw,node-name=disk1-format,file.node-name=disk1-file,\
+         file.driver=vvfat,file.dir=/run/m:2/esp,\
          file.rw=on -device ide-hd,drive=disk1,bus=ide.0",
-        "-drive if=none,id=disk2,format=raw,file.driver=file,file.filename=/run/m/sata.raw \
+        "-drive if=none,id=disk2,format=raw,node-name=disk2-format,file.node-name=disk2-file,\
+         file.driver=file,file.filename=/run/m/sata.raw \
          -device ide-hd,drive=disk2,bus=ide.1,serial=ATOMOS-SATA-2",
         // Of 4096-byte sectors, physical and logical: a 4Kn disk.
-        "-drive if=none,id=disk3,format=raw,file.driver=file,file.filename=/run/m/nvme.raw \
+        "-drive if=none,id=disk3,format=raw,node-name=disk3-format,file.node-name=disk3-file,\
+         file.driver=file,file.filename=/run/m/nvme.raw \
          -device nvme,drive=disk3,addr=0x03,serial=ATOMOS,,NVME,logical_block_size=4096,\
          physical_block_size=4096 ",
-        "-drive if=none,id=disk4,format=raw,file.driver=file,\
+        "-drive if=none,id=disk4,format=raw,node-name=disk4-format,file.node-name=disk4-file,\
+         file.driver=file,\
          file.filename=/run/m/member.raw -device virtio-blk-pci,drive=disk4,addr=0x04,\
          logical_block_size=4096,physical_block_size=4096",
     ] {
@@ -1466,7 +1470,8 @@ fn a_usb_stick_is_on_a_port_of_the_xhci_controller_told_before_it_in_the_last_sl
     let told = told(&machine);
     let controller = told.find("-device qemu-xhci,id=usb,addr=0x1d ");
     let first = told.find(
-        "-drive if=none,id=disk0,format=raw,file.driver=file,\
+        "-drive if=none,id=disk0,format=raw,node-name=disk0-format,file.node-name=disk0-file,\
+         file.driver=file,\
          file.filename=/run/m/stick.qcow2 -device usb-storage,drive=disk0,bus=usb.0,\
          port=1,serial=ATOMOS-USB-1,bootindex=0 ",
     );
@@ -2248,12 +2253,14 @@ fn a_scsi_disk_is_qemu_s_scsi_hd_on_a_virtio_scsi_controller_of_its_own() {
     let told = told(&machine);
     for expected in [
         format!(
-            "-drive if=none,id=disk0,format=raw,file.driver=file,file.filename=/run/m/scsi.raw \
+            "-drive if=none,id=disk0,format=raw,node-name=disk0-format,file.node-name=disk0-file,\
+             file.driver=file,file.filename=/run/m/scsi.raw \
              -device virtio-scsi-pci,id=scsi0,addr={FIRST_SLOT:#04x} -device \
              scsi-hd,drive=disk0,bus=scsi0.0,wwn=0x5000c50015ea71ac,serial=SP-S1"
         ),
         format!(
-            "-drive if=none,id=disk1,format=raw,file.driver=file,file.filename=/run/m/plain.raw \
+            "-drive if=none,id=disk1,format=raw,node-name=disk1-format,file.node-name=disk1-file,\
+             file.driver=file,file.filename=/run/m/plain.raw \
              -device virtio-scsi-pci,id=scsi1,addr={:#04x} -device \
              scsi-hd,drive=disk1,bus=scsi1.0",
             FIRST_SLOT + 1
@@ -2287,11 +2294,13 @@ fn a_bridged_disk_is_virtio_behind_a_root_port_of_its_own_in_its_slot() {
     let told = told(&machine);
     for expected in [
         format!(
-            "-drive if=none,id=disk0,format=raw,file.driver=file,file.filename=/run/m/started.raw \
+            "-drive if=none,id=disk0,format=raw,node-name=disk0-format,file.node-name=disk0-file,\
+             file.driver=file,file.filename=/run/m/started.raw \
              -device pcie-root-port,id=port0,chassis={FIRST_SLOT},addr={FIRST_SLOT:#04x} -device \
              virtio-blk-pci,drive=disk0,bus=port0"
         ),
-        "-drive if=none,id=disk1,format=raw,file.driver=file,file.filename=/run/m/beside.raw \
+        "-drive if=none,id=disk1,format=raw,node-name=disk1-format,file.node-name=disk1-file,\
+         file.driver=file,file.filename=/run/m/beside.raw \
          -device pcie-root-port,id=port1,chassis=16,addr=0x10 -device \
          virtio-blk-pci,drive=disk1,bus=port1"
             .to_owned(),

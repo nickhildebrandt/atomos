@@ -756,6 +756,35 @@ pub struct Disk {
     pub physical: u32,
 }
 
+/// A node of the block layer's graph a disk is made of, named for the
+/// disk it belongs to: what QEMU is told of the disk ([`Disk::told`]) and
+/// what is done to it later over QMP
+/// ([`crate::monitor::writes_failing`]) name each the same way.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Node {
+    /// What the machine's device reads and writes through: the disk's
+    /// format.
+    Format,
+    /// What the format is read from: the file, or the directory QEMU
+    /// serves as one.
+    File,
+    /// The failing disk put between the two (QEMU's `blkdebug`).
+    Failing,
+}
+
+impl Node {
+    /// Its name in the `disk`th disk -- in the order the machine's disks
+    /// are given --, as QMP names a node: `disk<disk>-<part>`.
+    pub(crate) fn of(self, disk: usize) -> String {
+        let part = match self {
+            Self::Format => "format",
+            Self::File => "file",
+            Self::Failing => "failing",
+        };
+        format!("disk{disk}-{part}")
+    }
+}
+
 /// The logical block a disk answers in when nobody says another: 512
 /// bytes, as most disks answer -- QEMU's own, and the only one its SATA
 /// disks and the FAT it serves a directory as have.
