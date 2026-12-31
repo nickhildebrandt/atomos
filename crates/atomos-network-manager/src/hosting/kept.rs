@@ -57,6 +57,9 @@ pub fn is_a_line_s(name: &str) -> bool {
     name.starts_with(PREFIX)
 }
 
+/// The name a line's record is made with in memory, which `/proc` shows.
+pub const MEMFD_NAME: &std::ffi::CStr = c"atomos-network-manager-line";
+
 /// The record of the line `line` dialled over the card `over`: its next
 /// call.
 #[must_use]
@@ -115,7 +118,7 @@ pub fn read(memfd: OwnedFd) -> Result<Line, Unread> {
 mod tests {
     use std::io::Write as _;
 
-    use atomos_network_plan::{Authentication, SecretReference};
+    use atomos_network_plan::Authentication;
 
     use super::{Line, is_a_line_s, names, read, record};
 
@@ -124,8 +127,6 @@ mod tests {
             network: "wan".to_owned().try_into().expect("a name"),
             hardware: [0x52, 0x54, 0, 0, 3, 1],
             account: "atomos".to_owned(),
-            password: SecretReference::try_from("pppoe_password".to_owned())
-                .expect("an entry's name"),
             authentication: Authentication::Chap,
             larger_payload: false,
             preferred: Some([0x52, 0x54, 0, 0, 0x0f, 1]),

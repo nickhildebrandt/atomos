@@ -275,7 +275,11 @@ Three facts shape the design:
   through PAM -- each against a decision of the owner's.
 - **Sharing code with atomos-keyring**: the keyring serves the machine's
   vault to root's services; its storage, key, callers and NetworkManager
-  agent (being removed, M21.25) are none of a person's. What the two share
+  agent (being removed with the switch, M21.27 -- *amended 2026-12-31,
+  block netaround2: this said M21.25, which builds the keyring's request
+  per network secret beside the agent; the agent stands until the switch,
+  as [decision 0032](0032-networkmanager-asks-the-keyring.md) says*) are
+  none of a person's. What the two share
   -- sealing, random bytes, D-Bus -- is already shared, in
   `atomos-cryptography` and `atomos-dbus`. Nothing of the keyring was moved
   or changed.

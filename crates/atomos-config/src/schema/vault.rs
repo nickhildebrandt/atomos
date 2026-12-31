@@ -175,6 +175,29 @@ pub const KEPT_UNIT: &str = "atomos-device-vault-kept.service";
 /// Where [`RECORD_UNIT`] and [`KEPT_UNIT`] ask the keyring.
 pub const DECIDED: &str = "/run/atomos-keyring/device";
 
+/// The directory of [`NETWORKS`] alone, the keyring's but none of its
+/// other sockets': made at every start by systemd's tmpfiles as root's, its
+/// group the atomos Network Manager's account's
+/// (`atomos_config::accounts::NETWORK_MANAGER`), `2750` -- entered by that
+/// group alone, and what is made in it that group's -- on a machine whose
+/// links that program owns, and shown to the keyring in its own `/run`
+/// (decision 0032 as amended 2026-12-31). The group is also the one a
+/// client of the Network Manager's model is given: an account of it
+/// reaches the socket, and the keyring's look at who asks -- the pidfd's
+/// process in the Network Manager's own unit -- refuses every other, so
+/// that look is the guard, not the group.
+pub const NETWORKS_DIRECTORY: &str = "/run/atomos-keyring-networks";
+
+/// Where the atomos Network Manager asks the keyring for a network's
+/// secret, over Varlink (roadmap M21.25, REQ-VAULT-138; decision 0032 as
+/// amended 2026-12-31): a socket in [`NETWORKS_DIRECTORY`], `0660`, which
+/// the accounts of the Network Manager's group reach, and nothing else of
+/// the keyring's; the keyring answers the Network Manager's unit alone, by
+/// the pidfd of who asks. The Network Manager's unit's own view of `/run`
+/// and its confinement do not grant it yet: that grant comes with the
+/// switch (roadmap M21.27, 12-netswitch2).
+pub const NETWORKS: &str = "/run/atomos-keyring-networks/networks";
+
 /// The project's CA root (Q-485): its certificate and key, as the build
 /// makes them where the vault lacks them (M3.5) -- kept in the project's
 /// vault as its compartment `signing/ca_root`, never as an entry, and so in

@@ -937,16 +937,13 @@ fn admitted(
 /// engines' host says what it does: about the link a line is dialled over,
 /// where it is a line of the plan's.
 fn engines_of(
-    socket: &Path,
+    host: Machine,
     plan: &Plan,
     lines: Vec<(String, OwnedFd)>,
     journal: &mut dyn atomos_journal::Journal,
 ) -> Engines {
     let mut engines = Engines::new(
-        Box::new(Machine {
-            socket: socket.to_owned(),
-            notify: std::env::var("NOTIFY_SOCKET").ok(),
-        }),
+        Box::new(host),
         plan.neighbours_heard().cloned(),
         plan.sessions.iter().cloned(),
     );
@@ -1416,6 +1413,9 @@ pub struct Places<'a> {
     /// The engines' socket, where systemd starts an engine for each
     /// connection.
     pub engines: &'a Path,
+    /// The keyring's socket, where a line's secret is asked
+    /// ([`crate::hosting::secret`]).
+    pub keyring: &'a Path,
     /// The kernel's radio switches.
     pub rfkill: &'a Path,
     /// The machine's root, under which the image's ruleset
@@ -1427,8 +1427,10 @@ pub struct Places<'a> {
 }
 
 impl Places<'static> {
-    /// The machine's own: [`PLAN`], [`CONTAINER`], [`SOCKET`], [`PASSWD`], [`DEVICES`], the engines' socket,
-    /// [`crate::engine::interface::SOCKET`], the radio switches,
+    /// The machine's own: [`PLAN`], [`CONTAINER`], [`SOCKET`], [`PASSWD`],
+    /// [`DEVICES`], the engines' socket,
+    /// [`crate::engine::interface::SOCKET`], the keyring's,
+    /// [`crate::hosting::secret::KEYRING`], the radio switches,
     /// [`crate::wifi::rfkill::DEVICE`], [`SYS`], and the root `/`; and no
     /// profiles' directory, as the plan does not say yet whether persons
     /// sit at the machine (roadmap M21.31: the plan's word for a desktop
@@ -1443,6 +1445,7 @@ impl Places<'static> {
             devices: Path::new(DEVICES),
             profiles: None,
             engines: Path::new(crate::engine::interface::SOCKET),
+            keyring: Path::new(crate::hosting::secret::KEYRING),
             rfkill: Path::new(crate::wifi::rfkill::DEVICE),
             root: Path::new("/"),
             sys: Path::new(SYS),
@@ -1590,6 +1593,16 @@ fn started(
     }
 }
 
+/// The engines' host on the machine, by `places`: the engines' socket and
+/// the keyring's, and systemd's store where systemd listens.
+fn engines_host(places: &Places<'_>) -> Machine {
+    Machine {
+        socket: places.engines.to_owned(),
+        keyring: places.keyring.to_owned(),
+        notify: std::env::var("NOTIFY_SOCKET").ok(),
+    }
+}
+
 /// The service on the machine: the kernel's announcements and udev's
 /// events of the cards heard from before the plan at `places` is read and
 /// the first pass made, so that none is missed; the model's socket bound;
@@ -1689,7 +1702,7 @@ pub fn serve(
         }
     };
     let mut kernel = Rtnetlink::new(requests, protected, places.devices, families);
-    let mut engines = engines_of(places.engines, &plan, lines, journal);
+    let mut engines = engines_of(engines_host(&places), &plan, lines, journal);
     let mut transactions = Transactions::new(plan, places.container.exists(), layers);
     transactions.number_checkpoints_from(retained.checkpoints);
     run(

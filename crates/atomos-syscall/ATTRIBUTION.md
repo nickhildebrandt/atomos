@@ -800,6 +800,7 @@ follows, a unit each of `ci/adopted/rustix.units`, and why.
 - own -> `src/net/alg.rs` -- the kernel's crypto API, `AF_ALG`
 - own -> `src/net/datagrams.rs` -- rustix has no `recvmmsg(2)`, and its `sendmmsg(2)` carries no segment size or ECN in its control data (decision 0125)
 - own -> `src/net/filter.rs` -- rustix has no socket filter (roadmap M21.7); written from socket(7) and the kernel's `filter.h`
+- own -> `src/net/listening.rs` -- whether a local socket listens yet, and the inotify(7) watch of its way, as sd-bus's watch bind (`bus-socket.c` of systemd v257.13, read, not translated); moved here from atomos-dbus for its every client (decision 0032 as amended 2026-12-31); nothing of rustix
 - own -> `src/net/netdevice.rs` -- the list of every card, by `if_nameindex(3)`; a card's index and flags by its name are atomos-syscall-process's
 - own -> `src/net/netlink/audit.rs` -- the kernel's audit status over `NETLINK_AUDIT`, as `AUDIT_GET` answers it (`linux/audit.h`); rustix has no audit
 - own -> `src/net/netdb.rs` -- rustix has no `getaddrinfo(3)`; written from its POSIX and glibc manual pages, for atomos-https's one lookup (decision 0405)

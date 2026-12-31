@@ -74,6 +74,69 @@ impl Plan {
             .filter(|link| matches!(link.kind, LinkKind::Ethernet { .. }))
             .map(|link| &link.name)
     }
+
+    /// The secret `network` comes up with, and the vault entry it is in:
+    /// a `PPPoE` session's password, a wireless network's passphrase, or
+    /// the private key of the `WireGuard` link the network is on -- none
+    /// for a network that needs none, or that the plan does not declare.
+    ///
+    /// The one answer of which network's secret is which (REQ-VAULT-138):
+    /// the keyring answers the atomos Network Manager's request for a
+    /// network's secret by it alone, and the reconciler asks by it.
+    #[must_use]
+    pub fn secret(&self, network: &InterfaceName) -> Option<(Secret, &SecretReference)> {
+        if let Some(session) = self
+            .sessions
+            .iter()
+            .find(|session| &session.network == network)
+        {
+            return Some((Secret::Password, &session.password));
+        }
+        if let Some(wlan) = self.wlans.iter().find(|wlan| &wlan.network == network) {
+            return Some((Secret::Passphrase, &wlan.passphrase));
+        }
+        let link = &self
+            .networks
+            .iter()
+            .find(|declared| &declared.name == network)?
+            .link;
+        self.links
+            .iter()
+            .find(|declared| &declared.name == link)
+            .and_then(|declared| match &declared.kind {
+                LinkKind::Wireguard { key, .. } => Some((Secret::PrivateKey, key)),
+                _ => None,
+            })
+    }
+}
+
+/// What a network's secret is, by what it brings the network up with
+/// ([`Plan::secret`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Secret {
+    /// A `PPPoE` session's password, which its line's engine
+    /// authenticates with (RFC 1334, RFC 1994).
+    Password,
+    /// A wireless network's passphrase, which its card joins with (WPA2 or
+    /// WPA3 Personal).
+    Passphrase,
+    /// The private key of the `WireGuard` link the network is on.
+    PrivateKey,
+}
+
+impl Secret {
+    /// Every kind of secret.
+    pub const ALL: [Self; 3] = [Self::Password, Self::Passphrase, Self::PrivateKey];
+
+    /// How it is said.
+    #[must_use]
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::Password => "password",
+            Self::Passphrase => "passphrase",
+            Self::PrivateKey => "private key",
+        }
+    }
 }
 
 /// A network: its name, the link its traffic is on, how it is addressed
