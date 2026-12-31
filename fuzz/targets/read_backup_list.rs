@@ -12,7 +12,8 @@
 //! hub's (`H`) (section 7: every parser boundary). Read or refused, never a
 //! panic; a list read written again as the very text it was read from, and
 //! read back as itself, each line as its own line; a bookmark only in a
-//! machine's or a home's, a volume's line only in its home's, and a
+//! machine's or a home's, a snapshot and a deposit of the machine's key
+//! in a machine's or the hub's, a volume's line only in its home's, and a
 //! home's list read as its chain or refused as contradicting itself. Its
 //! seeds are a machine's list with a real SSHSIG, the hub's, an empty one,
 //! a bookmark from the hub, one cut short, a home's, and a home's
@@ -44,9 +45,12 @@ fn exercise(data: &[u8]) {
                 match sender {
                     Sender::Machine => assert!(matches!(
                         listed,
-                        Listed::Snapshot { .. } | Listed::Bookmark { .. }
+                        Listed::Snapshot { .. } | Listed::Bookmark { .. } | Listed::Deposit { .. }
                     )),
-                    Sender::Hub => assert!(matches!(listed, Listed::Snapshot { .. })),
+                    Sender::Hub => assert!(matches!(
+                        listed,
+                        Listed::Snapshot { .. } | Listed::Deposit { .. }
+                    )),
                     Sender::Home(_) => assert!(matches!(
                         listed,
                         Listed::VolumeSnapshot { .. } | Listed::VolumeBookmark { .. }

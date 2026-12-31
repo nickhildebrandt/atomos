@@ -886,6 +886,7 @@ fn backup_step(key: &str) -> atomos_modulekit::step::Step {
     .with("hub_key", key)
     .with("hub_host_key", key)
     .with("signer", key)
+    .with("deposit", key)
 }
 
 /// An OpenSSH public key, as the build reads one from beside the project.
