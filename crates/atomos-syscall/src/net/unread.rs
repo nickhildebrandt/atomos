@@ -34,7 +34,6 @@ use std::os::fd::AsFd;
 use atomos_syscall_process::Errno;
 
 use super::MAX_DESCRIPTORS;
-use crate::raw;
 
 /// The most descriptors one connection may hold that were passed it and
 /// may still be unread: one message's most ([`MAX_DESCRIPTORS`]), so that
@@ -60,9 +59,10 @@ pub const IN_FLIGHT_BOUND: usize = 16_384;
 /// # Errors
 ///
 /// What the kernel answered: [`Errno::NOTTY`] or [`Errno::INVAL`] of a
-/// file no socket, or of a listening one.
+/// file no socket, or of a listening one. The one `SIOCOUTQ` is
+/// [`crate::net::ioctl_siocoutq`]'s.
 pub fn unread(socket: impl AsFd) -> Result<u32, Errno> {
-    raw::fs::ioctl_int(socket.as_fd(), raw::fs::IntRequest::Unread)
+    crate::net::ioctl_siocoutq(socket)
 }
 
 /// The descriptors passed over one connection since its queue was last
