@@ -33,6 +33,15 @@
 //!   says what makes its image of the tree: the tree made ready and judged
 //!   (the verdict), packed (the image), and the unified kernel image put
 //!   together and signed (the UKI) -- each its own, in its chain.
+//! - **Actions beside the chain** ([`Said::beside`]): what a machine makes
+//!   of inputs it has before its first step -- the container images of its
+//!   services, packed from the programs it was handed and the release's
+//!   base layer (roadmap M15.27) -- requires no action of its chain and
+//!   holds no tree. Such a node comes first in the list, before every
+//!   action of a chain -- its machine waits for it before its image's
+//!   actions, which would otherwise hold the cores it waits for -- and runs
+//!   alongside the machine's steps; it is shared by key as a step is: two
+//!   machines that pack the same images pack them once.
 //! - **M3.109's list** (`atomos_graph::Scheduler`): the most urgent action
 //!   first, by the longest way from it to the end in expected time (HLFET),
 //!   each holding a core of the run's and the memory it is expected to take
@@ -189,6 +198,11 @@ pub struct Said {
     /// `actions`: its packing. None: the tree is held until the machine
     /// ends.
     pub packed: Option<usize>,
+    /// Its actions beside its chain, in their order: each by its key --
+    /// none for one whose result the cache will not serve -- and what it is
+    /// expected to cost. Each requires nothing of the machine's chain and
+    /// holds no tree; [`Seat::turn_beside`] takes its turn.
+    pub beside: Vec<(Option<String>, Expected)>,
 }
 
 /// Why one action waits for another: the reason of each edge.
@@ -229,6 +243,9 @@ struct State {
     /// Each machine's tree: its bytes, and the place of the action whose
     /// end lets it go.
     trees: Trees,
+    /// Each machine's actions beside its chain by their keys, in its
+    /// order, by the machine.
+    beside: Saying,
     /// Whether every machine has said its actions: until then the graph and
     /// its list are of no action.
     gathered: bool,
@@ -268,6 +285,9 @@ struct Taking {
     budget: Budget,
     /// Each machine's tree.
     trees: BTreeMap<usize, Tree>,
+    /// The nodes no machine's chain holds: actions beside a chain alone,
+    /// which hold no tree.
+    treeless: BTreeSet<usize>,
     /// The memory held now: each held tree's footprint.
     reserved: u64,
     /// How many nodes run: started, and not finished.
@@ -294,8 +314,12 @@ impl Run {
                 machines,
                 said: BTreeMap::new(),
                 trees: BTreeMap::new(),
+                beside: BTreeMap::new(),
                 gathered: false,
-                taking: Taking::of((&BTreeMap::new(), &BTreeMap::new()), budget),
+                taking: Taking::of(
+                    (&BTreeMap::new(), &BTreeMap::new(), &BTreeMap::new()),
+                    budget,
+                ),
                 stopped: false,
             }),
             turned: Condvar::new(),
@@ -335,14 +359,16 @@ impl State {
         if self.gathered || self.said.len() < self.machines {
             return;
         }
-        self.taking = Taking::of((&self.said, &self.trees), self.budget);
+        self.taking = Taking::of((&self.said, &self.trees, &self.beside), self.budget);
         self.gathered = true;
         self.taking.start_ready(self.stopped);
     }
 
-    /// The node of the `position`th action `machine` said.
-    fn node(&self, machine: usize, position: usize) -> Option<usize> {
-        let (key, _) = self.said.get(&machine)?.get(position)?;
+    /// The node of the `position`th action `machine` said: of its chain,
+    /// or of its actions `beside` it.
+    fn node(&self, machine: usize, (position, beside): (usize, bool)) -> Option<usize> {
+        let said = if beside { &self.beside } else { &self.said };
+        let (key, _) = said.get(&machine)?.get(position)?;
         self.taking.graph.node(key).map(Node::index)
     }
 
@@ -380,10 +406,16 @@ impl State {
 
 impl Taking {
     /// The graph of the actions `said` by each machine, with their `trees`,
-    /// and its list under `budget`, nothing started yet.
-    fn of((said, trees): (&Saying, &Trees), budget: Budget) -> Self {
+    /// and those said `beside` each machine's chain, and its list under
+    /// `budget`, nothing started yet.
+    fn of((said, trees, beside): (&Saying, &Trees, &Saying), budget: Budget) -> Self {
         let mut expected: BTreeMap<&str, Expected> = BTreeMap::new();
         let mut edges = Vec::new();
+        for (key, cost) in beside.values().flatten() {
+            let known = expected.entry(key).or_insert(*cost);
+            known.microseconds = known.microseconds.max(cost.microseconds);
+            known.memory_bytes = known.memory_bytes.max(cost.memory_bytes);
+        }
         for actions in said.values() {
             for (at, (key, cost)) in actions.iter().enumerate() {
                 let known = expected.entry(key).or_insert(*cost);
@@ -407,7 +439,18 @@ impl Taking {
                 .copied()
                 .unwrap_or(UNKNOWN)
         };
-        let levels = levels(&graph, said, cost);
+        let mut levels = levels(&graph, said, &cost);
+        // A node beside a chain comes before every node of a chain: nothing
+        // after it in the graph, yet its machine waits for it before its
+        // image's actions, which take a core as soon as they are ready --
+        // started first, it never waits for a core such an action holds.
+        for node in beside
+            .values()
+            .flatten()
+            .filter_map(|(key, _)| graph.node(key))
+        {
+            levels[node.index()] = u64::MAX;
+        }
         let list = graph.scheduler(
             |_| true,
             Direction::Dependencies,
@@ -417,11 +460,20 @@ impl Taking {
             Resources::unlimited(),
         );
         let mut wanted = vec![BTreeSet::new(); graph.len()];
-        for (&machine, actions) in said {
+        for (&machine, actions) in said.iter().chain(beside) {
             for node in actions.iter().filter_map(|(key, _)| graph.node(key)) {
                 wanted[node.index()].insert(machine);
             }
         }
+        let chained: BTreeSet<usize> = (said.values().flatten())
+            .filter_map(|(key, _)| graph.node(key))
+            .map(Node::index)
+            .collect();
+        let treeless = (beside.values().flatten())
+            .filter_map(|(key, _)| graph.node(key))
+            .map(Node::index)
+            .filter(|node| !chained.contains(node))
+            .collect();
         let trees = (trees.iter())
             .map(|(&machine, &(bytes, packed))| {
                 let actions = said.get(&machine).map_or(&[][..], Vec::as_slice);
@@ -449,6 +501,7 @@ impl Taking {
             list,
             budget,
             trees,
+            treeless,
             reserved: 0,
             running: 0,
             started: BTreeMap::new(),
@@ -476,6 +529,7 @@ impl Taking {
             list,
             budget,
             trees,
+            treeless,
             reserved,
             running,
             wanted,
@@ -483,12 +537,17 @@ impl Taking {
         } = self;
         let admitted = |node: Node| {
             *running < budget.cores.max(1)
-                && (wanted[node.index()].iter()).any(|machine| {
-                    (trees.get(machine)).is_some_and(|tree| may_run(tree, *reserved, *budget))
-                })
+                && (treeless.contains(&node.index())
+                    || (wanted[node.index()].iter()).any(|machine| {
+                        (trees.get(machine)).is_some_and(|tree| may_run(tree, *reserved, *budget))
+                    }))
         };
         let started = list.start_where(admitted)?;
         self.running += 1;
+        if self.treeless.contains(&started.node().index()) {
+            // It holds no tree: none is opened for it.
+            return Some(started);
+        }
         let wanting: Vec<usize> = (self.wanted[started.node().index()].iter())
             .copied()
             .collect();
@@ -567,7 +626,7 @@ impl Taking {
         if stopped && !self.taken.contains(&node) {
             return Some(Turn::Stopped);
         }
-        if !self.opened(machine) {
+        if !self.treeless.contains(&node) && !self.opened(machine) {
             return None;
         }
         if let Some(&afresh) = self.landed.get(&node) {
@@ -605,7 +664,7 @@ fn opens(tree: &Tree, reserved: u64, budget: Budget) -> bool {
 fn levels(
     graph: &Graph<String, &'static str>,
     said: &Saying,
-    cost: impl Fn(Node) -> Expected,
+    cost: &impl Fn(Node) -> Expected,
 ) -> Vec<u64> {
     let mut levels = vec![0_u64; graph.len()];
     let longest = said.values().map(Vec::len).max().unwrap_or(0);
@@ -676,8 +735,17 @@ impl<'r> Seat<'r> {
                 (key, expected)
             })
             .collect();
+        // Beside the chain, a key is its own: it is derived over nothing of
+        // the chain's.
+        let beside = (said.beside.into_iter().enumerate())
+            .map(|(at, (key, expected))| {
+                let key = key.unwrap_or_else(|| format!("machine {machine}, beside {at}"));
+                (key, expected)
+            })
+            .collect();
         let mut state = self.run.state();
         state.said.insert(machine, named);
+        state.beside.insert(machine, beside);
         state.trees.insert(machine, (said.tree_bytes, said.packed));
         state.gathered();
         self.run.turned.notify_all();
@@ -694,8 +762,20 @@ impl<'r> Seat<'r> {
     /// machine may have kept -- taken from the cache where it is there, and
     /// made where it is not.
     pub fn turn(&self, position: usize) -> Turn<'r> {
+        self.turned((position, false))
+    }
+
+    /// The turn of the `position`th action it said beside its chain
+    /// ([`Said::beside`]), counting from nought, as [`Seat::turn`] takes a
+    /// step's: it waits for no action of the chain and opens no tree.
+    pub fn turn_beside(&self, position: usize) -> Turn<'r> {
+        self.turned((position, true))
+    }
+
+    /// The turn of an action of its chain, or of one `beside` it.
+    fn turned(&self, (position, beside): (usize, bool)) -> Turn<'r> {
         let mut state = self.run.state();
-        let Some(node) = state.node(self.machine, position) else {
+        let Some(node) = state.node(self.machine, (position, beside)) else {
             return Turn::Landed { afresh: false };
         };
         loop {

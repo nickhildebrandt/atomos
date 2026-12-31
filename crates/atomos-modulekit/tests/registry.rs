@@ -552,6 +552,79 @@ fn the_programs_run_are_of_those_a_module_names_and_no_others() {
     );
 }
 
+/// The container images [`Packing`] and [`NamingOnly`] name.
+const IMAGES: &[atomos_modulekit::module::Packs] = &[atomos_modulekit::module::Packs {
+    name: "service",
+    program: &atomos_programs::POOLS,
+    arguments: &["--serve"],
+    user: std::num::NonZeroU32::MIN,
+    group: 1,
+}];
+
+/// A module that names [`IMAGES`] and packs each of them for every
+/// configuration.
+struct Packing;
+
+impl Module for Packing {
+    fn id(&self) -> ModuleId {
+        ModuleId::new("packing")
+    }
+    fn images(&self) -> &'static [atomos_modulekit::module::Packs] {
+        IMAGES
+    }
+    fn packs(&self, _: &Config, _: &atomos_modulekit::module::Packs) -> bool {
+        true
+    }
+}
+
+/// A module that names [`IMAGES`] and says nothing of when it packs them:
+/// it packs none, as a module's condition is by default.
+struct NamingOnly;
+
+impl Module for NamingOnly {
+    fn id(&self) -> ModuleId {
+        ModuleId::new("declaring")
+    }
+    fn images(&self) -> &'static [atomos_modulekit::module::Packs] {
+        IMAGES
+    }
+}
+
+/// Verifies: REQ-CONTAINER-5. Technique: partition, a module that packs
+/// what it names, one that names and packs nothing by default, and one
+/// that runs. Oracle: specification -- the images packed are those a
+/// module names and packs, and every program a module runs or packs is
+/// one a release puts beside the command line.
+#[test]
+fn the_images_packed_are_of_those_a_module_names_and_their_programs_go_beside() {
+    let config =
+        atomos_config::recommended::alone("gw.atomos.yaml", "gw", "").expect("a configuration");
+    let registry = Registry::new(
+        vec![
+            Box::new(Running) as Box<dyn Module>,
+            Box::new(Packing),
+            Box::new(NamingOnly),
+        ],
+        |_| Derived::new([1; 32], false),
+    )
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    assert_eq!(registry.images(&config), IMAGES);
+    let mut named: Vec<&str> = (registry.programs().into_iter())
+        .map(|program| program.name)
+        .collect();
+    // In the modules' order, which is the registry's to choose.
+    named.sort_unstable();
+    assert_eq!(
+        named,
+        [
+            "atomos-keyring",
+            "atomos-node",
+            "atomos-pools",
+            "atomos-pools"
+        ]
+    );
+}
+
 /// A module that keeps the component `store`, declared at one line for
 /// every module of it.
 struct Keeper {

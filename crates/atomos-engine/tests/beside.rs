@@ -151,7 +151,14 @@ fn at_once(
                     // Every step said, from the first the cache does not
                     // hold, as a build says them; no image's actions.
                     let first = run::first_to_run(plan, registry, &cache, None);
-                    run::said(beside, plan, registry, (&cache, None), (first, &[], None));
+                    run::said(
+                        beside,
+                        plan,
+                        registry,
+                        (&cache, None),
+                        (first, &[], None),
+                        Vec::new(),
+                    );
                     let built = run::stepped(
                         plan,
                         registry,

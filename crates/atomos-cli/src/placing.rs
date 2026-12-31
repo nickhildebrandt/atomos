@@ -78,12 +78,31 @@ impl Named {
         self.ending(BILL)
     }
 
-    /// The files of the build whose bill of materials is at `bill`, named
-    /// after the stem before its ending: none where it has another ending,
-    /// and no build's files are named after it.
+    /// The layout of the container images of atomos's own services the
+    /// build packed (roadmap M15.27): one tar archive, as a container
+    /// runtime imports it.
+    pub(crate) fn containers(&self) -> PathBuf {
+        self.ending("containers.tar")
+    }
+
+    /// The bill of materials of the container image `name` the build
+    /// packed (decision 0046): `<stem>.container-<name>.cdx.json`, the name
+    /// one file's as the engine admits it, words of lowercase letters and
+    /// digits ([`atomos_engine::containers::asked`]).
+    pub(crate) fn container_bill(&self, name: &str) -> PathBuf {
+        self.ending(&format!("container-{name}.{BILL}"))
+    }
+
+    /// The files of the build whose bill of materials is at `bill` -- the
+    /// image's, or a container image's ([`Named::container_bill`]) --
+    /// named after the stem before its ending: none where it has another
+    /// ending, and no build's files are named after it.
     pub(crate) fn of_the_bill(bill: &Path) -> Option<Self> {
         let text = bill.to_str()?;
         let stem = text.strip_suffix(BILL)?.strip_suffix('.')?;
+        let stem = (stem.rsplit_once(".container-"))
+            .filter(|(_, image)| !image.contains('/'))
+            .map_or(stem, |(stem, _)| stem);
         (!stem.is_empty()).then(|| Self {
             stem: PathBuf::from(stem),
         })
@@ -126,6 +145,16 @@ impl Named {
                  named after the configuration",
                 text.trim_end_matches('/'),
                 config.name.value
+            );
+        }
+        // `.container-` is where the files of the build's container images
+        // begin, `<stem>.container-<image>.cdx.json`: a stem holding it would
+        // name its own bill as another build's image's.
+        if last.contains(".container-") {
+            anyhow::bail!(
+                "{text} names the files of a container image of another build's: `--output {}` \
+                 names these",
+                text.replace(".container-", "-container-")
             );
         }
         // The directory the files go in is there before step 1, not found
@@ -323,6 +352,17 @@ mod tests {
         assert_eq!(Named::of_the_bill(Path::new("gw.spdx.json")), None);
         assert_eq!(Named::of_the_bill(Path::new(".cdx.json")), None);
         assert_eq!(Named::of_the_bill(Path::new("gwcdx.json")), None);
+        // A container image's bill is of the build beside which it lies
+        // (roadmap M15.27).
+        let image = built.container_bill("identity-server");
+        assert_eq!(Named::of_the_bill(&image), Some(built.clone()));
+        assert_eq!(
+            Named::of_the_bill(Path::new("out.container-a/gw.cdx.json")),
+            Some(Named::new(
+                Some(Path::new("out.container-a/gw.efi")),
+                &several
+            ))
+        );
     }
 
     #[test]
@@ -416,6 +456,7 @@ mod tests {
             ("out/.", "--output out/./gw"),
             ("/", "--output /gw"),
             (".efi", "--output gw"),
+            ("out/web.container-1.efi", "--output out/web-container-1"),
         ] {
             let why = Named::new(Some(Path::new(output)), &one)
                 .can_go(&one)

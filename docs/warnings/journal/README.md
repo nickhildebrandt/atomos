@@ -83,6 +83,8 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`last-source-failed`](#last-source-failed) | `atomos` | The last place of a file failed |
 | [`file-not-had`](#file-not-had) | `atomos` | A file could not be had |
 | [`transfer-done`](#transfer-done) | `atomos` | A transfer was done |
+| [`container-images-kept`](#container-images-kept) | `atomos` | The container images were taken from the cache |
+| [`container-images-packed`](#container-images-packed) | `atomos` | The container images were packed |
 | [`archive-manager-operation-failed`](#archive-manager-operation-failed) | `atomos-archive-manager` | An operation of the Archive Manager failed |
 | [`archive-manager-not-opened`](#archive-manager-not-opened) | `atomos-archive-manager` | The Archive Manager could not open a member or a folder in another app |
 | [`archive-manager-opening-folder-not-made`](#archive-manager-opening-folder-not-made) | `atomos-archive-manager` | The folder a member is opened from could not be made |
@@ -1995,6 +1997,30 @@ See the error the build fails with, which says every place asked.
 ### What it says
 
 A transfer of a file the build fetches was done: the address, how many bytes arrived, how long it took and, where only a range was asked, which.
+
+### What to do
+
+Nothing.
+
+## container-images-kept
+
+**The container images were taken from the cache.** · Said by `atomos` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=56081b8b33a444888a1cbb6d1f08d054`
+
+### What it says
+
+The layout of the container images the line names was in the cache under the key of what they are packed of, and was taken from there rather than packed again.
+
+### What to do
+
+Nothing.
+
+## container-images-packed
+
+**The container images were packed.** · Said by `atomos` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=ac373a8515cd4e5d8e9f762b7d78430a`
+
+### What it says
+
+The container images the line names were packed into one layout of the size it says; the line says too whether the cache kept it for the next build.
 
 ### What to do
 

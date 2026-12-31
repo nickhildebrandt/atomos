@@ -24,7 +24,7 @@ use std::path::Path;
 /// Each kind of result the engine keeps, by the constant its epoch is
 /// written as, the modules of this crate whose code makes it -- the rest of
 /// what it reaches is worked out -- and what the constant says.
-const KEPT: [(&str, &[&str], &str); 4] = [
+const KEPT: [(&str, &[&str], &str); 5] = [
     (
         "STEPS",
         &["run"],
@@ -52,6 +52,13 @@ const KEPT: [(&str, &[&str], &str); 4] = [
          (decision 0056): the engine's code that ran it -- the facility, its \
          environment and its sandbox, and the line's run, which lays a plan's \
          places and packs what it made for the store.",
+    ),
+    (
+        "CONTAINERS",
+        &["containers"],
+        "What a kept layout of container images is named by besides the key \
+         of what it is packed from (roadmap M15.27): the engine's code that \
+         lays each image's own layer and the layout, and atomos-oci's writer.",
     ),
 ];
 

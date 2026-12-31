@@ -1639,7 +1639,9 @@ pub fn stepped(
 /// none where the cache will not serve it -- the steps before `first`,
 /// which the cache holds, as nothing but their restoring; then each phase
 /// of `after`, the image's actions, the machine's own, the one at `packed`
-/// its packing, whose end lets its tree go.
+/// its packing, whose end lets its tree go; and the actions `aside` its
+/// chain, each by its key and what it is expected to cost
+/// ([`crate::actions::Said::beside`]).
 ///
 /// What each is expected to cost is what it cost when it last ran, and a
 /// step that runs a program at least its room, which its tmpfs holds in
@@ -1652,9 +1654,13 @@ pub fn said(
     registry: &Registry,
     (cache, supplies): (&Cache, Option<&Supplies<'_>>),
     (first, after, packed): (usize, &[&str], Option<usize>),
+    aside: Vec<(Option<String>, crate::actions::Expected)>,
 ) {
     let taken = (first, after, packed);
-    let said = saying(beside.expected, plan, registry, (cache, supplies), taken);
+    let said = crate::actions::Said {
+        beside: aside,
+        ..saying(beside.expected, plan, registry, (cache, supplies), taken)
+    };
     beside.seat.said(said);
 }
 
@@ -1702,6 +1708,7 @@ pub fn saying(
         actions: steps.chain(image).collect(),
         tree_bytes,
         packed: packed.map(|at| plan.len() + at),
+        beside: Vec::new(),
     }
 }
 

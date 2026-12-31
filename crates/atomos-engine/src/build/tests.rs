@@ -1340,6 +1340,7 @@ fn an_image_s_action_after_another_machine_failed_is_said_not_started() {
         actions: after.to_vec(),
         tree_bytes: 0,
         packed: Some(crate::build::PACKED),
+        beside: Vec::new(),
     });
     let beside = crate::run::Beside {
         seat: &seat,
@@ -1384,4 +1385,112 @@ fn a_root_whose_kept_relationships_do_not_read_refuses_the_build() {
     .expect("a kept table");
     let left = super::root_names(crate::resolve::Universe::of(&catalogue));
     assert!(matches!(&left, Ok(names) if names.is_empty()), "{left:?}");
+}
+
+/// Verifies: REQ-CONTAINER-5. Technique: state-transition. Oracle:
+/// specification -- the container images beside the steps after another
+/// machine of the run failed before it said anything: not packed, and said
+/// by what they would have been.
+#[test]
+fn container_images_after_another_machine_failed_are_said_not_packed() {
+    const SERVICE: atomos_modulekit::module::Packs = atomos_modulekit::module::Packs {
+        name: "service",
+        program: &atomos_programs::POOLS,
+        arguments: &[],
+        user: std::num::NonZeroU32::new(65_532).expect("not nought"),
+        group: 65_532,
+    };
+    let base = atomos_oci::image::Layer::of(&[]).expect("an empty base");
+    let programs =
+        crate::deliver::Programs::from([(SERVICE.program.name.to_owned(), b"pools".to_vec())]);
+    let asked = crate::containers::asked(vec![SERVICE], &programs, Some(&base))
+        .expect("asked")
+        .expect("an image asked");
+    let run = crate::actions::Run::new(
+        2,
+        crate::actions::Budget {
+            cores: 2,
+            memory_bytes: u64::MAX,
+        },
+    );
+    let seat = run.seat(0);
+    drop(run.seat(1));
+    let expected = crate::actions::Expectations::default();
+    seat.said(crate::actions::Said {
+        beside: vec![(
+            Some(atomos_hexadecimal::encode(asked.key())),
+            crate::actions::UNKNOWN,
+        )],
+        ..crate::actions::Said::default()
+    });
+    let beside = crate::run::Beside {
+        seat: &seat,
+        expected: &expected,
+    };
+    let stopped = crate::build::packed_beside(&asked, &crate::store::Cache::none(), Some(beside));
+    let Err(crate::build::Error::Run(stopped)) = stopped else {
+        panic!("packed after a failure");
+    };
+    assert!(
+        matches!(&*stopped, crate::run::Error::Stopped { position: 1, total: 1, summary } if summary == "packing the container images"),
+        "{}",
+        atomos_error::said(&*stopped)
+    );
+}
+
+/// Verifies: REQ-CONTAINER-5. Technique: decision table, the steps and
+/// the images each done, failed or stopped. Oracle: specification -- a
+/// step's own failure is said first, then the images', and a stop only
+/// where nothing failed of itself.
+#[test]
+fn of_the_steps_and_the_images_the_failure_said_is_the_first_of_its_own() {
+    use crate::build::{Error, first_failure};
+
+    let stopped = || crate::run::Error::Stopped {
+        position: 1,
+        total: 1,
+        summary: "a step".to_owned(),
+    };
+    let failed = || crate::run::Error::Unknown {
+        position: 1,
+        total: 1,
+        module: atomos_modulekit::module::ModuleId::new("gone"),
+    };
+    let unbased = || {
+        Err(Error::Containers(crate::containers::Error::Unbased {
+            image: "a",
+        }))
+    };
+    let said = |outcome: Result<_, Error>| match outcome {
+        Ok((_, None)) => "done",
+        Err(Error::Run(error)) if matches!(*error, crate::run::Error::Stopped { .. }) => "stopped",
+        Err(Error::Run(_)) => "step",
+        Err(Error::Containers(_)) => "images",
+        _ => "other",
+    };
+    let report = || Ok(crate::run::Report::default());
+    assert_eq!(said(first_failure(report(), Ok(None))), "done");
+    assert_eq!(said(first_failure(report(), unbased())), "images");
+    assert_eq!(said(first_failure(Err(failed()), unbased())), "step");
+    assert_eq!(said(first_failure(Err(stopped()), unbased())), "images");
+    assert_eq!(said(first_failure(Err(stopped()), Ok(None))), "stopped");
+}
+
+/// Verifies: REQ-CONTAINER-5. Technique: fault injection, the work beside
+/// the steps panicking. Oracle: Rust's threads -- a panic is never lost:
+/// the steps end, and the panic is passed on as it was raised.
+#[test]
+fn a_panic_beside_the_steps_is_passed_on_once_they_end() {
+    let mut ended = false;
+    let caught = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        super::alongside(Some(|| -> u8 { panic!("beside") }), || ended = true)
+    }));
+    let panic = caught.expect_err("the panic passed on");
+    assert_eq!(panic.downcast_ref::<&str>(), Some(&"beside"));
+    assert!(ended);
+    assert_eq!(
+        super::alongside(Some(|| 2), || 1),
+        (1, Some(2)),
+        "the steps' and the work's"
+    );
 }
