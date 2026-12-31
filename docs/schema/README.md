@@ -83,6 +83,7 @@ is reached by naming the network it reaches into (Q-336).
 | `firewall` | map | `routes` saying what is permitted, from a network to a network. A machine a route crosses drops, logs and counts, both ways, what the feeds of addresses and networks the project's `threats` names list -- Feodo Tracker, Spamhaus DROP -- ([threats](../modules/threats.md), decision 0092). A free feed of addresses the project's `threats` leaves out is a build error until the project acknowledges `threat-feed-left-out` |
 | `ssh` | map | `reachable_from`, and `users` with a declared key source. Absent means SSH is off |
 | `wireguard` | map | **The project's**, on the network it joins: `port` (default 51820), and `peers` — `name`, `address`, `key` (the device's public key, or `generate`), `tunnel`, a choice written on every peer: `split`, the recommendation, or `full`, which needs a way out. Its end is the network's provider ([WireGuard](#wireguard-joins-a-network-it-never-makes-one)) |
+| `links` | list | **The project's**: the WireGuard tunnels between sites, each a `name`, `between` its two single machines, `port` (the one its name leads to unless written) and `networks`, the networks that cross it -- one of each end's at least, refused where it is missing, and nothing else crosses ([below](#a-link-between-sites-carries-the-networks-it-names)) |
 | `location` | map | **The project's**, where a machine has a desktop, and there a choice: `lookup`, whom an application's position is looked up with -- `beacondb`, the recommendation, or `google` with the project's `key`; never nobody, since which application has the position is the person's alone (D-20261222-2231). A site's `position` and its `rooms`' are the project's facts for managing its machines, never an application's position ([where a machine is](#where-a-machine-is)) |
 | `dyndns` | map | The instance's `domain` kept pointing at the public address: `dyndns2: <update URL>` or `rfc2136: <server>`, the kind as the field's name, `username` and `password` for dyndns2 or `key_name` and `key` for rfc2136 — the secrets as `vault:` references — and, behind somebody else's NAT, `address_from`; the domain is asked about every five minutes, the protocol's etiquette and no field ([DynDNS](#dyndns-keeps-the-domain-pointing-at-the-machine)) |
 | `vault` | map | `unlock`: how the vault opens at boot — `passphrase`, `tpm` (an installation's) or `hypervisor` (a virtual machine's). Required wherever something needs a vault -- a secret referenced, the host key of SSH beside a pool, an encrypted pool's key, the backup's keys, a WireGuard tunnel's end, a link, the internal CA's certificates, the receiver's key of a machine versions are pushed to -- and without a default: which way decides who can open the machine's secrets. Refused where nothing is kept in it ([how the vault opens](#how-the-vault-opens)) |
@@ -1312,6 +1313,38 @@ through the tunnel (Q-158, [`wireguard`](../modules/wireguard.md#a-device-whose-
 is the network's name and `-wg`, so the first twelve characters of two joined
 networks' names differ; and a device whose key the build makes, handed its
 file.
+
+## A link between sites carries the networks it names
+
+A link joins two sites' single machines, each the provider of its site's
+networks, by a WireGuard tunnel the project declares once (Q-274). It
+names the networks that cross it, of those its two ends run: a connection
+may be opened from one named at one end toward one named at the other, and
+the other way, on every TCP and UDP port and an echo; its answers come back
+by the connection table. Every other network of either end crosses in
+neither direction -- the administrators' network, a guests' network, a
+branch's desks not named. There is no default: `networks` is required, so
+a link that leaves it out is refused as the file is read; a list that is
+empty, names a network neither end runs, or names none of an end's is
+refused naming what each end runs (realuse-r12-1).
+
+```yaml
+# atomos.project.yaml, beside the networks and machines it names
+links:
+  - name: berlin-hamburg
+    between: [gw01, gw02]
+    networks: [private, branch]   # gw01's private, gw02's branch; not gw01's admin
+```
+
+Each network has one provider, so its name says its end. The tunnel lets the
+other end send from the networks named of it alone, routes those alone into
+the tunnel, and the firewall forwards the named pairs alone, both ways.
+`atomos validate` says, beside each end's exposure, what crosses each way
+and on what -- `from private to gw02's branch, and from gw02's branch to
+private, on every TCP and UDP port and an echo; nothing else crosses` -- and
+the claims `links:crosses` and `links:apart` ask it of the running machines,
+the prober standing on the other end's networks as a client there
+([the module](../modules/wireguard.md)).
 
 ## A program runs as a service of its own
 

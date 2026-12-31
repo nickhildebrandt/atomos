@@ -5,11 +5,18 @@
 //! site's networks and on an exposed network, declared once in the project and
 //! carried by both ends.
 //!
+//! The link names the networks that cross it (`networks`; realuse-r12-1,
+//! the coordinator's ruling of 2026-12-30): one at each end at least, each
+//! a network that end runs -- every network has one provider, so a name
+//! says its end. A connection may be opened from a network named at one
+//! end toward one named at the other, either way, and nothing else
+//! crosses -- no default of every network an end runs.
+//!
 //! Each end's half is derived as the project is assembled: a tunnel of its
 //! own named by the link -- not one of the machine's networks, as nothing is
 //! served on it -- the end's address on it, the vault entry its private key
-//! is, and its one peer, the other end: the networks it provides, which it
-//! may send from, and where it is reached, where it is.
+//! is, and its one peer, the other end: the networks the link names of it,
+//! which it may send from, and where it is reached, where it is.
 
 use std::collections::BTreeSet;
 use std::ops::{Range, RangeInclusive};
@@ -20,7 +27,7 @@ use serde::Deserialize;
 use super::{Entry, Instances, Project, refused};
 use crate::error::{Anchor, Contradiction, Error, Location};
 use crate::name::MachineName;
-use crate::schema::networks::Role;
+use crate::schema::networks::{Network, Role};
 use crate::schema::registry::{Absence, Block, Described, Field, Kind};
 use crate::schema::units::{self, NETWORK_NAME};
 use crate::schema::{Config, at};
@@ -56,6 +63,11 @@ pub struct Link {
     /// ([`Link::led`]) unless written.
     #[serde(default)]
     pub port: Option<Spanned<u16>>,
+    /// What crosses: networks its ends run, one of each end's at least. A
+    /// connection may be opened from one named at one end toward one named
+    /// at the other, and the way back; a network not named crosses in
+    /// neither direction. Required: nothing crosses by default.
+    pub networks: Spanned<Vec<Spanned<String>>>,
 }
 
 impl Link {
@@ -89,17 +101,28 @@ impl Link {
                 (at(port), "links.port")
             })
     }
+
+    /// Whether the link names the network `network` to cross.
+    fn names(&self, network: &str) -> bool {
+        self.networks.value.iter().any(|each| each.value == network)
+    }
+
+    /// Where the link names what crosses: its `networks`.
+    fn named_at(&self) -> Location {
+        at(&self.networks)
+    }
 }
 
 impl Described for Link {
     const BLOCK: &'static Block = {
-        let (name, between, port) = match None::<&Self> {
+        let (name, between, port, networks) = match None::<&Self> {
             Some(Self {
                 name,
                 between,
                 port,
-            }) => (Some(name), Some(between), Some(port)),
-            None => (None, None, None),
+                networks,
+            }) => (Some(name), Some(between), Some(port), Some(networks)),
+            None => (None, None, None, None),
         };
         &Block {
             name: "Link",
@@ -135,6 +158,21 @@ impl Described for Link {
                     "The UDP port both ends answer on; the one its name leads to unless \
                         written.",
                 ),
+                Field::of(
+                    networks,
+                    "networks",
+                    Kind::Fact,
+                    Absence::Refused(
+                        "the networks that cross the link, of those its ends run -- one of each \
+                            end's at least; nothing else crosses, and there is no default; a \
+                            list that names a network neither end runs or none of an end's is \
+                            refused naming what each end runs (realuse-r12-1)",
+                    ),
+                    "What crosses: networks its ends run, one of each end's at least. A \
+                        connection may be opened from one named at one end toward one named at \
+                        the other, and the way back; a network not named crosses in neither \
+                        direction.",
+                ),
             ],
         }
     };
@@ -150,16 +188,19 @@ pub struct LinkEnd {
     pub entered: Location,
     /// The vault entry this end's private key is: `wireguard_<link>_<end>`.
     pub entry: String,
-    /// This end's address on the tunnel: its address on the first network it
-    /// provides, as a `/32`.
+    /// This end's address on the tunnel: its address on the first of its
+    /// networks the link names, in its own file's order, as a `/32`.
     pub address: String,
     /// The UDP port it answers on.
     pub port: u16,
     /// Where the link's `port` is written in the project file: nowhere,
     /// where it is the one its name leads to.
     pub port_at: Option<Location>,
-    /// The networks of this end's own that cross the link, by name.
+    /// The networks of this end's own that cross the link, by name, as the
+    /// link names them: nothing else does.
     pub sends: Vec<String>,
+    /// Where the link names them: its `networks`.
+    pub named: Location,
     /// Whether this end keeps the way open: where it is reached nowhere, the
     /// other end can only answer what it sends.
     pub keepalive: bool,
@@ -180,14 +221,51 @@ pub struct LinkPeer {
     /// Where it is reached, `<host>:<port>`, where it is: its fixed public
     /// address, or the domain it keeps pointing at itself.
     pub endpoint: Option<String>,
-    /// The networks it provides, as ranges: what it may send from.
-    pub carries: Vec<String>,
+    /// The networks the link names of it, each with its range: what it may
+    /// send from, and what this end's named networks reach across.
+    pub carries: Vec<Carried>,
     /// Its public half, which the build reads from where `atomos vault
     /// wireguard` wrote it; none until then.
     pub key: Option<String>,
 }
 
+/// A network of the other end that crosses a link, as this end knows it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Carried {
+    /// Its name.
+    pub network: String,
+    /// Its range, `192.168.20.0/24`.
+    pub range: String,
+}
+
+impl LinkPeer {
+    /// The ranges of the networks that cross from it, in the link's order:
+    /// what its tunnel may send from, and is routed to.
+    #[must_use]
+    pub fn ranges(&self) -> Vec<String> {
+        self.carries
+            .iter()
+            .map(|carried| carried.range.clone())
+            .collect()
+    }
+}
+
 impl LinkEnd {
+    /// The two forwarding rules that let `own`, a network the link names of
+    /// this end, and `theirs`, one it names of the other, reach each other,
+    /// as the firewall writes them and `nft` lists them: out of `own` toward
+    /// `theirs`, and in from `theirs` to `own` -- a connection opened
+    /// either way, on every port (realuse-r12-1). One text, so that the
+    /// claim's breaker takes out the rule the firewall wrote.
+    #[must_use]
+    pub fn forwarding(&self, own: &str, theirs: &Carried) -> [String; 2] {
+        let (link, range) = (&self.name, &theirs.range);
+        [
+            format!("iifname \"{own}\" oifname \"{link}\" ip daddr {range} accept"),
+            format!("iifname \"{link}\" oifname \"{own}\" ip saddr {range} accept"),
+        ]
+    }
+
     /// The file the public half of `end`'s key of `link` is kept in, in the
     /// keys directory and beside the project.
     #[must_use]
@@ -256,6 +334,7 @@ impl Project {
                     ));
                 }
             }
+            crate::schema::once(path, &link.networks.value, "links.networks", "network")?;
             let mut pair = [&ends[0].name.value, &ends[1].name.value];
             pair.sort_unstable();
             if joined.iter().any(|(earlier, _)| *earlier == pair) {
@@ -268,7 +347,8 @@ impl Project {
                         "one link between two machines",
                     ),
                     format!("{} and {}", pair[0], pair[1]),
-                    "one tunnel carries every network each end provides: delete one of them",
+                    "one tunnel carries every network its `networks` names: name them in one link, and \
+                     delete the other",
                 ));
             }
             joined.push((pair, link));
@@ -474,11 +554,13 @@ fn one_port_a_link(
     .at())
 }
 
-/// The links the machine `entry` is an end of, as far as the project alone
-/// says them: each link, the vault entry its key of it is and the other end
-/// -- so that what its file is checked against knows the key is a secret
-/// it holds. The rest is [`linked`]'s, once every machine is assembled.
-pub(super) fn of(project: &Project, entry: &Entry) -> Vec<LinkEnd> {
+/// The links the machine `entry` is an end of, as far as the project and
+/// the machine's own `networks` say them: each link, the vault entry its
+/// key of it is, the networks of the machine's that the link names, and
+/// the other end -- so that what its file is checked against knows the key
+/// is a secret it holds. The rest is [`linked`]'s, once every machine is
+/// assembled.
+pub(super) fn of(project: &Project, entry: &Entry, networks: &[Network]) -> Vec<LinkEnd> {
     project
         .links
         .iter()
@@ -500,7 +582,14 @@ pub(super) fn of(project: &Project, entry: &Entry) -> Vec<LinkEnd> {
                 address: String::new(),
                 port: link.port(),
                 port_at: link.port.as_ref().map(at),
-                sends: Vec::new(),
+                // What the link names of this end crosses, and nothing else,
+                // whether or not the other end is assembled beside it.
+                sends: provided(networks)
+                    .into_iter()
+                    .map(|(name, _)| name)
+                    .filter(|name| link.names(name))
+                    .collect(),
+                named: link.named_at(),
                 keepalive: false,
                 peer: LinkPeer {
                     name: other.value.clone(),
@@ -521,10 +610,12 @@ pub(super) fn of(project: &Project, entry: &Entry) -> Vec<LinkEnd> {
 ///
 /// [`Error::Invalid`] at the link's line in the project file where an
 /// end is on no exposed network or provides no network, or where neither
-/// end is reached anywhere. An end that answers on the link's port for an
-/// access already is refused before, in that machine's own file: the
-/// access's claim on the port and the link's meet in its judgement
-/// (`coherence::claims`).
+/// end is reached anywhere; where its `networks` name a network neither
+/// end runs, or none of an end's -- each such refusal naming the
+/// networks each end runs, which could stand there.
+/// An end that answers on the link's port for an access already is
+/// refused before, in that machine's own file: the access's claim on the
+/// port and the link's meet in its judgement (`coherence::claims`).
 pub(super) fn linked(
     project: &Project,
     project_path: &str,
@@ -545,22 +636,32 @@ pub(super) fn linked(
         let (Some(first), Some(second)) = (index(first_named), index(second_named)) else {
             continue;
         };
+        let runs = [
+            runs(project_path, link, &machines[first])?,
+            runs(project_path, link, &machines[second])?,
+        ];
+        let crossing = crossing(
+            project_path,
+            link,
+            [&machines[first], &machines[second]],
+            runs,
+        )?;
         let port = link.port();
         let halves = [
             half(
-                project_path,
                 link,
-                machines,
-                ((first, second), at(second_named)),
+                (&machines[first], &machines[second]),
+                (&crossing[0], &crossing[1]),
+                at(second_named),
                 port,
-            )?,
+            ),
             half(
-                project_path,
                 link,
-                machines,
-                ((second, first), at(first_named)),
+                (&machines[second], &machines[first]),
+                (&crossing[1], &crossing[0]),
+                at(first_named),
                 port,
-            )?,
+            ),
         ];
         if halves.iter().all(|half| half.peer.endpoint.is_none()) {
             return Err(refused(
@@ -604,17 +705,17 @@ pub(super) fn linked(
     Ok(())
 }
 
-/// The half of `link` the machine `own` carries, the machine `other` its
-/// peer -- which `between` names at `named`.
-fn half(
-    project_path: &str,
-    link: &Link,
-    machines: &[(&Entry, String, Config)],
-    ((own, other), named): ((usize, usize), Location),
-    port: u16,
-) -> Result<LinkEnd, Error> {
-    let (entry, _, machine) = &machines[own];
-    let (_, _, far) = &machines[other];
+/// A machine of the project with its file and what it was assembled to.
+type Assembled<'a> = (&'a Entry, String, Config);
+
+/// A network of a machine's own, by name, with its address on it.
+type Run = (String, crate::schema::networks::Fixed);
+
+/// The networks the end `machine` of `link` runs, which the link may name
+/// of it: the end on a network the internet reaches into, and the provider
+/// of one network at least.
+fn runs(project_path: &str, link: &Link, machine: &Assembled<'_>) -> Result<Vec<Run>, Error> {
+    let (entry, _, config) = machine;
     let refuse = |problem: &str, expected: &str, remedy: &str| {
         refused(
             project_path,
@@ -625,7 +726,7 @@ fn half(
             remedy,
         )
     };
-    if machine.exposed_network().is_none() {
+    if config.exposed_network().is_none() {
         return Err(refuse(
             "an end of a link on no network the internet reaches into",
             "each end on a network whose `internet` is exposed, which the tunnel crosses the \
@@ -633,46 +734,134 @@ fn half(
             "put the machine on its site's way to the internet",
         ));
     }
-    let behind = provided(machine);
-    let Some((_, first)) = behind.first() else {
+    let behind = provided(&config.networks);
+    if behind.is_empty() {
         return Err(refuse(
             "an end of a link that runs no network",
             "each end the provider of its site's networks, which the link carries",
             "a link joins the networks two machines run: make it the provider of its site's",
         ));
+    }
+    Ok(behind)
+}
+
+/// What each of `ends` runs, `runs`, as a refusal names it: `gw01 runs
+/// private and admin, gw02 runs branch`.
+fn candidates(ends: [&Assembled<'_>; 2], runs: &[Vec<Run>; 2]) -> String {
+    ends.iter()
+        .zip(runs)
+        .map(|((entry, ..), run)| {
+            let names: Vec<&str> = run.iter().map(|(name, _)| name.as_str()).collect();
+            format!("{} runs {}", entry.name.value, names.join(" and "))
+        })
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+/// The networks `link` names of each of its `ends`, which run `runs`: of
+/// each end, those it runs that the link names, in the order of the
+/// machine's own file.
+///
+/// # Errors
+///
+/// [`Error::Invalid`] at a network it names that neither end runs, and at
+/// its `networks` where they name none of an end's -- an empty list among
+/// them -- each naming what each end runs.
+fn crossing(
+    project_path: &str,
+    link: &Link,
+    ends: [&Assembled<'_>; 2],
+    runs: [Vec<Run>; 2],
+) -> Result<[Vec<Run>; 2], Error> {
+    let candidates = candidates(ends, &runs);
+    let expected = "the networks that cross, of those its ends run: one of each end's at least, \
+                    and nothing else crosses";
+    let remedy = format!("name what crosses, of what each end runs: {candidates}");
+    let networks = &link.networks;
+    if let Some(stray) = networks.value.iter().find(|network| {
+        !runs
+            .iter()
+            .flatten()
+            .any(|(name, _)| *name == network.value)
+    }) {
+        return Err(refused(
+            project_path,
+            at(stray),
+            "links.networks",
+            ("a network neither end of the link runs", expected),
+            format!("{:?}", stray.value),
+            &remedy,
+        ));
+    }
+    let [first, second] = runs.map(|run| {
+        run.into_iter()
+            .filter(|(name, _)| link.names(name))
+            .collect::<Vec<_>>()
+    });
+    for (end, named) in ends.iter().zip([&first, &second]) {
+        if named.is_empty() {
+            let (entry, ..) = end;
+            return Err(refused(
+                project_path,
+                at(networks),
+                "links.networks",
+                ("an end of a link none of whose networks crosses", expected),
+                format!("none of {}'s", entry.name.value),
+                &remedy,
+            ));
+        }
+    }
+    Ok([first, second])
+}
+
+/// The half of `link` the machine `own` carries, the machine `far` its
+/// peer -- which `between` names at `named` -- each end with the networks
+/// the link names of it.
+fn half(
+    link: &Link,
+    (own, far): (&Assembled<'_>, &Assembled<'_>),
+    (sends, carries): (&[Run], &[Run]),
+    named: Location,
+    port: u16,
+) -> LinkEnd {
+    let (entry, _, _) = own;
+    let (far_entry, _, far) = far;
+    let host = |run: &[Run]| {
+        run.first()
+            .map_or_default(|(_, address)| address.host().to_string())
     };
-    let address = first.host();
-    Ok(LinkEnd {
+    LinkEnd {
         name: link.name.value.clone(),
         entered: at(&link.name),
         entry: LinkEnd::entry_of(&link.name.value, &entry.name.value),
-        address: format!("{address}/32"),
+        address: format!("{}/32", host(sends)),
         port,
         port_at: link.port.as_ref().map(at),
-        sends: behind.iter().map(|(name, _)| name.clone()).collect(),
+        sends: sends.iter().map(|(name, _)| name.clone()).collect(),
+        named: link.named_at(),
         keepalive: false,
         peer: LinkPeer {
-            name: far.name.value.to_string(),
+            name: far_entry.name.value.to_string(),
             named,
-            address: provided(far)
-                .first()
-                .map_or_default(|(_, address)| address.host().to_string()),
+            address: host(carries),
             endpoint: reached(far).map(|host| format!("{host}:{port}")),
-            carries: provided(far)
+            carries: carries
                 .iter()
-                .map(|(_, address)| address.subnet())
+                .map(|(network, address)| Carried {
+                    network: network.clone(),
+                    range: address.subnet(),
+                })
                 .collect(),
             key: None,
         },
-    })
+    }
 }
 
-/// The networks a machine provides, by name, with its address on each --
-/// none the internet is behind, which is always one somebody else runs
-/// (Q-330): what is behind it, which its site is.
-fn provided(machine: &Config) -> Vec<(String, crate::schema::networks::Fixed)> {
-    machine
-        .networks
+/// The networks a machine provides, of its `networks`, by name, with its
+/// address on each -- none the internet is behind, which is always one
+/// somebody else runs (Q-330): what is behind it, which its site is.
+fn provided(networks: &[Network]) -> Vec<Run> {
+    networks
         .iter()
         .filter(|network| network.role.value == Role::Provider)
         .filter_map(|network| {
@@ -741,7 +930,7 @@ mod tests {
         let source = format!(
             "name: office\nsites:\n  - name: berlin\n    timezone: Europe/Berlin\nmachines:\n  \
              - name: gw\n    instances: one\n  - name: {long}\n    instances: one\nlinks:\n  - \
-             name: here-there\n    between: [gw, {long}]\n"
+             name: here-there\n    between: [gw, {long}]\n    networks: [lan]\n"
         );
         let refused = crate::project::read("atomos.project.yaml", &source)
             .expect_err("refused")

@@ -712,7 +712,7 @@ fn linked_project(case: &str) -> (tempfile::TempDir, PathBuf) {
          lan-ber\n    range: 192.168.10.0/24\n    vlan: 10\n  - name: lan-ham\n    range: \
          192.168.20.0/24\n    vlan: 20\nmachines:\n  - name: gw-berlin\n    instances: one\n  - \
          name: gw-hamburg\n    instances: one\nlinks:\n  - name: ber-ham\n    between: \
-         [gw-berlin, gw-hamburg]\n",
+         [gw-berlin, gw-hamburg]\n    networks: [lan-ber, lan-ham]\n",
     )
     .expect("a project");
     for (machine, lan, uplink, address) in [

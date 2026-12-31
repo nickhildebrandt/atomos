@@ -104,6 +104,7 @@ links:
   - name: berlin-vaduz
     between: [gateway, branch]
     port: 51822
+    networks: [lan, vaduz-lan]
 backup:
   every: 1d
   keep: 180d

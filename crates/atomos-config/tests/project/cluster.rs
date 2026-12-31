@@ -1187,7 +1187,7 @@ fn linked_lab(port: &str) -> Result<Vec<atomos_config::schema::Config>, Error> {
          site: lab\n    instances: one\n  - name: node2\n    site: lab\n    instances: one\n  - \
          name: node3\n    site: lab\n    instances: one\n  - name: desk\n    site: lab\n    \
          instances: one\n  - name: gw-branch\n    site: branch\n    instances: one\nlinks:\n  - \
-         name: lab-branch\n    between: [node2, gw-branch]\n{port}"
+         name: lab-branch\n    between: [node2, gw-branch]\n{port}    networks: [lab, lan-br]\n"
     );
     office_of(
         &project,

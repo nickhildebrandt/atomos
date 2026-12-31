@@ -654,30 +654,41 @@ pub(crate) fn the_desk_testing(tests: &str) -> atomos_config::schema::Config {
 /// Berlin's router of a project of two sites linked by `WireGuard` (Q-274):
 /// it runs `lan-ber`, goes out by `uplink-ber` with an address its provider
 /// hands it, and dials Hamburg's router at its fixed address, `lan-ham`
-/// behind it.
+/// behind it -- the link naming both networks to cross.
 pub(crate) fn linked_router() -> atomos_config::schema::Config {
-    let source = "name: office\ndomain: office.example.com\nsites:\n  - name: berlin\n    \
-                  timezone: Europe/Berlin\nnetworks:\n  - name: uplink-ber\n    internet: exposed\n  - name: uplink-ham\n    \
-                  internet: exposed\n  - name: lan-ber\n    range: 192.168.10.0/24\n    vlan: 10\n  - \
-                  name: lan-ham\n    range: 192.168.20.0/24\n    vlan: 20\nmachines:\n  - name: \
-                  gw-berlin\n    instances: one\n  - name: gw-hamburg\n    instances: one\nlinks:\n  \
-                  - name: ber-ham\n    between: [gw-berlin, gw-hamburg]\n";
-    let router = |lan: &str, uplink: &str, address: &str| {
+    linked_router_beside("", "")
+}
+
+/// [`linked_router`], with `network` declared in the project after
+/// `lan-ber` and `provided` -- a line of Berlin's `networks` -- run by
+/// Berlin's router beside it, which the link does not name.
+pub(crate) fn linked_router_beside(network: &str, provided: &str) -> atomos_config::schema::Config {
+    let source = format!(
+        "name: office\ndomain: office.example.com\nsites:\n  - name: berlin\n    timezone: \
+         Europe/Berlin\nnetworks:\n  - name: uplink-ber\n    internet: exposed\n  - name: \
+         uplink-ham\n    internet: exposed\n  - name: lan-ber\n    range: 192.168.10.0/24\n    \
+         vlan: 10\n{network}  - name: lan-ham\n    range: 192.168.20.0/24\n    vlan: \
+         20\nmachines:\n  - name: gw-berlin\n    instances: one\n  - name: gw-hamburg\n    \
+         instances: one\nlinks:\n  - name: ber-ham\n    between: [gw-berlin, gw-hamburg]\n    \
+         networks: [lan-ber, lan-ham]\n"
+    );
+    let router = |lan: &str, uplink: &str, address: &str, beside: &str| {
         format!(
-            "networks:\n  - network: {lan}\n    role: provider\n  - network: {uplink}\n    role: \
-             consumer\n    address: {address}\ndns:\n  upstream: [9.9.9.9, \
+            "networks:\n  - network: {lan}\n    role: provider\n{beside}  - network: {uplink}\n    \
+             role: consumer\n    address: {address}\ndns:\n  upstream: [9.9.9.9, \
              149.112.112.112]\nvault:\n  unlock: passphrase\n"
         )
     };
     let files = [
-        router("lan-ber", "uplink-ber", "dhcp"),
+        router("lan-ber", "uplink-ber", "dhcp", provided),
         router(
             "lan-ham",
             "uplink-ham",
             "198.51.100.20/24\n    gateway: 198.51.100.1",
+            "",
         ),
     ];
-    let mut berlin = projects::every(source, &[&files[0], &files[1]])
+    let mut berlin = projects::every(&source, &[&files[0], &files[1]])
         .expect("assembled")
         .swap_remove(0);
     // As the build reads it, from where the build that made the key wrote it.
