@@ -371,8 +371,10 @@ mod tests {
             mends,
             "ip neigh del proxy 192.0.2.9 dev office && ip route del 192.0.2.9/32 dev lo"
         );
-        // Nothing that would reach a shell as more than a name, a port or an
-        // address.
+    }
+
+    #[test]
+    fn nothing_reaches_the_shell_as_more_than_a_name_a_port_or_an_address() {
         for (kind, fields) in [
             ("port-open", &["a b", "tcp/22", "a"][..]),
             ("port-open", &["private", "tcp/22; reboot", "private"][..]),
