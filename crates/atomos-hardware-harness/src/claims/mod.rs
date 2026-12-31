@@ -108,6 +108,12 @@ fn asked(claim: Claim, machine: &Machine, settings: &Settings) -> Record {
         Claim::WindowSwitcher => {
             animation::run(animation::Animation::WindowSwitcher, machine, settings)
         }
+        Claim::WorkspaceSwitch => {
+            animation::run(animation::Animation::WorkspaceSwitch, machine, settings)
+        }
+        Claim::WorkspaceSwipe => {
+            animation::run(animation::Animation::WorkspaceSwipe, machine, settings)
+        }
         Claim::FilesResize => resize::run(resize::Resize::Files, machine, settings),
         Claim::TypedAtOnce => at_once::run(at_once::Way::Typed, machine, settings),
         Claim::ClickedAtOnce => at_once::run(at_once::Way::Clicked, machine, settings),
@@ -165,6 +171,8 @@ mod tests {
             (Claim::PointerMotions, include_str!("pointer_motions.rs")),
             (Claim::Overview, include_str!("animation.rs")),
             (Claim::WindowSwitcher, include_str!("animation.rs")),
+            (Claim::WorkspaceSwitch, include_str!("animation.rs")),
+            (Claim::WorkspaceSwipe, include_str!("animation.rs")),
             (Claim::FilesResize, include_str!("resize.rs")),
             (Claim::FilesResizeReference, include_str!("resize.rs")),
             (Claim::TypedAtOnce, include_str!("at_once.rs")),

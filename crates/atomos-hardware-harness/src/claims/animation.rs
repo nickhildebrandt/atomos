@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! `overview` and `window-switcher`: the shell's two keyboard animations
-//! run at the display rate on the laptop's own panel -- no dropped frame
+//! `overview`, `window-switcher`, `workspace-switch` and
+//! `workspace-swipe`: the shell's keyboard animations and the workspaces'
+//! slide run at the display rate on the laptop's own panel -- no dropped frame
 //! at 60 Hz, the first frame within two refreshes of the key at the 95th
-//! percentile (rules R22.53, desktop-quality FL-3, FL-20 to FL-22) --
+//! percentile (rules R22.53 and R20.3, desktop-quality FL-3, FL-20 to
+//! FL-22) --
 //! while each of the overview's frames redraws the whole output (porting
 //! record D-36: its backdrop's colour changes all of it), measured by the
 //! fluidity harness's judge (decision 0225) on the real display rather
@@ -77,6 +79,49 @@
 //! not running, no list shows and nothing fades, which shows as frames
 //! that stop before the animation's end.
 //!
+//! **The workspace switch** (rule R20.3's "workspace switch", roadmap
+//! M22.7): Ctrl and Alt held, Right pressed slides the desktop to the
+//! workspace on the right over the desktop's one duration, on its move
+//! curve; Right let go and Ctrl+Alt+Left slide it back, the desktop left
+//! on the workspace it was found on. The desktop slides to a workspace
+//! there is: the last, empty one beside the windows' (GNOME's dynamic
+//! workspaces); a desktop with no window at all has no other, and nothing
+//! slides, which shows as a failed scene.
+//!
+//! **The workspace swipe** (R20.3's "touchpad swipes", M22.7): a touchpad
+//! of up to four fingers made and taken beside the keyboard; three fingers
+//! put down a centimetre apart and moved left together [`SWIPE_STEPS`]
+//! times [`SWIPE_STEP`] units -- fast enough to fling the desktop on, far
+//! too little to bring the next workspace whole --, held still
+//! [`SWIPE_STILL`]; the trigger, and the fingers lifted: the desktop goes
+//! on to the workspace on the right at the speed it was let go at, which
+//! is slower than the one duration's start from where it is, so the slide
+//! after the fingers takes the one duration (`atomos_motion::handed_us`).
+//! Ctrl+Alt+Left slides the desktop back. Two animations of each run are
+//! judged (the coordinator's ruling on workspacesfull's second review,
+//! decision 2):
+//!
+//! - **under the fingers**, the desktop held 1:1 where they are: the first
+//!   [`UNTIMED_STEPS`] steps a [`SWIPE_FRAME`] apart -- the first is the
+//!   swipe's deciding, which moves nothing; the second moves the desktop,
+//!   whose frame wakes the display's blanks --, then [`WAKE`]; every
+//!   later step timed by the display's own blanks as `files-resize` times
+//!   its steps ([`super::resize::step_times`]): a quarter of a refresh
+//!   after a blank of those recorded so far, a refresh apart, the
+//!   panel's period as its blanks keep it, or [`REFRESH_NS`] where they
+//!   are too few to measure it. Each is marked an input's motion, the
+//!   first of them also the trigger [`TRACKED`]; they are judged as
+//!   `files-resize`'s steps are, from the first over a refresh a step,
+//!   each shown by the next refresh and none dropped, a step sent off its
+//!   phase making the run invalid. A refresh apart the fingers go 13 of
+//!   libinput's units in 16.7 ms at 60 Hz, 0.78 a millisecond, above the
+//!   fling's 0.6; on a panel slower than [`FLUNG_PERIOD_NS`] they would
+//!   not fling, and no step is timed: the run is invalid;
+//! - **the slide after the lift**, from its own trigger, as `overview` is.
+//!
+//! One recording holds both; each is judged on it with the other's
+//! trigger taken out.
+//!
 //! Where a run fails half-way, it is finished rather than escaped: the
 //! keys it held are let go -- which opens the overview, or ends a switch
 //! Tab started -- and, where that opened something, the keys that close a
@@ -93,21 +138,25 @@
 use std::time::Duration;
 
 use atomos_frametrace::batch::{self, Judgement, Policy};
-use atomos_frametrace::marker::Marker;
+use atomos_frametrace::marker::{Input, Marker};
 use atomos_frametrace::run::{self, Run};
-use atomos_frametrace::trace;
-use atomos_syscall::uinput::{KEY_LEFT_ALT, KEY_LEFT_META, KEY_TAB};
+use atomos_frametrace::trace::{self, Kind, Trace};
+use atomos_session_driver::input::{fingers_down, fingers_moved, fingers_up};
+use atomos_syscall::uinput::{
+    Event, KEY_LEFT, KEY_LEFT_ALT, KEY_LEFT_CTRL, KEY_LEFT_META, KEY_RIGHT, KEY_TAB,
+};
 
+use super::resize;
 use crate::command::Settings;
-use crate::injection::{self, Blanks, Hardware, Recording, Typing};
+use crate::injection::{self, Blanks, Hardware, Timing, Touching, Typing};
 use crate::machine::Machine;
 use crate::pace::Wall;
 use crate::record::{Measure, Record, Unit, Verdict};
 use crate::session;
 
 /// The requirements the claims trace to.
-pub const REQUIREMENTS: [&str; 9] = [
-    "R22.53", "FL-3", "FL-20", "FL-21", "FL-22", "D-36", "M22.33", "0225", "0263",
+pub const REQUIREMENTS: [&str; 11] = [
+    "R22.53", "R20.3", "FL-3", "FL-20", "FL-21", "FL-22", "D-36", "M22.33", "M22.7", "0225", "0263",
 ];
 
 /// The runs of an animation where the run names none: half the desktop
@@ -126,8 +175,96 @@ pub const TAIL: Duration = Duration::from_millis(100);
 /// passage back, or the popup's fade, and the desktop at rest again.
 pub const REST: Duration = Duration::from_secs(1);
 
-/// A key pressed, or let go.
-type Stroke = (u16, bool);
+/// How far the swipe's fingers move a step, leftwards, in the touchpad's
+/// units: 4, a third of a millimetre at its 12 a millimetre -- 13 of
+/// libinput's unaccelerated units, a thirtieth of a workspace.
+pub const SWIPE_STEP: i32 = 4;
+
+/// How many steps the swipe's fingers move: a third of a workspace, the
+/// first two taking its way (`desktop/swipe.rs`'s 16 units).
+pub const SWIPE_STEPS: i32 = 10;
+
+/// The time after the swipe's fingers are put down and after each of its
+/// untimed steps, as the `gestures` claim plays a touchpad.
+pub const SWIPE_FRAME: Duration = Duration::from_millis(10);
+
+/// The swipe's steps sent before the display's blanks time the rest: the
+/// deciding one, which moves nothing (`desktop/swipe.rs`'s 16 units), and
+/// the first that moves the desktop, whose frame wakes the blanks.
+pub const UNTIMED_STEPS: i32 = 2;
+
+/// The wait after the untimed steps for their frame and its blanks to be
+/// recorded: two refreshes at 60 Hz.
+pub const WAKE: Duration = Duration::from_millis(34);
+
+/// The refresh's period the swipe's steps are timed by where the blanks
+/// recorded are too few to measure the panel's: the laptop's 60 Hz
+/// (FL-3), in nanoseconds.
+pub const REFRESH_NS: i64 = 16_666_667;
+
+/// The longest refresh period the swipe's steps are timed at, a step a
+/// refresh: 13 of libinput's units each 20 ms, 0.65 a millisecond, a
+/// margin above the fling's 0.6 (`desktop/swipe.rs`'s `FLING_SPEED`).
+/// Slower, the fingers would let go below it, the desktop slide back --
+/// judged as the slide to the right -- and the Ctrl+Alt+Left after it
+/// take the person's session to a workspace the run never left
+/// (REQ-TEST-903): no step is timed, and the run is invalid.
+pub const FLUNG_PERIOD_NS: i64 = 20_000_000;
+
+/// The trigger of the frames under the swipe's fingers.
+pub const TRACKED: &str = "workspace-swipe-fingers";
+
+/// How long the swipe's fingers are held still before they are lifted:
+/// three refreshes at 60 Hz, so that no frame of theirs is the slide's,
+/// and within the 150 ms whose steps the speed let go at is read over.
+pub const SWIPE_STILL: Duration = Duration::from_millis(50);
+
+/// How long fingers a failed run leaves on the touchpad are held still
+/// before they are lifted: longer than the 150 ms whose steps the speed
+/// let go at is read over (`desktop/swipe.rs`'s `HISTORY_US`), so that
+/// they let go at no speed and the desktop, a third of the way across at
+/// most, goes back to the workspace it was found on.
+pub const LIFT_STILL: Duration = Duration::from_millis(200);
+
+/// Where the swipe's three fingers are put down, a centimetre apart in
+/// the touchpad's middle.
+const SWIPE_FINGERS: [(i32, i32); 3] = [(480, 400), (600, 400), (720, 400)];
+
+/// What a run does to the machine.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Act {
+    /// A key pressed, or let go.
+    Key(u16, bool),
+    /// A frame of the touchpad's fingers, then [`SWIPE_FRAME`].
+    Touch(Vec<Event>),
+    /// The fingers held still, or the keys held, this long.
+    Still(Duration),
+}
+
+/// `strokes` as acts: each key pressed or let go.
+fn keys(strokes: &[(u16, bool)]) -> Vec<Act> {
+    strokes
+        .iter()
+        .map(|&(code, down)| Act::Key(code, down))
+        .collect()
+}
+
+/// The swipe's fingers after `step` steps left: their frame.
+fn swiped(step: i32) -> Vec<Event> {
+    let places: Vec<(i32, i32)> = SWIPE_FINGERS
+        .iter()
+        .map(|&(x, y)| (x - SWIPE_STEP * step, y))
+        .collect();
+    fingers_moved(&places)
+}
+
+/// The swipe's fingers put down and moved its [`UNTIMED_STEPS`]: each
+/// frame.
+fn swipe() -> Vec<Act> {
+    let mut acts = vec![Act::Touch(fingers_down(1, &SWIPE_FINGERS))];
+    acts.extend((1..=UNTIMED_STEPS).map(|step| Act::Touch(swiped(step))));
+    acts
+}
 
 /// A desktop whose animations the claims judge: the program its
 /// compositor runs, found among the machine's processes, and how long its
@@ -145,6 +282,10 @@ pub struct Desktop {
     pub overview: Duration,
     /// How long its switcher's popup takes to fade out.
     pub fade: Duration,
+    /// How long its desktop takes to slide to the workspace beside, from
+    /// its first frame: by a key, and on from where fingers let it go
+    /// slower than the slide's own start.
+    pub slide: Duration,
     /// Where those durations are its compositor's.
     pub source: &'static str,
     /// Where its compositor counts an animation's duration from.
@@ -158,6 +299,7 @@ pub const ATOMOS: Desktop = Desktop {
     compositor: session::COMPOSITOR,
     overview: ONE_DURATION,
     fade: ONE_DURATION,
+    slide: ONE_DURATION,
     source: "the desktop's one duration (atomos_motion, decision 0257)",
     start: run::Start::FirstFrame,
 };
@@ -211,13 +353,18 @@ fn known() -> String {
         .join("; ")
 }
 
-/// A shell animation a key starts.
+/// A shell animation a key or fingers start.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Animation {
     /// The activities overview opened by Super.
     Overview,
     /// The window switcher's popup faded out by Alt's release.
     WindowSwitcher,
+    /// The desktop slid to the workspace on the right by Ctrl+Alt+Right.
+    WorkspaceSwitch,
+    /// The desktop going on to the workspace on the right as three
+    /// fingers that swiped across are lifted.
+    WorkspaceSwipe,
 }
 
 impl Animation {
@@ -227,6 +374,8 @@ impl Animation {
         match self {
             Self::Overview => "overview",
             Self::WindowSwitcher => "window-switcher",
+            Self::WorkspaceSwitch => "workspace-switch",
+            Self::WorkspaceSwipe => "workspace-swipe",
         }
     }
 
@@ -236,64 +385,114 @@ impl Animation {
         match self {
             Self::Overview => desktop.overview,
             Self::WindowSwitcher => desktop.fade,
+            Self::WorkspaceSwitch | Self::WorkspaceSwipe => desktop.slide,
         }
     }
 
-    /// The keys that lead up to the trigger.
-    const fn opening(self) -> &'static [Stroke] {
+    /// Whether its runs play a touchpad beside the keyboard.
+    #[must_use]
+    pub const fn touches(self) -> bool {
+        matches!(self, Self::WorkspaceSwipe)
+    }
+
+    /// What leads up to the trigger.
+    fn opening(self) -> Vec<Act> {
         match self {
-            Self::Overview => &[(KEY_LEFT_META, true)],
-            Self::WindowSwitcher => &[(KEY_LEFT_ALT, true), (KEY_TAB, true), (KEY_TAB, false)],
+            Self::Overview => keys(&[(KEY_LEFT_META, true)]),
+            Self::WindowSwitcher => {
+                keys(&[(KEY_LEFT_ALT, true), (KEY_TAB, true), (KEY_TAB, false)])
+            }
+            Self::WorkspaceSwitch => keys(&[(KEY_LEFT_CTRL, true), (KEY_LEFT_ALT, true)]),
+            Self::WorkspaceSwipe => swipe(),
         }
     }
 
-    /// The wait after them, for what they show to settle.
+    /// The frames that follow the opening, each timed by the display's
+    /// blanks: the swipe's steps after its untimed ones.
+    fn paced(self) -> Vec<Vec<Event>> {
+        match self {
+            Self::WorkspaceSwipe => (UNTIMED_STEPS + 1..=SWIPE_STEPS).map(swiped).collect(),
+            Self::Overview | Self::WindowSwitcher | Self::WorkspaceSwitch => Vec::new(),
+        }
+    }
+
+    /// The wait after it, for what it shows to settle.
     const fn settling(self) -> Duration {
         match self {
-            Self::Overview => Duration::ZERO,
+            Self::Overview | Self::WorkspaceSwitch => Duration::ZERO,
             Self::WindowSwitcher => SHOWING,
+            Self::WorkspaceSwipe => SWIPE_STILL,
         }
     }
 
-    /// The key that starts the animation, at once after its trigger.
-    const fn starting(self) -> &'static [Stroke] {
+    /// What starts the animation, at once after its trigger.
+    fn starting(self) -> Vec<Act> {
         match self {
-            Self::Overview => &[(KEY_LEFT_META, false)],
-            Self::WindowSwitcher => &[(KEY_LEFT_ALT, false)],
+            Self::Overview => keys(&[(KEY_LEFT_META, false)]),
+            Self::WindowSwitcher => keys(&[(KEY_LEFT_ALT, false)]),
+            Self::WorkspaceSwitch => keys(&[(KEY_RIGHT, true)]),
+            Self::WorkspaceSwipe => vec![Act::Touch(fingers_up(SWIPE_FINGERS.len()))],
         }
     }
 
-    /// The keys that close what a run opened: the overview left, the window
-    /// that was in front chosen back.
-    const fn closing(self) -> &'static [Stroke] {
+    /// What closes what a run opened: the overview left, the window that
+    /// was in front chosen back, the workspace it was found on shown again.
+    fn closing(self) -> Vec<Act> {
         match self {
-            Self::Overview => &[(KEY_LEFT_META, true), (KEY_LEFT_META, false)],
-            Self::WindowSwitcher => &[
+            Self::Overview => keys(&[(KEY_LEFT_META, true), (KEY_LEFT_META, false)]),
+            Self::WindowSwitcher => keys(&[
                 (KEY_LEFT_ALT, true),
                 (KEY_TAB, true),
                 (KEY_TAB, false),
                 (KEY_LEFT_ALT, false),
-            ],
+            ]),
+            Self::WorkspaceSwitch => keys(&[
+                (KEY_RIGHT, false),
+                (KEY_LEFT, true),
+                (KEY_LEFT, false),
+                (KEY_LEFT_ALT, false),
+                (KEY_LEFT_CTRL, false),
+            ]),
+            Self::WorkspaceSwipe => keys(&[
+                (KEY_LEFT_CTRL, true),
+                (KEY_LEFT_ALT, true),
+                (KEY_LEFT, true),
+                (KEY_LEFT, false),
+                (KEY_LEFT_ALT, false),
+                (KEY_LEFT_CTRL, false),
+            ]),
         }
     }
 
-    /// The keys that let go what a run left held after `opened` of its
-    /// opening keys were pressed and its starting key was not.
-    const fn finishing(self, opened: usize) -> &'static [Stroke] {
+    /// What lets go what a run left held after `opened` of its opening
+    /// acts were done and its starting one was not: the keys held, or the
+    /// fingers on the touchpad, held still [`LIFT_STILL`] first, so that
+    /// they let go at no speed and fling the desktop nowhere.
+    fn finishing(self, opened: usize) -> Vec<Act> {
         match (self, opened) {
-            (_, 0) => &[],
+            (_, 0) => Vec::new(),
+            (Self::WorkspaceSwipe, _) => {
+                let mut acts = vec![Act::Still(LIFT_STILL)];
+                acts.extend(self.starting());
+                acts
+            }
             (Self::Overview, _) | (Self::WindowSwitcher, 1 | 3..) => self.starting(),
-            (Self::WindowSwitcher, 2) => &[(KEY_TAB, false), (KEY_LEFT_ALT, false)],
+            (Self::WindowSwitcher, 2) => keys(&[(KEY_TAB, false), (KEY_LEFT_ALT, false)]),
+            (Self::WorkspaceSwitch, 1) => keys(&[(KEY_LEFT_CTRL, false)]),
+            (Self::WorkspaceSwitch, _) => keys(&[(KEY_LEFT_ALT, false), (KEY_LEFT_CTRL, false)]),
         }
     }
 
-    /// Whether the keys that let go what `opened` opening keys held open
-    /// something the closing keys must close: the overview, once Super was
-    /// pressed; a switch, once Tab was.
+    /// Whether what lets go of what `opened` opening acts held opens
+    /// something the closing acts must close: the overview, once Super was
+    /// pressed; a switch, once Tab was. No workspace is switched to before
+    /// Right is pressed, nor by fingers held still before they are lifted
+    /// ([`Self::finishing`]).
     const fn toggled(self, opened: usize) -> bool {
         match self {
             Self::Overview => opened >= 1,
             Self::WindowSwitcher => opened >= 2,
+            Self::WorkspaceSwitch | Self::WorkspaceSwipe => false,
         }
     }
 
@@ -310,6 +509,16 @@ impl Animation {
                 desktop.fade,
                 "; it showed 150 ms after Tab without a fade-in, so the fade is the switch's animation",
             ),
+            Self::WorkspaceSwitch => (
+                "Ctrl+Alt+Right slides the desktop to the workspace on the right",
+                desktop.slide,
+                "",
+            ),
+            Self::WorkspaceSwipe => (
+                "three fingers lifted after a swipe across, the desktop goes on to the workspace on the right",
+                desktop.slide,
+                "; and the frames under the fingers before, the desktop held where they are, each step a refresh apart and shown by the next refresh",
+            ),
         };
         format!(
             "the desktop: {} ({}); {what} in {} ms from its first frame, {}{after}",
@@ -319,6 +528,24 @@ impl Animation {
             desktop.source
         )
     }
+}
+
+/// Why a run was not driven to its end.
+#[derive(Debug, thiserror::Error)]
+enum Unrun {
+    /// A device, the recorder or the clock refused.
+    #[error(transparent)]
+    Driven(#[from] injection::Error),
+    /// The display's refresh is too slow for a step a refresh to fling
+    /// the desktop on.
+    #[error(
+        "the display's refresh, {period_ns} ns by its blanks, is longer than the {} ns at which a step of the swipe's a refresh still flings the desktop on: no step was timed, and the fingers were lifted still",
+        FLUNG_PERIOD_NS
+    )]
+    Slow {
+        /// The period its blanks kept.
+        period_ns: i64,
+    },
 }
 
 /// Why the runs were not driven to their end.
@@ -331,7 +558,7 @@ enum Undriven {
         index: u32,
         /// Why.
         #[source]
-        source: injection::Error,
+        source: Unrun,
     },
     /// The virtual keyboard stayed.
     #[error("the virtual keyboard was not taken away")]
@@ -394,26 +621,37 @@ pub fn measured(
     animation: Animation,
     desktop: &Desktop,
     runs: u32,
-    drive: &mut (impl Typing + Recording),
+    drive: &mut (impl Typing + Touching + Timing),
 ) -> Record {
     let failed = |verdict, why: String| record(animation, verdict, Vec::new(), vec![why]);
-    let node = match drive.attach_keyboard() {
-        Ok(node) => node,
-        Err(error) => {
-            let verdict = if error.absent() {
-                Verdict::Unmet
-            } else {
-                Verdict::Invalid
-            };
-            return failed(
-                verdict,
-                format!(
-                    "the virtual keyboard was not attached: {}",
-                    atomos_error::said(&error)
-                ),
-            );
-        }
+    let unattached = |error: &injection::Error, what: &str| {
+        let verdict = if error.absent() {
+            Verdict::Unmet
+        } else {
+            Verdict::Invalid
+        };
+        failed(
+            verdict,
+            format!(
+                "the virtual {what} was not attached: {}",
+                atomos_error::said(error)
+            ),
+        )
     };
+    let mut node = match drive.attach_keyboard() {
+        Ok(node) => node,
+        Err(error) => return unattached(&error, "keyboard"),
+    };
+    if animation.touches() {
+        match drive.attach_touchpad() {
+            Ok(pad) => node = format!("{node} and the touchpad as {pad}"),
+            Err(error) => {
+                // The keyboard taken away with it; what failed first is said.
+                let _detached = drive.detach();
+                return unattached(&error, "touchpad");
+            }
+        }
+    }
     let driven = driven(animation, desktop, runs, drive);
     let detached = drive.detach().map_err(Undriven::Kept);
     match driven.and_then(|texts| detached.map(|()| texts)) {
@@ -428,7 +666,7 @@ fn driven(
     animation: Animation,
     desktop: &Desktop,
     runs: u32,
-    drive: &mut (impl Typing + Recording),
+    drive: &mut (impl Typing + Touching + Timing),
 ) -> Result<Vec<String>, Undriven> {
     let mut texts = Vec::new();
     for index in 1..=runs {
@@ -439,15 +677,74 @@ fn driven(
     Ok(texts)
 }
 
-/// `strokes` pressed in order, up to the first refused: how many were,
-/// and the refusal.
-fn pressed(drive: &mut impl Typing, strokes: &[Stroke]) -> (usize, Result<(), injection::Error>) {
-    for (index, &(code, down)) in strokes.iter().enumerate() {
-        if let Err(error) = drive.press(code, down) {
+/// `acts` done in order, up to the first refused: how many were, and the
+/// refusal. A frame of the touchpad's is followed by [`SWIPE_FRAME`].
+fn acted(
+    drive: &mut (impl Typing + Touching),
+    acts: &[Act],
+) -> (usize, Result<(), injection::Error>) {
+    for (index, act) in acts.iter().enumerate() {
+        let done = match act {
+            Act::Key(code, down) => drive.press(*code, *down),
+            Act::Touch(events) => drive.touch(events).map(|()| drive.pause(SWIPE_FRAME)),
+            Act::Still(duration) => {
+                drive.pause(*duration);
+                Ok(())
+            }
+        };
+        if let Err(error) = done {
             return (index, Err(error));
         }
     }
-    (strokes.len(), Ok(()))
+    (acts.len(), Ok(()))
+}
+
+/// `frames` of the touchpad's sent in order, each a quarter of a refresh
+/// after a blank, a refresh apart, timed by the blanks recorded so far
+/// ([`super::resize::step_times`]); each marked an input's motion, the
+/// first also the trigger [`TRACKED`]. Up to the first refused: how many
+/// were sent, and the refusal; none, where the refresh is longer than
+/// [`FLUNG_PERIOD_NS`].
+fn paced(
+    drive: &mut (impl Touching + Timing),
+    frames: &[Vec<Event>],
+) -> (usize, Result<(), Unrun>) {
+    let laid = drive.so_far().and_then(|so_far| {
+        let now = drive.monotonic_ns()?;
+        // A trace that does not read, or holds no blank yet, times the
+        // steps from now: their phases then judge the run.
+        let read = trace::read(&so_far).ok();
+        let blank = read.as_ref().and_then(resize::latest_blank).unwrap_or(now);
+        let period = read
+            .as_ref()
+            .and_then(resize::blank_period)
+            .unwrap_or(REFRESH_NS);
+        Ok((period, resize::step_times(blank, period, now, frames.len())))
+    });
+    let times = match laid {
+        Ok((period_ns, _)) if period_ns > FLUNG_PERIOD_NS => {
+            return (0, Err(Unrun::Slow { period_ns }));
+        }
+        Ok((_, times)) => times,
+        Err(error) => return (0, Err(error.into())),
+    };
+    for (index, (events, &at)) in frames.iter().zip(&times).enumerate() {
+        let sent = drive
+            .wait_until(at)
+            .and_then(|()| {
+                if index == 0 {
+                    drive.mark(&Marker::Trigger(TRACKED.to_owned()))
+                } else {
+                    Ok(())
+                }
+            })
+            .and_then(|()| drive.mark(&Marker::Input(Input::Motion)))
+            .and_then(|()| drive.touch(events));
+        if let Err(error) = sent {
+            return (index, Err(error.into()));
+        }
+    }
+    (frames.len(), Ok(()))
 }
 
 /// One run of `animation`: its trace. The recording is stopped and taken
@@ -455,41 +752,73 @@ fn pressed(drive: &mut impl Typing, strokes: &[Stroke]) -> (usize, Result<(), in
 fn ran(
     animation: Animation,
     desktop: &Desktop,
-    drive: &mut (impl Typing + Recording),
-) -> Result<String, injection::Error> {
+    drive: &mut (impl Typing + Touching + Timing),
+) -> Result<String, Unrun> {
     drive.record(Blanks::Every)?;
-    let (opened, opening) = pressed(drive, animation.opening());
+    let (mut opened, opening) = acted(drive, &animation.opening());
+    let mut opening = opening.map_err(Unrun::from);
+    let frames = animation.paced();
+    if opening.is_ok() && !frames.is_empty() {
+        drive.pause(WAKE);
+        let (sent, pacing) = paced(drive, &frames);
+        opened += sent;
+        opening = pacing;
+    }
     let started = opening
         .and_then(|()| {
             drive.pause(animation.settling());
-            drive.mark(&Marker::Trigger(animation.word().to_owned()))
+            drive
+                .mark(&Marker::Trigger(animation.word().to_owned()))
+                .map_err(Unrun::from)
         })
-        .and_then(|()| pressed(drive, animation.starting()).1)
+        .and_then(|()| acted(drive, &animation.starting()).1.map_err(Unrun::from))
         .map(|()| drive.pause(animation.duration(desktop) + TAIL));
     let trace = drive.recorded();
     let mut closing = Vec::new();
     if started.is_err() {
-        closing.extend_from_slice(animation.finishing(opened));
+        closing.extend(animation.finishing(opened));
     }
     if started.is_ok() || animation.toggled(opened) {
-        closing.extend_from_slice(animation.closing());
+        closing.extend(animation.closing());
     }
-    let (_, closed) = pressed(drive, &closing);
+    let (_, closed) = acted(drive, &closing);
     drive.pause(REST);
-    let text = started.and(trace)?;
-    closed.map(|()| text)
+    let text = started.and(trace.map_err(Unrun::from))?;
+    closed.map(|()| text).map_err(Unrun::from)
 }
 
-/// The runs' traces, `texts`, judged one by one and together.
+/// The runs' traces, `texts`, judged one by one and together: the
+/// animation, and the frames under the swipe's fingers where it has them.
 fn judged(animation: Animation, desktop: &Desktop, node: &str, texts: &[String]) -> Record {
     let settings = run::Settings {
         start: desktop.start,
         ..run::Settings::lasting(nanoseconds(animation.duration(desktop)))
     };
+    let tracks = !animation.paced().is_empty();
+    let steps = animation.paced().len();
     let mut runs = Vec::new();
+    let mut tracked = Vec::new();
+    let mut periods = Vec::new();
     for (index, text) in (1..).zip(texts) {
         match trace::read(text) {
-            Ok(read) => runs.push(run::judged(&read, &settings)),
+            Ok(read) => {
+                if !tracks {
+                    runs.push(run::judged(&read, &settings));
+                    continue;
+                }
+                // One recording holds both: each judged with the other's
+                // trigger taken out, the frames under the fingers by the
+                // recording's own blanks' period, as their steps were timed.
+                runs.push(run::judged(&only(&read, animation.word()), &settings));
+                let period = resize::blank_period(&read).unwrap_or(REFRESH_NS);
+                periods.push(period);
+                let fingers = run::Settings::lasting(resize::duration_ns(steps, period));
+                tracked.push(resize::timed(
+                    run::judged(&only(&read, TRACKED), &fingers),
+                    &read,
+                    period,
+                ));
+            }
             Err(error) => {
                 return record(
                     animation,
@@ -513,19 +842,77 @@ fn judged(animation: Animation, desktop: &Desktop, node: &str, texts: &[String])
     ];
     evidence.extend((1..).zip(&runs).map(|(index, run)| said(index, run)));
     evidence.extend(judgement.findings.iter().map(ToString::to_string));
-    let verdict = if judgement.passed() {
+    let mut verdicts = vec![verdict(&judgement)];
+    let mut measured = measures(animation.duration(desktop), &judgement);
+    if tracks {
+        let fingers = batch::judged(&tracked, Policy::Gated, None);
+        evidence.extend(
+            (1..)
+                .zip(&tracked)
+                .map(|(index, run)| format!("under the fingers, {}", said(index, run))),
+        );
+        evidence.extend(
+            fingers
+                .findings
+                .iter()
+                .map(|finding| format!("under the fingers: {finding}")),
+        );
+        // Each step shown by the next refresh, as `files-resize`'s are: the
+        // first's frame within a refresh, and none dropped after it.
+        let next = resize::shown_by_the_next_refresh(&fingers);
+        if !next {
+            evidence.push(format!(
+                "under the fingers: the first timed step's frame was not shown by the next refresh: p95 {} us after the step",
+                fingers.first_frame_p95_ns.unwrap_or(0) / 1_000
+            ));
+        }
+        verdicts.push(match verdict(&fingers) {
+            Verdict::Held if !next => Verdict::Failed,
+            other => other,
+        });
+        // Said as `files-resize`'s are: the first frame's budget a refresh,
+        // as it is judged, and the steps' period the one the runs were
+        // judged by -- the batch's refresh, or the first run's.
+        let period = fingers
+            .refresh_ns
+            .or_else(|| periods.first().copied())
+            .unwrap_or(REFRESH_NS);
+        measured.extend(
+            resize::measures(steps, period, &fingers)
+                .into_iter()
+                .map(|measure| Measure {
+                    name: format!("fingers-{}", measure.name),
+                    ..measure
+                }),
+        );
+    }
+    // Failed where either failed; else invalid where either was; else held.
+    let verdict = [Verdict::Failed, Verdict::Invalid]
+        .into_iter()
+        .find(|worse| verdicts.contains(worse))
+        .unwrap_or(Verdict::Held);
+    record(animation, verdict, measured, evidence)
+}
+
+/// The verdict of a batch `judgement`.
+fn verdict(judgement: &Judgement) -> Verdict {
+    if judgement.passed() {
         Verdict::Held
     } else if judgement.is_infrastructure_failure() {
         Verdict::Invalid
     } else {
         Verdict::Failed
-    };
-    record(
-        animation,
-        verdict,
-        measures(animation.duration(desktop), &judgement),
-        evidence,
-    )
+    }
+}
+
+/// `trace` with every trigger but `kept` taken out: one recording's
+/// animation judged on its own.
+fn only(trace: &Trace, kept: &str) -> Trace {
+    let mut only = trace.clone();
+    only.events.retain(
+        |event| !matches!(&event.kind, Kind::Marker(Marker::Trigger(name)) if name != kept),
+    );
+    only
 }
 
 /// Run `index`, said.
@@ -604,11 +991,17 @@ mod tests {
 
     use atomos_frametrace::marker::Marker;
     use atomos_frametrace::scene::Scene;
-    use atomos_syscall::uinput::{KEY_LEFT_ALT, KEY_LEFT_META, KEY_TAB};
+    use atomos_syscall::uinput::{
+        Event, KEY_LEFT, KEY_LEFT_ALT, KEY_LEFT_CTRL, KEY_LEFT_META, KEY_RIGHT, KEY_TAB,
+    };
 
-    use super::{ATOMOS, Animation, Error, REQUIREMENTS, RUNS, desktop, measured, run};
+    use super::{
+        ATOMOS, Animation, Error, REFRESH_NS, REQUIREMENTS, RUNS, SWIPE_STEPS, UNTIMED_STEPS,
+        desktop, measured, run,
+    };
+    use crate::claims::resize::{LEAD_NS, step_times};
     use crate::command::Settings;
-    use crate::injection::{self, Blanks, Drive, Recording, Typing};
+    use crate::injection::{self, Blanks, Drive, Recording, Timing, Touching, Typing};
     use crate::machine::Machine;
     use crate::record::{Record, Verdict};
 
@@ -629,8 +1022,13 @@ mod tests {
         refused: Option<usize>,
         refuse_record: bool,
         refuse_detach: bool,
+        refuse_touchpad: bool,
+        /// The trace recorded so far, where it reads; none where reading
+        /// it is refused.
+        so_far: Option<String>,
         presses: usize,
         asked: Vec<String>,
+        clock: i64,
     }
 
     impl Keyed {
@@ -641,8 +1039,11 @@ mod tests {
                 refused: None,
                 refuse_record: false,
                 refuse_detach: false,
+                refuse_touchpad: false,
+                so_far: Some(woken()),
                 presses: 0,
                 asked: Vec::new(),
+                clock: WOKEN_NS,
             }
         }
     }
@@ -702,6 +1103,121 @@ mod tests {
             self.asked.push("recorded".to_owned());
             Ok(self.traces.remove(0))
         }
+    }
+
+    impl Touching for Keyed {
+        fn attach_touchpad(&mut self) -> Result<String, injection::Error> {
+            self.asked.push("attach touchpad".to_owned());
+            if self.refuse_touchpad {
+                return Err(injection::Error::Unread {
+                    node: "/dev/input/event23".to_owned(),
+                    bound: injection::ATTACHING,
+                });
+            }
+            Ok("/dev/input/event23".to_owned())
+        }
+
+        /// A frame counts as a press does: the `refused`th of either is
+        /// refused.
+        fn touch(&mut self, events: &[Event]) -> Result<(), injection::Error> {
+            self.presses += 1;
+            self.asked.push(format!("touch {}", events.len()));
+            if self.refused == Some(self.presses) {
+                return Err(injection::Error::Detached);
+            }
+            Ok(())
+        }
+    }
+
+    impl Timing for Keyed {
+        fn so_far(&mut self) -> Result<String, injection::Error> {
+            self.asked.push("so far".to_owned());
+            self.so_far.clone().ok_or(injection::Error::Detached)
+        }
+
+        fn monotonic_ns(&mut self) -> Result<i64, injection::Error> {
+            Ok(self.clock)
+        }
+
+        fn wait_until(&mut self, at_ns: i64) -> Result<(), injection::Error> {
+            self.asked.push(format!("until {at_ns}"));
+            self.clock = self.clock.max(at_ns);
+            Ok(())
+        }
+    }
+
+    /// The blanks recorded by the time the swipe's untimed steps were
+    /// shown: two, too few to measure the panel's period by.
+    fn woken() -> String {
+        let mut scene = Scene::new();
+        scene.mark(Scene::blank_us(0) - 500, "frametrace start");
+        scene.blank(0, 50).blank(1, 50);
+        scene.text()
+    }
+
+    /// The blanks recorded by then on a panel of 40 Hz: ten, 25 ms apart,
+    /// enough to measure its period by.
+    fn slow() -> String {
+        let mut scene = Scene::new();
+        scene.mark(Scene::blank_us(0) - 500, "frametrace start");
+        for index in 0..10 {
+            scene.blank_shifted(index, i64::from(index) * (25_000 - 16_667));
+        }
+        scene.text()
+    }
+
+    /// The monotonic clock as the swipe's paced steps are timed: 3 ms past
+    /// [`woken`]'s latest blank.
+    const WOKEN_NS: i64 = (80_000_000 + 16_667 + 3_000) * 1_000;
+
+    /// The swipe's steps timed by the blanks.
+    fn paced() -> usize {
+        usize::try_from(SWIPE_STEPS - UNTIMED_STEPS).expect("a count")
+    }
+
+    /// A swipe's trace: the steps under the fingers a quarter of a refresh
+    /// plus `phase_us` after their blanks from the third, the first the
+    /// fingers' trigger, each one's frame at the blank `late` after the
+    /// next where `fingers` says; then, three blanks on, the slide's
+    /// trigger and a frame at each of its blanks `slide` says.
+    fn swiped(fingers: &[bool], late: u32, phase_us: i64, slide: &[bool]) -> String {
+        let mut scene = Scene::new();
+        let steps = u32::try_from(fingers.len()).expect("few");
+        let lift = 2 + steps + 3;
+        let blanks = lift + 1 + u32::try_from(slide.len()).expect("few") + 13;
+        scene.mark(Scene::blank_us(0) - 500, "frametrace start");
+        for index in 0..blanks {
+            scene.blank(index, 50);
+        }
+        for (step, shown) in (0..steps).zip(fingers) {
+            let at = Scene::blank_us(2 + step) + 16_667 / 4 + phase_us;
+            if step == 0 {
+                scene.mark(at, "frametrace trigger workspace-swipe-fingers");
+            }
+            scene.mark(at + 1, "frametrace input motion");
+            if *shown {
+                let blank = 3 + step + late;
+                scene.frame(Scene::blank_us(blank) - 4_000);
+                scene.flip(blank, 60);
+            }
+        }
+        scene.mark(
+            Scene::blank_us(lift) + 100,
+            "frametrace trigger workspace-swipe",
+        );
+        for (index, shown) in (lift + 1..).zip(slide) {
+            if *shown {
+                scene.frame(Scene::blank_us(index) - 4_000);
+                scene.flip(index, 60);
+            }
+        }
+        scene.mark(Scene::blank_us(blanks), "frametrace stop");
+        scene.text()
+    }
+
+    /// A swipe shown at every refresh, under the fingers and after.
+    fn smooth() -> String {
+        swiped(&vec![true; paced()], 0, 0, &[true; 12])
     }
 
     /// A run's trace: a frame at each of the animation's blanks `frames`
@@ -984,7 +1500,12 @@ mod tests {
             &[("17", "/usr/bin/bash"), ("2999", ATOMOS.compositor)],
         );
         assert_eq!(desktop(&machine), Ok(ATOMOS));
-        for animation in [Animation::Overview, Animation::WindowSwitcher] {
+        for animation in [
+            Animation::Overview,
+            Animation::WindowSwitcher,
+            Animation::WorkspaceSwitch,
+            Animation::WorkspaceSwipe,
+        ] {
             assert_eq!(
                 animation.duration(&ATOMOS),
                 Duration::from_millis(u64::from(atomos_motion::MILLISECONDS))
@@ -1157,6 +1678,366 @@ mod tests {
             [
                 "the virtual keyboard was not taken away: /sys/class/input/input9 names no event node"
             ]
+        );
+    }
+
+    /// Verifies: REQ-TEST-902, REQ-TEST-903, R20.3, M22.7. Technique:
+    /// partition, fault-injection. Oracle: specification (decision 0263,
+    /// amended 2026-12-31).
+    ///
+    /// Positive: the workspace switch's run -- Ctrl and Alt held, the
+    /// trigger, Right pressed; the recording past the slide's one
+    /// duration; Right let go and Ctrl+Alt+Left back, then Alt and Ctrl
+    /// let go -- holds where the slide drew at every refresh.
+    #[test]
+    fn a_workspace_switch_slides_right_and_is_taken_back_by_ctrl_alt_left() {
+        let mut keyed = Keyed::new(vec![trace(&[true; 12])]);
+        let record = measured(Animation::WorkspaceSwitch, &ATOMOS, 1, &mut keyed);
+        assert_eq!(record.verdict, Verdict::Held, "{record:?}");
+        assert_eq!(record.claim, "workspace-switch");
+        assert_eq!(measure(&record, "duration"), Some(200_000_000));
+        assert_eq!(measure(&record, "dropped"), Some(0));
+        let (ctrl, alt) = (stroke(KEY_LEFT_CTRL), stroke(KEY_LEFT_ALT));
+        let (right, left) = (stroke(KEY_RIGHT), stroke(KEY_LEFT));
+        assert_eq!(
+            keyed.asked,
+            [
+                "attach",
+                "record Every",
+                &ctrl[0],
+                &alt[0],
+                "pause 0",
+                "mark Trigger(\"workspace-switch\")",
+                &right[0],
+                "pause 300000",
+                "recorded",
+                &right[1],
+                &left[0],
+                &left[1],
+                &alt[1],
+                &ctrl[1],
+                "pause 1000000",
+                "detach",
+            ]
+        );
+        assert!(
+            record.evidence[0].ends_with(
+                "Ctrl+Alt+Right slides the desktop to the workspace on the right in 200 ms from its first frame, the desktop's one duration (atomos_motion, decision 0257)"
+            ),
+            "{record:?}"
+        );
+        // Right's press refused: Alt and Ctrl let go, and no workspace was
+        // switched to, so none is switched back.
+        let mut refused = Keyed::new(vec![trace(&[true; 12])]);
+        refused.refused = Some(3);
+        let record = measured(Animation::WorkspaceSwitch, &ATOMOS, 1, &mut refused);
+        assert_eq!(record.verdict, Verdict::Invalid);
+        assert_eq!(
+            refused.asked[5..],
+            [
+                "mark Trigger(\"workspace-switch\")",
+                &right[0],
+                "recorded",
+                &alt[1],
+                &ctrl[1],
+                "pause 1000000",
+                "detach",
+            ]
+        );
+        // Alt's press refused: Ctrl alone is let go.
+        let mut ctrl_alone = Keyed::new(vec![trace(&[true; 12])]);
+        ctrl_alone.refused = Some(2);
+        let record = measured(Animation::WorkspaceSwitch, &ATOMOS, 1, &mut ctrl_alone);
+        assert_eq!(record.verdict, Verdict::Invalid);
+        assert_eq!(
+            ctrl_alone.asked[2..],
+            [
+                &ctrl[0],
+                &alt[0],
+                "recorded",
+                &ctrl[1],
+                "pause 1000000",
+                "detach"
+            ]
+        );
+    }
+
+    /// The touchpad's frames of the swipe's run up to its paced steps:
+    /// three fingers down, the untimed steps, the wait for the blanks.
+    fn untimed() -> Vec<String> {
+        let mut asked = vec!["touch 16".to_owned(), "pause 10000".to_owned()];
+        for _ in 0..UNTIMED_STEPS {
+            asked.extend(["touch 11".to_owned(), "pause 10000".to_owned()]);
+        }
+        asked.extend(["pause 34000".to_owned(), "so far".to_owned()]);
+        asked
+    }
+
+    /// Verifies: REQ-TEST-902, R20.3, M22.7. Technique: partition.
+    /// Oracle: specification (decision 0263, amended 2026-12-31; the
+    /// coordinator's ruling on workspacesfull's second review, decision 2).
+    ///
+    /// The workspace swipe's run: the touchpad taken beside the keyboard,
+    /// three fingers down, the untimed steps, then each step a quarter of a
+    /// refresh after a blank, a refresh apart, marked, the first the
+    /// fingers' trigger; held still, the slide's trigger, the fingers
+    /// lifted; Ctrl+Alt+Left back. Both the frames under the fingers and
+    /// the slide are judged, and a blank without a frame in either fails
+    /// it.
+    #[test]
+    fn a_workspace_swipe_is_judged_under_the_fingers_and_by_the_slide_after_their_lift() {
+        let mut keyed = Keyed::new(vec![smooth()]);
+        let record = measured(Animation::WorkspaceSwipe, &ATOMOS, 1, &mut keyed);
+        assert_eq!(record.verdict, Verdict::Held, "{record:?}");
+        assert_eq!(record.claim, "workspace-swipe");
+        assert_eq!(measure(&record, "duration"), Some(200_000_000));
+        assert_eq!(measure(&record, "dropped"), Some(0));
+        assert_eq!(measure(&record, "fingers-valid-runs"), Some(1));
+        assert_eq!(measure(&record, "fingers-frames"), Some(8));
+        assert_eq!(measure(&record, "fingers-dropped"), Some(0));
+        // Said as judged: the first frame held to a refresh, the steps a
+        // refresh of the recording's own blanks apart.
+        assert_eq!(
+            measure(&record, "fingers-first-frame-budget"),
+            Some(16_667_000)
+        );
+        assert_eq!(measure(&record, "fingers-step-period"), Some(16_667_000));
+        assert_eq!(measure(&record, "fingers-steps"), Some(8));
+        let mut expected: Vec<String> = ["attach", "attach touchpad", "record Every"]
+            .map(str::to_owned)
+            .to_vec();
+        expected.extend(untimed());
+        // The steps a refresh apart, a quarter of one after a blank: the
+        // blanks too few to measure, the period the panel's 60 Hz.
+        let blank = (80_000_000 + 16_667) * 1_000;
+        let times = step_times(blank, REFRESH_NS, WOKEN_NS, paced());
+        assert_eq!(times[0], blank + REFRESH_NS + REFRESH_NS / 4);
+        assert!(times[0] >= WOKEN_NS + LEAD_NS);
+        assert_eq!(times[1] - times[0], REFRESH_NS);
+        for (index, at) in times.iter().enumerate() {
+            expected.push(format!("until {at}"));
+            if index == 0 {
+                expected.push("mark Trigger(\"workspace-swipe-fingers\")".to_owned());
+            }
+            expected.extend(["mark Input(Motion)".to_owned(), "touch 11".to_owned()]);
+        }
+        expected.extend(
+            [
+                "pause 50000",
+                "mark Trigger(\"workspace-swipe\")",
+                "touch 8",
+                "pause 10000",
+                "pause 300000",
+                "recorded",
+            ]
+            .map(str::to_owned),
+        );
+        let (ctrl, alt, left) = (
+            stroke(KEY_LEFT_CTRL),
+            stroke(KEY_LEFT_ALT),
+            stroke(KEY_LEFT),
+        );
+        expected.extend([
+            ctrl[0].clone(),
+            alt[0].clone(),
+            left[0].clone(),
+            left[1].clone(),
+            alt[1].clone(),
+            ctrl[1].clone(),
+        ]);
+        expected.extend(["pause 1000000".to_owned(), "detach".to_owned()]);
+        assert_eq!(keyed.asked, expected);
+        assert!(
+            record.evidence[0].starts_with(
+                "the virtual keyboard was taken by the compositor as /dev/input/event22 and the touchpad as /dev/input/event23; "
+            ),
+            "{record:?}"
+        );
+        assert!(
+            record.evidence[0].ends_with(
+                "and the frames under the fingers before, the desktop held where they are, each step a refresh apart and shown by the next refresh"
+            ),
+            "{record:?}"
+        );
+        assert!(
+            record.evidence.iter().any(|line| line
+                .starts_with("under the fingers, run 1: 8 new frames over 8 blanks, 0 dropped")),
+            "{record:?}"
+        );
+        // A blank of the slide without a frame.
+        let mut frames = [true; 12];
+        frames[4] = false;
+        let mut dropped = Keyed::new(vec![swiped(&vec![true; paced()], 0, 0, &frames)]);
+        let record = measured(Animation::WorkspaceSwipe, &ATOMOS, 1, &mut dropped);
+        assert_eq!(record.verdict, Verdict::Failed, "{record:?}");
+        assert_eq!(measure(&record, "dropped"), Some(1));
+        assert_eq!(measure(&record, "fingers-dropped"), Some(0));
+    }
+
+    /// Verifies: R20.3, M22.7. Technique: partition. Oracle:
+    /// specification (the coordinator's ruling on workspacesfull's second
+    /// review, decision 2).
+    ///
+    /// Under the fingers: a step whose frame never came fails the claim,
+    /// the slide whole; so do steps each shown a refresh late; a step sent
+    /// off its phase says nothing of the compositor, and the run does not
+    /// count.
+    #[test]
+    fn frames_under_the_fingers_dropped_late_or_off_phase_do_not_hold() {
+        let mut fingers = vec![true; paced()];
+        fingers[3] = false;
+        let mut dropped = Keyed::new(vec![swiped(&fingers, 0, 0, &[true; 12])]);
+        let record = measured(Animation::WorkspaceSwipe, &ATOMOS, 1, &mut dropped);
+        assert_eq!(record.verdict, Verdict::Failed, "{record:?}");
+        assert_eq!(measure(&record, "dropped"), Some(0));
+        assert_eq!(measure(&record, "fingers-dropped"), Some(1));
+        assert!(
+            record
+                .evidence
+                .iter()
+                .any(|line| line.starts_with("under the fingers: ")),
+            "{record:?}"
+        );
+        let mut late = Keyed::new(vec![swiped(&vec![true; paced()], 1, 0, &[true; 12])]);
+        let record = measured(Animation::WorkspaceSwipe, &ATOMOS, 1, &mut late);
+        assert_eq!(record.verdict, Verdict::Failed, "{record:?}");
+        assert!(
+            record.evidence.iter().any(|line| line.starts_with(
+                "under the fingers: the first timed step's frame was not shown by the next refresh"
+            )),
+            "{record:?}"
+        );
+        // A recording without a blank: no refresh to say, and the steps'
+        // period the one the run was judged by, the panel's 60 Hz.
+        let mut blind = Scene::new();
+        blind.mark(Scene::blank_us(0) - 500, "frametrace start");
+        blind.mark(
+            Scene::blank_us(2),
+            "frametrace trigger workspace-swipe-fingers",
+        );
+        blind.mark(Scene::blank_us(12), "frametrace trigger workspace-swipe");
+        blind.mark(Scene::blank_us(30), "frametrace stop");
+        let mut unseen = Keyed::new(vec![blind.text()]);
+        let record = measured(Animation::WorkspaceSwipe, &ATOMOS, 1, &mut unseen);
+        assert_ne!(record.verdict, Verdict::Held, "{record:?}");
+        assert_eq!(measure(&record, "fingers-step-period"), Some(REFRESH_NS));
+        assert_eq!(measure(&record, "fingers-first-frame-budget"), None);
+        let mut off = Keyed::new(vec![swiped(&vec![true; paced()], 0, 5_000, &[true; 12])]);
+        let record = measured(Animation::WorkspaceSwipe, &ATOMOS, 1, &mut off);
+        assert_eq!(record.verdict, Verdict::Invalid, "{record:?}");
+        assert_eq!(measure(&record, "fingers-valid-runs"), Some(0));
+        assert!(
+            record
+                .evidence
+                .iter()
+                .any(|line| line
+                    .starts_with("under the fingers, run 1 does not count: input 1 came")),
+            "{record:?}"
+        );
+    }
+
+    /// Verifies: REQ-TEST-903, M22.7. Technique: fault-injection. Oracle:
+    /// specification (workspacesfull's second review, finding 1).
+    ///
+    /// No touchpad the compositor takes: the claim is unmet, the keyboard
+    /// taken away, nothing done. A frame refused half-way -- among the
+    /// untimed steps, or among the timed ones, when two or more steps are
+    /// in the tracker's history and would fling the desktop on: the fingers
+    /// held still longer than that history first, so that they let go at
+    /// no speed and the desktop goes back, then lifted; no workspace is
+    /// switched back; the claim invalid.
+    #[test]
+    fn a_swipe_without_a_touchpad_is_unmet_and_one_refused_half_way_lifts_its_fingers_still() {
+        let mut padless = Keyed::new(Vec::new());
+        padless.refuse_touchpad = true;
+        let record = measured(Animation::WorkspaceSwipe, &ATOMOS, 1, &mut padless);
+        assert_eq!(record.verdict, Verdict::Unmet);
+        assert_eq!(
+            record.evidence,
+            [
+                "the virtual touchpad was not attached: no compositor said it took /dev/input/event23 within 10s"
+            ]
+        );
+        assert_eq!(padless.asked, ["attach", "attach touchpad", "detach"]);
+        let lifted_still = [
+            "recorded",
+            "pause 200000",
+            "touch 8",
+            "pause 10000",
+            "pause 1000000",
+            "detach",
+        ];
+        // The second untimed step refused.
+        let mut early = Keyed::new(vec![smooth()]);
+        early.refused = Some(3);
+        let record = measured(Animation::WorkspaceSwipe, &ATOMOS, 1, &mut early);
+        assert_eq!(record.verdict, Verdict::Invalid);
+        assert_eq!(
+            early.asked[3..],
+            [
+                "touch 16",
+                "pause 10000",
+                "touch 11",
+                "pause 10000",
+                "touch 11",
+            ]
+            .into_iter()
+            .chain(lifted_still)
+            .collect::<Vec<_>>()
+        );
+        // The eighth frame refused: four timed steps sent, a fling's speed
+        // in the history; the untimed two, the four and the one refused.
+        let mut late = Keyed::new(vec![smooth()]);
+        late.refused = Some(8);
+        let record = measured(Animation::WorkspaceSwipe, &ATOMOS, 1, &mut late);
+        assert_eq!(record.verdict, Verdict::Invalid);
+        let tail = late.asked.len() - lifted_still.len();
+        assert_eq!(late.asked[tail..], lifted_still);
+        assert_eq!(late.asked[tail - 1], "touch 11");
+        assert_eq!(
+            late.asked
+                .iter()
+                .filter(|asked| *asked == "touch 11")
+                .count(),
+            7
+        );
+        assert!(
+            !late.asked.iter().any(|asked| asked.starts_with("key ")),
+            "no workspace is switched back: {:?}",
+            late.asked
+        );
+        // The trace recorded so far unread: no step is timed, the fingers
+        // after the untimed steps lifted still.
+        let mut untold = Keyed::new(vec![smooth()]);
+        untold.so_far = None;
+        let record = measured(Animation::WorkspaceSwipe, &ATOMOS, 1, &mut untold);
+        assert_eq!(record.verdict, Verdict::Invalid);
+        let tail = untold.asked.len() - lifted_still.len();
+        assert_eq!(untold.asked[tail..], lifted_still);
+        assert_eq!(untold.asked[tail - 1], "so far");
+        // A panel whose blanks keep 25 ms: steps a refresh apart would let
+        // go at 0.52 units a millisecond, below the fling, and the desktop
+        // slide back. No step is timed; the fingers are lifted still.
+        let mut slow_panel = Keyed::new(vec![smooth()]);
+        slow_panel.so_far = Some(slow());
+        let record = measured(Animation::WorkspaceSwipe, &ATOMOS, 1, &mut slow_panel);
+        assert_eq!(record.verdict, Verdict::Invalid);
+        assert_eq!(
+            record.evidence,
+            [
+                "run 1 was not driven and recorded: the display's refresh, 25000000 ns by its blanks, is longer than the 20000000 ns at which a step of the swipe's a refresh still flings the desktop on: no step was timed, and the fingers were lifted still"
+            ]
+        );
+        let tail = slow_panel.asked.len() - lifted_still.len();
+        assert_eq!(slow_panel.asked[tail..], lifted_still);
+        assert_eq!(slow_panel.asked[tail - 1], "so far");
+        assert!(
+            !slow_panel
+                .asked
+                .iter()
+                .any(|asked| asked.starts_with("until ")),
+            "{:?}",
+            slow_panel.asked
         );
     }
 }

@@ -4,8 +4,10 @@
 //! Activities button: a dot per workspace, the active one drawn wider and
 //! whole (`js/ui/panel.js`, `WorkspaceIndicators` and `WorkspaceDot`, main
 //! at 9f080c59). Upstream eases each dot's `expansion` between 0 and 1 as
-//! the active workspace moves; the shell's program animates it, and this
-//! module is what a dot looks like at an expansion.
+//! the active workspace moves; here the compositor tells the desktop's
+//! position along the workspaces at every frame it moves -- under the
+//! person's fingers too -- the shell's program moves no dot by a motion of
+//! its own, and this module is what a dot looks like at a position.
 
 /// The most workspaces the overview shows no strip for
 /// (`NUM_WORKSPACES_THRESHOLD`, `js/ui/workspaceThumbnail.js:16`, main at
