@@ -103,7 +103,7 @@ fn project_text(written: &[Fact], plane: Option<&str>) -> String {
          - name: desks\n    instances: many\n",
     );
     if written.contains(&Fact::Link) {
-        text.push_str("links:\n  - name: tun\n    between: [alpha, beta]\n");
+        text.push_str("links:\n  - name: tun\n    between: [alpha, beta]\n    networks: [lan]\n");
     }
     if let Some(machine) = plane {
         writeln!(text, "plane: {machine}").expect("a string takes every write");
@@ -442,7 +442,7 @@ fn a_router_with_an_access_a_service_a_link_or_a_backup_pool_needs_its_plane() {
     let link = (
         "",
         "  - name: far\n    instances: one\n",
-        "links:\n  - name: tun\n    between: [gw, far]\n",
+        "links:\n  - name: tun\n    between: [gw, far]\n    networks: [lan]\n",
     );
     for (added, router, trigger) in [
         (
