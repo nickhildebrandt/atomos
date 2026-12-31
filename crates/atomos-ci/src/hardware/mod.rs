@@ -2718,20 +2718,20 @@ mod tests {
         };
         // Fewer than rule 45's first look are raised to it.
         assert_eq!(few.within_for("app-memory").as_secs(), 600 + 18 * 15 * 30);
-        // app-starts: 600 s, and 20 s for each of twenty series' starts,
+        // app-starts: 600 s, and 20 s for each of eighteen series' starts,
         // twice the fifteen it counts by default or the three asked, never
         // more than forty-five.
         assert_eq!(
             Numbers::default().within_for("app-starts").as_secs(),
-            600 + 20 * 2 * 15 * 20
+            600 + 18 * 2 * 15 * 20
         );
         assert_eq!(
             few.within_for("app-starts").as_secs(),
-            600 + 20 * 2 * 3 * 20
+            600 + 18 * 2 * 3 * 20
         );
         assert_eq!(
             sampled.within_for("app-starts").as_secs(),
-            600 + 20 * 2 * 45 * 20
+            600 + 18 * 2 * 45 * 20
         );
         assert_eq!(
             sampled.within_for("app-starts-uncached"),
