@@ -54,11 +54,18 @@ fn every_image_is_claimed_to_keep_its_base_and_the_pool_s_room_only_where_it_has
         "exhaustion:log_flood",
         "exhaustion:memory_files",
     ];
-    assert_eq!(ids(&layered("")), inside, "a machine without a pool");
+    // The machine's memory taken whole, last: on every image (decision
+    // 0354; speed-r8).
+    let last = ["exhaustion:out_of_memory"];
+    assert_eq!(
+        ids(&layered("")),
+        [&inside[..], &last].concat(),
+        "a machine without a pool"
+    );
     let pooled = layered(POOLED);
     assert_eq!(
         ids(&pooled),
-        [&inside[..], &["exhaustion:disk_fill"]].concat(),
+        [&inside[..], &["exhaustion:disk_fill"], &last].concat(),
         "a machine with one"
     );
     let filled = pooled
@@ -117,11 +124,14 @@ fn every_claim_that_freezes_kills_or_starves_the_workload_is_an_attack() {
             !script.contains("systemctl freeze") && !script.contains("systemctl thaw"),
             "a freeze or a thaw but the one way: {script}"
         );
+        // Or root's hog started beside every slice, which takes the
+        // machine's memory whole (`exhaustion:out_of_memory`).
         [
             "freeze_unit ",
             "systemctl kill",
             "> /proc/sysrq-trigger",
             "; attack ",
+            "systemd-run --quiet --scope ",
         ]
         .iter()
         .any(|act| script.contains(act))
@@ -154,6 +164,7 @@ fn every_claim_that_freezes_kills_or_starves_the_workload_is_an_attack() {
             "exhaustion:log_flood",
             "exhaustion:memory_files",
             "exhaustion:disk_fill",
+            "exhaustion:out_of_memory",
         ]
     );
 }

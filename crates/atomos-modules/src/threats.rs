@@ -731,6 +731,7 @@ fn sets(build: &mut Build<'_>) -> Result<(), Error> {
     systemd::change(
         build.image,
         &systemd::Changed {
+            out_of_memory: None,
             unit: NFTABLES,
             layer: None,
             name: RELOADED_NAME,

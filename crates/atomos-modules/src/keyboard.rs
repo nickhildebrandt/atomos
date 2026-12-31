@@ -240,6 +240,7 @@ fn compiled_once(image: &mut atomos_modulekit::rootfs::Rootfs) -> Result<(), Err
     systemd::change(
         image,
         &systemd::Changed {
+            out_of_memory: None,
             unit: CONSOLE,
             layer: None,
             name: "20-atomos-cached",

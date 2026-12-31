@@ -90,7 +90,7 @@ as amended 2027-01-01). The commands not yet declared word by word -- `ask-page`
 `ask-from-vlan`, `card-returned`, `carry`, `grant-device`, `held-back`,
 `io-uring`, `load-profiles`, `manager-out-of-reach`, `manager-reached`,
 `mapping`, `opened-beneath`, `confinement-within`, `set-kernel-setting`, `draft-writes`, `trace-rest`, `hold-accessibility-bus`, `uncarry`, `unlink`, `vxlan`,
-`weighed` and `write-xor-execute` -- take their words in POSIX's order, the first ending the options, and read them themselves,
+`weighed`, `write-xor-execute`, `take-memory` and `bus-hoard` -- take their words in POSIX's order, the first ending the options, and read them themselves,
 as each is described where its claim is.
 
 The words are read by atomos's one reader of command lines,

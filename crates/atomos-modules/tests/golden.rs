@@ -61,15 +61,14 @@ struct Alike<'a> {
     because: &'static str,
 }
 
-/// The memory module, as every image without a seat session has it (Q-229):
-/// its compressed swap and its bounds on a login, each a share of the
-/// machine's memory.
-fn memory_as_every_image_has_it(every_image: &common::Built) -> Alike<'_> {
+/// The bus module, as every image has it: the system bus's limits
+/// (decision 0354, amended 2026-12-30).
+fn bus_as_every_image_has_it(every_image: &common::Built) -> Alike<'_> {
     Alike {
-        module: "memory",
+        module: "bus",
         built: every_image,
-        case: "memory/every-image",
-        because: "an image without a seat session bounds its memory by shares, the same on every one",
+        case: "bus/every-image",
+        because: "the bus's limits are the same in every image",
     }
 }
 
@@ -181,6 +180,13 @@ fn memory_writes_its_goldens() {
     ] {
         built(seat).golden("memory", "memory/a-seat-session");
     }
+}
+
+#[test]
+fn bus_writes_its_goldens() {
+    // The bus's limits, the same in every image (decision 0354, amended
+    // 2026-12-30).
+    built(EVERY_IMAGE).golden("bus", "bus/every-image");
 }
 
 #[test]
@@ -974,17 +980,18 @@ fn the_office_gateway() {
     // Everything the example declares: a router with a network of its own, an
     // uplink by PPPoE, SSH, accounts, a file copied, packages, the firewall
     // -- and what every image has, the hardening, the journal, the kernel.
-    // Its memory is every image's; its layers are its own, since a
-    // workload's bound counts its compressed memory; it is a machine of the
-    // office's one site, in Berlin, as the example's project declares, and
-    // speaks German, as its own file says.
+    // Its bus is every image's; its memory its own, since NetworkManager
+    // and zed stand on its protected list (decision 0354); its layers are
+    // its own, since a workload's bound counts its compressed memory; it is
+    // a machine of the office's one site, in Berlin, as the example's
+    // project declares, and speaks German, as its own file says.
     let every_image = built(EVERY_IMAGE);
     let (berlin, german) = (built_on(BERLIN, ""), built(GERMAN));
     every_writer(
         &built_example("office/gw01.atomos.yaml"),
         "office-gateway",
         &[
-            memory_as_every_image_has_it(&every_image),
+            bus_as_every_image_has_it(&every_image),
             Alike {
                 module: "timezone",
                 built: &berlin,
@@ -1006,12 +1013,22 @@ fn a_member_of_a_site_s_cluster() {
     // The founder of a cluster of three (decision 0148): k3s, its units and
     // its settings, the openings to the other two, the kernel's settings
     // the kubelet needs, and k3s's dataset on its pool.
-    // Its memory is every image's; its layers are its own.
+    // Its bus is every image's; its memory the office gateway's; its
+    // layers are its own.
     let every_image = built(EVERY_IMAGE);
+    let gateway = built_example("office/gw01.atomos.yaml");
     every_writer(
         &built_assembled(common::cluster().swap_remove(0)),
         "cluster-member",
-        &[memory_as_every_image_has_it(&every_image)],
+        &[
+            bus_as_every_image_has_it(&every_image),
+            Alike {
+                module: "memory",
+                built: &gateway,
+                case: "memory/office-gateway",
+                because: "a server whose links NetworkManager owns, with a pool, weighs the same units of the protected list, its memory otherwise bounded by shares as on every image",
+            },
+        ],
     );
 }
 
@@ -1441,7 +1458,6 @@ const WRITE_NOTHING: &[(&str, &str)] = &[
         "a base module: what it writes is the networks'",
     ),
     ("manuals", "it installs the manual's reader"),
-    ("bus", "it installs the system bus"),
     (
         "nss",
         "it installs systemd's module of the name service switch",

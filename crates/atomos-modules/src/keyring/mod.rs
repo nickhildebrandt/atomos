@@ -748,6 +748,10 @@ fn keyring(way: Unlock, device_vault: bool, keyboard: &str, networks: bool) -> S
             .readable
             .push(format!("-{}", atomos_network_plan::PLACE));
     }
+    // Never ended by the kernel for the machine's memory (decision 0354):
+    // it is never started again (Q-499), and every key of the machine's --
+    // the SSH host key's agent's among them (Q-128) -- goes with it.
+    program.oom_score_adjust = atomos_config::memory::weight_of(KEYRING_UNIT);
     let mut service = holding(program, way, &systemd::EARLY_TPM_UNITS)
         .in_layer(Layer::Trust)
         .at_boot(

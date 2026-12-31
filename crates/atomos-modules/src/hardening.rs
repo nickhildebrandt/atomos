@@ -528,6 +528,7 @@ fn messages_laid(image: &mut atomos_modulekit::rootfs::Rootfs) -> Result<(), Err
         systemd::change(
             image,
             &systemd::Changed {
+                out_of_memory: None,
                 unit,
                 layer: None,
                 name: MESSAGE_DROP_IN,
