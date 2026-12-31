@@ -1737,7 +1737,10 @@ holds, each with its breakers:
   `fault-injection`, the replacement's crashes (§5d rule 52), and
   `atomos-compositor`'s `harness`, which grants a test's session the lock
   role no unit of its image has (`Session::grant_lock_role`, roadmap
-  M22.109) -- and
+  M22.109), and the tests' own TPM on the loopback, `atomos-tss2`'s and
+  `atomos-cryptography`'s `tpm-emulator`, so that a shipped program
+  reaches the machine's TPM through the kernel's device alone (roadmap
+  M4.302) -- and
   `atomos-cryptography`'s `probe`, which compiles `KeyKind::probe` -- a
   test's key of an algorithm it names, of no row of the register of keys
   (roadmap M4.62) -- are a dev-dependency's: the root of the workspace with

@@ -1127,6 +1127,11 @@ const EXPECTED: &[(&str, &str, &str)] = &[
     ),
     (
         "C-CRYPTO-3",
+        "a program's build that turns on the tests' TPM emulator",
+        "the build root atomos-update turns on atomos-cryptography's feature `tpm-emulator`",
+    ),
+    (
+        "C-CRYPTO-3",
         "a testing-only fence that is no list",
         "`testing-only` is no list of the names of its features",
     ),
