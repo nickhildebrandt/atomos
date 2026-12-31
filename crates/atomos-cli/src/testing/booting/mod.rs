@@ -53,7 +53,7 @@ use super::{
 fn beside_it<'a>(
     (name, carried): (&'a str, &Carried),
     firmware: &'a qemu::Firmware,
-    (disk, sector): (&'a Path, atomos_image::sector::Size),
+    (disk, sector): (&'a Path, atomos_boot_disk::sector::Size),
     cards: Vec<Card>,
     (vault, beside): (Option<qemu::Opened<'a>>, qemu::Beside),
 ) -> qemu::Machine<'a> {
@@ -862,7 +862,7 @@ fn machines<'a>(
     carried: &'a Carried,
     (run, firmware): (&Path, &'a qemu::Firmware),
     ((disk, sector), vault, credentials): (
-        (&'a Path, atomos_image::sector::Size),
+        (&'a Path, atomos_boot_disk::sector::Size),
         Option<qemu::Opened<'a>>,
         Vec<PathBuf>,
     ),

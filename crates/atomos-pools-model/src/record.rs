@@ -68,7 +68,7 @@ pub enum Unrecorded {
     },
     /// The record could not be written as on a read-only file system, the
     /// kernel naming its directory otherwise than the unit's place
-    /// ([`atomos_init::esp::spelt_otherwise`]).
+    /// ([`atomos_boot_disk::esp::spelt_otherwise`]).
     #[error("{path} is refused as on a read-only file system, because {misspelt}")]
     Misspelt {
         /// The record.
@@ -76,7 +76,7 @@ pub enum Unrecorded {
         /// What the system said.
         source: std::io::Error,
         /// The directory as the kernel names it.
-        misspelt: atomos_init::esp::Misspelt,
+        misspelt: atomos_boot_disk::esp::Misspelt,
     },
     /// A line of the record is no pool's and its GUID.
     #[error(
@@ -175,7 +175,7 @@ fn unwritten<'a>(
             .then(mounts)
             .flatten()
             .and_then(|points| {
-                atomos_init::esp::spelt_otherwise(points.iter().map(PathBuf::as_path))
+                atomos_boot_disk::esp::spelt_otherwise(points.iter().map(PathBuf::as_path))
             });
         match misspelt {
             Some(misspelt) => Unrecorded::Misspelt {
@@ -286,7 +286,7 @@ pub fn record(esp: &Directory, pool: &str, guid: u64) -> Result<(), Unrecorded> 
         match esp.replace(
             OsStr::new(FILE),
             (Attributes::masked(0o600), existing),
-            atomos_init::esp::STAGING_PREFIX,
+            atomos_boot_disk::esp::STAGING_PREFIX,
             |content| content.write_all(written.as_bytes()),
         ) {
             Ok(()) => return Ok(()),
@@ -329,7 +329,7 @@ mod tests {
 
     #[test]
     fn the_record_is_on_the_esp_beside_the_machine_s_id() {
-        let (directory, _) = atomos_init::esp::ID_FILE
+        let (directory, _) = atomos_boot_disk::esp::ID_FILE
             .rsplit_once('/')
             .expect("a directory");
         assert_eq!(directory, atomos_syscall_process::kept::ESP);
@@ -515,7 +515,7 @@ mod tests {
                 let name = entry.expect("an entry").file_name();
                 let name = name.to_string_lossy();
                 if name != "pools.id" {
-                    assert!(atomos_init::esp::staged(&name), "{case}: {name}");
+                    assert!(atomos_boot_disk::esp::staged(&name), "{case}: {name}");
                     assert_eq!(
                         std::fs::read_to_string(directory.path().join(&*name)).expect("read"),
                         "data 17\nsystem 18\n",

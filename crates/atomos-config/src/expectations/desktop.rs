@@ -190,7 +190,7 @@ const APPLICATIONS: &str = "/usr/share/applications";
 const FONTS: &str = "/usr/share/fonts";
 
 /// The partition the system was read from, as atomos-init names it for
-/// systemd (`atomos_init::slot::VOLATILE_ROOT`): the image's squashfs, read
+/// systemd (`atomos_boot_disk::slot::VOLATILE_ROOT`): the image's squashfs, read
 /// past dm-verity when mounted from it.
 const VOLATILE_ROOT: &str = "/run/systemd/volatile-root";
 

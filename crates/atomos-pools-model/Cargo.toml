@@ -19,14 +19,14 @@ kind = "own"
 # it -- which the key's check of a restore due reads, from the leaf that
 # holds them for every side (atomos-backup-moment's `keeping`), no copy.
 atomos-backup-moment = { workspace = true }
+# A GPT's entries, read by PID 1's own reader, which finds the ESP with it.
+atomos-boot-disk = { workspace = true }
 # A label's checksum is a SHA-256: the policy's (decision 0074).
 atomos-cryptography = { workspace = true }
 atomos-error = { workspace = true }
 # What carries a member's disk: the one definition the installer and the
 # machine's inventory share (Q-370, decision 0099).
 atomos-hardware = { workspace = true }
-# A GPT's entries, read by PID 1's own reader, which finds the ESP with it.
-atomos-init = { workspace = true }
 atomos-journal = { workspace = true }
 # The record writer's own mount points, as the kernel names them, read
 # where a write is refused as on a read-only file system: whether it names

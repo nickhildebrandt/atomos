@@ -12,8 +12,8 @@ mod common;
 
 use std::path::PathBuf;
 
+use atomos_boot_disk::disk;
 use atomos_fat::medium::{Medium, Source};
-use atomos_image::disk;
 use atomos_image::entries;
 use atomos_syscall_process::replacement::{Existing, Name, moved};
 use atomos_update::esp;
@@ -56,7 +56,7 @@ enum Left {
 /// name, in order.
 fn on_the_esp(machine: &Machine) -> Vec<String> {
     let mut names = Vec::new();
-    for directory in [disk::BOOT_IMAGES, entries::ENTRIES] {
+    for directory in [atomos_boot_disk::esp::BOOT_IMAGES, entries::ENTRIES] {
         let listed = match std::fs::read_dir(machine.path(&format!("efi/{directory}"))) {
             Ok(listed) => listed,
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
@@ -94,7 +94,7 @@ fn on_the_esp(machine: &Machine) -> Vec<String> {
 /// entries and its `loader.conf`.
 fn started_next(machine: &Machine) -> String {
     let mut files: Vec<(String, Vec<u8>)> = Vec::new();
-    for directory in [disk::BOOT_IMAGES, entries::ENTRIES] {
+    for directory in [atomos_boot_disk::esp::BOOT_IMAGES, entries::ENTRIES] {
         let listed = std::fs::read_dir(machine.path(&format!("efi/{directory}"))).expect("listed");
         for name in listed {
             let name = name.expect("an entry").file_name();
@@ -139,7 +139,10 @@ fn entry(machine: &Machine, name: &str) -> PathBuf {
 
 /// Where `name` is in the ESP's directory of UKIs on `machine`.
 fn image(machine: &Machine, name: &str) -> PathBuf {
-    machine.path(&format!("efi/{}/{name}", disk::BOOT_IMAGES))
+    machine.path(&format!(
+        "efi/{}/{name}",
+        atomos_boot_disk::esp::BOOT_IMAGES
+    ))
 }
 
 /// `served` written onto a machine whose ESP holds the UKI of the version
@@ -336,7 +339,7 @@ fn a_signed_newer_version_is_written_into_the_free_slot_on_either_sector_size() 
     // A disk of 4096-byte sectors is updated as one of 512: the parts go
     // into the slots' partitions, which udev links whatever the disk's
     // sectors, and the table read in the disk's own (decision 0133).
-    for sector in atomos_image::sector::Size::ALL {
+    for sector in atomos_boot_disk::sector::Size::ALL {
         let machine = Machine::on(Some(BEFORE), sector);
         let update = Update::of(NEWER, &machine.key);
         let slot_a = machine.slot_a();
@@ -1823,7 +1826,7 @@ fn a_version_a_cut_rename_left_under_two_names_is_never_staged_and_renamed_aside
     let machine = Machine::new(None);
     let update = Update::of(NEWER, &machine.key);
     let placed = format!("efi/{}", disk::boot_image(NEWER));
-    let staged = format!("efi/{}/{NEWER}.new", disk::BOOT_IMAGES);
+    let staged = format!("efi/{}/{NEWER}.new", atomos_boot_disk::esp::BOOT_IMAGES);
     machine.write(&placed, &update.uki);
     machine.write(&staged, &update.uki);
     machine.entries_of(NEWER, "+3-0");
@@ -1924,7 +1927,7 @@ fn a_staged_uki_under_an_alias_keeps_anything_from_being_taken_away_or_written()
     // that it is listed under its alias: whose chain it shares the kernel's
     // driver does not say, so nothing is tidied away or written.
     let machine = Machine::new(None);
-    let alias = format!("efi/{}/20261~1.NEW", disk::BOOT_IMAGES);
+    let alias = format!("efi/{}/20261~1.NEW", atomos_boot_disk::esp::BOOT_IMAGES);
     machine.write(&alias, b"a staged UKI");
     machine.write(&format!("efi/{}", disk::boot_image(BEFORE)), b"the slot's");
     let (esp, slot_b) = (machine.esp_hashed(), machine.slot_b());

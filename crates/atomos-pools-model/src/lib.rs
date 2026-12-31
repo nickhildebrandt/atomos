@@ -552,7 +552,7 @@ pub struct Machine {
     /// machine creates or imports.
     pub hostid: PathBuf,
     /// The ESP mounted for the running machine
-    /// ([`atomos_init::esp::RUNNING_AT`]), in whose atomos directory
+    /// ([`atomos_boot_disk::esp::RUNNING_AT`]), in whose atomos directory
     /// [`record::FILE`] is kept.
     pub esp: PathBuf,
     /// [`members::FILE`].
@@ -571,7 +571,7 @@ impl Machine {
             block: PathBuf::from("/sys/class/block"),
             dev: PathBuf::from("/dev"),
             hostid: PathBuf::from("/etc/hostid"),
-            esp: PathBuf::from(atomos_init::esp::RUNNING_AT),
+            esp: PathBuf::from(atomos_boot_disk::esp::RUNNING_AT),
             members: PathBuf::from(members::FILE),
             arc_share: PathBuf::from(arc::SHARE),
             arc_parameter: PathBuf::from(arc::PARAMETER),

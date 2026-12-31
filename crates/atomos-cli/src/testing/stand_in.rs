@@ -167,8 +167,8 @@ const AROUND_THE_MEMBER: u64 = 2 << 20;
 pub(crate) struct Member {
     pool: String,
     number: u32,
-    table: atomos_image::gpt::Guid,
-    partition: atomos_image::gpt::Guid,
+    table: atomos_boot_disk::gpt::Guid,
+    partition: atomos_boot_disk::gpt::Guid,
     bytes: u64,
 }
 
@@ -250,7 +250,7 @@ pub(crate) fn drawn(
 /// partition's GUID, as the installer lists what it marks -- and on a disk
 /// fixed in the machine, as QEMU gives it, a virtio disk on PCI.
 pub(crate) fn listed(members: &[Member]) -> String {
-    let named: Vec<(String, atomos_image::gpt::Guid)> = members
+    let named: Vec<(String, atomos_boot_disk::gpt::Guid)> = members
         .iter()
         .map(|member| {
             (
@@ -259,7 +259,11 @@ pub(crate) fn listed(members: &[Member]) -> String {
             )
         })
         .collect();
-    let members: Vec<(&str, atomos_image::gpt::Guid, atomos_image::disk::Transport)> = named
+    let members: Vec<(
+        &str,
+        atomos_boot_disk::gpt::Guid,
+        atomos_image::disk::Transport,
+    )> = named
         .iter()
         .map(|(name, guid)| {
             (
@@ -304,7 +308,7 @@ fn members(run: &Path, machine: &str, members: &[Member]) -> Result<Vec<PathBuf>
 /// zeroes.
 fn member_placed(
     disk: &Path,
-    written: &atomos_image::gpt::Written,
+    written: &atomos_boot_disk::gpt::Written,
     bytes: u64,
 ) -> Result<(), std::io::Error> {
     let mut file = std::fs::File::create(disk)?;

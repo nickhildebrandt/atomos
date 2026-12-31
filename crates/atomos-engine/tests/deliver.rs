@@ -11,9 +11,9 @@
 
 mod common;
 
+use atomos_boot_disk::uki::{Section, carried};
 use atomos_engine::deliver;
 use atomos_image::pcr::Phase;
-use atomos_image::uki::{Section, carried};
 use atomos_modulekit::rootfs::{Rootfs, Unresolvable};
 
 use common::bootable::{
@@ -303,14 +303,14 @@ fn a_kernel_without_a_setting_its_system_is_read_by_is_refused_before_anything_i
     };
     // The settings: the build's own, and what atomos-init's table needs, as
     // it declares them beside the table -- dm-verity's FEC among them.
-    let parity = atomos_init::verity::SETTINGS
+    let parity = atomos_boot_disk::verity::SETTINGS
         .iter()
         .find(|(setting, _)| *setting == "CONFIG_DM_VERITY_FEC")
         .expect("atomos-init declares the parity's setting");
     assert!(parity.1.contains("parity"), "{}", parity.1);
     for &(setting, need) in [("CONFIG_SQUASHFS_ZSTD", "read this image's compression")]
         .iter()
-        .chain(atomos_init::verity::SETTINGS)
+        .chain(atomos_boot_disk::verity::SETTINGS)
     {
         let set = format!("{setting}=y\n");
         assert!(CAPABLE.contains(&set), "the capable kernel sets {setting}");
@@ -684,7 +684,7 @@ fn a_dynamic_init_takes_its_loader_and_its_libraries_out_of_the_image_and_no_oth
         .expect("text")
         .to_owned();
     assert_eq!(
-        line.contains(atomos_init::measurement::VARIABLE),
+        line.contains(atomos_boot_disk::measurement::VARIABLE),
         cfg!(coverage),
         "the measurement's record named where, and only where, the init is measured: {line}"
     );
@@ -819,7 +819,7 @@ fn every_image_carries_atomos_setup_as_a_profile_of_its_own_line_and_no_signatur
     // PCR 11 not the one the policy signs.
     let shipped = uki(&bootable(CAPABLE), b"the root", false).expect("an image");
     let setup = atomos_image::pcr::SETUP_PROFILE;
-    assert_eq!(atomos_image::uki::profiles(&shipped).expect("read"), 2);
+    assert_eq!(atomos_boot_disk::uki::profiles(&shipped).expect("read"), 2);
     let line = String::from_utf8(
         carried(&shipped, Section::Cmdline)
             .expect("a line")
@@ -828,7 +828,7 @@ fn every_image_carries_atomos_setup_as_a_profile_of_its_own_line_and_no_signatur
     .expect("text");
     let setup_line = |image: &[u8]| {
         String::from_utf8(
-            atomos_image::uki::carried_in(image, Section::Cmdline, setup)
+            atomos_boot_disk::uki::carried_in(image, Section::Cmdline, setup)
                 .expect("Setup's line")
                 .to_vec(),
         )
@@ -846,17 +846,17 @@ fn every_image_carries_atomos_setup_as_a_profile_of_its_own_line_and_no_signatur
         b"ID=system\n"
     );
     assert_eq!(
-        atomos_image::uki::carried_in(&shipped, Section::Profile, setup).expect("Setup's"),
+        atomos_boot_disk::uki::carried_in(&shipped, Section::Profile, setup).expect("Setup's"),
         b"ID=setup\nTITLE=atomos Setup\n"
     );
     assert!(matches!(
-        atomos_image::uki::carried_in(&shipped, Section::PcrSignature, setup),
-        Err(atomos_image::uki::Error::Missing(".pcrsig"))
+        atomos_boot_disk::uki::carried_in(&shipped, Section::PcrSignature, setup),
+        Err(atomos_boot_disk::uki::Error::Missing(".pcrsig"))
     ));
     // Setup's release the image's own, taken from the base: Setup's entry
     // says its title and sort key (roadmap M8.32), nothing of its profile.
     assert_eq!(
-        atomos_image::uki::carried_in(&shipped, Section::OsRelease, setup).expect("Setup's"),
+        atomos_boot_disk::uki::carried_in(&shipped, Section::OsRelease, setup).expect("Setup's"),
         carried(&shipped, Section::OsRelease).expect("the image's")
     );
     assert_ne!(
@@ -869,25 +869,25 @@ fn every_image_carries_atomos_setup_as_a_profile_of_its_own_line_and_no_signatur
     let unsigned = unsigned(&shipped);
     assert!(matches!(
         carried(&unsigned, Section::PcrPublicKey),
-        Err(atomos_image::uki::Error::Missing(".pcrpkey"))
+        Err(atomos_boot_disk::uki::Error::Missing(".pcrpkey"))
     ));
-    assert_eq!(atomos_image::uki::profiles(&unsigned).expect("read"), 2);
+    assert_eq!(atomos_boot_disk::uki::profiles(&unsigned).expect("read"), 2);
     assert_eq!(setup_line(&unsigned), setup_line(&shipped));
     let signed = deliver::with_policy(&unsigned, common::policy_keys()).expect("signed");
     assert_eq!(
         signed, shipped,
         "the same image and key, the same bytes (§13)"
     );
-    assert!(atomos_image::uki::carried_in(&unsigned, Section::PcrSignature, 0).is_err());
+    assert!(atomos_boot_disk::uki::carried_in(&unsigned, Section::PcrSignature, 0).is_err());
     // An image a test laid out without profiles gains every image's two:
     // Setup's line made from its own, as the build makes it.
     let unprofiled = unprofiled(&shipped);
     assert!(matches!(
-        atomos_image::uki::carried_in(&unprofiled, Section::Cmdline, setup),
-        Err(atomos_image::uki::Error::NoProfile { .. })
+        atomos_boot_disk::uki::carried_in(&unprofiled, Section::Cmdline, setup),
+        Err(atomos_boot_disk::uki::Error::NoProfile { .. })
     ));
     let profiled = deliver::with_policy(&unprofiled, common::policy_keys()).expect("signed");
-    assert_eq!(atomos_image::uki::profiles(&profiled).expect("read"), 2);
+    assert_eq!(atomos_boot_disk::uki::profiles(&profiled).expect("read"), 2);
     assert_eq!(
         setup_line(&profiled),
         format!(
@@ -899,9 +899,9 @@ fn every_image_carries_atomos_setup_as_a_profile_of_its_own_line_and_no_signatur
         deliver::setup_line(line.as_bytes()),
         setup_line(&profiled).as_bytes()
     );
-    assert!(atomos_image::uki::carried_in(&profiled, Section::PcrSignature, 0).is_ok());
+    assert!(atomos_boot_disk::uki::carried_in(&profiled, Section::PcrSignature, 0).is_ok());
     assert_eq!(
-        atomos_image::uki::carried_in(&profiled, Section::OsRelease, setup).expect("Setup's"),
+        atomos_boot_disk::uki::carried_in(&profiled, Section::OsRelease, setup).expect("Setup's"),
         carried(&profiled, Section::OsRelease).expect("the image's")
     );
 }
@@ -915,15 +915,15 @@ fn a_policy_is_given_only_to_an_image_this_atomos_built() {
         Err(deliver::Error::Uki(_))
     ));
     let shipped = uki(&bootable(CAPABLE), b"the root", false).expect("an image");
-    let kept: Vec<atomos_image::uki::Payload<'_>> = [Section::OsRelease, Section::Linux]
+    let kept: Vec<atomos_boot_disk::uki::Payload<'_>> = [Section::OsRelease, Section::Linux]
         .into_iter()
-        .map(|section| atomos_image::uki::Payload {
+        .map(|section| atomos_boot_disk::uki::Payload {
             section,
             data: carried(&shipped, section).expect("carried"),
         })
         .collect();
-    let (mut partial, open) = atomos_image::uki::open(
-        &atomos_image::uki::stub_of(&shipped).expect("its stub"),
+    let (mut partial, open) = atomos_boot_disk::uki::open(
+        &atomos_boot_disk::uki::stub_of(&shipped).expect("its stub"),
         &kept,
         Section::Initrd,
         &[],
@@ -940,8 +940,8 @@ fn a_policy_is_given_only_to_an_image_this_atomos_built() {
 /// `image` laid out again without its profiles: what no build of this
 /// atomos makes.
 fn unprofiled(image: &[u8]) -> Vec<u8> {
-    let stub = atomos_image::uki::stub_of(image).expect("its stub");
-    let payloads: Vec<atomos_image::uki::Payload<'_>> = [
+    let stub = atomos_boot_disk::uki::stub_of(image).expect("its stub");
+    let payloads: Vec<atomos_boot_disk::uki::Payload<'_>> = [
         Section::OsRelease,
         Section::Cmdline,
         Section::Uname,
@@ -952,13 +952,13 @@ fn unprofiled(image: &[u8]) -> Vec<u8> {
         Section::Linux,
     ]
     .into_iter()
-    .map(|section| atomos_image::uki::Payload {
+    .map(|section| atomos_boot_disk::uki::Payload {
         section,
         data: carried(image, section).expect("carried"),
     })
     .collect();
     let (mut laid, open) =
-        atomos_image::uki::open(&stub, &payloads, Section::Initrd, &[]).expect("opened");
+        atomos_boot_disk::uki::open(&stub, &payloads, Section::Initrd, &[]).expect("opened");
     laid.extend_from_slice(carried(image, Section::Initrd).expect("carried"));
     open.close(laid).expect("closed")
 }
@@ -966,15 +966,15 @@ fn unprofiled(image: &[u8]) -> Vec<u8> {
 /// `image` laid out again by the one layout of every UKI with no policy:
 /// what a test image is laid out as (decision 0065).
 fn unsigned(image: &[u8]) -> Vec<u8> {
-    let measured: Vec<atomos_image::uki::Payload<'_>> = deliver::SECTIONS
+    let measured: Vec<atomos_boot_disk::uki::Payload<'_>> = deliver::SECTIONS
         .into_iter()
-        .map(|section| atomos_image::uki::Payload {
+        .map(|section| atomos_boot_disk::uki::Payload {
             section,
             data: carried(image, section).expect("carried"),
         })
         .collect();
     deliver::laid_out(
-        &atomos_image::uki::stub_of(image).expect("its stub"),
+        &atomos_boot_disk::uki::stub_of(image).expect("its stub"),
         &measured,
         (
             (
@@ -1854,7 +1854,7 @@ fn an_init_built_for_measuring_makes_an_image_that_keeps_its_programs_counters()
     assert!(
         line.contains(&format!(
             " {} systemd.gpt_auto=0",
-            atomos_init::measurement::VARIABLE
+            atomos_boot_disk::measurement::VARIABLE
         )),
         "{line}"
     );
@@ -1893,7 +1893,10 @@ fn an_init_built_for_measuring_on_a_kernel_with_the_share_s_drivers_built_in_is_
     let line = std::str::from_utf8(carried(&made, Section::Cmdline).expect("a line"))
         .expect("text")
         .to_owned();
-    assert!(line.contains(atomos_init::measurement::VARIABLE), "{line}");
+    assert!(
+        line.contains(atomos_boot_disk::measurement::VARIABLE),
+        "{line}"
+    );
 }
 
 #[test]
@@ -1915,7 +1918,7 @@ fn an_init_built_to_ship_makes_an_image_with_nothing_of_a_measurement() {
     let line = std::str::from_utf8(carried(&made, Section::Cmdline).expect("a line"))
         .expect("text")
         .to_owned();
-    let measured = |line: &str| line.contains(atomos_init::measurement::VARIABLE);
+    let measured = |line: &str| line.contains(atomos_boot_disk::measurement::VARIABLE);
     assert!(!measured(&line), "{line}");
 }
 
@@ -2003,9 +2006,9 @@ fn an_image_is_built_only_on_a_stub_that_refuses_an_initrd_a_boot_loader_registe
 fn every_profile_of_an_image_s_uki_says_its_id_and_title_and_nothing_more() {
     for virtual_machine in [false, true] {
         let made = uki(&bootable(CAPABLE), b"x", virtual_machine).expect("an image");
-        let said: Vec<&[u8]> = (0..atomos_image::uki::profiles(&made).expect("its profiles"))
+        let said: Vec<&[u8]> = (0..atomos_boot_disk::uki::profiles(&made).expect("its profiles"))
             .map(|profile| {
-                atomos_image::uki::carried_in(&made, Section::Profile, profile)
+                atomos_boot_disk::uki::carried_in(&made, Section::Profile, profile)
                     .expect("its .profile")
             })
             .collect();
@@ -2061,7 +2064,7 @@ fn menu_of_an_update(running: (&[u8], &str), newer: (&[u8], &str)) -> Vec<(Strin
     )];
     for ((uki, version), count) in [(running, ""), (newer, "+3-0")] {
         let named = Version::new(version).expect("a moment");
-        files.push((atomos_image::disk::boot_image(version), uki.to_vec()));
+        files.push((atomos_boot_disk::disk::boot_image(version), uki.to_vec()));
         files.push((
             format!("{}/atomos_{version}{count}.conf", entries::ENTRIES),
             entries::installed(named, Kind::System).into_bytes(),

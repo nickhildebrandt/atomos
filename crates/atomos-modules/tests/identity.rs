@@ -452,7 +452,7 @@ fn the_image_carries_no_machine_identity_of_its_own() {
     // where `atomos-init` mounts it: a directory of the image's, which no
     // start makes (STD-STRUCT-27).
     let esp = image
-        .entry(atomos_init::esp::RUNNING_AT)
+        .entry(atomos_boot_disk::esp::RUNNING_AT)
         .expect("the ESP's mount point");
     assert!(matches!(esp.content, Content::Directory), "{esp:?}");
     assert_eq!(esp.mode, 0o755);

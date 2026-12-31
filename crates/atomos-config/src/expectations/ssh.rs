@@ -320,17 +320,17 @@ pub const SSH_HOST_KEY_SEAL: &str = "atomos-ssh-host-key-seal";
 pub const SSH_HOST_KEY_SEALED_NOW: &str = "/run/atomos-ssh-host-key-seal/host.tpm";
 
 /// What `atomos-init` is asked before the host key is sealed: whether a key
-/// may be sealed at this boot (`atomos_init::boot::SEALING_ALLOWED`).
+/// may be sealed at this boot (`atomos_boot_disk::boot::SEALING_ALLOWED`).
 pub const SSH_HOST_KEY_SEALING_ALLOWED: &str = "sealing-allowed";
 
 /// What `atomos-init` is asked once the host key is sealed: the sealing
 /// proven and the key put on the ESP, in one process
-/// (`atomos_init::boot::KEEP_THE_SEALED_HOST_KEY`).
+/// (`atomos_boot_disk::boot::KEEP_THE_SEALED_HOST_KEY`).
 pub const SSH_HOST_KEY_KEEP: &str = "keep-the-sealed-host-key";
 
 /// What `atomos-init` is asked once the unit that opens the sealed host key
 /// stopped: whether the key is in place, and where it is not, said in the
-/// journal with the next step (`atomos_init::boot::HOST_KEY_OPENED`).
+/// journal with the next step (`atomos_boot_disk::boot::HOST_KEY_OPENED`).
 pub const SSH_HOST_KEY_OPENED_SAID: &str = "host-key-opened";
 
 /// Where a machine's host certificate lies (decision 0268): the project's

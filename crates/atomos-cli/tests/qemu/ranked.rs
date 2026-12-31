@@ -32,8 +32,8 @@
 
 use std::path::{Path, PathBuf};
 
+use atomos_boot_disk::uki::{self, Payload, Section};
 use atomos_image::entries::{self, Act, Entry, Version};
-use atomos_image::uki::{self, Payload, Section};
 use atomos_qemu::machine;
 use atomos_testkit::qemu::{Machine, booted_from, described, plain, workspace};
 use atomos_testkit::timeout::Timeout;
@@ -307,7 +307,7 @@ fn atomos_test_of_a_disk_of_two_versions_tests_the_one_systemd_boot_starts() {
                 "/usr/bin/mcopy",
                 vec![
                     kept.display().to_string(),
-                    format!("::/{}", atomos_image::disk::boot_image(EARLIER)),
+                    format!("::/{}", atomos_boot_disk::disk::boot_image(EARLIER)),
                 ],
             ),
             (
@@ -322,7 +322,7 @@ fn atomos_test_of_a_disk_of_two_versions_tests_the_one_systemd_boot_starts() {
     let esp = atomos_image::read::esp(&disk).expect("the disk's ESP");
     assert_eq!(
         esp.started().expect("one UKI started"),
-        atomos_image::disk::boot_image(&version)
+        atomos_boot_disk::disk::boot_image(&version)
     );
     let keys = at.join("keys").display().to_string();
     let (said, passed) = crate::acceptance::atomos_test::atomos_test_told(
@@ -470,7 +470,7 @@ fn laid_out<'a>(at: &Path, pair: &Pair<'a>) -> (PathBuf, &'a str) {
     )
     .unwrap_or_else(|why| panic!("the image made from it for a test: {why}"));
     let named = |name: &str| format!("{}/{}", entries::ENTRIES, name.replace(BUILT, &version));
-    let own_uki = atomos_image::disk::boot_image(&version);
+    let own_uki = atomos_boot_disk::disk::boot_image(&version);
     let (own, copy) = (named(pair.own.name), named(pair.copy.name));
     let first = signed_as_built(at, &restated(&tested, pair.own.word));
     let second = signed_as_built(at, &restated(&tested, pair.copy.word));

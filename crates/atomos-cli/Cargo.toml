@@ -152,6 +152,11 @@ anyhow = { workspace = true }
 # A moment of the backup's, the name its snapshots and bookmarks have,
 # which a restore order names its moments by (Q-454).
 atomos-backup-moment = { workspace = true }
+# The boot disk's formats -- the partition table, the layout and its slots,
+# the ESP's files, systemd-boot's variables, the verified root and a UKI's
+# sections -- read and written by the one code PID 1 reads them by
+# (roadmap M3.80).
+atomos-boot-disk = { workspace = true }
 # What `atomos brake` signs, and holds to the project (decision 0097).
 atomos-brake = { workspace = true }
 # How much a cache may keep where nothing says otherwise (Q-213).

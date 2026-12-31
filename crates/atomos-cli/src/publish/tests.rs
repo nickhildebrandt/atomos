@@ -644,7 +644,7 @@ impl Project {
             .sign(an_image_released(
                 &format!(
                     "ID=atomos\n{}={version}\n{declaration}\n",
-                    atomos_init::slot::VERSION
+                    atomos_boot_disk::slot::VERSION
                 ),
                 &written.verity.cmdline(),
             ))

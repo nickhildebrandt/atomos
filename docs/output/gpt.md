@@ -29,7 +29,7 @@ An LBA is a logical block of the disk: 512 bytes on nearly every disk, 4096
 on a disk of native 4096-byte sectors (4Kn). The firmware looks for the
 header at LBA 1 in the disk's own block, byte 512 or byte 4096, so the table
 is written in the sector size of the disk it goes onto, from one function
-that takes it (`atomos_image::sector::Size`): the entry array fills 32
+that takes it (`atomos_boot_disk::sector::Size`): the entry array fills 32
 sectors of 512 or 4 of 4096, the first usable LBA is 34 or 6, and the backup
 at the end is 33 sectors or 5. The protective MBR is the first 512 bytes of
 LBA 0 in either, the rest of a 4096-byte sector zero. A table is read in the

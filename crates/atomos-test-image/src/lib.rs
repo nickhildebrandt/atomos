@@ -39,9 +39,9 @@ mod epoch {
     include!(concat!(env!("OUT_DIR"), "/epoch.rs"));
 }
 
+use atomos_boot_disk::uki::{self, Payload, Section};
 use atomos_engine::deliver;
 use atomos_image::initramfs::Initramfs;
-use atomos_image::uki::{self, Payload, Section};
 
 use crate::fitting::TestFitting;
 

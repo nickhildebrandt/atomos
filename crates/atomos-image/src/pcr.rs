@@ -51,9 +51,8 @@
 
 use std::collections::BTreeMap;
 
+use atomos_boot_disk::uki;
 use atomos_cryptography::digest::{Hashing, Standard, standard};
-
-use crate::uki;
 
 /// The PCR the stub measures the image into, and the signed policy binds:
 /// systemd's `TPM2_PCR_KERNEL_BOOT`.

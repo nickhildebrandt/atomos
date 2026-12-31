@@ -104,7 +104,7 @@ pub fn read_road(text: &str) -> Option<(&str, &str)> {
 pub const ESP: &str = "/efi";
 
 /// atomos's own directory on the ESP, from the ESP's root: its one
-/// spelling, which `atomos_init::esp::DIRECTORY` is and every unit's place
+/// spelling, which `atomos_boot_disk::esp::DIRECTORY` is and every unit's place
 /// there is made of -- the kernel names the directory as the first lookup
 /// spelt it, and systemd compares a unit's places with that name byte for
 /// byte.
@@ -112,7 +112,7 @@ pub const ESP_DIRECTORY: &str = "EFI/ATOMOS";
 
 /// Where on the ESP the machine's ID is kept, from the ESP's root, in
 /// [`ESP_DIRECTORY`] (Q-130): its one spelling, which
-/// `atomos_init::esp::ID_FILE` is and the test daemon's claim of the
+/// `atomos_boot_disk::esp::ID_FILE` is and the test daemon's claim of the
 /// machine's ID reads it by.
 pub const ESP_MACHINE_ID: &str = "EFI/ATOMOS/MACHINE.ID";
 
@@ -180,7 +180,7 @@ pub fn harness_tty(line: &str) -> &'static str {
 /// The kernel parameter that names the hash the system's root is verified
 /// against, in `veritytab(5)`'s word, as the build writes it
 /// (`atomos_image::verity::Verity::cmdline`) and PID 1 reads it
-/// (`atomos_init::verity::read`).
+/// (`atomos_boot_disk::verity::read`).
 pub const ROOT_HASH: &str = "roothash";
 
 /// The value of the parameter `name` of the kernel's command line

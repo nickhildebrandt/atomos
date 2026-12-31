@@ -21,9 +21,9 @@ use std::os::unix::fs::FileExt as _;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
+use atomos_boot_disk::gpt::{self, Guid, Kind, Partition, Table};
+use atomos_boot_disk::sector;
 use atomos_image::disk;
-use atomos_image::gpt::{self, Guid, Kind, Partition, Table};
-use atomos_image::sector;
 use atomos_update::machine::SlotName;
 use atomos_update::manifest::{Declared, Held, Manifest};
 use atomos_update::source::{Handed, Handing as Pieces, Request, Source};
@@ -848,7 +848,7 @@ impl Machine {
             IDENTIFIED,
             format!(
                 "{}{}\n",
-                atomos_init::verity::identifier::PREFIX,
+                atomos_boot_disk::verity::identifier::PREFIX,
                 atomos_hexadecimal::encode(root_hash)
             ),
         );
@@ -919,7 +919,10 @@ impl Machine {
         // The brake's ledger, holding the publish of the version that runs,
         // which an update wrote (decision 0097).
         self.ledger_holding(RUNNING);
-        self.write(&format!("efi/{}", disk::boot_image(RUNNING)), running_uki());
+        self.write(
+            &format!("efi/{}", atomos_boot_disk::disk::boot_image(RUNNING)),
+            running_uki(),
+        );
         // The certificate of its project's key, as the build lays it into
         // the image: what a version pushed is admitted by (roadmap M8.51).
         self.write(
@@ -941,7 +944,7 @@ impl Machine {
         self.hardware(&HARDWARE);
         if let Some(version) = b {
             self.write(
-                &format!("efi/{}", disk::boot_image(version)),
+                &format!("efi/{}", atomos_boot_disk::disk::boot_image(version)),
                 b"MZ, the version before's UKI",
             );
             self.entries_of(version, "");

@@ -50,7 +50,7 @@ crates/atomos-modules/src/systemd/sayable.rs	unit rendering, a base module -- Wh
 crates/atomos-modules/src/hardening.rs	unit rendering, a base module -- `hardening` — the promises every image keeps, whether or not anybody asked
 crates/atomos-program-manifest/src/compile.rs	unit rendering -- One manifest's walls, compiled into the unit that runs its program (decision 0323)
 crates/atomos-fat/src/write.rs	the image's layout on disk -- FAT12, FAT16 and FAT32 written whole, the ESP firmware reads among them, by the one FAT implementation (D-20261223-0355)
-crates/atomos-image/src/gpt.rs	the image's layout on disk -- A GUID partition table, for the disk images this project writes
+crates/atomos-boot-disk/src/gpt.rs	the image's layout on disk -- A GUID partition table, for the disk images this project writes
 crates/atomos-image/src/qcow2.rs	the image's layout on disk -- A qcow2 disk image, which is the file a hypervisor is given
 crates/atomos-image/src/disk.rs	the image's layout on disk -- A boot disk
 crates/atomos-template/src/lib.rs	rendering of the configuration -- Rendering a template, and nothing else
@@ -119,8 +119,8 @@ crates/atomos-modulekit/src/step.rs	composer expansion -- A step
 crates/atomos-modulekit/src/sources.rs	composer expansion -- The tree the configuration came with
 crates/atomos-modulekit/src/registry.rs	composer expansion -- The set of modules a build may use, in the order their steps run
 crates/atomos-modulekit/src/rootfs.rs	composer expansion -- The image a module writes into
-crates/atomos-image/src/uki.rs	the UKI's section layout -- The Unified Kernel Image
-crates/atomos-image/src/pe.rs	the UKI's section layout -- A PE image's headers, read once for the UKI and its signature
+crates/atomos-boot-disk/src/uki.rs	the UKI's section layout -- The Unified Kernel Image
+crates/atomos-boot-disk/src/pe.rs	the UKI's section layout -- A PE image's headers, read once for the UKI and its signature
 
 # Readers of what comes from outside (M0.17): what anyone on a link
 # sends a machine before it has an address -- DHCP's messages and their
@@ -199,7 +199,7 @@ crates/atomos-attestation/src/event_log/prediction.rs	PCR 7 predicted after a ch
 # formats the hypervisors write, and what the firmware and the kernel
 # leave on a booted machine for the early init to read.
 crates/atomos-image/src/read.rs	The UKI in whatever a build wrote -- read from outside (M0.17)
-crates/atomos-init/src/esp/mod.rs	The machine's ID, kept on the ESP it booted from (Q-130) -- read from outside (M0.17)
+crates/atomos-boot-disk/src/esp/mod.rs	The machine's ID, kept on the ESP it booted from (Q-130) -- read from outside (M0.17)
 
 # A reader of what comes from outside (M0.17): the archive's package
 # indexes, after the release file that names them is verified.

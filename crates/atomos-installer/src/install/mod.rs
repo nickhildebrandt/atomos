@@ -45,7 +45,7 @@ use crate::serial::{Identification, Reader, Sources};
 pub const DEVICES: &str = "/sys/dev/block";
 
 /// Where on every disk's ESP the copy of the machine's settings goes, beside
-/// its ID ([`atomos_init::esp::ID_FILE`]): eight and three, as atomos's FAT
+/// its ID ([`atomos_boot_disk::esp::ID_FILE`]): eight and three, as atomos's FAT
 /// writer writes.
 pub const SETTINGS_ON_THE_ESP: &str = "EFI/ATOMOS/SETTINGS.YML";
 
@@ -61,7 +61,7 @@ pub struct Target {
     pub member: u32,
     /// Drawn at random (Q-370): the machine takes the partition as a member
     /// by the GUID its ESP lists, which nobody may foresee.
-    pub partition: atomos_image::gpt::Guid,
+    pub partition: atomos_boot_disk::gpt::Guid,
     /// The disk's serial, as the settings name it.
     pub serial: String,
     /// How it is known to be the disk of that serial
@@ -72,7 +72,7 @@ pub struct Target {
     /// How large it is.
     pub bytes: u64,
     /// The size of its logical sector, which it is laid out in.
-    pub sector: atomos_image::sector::Size,
+    pub sector: atomos_boot_disk::sector::Size,
     /// Whether it is a block device rather than a file.
     pub device: bool,
     /// The kernel's numbers for what was opened at `path`: nought for a
@@ -107,7 +107,7 @@ pub struct Target {
 pub fn targets(
     settings: &atomos_settings::Settings,
     located: &BTreeMap<String, PathBuf>,
-    files: Option<atomos_image::sector::Size>,
+    files: Option<atomos_boot_disk::sector::Size>,
     (sources, reader, signers): (
         &Sources<'_>,
         Reader,
@@ -500,7 +500,7 @@ pub fn beside<'a>(
 ) -> [atomos_fat::write::File<'a>; 3] {
     [
         atomos_fat::write::File {
-            path: atomos_init::esp::ID_FILE,
+            path: atomos_boot_disk::esp::ID_FILE,
             contents: id.as_bytes(),
         },
         atomos_fat::write::File {
@@ -508,7 +508,7 @@ pub fn beside<'a>(
             contents: settings,
         },
         atomos_fat::write::File {
-            path: atomos_image::disk::MEMBERS_FILE,
+            path: atomos_boot_disk::disk::MEMBERS_FILE,
             contents: listed.as_bytes(),
         },
     ]

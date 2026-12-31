@@ -63,6 +63,11 @@ atomos-archive-methods = { workspace = true }
 # A program's start lines read by its command line's tree, and its answers
 # to `--help` and `--version` held to it (D-20261223-0659-4).
 atomos-arguments = { workspace = true }
+# The boot disk's formats -- the partition table, the layout and its slots,
+# the ESP's files, systemd-boot's variables, the verified root and a UKI's
+# sections -- read and written by the one code PID 1 reads them by
+# (roadmap M3.80).
+atomos-boot-disk = { workspace = true }
 # The D-Bus bus of a test's own: atomos's own broker, the one the images
 # run (roadmap M22.39), its loop on a thread of the test's process -- the
 # broker a test meets is the broker atomos ships (the owner, 2026-12-22).
@@ -120,12 +125,6 @@ atomos-hexadecimal = { workspace = true }
 # atomos (decision 0336): what a test's server is held to is what the
 # product's are.
 atomos-http = { workspace = true }
-# The image the acceptance tests boot: its initramfs, squashfs, verity
-# and UKI, as the build writes them; and the UKIs an ESP's tests lay, made
-# by its one writer of a UKI's sections, of which systemd-boot makes an
-# entry (`uki`, roadmap M9.84). §5 permits this edge: atomos-testkit holds
-# the harness, so it may depend on the crates it boots.
-atomos-image = { workspace = true }
 # The words a test image's command line ends in -- the kernel's log let
 # through unlimited among them, which a harness's own line names
 # (`qemu::FITTING`) -- and where the initramfs carries the image's own
@@ -279,6 +278,10 @@ atomos-fat = { workspace = true }
 # The baseline's level: the oldest processor of it, a model QEMU is asked
 # to make, held to the level's instruction sets (decision 0301).
 atomos-hardware = { workspace = true }
+# The image the acceptance tests boot: its initramfs, squashfs, verity
+# and UKI, as the build writes them, and the entries systemd-boot makes
+# of the UKIs an ESP's tests lay (`boot_entries`, roadmap M9.84).
+atomos-image = { workspace = true }
 # What PID 1 loads and reads, named once on both sides: the modules a
 # guest's initramfs carries, the parameter atomos Setup starts by, the
 # machine ID's file on the ESP and the drop-ins of a version on trial.

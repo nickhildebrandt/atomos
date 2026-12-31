@@ -170,7 +170,7 @@ where sealing costs far more than the reading, every input that begins
 with a byte the target names -- the sealing the harness's, never the
 product's (CONTRIBUTING §7;
 archreview-r28 R28-8). `read_partition_table` reseals a GPT's header and
-entry array, `read_disk_holding` has the image crate's writer seal a table
+entry array, `read_image` a raw image's, `read_disk_holding` has the image crate's writer seal a table
 its input shapes, `repair_esp` a FAT long name's pieces, and `read_esp` lays an
 input that begins with `Z` into four sealed ZFS labels.
 

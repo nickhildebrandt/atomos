@@ -27,19 +27,19 @@
 //! and `--version` and refusing any other line, and does what each of its
 //! commands asks, alone: put every console back on the
 //! screen of a machine whose kernel line keeps them off it (decision 0269,
-//! [`atomos_init::boot::CONSOLES_ONTO_THE_SCREEN`]), for the unit a failure
+//! [`atomos_boot_disk::boot::CONSOLES_ONTO_THE_SCREEN`]), for the unit a failure
 //! starts; hold a compositor's session's console for the session's life
-//! (decision 0293, rule 2, [`atomos_init::boot::HOLD_THE_CONSOLE`]; the
+//! (decision 0293, rule 2, [`atomos_boot_disk::boot::HOLD_THE_CONSOLE`]; the
 //! module `held`); for the unit that seals the SSH host key to the TPM
 //! (decision 0065), say whether a key may be sealed at this boot
-//! ([`atomos_init::boot::SEALING_ALLOWED`]) and put the key sealed on the
-//! ESP ([`atomos_init::boot::KEEP_THE_SEALED_HOST_KEY`]; the module
+//! ([`atomos_boot_disk::boot::SEALING_ALLOWED`]) and put the key sealed on the
+//! ESP ([`atomos_boot_disk::boot::KEEP_THE_SEALED_HOST_KEY`]; the module
 //! `atomos_init::sealing`); and say systemd's emergency or rescue mode, a
 //! word each -- what failed, the version and the step a person can take --
 //! in place of a login no console has (D-20261226-1715,
 //! [`atomos_init::emergency`]; the module `entered`). Every image carries
 //! it in its root for that
-//! ([`atomos_init::boot::IN_THE_ROOT`]).
+//! ([`atomos_boot_disk::boot::IN_THE_ROOT`]).
 //!
 //! Its system calls are made through [`sys`] over atomos-syscall, whose
 //! `raw` module is one of the two places §3 lets say `unsafe` -- the other
@@ -57,9 +57,9 @@ use std::io::Write as _;
 use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
 
+use atomos_boot_disk::slot::Error as Untold;
 use atomos_image_names::{COMMAND_LINE, TEST_LAYER, WRITABLE_LAYER};
 use atomos_init::boot;
-use atomos_init::slot::Error as Untold;
 use atomos_journal::{Priority, Said};
 
 /// Where the read-only image is mounted.
@@ -93,7 +93,7 @@ fn main() {
     // What the search for the system's slot saw of the partitions carrying
     // the GUID of the ESP the machine started from: what a failed start's
     // trial reads its ESP by (decision 0067, amended 2026-12-31).
-    let mut seen = atomos_init::esp::Seen::default();
+    let mut seen = atomos_boot_disk::esp::Seen::default();
     let booted = proc
         .and_then(|()| mount_pseudo("sysfs", "/sys", "sysfs", sys::Pseudo::Inert))
         .and_then(|()| mount_pseudo("devtmpfs", "/dev", "devtmpfs", sys::Pseudo::Devices))
@@ -158,7 +158,7 @@ fn answered(
     said_to: &mut impl std::io::Write,
 ) -> i32 {
     let arguments: Vec<std::ffi::OsString> = arguments.collect();
-    if matches!(arguments.as_slice(), [word] if *word == boot::HOLD_THE_CONSOLE) {
+    if matches!(arguments.as_slice(), [word] if *word == atomos_boot_disk::boot::HOLD_THE_CONSOLE) {
         return the_console_held(said_to);
     }
     if let [word] = arguments.as_slice()
@@ -215,7 +215,9 @@ fn as_a_program(
         )
     };
     match arguments {
-        [word] if *word == boot::SEALING_ALLOWED => match sealing::allowed(&sealing.pcr_12) {
+        [word] if *word == atomos_boot_disk::boot::SEALING_ALLOWED => match sealing::allowed(
+            &sealing.pcr_12,
+        ) {
             Ok(()) => said(
                 0,
                 Priority::Info,
@@ -226,7 +228,7 @@ fn as_a_program(
             ),
             Err(why) => not_sealed(&why),
         },
-        [word] if *word == boot::KEEP_THE_SEALED_HOST_KEY => {
+        [word] if *word == atomos_boot_disk::boot::KEEP_THE_SEALED_HOST_KEY => {
             match sealing::keep(sealing) {
                 // A record left without its key: a first sealing cut short,
                 // or a key taken away and the mark put back -- said as a
@@ -249,19 +251,21 @@ fn as_a_program(
         // Never failed: the unit's stop is no step of the boot's. A key in
         // place is said by nothing -- the unit that opened it stays up, and
         // stops only as the machine does.
-        [word] if *word == boot::HOST_KEY_OPENED => match sealing::Opening::at(sealing) {
-            sealing::Opening::Opened => (0, None),
-            sealing::Opening::NotOpened => {
-                let unopened = atomos_init::host_identity::Unopened::read(&sealing.identity());
-                said(
-                    0,
-                    Priority::Error,
-                    &INIT_SSH_HOST_KEY_UNOPENED,
-                    format!("atomos-init: {unopened}\n"),
-                )
+        [word] if *word == atomos_boot_disk::boot::HOST_KEY_OPENED => {
+            match sealing::Opening::at(sealing) {
+                sealing::Opening::Opened => (0, None),
+                sealing::Opening::NotOpened => {
+                    let unopened = atomos_init::host_identity::Unopened::read(&sealing.identity());
+                    said(
+                        0,
+                        Priority::Error,
+                        &INIT_SSH_HOST_KEY_UNOPENED,
+                        format!("atomos-init: {unopened}\n"),
+                    )
+                }
             }
-        },
-        [word] if *word == boot::CONSOLES_ONTO_THE_SCREEN => {
+        }
+        [word] if *word == atomos_boot_disk::boot::CONSOLES_ONTO_THE_SCREEN => {
             let failed = sys::consoles_onto(framebuffer);
             if failed.is_empty() {
                 said(
@@ -281,7 +285,7 @@ fn as_a_program(
             format!(
                 "atomos-init: as a program of the started system, it is asked one of its words \
                  alone: atomos-init {}, atomos-init {}, atomos-init {}\n",
-                boot::AS_A_PROGRAM.join(", atomos-init "),
+                atomos_boot_disk::boot::AS_A_PROGRAM.join(", atomos-init "),
                 atomos_init::emergency::Mode::Emergency.word(),
                 atomos_init::emergency::Mode::Rescue.word()
             ),
@@ -289,7 +293,7 @@ fn as_a_program(
     }
 }
 
-/// [`boot::HOLD_THE_CONSOLE`]: the console on the standard input held,
+/// [`atomos_boot_disk::boot::HOLD_THE_CONSOLE`]: the console on the standard input held,
 /// what is said of it written to `said_to` as it happens, and the exit
 /// status answered -- 0 once the session's unit stopped it, 1 where the
 /// console is not this process's session's terminal or was hung up under
@@ -328,7 +332,7 @@ fn the_console_held(said_to: &mut impl std::io::Write) -> i32 {
     }
 }
 
-/// A measured image's share ([`atomos_init::measurement`], roadmap M0.101),
+/// A measured image's share ([`atomos_boot_disk::measurement`], roadmap M0.101),
 /// mounted by the `atomos-init` a measurement builds before anything it
 /// does is counted, and that `atomos-init` started again on it, its counters
 /// now mapped from the share; where the share is mounted already, this is
@@ -340,7 +344,7 @@ fn the_console_held(said_to: &mut impl std::io::Write) -> i32 {
 fn measured() {
     use std::os::unix::fs::MetadataExt as _;
 
-    use atomos_init::measurement::{FIRST_START, IN_THE_INITRAMFS, KEPT, UNKEPT};
+    use atomos_boot_disk::measurement::{FIRST_START, IN_THE_INITRAMFS, KEPT, UNKEPT};
     use atomos_syscall_process::replacement::{Existing, Name, moved};
     let share = Path::new(IN_THE_INITRAMFS);
     let first = Path::new(FIRST_START);
@@ -424,8 +428,8 @@ enum Unshared {
     /// The share's device was not made in its time.
     #[error(
         "{} was not made within {} s of its drivers' load",
-        atomos_init::measurement::DEVICE,
-        atomos_init::measurement::PATIENCE.as_secs()
+        atomos_boot_disk::measurement::DEVICE,
+        atomos_boot_disk::measurement::PATIENCE.as_secs()
     )]
     Unmade,
     /// A file or a directory could not be made, read or opened to every
@@ -439,7 +443,7 @@ enum Unshared {
         why: std::io::Error,
     },
     /// The share's device could not be mounted.
-    #[error("mounting {}", atomos_init::measurement::DEVICE)]
+    #[error("mounting {}", atomos_boot_disk::measurement::DEVICE)]
     Mount(#[source] std::io::Error),
 }
 
@@ -450,13 +454,13 @@ enum Unshared {
 fn mount_the_share(share: &Path) -> Result<(), Unshared> {
     use std::os::unix::fs::PermissionsExt as _;
 
-    use atomos_init::measurement::{DEVICE, DRIVERS};
+    use atomos_boot_disk::measurement::{DEVICE, DRIVERS};
     let place = |path: &Path| {
         let path = path.to_path_buf();
         move |why| Unshared::Place { path, why }
     };
-    let modules =
-        machine_id::Modules::of(Path::new(boot::MODULE_DIRECTORY)).map_err(Unshared::Modules)?;
+    let modules = machine_id::Modules::of(Path::new(atomos_boot_disk::boot::MODULE_DIRECTORY))
+        .map_err(Unshared::Modules)?;
     // Watched before the drivers load, so that no making is missed.
     let made = Made::watching(Path::new(DEVICE)).map_err(place(Path::new("/dev")))?;
     for &name in DRIVERS {
@@ -464,7 +468,7 @@ fn mount_the_share(share: &Path) -> Result<(), Unshared> {
             .load(name)
             .map_err(|why| Unshared::Driver { name, why })?;
     }
-    made.waited(atomos_init::measurement::PATIENCE)?;
+    made.waited(atomos_boot_disk::measurement::PATIENCE)?;
     std::fs::create_dir_all(share).map_err(place(share))?;
     sys::mount(DEVICE, share, "ext4", "dax=always,sync").map_err(Unshared::Mount)?;
     std::fs::set_permissions(share, std::fs::Permissions::from_mode(0o1777)).map_err(place(share))
@@ -535,10 +539,10 @@ impl<'a> Made<'a> {
 
 /// The first start's record, moved to `first` before the share was mounted,
 /// copied onto `share` beside the start again's, each named
-/// [`atomos_init::measurement::FIRST`] before its own name.
+/// [`atomos_boot_disk::measurement::FIRST`] before its own name.
 #[cfg(coverage)]
 fn carry_the_first_start(first: &Path, share: &Path) -> Result<(), Unshared> {
-    use atomos_init::measurement::FIRST;
+    use atomos_boot_disk::measurement::FIRST;
     let place = |path: &Path| {
         let path = path.to_path_buf();
         move |why| Unshared::Place { path, why }
@@ -583,11 +587,11 @@ fn restarts_after_a_panic() {
 /// where it is, said, rather than start again for ever; nor one whose
 /// entry is renamed already. The boot's state is read by
 /// the one reader the trial's generator and `atomos-update` ask too
-/// ([`atomos_init::esp::trial::Trial::of`]), over the names atomos's own
+/// ([`atomos_boot_disk::esp::trial::Trial::of`]), over the names atomos's own
 /// FAT reader lists. An ESP that does not read is taken to have a try left;
 /// a file counted in that the reader refuses -- no version's entry under a
 /// count -- is counted all the same, said, and on trial where a version's
-/// system entry keeps a try ([`atomos_init::esp::trial::Trial::counted`]).
+/// system entry keeps a try ([`atomos_boot_disk::esp::trial::Trial::counted`]).
 /// The ESP read is the one the search for the system's slot saw the
 /// machine start from, `seen`: the one on the disk of the slot verified at
 /// this start, or -- none verified once the search spent its patience --
@@ -596,9 +600,10 @@ fn restarts_after_a_panic() {
 /// machine started from is not known -- the start stopped before the search
 /// spent its patience, or two disks carry the GUID -- and the version is
 /// taken to have a try left, said, each carrier not read named.
-fn on_trial(seen: &atomos_init::esp::Seen<PathBuf>) -> bool {
-    use atomos_init::esp::trial::Trial;
-    let Ok(modules) = machine_id::Modules::of(Path::new(boot::MODULE_DIRECTORY)) else {
+fn on_trial(seen: &atomos_boot_disk::esp::Seen<PathBuf>) -> bool {
+    use atomos_boot_disk::esp::trial::Trial;
+    let Ok(modules) = machine_id::Modules::of(Path::new(atomos_boot_disk::boot::MODULE_DIRECTORY))
+    else {
         return false;
     };
     let Some(counted) = machine_id::variable(
@@ -607,7 +612,7 @@ fn on_trial(seen: &atomos_init::esp::Seen<PathBuf>) -> bool {
     )
     .ok()
     .flatten()
-    .and_then(|variable| atomos_init::slot::counted_file(&variable)) else {
+    .and_then(|variable| atomos_boot_disk::slot::counted_file(&variable)) else {
         return false;
     };
     let state = machine_id::entries(&modules, seen).map_or(Trial::Restarted, |names| {
@@ -631,22 +636,22 @@ fn on_trial(seen: &atomos_init::esp::Seen<PathBuf>) -> bool {
     state == Trial::Restarted
 }
 
-/// Whether the kernel's line is atomos Setup's ([`boot::asks_for_setup`]):
+/// Whether the kernel's line is atomos Setup's ([`atomos_boot_disk::boot::asks_for_setup`]):
 /// read on its own, for a boot that failed before the line was held. A line
 /// that cannot be read is not.
 fn wants_setup() -> bool {
-    command_line().is_ok_and(|line| boot::asks_for_setup(&line))
+    command_line().is_ok_and(|line| atomos_boot_disk::boot::asks_for_setup(&line))
 }
 
-/// The kernel command line, as [`boot::text`] reads it.
+/// The kernel command line, as [`atomos_boot_disk::boot::text`] reads it.
 fn command_line() -> Result<String, std::io::Error> {
-    std::fs::read("/proc/cmdline").map(|bytes| boot::text(&bytes))
+    std::fs::read("/proc/cmdline").map(|bytes| atomos_boot_disk::boot::text(&bytes))
 }
 
 /// The image's own command line, which the initramfs carries at
-/// [`COMMAND_LINE`], as [`boot::text`] reads it.
+/// [`COMMAND_LINE`], as [`atomos_boot_disk::boot::text`] reads it.
 fn image_command_line() -> Result<String, std::io::Error> {
-    std::fs::read(COMMAND_LINE).map(|bytes| boot::text(&bytes))
+    std::fs::read(COMMAND_LINE).map(|bytes| atomos_boot_disk::boot::text(&bytes))
 }
 
 /// Anything that stops the boot, in words rather than as a number.
@@ -743,7 +748,7 @@ fn identity() -> String {
 
 /// The whole of the boot; what the search for the system's slot saw of the
 /// carriers of the ESP's GUID put in `seen`, which a failure reads.
-fn run(seen: &mut atomos_init::esp::Seen<PathBuf>) -> Result<(), Failure> {
+fn run(seen: &mut atomos_boot_disk::esp::Seen<PathBuf>) -> Result<(), Failure> {
     // Which atomos made this init, first: what a boot's log is read for
     // when a machine does not come up (decision 0068). PID 1 takes no
     // `--version`: its arguments are the kernel's, and it never exits.
@@ -782,7 +787,7 @@ fn run(seen: &mut atomos_init::esp::Seen<PathBuf>) -> Result<(), Failure> {
     // layer, the machine's ID, the policy -- so that the witness is surely
     // the image's own file: the device by which `/` says the verified layer
     // (decision 0061, amended 2026-12-27).
-    let witness = std::fs::metadata(Path::new(MERGED).join(atomos_init::slot::LAYER_WITNESS));
+    let witness = std::fs::metadata(Path::new(MERGED).join(atomos_boot_disk::slot::LAYER_WITNESS));
     if tested {
         lay_over_a_test()?;
     }
@@ -882,13 +887,13 @@ fn mount_pseudo(
         .map_err(|error| Failure::new(format!("mounting {filesystem} at {target}"), error))
 }
 
-/// The drivers the system is mounted with ([`boot::MODULES`]), each in the
+/// The drivers the system is mounted with ([`atomos_boot_disk::boot::MODULES`]), each in the
 /// order `modprobe` would load it, out of the initramfs's tree. One built
 /// into the kernel is not in its `modules.dep`, and is there anyway.
 fn load_drivers() -> Result<(), Failure> {
-    let modules = machine_id::Modules::of(Path::new(boot::MODULE_DIRECTORY))
+    let modules = machine_id::Modules::of(Path::new(atomos_boot_disk::boot::MODULE_DIRECTORY))
         .map_err(|error| Failure::new("reading the initramfs's modules", error))?;
-    for name in boot::MODULES {
+    for name in atomos_boot_disk::boot::MODULES {
         modules
             .load(name)
             .map_err(|error| Failure::new(format!("loading the {name} driver"), error))?;
@@ -905,19 +910,19 @@ fn load_drivers() -> Result<(), Failure> {
 /// The slot the system was read from: its disk, the one the machine started
 /// from, and its partitions. The verified root's device is made with the
 /// identifier that names the root hash its table is loaded with
-/// ([`atomos_init::verity::Root::identifier`]): what the updater reads of
+/// ([`atomos_boot_disk::verity::Root::identifier`]): what the updater reads of
 /// what the running system was verified against.
 fn mount_root(
     cmdline: &str,
     upper_size: boot::UpperSize,
-    seen: &mut atomos_init::esp::Seen<PathBuf>,
+    seen: &mut atomos_boot_disk::esp::Seen<PathBuf>,
 ) -> Result<machine_id::Slot, Failure> {
     for directory in [LOWER, UPPER, MERGED] {
         std::fs::create_dir_all(directory)
             .map_err(|error| Failure::new(format!("making {directory}"), error))?;
     }
 
-    let root = atomos_init::verity::system(cmdline)
+    let root = atomos_boot_disk::verity::system(cmdline)
         .map_err(|problem| Failure::new("finding the system", problem))?;
     let (device, slot) = verified_root(&root, seen)?;
     sys::mount_readonly(&device.to_string_lossy(), Path::new(LOWER), "squashfs")
@@ -953,12 +958,12 @@ fn mount_root(
 /// layer, `witness` the metadata of the image's file read through the
 /// overlay before anything was written into it: its record, in `/run` of
 /// the new root (`atomos_syscall_process::mapping::VERIFIED_LAYER`,
-/// [`atomos_init::slot::told_of_the_layer`]), and what PID 1 says of it --
+/// [`atomos_boot_disk::slot::told_of_the_layer`]), and what PID 1 says of it --
 /// never a reason to stop the boot.
 fn told_the_layer(witness: Result<std::fs::Metadata, std::io::Error>) {
     let record = atomos_syscall_process::mapping::VERIFIED_LAYER;
     let path = Path::new(MERGED).join(record.strip_prefix('/').unwrap_or(record));
-    match atomos_init::slot::told_of_the_layer(witness, &path) {
+    match atomos_boot_disk::slot::told_of_the_layer(witness, &path) {
         Ok(told) => say(
             Priority::Info,
             &format!(
@@ -981,7 +986,7 @@ fn told_the_layer(witness: Result<std::fs::Metadata, std::io::Error>) {
 /// What the running machine is told of the slot it booted from, `slot` the
 /// partition the system was read from (decision 0061): where `run` says
 /// [`run_mounted`] mounted `/run`, which systemd then keeps, the partition
-/// as `/run/systemd/volatile-root` ([`atomos_init::slot`]). Its version is
+/// as `/run/systemd/volatile-root` ([`atomos_boot_disk::slot`]). Its version is
 /// the image's own, in `/usr/lib/os-release`, which `/etc/os-release` links
 /// to: written by the build and verified with the root (decision 0078,
 /// amended 2026-12-23), and said here, never written. Never a reason to
@@ -993,9 +998,9 @@ fn told_of_the_slot(slot: &Path, run: bool) {
     });
     let release = Path::new(MERGED).join("usr/lib/os-release");
     let read = std::fs::read_to_string(&release);
-    match atomos_init::slot::version_said(&release.display().to_string(), read.as_deref()) {
-        atomos_init::slot::VersionSaid::Named(line) => say(Priority::Info, &line),
-        atomos_init::slot::VersionSaid::NotKnown(line) => say(Priority::Warning, &line),
+    match atomos_boot_disk::slot::version_said(&release.display().to_string(), read.as_deref()) {
+        atomos_boot_disk::slot::VersionSaid::Named(line) => say(Priority::Info, &line),
+        atomos_boot_disk::slot::VersionSaid::NotKnown(line) => say(Priority::Warning, &line),
     }
     if !run {
         return;
@@ -1071,7 +1076,7 @@ fn handed_the_sealed_host_key() {
     use atomos_init::sealed_key::{self, Handed};
     use atomos_init_interface::sealed_key::HOST_KEY;
     let root = Path::new(MERGED);
-    let esp = root.join(atomos_init::esp::RUNNING_AT.trim_start_matches('/'));
+    let esp = root.join(atomos_boot_disk::esp::RUNNING_AT.trim_start_matches('/'));
     let handed = sealed_key::hand(&esp, root, &HOST_KEY);
     if matches!(handed, Ok(Handed::ToMake)) {
         return;
@@ -1281,10 +1286,11 @@ fn told_its_disk(block: &Path) -> Result<String, Untold> {
     let merged = Path::new(MERGED);
     let path = block.join("dev");
     let numbers = std::fs::read_to_string(&path).map_err(|why| Untold::Unread { path, why })?;
-    let target = atomos_init::slot::volatile_root(&numbers).ok_or_else(|| Untold::Unnumbered {
-        numbers: numbers.trim().to_owned(),
-    })?;
-    let link = merged.join(atomos_init::slot::VOLATILE_ROOT);
+    let target =
+        atomos_boot_disk::slot::volatile_root(&numbers).ok_or_else(|| Untold::Unnumbered {
+            numbers: numbers.trim().to_owned(),
+        })?;
+    let link = merged.join(atomos_boot_disk::slot::VOLATILE_ROOT);
     let made = link
         .parent()
         .map_or(Ok(()), std::fs::create_dir_all)
@@ -1302,17 +1308,17 @@ fn told_its_disk(block: &Path) -> Result<String, Untold> {
 /// the search saw of the carriers of the ESP's GUID put in `seen`
 /// ([`machine_id::slot_holding`]).
 fn verified_root(
-    root: &atomos_init::verity::Root,
-    seen: &mut atomos_init::esp::Seen<PathBuf>,
+    root: &atomos_boot_disk::verity::Root,
+    seen: &mut atomos_boot_disk::esp::Seen<PathBuf>,
 ) -> Result<(PathBuf, machine_id::Slot), Failure> {
-    let drivers = machine_id::Modules::of(Path::new(boot::MODULE_DIRECTORY))
+    let drivers = machine_id::Modules::of(Path::new(atomos_boot_disk::boot::MODULE_DIRECTORY))
         .map_err(|error| Failure::new("reading the drivers for the disks", error))?;
     // First the processor's own instructions for the hash, where the image
     // carries a driver for them: dm-verity keeps the driver it finds when
     // its table is loaded, and the slot is told by the same hash.
-    let (priority, said) = drivers.load_implementations(atomos_init::verity::HASH);
+    let (priority, said) = drivers.load_implementations(atomos_boot_disk::verity::HASH);
     say(priority, &format!("{said}\n"));
-    for module in atomos_init::verity::MODULES {
+    for module in atomos_boot_disk::verity::MODULES {
         drivers
             .load(module)
             .map_err(|error| Failure::new(format!("loading the {module} driver"), error))?;
@@ -1323,7 +1329,7 @@ fn verified_root(
         &slot.system.to_string_lossy(),
         &slot.verity.to_string_lossy(),
     );
-    let name = atomos_init::verity::NAME;
+    let name = atomos_boot_disk::verity::NAME;
     for (kind, mut request, doing) in [
         (
             atomos_syscall::device_mapper::Command::DevCreate,
@@ -1388,12 +1394,12 @@ fn lay_over_a_test() -> Result<(), Failure> {
 }
 
 /// A measured image's parts over the root, where its initramfs carries them
-/// ([`atomos_init::measurement::LAID_OVER`]): written through the stack as
+/// ([`atomos_boot_disk::measurement::LAID_OVER`]): written through the stack as
 /// a test's are, on every start of the image, as it ships or fitted for a
 /// test.
 #[cfg(coverage)]
 fn lay_the_measured_parts() -> Result<(), Failure> {
-    let layer = Path::new(atomos_init::measurement::LAID_OVER);
+    let layer = Path::new(atomos_boot_disk::measurement::LAID_OVER);
     if !layer.is_dir() {
         return Ok(());
     }
@@ -1608,7 +1614,7 @@ mod tests {
     fn as_a_program_it_puts_the_consoles_on_the_screen_and_nothing_else() {
         use std::ffi::OsString;
         use std::path::Path;
-        let word = || OsString::from(atomos_init::boot::CONSOLES_ONTO_THE_SCREEN);
+        let word = || OsString::from(atomos_boot_disk::boot::CONSOLES_ONTO_THE_SCREEN);
         // No framebuffer: the consoles are a serial line's, and nothing
         // failed.
         assert_eq!(
@@ -1634,7 +1640,7 @@ mod tests {
             vec![OsString::from("consoles")],
             vec![word(), OsString::from("again")],
             vec![
-                OsString::from(atomos_init::boot::KEEP_THE_SEALED_HOST_KEY),
+                OsString::from(atomos_boot_disk::boot::KEEP_THE_SEALED_HOST_KEY),
                 OsString::from("/efi"),
             ],
         ] {
@@ -1729,8 +1735,8 @@ mod tests {
             .expect("a directory");
         let places = sealing_places(directory.path());
         let word = |word: &str| [OsString::from(word)];
-        let allowed = word(atomos_init::boot::SEALING_ALLOWED);
-        let keep = word(atomos_init::boot::KEEP_THE_SEALED_HOST_KEY);
+        let allowed = word(atomos_boot_disk::boot::SEALING_ALLOWED);
+        let keep = word(atomos_boot_disk::boot::KEEP_THE_SEALED_HOST_KEY);
         let fb = Path::new("/nonexistent/fb0");
         // No TPM: said at the error's priority, and refused.
         let (status, priority, said) = as_a_program(&allowed, fb, &places);
@@ -1811,7 +1817,9 @@ mod tests {
             .tempdir()
             .expect("a directory");
         let places = sealing_places(directory.path());
-        let keep = [OsString::from(atomos_init::boot::KEEP_THE_SEALED_HOST_KEY)];
+        let keep = [OsString::from(
+            atomos_boot_disk::boot::KEEP_THE_SEALED_HOST_KEY,
+        )];
         let fb = Path::new("/nonexistent/fb0");
         std::fs::write(&places.policy_key, atomos_testkit::credentials::POLICY_KEY)
             .expect("written");
@@ -1864,7 +1872,7 @@ mod tests {
             ..unused()
         };
         std::fs::write(&places.pcr_12, "0".repeat(64) + "\n").expect("written");
-        let opened = [OsString::from(atomos_init::boot::HOST_KEY_OPENED)];
+        let opened = [OsString::from(atomos_boot_disk::boot::HOST_KEY_OPENED)];
         let fb = Path::new("/nonexistent/fb0");
         // No key in place -- the opening failed, or was cut under
         // `systemd-creds` -- with the TPM and PCR 12 as it was sealed: an

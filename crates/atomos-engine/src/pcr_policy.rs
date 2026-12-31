@@ -31,12 +31,12 @@
 //!   key's policy holds in the other's phase, and one key is never both
 //!   ([`Error::Shared`]).
 
+use atomos_boot_disk::uki::{self, Section};
 use atomos_cryptography::Refused;
 use atomos_cryptography::key::PrivateKey;
 use atomos_cryptography::policy::keys::KeyKind;
 use atomos_image::initramfs::{self, Content, Initramfs};
 use atomos_image::pcr::{self, Phase};
-use atomos_image::uki::{self, Section};
 
 /// How large the key is, in bits.
 pub const KEY_BITS: u32 = 2048;

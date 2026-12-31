@@ -193,7 +193,7 @@ fn a_virtual_machine_s_raw_disk_the_installer_wrote_boots() {
     // disk in unless told otherwise, with the descriptor VMware reads it
     // through beside it; read through that descriptor by QEMU, and a machine
     // started from it.
-    written_raw_and_booted(&workspace(), atomos_image::sector::Size::Bytes512);
+    written_raw_and_booted(&workspace(), atomos_boot_disk::sector::Size::Bytes512);
 }
 
 #[test]
@@ -201,5 +201,5 @@ fn a_virtual_machine_s_raw_disk_of_4096_byte_sectors_boots() {
     // Decisions 0133 and 0141: the same, laid out in 4096-byte sectors
     // (`--sector-size 4096`) for a hypervisor told to present the disk in
     // them, and presented so.
-    written_raw_and_booted(&workspace(), atomos_image::sector::Size::Bytes4096);
+    written_raw_and_booted(&workspace(), atomos_boot_disk::sector::Size::Bytes4096);
 }

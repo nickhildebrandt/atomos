@@ -71,6 +71,12 @@ atomos-backup-moment = { workspace = true }
 # the toolchain's root held to no file of the environment (roadmap M24.3,
 # M24.5).
 atomos-base-line = { workspace = true }
+# The boot disk's formats -- the partition table, the layout and its slots,
+# the ESP's files, systemd-boot's variables, the verified root and a UKI's
+# sections -- read and written by the one code PID 1 reads them by
+# (roadmap M3.80). The modules PID 1 loads from the initramfs, its verity's
+# hash and settings and the words of its start, which the build lays.
+atomos-boot-disk = { workspace = true }
 # The bus's policy files, compiled at build by the bus's one compiler over
 # the image's tree, so that an image whose bus would not start for them is
 # refused (roadmap M22.37): the policy's library, which the bus reads too,
@@ -151,15 +157,6 @@ atomos-image-names = { workspace = true }
 # and its name, which the record names as laid (roadmap M4.102, decision
 # 0086): its definition, which links none of the loader.
 atomos-ingress-definition = { workspace = true }
-# The hash dm-verity holds the system to and the names the kernel's crypto
-# API asks its implementations by, which the initramfs carries for PID 1
-# (roadmap M15.87); the modules atomos-init loads from the initramfs, as it
-# declares them, which are the initramfs's roots (decision 0061, roadmap
-# M15.71), never a copy; and, in the tests, where atomos-init finds what a
-# build carries for a boot on trial (decision 0067), held equal to where the
-# build writes it. The build knows what runs on the target, never the other
-# way.
-atomos-init = { workspace = true }
 # The one rule a disk's derived identifiers are named by, the
 # installer's, which the system's verity salt is derived by as well
 # (§13): the build knows what runs on the target, never the other way.
@@ -287,6 +284,10 @@ atomos-engine = { features = ["bzip2"], workspace = true }
 # A publisher's answer head read by the one reader of HTTP/1.1's heads
 # (decision 0336).
 atomos-http = { workspace = true }
+# In the tests alone: the modes of emergency and rescue PID 1 says its
+# message in, each held to the expectation the build names for it, so
+# that the build lays what PID 1 runs as.
+atomos-init = { workspace = true }
 # The places the keyring answers at and reads from, held equal to the ones a
 # build writes into the image's units. §5 permits the edge in this direction
 # alone: the build knows what runs on the target, never the other way round.

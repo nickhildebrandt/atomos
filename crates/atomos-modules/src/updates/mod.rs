@@ -656,7 +656,7 @@ fn units_written(step: &Step, build: &mut Build<'_>, listened: &[String]) -> Res
 /// verified root reads alone, and is asked of the partitions of a root's
 /// and a root verity's type alone.
 fn slot_rules() -> String {
-    use atomos_image::gpt::Kind;
+    use atomos_boot_disk::gpt::Kind;
     let (root, verity) = (
         Kind::Root.guid().written(),
         Kind::RootVerity.guid().written(),

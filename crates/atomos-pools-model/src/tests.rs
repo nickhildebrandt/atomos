@@ -159,7 +159,7 @@ proptest::proptest! {
 #[test]
 fn the_member_type_is_stored_as_a_gpt_stores_its_guid() {
     assert_eq!(
-        atomos_init::esp::guid(MEMBER_TYPE),
+        atomos_boot_disk::esp::guid(MEMBER_TYPE),
         Some(MEMBER_TYPE_STORED)
     );
 }

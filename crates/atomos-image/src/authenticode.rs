@@ -11,7 +11,7 @@
 //! table -- zero-padded to a multiple of eight bytes, with the table after
 //! the padding. This module is the format's half: those ranges, and the table
 //! appended with the headers pointing at it, both on the headers the one PE
-//! reader reads ([`crate::pe`]). The signature itself, made and believed,
+//! reader reads ([`atomos_boot_disk::pe`]). The signature itself, made and believed,
 //! is [`crate::signed_data`]'s; the key is the build's.
 //!
 //! **Signed once, whole.** An image with a certificate table already is
@@ -21,8 +21,8 @@
 
 use std::ops::Range;
 
-use crate::pe::{self, CERTIFICATE_TABLE, Headers};
-use crate::uki::{MAX_IMAGE_SIZE, rechecksum};
+use atomos_boot_disk::pe::{self, CERTIFICATE_TABLE, Headers};
+use atomos_boot_disk::uki::{MAX_IMAGE_SIZE, rechecksum};
 
 /// `WIN_CERTIFICATE`'s revision 2.0, the one there is.
 const REVISION: u16 = 0x0200;

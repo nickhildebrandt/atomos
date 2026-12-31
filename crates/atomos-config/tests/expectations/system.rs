@@ -675,7 +675,7 @@ fn holds_on(check: &Check, devices: &[(&str, &str, &str, u64)]) -> bool {
 /// on the partition the build named its first member, on whichever disk it
 /// is, at its size -- and on nothing else.
 fn found_wherever_it_is(check: &Check) {
-    use atomos_image::disk::{BOOT_DISK, ESP, SLOT_NAMES, SYSTEM, VERITY};
+    use atomos_boot_disk::disk::{BOOT_DISK, ESP, SLOT_NAMES, SYSTEM, VERITY};
 
     let sector = |bytes: u64| bytes / 512;
     let sectors = sector(8 << 30);

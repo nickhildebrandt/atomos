@@ -41,7 +41,7 @@ pub mod variable;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use atomos_image::gpt::Guid;
+use atomos_boot_disk::gpt::Guid;
 
 /// The signature of the Specification ID event, `Spec ID Event03` and its
 /// nought (PFP table 33).

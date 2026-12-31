@@ -14,11 +14,9 @@
 //! The ID is no secret -- it is in the journal's own file names -- so a FAT
 //! file costs nothing, and it is open on a machine whose pool is encrypted.
 //!
-//! The ESP is read and written in place by the one FAT implementation's
-//! editor ([`atomos_fat::edit`], D-20261223-0355): what `atomos install
-//! --beside` puts on another system's ESP, and what PID 1 repairs before
-//! the volume is mounted -- one file under two names, which the kernel's
-//! driver leaves when a power cut stops a rename (decision 0067).
+//! What the ESP holds and where is here; the volume itself is read and
+//! written in place by the one FAT implementation (`atomos_fat`,
+//! D-20261223-0355), which PID 1 repairs it with before it is mounted.
 
 pub mod boot_count;
 pub mod trial;
@@ -239,6 +237,11 @@ impl Entries {
 /// The entries' place, from the GPT header -- the second block of the disk,
 /// `block` bytes long -- or nothing for a disk without a GPT, or a header no
 /// GPT has.
+///
+/// Its checksum unchecked: PID 1 and pools find the ESP and the slots by
+/// it, not by the checked reader [`crate::gpt::header`] yet -- a debt of
+/// roadmap M3.80, which the brief checkedpartitions carries (the checked
+/// reader with the backup header's fallback, as the kernel reads a table).
 #[must_use]
 pub fn entries(header: &[u8], block: u64) -> Option<Entries> {
     if header.get(..8)? != b"EFI PART" {
@@ -1332,6 +1335,12 @@ mod tests {
         Value::text_of(Attributes::PERSISTENT_RUNTIME, text)
     }
 
+    /// Verifies: REQ-BOOT-164. The text systemd's stub leaves is read as
+    /// the bytes of the GUID a table stores, and text no GUID is written as
+    /// -- a sign in a group included -- as none. Technique: example-based,
+    /// the ESP's type and its near misses. Oracle: the UEFI Specification
+    /// 2.10, appendix A -- the registry format, 32 hex digits in groups of
+    /// 8-4-4-4-12, the first three stored little-endian.
     #[test]
     fn a_guid_is_stored_with_its_first_three_groups_backwards() {
         assert_eq!(guid(ESP), Some(ESP_BYTES));
@@ -1341,6 +1350,11 @@ mod tests {
             "C12A7328F81F11D2BA4B00A0C93EC93B",
             "C12A7328-F81F-11D2-BA4B-00A0C93EC93",
             "G12A7328-F81F-11D2-BA4B-00A0C93EC93B",
+            // A sign is no hex digit. Rust's reading of a number takes a
+            // leading `+`, and so this reader took one until the one UUID's
+            // reader read the text for it: refused since.
+            "C12A7328-+81F-11D2-BA4B-00A0C93EC93B",
+            "C12A7328-F81F-11D2-+A4B-00A0C93EC93B",
         ] {
             assert_eq!(guid(wrong), None, "{wrong:?}");
         }

@@ -177,7 +177,7 @@ fn a_version_pushed_into_the_other_slot_starts_and_is_marked_good() {
     // Verifies: REQ-FIREWALL-198
     pushed_started_and_marked_good(
         &workspace(),
-        (atomos_image::sector::Size::Bytes512, Laying::ByTheTest),
+        (atomos_boot_disk::sector::Size::Bytes512, Laying::ByTheTest),
     );
 }
 
@@ -207,7 +207,7 @@ fn a_version_pushed_onto_a_disk_of_4096_byte_sectors_starts_and_is_marked_good()
     // out in 4096-byte sectors and presented to the machine in them.
     pushed_started_and_marked_good(
         &workspace(),
-        (atomos_image::sector::Size::Bytes4096, Laying::ByTheTest),
+        (atomos_boot_disk::sector::Size::Bytes4096, Laying::ByTheTest),
     );
 }
 
@@ -218,7 +218,10 @@ fn a_version_pushed_onto_a_virtual_machine_s_disk_the_installer_wrote_is_marked_
     // version pushed onto it, started after the restart and marked good.
     pushed_started_and_marked_good(
         &workspace(),
-        (atomos_image::sector::Size::Bytes512, Laying::ByTheInstaller),
+        (
+            atomos_boot_disk::sector::Size::Bytes512,
+            Laying::ByTheInstaller,
+        ),
     );
 }
 
@@ -229,7 +232,7 @@ fn a_version_pushed_onto_a_vm_disk_of_4096_byte_sectors_the_installer_wrote_is_m
     pushed_started_and_marked_good(
         &workspace(),
         (
-            atomos_image::sector::Size::Bytes4096,
+            atomos_boot_disk::sector::Size::Bytes4096,
             Laying::ByTheInstaller,
         ),
     );
@@ -414,7 +417,7 @@ fn a_machine_started_at_its_field_version_runs_the_version_and_root_hash_its_rec
     let update = updated_on(
         &at,
         Update::AsBuilt,
-        (atomos_image::sector::Size::Bytes512, Laying::ByTheTest),
+        (atomos_boot_disk::sector::Size::Bytes512, Laying::ByTheTest),
     );
     let Started { machine, port } = update.started(&at);
     until_said(&machine, "TESTD summary", Timeout::Boot.duration());

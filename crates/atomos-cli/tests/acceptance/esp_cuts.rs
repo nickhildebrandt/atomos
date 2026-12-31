@@ -59,10 +59,10 @@ use std::ops::Range;
 use std::os::unix::fs::FileExt as _;
 use std::path::Path;
 
+use atomos_boot_disk::esp;
 use atomos_fat::check::{self, Damage, Finding, Volume};
 use atomos_fat::medium::Source;
 use atomos_fat::read::Reader;
-use atomos_init::esp;
 use atomos_qemu::write_log::{Entry, Log, Request};
 
 /// The ESP's files at one state, by path.

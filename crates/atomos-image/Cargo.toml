@@ -25,6 +25,11 @@ atomos-archive-encoder = { features = ["zstd"], workspace = true }
 # The compression methods' names, the one type of each, which the encoder
 # and the decoder select by (the coordinator's ruling R1 of 2026-12-27).
 atomos-archive-methods = { workspace = true }
+# The boot disk's formats -- the partition table, the layout and its slots,
+# the ESP's files, systemd-boot's variables, the verified root and a UKI's
+# sections -- read and written by the one code PID 1 reads them by
+# (roadmap M3.80).
+atomos-boot-disk = { workspace = true }
 # A GPT's CRC-32 and btrfs's CRC-32C, the one CRC of atomos (§5d rule
 # 28).
 atomos-checksum = { workspace = true }
@@ -49,10 +54,6 @@ atomos-fnmatch = { workspace = true }
 # verity partition's root hash and salt, as the kernel command line writes
 # them.
 atomos-hexadecimal = { workspace = true }
-# A boot counter's name read as PID 1 reads it, and the hash dm-verity is
-# set up with: atomos-init's (§5, as atomos-pools reads a partition table by
-# PID 1's reader).
-atomos-init = { workspace = true }
 # The name the system goes by, which atomos's entry in the firmware's boot
 # menu is called (decision 0429).
 atomos-namespace = { workspace = true }

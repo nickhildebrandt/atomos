@@ -17,10 +17,11 @@ mod common;
 use std::fs::File;
 use std::path::{Path, PathBuf};
 
+use atomos_boot_disk::disk::boot_image;
+use atomos_boot_disk::sector::Size;
 use atomos_image::disk::{self, Data, Layout};
 use atomos_image::entries::{self, Kind, Version};
 use atomos_image::read::Format;
-use atomos_image::sector::Size;
 use atomos_image::sparse::Disk;
 use atomos_image::{qcow2, raw, read, vmdk};
 
@@ -108,6 +109,52 @@ fn patch(path: &Path, at: u64, bytes: &[u8]) {
     let mut file = File::options().write(true).open(path).expect("the file");
     file.seek(SeekFrom::Start(at)).expect("seeks");
     file.write_all(bytes).expect("written");
+}
+
+/// [`patch`] the partition table of the raw disk image at `path`, and seal
+/// it again as its tool would: the entry array's checksum, then the
+/// header's (the UEFI Specification 2.10, 5.3.2). What is read is then what
+/// was patched, not a table whose checksum fails, which the reader refuses
+/// before it reads a word of it.
+fn patch_table(path: &Path, at: u64, bytes: &[u8]) {
+    patch(path, at, bytes);
+    reseal(path);
+}
+
+/// Seal the partition table of the raw disk image at `path` again, as
+/// [`patch_table`] does.
+fn reseal(path: &Path) {
+    let mut disk = std::fs::read(path).expect("the disk");
+    let held = u64::try_from(disk.len()).expect("a length");
+    seal(&mut disk, 0, held);
+    std::fs::write(path, disk).expect("written");
+}
+
+/// Seal the partition table of the disk of 512-byte sectors that begins at
+/// `disk` in `bytes`, of which `held` bytes are there and the rest reads as
+/// noughts: its entry array's checksum over the entries its header says,
+/// then its header's.
+fn seal(bytes: &mut [u8], disk: u64, held: u64) {
+    let header = disk + 512;
+    let count = u64::from(u32::from_le_bytes(get(bytes, header + 80)));
+    let size = u64::from(u32::from_le_bytes(get(bytes, header + 84)));
+    let entries = disk + u64::from_le_bytes(get(bytes, header + 72)) * 512;
+    let length = count * size;
+    let there = (disk + held).min(entries + length).saturating_sub(entries);
+    let mut array = vec![0u8; usize::try_from(length).expect("in memory")];
+    let (from, there) = (
+        usize::try_from(entries).expect("in memory"),
+        usize::try_from(there).expect("in memory"),
+    );
+    array[..there].copy_from_slice(&bytes[from..from + there]);
+    put(
+        bytes,
+        header + 88,
+        &atomos_checksum::IEEE.checksum(&array).to_le_bytes(),
+    );
+    put(bytes, header + 16, &[0; 4]);
+    let sealed = atomos_checksum::IEEE.checksum(&get::<92>(bytes, header));
+    put(bytes, header + 16, &sealed.to_le_bytes());
 }
 
 /// What the file holds at `at`.
@@ -297,7 +344,7 @@ fn a_version(version: &str, count: &str, uki: Option<&[u8]>) -> Vec<(String, Vec
         ),
     ];
     if let Some(uki) = uki {
-        files.push((disk::boot_image(version), uki.to_vec()));
+        files.push((boot_image(version), uki.to_vec()));
     }
     files
 }
@@ -494,7 +541,7 @@ fn where_every_system_entry_is_out_of_tries_atomos_s_default_starts_a_system_and
     );
     assert_eq!(
         read::started_in(&files).expect("one starts"),
-        disk::boot_image("20261213t1300z")
+        boot_image("20261213t1300z")
     );
     assert_eq!(
         read::menu_of(&files)
@@ -774,7 +821,7 @@ fn a_disk_whose_menu_starts_an_entry_reads_the_uki_it_names_and_a_kernel_s_is_sa
             ),
         ]
     );
-    assert_eq!(esp.started().expect("started"), disk::boot_image(RUNNING));
+    assert_eq!(esp.started().expect("started"), boot_image(RUNNING));
     // Without a default the first of the menu starts, a `.conf` as any:
     // the UKI its `efi` names.
     let files: Vec<(&str, &[u8])> = vec![
@@ -794,7 +841,7 @@ fn a_disk_whose_menu_starts_an_entry_reads_the_uki_it_names_and_a_kernel_s_is_sa
         );
         let esp = read::esp(&path).expect("the ESP");
         assert_eq!(esp.menu().len(), 2, "{name}");
-        assert_eq!(esp.started().expect("started"), disk::boot_image(RUNNING));
+        assert_eq!(esp.started().expect("started"), boot_image(RUNNING));
     }
     // An entry whose program is not there, and no other: no entry starts.
     // Then a directory on the program's path whose chain leads off the
@@ -890,7 +937,7 @@ fn on_an_esp_shared_with_another_system_the_version_atomos_put_there_is_read() {
         atomos_fat::edit::Editor::open(&file, esp * 512, sectors * 512).expect("their ESP");
     let ours = version_uki("20261209t0130z", "ours");
     shared
-        .put(&disk::boot_image("20261209t0130z"), &ours)
+        .put(&boot_image("20261209t0130z"), &ours)
         .expect("the version's UKI");
     let version = Version::new("20261209t0130z").expect("a moment");
     shared
@@ -900,7 +947,10 @@ fn on_an_esp_shared_with_another_system_the_version_atomos_put_there_is_read() {
         )
         .expect("the version's system entry");
     shared
-        .put(disk::BESIDE_LOADER, b"MZ, atomos's systemd-boot")
+        .put(
+            atomos_boot_disk::disk::BESIDE_LOADER,
+            b"MZ, atomos's systemd-boot",
+        )
         .expect("atomos's loader");
     let read = read::image(&path).expect("read");
     assert_eq!(differs(&read.uki, &ours), None, "their loader was read");
@@ -917,12 +967,12 @@ fn on_an_esp_shared_with_another_system_the_version_atomos_put_there_is_read() {
     // this disk in.
     let mut front = vec![0u8; 34 * 512];
     std::os::unix::fs::FileExt::read_exact_at(&file, &mut front, 0).expect("its table");
-    let held = atomos_image::gpt::read(&front, Size::Bytes512)
+    let held = atomos_boot_disk::gpt::read(&front, Size::Bytes512)
         .expect("a table")
         .held();
     let partition = held
         .iter()
-        .find(|held| held.kind == atomos_image::gpt::Kind::EfiSystem.guid())
+        .find(|held| held.kind == atomos_boot_disk::gpt::Kind::EfiSystem.guid())
         .expect("the ESP");
     assert_eq!(
         read.entry,
@@ -940,7 +990,10 @@ fn on_an_esp_shared_with_another_system_the_version_atomos_put_there_is_read() {
     // The fallback path atomos's own, the systemd-boot under EFI/atomos/
     // there too: the firmware starts it by itself, and no entry is given.
     shared
-        .put(disk::BOOT_FILE, b"MZ, atomos's systemd-boot")
+        .put(
+            atomos_boot_disk::disk::BOOT_FILE,
+            b"MZ, atomos's systemd-boot",
+        )
         .expect("atomos's loader at the fallback path");
     assert_eq!(read::image(&path).expect("read").entry, None);
     // And a disk whose fallback path atomos owns from the start, as a build
@@ -969,7 +1022,7 @@ fn what_is_no_image_is_refused_by_what_it_lacks() {
     // the firmware looks for is not there, wherever the UKI's bytes are.
     let raw = disk_file(at, Format::Raw, &uki());
     let first_entry = 2 * 512;
-    patch(&raw, first_entry, &guid(9).bytes());
+    patch_table(&raw, first_entry, &guid(9).bytes());
     says(&refused(&raw), "no EFI System Partition");
 
     // A disk whose ESP holds no boot file.
@@ -1098,8 +1151,8 @@ fn what_a_file_counts_in_does_not_overflow_what_the_reader_counts_in() {
     ] {
         let raw = disk_file(at, Format::Raw, &uki);
         let (entry, number) = esp_entry(&raw);
-        patch(&raw, entry + 32, &first.to_le_bytes());
-        patch(&raw, entry + 40, &last.to_le_bytes());
+        patch_table(&raw, entry + 32, &first.to_le_bytes());
+        patch_table(&raw, entry + 40, &last.to_le_bytes());
         let refused = refused(&raw);
         says(
             &refused,
@@ -1121,6 +1174,7 @@ fn esp_alone(path: &Path) {
             patch(path, entry, &[0; 16]);
         }
     }
+    reseal(path);
 }
 
 /// Where the ESP's entry of the disk image at `path` is, in bytes, and its
@@ -1129,7 +1183,7 @@ fn esp_entry(path: &Path) -> (u64, u64) {
     let header: [u8; 92] = peek(path, 512);
     let entries = u64::from_le_bytes(header[72..80].try_into().expect("eight")) * 512;
     let size = u64::from(u32::from_le_bytes(header[84..88].try_into().expect("four")));
-    let esp = atomos_image::gpt::Kind::EfiSystem.guid().bytes();
+    let esp = atomos_boot_disk::gpt::Kind::EfiSystem.guid().bytes();
     (0..128)
         .map(|index| (entries + index * size, index + 1))
         .find(|(entry, _)| peek::<16>(path, *entry) == esp)
@@ -1177,6 +1231,91 @@ fn what_a_container_leaves_out_reads_as_zeroes_and_what_it_gets_wrong_is_said() 
     says(&refused(&none), "no GPT");
 }
 
+/// Verifies: REQ-BOOT-164. The image reader takes a partition table through
+/// atomos's one checked reader of a table, which holds both its checksums
+/// and a header of the 92 bytes atomos's tools write: a table
+/// whose checksums hold is read; one whose header fails its checksum is
+/// refused, and so is one whose entry array fails its own -- each by name,
+/// before a word of it is read -- and the same change sealed again is read,
+/// so that the checksum alone is what refused it. Technique: fault
+/// injection, one byte the reader otherwise ignores changed in the header
+/// and in an entry, and each stored checksum changed alone. Oracle: the
+/// UEFI Specification 2.10, 5.3.2 -- the header's CRC32 over its 92 bytes
+/// with the field itself nought, and the entry array's over every entry the
+/// header counts -- and `HeaderSize`, which UEFI allows up to a block and
+/// atomos's tools write as 92: a header of 96 sealed over its first 92 is
+/// refused by it alone.
+#[test]
+fn a_table_whose_header_or_entries_fail_their_checksum_is_refused() {
+    let temporary = place("checksums");
+    let at = temporary.path();
+    let uki = uki();
+    let both_right = disk_file(at, Format::Raw, &uki);
+    let image = read::image(&both_right).expect("a table whose checksums hold");
+    assert_eq!(differs(&image.uki, &uki), None);
+
+    // The disk's own GUID, which nothing of the reading asks, and the
+    // header's checksum itself.
+    let guid = disk_file(at, Format::Raw, &uki);
+    patch(&guid, 512 + 56, &[peek::<1>(&guid, 512 + 56)[0] ^ 0x01]);
+    says(
+        &refused(&guid),
+        "the partition table's header fails its checksum",
+    );
+    let stored = disk_file(at, Format::Raw, &uki);
+    let checksum = u32::from_le_bytes(peek(&stored, 512 + 16));
+    patch(&stored, 512 + 16, &checksum.wrapping_add(1).to_le_bytes());
+    says(
+        &refused(&stored),
+        "the partition table's header fails its checksum",
+    );
+
+    // A byte of the ESP's name, which nothing of the reading asks either,
+    // and the entry array's checksum, which the header holds -- the header
+    // sealed again over it, so that only the array's fails.
+    let raw = disk_file(at, Format::Raw, &uki);
+    let (entry, _) = esp_entry(&raw);
+    patch(&raw, entry + 56, &[peek::<1>(&raw, entry + 56)[0] ^ 0x01]);
+    says(
+        &refused(&raw),
+        "the partition table's entry array fails its checksum",
+    );
+    let raw = disk_file(at, Format::Raw, &uki);
+    let array = u32::from_le_bytes(peek(&raw, 512 + 88));
+    patch(&raw, 512 + 88, &array.wrapping_add(1).to_le_bytes());
+    let mut disk = std::fs::read(&raw).expect("the disk");
+    put(&mut disk, 512 + 16, &[0; 4]);
+    let sealed = atomos_checksum::IEEE.checksum(&get::<92>(&disk, 512));
+    put(&mut disk, 512 + 16, &sealed.to_le_bytes());
+    std::fs::write(&raw, disk).expect("written");
+    says(
+        &refused(&raw),
+        "the partition table's entry array fails its checksum",
+    );
+
+    // The same change to the name, sealed again as its tool would: read.
+    let raw = disk_file(at, Format::Raw, &uki);
+    let (entry, _) = esp_entry(&raw);
+    patch_table(&raw, entry + 56, &[peek::<1>(&raw, entry + 56)[0] ^ 0x01]);
+    let image = read::image(&raw).expect("the changed table, sealed again");
+    assert_eq!(differs(&image.uki, &uki), None);
+
+    // A header that says it is 96 bytes long, its checksum over the 92 the
+    // reader takes: refused by its size alone, a change against the image
+    // reader before it (UEFI allows up to a block; atomos writes 92).
+    let longer = disk_file(at, Format::Raw, &uki);
+    let mut disk = std::fs::read(&longer).expect("the disk");
+    put(&mut disk, 512 + 12, &96u32.to_le_bytes());
+    put(&mut disk, 512 + 16, &[0; 4]);
+    let sealed = atomos_checksum::IEEE.checksum(&get::<92>(&disk, 512));
+    put(&mut disk, 512 + 16, &sealed.to_le_bytes());
+    std::fs::write(&longer, disk).expect("written");
+    says(
+        &refused(&longer),
+        "the partition table's header fails its checksum",
+    );
+}
+
 #[test]
 fn a_partition_table_that_is_none_is_said_to_be_none() {
     let temporary = place("tabled");
@@ -1184,7 +1323,7 @@ fn a_partition_table_that_is_none_is_said_to_be_none() {
     let uki = uki();
     // Entries of a size no table has; an ESP that ends before it starts.
     let sized = disk_file(at, Format::Raw, &uki);
-    patch(&sized, 512 + 84, &100u32.to_le_bytes());
+    patch_table(&sized, 512 + 84, &100u32.to_le_bytes());
     says(&refused(&sized), "entries of 100 bytes");
     // Boundary values of the ESP's entry against the header's usable
     // sectors and the disk (the UEFI Specification 2.11, 5.3.2 and 5.3.3):
@@ -1193,8 +1332,8 @@ fn a_partition_table_that_is_none_is_said_to_be_none() {
     let backwards = disk_file(at, Format::Raw, &uki);
     let (entry, number) = esp_entry(&backwards);
     let named = format!("the partition table's entry {number} is no partition a disk can hold");
-    patch(&backwards, entry + 32, &100u64.to_le_bytes());
-    patch(&backwards, entry + 40, &50u64.to_le_bytes());
+    patch_table(&backwards, entry + 32, &100u64.to_le_bytes());
+    patch_table(&backwards, entry + 40, &50u64.to_le_bytes());
     let reversed = refused(&backwards);
     says(&reversed, &named);
     says(&reversed, "ends before it begins");
@@ -1202,12 +1341,12 @@ fn a_partition_table_that_is_none_is_said_to_be_none() {
     let last_usable = u64::from_le_bytes(header[48..56].try_into().expect("eight"));
     let whole = disk_file(at, Format::Raw, &uki);
     esp_alone(&whole);
-    patch(&whole, entry + 40, &last_usable.to_le_bytes());
+    patch_table(&whole, entry + 40, &last_usable.to_le_bytes());
     let image = read::image(&whole).expect("an ESP to the last usable sector");
     assert_eq!(differs(&image.uki, &uki), None);
     let past = disk_file(at, Format::Raw, &uki);
     esp_alone(&past);
-    patch(&past, entry + 40, &(last_usable + 1).to_le_bytes());
+    patch_table(&past, entry + 40, &(last_usable + 1).to_le_bytes());
     let outside = refused(&past);
     says(&outside, &named);
     says(
@@ -1221,8 +1360,8 @@ fn a_partition_table_that_is_none_is_said_to_be_none() {
     for (last, read) in [(disk_sectors - 1, true), (disk_sectors, false)] {
         let larger = disk_file(at, Format::Raw, &uki);
         esp_alone(&larger);
-        patch(&larger, 512 + 48, &(disk_sectors + 100).to_le_bytes());
-        patch(&larger, entry + 40, &last.to_le_bytes());
+        patch_table(&larger, 512 + 48, &(disk_sectors + 100).to_le_bytes());
+        patch_table(&larger, entry + 40, &last.to_le_bytes());
         if read {
             let image = read::image(&larger).expect("an ESP to the disk's last sector");
             assert_eq!(differs(&image.uki, &uki), None);
@@ -1416,6 +1555,14 @@ fn first_cluster(qcow2: &[u8]) -> u64 {
     offset(get(qcow2, l2))
 }
 
+/// [`seal`] the table of the small qcow2's disk, whose first cluster alone
+/// holds the table: the rest of its first megabyte, where its first
+/// partition begins, is in no cluster and reads as noughts.
+fn seal_cluster(qcow2: &mut [u8]) {
+    let disk = first_cluster(qcow2);
+    seal(qcow2, disk, 64 << 10);
+}
+
 #[test]
 fn a_qcow2_first_table_of_the_largest_size_is_read() {
     // 2^22 entries, 32 MiB, the largest allowed: read, and longer than the
@@ -1443,6 +1590,7 @@ fn a_partition_table_is_read_at_every_size_and_count_a_gpt_may_have_and_no_other
         let mut changed = qcow2.clone();
         put(&mut changed, header + 80, &count.to_le_bytes());
         put(&mut changed, header + 84, &size.to_le_bytes());
+        seal_cluster(&mut changed);
         if read {
             assert_eq!(read_uki(&changed), small_uki(), "{count} of {size}");
         } else {
@@ -1460,12 +1608,13 @@ fn a_partition_table_is_read_at_every_size_and_count_a_gpt_may_have_and_no_other
     let second: [u8; 128] = get(&qcow2, entries + 128);
     assert_eq!(
         first[..16],
-        atomos_image::gpt::Kind::EfiSystem.guid().bytes(),
+        atomos_boot_disk::gpt::Kind::EfiSystem.guid().bytes(),
         "the ESP is the first entry"
     );
     let mut swapped = qcow2.clone();
     put(&mut swapped, entries, &second);
     put(&mut swapped, entries + 128, &first);
+    seal_cluster(&mut swapped);
     assert_eq!(read_uki(&swapped), small_uki());
 }
 
@@ -1493,7 +1642,7 @@ impl Volume {
         let entry: [u8; 128] = (0..128)
             .map(|index| peek(raw, entries + index * 128))
             .find(|entry: &[u8; 128]| {
-                entry[..16] == atomos_image::gpt::Kind::EfiSystem.guid().bytes()
+                entry[..16] == atomos_boot_disk::gpt::Kind::EfiSystem.guid().bytes()
             })
             .expect("an ESP in the table");
         let first = u64::from_le_bytes(entry[32..40].try_into().expect("eight"));
@@ -1561,7 +1710,7 @@ fn the_list_of_members_is_read_off_the_esp_where_it_is_and_refused_where_it_is_b
     let uki = uki();
     let listed = b"data:1 00112233-4455-4677-8899-aabbccddeeff\n";
     let beside = [atomos_fat::write::File {
-        path: disk::MEMBERS_FILE,
+        path: atomos_boot_disk::disk::MEMBERS_FILE,
         contents: listed,
     }];
     assert_eq!(
@@ -1834,11 +1983,18 @@ fn a_disk_of_4096_byte_sectors_is_read_out_of_every_format_in_its_own_sectors() 
         let esp = read::esp(&path)
             .unwrap_or_else(|error| panic!("{format:?}: {}", atomos_error::said(&error)));
         assert_eq!(esp.sector, Size::Bytes4096, "{format:?}");
-        assert_eq!((esp.at, esp.size), (1 << 20, disk::ESP), "{format:?}");
+        assert_eq!(
+            (esp.at, esp.size),
+            (1 << 20, atomos_boot_disk::disk::ESP),
+            "{format:?}"
+        );
     }
     let small = read::esp(&disk_file(at, Format::Raw, &uki)).expect("read");
     assert_eq!(small.sector, Size::Bytes512);
-    assert_eq!((small.at, small.size), (1 << 20, disk::ESP));
+    assert_eq!(
+        (small.at, small.size),
+        (1 << 20, atomos_boot_disk::disk::ESP)
+    );
 }
 
 #[test]
@@ -1864,7 +2020,7 @@ fn on_a_shared_esp_of_4096_byte_sectors_the_entry_counts_in_them() {
         atomos_fat::edit::Editor::open(&file, esp * 4096, sectors * 4096).expect("their ESP");
     let ours = version_uki("20261209t0130z", "ours");
     shared
-        .put(&disk::boot_image("20261209t0130z"), &ours)
+        .put(&boot_image("20261209t0130z"), &ours)
         .expect("the version's UKI");
     let version = Version::new("20261209t0130z").expect("a moment");
     shared
@@ -1874,7 +2030,10 @@ fn on_a_shared_esp_of_4096_byte_sectors_the_entry_counts_in_them() {
         )
         .expect("the version's system entry");
     shared
-        .put(disk::BESIDE_LOADER, b"MZ, atomos's systemd-boot")
+        .put(
+            atomos_boot_disk::disk::BESIDE_LOADER,
+            b"MZ, atomos's systemd-boot",
+        )
         .expect("atomos's loader");
     let read = read::image(&path).expect("read");
     assert_eq!(differs(&read.uki, &ours), None);
@@ -2020,7 +2179,10 @@ fn on_an_installer_medium_the_uki_its_menu_starts_where_nobody_chooses_is_read()
         "no such entry: another UKI read"
     );
     assert_eq!(read.started, None, "no such entry");
-    assert_eq!(esp.started().expect("one starts"), disk::BOOT_FILE);
+    assert_eq!(
+        esp.started().expect("one starts"),
+        atomos_boot_disk::disk::BOOT_FILE
+    );
     // An entry systemd-boot makes nothing of, and no other: it starts
     // none, and the disk is refused, the entry named.
     for (what, files) in [

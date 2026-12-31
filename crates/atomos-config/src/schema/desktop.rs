@@ -112,13 +112,13 @@ pub const CLOCKS: atomos_namespace::ReverseDomainName = atomos_namespace::name!(
 /// with by [`CONSOLES_UNIT`]: it puts every console back on the screen
 /// that the kernel's line keeps them off (decision 0269), so that a
 /// failure never leaves the firmware's logo standing.
-/// `atomos_init::boot::CONSOLES_ONTO_THE_SCREEN`, held equal to it by the
+/// `atomos_boot_disk::boot::CONSOLES_ONTO_THE_SCREEN`, held equal to it by the
 /// build's test.
 pub const CONSOLES_WORD: &str = "consoles-onto-the-screen";
 
 /// The unit that runs it, as root, where a failure starts it: emergency
 /// and rescue mode, and the desktop's session once it failed for good.
-/// `atomos_init::boot::CONSOLES_UNIT`, held equal to it alike.
+/// `atomos_boot_disk::boot::CONSOLES_UNIT`, held equal to it alike.
 pub const CONSOLES_UNIT: &str = "atomos-consoles.service";
 
 /// How long the atomos Desktop's compositor may go without telling systemd
@@ -145,7 +145,7 @@ pub fn compositor_watchdog_span() -> String {
 /// before what the mode says. Here, beside the unit it starts; the
 /// hardening module lays atomos-init's message over the same units on
 /// every image, by this one list (`atomos_modules::hardening::MESSAGES`).
-/// `atomos_init::slot::RESCUE_UNITS`, held equal to it by the build's
+/// `atomos_boot_disk::slot::RESCUE_UNITS`, held equal to it by the build's
 /// test.
 pub const RESCUE_UNITS: [&str; 2] = ["emergency.service", "rescue.service"];
 
