@@ -86,7 +86,8 @@ libraries Debian ships, as shared objects:**
 | The C library and the dynamic loader | `libc6` | the target | a static C library, for the image's programs |
 | libzstd | `libzstd1` (`libzstd-dev`) | `zstd`, feature `pkg-config` | `zstd-sys`'s bundled sources |
 | liblzma | `liblzma5` (`liblzma-dev`) | `liblzma`, which asks `pkg-config` | `lzma-rust2`, in Rust |
-| zlib | `zlib1g` (`zlib1g-dev`) | `flate2`, feature `zlib` | `miniz_oxide`, in Rust |
+| zlib | `zlib1g` (`zlib1g-dev`) | `flate2`, feature `zlib`; `atomos-zlib`, its declarations generated from zlib's header, since 2026-12-31 ([0422](0422-one-standard-for-binding-a-c-library.md), roadmap M3.308) | `miniz_oxide`, in Rust |
+| libbz2 | `libbz2-1.0` (`libbz2-dev`) | `bzip2`, feature `bzip2-sys`; `atomos-bzip2`, its declarations generated from libbzip2's header, since 2026-12-31 ([0422](0422-one-standard-for-binding-a-c-library.md), roadmap M3.308) | `libbz2-rs-sys`, in Rust |
 | jemalloc | `libjemalloc2` (`libjemalloc-dev`) | the linker, for `atomos` alone | `tikv-jemalloc-sys`'s bundled sources |
 | libcrypto, libssl | `libssl3t64` (`libssl-dev`) | `openssl` ([0040](0040-openssl-everywhere.md)) | `ring`, `rustls`, RustCrypto |
 | libdbus | `libdbus-1-3` (`libdbus-1-dev`) | `dbus` ([0041](0041-libdbus.md)), the compositor's alone since [0150](0150-atomos-dbus.md) | `zbus`, in Rust; atomos's own `atomos-dbus` ([0150](0150-atomos-dbus.md)) |

@@ -1,0 +1,35 @@
+[package]
+name = "atomos-bzip2"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "libbzip2's binding, beneath the one decoder and the one encoder: bzip2 streams decompressed and compressed through the shared libbz2.so.1.0 -- libbz2-rs's C interface on an image -- over declarations bindgen generated from libbzip2's header, every allocation the library makes taken through the stream's own account and held to its bound (decision 0422)"
+
+[package.metadata.atomos]
+domain = "foundation"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[dependencies]
+# A callback's body contained and a call's failure named (decision 0422
+# section 5): the allocator hooks libbzip2 calls back.
+atomos-foreign = { workspace = true }
+# Its error type (CONTRIBUTING.md 5d, rule 22): a derive, run when it is
+# built, and nothing in the program.
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# The test program's own `DT_NEEDED`, read by the one ELF reader: the
+# shared libbz2.so.1.0, never a copy built in.
+atomos-elf = { workspace = true }
+# The one configuration every property test runs by: its cases, its seed
+# and where it keeps a failing case (section 5d rule 51).
+atomos-testkit = { workspace = true }
+proptest = { workspace = true }
+
+[lints]
+workspace = true

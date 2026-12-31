@@ -105,6 +105,14 @@ compression libraries:**
 | gzip, xz and LZMA, zstd | `flate2`, `liblzma`, `zstd` (decision 0039) | Debian's zlib, liblzma, libzstd |
 | bzip2 | `bzip2` 0.6.1 with its `bzip2-sys` feature, not its default | Debian's libbz2, found by pkg-config |
 
+*(Amended 2026-12-31, roadmap M3.308, block compressionbinding: gzip and
+bzip2 -- and ZIP's deflate and bzip2 entries, through the one decoder and
+the one encoder -- are read and written through atomos's own bindings of
+the same shared libraries, `atomos-zlib` and `atomos-bzip2` (decision
+0422), where `flate2` and `bzip2` with `bzip2-sys` stood; both crates left
+the locks, and point 2's reason holds of the bindings as it held of
+`bzip2-sys`: one libbz2, the system's.)*
+
 1. **`zip`** is the ZIP implementation of the Rust ecosystem: it reads the
    central directory, ZIP64, the UTF-8 flag and CP437 names, Info-ZIP's
    Unicode path and extended timestamp fields, and copies an entry as

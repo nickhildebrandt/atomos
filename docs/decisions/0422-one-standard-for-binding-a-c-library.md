@@ -238,6 +238,24 @@ most out of a situation that stays `unsafe`.
      that may fail would leave `Drop` clearing storage never initialised
      -- and the type is not one the declarations hold opaque, whose `Box`
      would be of no size; the generator refuses either.
+
+   *(Amended 2026-12-31, 09-compressionbinding, roadmap M3.308: zlib's
+   `z_stream` and libbzip2's `bz_stream` are values whose init may fail
+   and takes arguments beyond the storage -- `deflateInit2_(strm, level,
+   method, windowBits, memLevel, strategy, version, stream_size)` -- and
+   one C type each serves two uses, made and ended by two pairs. The line
+   grows two forms, and no fourth kind: `value:<init>=<success>`, an init
+   that answers an integer and takes the storage first and the arguments
+   after it, which the owner's constructor takes in their order (`unsafe
+   fn new(value, ...) -> Result<Self, answer>`), the owner made where the
+   init answers `<success>` and its `Box` given back uncleared where it
+   answers anything else, so that `Drop` never clears storage never
+   initialised; and a role after the C type, `<C type>/<role>`
+   (`z_stream/inflate`), one line a use, each its own owner
+   (`ZStreamInflate`), sorted and unique by the whole column. A value of
+   the first form must be of an init of one argument at least, the
+   storage; one that answers nothing must not name a success; the
+   generator refuses either.)*
 2. **Ownership verbs are mapped by the library's own words**: a call that
    hands a reference over (`new`, `get1`, `_ref`, OpenSSL's `set0`) gives
    an owning type; one that lends (`get0`) a borrowed one; an output the

@@ -109,7 +109,7 @@ stage names, the tiers and the exit codes stay; what runs them changes.
 | `atomos-cryptography` | the one SHA-256 of atomos's own code, OpenSSL's, which a release's sums, the secrets stage's findings and the sources the driver fetches are digested by (amendment of 2026-12-29); its JOSE read and written by atomos's one JSON, a refusal placed by the one place type, its members by serde (amendment of 2026-12-31, roadmap M6.7), and by serde too `.pcrsig`'s one type in `tpm_policy`, the TPM's policies reckoned without a TPM (block sealermoment) | `atomos-error`, `atomos-hexadecimal`, `atomos-json`, `atomos-openssl`, `atomos-secret`, `atomos-syscall-process`, `atomos-text-location`; `serde`, `thiserror`, `tss-esapi` |
 | `atomos-tree-digest` | the one content digest of a tree (roadmap M15.77), by which C-ORIGIN-1 holds a record's line of upstream's bytes to the files below it (amendment of 2026-12-30, CONTRIBUTING §5d rule 47) | `atomos-cryptography` |
 | `atomos-openssl` | the one binding to OpenSSL, rust-openssl adopted, beneath `atomos-cryptography` alone ([decision 0261](0261-atomos-openssl-the-one-openssl-boundary.md)) | `atomos-foreign`, `atomos-secret`; `bitflags`, `libc`, `thiserror` |
-| `atomos-foreign` | what every binding of a C library shares, in safe Rust alone ([decision 0422](0422-one-standard-for-binding-a-c-library.md) section 5): a callback's body contained, a foreign call's failure, a text across the border; beneath `atomos-openssl` here | `thiserror` |
+| `atomos-foreign` | what every binding of a C library shares, in safe Rust alone ([decision 0422](0422-one-standard-for-binding-a-c-library.md) section 5): a callback's body contained, a foreign call's failure, a text across the border; beneath `atomos-openssl` here; the account of a stream's allocations, held to its bound, which atomos's bindings of zlib and libbzip2 hold their streams to | `thiserror` |
 | `atomos-secret` | the box every secret `atomos-cryptography` makes, takes or hands back is held in, wiped when dropped, in secret memory | `atomos-syscall-process`; `thiserror`, `zeroize` |
 | `atomos-roadmap` | the one reader of the roadmap, by whose rows the repository's rules end a list's debt and date its grants | `jiff` |
 | `atomos-manual-pictures` | the manual's pictures as `manual/pictures.yaml` lists them and `manual/pictures.lock` pins them, read by one definition, by which C-PICTURES-1 holds each source's bytes to its pin (amendment of 2026-12-30, block picturerule) | `atomos-cryptography`, `atomos-hexadecimal`, `atomos-yaml`; `serde`, `thiserror` |
@@ -288,6 +288,15 @@ with it from `atomos-ci` into `atomos-conformance`
 driver's model of the pipeline. It stays of the schedule's code
 (`atomos_ci::schedule::CODE`), handed over as its crate builds it, and
 names the pin as the pin's reader does; no other link changes.
+
+*Amended 2026-12-31 (M3.308, block compressionbinding):* the one
+decoder and the one encoder reach zlib and libbzip2 through atomos's own
+bindings of them, `atomos-zlib` and `atomos-bzip2`, where they reached
+them through `flate2` and `bzip2`. Neither binding is the driver's, as
+neither the decoder nor the encoder is (the amendment of 2026-12-30
+above); `atomos-foreign`, already the driver's beneath `atomos-openssl`,
+gains the account of a stream's allocations both bindings hold their
+streams to, which links nothing more.
 
 **The driver links nothing of the product**, so that a change of the
 product leaves it compiled: after any edit of the engine, stage 1 starts

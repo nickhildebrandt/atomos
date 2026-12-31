@@ -431,6 +431,8 @@ why: a new binding names its row's value.
 | `atomos-giac` | Giac, its C entry point `caseval` | Debian 13's package | GI | the Calculator's helper; `atomos-calculator-model`'s tests | in the Calculator's helper process alone | by hand, until 03-giacbinding | not yet: Debian's uninstrumented build until 04-bindingsysroot builds it instrumented |
 | `atomos-openssl` | OpenSSL: libssl, libcrypto | 3.5, Debian 13's package | OS | `atomos-cryptography` | in every program that speaks TLS (decision 0422 section 6) | generated, from the build host's package until 04-bindingsysroot | not yet: Debian's uninstrumented build until 04-bindingsysroot builds it instrumented |
 | `atomos-zfs` | OpenZFS: libzfs, `libzfs_core`, libnvpair | 2.4.5, the project's sysroot | ZF | `atomos-pools` | in `atomos-pools` | generated, from the sysroot | not yet: the sysroot's build, uninstrumented until 04-bindingsysroot |
+| `atomos-zlib` | zlib, zlib-rs's C interface on an image | 1.3, Debian 13's package's header; zlib-rs 0.6.10 on an image | ZL | `atomos-archive-decoder`, `atomos-archive-encoder` | in every program that reads or writes deflate's framings | generated, from the build host's package until 04-bindingsysroot | not yet: Debian's uninstrumented build until 04-bindingsysroot builds it instrumented |
+| `atomos-bzip2` | libbzip2, libbz2-rs's C interface on an image | 1.0.8, Debian 13's package's header; libbz2-rs 0.2.8 on an image | BZ | `atomos-archive-decoder`, `atomos-archive-encoder` | in every program that reads or writes bzip2 | generated, from the build host's package until 04-bindingsysroot | not yet: Debian's uninstrumented build until 04-bindingsysroot builds it instrumented |
 
 A tool that does not ship is no binding crate and no row of the table:
 `atomos-manual-build`'s graph, mdBook's, whose `psm` and `stacker`
@@ -595,6 +597,20 @@ What each row holds beyond the table:
   `unsafe` walks a C structure. What is insecure is not in the binding at
   all: no forced import or receive, no rollback, no channel program, no
   key read from a file, no batch of snapshots destroyed as one.
+- **`atomos-zlib`** (`src/raw/`, ZL-1 to ZL-7) and **`atomos-bzip2`**
+  (`src/raw/`, BZ-1 to BZ-6): zlib's and libbzip2's bindings, beneath the
+  one decoder and the one encoder, which alone depend on them (roadmap
+  M3.308; [decision
+  0300](docs/decisions/0300-the-exit-from-debian.md)'s
+  plan of 2026-12-24, form A: one library each, the shared one, for the C
+  programs and atomos's own). A stream is a value the caller owns, made by
+  its init and ended by its end, of two kinds -- inflating and deflating,
+  decompressing and compressing -- each a generated handle of its role.
+  Every block either library allocates for a stream is taken through the
+  stream's own account, its allocator hooks (`zalloc`/`zfree`,
+  `bzalloc`/`bzfree`) over `atomos_foreign::Allocations`, so that the
+  decoder holds a stream to its bound of memory at the byte past it; the
+  hooks are the only callbacks, each body contained.
 - **`atomos-media-codec`** (to come, MC; [decision
   0399](docs/decisions/0399-atomos-media-one-media-engine-on-ffmpeg-s-codecs.md)):
   the one place atomos talks to FFmpeg -- libavcodec, libavformat, libavutil
@@ -701,7 +717,7 @@ and a row of the direction table (§5), each in the block that makes it.
    one, refusing an older release.
 6. **Every C object is a generated handle.** `handles.list`, beside
    `bindings.list`, says per C object, a line each,
-   `<C type> <kind> <release function> <reference> <threads> <precondition>`;
+   `<C type>[/<role>] <kind> <release function> <reference> <threads> <precondition>`;
    the generator writes `src/raw/handles.rs` from it, which the `deps` job
    holds byte for byte as it holds `ffi.rs`: an owning type that frees the
    object once, in `Drop`, by the release function, and a borrowed form
@@ -712,7 +728,17 @@ and a row of the direction table (§5), each in the block that makes it.
    owns and the library initialises and clears, kept in a `Box` and
    initialised in place, so that its address never changes after the
    library has seen it, by an init function that answers nothing, of a
-   type the declarations do not hold opaque. The reference column names
+   type the declarations do not hold opaque -- or, written
+   `value:<init function>=<success>`, by one that answers an integer and
+   takes the storage and the arguments after it, which the owner's
+   constructor takes in its order: the owner is made where the init
+   answers `<success>`, and its storage given back uninitialised where it
+   answers anything else, the answer handed on (zlib's `z_stream`,
+   libbzip2's `bz_stream`; amended 2026-12-31). One C type of two uses,
+   each made and ended by its own pair -- a stream that inflates and one
+   that deflates -- is a line a use, its role after a slash
+   (`z_stream/inflate`), each its own owner (`ZStreamInflate`). The
+   reference column names
    the library's reference function, from which the owner is `Clone`, or
    `-`; `Clone` asserts its answer -- the object it was given where it
    answers a pointer, and where it answers an integer, its success flag,
@@ -967,7 +993,8 @@ transition: each stays only until its recipe replaces it (block
 | GNU GMP, MPFR, MPC | Debian's, a transition until its recipe (01-corelibs) | `atomos-multiprecision` |
 | Giac | Debian's, a transition until its recipe (01-corelibs) | `atomos-giac` |
 | OpenSSL's libcrypto and libssl | Debian's, a transition until its recipe (01-corelibs) | `atomos-openssl`, under `atomos-cryptography` alone |
-| libzstd, liblzma, zlib, jemalloc | Debian's, a transition until its recipe (01-corelibs) | their foreign `*-sys` crates, rows of the debt list until the bindings of atomos's own replace them (09-compressionbinding and its kin; §3, "Binding a C library") |
+| zlib, libbzip2 | Debian's, a transition until zlib-rs's and libbz2-rs's recipes (decision 0300) | `atomos-zlib` and `atomos-bzip2`, under the one decoder and the one encoder alone |
+| libzstd, liblzma, jemalloc | Debian's, a transition until its recipe (01-corelibs) | their foreign `*-sys` crates, rows of the debt list until the bindings of atomos's own replace them (09-compressionbinding2 and its kin; §3, "Binding a C library") |
 | OpenZFS's libzfs, `libzfs_core`, libnvpair | atomos, from the pinned release 2.4.5 (`atomos_zfs_model::pin`) by the build facility's recipe, into the project's sysroot and the image's `atomos-openzfs` | `atomos-zfs` |
 
 OpenZFS's programs ship beside its libraries, as the `zfs` module's package
@@ -990,7 +1017,7 @@ the build, the installer, the engine and the fuzz workspace link
 `atomos-pools-model`, which links no ZFS, so that laying the sysroot never
 needs the sysroot.
 
-**Status:** libzstd, liblzma, zlib, jemalloc and OpenSSL are Debian's
+**Status:** libzstd, liblzma, zlib, libbzip2, jemalloc and OpenSSL are Debian's
 (libdbus left atomos's own code with decision 0150 and its amendment of
 2026-12-21), every program is built for the GNU target, and what each links is
 checked; the last bundled C, `ring` under `rustls`, went when HTTPS moved to
@@ -2824,7 +2851,9 @@ can test.
 | `atomos-conformance` | The repository's rules as pure functions over the tree a commit holds, each read from the syntax tree of its files -- Rust by syn, Markdown by its CommonMark parser, a settings schema by the one XML reader -- each with the breakers that show it can fail |
 | `atomos-manual-build` | The atomos Manual built and checked, the atomos Desktop gathered as a release lays it, the website built with the manual, the Debian packages the oracles ask pinned and laid out, the Wayland protocols' code generated, checked and updated, the PDF engine's corpus surveyed and fetched, the Grundschutz++ catalogue pinned and checked, the sysroot pinned and laid from the build facility's results, and a release of Rust's verified by its signed manifest for the CI's toolchain snapshot: the workspace's tasks that link the product, started by `cargo xtask` as a program of their own; never shipped |
 | `atomos-openssl` | OpenSSL's binding, libssl and libcrypto of OpenSSL 3.5 (the LTS series): rust-openssl adopted, trimmed to what atomos calls and to OpenSSL 3.5, its bindings generated once from OpenSSL's headers -- the one crate whose `unsafe` touches OpenSSL, which `atomos-cryptography` alone depends on (decision 0261) |
-| `atomos-foreign` | What every binding of a C library shares, in safe Rust alone (decision 0422 section 5): a callback's body contained, its panic kept and resumed once the foreign call has returned, a foreign call's failure named by its call, the library's code and its text, and a text handed to C or read from it, refused where C's string and Rust's cannot be one |
+| `atomos-foreign` | What every binding of a C library shares, in safe Rust alone (decision 0422 section 5): a callback's body contained, its panic kept and resumed once the foreign call has returned, a foreign call's failure named by its call, the library's code and its text, and a text handed to C or read from it, refused where C's string and Rust's cannot be one; and the account of a library's allocations, held to a bound and refused at the byte past it |
+| `atomos-zlib` | zlib's binding, beneath the one decoder and the one encoder: deflate's three framings inflated and deflated through the shared libz.so.1 -- zlib-rs's C interface on an image -- over declarations bindgen generated from zlib's header, every allocation the library makes taken through the stream's own account and held to its bound (decision 0422) |
+| `atomos-bzip2` | libbzip2's binding, beneath the one decoder and the one encoder: bzip2 streams decompressed and compressed through the shared libbz2.so.1.0 -- libbz2-rs's C interface on an image -- over declarations bindgen generated from libbzip2's header, every allocation the library makes taken through the stream's own account and held to its bound (decision 0422) |
 | `atomos-cryptography` | The one place atomos's own code chooses cryptography (decision 0074): the policy as data, and the digests, randomness, secrets, seals, password and key derivation, MACs, one-time passwords, TLS, JOSE's signed tokens and the certificates someone else issued, with the signatures verified by their keys (decision 0321), every other crate asks it for -- with the socket TLS is made over, which every socket given a timeout is read through (§5d rule 38) |
 | `atomos-secret` | A secret in memory, the one way (decisions 0156 and 0074): the box every secret of atomos's own is held in, in memory the kernel itself does not map, wiped when it goes and never printed, and the one reader of a credential systemd hands a service or a key of its length, opened through no link and judged by its descriptor -- a leaf on atomos-syscall-process's secret memory and its openat(2), and no OpenSSL, which every crate reaches, PID 1 among them |
 | `atomos-kiosk-options` | What a kiosk's configuration hands its compositor, in the one form both take: the administrator's key chord -- modifiers held and a function key pressed with them -- read and written, and the longest the screen may stay lit before it blanks |
