@@ -29,6 +29,7 @@ use atomos_journal::message::compositor::{
     COMPOSITOR_SCREEN_UNLOCKED, COMPOSITOR_SESSION_AWAY, COMPOSITOR_SESSION_IN_FRONT,
     COMPOSITOR_SLEEP_NOT_DELAYED, COMPOSITOR_UNLOCK_REFUSED, COMPOSITOR_UNLOCK_WAITS,
 };
+use atomos_monotonic::Now;
 use proptest::prelude::*;
 
 use common::keyboard::us;
@@ -802,6 +803,10 @@ struct Filmed {
 impl Screen for Filmed {
     fn now_us(&self) -> Result<i64, atomos_syscall_process::Errno> {
         self.inner.now_us()
+    }
+
+    fn clock(&self) -> Rc<dyn Now> {
+        self.inner.clock()
     }
 
     fn heads(&self) -> Vec<Head> {
