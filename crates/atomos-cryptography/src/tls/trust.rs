@@ -450,6 +450,13 @@ mod tests {
         AT_SECURE, BUNDLES, DIRECTORY, DIRECTORY_VARIABLE, FILE_VARIABLE, Hashed, LARGEST_ROOT,
         Place, Store, Unhashable, found, hashed, raised,
     };
+    use crate::tls::Client;
+    use crate::tls::revocation::Authority;
+    use crate::tls::revocation::tests::unchecked;
+    use crate::tls::tests::{
+        AGAIN, Server, again, alternatively_named, answered, certificates, common_name_only,
+        connected, directory,
+    };
 
     /// The store found where `set` are the variables, `there` the files
     /// and `rehashed` the directories that hold hashed roots.
@@ -862,5 +869,109 @@ mod tests {
         assert!(matches!(unread, Unhashable::Unread(_)), "{unread:?}");
         let said = atomos_error::said(&unread);
         assert!(said.starts_with("OpenSSL could not read it: "), "{said}");
+    }
+
+    /// Verifies: REQ-CRYPTO-278. Technique: partition. Oracle: reference.
+    ///
+    /// The server's certificate naming the host among its subject alternative names, and one of the
+    /// same key and root naming it in its Common Name alone, each shown by `openssl s_server`,
+    /// through the client of the world's servers and the client trusting its roots alone: the
+    /// second refused, as RFC 9525 has a client never seek a match in the Common Name (section 2
+    /// and Appendix A).
+    #[test]
+    fn a_server_named_by_its_common_name_alone_is_refused_for_the_name() {
+        let temporary = directory("common");
+        let at = temporary.path();
+        certificates(at, "registry.test");
+        // Both levels of exchange: the client trusting its roots alone asks
+        // the highest alone, as between atomos machines.
+        let groups = ["-groups", "SecP384r1MLKEM1024:X25519MLKEM768"];
+        let named = Server::start(at, &groups);
+        let common = Server::start(at, &[&groups[..], &common_name_only(at)].concat());
+        let root = at.join("root.crt");
+        let only = Client::trusting_only(
+            &std::fs::read(&root).expect("the root"),
+            Authority::Project,
+            unchecked(),
+        )
+        .expect("a client");
+        let page = answered(Some(&root), "registry.test", named.port()).expect("answered");
+        assert!(page.starts_with("HTTP/1.0 200 ok"), "{page}");
+        only.connect("registry.test", connected(named.port()))
+            .expect("connected by the name it carries")
+            .close();
+        let refused = "TLS with registry.test: certificate verify failed: hostname mismatch";
+        let why = answered(Some(&root), "registry.test", common.port()).expect_err("refused");
+        assert_eq!(why, refused);
+        let error = only
+            .connect("registry.test", connected(common.port()))
+            .map(|_| ())
+            .expect_err("refused");
+        assert_eq!(atomos_error::said(&error), refused);
+    }
+
+    /// Verifies: REQ-CRYPTO-278. Technique: partition. Oracle: reference.
+    ///
+    /// A server whose certificate names it by a wildcard as the whole left-most label,
+    /// `*.registry.test`, and one of the same key and root that names it by a wildcard inside the
+    /// label, `w*.registry.test`, each shown by `openssl s_server`, through the client trusting its
+    /// roots alone, asked for `www.registry.test`: the first connected, the second refused, as RFC
+    /// 9525 has a wildcard stand for the whole left-most label and nothing less (section 6.3).
+    #[test]
+    fn a_wildcard_names_a_host_as_its_whole_left_most_label_alone() {
+        let temporary = directory("wildcard");
+        let at = temporary.path();
+        certificates(at, "registry.test");
+        let groups = ["-groups", "SecP384r1MLKEM1024:X25519MLKEM768"];
+        let whole = alternatively_named(at, "whole.crt", "*.registry.test");
+        let whole = Server::start(at, &[&groups[..], &whole].concat());
+        let partial = alternatively_named(at, "partial.crt", "w*.registry.test");
+        let partial = Server::start(at, &[&groups[..], &partial].concat());
+        let root = std::fs::read(at.join("root.crt")).expect("the root");
+        let only = Client::trusting_only(&root, Authority::Project, unchecked()).expect("a client");
+        only.connect("www.registry.test", connected(whole.port()))
+            .expect("connected by the whole label")
+            .close();
+        let error = only
+            .connect("www.registry.test", connected(partial.port()))
+            .map(|_| ())
+            .expect_err("refused");
+        assert_eq!(
+            atomos_error::said(&error),
+            "TLS with www.registry.test: certificate verify failed: hostname mismatch"
+        );
+    }
+
+    /// Verifies: REQ-CRYPTO-278. Technique: partition. Oracle: reference.
+    ///
+    /// The machine's client of the roots `SSL_CERT_FILE` names, in a run of its own, asking a
+    /// server whose certificate names the host among its subject alternative names and one whose
+    /// certificate of the same key and root names it in its Common Name alone, each shown by
+    /// `openssl s_server` (RFC 9525 section 2 and Appendix A).
+    #[test]
+    fn the_machine_s_client_refuses_a_server_named_by_its_common_name_alone() {
+        if let Some(ports) = std::env::var_os(AGAIN) {
+            let ports = ports.to_string_lossy().into_owned();
+            let (named, common) = ports.split_once(',').expect("two ports");
+            let port = |port: &str| port.parse().expect("a port");
+            assert!(answered(None, "registry.test", port(named)).is_ok());
+            assert_eq!(
+                answered(None, "registry.test", port(common)).expect_err("refused"),
+                "TLS with registry.test: certificate verify failed: hostname mismatch"
+            );
+            return;
+        }
+        let temporary = directory("machine-common");
+        let at = temporary.path();
+        certificates(at, "registry.test");
+        let named = Server::start(at, &[]);
+        let common = Server::start(at, &common_name_only(at));
+        let ports = format!("{},{}", named.port(), common.port());
+        let root = at.join("root.crt");
+        again(
+            "tls::trust::tests::the_machine_s_client_refuses_a_server_named_by_its_common_name_alone",
+            &[(AGAIN, ports.as_ref()), (FILE_VARIABLE, root.as_os_str())],
+            &[DIRECTORY_VARIABLE],
+        );
     }
 }

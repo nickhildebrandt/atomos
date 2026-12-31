@@ -6,9 +6,10 @@
 //! the network asks, by the name its resolver answers.
 //!
 //! What every image has is enough: OpenSSL's client, which connects to a
-//! port and, over TLS, checks the chain against the bundle every client
-//! reads, the C library's `getent`, and the test daemon, which asks a page
-//! by atomos's one client (`ask-https`). Each takes what it asks as
+//! port, the C library's `getent`, and the test daemon, which asks a page
+//! by atomos's one client (`ask-https`) and a certificate by OpenSSL's
+//! client, judged as the prober judges its own `tls` (`ask-certificate`),
+//! its chain checked against the bundle every client reads. Each takes what it asks as
 //! arguments, never as a line read again, and whether it is turned round
 //! last: a port that answers, a certificate trusted, a page answered so, a
 //! name answered -- or, turned round, a port that is reached by its name and
@@ -51,40 +52,6 @@ echo | timeout \"$2\" openssl s_client -groups '",
     "' -connect \"$0:$1\" 2>&1 | grep -q '^CONNECTED('
 held=$(( $? == 0 ))
 test \"$held\" -ne \"$3\""
-);
-
-/// The certificate `$0` serves at `$1`, given `$2` seconds: served, and
-/// trusted for that name by the bundle `$4` -- or, `$3` 1, served and not.
-/// Where `$5` is not empty, a trusted certificate is held to that horizon
-/// too: valid that many seconds at least from now, as the test daemon `$6`
-/// reads its end (`horizon`).
-///
-/// Trusted is a handshake OpenSSL's client says it established, the line
-/// `-brief` writes on every handshake it completes: held to the bundle and
-/// the name, it completes none with a certificate they refuse -- whatever
-/// the server does after it, as an NTS key exchange closes at once on a
-/// client that asks it nothing it reads (RFC 8915 section 4), a race the
-/// client reports by its exit status, which so says nothing either way. Served and not trusted is a
-/// verify error it says. A server that closes before any handshake serves
-/// no certificate, and fails either: its client says it connected all the
-/// same, and `Verify return code: 0 (ok)` of the nothing it verified. Read
-/// by whole lines, a refusal first: a certificate that fails to verify is
-/// printed where it fails, and its subject may say anything. The prober
-/// judges its own `tls` so.
-const CERTIFICATE: &str = concat!(
-    "said=$(echo | timeout \"$2\" openssl s_client -groups '",
-    groups!(),
-    "' -connect \"$0:$1\" \
--servername \"$0\" -verify_return_error -verify_hostname \"$0\" -CAfile \"$4\" -no-CApath \
--no-CAstore -brief 2>&1)
-nl='
-'
-case $nl$said$nl in
-*\"${nl}verify error:\"*) test \"$3\" -eq 1 ;;
-*\"${nl}CONNECTION ESTABLISHED${nl}\"*) test \"$3\" -eq 0 && \
-{ test -z \"$5\" || exec \"$6\" horizon \"$0\" \"$1\" \"$0\" \"$4\" \"$5\"; } ;;
-*) exit 1 ;;
-esac"
 );
 
 /// The name `$0`, given `$2` seconds: answered -- with `$1`, where it is
@@ -197,27 +164,31 @@ fn port(config: &Config, test: &Test, written: &Spanned<String>) -> Option<Made>
     ))
 }
 
-/// A site's certificate, at its port or 443.
+/// A site's certificate, at its port or 443, asked by the test daemon
+/// (`ask-certificate`) as the prober judges its own `tls`: served, and
+/// trusted for the site's name by the bundle every client reads, by its
+/// subject alternative names alone (RFC 9525 section 2) -- and, where the
+/// test gives a horizon, valid that long from now at least -- or, turned
+/// round, served and not trusted.
 fn certificate(test: &Test, site: &Spanned<String>) -> Made {
     let (name, port) = crate::schema::address::site_or_written(&site.value, 443);
-    let (seconds, flag) = given(test);
+    let (seconds, _) = given(test);
+    let mut argv = vec![
+        super::reading::TESTD.to_owned(),
+        "ask-certificate".to_owned(),
+    ];
+    if let Some(horizon) = super::operator_tests::horizon(test) {
+        argv.extend(["--valid-for".to_owned(), horizon.to_string()]);
+    }
+    if test.negated() {
+        argv.push("--untrusted".to_owned());
+    }
+    argv.extend([name.clone(), port.to_string(), seconds, BUNDLE.to_owned()]);
     (
         "tests.tls",
         at(site),
         Level::Four,
-        scripted(
-            CERTIFICATE,
-            vec![
-                name.clone(),
-                port.to_string(),
-                seconds,
-                flag,
-                BUNDLE.to_owned(),
-                super::operator_tests::horizon(test)
-                    .map_or_else(String::new, |seconds| seconds.to_string()),
-                super::reading::TESTD.to_owned(),
-            ],
-        ),
+        argv,
         pointed_unless_turned(
             &name,
             test.negated(),
@@ -345,7 +316,7 @@ fn pointed(host: &str, address: &str) -> Breaker {
 
 #[cfg(test)]
 mod tests {
-    use super::{CERTIFICATE, PORT, asked, page, whole_name};
+    use super::{PORT, asked, page, whole_name};
     use crate::schema::operator_tests::Test;
 
     /// Requirement: a page a test asks is its URL's host, port and target,
@@ -374,81 +345,12 @@ mod tests {
 
     #[test]
     fn every_script_offers_the_groups_every_client_of_atomos_s_offers() {
-        // OpenSSL's client in each script, every one of it told the one
-        // list (decision 0066), and never left to its default.
+        // OpenSSL's client in the one script, told the one list (decision
+        // 0066), and never left to its default; the test daemon's
+        // `ask-certificate` offers `GROUPS` itself, as the prober does.
         let told = format!("-groups '{}' ", atomos_cryptography::tls::GROUPS);
-        for script in [PORT, CERTIFICATE] {
-            assert_eq!(script.matches("openssl s_client").count(), 1, "{script}");
-            assert_eq!(script.matches(&told).count(), 1, "{script}");
-        }
-    }
-
-    #[test]
-    fn the_certificate_script_reads_whole_lines_and_lets_a_refusal_decide() {
-        // An `openssl` that says what it is given and ends as it is told,
-        // first on the script's PATH: the verdict alone is under test here
-        // (the oracle in atomos-modules' trust.rs asks real servers).
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-certificate-script-")
-            .tempdir()
-            .expect("a directory of the test's own");
-        let place = temporary.path();
-        atomos_testkit::executable::write(
-            place.join("openssl"),
-            "#!/bin/sh\nprintf '%s' \"$SAID\"\nexit \"$ENDS\"\n",
-            0o755,
-        );
-        let path = format!(
-            "{}:{}",
-            place.display(),
-            std::env::var("PATH").unwrap_or_default()
-        );
-        // Whether the script holds, asked for a trusted certificate (`0`) or
-        // turned round (`1`), for what the client said and how it ended.
-        let holds = |said: &str, ends: u8, turned: u8| {
-            atomos_testkit::run::command("sh")
-                .args([
-                    "-c",
-                    CERTIFICATE,
-                    "db.example",
-                    "4460",
-                    "5",
-                    &turned.to_string(),
-                    "/roots.crt",
-                ])
-                .env("PATH", &path)
-                .env("SAID", said)
-                .env("ENDS", ends.to_string())
-                .status()
-                .expect("sh runs")
-                .success()
-        };
-        let established = "Connecting to 10.88.0.1\nCONNECTION ESTABLISHED\n\
-                           Verification: OK\n40E7:error:unexpected eof while reading\n";
-        assert!(
-            holds(established, 1, 0),
-            "a handshake through, a close race lost"
-        );
-        assert!(!holds(established, 1, 1));
-        // The subject of a certificate that does not verify, printed where it
-        // fails, saying the words OpenSSL writes once a handshake is through.
-        let forged = "Connecting to 10.88.0.1\ndepth=0 CN=CONNECTION ESTABLISHED\n\
-                      verify error:num=20:unable to get local issuer certificate\n";
-        assert!(!holds(forged, 1, 0), "a forged subject is no handshake");
-        assert!(holds(forged, 1, 1));
-        let forged_alone = "depth=0 CN = x\nCONNECTION ESTABLISHED by its name\n";
-        assert!(!holds(forged_alone, 1, 0), "not the line OpenSSL writes");
-        let closed = "Connecting to 10.88.0.1\n40E7:error:unexpected eof while reading\n";
-        assert!(
-            !holds(closed, 1, 0) && !holds(closed, 1, 1),
-            "no certificate either way"
-        );
-        // `-brief` writes the line on every handshake it completes: a client
-        // that ends well without it completed none.
-        assert!(
-            !holds("", 0, 0) && !holds("", 0, 1),
-            "an exit status is no handshake"
-        );
+        assert_eq!(PORT.matches("openssl s_client").count(), 1, "{PORT}");
+        assert_eq!(PORT.matches(&told).count(), 1, "{PORT}");
     }
 
     #[test]
@@ -479,10 +381,10 @@ mod tests {
                 ..
             }) = asked(&config, &test)
             else {
-                panic!("{site} is asked by no script");
+                panic!("{site} is asked by no command");
             };
             assert_eq!(
-                argv.get(3..5),
+                argv.get(2..4),
                 Some(&[host.to_owned(), port.to_owned()][..]),
                 "{site}"
             );
@@ -531,20 +433,34 @@ mod tests {
     }
 
     /// Verifies: REQ-ARG-17. Technique: equivalence class -- a certificate
-    /// trusted, its horizon asked of the daemon by the script's own
-    /// positional words. Oracle: specification (the words the script
-    /// writes; atomos-testd's own tests read the golden by its tree).
+    /// trusted and held to its horizon, and one turned round, each asked of
+    /// the daemon by its words alone, no shell. Oracle: specification (the
+    /// daemon's usage, `ask-certificate [--valid-for=SECONDS] [--untrusted]
+    /// HOST PORT SECONDS ROOTS`; atomos-testd's own tests read the golden by
+    /// its tree).
     #[test]
-    fn the_certificate_s_horizon_is_asked_as_held_for_the_daemon_s_tree() {
+    fn a_certificate_a_machine_asks_is_asked_by_the_daemon_s_words_alone() {
         use crate::expectations::reading::TESTD;
-        use crate::expectations::reading::tests::{daemon_words_in, held_by_the_daemon};
-        let script = CERTIFICATE.replace("\"$6\"", TESTD);
-        let given = [
-            ("\"$0\"", "db.example"),
-            ("\"$1\"", "4460"),
-            ("\"$4\"", super::BUNDLE),
-            ("\"$5\"", "2592000"),
-        ];
-        held_by_the_daemon("certificate", &daemon_words_in(&script, &given));
+        use crate::expectations::reading::tests::{daemon_words, held_by_the_daemon};
+        let config = crate::recommended::alone("desk.atomos.yaml", "desk", "").expect("a machine");
+        let starts: Vec<Vec<String>> = [
+            "name: t\ntls: db.example:4460\nvalid_for: 30d\nby: desk\n",
+            "name: t\ntls: db.example:4460\nholds: false\nby: desk\n",
+        ]
+        .into_iter()
+        .map(|written| {
+            let test: Test = atomos_yaml::read(written).expect("a test");
+            let Some(crate::expectations::Expectation {
+                check: crate::expectations::Check::CommandSucceeds { argv },
+                ..
+            }) = asked(&config, &test)
+            else {
+                panic!("{written} is asked by no command");
+            };
+            assert_eq!(argv.first().map(String::as_str), Some(TESTD), "{argv:?}");
+            daemon_words(&argv)
+        })
+        .collect();
+        held_by_the_daemon("certificate", &starts);
     }
 }
