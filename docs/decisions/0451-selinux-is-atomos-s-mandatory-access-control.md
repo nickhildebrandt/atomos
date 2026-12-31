@@ -299,11 +299,16 @@ needs `:z` or `:Z`, the person's own act. 09-selinuxpods proves that the
 container starts, that a bound home works, and that another person's
 container is refused it.
 
-**(d) A unit added before SELinux enforces** brings what AppArmor's lanes
-give it -- its profile, or its `UNPROFILED` row until apparmor1 and M4.9
-write one -- and its SELinux domain comes from the same
-description: nothing is described twice, and the profile goes with
-10-apparmorout.
+**(d) A unit added before SELinux enforces** takes its SELinux domain
+from its description, as every unit does, so nothing is described
+twice. It gets no new AppArmor profile; without one it enters
+`UNPROFILED` by one settled question citing D-20261231-1857-3, carried
+by 07-selinuxmanifest1 and 09-selinuxenforce, with the list's day. The
+profiles enforced or built before 2027-01-01 stay until 10-apparmorout
+removes them. (Rewritten 2027-01-01 by the coordinator's ruling
+D-20270101-0213, which ends D-20261230-0038-3; held by the lists' rule
+C-LISTS-2 over `ci/hardening-unprofiled.tsv`, which refuses a unit the
+list gains without a settled question.)
 
 ## Alternatives
 
