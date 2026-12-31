@@ -29,8 +29,8 @@ use atomos_shell_model::launcher::{Heard, Identity, Refused, Value};
 use atomos_shell_model::overview as rule;
 
 use crate::{
-    captions_of, drained, looks, registered, said, state, test, texts, told, until_undrained,
-    window,
+    captions_of, drained, looks, overview_told, registered, said, state, test, texts, told,
+    until_undrained, window,
 };
 
 /// The requests asked, but the areas, which every allocation may tell, and
@@ -147,6 +147,10 @@ pub(crate) fn overview_tests() -> Vec<Test> {
         ),
         test("overview::the_overview_at_full_hd", the_overview_at_full_hd),
         test(
+            "overview::the_component_draws_its_parts_whole_however_far_the_overview_is_open",
+            the_component_draws_its_parts_whole_however_far_the_overview_is_open,
+        ),
+        test(
             "overview::the_dash_keeps_its_place_and_is_out_of_reach_while_searching",
             the_dash_keeps_its_place_and_is_out_of_reach_while_searching,
         ),
@@ -155,6 +159,37 @@ pub(crate) fn overview_tests() -> Vec<Test> {
             the_results_paint_nothing_into_the_dash_s_band,
         ),
     ]
+}
+
+/// The component draws its parts whole however far the compositor says
+/// the overview is open, at each frame its passage moves, under the
+/// person's fingers too: the compositor draws its surface as far as the
+/// overview is open (atomos-desktop-shell-v1.xml's `overview`; the review
+/// of block workspacesfull, decision 6), and a part the component faded
+/// as well would be faded twice. A window whose every part is wholly
+/// transparent is drawn by GTK not at all, and the compositor waits for
+/// the component's first picture as it opens.
+fn the_component_draws_its_parts_whole_however_far_the_overview_is_open() {
+    let (state, _) = state();
+    let overview = overview(&state);
+    let mut client = Client::new();
+    told_shown(&state, &mut client);
+    for progress in [64, 200, 0, 300] {
+        told(
+            &state,
+            &mut client,
+            vec![Event::Overview { shown: 1, progress }],
+        );
+        assert!(overview.is_visible(), "{progress}");
+        assert!(
+            (overview.search().opacity() - 1.0).abs() < f64::EPSILON,
+            "{progress}"
+        );
+        assert!(
+            (overview.opacity() - 1.0).abs() < f64::EPSILON,
+            "{progress}"
+        );
+    }
 }
 
 /// The overview, as the compositor makes it: the output's size.
@@ -185,9 +220,10 @@ fn told_shown(state: &State, client: &mut Client) {
             Event::Workspaces {
                 count: 3,
                 active: 0,
+                position: 0,
             },
             Event::Focus { window: 2 },
-            Event::Overview { shown: 1 },
+            overview_told(1),
             // The overview shows the workspace shown's windows, with the
             // widths of their slots.
             captions_of(&[(1, 400), (2, 300)]),
@@ -316,7 +352,7 @@ fn windows_captions_and_the_dock() {
     // and holds it ready (its `ready`) -- and makes it what the next opening
     // shows: what was typed cleared.
     search.set_text("clo");
-    told(&state, &mut client, vec![Event::Overview { shown: 0 }]);
+    told(&state, &mut client, vec![overview_told(0)]);
     assert!(overview.is_visible());
     assert_eq!(search.text(), "");
     overview.destroy();
@@ -403,7 +439,7 @@ fn each_caption_is_handed_once_and_again_only_where_it_changed() {
     // The overview's leaving ended: every caption is said gone, and none
     // is drawn again while it is closed, however the windows change.
     asked.borrow_mut().clear();
-    told(&state, &mut client, vec![Event::Overview { shown: 0 }]);
+    told(&state, &mut client, vec![overview_told(0)]);
     told(&state, &mut client, vec![captions_of(&[])]);
     assert_eq!(handed(&asked), [(1, None), (4, None)]);
     asked.borrow_mut().clear();
@@ -468,7 +504,7 @@ fn the_captions_at_the_windows_bound_stay_within_their_budget() {
     told(
         &state,
         &mut client,
-        vec![Event::Overview { shown: 1 }, captions_of(&wanted)],
+        vec![overview_told(1), captions_of(&wanted)],
     );
     let captions = handed(&asked);
     assert_eq!(captions.len(), usize::from(WINDOWS_PER_CLIENT));
@@ -519,7 +555,7 @@ fn the_captions_at_the_windows_bound_stay_within_their_budget() {
     told(
         &state,
         &mut client,
-        vec![Event::Overview { shown: 0 }, captions_of(&[])],
+        vec![overview_told(0), captions_of(&[])],
     );
     let gone = handed(&asked);
     assert!(
@@ -1322,7 +1358,7 @@ fn a_launch_that_fails_is_said() {
     }]);
     let overview = overview(&state);
     let mut client = Client::new();
-    told(&state, &mut client, vec![Event::Overview { shown: 1 }]);
+    told(&state, &mut client, vec![overview_told(1)]);
     until_undrained("the overview shown", || overview.is_visible());
     asked.borrow_mut().clear();
     overview.dock().emit_by_name::<()>("activate", &[&0_u32]);
@@ -1502,7 +1538,8 @@ fn the_state_alone() {
 
 fn the_strip_shows_for_more_than_two_workspaces() {
     // gnome-shell's ThumbnailsBox, with dynamic workspaces
-    // (js/ui/workspaceThumbnail.js:703-707): no strip for two or fewer.
+    // (js/ui/workspaceThumbnail.js:703-707): no strip for two or fewer --
+    // but for a window dragged in the overview.
     let (state, asked) = state();
     let overview = overview(&state);
     let mut client = Client::new();
@@ -1513,8 +1550,9 @@ fn the_strip_shows_for_more_than_two_workspaces() {
             Event::Workspaces {
                 count: 2,
                 active: 0,
+                position: 0,
             },
-            Event::Overview { shown: 1 },
+            overview_told(1),
         ],
     );
     until_undrained("the overview shown", || overview.is_visible());
@@ -1535,6 +1573,17 @@ fn the_strip_shows_for_more_than_two_workspaces() {
             .contains(&Request::OverviewAreas(areas.0, Area::default(), areas.2))
     );
     assert_eq!(overview.input_region().len(), 2);
+    // A window dragged in the overview shows it however many there are,
+    // until the drag ends (the compositor's grip, roadmap M22.7).
+    told(&state, &mut client, vec![overview_told(2)]);
+    until_undrained("the strip shown for the drag", || {
+        state.strip_shown() && strip.is_drawable()
+    });
+    assert!(overview.is_visible());
+    told(&state, &mut client, vec![overview_told(1)]);
+    until_undrained("the strip hidden after the drag", || {
+        !state.strip_shown() && !strip.is_drawable()
+    });
     // A third workspace: the strip shows, and its area is told.
     told(
         &state,
@@ -1542,6 +1591,7 @@ fn the_strip_shows_for_more_than_two_workspaces() {
         vec![Event::Workspaces {
             count: 3,
             active: 0,
+            position: 0,
         }],
     );
     until_undrained("the strip told", || {
@@ -1732,8 +1782,12 @@ fn the_parts_are_laid_by_gnome_s_rule_at_every_size() {
                 &state,
                 &mut client,
                 vec![
-                    Event::Workspaces { count, active: 0 },
-                    Event::Overview { shown: 1 },
+                    Event::Workspaces {
+                        count,
+                        active: 0,
+                        position: 0,
+                    },
+                    overview_told(1),
                 ],
             );
             until_undrained("the overview shown", || overview.is_visible());
@@ -1871,8 +1925,12 @@ fn the_overview_at_full_hd() {
             &state,
             &mut client,
             vec![
-                Event::Workspaces { count, active: 0 },
-                Event::Overview { shown: 1 },
+                Event::Workspaces {
+                    count,
+                    active: 0,
+                    position: 0,
+                },
+                overview_told(1),
             ],
         );
         until_undrained("the overview shown", || overview.is_visible());

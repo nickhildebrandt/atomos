@@ -114,6 +114,15 @@ impl State {
         }
         if changes.workspaces {
             self.workspaces_changed();
+        } else if changes.overview {
+            // A window's drag in the overview shows the strip, or ends.
+            self.strip_changed();
+        }
+        if changes.position {
+            self.imp()
+                .workspace_position
+                .set(desktop.workspace_position());
+            self.notify_workspace_position();
         }
         if changes.windows || changes.focus {
             self.refresh_dock();
@@ -497,14 +506,20 @@ impl State {
         self.strip_changed();
     }
 
-    /// The strip shown or hidden: shown for more than two workspaces, and
-    /// hidden while a search shows its results in the windows' place, as
-    /// gnome-shell's `ControlsManager` hides its thumbnails for the search
-    /// (`overviewControls.js:549`, main at 119761e5).
+    /// The strip shown or hidden: shown for more than two workspaces, or
+    /// while a window is dragged in the overview, as gnome-shell shows its
+    /// thumbnails for a window's drag (`workspaceThumbnail.js`
+    /// `_onDragBegin`, 51.0); and hidden while a search shows its results
+    /// in the windows' place, as gnome-shell's `ControlsManager` hides its
+    /// thumbnails for the search (`overviewControls.js:549`, main at
+    /// 119761e5).
     fn strip_changed(&self) {
         let imp = self.imp();
-        let shown =
-            workspaces::strip_shown(imp.desktop.borrow().workspace_count()) && !imp.searching.get();
+        let desktop = imp.desktop.borrow();
+        let shown = (workspaces::strip_shown(desktop.workspace_count())
+            || desktop.window_dragged())
+            && !imp.searching.get();
+        drop(desktop);
         if imp.strip_shown.replace(shown) != shown {
             self.notify_strip_shown();
         }

@@ -43,6 +43,11 @@ impl Bytes<'_> {
         u32::from(self.byte().unwrap_or(0))
     }
 
+    /// A number of either sign, from a byte taken as one.
+    fn signed(&mut self) -> i32 {
+        i32::from(i8::from_ne_bytes([self.byte().unwrap_or(0)]))
+    }
+
     fn bytes(&mut self) -> Vec<u8> {
         let length = usize::from(self.byte().unwrap_or(0)).min(self.data.len());
         let (taken, rest) = self.data.split_at(length);
@@ -76,10 +81,12 @@ fn exercise(data: &[u8]) {
             },
             3 => Event::Overview {
                 shown: bytes.number(),
+                progress: bytes.signed(),
             },
             4 => Event::Workspaces {
                 count: bytes.number(),
                 active: bytes.number(),
+                position: bytes.signed(),
             },
             5 => Event::Switcher {
                 windows: bytes.bytes(),

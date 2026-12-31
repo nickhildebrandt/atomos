@@ -46,6 +46,11 @@
                     <lookup name="state">AtomosShellPanel</lookup>
                   </lookup>
                 </binding>
+                <binding name="position">
+                  <lookup name="workspace-position" type="AtomosShellState">
+                    <lookup name="state">AtomosShellPanel</lookup>
+                  </lookup>
+                </binding>
               </object>
             </property>
           </object>
