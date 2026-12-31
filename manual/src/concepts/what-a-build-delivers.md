@@ -145,8 +145,9 @@ run](how-a-machine-is-tested.md#a-coverage-run) writes them. [How a machine
 is tested](how-a-machine-is-tested.md) explains how the test runs, and
 [Expectations and claims](expectations-and-claims.md) what it asks.
 
-A test needs what starts its machines: QEMU with its UEFI firmware, KVM
-and swtpm with what makes each machine's TPM. Where one of them is
+A test needs what starts its machines: QEMU with its UEFI firmware, KVM,
+swtpm with what makes each machine's TPM, and a render node that its
+machines' screens draw on. Where one of them is
 missing, the image is built and placed but not tested, and the build says
 so in the warning `not-tested`, naming what is missing. The image is fine
 to ship, but it has not passed a test, and the build does not say that it

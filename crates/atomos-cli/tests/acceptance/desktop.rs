@@ -28,7 +28,7 @@ use atomos_test_image::fitting::Laid;
 use atomos_testkit::qemu::{
     ClaimsTold, Machine, PoweredOn, Watched, asked, booted_from, card, described, plain,
 };
-use atomos_testkit::screen::{Held, Picture, Recent};
+use atomos_testkit::screen::{Held, Picture};
 use atomos_testkit::timeout::Timeout;
 
 use super::booted::tail;
@@ -38,11 +38,10 @@ use super::building::{
 use super::compositor::{self, CompositorEntry};
 use super::console_lines::{asked_as_said, logins_open};
 use super::desktop_apps::{focused_by_the_person, no_app_runs, opened};
+use super::desktop_drawn::{as_drawn, held_as_drawn};
 use super::desktop_memory::{KernelFiles, readout};
-use super::desktop_mode_set::{
-    VBE_WRITES, black_allowed, black_at_the_mode_set, shown_after_the_mode_set,
-};
-use super::desktop_served::{SERVING, serves_the_screen};
+use super::desktop_mode_set::shown_after_the_mode_set;
+use super::desktop_served::{serves_the_screen, serving};
 use super::drawn_otherwise::{DrawnOtherwise, drawn_otherwise};
 use super::kept::with_ssh_forwarded;
 use super::login::{BOUNDED_CONFIGURATION, EXAMPLE_KEY, SLEEPS, logged_in, logged_in_as};
@@ -50,23 +49,6 @@ use super::memory_budgets;
 use super::vm::{changed_in_its_project, looked_up_as_recommended};
 use crate::common::administrator::{Acknowledged, acknowledging};
 use crate::common::fixtures::{edited, session_acknowledged};
-
-/// The longest the screen may be black at the compositor's mode set, on
-/// QEMU's standard VGA alone: `bochs-drm` sets a mode by enabling the
-/// display anew, which QEMU answers by clearing the first screen of video
-/// memory (`hw/display/vga.c`, without `VBE_DISPI_NOCLEARMEM`), the frame
-/// that set the mode with it where it lies there; the compositor draws it
-/// again at once (`kms/mod.rs`), and the screen is black until that frame's
-/// flip: two frames of the software rasteriser on the reference VM, which
-/// drew three in 621 ms (measurement 0187). Measured by QEMU's own events,
-/// whole: from its clear of the screen, as the display is turned on, to the
-/// flip that points the screen at the next frame, each a write to the
-/// card's registers its trace stamps ([`VBE_WRITES`]); not by the
-/// pictures: QEMU answers one as rarely as every 280 ms on a loaded
-/// machine, and the picture after the black can come that much after the
-/// black ended. A GPU that keeps a buffer through a mode set shows none:
-/// [`black_allowed`].
-pub(crate) const BLACK_AT_THE_MODE_SET: Duration = Duration::from_millis(600);
 
 /// How far a channel of a pixel may be from the reference's and the pixel
 /// still be the same: Mesa's software rasteriser rounds its antialiasing by
@@ -185,7 +167,31 @@ impl Drop for RecordOnRed {
 /// watched from power-on, its session handed out once its claims are told
 /// ([`PoweredOn::session`]).
 pub(crate) fn a_desktop_machine(at: &Path) -> PoweredOn<DesktopMachine> {
-    a_desktop_machine_showing(at, machine::Display::Vga)
+    let key = a_desktop_built(at);
+    a_desktop_started_showing(
+        at,
+        at,
+        (machine::Display::OF_A_MACHINE, Vec::new()),
+        None,
+        (key, PROCESSORS),
+    )
+}
+
+/// [`a_desktop_machine`] drawn in software: its screen a virtio GPU
+/// without 3D, the machine every memory budget was set on and is held on
+/// (the coordinator, 2026-12-30: one machine stays in software for them
+/// while every other draws on virgl; [`every_app_s_memory`]). Its detail
+/// raised as well: [`a_desktop_machine_raised`] on
+/// [`machine::Display::VirtioVga`].
+pub(crate) fn a_desktop_machine_in_software(at: &Path) -> PoweredOn<DesktopMachine> {
+    let key = a_desktop_built(at);
+    a_desktop_started_showing(
+        at,
+        at,
+        (machine::Display::VirtioVga, Vec::new()),
+        None,
+        (key, PROCESSORS),
+    )
 }
 
 /// The machine was handed nothing of the test's environment: QEMU's own,
@@ -217,15 +223,6 @@ pub(crate) fn the_machine_has_nothing_of_the_test_s_environment(machine: Watched
     );
 }
 
-/// [`a_desktop_machine`], its screen on `display`.
-pub(crate) fn a_desktop_machine_showing(
-    at: &Path,
-    display: machine::Display,
-) -> PoweredOn<DesktopMachine> {
-    let key = a_desktop_built(at);
-    a_desktop_started_showing(at, at, (display, Vec::new()), None, (key, PROCESSORS))
-}
-
 /// [`a_desktop_machine`], its test image laying `laid` over its root at
 /// boot ([`laying`]).
 pub(crate) fn a_desktop_machine_laying(at: &Path, laid: &[Laid]) -> PoweredOn<DesktopMachine> {
@@ -233,7 +230,7 @@ pub(crate) fn a_desktop_machine_laying(at: &Path, laid: &[Laid]) -> PoweredOn<De
     a_desktop_started_showing(
         at,
         at,
-        (machine::Display::Vga, Vec::new()),
+        (machine::Display::OF_A_MACHINE, Vec::new()),
         None,
         (key, PROCESSORS),
     )
@@ -257,7 +254,7 @@ pub(crate) fn a_desktop_started_attacked(
         at,
         workspace,
         (
-            machine::Display::Vga,
+            machine::Display::OF_A_MACHINE,
             vec![atomos_testkit::qemu::attacked()],
         ),
         None,
@@ -267,12 +264,15 @@ pub(crate) fn a_desktop_started_attacked(
 
 /// [`a_desktop_machine`], its screen a virtio GPU with `plugged` on its
 /// heads: told it over the bus its D-Bus display joins, a socket in `at`,
-/// before the machine runs ([`machine::Monitors`]).
+/// before the machine runs ([`machine::Monitors`]); its configuration
+/// saying `claimed` after its desktop block -- the operator's tests of its
+/// own a test asks the daemon, or nothing.
 pub(crate) fn a_desktop_machine_on(
     at: &Path,
     plugged: Vec<machine::Monitor>,
+    claimed: &str,
 ) -> PoweredOn<DesktopMachine> {
-    let key = a_desktop_built(at);
+    let key = a_desktop_built_choosing(at, claimed);
     let monitors = machine::Monitors {
         bus: at.join("display.bus"),
         plugged,
@@ -323,7 +323,7 @@ pub(crate) fn a_desktop_machine_asking(at: &Path, asked: &[&str]) -> PoweredOn<D
     a_desktop_started_showing(
         at,
         at,
-        (machine::Display::Vga, Vec::new()),
+        (machine::Display::OF_A_MACHINE, Vec::new()),
         None,
         (key, PROCESSORS),
     )
@@ -357,7 +357,8 @@ pub(crate) fn a_desktop_machine_raised(
     a_desktop_started_showing(at, at, (display, Vec::new()), None, (key, PROCESSORS))
 }
 
-/// [`a_desktop_machine_raised`] on a VGA screen, its session's compositor
+/// [`a_desktop_machine_raised`] on the screen of a machine
+/// ([`machine::Display::OF_A_MACHINE`]), its session's compositor
 /// asked `asked` too at every start, by the drop-in of
 /// [`a_desktop_machine_asking`] -- the detail its image raises and what a
 /// test asks of it, side by side -- and its test daemon handed the breaker
@@ -377,7 +378,7 @@ pub(crate) fn a_desktop_machine_raised_asking_broken(
         at,
         at,
         (
-            machine::Display::Vga,
+            machine::Display::OF_A_MACHINE,
             vec![crate::acceptance::start_said::breaker()],
         ),
         None,
@@ -521,7 +522,7 @@ pub(crate) fn a_desktop_machine_on_the_road(at: &Path) -> PoweredOn<DesktopMachi
     a_desktop_started_showing(
         at,
         at,
-        (machine::Display::Vga, Vec::new()),
+        (machine::Display::OF_A_MACHINE, Vec::new()),
         None,
         (key, PROCESSORS),
     )
@@ -630,7 +631,7 @@ pub(crate) fn a_desktop_started(
     a_desktop_started_showing(
         at,
         workspace,
-        (machine::Display::Vga, Vec::new()),
+        (machine::Display::OF_A_MACHINE, Vec::new()),
         None,
         (key.to_owned(), processors),
     )
@@ -653,7 +654,7 @@ pub(crate) fn a_desktop_started_read_as_root(
     let (powered_on, port) = started_and_its_port(
         at,
         workspace,
-        (machine::Display::Vga, handed),
+        (machine::Display::OF_A_MACHINE, handed),
         None,
         (key.to_owned(), PROCESSORS),
     );
@@ -692,12 +693,6 @@ fn started_and_its_port(
                 display,
                 credentials: handed.clone(),
                 monitors: monitors.cloned(),
-                // Where its card clears the screen at a mode set, the writes
-                // that time the black ([`BLACK_AT_THE_MODE_SET`]).
-                traced: (display == machine::Display::Vga).then(|| machine::Traced {
-                    events: vec![machine::Event::VbeWrite],
-                    file: workspace.join(VBE_WRITES),
-                }),
                 processors,
                 ..its_hardware(workspace, network)
             },
@@ -744,92 +739,53 @@ pub(crate) fn its_hardware(at: &Path, network: machine::Network) -> machine::Mac
 /// the end of what an app animates as its window appears and past the focus
 /// outline a key press makes GTK show, which it hides three seconds after
 /// the last key (`gtk_window_set_focus_visible`; measured, the Clocks'
-/// "Add Alarm..." outlined from 0.6 to 3.8 seconds after `Alt+2`).
-const STILL_FOR: Duration = Duration::from_secs(4);
+/// "Add Alarm..." outlined from 0.6 to 3.8 seconds after `Alt+2`). Judged
+/// by the changes QEMU sends as they come, none missed: a caret that
+/// blinks is a change at each blink. Past QEMU's VNC server's longest
+/// look for changes too, 3 s where its display was idle (QEMU 10.0,
+/// `ui/vnc.h`, `VNC_REFRESH_INTERVAL_MAX`).
+pub(crate) const STILL_FOR: Duration = Duration::from_secs(4);
 
-/// How often the screen is looked at while it settles, from the start of
-/// one picture to the next's -- or as often as QEMU's `screendump` allows,
-/// where one takes longer (60 ms idle): a state that lasts longer than that
-/// is seen. A picture a second missed one: GTK's caret blinks with a period
-/// of 1.2 seconds, and on a loaded machine a second's pause and a
-/// `screendump` came to that period, so that four pictures in a row fell on
-/// its hidden phase and the Calculator was held to its reference without
-/// its caret (50 pixels, its 2 by 25; the Text Editor's 1 by 17). A picture
-/// each 200 ms sees the caret's shorter phase, 0.4 seconds, twice.
-const LOOKED_AT_EVERY: Duration = Duration::from_millis(200);
-
-/// The screen once it is still: every picture taken for [`STILL_FOR`], one
-/// each [`LOOKED_AT_EVERY`], the same. One that never stands still within
-/// [`Timeout::Boot`] fails with its last pictures kept among the machine's
-/// files and what moved said, by where ([`Recent`]).
+/// The screen once it is still for [`STILL_FOR`] in what a test of `what`
+/// looks at -- the screen but the bar's clock and the part a measure of
+/// the machine shows ([`unmeasured`]), as its reference holds it -- each
+/// change judged as QEMU's VNC server sends it
+/// ([`atomos_testkit::screen::settled`]). One that never stands still
+/// within [`Timeout::Boot`] fails with its last pictures kept among the
+/// machine's files and what moved said, by where.
 pub(crate) fn settled(machine: &Machine, what: &str) -> Picture {
-    let deadline = Instant::now() + Timeout::Boot.duration();
-    let mut still: Option<(Picture, Instant)> = None;
-    let mut recent = Recent::begun();
-    loop {
-        let looked = Instant::now();
-        let now = machine
-            .screen()
-            .unwrap_or_else(|error| panic!("{what}: {}", atomos_error::said(&error)));
-        let taken = Instant::now();
-        recent.saw(&now);
-        match &still {
-            Some((before, since)) if before.differing(&now, 0) == Some(0) => {
-                if taken.duration_since(*since) >= STILL_FOR {
-                    return now;
-                }
-            }
-            _ => still = Some((now, taken)),
-        }
-        assert!(
-            taken < deadline,
-            "{what}: the screen did not settle; its last pictures, kept, and where it moved:\n{}\n{}",
-            recent.kept(machine, "unsettled"),
+    atomos_testkit::screen::settled(machine, STILL_FOR, Timeout::Boot.duration(), |picture| {
+        unmeasured(picture.clone(), what)
+    })
+    .unwrap_or_else(|waited| {
+        panic!(
+            "{what}: {}\n{}",
+            atomos_error::said(&waited),
             tail(&plain(&machine.said()))
-        );
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the screen still, pictures 200 ms apart the same for four seconds; the event it should wait on instead: the display's updates as QEMU sends them -- the framebuffer updates a VNC client of the machine's display is told -- each picture checked as it comes"
-        )]
-        std::thread::sleep(LOOKED_AT_EVERY.saturating_sub(looked.elapsed()));
-    }
+        )
+    })
 }
 
-/// The first screen that `shows` holds of, one looked at each
-/// [`LOOKED_AT_EVERY`]: for a screen that means something before it is
-/// still -- an app's window drawn -- and may never be still, as a graph
-/// redrawn each second is not. Waited for within [`Timeout::Boot`], a
-/// liveness bound; one never shown fails with its last pictures kept, as
-/// [`settled`]'s.
+/// The first screen that `shows` holds of, each change judged as QEMU's
+/// VNC server sends it ([`atomos_testkit::screen::first_that`]): for a
+/// screen that means something before it is still -- an app's window
+/// drawn -- and may never be still, as a graph redrawn each second is not.
+/// Waited for within [`Timeout::Boot`], a liveness bound; one never shown
+/// fails with its last pictures kept, as [`settled`]'s.
 pub(crate) fn first_screen_that(
     machine: &Machine,
     what: &str,
     shows: impl Fn(&Picture) -> bool,
 ) -> Picture {
-    let deadline = Instant::now() + Timeout::Boot.duration();
-    let mut recent = Recent::begun();
-    loop {
-        let looked = Instant::now();
-        let now = machine
-            .screen()
-            .unwrap_or_else(|error| panic!("{what}: {}", atomos_error::said(&error)));
-        if shows(&now) {
-            return now;
-        }
-        recent.saw(&now);
-        assert!(
-            Instant::now() < deadline,
-            "{what}: never shown; the screen is mostly {:?}; its last pictures, kept, and where it moved:\n{}\n{}",
-            now.commonest(),
-            recent.kept(machine, "never-shown"),
-            tail(&plain(&machine.said()))
-        );
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the screen read every 200 ms until it shows what is asked; the event it should wait on instead: the display's updates as QEMU sends them -- the framebuffer updates a VNC client of the machine's display is told -- each picture checked as it comes"
-        )]
-        std::thread::sleep(LOOKED_AT_EVERY.saturating_sub(looked.elapsed()));
-    }
+    atomos_testkit::screen::first_that(machine, Timeout::Boot.duration(), shows).unwrap_or_else(
+        |waited| {
+            panic!(
+                "{what}: {}\n{}",
+                atomos_error::said(&waited),
+                tail(&plain(&machine.said()))
+            )
+        },
+    )
 }
 
 /// The part of a picture that shows a measure of the machine, which no
@@ -994,10 +950,9 @@ const CELL: usize = 32;
 /// much of it lies between black and the background.
 #[derive(Debug)]
 pub(crate) struct Taken {
-    /// When it was asked for, after the machine started: the screen showed
-    /// it at some moment between this and [`Taken::at`].
-    pub(crate) asked: Duration,
-    /// When, after the machine started: when QEMU had answered it.
+    /// When, after the machine started: when QEMU's VNC server had sent
+    /// the change that made it, at its display's refresh after the guest
+    /// drew it.
     pub(crate) at: Duration,
     /// Whether the compositor had said it serves, read after the picture
     /// was taken.
@@ -1020,8 +975,8 @@ pub(crate) struct Taken {
 }
 
 /// What the screen showed from power-on until after the compositor revealed
-/// the session, judged picture by picture as it was taken -- a picture of
-/// 1280x800 is 3 MB, and the screen is read as often as QEMU answers.
+/// the session, judged picture by picture as each change came -- every
+/// change QEMU's VNC server sent, none missed between two.
 #[derive(Debug)]
 pub(crate) struct FromPowerOn {
     /// The first picture with the firmware's logo: the first not black of
@@ -1035,10 +990,6 @@ pub(crate) struct FromPowerOn {
     pub(crate) last: Picture,
     /// What the machine said meanwhile.
     pub(crate) said: String,
-    /// The black of the last mode set as QEMU's trace of its card's
-    /// registers timed it ([`VBE_WRITES`]): none where it kept none, or
-    /// timed none.
-    pub(crate) black: Option<Duration>,
 }
 
 /// The pixels of `picture` that differ from `first`'s, by [`CELL`].
@@ -1128,26 +1079,27 @@ pub(crate) fn the_session_s_lines(said: &str) -> String {
 
 /// Watches the screen of `machine`, started at `started`, from power-on
 /// until [`AFTER_THE_REVEAL`] after the compositor said it reveals the
-/// session; what the machine said is then read once the compositor said
-/// the reveal ended ([`PASSAGE`]). Each picture that differs in kind from
-/// the one before -- black or not, how many cells differ, revealed or not
-/// -- is kept in `at`, the test's directory, named by its time, for a
-/// failure's reader. The writes to its card's registers QEMU kept there by
-/// then ([`VBE_WRITES`]) time the black of its last mode set: no mode set
-/// follows the compositor's before the reveal.
+/// session: the screen as its connection first read it, and then each
+/// change QEMU's VNC server sent, as it came -- the firmware's pictures
+/// and the kernel's through the card's VGA interface, the compositor's
+/// through its scanout, on the one connection; what the machine said is
+/// then read once the compositor said the reveal ended ([`PASSAGE`]). Each
+/// picture that differs in kind from the one before -- black or not, how
+/// many cells differ, revealed or not -- is kept in `at`, the test's
+/// directory, named by its time, for a failure's reader.
 pub(crate) fn from_power_on(machine: Watched<'_>, started: Instant, at: &Path) -> FromPowerOn {
     let deadline = started + Timeout::Boot.duration();
     let mut logo: Option<(Picture, Duration)> = None;
     let mut taken = Vec::new();
     let mut revealed: Option<Instant> = None;
+    let unread = |error: atomos_testkit::screen::Error| -> Picture {
+        panic!("the screen: {}", atomos_error::said(&error))
+    };
+    let mut picture = machine.screen().unwrap_or_else(unread);
     loop {
-        let asked = started.elapsed();
-        let picture = machine
-            .screen()
-            .unwrap_or_else(|error| panic!("the screen: {}", atomos_error::said(&error)));
         let when = started.elapsed();
         // What was said is read after the picture: a line said while it was
-        // taken counts for it. A line can still come later than the frame
+        // drawn counts for it. A line can still come later than the frame
         // it announces ([`the_logo_held_until_the_reveal`]).
         let said = plain(&machine.said());
         let black = picture.share_of([0, 0, 0], 0) >= 1.0;
@@ -1157,9 +1109,8 @@ pub(crate) fn from_power_on(machine: Watched<'_>, started: Instant, at: &Path) -
             None => {}
             Some((first, _)) => {
                 let this = Taken {
-                    asked,
                     at: when,
-                    serving: said.contains(SERVING),
+                    serving: said.contains(&serving()),
                     revealed: revealing,
                     kernel: said
                         .lines()
@@ -1184,9 +1135,9 @@ pub(crate) fn from_power_on(machine: Watched<'_>, started: Instant, at: &Path) -
                     )
                 };
                 if taken.last().is_none_or(|last| kind(last) != kind(&this)) {
-                    let _kept = std::fs::copy(
-                        at.join("screen.ppm"),
+                    let _kept = std::fs::write(
                         at.join(format!("picture-{:09.3}.ppm", when.as_secs_f64())),
+                        picture.ppm(),
                     );
                 }
                 taken.push(this);
@@ -1195,6 +1146,23 @@ pub(crate) fn from_power_on(machine: Watched<'_>, started: Instant, at: &Path) -
         if revealed.is_none() && revealing {
             revealed = Some(Instant::now());
         }
+        // Until the compositor said it reveals, what was said is read again
+        // at least every [`AFTER_THE_REVEAL`]: the reveal's frame can reach
+        // the screen before its line reaches the console, and no change
+        // follows it.
+        let until = revealed
+            .map_or_else(
+                || Instant::now() + AFTER_THE_REVEAL,
+                |when| when + AFTER_THE_REVEAL,
+            )
+            .min(deadline);
+        let changed = machine
+            .screen_changed(until)
+            .unwrap_or_else(|error| panic!("the screen: {}", atomos_error::said(&error)));
+        if changed.is_some() {
+            picture = machine.shown().unwrap_or_else(unread);
+            continue;
+        }
         if revealed.is_some_and(|when| when.elapsed() >= AFTER_THE_REVEAL) {
             let (logo, logo_at) = logo.unwrap_or_else(|| {
                 panic!(
@@ -1202,8 +1170,6 @@ pub(crate) fn from_power_on(machine: Watched<'_>, started: Instant, at: &Path) -
                     tail(&said)
                 )
             });
-            // None kept, as on a screen without the trace: no black timed.
-            let writes = std::fs::read_to_string(at.join(VBE_WRITES)).unwrap_or_default();
             // The reveal's end is the compositor's word after its last
             // frame flipped, which comes when it comes: a picture can show
             // the session well before it -- one frame of the software
@@ -1217,9 +1183,6 @@ pub(crate) fn from_power_on(machine: Watched<'_>, started: Instant, at: &Path) -
                 taken,
                 last: picture,
                 said,
-                black: atomos_testkit::vbe::black_of_the_last_mode_set(
-                    &atomos_testkit::vbe::writes(&writes),
-                ),
             };
         }
         assert!(
@@ -1276,7 +1239,7 @@ pub(crate) fn said_at(said: &str, marker: &str) -> Option<Duration> {
 /// said 531 ms later). Where the compositor waits for a client of its own,
 /// whose word reveals the session, a picture with the logo changed before
 /// that word was read is a change before the reveal as well.
-fn the_logo_held_until_the_reveal(watched: &FromPowerOn, logo_line: &str, allowed: Duration) {
+fn the_logo_held_until_the_reveal(watched: &FromPowerOn, logo_line: &str) {
     let said = &watched.said;
     let (width, height, x, y) =
         logo_place(logo_line).unwrap_or_else(|| panic!("no place in {logo_line:?}"));
@@ -1292,7 +1255,6 @@ fn the_logo_held_until_the_reveal(watched: &FromPowerOn, logo_line: &str, allowe
             .as_ref()
             .is_none_or(|cells| covered.iter().any(|cell| cells.get(*cell) != Some(&0)))
     };
-    let cleared = black_at_the_mode_set(&watched.taken, allowed, watched.black);
     let last_held = watched
         .taken
         .iter()
@@ -1304,9 +1266,7 @@ fn the_logo_held_until_the_reveal(watched: &FromPowerOn, logo_line: &str, allowe
         .iter()
         .enumerate()
         .filter(|(index, taken)| {
-            !cleared.contains(&taken.at)
-                && logo_changed(taken)
-                && (*index < last_held || (!at_once && !taken.revealed))
+            logo_changed(taken) && (*index < last_held || (!at_once && !taken.revealed))
         })
         .map(|(_, taken)| taken.at)
         .collect();
@@ -1331,12 +1291,12 @@ fn the_logo_held_until_the_reveal(watched: &FromPowerOn, logo_line: &str, allowe
 /// black picture, no text console and no jump between (decision 0269): the
 /// logo stayed, untouched to the pixel, until the compositor revealed the
 /// session -- through the compositor's taking the screen, whose handover
-/// frame draws it where the firmware did --, and the session came through
-/// pictures between black and its background; and the times from the
-/// kernel's start, said for the record against GNOME's (measurement 0187).
-/// On `display`, which decides how long the mode set may show black
-/// ([`black_allowed`]).
-pub(crate) fn handed_over_from_the_firmware(watched: &FromPowerOn, display: machine::Display) {
+/// frame draws it where the firmware did, on a GPU that scans out the
+/// compositor's own buffer at its mode set and clears nothing --, and the
+/// session came through pictures between black and its background; and the
+/// times from the kernel's start, said for the record against GNOME's
+/// (measurement 0187).
+pub(crate) fn handed_over_from_the_firmware(watched: &FromPowerOn) {
     let said = &watched.said;
     println!(
         "{} pictures from the firmware's logo, first {:?} after the machine started\n{}\n{}",
@@ -1355,8 +1315,8 @@ pub(crate) fn handed_over_from_the_firmware(watched: &FromPowerOn, display: mach
         .find(|line| line.contains(LOGO_READ))
         .unwrap_or_else(|| panic!("the compositor read no logo\n{}", tail(said)));
     assert!(logo_line.contains("is the handover frame's"), "{logo_line}");
-    let allowed = black_only_at_the_mode_set(watched, display);
-    the_logo_held_until_the_reveal(watched, logo_line, allowed);
+    no_black_picture(watched);
+    the_logo_held_until_the_reveal(watched, logo_line);
     // The reveal is a passage, not a cut: the compositor flipped its first
     // frame and its last at least the desktop's one duration apart, as it
     // says from the presentation times of the frames it flipped. How many
@@ -1365,9 +1325,9 @@ pub(crate) fn handed_over_from_the_firmware(watched: &FromPowerOn, display: mach
     // a GPU at 60 Hz twelve -- so every frame of a passage is judged by the
     // compositor's own tests, on a clock of their own (`tests/handover.rs`),
     // and here the count is said.
-    // QEMU answers a picture as rarely as once a second while the software
-    // rasteriser draws, too rarely to see the passage; the pictures that
-    // did show the background part covered are counted beside.
+    // Every change QEMU's VNC server sent at its refreshes is among the
+    // pictures; those that showed the background part covered are counted
+    // beside.
     let passage = said
         .lines()
         .find_map(|line| Some(line.split_once(PASSAGE)?.1.trim()))
@@ -1415,7 +1375,7 @@ pub(crate) fn handed_over_from_the_firmware(watched: &FromPowerOn, display: mach
         "the screen was held covered until the handover frame's deadline\n{}",
         tail(said)
     );
-    let serving_at = kernel(SERVING);
+    let serving_at = kernel(&serving());
     let (how, revealed_at) = said_at(said, REVEALED).map_or_else(
         || {
             (
@@ -1433,36 +1393,30 @@ pub(crate) fn handed_over_from_the_firmware(watched: &FromPowerOn, display: mach
     );
 }
 
-/// That no picture `watched` took after the firmware's logo was black but
-/// at the compositor's mode set, within what `display` allows
-/// ([`black_at_the_mode_set`]): answers what it allows.
-fn black_only_at_the_mode_set(watched: &FromPowerOn, display: machine::Display) -> Duration {
+/// That no picture `watched` saw after the firmware's logo was black: the
+/// card scans out the compositor's own buffer at its mode set, and clears
+/// nothing; the compositor's own word of its first frame after its mode
+/// set is said for measurement 0187's record.
+fn no_black_picture(watched: &FromPowerOn) {
     let said = &watched.said;
-    let allowed = black_allowed(display);
-    let cleared = black_at_the_mode_set(&watched.taken, allowed, watched.black);
-    let timed = watched.black;
     let shown_after = shown_after_the_mode_set(said);
     let black: Vec<_> = watched
         .taken
         .iter()
-        .filter(|taken| taken.black && !cleared.contains(&taken.at))
+        .filter(|taken| taken.black)
         .map(|taken| taken.at)
         .collect();
     assert!(
         black.is_empty(),
-        "black pictures after the firmware's logo, at {black:?}; QEMU timed the black of the \
-         last mode set from its clear to the next flip at {timed:?}, {allowed:?} allowed; the \
-         compositor showed its first frame since after the mode set's commit returned, and the \
-         commit took: {shown_after:?}\n{}",
+        "black pictures after the firmware's logo, at {black:?}; the compositor showed its \
+         first frame since its mode set after the mode set's commit returned, and the commit \
+         took: {shown_after:?}\n{}",
         tail(said)
     );
     println!(
-        "{} black picture(s) at the compositor's mode set on {display:?}, black from QEMU's clear \
-         to the next flip for {timed:?}, {allowed:?} allowed: {cleared:?}; the compositor's first \
-         frame since shown after its commit returned, and the commit took: {shown_after:?}",
-        cleared.len()
+        "no black picture after the firmware's logo; the compositor's first frame since its \
+         mode set shown after its commit returned, and the commit took: {shown_after:?}"
     );
-    allowed
 }
 
 /// The kernel's clock ticks a second in `/proc/<pid>/stat`: `USER_HZ`,
@@ -2001,12 +1955,15 @@ fn her_logins_over_ssh_ended(machine: &Machine, port: u16) {
 /// before left open is stopped first, and no app runs then, held as the
 /// exact set, none ([`no_app_runs`]), so that each is alone on the screen.
 /// The session's memory, idle with no app, and each app's, idle and alone
-/// once it has drawn, are held to their budgets (measurement 0186), read as
-/// root with `root`'s key; each app is stopped after. An app that draws
-/// other than its picture, or whose picture cannot be read, stops no app
-/// after it from being drawn and held: the test fails once every app was,
-/// naming each that was drawn otherwise ([`drawn_otherwise`]), so that one
-/// run shows every picture a change moved.
+/// once it has drawn, are read as root with `root`'s key and written, held
+/// to no budget: the machine draws on its GPU, and the budgets are those of
+/// a machine drawn in software, which [`every_app_s_memory`] holds (the
+/// coordinator, 2026-12-30; roadmap M0.703). Each app is stopped after. An
+/// app that draws other than its picture, or whose picture cannot be read
+/// or was blessed under another drawer, stops no app after it from being
+/// drawn and held: the test fails once every app was, naming each that was
+/// drawn otherwise ([`drawn_otherwise`]), so that one run shows every
+/// picture a change moved.
 pub(crate) fn every_app_draws(
     machine: &Machine,
     port: u16,
@@ -2021,7 +1978,8 @@ pub(crate) fn every_app_draws(
     every_app_stopped(machine, port, key);
     no_app_runs(port, key, "an app runs before the first is opened");
     her_logins_over_ssh_ended(machine, port);
-    memory_budgets::the_session_s_memory(&budgets, &ask, &as_root, &read);
+    let written = (budgets.as_slice(), memory_budgets::Figures::Written);
+    memory_budgets::the_session_s_memory(written, &ask, &as_root, &read);
     the_apps_found_are_the_kit_s(&as_root);
     let references = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden/desktop");
     let apps = atomos_programs::desktop()
@@ -2040,24 +1998,10 @@ pub(crate) fn every_app_draws(
         if let Some((_, message, words)) = ANSWERED.iter().find(|(name, ..)| *name == app.name) {
             until_answered(machine, (app.name, since), (*message, *words), &as_root);
         }
-        // Drawn: the screen is the background no more, and still.
-        let deadline = Instant::now() + Timeout::Boot.duration();
-        loop {
-            if settled(machine, app.name).share_of(BACKGROUND, 2) < 0.95 {
-                break;
-            }
-            assert!(
-                Instant::now() < deadline,
-                "{} drew no window\n{}",
-                app.name,
-                tail(&plain(&machine.said()))
-            );
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "debt (ci/pauses.tsv): an app's window drawn, the screen settled again every second until it is not the background; the event it should wait on instead: the display's updates as QEMU sends them -- the framebuffer updates a VNC client of the machine's display is told -- each picture checked as it comes"
-            )]
-            std::thread::sleep(Duration::from_secs(1));
-        }
+        // Drawn: the screen is the background no more, and then still.
+        let _ = first_screen_that(machine, app.name, |shown| {
+            shown.share_of(BACKGROUND, 2) < 0.95
+        });
         // Its window drawn without the focus, as a window an app shows of
         // its own; the person's act gives it, and the window is held to its
         // reference as she sees it at work.
@@ -2066,12 +2010,12 @@ pub(crate) fn every_app_draws(
         let reference = references.join(format!("{}.ppm.gz", app.name));
         let drawn = unmeasured(drawn, app.name);
         let kept = kept_picture(app.name, &drawn);
-        let held = atomos_testkit::screen::held_to(&drawn, &reference, SLACK);
+        let held = as_drawn(machine, &drawn, &reference);
         screens_kept(screens, app.name, &drawn, &reference);
         let said = match &held {
             Ok(held) => held.to_string(),
             Err(error) => format!(
-                "its reference {} could not be read: {}",
+                "its reference {} could not be held to: {}",
                 reference.display(),
                 atomos_error::said(error)
             ),
@@ -2091,8 +2035,7 @@ pub(crate) fn every_app_draws(
                 kept,
             });
         }
-        // The breakers once, on the first app.
-        memory_budgets::an_app_s_memory(&budgets, (app, &unit), index == 0, &ask, &read);
+        memory_budgets::an_app_s_memory(written, (app, &unit), index == 0, &ask, &read);
         as_ada(
             port,
             key,
@@ -2103,6 +2046,56 @@ pub(crate) fn every_app_draws(
     }
     if let Some(failure) = drawn_otherwise(&otherwise, &references) {
         panic!("{failure}");
+    }
+}
+
+/// The memory budgets held where they were set, on the desktop machine
+/// drawn in software ([`a_desktop_machine_in_software`]; the coordinator,
+/// 2026-12-30): the session's memory, idle with no app, and each app's of
+/// the kit, opened alone as a launcher opens it and idle once its window is
+/// drawn and still, each held to its row (measurement 0186), the breakers
+/// on the session and the first app; read as root with `root`'s key. Every
+/// app the steps before left open is stopped first, and each after.
+pub(crate) fn every_app_s_memory(machine: &Machine, port: u16, (key, root): (&Path, &Path)) {
+    let budgets = memory_budgets::budgets();
+    let held = (
+        budgets.as_slice(),
+        memory_budgets::Figures::HeldToTheirBudgets,
+    );
+    let ask = |script: &str, what: &str| as_ada(port, key, script, what);
+    let read = |when: &str| readout(port, root, when);
+    let as_root = |script: &str| super::pooled::as_root(port, root, script);
+    until_logged_in(machine, port, key);
+    every_app_stopped(machine, port, key);
+    no_app_runs(port, key, "an app runs before the first is opened");
+    memory_budgets::the_session_s_memory(held, &ask, &as_root, &read);
+    let apps = atomos_programs::desktop()
+        .into_iter()
+        .filter(|program| program.role == atomos_programs::Role::App);
+    for (index, app) in apps.enumerate() {
+        let identifier = app
+            .identifier
+            .unwrap_or_else(|| panic!("{} has no app ID", app.name))
+            .word();
+        let unit = atomos_app_id::app_unit(identifier);
+        let since = machine.said().lines().count();
+        opened(port, key, &[identifier]);
+        if let Some((_, message, words)) = ANSWERED.iter().find(|(name, ..)| *name == app.name) {
+            until_answered(machine, (app.name, since), (*message, *words), &as_root);
+        }
+        let _ = first_screen_that(machine, app.name, |shown| {
+            shown.share_of(BACKGROUND, 2) < 0.95
+        });
+        let _ = settled(machine, app.name);
+        // The breakers once, on the first app.
+        memory_budgets::an_app_s_memory(held, (app, &unit), index == 0, &ask, &read);
+        as_ada(
+            port,
+            key,
+            &format!("systemctl --user stop '{unit}'"),
+            &format!("{} could not be stopped", app.name),
+        );
+        let _ = settled(machine, "the app gone");
     }
 }
 
@@ -2353,8 +2346,7 @@ pub(crate) fn held_to_reference(machine: &Machine, name: &str, keys: &[&str]) {
         }
         let shown = unmeasured(settled(machine, name), name);
         let kept = kept_picture(name, &shown);
-        let held = atomos_testkit::screen::held_to(&shown, &reference, SLACK)
-            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let held = held_as_drawn(machine, &shown, &reference);
         println!("{name}: {held}");
         if held.holds() {
             return;
@@ -2448,8 +2440,10 @@ pub(crate) fn look_at(kept: &Path) -> String {
     )
 }
 
-/// The screen's size, as the compositor serves it ([`serves_the_screen`]).
-pub(crate) const SCREEN: (u32, u32) = (1280, 800);
+/// The screen's size, as the compositor serves it ([`serves_the_screen`]):
+/// the mode the machine's card is told to offer
+/// ([`atomos_qemu::machine::MODE`]).
+pub(crate) const SCREEN: (u32, u32) = atomos_qemu::machine::MODE;
 
 /// The screen's centre: where a window the desktop opens is centred, and
 /// what a kiosk's program, filling the screen, is under.
@@ -2751,25 +2745,12 @@ pub(crate) fn two_apps_arranged(machine: &Machine, port: u16, key: &Path) -> Pic
         // gives it the focus, which raises it.
         opened(port, key, &[identifier]);
         focused_by_the_person(machine, port, key, identifier);
-        let deadline = Instant::now() + Timeout::Boot.duration();
-        let drawn = loop {
-            let shown = settled(machine, identifier);
-            if shown != before {
-                break shown;
-            }
-            assert!(
-                Instant::now() < deadline,
-                "{identifier} drew no window\n{}",
-                tail(&plain(&machine.said()))
-            );
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "debt (ci/pauses.tsv): an app's window drawn, the screen settled again every second until it differs from the one before; the event it should wait on instead: the display's updates as QEMU sends them -- the framebuffer updates a VNC client of the machine's display is told -- each picture checked as it comes"
-            )]
-            std::thread::sleep(Duration::from_secs(1));
-        };
-        // QMP takes one client at a time: asked anew for each, as each
-        // picture of the screen is.
+        // Drawn: the screen, the clock left out, other than before, and
+        // then still.
+        let before_shown = timeless(&before);
+        let _ = first_screen_that(machine, identifier, |shown| timeless(shown) != before_shown);
+        let drawn = settled(machine, identifier);
+        // QMP takes one client at a time: asked anew for each drag.
         atomos_testkit::screen::drag(&mut machine.monitor().expect("QMP"), from, to, SCREEN)
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let moved = settled(machine, identifier);
@@ -2789,8 +2770,7 @@ pub(crate) fn two_apps_arranged(machine: &Machine, port: u16, key: &Path) -> Pic
     let arranged = unmeasured(settled(machine, "the two apps"), "arranged");
     let reference = Path::new(env!("CARGO_MANIFEST_DIR")).join(ARRANGED);
     let kept = kept_picture("arranged", &arranged);
-    let held = atomos_testkit::screen::held_to(&arranged, &reference, SLACK)
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let held = held_as_drawn(machine, &arranged, &reference);
     println!("the two apps arranged: {held}");
     assert!(
         held.holds(),

@@ -192,6 +192,36 @@ pub trait Upstreams {
     fn comparisons(&self) -> Option<&Comparisons> {
         None
     }
+
+    /// The index of the packages of Debian's `suite` ([`super::debian`]),
+    /// as text.
+    ///
+    /// # Errors
+    ///
+    /// [`Unread`]: it could not be fetched, the archive holds none, or it
+    /// is no xz stream of text within [`DEBIAN_INDEX`].
+    fn debian_index(&self, suite: &super::debian::Suite) -> Result<String, Unread>;
+}
+
+/// The bounds an index of a Debian suite is unpacked within: Debian 13's
+/// main suite's for amd64 is 9.7 MB packed and 57 MB unpacked (read
+/// 2026-12-30), and liblzma's memory is xz's largest preset's.
+pub const DEBIAN_INDEX: atomos_archive_decoder::Bounds = atomos_archive_decoder::Bounds {
+    expanded_bytes: 256 << 20,
+    memory_bytes: atomos_archive_decoder::PRESET_MEMORY,
+};
+
+/// `packed`, an index of a Debian suite fetched from `url`, unpacked
+/// within [`DEBIAN_INDEX`] and read as text.
+///
+/// # Errors
+///
+/// [`Unread`]: no xz stream within the bounds, or no UTF-8.
+pub fn unpacked_index(url: &str, packed: &[u8]) -> Result<String, Unread> {
+    let bytes =
+        atomos_archive_decoder::decode(atomos_archive_methods::Xz::default(), packed, DEBIAN_INDEX)
+            .map_err(unread_by(url))?;
+    String::from_utf8(bytes).map_err(unread_by(url))
 }
 
 /// Whether the file `path` of an upstream is one `units` takes: beneath a
@@ -470,6 +500,17 @@ impl Network {
 }
 
 impl Upstreams for Network {
+    fn debian_index(&self, suite: &super::debian::Suite) -> Result<String, Unread> {
+        let url = suite.index();
+        let to = self.scratch(&format!("debian-{}", suite.name));
+        if Self::get(&url, &to, None)? == Answered::Nothing {
+            return Err(Unread::new(&url, "the archive holds no such index"));
+        }
+        // No larger than a feed: what `curl` fetches no more of.
+        let packed = held(&to, feeds::MAX_FEED as u64, &url)?;
+        unpacked_index(&url, &packed)
+    }
+
     fn index(&self, name: &str) -> Result<Option<Vec<Entry>>, Unread> {
         let url = format!("{}/{}", self.index, index_path(name));
         let to = self.scratch(&format!("index-{name}"));
@@ -933,6 +974,49 @@ pub(crate) mod tests {
         let bytes = gzip(&tar(members));
         let digest = atomos_ci::digest::of_bytes(&bytes);
         (bytes, digest)
+    }
+
+    /// `text` packed as xz, as Debian's archive packs an index.
+    fn xz(text: &str) -> Vec<u8> {
+        atomos_archive_encoder::compressed(atomos_archive_methods::Xz::default(), text.as_bytes())
+            .expect("packed")
+    }
+
+    /// Verifies: REQ-DEP-295.
+    /// Technique: scenario -- a suite's index served packed as xz and read
+    /// back as its text; a suite the archive holds no index of (404) and
+    /// an index that is no xz stream: unread (the bounds are the decoder's
+    /// own, tested there). Oracle: Debian's archive layout
+    /// (`dists/<suite>/main/binary-amd64/Packages.xz`).
+    #[test]
+    fn a_debian_suite_s_index_is_fetched_and_unpacked() {
+        let scratch = tempfile::tempdir().expect("a directory of the test's own");
+        let text = "Package: libepoxy0\nVersion: 1.5.10-2\n\n";
+        let address = server(
+            [
+                (
+                    "/dists/trixie/main/binary-amd64/Packages.xz".to_owned(),
+                    (200, xz(text)),
+                ),
+                (
+                    "/dists/broken/main/binary-amd64/Packages.xz".to_owned(),
+                    (200, b"no xz".to_vec()),
+                ),
+            ]
+            .into(),
+        );
+        let archive: &'static str = Box::leak(address.into_boxed_str());
+        let suite = |name: &'static str| super::super::debian::Suite {
+            archive,
+            name,
+            security: false,
+        };
+        let network = Network::new("http://unused", "http://unused", scratch.path()).expect("made");
+        assert_eq!(network.debian_index(&suite("trixie")).expect("read"), text);
+        for name in ["gone", "broken"] {
+            let unread = network.debian_index(&suite(name)).expect_err("unread");
+            assert_eq!(unread.what, suite(name).index());
+        }
     }
 
     /// Verifies: REQ-DEP-269, REQ-DEP-274, REQ-DEP-289. Technique: partition. Oracle: specification.

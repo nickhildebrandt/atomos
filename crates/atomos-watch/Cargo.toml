@@ -25,10 +25,11 @@ path = "src/main.rs"
 # 0135; roadmap M24.101): a tar member's kind and the one checked name of
 # an archive's member, from the formats' writers' crate.
 atomos-archive = { workspace = true }
-# A `.crate`'s gzip, read within the watch's bounds by the workspace's one
-# bounded decoder (decision 0114), through Debian's zlib: the C library
-# the build program does not link (decision 0200).
-atomos-archive-decoder = { features = ["deflate"], workspace = true }
+# A `.crate`'s gzip and a Debian suite's index, packed as xz, read within
+# the watch's bounds by the workspace's one bounded decoder (decision
+# 0114), through Debian's zlib and liblzma: C libraries the build program
+# does not link (decision 0200).
+atomos-archive-decoder = { features = ["deflate", "xz"], workspace = true }
 # The compression methods' names, the one type of each, which the decoder
 # selects by (the coordinator's ruling R1 of 2026-12-27).
 atomos-archive-methods = { workspace = true }
@@ -47,6 +48,10 @@ atomos-ci = { workspace = true }
 # The origins the manifests declare, read by the repository's rules, and
 # the generated crates' registry.
 atomos-conformance = { workspace = true }
+# A Debian suite's index and the order of Debian's versions, by the one
+# reader of Debian's formats (decision 0273), by which the packages
+# `ci/tools.tsv` pins are watched: a pure leaf.
+atomos-debian = { workspace = true }
 # An error said with every cause under it, as every program says its last
 # word (§5d rule 39).
 atomos-error = { workspace = true }
@@ -75,11 +80,16 @@ thiserror = { workspace = true }
 # A `.crate`'s manifest, read for its repository.
 
 [dev-dependencies]
-# A `.crate` as Cargo packs one, by the workspace's one encoder.
-atomos-archive-encoder = { features = ["deflate"], workspace = true }
+# A `.crate` as Cargo packs one, and a Debian suite's index as the archive
+# packs it, by the workspace's one encoder.
+atomos-archive-encoder = { features = ["deflate", "xz"], workspace = true }
 # The one FNV-1a, the digest a test's file stands for in the survey's
 # tests.
 atomos-checksum = { workspace = true }
+# The name of QEMU's emulator's package, as the machines alone name it,
+# which a test's pinned row is held to. A test's alone, so that the watch
+# still builds while the product does not.
+atomos-qemu = { workspace = true }
 # A repository of the test's own and a listener that refuses, and the
 # property tests' one configuration.
 atomos-testkit = { workspace = true }

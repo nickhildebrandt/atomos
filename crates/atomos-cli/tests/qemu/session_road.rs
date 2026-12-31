@@ -149,7 +149,7 @@ fn in_order(which: &str, opening: &AppOpening) {
 
 #[test]
 fn an_app_is_opened_by_typing_its_name_as_a_person_does_and_again_once_it_ended() {
-    let _machines = qemu::declared(Machines::of(1, MEMORY, Display::Vga));
+    let _machines = qemu::declared(Machines::of(1, MEMORY, Display::OF_A_MACHINE));
     let at = workspace();
     let mut desktop = a_desktop_machine_on_the_road(&at).session();
     until_logged_in(&desktop.machine, desktop.port, &desktop.key);

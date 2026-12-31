@@ -238,6 +238,29 @@ impl Watched<'_> {
         self.machine.screen()
     }
 
+    /// The next change of its screen, or none by `until`
+    /// ([`Machine::screen_changed`]): a wait on what QEMU sends, nothing
+    /// sent to the guest.
+    ///
+    /// # Errors
+    ///
+    /// As [`Machine::screen_changed`]'s.
+    pub fn screen_changed(
+        &self,
+        until: std::time::Instant,
+    ) -> Result<Option<crate::rfb::Changed>, crate::screen::Error> {
+        self.machine.screen_changed(until)
+    }
+
+    /// The frame as the last change left it ([`Machine::shown`]).
+    ///
+    /// # Errors
+    ///
+    /// As [`Machine::shown`]'s.
+    pub fn shown(&self) -> Result<crate::screen::Picture, crate::screen::Error> {
+        self.machine.shown()
+    }
+
     /// QEMU's process ([`Machine::pid`]).
     #[must_use]
     pub fn pid(&self) -> u32 {

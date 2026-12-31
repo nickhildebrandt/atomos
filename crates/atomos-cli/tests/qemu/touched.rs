@@ -25,7 +25,11 @@ use crate::acceptance::prober;
 /// A kiosk's machine on a VGA card, as `a_kiosk_of` starts it, and the
 /// prober standing as its world beside it.
 fn a_kiosk_beside_its_world() -> Machines {
-    Machines::of(1, qemu::MEMORY, Display::Vga).and(Machines::of(1, prober::MEMORY, Display::None))
+    Machines::of(1, qemu::MEMORY, Display::OF_A_MACHINE).and(Machines::of(
+        1,
+        prober::MEMORY,
+        Display::None,
+    ))
 }
 
 #[test]
