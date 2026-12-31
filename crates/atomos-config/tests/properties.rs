@@ -991,17 +991,24 @@ fn secret() -> impl Strategy<Value = String> {
     prop_oneof!["[A-Z:/?#\\[\\]@]{3,10}", "[0-9]{3,8}"]
 }
 
-/// `secret` with each letter and digit another of its kind -- a letter
-/// thirteen on, a digit five on -- and each delimiter as it is: a secret of
-/// the same shape, which the reader reads alike, none of whose letters or
-/// digits stands where `secret`'s does.
+/// `secret` with each letter and digit another of its kind, and each
+/// delimiter as it is: a secret of the same shape, which the reader reads
+/// alike, none of whose letters or digits but `V` stands where `secret`'s
+/// does. A digit is five on; a hexadecimal letter, which an IPv6 host holds,
+/// three on among `A` to `F`; `V`, which opens a future IP's host, itself;
+/// and every other letter seven on among the rest.
 fn turned(secret: &str) -> String {
+    const OTHER_LETTERS: &[u8] = b"GHIJKLMNOPQRSTUWXYZ";
     secret
         .bytes()
         .map(|byte| match byte {
-            b'A'..=b'Z' => char::from(b'A' + (byte - b'A' + 13) % 26),
+            b'A'..=b'F' => char::from(b'A' + (byte - b'A' + 3) % 6),
             b'0'..=b'9' => char::from(b'0' + (byte - b'0' + 5) % 10),
-            other => char::from(other),
+            other => OTHER_LETTERS
+                .iter()
+                .position(|&letter| letter == other)
+                .and_then(|at| OTHER_LETTERS.get((at + 7) % OTHER_LETTERS.len()))
+                .map_or(char::from(other), |&letter| char::from(letter)),
         })
         .collect()
 }

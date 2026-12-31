@@ -6,3 +6,4 @@
 # everyone who runs the test benefits from these saved cases.
 cc db7abac7c917e61de53340f4c7e46e3945738151f969f38c368f328735c0ebd9 # shrinks to token = "100"
 cc 043de8d7bd27124520968ffbda163ca11a83cf74983321d1ea6a2575ee2ecc61 # an `@` alone before the host, user "@/A" (foldtrainsys3 on cut 6, 2026-12-31)
+cc 0df37dc6f29523d6bc024746b6b27098d6bf41f93be9152322a790fe2c1b43b2 # a hexadecimal host the turning must keep one, user "::A/" (cut 7, 2026-12-31)
