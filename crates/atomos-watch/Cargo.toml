@@ -67,7 +67,6 @@ jiff = { workspace = true }
 serde = { features = ["derive"], workspace = true }
 thiserror = { workspace = true }
 # A `.crate`'s manifest, read for its repository.
-toml = { workspace = true }
 
 [dev-dependencies]
 # A `.crate` as Cargo packs one, by the workspace's one encoder.

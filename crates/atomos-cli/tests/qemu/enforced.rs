@@ -741,6 +741,10 @@ fn overlap_unenforced() -> Vec<Laid> {
 /// the machine's start were reached, in microseconds of the boot.
 #[test]
 #[ignore = "a measurement: run it with --ignored when the observer of overlaps' enforced profile is asked to show what it costs a start (D-20261230-1133)"]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn what_the_observer_of_overlaps_profile_costs_the_start_is_measured_in_a_pair() {
     let at = workspace();
     let (project, own) = berlin_built(&at);

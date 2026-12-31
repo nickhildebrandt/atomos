@@ -338,6 +338,10 @@ fn a_unit_outside_the_tpm_s_roles_is_refused_by_name() {
 /// firmware's log -- the stub's events -- and systemd's log of its
 /// measurements replay it, each held to what the TPM read.
 #[test]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn the_attestation_key_quotes_pcr_7_and_11_as_the_boot_measured_them() {
     use atomos_attestation::attest::{Attest, Attested, PcrSelection, Signature};
     use atomos_attestation::public::Public;
