@@ -2603,6 +2603,7 @@ entered by the block that adds it.
 | M24.52 | amended 2026-12-29 | in force | REQ-BOOT-241, REQ-BOOT-242, REQ-BOOT-243 |
 | M24.99 | - | in force | REQ-BUILD-773 |
 | M24.103 | - | in force | REQ-TESTIMAGE-15 |
+| M0.767 | - | in force | REQ-CI-6245 |
 
 ## Paragraphs of CONTRIBUTING
 

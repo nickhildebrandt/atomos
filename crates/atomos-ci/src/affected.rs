@@ -64,13 +64,19 @@
 //! is refused before anything is selected, never taken for every crate.
 //! The affected stage's tests job ([`crate::test_steps`]) and the first answer
 //! ([`crate::first_answer`]) ask the one selection, [`selected`], and so
-//! read a change alike: a file moved at its old path as at its new.
+//! read a change alike: a file moved at its old path as at its new. The
+//! lint stage asks its reading of the crates ([`readable`]) of the index
+//! ([`lint`], roadmap M0.767, REQ-CI-6245), so that a crate that names the
+//! root fails the stage 1 that brings it, not every selection after it
+//! lands.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::fs::File;
 use std::path::{Component, Path, PathBuf};
 use std::process::ExitCode;
 
 use atomos_cargo_workspace::document::Unread;
+use atomos_conformance::Tree;
 use atomos_graph::Relation;
 use atomos_output::Output;
 
@@ -79,6 +85,7 @@ use crate::deps::closure;
 use crate::deps::metadata::{self, Metadata, Whole};
 use crate::process::Program;
 use crate::repository;
+use crate::run::Outcome;
 use crate::verdict::base::{LAID_WITHIN, Place, moved_maker};
 
 /// The task: `cargo xtask affected [<root>]`.
@@ -869,6 +876,22 @@ pub fn selected(root: &Path, base: &str, target: &Path) -> Result<(Selection, Ve
     of(root, base, &Program::cargo(), target)
 }
 
+/// The workspace's crates at `root`, as `cargo` says them ([`members`]),
+/// and what each reads outside itself in `files` -- the crates' files, each
+/// path from the root with its bytes ([`reads`]): the one reading of the
+/// crates, which the selection makes of the working directory
+/// ([`selected`]) and the lint stage asks of the index ([`lint`]).
+///
+/// # Errors
+///
+/// As [`members`]' and [`reads`]'; [`Error::Rooted`] where a crate names
+/// the repository's root or climbs to it, naming each such place.
+pub fn readable(root: &Path, files: &Tree, cargo: &Program) -> Result<(Members, Reads), Error> {
+    let members = members(root, cargo)?;
+    let reads = unrooted(reads(files.under(&[""]), &members)?)?;
+    Ok((members, reads))
+}
+
 /// [`selected`], the workspace's crates said by `cargo`.
 ///
 /// # Errors
@@ -881,9 +904,8 @@ fn of(
     target: &Path,
 ) -> Result<(Selection, Vec<String>), Error> {
     let paths = repository::changed(root, base)?;
-    let members = members(root, cargo)?;
     let files = repository::working(root, &["crates/"])?;
-    let reads = unrooted(reads(files.under(&[""]), &members)?)?;
+    let (members, reads) = readable(root, &files, cargo)?;
     if let Some(every) = everything(&paths, &members) {
         return Ok((Selection::Every(every), paths));
     }
@@ -1066,6 +1088,73 @@ fn unrooted(read: (Reads, Vec<String>)) -> Result<Reads, Error> {
     }
 }
 
+/// The lint stage's job `selection` (REQ-CI-6245): the selection's reading
+/// of the crates ([`readable`]) asked of the index of the repository at
+/// `root` -- the tree the next commit would be, as every rule of the stage
+/// reads it -- with no change, so that a read that would refuse every
+/// selection fails the stage 1 that brings it; its lines written to `log`.
+#[must_use]
+pub fn lint(root: &Path, log: File) -> Outcome {
+    let (lines, outcome) = linted(root, &Program::cargo());
+    crate::run::written(log, &lines);
+    outcome
+}
+
+/// What [`lint`] writes and how the job comes out, the crates said by
+/// `cargo`.
+fn linted(root: &Path, cargo: &Program) -> (Vec<String>, Outcome) {
+    judged(
+        &repository::index(root, &["crates/"])
+            .map_err(Error::from)
+            .and_then(|files| readable(root, &files, cargo)),
+    )
+}
+
+/// The lines and the outcome of the selection's reading `read`: passed
+/// where it reads every crate; each place that names the root failed, the
+/// place first on its line, with how it is mended; any other failure with
+/// what it said.
+fn judged(read: &Result<(Members, Reads), Error>) -> (Vec<String>, Outcome) {
+    match read {
+        Ok((members, _)) => (
+            vec![format!(
+                "  ok    the tests a change runs can be chosen on this tree: none of its {} \
+                 crates names the repository's root (M0.27)",
+                members.len()
+            )],
+            Outcome::Passed,
+        ),
+        Err(Error::Rooted(places)) => {
+            let mut lines: Vec<String> = places
+                .iter()
+                .map(|place| {
+                    format!("  FAIL  {place} names the repository's root, or climbs to it")
+                })
+                .collect();
+            lines.push(
+                "        the affected stage chooses no test of any change on a tree it refuses: \
+                 name each path read beneath the root, or read it where it lies, in the crate \
+                 that owns it (M0.27)"
+                    .to_owned(),
+            );
+            (
+                lines,
+                Outcome::Failed(format!(
+                    "the tests a change runs cannot be chosen on this tree: {} refused",
+                    places.len()
+                )),
+            )
+        }
+        Err(error) => {
+            let why = format!(
+                "the tests a change runs could not be chosen: {}",
+                atomos_error::said(error)
+            );
+            (vec![format!("  FAIL  {why}")], Outcome::Failed(why))
+        }
+    }
+}
+
 /// `cargo xtask affected [<root>]`: the crates the change since its base
 /// reaches in the repository at `<root>` -- the working directory where
 /// none is given -- the base resolved as every run resolves it
@@ -1209,6 +1298,7 @@ mod tests {
     };
     use crate::deps::closure::{BUILT_IN, DEVELOPMENT};
     use crate::kept_cases::tests::written;
+    use crate::run::Outcome;
     use crate::test_steps::tests::git;
 
     /// A workspace of four, as [`super::members`] reads one: c uses b in
@@ -2078,6 +2168,121 @@ mod tests {
             atomos_error::said(&refused),
             "a.rs:1, b.rs:2 names the repository's root, or climbs to it: name the paths it \
              reads beneath it, so that a change to one tests it (M0.27)"
+        );
+    }
+
+    /// Verifies: REQ-CI-6245. Technique: equivalence partitioning of the
+    /// reading's answer -- every crate read, two places that name the root,
+    /// a file that does not lex. Oracle: specification: passed, the crates
+    /// counted; each place failed first on its line, then how it is
+    /// mended; the other failure by what it said.
+    #[test]
+    fn the_lint_stage_s_selection_passes_a_reading_and_fails_each_rooted_place() {
+        let (lines, outcome) = super::judged(&Ok((shape(), read())));
+        assert_eq!(
+            lines,
+            [
+                "  ok    the tests a change runs can be chosen on this tree: none of its 4 crates \
+                 names the repository's root (M0.27)"
+            ]
+        );
+        assert_eq!(outcome, Outcome::Passed);
+        let places = ["crates/a/tests/c.rs:2", "crates/b/src/lib.rs:1"];
+        let (lines, outcome) = super::judged(&Err(super::Error::Rooted(
+            places.iter().map(|place| (*place).to_owned()).collect(),
+        )));
+        assert_eq!(lines.len(), 3, "{lines:?}");
+        for (line, place) in lines.iter().zip(places) {
+            assert_eq!(
+                *line,
+                format!("  FAIL  {place} names the repository's root, or climbs to it")
+            );
+        }
+        assert!(
+            lines[2].starts_with("        the affected stage chooses no test")
+                && lines[2].ends_with("in the crate that owns it (M0.27)"),
+            "{}",
+            lines[2]
+        );
+        assert_eq!(
+            outcome,
+            Outcome::Failed(
+                "the tests a change runs cannot be chosen on this tree: 2 refused".to_owned()
+            )
+        );
+        let (lines, outcome) = super::judged(&Err(super::Error::Unread {
+            path: "crates/a/src/lib.rs".to_owned(),
+            why: "unclosed".to_owned(),
+        }));
+        let why = "the tests a change runs could not be chosen: crates/a/src/lib.rs is no Rust \
+                   the compiler lexes: unclosed";
+        assert_eq!(lines, [format!("  FAIL  {why}")]);
+        assert_eq!(outcome, Outcome::Failed(why.to_owned()));
+    }
+
+    /// Verifies: REQ-CI-6245. Technique: scenario with fault injection on
+    /// a repository of its own, cargo's answer stood in -- a test that
+    /// climbs to the root staged and its fix in the working directory
+    /// alone; then the fix staged beside a file that climbs and is not
+    /// tracked; a directory that is no repository. Oracle: specification:
+    /// the job reads the index, the tree the next commit would be: the
+    /// staged climb fails at its file and line, the staged fix passes
+    /// whatever lies untracked, and no index fails by what Git said.
+    #[test]
+    fn the_lint_stage_s_selection_reads_the_index_and_fails_a_staged_climb_at_its_line() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let root = directory.path().join("repository");
+        std::fs::create_dir_all(root.join("crates/a/tests")).expect("made");
+        std::fs::write(
+            root.join("crates/a/Cargo.toml"),
+            "[package]\nname = \"crate-a\"\n",
+        )
+        .expect("written");
+        let cargo = directory.path().join("cargo");
+        atomos_testkit::executable::write(
+            &cargo,
+            format!(
+                "#!/bin/sh\ncat <<'EOF'\n\
+                 {{\"packages\":[{{\"id\":\"a\",\"name\":\"crate-a\",\"version\":\"0.1.0\",\
+                 \"source\":null,\"manifest_path\":\"{root}/crates/a/Cargo.toml\",\
+                 \"dependencies\":[]}}],\"workspace_members\":[\"a\"],\
+                 \"workspace_root\":\"{root}\",\"target_directory\":\"{root}/target\"}}\nEOF\n",
+                root = root.display()
+            ),
+            0o755,
+        );
+        let cargo = crate::process::Program::new(&cargo);
+        let climbing = "fn f() {\n    let _ = \"../..\";\n}\n";
+        std::fs::write(root.join("crates/a/tests/t.rs"), climbing).expect("written");
+        git(&root, &["init", "--quiet"]);
+        git(&root, &["add", "crates"]);
+        std::fs::write(
+            root.join("crates/a/tests/t.rs"),
+            "fn f() {\n    let _ = \"data\";\n}\n",
+        )
+        .expect("written");
+        let (lines, outcome) = super::linted(&root, &cargo);
+        assert_eq!(
+            lines.first().map(String::as_str),
+            Some("  FAIL  crates/a/tests/t.rs:2 names the repository's root, or climbs to it"),
+            "{lines:?}"
+        );
+        assert_eq!(
+            outcome,
+            Outcome::Failed(
+                "the tests a change runs cannot be chosen on this tree: 1 refused".to_owned()
+            )
+        );
+        git(&root, &["add", "crates"]);
+        std::fs::write(root.join("crates/a/tests/s.rs"), climbing).expect("written");
+        let (lines, outcome) = super::linted(&root, &cargo);
+        assert_eq!(outcome, Outcome::Passed, "{lines:?}");
+        let nowhere = tempfile::tempdir().expect("a directory of the test's own");
+        let (lines, outcome) = super::linted(nowhere.path(), &cargo);
+        assert!(
+            matches!(&outcome, Outcome::Failed(why)
+                if why.starts_with("the tests a change runs could not be chosen: Git")),
+            "{outcome:?} {lines:?}"
         );
     }
 
