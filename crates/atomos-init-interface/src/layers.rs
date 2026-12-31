@@ -43,7 +43,7 @@ pub const WORKLOAD_MEMORY_TEXT: &str = "usr/lib/atomos/layers/workload-memory.co
 pub const OWN_MEMORY_TEXT: &str = "usr/lib/atomos/layers/own-memory";
 
 /// Where the base's floor is laid, under the root: a drop-in of this boot
-/// alone (`atomos_init::slot::RUNTIME_UNITS`).
+/// alone (`atomos_boot_disk::slot::RUNTIME_UNITS`).
 pub const BASE_MEMORY: &str = "run/systemd/system/base.slice.d/50-atomos-memory.conf";
 
 /// Where the workload's bounds are laid, under the root.

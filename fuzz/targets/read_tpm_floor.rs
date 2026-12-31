@@ -15,12 +15,12 @@
 //!
 //! Checksums: none.
 
-use atomos_version_floor::proven::Record;
-use atomos_version_floor::{Floor, count, day};
 use atomos_ledger::anchor::Reading;
 use atomos_update::floor::Minimum;
 use atomos_update::kept::{Unleft, anchor_left};
 use atomos_vault::administrator::Day;
+use atomos_version_floor::proven::Record;
+use atomos_version_floor::{Floor, count, day};
 
 /// The eight bytes at the start of `data`, most significant first, and
 /// the rest; nought where fewer are there.

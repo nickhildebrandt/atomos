@@ -57,7 +57,7 @@ fn an_image_declares_its_machine_and_each_pool_as_its_configuration_says_them() 
     // (setupinstall review, finding 1).
     assert_eq!(
         declared.hardware,
-        atomos_config::requirements::asked(&config, atomos_image::disk::BOOT_DISK)
+        atomos_config::requirements::asked(&config, atomos_boot_disk::disk::BOOT_DISK)
     );
     // A machine held to a floor -- the Management Plane's, 16 GiB and an
     // NVMe disk of 256 GB (Q-513) -- carries it in its image, and is held
@@ -77,7 +77,7 @@ fn an_image_declares_its_machine_and_each_pool_as_its_configuration_says_them() 
             &plane,
             &atomos_config::requirements::Image {
                 uki,
-                fixed: atomos_image::disk::BOOT_DISK,
+                fixed: atomos_boot_disk::disk::BOOT_DISK,
             }
         )
     );
@@ -199,7 +199,7 @@ fn setup_holds_every_machine_to_what_its_build_records_whatever_its_uki() {
     let configurations = common::projects::every_configuration();
     let mut turns = 0;
     for (shown, config) in &configurations {
-        let asked = atomos_config::requirements::asked(config, atomos_image::disk::BOOT_DISK);
+        let asked = atomos_config::requirements::asked(config, atomos_boot_disk::disk::BOOT_DISK);
         let turned = turning(&asked);
         turns += turned.len();
         for uki in [0, 1 << 20, 64 << 20, 100 << 20, 1 << 30]
@@ -212,7 +212,7 @@ fn setup_holds_every_machine_to_what_its_build_records_whatever_its_uki() {
                     config,
                     &atomos_config::requirements::Image {
                         uki,
-                        fixed: atomos_image::disk::BOOT_DISK,
+                        fixed: atomos_boot_disk::disk::BOOT_DISK,
                     }
                 ),
                 "{shown}, a UKI of {uki} bytes"
@@ -567,7 +567,7 @@ fn a_unit_started_where_only_a_skipped_unit_pulls_it_in_is_found() {
 /// as systemd.unit(5)'s `ConditionKernelCommandLine=` reads an assignment
 /// after a `!`.
 fn skipped_in_setup() -> String {
-    let (key, value) = atomos_init::boot::SETUP_PARAMETER;
+    let (key, value) = atomos_boot_disk::boot::SETUP_PARAMETER;
     format!("ConditionKernelCommandLine=!{key}={value}")
 }
 

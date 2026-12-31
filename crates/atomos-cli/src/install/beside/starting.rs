@@ -202,7 +202,7 @@ mod tests {
         let plan = Plan::of(
             &File::open(&disk).expect("opened"),
             SECTORS * 512,
-            atomos_image::sector::Size::Bytes512,
+            atomos_boot_disk::sector::Size::Bytes512,
         )
         .expect("a plan");
         let efivars = at.join("efivars");
@@ -451,7 +451,7 @@ mod tests {
     /// Oracle: specification -- UEFI 2.10 §3.1.3 `Boot####` and `BootOrder`.
     #[test]
     fn on_the_laptop_windows_entry_and_its_place_in_the_boot_order_stay_as_they_were() {
-        use atomos_image::gpt::Guid;
+        use atomos_boot_disk::gpt::Guid;
         use atomos_image::load_option::HardDrive;
         let directory = tempfile::tempdir().expect("a directory");
         let at = directory.path();
