@@ -40,10 +40,11 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use atomos_journal::Priority;
 use atomos_journal::message::desktop::APP_WORK_PANICKED;
+use atomos_watchdog::Handler;
 use futures_channel::mpsc;
 use glib::prelude::*;
 
-use crate::watchdog::{self, Handler};
+use crate::watchdog;
 
 /// A worker's panic, as GIO's pool hands it back (`gio::JoinHandle`): R12.2
 /// makes it an error where the result is matched.

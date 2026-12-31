@@ -2456,7 +2456,8 @@ can test.
 | `atomos-namespace` | One namespace for every name atomos coins (Q-417, decision 0319): atomos.ts13.de and its reverse, de.ts13.atomos, spelled once, the text of a name built from them as the program is compiled, and a reverse-domain name typed -- atomos's own within the namespace, a standard's naming its standard -- which a Varlink service serves and a program asks a bus for, and a name Kubernetes qualifies by the domain (decision 0386), and the D-Bus specification's grammar of a bus name, which every reader of one asks; a leaf on nothing |
 | `atomos-semantics` | What tests find an element by: its role, name, states and value, with strict queries and a text golden |
 | `atomos-layout` | Layout: constraints down, sizes up, in one pass |
-| `atomos-view` | The view runtime: models, view functions, the element tree and its keyed diff |
+| `atomos-view` | The view runtime: models, view functions, the element tree and its keyed diff; a window's time: the one clock, the main loop's turn, its executor, timers, workers, frame clock and watchdog |
+| `atomos-watchdog` | The watchdog of an app's main loop (R16.5): the work the loop was doing and what its main thread waits in the kernel, said where the loop has not returned for a quarter of a second, marked by the user interface library's loop and by the desktop kit through GTK's hooks |
 | `atomos-monitor` | The monitors of a machine without a device (decision 0341): a monitor's EDID read, its mode and scale chosen, a set of monitors recognised by who they are, each set's layout -- modes, rotations, scales, arrangement and primary -- each person's own and the machine's last used, remembered and read back, what a switch of person costs each monitor, arrivals settled before anything moves, every window's place kept per set, and a change by hand taken back unless confirmed -- pure, no input or output |
 | `atomos-display-scale` | The scale a monitor is shown at, in 120ths from 1 to 4 as wp_fractional_scale_v1 says a scale (decision 0341): the one type of it, from the monitor's choice through an output's state to every client, and the integer arithmetic it is drawn by -- an Apache leaf on nothing, which atomos-monitor decides by, atomos-wayland tells clients and the compositor draws at |
 | `atomos-desktop-testkit` | The atomos Desktop's test harness: a headless display a GTK test draws on, a widget's rendering held to its reference image, its accessibility tree asserted, a label colour measured as drawn and by its contrast, an app's translations compiled for a test and held to the template its sources make, fakes of the session's services -- the session manager's inhibitions, notifications, an app reached by D-Bus activation -- read back, a test world a component of the shell is served on -- a compositor of the server library, listening under a name --, and an app held to the rulebook's interaction patterns |
@@ -3180,13 +3181,26 @@ inherited from the workspace, each by the crate it is:
   query or a golden reads them when a test or the development inspector
   asks. It speaks no protocol and reaches no bus, so the tree never leaves
   the process (the owner, D-20261226-1638: no accessibility).
-- `atomos-view` depends on `atomos-terminal-text` alone of this project,
-  whose one quoted form of another's text says a key of text in its
-  refusal: the view runtime of the user interface library (decision 0393,
-  the desktop's rulebook R4.3). It owns a window's state, its models and
-  scopes, and gives the retained tree the changes of each flush; it draws,
-  lays out and connects nothing, so that its rules are tested alone, and
-  the retained nodes, the layout, the events and the clock build on it.
+- `atomos-view` depends on `atomos-terminal-text`, whose one quoted form
+  of another's text says a key of text in its refusal, and, for a
+  window's time, on `atomos-event-loop`, the loop its turn waits on,
+  `atomos-monotonic`, the one clock, `atomos-watchdog`, the watchdog its
+  loop marks, `atomos-journal`, which that says in, and `atomos-syscall`
+  and `atomos-syscall-process`, the loop's thread's ID and the executor's
+  seeded order: the view runtime of the user interface library (decision
+  0393, the desktop's rulebook R4.3). It owns a window's state, its models
+  and scopes, and gives the retained tree the changes of each flush; it
+  draws, lays out and connects nothing, so that its rules are tested
+  alone, and the retained nodes, the layout and the events build on it.
+- `atomos-watchdog` depends on `atomos-journal`, whose catalogue's message
+  it says a hang by, `atomos-monotonic`, the clock it is handed, on which
+  it reckons a wait's age, `atomos-mounts`, whose file system types name
+  the file system a hung main thread's file lies on, and `atomos-syscall`
+  and `atomos-syscall-process`, the system calls and the thread it reads
+  in `/proc`: the one watchdog of an app's main loop (R16.5), below the
+  user interface library and the desktop kit, which both mark it, so that
+  it is written once and the kit links no crate of the library's runtime
+  (§5d rule 54).
 - `atomos-layout` depends on `atomos-motion` alone of this project, whose
   curve of what moves -- libadwaita's ease-out cubic -- a clamp's child
   grows along, one curve for the desktop (decision 0257): layout in one

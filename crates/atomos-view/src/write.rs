@@ -11,6 +11,7 @@
 use std::ops::{Deref, DerefMut};
 
 use crate::model::{Model, Models, Source};
+use crate::time::Schedule;
 
 /// What the handlers of one turn changed.
 #[derive(Debug, Default)]
@@ -71,23 +72,33 @@ pub struct WriteContext<'a, S: 'static> {
     models: &'a mut Models,
     written: &'a mut Written,
     effects: &'a mut Vec<Effect<S>>,
+    schedule: &'a mut Schedule<S>,
 }
 
 impl<'a, S: 'static> WriteContext<'a, S> {
     /// The context of a handler that changes `state` and `models`, marking
-    /// into `written` and leaving effects in `effects`.
+    /// into `written`, leaving effects in `effects` and asking time of
+    /// `schedule`.
     pub(crate) fn new(
         state: &'a mut S,
         models: &'a mut Models,
         written: &'a mut Written,
         effects: &'a mut Vec<Effect<S>>,
+        schedule: &'a mut Schedule<S>,
     ) -> Self {
         Self {
             state,
             models,
             written,
             effects,
+            schedule,
         }
+    }
+
+    /// What the handler asks of time: timers, works and tasks, which the
+    /// window's loop takes in after it.
+    pub(crate) fn schedule(&mut self) -> &mut Schedule<S> {
+        self.schedule
     }
 
     /// The model `model` names, unchanged and unmarked.
@@ -187,6 +198,7 @@ impl<S: 'static> std::fmt::Debug for WriteContext<'_, S> {
             .field("models", &*self.models)
             .field("written", &*self.written)
             .field("effects", &self.effects.len())
+            .field("schedule", &*self.schedule)
             .finish_non_exhaustive()
     }
 }
@@ -302,7 +314,14 @@ mod tests {
         let count = models.add(1_u8);
         let mut written = Written::default();
         let mut effects = Vec::new();
-        let mut context = WriteContext::new(&mut state, &mut models, &mut written, &mut effects);
+        let mut schedule = crate::time::Schedule::default();
+        let mut context = WriteContext::new(
+            &mut state,
+            &mut models,
+            &mut written,
+            &mut effects,
+            &mut schedule,
+        );
         assert_eq!((*context, context.read(&name).as_str()), (7, "seven"));
         context.write(&count);
         context.write(&count);
@@ -313,7 +332,8 @@ mod tests {
             format!("{context:?}"),
             concat!(
                 "WriteContext { models: [\"alloc::string::String\", \"u8\", \"u16\"], ",
-                "written: Written { state: true, models: [1] }, effects: 1, .. }"
+                "written: Written { state: true, models: [1] }, effects: 1, ",
+                "schedule: Schedule { requests: 0 }, .. }"
             )
         );
         assert_eq!(written.sources(), [Source::State, Source::Model(1)]);
@@ -334,7 +354,14 @@ mod tests {
         let foreign = Models::new().add(2_u8);
         let mut written = Written::default();
         let mut effects = Vec::new();
-        let mut context = WriteContext::new(&mut state, &mut models, &mut written, &mut effects);
+        let mut schedule = crate::time::Schedule::default();
+        let mut context = WriteContext::new(
+            &mut state,
+            &mut models,
+            &mut written,
+            &mut effects,
+            &mut schedule,
+        );
         let refused = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             *context.write(&foreign) = 3;
         }));
@@ -351,7 +378,14 @@ mod tests {
         let mut models = Models::new();
         let mut written = Written::default();
         let mut effects = Vec::new();
-        let context = WriteContext::new(&mut state, &mut models, &mut written, &mut effects);
+        let mut schedule = crate::time::Schedule::default();
+        let context = WriteContext::new(
+            &mut state,
+            &mut models,
+            &mut written,
+            &mut effects,
+            &mut schedule,
+        );
         assert_eq!(*context, 7);
         assert_eq!(written.sources(), Vec::<Source>::new());
     }

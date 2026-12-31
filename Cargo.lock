@@ -1379,16 +1379,16 @@ dependencies = [
  "atomos-journal",
  "atomos-layout",
  "atomos-matching",
+ "atomos-monotonic",
  "atomos-motion",
- "atomos-mounts",
  "atomos-namespace",
  "atomos-palette",
  "atomos-programs",
  "atomos-syscall",
- "atomos-syscall-process",
  "atomos-testkit",
  "atomos-textdomain",
  "atomos-version",
+ "atomos-watchdog",
  "atomos-wayland-protocols",
  "futures-channel",
  "gio",
@@ -5885,8 +5885,14 @@ dependencies = [
 name = "atomos-view"
 version = "0.1.0"
 dependencies = [
+ "atomos-event-loop",
+ "atomos-journal",
+ "atomos-monotonic",
+ "atomos-syscall",
+ "atomos-syscall-process",
  "atomos-terminal-text",
  "atomos-testkit",
+ "atomos-watchdog",
  "proptest",
  "thiserror",
 ]
@@ -5916,6 +5922,19 @@ dependencies = [
  "atomos-testkit",
  "proptest",
  "thiserror",
+]
+
+[[package]]
+name = "atomos-watchdog"
+version = "0.1.0"
+dependencies = [
+ "atomos-journal",
+ "atomos-monotonic",
+ "atomos-mounts",
+ "atomos-syscall",
+ "atomos-syscall-process",
+ "atomos-testkit",
+ "tempfile",
 ]
 
 [[package]]

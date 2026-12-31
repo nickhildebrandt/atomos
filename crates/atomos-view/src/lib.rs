@@ -15,6 +15,10 @@
 //! it ([`Rerun`]), and a debug build runs each view function twice to find
 //! one that is no function of its props and its reads ([`Checking`]).
 //!
+//! The window's time is its module [`time`]: the one clock, the main loop
+//! whose turn runs the handlers, the flush and the frames in one order, the
+//! executor, timers, workers, the frame clock and the loop's watchdog.
+//!
 //! A handle -- a [`Model`], a [`NodeId`] -- is `Clone` and not `Copy`: it
 //! holds its runtime's identity, an allocation the runtime and its handles
 //! share, so that a runtime refuses another's handle and no later runtime
@@ -22,7 +26,7 @@
 //! process to count runtimes (CONTRIBUTING §5d rule 54).
 //!
 //! What it does not hold: the retained nodes themselves, their layout and
-//! drawing, events beyond a handler's dispatch, the clock and the lists --
+//! drawing, events beyond a handler's dispatch, animations and the lists --
 //! the library's next blocks (design §5).
 //!
 //! ```
@@ -79,6 +83,7 @@ mod model;
 mod record;
 mod runtime;
 mod scope;
+pub mod time;
 mod view;
 mod write;
 

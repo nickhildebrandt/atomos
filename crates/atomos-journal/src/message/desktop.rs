@@ -302,7 +302,8 @@ messages! {
                       person sees: what the compositor says of it from outside \
                       as app-did-not-answer, said from inside, with where. \
                       ATOMOS_HANDLER names the work the loop was doing (key, \
-                      button, scroll, touch, frame or worker-report), \
+                      button, scroll, touch, frame, worker-report, timer, task \
+                      or flush), \
                       ATOMOS_SYSTEM_CALL the system call its main thread waited \
                       in (none where it was computing), ATOMOS_WAIT_CHANNEL the \
                       kernel's function it slept in, and ATOMOS_FILE_KIND and \

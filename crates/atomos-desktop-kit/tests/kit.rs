@@ -347,7 +347,9 @@ fn shown(
 fn watched() {
     use std::rc::Rc;
 
-    use atomos_desktop_kit::watchdog::{self, Watchdog};
+    use atomos_desktop_kit::watchdog;
+    use atomos_monotonic::Monotonic;
+    use atomos_watchdog::Watchdog;
     use gtk::gdk::{Key, ModifierType};
 
     let application = registered();
@@ -358,7 +360,14 @@ fn watched() {
     let heard = Rc::new(heard);
     let main = atomos_syscall::thread::gettid().expect("the main thread's ID");
     let watchdog = Rc::new(
-        Watchdog::start("org.example.Watched", main, Heard(said)).expect("its watchdog started"),
+        Watchdog::start(
+            "org.example.Watched",
+            main,
+            Heard(said),
+            std::sync::Arc::new(Monotonic),
+            atomos_watchdog::Pacing::Itself,
+        )
+        .expect("its watchdog started"),
     );
     let window = gtk::Window::builder()
         .default_width(320)
@@ -449,14 +458,23 @@ fn watchdog_wakeups() {
     use std::rc::Rc;
     use std::time::Instant;
 
-    use atomos_desktop_kit::watchdog::{self, Watchdog};
+    use atomos_desktop_kit::watchdog;
+    use atomos_monotonic::Monotonic;
+    use atomos_watchdog::Watchdog;
 
     let _application = registered();
     let (said, _heard) = std::sync::mpsc::channel();
     let main = atomos_syscall::thread::gettid().expect("the main thread's ID");
     let before = threads();
     let watchdog = Rc::new(
-        Watchdog::start("org.example.Measured", main, Heard(said)).expect("its watchdog started"),
+        Watchdog::start(
+            "org.example.Measured",
+            main,
+            Heard(said),
+            std::sync::Arc::new(Monotonic),
+            atomos_watchdog::Pacing::Itself,
+        )
+        .expect("its watchdog started"),
     );
     let thread = threads()
         .into_iter()
@@ -546,7 +564,7 @@ fn a_frame_held(window: &gtk::Window, heard: &std::rc::Rc<std::sync::mpsc::Recei
 /// A worker's report held in its receiving, `watchdog` the main loop's,
 /// saying to `heard`: it says it handled a worker's report.
 fn a_report_held(
-    watchdog: &std::rc::Rc<atomos_desktop_kit::watchdog::Watchdog>,
+    watchdog: &std::rc::Rc<atomos_watchdog::Watchdog>,
     heard: &std::rc::Rc<std::sync::mpsc::Receiver<Said>>,
 ) {
     use std::cell::Cell;
@@ -663,7 +681,8 @@ fn answered_doing(heard: &std::sync::mpsc::Receiver<Said>, handler: &str) -> boo
 /// ended, though it would have once a frame was drawn, and the app still
 /// lives.
 fn shut_down() {
-    use atomos_desktop_kit::watchdog::{self, Handler};
+    use atomos_desktop_kit::watchdog;
+    use atomos_watchdog::Handler;
 
     let application = program::application(&QUITTING, gio::ApplicationFlags::NON_UNIQUE);
     let before = watchdog::watch_main_loop(None);

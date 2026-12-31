@@ -1107,7 +1107,14 @@ mod tests {
         let mut models = crate::model::Models::new();
         let mut written = crate::write::Written::default();
         let mut effects = Vec::new();
-        let mut context = WriteContext::new(&mut state, &mut models, &mut written, &mut effects);
+        let mut schedule = crate::time::Schedule::default();
+        let mut context = WriteContext::new(
+            &mut state,
+            &mut models,
+            &mut written,
+            &mut effects,
+            &mut schedule,
+        );
         assert!(handler.handling.call(&mut context, &()));
         assert!(!handler.handling.call(&mut context, &"another payload"));
         assert_eq!((*context, handler.event), (1, EventId::of::<Activate>()));

@@ -83,6 +83,10 @@ pub enum TimeoutAction {
     Drop,
     /// It fires again, this long after now.
     ToDuration(Duration),
+    /// It fires again at this moment of the loop's clock -- at once, where
+    /// it is past --: a grid of deadlines kept without the drift of the
+    /// time between the callback's reading of now and the loop's.
+    ToInstant(Instant),
 }
 
 impl Timer {
@@ -119,13 +123,17 @@ impl EventSource for Timer {
         if registration.token != token {
             return Ok(PostAction::Continue);
         }
-        let TimeoutAction::ToDuration(duration) = callback(deadline) else {
-            return Ok(PostAction::Remove);
-        };
-        let Some(next) = registration.timers.now().checked_add(duration) else {
-            // Beyond what an `Instant` holds: it would never fire.
-            self.due = Due::Never;
-            return Ok(PostAction::Remove);
+        let next = match callback(deadline) {
+            TimeoutAction::Drop => return Ok(PostAction::Remove),
+            TimeoutAction::ToInstant(next) => next,
+            TimeoutAction::ToDuration(duration) => {
+                let Some(next) = registration.timers.now().checked_add(duration) else {
+                    // Beyond what an `Instant` holds: it would never fire.
+                    self.due = Due::Never;
+                    return Ok(PostAction::Remove);
+                };
+                next
+            }
         };
         // In place of any entry it still has, as one registered again
         // between its deadline's passing and its firing has.
@@ -275,6 +283,36 @@ mod tests {
         timer.unregister(&mut poll).expect("out");
         timer.unregister(&mut poll).expect("out twice");
         assert!(poll.timers().deadlines().borrow().is_empty());
+    }
+
+    /// Verifies: decision 0149 §4. Technique: state-transition. Oracle:
+    /// specification.
+    ///
+    /// A timer told an instant fires again at that instant, however much
+    /// later than it the loop's clock is read: its deadlines keep their
+    /// grid.
+    #[test]
+    fn a_timer_told_an_instant_is_kept_for_that_instant() {
+        let (mut poll, clock) = on_a_moved_clock();
+        let mut timer = Timer::from_duration(Duration::ZERO);
+        timer
+            .register(&mut poll, &mut tokens(1))
+            .expect("registered");
+        let deadline = clock.now();
+        let due = poll.timers().deadlines().borrow_mut().take_due(deadline);
+        assert_eq!(due, Some((deadline, Token::first(1, 0))));
+        let next = deadline + Duration::from_secs(60);
+        // The loop reads its clock later than the callback did.
+        clock.advance(Duration::from_secs(1));
+        let fired = timer.process_events(Readiness::EMPTY, Token::first(1, 0), |_| {
+            TimeoutAction::ToInstant(next)
+        });
+        assert_eq!(fired.ok(), Some(PostAction::Continue));
+        assert_eq!(timer.due, Due::At(next));
+        assert_eq!(
+            poll.timers().deadlines().borrow().next_deadline(),
+            Some(next)
+        );
     }
 
     /// Verifies: decision 0149 §4 (a timer leaves the heap when it is
