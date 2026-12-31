@@ -23,6 +23,9 @@ kind = "own"
 # RFC 1035's bounds by the one name type (decision 0271).
 atomos-dns = { workspace = true }
 atomos-error = { workspace = true }
+# Kea's directory watched by the one watch of the file system, the loop's
+# FileWatch (decision 0149, roadmap M22.622).
+atomos-event-loop = { workspace = true }
 # Kea's lease files read by the one reader of them, the ingress program's
 # definition's (decision 0086).
 atomos-ingress-definition = { workspace = true }
@@ -31,8 +34,7 @@ atomos-journal = { workspace = true }
 # writes it by (decision 0076).
 atomos-lease-names-definition = { workspace = true }
 # systemd's signals read from a signalfd, and the wait for them beside
-# Kea's directory, watched by the one watch of it, the ingress program's
-# too (decisions 0125 and 0086).
+# Kea's directory's watch (decision 0125).
 atomos-syscall = { workspace = true }
 atomos-syscall-process = { workspace = true }
 # The resolver told the names over its control socket, by atomos's own
