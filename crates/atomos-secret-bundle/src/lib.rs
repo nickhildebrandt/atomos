@@ -100,11 +100,12 @@
 
 #![forbid(unsafe_code)]
 
+use atomos_brake::kept::{NAME, is_name};
 use atomos_cryptography::hpke::{
     self, ENCAPSULATED_KEY, EncapsulatedKey, PrivateKey, PublicKey, RecipientContext, SenderContext,
 };
 use atomos_cryptography::seal;
-use atomos_register::act::{self, is_name};
+use atomos_register::act;
 use atomos_register::standing::Standing;
 use atomos_secret::{KEY, Key};
 use atomos_vault::administrator::{self, Signature};
@@ -434,7 +435,10 @@ pub fn sealed(
             count: recipients.len(),
         });
     }
-    if let Some(name) = [project, machine].into_iter().find(|name| !is_name(name)) {
+    if let Some(name) = [project, machine]
+        .into_iter()
+        .find(|name| !is_name(name, NAME))
+    {
         return Err(Unwritten::Name(name.to_owned()));
     }
     if contents.state.project() != project {
@@ -549,7 +553,7 @@ pub fn read(bytes: &[u8]) -> Result<Sealed, Malformed> {
     let mut name = |number: usize, word: &str, expected: &'static str| {
         lines
             .word(word)
-            .filter(|name| is_name(name))
+            .filter(|name| is_name(name, NAME))
             .map(str::to_owned)
             .ok_or(Malformed::Line {
                 line: number,
@@ -744,7 +748,7 @@ fn texts<'a>(rest: &mut &'a [u8], what: &'static str) -> Result<Vec<&'a str>, Un
     let count = number(rest, what)?;
     let mut texts = Vec::new();
     for _ in 0..count {
-        texts.push(text(rest, act::LARGEST, what)?);
+        texts.push(text(rest, atomos_statement::LONGEST, what)?);
     }
     Ok(texts)
 }

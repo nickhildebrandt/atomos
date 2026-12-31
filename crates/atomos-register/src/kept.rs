@@ -82,10 +82,20 @@ pub enum Error {
         #[source]
         why: Refusal,
     },
-    /// An act whose entry its reader would refuse, never logged.
-    #[error("the act's entry would not read back, and is not logged")]
+    /// An act its reader would refuse -- signed over past the form's
+    /// count -- never judged nor logged.
+    #[error("the act would not read back, and is not logged")]
     Unwritable {
         /// Why it would not read.
+        #[source]
+        why: crate::act::Error,
+    },
+    /// An act that reads back whose entry -- the entry's own lines, its
+    /// alarms' and the act -- is longer than one entry of the register's
+    /// log holds ([`entry::LARGEST`]): judged, and never logged.
+    #[error("the act's entry would be longer than the register's log holds, and is not logged")]
+    Unloggable {
+        /// Why its entry would not read.
         #[source]
         why: entry::Error,
     },
@@ -149,7 +159,7 @@ pub enum Error {
 /// register's rule reads no clock: this is its writer's to judge, as the
 /// velocity brake is.
 fn expired(register: &Register, signed: &Signed, signers: &Signers, now: u64) -> Option<Error> {
-    let Body::Renewal { replaces, .. } = &signed.act.body else {
+    let Body::Renewal { replaces, .. } = &signed.act().body else {
         return None;
     };
     let (_, replaced) = register.administrators().find(|(id, _)| *id == replaces)?;
@@ -282,7 +292,7 @@ impl Replay {
 /// What an act weighs and is counted as, judged against `register` as it
 /// stands before the act.
 fn weighed(register: &Register, signed: &Signed) -> Weighed {
-    let act = &signed.act;
+    let act = signed.act();
     let held = register.subject(&act.about);
     let restricted =
         held.is_some_and(|held| matches!(held.standing, Standing::Locked | Standing::WipeOrdered));
@@ -304,7 +314,7 @@ fn made(signed: &Signed, signers: &Signers, weighed: Weighed, logged: u64) -> Ma
         actor: Counted::of(&signers.actor),
         weight: weighed.weight,
         infrastructure: weighed.infrastructure,
-        granted: match &signed.act.body {
+        granted: match &signed.act().body {
             Body::Grant { person, .. } => Some(*person),
             _ => None,
         },
@@ -507,7 +517,8 @@ impl<G: Signer> Kept<G> {
     /// one this register certified: its log's tree at that size has that
     /// root.
     fn certified(&self, signed: &Signed) -> Result<(), Error> {
-        let (Body::Admission(admission) | Body::Supersession { admission, .. }) = &signed.act.body
+        let (Body::Admission(admission) | Body::Supersession { admission, .. }) =
+            &signed.act().body
         else {
             return Ok(());
         };
@@ -533,11 +544,12 @@ impl<G: Signer> Kept<G> {
     /// Whether the list entry an admission's device part names, where it
     /// has one, is that of the key whose signature is the act's first.
     fn under(&self, signed: &Signed) -> Result<(), Error> {
-        let (Body::Admission(admission) | Body::Supersession { admission, .. }) = &signed.act.body
+        let (Body::Admission(admission) | Body::Supersession { admission, .. }) =
+            &signed.act().body
         else {
             return Ok(());
         };
-        let (Some(device), Some(first)) = (&admission.device, signed.signatures.first()) else {
+        let (Some(device), Some(first)) = (&admission.device, signed.signatures().first()) else {
             return Ok(());
         };
         let first = named(first)?;
@@ -560,11 +572,18 @@ impl<G: Signer> Kept<G> {
     /// # Errors
     ///
     /// [`Error::Refused`], [`Error::Uncertified`], [`Error::Under`],
-    /// [`Error::Expired`], [`Error::Braked`] and [`Error::Unwritable`], and
-    /// nothing is logged; and
-    /// [`Error::Log`] where the log engine could not append it, the
-    /// register as it was.
+    /// [`Error::Expired`], [`Error::Braked`], [`Error::Unwritable`] and
+    /// [`Error::Unloggable`] -- an act whose entry is longer than one of
+    /// the log's -- and nothing is logged; and [`Error::Log`] where the
+    /// log engine could not append it, the register as it was.
     pub fn offer(&mut self, signed: Signed, now: u64, limits: &Limits) -> Result<Logged, Error> {
+        // An act its own reader refuses would leave a log nothing reads: it
+        // is refused before it is judged, and what is judged and logged is
+        // the act as every reader of the log reads it. Its entry is its
+        // alarms' lines, each in its one writing, and the act.
+        let signed = signed
+            .read_back()
+            .map_err(|why| Error::Unwritable { why })?;
         let (signers, alarms) = self.weigh(&signed, now, limits)?;
         let weighs = weighed(&self.read.register, &signed);
         let entry = Entry {
@@ -573,10 +592,11 @@ impl<G: Signer> Kept<G> {
             act: signed,
         };
         let text = entry.text();
-        // An entry its own reader refuses -- past a bound of the act's
-        // reader, as a typed act may be -- would leave a log nothing reads:
-        // it is refused before the append.
-        entry::read(text.as_bytes()).map_err(|why| Error::Unwritable { why })?;
+        if text.len() > entry::LARGEST {
+            return Err(Error::Unloggable {
+                why: entry::Error::Large { size: text.len() },
+            });
+        }
         self.log.append(&[text.as_bytes()], None)?;
         let index = self.read.checkpoint.size;
         self.read.register.apply(&entry.act)?;
