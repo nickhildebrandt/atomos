@@ -446,13 +446,6 @@ fn a_person_s_store_key_reaches_their_store_alone_and_the_tpm_counts_each_wrong_
 /// whichever they are.
 #[test]
 fn the_machine_s_offline_tries_hold_a_guess_across_a_restart_until_one_comes_back() {
-    if !crate::acceptance::atomos_test::release_tier() {
-        println!(
-            "\nskipped: the TPM's healing of its count is the release tier's: some minutes \
-             waited for on the machine's own clock (D-20261230-0240-6)"
-        );
-        return;
-    }
     let at = workspace();
     let guest = store_guest_built(&at);
     let seated = a_seated_desktop(&at);

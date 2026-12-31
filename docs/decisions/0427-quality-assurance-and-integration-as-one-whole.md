@@ -221,7 +221,7 @@ exact tree, and the tiers E, C, L, P, R and N), record
     parts. Record 0424 was a draft when this one was written; laid on
     develop since by the block landverdict, it carries the relation as
     its Amended by. Until 1.0 the count and the perturbation stage run
-    after develop (decision 0438).
+    after develop.
 13. **D-20261226-1633** is read as record
     [0424](0424-how-a-change-lands.md)'s point 4 reads it, with
     `ci/quarantine.tsv`'s `time` row its one list: a slowdown the change
