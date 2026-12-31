@@ -1796,7 +1796,7 @@ mod tests {
         SubjectAlternativeName, SubjectKeyIdentifier,
     };
     use super::store::X509StoreBuilder;
-    use super::verify::{X509CheckFlags, X509VerifyParam};
+    use super::verify::X509VerifyParam;
     use super::{
         EXTENSION_TWICE, GeneralName, X509, X509Builder, X509Extension, X509Name, X509NameBuilder,
         X509Ref, X509StoreContext, X509VerifyResult,
@@ -2525,26 +2525,55 @@ mod tests {
     }
 
     /// Verifies: REQ-CRYPTO-278. Technique: decision-table. Oracle: specification.
+    ///
+    /// A wildcard as the whole left-most label and as a part of it: RFC 9525 section 6.3 has a
+    /// wildcard match only as the whole left-most label, and one label.
     #[test]
-    fn a_partial_wildcard_matches_only_where_the_flags_allow_it() {
+    fn a_wildcard_matches_only_as_a_whole_left_most_label() {
         let root_key = key();
         let root = certificate("root", &root_key, None, None);
         let mut names = SubjectAlternativeName::new();
-        names.critical().dns("f*.example.org");
+        names.critical().dns("f*.example.org").dns("*.example.net");
         let leaf = certificate("leaf", &key(), Some((&root, &root_key)), Some(&names));
         assert!(text(&leaf).contains("X509v3 Subject Alternative Name: critical"));
         let at = START + 1_000;
-        assert!(
-            verified(&root, &leaf, at, |parameters| parameters
-                .set_host("foo.example.org")
-                .expect("a host"))
-            .0
-        );
-        let refused = verified(&root, &leaf, at, |parameters| {
-            parameters.set_hostflags(X509CheckFlags::NO_PARTIAL_WILDCARDS);
-            parameters.set_host("foo.example.org").expect("a host");
-        });
-        assert_eq!(refused.1, X509VerifyResult::from_raw(HOSTNAME_MISMATCH));
+        let host = |host: &'static str| {
+            move |parameters: &mut X509VerifyParam| parameters.set_host(host).expect("a host")
+        };
+        assert!(verified(&root, &leaf, at, host("foo.example.net")).0);
+        for refused in ["foo.example.org", "a.foo.example.net", "example.net"] {
+            let refused = verified(&root, &leaf, at, host(refused)).1;
+            assert_eq!(refused, X509VerifyResult::from_raw(HOSTNAME_MISMATCH));
+        }
+    }
+
+    /// Verifies: REQ-CRYPTO-278. Technique: partition. Oracle: specification.
+    ///
+    /// A leaf that names the host in its subject's Common Name alone -- with no alternative name,
+    /// and with alternative names of other kinds only, which OpenSSL takes for none of a host's --
+    /// against one whose DNS name it is: RFC 9525 has a client never seek a match in the Common
+    /// Name (section 2 and Appendix A).
+    #[test]
+    fn a_host_named_by_the_common_name_alone_fails_verification() {
+        let root_key = key();
+        let root = certificate("root", &root_key, None, None);
+        let at = START + 1_000;
+        let host = |parameters: &mut X509VerifyParam| {
+            parameters.set_host("example.org").expect("a host");
+        };
+        let leaf_key = key();
+        let mut others = SubjectAlternativeName::new();
+        others.ip("192.0.2.1").uri("https://example.org/");
+        let mut dns = SubjectAlternativeName::new();
+        dns.dns("example.org");
+        for (names, verifies) in [(None, false), (Some(&others), false), (Some(&dns), true)] {
+            let leaf = certificate("example.org", &leaf_key, Some((&root, &root_key)), names);
+            let (valid, result, _, _) = verified(&root, &leaf, at, host);
+            assert_eq!(valid, verifies, "{}", text(&leaf));
+            if !verifies {
+                assert_eq!(result, X509VerifyResult::from_raw(HOSTNAME_MISMATCH));
+            }
+        }
     }
 
     /// Verifies: REQ-CRYPTO-278, OS-4, OS-5. Technique: partition. Oracle: relation.

@@ -161,6 +161,7 @@ atomos-testd	pinned /usr/bin/openssl /usr/bin/nsupdate /usr/bin/dig unshare	filt
 atomos-testd	busybox curl	filter: the_page_is_asked	A page an operator's test asks for (Q-186), asked with the prober's own arguments of curl, of busybox's server.
 atomos-testd	curl	filter: a_put_with_its_content_reaches_the_server	And a request with a method and a content of its own (M3.150): what curl sends with the prober's arguments, as a server of the test's own receives it.
 atomos-testd	openssl	filter: the_certificate_is_asked	And a certificate one asks for, with the prober's own arguments of OpenSSL's client, of OpenSSL's server.
+atomos-testd	curl openssl	filter: a_page_over_tls_is_asked	And a page over TLS, with the prober's own arguments of curl, of OpenSSL's server: its certificate read from what curl writes out of the handshake, and one that names the host in its common name alone not answered (RFC 9525 section 2, REQ-CRYPTO-278).
 atomos-testd	nmap openssl busybox	filter: the_ports_are_asked	And what answers at all, and whether it speaks TLS: the prober's own arguments of nmap and OpenSSL's client, of busybox's and OpenSSL's servers.
 atomos-testd	openssl	filter: a_server_that_closes_or_resets_the_hello	And a server that closes or resets the hello, which is neither.
 atomos-testkit	openssl	filter: a_server_whose_port_a_foreign_listener_took	A server a test starts, on a port a foreign listener took first: found ended there and started again on another, the port returned its own (§5d rule 36).

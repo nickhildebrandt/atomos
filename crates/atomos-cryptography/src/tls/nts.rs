@@ -993,6 +993,54 @@ pub(crate) mod tests {
         assert_eq!(heard(&server).expect("handshaken"), ours.expose_secret());
     }
 
+    /// Verifies: REQ-CRYPTO-278. Technique: partition. Oracle: reference.
+    ///
+    /// The server's certificate naming the host among its subject alternative names, and one of the
+    /// same key and root naming it in its Common Name alone, each shown by `openssl s_server`
+    /// agreeing `ntske/1`, with the clock set and not, whose verdicts the dates' rule judges: the
+    /// second refused (RFC 9525 section 2 and Appendix A).
+    #[test]
+    fn a_server_named_by_its_common_name_alone_is_refused_whether_or_not_the_clock_is_set() {
+        use crate::tls::tests::{Server, certificates, common_name_only, directory};
+
+        let temporary = directory("nts-common");
+        let at = temporary.path();
+        certificates(at, "time.test");
+        let agreeing = ["-alpn", "ntske/1"];
+        let named = Server::start(at, &agreeing);
+        let common = Server::start(at, &[&agreeing[..], &common_name_only(at)].concat());
+        let root = std::fs::read(at.join("root.crt")).expect("the root");
+        let client = NtsClient::trusting_only(
+            &root,
+            crate::tls::revocation::Authority::Project,
+            crate::tls::revocation::tests::unchecked(),
+        )
+        .expect("a client");
+        for unsynchronised in [false, true] {
+            client
+                .connect(
+                    "time.test",
+                    connected(named.port()),
+                    dates(0, unsynchronised),
+                )
+                .expect("connected by the name it carries")
+                .0
+                .close();
+            let error = client
+                .connect(
+                    "time.test",
+                    connected(common.port()),
+                    dates(0, unsynchronised),
+                )
+                .map(|_| ())
+                .expect_err("refused");
+            assert_eq!(
+                atomos_error::said(&error),
+                "TLS with time.test: certificate verify failed: hostname mismatch"
+            );
+        }
+    }
+
     #[test]
     fn a_server_that_agrees_no_ntske_is_refused() {
         let today = now();
