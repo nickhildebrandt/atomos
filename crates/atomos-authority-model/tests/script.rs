@@ -142,7 +142,7 @@ fn a_condition_is_spread_into_its_conjunctions_in_order() {
 /// Verifies: REQ-SEC-8. Whatever is no declarative form refuses the file,
 /// saying what and where. Technique: one breaker per rule. Oracle: the
 /// forms this reader takes, and polkit's `addAdminRule`, which would name
-/// administrators the signed list does not.
+/// administrators to the authority (D-20261231-0133).
 #[test]
 fn whatever_is_no_declarative_form_refuses_the_file_where_it_stands() {
     let cases = [

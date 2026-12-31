@@ -88,6 +88,8 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`archive-manager-opening-folder-not-made`](#archive-manager-opening-folder-not-made) | `atomos-archive-manager` | The folder a member is opened from could not be made |
 | [`archive-manager-partial-removed`](#archive-manager-partial-removed) | `atomos-archive-manager` | A partial file an ended Archive Manager left was removed |
 | [`archive-manager-leftovers-not-removed`](#archive-manager-leftovers-not-removed) | `atomos-archive-manager` | What an ended Archive Manager left could not be removed |
+| [`authority-bus-ended`](#authority-bus-ended) | `atomos-authority` | The authority stopped as the system bus ended |
+| [`authority-not-serving`](#authority-not-serving) | `atomos-authority` | The authority could not serve and stopped |
 | [`bus-started-wrongly`](#bus-started-wrongly) | `atomos-bus-launch` | The bus's launcher or broker was started wrongly |
 | [`bus-processes-hidden`](#bus-processes-hidden) | `atomos-bus-launch` | The machine's processes are hidden from the bus's launcher |
 | [`bus-not-started`](#bus-not-started) | `atomos-bus-launch` | The bus could not be started |
@@ -2053,6 +2055,30 @@ As it starts, the Archive Manager removes the partial files and the folders of o
 ### What to do
 
 See that the person's cache folder can be written. A folder or a partial file left may be removed by hand while no Archive Manager runs.
+
+## authority-bus-ended
+
+**The authority stopped as the system bus ended.** · Said by `atomos-authority` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=b69fe30106a8f1dc4de6b5d4bbd1b00f`
+
+### What it says
+
+The system bus closed atomos's authority's connection, as it does when the machine stops, and the authority stopped with it. Until the bus starts it again for the next check, logind, systemd and every other mechanism that asks polkit's name are answered that nobody serves it, and they grant nothing that needs a check.
+
+### What to do
+
+Nothing while the machine stops. Otherwise the bus's own entries say why it ended.
+
+## authority-not-serving
+
+**The authority could not serve and stopped.** · Said by `atomos-authority` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=927574902c089e2008309890914608f9`
+
+### What it says
+
+atomos's authority stopped for the reason the entry gives: its table of the image's actions or the machine's accounts could not be read, the system bus could not be reached, or its connection failed while it served. Nobody answers polkit's name meanwhile, so logind, systemd and every mechanism grant nothing that needs a check.
+
+### What to do
+
+Where the table cannot be read, the image is not as its build laid it: build it again. Otherwise the reason names what failed; systemd starts the authority again at the next check.
 
 ## bus-started-wrongly
 

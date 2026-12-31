@@ -106,6 +106,10 @@ atomos-archive-encoder = { features = ["xz"], workspace = true }
 # The compression methods' names, the one type of each, which the encoder
 # and the decoder select by (the coordinator's ruling R1 of 2026-12-27).
 atomos-archive-methods = { workspace = true }
+# atomos's own polkit: its name and its bus policy (decision 0297 point
+# 4), and its table's place, which its model names and its unit hands it
+# -- the model, never the program.
+atomos-authority-model = { workspace = true }
 # A moment of the backup's, the name its snapshots and bookmarks have,
 # which the snapshots' program names them by (Q-454).
 atomos-backup-moment = { workspace = true }

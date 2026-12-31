@@ -1978,7 +1978,10 @@ fn an_enforced_profile_is_claimed_loaded_and_its_unit_after_its_loader() {
     }
     let config =
         alone(pooled).unwrap_or_else(|error| panic!("accepted:\n{}", atomos_error::said(&error)));
-    assert_eq!(enforced_on(&config), ["atomos-zfs-arc.service"]);
+    assert_eq!(
+        enforced_on(&config),
+        ["atomos-authority.service", "atomos-zfs-arc.service"]
+    );
     assert_eq!(
         holding(&config, "atomos-profile@atomos-zfs-arc.service"),
         UnitHolding::Claimed

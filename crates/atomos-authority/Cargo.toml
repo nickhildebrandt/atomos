@@ -1,0 +1,66 @@
+[package]
+name = "atomos-authority"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "atomos's own polkit (decision 0297): org.freedesktop.PolicyKit1 served on the system bus by atomos's model, the caller and the subject resolved through the kernel and logind, no agents, Q-364's optional absence of the prompt for an administrator the signed list declares it for, and one access record of every check"
+
+[package.metadata.atomos]
+# What this crate's program is, declared once for atomos's one table of
+# programs (crates/atomos-programs): who starts it, the data it carries,
+# what it needs, whether an image carries it yet: every image does, laid
+# by the module `authority` (roadmap M4.125).
+carried = true
+domain = "machine"
+role = "service"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[dependencies]
+# Presence, the verdict and the access record every asker shares
+# (decision 0297 point 6).
+atomos-access = { workspace = true }
+# The decision: the table, who may check for whom, the temporary
+# authorisations, every check fail closed (decision 0297 point 4).
+atomos-authority-model = { workspace = true }
+# The system bus: the name taken, the calls answered, and the caller named
+# by the bus's pidfd of it (decision 0150).
+atomos-dbus = { workspace = true }
+# An error said whole, with every cause under it (§5d rule 39).
+atomos-error = { workspace = true }
+# The access records in journald's native protocol, and READY=1 said to
+# systemd.
+atomos-journal = { workspace = true }
+# The name it owns, polkit's, named as the standard's (decision 0319).
+atomos-namespace = { workspace = true }
+# A process's session and logind's records, read as sd-login reads them,
+# and the machine's accounts a record names a user by (decision 0216).
+atomos-peer = { workspace = true }
+# A process opened by its number, and whether it has ended (decision 0125).
+atomos-syscall = { workspace = true }
+atomos-syscall-process = { workspace = true }
+# The line it says to `--version`, as every atomos program (decision 0068),
+# and the version it says it is.
+atomos-version = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# systemd's notify socket of the program's test read within its bound, a
+# signal's interruption read again (§5d rule 38).
+atomos-cryptography = { workspace = true }
+# Every wait of a test bounded by its category (§7, §5d rule 35), the bus
+# of the test's own, and the processes it names as subjects.
+atomos-testkit = { workspace = true }
+# The readers of a process's files held to any input (§7); the afl target
+# is fuzz/targets/read_authority_process.rs.
+proptest = { workspace = true }
+# A test's directory, removed when the test ends (§5d rule 31, decision
+# 0052): the kernel's and logind's files it stands the machine in by.
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

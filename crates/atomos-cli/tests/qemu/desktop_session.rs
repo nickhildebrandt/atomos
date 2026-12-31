@@ -818,9 +818,10 @@ fn a_desktop_app_s_unsaved_work_holds_the_session_s_end() {
     // slice, holding its name before the session starts. A page modified in
     // the Text Editor holds the session's end off in the editor's name; a
     // logout is refused while it does, no shell's dialog being there yet to
-    // ask ada, and the session goes on; saved, nothing holds the end. (Held
-    // at logind too once polkit is on the image: logind refuses a block
-    // inhibitor to all but root without it.) Then a logout with nothing held
+    // ask ada, and the session goes on; saved, nothing holds the end. Held
+    // at logind too, the session manager's `block` beside the compositor's
+    // `delay` of sleep, as atomos's authority lets the session's programs
+    // (the coordinator, 2026-12-27). Then a logout with nothing held
     // ends her graphical session alone (archreview-r31 R31-8): a program she
     // left running from an SSH login survives it, and she has a new session.
     use acceptance::inhibitions::{

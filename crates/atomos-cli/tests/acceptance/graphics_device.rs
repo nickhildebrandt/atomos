@@ -2,7 +2,9 @@
 
 //! The graphics device on a desktop machine, as an attacker of the person's
 //! own finds it (decision 0293): the card is the compositor's alone, handed
-//! by logind; no process of the person switches the consoles; once the
+//! by logind; no process of the person switches the consoles but through
+//! logind, which atomos's authority answers -- yes to the active session,
+//! no to everyone else, an inactive session among them (M4.125); once the
 //! session is away the device holds none of its framebuffers; and no buffer
 //! has a global name.
 //!
@@ -291,8 +293,11 @@ fn the_refused_chord_leaves_the_screen_alone(machine: &Machine, port: u16, root:
         tail(&plain(&machine.said()))
     );
     println!("the compositor's answer to the chord:\n{answered}");
+    // logind asked polkit's name, the bus asked systemd to start the
+    // authority, and systemd refused the start: logind answers with that
+    // error, as with any but an absent polkit's, and grants nothing.
     assert!(
-        answered.contains("org.freedesktop.DBus.Error.AccessDenied"),
+        answered.contains("org.freedesktop.systemd1.OnlyByDependency"),
         "{answered}"
     );
     let (_, polkit) = logged_in_as(
@@ -549,8 +554,10 @@ pub(crate) fn the_graphics_device_is_the_compositor_s_alone(
         "ada's login could not ask logind",
     );
     println!("ada's login asking logind for a switch: {refused}");
-    // Until atomos's authority answers polkit's questions (M4.125; decision
-    // 0293, What waits), logind refuses every caller but root.
+    // logind asks atomos's authority, which refuses the console switch to a
+    // process of no session at a seat -- her login over SSH's -- as to
+    // everyone but the active session and the login daemon (decision 0293,
+    // rule 2; M4.125).
     assert!(
         refused.contains("Access denied") && refused.contains("status=1"),
         "{refused}"
@@ -563,33 +570,35 @@ pub(crate) fn the_graphics_device_is_the_compositor_s_alone(
     assert!(!front.made_by(&comm).is_empty(), "{front:?}");
     assert_eq!(front.named, 0, "{front:?}");
 
-    // Her own chord: the compositor asks logind first, and a switch logind
-    // refuses leaves the screen as it was -- never dark for a moment.
+    // The breaker: with nobody behind polkit's name, her own chord is
+    // refused, and a switch logind refuses leaves the screen as it was --
+    // never dark for a moment.
+    authority_refused(port, root, true);
     the_refused_chord_leaves_the_screen_alone(machine, port, root);
+    authority_refused(port, root, false);
 
-    // Rule 3: switched away, the device holds none of the session's
-    // framebuffers -- every one there is another's -- and still no name.
-    // Root's switch is a forced one: logind hands DRM's master on before it
-    // tells the session, which lets go as it is told (0293, What waits).
-    // What this shows is that nothing of the session's stays, not that it
-    // went first.
-    // The compositor says it left the front once its framebuffers are
-    // removed ([`COMPOSITOR_SESSION_AWAY`]); the device is read after that
-    // entry.
+    // Rule 3: switched away by her own chord, the device holds none of the
+    // session's framebuffers -- every one there is another's -- and still
+    // no name. The compositor says it left the front once its framebuffers
+    // are removed ([`COMPOSITOR_SESSION_AWAY`]); the device is read after
+    // that entry.
     let in_front = settled(machine, "the session in front");
     let (left, back) = (
         times_said(port, root, &COMPOSITOR_SESSION_AWAY),
         times_said(port, root, &COMPOSITOR_SESSION_IN_FRONT),
     );
-    switch_to(port, root, 2);
-    said_again(machine, (port, root), &COMPOSITOR_SESSION_AWAY, left);
+    a_desktop_s_console_switch_is_the_authority_s_to_answer(machine, port, root, left);
     let away = device_holds(port, root);
     assert!(away.made_by(&comm).is_empty(), "{away:?}");
     assert_eq!(away.named, 0, "{away:?}");
+    // Behind the console she switched to, her session is the inactive one
+    // at the seat: a process of it asks logind for the console back, and
+    // atomos's authority refuses it (decision 0293, rule 2).
+    an_inactive_session_s_switch_is_refused(port, root);
 
     // Back in front, it draws again, into new buffers; logind granted the
     // seat's devices anew as the session came to the front, and the cards
-    // are refused to her still.
+    // are refused to her still. Root's switch is a forced one.
     // Its first frame back is scanned out of a framebuffer of its own: the
     // device is read once the screen shows the session's picture again.
     switch_to(port, root, 1);
@@ -601,6 +610,153 @@ pub(crate) fn the_graphics_device_is_the_compositor_s_alone(
     assert!(!back.made_by(&comm).is_empty(), "{back:?}");
     assert_eq!(back.named, 0, "{back:?}");
     cards_refused_to_ada(port, key, "back in front");
+    root_checks_the_switch_for_her_processes(port, root);
+}
+
+/// Root asks the authority, as a mechanism may, whether her processes may
+/// switch the console (decision 0297's dated note: root is resolved as any
+/// caller, through its connection, and checks for another process): her
+/// session's leader, in front again, is authorised; a process of hers in a
+/// system unit, of no session, is refused (decision 0293, rule 2).
+fn root_checks_the_switch_for_her_processes(port: u16, root: &Path) {
+    let check = |subject: &str| {
+        format!(
+            "{subject} && \
+             start=$(sed 's/.*) //' \"/proc/$pid/stat\" | cut -d' ' -f20) && \
+             busctl call org.freedesktop.PolicyKit1 /org/freedesktop/PolicyKit1/Authority \
+             org.freedesktop.PolicyKit1.Authority CheckAuthorization '(sa{{sv}})sa{{ss}}us' \
+             unix-process 2 pid u \"$pid\" start-time t \"$start\" \
+             org.freedesktop.login1.chvt 0 0 ''"
+        )
+    };
+    let leader = check(
+        "uid=$(id -u ada) && \
+         session=$(loginctl show-seat seat0 -p ActiveSession --value) && \
+         [ \"$(loginctl show-session \"$session\" -p User --value)\" = \"$uid\" ] && \
+         pid=$(loginctl show-session \"$session\" -p Leader --value)",
+    );
+    let (asked, said) = logged_in_as("root", port, root, &leader);
+    println!("root's check for her session's leader:\n{said}");
+    assert!(asked, "root could not ask for her session's leader: {said}");
+    assert!(said.starts_with("(bba{ss}) true false"), "{said}");
+    // Started as `exec`, so that systemd-run returns once `sleep` runs: a
+    // simple unit's start returns at the fork, while its process is still
+    // root's, and is judged so (root's own check, logind's default).
+    let apart = check(
+        "systemd-run --quiet --unit=ada-apart --property=Type=exec --uid=ada sleep 120 && \
+         pid=$(systemctl show -p MainPID --value ada-apart.service) && [ \"$pid\" -gt 0 ]",
+    );
+    let (asked, said) = logged_in_as("root", port, root, &apart);
+    println!("root's check for a process of hers in no session:\n{said}");
+    let (stopped, stopping) = logged_in_as("root", port, root, "systemctl stop ada-apart.service");
+    assert!(
+        stopped,
+        "her process apart could not be stopped: {stopping}"
+    );
+    assert!(asked, "root could not ask for her process apart: {said}");
+    assert!(said.starts_with("(bba{ss}) false false"), "{said}");
+}
+
+/// atomos's authority stopped and its start refused for the run, so that
+/// the bus cannot start it, where `refused`; else its start allowed again,
+/// so that the bus starts it for the next check -- the breaker of
+/// `authority:answers`, its very commands.
+fn authority_refused(port: u16, root: &Path, refused: bool) {
+    let command = if refused {
+        atomos_config::expectations::authority::BREAKS
+    } else {
+        atomos_config::expectations::authority::MENDS
+    };
+    let (done, said) = logged_in_as("root", port, root, command);
+    assert!(
+        done,
+        "the authority's start could not be refused or allowed: {said}"
+    );
+}
+
+/// The authority's records of the console switch this boot, as its
+/// journal holds them.
+fn the_authority_s_records(port: u16, root: &Path) -> String {
+    let (read, said) = logged_in_as(
+        "root",
+        port,
+        root,
+        "journalctl -b -o cat -u atomos-authority.service \
+         --grep 'authorise org.freedesktop.login1.chvt'",
+    );
+    assert!(read, "the authority's journal could not be read: {said}");
+    said
+}
+
+/// Her own Control+Alt+F2, pressed on the machine's keyboard, with atomos's
+/// authority answering (the QEMU claim of roadmap M4.125, archreview-r36):
+/// the compositor asks logind, logind asks the authority, which authorises
+/// the active session's process as decided (decision 0293, rule 2), and the
+/// session leaves the front -- `left` the times the compositor had said so
+/// before. What the switch reaches today is the second console's own
+/// login prompt, logind's `autovt@tty2`: a text login on a console is what
+/// D-20261226-1715 takes away, which this base does not hold yet.
+fn a_desktop_s_console_switch_is_the_authority_s_to_answer(
+    machine: &Machine,
+    port: u16,
+    root: &Path,
+    left: usize,
+) {
+    machine
+        .press_together(&["ctrl", "alt", "f2"])
+        .unwrap_or_else(|error| panic!("the chord: {}", atomos_error::said(&error)));
+    said_again(machine, (port, root), &COMPOSITOR_SESSION_AWAY, left);
+    let (read, active) = logged_in_as("root", port, root, "cat /sys/class/tty/tty0/active");
+    assert!(read, "the active console could not be read: {active}");
+    println!("the console in front after her chord: {active}");
+    assert_eq!(active.trim(), "tty2", "{active}");
+    let records = the_authority_s_records(port, root);
+    println!("the authority's records of the console switch:\n{records}");
+    assert!(
+        records
+            .lines()
+            .any(|line| line.starts_with("access: ada (uid ")
+                && line.ends_with(" authorise org.freedesktop.login1.chvt: allow (project)")),
+        "{records}"
+    );
+}
+
+/// A process of her session, now behind the second console, asks logind
+/// for the first: root places its own shell in her session's scope and
+/// runs `busctl` there as her, so that the caller is her session's as the
+/// kernel and logind name it. Refused, and recorded so.
+fn an_inactive_session_s_switch_is_refused(port: u16, root: &Path) {
+    let (asked, said) = logged_in_as(
+        "root",
+        port,
+        root,
+        "uid=$(id -u ada) && \
+         session=$(loginctl show-seat seat0 -p Sessions --value | tr ' ' '\\n' | \
+         while read -r id; do \
+         [ \"$(loginctl show-session \"$id\" -p User --value)\" = \"$uid\" ] && \
+         [ \"$(loginctl show-session \"$id\" -p Service --value)\" = atomos-desktop ] && \
+         echo \"$id\"; done) && \
+         echo \"active $(loginctl show-session \"$session\" -p Active --value)\" && \
+         echo $$ > \"/sys/fs/cgroup/user.slice/user-$uid.slice/session-$session.scope/cgroup.procs\" && \
+         setpriv --reuid=\"$uid\" --regid=\"$uid\" --init-groups \
+         busctl call org.freedesktop.login1 /org/freedesktop/login1/seat/seat0 \
+         org.freedesktop.login1.Seat SwitchTo u 1 2>&1; echo status=$?",
+    );
+    println!("her inactive session asking logind for the console back:\n{said}");
+    assert!(asked, "her session's process could not ask: {said}");
+    assert!(said.contains("active no"), "{said}");
+    assert!(
+        said.contains("Access denied") && said.contains("status=1"),
+        "{said}"
+    );
+    let records = the_authority_s_records(port, root);
+    assert!(
+        records
+            .lines()
+            .any(|line| line.starts_with("access: ada (uid ")
+                && line.ends_with(" authorise org.freedesktop.login1.chvt: refuse (project)")),
+        "{records}"
+    );
 }
 
 /// The holder's unit, and the console it holds for ada's session.
