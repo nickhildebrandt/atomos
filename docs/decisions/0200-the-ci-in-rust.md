@@ -101,7 +101,7 @@ stage names, the tiers and the exit codes stay; what runs them changes.
 | `atomos-secret-patterns` | the secrets scan of one file and the one redaction of evidence (decision 0059), which the secrets stage and the admission run, by its feature `scan`; whether a text holds a private key, the one judgement of it (roadmap M0.604); and the words that name a secret in a field's name, by which `atomos-conformance`'s C-SECRET-1 reads a field (amendment of 2026-12-28; roadmap M22.701) | `memchr`, `regex` |
 | `atomos-statistics` | the statistics every measurement atomos judges is said in, by which the judge of times, the bench and the hardware's records judge | `thiserror` |
 | `atomos-synthetic` | the synthetic heavy user project (decision 0279 section 4), a pure function of its scale, which the bench plans; and the schema's reference grown by classes of desks, which the bench counts (amendment of 2026-12-31) | `atomos-checksum`, `atomos-yaml`; `serde`, `thiserror` |
-| `atomos-syscall-process` | a process's own system calls, moved beneath `atomos-syscall`, named by each caller there: the error number, signals noted and sent, process groups, `waitid`, the subreaper, the parent's death signal, the mask, the terminal, and `openat2` (amendment of 2026-12-23); the XDG Base Directory places moved to `atomos-directories` (amendment of 2026-12-27); a process's limits, `getrlimit`, `setrlimit`, `prlimit`, `Resource` and `Rlimit` (amendment of 2026-12-28); the workspace's one seeded generator, `random::Seeded`, moved from `atomos-cryptography` so that the flakes' draws and the statistics' tests take it too (amendment of 2026-12-29) | `bitflags`, `libc`, `thiserror` |
+| `atomos-syscall-process` | a process's own system calls, moved beneath `atomos-syscall`, named by each caller there: the error number, signals noted and sent, process groups, `waitid`, the subreaper, the parent's death signal, the mask, the terminal, and `openat2` (amendment of 2026-12-23); the XDG Base Directory places moved to `atomos-directories` (amendment of 2026-12-27); a process's limits, `getrlimit`, `setrlimit`, `prlimit`, `Resource` and `Rlimit` (amendment of 2026-12-28); the workspace's one seeded generator, `random::Seeded`, moved from `atomos-cryptography` so that the flakes' draws and the statistics' tests take it too (amendment of 2026-12-29) | `atomos-checksum`; `bitflags`, `libc`, `thiserror` |
 | `atomos-test-world` | the line formats `atomos test` and the prober share and the audit record: one definition for both sides, by which the bench reads a test daemon's transcript (what a run is handed, unpacked by the one decoder, in `atomos-test-handed` since the amendment of 2026-12-30) | `atomos-hexadecimal`; `thiserror` |
 | `atomos-toolchain-file` | the one reader of the toolchain's pin, `rust-toolchain.toml`: rustup's file, not Cargo's (amendment of 2026-12-24) | `atomos-cargo`; `thiserror` |
 | `atomos-tsv` | tab-separated values, read once: a table's form, the columns its reader declares once, its rows read and written by it, and the repository's lists' declaration and rows (amendment of 2026-12-26) | `thiserror` |
@@ -1544,3 +1544,15 @@ itself, so that each stands once: the coordinator granted that edge on
 2026-12-31, as the harness is in the release's closure already and
 brings no crate into it.
 
+## Amendment of 2027-01-01: `atomos-syscall-process` names a moved file by `atomos-checksum`
+
+A file moved across file systems is held under a name made from its
+path by FNV-1a. `atomos-syscall-process` folded those 64 bits by hand, a
+second copy of the workspace's one FNV-1a (roadmap M0.296; coretech-r130).
+It now asks `atomos-checksum`, the leaf that already holds that hash.
+`atomos-checksum` depends on nothing, so what the leaves are for still
+holds: an edit of the product leaves the driver compiled. The table
+above names it in `atomos-syscall-process`'s links. `atomos-checksum` is
+offered under MIT beside Apache-2.0 for this (the coordinator,
+2026-12-31, D-20261230-0011-4), so that `atomos-syscall-process` stays
+permissive in its whole graph.
