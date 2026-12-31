@@ -307,13 +307,7 @@ fn a_vault_lock_that_cannot_be_taken_takes_back_the_files_init_wrote() {
     std::fs::write(at.join("atomos.project.keys"), "a file of the person's\n").expect("written");
     let (ok, said) = run(
         &at,
-        &[
-            "--yes",
-            "init",
-            "--people=4",
-            "--mail",
-            "ada@example.org",
-        ],
+        &["--yes", "init", "--people=4", "--mail", "ada@example.org"],
         &[PHRASE, PHRASE],
     );
     assert!(!ok && said.contains("atomos.project.keys"), "{said}");

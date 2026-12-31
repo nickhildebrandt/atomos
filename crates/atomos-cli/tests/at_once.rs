@@ -149,6 +149,7 @@ const WRITES: &[(&str, &[Shared])] = &[
     ("atomos restore", &[Keys]),
     ("atomos scan", &[]),
     ("atomos ssh", &[]),
+    ("atomos ssh add", &[]),
     ("atomos ssh admit", &[ProjectFile]),
     ("atomos ssh revoke", &[ProjectFile]),
     ("atomos ssh trust", &[SshClient]),
