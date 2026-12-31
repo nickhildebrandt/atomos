@@ -93,6 +93,10 @@ pub(super) fn drawing_unit() -> Service {
     program.restart = Restart::Never;
     program.user = User::Fixed(DRAWING.to_owned());
     program.groups.push("render".to_owned());
+    program.reason(
+        "render",
+        "the render node's files are the group render's, which it waits for and asks Mesa on",
+    );
     program.devices.push(Device::GraphicsCompute);
     program.directories.runtime.push(DRAWING.to_owned());
     program.directories.runtime_preserved = atomos_program_manifest::Preserved::Yes;

@@ -626,6 +626,11 @@ fn privileged(
             .program(&atomos_programs::INGRESS, arguments)
             .reaching(network)
             .excepted(Exception::PacketFilter)
+            .because(
+                PINS,
+                "it pins the packet filter's program and maps there, where the clients' unit \
+                 finds the one table it writes",
+            )
     }
 }
 
@@ -928,6 +933,14 @@ fn clients(served: &[&Attachment]) -> Service {
         .program(&atomos_programs::INGRESS, &arguments)
         .reaching(Network::Unix)
         .excepted(Exception::PacketFilterTable)
+        .because(
+            ACCOUNT,
+            "the pins' file system hands the one table it writes to this group",
+        )
+        .because(
+            crate::kea::GROUP,
+            "Kea's leases, which it tells the program the clients of, are this group's to read",
+        )
     })
     .in_layer(Layer::Network);
     service.requires = vec![UNIT.to_owned()];

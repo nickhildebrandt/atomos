@@ -151,6 +151,32 @@ pub fn power() -> Service {
                 })
                 .collect(),
         ),
+        // Why each: a knob a profile writes, and who is in front of the
+        // machine.
+        reasons: WRITABLE
+            .lines()
+            .filter(|line| !line.is_empty() && !line.starts_with('#'))
+            .map(|line| {
+                (
+                    line.trim_start_matches('-').to_owned(),
+                    "it writes the processors' or the firmware's power settings there, as the \
+                     profile held asks"
+                        .to_owned(),
+                )
+            })
+            .chain(
+                atomos_program_manifest::SESSION_RECORDS
+                    .into_iter()
+                    .map(|path| {
+                        (
+                    path.to_owned(),
+                    "logind's records of who is in front of the machine, by which it judges a \
+                     change of the profile"
+                        .to_owned(),
+                )
+                    }),
+            )
+            .collect(),
         ..ProgramManifest::new(
             SERVICE,
             "The power profiles and the empty battery's power-off",

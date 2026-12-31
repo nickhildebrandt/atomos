@@ -302,6 +302,7 @@ entered by the block that adds it.
 | [0440](../decisions/0440-one-reader-and-writer-of-a-packet-s-headers.md) | - | in force | REQ-IDS-13, REQ-IDS-14, REQ-IDS-15, REQ-NET-763, REQ-NET-830, REQ-NET-831, REQ-NET-832, REQ-NET-833, REQ-NET-834, REQ-NET-835, REQ-NET-836, REQ-NET-837, REQ-NET-838, REQ-NET-839, REQ-NET-840, REQ-NET-841, REQ-NET-842, REQ-NET-853 |
 | [0398](../decisions/0398-a-person-s-preferences-one-typed-file-per-program-written-whole-and-watched-no-service.md) | amended 2026-12-30 | in force | REQ-PREFERENCES-4, REQ-PREFERENCES-5, REQ-PREFERENCES-10, REQ-PREFERENCES-11, REQ-PREFERENCES-12, REQ-PREFERENCES-13, REQ-PREFERENCES-14, REQ-PREFERENCES-17 |
 | [0410](../decisions/0410-one-configuration-interface-every-option-declared-once-fixed-as-a-rule-preset-or-locked-no-service.md) | amended 2026-12-30 | in force | REQ-PREFERENCES-1, REQ-PREFERENCES-2, REQ-PREFERENCES-3, REQ-PREFERENCES-6, REQ-PREFERENCES-7, REQ-PREFERENCES-8, REQ-PREFERENCES-9, REQ-PREFERENCES-15, REQ-PREFERENCES-16, REQ-PREFERENCES-18, REQ-PREFERENCES-19 |
+| [0411](../decisions/0411-rights-and-separation-of-every-program-as-one.md) | - | in force | REQ-CLI-293, REQ-SEC-283 |
 | [0443](../decisions/0443-which-memory-gets-huge-pages-what-a-program-asks-for.md) | - | in force | REQ-MODULE-257 |
 | [0448](../decisions/0448-a-machine-whose-battery-discharges-is-on-battery.md) | - | in force | REQ-POWER-23, REQ-POWER-24, R21.4 |
 | [0449](../decisions/0449-the-update-path-machines-fetch-and-the-device-judges.md) | - | in force | REQ-CONFIG-494, REQ-CONFIG-495, REQ-FLEET-155, REQ-FLEET-269, REQ-MIGRATIONS-69, REQ-UPDATE-53, REQ-UPDATE-55, REQ-UPDATE-62, REQ-UPDATE-78, REQ-UPDATE-81, REQ-UPDATE-115, REQ-UPDATE-140, REQ-UPDATE-141, REQ-UPDATE-145, REQ-UPDATE-154, REQ-UPDATE-168, REQ-UPDATE-179, REQ-UPDATE-205, REQ-UPDATE-210, REQ-UPDATE-215, REQ-UPDATE-225, REQ-UPDATE-251, REQ-UPDATE-252, REQ-UPDATE-253, REQ-UPDATE-254, REQ-UPDATE-255, REQ-UPDATE-256, REQ-UPDATE-257, REQ-UPDATE-258, REQ-UPDATE-259, REQ-UPDATE-260, REQ-UPDATE-261, REQ-UPDATE-262, REQ-UPDATE-263, REQ-UPDATE-268, REQ-UPDATE-269, REQ-UPDATE-270, REQ-UPDATE-271, REQ-UPDATE-272, REQ-UPDATE-273, REQ-UPDATE-274, REQ-UPDATE-275, REQ-UPDATE-276, REQ-UPDATE-277 |
@@ -1491,6 +1492,7 @@ entered by the block that adds it.
 | M4.291 | - | in force | REQ-SEC-13, REQ-SEC-257 |
 | M4.293 | - | in force | REQ-CRYPTO-281 |
 | M4.304 | - | in force | REQ-BOOT-254, REQ-BOOT-255, REQ-BOOT-256 |
+| M4.320 | - | in force | REQ-CLI-293, REQ-SEC-283 |
 | M4.326 | - | in force | REQ-BOOT-268, REQ-BOOT-269 |
 | M5.1 | amended 2026-12-21 | in force | REQ-CLUSTER-2, REQ-CLUSTER-74, REQ-CLUSTER-75, REQ-CLUSTER-87, REQ-CLUSTER-88, REQ-CONTAINER-24, REQ-SIGN-40 |
 | M5.2 | amended 2026-12-20 | superseded by M1.6 | REQ-CONTAINER-34 |

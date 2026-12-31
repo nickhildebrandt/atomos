@@ -443,7 +443,7 @@ fn unsayable_run(service: &Service) -> Option<String> {
             atomos_program_manifest::SESSION_RECORDS.join(" ")
         ));
     }
-    if super::run_shown(service).is_some()
+    if service.program.run_shown().is_some()
         && let Some(path) = [
             &service.program.writable,
             &service.program.readable,

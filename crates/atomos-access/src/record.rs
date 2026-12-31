@@ -13,6 +13,12 @@
 //! | `ATOMOS_ACCESS_VERDICT` | the [`Grade`]'s word |
 //! | `ATOMOS_ACCESS_SOURCE` | where the verdict came from ([`Source`]) |
 //! | `ATOMOS_ACCESS_PRESENT` | whether the person was present, `1` or `0` |
+//! | `ATOMOS_ACCESS_PROGRAM` | where the subject is a program of the machine's, by its unit, that program ([`Program`]): its unit's name without `.service`; no field where it is none |
+//!
+//! A refusal of a program names what that program may do (decision 0411,
+//! rule 12): its sentence ends with the listing the build laid beside the
+//! program's unit (`atomos_programs::rights_listing`), which says
+//! each grant with its reason -- the way forward a person reads.
 //!
 //! beside `MESSAGE`, the record said as a sentence, and the fields every
 //! entry of atomos carries (decision 0256): `MESSAGE_ID`, the catalogue's
@@ -45,6 +51,13 @@ pub const FIELDS: [&str; 6] = [
     "ATOMOS_ACCESS_SOURCE",
     "ATOMOS_ACCESS_PRESENT",
 ];
+
+/// The record's field of the program that asked, where the subject is one
+/// ([`Record::program`]): written only then.
+pub const PROGRAM: &str = "ATOMOS_ACCESS_PROGRAM";
+
+/// [`PROGRAM`] as the journal's name, proven one as the crate builds.
+const PROGRAM_NAME: FieldName = FieldName::new(PROGRAM);
 
 /// [`FIELDS`] as the journal's names, each proven one as the crate builds.
 const NAMES: [FieldName; 6] = [
@@ -119,6 +132,88 @@ pub struct Record {
     pub source: Source,
     /// Whether the person was present.
     pub present: bool,
+    /// The program that asked, by its unit's name without `.service`,
+    /// where the subject is a program of the machine's the mediator knows by
+    /// its unit (`atomos-peer`, decision 0216): what a refusal names the
+    /// listing of. `None` for a person, or a subject the mediator knows no
+    /// unit of.
+    pub program: Option<Program>,
+}
+
+/// The longest name of a program a record names: systemd's bound on a
+/// unit's name, 255 bytes (systemd.unit(5)), less `.service`.
+pub const PROGRAM_LONGEST: usize = 255 - ".service".len();
+
+/// A program of the machine's, by its unit's name without `.service`: what
+/// a refusal of it names the listing of. Only a name a unit can have --
+/// letters, digits and `-_.:@`, and systemd's escape of any other byte
+/// (`\xHH`, systemd.unit(5)), not led by a dot, at most
+/// [`PROGRAM_LONGEST`] bytes -- so that the path it makes is the listing's
+/// and the sentence says nothing but the name.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct Program(String);
+
+impl Program {
+    /// The program `name`.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Malformed`] of [`PROGRAM`] where `name` is no unit's name:
+    /// empty, longer than [`PROGRAM_LONGEST`], led by a dot, or holding any
+    /// other character, or a backslash that begins no escape.
+    pub fn new(name: &str) -> Result<Self, Error> {
+        let plain = |piece: &str| {
+            piece
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || b"-_.:@".contains(&byte))
+        };
+        let mut pieces = name.split('\\');
+        let named = !name.is_empty()
+            && name.len() <= PROGRAM_LONGEST
+            && !name.starts_with('.')
+            && pieces.next().is_some_and(plain)
+            && pieces.all(|piece| {
+                piece
+                    .strip_prefix('x')
+                    .and_then(|rest| rest.get(..2).zip(rest.get(2..)))
+                    .is_some_and(|(hex, after)| {
+                        hex.bytes().all(|byte| byte.is_ascii_hexdigit()) && plain(after)
+                    })
+            });
+        if named {
+            Ok(Self(name.to_owned()))
+        } else {
+            Err(Error::Malformed(PROGRAM))
+        }
+    }
+
+    /// Its name, as its unit's without `.service`.
+    #[must_use]
+    pub fn name(&self) -> &str {
+        &self.0
+    }
+
+    /// Where the build laid what it may do (decision 0411 item 5): by its
+    /// name, but for an instance a socket started for one connection
+    /// (`Accept=yes`), which systemd names by the connection's number
+    /// first (`<template>@<n>-...`, systemd.socket(5)), and the build
+    /// lists once, by its template's name, for every connection's. No
+    /// instance atomos names itself -- a network, a person, a pool -- is
+    /// led by a number and a dash.
+    #[must_use]
+    pub fn listing(&self) -> String {
+        let listed = match self.0.split_once('@') {
+            Some((template, instance))
+                if instance.split_once('-').is_some_and(|(number, _)| {
+                    !number.is_empty() && number.bytes().all(|byte| byte.is_ascii_digit())
+                }) =>
+            {
+                template
+            }
+            Some(_) | None => self.0.as_str(),
+        };
+        atomos_programs::rights_listing(listed)
+    }
 }
 
 /// A mediator whose records count: its system unit and its user.
@@ -154,10 +249,13 @@ pub enum Error {
 }
 
 impl Record {
-    /// The record said as a sentence, its `MESSAGE`.
+    /// The record said as a sentence, its `MESSAGE`, at most [`LONGEST`]
+    /// bytes: and, for a refusal of a program, where what that program may
+    /// do is said (decision 0411, rule 12), whole, however long the rest
+    /// -- what comes before it is cut to make room for it.
     #[must_use]
     pub fn message(&self) -> String {
-        format!(
+        let said = format!(
             "access: {} {} {}: {} ({}{})",
             self.subject,
             self.verb,
@@ -165,7 +263,15 @@ impl Record {
             self.verdict.word(),
             self.source.word(),
             if self.present { ", present" } else { "" }
-        )
+        );
+        match &self.program {
+            Some(program) if self.verdict == Grade::Refuse => {
+                let listing = format!("; what the program may do: {}", program.listing());
+                let room = LONGEST.saturating_sub(listing.len());
+                format!("{}{listing}", &said[..said.floor_char_boundary(room)])
+            }
+            Some(_) | None => cut(&said).to_owned(),
+        }
     }
 
     /// The journal's priority of the record: info for a grant, notice for
@@ -182,11 +288,20 @@ impl Record {
     /// The record said to `journal`, from the line that calls it: an
     /// audited entry of the catalogue's [`ACCESS_DECISION`] at its
     /// [`priority`](Self::priority), its sentence as `MESSAGE` and
-    /// [`FIELDS`] beside it, each value cut to [`LONGEST`].
+    /// [`FIELDS`] beside it, and [`PROGRAM`] where it names one, each value
+    /// cut to [`LONGEST`].
     #[track_caller]
     pub fn say(&self, journal: &mut (impl Journal + ?Sized)) {
         let message = self.message();
-        let fields: Vec<(FieldName, &str)> = NAMES.into_iter().zip(self.values()).collect();
+        let fields: Vec<(FieldName, &str)> = NAMES
+            .into_iter()
+            .zip(self.values())
+            .chain(
+                self.program
+                    .as_ref()
+                    .map(|program| (PROGRAM_NAME, program.name())),
+            )
+            .collect();
         journal.record(
             &Entry::new(self.priority(), &ACCESS_DECISION, cut(&message))
                 .audited()
@@ -254,7 +369,21 @@ pub fn read(entry: &[(&str, &[u8])], mediators: &[Mediator<'_>]) -> Result<Recor
             "0" => false,
             _ => return Err(Error::Malformed(present)),
         },
+        program: at_most_one(entry, PROGRAM)?.map(Program::new).transpose()?,
     })
+}
+
+/// The value of field `name` in `entry`, as UTF-8, where it is there: a
+/// field the record writes only for some.
+fn at_most_one<'e>(
+    entry: &[(&str, &'e [u8])],
+    name: &'static str,
+) -> Result<Option<&'e str>, Error> {
+    if entry.iter().any(|(field, _)| *field == name) {
+        one(entry, name).map(Some)
+    } else {
+        Ok(None)
+    }
 }
 
 /// The one value of field `name` in `entry`, as UTF-8.

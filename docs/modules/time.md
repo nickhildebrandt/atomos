@@ -510,6 +510,15 @@ provides no network has no opening for either.
 
 ## Hardening
 
+**What each of its programs may do** is written from the program's
+manifest, as its unit is, and laid beside the unit at
+`/usr/share/doc/atomos/rights/<program>.md` ([decision
+0411](../decisions/0411-rights-and-separation-of-every-program-as-one.md)):
+[`atomos-time`](../rights/atomos-time.md),
+[`atomos-time-serve`](../rights/atomos-time-serve.md),
+[`atomos-time-steer`](../rights/atomos-time-steer.md),
+[`atomos-time-wait`](../rights/atomos-time-wait.md).
+
 - **Answers only where it serves**, said three times: each socket is
   bound to an address the machine serves on, and nothing listens on
   another; the socket unit and the service let the served networks alone

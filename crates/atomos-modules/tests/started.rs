@@ -33,7 +33,7 @@ use atomos_testkit::command_line::{shipped, started};
 /// atomos's a module starts by a command line, each its own -- `atomos-init`'s among them, whose start line,
 /// `consoles-onto-the-screen`, is the program's of the started system: the
 /// kernel's words it reads as PID 1 no unit writes, and no tree reads.
-const LINES: [&Line; 19] = [
+const LINES: [&Line; 20] = [
     &atomos_archive_manager_model::command_line::COMMAND_LINE,
     &atomos_calculator_model::command_line::COMMAND_LINE,
     &atomos_clocks_model::command_line::COMMAND_LINE,
@@ -48,6 +48,7 @@ const LINES: [&Line; 19] = [
     &atomos_power::command_line::COMMAND_LINE,
     &atomos_realtime::command_line::COMMAND_LINE,
     &atomos_reflect::command_line::COMMAND_LINE,
+    &atomos_scand::command_line::COMMAND_LINE,
     &atomos_sound_recorder_model::command_line::COMMAND_LINE,
     &atomos_system_monitor_model::command_line::COMMAND_LINE,
     &atomos_system_settings_model::command_line::COMMAND_LINE,
@@ -59,14 +60,11 @@ const LINES: [&Line; 19] = [
 /// of them, by their trees in their own libraries
 /// (`atomos_testkit::command_line::unread_shipped`), which nothing but
 /// their own targets links (C-DEPS-3). Held both ways: each has a tree and
-/// such a test, and every crate with such a test is listed. The device
-/// signer is not among them: no case's golden copy holds its unit, whose
-/// one start line, no word, the signer module's own test holds
-/// (`src/signer.rs`), and the signer's tree runs with no word (its own
-/// test).
-const OWN: [&str; 10] = [
+/// such a test, and every crate with such a test is listed.
+const OWN: [&str; 11] = [
     "atomos-clocks-alarms",
     "atomos-console-host",
+    "atomos-device-signer",
     "atomos-greeter",
     "atomos-ingress",
     "atomos-search",

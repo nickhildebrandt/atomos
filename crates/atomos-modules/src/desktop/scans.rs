@@ -5,9 +5,9 @@
 
 use atomos_config::error::Location;
 use atomos_config::schema::desktop::SCAND_SOCKET;
-use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::module::Error;
+use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::step::Step;
 use atomos_program_manifest::{Kind, Limits, Network, ProgramManifest, User};
 
@@ -116,12 +116,15 @@ pub fn scan_service() -> Service {
     service
 }
 
-/// The scan service laid into the image: its account, then its unit and
-/// its socket.
-pub(super) fn scans_laid(build: &mut Build<'_>) -> Result<(), Error> {
-    account::install(
-        build.image,
-        &Account::service(&atomos_config::accounts::SCANNER),
-    )?;
-    systemd::install(build.image, ID, &scan_service())
+/// The scan service laid into `image`, as the step of a session whose
+/// Desktop root takes it lays it: its account, then its unit and its
+/// socket, its listing beside them.
+///
+/// # Errors
+///
+/// [`Error::Tree`] naming a file that could not be written, and what the
+/// unit writer refuses (`systemd::install`).
+pub fn scans_laid(image: &mut Rootfs) -> Result<(), Error> {
+    account::install(image, &Account::service(&atomos_config::accounts::SCANNER))?;
+    systemd::install(image, ID, &scan_service())
 }

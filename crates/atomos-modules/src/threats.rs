@@ -613,6 +613,20 @@ fn taking() -> (Vec<String>, Vec<String>) {
     (vec![ACCOUNT.to_owned()], vec![format!("-{REQUESTS}")])
 }
 
+/// `program` with why it is given what [`taking`] gives (decision 0411,
+/// rule 3).
+fn taking_reasoned(program: ProgramManifest) -> ProgramManifest {
+    program
+        .because(
+            ACCOUNT,
+            "the fetcher's requests' directory is this group's to take a request from",
+        )
+        .because(
+            REQUESTS,
+            "it takes away there the request the fetcher left for it",
+        )
+}
+
 /// The command that takes `request` away, each loader's first.
 fn take(request: &str) -> Vec<String> {
     vec![PROGRAM.to_owned(), "take".to_owned(), request.to_owned()]
@@ -640,11 +654,18 @@ fn loader(build: &mut Build<'_>, feeds: &[Feed]) -> Result<(), Error> {
         leaves_nothing: Some(format!(
             "it writes nothing in {REQUESTS} but takes the request the fetcher left there"
         )),
-        ..ProgramManifest::new(
-            LOADER,
-            "Tell the resolver to read the DNS threat feeds again",
+        ..taking_reasoned(
+            ProgramManifest::new(
+                LOADER,
+                "Tell the resolver to read the DNS threat feeds again",
+            )
+            .reaching(Network::Unix),
         )
-        .reaching(Network::Unix)
+        .because(
+            unbound::ACCOUNT,
+            "the resolver's control socket, over which it tells it to read the feeds again, is \
+             this group's to connect to",
+        )
     })
     .in_layer(Layer::Network);
     service.after = vec![unbound::UNIT.to_owned()];
@@ -705,8 +726,10 @@ fn sets(build: &mut Build<'_>) -> Result<(), Error> {
             time: Some("5min".to_owned()),
             ..atomos_program_manifest::Limits::default()
         },
-        ..ProgramManifest::new(SETS, "Fill the firewall's sets from the lists kept")
-            .reaching(Network::Kernel)
+        ..taking_reasoned(
+            ProgramManifest::new(SETS, "Fill the firewall's sets from the lists kept")
+                .reaching(Network::Kernel),
+        )
     })
     .in_layer(Layer::Network)
     .with(

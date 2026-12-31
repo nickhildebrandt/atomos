@@ -15,7 +15,6 @@ amd-ucode/microcode_amd.bin
 == /usr/lib/firmware/intel-ucode/06-00-00  file, 0644, 0:0
 intel-ucode/06-00-00
 (no newline at the end)
-== /usr/share/doc  directory, 0755, 0:0
 == /usr/share/doc/intel-microcode  directory, 0755, 0:0
 == /usr/share/doc/intel-microcode/files.tsv  file, 0644, 0:0
 # intel-microcode 20261110 989a5cd345808babee491da69ed80ae5741697bc87743a71d0ba611f3fd6afa5: the files of the release this image holds, each with its licence

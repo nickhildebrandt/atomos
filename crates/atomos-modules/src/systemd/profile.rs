@@ -118,6 +118,10 @@ pub(crate) fn loader(profiles: &[String]) -> Option<Service> {
     program.readable = paths;
     program.readable.push(format!("{PROFILES}/{ABI}"));
     program.writable = vec![POLICY.to_owned()];
+    program.reason(
+        POLICY,
+        "it loads the service's profile into the kernel's policy there",
+    );
     program.limits.time = Some(LOADER_LIMIT.to_owned());
     // Ordered by the units it loads for alone (`Wants=`, `After=`): a
     // `Before=` here would order each of them after it as well, whatever
@@ -822,12 +826,14 @@ mod tests {
         assert!(loading.activation.is_on_demand());
         assert_eq!(unsayable(&loading), None);
         assert_eq!(super::super::sayable::unsayable(&loading), None);
-        // Its unit, the one file the step that lays it writes.
+        // Its unit and the listing of what it may do, the files the step
+        // that lays it writes.
         assert_eq!(
             written_by(&loading),
-            [Place::path(
-                "/etc/systemd/system/atomos-apparmor-profiles.service"
-            )]
+            [
+                Place::path("/etc/systemd/system/atomos-apparmor-profiles.service"),
+                Place::path("/usr/share/doc/atomos/rights/atomos-apparmor-profiles.md"),
+            ]
         );
         // None where no profile is enforced.
         assert!(loader(&[]).is_none());
