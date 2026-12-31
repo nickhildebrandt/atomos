@@ -16,17 +16,17 @@ licence:
   whence: [WHENCE:5-7]
 texts: [WHENCE]
 source:
-  url: https://cdn.kernel.org/pub/linux/kernel/firmware/linux-firmware-20261124.tar.xz
+  url: https://www.kernel.org/pub/linux/kernel/firmware/linux-firmware-20261124.tar.xz
   sha256: 2cabe10253005f55bf4bbc0ebb25c0964d66f7c4121ffa47853ff1e70ea1aa54
   size: 680349928
   signature:
-    url: https://cdn.kernel.org/pub/linux/kernel/firmware/linux-firmware-20261124.tar.sign
+    url: https://www.kernel.org/pub/linux/kernel/firmware/linux-firmware-20261124.tar.sign
     over: decompressed
     key:
       file: linux-firmware.asc
       sha256: d519d920c4857d8abb61840f172dfcc77a07626deaff649c447e92f965377b25
 watch:
-  listing: https://cdn.kernel.org/pub/linux/kernel/firmware/
+  listing: https://www.kernel.org/pub/linux/kernel/firmware/
   fixes_in: series
 directory: linux-firmware-20261124
 lays:

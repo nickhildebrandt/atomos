@@ -303,16 +303,24 @@ fn a_source_is_fetched_where_its_publisher_agrees_a_post_quantum_exchange() {
             "https://gmplib.org/download/gmp/",
         ),
     ];
-    let [recipes, ..] = atomos_base_line::files();
-    for file in recipes {
-        let text =
-            std::fs::read_to_string(std::path::Path::new(HERE).join("data/recipes").join(&file))
-                .expect("the recipe");
-        for (classical, hybrid) in MOVED {
-            assert!(
-                !text.contains(classical),
-                "{file} fetches from {classical}, whose publisher serves it from {hybrid}"
-            );
+    // The finished releases' too: linux-firmware's, fetched by every
+    // installation target's kernel step.
+    let [recipes, finished, ..] = atomos_base_line::files();
+    for (place, files) in [("recipes", recipes), ("finished", finished)] {
+        for file in files {
+            let text = std::fs::read_to_string(
+                std::path::Path::new(HERE)
+                    .join("data")
+                    .join(place)
+                    .join(&file),
+            )
+            .expect("the recipe");
+            for (classical, hybrid) in MOVED {
+                assert!(
+                    !text.contains(classical),
+                    "{file} fetches from {classical}, whose publisher serves it from {hybrid}"
+                );
+            }
         }
     }
 }
