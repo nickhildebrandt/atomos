@@ -18,7 +18,7 @@ use std::rc::Rc;
 use adw::prelude::*;
 use atomos_activation::{self as activation, Request};
 use atomos_desktop_kit::operations::{Operations, Scope};
-use atomos_desktop_testkit::activation::{App, tokens};
+use atomos_desktop_testkit::activation::{App, Apps, tokens};
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::wait::waited;
 use atomos_desktop_testkit::{accessibility, picture};
@@ -1187,41 +1187,39 @@ const PLAYER: &str = "de.ts13.atomos.Player";
 /// command it cannot find, so the player's is one every machine has;
 /// nothing ever starts it.
 pub(crate) fn apps() {
-    let data = glib::user_data_dir().join("applications");
-    std::fs::create_dir_all(&data).unwrap_or_else(|error| panic!("{}", said(&error)));
-    std::fs::write(
-        data.join(format!("{VIEWER}.desktop")),
-        "[Desktop Entry]\nType=Application\nName=Viewer\nDBusActivatable=true\n\
-         MimeType=text/plain;\n",
-    )
-    .unwrap_or_else(|error| panic!("{}", said(&error)));
-    std::fs::write(
-        data.join(format!("{PLAYER}.desktop")),
-        "[Desktop Entry]\nType=Application\nName=Player\n\
-         Exec=/usr/bin/true %f\nMimeType=audio/mpeg;\n",
-    )
-    .unwrap_or_else(|error| panic!("{}", said(&error)));
-    let config = glib::user_config_dir();
-    std::fs::create_dir_all(&config).unwrap_or_else(|error| panic!("{}", said(&error)));
-    std::fs::write(
-        config.join("mimeapps.list"),
-        format!(
-            "[Default Applications]\ntext/plain={VIEWER}.desktop\n\
-             audio/mpeg={PLAYER}.desktop\n"
-        ),
-    )
-    .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let (apps, ()) = Apps::changed(|| {
+        let data = glib::user_data_dir().join("applications");
+        std::fs::create_dir_all(&data).unwrap_or_else(|error| panic!("{}", said(&error)));
+        std::fs::write(
+            data.join(format!("{VIEWER}.desktop")),
+            "[Desktop Entry]\nType=Application\nName=Viewer\nDBusActivatable=true\n\
+             MimeType=text/plain;\n",
+        )
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+        std::fs::write(
+            data.join(format!("{PLAYER}.desktop")),
+            "[Desktop Entry]\nType=Application\nName=Player\n\
+             Exec=/usr/bin/true %f\nMimeType=audio/mpeg;\n",
+        )
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+        let config = glib::user_config_dir();
+        std::fs::create_dir_all(&config).unwrap_or_else(|error| panic!("{}", said(&error)));
+        std::fs::write(
+            config.join("mimeapps.list"),
+            format!(
+                "[Default Applications]\ntext/plain={VIEWER}.desktop\n\
+                 audio/mpeg={PLAYER}.desktop\n"
+            ),
+        )
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    });
     let found = || {
         (
             gio::AppInfo::default_for_type("text/plain", false).and_then(|app| app.id()),
             gio::AppInfo::default_for_type("audio/mpeg", false).and_then(|app| app.id()),
         )
     };
-    // GIO says on the main context when it reads the apps and their
-    // defaults again, to whoever holds its monitor.
-    let monitor = gio::AppInfoMonitor::get();
-    let told = monitor.connect_changed(|_| {});
-    if let Err(missed) = waited(Timeout::Answer, || {
+    if let Err(missed) = apps.waited(Timeout::Answer, || {
         let (plain, sound) = found();
         plain.is_some_and(|id| id == format!("{VIEWER}.desktop")) && sound.is_some()
     }) {
@@ -1234,7 +1232,6 @@ pub(crate) fn apps() {
                 .collect::<Vec<_>>()
         );
     }
-    monitor.disconnect(told);
     drained();
 }
 

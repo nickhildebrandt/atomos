@@ -343,26 +343,30 @@ impl Handler {
             content_type: content_type.to_owned(),
             former: gio::AppInfo::default_for_type(content_type, false),
         };
-        std::fs::write(
-            &handler.entry,
-            format!(
-                "[Desktop Entry]\nType=Application\nName={name}\nDBusActivatable=true\n\
-                 MimeType={content_type};\nNoDisplay=true\n"
-            ),
-        )
-        .map_err(Error::Entry)?;
+        let (apps, written) = Apps::changed(|| {
+            std::fs::write(
+                &handler.entry,
+                format!(
+                    "[Desktop Entry]\nType=Application\nName={name}\nDBusActivatable=true\n\
+                     MimeType={content_type};\nNoDisplay=true\n"
+                ),
+            )
+        });
+        written.map_err(Error::Entry)?;
         let mut known = None;
-        wait::until(&format!("GIO knows {id}"), || {
+        apps.until(&format!("GIO knows {id}"), || {
             known = gio::AppInfo::all()
                 .into_iter()
                 .find(|app| app.id().is_some_and(|listed| listed == id));
             known.is_some()
         });
-        known
-            .into_iter()
-            .try_for_each(|app| app.set_as_default_for_type(content_type))
-            .map_err(Error::Chosen)?;
-        wait::until(&format!("{id} the default of {content_type}"), || {
+        let (apps, chosen) = Apps::changed(|| {
+            known
+                .into_iter()
+                .try_for_each(|app| app.set_as_default_for_type(content_type))
+        });
+        chosen.map_err(Error::Chosen)?;
+        apps.until(&format!("{id} the default of {content_type}"), || {
             handler.is_default(Some(&id))
         });
         Ok(handler)
@@ -398,17 +402,79 @@ impl Drop for Handler {
         // person's choices for the type are forgotten, the app's with them.
         // The next test finds GIO knowing it so, and takes it as the former
         // default of its own app.
-        let _ = std::fs::remove_file(&self.entry);
-        if let Some(former) = &self.former {
-            let _ = former.set_as_default_for_type(&self.content_type);
-        } else {
-            gio::AppInfo::reset_type_associations(&self.content_type);
-        }
+        let (apps, ()) = Apps::changed(|| {
+            let _ = std::fs::remove_file(&self.entry);
+            if let Some(former) = &self.former {
+                let _ = former.set_as_default_for_type(&self.content_type);
+            } else {
+                gio::AppInfo::reset_type_associations(&self.content_type);
+            }
+        });
         // Waited for, not judged: a drop also runs as a failed test unwinds,
         // where a second panic would end every test of the program; a
         // default GIO never came to know shows in the next test's wait.
         let former = self.former.as_ref().and_then(gio::AppInfo::id);
-        let _ = wait::waited(wait::LIVENESS, || self.is_default(former.as_deref()));
+        let _ = apps.waited(wait::LIVENESS, || self.is_default(former.as_deref()));
+    }
+}
+
+/// A change of GIO's apps or their defaults -- an app's entry written or
+/// removed, a default chosen --, watched from before it is made until the
+/// test has waited for GIO to know it. GIO reads the apps again on a worker
+/// of its own as their files change, and says so on the main context only
+/// to whoever holds its monitor (`g_app_info_monitor_get`): a wait on GIO's
+/// apps with no monitor held is woken by its bound alone, and fails late
+/// ([`wait::Missed::Late`]) -- Files's tests of opening red in 15 of 80
+/// runs, none once the monitor was held (row cf2815cc09). A watch is made
+/// only with the change it watches, and is waited on once: never taken
+/// after the change, never left out of the wait.
+#[derive(Debug)]
+pub struct Apps {
+    monitor: gio::AppInfoMonitor,
+    told: Option<glib::SignalHandlerId>,
+}
+
+impl Apps {
+    /// Watches GIO's apps, makes `change`, and hands back the watch and
+    /// what `change` gave.
+    #[must_use]
+    pub fn changed<T>(change: impl FnOnce() -> T) -> (Self, T) {
+        let monitor = gio::AppInfoMonitor::get();
+        let told = Some(monitor.connect_changed(|_| {}));
+        let made = change();
+        (Self { monitor, told }, made)
+    }
+
+    /// [`wait::until`] `done` holds of GIO's apps, woken by GIO's word of
+    /// them; the watch ends with the wait.
+    ///
+    /// # Panics
+    ///
+    /// As [`wait::until`].
+    #[track_caller]
+    pub fn until(self, what: &str, done: impl FnMut() -> bool) {
+        wait::until(what, done);
+        drop(self);
+    }
+
+    /// [`wait::waited`] `done` holds of GIO's apps, within `bound`, woken
+    /// by GIO's word of them; the watch ends with the wait.
+    ///
+    /// # Errors
+    ///
+    /// [`wait::Missed`], where `done` is not seen to hold.
+    pub fn waited(self, bound: Timeout, done: impl FnMut() -> bool) -> Result<(), wait::Missed> {
+        let waited = wait::waited(bound, done);
+        drop(self);
+        waited
+    }
+}
+
+impl Drop for Apps {
+    fn drop(&mut self) {
+        if let Some(told) = self.told.take() {
+            self.monitor.disconnect(told);
+        }
     }
 }
 
