@@ -20,6 +20,11 @@
 )]
 mod common;
 
+#[path = "vault/project.rs"]
+mod project;
+#[path = "vault/terminal.rs"]
+mod terminal;
+
 use std::path::Path;
 use std::process::ExitCode;
 
@@ -31,67 +36,8 @@ use atomos_testkit::watched::Openings;
 
 use common::vault::{PROJECT, project_of_gw};
 use common::{PHRASE, Workspace, built_until_it_stops, run, stored};
-
-/// A network devices reach through a tunnel, whose end is the machine that
-/// provides it: only for a test whose `gw` provides it, as a tunnel no
-/// machine ends is refused.
-const TUNNEL: &str = "  - name: vpn
-    range: 10.99.0.0/24
-    wireguard:
-      peers:
-        - name: sensor-hall
-          address: 10.99.0.2
-          key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=
-";
-
-/// `machine`'s file in `at` given `updates.reachable_from: [network]`, once
-/// the project admits an administrator, who alone makes the field apply:
-/// the network nobody of the project runs that the machine is on, which
-/// nothing recommends for the receiver of pushed versions (decision 0098),
-/// in place of what its file wrote.
-fn pushed_on(at: &Path, machine: &str, network: &str) {
-    let file = at.join(format!("{machine}.atomos.yaml"));
-    let text: String = std::fs::read_to_string(&file)
-        .expect("the machine")
-        .lines()
-        .filter(|line| !line.starts_with("updates:"))
-        .flat_map(|line| [line, "\n"])
-        .collect();
-    std::fs::write(
-        &file,
-        format!("{text}updates:\n  reachable_from: [{network}]\n"),
-    )
-    .expect("named");
-    atomos_config::recommended::write(at).expect("its choices written");
-}
-
-/// The project given a domain: what an internal CA vouches for, and what a
-/// machine keeps pointing at itself.
-fn with_domain(at: &Path) {
-    std::fs::write(
-        at.join("atomos.project.yaml"),
-        PROJECT.replacen(
-            "name: office\n",
-            "name: office\ndomain: office.example.com\n",
-            1,
-        ),
-    )
-    .expect("a project with a domain");
-    atomos_config::recommended::write(at).expect("its choices written");
-}
-
-/// The project given [`TUNNEL`], its last network, for a `gw` that provides
-/// `vpn`.
-fn with_a_tunnel(at: &Path) {
-    let path = at.join("atomos.project.yaml");
-    let project = std::fs::read_to_string(&path).expect("its project");
-    std::fs::write(
-        &path,
-        project.replacen("machines:\n", &format!("{TUNNEL}machines:\n"), 1),
-    )
-    .expect("a project with a tunnel");
-    atomos_config::recommended::write(at).expect("its choices written");
-}
+use project::{pushed_on, with_a_tunnel, with_domain};
+use terminal::shown_on;
 
 /// `atomos admin init` of ada, the first administrator, in a machine's
 /// project.
@@ -507,6 +453,60 @@ fn a_secret_from_standard_input_at_a_terminal_is_refused_before_anything_is_aske
         std::fs::read_to_string(at.join("atomos.project.vault")).expect("the vault"),
         before
     );
+}
+
+fn a_secret_typed_at_a_terminal_is_asked_unseen_after_the_passphrase_and_stored() {
+    // Partition of where a secret comes from, its class typed (CLI-026):
+    // no `--file`, no `--generate`, and a person at a terminal -- asked
+    // there, after the passphrase that opens the vault, each once its
+    // question shows. Oracle: the vault lists the entry, and what was
+    // typed is not shown.
+    use std::io::Write as _;
+
+    use atomos_syscall::fs::{Mode, OFlags};
+
+    let at = project_of_gw("typed");
+    run(&at, &ADA, &[PHRASE, PHRASE]);
+    let terminal = atomos_syscall::pseudo_terminal::open().expect("a pseudo-terminal");
+    let side = || {
+        atomos_syscall::fs::open(
+            terminal.path().as_path(),
+            OFlags::RDWR | OFlags::NOCTTY,
+            Mode::empty(),
+        )
+        .expect("its terminal side")
+    };
+    let child = atomos_testkit::run::command(common::released::alone())
+        .env(atomos_testkit::run::STATE_HOME, common::state())
+        .env("ATOMOS_ADMIN_KEY", common::administrator_key(&at))
+        .current_dir(&*at)
+        .args(["vault", "set", "gw.atomos.yaml", "pppoe-isp"])
+        .stdin(std::process::Stdio::from(side()))
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::from(side()))
+        .spawn()
+        .expect("started");
+    let mut controller = std::fs::File::from(terminal.controller);
+    let mut shown = String::new();
+    for (question, typed) in [
+        ("the passphrase of your administrator key: ", PHRASE),
+        ("the secret for \"pppoe-isp\": ", "hunter2"),
+    ] {
+        shown_on(&mut controller, Some(question), &mut shown);
+        controller
+            .write_all(format!("{typed}\n").as_bytes())
+            .expect("typed");
+    }
+    shown_on(&mut controller, None, &mut shown);
+    let ended = atomos_testkit::run::ended(&child, Timeout::Start).expect("waited");
+    let out = child.wait_with_output().expect("its end");
+    assert!(ended && out.status.success(), "{shown}");
+    assert!(
+        !shown.contains("hunter2") && !shown.contains(PHRASE),
+        "{shown}"
+    );
+    let (ok, said) = run(&at, &["vault", "list", "gw.atomos.yaml"], &[]);
+    assert!(ok && said.contains("pppoe-isp"), "{said}");
 }
 
 fn a_name_the_vault_cannot_hold_is_refused_before_anything_is_asked() {
@@ -2844,6 +2844,10 @@ const TESTS: &[Test] = &[
     Test {
         name: "a_secret_from_standard_input_at_a_terminal_is_refused_before_anything_is_asked",
         body: a_secret_from_standard_input_at_a_terminal_is_refused_before_anything_is_asked,
+    },
+    Test {
+        name: "a_secret_typed_at_a_terminal_is_asked_unseen_after_the_passphrase_and_stored",
+        body: a_secret_typed_at_a_terminal_is_asked_unseen_after_the_passphrase_and_stored,
     },
     Test {
         name: "a_name_the_vault_cannot_hold_is_refused_before_anything_is_asked",
