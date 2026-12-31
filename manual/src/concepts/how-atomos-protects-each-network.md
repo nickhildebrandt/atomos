@@ -19,7 +19,7 @@ Every flow through a network atomos runs meets several layers of protection, eac
 
 **Ingress program (XDP).** The XDP program on the port, which meets every frame first: forged and bogon frames dropped before the network stack, a newcomer's DHCP and a broadcaster held to their budgets (decision 0086).
 
-**Intrusion detection (IDS).** An engine of atomos's own, one program serving every network with each network's own `HOME_NET`, inspecting each flow once, on the side of the one who answers (roadmap M5.58 and M5.252, not built yet).
+**Intrusion detection (IDS).** An engine of atomos's own, one program serving every network with each network's own `HOME_NET`, inspecting each flow once, on the side of the one who answers (roadmap M5.58 and M5.252, not built yet). On the link of a network the router serves it is to say a router advertisement or a DHCPv4 server that is not the router's own, from what the router's port hears (roadmap M5.285, once the engine runs on the image, M5.269).
 
 **Decoys (DEC).** One decoy address on every internal network, which nothing legitimate ever contacts: every contact is a signal (roadmap M5.128, not built yet).
 
@@ -51,7 +51,7 @@ The table is fixed: it is part of the code, and a class without a required layer
 | C8 the internet to anything else |  |  | required | required | required |  |  | required |  |
 | C9 client to the provider's own openings | required |  | required | required | required | required |  | required | required |
 | C10 client to the provider, not opened | required |  | required |  | required | required |  | required | required |
-| C11 the link's control plane abused: rogue DHCP or RA, ARP forged, storms, MAC flooding | required | required | required |  | required |  |  | required |  |
+| C11 the link's control plane abused: rogue DHCP or RA, ARP forged, storms, MAC flooding | required | required | required |  | required | required |  | required |  |
 | C12 discovery, mDNS and SSDP |  | required | required |  |  |  |  | required |  |
 | C13 WireGuard peers to the networks they reach | required | required | required | required | required | required |  | required |  |
 | C14 a link between two sites | required |  | required | required | required | required |  | required |  |
@@ -67,7 +67,7 @@ A machine's cell is absent by design in these places too, where what the class r
 - **the ingress program on a tunnel or a PPPoE session:** a tunnel or a PPPoE session carries no hardware address; the ingress program judges Ethernet's frames, on the card the tunnel or session rides on (decision 0086).
 - **the rate limits of discovery where nothing is reflected (C12):** nothing is reflected into or out of it, so no reflector's budget applies; discovery among its clients is their isolation's.
 
-Each cell of a machine's matrix is then one of these: **held** -- the layer acts, and one claim with its breaker proves it on the running machine; **absent by design**, with its reason; held by **another machine** -- the network's provider, the machine a flow reaches -- in its own matrix; known only **at run time**, by the roadmap row that judges it there; **not built** yet, by its roadmap row; or a **gap**, opened by a weakening the configuration writes. A cell a class requires that none of these accounts for is atomos's own fault: `atomos validate`, `atomos protection show` and every build refuse the configuration for it, naming the cell, each once it has bound the machine as it binds it.
+Each cell of a machine's matrix is then one of these: **held** -- the layer acts, and one claim with its breaker proves it on the running machine; **absent by design**, with its reason; held by **another machine** -- the network's provider, the machine a flow reaches -- in its own matrix; known only **at run time**, by the roadmap row that judges it there; **not built** yet, by its roadmap row; or a **gap**, opened by a weakening the configuration writes or by the wiring it cannot describe, and said by its finding. A cell a class requires that none of these accounts for is atomos's own fault: `atomos validate`, `atomos protection show` and every build refuse the configuration for it, naming the cell, each once it has bound the machine as it binds it.
 
 ## The topologies
 
@@ -75,7 +75,7 @@ Where isolation is enforced differs with what stands between a client and the ro
 
 ### T1: the router as the only switch
 
-Every client has a port of the router's own, and every frame passes it: the router keeps the clients apart and its firewall decides each flow. This is the topology the acceptance tests boot (the gateway).
+Every client has a port of the router's own, and every frame passes it: the router keeps the clients apart and its firewall decides each flow. The router's ports as one bridge wait on roadmap M5.42: until then the gateway the acceptance tests boot reaches its clients through one socket and a switch it does not run, whose link's control plane is the wiring's gap below (What the wiring opens).
 
 {{#diagram protection-topology-router}}
 
@@ -93,13 +93,13 @@ Chained or in a star, each switch's bridge rule lets a client's frame go toward 
 
 ### T4: a router and a managed switch of another maker
 
-Isolation holds where the switch's client ports are protected or in an isolated private VLAN, as the instructions for its role say. atomos depends on the switch here, and finds a leak at run time (roadmap M5.74).
+Isolation holds where the switch's client ports are protected or in an isolated private VLAN, as the instructions for its role say. atomos depends on the switch here, and finds a leak at run time (roadmap M5.74). The link's control plane is the switch's too: its DHCP snooping with ARP inspection, RA guard and DHCPv6-Shield keep a rogue server off the link.
 
 {{#diagram protection-topology-managed-switch}}
 
 ### T5: a router and an unmanaged switch
 
-An unmanaged switch carries a frame from one client to another directly: the router never sees it, and nothing of atomos acts on it. atomos finds such a switch at run time (roadmap M5.74).
+An unmanaged switch carries a frame from one client to another directly: the router never sees it, and nothing of atomos acts on it. atomos finds such a switch at run time (roadmap M5.74). Nothing drops a rogue server's answer on its way to a client either: the router is to say what its port hears of one (roadmap M5.285).
 
 {{#diagram protection-topology-unmanaged-switch}}
 
@@ -121,6 +121,13 @@ A weakening is written in the configuration, and the finding that says it names 
 - C6 (internal network to the internet) / Threat lists
 - C8 (the internet to anything else) / Threat lists
 - C9 (client to the provider's own openings) / Threat lists
+
+## What the wiring opens
+
+A network the machine serves through one socket -- a card, a bond, a VLAN on one -- reaches its clients through a switch or an access point atomos does not run, which alone can drop a rogue DHCP server's answer, a router advertisement or a forged ARP reply: atomos serves IPv4 alone, so the IPv6 router and the DHCPv6 server of each such network are roles any device can take. Every build says so once for the machine, naming each such network and what to switch on at the switch -- DHCP snooping with dynamic ARP inspection, RA guard (RFC 6105) and DHCPv6-Shield (RFC 7610) -- an operational finding nobody acknowledges (`control-plane-at-the-switch`). On the same router it opens:
+
+- C11 (the link's control plane abused: rogue DHCP or RA, ARP forged, storms, MAC flooding) / Admission
+- C11 (the link's control plane abused: rogue DHCP or RA, ARP forged, storms, MAC flooding) / Firewall
 
 ## Related
 

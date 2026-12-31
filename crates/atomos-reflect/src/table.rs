@@ -296,7 +296,10 @@ impl Reach {
     /// Whether it admits what `sender` says of `address`: any device of the
     /// network of a route's reach; of a host's, the host alone, of itself.
     /// A sender's address on a link can be forged, which the isolation of
-    /// the port it is on prevents, not the reflector.
+    /// the port it is on prevents, not the reflector: REQ-NET-258 holds
+    /// where that port keeps a device from sending as another -- an atomos
+    /// switch's isolated port, or behind a foreign switch that switch's own
+    /// guards (the protection matrix's C11, `control-plane-at-the-switch`).
     fn admits(&self, sender: Ipv4Addr, address: Ipv4Addr) -> bool {
         self.host
             .is_none_or(|host| host == address && host == sender)

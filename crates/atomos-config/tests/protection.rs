@@ -386,6 +386,53 @@ fn the_manual_s_page_is_the_matrix_the_claims_make() {
 // findings, the goldens, the property over generated projects, and the
 // manual's chapter.
 
+/// The finding the wiring opens a gap of: a served network's link's
+/// control plane held by the switch beyond its one socket (Q-446, roadmap
+/// M5.285).
+const AT_THE_SWITCH: &str = "control-plane-at-the-switch";
+
+/// The gaps of `held`, `config`'s matrix, that its configuration writes,
+/// once the wiring's are found exactly where the oracle puts them: C11's
+/// admission and firewall on every network the machine serves on a wire,
+/// none on a `WireGuard` network of its own, a network it joins, or any
+/// other cell (Q-446, D-20261229-2137-4,
+/// research network-isolation §7.1 as M5.285 amends it).
+fn written_gaps<'m>(
+    config: &Config,
+    held: &'m Matrix,
+) -> Result<Vec<(&'m matrix::Flow, Layer, &'m matrix::Weakening)>, String> {
+    let (wiring, written): (Vec<_>, Vec<_>) = held
+        .gaps()
+        .into_iter()
+        .partition(|(_, _, weakening)| weakening.entry.id == AT_THE_SWITCH);
+    let found: BTreeSet<(Class, String, Layer)> = wiring
+        .iter()
+        .map(|(flow, layer, weakening)| {
+            assert_eq!(weakening.subject, None, "said once for the machine");
+            (flow.class, flow.network.clone(), *layer)
+        })
+        .collect();
+    let expected: BTreeSet<(Class, String, Layer)> = config
+        .networks
+        .iter()
+        .filter(|network| {
+            network.role.value == atomos_config::schema::networks::Role::Provider
+                && !config.is_tunnel(network)
+        })
+        .flat_map(|network| {
+            [Layer::Admission, Layer::Firewall]
+                .map(|layer| (Class::ControlPlane, network.name.value.clone(), layer))
+        })
+        .collect();
+    if found == expected {
+        Ok(written)
+    } else {
+        Err(format!(
+            "the wiring's gaps are {found:?}, where it serves {expected:?}"
+        ))
+    }
+}
+
 /// The matrix of `config`, which must be whole: no cell a class requires
 /// that nothing accounts for.
 fn matrix_of(name: &str, config: &Config) -> Matrix {
@@ -462,7 +509,7 @@ fn the_fixed_table_is_research_s_table_cell_for_cell() {
         ("C8", "..RRR..R."),
         ("C9", "R.RRRR.RR"),
         ("C10", "R.R.RR.RR"),
-        ("C11", "RRR.R..R."),
+        ("C11", "RRR.RR.R."),
         ("C12", ".RR....R."),
         ("C13", "RRRRRR.R."),
         ("C14", "R.RRRR.R."),
@@ -592,24 +639,129 @@ fn a_vlan_s_flow_to_the_network_untagged_on_its_port_is_held_by_that_network_s_s
 }
 
 #[test]
-fn a_built_topology_s_machine_has_no_gap() {
-    // Verifies: REQ-FIREWALL-72
+fn a_built_topology_s_machine_has_no_gap_but_the_wiring_s() {
+    // Verifies: REQ-FIREWALL-72, REQ-NET-56
     // Class: T.
     // Q-494: the matrix of every topology built is whole and without a
-    // gap. Technique: exhaustive over the built topologies (oracle: §7.2,
-    // "the default project of every topology class: no gap").
+    // gap the configuration writes; the one gap the wiring opens -- C11's
+    // admission and firewall on each network served through one socket,
+    // which a switch atomos does not run holds -- is on every router.
+    // Technique: exhaustive over the built topologies (oracle: §7.2, "the
+    // default project of every topology class: no gap", as M5.285 amends
+    // it for the wiring; Q-446).
     let configurations = by_name();
     for topology in TOPOLOGIES {
         let Built::Booted(fixture) = topology.built else {
             continue;
         };
-        let held = matrix_of(fixture.path(), &configurations[fixture.path()]);
-        assert!(
-            held.gaps().is_empty(),
-            "{}: {:?}",
-            topology.name,
-            held.gaps()
-        );
+        let config = &configurations[fixture.path()];
+        let held = matrix_of(fixture.path(), config);
+        let written =
+            written_gaps(config, &held).unwrap_or_else(|why| panic!("{}: {why}", topology.name));
+        assert!(written.is_empty(), "{}: {written:?}", topology.name);
+    }
+}
+
+#[test]
+fn the_link_s_control_plane_is_a_gap_at_the_switch_whatever_one_socket_carries_a_served_network() {
+    // Verifies: REQ-NET-56, REQ-FIREWALL-72
+    // Class: T.
+    // C11 by topology. A network the router serves through one socket --
+    // a card untagged, a VLAN tagged on it, a bond of two, or a socket the
+    // installer chooses -- reaches its clients through a switch or access
+    // point atomos does not run: its admission and firewall cells are the
+    // gap the wiring opens, said by `control-plane-at-the-switch`, never a
+    // row of atomos's own switch, and its intrusion detection is the
+    // router's watch over the link's servers (M5.285). A WireGuard access
+    // of the router's own has no link's control plane (C13 alone), and a
+    // Wi-Fi network a machine joins through a foreign access point is its
+    // provider's (no C11 row). Technique: equivalence partitioning over the
+    // topologies. Oracle: decision 0085 (snooping where atomos bridges, the
+    // foreign switch's otherwise), Q-446 and D-20261229-2137-4,
+    // research network-isolation §7.
+    let project = "name: home\ndomain: home.arpa\nsites:\n  - name: berlin\n    timezone: \
+                   Europe/Berlin\n    country: DE\n    people: 4\nnetworks:\n  - name: lan\n    \
+                   range: 10.0.1.0/24\n    vlan: 11\n  - name: wan\n    internet: exposed\n    \
+                   vlan: 7\n  - name: vpn\n    range: 10.99.0.0/24\n    wireguard:\n      \
+                   peers:\n        - name: phone\n          address: 10.99.0.2\n          key: \
+                   generate\n  - name: air\n    internet: none\n    wifi:\n      ssid: Floor\n      \
+                   passphrase: vault:floor\nmachines:\n  - name: gw\n    instances: one\n  - \
+                   name: w0\n    instances: one\n";
+    let joined = "hardware: [wifi]\nnetworks:\n  - network: air\nvault:\n  unlock: passphrase\n";
+    let router = |bonds: &str, lan: &str| {
+        format!(
+            "{bonds}networks:\n  - network: lan\n    role: provider\n{lan}  - network: vpn\n    \
+             role: provider\n  - network: wan\n    address: 203.0.113.2/24\n    gateway: \
+             203.0.113.1\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\nvault:\n  unlock: \
+             passphrase\n"
+        )
+    };
+    let sockets = [
+        ("chosen by the installer", router("", "")),
+        (
+            "a card, untagged",
+            router("", "    socket: 52:54:00:12:34:56\n    tagged: false\n"),
+        ),
+        (
+            "a VLAN tagged on a card",
+            router("", "    socket: 52:54:00:12:34:56\n    tagged: true\n"),
+        ),
+        (
+            "a bond of two cards",
+            router(
+                "bonds:\n  - name: trunk\n    mode: lacp\n    sockets: [52:54:00:12:34:56, \
+                 52:54:00:12:34:57]\n",
+                "    socket: trunk\n    tagged: true\n",
+            ),
+        ),
+    ];
+    for (topology, gw) in &sockets {
+        let machines =
+            atomos_config::recommended::by_name(project, &[("gw", gw.as_str()), ("w0", joined)])
+                .unwrap_or_else(|error| panic!("{topology}: {}", atomos_error::said(&error)));
+        for config in &machines {
+            let held = matrix_of(topology, config);
+            let control: Vec<_> = held
+                .rows
+                .iter()
+                .filter(|row| row.flow.class == Class::ControlPlane)
+                .collect();
+            if config.name.value == "w0" {
+                // The Wi-Fi network it joins is its provider's.
+                assert!(control.is_empty(), "{topology}: {control:?}");
+                continue;
+            }
+            // One C11 row: the wire's, not the WireGuard access's.
+            assert_eq!(control.len(), 1, "{topology}: {control:?}");
+            assert_eq!(control[0].flow.network, "lan", "{topology}");
+            let cell = |layer| {
+                control[0]
+                    .cells
+                    .iter()
+                    .find(|(of, _)| *of == layer)
+                    .map(|(_, cell)| cell.clone())
+            };
+            for layer in [Layer::Admission, Layer::Firewall] {
+                assert!(
+                    matches!(cell(layer), Some(Cell::Gap(weakening))
+                        if weakening.entry.id == AT_THE_SWITCH && weakening.subject.is_none()),
+                    "{topology}: {layer:?} {:?}",
+                    cell(layer)
+                );
+            }
+            assert_eq!(
+                cell(Layer::Ids),
+                Some(Cell::NotBuilt("M5.285")),
+                "{topology}"
+            );
+            // The finding the gap names is said by the machine.
+            assert!(
+                atomos_config::warnings::of_the_configuration(config)
+                    .iter()
+                    .any(|finding| finding.id() == AT_THE_SWITCH),
+                "{topology}"
+            );
+        }
     }
 }
 
@@ -1072,9 +1224,17 @@ proptest! {
                     "{machine}: {flow} / {layer:?} names {weakening:?}"
                 );
             }
-            // (3) the default project has no gap.
+            // (3) the wiring's gaps are C11's admission and firewall of
+            // every network served on a wire, and the default project has
+            // no other.
+            let written = written_gaps(&config, &held);
+            prop_assert!(written.is_ok(), "{machine}: {:?}", written.as_ref().err());
             if !project.weakened() {
-                prop_assert!(held.gaps().is_empty(), "{machine}: {:?}", held.gaps());
+                prop_assert!(
+                    written.as_ref().is_ok_and(Vec::is_empty),
+                    "{machine}: {:?}",
+                    written
+                );
             }
             // The machine on the Wi-Fi network it joins is reached there
             // on SSH, its own input chain the firewall's cell and the
@@ -1199,7 +1359,9 @@ const LAYERS_SAID: [(Layer, &str); 9] = [
         Layer::Ids,
         "An engine of atomos's own, one program serving every network with each network's own \
          `HOME_NET`, inspecting each flow once, on the side of the one who answers (roadmap \
-         M5.58 and M5.252, not built yet).",
+         M5.58 and M5.252, not built yet). On the link of a network the router serves it is to \
+         say a router advertisement or a DHCPv4 server that is not the router's own, from what \
+         the router's port hears (roadmap M5.285, once the engine runs on the image, M5.269).",
     ),
     (
         Layer::Decoys,
@@ -1225,8 +1387,10 @@ const TOPOLOGIES_DRAWN: [(&str, &str, &str); 5] = [
         "T1: the router as the only switch",
         "protection-topology-router",
         "Every client has a port of the router's own, and every frame passes it: the router \
-         keeps the clients apart and its firewall decides each flow. This is the topology the \
-         acceptance tests boot (the gateway).",
+         keeps the clients apart and its firewall decides each flow. The router's ports as one \
+         bridge wait on roadmap M5.42: until then the gateway the acceptance tests boot reaches \
+         its clients through one socket and a switch it does not run, whose link's control \
+         plane is the wiring's gap below (What the wiring opens).",
     ),
     (
         "T2: a router and one atomos switch",
@@ -1247,14 +1411,17 @@ const TOPOLOGIES_DRAWN: [(&str, &str, &str); 5] = [
         "protection-topology-managed-switch",
         "Isolation holds where the switch's client ports are protected or in an isolated \
          private VLAN, as the instructions for its role say. atomos depends on the switch \
-         here, and finds a leak at run time (roadmap M5.74).",
+         here, and finds a leak at run time (roadmap M5.74). The link's control plane is the \
+         switch's too: its DHCP snooping with ARP inspection, RA guard and DHCPv6-Shield keep \
+         a rogue server off the link.",
     ),
     (
         "T5: a router and an unmanaged switch",
         "protection-topology-unmanaged-switch",
         "An unmanaged switch carries a frame from one client to another directly: the \
          router never sees it, and nothing of atomos acts on it. atomos finds such a switch \
-         at run time (roadmap M5.74).",
+         at run time (roadmap M5.74). Nothing drops a rogue server's answer on its way to a \
+         client either: the router is to say what its port hears of one (roadmap M5.285).",
     ),
 ];
 
@@ -1377,7 +1544,8 @@ fn chapter() -> String {
          design**, with its reason; held by **another machine** -- the network's provider, \
          the machine a flow reaches -- in its own matrix; known only **at run time**, by the \
          roadmap row that judges it there; **not built** yet, by its roadmap row; or a \
-         **gap**, opened by a weakening the configuration writes. A cell a class requires \
+         **gap**, opened by a weakening the configuration writes or by the wiring it cannot \
+         describe, and said by its finding. A cell a class requires \
          that none of these accounts for is atomos's own fault: `atomos validate`, `atomos \
          protection show` and every build refuse the configuration for it, naming the cell, \
          each once it has bound the machine as it binds it.\n\n\
@@ -1407,7 +1575,21 @@ fn chapter() -> String {
         out.push('\n');
     }
     out.push_str(
-        "## Related\n\n- [The protection matrix](../reference/protection-matrix.md)\n- [Closed by \
+        "## What the wiring opens\n\nA network the machine serves through one socket -- a \
+         card, a bond, a VLAN on one -- reaches its clients through a switch or an access \
+         point atomos does not run, which alone can drop a rogue DHCP server's answer, a \
+         router advertisement or a forged ARP reply: atomos serves IPv4 alone, so the IPv6 \
+         router and the DHCPv6 server of each such network are roles any device can take. \
+         Every build says so once for the machine, naming each such network and what to \
+         switch on at the switch -- DHCP snooping with dynamic ARP inspection, RA guard (RFC \
+         6105) and DHCPv6-Shield (RFC 7610) -- an operational finding nobody acknowledges \
+         (`control-plane-at-the-switch`). On the same router it opens:\n\n",
+    );
+    for cell in opened_on_a_router(false, false, AT_THE_SWITCH) {
+        let _ = writeln!(out, "- {cell}");
+    }
+    out.push_str(
+        "\n## Related\n\n- [The protection matrix](../reference/protection-matrix.md)\n- [Closed by \
          default](closed-by-default.md)\n- [XDP before the network \
          stack](xdp-before-the-stack.md)\n- [IP reputation and \
          countries](ip-reputation-and-countries.md)\n- [DNS threat \
