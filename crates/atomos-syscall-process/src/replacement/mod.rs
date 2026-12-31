@@ -46,10 +46,12 @@
 //! flag (NFS, 9p, FUSE) is answered by the one fallback ([`moved`]): a file
 //! or a link takes the name by `linkat(2)`, which a name taken in between
 //! refuses as well, and then loses its old one -- so a crash in between
-//! leaves both names of the one file; a directory takes it by `mkdirat(2)`,
-//! which a name taken in between refuses, and then by `rename(2)` over the
-//! empty directory it made, which fails rather than replace one that was
-//! filled or put there in its place meanwhile.
+//! leaves both names of the one file, and a replacement whose name of its
+//! own cannot be taken away then answers that its content is in place
+//! ([`Unflushed`]); a directory takes it by `mkdirat(2)`, which a name
+//! taken in between refuses, and then by `rename(2)` over the empty
+//! directory it made, which fails rather than replace one that was filled
+//! or put there in its place meanwhile.
 //!
 //! What a reader of the target meets, at every point a writer may stop --
 //! an error, a crash, a power cut -- is the old content or the new, whole;
@@ -187,19 +189,22 @@ pub struct Unowned {
 
 /// The new content in place under its name, and the sync of its directory
 /// failed after -- or, on FAT, the file's own sync under its name, which
-/// writes the name's directory entry whole: every reader meets the new
-/// content, but a power cut before the system syncs it may undo the name,
-/// or on FAT leave it on no content. What a commit answers then, inside its
+/// writes the name's directory entry whole; or, on the fallback of a file
+/// system without `RENAME_NOREPLACE`, the removal of its own name, before
+/// which the directory is not synced: every reader meets the new content,
+/// but a power cut before the system syncs it may undo the name, or on FAT
+/// leave it on no content. What a commit answers then, inside its
 /// [`io::Error`] ([`Unflushed::is`]), so that a caller whose state follows
 /// the file -- the keyring's device vault -- holds the new content as
 /// written; a caller that does not ask takes it as the failure it was.
 #[derive(Debug, thiserror::Error)]
 #[error(
-    "the new content is in place, and its directory could not be synced: a power cut before the \
-     system syncs it may undo that"
+    "the new content is in place, and its directory is not synced: a power cut before the system \
+     syncs it may undo that"
 )]
 pub struct Unflushed {
-    /// What the directory's sync answered.
+    /// What the step after the name was given answered: the directory's
+    /// sync, the file's own on FAT, or the removal of its own name.
     #[source]
     pub source: io::Error,
 }
@@ -283,6 +288,9 @@ struct Kernel {
     descriptors: &'static str,
     /// A name given another, `renameat2(2)`.
     renamed: for<'a, 'b> fn(At<'a>, &CStr, At<'b>, &CStr, u32) -> Result<(), Errno>,
+    /// A name taken away, `unlinkat(2)`: the old one, once the fallback
+    /// of a file system without `RENAME_NOREPLACE` has given the new.
+    unlinked: for<'a> fn(At<'a>, &CStr, u32) -> Result<(), Errno>,
     /// A file, or the directory, synced: `fsync(2)`.
     synced: fn(&File) -> Result<(), io::Error>,
     /// The file system a directory is on synced: `syncfs(2)`.
@@ -300,6 +308,7 @@ const KERNEL: Kernel = Kernel {
     // has no `/proc/self/fd` to name a descriptor by.
     descriptors: "/proc/thread-self/fd",
     renamed: renameat2,
+    unlinked: unlinkat,
     synced: synced_file,
     synced_whole: synced_system,
     file_system: file_system_of,
@@ -607,7 +616,8 @@ impl Replacement {
         observer.before(Step::Place, &mut self)?;
         let directory = At::Directory(self.directory.as_fd());
         let placed = match self.existing {
-            Existing::Replaced => (self.kernel.renamed)(directory, &staged, directory, &target, 0),
+            Existing::Replaced => (self.kernel.renamed)(directory, &staged, directory, &target, 0)
+                .map_err(Halt::Before),
             Existing::Refused => named_without_replacing(
                 self.kernel,
                 (directory, &staged),
@@ -615,8 +625,16 @@ impl Replacement {
                 false,
             ),
         };
-        if let Err(errno) = placed {
-            return Err(observer.refused(self, errno));
+        match placed {
+            Ok(()) => {}
+            Err(Halt::Before(errno)) => return Err(observer.refused(self, errno)),
+            // The target's name given and its own kept: the content in
+            // place, the directory not synced; its own name taken away by
+            // the drop where it can be, as every other failure's is.
+            Err(Halt::TwoNames(errno)) => {
+                let source = io::Error::from(errno);
+                return Err(io::Error::new(source.kind(), Unflushed { source }));
+            }
         }
         // The name of its own gone with the rename, or with the fallback's
         // second name; its removal on the disk with the directory's sync.
@@ -700,8 +718,8 @@ impl Drop for Replacement {
 /// # Errors
 ///
 /// Those of [`Replacement::beside`], what `contents` answered, and those
-/// of [`Replacement::commit`]; the target as it was in each case but a
-/// failed sync of the directory after the name was given.
+/// of [`Replacement::commit`]; the target as it was in each case but an
+/// [`Unflushed`], which says the new content in place.
 pub fn replace(
     path: &Path,
     attributes: Attributes,
@@ -794,7 +812,9 @@ fn directory_synced_with(kernel: Kernel, directory: Name<'_>) -> Result<(), io::
 /// # Errors
 ///
 /// What the kernel answered: [`io::ErrorKind::AlreadyExists`] where the
-/// name is taken and nothing may be replaced, `what` as it was.
+/// name is taken and nothing may be replaced, `from` and `to` as they
+/// were; where the fallback has given `to` and cannot take `from` away,
+/// what was moved under both names.
 pub fn moved(from: Name<'_>, to: Name<'_>, existing: Existing) -> Result<(), io::Error> {
     moved_with(KERNEL, from, to, existing)
 }
@@ -863,7 +883,8 @@ fn exchanged_with(kernel: Kernel, one: Name<'_>, other: Name<'_>) -> Result<(), 
 ///
 /// What the kernel answered: `from` not there, `to` a directory, a name of
 /// [`MOVING_PREFIX`] that cannot be taken away (a directory); `from` and
-/// `to` as they were in each case.
+/// `to` as they were in each case; where `from` cannot be taken away
+/// after the rename, what was moved under both names.
 pub fn moved_across(from: &Path, to: &Path) -> Result<(), io::Error> {
     moved_across_with(KERNEL, from, to)
 }
@@ -906,6 +927,7 @@ fn moved_with(
         Existing::Refused => {
             let directory = kind_of(from.at, &source)? == Kind::Directory;
             named_without_replacing(kernel, (from.at, &source), (to.at, &target), directory)
+                .map_err(Halt::errno)
         }
     }?;
     moved_on_fat(to.at, &target)
@@ -1157,6 +1179,26 @@ fn kind_of(at: At<'_>, path: &CStr) -> Result<Kind, io::Error> {
     })
 }
 
+/// Where giving a name without replacing stopped.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Halt {
+    /// Before the name was given: what the kernel answered, both names as
+    /// they were.
+    Before(Errno),
+    /// After the one fallback gave it by `linkat(2)`: what taking the old
+    /// name away answered, both names on the one file.
+    TwoNames(Errno),
+}
+
+impl Halt {
+    /// What the kernel answered, wherever it stopped.
+    const fn errno(self) -> Errno {
+        match self {
+            Self::Before(errno) | Self::TwoNames(errno) => errno,
+        }
+    }
+}
+
 /// `from` given the name `to`, never over anything: `RENAME_NOREPLACE`,
 /// or, where the file system refuses the flag, the one fallback -- a
 /// directory by `mkdirat(2)` and `rename(2)` over the empty one made,
@@ -1170,13 +1212,13 @@ fn named_without_replacing(
     (from_at, from): (At<'_>, &CStr),
     (to_at, to): (At<'_>, &CStr),
     directory: bool,
-) -> Result<(), Errno> {
+) -> Result<(), Halt> {
     match (kernel.renamed)(from_at, from, to_at, to, libc::RENAME_NOREPLACE) {
         // A file system that knows no such rename (NFS, 9p, FUSE).
         Err(Errno::INVAL) if directory => {
             // A name taken in between refuses the directory; what is put
             // into it, or in its place, meanwhile fails the rename.
-            mkdirat(to_at, to, 0o700)?;
+            mkdirat(to_at, to, 0o700).map_err(Halt::Before)?;
             (kernel.renamed)(from_at, from, to_at, to, 0)
                 .inspect_err(|_| {
                     let _ = unlinkat(to_at, to, flags(libc::AT_REMOVEDIR));
@@ -1187,19 +1229,19 @@ fn named_without_replacing(
                 // fails with [EEXIST] or [ENOTEMPTY], POSIX allowing either,
                 // read as `Errno::is_directory_not_empty` reads them.
                 .map_err(|error| {
-                    if error.is_directory_not_empty() {
+                    Halt::Before(if error.is_directory_not_empty() {
                         Errno::EXIST
                     } else {
                         error
-                    }
+                    })
                 })
         }
         Err(Errno::INVAL) => {
             // A name taken in between refuses the second name.
-            linkat(from_at, from, to_at, to, 0)?;
-            unlinkat(from_at, from, 0)
+            linkat(from_at, from, to_at, to, 0).map_err(Halt::Before)?;
+            (kernel.unlinked)(from_at, from, 0).map_err(Halt::TwoNames)
         }
-        renamed => renamed,
+        renamed => renamed.map_err(Halt::Before),
     }
 }
 
