@@ -4,7 +4,7 @@
 //! machine under test names the GPU's render node it draws on, and serves
 //! its clients DMA-BUF buffers with feedback on that node, so that Mesa's
 //! Wayland clients draw on the same GPU (roadmap M22.467, a claim of
-//! M22.33's runs; decision 0263; decision 0113's GR-21).
+//! M22.33's runs; decision 0263; decision 0113's GR-25).
 //!
 //! It is a claim the driver asks itself, as it asks the reboot: no program
 //! of the harness's starts another (§3), and the driver starts the
