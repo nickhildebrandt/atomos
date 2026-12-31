@@ -186,9 +186,15 @@ impl Dispatch<AtomosDesktopShellV1, ()> for Heard {
             }
             atomos_desktop_shell_v1::Event::WindowClosed { window } => format!("closed {window}"),
             atomos_desktop_shell_v1::Event::Focus { window } => format!("focus {window}"),
-            atomos_desktop_shell_v1::Event::Overview { shown } => format!("overview {shown}"),
-            atomos_desktop_shell_v1::Event::Workspaces { count, active } => {
-                format!("workspaces {count} {active}")
+            atomos_desktop_shell_v1::Event::Overview { shown, progress } => {
+                format!("overview {shown} {progress}")
+            }
+            atomos_desktop_shell_v1::Event::Workspaces {
+                count,
+                active,
+                position,
+            } => {
+                format!("workspaces {count} {active} {position}")
             }
             atomos_desktop_shell_v1::Event::Switcher { windows, chosen } => {
                 let windows: Vec<u32> = windows
@@ -466,8 +472,15 @@ fn a_component_bound_late_is_told_everything_in_one_group() {
     world.shown(7, &window("de.ts13.atomos.Clocks", "Clocks", 0));
     world.shown(9, &window("", "", 1));
     world.server.shell.workspaces(3, 1);
+    // Half way from the second workspace to the third; told again, the
+    // same, it changes nothing.
+    world.server.shell.workspace_position(384);
+    world.server.shell.workspace_position(384);
     world.server.shell.focus(7);
     world.server.shell.overview(true);
+    // Wholly open; told again, the same, it changes nothing.
+    world.server.shell.overview_progress(256);
+    world.server.shell.overview_progress(256);
     world.server.shell.switcher(Switching {
         windows: vec![9, 7],
         chosen: 1,
@@ -480,9 +493,9 @@ fn a_component_bound_late_is_told_everything_in_one_group() {
         [
             "window 7 \"de.ts13.atomos.Clocks\" \"Clocks\" 0",
             "window 9 \"\" \"\" 1",
-            "workspaces 3 1",
+            "workspaces 3 1 1.5",
             "focus 7",
-            "overview 1",
+            "overview 1 1",
             "switcher [9, 7] 1",
             "close dialog 7",
             "captions []",
@@ -522,9 +535,9 @@ fn what_changed_between_two_turns_is_told_once_as_it_is_now_in_one_group() {
     });
     let expected = [
         "window 1 \"de.ts13.atomos.Clocks\" \"Alarms\" 0",
-        "workspaces 2 0",
+        "workspaces 2 0 0",
         "focus 1",
-        "overview 1",
+        "overview 1 0",
         "switcher [1] 0",
         "done",
     ];
@@ -537,9 +550,34 @@ fn what_changed_between_two_turns_is_told_once_as_it_is_now_in_one_group() {
     shell.switcher(Switching::default());
     shell.overview(false);
     shell.overview(true);
-    let expected = ["overview 1", "switcher [] 0", "done"];
+    let expected = ["overview 1 0", "switcher [] 0", "done"];
     assert_eq!(world.heard(&mut first), expected);
     assert_eq!(world.heard(&mut second), expected);
+
+    // A window dragged in the overview, and let go: a turn each; told
+    // again, the same, it changes nothing.
+    world.server.shell.window_dragged(true);
+    world.server.shell.window_dragged(true);
+    assert_eq!(world.heard(&mut first), ["overview 2 0", "done"]);
+    world.server.shell.window_dragged(false);
+    assert_eq!(world.heard(&mut first), ["overview 1 0", "done"]);
+    assert_eq!(
+        world.heard(&mut second),
+        ["overview 2 0", "done", "overview 1 0", "done"]
+    );
+
+    // The overview opening: how far, told at each turn it changed, the
+    // newest alone.
+    world.server.shell.overview_progress(64);
+    world.server.shell.overview_progress(128);
+    assert_eq!(world.heard(&mut first), ["overview 1 0.5", "done"]);
+    world.server.shell.overview_progress(128);
+    world.server.shell.overview_progress(256);
+    assert_eq!(world.heard(&mut first), ["overview 1 1", "done"]);
+    assert_eq!(
+        world.heard(&mut second),
+        ["overview 1 0.5", "done", "overview 1 1", "done"]
+    );
 
     // The close dialog over the window, asked twice and told once, then
     // taken away.
@@ -1188,9 +1226,9 @@ fn what_was_told_is_forgotten_whole() {
     assert_eq!(
         world.heard(&mut component),
         [
-            "workspaces 1 0",
+            "workspaces 1 0 0",
             "focus 0",
-            "overview 0",
+            "overview 0 0",
             "switcher [] 0",
             "close dialog 0",
             "captions []",

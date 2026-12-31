@@ -5,8 +5,13 @@
 //! (gnome-shell's `WorkspaceIndicators` and `WorkspaceDot`,
 //! `js/ui/panel.js`, main at 9f080c59). The engine says what a dot looks
 //! like at an expansion ([`atomos_shell_model::workspaces`]); this widget
-//! measures and draws them, the active position moved by the kit's move,
-//! the desktop's one (R20.6).
+//! measures and draws them at the position the compositor tells, frame by
+//! frame while the desktop moves between workspaces -- under the fingers
+//! or on the desktop's one motion -- so that the wide dot grows as the
+//! other shrinks with the desktop, as gnome-shell's dots follow its
+//! workspaces' adjustment (`WorkspaceIndicators._updateExpansion`,
+//! gnome-shell 51.0 `js/ui/panel.js:178-195`). It moves by no motion of
+//! its own.
 
 mod imp;
 
@@ -24,12 +29,6 @@ impl WorkspaceDots {
     #[must_use]
     pub fn widths(&self) -> Vec<f64> {
         imp::dots(self).iter().map(|dot| dot.width).collect()
-    }
-
-    /// Makes the dots stand at the active position at once, stopping the
-    /// move.
-    pub fn settle(&self) {
-        imp::settle(self);
     }
 
     /// The dots' height, the dot's size, in pixels: half the text's, as
