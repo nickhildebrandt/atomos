@@ -186,7 +186,7 @@ fn pods_explained(config: &Config) -> Option<Expectation> {
         },
         id: "networks:pods_explained".to_owned(),
         level: Level::Three,
-        origin: Origin::in_the_project("cluster", Some(cluster.entered.line)),
+        origin: Origin::in_the_project("cluster", Some(cluster.entered)),
         check: Check::CommandOutputContains {
             argv: vec![
                 "varlinkctl".to_owned(),
@@ -1391,9 +1391,7 @@ fn way_out(config: &Config, network: &Network, subsystem: Subsystem) -> Vec<Expe
 /// naming it again.
 fn congestion(network: &Network) -> Option<Expectation> {
     let origin = match (&network.gateway, network.address.value) {
-        (Some(gateway), Addressing::Fixed(_)) => {
-            Origin::declared("networks.gateway", gateway.defined.line())
-        }
+        (Some(gateway), Addressing::Fixed(_)) => Origin::placed("networks.gateway", gateway),
         (_, Addressing::Dhcp) => Origin::placed("networks.address", &network.address),
         _ => return None,
     };

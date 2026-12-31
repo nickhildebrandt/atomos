@@ -161,9 +161,8 @@ fn drawing_tests() -> Vec<Test> {
         Test::new("a_dialog_given_no_time_has_not_opened", dialog_unopened),
     ];
     tests.extend(chooser_tests());
-    tests.extend([
-        Test::new("blessing_writes_the_reference", blessing),
-    ]
+    tests.push(Test::new("blessing_writes_the_reference", blessing));
+    tests
 }
 
 /// The tests of the accessible tree, the languages, the buses and what a
@@ -213,8 +212,7 @@ fn tree_and_bus_tests() -> Vec<Test> {
             "a_variable_the_target_names_replaces_the_display_s",
             environment,
         ),
-    ]);
-    tests
+    ]
 }
 
 /// The tests of `atomos_desktop_testkit::chooser`.
