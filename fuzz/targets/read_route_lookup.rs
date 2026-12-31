@@ -19,6 +19,10 @@
 //! four, a byte that says whether it arrives and whether it is marked, the
 //! link's index, the source's four and the mark's four.
 //!
+//! Its seeds are the kernel's answers to the loopback's address and to a
+//! lookup from a link no namespace has, recorded by `atomos-netlink`'s
+//! kernel test. The answer comes from the kernel, read as bytes.
+//!
 //! Checksums: none.
 
 use std::net::{IpAddr, Ipv4Addr};

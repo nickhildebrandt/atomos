@@ -92,7 +92,7 @@ since what is in a person's home is theirs to put right, and said by name,
 the account found and the one wanted (D-20261223-0423-2): under `atomos
 test` by its claims (`storage:owner<home>`, `storage:group<home>`,
 `storage:mode<home>`, below), and on the running machine in the health
-alert of `atomos status`'s storage category
+alert of the storage category of atomos's `status`
 ([M17.51](../planning/roadmap.md), 05-statusstorage), whose reader of each
 such home's owner, group and mode gives a deviation there and one journal
 line. Until that reader lands, it is said only under `atomos test`. The
@@ -884,8 +884,8 @@ key's.
 
 An encrypted pool's datasets are `aes-256-gcm`, `keyformat=raw`,
 `keylocation=prompt`, each its own encryption root. Its key is 32 bytes the
-vault derives for the pool — HKDF-SHA256 over the vault's unlock key, `atomos
-pool <pool>` ([Q-131](../planning/decided.md#q-131--an-encrypted-first-pool-opens-with-a-derived-key)
+vault derives for the pool — HKDF-SHA256 over the vault's unlock key, `"atomos
+pool <pool>"` ([Q-131](../planning/decided.md#q-131--an-encrypted-first-pool-opens-with-a-derived-key)
 as amended 2026-12-24, Q-369) — which is the device's own where the TPM
 opens the vault: atomos Setup makes it at random as it installs the machine,
 so that no two installations of one image share a pool's key (decision 0258,
@@ -917,7 +917,7 @@ which is never one the vault's master key derives: it is derived from the
 vault's unlock key, which the start has before the vault is open.
 
 - **The early key** is HKDF-SHA256 of the vault's unlock key under the label
-  `atomos early key` (`atomos_vault::Vault::early_key`): the same at every
+  `"atomos early key"` (`atomos_vault::Vault::early_key`): the same at every
   start, the first included, and kept nowhere -- the pool holds no line of
   it, no header and no version, so nothing anyone holding the disk writes
   reaches its derivation (decision 0258, as amended 2026-12-23). The unlock

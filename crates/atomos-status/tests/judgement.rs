@@ -307,7 +307,7 @@ fn what_to_do_is_asked_of_the_entry_for_the_state_the_source_was_read_in() {
 
 /// Verifies: the review of outputforms, finding 2 (decision 0028,
 /// 2026-12-28). Technique: boundary -- the narrowest terminal and a wide
-/// one. Oracle: the catalogue's command for a faulted pool, the pool's own
+/// one. Oracle: the command a check's remedy names, the pool's own
 /// identifier in place of its pattern.
 ///
 /// What to do names the command to run apart from its text: on a line of
@@ -318,21 +318,18 @@ fn what_to_do_is_asked_of_the_entry_for_the_state_the_source_was_read_in() {
 fn an_item_s_page_lays_the_command_to_run_whole_under_what_to_do() {
     let id = atomos_status::table::ItemId::read("storage.pool.tank").expect("the pool");
     let faulted = Reading::Read {
-        value: vec![Fact {
-            term: "state",
-            value: Value::Word("FAULTED"),
-        }],
+        value: used(),
         at: ago(5),
         as_of: None,
     };
     let unread = Reading::Unreadable(Unreadable::Source {
         why: "permission denied".to_owned(),
     });
-    // A faulted pool names its own item; one not read names every pool,
-    // a command of no item's pattern, as the catalogue writes it.
+    // A fault names its own item; a source not read names every pool, a
+    // command of no item's pattern, as the check writes it.
     for (reading, command) in [
-        (&faulted, "      atomos status storage.pool.tank"),
-        (&unread, "      atomos status storage"),
+        (&faulted, "      inspect storage.pool.tank"),
+        (&unread, "      inspect storage"),
     ] {
         let status = atomos_status::Status {
             via: atomos_status::Via::Here,
@@ -343,10 +340,80 @@ fn an_item_s_page_lays_the_command_to_run_whole_under_what_to_do() {
             agent: atomos_status::Agent::Answered,
             items: vec![atomos_status::Item::new(
                 id.clone(),
-                judge(reading, &PoolHealth, now()),
+                judge(reading, &Commanding(Verdict::Fault), now()),
             )],
         };
         pages_name(&status, &id, command);
+    }
+}
+
+/// A check of a pool whose remedies name a command to run: by its item's
+/// pattern at a fault, by none where its source was not read. No check of
+/// the catalogue names a command by its pattern today; the page lays every
+/// command the same.
+static COMMANDING: Entry = Entry {
+    id: "test-commanding",
+    category: atomos_catalogue::Category::Reliability,
+    kind: atomos_catalogue::Kind::Operational,
+    known: atomos_catalogue::Known::Operation,
+    subject: Some("pool"),
+    title: "The tests' check that names a command",
+    impact: None,
+    check: Some(&COMMANDING_CHECK),
+};
+
+/// [`COMMANDING`]'s check.
+static COMMANDING_CHECK: Check = Check {
+    item: "storage.pool.<pool>",
+    evaluator: "none: a test tells the verdict",
+    inputs: &[],
+    rule: runtime::Rule::Bounds(&COMMANDING_BOUNDS),
+    explanation: "The tests' check, whose verdict a test tells.",
+    unreadable: runtime::Action::run(
+        "The pool's state was not read: this names every pool.",
+        "inspect storage",
+    ),
+};
+
+/// [`COMMANDING`]'s bounds: a fault names the pool's own command.
+static COMMANDING_BOUNDS: runtime::Threshold = runtime::Threshold {
+    name: "test-commanding",
+    quantity: "what a test tells",
+    measure: runtime::Measure::Count,
+    worse: runtime::Worse::Higher,
+    notice: None,
+    warning: None,
+    fault: Some(runtime::Bound {
+        at: runtime::Exact::whole(1),
+        remedy: runtime::Action::run(
+            "The pool is faulted: this names the disks that are missing.",
+            "inspect storage.pool.<pool>",
+        ),
+    }),
+    window: "as told",
+    source: "the tests",
+    vectors: &[],
+    readers: &[],
+};
+
+/// The check [`COMMANDING`] is, giving the verdict it is told.
+struct Commanding(Verdict);
+
+impl Rule<Vec<Fact>> for Commanding {
+    fn verdict(&self, _value: &Vec<Fact>) -> Verdict {
+        self.0
+    }
+
+    fn freshness(&self) -> Freshness {
+        FRESHNESS
+    }
+
+    fn entry(&self) -> Option<&'static Entry> {
+        Some(&COMMANDING)
+    }
+
+    fn state(&self, _value: &Vec<Fact>) -> Option<&'static str> {
+        None
     }
 }
 
@@ -359,14 +426,14 @@ fn pages_name(status: &atomos_status::Status, id: &atomos_status::table::ItemId,
         let page = atomos_status::item_page(status, id, columns).expect("the pool's page");
         let commands: Vec<&str> = page
             .lines()
-            .filter(|line| line.contains("atomos status"))
+            .filter(|line| line.contains("inspect"))
             .collect();
         assert_eq!(commands, [command], "{columns} columns:\n{page}");
         let what = page.find("What to do:").expect("what to do");
         assert!(
             page[what..]
                 .lines()
-                .filter(|line| !line.contains("atomos status"))
+                .filter(|line| !line.contains("inspect"))
                 .all(|line| line.len() <= columns),
             "{columns} columns:\n{page}"
         );

@@ -3,16 +3,15 @@
 The requirements of atomos's one reading of netlink -- `atomos-netlink`
 (decisions 0312 and 0360: the route family, the generic families -- their
 controller, ethtool, nl80211 -- and nf_tables' tables) and the readers on
-it: the Network Manager, `atomos-dyndns`,
-`atomos-feeds`' settle, the mDNS browse's cards, the test harness's
-socket diagnostics and wait for a link, and the test daemon's inventory of
-a machine's sockets -- each
-once, with a stable identifier that is never reused (decision 0259,
-proposed: the test strategy's specification, a page per area). A test names
-the requirement it verifies in the first line of its doc comment, as
-`Verifies: REQ-NETLINK-<n>`. What is read of the kernel decides what the
-Network Manager writes and what the feeds forget, so a reader that takes
-less than the kernel said for the whole is major.
+it: the Network Manager, `atomos-dyndns`, `atomos-feeds`' settle, the mDNS
+browse's cards, the test harness's socket diagnostics and wait for a link,
+and the test daemon's inventory of a machine's sockets -- each once, with a
+stable identifier that is never reused (decision 0259, proposed: the test
+strategy's specification, a page per area). Each row is written as [the
+specification's README](README.md) says; this page's ids are
+`REQ-NETLINK-<n>`. What is read of the kernel decides what the Network
+Manager writes and what the feeds forget, so a reader that takes less than
+the kernel said for the whole is major.
 
 | ID | Requirement | Source | Status | Quality | Level | Verified by |
 | --- | --- | --- | --- | --- | --- | --- |

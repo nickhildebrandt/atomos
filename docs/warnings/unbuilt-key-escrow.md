@@ -44,4 +44,4 @@ escrow of every key (M10.16) does, on every machine at once. Until then,
 keep the project's recovery key where a restore after a reinstallation can
 reach it, and keep the disk of an installation that is replaced until its
 backups are no longer needed: its escrow there gives its key back (atomos
-Setup's `atomos machine recover-vault`, M8.24, decision 0258).
+Setup's recovery of the vault, planned in M8.24, decision 0258).

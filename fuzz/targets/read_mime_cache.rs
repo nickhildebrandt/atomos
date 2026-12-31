@@ -12,6 +12,13 @@
 //! specification's defaults, every type is itself and has icons to ask
 //! for -- within the bytes its magic says it reads.
 //!
+//! Its seeds: a cache of no entries, and update-mime-database's cache of
+//! `read_mime_package`'s seed, which fills every list -- aliases, parents,
+//! a literal, suffixes in the tree, a full pattern, nested magic with a
+//! mask and a host value, a namespace, a generic icon. Its input comes
+//! from: a program of the person's writing their own database under
+//! `~/.local/share/mime`.
+//!
 //! Checksums: none.
 
 use std::collections::BTreeSet;

@@ -335,7 +335,7 @@ gives an erased record's room back only when it next collects its store's
 garbage, not at the start that erased it.
 
 **The breaker of `health:crash_records_read`** writes a part of a record into
-the firmware's store, `atomos breaker, no crash`, and erases it again: a
+the firmware's store, `"atomos breaker, no crash"`, and erases it again: a
 machine reset between the two reads it as a crash's record at its next
 start, which says so.
 

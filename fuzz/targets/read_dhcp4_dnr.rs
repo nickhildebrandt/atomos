@@ -11,6 +11,10 @@
 //! What is read is written again as the same bytes and reads back as
 //! itself; each instance, made again from its parts, is the same.
 //!
+//! Its seeds are a router's own resolver, a name alone and two resolvers,
+//! one of DNS over HTTPS. Its input comes from: any server on the segment,
+//! or anybody who answers in a server's place.
+//!
 //! Checksums: none.
 
 use atomos_dhcp::dnr::{self, Instance};

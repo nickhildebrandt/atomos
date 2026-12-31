@@ -205,7 +205,7 @@ place of `rand`). Besides the ports, the crate's own tests hold each
 reader of a peer's bytes against its grammar and with any bytes, the
 pre-filter's steps and budgets, the link's transport end to end with
 loss, reordering and duplication, and a model-based property test of a
-connection's states; the readers' fuzz targets are in `fuzz/README.md`.
+connection's states; the readers' fuzz targets are in `fuzz/targets/`.
 
 - `quinn-proto:src/bloom_token_log.rs` `bloom_token_log_conversion` -- not ported: the Bloom token log is not taken
 - `quinn-proto:src/bloom_token_log.rs` `expected_hits_zero` -- not ported: the Bloom token log is not taken

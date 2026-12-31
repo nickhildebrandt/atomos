@@ -1042,8 +1042,8 @@ acknowledge:
 
 - **S-FORM-1 (C1). One canonical form**: keys in the schema's order, a list
   of single words or names in flow style, entries in block style, a scalar
-  quoted only where Q-525 requires it, comments kept. `atomos format`
-  writes it, and the examples, fixtures and listings are held to it.
+  quoted only where Q-525 requires it, comments kept. A formatter of atomos's,
+  planned (M3.183), writes it, and the examples, fixtures and listings are held to it.
   *Why:* every file reads alike, as `terraform fmt`, `gofmt` and `cue fmt`
   make theirs.
 
@@ -1474,7 +1474,7 @@ data](#three-kinds-of-data)):
 | machine | What an entry of the project's `machines` stands for, built from its image file: one computer, a pair, or a class of them (`instances`) | `host`, `node` |
 | image file | The file `<name>.atomos.yaml` that describes one image, which one machine or many devices install: what one build is and does (decision 0282's layout) | `machine file`, `host file` |
 | device | One computer an image runs on -- a single machine's, each of a pair's or of a class's -- or a thing atomos does not build. Its record in atomos Identity's directory is runtime data, the device's record (Q-486, Q-487) | `host` |
-| device vault | The vault a device keeps for itself on its first pool: what it makes, its SSH host key first, its first line `atomos device vault`, its key derived from the vault its image carries ([decision 0033](../decisions/0033-the-runtime-vault.md)) | `runtime vault`, `machine vault` (a machine's vault is the one its image carries) |
+| device vault | The vault a device keeps for itself on its first pool: what it makes, its SSH host key first, its first line `"atomos device vault"`, its key derived from the vault its image carries ([decision 0033](../decisions/0033-the-runtime-vault.md)) | `runtime vault`, `machine vault` (a machine's vault is the one its image carries) |
 
 ## Where each rule is held
 
@@ -1545,7 +1545,7 @@ Each row names the rules it holds by their identifiers.
 | S-ACK-1, S-ACK-2, S-ACK-3, S-ACK-4, S-ACK-5, S-ACK-6, S-ACK-7 | The findings' catalogue: each entry's kind and subject (decision 0154), the coherence check of every `acknowledge`, and the stop in `validate`, `build` and the installer (`warnings::held`) |
 | S-DERIVE-1, S-DERIVE-2, S-DERIVE-3 | The decisions `validate` prints (`decisions.rs`); the schema's types, which hold no loop, condition or override |
 | S-ERROR-1 | The reader's error types (`error::Error`), each with its file, line and column. Not yet: the fixed set of kinds with their identifiers of the catalogue, and the nearest keys of an unknown one (`near::nearest`, M3.179) |
-| S-FORM-1 | Not yet: `atomos format --check` in the contract stage (M3.183) |
+| S-FORM-1 | Not yet: the formatter's check in the contract stage (M3.183) |
 | S-EXTEND-1 | The checks of every rule above; review, for a word's meaning |
 | S-DOC-1 | The glossary above: generated from [`glossary.yaml`](glossary.yaml) and compared by `tests/glossary.rs` (`ATOMOS_BLESS=1` writes it). The table of fields ([`fields.md`](fields.md)) and each file's JSON Schema (`image.schema.json`, `project.schema.json`): generated from the schema registry, the descriptions beside the reader's types, and compared by `atomos-config`'s `tests/registry` (`ATOMOS_BLESS=1` writes them; decision 0320); every field's absence says what leaving its key out means, never a bare `none` (`Field::of` refuses one). The manual's page: review. Not yet: the reference's tables and the module pages' generated from the schema (M3.59) |
 | S-DOC-2 | Every whole configuration in the documentation is checked |

@@ -16,8 +16,9 @@
 //!   build as its own reader takes it -- so a lost `\` or a stray option
 //!   line is refused at its line.
 //!
-//! The paths, the status table and the steps' order are `ci/readme.py`'s,
-//! in the same contract stage.
+//! The status table and the steps' order are `ci/readme.py`'s, in the
+//! same contract stage; the paths it names are the `docs` stage's rule
+//! C-DOCS-5's, as every hand-written page's.
 
 #[expect(
     dead_code,

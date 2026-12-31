@@ -9,7 +9,8 @@
 //! (section 7: every
 //! parser boundary). Read or refused, never a panic; a scope read written
 //! again as the very words, and read back as itself; a refusal said in
-//! words.
+//! words. Its seeds are each scope and a dataset where a volume stands;
+//! the lines are written by the build, from the project.
 //!
 //! Checksums: none.
 

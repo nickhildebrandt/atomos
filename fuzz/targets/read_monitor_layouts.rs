@@ -13,6 +13,13 @@
 //! out at those scales as one piece without overlaps; and what reads is
 //! written again as bytes that read to the same layouts.
 //!
+//! A monitor's scale is from 120 to 480 120ths. Its seed is a set of the
+//! panel and a monitor with its primary, as the writer writes it. A
+//! person's file is written by the person's own programs, which can write
+//! their state; the machine's by another person's compositor, whose layout
+//! the login daemon keeps as the machine's last (M22.757), and by whoever
+//! could write the machine's state, or a disk that lost a write.
+//!
 //! Checksums: none.
 
 use atomos_monitor::arrangement::arrange;
