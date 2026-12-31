@@ -33,6 +33,9 @@ atomos-cryptography = { features = ["tpm"], workspace = true }
 # restart (M9.63): whether a person's session is there and a block inhibitor
 # held, and its changes, logind asked for nothing.
 atomos-dbus = { workspace = true }
+# The project's one name rule, which a manifest's and a report's project,
+# machine and administrators are held to: DNS's leaf (decision 0271).
+atomos-dns = { workspace = true }
 atomos-error = { workspace = true }
 # A server of a cluster restarted into a version only while the other
 # voters of its etcd keep the quorum without it, the cluster's turn held:

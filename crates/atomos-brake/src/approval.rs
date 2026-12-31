@@ -54,6 +54,7 @@
 
 use std::fmt::Write as _;
 
+use atomos_dns::name::{LONGEST_LABEL, is_name};
 use atomos_vault::administrator::{
     self, Administrator, Day, Malformed, PrivateKey, PublicKey, Schemed,
 };
@@ -540,7 +541,7 @@ pub enum Error {
 fn statement_line(line: &str) -> Option<([u8; 32], String)> {
     let (digest, actor) = line.split_once(" by ")?;
     let digest = atomos_hexadecimal::decode(digest).ok()?;
-    crate::names::is_token(actor).then(|| (digest, actor.to_owned()))
+    is_name(actor, LONGEST_LABEL).then(|| (digest, actor.to_owned()))
 }
 
 /// What `line` says after `act `: none where it is not a class, a weight
@@ -597,7 +598,7 @@ pub fn read(bytes: &[u8]) -> Result<Signed, Error> {
         return Err(Error::Name);
     }
     let project = line(2, "project", "the project's name, `project <name>`")?;
-    if !crate::names::is_token(project) {
+    if !is_name(project, LONGEST_LABEL) {
         return Err(Error::Line {
             line: 2,
             expected: "the project's name, `project <name>`",
