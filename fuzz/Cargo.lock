@@ -3791,6 +3791,7 @@ dependencies = [
 name = "atomos-syscall-process"
 version = "0.1.0"
 dependencies = [
+ "atomos-checksum",
  "bitflags",
  "libc",
  "thiserror",
