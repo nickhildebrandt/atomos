@@ -10,11 +10,14 @@
 //! ([`crate::snapshot::toolchain`]); this job takes that record and nothing
 //! else:
 //!
-//! 1. **The snapshot's own account**: the stage leaves its word in the
-//!    machine's toolchain snapshot, under the refresh's lock, so it takes
-//!    that lock before anything else -- a lane, which reads the person's
-//!    snapshot and cannot write it, is refused at once, not after the
-//!    tier. The homes of releases no longer recorded are removed.
+//! 1. **An account of its own**: the stage reads the machine's toolchain
+//!    snapshot and writes none of it; it leaves its word in a place of its
+//!    own beside the snapshot
+//!    ([`GATED_PLACE`](crate::snapshot::toolchain::GATED_PLACE)), which
+//!    the snapshot's refresh reads (CONTRIBUTING §2). It opens the word's
+//!    file there before anything else -- an account that cannot write the
+//!    place, a lane among them, is refused at once, not after the tier.
+//!    The homes of releases no longer recorded are removed.
 //! 2. **A toolchain home of its own**, `target/candidate/<version>/rustup`:
 //!    rustup installs the candidate there from the candidates' server, with
 //!    the components `rust-toolchain.toml` names (its one reader,
@@ -43,10 +46,11 @@
 //!    its stable release where the tree pins the candidate already, so that
 //!    the pin commit is gated under it as the commits that mend the tree
 //!    for it are.
-//! 5. **Its word left beside the record**: where the tier passed, the
-//!    candidate's digest is written to the snapshot's [`GATED`], and the
-//!    refresh that sees the release counts the pass for the release only if
-//!    the release's artefacts are these.
+//! 5. **Its word left in its place**: where the tier passed, the
+//!    candidate's digest is put in place as
+//!    [`GATED`](crate::snapshot::toolchain::GATED) whole, by one rename,
+//!    and the refresh that sees the release counts the pass for the release
+//!    only if the release's artefacts are these.
 //!
 //! No tier runs the stage: a gate VM runs it by name while a candidate is
 //! recorded, and what it finds is mended in commits that pass under both
@@ -59,11 +63,12 @@ use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
+use atomos_syscall_process::replacement::{Attributes, Existing, Replacement};
+
 use crate::model::Tier;
 use crate::process::{self, Exit, Program, Waited};
 use crate::run::{Outcome, written};
-use crate::snapshot::adopted::{REFRESH_WAIT, alone};
-use crate::snapshot::toolchain::{CANDIDATES, GATED, Release, Unmatched, as_recorded};
+use crate::snapshot::toolchain::{CANDIDATES, Release, Unmatched, as_recorded, gated_of};
 use crate::snapshot::{FORM, Kind, Places, STABLE, STAMP};
 
 /// Where the candidates' toolchain homes and builds are, from the
@@ -229,18 +234,18 @@ pub enum Error {
     /// [`TIER`] names no tier run under the candidate.
     #[error("{TIER} is {0:?}: the candidate runs the feature tier or the release tier")]
     Untiered(String),
-    /// The snapshot's lock was not taken: the account is not the one whose
-    /// timer refreshes it, or a refresh held it too long.
+    /// The stage's word cannot be left in its place: the account is not
+    /// the stage's own.
     #[error(
-        "the toolchain snapshot in {} is not taken: the candidate stage runs as the account whose timer refreshes it, never in a lane",
+        "the candidate stage's place {} cannot be written: the stage runs as the account of its own that writes it, never in a lane",
         .place.display()
     )]
-    Unowned {
-        /// The snapshot's place.
+    Unplaced {
+        /// The stage's place.
         place: PathBuf,
         /// Why.
         #[source]
-        source: Box<crate::snapshot::Error>,
+        source: std::io::Error,
     },
     /// The home of a release no longer recorded could not be removed.
     #[error("{} could not be removed", .path.display())]
@@ -315,8 +320,8 @@ fn ran(setting: &Setting, log: &File, said: &mut Vec<String>) -> Result<Outcome,
     let tier = tier_of(setting.tier.as_deref())?;
     let machine = setting.rustup_home.as_deref().ok_or(Error::Placeless)?;
     let snapshot = &snapshot_in(machine);
-    // The account's own snapshot, or none: refused now, not after the tier.
-    drop(owned(snapshot)?);
+    // The stage's own place, or none: refused now, not after the tier.
+    let word = placed(&gated_of(snapshot))?;
     said.extend(swept(&setting.root.join(HOME), &candidate.version)?);
     let home = setting.root.join(HOME).join(&candidate.version);
     let rustup_home = home.join("rustup");
@@ -375,15 +380,18 @@ fn ran(setting: &Setting, log: &File, said: &mut Vec<String>) -> Result<Outcome,
     }
     let outcome = under(setting, candidate, tier, &toolchain, &home, log)?;
     if outcome == Outcome::Passed {
-        // Under the refresh's lock: a refresh that sees the release removes
-        // the word, never while it is written.
-        let _alone = owned(snapshot)?;
-        let path = snapshot.join(GATED);
-        std::fs::write(&path, format!("{}\n", candidate.digest))
-            .map_err(|source| Error::Ungated { path, source })?;
+        // Whole or not at all: the refresh reads the old word or the new.
+        let path = gated_of(snapshot);
+        let mut file = word.file();
+        std::io::Write::write_all(&mut file, format!("{}\n", candidate.digest).as_bytes())
+            .and_then(|()| word.commit())
+            .map_err(|source| Error::Ungated {
+                path: path.clone(),
+                source,
+            })?;
         said.push(format!(
-            "the tree passed under the candidate: {GATED} in the toolchain snapshot says so for \
-             these bytes ({})",
+            "the tree passed under the candidate: {} says so for these bytes ({})",
+            path.display(),
             candidate.digest
         ));
     }
@@ -489,18 +497,21 @@ fn lent(machine: &Path, rustup_home: &Path, release: &str) -> Result<String, Err
     ))
 }
 
-/// The machine's toolchain snapshot at `snapshot` held by this account,
-/// under the refresh's lock: let go when dropped.
+/// The stage's word at `gated` opened in its place, made where it is
+/// not: a file no name reaches until it is committed, gone when dropped.
 ///
 /// # Errors
 ///
-/// [`Error::Unowned`]: the lock could not be taken -- the account cannot
-/// write the place, or a refresh held it past its wait.
-fn owned(snapshot: &Path) -> Result<atomos_syscall_process::locked::Locked, Error> {
-    alone(snapshot, REFRESH_WAIT).map_err(|source| Error::Unowned {
-        place: snapshot.to_owned(),
-        source: Box::new(source),
-    })
+/// [`Error::Unplaced`]: the place could not be made or written in -- the
+/// account is not the stage's own.
+fn placed(gated: &Path) -> Result<Replacement, Error> {
+    let place = atomos_syscall_process::replacement::directory_of(gated);
+    std::fs::create_dir_all(place)
+        .and_then(|()| Replacement::beside(gated, Attributes::mode(0o644), Existing::Replaced))
+        .map_err(|source| Error::Unplaced {
+            place: place.to_owned(),
+            source,
+        })
 }
 
 /// The homes in `homes` of every release but `kept` removed: a home holds
@@ -801,16 +812,16 @@ exit "${ATOMOS_FIXTURE_EXIT:-0}"
                  Rust 1.101.0 (4fe83d837 2026-12-22) installed in {}, with rustfmt, rust-src\n\
                  each of its 2 artefacts is the one the toolchain snapshot believed ({digest})\n\
                  Rust 1.100.1, which the tree pins, is lent from {}\n\
-                 the tree passed under the candidate: gated in the toolchain snapshot says so for \
-                 these bytes ({digest})\n",
+                 the tree passed under the candidate: {} says so for these bytes ({digest})\n",
                 fixture.path("root/target/candidate/1.100.0").display(),
                 home.join("rustup").display(),
                 pinned.display(),
+                fixture.path("machine/atomos-candidate/gated").display(),
                 digest = "d".repeat(64)
             )),
             "{log}"
         );
-        let gated = fixture.path("machine/atomos-toolchain-snapshot/gated");
+        let gated = fixture.path("machine/atomos-candidate/gated");
         assert_eq!(
             std::fs::read_to_string(&gated).expect("the pass left"),
             format!("{}\n", "d".repeat(64))
@@ -881,7 +892,7 @@ exit "${ATOMOS_FIXTURE_EXIT:-0}"
         let link = fixture.path(
             "root/target/candidate/1.101.0/rustup/toolchains/1.100.1-x86_64-unknown-linux-gnu",
         );
-        let gated = fixture.path("machine/atomos-toolchain-snapshot/gated");
+        let gated = fixture.path("machine/atomos-candidate/gated");
         for _ in 0..2 {
             let (outcome, log) = fixture.ran(&fixture.setting(&[]));
             assert_eq!(outcome, Outcome::Passed, "{log}");
@@ -993,14 +1004,12 @@ exit "${ATOMOS_FIXTURE_EXIT:-0}"
                 .contains("could not be copied into")
         );
         // A pass that cannot be left beside the record is no pass.
-        std::fs::create_dir_all(fixture.path("machine/atomos-toolchain-snapshot/gated/kept"))
-            .expect("made");
+        std::fs::create_dir_all(fixture.path("machine/atomos-candidate/gated/kept")).expect("made");
         assert!(fixture.failed(&fixture.setting(&[])).starts_with(&format!(
             "{} could not be written: ",
-            fixture.path("machine/atomos-toolchain-snapshot/gated").display()
+            fixture.path("machine/atomos-candidate/gated").display()
         )));
-        std::fs::remove_dir_all(fixture.path("machine/atomos-toolchain-snapshot/gated"))
-            .expect("removed");
+        std::fs::remove_dir_all(fixture.path("machine/atomos-candidate/gated")).expect("removed");
         // A pin its one reader refuses.
         for pin in ["[toolchain\n", "[toolchain]\nchannel = \"stable\"\n"] {
             fixture.write("root/rust-toolchain.toml", pin);
@@ -1163,31 +1172,54 @@ exit "${ATOMOS_FIXTURE_EXIT:-0}"
         }
     }
 
-    /// Verifies: REQ-CI-15. Technique: error guessing -- a snapshot this
-    /// account can read and not write, as a lane reads the person's, and
-    /// the home of a release no longer recorded that cannot be removed.
-    /// Oracle: specification -- the stage is the snapshot's own account's,
-    /// refused before rustup runs, not after the tier; a home that cannot
-    /// go is said before anything is installed.
+    /// Verifies: REQ-CI-15, REQ-CI-6205. Technique: error guessing -- the
+    /// stage's place this account can read and not write, as a lane reads
+    /// the stage's account's, and the home of a release no longer recorded
+    /// that cannot be removed; the breaker -- a snapshot it can read and
+    /// not write, as the stage's account reads the snapshot's. Oracle:
+    /// specification -- the stage is its own account's, refused before
+    /// rustup runs, not after the tier, and writes nothing of the snapshot;
+    /// a home that cannot go is said before anything is installed.
     #[test]
     fn a_lane_that_cannot_leave_the_stage_s_word_is_refused_before_anything_runs() {
         use std::os::unix::fs::PermissionsExt as _;
         let fixture = Fixture::new();
-        let snapshot = fixture.path("machine/atomos-toolchain-snapshot");
-        std::fs::set_permissions(&snapshot, std::fs::Permissions::from_mode(0o555))
+        let place = fixture.path("machine/atomos-candidate");
+        std::fs::create_dir_all(&place).expect("made");
+        std::fs::set_permissions(&place, std::fs::Permissions::from_mode(0o555))
             .expect("read-only");
         let refused = fixture.failed(&fixture.setting(&[]));
-        std::fs::set_permissions(&snapshot, std::fs::Permissions::from_mode(0o755))
+        std::fs::set_permissions(&place, std::fs::Permissions::from_mode(0o755))
             .expect("writable again");
         assert!(
             refused.starts_with(&format!(
-                "the toolchain snapshot in {} is not taken: the candidate stage runs as the \
-                 account whose timer refreshes it, never in a lane: ",
-                snapshot.display()
+                "the candidate stage's place {} cannot be written: the stage runs as the account \
+                 of its own that writes it, never in a lane: ",
+                place.display()
             )),
             "{refused}"
         );
         assert!(!fixture.path("calls").exists(), "rustup was never asked");
+        assert_eq!(
+            std::fs::read_dir(&place).expect("its place").count(),
+            0,
+            "nothing left in the place"
+        );
+        // The breaker: the snapshot read-only, as the snapshot's account's
+        // is to the stage's -- the stage passes and its word is left.
+        let snapshot = fixture.path("machine/atomos-toolchain-snapshot");
+        std::fs::set_permissions(&snapshot, std::fs::Permissions::from_mode(0o555))
+            .expect("read-only");
+        let (outcome, log) = fixture.ran(&fixture.setting(&[]));
+        std::fs::set_permissions(&snapshot, std::fs::Permissions::from_mode(0o755))
+            .expect("writable again");
+        assert_eq!(outcome, Outcome::Passed, "{log}");
+        assert_eq!(
+            std::fs::read_to_string(place.join("gated")).ok(),
+            Some(format!("{}\n", "d".repeat(64)))
+        );
+        std::fs::remove_file(fixture.path("calls")).expect("removed");
+        std::fs::remove_dir_all(fixture.path("root/target/candidate")).expect("removed");
         // A home that cannot be removed: its directory read-only.
         let homes = fixture.path("root/target/candidate");
         fixture.write("root/target/candidate/1.100.0/rustup/settings.toml", "");

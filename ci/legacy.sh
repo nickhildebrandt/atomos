@@ -6951,9 +6951,9 @@ stage_readme() {
             action "read what it said above and the machine's log under /var/tmp/atomos-distros/work/readme-install; mend the README or what it runs"
         fi
     fi
-    # The README's host step has a second form, a gate host's slots (§2):
-    # ci/host-setup.sh --slots made twice on a second new Debian 13 and held
-    # to what it promises. ci/slots-install.sh.
+    # The README's host step has a second form, a gate host's accounts and
+    # root's places (§2): ci/host-setup.sh --slots --runs made twice on a
+    # second new Debian 13 and held to what it promises. ci/slots-install.sh.
     status=0
     "$REPO_ROOT/ci/slots-install.sh" >"$said" 2>&1 || status=$?
     if [ "$status" -eq 0 ]; then
@@ -6961,10 +6961,10 @@ stage_readme() {
     else
         sed 's/^/        /' "$said" >&2
         if [ "$status" -eq 2 ]; then
-            fail "a gate host's slots could not be made here (ci/slots-install.sh said why above)"
+            fail "a gate host's accounts could not be made here (ci/slots-install.sh said why above)"
             action "install what it names, or put the pinned Debian 13 image in place with the command it names"
         else
-            fail "a gate host's slots fail on a new Debian 13 (ci/slots-install.sh)"
+            fail "a gate host's accounts fail on a new Debian 13 (ci/slots-install.sh)"
             action "read what it said above and the machine's output under /var/tmp/atomos-distros/work/slots-install; mend ci/host-setup.sh"
         fi
     fi

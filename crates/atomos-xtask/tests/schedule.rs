@@ -890,6 +890,77 @@ fn the_jobs_are_installed_as_timers_of_a_copy_of_the_program() {
     assert!(said.all.contains("HOME is not set"), "{}", said.all);
 }
 
+/// Verifies: REQ-CI-6205. Technique: scenarios -- a copy laid for another
+/// home, a path that is not absolute, a place that cannot be written.
+/// Oracle: specification -- the program, its verifier and their record
+/// laid beneath the directory as beneath a home, the units naming the
+/// copy in the other home, no timer started and the home itself untouched.
+#[test]
+fn a_copy_is_laid_for_another_home_and_nothing_started() {
+    let home = Home::new();
+    let cargo = home.path("bin/cargo");
+    let cargo = cargo.to_str().expect("a UTF-8 path");
+    let into = home.path("laid");
+    let into = into.to_str().expect("a UTF-8 path");
+    let said = home.run(
+        &["schedule", "lay", into, "/var/lib/atomos/advisories"],
+        &[("CARGO", cargo)],
+        &[],
+    );
+    assert_eq!(said.code, Some(0), "{}", said.all);
+    let libexec = home.path("laid/.local/libexec/atomos");
+    assert!(libexec.join("atomos-xtask").is_file(), "{}", said.all);
+    assert_eq!(
+        std::fs::read_to_string(libexec.join("atomos-manual-build")).expect("the verifier"),
+        VERIFIER
+    );
+    let units = home.path("laid/.config/systemd/user");
+    let service = std::fs::read_to_string(units.join("atomos-toolchain-snapshot.service"))
+        .expect("the service");
+    assert!(
+        service.contains(
+            "ExecStart=/var/lib/atomos/advisories/.local/libexec/atomos/atomos-xtask schedule run toolchain-snapshot"
+        ),
+        "{service}"
+    );
+    assert!(units.join("atomos-advisory-snapshot.timer").is_file());
+    assert!(
+        said.all.contains(
+            "the scheduled jobs atomos-advisory-snapshot.timer, atomos-toolchain-snapshot.timer laid in "
+        ),
+        "{}",
+        said.all
+    );
+    assert_eq!(
+        home.calls(),
+        "cargo build --locked --quiet --message-format json-render-diagnostics --package atomos-manual-build\n"
+    );
+    assert!(!home.path("home/.local").exists(), "{}", said.all);
+    for (into, other) in [("laid", "/var/lib/atomos/advisories"), (into, "advisories")] {
+        let said = home.run(&["schedule", "lay", into, other], &[("CARGO", cargo)], &[]);
+        assert_eq!(said.code, Some(3), "{}", said.all);
+        assert!(
+            said.all
+                .contains(&format!("not a command of schedule: lay {into} {other}")),
+            "{}",
+            said.all
+        );
+    }
+    std::fs::write(home.path("file"), "").expect("written");
+    let said = home.run(
+        &[
+            "schedule",
+            "lay",
+            &format!("{}/beneath", home.path("file").display()),
+            "/var/lib/atomos/advisories",
+        ],
+        &[("CARGO", cargo)],
+        &[],
+    );
+    assert_eq!(said.code, Some(1), "{}", said.all);
+    assert!(said.all.contains("file/beneath"), "{}", said.all);
+}
+
 /// Verifies: REQ-CI-19, REQ-CI-20. Technique: state transition testing
 /// over the verifier the timers run: this checkout's, asked by the
 /// installed copy itself, one this checkout no longer builds, none
@@ -1159,7 +1230,7 @@ fn the_program_says_whether_it_is_the_schedule_of_a_checkout() {
     let paths: Vec<&str> = said.all.lines().collect();
     assert!(
         paths.contains(&"crates/atomos-ci/src/adopted.rs")
-            && paths.contains(&"crates/atomos-ci/src/schedule.rs"),
+            && paths.contains(&"crates/atomos-ci/src/schedule/mod.rs"),
         "{}",
         said.all
     );
@@ -1227,7 +1298,7 @@ fn the_program_says_whether_it_is_the_schedule_of_a_checkout() {
     assert_eq!(said.code, Some(1), "{}", said.all);
     assert!(
         said.all
-            .contains("crates/atomos-ci/src/schedule.rs (No such file or directory"),
+            .contains("crates/atomos-ci/src/schedule/mod.rs (No such file or directory"),
         "{}",
         said.all
     );
