@@ -302,7 +302,14 @@ mod tests {
         let mut models = Models::new();
         let mut written = Written::default();
         let mut effects = Vec::new();
-        let mut context = WriteContext::new(&mut state, &mut models, &mut written, &mut effects);
+        let mut schedule = crate::time::Schedule::default();
+        let mut context = WriteContext::new(
+            &mut state,
+            &mut models,
+            &mut written,
+            &mut effects,
+            &mut schedule,
+        );
         let ran = slot.call(&mut context, payload);
         (ran, *context)
     }
