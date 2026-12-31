@@ -15,9 +15,11 @@
 //! through its factories and destroys them, enumerates and sets an
 //! object's parameters, sends a node its commands and sets the keys of a
 //! metadata object -- waiting for each answer, or posting its calls
-//! without a wait; and the person's sound as the settings daemon reads
-//! and changes it ([`sound`], decision 0241 as amended 2026-12-29; the
-//! Settings in 03-pipewirestream).
+//! without a wait; a client node's methods and events ([`client_node`]);
+//! a video stream the client produces through one ([`stream`]), the
+//! compositor's screen casts; and the person's sound as the settings
+//! daemon reads and changes it ([`sound`], decision 0241 as amended
+//! 2026-12-29; the Settings in 03-pipewirestream).
 //!
 //! ## Why it is a crate of its own
 //!
@@ -41,9 +43,11 @@
 //!
 //! It depends on nothing of this project but the kernel's interface and
 //! the one JSON, which the `default` metadata's values are written in; the
-//! codec -- [`pod`], [`message`], [`protocol`], [`properties`], [`param`]
-//! -- is pure, and so is [`sound`]'s model, and only [`connection`] makes a
-//! system call.
+//! codec -- [`pod`], [`message`], [`protocol`], [`properties`], [`param`],
+//! [`client_node`] -- is pure, and so is [`sound`]'s model, and only
+//! [`connection`] and [`stream`] make a system call: the stream maps the
+//! memory the daemon shares and wakes the nodes after it through
+//! `atomos-syscall`.
 //!
 //! ## The standard
 //!
@@ -56,6 +60,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod client_node;
 pub mod connection;
 pub mod message;
 pub mod param;
@@ -65,3 +70,4 @@ pub mod properties;
 pub mod protocol;
 pub mod registry;
 pub mod sound;
+pub mod stream;
