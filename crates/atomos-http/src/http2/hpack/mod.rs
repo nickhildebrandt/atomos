@@ -77,6 +77,13 @@ pub enum Undecodable {
     /// A dynamic table size update after a field line of its block.
     #[error("a dynamic table size update follows a field line of its block (RFC 7541 section 4.2)")]
     LateSizeUpdate,
+    /// A third dynamic table size update at a block's start, where an
+    /// encoder signals two at most: the smallest size since the last block,
+    /// then the last.
+    #[error(
+        "a field block begins with more than two dynamic table size updates (RFC 7541 section 4.2)"
+    )]
+    SizeUpdates,
     /// A dynamic table size update above what `SETTINGS_HEADER_TABLE_SIZE`
     /// allows.
     #[error(

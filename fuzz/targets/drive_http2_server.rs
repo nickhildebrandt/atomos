@@ -11,7 +11,8 @@
 //! The oracles, after every step, are those of the model-based test
 //! (`tests/http2/model.rs`): never a panic; the requests held never past
 //! the limit; no content, trailers or second head on a stream without a
-//! head, ended or reset; nothing after the end; every window at most
+//! head, ended, reset or malformed -- a malformed request is the script's
+//! to answer as any; nothing after the end; every window at most
 //! 2^31-1; the streams kept, the resets remembered and the input held
 //! within their bounds, and nothing left once transmitted; what the server
 //! writes is whole frames; and the windows it grants, the connection's and
@@ -317,9 +318,19 @@ fn exercise(data: &[u8]) {
                             known.over = true;
                         }
                     }
+                    Event::Malformed { stream, .. } => {
+                        // A request handed out to be answered, or trailers
+                        // whose stream is reset: no content comes after it.
+                        let known = &mut streams
+                            .entry(stream.value())
+                            .or_insert((stream, Known::default()))
+                            .1;
+                        known.head = true;
+                        known.over = true;
+                    }
                     Event::Interim { .. } => panic!("an interim response at a server"),
                     Event::Ended(_) => ended = true,
-                    Event::Malformed { .. } | Event::Window { .. } | Event::GoAway { .. } => {}
+                    Event::Window { .. } | Event::GoAway { .. } => {}
                 }
             }
             if taken == 0 {

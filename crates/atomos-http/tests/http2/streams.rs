@@ -12,7 +12,7 @@ use atomos_http::http2::{Client, Content, ErrorCode, Limits, Server, StreamId, U
 use crate::support::{
     ACK, DATA, GOAWAY, HEADERS, PADDED, PING, Pair, RST_STREAM, SETTINGS, Seen, assert_none,
     client, client_streams, data, ended, events_of, feed_client, feed_client_unconsumed,
-    feed_server, frame, get, go_away, headers, last_stream, of, opening, ping, request,
+    feed_server, frame, get, go_away, headers, last_stream, of, opening, ping, priority, request,
     request_fields, request_seen, reset, resets_in, response_of, response_seen, server_fed,
     settings, settings_in, windows, written_by,
 };
@@ -51,7 +51,13 @@ fn a_stream_closes_when_both_sides_ended_it_and_is_forgotten() {
 // Ports h2 0.4.21: tests/h2-tests/tests/client_request.rs rogue_server_reused_headers
 #[test]
 fn a_stream_number_below_one_used_is_never_opened_again() {
-    // RFC 9113 section 5.1.1: numbers rise; one skipped is closed.
+    // RFC 9113 section 5.1.1: numbers rise; a HEADERS that opens a number
+    // below one the client opened, skipped or used, is the connection
+    // error PROTOCOL_ERROR of an unexpected stream identifier (the probe
+    // stream_id_backwards of norms-r22, read by tshark, where atomos said
+    // STREAM_CLOSED). Partition: a number skipped, a number used and
+    // closed both ways (the machine forgets such a stream, so the two look
+    // alike). Oracle: the requests read and the GOAWAY's code.
     let (events, written, _) = server_fed(
         Limits::STANDARD,
         &[opening(), get_on(5), get_on(3)].concat(),
@@ -63,6 +69,30 @@ fn a_stream_number_below_one_used_is_never_opened_again() {
             .count(),
         1
     );
+    assert_eq!(of(&written, GOAWAY)[0].code(), 1, "PROTOCOL_ERROR");
+    let mut server = Server::new(Scheme::Https, Limits::STANDARD);
+    let (events, _) = feed_server(&mut server, &[opening(), get_on(1)].concat());
+    assert_eq!(events, [request_seen(1, "GET", "/", true)]);
+    server
+        .respond(client_streams(1)[0], &response_of(204), Content::Empty)
+        .expect("a response");
+    assert_eq!(server.held(), 0);
+    let (_, written) = feed_server(&mut server, &get_on(1));
+    assert_eq!(of(&written, GOAWAY)[0].code(), 1, "PROTOCOL_ERROR");
+    // A client keeps STREAM_CLOSED for a server answering a stream both
+    // ended and forgotten (norms-r22 item 1 (a); h2's rogue server).
+    let mut pair = Pair::new(Limits::STANDARD);
+    let stream = pair
+        .client
+        .request(&get("/"), Content::Empty)
+        .expect("a stream");
+    pair.run();
+    pair.server
+        .respond(stream, &response_of(204), Content::Empty)
+        .expect("a response");
+    pair.run();
+    let (_, written) =
+        crate::support::feed_client(&mut pair.client, &headers(1, &[(":status", "200")], true));
     assert_eq!(of(&written, GOAWAY)[0].code(), 5, "STREAM_CLOSED");
 }
 
@@ -772,12 +802,13 @@ fn empty_content_frames_within_the_limit_pass_and_the_content_after_them_is_read
 
 // Ports h2 0.4.21: tests/h2-tests/tests/stream_states.rs recv_next_stream_id_updated_by_malformed_headers
 #[test]
-fn a_stream_reset_for_a_malformed_request_is_never_opened_again() {
+fn a_stream_of_a_malformed_request_is_never_opened_again() {
     // RFC 9113 section 5.1.1: stream numbers rise past a malformed request
-    // too; the same number again is a frame on a closed stream, passed
-    // over while the reset is remembered (section 5.4.2) and a connection
-    // error of STREAM_CLOSED once forgotten (after 50 more). h2 forgets at
-    // once in its test and answers GOAWAY(PROTOCOL_ERROR). Oracle: events,
+    // too. Partition: the same number again while the request waits for
+    // its answer -- a head after END_STREAM, the stream reset with
+    // STREAM_CLOSED (section 5.1) and the next request read -- and after
+    // it was answered and closed, a number used before: the connection
+    // error PROTOCOL_ERROR, as h2's test answers it. Oracle: events,
     // RST_STREAM, GOAWAY.
     let mut bad = request_fields("GET", "/");
     bad[2] = (":authority", "not:a/good authority");
@@ -795,24 +826,30 @@ fn a_stream_reset_for_a_malformed_request_is_never_opened_again() {
             &events[..],
             [
                 Seen::Malformed { stream: 1, .. },
+                Seen::Reset {
+                    stream: 1,
+                    code: ErrorCode::STREAM_CLOSED,
+                    remote: false
+                },
                 Seen::Request { stream: 3, .. }
             ]
         ),
         "{events:?}"
     );
-    assert_eq!(resets_in(&written), [(1, 1)]);
+    assert_eq!(resets_in(&written), [(1, 5)]);
     assert_none(&written, GOAWAY);
-    let mut forgetting = [opening(), headers(1, &bad, true)].concat();
-    for stream in (3..=101).step_by(2) {
-        forgetting.extend(headers(stream, &bad, true));
-    }
-    forgetting.extend(again);
-    let limits = Limits {
-        streams: 1,
-        ..Limits::STANDARD
-    };
-    let (_, written, _) = server_fed(limits, &forgetting);
-    assert_eq!(of(&written, GOAWAY)[0].code(), 5);
+    let mut server = Server::new(Scheme::Https, Limits::STANDARD);
+    let (events, _) = feed_server(&mut server, &[opening(), headers(1, &bad, true)].concat());
+    assert!(
+        matches!(&events[..], [Seen::Malformed { stream: 1, .. }]),
+        "{events:?}"
+    );
+    server
+        .respond(client_streams(1)[0], &response_of(400), Content::Empty)
+        .expect("the problem's head");
+    let (events, written) = feed_server(&mut server, &again);
+    assert_eq!(events, [ended("Violated(Opened(StreamId(1)))")]);
+    assert_eq!(of(&written, GOAWAY)[0].code(), 1, "PROTOCOL_ERROR");
 }
 
 // Ports h2 0.4.21: tests/h2-tests/tests/stream_states.rs rst_stream_max
@@ -1020,10 +1057,49 @@ fn headers_depending(stream: u32, on: u32, fields: &[(&str, &str)], end: bool) -
 }
 
 #[test]
+fn a_priority_of_a_wrong_length_on_an_idle_stream_ends_the_connection() {
+    // A PRIORITY frame of a wrong length is a stream error of
+    // FRAME_SIZE_ERROR (RFC 9113 section 6.3), but no RST_STREAM may name
+    // an idle stream (section 6.4): there it is the connection's error
+    // (section 5.4.1; the coordinator's ruling h2pad-1 of 2026-12-31).
+    // Partition: the stream idle, ending the connection with no reset; the
+    // stream open, reset (MadeYouReset's second trigger, `advisories`).
+    // Oracle: the frames written.
+    let mut short = priority(1, 3);
+    short.truncate(short.len() - 1);
+    short[2] = 4;
+    let (_, written, server) = server_fed(
+        Limits::STANDARD,
+        &[
+            opening(),
+            short.clone(),
+            headers(1, &request_fields("GET", "/"), true),
+        ]
+        .concat(),
+    );
+    assert_eq!(resets_in(&written), Vec::<(u32, u32)>::new());
+    assert_eq!(of(&written, GOAWAY)[0].code(), 6, "FRAME_SIZE_ERROR");
+    assert_eq!(server.held(), 0);
+    let (events, written, _) = server_fed(
+        Limits::STANDARD,
+        &[
+            opening(),
+            headers(1, &request_fields("POST", "/"), false),
+            short,
+        ]
+        .concat(),
+    );
+    assert_eq!(resets_in(&written), [(1, 6)]);
+    assert_eq!(of(&written, GOAWAY), Vec::new());
+    assert_eq!(events.len(), 2, "{events:?}");
+}
+
+#[test]
 fn a_head_on_which_its_own_stream_depends_resets_that_stream() {
-    // RFC 9113 section 5.3.1: a stream that depends on itself is a stream
-    // error of PROTOCOL_ERROR, the priority a HEADERS frame carries as
-    // much as a PRIORITY frame's. Partition: the HEADERS that opens the
+    // RFC 7540 section 5.3.1: a stream that depends on itself is a stream
+    // error of PROTOCOL_ERROR, the priority a HEADERS frame carries
+    // (decision 0436 point 6; a PRIORITY frame's is passed over since its
+    // amendment of 2026-12-31). Partition: the HEADERS that opens the
     // stream, which then opens nothing; trailers on a stream open. h2
     // 0.4.21 reads neither priority. Oracle: the reset, the events, the
     // connection going on.
