@@ -1054,8 +1054,10 @@ proptest! {
     /// of the refusal, its words said whole and its rendered lines, holds no
     /// three characters in a row of a secret more often than the same
     /// refusal of the turned secret does; and where the field itself is refused,
-    /// `found:` names the part refused as the one reader read it, and is no
-    /// `expected:`'s example. At least one field is refused at itself.
+    /// `found:` is the same text as the refusal of the turned secret's -- equal
+    /// texts of two secrets show nothing of either --, names the part refused
+    /// as the one reader read it, and is no `expected:`'s example. At least one
+    /// field is refused at itself.
     #[test]
     fn no_refusal_of_a_url_shows_three_characters_of_its_secrets(
         user in proptest::option::of(secret()),
@@ -1109,8 +1111,8 @@ proptest! {
             let Some((said, at_the_field)) = refusal_read(&blocks, &machine, &path) else {
                 continue;
             };
-            let other_said = refusal_read(&other_blocks, &other_machine, &path)
-                .map_or_else(String::new, |(said, _)| said);
+            let (other_said, other_at_the_field) =
+                refusal_read(&other_blocks, &other_machine, &path).unwrap_or_default();
             for secret in &secrets {
                 let three = betrayed(secret, &said, &other_said);
                 prop_assert!(three.is_none(), "{path}: {text:?} shows {three:?}:\n{said}");
@@ -1119,13 +1121,25 @@ proptest! {
                 at_themselves += 1;
                 let written = atomos_uri::Written::read(text.as_str());
                 prop_assert!(!invalid.expected.contains(&invalid.found), "{path}: {invalid:?}");
+                // The turned secret's address is refused alike, and its
+                // `found:` is the same text: nothing of either secret in it.
+                prop_assert_eq!(
+                    Some(&invalid.found),
+                    other_at_the_field.as_ref().map(|turned| &turned.found),
+                    "{}: {:?} and its turned secret's {:?}",
+                    path,
+                    text,
+                    other
+                );
                 let userinfo = written
                     .reference()
                     .and_then(atomos_uri::Reference::authority)
                     .and_then(atomos_uri::Authority::userinfo);
                 match (written.reference(), written.refusal()) {
+                    // User information, of a user, a password or neither
+                    // (an `@` alone before the host): named by what it holds.
                     (Some(_), _) if userinfo.is_some() => {
-                        prop_assert!(invalid.found.contains("a user"), "{path}: {invalid:?}");
+                        prop_assert!(invalid.found.contains("user"), "{path}: {invalid:?}");
                     }
                     (Some(reference), _) if reference.query().is_some() && !text.contains('@') => {
                         prop_assert!(

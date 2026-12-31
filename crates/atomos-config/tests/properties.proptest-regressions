@@ -5,3 +5,4 @@
 # It is recommended to check this file in to source control so that
 # everyone who runs the test benefits from these saved cases.
 cc db7abac7c917e61de53340f4c7e46e3945738151f969f38c368f328735c0ebd9 # shrinks to token = "100"
+cc 043de8d7bd27124520968ffbda163ca11a83cf74983321d1ea6a2575ee2ecc61 # an `@` alone before the host, user "@/A" (foldtrainsys3 on cut 6, 2026-12-31)
