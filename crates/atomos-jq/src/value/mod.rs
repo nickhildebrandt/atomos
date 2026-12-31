@@ -434,9 +434,9 @@ impl Value {
     }
 
     /// The number it is, if it is one.
-    const fn as_number(&self) -> Option<Number> {
+    const fn as_number(&self) -> Option<&Number> {
         match self {
-            Self::Number(number) => Some(*number),
+            Self::Number(number) => Some(number),
             _ => None,
         }
     }
@@ -474,7 +474,7 @@ impl Value {
 
     /// A range of values as indices; `null` is no bound.
     fn index_range(range: val::Range<&Self>) -> Result<val::Range<Index>, Error> {
-        let bound = |bound: Option<&Self>, index: fn(Number) -> Option<Index>| {
+        let bound = |bound: Option<&Self>, index: fn(&Number) -> Option<Index>| {
             bound
                 .filter(|bound| !matches!(bound, Self::Null))
                 .map(|bound| {

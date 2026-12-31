@@ -100,6 +100,7 @@ impl Value {
 /// error that ends them where one is not JSON.
 fn read_all(text: &str) -> Vec<ValueResult> {
     Deserializer::from_slice(text.as_bytes())
+        .numbers_as_written()
         .into_stream::<Value>()
         .map(|read| read.map_err(|error| unreadable(text, &error)))
         .collect()
