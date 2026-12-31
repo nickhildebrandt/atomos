@@ -61,6 +61,10 @@ const CURSOR: &[u8] = b"__CURSOR=";
 /// cursor: the entry's time.
 const REALTIME: &[u8] = b"__REALTIME_TIMESTAMP=";
 
+/// The name of an entry's time, the first of the two fields of its address
+/// journald writes as it forwards it ([`MONOTONIC`] the other).
+const REALTIME_NAME: &str = "__REALTIME_TIMESTAMP";
+
 /// The name of what journald writes last in every entry it forwards,
 /// before the empty line that ends it: its time since the boot.
 const MONOTONIC: &str = "__MONOTONIC_TIMESTAMP";
@@ -341,11 +345,133 @@ fn read(export: &[u8], form: Form) -> Vec<Exported> {
     entries
 }
 
+/// Whether `field` is of the entry's address -- where and when the
+/// journal keeps it -- rather than of what was said: each name journald
+/// and journalctl write of their own begins with two underscores
+/// (`__CURSOR`, `__REALTIME_TIMESTAMP`, `__MONOTONIC_TIMESTAMP`,
+/// `__SEQNUM`, `__SEQNUM_ID`; systemd.journal-fields(7), "Address
+/// Fields").
+fn addressing(field: &Field) -> bool {
+    field.name.starts_with(b"__")
+}
+
+/// `field` framed as the format writes it: `NAME=value` and a line's end,
+/// or, binary, its name's line, the value's length in eight bytes,
+/// little-endian, the value and a line's end.
+fn frame(field: &Field, onto: &mut Vec<u8>) {
+    onto.extend_from_slice(&field.name);
+    if field.binary {
+        onto.push(b'\n');
+        onto.extend(
+            u64::try_from(field.value.len())
+                .unwrap_or(u64::MAX)
+                .to_le_bytes(),
+        );
+    } else {
+        onto.push(b'=');
+    }
+    onto.extend_from_slice(&field.value);
+    onto.push(b'\n');
+}
+
+/// `entry` written as journald forwards an entry (`ForwardToSocket=`,
+/// systemd 257's `server_forward_socket`): each field of what was said in
+/// its order, as text or binary as it was read, then the entry's time and
+/// its time since the boot -- the two fields of its address journald
+/// writes, last -- and an empty line. Nothing of journalctl's own address
+/// is written, its cursor and its sequence number; a time the entry holds
+/// none of is left out.
+///
+/// ```
+/// use atomos_journal_export::{as_forwarded, entries};
+///
+/// let export = b"__CURSOR=s=1\n__REALTIME_TIMESTAMP=9\n__MONOTONIC_TIMESTAMP=5\n\
+///                __SEQNUM=3\nMESSAGE=ready\n\n";
+/// assert_eq!(
+///     as_forwarded(&entries(export)[0]),
+///     b"MESSAGE=ready\n__REALTIME_TIMESTAMP=9\n__MONOTONIC_TIMESTAMP=5\n\n"
+/// );
+/// ```
+#[must_use]
+pub fn as_forwarded(entry: &Exported) -> Vec<u8> {
+    let mut framed = Vec::new();
+    for field in entry.fields.iter().filter(|field| !addressing(field)) {
+        frame(field, &mut framed);
+    }
+    for name in [REALTIME_NAME, MONOTONIC] {
+        if let Some(field) = entry
+            .fields
+            .iter()
+            .find(|field| field.name == name.as_bytes())
+        {
+            frame(field, &mut framed);
+        }
+    }
+    framed.push(b'\n');
+    framed
+}
+
+/// Whether `one` and `other` are the same entry of a journal, whichever
+/// form each was read from: the same time and time since the boot, and
+/// the same fields of what was said, as many of each -- journald forwards
+/// an entry's fields in the order the program gave them, and its file
+/// keeps them in its own, which journalctl writes. journald writes an
+/// entry it forwards with the time it forwarded it at, so the two times
+/// are the forwarded entry's and the kept one's alike.
+#[must_use]
+pub fn same_entry(one: &Exported, other: &Exported) -> bool {
+    [REALTIME_NAME, MONOTONIC]
+        .iter()
+        .all(|name| one.value(name).is_some() && one.value(name) == other.value(name))
+        && said(one) == said(other)
+}
+
+/// The fields of what `entry` said, each its name and value, in one order
+/// whichever the entry was read in ([`same_entry`]).
+fn said(entry: &Exported) -> Vec<(&[u8], &[u8])> {
+    let mut said: Vec<(&[u8], &[u8])> = entry
+        .fields
+        .iter()
+        .filter(|field| !addressing(field))
+        .map(|field| (field.name.as_slice(), field.value.as_slice()))
+        .collect();
+    said.sort_unstable();
+    said
+}
+
+/// The entries of `journal`, journalctl's export of a boot, that stand
+/// after `after` -- the last entry handed over by an earlier connection of
+/// journald's, none where the boot has had none -- and before `first`, the
+/// first entry journald forwarded on its connection now, each written as
+/// journald forwards one ([`as_forwarded`]): what journald took while no
+/// socket took it, which it forwarded nowhere. journald forwards an entry
+/// before it writes it to its file, one entry at a time, so its file keeps
+/// them in the order it forwarded them, and what stands between the two
+/// there is all it took while none took them, each once. None where
+/// `journal` holds no entry that is `first`, or none before it that is
+/// `after` ([`same_entry`]): not yet written, or of another boot.
+#[must_use]
+pub fn between(journal: &[u8], after: Option<&Exported>, first: &Exported) -> Option<Vec<u8>> {
+    let mut head = Vec::new();
+    let mut found = after.is_none();
+    for entry in entries(journal) {
+        if same_entry(&entry, first) {
+            return found.then_some(head);
+        }
+        if found {
+            head.extend(as_forwarded(&entry));
+        } else {
+            found = after.is_some_and(|after| same_entry(&entry, after));
+        }
+    }
+    None
+}
+
 #[cfg(test)]
 pub(crate) mod tests {
     use proptest::prelude::*;
 
-    use super::{Exported, Field, entries, forwarded};
+    use super::{Exported, Field, as_forwarded, between, entries, forwarded, same_entry};
 
     /// The entries of `export`, `journalctl --output=export`'s form, as
     /// [`as_text`] gives them.
@@ -795,5 +921,68 @@ pub(crate) mod tests {
             prop_assert!(whole_fields_of(&cut, &entries(&cut)));
             prop_assert!(whole_fields_of(&cut, &forwarded(&cut)));
         }
+    }
+
+    /// A boot's journal as journalctl writes it: three entries, the second
+    /// with a binary value, the second and third of one time.
+    const KEPT: &[u8] = b"__CURSOR=s=1\n__REALTIME_TIMESTAMP=100\n__MONOTONIC_TIMESTAMP=10\n\
+        __SEQNUM=1\n_BOOT_ID=b\nMESSAGE=Linux version 6\n_TRANSPORT=kernel\n\n\
+        __CURSOR=s=2\n__REALTIME_TIMESTAMP=200\n__MONOTONIC_TIMESTAMP=20\n__SEQNUM=2\n\
+        _BOOT_ID=b\nMESSAGE\n\x03\0\0\0\0\0\0\0a\nb\n_PID=7\n\n\
+        __CURSOR=s=3\n__REALTIME_TIMESTAMP=200\n__MONOTONIC_TIMESTAMP=20\n__SEQNUM=3\n\
+        _BOOT_ID=b\n_PID=7\nMESSAGE=later\n\n";
+
+    /// The third of [`KEPT`] as journald forwarded it: its fields in the
+    /// order the program gave them, its two times last.
+    const FORWARDED_THIRD: &[u8] =
+        b"MESSAGE=later\n_PID=7\n_BOOT_ID=b\n__REALTIME_TIMESTAMP=200\n__MONOTONIC_TIMESTAMP=20\n\n";
+
+    /// Verifies: row 8d6b2bf092 (the journal handed over from the boot's
+    /// first entry). Technique: round trip. Oracle: [`forwarded`], the
+    /// one reader of journald's form, reads back what was written.
+    #[test]
+    fn an_entry_written_as_journald_forwards_one_reads_back_whole_its_address_last() {
+        for entry in entries(KEPT) {
+            let written = as_forwarded(&entry);
+            let read = forwarded(&written);
+            assert_eq!(read.len(), 1, "{}", written.escape_ascii());
+            assert!(read[0].addressed_last());
+            assert!(same_entry(&read[0], &entry));
+            assert!(read[0].value("__CURSOR").is_none() && read[0].value("__SEQNUM").is_none());
+        }
+    }
+
+    /// Verifies: row 8d6b2bf092. Technique: partition -- the first
+    /// forwarded entry found, one of the same time beside it, and none
+    /// found; the last handed over by an earlier connection, before it,
+    /// the first itself, and not kept. Oracle: journald forwards an entry
+    /// before it writes it, one at a time, so what stands before it in its
+    /// file was forwarded nowhere, each once.
+    #[test]
+    fn the_head_is_what_stands_between_the_last_handed_and_the_first_forwarded_entry() {
+        let first = &forwarded(FORWARDED_THIRD)[0];
+        let head = between(KEPT, None, first).expect("the third is kept");
+        let read = forwarded(&head);
+        assert_eq!(read.len(), 2, "{}", head.escape_ascii());
+        assert_eq!(read[0].text("MESSAGE"), Some("Linux version 6"));
+        assert_eq!(read[1].value("MESSAGE"), Some(&b"a\nb"[..]));
+        assert!(read[1].fields.iter().any(|field| field.binary));
+        // Of the same time and process as the third, and not it.
+        assert!(!same_entry(&read[1], first));
+        let unkept = String::from_utf8_lossy(FORWARDED_THIRD).replace("later", "unkept");
+        let unkept = forwarded(unkept.as_bytes());
+        assert_eq!(between(KEPT, None, &unkept[0]), None);
+        // An earlier connection handed the first two over: nothing between.
+        let kept = entries(KEPT);
+        let handed = forwarded(&as_forwarded(&kept[1]));
+        assert_eq!(between(KEPT, Some(&handed[0]), first), Some(Vec::new()));
+        // It handed the banner over alone: the second is between.
+        let banner = forwarded(&as_forwarded(&kept[0]));
+        let head = between(KEPT, Some(&banner[0]), first).expect("both kept");
+        assert_eq!(forwarded(&head).len(), 1);
+        assert!(same_entry(&forwarded(&head)[0], &kept[1]));
+        // The last handed over not kept before the first: not found.
+        assert_eq!(between(KEPT, Some(&unkept[0]), first), None);
+        assert_eq!(between(KEPT, Some(first), first), None);
     }
 }
