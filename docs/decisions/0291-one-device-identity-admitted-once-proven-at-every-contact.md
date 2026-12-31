@@ -39,7 +39,9 @@ key the kept one and no TPM key (the owner's D-20261230-0055, the
 coordinator's reading D-20261230-0055-8 and his ruling of 2026-12-30 01:21,
 §1), the backup's SSH client keys kept the same way (D-20261230-0225, §8),
 the device keys made at the installation (D-20261227-1526-11, §1), the
-start PIN gone (D-20261230-0009, §5) ·
+start PIN gone (D-20261230-0009, §5), the EK row read as of certified keys,
+a TPM without a certificate named by the L-2 key it makes
+(D-20261230-1444-2, §1) ·
 **Paragraphs:** §3, §4, §12, §12b, §12f · roadmap M8.14, M18.4, M18.9,
 M18.10, M18.32, M18.44, M18.48, M4.54, M4.64, M4.69, M8.20, M11.11, M4.189
 and M4.210 (00-quicprovider), M18.58 (this record), and the rows the blocks
@@ -169,6 +171,10 @@ links -- runs through this one.
 | **The post-quantum attestation key** (PQ key) | where the TPM offers ML-DSA (TPM 2.0 Library, Version 185 and later): restricted signing, the LAK's attributes; elsewhere a software key | where in the TPM, storage, child of the SRK; elsewhere none: its private half is sealed by the TPM under the image approval's policy (below) | ML-DSA-87 (FIPS 204) | in Setup, once per installation; replaced at every re-key, the new key bound to the old (below) | where in the TPM, its wrapped blob on every ESP; elsewhere its sealed private half on every ESP; its public half a field of the admission act (§2) |
 | **Usage keys**: where the project has a plane, the device's LDevID; on a node, its swtpm EK-certificate CA (M11.11); on an issuing CA's host, its issuing key (04-caroot) -- never the SSH host key (below) | unrestricted signing; exactly `fixedTPM`, `fixedParent`, `sensitiveDataOrigin`, `sign`, `noDA`; `userWithAuth`, `adminWithPolicy`, `restricted`, `decrypt` clear | storage, child of the SRK | as the LAK | in Setup, at the installation (D-20261227-1526-11: device keys are made at the installation, none anew silently later), used only by the installed system | wrapped blobs on every ESP |
 
+- **The EK row speaks of certified keys** (2026-12-31, the coordinator's
+  D-20261230-1444-2): a TPM without an endorsement key certificate is
+  named by the P-256 key it makes from the EK Credential Profile's L-2
+  template, never by a key kept at `0x81010001`.
 - **The SSH host key is no TPM key** -- this record's own statement of
   2026-12-30, after the owner's D-20261230-0055, the coordinator's reading
   of it (D-20261230-0055-8) and his ruling of 2026-12-30 01:21, which
