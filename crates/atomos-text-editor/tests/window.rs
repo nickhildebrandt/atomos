@@ -70,6 +70,8 @@ mod print_preview;
 mod read_bound;
 #[path = "window/restoring.rs"]
 mod restoring;
+#[path = "common/second_writer.rs"]
+mod second_writer;
 #[path = "window/shell.rs"]
 mod shell;
 #[path = "window/views.rs"]
