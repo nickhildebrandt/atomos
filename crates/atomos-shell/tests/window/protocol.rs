@@ -210,7 +210,7 @@ struct World {
 
 impl World {
     fn new() -> Self {
-        let display = Display::<Server>::new()
+        let display = Display::<Server>::new(atomos_wayland::quota::IDS)
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let handle = display.handle();
         let shell = ShellState::new::<Server>(&handle);

@@ -9,7 +9,9 @@
 //! between them. Whatever they are, the compositor serves the request or
 //! ends the client with a protocol error of an interface the client
 //! holds -- never a panic -- and a second client of the display is still
-//! served.
+//! served. A seed makes regions at ever new ids until the id past the
+//! driver's bound of ids (`atomos_wayland::harness::wire::IDS`) ends the
+//! client with `wl_display.no_memory` (archreview-r168-2).
 //!
 //! Checksums: none.
 

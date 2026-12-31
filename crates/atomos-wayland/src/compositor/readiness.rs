@@ -270,7 +270,7 @@ mod tests {
         // signalled is.
         let waiting = eventfd(0, EventfdFlags::NONBLOCK).expect("an eventfd");
         let done = eventfd(1, EventfdFlags::NONBLOCK).expect("an eventfd");
-        let display = Display::<()>::new().expect("a display");
+        let display = Display::<()>::new(crate::quota::IDS).expect("a display");
         let buffer =
             WlBuffer::from_id(&display.handle(), ObjectId::null()).expect("an inert object");
         let export = |file: &OwnedFd| file.try_clone().map_err(|_| Errno::BADF);
