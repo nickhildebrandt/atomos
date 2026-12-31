@@ -318,6 +318,11 @@
   exact: true
   explained: foundations/networking/tunnels-and-wireguard.md
 
+- term: MACsec
+  definition: The encryption of Ethernet frames on one link between two machines (IEEE 802.1AE), keyed by MKA from a key both ends hold, which secures everything on the socket it runs on.
+  also: [MKA, IEEE 802.1AE]
+  exact: true
+
 - term: nftables
   definition: The language and kernel framework in which Linux's packet filter is written, as tables of chains of rules attached to netfilter's hooks.
   exact: true

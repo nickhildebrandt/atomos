@@ -1514,7 +1514,7 @@ fn kept_anew(compartment: &atomos_vault::compartment::Compartment) -> String {
 /// project ledger keep ([`crate::register::ENTRIES`]) are none of these: the
 /// seeds of their checkpoint keys cannot be rotated yet, and what else they
 /// keep is no secret.
-fn rotation(entry: &str, rotations: &Rotations) -> String {
+pub(crate) fn rotation(entry: &str, rotations: &Rotations) -> String {
     if entry == crate::register::SEED
         || entry == crate::register::BEGUN
         || entry == crate::ledger::SEED

@@ -16,6 +16,7 @@ GUID Partition Table
 IP address
 Kubernetes Lease
 MAC address
+MACsec
 MBCO
 MSS
 MTPD

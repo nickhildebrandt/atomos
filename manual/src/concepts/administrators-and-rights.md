@@ -532,6 +532,11 @@ by the majority of its sites.
   confirmed by typing the machine's name. An endpoint's lock asks for no
   name. A machine to be wiped is not unlocked: it is revoked, and then
   the revocation lifted.
+- **A revocation names the keys to make anew.** A machine's vault carries
+  keys the project derives -- the MACsec keys of its cables, its end's key
+  of a link, the key its receiver answers with -- and whoever holds the
+  machine holds them. `atomos device revoke` says each, with the `atomos
+  key rotate` that makes it anew, and so does its rehearsal.
 - **Each act is judged before anything is written.** `-n`/`--dry-run`
   rehearses an act: it is made, signed and judged against the register as
   it stands, and the standing it would leave is said; nothing is written.

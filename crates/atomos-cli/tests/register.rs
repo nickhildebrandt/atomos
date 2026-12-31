@@ -281,6 +281,99 @@ fn a_machine_is_admitted_locked_ordered_wiped_revoked_and_lifted_by_the_one_admi
     );
 }
 
+/// Verifies: REQ-CRYPTO-137. Technique: partition (a cable's end revoked
+/// and rehearsed; the other machine's keys not among its own). Oracle:
+/// specification (decision 0379, the brief macseccables' item 4: what a
+/// revocation says is to be made anew names the keys of the cables the
+/// machine is an end of, and the command that makes each anew).
+#[test]
+fn a_revocation_names_the_keys_of_the_machine_s_cables_to_be_made_anew() {
+    let at = Workspace::new("register-cabled");
+    // A network nobody of the project runs, as a lab's: an image project,
+    // whose register `atomos device` writes.
+    std::fs::write(
+        at.join("atomos.project.yaml"),
+        "name: office\nsites:\n  - name: berlin\n    timezone: Europe/Berlin\n    people: 4\n\
+         networks:\n  - name: lab\n    range: 10.9.0.0/24\n    internet: none\nmachines:\n  - \
+         name: gw\n    instances: one\n  - name: laptop\n    instances: one\ncables:\n  - name: \
+         desk-wire\n    between: [gw, laptop]\n    networks: [lab]\n",
+    )
+    .expect("a project");
+    for (machine, host) in [("gw", 2), ("laptop", 3)] {
+        std::fs::write(
+            at.join(format!("{machine}.atomos.yaml")),
+            format!(
+                "networks:\n  - network: lab\n    address: 10.9.0.{host}\nvault:\n  unlock: \
+                 passphrase\n"
+            ),
+        )
+        .expect("a machine");
+    }
+    atomos_config::recommended::write(&at).expect("its choices written");
+    let (ok, said) = run(
+        &at,
+        &["admin", "init", "ada", "--mail=ada@example.org"],
+        &[PHRASE, PHRASE],
+    );
+    assert!(ok, "{said}");
+    // Administered, the project pushes versions to its machines, each of
+    // which says the network one arrives on -- and its receiver answers
+    // with a key of its own.
+    for machine in ["gw", "laptop"] {
+        let file = at.join(format!("{machine}.atomos.yaml"));
+        let text = std::fs::read_to_string(&file).expect("the machine");
+        std::fs::write(&file, format!("{text}updates:\n  reachable_from: [lab]\n"))
+            .expect("written");
+    }
+    let (ok, said) = admit_machine(&at, "laptop", "endpoint");
+    assert!(ok, "{said}");
+    // Said as removing an administrator says how a derived key is made
+    // anew, read past the summary's frame and its wrapping.
+    let anew = "macsec_desk-wire made by atomos: `atomos key rotate macsec --of desk-wire`";
+    let flat = |said: &str| {
+        said.replace('│', " ")
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+    };
+    for rehearsed in [true, false] {
+        let mut asked = vec!["device", "revoke", "laptop"];
+        if rehearsed {
+            asked.push("--dry-run");
+        }
+        let (ok, said) = run(&at, &asked, &[PHRASE]);
+        assert!(ok, "{said}");
+        assert!(
+            said.contains("To be made anew") && flat(&said).contains(anew),
+            "{said}"
+        );
+        // Its own receiver's key, and of the other end's keys none but the
+        // cable's, which both carry: gw's receiver answers with a key of
+        // its own, which laptop never held.
+        assert!(
+            said.contains("receiver_laptop") && !said.contains("receiver_gw"),
+            "{said}"
+        );
+    }
+    assert_eq!(standing_of(&at, "laptop"), Standing::Revoked);
+    // A lift says nothing of keys.
+    let (ok, said) = decided(&at, "lift", "laptop");
+    assert!(ok && !said.contains("To be made anew"), "{said}");
+    // Where a machine of the project does not read, why the keys are not
+    // said -- and the act is judged all the same.
+    let gw = at.join("gw.atomos.yaml");
+    let text = std::fs::read_to_string(&gw).expect("gw");
+    std::fs::write(&gw, format!("{text}colour: blue\n")).expect("refused");
+    let (ok, said) = run(&at, &["device", "revoke", "laptop", "--dry-run"], &[PHRASE]);
+    assert!(ok, "{said}");
+    assert!(
+        said.contains("To be made anew")
+            && said.contains("do not read now")
+            && !said.contains("macsec_desk-wire"),
+        "{said}"
+    );
+}
+
 #[test]
 fn an_infrastructure_machine_is_locked_only_by_its_name_once_its_site_is_said() {
     let at = administered_project("infrastructure", "");

@@ -25,7 +25,7 @@ make one, and answer what `atomos validate` asks of it:
 | Task | Area | Pages |
 | --- | --- | --- |
 | Give people access | [Users and access](../users/index.md) | [Add users and SSH keys](../users/add-users-and-ssh-keys.md), [Manage administrators and the recovery key](../users/manage-administrators.md) |
-| Connect machines | [Networking](../networking/index.md) | [Define networks and VLANs](../networking/define-networks-and-vlans.md) |
+| Connect machines | [Networking](../networking/index.md) | [Define networks and VLANs](../networking/define-networks-and-vlans.md), [Declare a cable and its MACsec key](../networking/declare-a-cable.md) |
 | Run and reach a service | [Services](../services/index.md) | [Expose a service](../services/expose-a-service.md), [Observing a workload](../services/observe-a-workload.md) |
 | Build images | Building | [Manage the build cache](../building/manage-the-build-cache.md), [Add a module](../building/add-a-module.md), [Troubleshoot a build](../building/troubleshoot-a-build.md), [Give accounts their subordinate ids](../building/give-accounts-subordinate-ids.md) |
 | Work on programs of your own | [Developing](../environments/index.md) | [Debug a program](../environments/debug-a-program.md) |

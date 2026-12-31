@@ -7,19 +7,9 @@ use atomos_config::error::Error;
 use atomos_config::project;
 
 use super::{
-    DESK, KIOSK, LINKED, OFFICE, PROJECT, ROUTER, SERVER, TUNNEL_END, TUNNELLED, assembled, office,
-    office_of, office_testing, on_lan, refused, router, two_sites_and,
+    DESK, KIOSK, LINKED, OFFICE, PROJECT, ROUTER, SERVER, TUNNEL_END, TUNNELLED, assembled,
+    contradicted, office, office_of, office_testing, on_lan, refused, router, two_sites_and,
 };
-
-/// What a project was refused for, where it was a contradiction.
-fn contradicted<T: std::fmt::Debug>(
-    result: Result<T, Error>,
-) -> atomos_config::error::Contradiction {
-    match result {
-        Err(Error::Contradiction(contradiction)) => *contradiction,
-        other => panic!("expected a contradiction, got {other:?}"),
-    }
-}
 
 /// [`PROJECT`] with `network` declared after its others.
 fn with_a_network(network: &str) -> Result<project::Project, Error> {

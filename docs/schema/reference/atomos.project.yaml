@@ -297,6 +297,12 @@ networks:
     dhcp: 192.168.30.100-192.168.30.200
   - name: vaduz-uplink
     internet: exposed
+  # The two application servers' own wire, back to back: their copies of
+  # the workloads' data cross it and no switch, and nobody hands out an
+  # address on it.
+  - name: storage
+    range: 10.30.0.0/29
+    internet: none
 
 # How long each class of the project's data is kept (decision 0160): whole
 # days, 1d to 3650d, each a choice written where the project keeps a kind of
@@ -378,6 +384,23 @@ links:
     # The UDP port its ends answer on. Default: the one its name leads to,
     # 62000 to 65535.
     port: 51822
+
+# Cables between two of the project's machines, each joining one socket of
+# each, with a key of its own for MACsec (IEEE 802.1AE): the build makes it
+# in the project's vault, `macsec_<cable>`, and the vaults of the two
+# machines carry it, as no other's does. MACsec on the wire is roadmap
+# M5.123's second part, not built yet. Default: none, no cable declared.
+cables:
+  # The cable's name, once among the networks, the links and the cables.
+  # Required.
+  - name: apps-records
+    # The two single machines it joins. Required.
+    between: [apps, records]
+    # The networks it carries, each one both machines are on, all on one
+    # socket of each, never a bond. Nothing else may share that socket on
+    # either machine: MACsec secures the whole socket, and what is on it
+    # crosses the cable. Required.
+    networks: [storage]
 
 # How the machines are backed up: each site's hub, the machine whose pool
 # `holds: [backups]`, pulls every single machine of its site with a pool.
