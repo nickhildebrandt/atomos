@@ -1,0 +1,4 @@
+RGET /pool/a.de-2.b?x=1 HTTP/1.1
+HosHost::::::::::::::::T::::::::TP/1:::t:::::::: ECT a.test:443 HTTP/1.1
+HORNa.test:444Š
+H

@@ -71,7 +71,7 @@ impl SignedHeaders {
             if names.len() == MOST_SIGNED_HEADERS {
                 return Err(Unlisted::Many);
             }
-            if name.is_empty() || !name.bytes().all(token_in_lower_case) {
+            if !lower_case_token(name) {
                 return Err(Unlisted::Name);
             }
             if names.last().is_some_and(|last| last.as_str() >= name) {
@@ -103,18 +103,12 @@ impl fmt::Display for SignedHeaders {
     }
 }
 
-/// Whether `byte` may stand in a token, RFC 9110 section 5.6.2's
-/// `tchar`: a header name as a request writes it. The one predicate of the
-/// crate's: a signed header's name, a declared trailer's and a trailer
-/// line's are each read by it.
-pub(crate) fn token(byte: u8) -> bool {
-    byte.is_ascii_alphanumeric() || b"!#$%&'*+-.^_`|~".contains(&byte)
-}
-
-/// Whether `byte` may stand in a header name written in lower case:
-/// [`token`] without the upper-case letters.
-pub(crate) fn token_in_lower_case(byte: u8) -> bool {
-    token(byte) && !byte.is_ascii_uppercase()
+/// Whether `name` is a header's name written in lower case: a token, as
+/// HTTP's one grammar reads one (RFC 9110 section 5.6.2), without an
+/// upper-case letter. The one predicate of the crate's: a signed header's
+/// name and a declared trailer's are each read by it.
+pub(crate) fn lower_case_token(name: &str) -> bool {
+    atomos_http::token(name.as_bytes()) && !name.bytes().any(|byte| byte.is_ascii_uppercase())
 }
 
 /// What `SigV4`'s `UriEncode` leaves bare in a path: the unreserved
@@ -252,26 +246,25 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{
-        Request, SignedHeaders, Slash, Unlisted, canonical_request, header_line, string_to_sign,
-        token, token_in_lower_case, uri_encoded,
+        Request, SignedHeaders, Slash, Unlisted, canonical_request, header_line, lower_case_token,
+        string_to_sign, uri_encoded,
     };
     use crate::signature::{AmzDate, Scope};
 
     #[test]
-    fn a_token_is_rfc_9110_s_and_in_lower_case_without_its_capitals() {
-        // Partition of the bytes: RFC 9110 section 5.6.2's tchar -- its
-        // fifteen symbols, digits and letters -- and every other byte, its
-        // separators, space, controls and non-ASCII among them. Oracle: the
-        // RFC's grammar, written out here.
-        let symbols = b"!#$%&'*+-.^_`|~";
-        for byte in 0..=u8::MAX {
-            let tchar = byte.is_ascii_alphanumeric() || symbols.contains(&byte);
-            assert_eq!(token(byte), tchar, "{byte}");
-            assert_eq!(
-                token_in_lower_case(byte),
-                tchar && !byte.is_ascii_uppercase(),
-                "{byte}"
-            );
+    fn a_lower_case_token_is_rfc_9110_s_token_without_its_capitals() {
+        // Partition: a token of every class of tchar in lower case, one
+        // with a capital, one with a separator, and the empty word. Oracle:
+        // RFC 9110 section 5.6.2's grammar.
+        for (name, read) in [
+            ("x-amz-date", true),
+            ("a1!#$%&'*+-.^_`|~", true),
+            ("X-Amz-Date", false),
+            ("x-amz date", false),
+            ("x;amz", false),
+            ("", false),
+        ] {
+            assert_eq!(lower_case_token(name), read, "{name:?}");
         }
     }
 

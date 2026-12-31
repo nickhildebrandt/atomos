@@ -28,13 +28,13 @@
 //! No address is printed: a flow is named by its capture and its place.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::io::{BufRead as _, BufReader, Read as _, Write as _};
-use std::net::{TcpListener, TcpStream};
+use std::net::IpAddr;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use atomos_netlink::conntrack::{Counted, Counters};
 use atomos_network_manager::renewal::activity::{Flow, Sampler, Transport};
+use atomos_testkit::http::{Answer, Asked, Server, Settings};
 use atomos_testkit::run::{Kept, Run};
 use atomos_testkit::timeout::Timeout;
 
@@ -447,11 +447,8 @@ fn reported(text: &str) {
 }
 
 /// The calls made, inside the caller's namespace: the callee's namespace
-/// made and linked, the page's server started, and each call captured.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a test's own server accepts its own client (decision 0381)"
-)]
+/// made and linked, the page's server started on the caller's link, where
+/// the callee's namespace reaches it, and each call captured.
 fn called(written: &Path) {
     // `ip netns` keeps a namespace's name under /run, the machine's; this
     // mount namespace has a /run of its own.
@@ -487,18 +484,14 @@ fn called(written: &Path) {
         within(&["address", "add", &format!("{address}/24"), "dev", link]);
         within(&["link", "set", link, "up"]);
     }
-    let listener = TcpListener::bind((CALLER, 0)).expect("the page's server");
-    let origin = format!(
-        "http://{CALLER}:{}",
-        listener.local_addr().expect("its port").port()
-    );
     let held_offer: Arc<Mutex<[Option<String>; 2]>> = Arc::default();
     let shared = Arc::clone(&held_offer);
-    std::thread::spawn(move || {
-        for stream in listener.incoming().flatten() {
-            signalled(&stream, &shared);
-        }
-    });
+    let server = Server::start_at(
+        move |asked: &Asked<'_>| signalled(asked, &shared),
+        Settings::closing("the calls' page"),
+        CALLER.parse::<IpAddr>().expect("the caller's address"),
+    );
+    let origin = format!("http://{CALLER}:{}", server.address().port());
     let profiles = tempfile::tempdir().expect("the browsers' profiles");
     for (name, picture) in CALLS {
         *held_offer.lock().expect("the server's state") = [None, None];
@@ -570,51 +563,30 @@ fn commanded(program: &str, arguments: &[&str]) {
     );
 }
 
-/// One request to the page's server answered: the page, or the offer or
-/// the answer it holds -- `[offer, answer]` -- taken or given.
-fn signalled(stream: &TcpStream, held: &Mutex<[Option<String>; 2]>) {
-    let mut reader = BufReader::new(stream);
-    let mut request = String::new();
-    if reader.read_line(&mut request).is_err() {
-        return;
-    }
-    let mut length = 0;
-    loop {
-        let mut line = String::new();
-        if reader.read_line(&mut line).is_err() || line.trim().is_empty() {
-            break;
-        }
-        if let Some((name, value)) = line.split_once(':')
-            && name.eq_ignore_ascii_case("content-length")
-        {
-            length = value.trim().parse().unwrap_or(0);
-        }
-    }
-    let mut body = vec![0; length];
-    if reader.read_exact(&mut body).is_err() {
-        return;
-    }
-    let mut words = request.split_whitespace();
-    let (method, path) = (words.next().unwrap_or(""), words.next().unwrap_or(""));
+/// The answer to `asked`, a request to the page's server: the page, or the
+/// offer or the answer it holds -- `[offer, answer]` -- taken or given.
+fn signalled(asked: &Asked<'_>, held: &Mutex<[Option<String>; 2]>) -> Answer {
+    let request = asked.request();
+    let path = request.target();
     let place = |path: &str| usize::from(path.starts_with("/answer"));
-    let (status, text) = match method {
-        "GET" if path.starts_with("/call.html") => ("200 OK", PAGE.to_owned()),
+    let page = |text: String| {
+        Answer::new(200)
+            .with("Content-Type", "text/html")
+            .with_body(text.into_bytes())
+    };
+    match request.method() {
+        "GET" if path.starts_with("/call.html") => page(PAGE.to_owned()),
         "GET" if path.starts_with("/offer") || path.starts_with("/answer") => {
             match held.lock().expect("the server's state")[place(path)].clone() {
-                Some(text) => ("200 OK", text),
-                None => ("204 No Content", String::new()),
+                Some(text) => page(text),
+                None => Answer::new(204),
             }
         }
         "POST" if path.starts_with("/offer") || path.starts_with("/answer") => {
             held.lock().expect("the server's state")[place(path)] =
-                Some(String::from_utf8_lossy(&body).into_owned());
-            ("200 OK", String::new())
+                Some(String::from_utf8_lossy(asked.body()).into_owned());
+            page(String::new())
         }
-        _ => ("404 Not Found", String::new()),
-    };
-    let _ = write!(
-        &mut &*stream,
-        "HTTP/1.1 {status}\r\nContent-Type: text/html\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{text}",
-        text.len()
-    );
+        _ => Answer::new(404),
+    }
 }

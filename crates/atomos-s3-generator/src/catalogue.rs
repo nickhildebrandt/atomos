@@ -189,8 +189,8 @@ fn operation(model: &Model, target: &str, shape: &Shape) -> Result<Bound, Error>
 /// # Errors
 ///
 /// [`Error::Unserved`] where an operation served is none of the model's,
-/// [`Error::Method`] where an operation's method is none HTTP's types
-/// name.
+/// [`Error::Method`] where an operation's method is none of the five the
+/// router reads.
 pub(crate) fn generated(operations: &[Bound], served: &[Served]) -> Result<TokenStream, Error> {
     for wanted in served {
         if !operations
@@ -250,8 +250,6 @@ pub(crate) fn generated(operations: &[Bound], served: &[Served]) -> Result<Token
     let table = outer("Every operation's rule, in the order of their names.");
     Ok(quote! {
         #module
-        use http::Method;
-
         use super::{Path, Rule, Target};
         #summary
         #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -279,11 +277,12 @@ pub(crate) fn generated(operations: &[Bound], served: &[Served]) -> Result<Token
 ///
 /// # Errors
 ///
-/// [`Error::Method`] for a method none of HTTP's types' constants,
+/// [`Error::Method`] for a method none of the five the router reads --
+/// `DELETE`, `GET`, `HEAD`, `POST`, `PUT` --
 /// [`Error::Uri`] for a path of its own served.
 fn rule(bound: &Bound, served: bool) -> Result<Option<TokenStream>, Error> {
     let method = match bound.method.as_str() {
-        "DELETE" | "GET" | "HEAD" | "POST" | "PUT" => ident(&bound.method),
+        "DELETE" | "GET" | "HEAD" | "POST" | "PUT" => &bound.method,
         _ => {
             return Err(Error::Method {
                 operation: bound.name.clone(),
@@ -325,7 +324,7 @@ fn rule(bound: &Bound, served: bool) -> Result<Option<TokenStream>, Error> {
     };
     Ok(Some(quote! {
         Rule {
-            method: Method::#method,
+            method: #method,
             path: #path,
             tag: #tag,
             patterns: &[#(#patterns),*],
