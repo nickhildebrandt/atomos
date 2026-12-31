@@ -144,15 +144,29 @@ type Planned = (String, BTreeMap<String, String>, Vec<String>);
 /// that name the service owning the links say of it -- the firewall's,
 /// which holds it back until its ruleset is loaded (O3), and the memory
 /// module's, which keeps it as the network that must survive -- by their
-/// module, and the packages of the hardening module's step, which installs
+/// module, the packages of the hardening module's step, which installs
 /// `AppArmor`'s parser where a unit's profile is enforced (roadmap M4.9),
-/// sorted and said as one; and every other step with those taken out.
+/// sorted and said as one, and the profiles the one loader of the enforced
+/// profiles loads, where its step is laid, sorted and said as one; and
+/// every other step with those taken out.
 fn backend_apart(steps: Vec<Planned>) -> (Option<Planned>, Named, Vec<Planned>) {
-    let (backend, mut rest): (Vec<_>, Vec<_>) = steps
+    let (backend, rest): (Vec<_>, Vec<_>) = steps
         .into_iter()
         .partition(|(_, inputs, _)| inputs.contains_key("backend"));
     let backend = <[_; 1]>::try_from(backend).ok().map(|[backend]| backend);
     let mut named = BTreeMap::new();
+    let (loading, mut rest): (Vec<_>, Vec<_>) = rest
+        .into_iter()
+        .partition(|(summary, _, _)| summary.starts_with(LOADING));
+    for (_, inputs, _) in loading {
+        let mut profiles: Vec<String> = inputs
+            .get("enforced")
+            .into_iter()
+            .flat_map(|enforced| enforced.split_whitespace().map(str::to_owned))
+            .collect();
+        profiles.sort();
+        named.insert("loader", profiles.join(" "));
+    }
     for (summary, inputs, installs) in &mut rest {
         if summary.starts_with("hardening: ") {
             let mut packages = std::mem::take(installs);
@@ -169,6 +183,10 @@ fn backend_apart(steps: Vec<Planned>) -> (Option<Planned>, Named, Vec<Planned>) 
     }
     (backend, named, rest)
 }
+
+/// The summary of the hardening module's step that lays the one loader of
+/// the enforced profiles.
+const LOADING: &str = "hardening: Load the enforced AppArmor profiles";
 
 /// What the steps that name the service owning the links say, by module.
 type Named = BTreeMap<&'static str, String>;
@@ -245,6 +263,7 @@ fn the_subsystem_changes_the_backend_s_step_and_what_the_firewall_holds_back_and
             BTreeMap::from([
                 ("firewall", NETWORK_MANAGER_UNIT.to_owned()),
                 ("hardening", APPARMOR.to_owned()),
+                ("loader", "atomos-network-manager".to_owned()),
                 ("memory", NETWORK_MANAGER_UNIT.to_owned()),
             ])
         )
@@ -343,7 +362,18 @@ fn every_configuration_planned_under_the_preview_differs_only_where_the_subsyste
             enforcing.push(APPARMOR);
             enforcing.sort_unstable();
         }
-        let wanted = (
+        // The one loader loads the atomos Network Manager's profile beside
+        // the others, where it owns links.
+        let loaded = named.get("loader").cloned();
+        let mut loading: Vec<String> = loaded
+            .iter()
+            .flat_map(|loaded| loaded.split_whitespace().map(str::to_owned))
+            .collect();
+        if !config.networks.is_empty() {
+            loading.push("atomos-network-manager".to_owned());
+            loading.sort_unstable();
+        }
+        let mut wanted = (
             BTreeMap::from([
                 ("firewall", held_back("NetworkManager.service")),
                 ("hardening", hardening.clone()),
@@ -354,6 +384,12 @@ fn every_configuration_planned_under_the_preview_differs_only_where_the_subsyste
                 ("memory", NETWORK_MANAGER_UNIT.to_owned()),
             ]),
         );
+        if let Some(loaded) = loaded {
+            wanted.0.insert("loader", loaded);
+        }
+        if !loading.is_empty() {
+            wanted.1.insert("loader", loading.join(" "));
+        }
         assert_eq!((named, previewed_named), wanted, "{name}");
     }
     assert!(planned > 40, "{planned} planned");
@@ -457,13 +493,13 @@ fn the_preview_s_atomos_network_manager_runs_under_its_profile_enforced_loaded_b
         &image,
         &format!("/etc/systemd/system/{NETWORK_MANAGER_UNIT}"),
     );
-    let loader = "atomos-profile@atomos-network-manager.service";
+    let loader = atomos_config::expectations::profiles_loader_unit();
     assert_eq!(
         values_of(&unit, "AppArmorProfile"),
         ["atomos-network-manager"],
         "{unit}"
     );
-    for directive in ["Requires", "After"] {
+    for directive in ["Wants", "After"] {
         assert!(
             values_of(&unit, directive)
                 .iter()

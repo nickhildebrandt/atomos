@@ -149,7 +149,7 @@ fn settings_the_observer_of_overlaps_would_refuse_are_refused_by_the_build() {
 /// Verifies: D-20261230-0038-3 (a new unit brings its own confinement
 /// profile), M4.9 -- the observer of overlaps runs under its own `AppArmor`
 /// profile, enforced: its unit names the profile and starts after the one
-/// loader of it, its settings are a path it cannot start without, and the
+/// loader of every enforced profile (oneprofileloader), its settings are a path it cannot start without, and the
 /// profile, compiled from its manifest, lets it read them and speak
 /// netlink and local sockets, with no capability; the claims ask the
 /// profile enforced and hold no debt row for the unit. Technique: scenario
@@ -158,14 +158,14 @@ fn settings_the_observer_of_overlaps_would_refuse_are_refused_by_the_build() {
 /// `systemd.exec(5)` (`AppArmorProfile=` without `-`).
 #[test]
 fn the_observer_of_overlaps_runs_under_its_own_profile_enforced() {
-    use atomos_config::expectations::{Check, ENFORCED, UNPROFILED, derive, profile_loader_unit};
+    use atomos_config::expectations::{Check, ENFORCED, UNPROFILED, derive, profiles_loader_unit};
     let built = common::built_assembled(common::linked_router());
     let unit = text(&built.image, &format!("/etc/systemd/system/{OVERLAP_UNIT}"));
     let profile = OVERLAP_UNIT.trim_end_matches(".service");
-    let loader = profile_loader_unit(OVERLAP_UNIT);
+    let loader = profiles_loader_unit();
     for line in [
         format!("AppArmorProfile={profile}"),
-        format!("Requires={loader}"),
+        format!("Wants={loader}"),
         format!("After={loader}"),
         format!("ReadOnlyPaths={FILE}"),
     ] {

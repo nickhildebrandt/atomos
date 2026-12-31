@@ -720,7 +720,7 @@ fn every_packaged_daemon_under_a_ceiling_cites_its_dated_research() {
 fn every_unit_a_server_may_run_unconfined_is_a_debt_row_of_its_own() {
     use atomos_config::expectations::{
         AS_SHIPPED, Excepted, UNPROFILED, UNPROFILED_SERVICES, claimed, enforced_on,
-        profile_loader_unit, unprofiled_on,
+        profiles_loader_unit, unprofiled_on,
     };
     let session = [
         "user@*.service",
@@ -766,14 +766,11 @@ fn every_unit_a_server_may_run_unconfined_is_a_debt_row_of_its_own() {
                 .find(|(pattern, _)| atomos_config::expectations::pattern_matches(pattern, unit))
                 .map(|(_, row)| *row)
         };
-        // A unit whose profile is enforced runs under it, and the loader
-        // of that profile runs to its end before it, under none: no profile
-        // can precede the policy it loads (roadmap M4.9). Neither is debt.
+        // A unit whose profile is enforced runs under it, and the one
+        // loader of the enforced profiles runs to its end before them, under
+        // none: no profile can precede the policy it loads (roadmap M4.9).
+        // Neither is debt.
         let enforced = enforced_on(config);
-        let loaders: Vec<String> = enforced
-            .iter()
-            .map(|unit| profile_loader_unit(unit))
-            .collect();
         for unit in claimed(config) {
             if session
                 .iter()
@@ -781,7 +778,7 @@ fn every_unit_a_server_may_run_unconfined_is_a_debt_row_of_its_own() {
             {
                 continue;
             }
-            if enforced.contains(&unit) || loaders.contains(&unit) {
+            if enforced.contains(&unit) || unit == profiles_loader_unit() {
                 assert_eq!(
                     row(&unit),
                     None,
