@@ -342,13 +342,6 @@ pub enum Unreadable {
         /// Its value.
         value: u32,
     },
-    /// A stream that depends on itself (RFC 9113 section 5.3.1): a stream
-    /// error.
-    #[error("{stream} depends on itself (RFC 9113 section 5.3.1)")]
-    Dependency {
-        /// The stream.
-        stream: StreamId,
-    },
 }
 
 impl Unreadable {
@@ -357,10 +350,7 @@ impl Unreadable {
         match self {
             Self::Size { .. } | Self::Large { .. } => ErrorCode::FRAME_SIZE_ERROR,
             Self::Setting { setting: 4, .. } => ErrorCode::FLOW_CONTROL_ERROR,
-            Self::Padding
-            | Self::Stream { .. }
-            | Self::Setting { .. }
-            | Self::Dependency { .. } => ErrorCode::PROTOCOL_ERROR,
+            Self::Padding | Self::Stream { .. } | Self::Setting { .. } => ErrorCode::PROTOCOL_ERROR,
         }
     }
 }
@@ -381,10 +371,10 @@ pub(crate) fn unpadded(head: Head, payload: &[u8]) -> Result<&[u8], Unreadable> 
 
 /// The field block fragment of a HEADERS frame (RFC 9113 section 6.2):
 /// its padding and its deprecated priority taken off, and whether that
-/// priority makes the stream depend on itself -- a stream error (section
-/// 5.3.1) that is raised only after the fragment's fields are decoded, so
-/// that the connection's HPACK state is kept (h2 0.4.21 resets the stream
-/// without decoding them).
+/// priority makes the stream depend on itself -- a stream error (RFC 7540
+/// section 5.3.1; decision 0436 point 6) that is raised only after the
+/// fragment's fields are decoded, so that the connection's HPACK state is
+/// kept (h2 0.4.21 resets the stream without decoding them).
 pub(crate) fn fragment(head: Head, payload: &[u8]) -> Result<(&[u8], bool), Unreadable> {
     let payload = unpadded(head, payload)?;
     if !head.has(PRIORITY) {
@@ -402,10 +392,12 @@ pub(crate) fn fragment(head: Head, payload: &[u8]) -> Result<(&[u8], bool), Unre
 }
 
 /// A PRIORITY frame judged and passed over (RFC 9113 section 6.3): on a
-/// stream, five bytes long, not depending on its own stream. RFC 9113
-/// deprecated the priority signalling; its frames are read and their
-/// content ignored. A wrong length and a dependency on itself are stream
-/// errors, which the caller raises.
+/// stream, five bytes long. RFC 9113 deprecated the priority signalling;
+/// its frames are read and their content ignored, a dependency on its own
+/// stream as any other (decision 0436 point 6 as amended 2026-12-31). A
+/// wrong length is a stream error, which the caller raises, and on an idle
+/// stream, which no `RST_STREAM` may name, the connection's (section 6.4;
+/// the coordinator's ruling h2pad-1 of 2026-12-31).
 pub(crate) fn priority(head: Head, payload: &[u8]) -> Result<(), Unreadable> {
     if head.stream.is_connection() {
         return Err(Unreadable::Stream {
@@ -417,11 +409,6 @@ pub(crate) fn priority(head: Head, payload: &[u8]) -> Result<(), Unreadable> {
         return Err(Unreadable::Size {
             kind: "PRIORITY",
             length: head.length,
-        });
-    }
-    if StreamId::of(word(payload, 0)) == head.stream {
-        return Err(Unreadable::Dependency {
-            stream: head.stream,
         });
     }
     Ok(())
@@ -854,9 +841,11 @@ mod tests {
             priority(head(4, Kind::Priority, 0, 3), &[0; 4]).map_err(Unreadable::code),
             Err(ErrorCode::FRAME_SIZE_ERROR)
         );
+        // A dependency on its own stream is read as any other (decision
+        // 0436 point 6 as amended on 2026-12-31).
         assert_eq!(
-            priority(head(5, Kind::Priority, 0, 3), &[0, 0, 0, 3, 0]).map_err(Unreadable::code),
-            Err(ErrorCode::PROTOCOL_ERROR)
+            priority(head(5, Kind::Priority, 0, 3), &[0, 0, 0, 3, 0]),
+            Ok(())
         );
         assert_eq!(
             reset(head(4, Kind::Reset, 0, 1), &[0, 0, 0, 8]),
