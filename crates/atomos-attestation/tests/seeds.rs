@@ -30,7 +30,7 @@ use common::{HeldToItself, Start, certificate, event, log, no_action, relabelled
 /// OVMF's 2011 start cut to its events of PCRs 0, 4 and 7, but the two
 /// that measure KEK and db.
 fn cut_ovmf_start() -> Vec<u8> {
-    let whole = read(include_bytes!("fixtures/ovmf/2011.log")).expect("OVMF's log");
+    let whole = read(include_bytes!("../data/ovmf/2011.log")).expect("OVMF's log");
     let mut cut = Log::new(whole.specification().clone()).expect("OVMF's banks");
     for event in whole.events() {
         let large = event.kind == Kind::VariableDriverConfiguration
@@ -90,7 +90,7 @@ fn the_event_log_reader_s_seeds_read_replay_and_predict() {
         ("policy-and-authority.bin", start.bytes(), None),
         (
             "relabelled-secure-boot.bin",
-            relabelled(events, 1, Kind::SpdmDevicePolicy, Some(b"anything")).bytes(),
+            relabelled(events, 1, Kind::PlatformFirmwareBlob, Some(b"anything")).bytes(),
             Some(Error::Unbelieved { event: 1 }),
         ),
         (
