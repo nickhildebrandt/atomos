@@ -2,8 +2,9 @@
 
 //! A desktop machine as it halts or powers off, booted under QEMU (decision
 //! 0269 point 3, as amended 2026-12-28, and the coordinator's ruling (b')
-//! of 2026-12-29): a unit whose failure halts it -- its early key's, and
-//! the barrier at sysinit -- puts the consoles back on its screen before it
+//! of 2026-12-29): a unit whose failure halts it -- the barrier at
+//! sysinit, the early key halting nothing since decision 0152 §7 as
+//! amended 2026-12-30 -- puts the consoles back on its screen before it
 //! stops, and an ordinary power-off puts none there past a session's stop
 //! time. Kept apart from the session's own tests of
 //! `desktop_session.rs`, whose start, sessions and apps fill its file.
@@ -37,11 +38,15 @@ fn a_desktop_machine_powered_off_puts_no_console_on_its_screen_past_a_session_s_
 
 #[test]
 fn a_desktop_machine_a_failed_unit_halts_puts_the_consoles_back_before_it_stops() {
-    // Decision 0269 point 3, as amended 2026-12-28: a unit whose failure
-    // halts the machine puts the consoles back on the screen before it
-    // stops. A desktop machine on an encrypted pool, handed a passphrase
-    // that does not open its vault: the early key's unit fails at the first
-    // start and halts it (Q-399, `FailureAction=halt`), and the consoles,
+    // Decision 0269 point 3, as amended 2026-12-28, and the coordinator's
+    // ruling (b') of 2026-12-29: a unit whose failure halts the machine
+    // puts the consoles back on the screen before it stops, by
+    // `atomos-consoles-halted.service` alone. The one such unit left before
+    // the local filesystems is decision 0065's barrier at sysinit: the early
+    // key fails as the vault's gate does and halts nothing (decision 0152
+    // §7 as amended 2026-12-30, Q-499, attack-r20-1). A desktop machine
+    // that seals its SSH host key, so that its SSH step lays the barrier,
+    // the barrier made to fail by the test image's drop-in: the consoles,
     // their text on them, take the screen from the firmware's logo before
     // the kernel says it halted -- the consoles' unit under its `AppArmor`
     // profile, enforced, loaded by the one loader of the enforced profiles
@@ -55,24 +60,24 @@ fn a_desktop_machine_a_failed_unit_halts_puts_the_consoles_back_before_it_stops(
     // consoles the unit builder's tests hold, and every example's units
     // with them.
     use crate::acceptance::halted::{
-        a_desktop_on_an_encrypted_pool, consoles_profile, halted_by_its_early_key,
+        a_desktop_sealing_its_host_key, consoles_profile, halted_by_its_barrier,
         without_the_consoles, without_the_screen_in_its_profile,
     };
 
     // The desktop on its hardware, halted, then started again, one at a time.
     let _machines = qemu::declared(Machines::of(1, MEMORY, Display::OF_A_MACHINE));
     let at = workspace();
-    let configuration = a_desktop_on_an_encrypted_pool(&at);
-    halted_by_its_early_key(&at, &configuration, (&[], &|_| ()), "halted")
+    let configuration = a_desktop_sealing_its_host_key(&at);
+    halted_by_its_barrier(&at, &configuration, (&[], &|_| ()), "halted")
         .the_consoles_shown_before_the_halt();
-    halted_by_its_early_key(
+    halted_by_its_barrier(
         &at,
         &configuration,
         (&[without_the_consoles()], &|_| ()),
         "logo-kept",
     )
     .the_logo_kept_to_the_halt();
-    halted_by_its_early_key(
+    halted_by_its_barrier(
         &at,
         &configuration,
         (&[without_the_screen_in_its_profile(&at)], &|machine| {
@@ -81,29 +86,4 @@ fn a_desktop_machine_a_failed_unit_halts_puts_the_consoles_back_before_it_stops(
         "screen-refused",
     )
     .the_screen_refused_by_the_profile();
-}
-
-#[test]
-fn a_desktop_machine_its_failed_barrier_halts_puts_the_consoles_back_before_it_stops() {
-    // Decision 0269 point 3, as amended 2026-12-28, and the coordinator's
-    // ruling (b') of 2026-12-29: the other unit whose failure halts a
-    // desktop machine before its local filesystems, decision 0065's
-    // barrier at sysinit, puts the consoles back on the screen before it
-    // stops, by `atomos-consoles-halted.service` alone. A desktop machine
-    // that seals its SSH host key, so that its SSH step lays the barrier,
-    // the barrier made to fail by the test image's drop-in: the consoles,
-    // their text on them, take the screen from the firmware's logo before
-    // the kernel says it halted. Then the breaker: every start of that unit
-    // skipped by a drop-in over it, the halt with the logo on the screen.
-    use crate::acceptance::halted::{
-        a_desktop_sealing_its_host_key, halted_by_its_barrier, without_the_consoles,
-    };
-
-    // The desktop on its hardware, halted, then started again.
-    let _machines = qemu::declared(Machines::of(1, MEMORY, Display::OF_A_MACHINE));
-    let at = workspace();
-    let configuration = a_desktop_sealing_its_host_key(&at);
-    halted_by_its_barrier(&at, &configuration, &[], "halted").the_consoles_shown_before_the_halt();
-    halted_by_its_barrier(&at, &configuration, &[without_the_consoles()], "logo-kept")
-        .the_logo_kept_to_the_halt();
 }

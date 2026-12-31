@@ -79,18 +79,12 @@ fn each_holder_of_a_key_keeps_what_its_holding_shows_of_run() {
                     Some("data"),
                     true,
                     LAYOUT,
-                    crate::systemd::Halted::OnItsConsoles,
+                    crate::systemd::Failed::Said,
                 ),
                 Root::EarlyKey,
             ),
             (
-                early_unit(
-                    way,
-                    None,
-                    true,
-                    LAYOUT,
-                    crate::systemd::Halted::OnItsConsoles,
-                ),
+                early_unit(way, None, true, LAYOUT, crate::systemd::Failed::Said),
                 Root::EarlyKey,
             ),
         ] {
@@ -120,7 +114,7 @@ fn each_holder_of_a_key_keeps_what_its_holding_shows_of_run() {
 /// into an empty image, and the serial line's agent's path unit where a
 /// person types the passphrase, as the step writes them: the vault's
 /// gate failing said, as on a machine no administrator signs versions
-/// for, unless `falls_back`; the early key's halt said on the machine's
+/// for, unless `falls_back`; the barrier's halt said on the machine's
 /// consoles, as on a machine without a desktop.
 fn installed_failing(
     way: Unlock,
@@ -429,42 +423,42 @@ fn the_keyring_opens_the_vault_the_one_way_its_unit_names() {
 }
 
 /// Verifies: REQ-VAULT-367. Requirement: decision 0152 §7 as Q-499
-/// amends it, with decisions 0067 and 0078 -- on a machine an
-/// administrator signs versions for, the vault's gate that fails starts
-/// the updater's fallback, which starts the version before where this
-/// one is on trial; the keyring stays up and, as it fails, starts the
-/// one unit that says its end and nothing else -- no fallback, no action
-/// of the machine's (the coordinator's ruling on speed-r15 D-1 (a),
-/// 2026-12-31) --; the early key still stops the machine, storage's own
-/// failure. Technique: equivalence partitioning over the ways a vault
-/// opens, the fallback asked. Oracle: systemd.unit(5) --
-/// `OnFailure=` starts its units as the unit enters the failed state --
-/// and decision 0152's Consequences.
+/// amends it (2026-12-26 and 2026-12-30), with decisions 0067 and 0078
+/// -- on a machine an administrator signs versions for, the vault's gate
+/// and the early key that fail start the updater's fallback, which
+/// starts the version before where this one is on trial; on any other
+/// neither does more than fail, said; the keyring stays up and, as it
+/// fails, starts the one unit that says its end and nothing else -- no
+/// fallback, no action of the machine's (the coordinator's ruling on
+/// speed-r15 D-1 (a), 2026-12-31) --; nothing halts the machine.
+/// Technique: equivalence partitioning over the ways a vault opens and
+/// the two failures a machine has. Oracle: systemd.unit(5) --
+/// `OnFailure=` starts its units as the unit enters the failed state,
+/// `FailureAction=` acts on the machine -- and Q-499.
 #[test]
-fn the_vault_s_gate_falls_back_where_versions_are_signed_and_the_early_key_halts() {
+fn the_vault_s_gate_and_the_early_key_fall_back_where_versions_are_signed_and_never_halt() {
     for way in AT_BOOT {
-        let image = installed_failing(way, true, Some("data"), true);
-        let gate = unit(&image, OPENED_UNIT);
-        assert_eq!(
-            set(&gate, "OnFailure"),
-            ["OnFailure=atomos-update-check-failed.target"],
-            "{gate}"
-        );
-        assert!(set(&gate, "FailureAction").is_empty(), "{gate}");
-        let keyring = unit(&image, "atomos-keyring.service");
-        assert_eq!(
-            set(&keyring, "OnFailure"),
-            ["OnFailure=atomos-keyring-ended.service"],
-            "{keyring}"
-        );
-        assert!(set(&keyring, "FailureAction").is_empty(), "{keyring}");
-        let early = unit(&image, atomos_config::schema::vault::EARLY_UNIT);
-        assert_eq!(
-            set(&early, "FailureAction"),
-            ["FailureAction=halt"],
-            "{early}"
-        );
-        assert!(set(&early, "OnFailure").is_empty(), "{early}");
+        for falls_back in [true, false] {
+            let image = installed_failing(way, true, Some("data"), falls_back);
+            let fallback = if falls_back {
+                vec!["OnFailure=atomos-update-check-failed.target".to_owned()]
+            } else {
+                Vec::new()
+            };
+            let gate = unit(&image, OPENED_UNIT);
+            let early = unit(&image, atomos_config::schema::vault::EARLY_UNIT);
+            for failing in [&gate, &early] {
+                assert_eq!(set(failing, "OnFailure"), fallback, "{failing}");
+                assert!(set(failing, "FailureAction").is_empty(), "{failing}");
+            }
+            let keyring = unit(&image, "atomos-keyring.service");
+            assert_eq!(
+                set(&keyring, "OnFailure"),
+                ["OnFailure=atomos-keyring-ended.service"],
+                "{keyring}"
+            );
+            assert!(set(&keyring, "FailureAction").is_empty(), "{keyring}");
+        }
     }
 }
 
@@ -594,7 +588,7 @@ fn the_keyring_s_end_is_said_by_a_user_of_the_moment_with_nothing_of_the_vault()
 /// 2026-12-29 -- the keyring's failure starts the fallback rather than
 /// stopping the machine: the early unit that holds the unlock key for it
 /// stops with it (`BindsTo=`), and ends inactive, never failed, so that
-/// its `FailureAction=halt` does not fire. Technique: decision table over
+/// its `OnFailure=` does not fire. Technique: decision table over
 /// the ways a vault opens at boot -- the unit bound to the keyring on
 /// every way, in the machine's PID namespace, and its stop a clean
 /// one. Oracle: systemd.service(5) -- `SIGTERM`, the stop's signal
@@ -602,7 +596,7 @@ fn the_keyring_s_end_is_said_by_a_user_of_the_moment_with_nothing_of_the_vault()
 /// a unit that is not a oneshot, and `SuccessExitStatus=` only adds to
 /// what is clean -- `pid_namespaces(7)` -- the first process of a PID
 /// namespace of its own is sent only the signals it handles, so the unit
-/// shares the machine's -- systemd.unit(5) (`BindsTo=`, `FailureAction=`,
+/// shares the machine's -- systemd.unit(5) (`BindsTo=`, `OnFailure=`,
 /// which a unit that ends inactive does not take), and the build's one
 /// answer to whether the early unit's program handles `SIGTERM` itself
 /// ([`Root::answers_its_stop`]).
@@ -654,12 +648,14 @@ fn the_early_key_stopped_with_the_keyring_ends_inactive_and_halts_nothing() {
             ["SuccessExitStatus=69"],
             "{early}"
         );
-        // The halt, which a failure alone takes.
+        // The fallback, which a failure alone takes, and no halt
+        // (attack-r20-1).
         assert_eq!(
-            set(&early, "FailureAction"),
-            ["FailureAction=halt"],
+            set(&early, "OnFailure"),
+            ["OnFailure=atomos-update-check-failed.target"],
             "{early}"
         );
+        assert!(set(&early, "FailureAction").is_empty(), "{early}");
     }
 }
 
@@ -1046,14 +1042,12 @@ fn the_early_key_opens_the_way_the_vault_does_before_the_local_filesystems() {
             // loads the key it gives; ended by a shutdown, as every early
             // unit is.
             "DefaultDependencies=no".to_owned(),
-            // Ready once the key is open, and a key that does not open
-            // stops the machine, the reason on its console: storage's own
-            // failure (decision 0152), in the storage layer's slice --
-            // but with the status declared its success where the
-            // machine's measured state keeps it shut (Q-499).
+            // Ready once the key is open; a key that does not open is
+            // said on its console too, the alarm (Q-499), in the storage
+            // layer's slice -- with the status declared its success
+            // where the machine's measured state keeps it shut.
             "Type=notify".to_owned(),
             "Restart=no".to_owned(),
-            "FailureAction=halt".to_owned(),
             "SuccessExitStatus=69".to_owned(),
             "Slice=base-storage.slice".to_owned(),
             "StandardError=journal+console".to_owned(),

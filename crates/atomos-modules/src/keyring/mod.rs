@@ -46,7 +46,9 @@
 //!   the early key derived from the unlock key that opened it, kept nowhere,
 //!   confined as the keyring is, with no device but the TPM where the TPM
 //!   opens the vault ([`Root::EarlyKey`]); a key that does not open leaves
-//!   the datasets it opens shut, and nothing else;
+//!   the datasets it opens shut, and nothing else, failing as the vault's
+//!   gate does -- or ending with the status declared its success where the
+//!   machine's measured state keeps it shut -- never halting (Q-499);
 //! - **systemd's password agent on the serial line**, beside the console's,
 //!   where the vault opens with a passphrase ([`Root::PasswordAgent`]).
 //!
@@ -295,9 +297,9 @@ impl Legacy for Keyring {
         if let Some(pool) = early {
             units = units.with(EARLY_POOL, pool);
         }
-        // Where a unit of its halts the machine -- the early key's, the
-        // barrier before the pools --, with where the halt says why.
-        if halts(early, device_vault) {
+        // Where a unit of its halts the machine -- the barrier before the
+        // pools --, with where the halt says why.
+        if halts(device_vault) {
             units = systemd::Halted::carried(units, config);
         }
         // The layout a person types the passphrase in, which the question
@@ -380,7 +382,7 @@ impl Legacy for Keyring {
         };
         let early = step.inputs.get(EARLY_POOL).map(String::as_str);
         // Read where a unit of its halts the machine; elsewhere none says it.
-        let halted = if halts(early, device_vault) {
+        let halted = if halts(device_vault) {
             systemd::Halted::declared(step)?
         } else {
             systemd::Halted::OnItsConsoles
@@ -528,12 +530,12 @@ const WALL_AGENT: &str = "systemd-ask-password-wall.service";
 /// conflicts with.
 const EMERGENCY: &str = "emergency.target";
 
-/// Whether a unit of the keyring's halts the machine as it fails: the early
-/// key's, where the first pool -- `early` -- is encrypted, and the barrier
-/// before the pools, on a machine with a pool -- `device_vault`, where the
-/// device vault is kept (roadmap M4.60).
-fn halts(early: Option<&str>, device_vault: Option<&str>) -> bool {
-    early.is_some() || device_vault.is_some()
+/// Whether a unit of the keyring's halts the machine as it fails: the
+/// barrier before the pools, on a machine with a pool -- `device_vault`,
+/// where the device vault is kept (roadmap M4.60). The early unit never
+/// does: it fails as the vault's gate does (attack-r20-1).
+fn halts(device_vault: Option<&str>) -> bool {
+    device_vault.is_some()
 }
 
 /// The units that run the keyring for a vault that opens `way`: the
@@ -544,8 +546,8 @@ fn halts(early: Option<&str>, device_vault: Option<&str>) -> bool {
 /// the first pool -- `early` -- is encrypted, and wherever the TPM opens the
 /// vault, which then opens its seal, before any pool is read, and hands the
 /// keyring the unlock key (REQ-VAULT-117); the barrier before the pools, on a
-/// machine with a pool (roadmap M4.60); each unit of them whose failure
-/// halts the machine with where the halt says why, as `halted` says; and the
+/// machine with a pool (roadmap M4.60), whose failure halts the machine
+/// with where the halt says why, as `halted` says; and the
 /// serial line's password agent, where a person types the passphrase -- in
 /// the layout `keyboard`, which the question names.
 ///
@@ -596,7 +598,7 @@ fn services(
             early,
             device_vault.is_some(),
             keyboard,
-            halted,
+            failed,
         ));
     }
     if device_vault.is_some() {
@@ -1160,7 +1162,8 @@ fn gated(service: &mut Service) {
 /// the machine's measured state keeps the vault shut, it ends with
 /// [`MEASURED_STATE_CHANGED`], declared its success, and the unit that
 /// loads the key is not started, by its condition on the socket that gives
-/// it (Q-499).
+/// it (Q-499); for any other cause it fails as `failed` says a failed
+/// check does on this machine, as the vault's gate does ([`opened`]).
 ///
 /// Where the TPM opens the vault it opens the seal before any pool is read
 /// -- before the barrier that ends the moment it opens in, which every
@@ -1176,23 +1179,23 @@ fn gated(service: &mut Service) {
 /// is ([`POOLS_PHASE_DIRECTORY`]), made as the barrier starts, after it, and
 /// kept until the machine stops. A later start of it -- the keyring's
 /// restart, which restarts the target that wants it ([`handed_over`]), or
-/// the early key's unit started again, which requires it -- is skipped, which is no failure: it would ask the TPM
-/// after the moment its seal opens in, be refused, and stop the machine.
-/// The keyring started again is handed nothing then, and says so, opening
-/// no seal itself; the early key's unit finds no socket and is skipped too.
-/// On the passphrase's and the hypervisor's ways it starts after the pool's
-/// import, so after the barrier, and asks nothing of the TPM: no condition.
-/// Without a pool there is no barrier, and systemd's own `sysinit` phase
-/// ends the moment: a later start is refused by the TPM and fails,
-/// stopping nothing (no [`Failing::Halts`] without an early key). Where an
-/// early key is derived its failure halts the machine, which says why as
-/// `halted` says.
+/// the early key's unit started again, which requires it -- is skipped,
+/// which is no failure: it would ask the TPM after the moment its seal
+/// opens in, be refused, and fail. The keyring started again is handed
+/// nothing then, and says so, opening no seal itself; the early key's unit
+/// finds no socket and is skipped too. On the passphrase's and the
+/// hypervisor's ways it starts after the pool's import, so after the
+/// barrier, and asks nothing of the TPM: no condition. Without a pool there
+/// is no barrier, and systemd's own `sysinit` phase ends the moment: a
+/// later start is refused by the TPM and fails, stopping nothing. It never
+/// halts the machine (attack-r20-1): a first start that fails fails as
+/// `failed` says, as the vault's gate does.
 fn early_unit(
     way: Unlock,
     pool: Option<&str>,
     barred: bool,
     keyboard: &str,
-    halted: systemd::Halted,
+    failed: systemd::Failed,
 ) -> Service {
     let name = EARLY_UNIT.trim_end_matches(".service");
     let mut arguments = asking_under(way, keyboard);
@@ -1211,24 +1214,29 @@ fn early_unit(
         way,
     );
     if pool.is_some() {
-        // The early key that does not open leaves the encrypted journal's
-        // dataset unmounted, and journald would write beneath it: storage's
-        // own failure, which stops the machine (decision 0152 §7 and its
-        // Consequences) -- but where the machine's measured state keeps the
-        // vault shut, which ends it with the status declared its success
-        // (Q-499). Without an early key nothing waits for it but the
+        // An early key that does not open fails as the vault's gate does
+        // (Q-499; decision 0152 §7 as amended 2026-12-30): a version on
+        // trial falls back, a try counted off, and one that already ran well
+        // runs on without what the key opens -- never a halt; the datasets
+        // it opens stay unmounted, and what keeps its state there is skipped
+        // by the unit module's rule, but Kea and the feeds' fetcher, which
+        // keep it in memory for that start. Where the machine's measured
+        // state keeps the vault shut, it ends with the status declared its
+        // success instead. Without an early key nothing waits for it but the
         // keyring, which opens the vault by its own way where it was given
         // nothing -- on the TPM's, says why the seal stays shut, never
         // opening it -- and runs without it where it does not open (Q-499).
-        program.failing = Failing::Halts;
+        program.failing = Failing::from(failed);
+        // The alarm, where somebody at the machine reads it.
+        program.standard_error = Output::JournalAndConsole;
     }
     program.private_devices = program.devices.is_empty();
     // Stopped by `SIGTERM`, which ends it by its default action at once --
     // it handles none, and runs among the machine's processes -- with the
     // stop's timeout systemd's default, not a short one: a stop that timed
-    // out kills it and fails the unit, whose `FailureAction=halt` would
-    // halt a machine whose TPM was only slow to answer, and a call it
-    // cannot leave is ended by the default timeout all the same ([`ended`]).
+    // out kills it and fails the unit, which a TPM only slow to answer
+    // would not earn, and a call it cannot leave is ended by the default
+    // timeout all the same ([`ended`]).
     program.declared_status = Some(MEASURED_STATE_CHANGED);
     if way != Unlock::Passphrase {
         program.start_patience = Some(Patience::Span("1min"));
@@ -1277,8 +1285,6 @@ fn early_unit(
     // cancelled -- the target reached once the keyring runs among them --,
     // and a cancelled job starts nothing on its failure.
     service.conflicts = vec![EMERGENCY.to_owned()];
-    // Where its failure halts the machine, where the halt says why.
-    service.halted = pool.map(|_| halted);
     service
 }
 
