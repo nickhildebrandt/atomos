@@ -1544,6 +1544,21 @@ impl Desktop {
         ))
     }
 
+    /// The root surface of the window whose caption's icon or title is
+    /// `surface`, where it is one: a caption is its window's, drawn with it
+    /// and left out with it ([`Desktop::drawn_of`]).
+    pub(super) fn captioned(&self, surface: &WlSurface) -> Option<&WlSurface> {
+        self.windows
+            .iter()
+            .find(|window| {
+                window
+                    .caption
+                    .as_ref()
+                    .is_some_and(|caption| caption.icon == *surface || caption.title == *surface)
+            })
+            .map(|window| window.toplevel.wl_surface())
+    }
+
     /// The window of the overview at `point`, the overview wholly open:
     /// the highlighted one where its title shown holds it, as
     /// gnome-shell's title is a reactive child of its preview
