@@ -1052,6 +1052,7 @@ fn a_whole_tier_sweeps_first_runs_the_driver_s_own_jobs_and_keeps_its_own_time()
         "commit/messages",
         "format/rustfmt",
         "lint/rules",
+        "lint/selection",
         "unsafe/rules",
         "deps/rules",
         "deps/graph",
