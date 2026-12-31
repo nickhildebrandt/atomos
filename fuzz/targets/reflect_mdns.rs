@@ -54,9 +54,10 @@ use std::time::{Duration, Instant};
 
 use atomos_dns::message::{Data, Flag, Message, Record};
 use atomos_dns::name::Name;
+use atomos_mdns::browse::PORT;
 use atomos_mdns::link::{Datagram, Link, Way, conforming};
 use atomos_reflect::mdns::{
-    AMPLIFICATION, DATAGRAM, Ignored, LEGACY_TTL, PORT, REPEATED_WITHIN, Reflector, Sent,
+    AMPLIFICATION, DATAGRAM, Ignored, LEGACY_TTL, REPEATED_WITHIN, Reflector, Sent,
 };
 use atomos_reflect::table::{Network, Pair, Port, Ports, Reach, Table, Transport};
 
