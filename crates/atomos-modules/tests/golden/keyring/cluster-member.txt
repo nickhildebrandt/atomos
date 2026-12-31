@@ -393,7 +393,6 @@ X-AtomosStartedBecause=the device vault's entry in its pool's record is told the
 [Unit]
 Description=Derive this machine's early key, which its vault needs first (Q-399)
 DefaultDependencies=no
-FailureAction=halt
 Requires=atomos-pool-import-data.service
 Conflicts=shutdown.target
 BindsTo=atomos-keyring.service

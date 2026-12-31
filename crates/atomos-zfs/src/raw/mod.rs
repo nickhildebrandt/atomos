@@ -749,6 +749,25 @@ impl<'a> DatasetHandle<'a> {
         (error == 0).then_some(listed).ok_or(error)
     }
 
+    /// The names of the filesystems and volumes directly below it, each as
+    /// [`each_child`] reads it, `zfs_iter_filesystems_v2()`; the library's
+    /// error where the listing failed.
+    pub(crate) fn children(&self) -> Result<Vec<String>, c_int> {
+        let mut listed: Vec<String> = Vec::new();
+        // SAFETY: ZF-1, ZF-2, ZF-11: a live dataset, the callback of the
+        // generated type, and as its data the local `listed`, which nothing
+        // else borrows until the call has returned; no flags.
+        let error = unsafe {
+            ffi::zfs_iter_filesystems_v2(
+                self.as_ptr(),
+                0,
+                Some(each_child),
+                (&raw mut listed).cast::<c_void>(),
+            )
+        };
+        (error == 0).then_some(listed).ok_or(error)
+    }
+
     /// The grants `grants` added to the dataset's delegation,
     /// `zfs_set_fsacl()`.
     pub(crate) fn allow(&self, grants: &List) -> c_int {
@@ -810,6 +829,27 @@ unsafe extern "C" fn each_snapshot(handle: *mut ffi::zfs_handle_t, data: *mut c_
     // call, alive and borrowed by nothing else while it runs.
     let listed = unsafe { &mut *data.cast::<Vec<Listed>>() };
     listed.push(snapshot);
+    0
+}
+
+/// What `zfs_iter_filesystems_v2()` calls for each filesystem or volume
+/// below a dataset: its name read into the listing `data` lends, its handle
+/// closed. Always nought: the listing goes on.
+// SAFETY: ZF-11: called by `zfs_iter_filesystems_v2()` alone, with `data`
+// the listing `DatasetHandle::children` lends for the call, and a handle the
+// library hands over, closed here once.
+unsafe extern "C" fn each_child(handle: *mut ffi::zfs_handle_t, data: *mut c_void) -> c_int {
+    let Some(handle) = NonNull::new(handle) else {
+        return 0;
+    };
+    // The handle is the callback's to close (`zfs_iter_filesystems`,
+    // `libzfs_iter.c`): owned here, closed once when dropped (ZF-2).
+    let handle: DatasetHandle<'_> = DatasetHandle(handle, PhantomData);
+    let name = handle.name();
+    // SAFETY: ZF-11: `data` is the `Vec<String>` the listing lends for the
+    // call, alive and borrowed by nothing else while it runs.
+    let listed = unsafe { &mut *data.cast::<Vec<String>>() };
+    listed.push(name);
     0
 }
 

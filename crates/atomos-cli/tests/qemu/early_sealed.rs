@@ -65,8 +65,30 @@ const HELD_HANDED: [&str; 6] = [
     "vault:held_open/hypervisor",
 ];
 
-/// What the kernel says where the machine halts.
+/// What the kernel says where the machine halts, as an early key given and
+/// not loaded made it until decision 0152 §7 was amended on 2026-12-30.
 const HALTED: &str = "reboot: System halted";
+
+/// What a start whose early key was given and refused by its pool -- the
+/// pool another installation's -- said: the key's act failed, said, and
+/// the machine ran on, nothing of the pool mounted and never halted
+/// (Q-499; decision 0152 §7 as amended 2026-12-30). Its daemon sums up.
+fn refused_and_running_on(said: &Said, lines: &[&str]) {
+    for line in lines
+        .iter()
+        .chain(&["Failed to start atomos-early-key.service"])
+    {
+        assert!(said.contains(line), "{line}:\n{}", tail(said));
+    }
+    assert!(!said.contains(HALTED), "{}", tail(said));
+    for claim in OPENED_ONLY_WITH_ITS_KEY {
+        assert!(
+            !claim_held(said, claim),
+            "{claim} held under another's key:\n{}",
+            tail(said)
+        );
+    }
+}
 
 /// What `machine` -- started where atomos Setup's stand-in seals or wraps
 /// the device's key -- said once the start that holds the key had its
@@ -80,7 +102,7 @@ const HALTED: &str = "reboot: System halted";
 /// it the start goes on. As its line is on the console, its start's daemon
 /// has said nothing: the transcript from then on is the start's that holds
 /// the key -- the one after, or the same going on -- alone.
-fn after_its_setup(machine: &Machine, patience: std::time::Duration) -> (Said, Said) {
+pub(super) fn after_its_setup(machine: &Machine, patience: std::time::Duration) -> (Said, Said) {
     let waited = std::time::Instant::now();
     let from = machine
         .waiting_for(
@@ -285,20 +307,6 @@ impl Installation {
         said
     }
 
-    /// Started as [`Self::started`] starts it, until it halts: what it
-    /// said, its console in its words and its daemon's transcript. The
-    /// machine halted is ended as it is dropped.
-    fn halted(
-        &self,
-        firmware: &atomos_testkit::qemu::Firmware,
-        handed: &[machine::Credential],
-        patience: std::time::Duration,
-    ) -> Said {
-        self.machine(firmware, handed)
-            .until(&[HALTED], patience)
-            .plain()
-    }
-
     /// The machine of [`Self::started`], started.
     fn machine(
         &self,
@@ -450,9 +458,9 @@ fn two_installations_of_one_image_each_make_a_key_of_their_own_and_open_no_pool_
     // opened by the first's TPM -- the second's disk given the first's
     // key: the first's seal opens, and the early key derived from it is
     // given, and the second's pool -- its early datasets made under the
-    // second's key -- refuses it. An early key given and not loaded halts
-    // the machine (decision 0152 §7), so the crossed start ends there,
-    // never summed up.
+    // second's key -- refuses it. An early key given and not loaded fails
+    // its act, said, and the machine runs on without the pool (decision
+    // 0152 §7 as amended 2026-12-30), so the crossed start is summed up.
     let crossed = Installation {
         directory: one.directory.clone(),
         disk: two.disk.clone(),
@@ -460,27 +468,19 @@ fn two_installations_of_one_image_each_make_a_key_of_their_own_and_open_no_pool_
     for place in sealed_places() {
         crossed.written_on_the_esp(&place, &one.read_on_the_esp(&place));
     }
-    let said = crossed.halted(&firmware, handed, Timeout::Boot.duration());
-    for line in [
-        format!(
-            "the vault's unlock key is opened by the TPM from {}",
-            atomos_config::schema::vault::SEALED
-        ),
-        "atomos-early-key.service was given the early key".to_owned(),
-        // ZFS's answer to a wrong key, EACCES.
-        "loading the key of data/atomos-journal: Permission denied".to_owned(),
-        "Failed to start atomos-early-key.service".to_owned(),
-    ] {
-        assert!(said.contains(&line), "{line}:\n{}", tail(&said));
-    }
-    assert!(
-        !said
-            .transcript()
-            .lines()
-            .any(|line| line.starts_with("TESTD summary")),
-        "{}\nits daemon said:\n{}",
-        tail(&said),
-        tail(said.transcript())
+    let said = crossed.started(&firmware, handed, Timeout::Boot.duration());
+    let opened = format!(
+        "the vault's unlock key is opened by the TPM from {}",
+        atomos_config::schema::vault::SEALED
+    );
+    refused_and_running_on(
+        &said,
+        &[
+            &opened,
+            "atomos-early-key.service was given the early key",
+            // ZFS's answer to a wrong key, EACCES.
+            "loading the key of data/atomos-journal: Permission denied",
+        ],
     );
 }
 
@@ -522,8 +522,9 @@ fn two_installations_its_hypervisor_opens_each_make_a_key_and_open_no_pool_of_th
     // opens the first's key wrap, the early key derived from the first's
     // key is given, and the second's pool -- its early datasets made under
     // the second's key -- refuses it. The stand-in installs nothing where a
-    // key wrap is. An early key given and not loaded halts the machine
-    // (decision 0152 §7), so the crossed start ends there, never summed up.
+    // key wrap is. An early key given and not loaded fails its act, said,
+    // and the machine runs on without the pool (decision 0152 §7 as amended
+    // 2026-12-30), so the crossed start is summed up.
     let crossed = Installation {
         directory: two.directory.clone(),
         disk: two.disk.clone(),
@@ -531,29 +532,20 @@ fn two_installations_its_hypervisor_opens_each_make_a_key_and_open_no_pool_of_th
     for place in wrapped_places() {
         crossed.written_on_the_esp(&place, &one.read_on_the_esp(&place));
     }
-    let said = crossed.halted(&firmware, &handed, Timeout::Boot.duration());
-    for line in [
-        "atomos-early-key.service was given the early key",
-        // ZFS's answer to a wrong key, EACCES.
-        "loading the key of data/atomos-journal: Permission denied",
-        "Failed to start atomos-early-key.service",
-    ] {
-        assert!(said.contains(line), "{line}:\n{}", tail(&said));
-    }
+    let said = crossed.started(&firmware, &handed, Timeout::Boot.duration());
+    refused_and_running_on(
+        &said,
+        &[
+            "atomos-early-key.service was given the early key",
+            // ZFS's answer to a wrong key, EACCES.
+            "loading the key of data/atomos-journal: Permission denied",
+        ],
+    );
     assert!(
         !said.contains(SEALED_BY_THE_STAND_IN.as_str()),
         "{}:\n{}",
         *SEALED_BY_THE_STAND_IN,
         tail(&said)
-    );
-    assert!(
-        !said
-            .transcript()
-            .lines()
-            .any(|line| line.starts_with("TESTD summary")),
-        "{}\nits daemon said:\n{}",
-        tail(&said),
-        tail(said.transcript())
     );
 }
 
@@ -591,14 +583,14 @@ fn sealing_kept_machine(at: &Path) {
 /// An installation of the image `image` the build in `at` made: an overlay
 /// of its disk of its own at `place`, as each machine installed from one
 /// image has a disk of its own.
-fn installed_on(at: &Path, place: &Path, image: &[u8]) {
+pub(super) fn installed_on(at: &Path, place: &Path, image: &[u8]) {
     let disk = its_raw_disk(at);
     around(place, image, &listed_on(&disk), Starting::Disk(&disk));
 }
 
 /// The kept machine's test image, built in `at` as [`sealing_kept_machine`]
 /// builds it, the stand-in for atomos Setup in it.
-fn sealing_kept_image(at: &Path) -> Vec<u8> {
+pub(super) fn sealing_kept_image(at: &Path) -> Vec<u8> {
     let configuration = kept_in_its_project(at, |fixture| {
         kept_unlocked_by(&kept_encrypted(&fixture), "tpm")
     });

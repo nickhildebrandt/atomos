@@ -61,9 +61,11 @@ profile "atomos-early-key" {
   network unix stream,
   # Its program and every command its manager runs under the profile (ExecStart= and the others).
   /usr/lib/atomos/atomos-pools mr,
-  # RuntimeDirectory=atomos-pools/held
+  # RuntimeDirectory=atomos-pools/held atomos-pools/started/atomos-early-key
   /run/atomos-pools/held/ rwkl,
   /run/atomos-pools/held/** rwkl,
+  /run/atomos-pools/started/atomos-early-key/ rwkl,
+  /run/atomos-pools/started/atomos-early-key/** rwkl,
   # Its credentials, which its manager hands it in a directory of its own (LoadCredential= and the others).
   /run/credentials/atomos-early-key.service/ r,
   /run/credentials/atomos-early-key.service/* r,
@@ -223,9 +225,11 @@ profile "atomos-pool-key-system" {
   network unix stream,
   # Its program and every command its manager runs under the profile (ExecStart= and the others).
   /usr/lib/atomos/atomos-pools mr,
-  # RuntimeDirectory=atomos-pools/held
+  # RuntimeDirectory=atomos-pools/held atomos-pools/started/atomos-pool-key-system
   /run/atomos-pools/held/ rwkl,
   /run/atomos-pools/held/** rwkl,
+  /run/atomos-pools/started/atomos-pool-key-system/ rwkl,
+  /run/atomos-pools/started/atomos-pool-key-system/** rwkl,
   # Its credentials, which its manager hands it in a directory of its own (LoadCredential= and the others).
   /run/credentials/atomos-pool-key-system.service/ r,
   /run/credentials/atomos-pool-key-system.service/* r,
@@ -614,9 +618,9 @@ WantedBy=timers.target
 [Unit]
 Description=Load the pool system's early key
 DefaultDependencies=no
-FailureAction=halt
-Requires=atomos-pool-import-system.service atomos-early-unlock.service
+Requires=atomos-pool-import-system.service
 Conflicts=shutdown.target
+Wants=atomos-early-unlock.service
 After=atomos-pool-import-system.service atomos-early-unlock.service
 Before=shutdown.target
 ConditionKernelCommandLine=!systemd.unit=atomos-setup.target
@@ -629,7 +633,7 @@ OOMScoreAdjust=-999
 StandardError=journal+console
 # By its stream (decision 0256): what it says reaches the console as well, which only the stream reaches.
 UnsetEnvironment=JOURNAL_STREAM
-ExecStart=/usr/lib/atomos/atomos-pools early-key system aes-256-gcm system/atomos-journal system/atomos-timesync system/atomos-timers system/atomos-keyring
+ExecStart=/usr/lib/atomos/atomos-pools early-key system aes-256-gcm system/atomos-journal system/atomos-timesync system/atomos-timers system/atomos-keyring beside system/atomos-backups system/atomos-restore system/atomos-replaced system/atomos-headroom
 Restart=no
 KillSignal=SIGKILL
 # As root (§12b): this unit makes pools and datasets, whose root directories ZFS gives to the user that makes them: they are root's, never a user's of the moment, whose uid the next service is given.
@@ -637,7 +641,7 @@ User=root
 Group=root
 PrivatePIDs=yes
 LoadCredential=key:/run/atomos-early/give
-RuntimeDirectory=atomos-pools/held
+RuntimeDirectory=atomos-pools/held atomos-pools/started/atomos-early-key
 RuntimeDirectoryPreserve=yes
 TimeoutStartSec=1min
 
@@ -762,7 +766,7 @@ OOMScoreAdjust=-999
 # By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
 UnsetEnvironment=JOURNAL_STREAM
 RemainAfterExit=yes
-ExecStart=/usr/lib/atomos/atomos-pools import system internal standard compression=lz4 atime=off xattr=sa acltype=posixacl setuid=off devices=off mountpoint=legacy canmount=off
+ExecStart=/usr/lib/atomos/atomos-pools import system internal standard compression=lz4 atime=off xattr=sa acltype=posixacl setuid=off devices=off mountpoint=legacy canmount=off encrypted aes-256-gcm system/atomos-journal system/atomos-keyring system/atomos-timers system/atomos-timesync system/srv beside system/atomos-backups system/atomos-restore system/atomos-replaced system/atomos-headroom
 Restart=no
 KillSignal=SIGKILL
 # As root (§12b): this unit makes pools and datasets, whose root directories ZFS gives to the user that makes them: they are root's, never a user's of the moment, whose uid the next service is given.
@@ -831,7 +835,7 @@ Slice=base-storage.slice
 OOMScoreAdjust=-999
 # By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
 UnsetEnvironment=JOURNAL_STREAM
-ExecStart=/usr/lib/atomos/atomos-pools key system aes-256-gcm +system/srv
+ExecStart=/usr/lib/atomos/atomos-pools key system aes-256-gcm +system/srv beside system/atomos-backups system/atomos-restore system/atomos-replaced system/atomos-headroom
 Restart=no
 KillSignal=SIGKILL
 # As root (§12b): this unit makes pools and datasets, whose root directories ZFS gives to the user that makes them: they are root's, never a user's of the moment, whose uid the next service is given.
@@ -839,7 +843,7 @@ User=root
 Group=root
 PrivatePIDs=yes
 LoadCredential=key:/run/atomos-keyring/give
-RuntimeDirectory=atomos-pools/held
+RuntimeDirectory=atomos-pools/held atomos-pools/started/atomos-pool-key-system
 RuntimeDirectoryPreserve=yes
 TimeoutStartSec=1min
 
@@ -1326,6 +1330,7 @@ Requires=atomos-pool-import-system.service atomos-pool-key-system.service
 After=local-fs-pre.target atomos-pool-import-system.service atomos-pool-key-system.service
 Conflicts=umount.target
 Before=umount.target
+ConditionPathExists=/run/atomos-pools/started/atomos-pool-key-system
 AssertPathExists=!/run/atomos-pools/held/system+srv
 
 [Mount]
@@ -1349,6 +1354,7 @@ Description=The device vault, on this machine's first pool (Q-128)
 ConditionKernelCommandLine=!systemd.unit=atomos-setup.target
 Requires=atomos-pool-import-system.service atomos-early-key.service
 After=atomos-pool-import-system.service atomos-early-key.service
+ConditionPathExists=/run/atomos-pools/started/atomos-early-key
 AssertPathExists=!/run/atomos-pools/held/system+atomos-keyring
 
 [Mount]
@@ -1368,6 +1374,7 @@ Description=the timers' records, in a dataset of its own on the pool system (dec
 ConditionKernelCommandLine=!systemd.unit=atomos-setup.target
 Requires=atomos-pool-import-system.service atomos-early-key.service
 After=atomos-pool-import-system.service atomos-early-key.service
+ConditionPathExists=/run/atomos-pools/started/atomos-early-key
 AssertPathExists=!/run/atomos-pools/held/system+atomos-timers
 
 [Mount]
@@ -1387,6 +1394,7 @@ Description=the last time the clock was known synchronised, in a dataset of its 
 ConditionKernelCommandLine=!systemd.unit=atomos-setup.target
 Requires=atomos-pool-import-system.service atomos-early-key.service
 After=atomos-pool-import-system.service atomos-early-key.service
+ConditionPathExists=/run/atomos-pools/started/atomos-early-key
 AssertPathExists=!/run/atomos-pools/held/system+atomos-timesync
 
 [Mount]
@@ -1406,6 +1414,7 @@ Description=The journal, in a dataset of its own on the pool system
 ConditionKernelCommandLine=!systemd.unit=atomos-setup.target
 Requires=atomos-pool-import-system.service atomos-early-key.service
 After=atomos-pool-import-system.service atomos-early-key.service
+ConditionPathExists=/run/atomos-pools/started/atomos-early-key
 AssertPathExists=!/run/atomos-pools/held/system+atomos-journal
 
 [Mount]

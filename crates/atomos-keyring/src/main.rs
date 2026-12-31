@@ -69,6 +69,7 @@
 mod ask;
 mod gate;
 mod hypervisor;
+mod readiness;
 
 use std::convert::Infallible;
 use std::os::unix::net::UnixListener;
@@ -80,7 +81,6 @@ use atomos_dbus::address::SYSTEM_BUS;
 use atomos_journal::message::keyring::{
     KEYRING_DEVICE_KEY, KEYRING_DEVICE_KEY_FROM_WRAPS, KEYRING_DEVICE_KEY_WRAP_LACKING,
     KEYRING_DEVICE_VAULT_IN_MEMORY, KEYRING_EARLY_KEY_FAILED, KEYRING_EARLY_KEY_NOT_OPENED,
-    KEYRING_GATE_OPEN, KEYRING_GATE_SHUT, KEYRING_GATE_SHUT_BY_THE_MACHINE,
     KEYRING_HANDED_KEY_OPENS_NO_VAULT, KEYRING_HANDED_OVER, KEYRING_HANDED_OVER_LEFT_BEHIND,
     KEYRING_MACHINE_UNNAMED, KEYRING_NOT_HANDED_OVER, KEYRING_PASSPHRASE_REFUSED,
     KEYRING_SEAL_LACKING, KEYRING_STOPPED, KEYRING_VAULT_NOT_OPENED, KEYRING_VAULT_OPENED_BY_TPM,
@@ -93,13 +93,15 @@ use atomos_keyring::device_vault::{self, Kept, MARKS, Place, Refusal};
 use atomos_keyring::networkmanager::Secrets;
 use atomos_keyring::periods::Periods;
 use atomos_keyring::secrets::{self, TABLE};
-use atomos_keyring::state::{self, Cause, Gate, Held};
+use atomos_keyring::state::{self, Cause, Held};
 use atomos_keyring::{
     PROCESSES, VAULT, decided, early, give, issue, keep, networkmanager, sealed, watch, wrapped,
 };
 use atomos_secret::SecretBox;
 use atomos_vault::CREDENTIAL_TABLES as TABLES;
 use atomos_vault::{UnlockKey, Vault};
+
+use readiness::{declared, ready};
 
 /// What opens the vault's unlock key from its seal through the TPM: the
 /// machine's TPM at the image's places, or a test's.
@@ -279,18 +281,22 @@ fn main() -> ExitCode {
     {
         return hand_over(Path::new(keep::SOCKET), entry, Path::new(file), journal);
     }
+    // systemd as the unit names it: told through this one value alone.
+    let mut systemd = Systemd::of_the_process();
     if let [command] = arguments
         && command == "opened"
     {
-        return opened(Path::new(give::SOCKET), Path::new(state::MEASURED), journal);
+        return gate::opened(
+            (Path::new(give::SOCKET), Path::new(state::MEASURED)),
+            &mut systemd,
+            journal,
+        );
     }
     if let [command] = arguments
         && command == decided::KEPT
     {
         return gate::kept_said(Path::new(decided::SOCKET), journal);
     }
-    // systemd as the unit names it: told through this one value alone.
-    let mut systemd = Systemd::of_the_process();
     if let [command, way] = arguments
         && command == "early"
     {
@@ -356,48 +362,6 @@ fn main() -> ExitCode {
         atomos_error::said(&failure),
     );
     ExitCode::FAILURE
-}
-
-/// What `atomos-vault-opened.service` runs: what the vault's gate finds at
-/// `give`, the keyring's socket that gives secrets, and `measured`, its mark
-/// of the machine's measured state ([`state::gate`]) -- success where the
-/// vault is open, the status declared the unit's success where the
-/// machine's measured state keeps it shut, and failure otherwise; what
-/// needs a secret starts in the first case alone. What it finds is said in
-/// `journal`.
-fn opened(give: &Path, measured: &Path, journal: &mut dyn Journal) -> ExitCode {
-    match state::gate(give, measured) {
-        Gate::Open => {
-            journal.say(
-                Priority::Info,
-                &KEYRING_GATE_OPEN,
-                "the vault is open: what needs a secret of it starts",
-            );
-            ExitCode::SUCCESS
-        }
-        Gate::MeasuredStateChanged => {
-            journal.say(
-                Priority::Notice,
-                &KEYRING_GATE_SHUT_BY_THE_MACHINE,
-                "the vault is shut at this start because this machine's Secure Boot state is not \
-                 the one it was sealed in -- the keyring says how it changed --, so nothing that \
-                 needs a secret of it starts; and nothing failed",
-            );
-            ExitCode::from(state::MEASURED_STATE_CHANGED)
-        }
-        Gate::Shut => {
-            journal.say(
-                Priority::Notice,
-                &KEYRING_GATE_SHUT,
-                format_args!(
-                    "the vault is not open at this start -- the keyring gives no secret at {} -- \
-                     so nothing that needs a secret of it starts: the keyring says why",
-                    give.display()
-                ),
-            );
-            ExitCode::FAILURE
-        }
-    }
 }
 
 /// Hands `file` to the keyring at `socket` to keep as `entry`, and takes it
@@ -882,8 +846,10 @@ fn early_at_boot(
 /// `until` at the latest; or says why not -- the alarm where the key did
 /// not open (Q-499) -- and ends without giving it: what waits for it does
 /// not start, and nothing else stops. With the status declared its success
-/// where the machine's measured state changed, and failed for every other
-/// cause. What it does is said in `journal`.
+/// where the machine's measured state changed, ready said first
+/// ([`declared`]), and failed for every other cause -- which falls back
+/// where the version is on trial and is said otherwise, never a halt
+/// (Q-499). What it does is said in `journal`.
 fn early_unlocked(
     (way, carried): (&str, &Path),
     (tpm, wrapped): (FromTheTpm<'_>, Wrapped<'_>),
@@ -907,7 +873,11 @@ fn early_unlocked(
                     state::alarm(Held::EarlyKey, &cause),
                 );
                 return if cause.is_measured_state_changed() {
-                    ExitCode::from(state::MEASURED_STATE_CHANGED)
+                    declared(
+                        systemd,
+                        "The early key is shut at this start by this machine's measured state: \
+                         nothing is given, and nothing failed",
+                    )
                 } else {
                     ExitCode::FAILURE
                 };
@@ -991,7 +961,10 @@ fn early_given(
 ) -> Result<(), Failure> {
     let listener =
         UnixListener::bind(socket).map_err(|error| Failure::Socket(socket.to_owned(), error))?;
-    systemd.tell("READY=1\nSTATUS=The early key is open, and given to the unit that loads it");
+    ready(
+        systemd,
+        "The early key is open, and given to the unit that loads it",
+    );
     early::serve(&listener, giving, until, journal).map_err(Failure::Giving)
 }
 
@@ -1155,7 +1128,7 @@ fn hold(
     journal: &mut dyn Journal,
 ) -> Result<Infallible, Failure> {
     let said = open.lock().unwrap_or_else(PoisonError::into_inner).clone();
-    systemd.tell(&format!("READY=1\nSTATUS={said}"));
+    ready(systemd, &said);
     let table = match std::fs::read_to_string(table) {
         Ok(text) => secrets::read(&text)?,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => secrets::Table::new(),
@@ -1194,6 +1167,7 @@ mod tests {
         KEYRING_PERIODS, KEYRING_SEAL_LACKING, KEYRING_VAULT_NOT_OPENED,
         KEYRING_VAULT_OPENED_BY_TPM,
     };
+    use atomos_journal::notify::{Judged, Told};
     use atomos_journal::{Priority, Recording};
     use atomos_keyring::device_vault::{self, Place, Refusal};
     use atomos_keyring::early;
@@ -1206,13 +1180,13 @@ mod tests {
     use super::{
         Configuration, Failure, NO_KEYBOARD, Opening, Periods, Systemd, Ways, asked, by_passphrase,
         by_the_handed, configured, degraded, early_at_boot, early_given, early_giving,
-        early_unlocked, hand_over, hold, machine, open, opened, opened_by, outcome, place, tables,
-        told,
+        early_unlocked, hand_over, hold, machine, open, opened_by, outcome, place, tables, told,
     };
+    use crate::readiness::EARLY_UNIT;
 
     /// A directory of the test's own, shallow (§5d rule 31): the program's
     /// sockets are reached by their paths in it.
-    fn directory() -> tempfile::TempDir {
+    pub(crate) fn directory() -> tempfile::TempDir {
         atomos_testkit::shallow::directory("keyring-main").expect("a directory of the test's own")
     }
 
@@ -2481,22 +2455,6 @@ mod tests {
             ),
             ExitCode::FAILURE
         );
-        // Shut by the machine's measured state alone: the status declared
-        // the unit's success (Q-499), and nothing is given.
-        let measured = tpm_measured_elsewhere();
-        let socket = at.path().join("give-measured");
-        assert_eq!(
-            early_unlocked(
-                ("tpm", &vault),
-                (&measured, &wrapped),
-                &mut Systemd::default(),
-                (None, None),
-                (&socket, now),
-                &mut heard
-            ),
-            ExitCode::from(atomos_keyring::state::MEASURED_STATE_CHANGED)
-        );
-        assert!(!socket.exists());
         // A way it does not know is said, and fails.
         assert_eq!(
             early_unlocked(
@@ -2528,7 +2486,6 @@ mod tests {
                 KEYRING_VAULT_OPENED_BY_TPM.name,
                 KEYRING_EARLY_NOT_ASKED_FOR.name,
                 KEYRING_EARLY_KEY_NOT_OPENED.name,
-                KEYRING_EARLY_KEY_NOT_OPENED.name,
                 KEYRING_EARLY_KEY_FAILED.name,
                 KEYRING_EARLY_KEY_FAILED.name
             ],
@@ -2537,6 +2494,52 @@ mod tests {
         assert!(
             heard
                 .of(&KEYRING_EARLY_KEY_FAILED)
+                .iter()
+                .all(|entry| entry.priority == Priority::Critical)
+        );
+    }
+
+    /// Verifies: M7.34. Technique: scenario. Oracle: measurement (systemd's
+    /// judgement as measured on systemd 257, `Told::judged`), and the alarm
+    /// said once, critical: an early unit shut by the machine's measured
+    /// state alone (Q-499) gives nothing and ends with the status declared
+    /// its success, said ready first.
+    #[test]
+    fn the_early_unit_shut_by_the_measured_state_gives_nothing_and_succeeds() {
+        let mut heard = Recording::default();
+        let at = directory();
+        let (written, unlock, vault, _) = vault_and_credential(at.path(), "right");
+        let wrapped = || by_passphrase_installed(&written, &unlock, 7).1;
+        let now = std::time::Instant::now();
+        // Shut by the machine's measured state alone: the status declared
+        // the unit's success (Q-499), said ready first -- which systemd
+        // judges a success of the notify unit, never `protocol`, which
+        // halted the machine (attack-r20-1) -- and nothing is given.
+        let measured = tpm_measured_elsewhere();
+        let socket = at.path().join("give-measured");
+        let told = Told::default();
+        assert_eq!(
+            early_unlocked(
+                ("tpm", &vault),
+                (&measured, &wrapped),
+                &mut told.clone(),
+                (None, None),
+                (&socket, now),
+                &mut heard
+            ),
+            ExitCode::from(atomos_keyring::state::MEASURED_STATE_CHANGED)
+        );
+        assert!(!socket.exists());
+        assert_eq!(
+            told.judged(EARLY_UNIT, atomos_keyring::state::MEASURED_STATE_CHANGED),
+            Judged::Success { active: false },
+            "{:?}",
+            told.states()
+        );
+        assert_eq!(heard.said(), [KEYRING_EARLY_KEY_NOT_OPENED.name]);
+        assert!(
+            heard
+                .of(&KEYRING_EARLY_KEY_NOT_OPENED)
                 .iter()
                 .all(|entry| entry.priority == Priority::Critical)
         );
@@ -2682,34 +2685,6 @@ mod tests {
             ),
             Err(Failure::Socket(..))
         ));
-    }
-
-    /// Requirement: Q-499, M7.34 and the coordinator's ruling of
-    /// 2026-12-24 -- `atomos-vault-opened.service` succeeds exactly where
-    /// the keyring holds the vault open, ends with the status declared its
-    /// success where the machine's measured state keeps it shut, and fails
-    /// otherwise. Technique: decision table over the keyring's socket that
-    /// gives secrets and its mark of the measured state. Oracle: the unit's
-    /// exit status as systemd reads it under `SuccessExitStatus=69`.
-    #[test]
-    fn the_gate_opens_where_the_keyring_gives_secrets_and_fails_where_the_version_may_be_at_fault()
-    {
-        let at = directory();
-        let (give, measured) = (at.path().join("give"), at.path().join("measured"));
-        assert_eq!(
-            opened(&give, &measured, &mut Recording::default()),
-            ExitCode::FAILURE
-        );
-        std::fs::write(&measured, b"").expect("the mark");
-        assert_eq!(
-            opened(&give, &measured, &mut Recording::default()),
-            ExitCode::from(atomos_keyring::state::MEASURED_STATE_CHANGED)
-        );
-        let _giving = UnixListener::bind(&give).expect("bound");
-        assert_eq!(
-            opened(&give, &measured, &mut Recording::default()),
-            ExitCode::SUCCESS
-        );
     }
 
     /// Every way opening the vault fails, each with the cause it is -- none

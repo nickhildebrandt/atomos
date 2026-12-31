@@ -293,6 +293,7 @@ impl Legacy for K3s {
             step = step.writes(Place::path(path));
         }
         step = step.writes(Place::path(table()));
+        step = systemd::Keyed::carried(step, config);
         for service in [authorities(), server(true, &[])] {
             for place in systemd::written_by(&service) {
                 step = step.writes(place);
@@ -376,8 +377,13 @@ impl Legacy for K3s {
                 0o600,
             )
             .map_err(|error| Error::tree(ID, "its part of the keyring's table", error))?;
-        systemd::install(build.image, ID, &authorities())?;
-        systemd::install(build.image, ID, &server(founder, &others))
+        // Neither starts where the cluster's dataset is not mounted.
+        let keyed = systemd::Keyed::declared(step)?;
+        let (mut laid, mut k3s) = (authorities(), server(founder, &others));
+        laid.keyed = keyed.clone();
+        k3s.keyed = keyed;
+        systemd::install(build.image, ID, &laid)?;
+        systemd::install(build.image, ID, &k3s)
     }
 }
 
@@ -492,7 +498,10 @@ fn authorities() -> systemd::Service {
 /// -- as the `founder`, or not, the other members at `others`. It requires
 /// the authorities and starts after them: with its token, or not at all --
 /// where they could not be laid down, its start fails as a dependency's,
-/// said, and nothing starts it again by itself; and a stop or a start again
+/// said, and nothing starts it again by itself; where the cluster's dataset
+/// is not mounted -- its key not loaded at this start, the vault or the
+/// early key shut --, it is skipped, as they are, by the unit module's rule
+/// ([`systemd::Keyed`]; Q-499, attack-r21); and a stop or a start again
 /// of theirs is one of k3s's as well (systemd.unit(5), `Requires=`). Once
 /// started, the addresses its pods send from -- the member's subnet, as
 /// flannel says it -- are written and loaded into the firewall's set
@@ -1001,6 +1010,9 @@ mod tests {
                 ]
             );
             assert_eq!(k3s.wants, ["network-online.target"]);
+            // No condition of its own: the unit module's rule skips it where
+            // the cluster's dataset is not mounted.
+            assert_eq!(k3s.conditions, Vec::new());
             assert_eq!(k3s.program.restart, Restart::Recovering(RECOVERY));
             assert_eq!(k3s.activation.wanted_by(), ["multi-user.target"]);
             assert_eq!(k3s.ordering, crate::systemd::Ordering::Unwaited);

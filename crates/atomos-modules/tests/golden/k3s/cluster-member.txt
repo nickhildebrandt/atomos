@@ -285,6 +285,7 @@ spec:
 [Unit]
 Description=Lay the cluster's authorities down where k3s finds them
 RequiresMountsFor=/var/lib/rancher/k3s
+ConditionPathIsMountPoint=/var/lib/rancher/k3s
 Requires=atomos-vault-opened.service
 After=atomos-vault-opened.service
 ConditionPathExists=/run/atomos-keyring/give
@@ -350,6 +351,7 @@ Wants=network-online.target
 After=basic.target atomos-k3s-authorities.service network-online.target nftables.service
 Before=shutdown.target
 RequiresMountsFor=/var/lib/rancher/k3s
+ConditionPathIsMountPoint=/var/lib/rancher/k3s
 
 [Service]
 Type=notify
