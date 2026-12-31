@@ -202,7 +202,8 @@ fn hardening_of(plan: &plan::Plan) -> &plan::Planned {
 
 /// That `second`'s hardening step, alike in its inputs to `first`'s,
 /// installs `AppArmor`'s parser, and so does `first`'s: the status agent
-/// every machine runs is enforced (decision 0302), so no machine's
+/// every machine runs is enforced (decision 0302), as is atomos's own
+/// authority (decision 0297 point 4), so no machine's
 /// hardening is without the parser, and a layer `second` takes from the
 /// cache `first`'s build filled carries it. Where the step ran in the build
 /// `report` says of, it handed dpkg `apparmor`, which no other step
@@ -237,7 +238,8 @@ fn hardening_carries_the_parser(
 /// hardening does not: the example company's file server, refused by its
 /// shipping audit in QA's effect run of develop d2e9486d5de, after its
 /// laptop filled the cache (stepkeyinstalls). Since the status agent every
-/// machine runs is enforced (decision 0302), the laptop's hardening installs
+/// machine runs is enforced (decision 0302), and atomos's own authority
+/// (decision 0297 point 4), the laptop's hardening installs
 /// the parser too, so no layer without it is left to take: the file
 /// server's hardening carries the parser, run or taken. What holds the key
 /// itself is [`every_two_planned_steps_of_one_own_key_are_one_step`].
@@ -249,8 +251,9 @@ fn a_machine_whose_hardening_installs_the_parser_takes_no_layer_of_one_without()
     // The order a build of the project ran them in: the laptop, which has
     // no pool, first, then the file server, whose pool's units are enforced
     // beside the status agent. The laptop is taken as one that never
-    // sleeps, so that what installs its parser is the status agent alone,
-    // not its way to sleep under an enforced profile (decision 0400).
+    // sleeps, so that what installs its parser is the status agent and the
+    // authority alone, not its way to sleep under an enforced profile
+    // (decision 0400).
     let workspace = CacheDir::new("installs");
     let built = |example: &str, never_sleeps: bool| {
         let (mut config, sources) = common::assembled_as_built(example);
