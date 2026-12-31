@@ -13,7 +13,7 @@ use atomos_config::coverage::record::{self, Outcome, Share};
 use atomos_testkit::qemu::workspace;
 use atomos_testkit::timeout::Timeout;
 
-use crate::acceptance::atomos_test::atomos_test_told;
+use crate::acceptance::atomos_test::atomos_test_run;
 use crate::acceptance::vm::changed_in_its_project;
 
 /// The machine whose services the run measures.
@@ -47,23 +47,29 @@ fn a_coverage_run_measures_a_node_service_s_request_path_and_says_why_of_the_oth
         format!("lcov={}", lcov_file.display()),
         format!("cobertura={}", cobertura_file.display()),
     ];
-    let (said, passed) = atomos_test_told(
+    // Said as they are in every tier ([`atomos_test_run`]): the counts are
+    // the one round of asking's, which the release tier's breaking and
+    // disturbing rounds would ask again, each time a request more.
+    let (said, passed) = atomos_test_run(
         &configuration,
         &at,
-        &[
-            "--coverage",
-            "--leave-out",
-            "breaking",
-            "--leave-out",
-            "disturbing",
-            "--report",
-            &reports[0],
-            "--report",
-            &reports[1],
-            "--report",
-            &reports[2],
-        ],
-        &[],
+        (
+            &[
+                "--coverage",
+                "--leave-out",
+                "breaking",
+                "--leave-out",
+                "disturbing",
+                "--report",
+                &reports[0],
+                "--report",
+                &reports[1],
+                "--report",
+                &reports[2],
+            ],
+            &[],
+        ),
+        "real",
     );
     assert!(
         passed,
