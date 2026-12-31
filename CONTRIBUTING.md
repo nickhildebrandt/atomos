@@ -13720,7 +13720,7 @@ every crate in its place) decides which crates a change is:
   that change running.
 
 How much a block is tested rests on that selection, so its fixed cases
--- those the first selection, `ci/affected.py`, asked itself before every
+-- those the first selection, the shell's `affected.py`, asked itself before every
 answer -- are its unit tests, beside a property over generated workspaces.
 
 The affected and the mechanism stages are each one job of the driver's,
