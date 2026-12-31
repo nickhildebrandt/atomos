@@ -61,7 +61,7 @@ fn every_proof_s_plans_are_the_reviewed_ones() {
 
 /// The requirement each program verifies, by its file: what its trace
 /// line, the comment after its licence's, names first.
-const TRACED: [(&str, &str); 11] = [
+const TRACED: [(&str, &str); 12] = [
     ("formatting.c", "REQ-BUILD-749"),
     ("conversion.c", "REQ-BUILD-750"),
     ("memory.c", "REQ-BUILD-751"),
@@ -71,13 +71,14 @@ const TRACED: [(&str, &str); 11] = [
     ("format.c", "REQ-BUILD-747"),
     ("rounding.c", "REQ-BUILD-748"),
     ("handed.c", "REQ-BUILD-766"),
+    ("list.c", "REQ-BUILD-792"),
     ("algorithms.c", "REQ-BUILD-755"),
     ("handshake.c", "REQ-BUILD-756"),
 ];
 
 /// Verifies: REQ-BUILD-745. Technique: exhaustive. Oracle: specification.
 ///
-/// The line proves its C library, MPFR, OpenSSL and its Clang, in that order; each
+/// The line proves its C library, MPFR, OpenSSL, libpsl and its Clang, in that order; each
 /// proof lays recipes of the line's own, every library it needs; each
 /// program is C, named once in its proof, under the project's licence,
 /// and traces a requirement of the build's page that is in force, as a
@@ -85,7 +86,7 @@ const TRACED: [(&str, &str); 11] = [
 #[test]
 fn each_proof_lays_the_line_s_recipes_and_each_program_traces_its_requirement() {
     let names: Vec<&str> = PROOFS.iter().map(|proof| proof.name).collect();
-    assert_eq!(names, ["glibc", "mpfr", "openssl", "clang"]);
+    assert_eq!(names, ["glibc", "mpfr", "openssl", "libpsl", "clang"]);
     let recipes: BTreeSet<String> = atomos_base_line::recipes()
         .expect("the line's recipes")
         .into_iter()
@@ -98,6 +99,11 @@ fn each_proof_lays_the_line_s_recipes_and_each_program_traces_its_requirement() 
     assert_eq!(laid["glibc"], [] as [&str; 0], "the root's own");
     assert_eq!(laid["mpfr"], ["gmp", "mpfr"]);
     assert_eq!(laid["openssl"], ["openssl"]);
+    assert_eq!(
+        laid["libpsl"],
+        ["libpsl", "openssl"],
+        "the list and its digest"
+    );
     assert_eq!(
         laid["clang"],
         [] as [&str; 0],
@@ -155,7 +161,7 @@ fn each_proof_lays_the_line_s_recipes_and_each_program_traces_its_requirement() 
         }
     }
     let expected: BTreeSet<String> = (747..=756)
-        .chain([766])
+        .chain([766, 792])
         .map(|number| format!("REQ-BUILD-{number}"))
         .collect();
     assert_eq!(
