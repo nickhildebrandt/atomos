@@ -15,7 +15,7 @@ use atomos_network_manager::control::{ElementRequest, Fact};
 use atomos_network_manager::intended::{Hardware, Lease, Served};
 use atomos_network_manager::model::Kind;
 use atomos_network_manager::scope::{
-    ACCOUNTS, ANYONE, CONNECTIONS, QUEUE, ROOT, SUBSCRIPTIONS, Scope, Scopes, uid_of,
+    ACCOUNTS, ANYONE, CONNECTIONS, PER_ACCOUNT, QUEUE, ROOT, SUBSCRIPTIONS, Scope, Scopes, uid_of,
 };
 
 use common::{gateway, name, prefix};
@@ -240,7 +240,10 @@ fn root_reads_everything_and_anyone_nothing() {
 
 #[test]
 fn the_limits_of_a_caller_are_stated() {
-    assert_eq!((SUBSCRIPTIONS, CONNECTIONS, QUEUE), (4, 64, 1024 * 1024));
+    assert_eq!(
+        (SUBSCRIPTIONS, CONNECTIONS.get(), PER_ACCOUNT.get(), QUEUE),
+        (4, 64, 8, 1024 * 1024)
+    );
 }
 
 #[test]
