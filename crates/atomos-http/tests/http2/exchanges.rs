@@ -365,10 +365,14 @@ fn an_interim_response_is_one_of_1xx_but_101_and_a_final_one_is_not() {
     );
 }
 
-// Ports h2 0.4.21: tests/h2-tests/tests/informational_responses.rs client_resets_stream_when_informational_buffer_is_full
+// Ports h2 0ef48bf: tests/h2-tests/tests/informational_responses.rs client_resets_stream_when_informational_buffer_is_full
 #[test]
 fn more_interim_responses_than_the_limit_reset_the_stream() {
-    // Boundary: the limit's number passes, one more resets.
+    // Boundary: the limit's number passes, one more resets the stream
+    // with ENHANCE_YOUR_CALM, the code h2 pull request 1038 resets with:
+    // a run of interim responses is load the peer makes, no protocol
+    // error (RFC 9110 section 15.2 bounds their number nowhere). Oracle:
+    // both sides' events.
     let limits = Limits {
         interim: 2,
         ..Limits::STANDARD
@@ -398,7 +402,7 @@ fn more_interim_responses_than_the_limit_reset_the_stream() {
             },
             Seen::Reset {
                 stream: 1,
-                code: ErrorCode::PROTOCOL_ERROR,
+                code: ErrorCode::ENHANCE_YOUR_CALM,
                 remote: false
             },
         ]
@@ -407,9 +411,63 @@ fn more_interim_responses_than_the_limit_reset_the_stream() {
         pair.served.last(),
         Some(&Seen::Reset {
             stream: 1,
-            code: ErrorCode::PROTOCOL_ERROR,
+            code: ErrorCode::ENHANCE_YOUR_CALM,
             remote: true
         })
+    );
+}
+
+#[test]
+fn an_interim_response_that_ends_its_stream_is_malformed_whatever_the_count() {
+    // Decision table over (END_STREAM: set / not) x (the count: within
+    // the limit / past it), a server's frames written by hand: RFC 9113
+    // section 8.1 makes an interim response with END_STREAM malformed, a
+    // PROTOCOL_ERROR on its stream, before the count is asked; the count
+    // past the limit alone is ENHANCE_YOUR_CALM (h2 pull request 1038).
+    // Oracle: the events and the RST_STREAM frames' codes.
+    let answered = |before: usize, last_ends: bool| {
+        let mut asking = client(
+            Limits {
+                interim: 2,
+                ..Limits::STANDARD
+            },
+            &[],
+        );
+        asking.request(&get("/"), Content::Empty).expect("a stream");
+        written_by(&mut asking);
+        let mut answers = Vec::new();
+        for _ in 0..before {
+            answers.extend(headers(1, &[(":status", "103")], false));
+        }
+        answers.extend(headers(1, &[(":status", "103")], last_ends));
+        let (events, written) = feed_client(&mut asking, &answers);
+        (events.last().cloned(), resets_in(&written))
+    };
+    let reset = |code| {
+        Some(Seen::Reset {
+            stream: 1,
+            code,
+            remote: false,
+        })
+    };
+    let interim = Some(Seen::Interim {
+        stream: 1,
+        status: 103,
+    });
+    // Within the limit: the second passes, or ends its stream malformed.
+    assert_eq!(answered(1, false), (interim, Vec::new()));
+    assert_eq!(
+        answered(1, true),
+        (reset(ErrorCode::PROTOCOL_ERROR), vec![(1, 1)])
+    );
+    // Past it: the third is load, or malformed first where it ends.
+    assert_eq!(
+        answered(2, false),
+        (reset(ErrorCode::ENHANCE_YOUR_CALM), vec![(1, 11)])
+    );
+    assert_eq!(
+        answered(2, true),
+        (reset(ErrorCode::PROTOCOL_ERROR), vec![(1, 1)])
     );
 }
 
@@ -1145,7 +1203,7 @@ fn an_interim_response_carries_its_fields_to_the_client() {
     );
 }
 
-// Ports h2 0.4.21: tests/h2-tests/tests/informational_responses.rs client_resets_stream_when_informational_byte_budget_is_exceeded
+// Ports h2 0ef48bf: tests/h2-tests/tests/informational_responses.rs client_resets_stream_when_informational_byte_budget_is_exceeded
 #[test]
 fn an_interim_response_past_the_field_list_resets_only_its_stream() {
     // h2 bounds the bytes of a stream's interim responses together and
@@ -1199,6 +1257,45 @@ fn an_interim_response_past_the_field_list_resets_only_its_stream() {
             response_seen(3, 200, true),
         ]
     );
+}
+
+// Ports h2 0ef48bf: tests/h2-tests/tests/informational_responses.rs client_uses_lower_header_list_size_for_informational_byte_budget
+#[test]
+fn interim_responses_are_handed_out_one_at_a_time_and_never_queued() {
+    // h2 pull request 1038 bounds the bytes of the interim responses a
+    // stream queues until its caller polls them -- 1 MiB, or the field
+    // list's limit where that is less -- and resets the stream past them:
+    // there, three hints of 1,500 bytes under a limit of 4 KiB reset it.
+    // This machine queues none: it reads no frame while an event waits,
+    // so each interim response is the caller's before the next frame is
+    // decoded, and what it holds is one frame's bytes and one event. The
+    // three pass; each is bounded by the field list (the test above), and
+    // their number by `interim` (the tests before it). Oracle: the events,
+    // and the input the machine leaves unread while an event waits.
+    let mut asking = client(
+        Limits {
+            field_list: 4 << 10,
+            ..Limits::STANDARD
+        },
+        &[],
+    );
+    asking.request(&get("/"), Content::Empty).expect("a stream");
+    written_by(&mut asking);
+    let hint = "a".repeat(1_500);
+    let hinted = headers(1, &[(":status", "103"), ("x-hint", &hint)], false);
+    let answers = [hinted.as_slice(), &hinted, &hinted].concat();
+    assert_eq!(asking.receive(&answers), answers.len());
+    for left in (0..3).rev() {
+        match asking.event() {
+            Some(Event::Interim { stream, response }) => {
+                assert_eq!((stream.value(), response.status()), (1, 103));
+            }
+            other => panic!("not an interim response: {other:?}"),
+        }
+        assert_eq!(asking.footprint().input, left * hinted.len());
+    }
+    assert!(asking.event().is_none());
+    assert_none(&written_by(&mut asking), RST_STREAM);
 }
 
 // Ports h2 0.4.21: tests/h2-tests/tests/informational_responses.rs informational_responses_with_body_streaming
