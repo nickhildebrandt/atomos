@@ -161,12 +161,14 @@ fn of_the_tunnel(config: &Config, access: &WireGuard, device: &str) -> Vec<Expec
 /// out, whether the tunnel is up or not (attack-r7-1 item 5), as a link's
 /// is (`links:sealed`): a datagram to its first peer's address, sent out of
 /// the way out by force, is dropped by the firewall's rule that lets what
-/// a tunnel carries leave by it alone, and the sender is told so. None for
-/// a machine with no way out, or an access of no peer. Broken by that rule
-/// taken out of the `output` chain -- the one rule there that names the
-/// tunnel.
+/// a tunnel carries leave by it alone, and the sender is told so. Sent by
+/// the way out, or by the device a dial runs over, which is there while
+/// the dial is not -- a vault shut keeps a `PPPoE` dial down
+/// ([`super::networks::sent_by`]). None for a machine with no way out, or
+/// an access of no peer. Broken by that rule taken out of the `output`
+/// chain -- the one rule there that names the tunnel.
 fn sealed(config: &Config, access: &WireGuard, device: &str) -> Option<Expectation> {
-    let way_out = config.ways_out().first()?.name.value.clone();
+    let way_out = super::networks::sent_by(config)?;
     let destination = access
         .peers
         .value

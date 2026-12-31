@@ -298,12 +298,13 @@ fn allowed(link: &LinkEnd, between: &Origin) -> Expectation {
 /// the tunnel is up or not (attack-r7-1 item 5): a packet to the other end,
 /// sent out of the way out by force, is dropped by the firewall's rule
 /// that lets what a tunnel carries leave by it alone -- the one rule for
-/// every way out, `oifname != <tunnel>` -- and the sender is told so. None
-/// for a machine with no way out. Broken by that rule taken out of the
-/// `output` chain.
+/// every way out, `oifname != <tunnel>` -- and the sender is told so. Sent
+/// by the way out, or by the device a dial runs over, which is there while
+/// the dial is not ([`super::networks::sent_by`]). None for a machine with
+/// no way out. Broken by that rule taken out of the `output` chain.
 fn sealed(config: &Config, link: &LinkEnd, between: &Origin) -> Option<Expectation> {
     let device = link.name.as_str();
-    let way_out = config.ways_out().first()?.name.value.clone();
+    let way_out = super::networks::sent_by(config)?;
     let destination = link.peer.address.parse().ok()?;
     Some(Expectation {
         id: format!("links:sealed/{device}"),

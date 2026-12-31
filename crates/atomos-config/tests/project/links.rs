@@ -205,6 +205,42 @@ fn what_a_link_carries_is_claimed_refused_on_the_end_s_way_out() {
     );
 }
 
+/// Verifies: REQ-NET-847 -- an end whose way out dials (`PPPoE`) is asked
+/// on the port its dial runs over, there whether the dial is up or not,
+/// never on the dial, which a shut vault keeps down. Technique: scenario
+/// (the links' fixture, Berlin dialling its provider). Oracle: the
+/// coordinator's ruling on row 2f6a17b6f7 of the open reds.
+#[test]
+fn what_a_link_carries_is_claimed_refused_on_the_port_an_end_s_dial_runs_over() {
+    use atomos_config::expectations::Check;
+
+    let machines = two_sites(
+        LINKED,
+        "networks:\n  - network: lan-ber\n    role: provider\n  - network: uplink-ber\n    role: \
+         consumer\n    socket: \"52:54:00:00:1f:0a\"\n    tagged: false\n    pppoe:\n      \
+         username: isp\n      password: vault:isp\ndns:\n  upstream: [9.9.9.9, \
+         149.112.112.112]\nvault:\n  unlock: passphrase\n",
+        &router(
+            "lan-ham",
+            "uplink-ham",
+            "198.51.100.20/24\n    gateway: 198.51.100.1",
+        ),
+    )
+    .expect("the sites assemble");
+    let claims = atomos_config::expectations::derive(&machines[0]);
+    let sealed = claims
+        .iter()
+        .find(|claim| claim.id == "links:sealed/ber-ham")
+        .expect("the claim");
+    assert_eq!(
+        sealed.check,
+        Check::SentRefused {
+            link: "uplink-ber_port".to_owned(),
+            destination: std::net::Ipv4Addr::new(192, 168, 20, 1),
+        }
+    );
+}
+
 /// Verifies: REQ-NET-845, REQ-NET-846 -- a link's prefixes are claimed
 /// answered by its own table, whatever metric its writer gives them, and
 /// broken by develop's form: the link's rule taken away and its prefixes

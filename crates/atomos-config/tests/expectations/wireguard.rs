@@ -649,6 +649,56 @@ fn a_tunnel_the_machine_provides_is_no_link_its_discovery_reaches() {
     assert_eq!(declared.provides, []);
 }
 
+/// Verifies: REQ-NET-847. Technique: partition -- a way out that dials,
+/// bound to a port untagged, to a port tagged, and unbound. Oracle: the
+/// coordinator's ruling on row 2f6a17b6f7 of the open reds -- a tunnel's
+/// seal is asked on a link that is there, of the firewall's rule for every
+/// way out: for a way out that dials, the device the dial runs over, there
+/// whether the dial is up or not (a shut vault keeps a `PPPoE` dial down),
+/// its VLAN where tagged; the dial's own name while what it runs over is
+/// unbound.
+#[test]
+fn a_tunnel_s_seal_on_a_dial_is_asked_by_the_device_the_dial_runs_over() {
+    let blocks = indoc! {"
+        domain: office.example.com
+        networks:
+          - name: uplink
+            internet: exposed
+            vlan: 7
+          - name: vpn
+            range: 10.99.0.0/24
+            wireguard:
+              peers:
+                - name: camera
+                  address: 10.99.0.4
+                  key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=
+    "};
+    let sealed = |bound: &str| {
+        let source = format!(
+            "networks:\n  - network: uplink\n    pppoe:\n      username: isp\n      password: \
+             vault:isp\n{bound}  - network: vpn\n    role: provider\ndns:\n  upstream: [9.9.9.9, \
+             149.112.112.112]\nvault:\n  unlock: passphrase\n"
+        );
+        check_of(
+            &derive(&with_its_tunnel(blocks, &source)),
+            "wireguard:sealed/vpn",
+        )
+    };
+    let by = |link: &str| Check::SentRefused {
+        link: link.to_owned(),
+        destination: std::net::Ipv4Addr::new(10, 99, 0, 4),
+    };
+    assert_eq!(
+        sealed("    socket: \"52:54:00:00:1f:09\"\n    tagged: false\n"),
+        by("uplink_port")
+    );
+    assert_eq!(
+        sealed("    socket: \"52:54:00:00:1f:09\"\n    tagged: true\n"),
+        by("uplink_vlan")
+    );
+    assert_eq!(sealed(""), by("uplink"));
+}
+
 /// The kernel's lookup of `address` as the machine sends to it, which must
 /// leave by `link`.
 fn sent(address: &str, link: &str) -> Check {
