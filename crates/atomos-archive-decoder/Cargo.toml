@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "Each compression a stream is read in -- gzip, zlib and raw deflate, xz and lzma, Zstandard, bzip2, Brotli and LZW, each a feature of its own -- decoded within a bound of what it expands to and of the memory it takes, refused at the byte past the bound and never cut short, the format told by one table of first bytes; and nothing that encodes one"
+description = "Each compression a stream is read in -- gzip, zlib and raw deflate, xz and lzma, raw LZMA and LZMA2 under Delta and the eight branch converters, Zstandard, bzip2, Brotli and LZW, each a feature of its own -- decoded within a bound of what it expands to and of the memory it takes, refused at the byte past the bound and never cut short, the format told by one table of first bytes; and nothing that encodes one"
 
 [package.metadata.atomos]
 domain = "foundation"

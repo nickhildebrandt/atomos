@@ -25,12 +25,13 @@ atomos-acme = { path = "../crates/atomos-acme", features = ["harness"] }
 # and the tar an image layout's members are written anew into
 # (`read_oci_layout`).
 atomos-archive = { path = "../crates/atomos-archive" }
-# tar, ZIP, RAR and ar, read as everything of atomos's reads them
+# tar, ZIP, RAR, 7z and ar, read as everything of atomos's reads them
 # (`read_tar`, `read_zip`, `read_rar`, `read_rar_headers`, `read_rar_volumes`,
-# `read_ar`, and OSV's archive in `read_vulnerability_feeds`); RAR's decoders
-# each alone through the `harness` feature's ways in (`decode_rar4`, `decode_rar5`,
-# `decode_ppmd`, `decode_rar_parts`), past the headers' CRCs.
-atomos-archive-read = { path = "../crates/atomos-archive-read", features = ["harness"] }
+# `read_7z`, `read_ar`, and OSV's archive in `read_vulnerability_feeds`), 7z's
+# BZip2 coder too; RAR's decoders and 7z's coders of the crate's own each alone
+# through the `harness` feature's ways in (`decode_rar4`, `decode_rar5`,
+# `decode_ppmd`, `decode_rar_parts`, `decode_bcj2`), past the headers' CRCs.
+atomos-archive-read = { path = "../crates/atomos-archive-read", features = ["bzip2", "harness"] }
 # An access record as a reader of the journal reads one
 # (`read_access_record`, decision 0297).
 atomos-access = { path = "../crates/atomos-access" }
@@ -3549,6 +3550,14 @@ path = "targets/decode_rar5.rs"
 [[bin]]
 name = "decode_ppmd"
 path = "targets/decode_ppmd.rs"
+
+[[bin]]
+name = "read_7z"
+path = "targets/read_7z.rs"
+
+[[bin]]
+name = "decode_bcj2"
+path = "targets/decode_bcj2.rs"
 
 [[bin]]
 name = "decode_rar_parts"

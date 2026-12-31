@@ -245,6 +245,7 @@ dependencies = [
  "atomos-archive",
  "atomos-archive-decoder",
  "atomos-archive-methods",
+ "atomos-archive-read",
  "atomos-checksum",
  "atomos-elf",
  "atomos-error",
