@@ -15,9 +15,13 @@
 //! step on a root of Debian's packages, in the real sandbox, from the real
 //! archive -- and the finished tree is held to the audit's rule, and each
 //! bus's compiled policy, rule by rule with its origin and what was set
-//! aside, to the approved copy under `tests/golden/bus-policy/`, one per
-//! example (`ATOMOS_BLESS=1` writes them again). The files are the ones
-//! Debian's packages put there, the accounts the ones the image's own
+//! aside, to its approved copy under `tests/golden/bus-policy/`: one per
+//! distinct policy, named for what it serves, and the examples whose
+//! policy it is named in one index, [`APPROVED`] (`ATOMOS_BLESS=1` writes
+//! them again). Each example an approved copy names is asserted to compile
+//! to the policy of the first it names, which alone is held to the copy.
+//! The files are the ones Debian's packages put there, the accounts the
+//! ones the image's own
 //! `/etc/passwd` and `/etc/group` hold after the packages' scripts made
 //! theirs; what the build lays after its steps -- atomos's programs, the
 //! manual, the desktop's files -- writes no bus policy.
@@ -47,6 +51,40 @@ const GOLDEN: &str = "bus-policy";
 
 /// The ending of a machine's file in an example project.
 const MACHINE_FILE: &str = ".atomos.yaml";
+
+/// The approved policies, each its golden copy's name under [`GOLDEN`] and
+/// the example machines, as `<project>/<machine>.atomos.yaml`, whose buses
+/// compile to it: one copy a distinct policy, so that a change of a policy
+/// many examples share is one file to read. An example whose buses come to
+/// a policy no copy holds is named under a name of its own, and its copy
+/// blessed so.
+const APPROVED: &[(&str, &[&str])] = &[
+    // A machine on the networks it declares: NetworkManager's policy and its
+    // helper's beside systemd's -- the servers, the gateways, the kiosk, and
+    // a laptop without a desktop.
+    (
+        "networked",
+        &[
+            "company/files.atomos.yaml",
+            "company/gw-berlin.atomos.yaml",
+            "company/gw-vienna.atomos.yaml",
+            "company/gw-zurich.atomos.yaml",
+            "company/laptop.atomos.yaml",
+            "lobby/kiosk01.atomos.yaml",
+            "office/files.atomos.yaml",
+            "office/gw01.atomos.yaml",
+            "studio/desk.atomos.yaml",
+            "studio/files.atomos.yaml",
+            "studio/intranet.atomos.yaml",
+            "studio/router.atomos.yaml",
+        ],
+    ),
+    // A person's desktop on Wi-Fi: the realtime kit's and the Wi-Fi
+    // supplicant's policies besides.
+    ("desktop", &["laptop-desktop/kq7zvx.atomos.yaml"]),
+    // A machine that declares no network: no NetworkManager.
+    ("without-networks", &["ci/runner.atomos.yaml"]),
+];
 
 #[expect(
     clippy::print_stderr,
@@ -123,6 +161,7 @@ fn every_example_image_s_bus_policies_compile_to_the_approved_ones() -> ExitCode
             failed += 1;
         }
     };
+    let mut written: Vec<(&String, String)> = Vec::new();
     for (example, outcome) in built {
         let compiled = match outcome {
             Ok(Ok(compiled)) => compiled,
@@ -154,24 +193,13 @@ fn every_example_image_s_bus_policies_compile_to_the_approved_ones() -> ExitCode
             println!("   {example}: set aside: {aside}");
         }
         match compiled.written {
-            Ok(written) => {
-                let case = golden_case(example);
-                let compared = std::panic::catch_unwind(|| {
-                    common::golden_text(&format!("{GOLDEN}/{case}"), &written);
-                });
-                claim(
-                    compared.is_ok(),
-                    format!("{example}: both buses' policies are the approved ones"),
-                );
-            }
+            Ok(policies) => written.push((example, policies)),
             Err(why) => claim(false, format!("{example}: its bus policies compile: {why}")),
         }
     }
-    let orphans = golden_copies_of_no_example(&examples);
-    claim(
-        orphans.is_empty(),
-        format!("every golden copy is an example's: {orphans:?}"),
-    );
+    for (holds, said) in held_to_the_index(&examples, &written) {
+        claim(holds, said);
+    }
     if failed == 0 {
         println!("test result: ok. {passed} passed; 0 failed;");
         ExitCode::SUCCESS
@@ -179,6 +207,90 @@ fn every_example_image_s_bus_policies_compile_to_the_approved_ones() -> ExitCode
         println!("test result: FAILED. {passed} passed; {failed} failed;");
         ExitCode::FAILURE
     }
+}
+
+/// The policies `written`, each example's of `examples`, held to the
+/// index [`APPROVED`]: every name given once and to an example at least,
+/// every example named once and every one it names an example; each
+/// example of a name compiled to the policy of the name's first, which is
+/// held to the golden copy of that name; and every golden copy a name of
+/// it. What each claim says, and whether it holds.
+fn held_to_the_index(examples: &[String], written: &[(&String, String)]) -> Vec<(bool, String)> {
+    let mut claims = Vec::new();
+    let names: Vec<&str> = APPROVED.iter().map(|(name, _)| *name).collect();
+    let given_again: Vec<&str> = names
+        .iter()
+        .enumerate()
+        .filter(|(at, name)| names[..*at].contains(name))
+        .map(|(_, name)| *name)
+        .collect();
+    claims.push((
+        given_again.is_empty(),
+        format!("every name of the index is given once: {given_again:?}"),
+    ));
+    let of_no_example: Vec<&str> = APPROVED
+        .iter()
+        .filter(|(_, named)| named.is_empty())
+        .map(|(name, _)| *name)
+        .collect();
+    claims.push((
+        of_no_example.is_empty(),
+        format!("every name of the index names an example: {of_no_example:?}"),
+    ));
+    let (none, not_once) = index_against(examples);
+    claims.push((
+        not_once.is_empty(),
+        format!("every example is named in the index once: {not_once:?}"),
+    ));
+    claims.push((
+        none.is_empty(),
+        format!("every example the index names is one: {none:?}"),
+    ));
+    for (name, named) in APPROVED {
+        let mut alike = written
+            .iter()
+            .filter(|(example, _)| named.contains(&example.as_str()));
+        let Some((first, policies)) = alike.next() else {
+            claims.push((
+                false,
+                format!("the approved {name} policies are compared: none of its examples compiled"),
+            ));
+            continue;
+        };
+        for (example, other) in alike {
+            claims.push((
+                other == policies,
+                format!(
+                    "{example}: both buses' policies are {first}'s{}",
+                    if other == policies {
+                        String::new()
+                    } else {
+                        format!(
+                            "; one meant to differ is named under a copy of its own:\n{}",
+                            atomos_testkit::golden::difference(
+                                Path::new(name),
+                                policies.as_bytes(),
+                                other.as_bytes()
+                            )
+                        )
+                    }
+                ),
+            ));
+        }
+        let compared = std::panic::catch_unwind(|| {
+            common::golden_text(&format!("{GOLDEN}/{name}"), policies);
+        });
+        claims.push((
+            compared.is_ok(),
+            format!("{first}: both buses' policies are the approved {name} ones"),
+        ));
+    }
+    let orphans = golden_copies_of_no_name();
+    claims.push((
+        orphans.is_empty(),
+        format!("every golden copy is named in the index: {orphans:?}"),
+    ));
+    claims
 }
 
 /// The repository's `examples/`.
@@ -216,34 +328,41 @@ fn example_machines() -> Vec<String> {
     machines
 }
 
-/// The golden copy's name of `example`'s: `<project>-<machine>`, one level
-/// below [`GOLDEN`] as every golden case of the crate is.
-fn golden_case(example: &str) -> String {
-    example
-        .strip_suffix(MACHINE_FILE)
-        .expect("a machine's file")
-        .replace('/', "-")
+/// The index against `examples`: the examples [`APPROVED`] names that are
+/// none of them, and those of them it does not name exactly once.
+fn index_against(examples: &[String]) -> (Vec<&'static str>, Vec<&String>) {
+    let named: Vec<&'static str> = APPROVED
+        .iter()
+        .flat_map(|(_, named)| named.iter().copied())
+        .collect();
+    let none = named
+        .iter()
+        .copied()
+        .filter(|example| !examples.iter().any(|one| one == example))
+        .collect();
+    let not_once = examples
+        .iter()
+        .filter(|example| named.iter().filter(|one| **one == example.as_str()).count() != 1)
+        .collect();
+    (none, not_once)
 }
 
-/// The golden copies under [`GOLDEN`] no example of `examples` writes.
-fn golden_copies_of_no_example(examples: &[String]) -> Vec<String> {
+/// The golden copies under [`GOLDEN`] whose name [`APPROVED`] does not
+/// give.
+fn golden_copies_of_no_name() -> Vec<String> {
     let directory = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests/golden")
         .join(GOLDEN);
     let Ok(files) = std::fs::read_dir(&directory) else {
         return Vec::new();
     };
-    let cases: Vec<String> = examples
-        .iter()
-        .map(|example| golden_case(example))
-        .collect();
     let mut orphans: Vec<String> = files
         .map(|file| {
             let file = file.expect("an entry").file_name();
             let file = file.to_string_lossy();
             file.strip_suffix(".txt").unwrap_or(&file).to_owned()
         })
-        .filter(|case| !cases.contains(case))
+        .filter(|case| !APPROVED.iter().any(|(name, _)| name == case))
         .collect();
     orphans.sort();
     orphans
