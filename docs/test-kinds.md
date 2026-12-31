@@ -191,6 +191,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-machine-ledger | yes | no -- one library over a log's store: its log written, opened again and read beside its writer by its unit tests over a directory store, and the planner reads it in atomos-migrate's | yes | yes |
 | atomos-statement | yes | no -- a pure reader and writer of one form with no input or output of its own, held by its unit tests here and by atomos-project-ledger's integration tests, which read every entry through it, an entry OpenSSH signed among them | yes | yes |
 | atomos-project-ledger | yes | yes | yes | yes |
+| atomos-drive-model | yes | yes | yes | yes |
 | atomos-machine-record | yes | yes | yes | yes |
 | atomos-project-store | yes | yes | yes | yes |
 | atomos-login | yes | yes | yes | yes |
