@@ -139,6 +139,21 @@ impl KalmanState {
         self.state.ventry(1)
     }
 
+    /// The estimate with its offset held within `low` to `high` seconds,
+    /// its frequency as it is, and the offset's variance grown by the
+    /// square of the way it was moved: an estimate held from where its
+    /// sources put it is no more certain than that distance.
+    #[must_use]
+    pub(super) fn held_within(&self, low: f64, high: f64) -> Self {
+        let held = self.offset().max(low).min(high);
+        Self {
+            state: Vector::new_vector([held, self.frequency()]),
+            uncertainty: self.uncertainty
+                + Matrix::new([[sqr(held - self.offset()), 0.0], [0.0, 0.0]]),
+            time: self.time,
+        }
+    }
+
     /// The frequency's variance.
     pub(super) const fn frequency_variance(&self) -> f64 {
         self.uncertainty.entry(1, 1)
