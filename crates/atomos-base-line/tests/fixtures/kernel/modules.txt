@@ -25,7 +25,9 @@ kernel/arch/x86/kvm/kvm.ko.zst
 kernel/block/bfq.ko.zst
 kernel/block/kyber-iosched.ko.zst
 kernel/crypto/adiantum.ko.zst
+kernel/crypto/aead.ko.zst
 kernel/crypto/aegis128.ko.zst
+kernel/crypto/aes.ko.zst
 kernel/crypto/af_alg.ko.zst
 kernel/crypto/algif_aead.ko.zst
 kernel/crypto/algif_hash.ko.zst
@@ -46,6 +48,7 @@ kernel/crypto/camellia_generic.ko.zst
 kernel/crypto/cast5_generic.ko.zst
 kernel/crypto/cast6_generic.ko.zst
 kernel/crypto/cast_common.ko.zst
+kernel/crypto/cbc.ko.zst
 kernel/crypto/ccm.ko.zst
 kernel/crypto/chacha.ko.zst
 kernel/crypto/chacha20poly1305.ko.zst
@@ -53,6 +56,7 @@ kernel/crypto/cmac.ko.zst
 kernel/crypto/crc32-cryptoapi.ko.zst
 kernel/crypto/crc32c-cryptoapi.ko.zst
 kernel/crypto/cryptd.ko.zst
+kernel/crypto/crypto_acompress.ko.zst
 kernel/crypto/crypto_engine.ko.zst
 kernel/crypto/crypto_null.ko.zst
 kernel/crypto/crypto_user.ko.zst
@@ -70,11 +74,14 @@ kernel/crypto/krb5enc.ko.zst
 kernel/crypto/lrw.ko.zst
 kernel/crypto/lz4.ko.zst
 kernel/crypto/lz4hc.ko.zst
+kernel/crypto/lzo-rle.ko.zst
+kernel/crypto/lzo.ko.zst
 kernel/crypto/md4.ko.zst
 kernel/crypto/pcrypt.ko.zst
 kernel/crypto/rmd160.ko.zst
 kernel/crypto/seqiv.ko.zst
 kernel/crypto/serpent_generic.ko.zst
+kernel/crypto/sha1.ko.zst
 kernel/crypto/streebog_generic.ko.zst
 kernel/crypto/twofish_common.ko.zst
 kernel/crypto/twofish_generic.ko.zst
@@ -3160,6 +3167,7 @@ kernel/lib/crypto/libdes.ko.zst
 kernel/lib/crypto/libnh.ko.zst
 kernel/lib/crypto/libpoly1305.ko.zst
 kernel/lib/lru_cache.ko.zst
+kernel/lib/lzo/lzo_compress.ko.zst
 kernel/lib/math/cordic.ko.zst
 kernel/lib/raid/raid6/raid6_pq.ko.zst
 kernel/lib/raid/xor/xor.ko.zst
